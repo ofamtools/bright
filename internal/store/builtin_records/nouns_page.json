@@ -1,8 +1,11 @@
 {
   "settings": {
     "ui.nouns_page": {
-      "category": "display",
+      "category": "navigation",
       "description": "Show the Nouns page (see and tailor any noun's icon, color, opens-on home, pages, actions, bindings, mode, and missing actions) in the page picker and the page pins. Off: only the palette opens it.",
+      "pages": [
+        "nouns"
+      ],
       "title": "Nouns Page",
       "value": true,
       "valueType": "bool"

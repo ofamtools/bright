@@ -1,57 +1,7 @@
 {
-  "settings": {
-    "topics.calls_per_hour": {
-      "category": "agents",
-      "description": "At most this many model calls for topics in an hour. More exchanges than that wait, and then go together in one call. 0 stops the calls.",
-      "title": "Topic Calls per Hour",
-      "value": 60,
-      "valueType": "int"
-    },
-    "topics.harness": {
-      "category": "agents",
-      "description": "The program that finds the topics of an exchange. auto: the first that may do it, in the order of the setting Helpers: Order of Programs. Its record on Config › Programs says how it is asked.",
-      "title": "Program That Sorts by Topic",
-      "value": "auto",
-      "valueType": "string"
-    },
-    "topics.model": {
-      "category": "agents",
-      "description": "The model that finds the topics of an exchange, without any tools. A program that does not have it, or an empty value: the small model of the program.",
-      "title": "Model That Sorts by Topic",
-      "value": "haiku",
-      "valueType": "string"
-    },
-    "topics.sort": {
-      "category": "agents",
-      "description": "After an exchange with an agent, a small model links each part of your text to its topic, with your Claude login. It gets the text of the exchange without anything that looks like a secret. Your own changes always win. Off: only you link topics. Exchanges from while it is off are not sorted later by themselves.",
-      "title": "Sort Conversations by Topic",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.by_pane_topics": {
-      "category": "display",
-      "description": "Show on the By pane page what each exchange is about, and a row of topics to read only one of them. Off: By pane shows the conversation without topics.",
-      "title": "Topics in By Pane",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.topics_page": {
-      "category": "display",
-      "description": "Show the Topics page (what was said about each thing, in every pane) in the page picker and the page pins. Off: only the palette opens it.",
-      "title": "Topics Page",
-      "value": true,
-      "valueType": "bool"
-    }
-  },
   "nouns": [
     {
-      "labelProp": "title",
-      "kind": "topic",
-      "plural": "Topics",
-      "icon": "◈",
       "color": "teal",
-      "description": "Specific things that you talk about with agents. A turn, or a part of its text, is linked to each topic it is about.",
-      "parentProp": "parentId",
       "columns": [
         "title",
         "description",
@@ -59,6 +9,12 @@
         "parentId",
         "projectId"
       ],
+      "description": "Specific things that you talk about with agents. A turn, or a part of its text, is linked to each topic it is about.",
+      "icon": "◈",
+      "kind": "topic",
+      "labelProp": "title",
+      "parentProp": "parentId",
+      "plural": "Topics",
       "properties": [
         {
           "name": "title",
@@ -69,21 +25,21 @@
           "type": "text"
         },
         {
-          "name": "otherNames",
+          "description": "Names that mean the same, separated by commas",
           "label": "Other Names",
-          "type": "string",
-          "description": "Names that mean the same, separated by commas"
+          "name": "otherNames",
+          "type": "string"
         },
         {
-          "name": "parentId",
           "label": "Part Of",
-          "type": "ref",
-          "targetKind": "topic"
+          "name": "parentId",
+          "targetKind": "topic",
+          "type": "ref"
         },
         {
           "name": "projectId",
-          "type": "ref",
-          "targetKind": "project"
+          "targetKind": "project",
+          "type": "ref"
         },
         {
           "name": "color",
@@ -94,22 +50,69 @@
           "type": "icon"
         },
         {
-          "name": "madeBy",
+          "default": "owner",
           "label": "Made By",
-          "type": "enum",
+          "name": "madeBy",
           "options": [
             "owner",
             "model"
           ],
-          "default": "owner"
+          "type": "enum"
         },
         {
-          "name": "mergedFrom",
+          "description": "Topics that became this one",
           "label": "Merged From",
-          "type": "string",
-          "description": "Topics that became this one"
+          "name": "mergedFrom",
+          "type": "string"
         }
       ]
     }
-  ]
+  ],
+  "settings": {
+    "topics.calls_per_hour": {
+      "category": "feed",
+      "description": "At most this many model calls for topics in an hour. More exchanges than that wait, and then go together in one call. 0 stops the calls.",
+      "title": "Topic Calls per Hour",
+      "value": 60,
+      "valueType": "int"
+    },
+    "topics.harness": {
+      "category": "feed",
+      "description": "The program that finds the topics of an exchange. auto: the first that may do it, in the order of the setting Helpers: Order of Programs. Its record on Config › Programs says how it is asked.",
+      "title": "Program That Sorts by Topic",
+      "value": "auto",
+      "valueType": "string"
+    },
+    "topics.model": {
+      "category": "feed",
+      "description": "The model that finds the topics of an exchange, without any tools. A program that does not have it, or an empty value: the small model of the program.",
+      "title": "Model That Sorts by Topic",
+      "value": "haiku",
+      "valueType": "string"
+    },
+    "topics.sort": {
+      "category": "feed",
+      "description": "After an exchange with an agent, a small model links each part of your text to its topic, with your Claude login. It gets the text of the exchange without anything that looks like a secret. Your own changes always win. Off: only you link topics. Exchanges from while it is off are not sorted later by themselves.",
+      "title": "Sort Conversations by Topic",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.by_pane_topics": {
+      "category": "feed",
+      "description": "Show on the By pane page what each exchange is about, and a row of topics to read only one of them. Off: By pane shows the conversation without topics.",
+      "pages": [
+        "by_pane"
+      ],
+      "title": "Topics in By Pane",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.topics_page": {
+      "category": "navigation",
+      "description": "Show the Topics page (what was said about each thing, in every pane) in the page picker and the page pins. Off: only the palette opens it.",
+      "title": "Topics Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
 }

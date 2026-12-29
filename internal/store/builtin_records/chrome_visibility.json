@@ -1,0 +1,52 @@
+{
+  "settings": {
+    "ui.bottombar_hints": {
+      "category": "navigation",
+      "description": "How key hints appear in the bottom status bar: contextual (full hints), compact (up to 4 hints), or off.",
+      "options": [
+        "contextual",
+        "compact",
+        "off"
+      ],
+      "title": "Bottom Bar Key Hints",
+      "value": "contextual",
+      "valueType": "enum"
+    },
+    "ui.bottombar_sys_stats": {
+      "category": "navigation",
+      "description": "Show CPU, RAM, and disk telemetry meters on the left of the bottom status bar.",
+      "title": "Bottom Bar System Stats",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.show_hide_empty_props": {
+      "category": "appearance",
+      "description": "Hide empty or unset property rows on record Show pages (off by default so every property stays visible).",
+      "pages": [
+        "show"
+      ],
+      "title": "Show Page Hide Empty Properties",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.side_tabs_badges": {
+      "category": "navigation",
+      "description": "Show working, waiting, and new-decision count badges on side-tab rows.",
+      "title": "Side Tabs Status Badges",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.topbar_right_stats": {
+      "category": "navigation",
+      "description": "What the right side of the top bar shows: full (mode, badges, minor modes, frame time), minimal (mode badge only), or off.",
+      "options": [
+        "full",
+        "minimal",
+        "off"
+      ],
+      "title": "Top Bar Right Stats",
+      "value": "full",
+      "valueType": "enum"
+    }
+  }
+}

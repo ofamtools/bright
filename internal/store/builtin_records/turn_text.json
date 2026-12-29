@@ -1,31 +1,4 @@
 {
-  "settings": {
-    "signals.turn_quiet_minutes": {
-      "category": "signals",
-      "description": "An agent can stop while helpers or a server that it started still run. Its turn waits for what they bring, and gets its summary and topics after that. When nothing new came for this many minutes, the turn counts as over. If the agent goes on later, the summary is made again. 0: wait until your next message or the end of the pane.",
-      "title": "End of a Waiting Turn (min)",
-      "value": 60,
-      "valueType": "int"
-    },
-    "signals.turn_text": {
-      "category": "signals",
-      "description": "agent: whole prompts and answers. What a hook reports is stored; the rest is read from the file of the agent when you look at it. The screen counts only when there is nothing else. screen: only what can be read off the screen, which cuts long answers.",
-      "options": [
-        "agent",
-        "screen"
-      ],
-      "title": "Text of Agent Turns",
-      "value": "agent",
-      "valueType": "enum"
-    },
-    "turns.all_replies": {
-      "category": "display",
-      "description": "Off: when an agent answered a turn more than once, the last reply is the answer, and a line says how many came before (Z opens them). On: all replies are shown one after the other, as before.",
-      "title": "Show All Replies of a Turn",
-      "value": false,
-      "valueType": "bool"
-    }
-  },
   "fields": {
     "turn": [
       {
@@ -77,5 +50,35 @@
         "type": "file"
       }
     ]
+  },
+  "settings": {
+    "signals.turn_quiet_minutes": {
+      "category": "automation",
+      "description": "An agent can stop while helpers or a server that it started still run. Its turn waits for what they bring, and gets its summary and topics after that. When nothing new came for this many minutes, the turn counts as over. If the agent goes on later, the summary is made again. 0: wait until your next message or the end of the pane.",
+      "title": "End of a Waiting Turn (min)",
+      "value": 60,
+      "valueType": "int"
+    },
+    "signals.turn_text": {
+      "category": "automation",
+      "description": "agent: whole prompts and answers. What a hook reports is stored; the rest is read from the file of the agent when you look at it. The screen counts only when there is nothing else. screen: only what can be read off the screen, which cuts long answers.",
+      "options": [
+        "agent",
+        "screen"
+      ],
+      "title": "Text of Agent Turns",
+      "value": "agent",
+      "valueType": "enum"
+    },
+    "turns.all_replies": {
+      "category": "feed",
+      "description": "Off: when an agent answered a turn more than once, the last reply is the answer, and a line says how many came before (Z opens them). On: all replies are shown one after the other, as before.",
+      "pages": [
+        "feed"
+      ],
+      "title": "Show All Replies of a Turn",
+      "value": false,
+      "valueType": "bool"
+    }
   }
 }

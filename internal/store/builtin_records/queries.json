@@ -1,36 +1,16 @@
 {
-  "settings": {
-    "ui.config_cell_focus": {
-      "category": "config",
-      "description": "Default Config tables (Profiles, Settings, Modes, Bindings, etc.) to cell-level focus with expandable columns and direct cell editing (press m to cycle cell/row/column, \u003c / \u003e between cells).",
-      "title": "Cell-First Focus on Config Tables",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.data_query_bar": {
-      "category": "data",
-      "description": "Display the interactive JSON-property filter and sort bar on the Data Explorer page (q query menu with save and clear, F add filter, Q saved queries).",
-      "title": "Show Query Builder Bar on Data Explorer",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.table_auto_expand_col": {
-      "category": "ui",
-      "description": "Automatically expand the focused column in Data Explorer and Config tables to fit its content when values would otherwise truncate (E locks/unlocks expansion, +/- resizes).",
-      "title": "Auto-Expand Focused Table Column",
-      "value": true,
-      "valueType": "bool"
+  "modes": {
+    "minor.query": {
+      "description": "Saved query actions: open in Data Explorer, run query, inspect conditions.",
+      "enabled": true,
+      "kind": "minor",
+      "targetKind": "query",
+      "title": "Query Minor Mode"
     }
   },
   "nouns": [
     {
-      "labelProp": "title",
-      "kind": "query",
-      "plural": "Queries",
-      "icon": "⌕",
       "color": "cyan",
-      "description": "Saved reusable queries with JSON property filters, AND/OR matching, and sort order for DB Explorer, CLI, and MCP.",
-      "minorMode": "minor.query",
       "columns": [
         "title",
         "targetKind",
@@ -38,66 +18,72 @@
         "sortBy",
         "sortDir"
       ],
+      "description": "Saved reusable queries with JSON property filters, AND/OR matching, and sort order for DB Explorer, CLI, and MCP.",
+      "icon": "⌕",
+      "kind": "query",
+      "labelProp": "title",
+      "minorMode": "minor.query",
+      "plural": "Queries",
       "properties": [
         {
           "name": "title",
           "type": "string"
         },
         {
-          "name": "targetKind",
           "label": "Noun",
-          "type": "ref",
-          "targetKind": "noun"
+          "name": "targetKind",
+          "targetKind": "noun",
+          "type": "ref"
         },
         {
-          "name": "match",
+          "default": "and",
           "label": "Match",
-          "type": "enum",
+          "name": "match",
           "options": [
             "and",
             "or"
           ],
-          "default": "and"
+          "type": "enum"
         },
         {
-          "name": "conditions",
           "label": "Filters",
+          "name": "conditions",
           "type": "json"
         },
         {
-          "name": "sortBy",
           "label": "Sort By",
+          "name": "sortBy",
           "type": "string"
         },
         {
-          "name": "sortDir",
+          "default": "asc",
           "label": "Sort Order",
-          "type": "enum",
+          "name": "sortDir",
           "options": [
             "asc",
             "desc"
           ],
-          "default": "asc"
+          "type": "enum"
         },
         {
-          "name": "search",
           "label": "Search Text",
+          "name": "search",
           "type": "string"
         },
         {
-          "name": "tag",
           "label": "Tag",
+          "name": "tag",
           "type": "string"
         },
         {
-          "name": "includeArchived",
+          "default": false,
           "label": "Include Archived",
-          "type": "bool",
-          "default": false
+          "name": "includeArchived",
+          "type": "bool"
         },
         {
-          "name": "limit",
           "label": "Limit",
+          "name": "limit",
           "type": "int"
         },
         {
@@ -107,13 +93,33 @@
       ]
     }
   ],
-  "modes": {
-    "minor.query": {
-      "description": "Saved query actions: open in Data Explorer, run query, inspect conditions.",
-      "enabled": true,
-      "kind": "minor",
-      "targetKind": "query",
-      "title": "Query Minor Mode"
+  "settings": {
+    "ui.config_cell_focus": {
+      "category": "navigation",
+      "description": "Default Config tables (Profiles, Settings, Modes, Bindings, etc.) to cell-level focus with expandable columns and direct cell editing (press m to cycle cell/row/column, < / > between cells).",
+      "pages": [
+        "config"
+      ],
+      "title": "Cell-First Focus on Config Tables",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.data_query_bar": {
+      "category": "system",
+      "description": "Display the interactive JSON-property filter and sort bar on the Data Explorer page (q query menu with save and clear, F add filter, Q saved queries).",
+      "pages": [
+        "data"
+      ],
+      "title": "Show Query Builder Bar on Data Explorer",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.table_auto_expand_col": {
+      "category": "navigation",
+      "description": "Automatically expand the focused column in Data Explorer and Config tables to fit its content when values would otherwise truncate (E locks/unlocks expansion, +/- resizes).",
+      "title": "Auto-Expand Focused Table Column",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

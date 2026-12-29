@@ -58,6 +58,7 @@ func init() {
 	add((*Dispatcher).dispatchAudio, "audio.status", "audio.devices", "audio.set_output", "audio.set_input", "audio.volume", "audio.mute", "media.list", "media.control", "dictation.open", "dictation.status", "dictation.save", "dictation.route", "dictation.transcribe", "file.transcribe", "prompt.send")
 	add((*Dispatcher).dispatchHelper, "helper.list", "helper.show", "helper.stop")
 	add((*Dispatcher).dispatchBindingGaps, "binding.gaps")
+	add((*Dispatcher).dispatchMetaAction, "setting.toggle", "setting.reset", "setting.reset_all", "setting.diff", "setting.for_page", "binding.bind", "binding.unbind", "binding.reset", "binding.conflicts", "binding.where_is", "mode.list", "mode.inspect", "mode.toggle", "mode.audit_overlaps", "noun.add_field", "noun.remove_field", "noun.inspect")
 	add((*Dispatcher).dispatchOffLimits, "offlimits.list", "offlimits.add", "offlimits.remove", "record.toggle_off_limits")
 	add((*Dispatcher).dispatchConnector, "runlayer.find", "runlayer.run", "connector.sync", "slack.send_reply")
 	add((*Dispatcher).dispatchChange, "change.check", "change.mark")

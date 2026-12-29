@@ -1,7 +1,8 @@
 {
   "settings": {
     "ui.sandbox_base_and_overlaps": {
-      "category": "layout",
+      "category": "input",
+      "pages": ["sandbox"],
       "description": "Show Base Bindings by Modifier (zero minor modes) and Minor Modes & Composed Overlaps views with 1-key bind/unbind/reset actions in Binding Sandbox (g ;). Turn it off to show only Capture, Key Boxes, and Actions.",
       "title": "Base Bindings & Minor Mode Overlaps in Sandbox",
       "value": true,

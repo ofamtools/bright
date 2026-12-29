@@ -4,7 +4,8 @@
       "title": "Dictation: Save Dictations as Saved Prompts",
       "value": true,
       "valueType": "bool",
-      "category": "display",
+      "category": "agents",
+      "pages": ["audio"],
       "description": "Automatically mirror recorded and transcribed dictations into the Saved Prompts bank (source=dictation) so dictations and prompts appear together for reuse and sending anywhere. Turn off to store dictations only in the Dictation History Bank."
     }
   },

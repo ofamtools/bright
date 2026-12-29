@@ -346,7 +346,7 @@ func (d *Dispatcher) setScopeActiveSetting(ctx context.Context, scopeID string) 
 	}
 	_, err := d.store.Upsert(ctx, "setting", "scope.active", map[string]any{
 		"title": "Active Workspace Scope", "value": scopeID, "valueType": "ref",
-		"targetKind": "scope", "category": "workspace",
+		"targetKind": "scope", "category": "tasks",
 		"description": "Currently active scope record ID (empty for global unscoped view).",
 	})
 	return err

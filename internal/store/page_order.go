@@ -95,24 +95,24 @@ func numbersNameThePlace(ctx context.Context, s *Store) error {
 func pageOrderSettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		domain.PageOwnOrderSetting: {
-			"title": "Your Own Order of the Pages", "value": true, "valueType": "bool", "category": "ui",
+			"title": "Your Own Order of the Pages", "value": true, "valueType": "bool", "category": "navigation",
 			"description": "In the list of pages (g \\) J and K move a page, N makes a group, - hides and + shows what is hidden. Off: the fixed order and the fixed numbers of Bright. What you had moved is kept for when it is on again.",
 		},
 		domain.PageOrderSetting: {
-			"title": "Order of the Pages", "value": "", "valueType": "text", "category": "ui",
+			"title": "Order of the Pages", "value": "", "valueType": "text", "category": "navigation",
 			"description": "One line for each row of the list: tasks, page:roadmap, = Daily for a group, = for a line, - focus for a hidden page. = new and = pinned are the groups of Bright; a name after it is what they are called. Empty: Bright's own order. A line with a name that Bright does not know stays and is not shown.",
 		},
 		domain.PageNumbersSetting: {
-			"title": "Numbers of the Pages", "value": domain.NumberOfPlace, "valueType": "enum", "category": "ui",
+			"title": "Numbers of the Pages", "value": domain.NumberOfPlace, "valueType": "enum", "category": "navigation",
 			"options":     []string{domain.NumberOfPlace, domain.NumberOfPage},
 			"description": "place: g 1 is the top page that you see, g 2 the next one. page: Focus is always 1 and Tasks always 4, wherever they stand.",
 		},
 		domain.PageGroupsClosedSetting: {
-			"title": "Closed Groups of Pages", "value": "", "valueType": "text", "category": "ui",
+			"title": "Closed Groups of Pages", "value": "", "valueType": "text", "category": "navigation",
 			"description": "The groups of the list of pages that are closed, one on each line: new, pinned, or = and the name of yours. space on a group changes it.",
 		},
 		domain.PagesOpenedSetting: {
-			"title": "New Pages of Bright That You Opened", "value": "", "valueType": "text", "category": "ui",
+			"title": "New Pages of Bright That You Opened", "value": "", "valueType": "text", "category": "navigation",
 			"description": "A page that a release adds to the list has the sign ● until it stands here. Bright adds it when you open the page.",
 		},
 	}

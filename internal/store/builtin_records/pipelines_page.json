@@ -10,6 +10,9 @@
     "ui.pipelines_page": {
       "category": "pipelines",
       "description": "The Pipelines page lists the runs of all pipelines by what they need, with Helpers and Releases on tabs of their own. Off: the page as it was, with a tab per pipeline and the lanes above the runs.",
+      "pages": [
+        "pipelines"
+      ],
       "title": "New Pipelines Page",
       "value": true,
       "valueType": "bool"
@@ -17,6 +20,9 @@
     "ui.pipelines_tabs": {
       "category": "pipelines",
       "description": "The tabs of the Pipelines page from left to right, with commas between: pipelines, helpers, releases (and lanes when ui.lanes_own_page is off). Its key opens the first one that you did not pin. A tab that is not named comes at the end.",
+      "pages": [
+        "pipelines"
+      ],
       "title": "Order of the Pipelines Tabs",
       "value": "pipelines, helpers",
       "valueType": "string"

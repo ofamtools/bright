@@ -3083,7 +3083,25 @@
         },
         {
           "name": "category",
-          "type": "string"
+          "type": "string",
+          "suggestions": [
+            "appearance",
+            "navigation",
+            "input",
+            "tasks",
+            "feed",
+            "agents",
+            "git",
+            "pipelines",
+            "automation",
+            "system"
+          ]
+        },
+        {
+          "name": "pages",
+          "type": "json",
+          "listOf": "page",
+          "description": "Pages where this setting appears in Contextual Settings (g ,)."
         },
         {
           "name": "description",

@@ -1,14 +1,14 @@
 {
   "settings": {
     "ui.palette_contextual": {
-      "category": "ui",
+      "category": "navigation",
       "description": "Group and sort the Command Palette (:) by contextual scope (This Record -> This Page -> Global -> Other). Off (default): show every action in one flat non-contextual list so any command is immediately searchable and runnable.",
       "title": "Contextual Command Palette Grouping",
       "value": false,
       "valueType": "bool"
     },
     "ui.project_filter_keep_unassigned": {
-      "category": "ui",
+      "category": "tasks",
       "description": "When filtering a page to a specific project, keep records with no project assigned visible so they can be triaged and assigned. Off: hide unassigned records under project filters.",
       "title": "Keep Unassigned Items Under Project Filter",
       "value": true,

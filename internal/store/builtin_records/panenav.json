@@ -1,35 +1,38 @@
 {
   "settings": {
     "ui.agents_collapse_dispatched_panes": {
-      "category": "display",
+      "category": "agents",
       "description": "Collapse non-pipeline child or subtask panes into their parent pane slot as STAGE x/y on Agents. Off (default): keep manually created and child panes visible as their own panes.",
+      "pages": [
+        "agents"
+      ],
       "title": "Collapse Dispatched Panes Into Stages",
       "value": false,
       "valueType": "bool"
     },
     "ui.motion_cross_borders": {
-      "category": "display",
+      "category": "navigation",
       "description": "Allow plain directional motions (h/j/k/l and arrow keys) to cross borders at the edge of a pane or region into adjacent sidebars, docks, or the main page nav without needing ctrl+w.",
       "title": "Motions Cross Borders",
       "value": true,
       "valueType": "bool"
     },
     "ui.nested_pane_nav": {
-      "category": "display",
+      "category": "navigation",
       "description": "Use a single left navigation rail that drills into a Live Panes rail on Agents and By Pane (l/Enter drills into panes, h returns to pages). Off: restore the classic layout.",
       "title": "Nested Pane Navigation",
       "value": true,
       "valueType": "bool"
     },
     "ui.nested_pane_nav_dual_rail": {
-      "category": "display",
+      "category": "navigation",
       "description": "Keep both the main left Pages nav and the Live Panes rail open side-by-side on Agents and By Pane. Off (default): single-rail nested nav.",
       "title": "Dual Rail In Nested Pane Nav",
       "value": false,
       "valueType": "bool"
     },
     "ui.side_tabs_preview": {
-      "category": "display",
+      "category": "navigation",
       "description": "Preview highlighted pages in the main content area while moving up and down the left nav without clearing unread status; select with l or Enter to open and mark read.",
       "title": "Preview Pages While Traversing Left Nav",
       "value": true,

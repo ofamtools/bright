@@ -1,8 +1,11 @@
 {
   "settings": {
     "ui.action_badges": {
-      "category": "layout",
+      "category": "appearance",
       "description": "Show visible, keyboard-focusable, and mouse-clickable action badges on Record Show pages. Turn it off to fall back to plain muted keybinding hint text.",
+      "pages": [
+        "show"
+      ],
       "title": "Action Badges on Record Views",
       "value": true,
       "valueType": "bool"

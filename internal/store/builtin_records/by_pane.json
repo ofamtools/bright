@@ -1,43 +1,61 @@
 {
   "settings": {
     "ui.by_pane_all_lanes": {
-      "category": "display",
+      "category": "feed",
       "description": "List every lane and task that a pane worked on or leads on the By pane page, the current one first. Off: only the current lane and task.",
+      "pages": [
+        "by_pane"
+      ],
       "title": "All Lanes in By Pane",
       "value": true,
       "valueType": "bool"
     },
     "ui.by_pane_page": {
-      "category": "display",
+      "category": "feed",
       "description": "Show the By pane page (what each pane works on, the conversation with it, and what waits there) in the page picker and the page pins. Off: only the palette opens it.",
+      "pages": [
+        "by_pane"
+      ],
       "title": "By Pane Page",
       "value": true,
       "valueType": "bool"
     },
     "ui.by_pane_stable_panes": {
-      "category": "display",
+      "category": "feed",
       "description": "Show a stable PANES section on By pane listing every open pane in creation order, with copies of active panes above in NEEDS YOU and WORKING. Off: show each open pane only once under NEEDS YOU, WORKING, or IDLE.",
+      "pages": [
+        "by_pane"
+      ],
       "title": "Stable Panes Section in By Pane",
       "value": true,
       "valueType": "bool"
     },
     "ui.by_pane_standard_page": {
-      "category": "display",
+      "category": "feed",
       "description": "Place the By pane page as a standard page at position 2 in navigation (right after Focus). Off: keep By pane out of the standard numbered pages (only in the page picker and page pins).",
+      "pages": [
+        "by_pane"
+      ],
       "title": "By Pane at Position 2 in Navigation",
       "value": true,
       "valueType": "bool"
     },
     "ui.by_pane_terminal_drawer": {
-      "category": "display",
+      "category": "feed",
       "description": "Allow opening the selected pane's live terminal window as a toggleable drawer right on the By pane page (v toggles, enter/i attaches, ctrl+a d detaches). Off: hide the drawer and jump to Agents with a.",
+      "pages": [
+        "by_pane"
+      ],
       "title": "Live Terminal Drawer in By Pane",
       "value": true,
       "valueType": "bool"
     },
     "ui.by_pane_topic_rows": {
-      "category": "display",
+      "category": "feed",
       "description": "Show the topics of a pane on the By pane page as rows, one below the other. Enter opens a row and shows what was said about it. Off: one line of badges that narrow the conversation.",
+      "pages": [
+        "by_pane"
+      ],
       "title": "Topic Rows in By Pane",
       "value": true,
       "valueType": "bool"

@@ -1,7 +1,8 @@
 {
   "settings": {
     "turns.all_replies_harnesses": {
-      "category": "display",
+      "category": "feed",
+      "pages": ["feed"],
       "description": "Comma-separated list of agent harnesses (default: antigravity) whose intermediate turn replies are shown automatically even while turns.all_replies is false. Set empty to collapse earlier replies for every harness.",
       "title": "Show All Replies for Harnesses",
       "value": "antigravity",

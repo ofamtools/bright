@@ -1,69 +1,4 @@
 {
-  "settings": {
-    "prs.accounts": {
-      "category": "behavior",
-      "description": "The GitHub logins to read pull requests as, with commas between them. Empty: every login that gh has. The active login of gh is never switched.",
-      "title": "GitHub Accounts for Pull Requests",
-      "value": "",
-      "valueType": "string"
-    },
-    "prs.group": {
-      "category": "display",
-      "description": "account: one group for each GitHub login, one under the other. repo: one group for each repo. none: one list, with the account as a column. Key b on the page steps through them.",
-      "title": "Group Pull Requests By",
-      "value": "account",
-      "valueType": "string"
-    },
-    "prs.read_every": {
-      "category": "behavior",
-      "description": "How often Bright reads your pull requests from GitHub by itself, in minutes. 0: only when you press R on the page. It only reads; it sends nothing.",
-      "title": "Read Pull Requests Every (Minutes)",
-      "value": 5,
-      "valueType": "int"
-    },
-    "prs.repos": {
-      "category": "behavior",
-      "description": "all: every pull request that GitHub lists for you. known: only those in repos that Bright has a record of.",
-      "title": "Repos for Pull Requests",
-      "value": "all",
-      "valueType": "string"
-    },
-    "prs.sizes": {
-      "category": "display",
-      "description": "The most changed lines of a pull request of size S, M and L. Above the last it is XL.",
-      "title": "Pull Request Sizes",
-      "value": "50,300,1000",
-      "valueType": "string"
-    },
-    "prs.sort": {
-      "category": "display",
-      "description": "The order inside a group: need (what needs you first), repo, number, title, age, size or account. A - before it turns the order round. Keys s and S on the page change it.",
-      "title": "Sort Pull Requests By",
-      "value": "need",
-      "valueType": "string"
-    },
-    "ui.noise_page": {
-      "category": "display",
-      "description": "Show the page for what other people want from you (reviews of pull requests first). Off: no such page and no entry in the list of pages; the reviews are then on no page.",
-      "title": "Noise Page",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.noise_title": {
-      "category": "display",
-      "description": "The name of the page for what other people want from you, in the list of pages and on the page. Its command, action and settings keep the word noise.",
-      "title": "Title of the Noise Page",
-      "value": "うるさい",
-      "valueType": "string"
-    },
-    "ui.prs_page": {
-      "category": "display",
-      "description": "Show the Pull requests page (your own) and read them from GitHub with gh. Off: no page, no entry in the list of pages, and nothing is read. The pull request records and their actions stay.",
-      "title": "Pull Requests Page",
-      "value": true,
-      "valueType": "bool"
-    }
-  },
   "fields": {
     "pr": [
       {
@@ -175,5 +110,97 @@
         "type": "string"
       }
     ]
+  },
+  "settings": {
+    "prs.accounts": {
+      "category": "git",
+      "description": "The GitHub logins to read pull requests as, with commas between them. Empty: every login that gh has. The active login of gh is never switched.",
+      "pages": [
+        "prs"
+      ],
+      "title": "GitHub Accounts for Pull Requests",
+      "value": "",
+      "valueType": "string"
+    },
+    "prs.group": {
+      "category": "git",
+      "description": "account: one group for each GitHub login, one under the other. repo: one group for each repo. none: one list, with the account as a column. Key b on the page steps through them.",
+      "pages": [
+        "prs"
+      ],
+      "title": "Group Pull Requests By",
+      "value": "account",
+      "valueType": "string"
+    },
+    "prs.read_every": {
+      "category": "git",
+      "description": "How often Bright reads your pull requests from GitHub by itself, in minutes. 0: only when you press R on the page. It only reads; it sends nothing.",
+      "pages": [
+        "prs"
+      ],
+      "title": "Read Pull Requests Every (Minutes)",
+      "value": 5,
+      "valueType": "int"
+    },
+    "prs.repos": {
+      "category": "git",
+      "description": "all: every pull request that GitHub lists for you. known: only those in repos that Bright has a record of.",
+      "pages": [
+        "prs"
+      ],
+      "title": "Repos for Pull Requests",
+      "value": "all",
+      "valueType": "string"
+    },
+    "prs.sizes": {
+      "category": "git",
+      "description": "The most changed lines of a pull request of size S, M and L. Above the last it is XL.",
+      "pages": [
+        "prs"
+      ],
+      "title": "Pull Request Sizes",
+      "value": "50,300,1000",
+      "valueType": "string"
+    },
+    "prs.sort": {
+      "category": "git",
+      "description": "The order inside a group: need (what needs you first), repo, number, title, age, size or account. A - before it turns the order round. Keys s and S on the page change it.",
+      "pages": [
+        "prs"
+      ],
+      "title": "Sort Pull Requests By",
+      "value": "need",
+      "valueType": "string"
+    },
+    "ui.noise_page": {
+      "category": "feed",
+      "description": "Show the page for what other people want from you (reviews of pull requests first). Off: no such page and no entry in the list of pages; the reviews are then on no page.",
+      "pages": [
+        "noise"
+      ],
+      "title": "Noise Page",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.noise_title": {
+      "category": "feed",
+      "description": "The name of the page for what other people want from you, in the list of pages and on the page. Its command, action and settings keep the word noise.",
+      "pages": [
+        "noise"
+      ],
+      "title": "Title of the Noise Page",
+      "value": "うるさい",
+      "valueType": "string"
+    },
+    "ui.prs_page": {
+      "category": "git",
+      "description": "Show the Pull requests page (your own) and read them from GitHub with gh. Off: no page, no entry in the list of pages, and nothing is read. The pull request records and their actions stay.",
+      "pages": [
+        "prs"
+      ],
+      "title": "Pull Requests Page",
+      "value": true,
+      "valueType": "bool"
+    }
   }
 }

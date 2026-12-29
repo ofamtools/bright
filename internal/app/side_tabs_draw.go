@@ -189,6 +189,9 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 			count = "◆+"
 		}
 	}
+	if !a.ui.settingBool("ui.side_tabs_badges", true) {
+		count = ""
+	}
 	icon := cmp.Or(p.Icon, "·")
 	switch {
 	case p.Key != "" && p.Sign != "":

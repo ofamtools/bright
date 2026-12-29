@@ -327,6 +327,10 @@ func (p *Page) records(s page.Snapshot) []domain.Record {
 		rows = slices.Collect(s.Records(t.kind))
 		if t.kind == "setting" {
 			sort.SliceStable(rows, func(i, j int) bool {
+				oi, oj := domain.SettingCategoryOrder(rows[i].StringProp("category")), domain.SettingCategoryOrder(rows[j].StringProp("category"))
+				if oi != oj {
+					return oi < oj
+				}
 				ti, tj := strings.ToLower(strings.TrimSpace(rows[i].Title())), strings.ToLower(strings.TrimSpace(rows[j].Title()))
 				if ti != tj {
 					return ti < tj

@@ -119,6 +119,19 @@ func (b Bound) Only(match func(text string) bool) (Bound, []int) {
 	return b, at
 }
 
+// WithoutEmptyProperties returns the view without property spots whose value on the
+// record is unset or empty, leaving non-property rows and populated properties intact.
+func (b Bound) WithoutEmptyProperties() Bound {
+	rows := b.rows
+	b.rows = make([]row, 0, len(rows))
+	for _, r := range rows {
+		if !r.isEmptyProperty() {
+			b.rows = append(b.rows, r)
+		}
+	}
+	return b
+}
+
 // Len is the number of spots.
 func (b Bound) Len() int                                         { return len(b.rows) }
 func (b Bound) HeadActions() int                                 { return chip.HeadCount(b.actions) }
@@ -299,6 +312,15 @@ func (r row) hasAction(i int) bool {
 }
 
 func (r row) record() domain.Record { return r.rec }
+
+// isEmptyProperty is true for a row that shows a property without a value.
+func (r row) isEmptyProperty() bool {
+	if r.prop == "" {
+		return false
+	}
+	raw, ok := r.rec.Prop(r.prop)
+	return !ok || raw == nil || strings.TrimSpace(domain.FormatValue(raw)) == ""
+}
 
 // showsRecord is false for a dot strip and a rule, which say nothing of the row's record.
 func (r row) showsRecord() bool { return r.kind != "dots" && r.kind != "rule" }

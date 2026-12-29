@@ -169,15 +169,15 @@ func sameRelation(ctx context.Context, db *sql.DB, from domain.Ref, edge string,
 func historySettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		KeepAllHistorySetting: {
-			"title": "Keep Every Change in the History", "value": false, "valueType": "bool", "category": "performance",
+			"title": "Keep Every Change in the History", "value": false, "valueType": "bool", "category": "system",
 			"description": "For debugging. On: the history also keeps what only matters now, such as a pane that goes running and idle, and the output of a pipeline step. The database then grows fast. Old steps are not removed either.",
 		},
 		domain.HistoryStepsSetting: {
-			"title": "Remove Old Steps from the History", "value": true, "valueType": "bool", "category": "performance",
+			"title": "Remove Old Steps from the History", "value": true, "valueType": "bool", "category": "system",
 			"description": "While an agent writes an answer, the history keeps many unfinished forms of it. Bright removes the old ones in small pieces, after you saw on the System page what would go and said yes once. The first entry, the last one and every finished answer stay. Off: nothing is removed.",
 		},
 		domain.HistoryStepDaysSetting: {
-			"title": "Remove Steps Older Than Days", "value": 4, "valueType": "int", "category": "performance",
+			"title": "Remove Steps Older Than Days", "value": 4, "valueType": "int", "category": "system",
 			"description": "Steps in between stay in the history for this many days. After a change Bright asks for your yes again. 0: nothing is removed.",
 		},
 	}

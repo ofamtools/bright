@@ -1,29 +1,41 @@
 {
   "settings": {
     "editor.line_numbers": {
-      "category": "editor",
+      "category": "input",
       "description": "Show the number of each line beside the text.",
+      "pages": [
+        "editor"
+      ],
       "title": "Line Numbers in the Editor",
       "value": true,
       "valueType": "bool"
     },
     "editor.structure_first": {
-      "category": "editor",
+      "category": "input",
       "description": "The editor opens JSON as a tree and CSV as a table. Off: every file opens as text. tab goes from one view to the next.",
+      "pages": [
+        "editor"
+      ],
       "title": "Open Files by Their Structure",
       "value": true,
       "valueType": "bool"
     },
     "editor.vim_keys": {
-      "category": "editor",
+      "category": "input",
       "description": "In the text of a file, : opens Vim's command line and ; and , repeat f and t. Off: these keys do what they do everywhere in Bright.",
+      "pages": [
+        "editor"
+      ],
       "title": "Vim's : ; and , in the Editor",
       "value": false,
       "valueType": "bool"
     },
     "editor.wrap": {
-      "category": "editor",
+      "category": "input",
       "description": "Show a long line on several rows. Off: the text moves sideways with the cursor.",
+      "pages": [
+        "editor"
+      ],
       "title": "Wrap Long Lines in the Editor",
       "value": true,
       "valueType": "bool"

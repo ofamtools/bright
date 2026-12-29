@@ -1,8 +1,11 @@
 {
   "settings": {
     "ui.by_pane_full_info": {
-      "category": "display",
+      "category": "feed",
       "description": "Show full pane metadata (harness, model, turn count, parent pane, and working folder) in the By pane overview so By pane works as a complete home for each pane. Off: compact branch/note/now only.",
+      "pages": [
+        "by_pane"
+      ],
       "title": "By Pane Full Pane Info",
       "value": true,
       "valueType": "bool"

@@ -1,7 +1,7 @@
 {
   "settings": {
     "ui.nested_nav_brand": {
-      "category": "ui",
+      "category": "appearance",
       "description": "Show the Mabuchii brand badge in the top-left corner when a nested left navigation rail (such as By pane or Agents) or collapsed rail is active. Off: omit the brand badge on quiet bars.",
       "title": "Brand Badge on Nested Left Navs",
       "value": true,

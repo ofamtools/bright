@@ -1,0 +1,423 @@
+{
+  "actions": [
+    {
+      "id": "setting.toggle",
+      "noun": "setting",
+      "verb": "toggle",
+      "title": "Toggle boolean setting",
+      "description": "Flip a boolean setting record between true and false by ID.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "toggle setting",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "setting",
+          "required": true,
+          "description": "Setting record ID to toggle"
+        }
+      ]
+    },
+    {
+      "id": "setting.reset",
+      "noun": "setting",
+      "verb": "reset",
+      "title": "Reset setting to default",
+      "description": "Restore a setting record to its built-in default value.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "reset setting",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "setting",
+          "required": true,
+          "description": "Setting record ID to restore"
+        }
+      ]
+    },
+    {
+      "id": "setting.reset_all",
+      "noun": "setting",
+      "verb": "reset_all",
+      "title": "Reset settings to defaults",
+      "description": "Restore all built-in settings (or all settings in one category) back to their built-in defaults.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "reset all settings",
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "description": "Optional setting category to scope the reset (e.g. appearance, navigation, tasks)"
+        }
+      ]
+    },
+    {
+      "id": "setting.diff",
+      "noun": "setting",
+      "verb": "diff",
+      "title": "Diff changed settings",
+      "description": "List all settings whose current value differs from their built-in default.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "diff settings",
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "description": "Optional setting category filter"
+        }
+      ]
+    },
+    {
+      "id": "setting.for_page",
+      "noun": "setting",
+      "verb": "for_page",
+      "title": "List settings for page",
+      "description": "List contextual settings that apply to a page ID using explicit pages metadata and fallback rules.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "page settings",
+      "params": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "Page ID (e.g. tasks, feed, agents, show, config)"
+        },
+        {
+          "name": "focusedKind",
+          "type": "ref",
+          "targetKind": "noun",
+          "description": "Optional focused noun kind on the page"
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "description": "Include all settings with page-scoped ones ranked first"
+        }
+      ]
+    },
+    {
+      "id": "binding.bind",
+      "noun": "binding",
+      "verb": "bind",
+      "title": "Bind key to action",
+      "description": "Create or update a keybinding mapping a key sequence to an action in a mode.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "bind key",
+      "params": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true,
+          "description": "Key or chord sequence (e.g. g x, ctrl+k)"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "Target catalog action ID"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "default": "normal",
+          "description": "Major or minor mode name (default normal)"
+        },
+        {
+          "name": "when",
+          "type": "string",
+          "description": "Optional when-expression guard"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "description": "Optional short label for hint bars"
+        },
+        {
+          "name": "priority",
+          "type": "int",
+          "description": "Optional binding priority"
+        }
+      ]
+    },
+    {
+      "id": "binding.unbind",
+      "noun": "binding",
+      "verb": "unbind",
+      "title": "Disable keybinding",
+      "description": "Disable a keybinding by record ID or by mode and key sequence.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "unbind key",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "binding",
+          "description": "Binding record ID to disable"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "description": "Mode name when unbinding by key (default normal)"
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "description": "Key sequence to disable when id is omitted"
+        }
+      ]
+    },
+    {
+      "id": "binding.reset",
+      "noun": "binding",
+      "verb": "reset",
+      "title": "Reset binding to default",
+      "description": "Restore a built-in keybinding record back to its default key, mode, action, and enabled state.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "reset binding",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "binding",
+          "required": true,
+          "description": "Built-in binding record ID to restore"
+        }
+      ]
+    },
+    {
+      "id": "binding.conflicts",
+      "noun": "binding",
+      "verb": "conflicts",
+      "title": "Report keybinding conflicts",
+      "description": "Report overlapping keybindings and chord prefix occlusions across modes and composed modes.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "binding conflicts",
+      "params": [
+        {
+          "name": "mode",
+          "type": "string",
+          "description": "Optional mode name to filter conflicts"
+        }
+      ]
+    },
+    {
+      "id": "binding.where_is",
+      "noun": "binding",
+      "verb": "where_is",
+      "title": "Look up key or action bindings",
+      "description": "Find all keys bound to an action ID, or all actions bound to a key sequence.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "where is",
+      "params": [
+        {
+          "name": "action",
+          "type": "string",
+          "description": "Action ID to look up bound keys for"
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "description": "Key sequence to look up bound actions for"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "description": "Optional mode filter"
+        }
+      ]
+    },
+    {
+      "id": "mode.list",
+      "noun": "mode",
+      "verb": "list",
+      "title": "List major and minor modes",
+      "description": "List all major and minor modes with their enabled status, target kind, and binding counts.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "list modes",
+      "params": [
+        {
+          "name": "kind",
+          "type": "string",
+          "enum": [
+            "major",
+            "minor"
+          ],
+          "description": "Optional filter: major or minor"
+        }
+      ]
+    },
+    {
+      "id": "mode.inspect",
+      "noun": "mode",
+      "verb": "inspect",
+      "title": "Inspect mode and bindings",
+      "description": "Show a major or minor mode's metadata, parent/target info, and all active bindings.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "inspect mode",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "mode",
+          "required": true,
+          "description": "Mode ID (e.g. normal, insert, minor.task)"
+        }
+      ]
+    },
+    {
+      "id": "mode.toggle",
+      "noun": "mode",
+      "verb": "toggle",
+      "title": "Toggle minor mode enabled state",
+      "description": "Enable or disable a stored mode record.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "toggle mode",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "mode",
+          "required": true,
+          "description": "Mode record ID to toggle"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "description": "Optional explicit enabled state (omit to flip)"
+        }
+      ]
+    },
+    {
+      "id": "mode.audit_overlaps",
+      "noun": "mode",
+      "verb": "audit_overlaps",
+      "title": "Audit composed mode overlaps",
+      "description": "Audit shared keys across composed modes, separating real clashes from safe disjoint overlaps.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "audit modes",
+      "params": [
+        {
+          "name": "mode",
+          "type": "string",
+          "description": "Optional mode ID to focus the overlap audit on"
+        }
+      ]
+    },
+    {
+      "id": "noun.add_field",
+      "noun": "noun",
+      "verb": "add_field",
+      "title": "Add property field to noun schema",
+      "description": "Append a typed property specification to a noun's schema.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "add field",
+      "params": [
+        {
+          "name": "kind",
+          "type": "ref",
+          "targetKind": "noun",
+          "required": true,
+          "description": "Noun kind to extend"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Property field name to add"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "default": "string",
+          "description": "Property type (string, text, int, bool, enum, ref, date, datetime, path, file, dir, url, json, tags, markdown)"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "description": "Optional human display label"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "Optional field description"
+        },
+        {
+          "name": "targetKind",
+          "type": "ref",
+          "targetKind": "noun",
+          "description": "Target noun kind when type=ref"
+        },
+        {
+          "name": "options",
+          "type": "string",
+          "description": "Comma-separated options when type=enum"
+        },
+        {
+          "name": "default",
+          "type": "string",
+          "description": "Optional default value"
+        }
+      ]
+    },
+    {
+      "id": "noun.remove_field",
+      "noun": "noun",
+      "verb": "remove_field",
+      "title": "Remove property field from noun schema",
+      "description": "Remove a declared property specification from a noun's schema.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "remove field",
+      "params": [
+        {
+          "name": "kind",
+          "type": "ref",
+          "targetKind": "noun",
+          "required": true,
+          "description": "Noun kind to update"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Property field name to remove"
+        }
+      ]
+    },
+    {
+      "id": "noun.inspect",
+      "noun": "noun",
+      "verb": "inspect",
+      "title": "Inspect noun schema, actions, and views",
+      "description": "Return a noun's schema fields, catalog actions, views, and live record count.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "inspect noun",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "noun",
+          "required": true,
+          "description": "Noun kind to inspect"
+        }
+      ]
+    }
+  ]
+}

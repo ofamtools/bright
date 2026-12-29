@@ -20,6 +20,7 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 		respectFocusedDotOnPaneAttach,
 		seedNounComposition,
 		numbersNameThePlace,
+		moveSettingsToTenGroups,
 	} {
 		if err := update(ctx, s); err != nil {
 			return err

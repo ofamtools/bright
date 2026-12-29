@@ -1,20 +1,4 @@
 {
-  "settings": {
-    "ui.tag_programs": {
-      "category": "ui",
-      "description": "A tag can fill in values, leave the text it was typed in, choose the profile of an agent, and make another record such as a question. Off: a tag is only a tag, and #!tag stays in the text.",
-      "title": "Tags Do Something",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.tags_page": {
-      "category": "display",
-      "description": "Show the Tags page (what each tag does, with the fields of the noun it works on) in the page picker and the page pins. Off: only the palette opens it.",
-      "title": "Tags Page",
-      "value": true,
-      "valueType": "bool"
-    }
-  },
   "fields": {
     "tag": [
       {
@@ -58,5 +42,21 @@
         "type": "json"
       }
     ]
+  },
+  "settings": {
+    "ui.tag_programs": {
+      "category": "tasks",
+      "description": "A tag can fill in values, leave the text it was typed in, choose the profile of an agent, and make another record such as a question. Off: a tag is only a tag, and #!tag stays in the text.",
+      "title": "Tags Do Something",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tags_page": {
+      "category": "navigation",
+      "description": "Show the Tags page (what each tag does, with the fields of the noun it works on) in the page picker and the page pins. Off: only the palette opens it.",
+      "title": "Tags Page",
+      "value": true,
+      "valueType": "bool"
+    }
   }
 }

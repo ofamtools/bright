@@ -1,20 +1,27 @@
 {
   "settings": {
-    "ui.path_picker": {
-      "title": "File Picker on Path Fields",
-      "value": "key",
-      "valueType": "enum",
-      "options": ["key", "enter", "off"],
-      "category": "ui",
-      "description": "How a field for a file or a folder opens the file picker. key: f opens it, and enter types as before. enter: enter opens it too, and i types. off: such a field is only text."
-    },
     "ui.file_reader": {
+      "category": "git",
+      "description": "rich: Markdown is laid out, JSON is an outline, CSV is a table and code has colours. plain: the text of the file as it is, with line numbers.",
+      "options": [
+        "rich",
+        "plain"
+      ],
       "title": "How Files Are Read",
       "value": "rich",
-      "valueType": "enum",
-      "options": ["rich", "plain"],
-      "category": "ui",
-      "description": "rich: Markdown is laid out, JSON is an outline, CSV is a table and code has colours. plain: the text of the file as it is, with line numbers."
+      "valueType": "enum"
+    },
+    "ui.path_picker": {
+      "category": "git",
+      "description": "How a field for a file or a folder opens the file picker. key: f opens it, and enter types as before. enter: enter opens it too, and i types. off: such a field is only text.",
+      "options": [
+        "key",
+        "enter",
+        "off"
+      ],
+      "title": "File Picker on Path Fields",
+      "value": "key",
+      "valueType": "enum"
     }
   }
 }

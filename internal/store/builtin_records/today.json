@@ -15,14 +15,17 @@
       "valueType": "bool"
     },
     "ui.nouns_packed_sections": {
-      "category": "ui",
+      "category": "navigation",
       "description": "On the Nouns page, show Missing actions right below the last action. Off: keep them at the bottom of the page.",
+      "pages": [
+        "nouns"
+      ],
       "title": "Missing Actions Right Below Actions",
       "value": true,
       "valueType": "bool"
     },
     "ui.prototypes_work_pages_first": {
-      "category": "ui",
+      "category": "navigation",
       "description": "Show the Work pages tab first on the Prototypes page and open the page on it.",
       "title": "Work Pages First on Prototypes",
       "value": true,
@@ -30,7 +33,11 @@
     },
     "ui.tasks_today_views": {
       "category": "tasks",
-      "description": "Show switchable Assigned and Created \u0026 Modified views on Tasks Today (Y), Today page/modal (g y / g Y), Task drawer, and Inspector.",
+      "description": "Show switchable Assigned and Created & Modified views on Tasks Today (Y), Today page/modal (g y / g Y), Task drawer, and Inspector.",
+      "pages": [
+        "tasks",
+        "today"
+      ],
       "title": "Tasks Today Filter Views",
       "value": true,
       "valueType": "bool"
@@ -38,6 +45,10 @@
     "ui.today_includes_subtasks": {
       "category": "tasks",
       "description": "Count every subtask of a task marked for Today as on Today too, at any depth.",
+      "pages": [
+        "tasks",
+        "today"
+      ],
       "title": "Today Includes Subtasks",
       "value": true,
       "valueType": "bool"

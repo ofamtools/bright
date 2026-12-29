@@ -29,8 +29,8 @@ func TestSeedPromptArtifactSettingAndSchemas(t *testing.T) {
 	if got := setting.StringProp("valueType"); got != "bool" {
 		t.Errorf("signals.pin_prompt_artifacts valueType = %q, want bool", got)
 	}
-	if got := setting.StringProp("category"); got != "signals" {
-		t.Errorf("signals.pin_prompt_artifacts category = %q, want signals", got)
+	if got := setting.StringProp("category"); got != "automation" {
+		t.Errorf("signals.pin_prompt_artifacts category = %q, want automation", got)
 	}
 
 	// 2. Artifact noun schemas expose typed prompt-artifact properties.

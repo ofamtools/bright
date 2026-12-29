@@ -83,7 +83,9 @@ func (a *App) planTopBar(sw int, open string, badges []topBadge, pal render.Pale
 	// The pages of agents get what is left when the pinned ones are only a count.
 	pages, ends := a.pagesForTabs()
 	room := sw - fixed - right
-	room -= max(0, runewidth.StringWidth(ptyModeLabel)-runewidth.StringWidth(badges[0].label)) // they stay when you go into a pane
+	if len(badges) > 0 {
+		room -= max(0, runewidth.StringWidth(ptyModeLabel)-runewidth.StringWidth(badges[0].label)) // they stay when you go into a pane
+	}
 	if openPin >= 0 {
 		// Only one tab is open, and the open pin is not among those that are counted.
 		room -= max(widest, shortTab+2) + textWidth(pinSign(len(pins)-1))
@@ -216,7 +218,7 @@ func squeeze(bar topBar, used, sw int) topBar {
 	if over() > 0 && !bar.noBrand {
 		used, bar.noBrand = used-badgesWidth(topBadge{label: brandLabel}), true
 	}
-	if over() > 0 && bar.badges[0].label == ptyModeLabel {
+	if over() > 0 && len(bar.badges) > 0 && bar.badges[0].label == ptyModeLabel {
 		bar.badges[0].label = ptyModeShort
 	}
 	for i := range bar.badges {
@@ -279,8 +281,12 @@ func (a *App) untabbedPage(pal render.Palette) topBadge {
 	return topBadge{label: f.Badge.Text, fg: pal.Bg, bg: pal.SemanticColor(f.Badge.Color)}
 }
 
-// topBadges are the badges at the right, the outermost first.
+// topBadges are the badges at the right, the outermost first, as far as ui.topbar_right_stats shows them.
 func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
+	show := a.ui.settingValue("ui.topbar_right_stats", "full")
+	if show == "off" {
+		return nil
+	}
 	mode := topBadge{label: strings.ToUpper(a.ui.currentMajorMode()), id: "mode", fg: pal.Cyan, bg: pal.SurfaceHi}
 	switch {
 	case a.ui.typing():
@@ -291,6 +297,9 @@ func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
 		mode.label, mode.fg, mode.bg = "LIVE (ctrl+g)", pal.Bg, pal.Focus
 	}
 	out := []topBadge{mode}
+	if show == "minimal" {
+		return out
+	}
 	if pomo, ok := a.ui.activePomodoro(); ok {
 		colors := map[string]vt.Color{"focus": pal.Emerald, "break": pal.Amber, "paused": pal.Muted}
 		state := pomo.StringProp("state")
