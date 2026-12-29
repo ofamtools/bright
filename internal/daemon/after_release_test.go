@@ -148,6 +148,9 @@ func TestAnUpdateThatWaitsForAllPipelines(t *testing.T) {
 		}
 	}
 	later(followsAfterAll) // the other one is still at work
+	if resp := asksToUpdate(t, sock); resp.Later != followsAfterAll {
+		t.Fatalf("asked after the release, the answer is %+v", resp)
+	}
 	runs := updates(t, st)
 	if len(runs) != 1 {
 		t.Fatalf("the update has %d runs", len(runs))

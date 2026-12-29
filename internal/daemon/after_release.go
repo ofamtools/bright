@@ -66,10 +66,13 @@ func (s *Server) followsLater(ctx context.Context) string {
 	return followsAfterRelease
 }
 
-// waitForRelease has the update begin when the release is done. It says so, or nothing when the update
-// can be done now.
+// waitForRelease has the update begin when the release, or all that runs, is done. It says so, or
+// nothing when the update can be done now.
 func (s *Server) waitForRelease(ctx context.Context) string {
 	release, running := s.releaseAtWork(ctx)
+	if release == "" && s.waitsForAll(ctx) {
+		release = s.dispatcher.Releases().Others(ctx, s.pipeline.AtWork(), s.updatePipeline(ctx))
+	}
 	if release == "" || !s.store.SettingOn(ctx, domain.WaitForReleaseSetting) {
 		return ""
 	}

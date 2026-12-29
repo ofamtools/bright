@@ -2,6 +2,7 @@ package release
 
 import (
 	"context"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/pipeline"
@@ -16,6 +17,18 @@ func (b *Book) AmongRuns(ctx context.Context, runIDs []string) (making []domain.
 		}
 	}
 	return making
+}
+
+// Others are the names of those of the runs that are not of a pipeline.
+func (b *Book) Others(ctx context.Context, runIDs []string, pipelineID string) string {
+	var titles []string
+	for _, id := range runIDs {
+		run, err := b.store.Get(ctx, domain.Ref{Kind: "run", ID: id})
+		if err == nil && run.StringProp("pipelineId") != pipelineID {
+			titles = append(titles, run.Title())
+		}
+	}
+	return strings.Join(titles, " and ")
 }
 
 // Pipelines are the IDs of all pipelines that make releases.
