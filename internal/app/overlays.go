@@ -341,10 +341,12 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		frame.drawTitle("Contextual Help — This Noun · This Page · Global (?) · alt+k mark", 14)
 		recLbl := "none"
 		if rec, ok := a.focusedRecord(); ok {
-			recLbl = fmt.Sprintf("%s:%s (%s)", rec.Kind, rec.ID, render.Truncate(rec.Title(), 24))
+			recLbl = rec.Kind
+			if title := rec.Title(); title != rec.ID {
+				recLbl += " · " + render.Truncate(title, 24)
+			}
 		}
-		sec := cmp.Or(domain.FormatValue(a.markContextSnapshot()["section"]), "main")
-		frame.drawSubtitle(fmt.Sprintf("Page: %s/%s · Record: %s · Major: %s · Minor: %s", facts.Page, sec, recLbl, facts.MajorMode, cmp.Or(strings.Join(facts.MinorModes, ", "), "none")), pal.Emerald)
+		frame.drawSubtitle(fmt.Sprintf("Page: %s/%s · Record: %s · Major: %s · Minor: %s", facts.Page, a.focusSection(facts, false), recLbl, facts.MajorMode, cmp.Or(strings.Join(facts.MinorModes, ", "), "none")), pal.Emerald)
 		frame.advance(1)
 		entries := a.helpEntries(facts)
 		cur := clampIdx(a.ui.overlayIndex(), len(entries))

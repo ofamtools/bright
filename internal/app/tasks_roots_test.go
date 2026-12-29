@@ -298,3 +298,22 @@ func TestDoneViewOfTodayListsFinishedRootTasks(t *testing.T) {
 		t.Fatalf("the tab counts other tasks than the list: %q", row)
 	}
 }
+
+func TestHelpNamesTheSectionUnderIt(t *testing.T) {
+	u := rootsTasks(t)
+	help := func(want string) {
+		t.Helper()
+		u.press("?")
+		line := u.line("Page: tasks/")
+		u.press("esc")
+		if !strings.Contains(line, want) {
+			t.Fatalf("the help says %q, want %q", line, want)
+		}
+	}
+	help("Page: tasks/tasks:roots · Record: task · Website ·")
+	u.press("ctrl+w", "l")
+	help("Page: tasks/hub_split ·")
+	if got := u.a.markContextSnapshot()["section"]; got != "hub_split" {
+		t.Fatalf("a mark in the hub says %v", got)
+	}
+}

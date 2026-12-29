@@ -871,25 +871,32 @@ func (a *App) history() recent.Actions {
 	})
 }
 
-func (a *App) markContextSnapshot() map[string]any {
-	f := a.currentFacts()
-	sec := "main"
+// focusSection names the part of the page that has the focus. An open overlay covers
+// it, unless the caller asks for what lies under it. The page is asked itself: f has nothing
+// of its lists while an overlay is open.
+func (a *App) focusSection(f domain.Facts, includeOverlay bool) string {
+	here := a.focusFacts()
 	switch {
 	case a.ui.inTerminal():
-		sec = "live_terminal"
-	case a.sideTabsFocused():
-		sec = "side_tabs"
+		return "live_terminal"
+	case a.sideTabsFocused(), !includeOverlay && a.sideTabs.hasKeys():
+		return "side_tabs"
 	case f.DotFocused:
-		sec = "dot:" + f.DotKind
-	case f.OverlayOpen:
-		sec = "overlay:" + f.OverlayKind
-	case f.Extra["hubFocus"] == "true":
-		sec = "hub_split"
-	case f.Extra["dockFocus"] == "true":
-		sec = "panes_dock"
-	case f.Extra["tasksList"] != "":
-		sec = "tasks:" + f.Extra["tasksList"]
+		return "dot:" + f.DotKind
+	case includeOverlay && f.OverlayOpen:
+		return "overlay:" + f.OverlayKind
+	case here.Extra["hubFocus"] == "true":
+		return "hub_split"
+	case here.Extra["dockFocus"] == "true":
+		return "panes_dock"
+	case here.Guards["tasksList"] != "":
+		return "tasks:" + here.Guards["tasksList"]
 	}
+	return "main"
+}
+
+func (a *App) markContextSnapshot() map[string]any {
+	f := a.currentFacts()
 	var guardParts []string
 	for _, k := range slices.Sorted(maps.Keys(f.Extra)) {
 		if v := strings.TrimSpace(f.Extra[k]); v != "" {
@@ -898,7 +905,7 @@ func (a *App) markContextSnapshot() map[string]any {
 	}
 	out := map[string]any{
 		"page":       f.Page,
-		"section":    sec,
+		"section":    a.focusSection(f, true),
 		"majorMode":  f.MajorMode,
 		"minorModes": strings.Join(f.MinorModes, ", "),
 		"guards":     strings.Join(guardParts, ", "),
