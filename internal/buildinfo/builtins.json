@@ -1,4 +1,4 @@
-{"version":"v0.3.215",
+{"version":"v0.3.216",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -245,7 +245,7 @@
 ,{"id":"spec.image.copy","title":"copy image","action":"image.copy","key":"C","mode":"minor.image"}
 ,{"id":"spec.image.copy_markdown","title":"copy md image","action":"image.copy_markdown","key":"P","mode":"minor.image"}
 ,{"id":"spec.image.inspect","title":"inspect image","action":"image.inspect","key":"N","mode":"minor.image"}
-,{"id":"spec.lane.archive_finished","title":"archive merged","action":"lane.archive_finished","key":"A","mode":"minor.lane","when":"page==pipelines"}
+,{"id":"spec.lane.archive_finished","title":"archive merged","action":"lane.archive_finished","key":"A","mode":"minor.lane","when":"page==lanes || page==pipelines"}
 ,{"id":"spec.link.attach_task","title":"attach task","action":"link.attach_task","key":"t a","mode":"minor.link","when":"focusedKind==link"}
 ,{"id":"spec.link.open","title":"open link","action":"link.open","key":"o","mode":"minor.link","when":"focusedKind==link"}
 ,{"id":"spec.link.summarize","title":"summarize link","action":"link.summarize","key":"s","mode":"minor.link","when":"focusedKind==link"}
@@ -634,6 +634,7 @@
 ,{"id":"ui.input_command_timeout_sec","title":"Time for a Command in a Textbox","value":20}
 ,{"id":"ui.input_prefixes","title":"Sigils (@ / $ #)","value":true}
 ,{"id":"ui.inspector","title":"Show Inspector Drawer","value":true}
+,{"id":"ui.lanes_own_page","title":"Lanes as a Page of Its Own","value":true}
 ,{"id":"ui.markdown_components","title":"Rich Markdown Components","value":true}
 ,{"id":"ui.markdown_text","title":"Show Texts as Markdown","value":true}
 ,{"id":"ui.modal_filter_mode","title":"Modal Filter Mode","value":"fuzzy"}
@@ -677,7 +678,7 @@
 ,{"id":"ui.pipelines_group_releases","title":"Pipelines: One Row for Each Release","value":true}
 ,{"id":"ui.pipelines_lanes_first","title":"Pipelines Page Lanes-First Accordion","value":true}
 ,{"id":"ui.pipelines_page","title":"New Pipelines Page","value":true}
-,{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"lanes, helpers, pipelines"}
+,{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"pipelines, helpers"}
 ,{"id":"ui.project_colors","title":"Project Colors on Panes & Tasks","value":true}
 ,{"id":"ui.project_review_page","title":"Project Show & Review Page","value":true}
 ,{"id":"ui.project_theme","title":"Apply Active Project Theme","value":true}
@@ -1351,6 +1352,7 @@
 ,{"id":"system","title":"System"}
 ,{"id":"audio","title":"Audio"}
 ,{"id":"helpers","title":"Helpers"}
+,{"id":"lanes","title":"Lanes"}
 ,{"id":"releases","title":"Releases"}
 ,{"id":"topics","title":"Topics"}
 ,{"id":"prs","title":"Pull requests"}
@@ -1361,7 +1363,6 @@
 ,{"id":"dirty","title":"Dirty"}
 ,{"id":"worktrees","title":"Worktrees"}
 ,{"id":"repos","title":"Repos"}
-,{"id":"lanes","title":"Lanes"}
 ],
 "nouns":[
 {"id":"answer","title":"Answers"}

@@ -1,5 +1,69 @@
 [
 {
+  "version": "v0.3.216",
+  "date": "2026-12-29",
+  "summary": "Standalone Lanes page, Pipelines opening on Pipelines first, A archive fix, and Mabuchii README with animated lantern logos",
+  "changes": [
+    {
+      "text": "[[Standalone Lanes Page]] gives Lanes its own top-level page in the navigation rail and page picker (`ui.lanes_own_page`)",
+      "where": "Lanes ({page:lanes}) in the left Pages rail or the page picker (`g j`)",
+      "open": "lanes",
+      "steps": [
+        {
+          "key": "g j",
+          "does": "opens the page picker with `═ Lanes` listed as its own page (`esc` closes it)"
+        },
+        {
+          "key": "space",
+          "does": "expands or collapses the focused lane tree (`enter` also toggles a lane with sublanes)"
+        },
+        {
+          "key": "}",
+          "does": "jumps to the next root lane (`{` jumps to the previous root lane, with count support)"
+        }
+      ],
+      "expect": "Lanes opens without the Pipelines tab bar, keeps its lane tree, progress bars, linked panes, and dossiers, and returns to a Pipelines tab if `ui.lanes_own_page` is turned off.",
+      "setting": "ui.lanes_own_page",
+      "feature": "Lanes"
+    },
+    {
+      "text": "[[Pipelines Default Tab]] opens Pipelines ({page:pipelines}) directly on the Pipelines tab with `Pipelines`, `Helpers`, and `Releases` tabs (`ui.pipelines_tabs`)",
+      "where": "Pipelines ({page:pipelines})",
+      "open": "pipelines",
+      "steps": [
+        {
+          "key": ")",
+          "does": "cycles forward through `Pipelines`, `Helpers`, and `Releases` (`(` cycles backward)"
+        }
+      ],
+      "expect": "Opening Pipelines lands directly on Pipelines runs instead of Lanes, and its tab row omits Lanes while `ui.lanes_own_page` is on.",
+      "setting": "ui.pipelines_tabs",
+      "feature": "Pipelines"
+    },
+    {
+      "text": "[[Archive Merged Lanes Key]] fixes `A` (`archive merged`) so it triggers on the standalone Lanes page ({page:lanes}) as well as Pipelines",
+      "where": "Lanes ({page:lanes}) with a lane row focused",
+      "open": "lanes",
+      "steps": [
+        {
+          "key": "A",
+          "does": "runs `archive merged` (`lane.archive_finished`) to archive lane trees whose root and sublanes are all merged"
+        }
+      ],
+      "expect": "Pressing `A` on Lanes invokes `archive merged` instead of doing nothing (still works on Pipelines when `ui.lanes_own_page` is off).",
+      "feature": "Lanes"
+    },
+    {
+      "text": "[[Mabuchii README & Lantern Logos]] replaces the legacy bright README with an o-family Mabuchii README and dark/light animated glowing lantern SVGs",
+      "where": "Repository root `README.md` and `assets/`",
+      "look": "Open `README.md` on GitHub or locally and inspect `assets/logo-animated-dark.svg`, `assets/logo-animated-light.svg`, `assets/logo-dark.svg`, `assets/logo-light.svg`, `assets/icon-animated.svg`, and `assets/icon.svg`.",
+      "expect": "`README.md` displays theme-aware animated lantern wordmarks, shields.io release/Go/ofam.dev badges, `go install` snippets for `mab`, updated keybindings, and the `ofam.dev` library table.",
+      "feature": "Docs"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.215",
   "date": "2026-12-29",
   "summary": "Respect PATH directory order when resolving the installed binary",

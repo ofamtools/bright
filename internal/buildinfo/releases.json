@@ -1,4 +1,12 @@
 [
+{"version":"v0.3.216","since":"v0.3.215",
+"keys":[
+{"what":"changed","now":{"id":"spec.lane.archive_finished","title":"archive merged","action":"lane.archive_finished","key":"A","mode":"minor.lane","when":"page==lanes || page==pipelines"},"was":{"id":"spec.lane.archive_finished","title":"archive merged","action":"lane.archive_finished","key":"A","mode":"minor.lane","when":"page==pipelines"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.lanes_own_page","title":"Lanes as a Page of Its Own","value":true}}
+,{"what":"changed","now":{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"pipelines, helpers"},"was":{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"lanes, helpers, pipelines"}}
+]},
 {"version":"v0.3.215","since":"v0.3.214"},
 {"version":"v0.3.214","since":"v0.3.213"},
 {"version":"v0.3.213","since":"v0.3.212",
