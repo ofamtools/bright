@@ -1,5 +1,39 @@
 [
 {
+  "version": "v0.3.232",
+  "date": "2026-12-29",
+  "summary": "Single 6-step serial release pipeline, data-driven queue limits (maxReady/maxBatch/maxRetries/clashLimit), and 3-bucket No-Magic-Policy-Numbers rule",
+  "changes": [
+    {
+      "text": "[[Single 6-Step Serial Release Pipeline]] collapses the 4 chained release pipelines (26 steps) into one 6-step serial pipeline (`out-take` → `out-prep` → `out-test` → `out-write-news` → `out-ship` → `out-install`) that takes 1 branch at a time with zero parallel review/repair agents and 1 shot max",
+      "feature": "Releases",
+      "where": "Pipelines (`{page:pipelines}`) and Queues (`{page:queues}`)",
+      "look": "Open `Release Mabuchii (Serial)` on Pipelines — 6 steps total, running 1 branch at a time with targeted local tests and full gates on GitHub Actions.",
+      "expect": "No more parallel ready-for-release storms or multi-attempt repair loops; on any failure or clash, the single branch goes straight to waits_for_you so an agent takes over."
+    },
+    {
+      "text": "[[Data-Driven Queue Concurrency & Retry Settings]] adds editable `maxReady`, `maxBatch`, `maxRetries`, and `clashLimit` properties to the `queue` noun (all defaulting to `1` on `bright-goes-out`), replacing hardcoded retry constants",
+      "feature": "Queues",
+      "where": "Queues (`{page:queues}`) or Data (`{page:data}`) -> `queue` records",
+      "steps": [
+        {
+          "keys": "e",
+          "does": "edits `maxReady`, `maxBatch`, `maxRetries`, or `clashLimit` directly on any queue record"
+        }
+      ],
+      "expect": "Queue concurrency, batch size, and retry caps are live editable record properties instead of hardcoded Go constants."
+    },
+    {
+      "text": "[[No-Magic-Policy-Numbers 3-Bucket Rule]] codifies in `AGENTS.md` that behavioral knobs live on settings/nouns, keys/labels come from live registries, and UI prose belongs in data-driven copy files",
+      "feature": "Docs",
+      "where": "Repository root `AGENTS.md`",
+      "look": "Read the 3-Bucket Rule under Constitutional Laws & Single-System Model in `AGENTS.md`.",
+      "expect": "Prevents future hardcoded retry/concurrency/timeout constants in Go code."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.231",
   "date": "2026-12-29",
   "summary": "Unified single left rail + PAGES accordion, branching Undo/Redo Tree + ctrl+r redo, dynamic live key hints + ctrl+m filter mode, and honest hand-in-to-out Release Timing wait",
