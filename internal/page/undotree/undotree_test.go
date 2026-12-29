@@ -253,3 +253,22 @@ func TestUndoTreePageDualModeActionEffects(t *testing.T) {
 		t.Fatalf("open_record effect = %#v, want Follow t-1", effs)
 	}
 }
+
+func TestUndoTreePageOfALongTreeSaysWhatItLeavesOut(t *testing.T) {
+	// un-1 and un-2 are too old to be here. un-3 and un-4 came after un-2, on two branches.
+	tree := sampleSnap().tree
+	tree.Nodes, tree.Total = tree.Nodes[2:], 4
+	rows := buildGraph(tree)
+	if len(rows) != 3 || rows[0].node.ID != "un-4" || rows[0].lane != 0 || rows[1].lane != 1 {
+		t.Fatalf("rows = %+v, want un-4 on lane 0 and un-3 on a lane of its own", rows)
+	}
+	root := rows[2]
+	if root.isCurrent || root.node.StepsUp != 3 || !strings.Contains(root.node.Summary, "2 older changes not shown") {
+		t.Fatalf("root = %+v", root)
+	}
+	s := sampleSnap()
+	s.tree = tree
+	if out := renderText(newPage(), s, 120, 32); !strings.Contains(out, "2 of 4 nodes") {
+		t.Fatalf("the page does not say how many nodes there are:\n%s", out)
+	}
+}

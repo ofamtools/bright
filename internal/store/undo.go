@@ -175,6 +175,9 @@ func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec
 	if err == nil {
 		ev, err = s.appendEventTx(withSkipUndoTree(ctx), tx, "record.undone", rec.Ref(), map[string]any{"undoneSeq": undoneSeq, "restored": rec.Ref().String()})
 	}
+	if err == nil {
+		err = takeOffUndoPathTx(ctx, tx, undoneSeq)
+	}
 	if err != nil {
 		_ = tx.Rollback()
 		s.mu.Unlock()

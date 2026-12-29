@@ -74,6 +74,22 @@ func TestPageOrderMovesAreOneChangeAndGoBack(t *testing.T) {
 	u.wantTitles("1 Focus, 2 Data")
 }
 
+func TestTakenBackPagesAreDoneAgainAndTakenBackAgain(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.press("g", "5", "g", "\\", "-")
+	const hidden = "1 Focus, 2 By pane, 3 Feed, 4 Agents, 5 Pipelines"
+	u.wantTitles(hidden)
+	for range 2 {
+		u.press("u")
+		u.wantTitles(firstPages)
+		if err := u.a.runAction("record.redo", nil); err != nil {
+			t.Fatal(err)
+		}
+		u.a.refreshCacheIfNeeded()
+		u.wantTitles(hidden)
+	}
+}
+
 func TestPageNumbersAreThePlacesYouSee(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.make("Roadmap")

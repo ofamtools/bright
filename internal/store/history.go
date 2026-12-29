@@ -26,7 +26,7 @@ const (
 		 ORDER BY seq DESC
 		 LIMIT ?`
 	undoneSeqsQuery       = `SELECT payload_json FROM events WHERE kind = 'record.undone'`
-	undoneSeqsForRefQuery = `SELECT payload_json FROM events WHERE kind = 'record.undone' AND ref_kind = ? AND ref_id = ?`
+	undoneSeqsForRefQuery = `SELECT payload_json FROM events WHERE kind IN ('record.undone', 'record.redone') AND ref_kind = ? AND ref_id = ? ORDER BY seq`
 )
 
 // RecordHistory returns newest-first change sets for a single record, including
@@ -226,6 +226,9 @@ func loadUndoneSeqsForRefLocked(ctx context.Context, db *sql.DB, ref domain.Ref)
 		}
 		if seq, ok := parseUndoneSeq(payload["undoneSeq"]); ok {
 			undone[seq] = true
+		}
+		if seq, ok := parseUndoneSeq(payload["redoneSeq"]); ok {
+			delete(undone, seq)
 		}
 	}
 	return undone, rows.Err()

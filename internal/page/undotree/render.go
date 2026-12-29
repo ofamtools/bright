@@ -92,7 +92,11 @@ func rowFields(r graphRow, idx int, s page.Snapshot) []value.Field {
 }
 
 func (p *Page) pageValues(s page.Snapshot, allN, activeN, forksN int) []value.Field {
-	metrics := fmt.Sprintf("  %d nodes · %d branches · %d steps from root", len(p.tree.Nodes), p.tree.BranchCount, p.tree.Depth)
+	nodes := fmt.Sprint(len(p.tree.Nodes))
+	if p.tree.Total > len(p.tree.Nodes) {
+		nodes += fmt.Sprintf(" of %d", p.tree.Total)
+	}
+	metrics := fmt.Sprintf("  %s nodes · %d branches · %d steps from root", nodes, p.tree.BranchCount, p.tree.Depth)
 	if p.tree.ForkCount > 0 {
 		metrics += fmt.Sprintf(" · %d forks", p.tree.ForkCount)
 	}

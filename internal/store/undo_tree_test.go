@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -301,7 +303,219 @@ func TestUndoTreePersistsAcrossReopenAndLazyBootstraps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lazy bootstrap UndoTree: %v", err)
 	}
-	if len(boot.Nodes) == 0 {
-		t.Fatalf("expected lazy bootstrap to populate nodes from events")
+	if len(boot.Nodes) != 3 || boot.ForkCount != 1 || boot.BranchCount != 2 || boot.CurrentID != alphaID {
+		t.Fatalf("bootstrapped tree = nodes:%d forks:%d branches:%d at:%s, want 3/1/2 at %s", len(boot.Nodes), boot.ForkCount, boot.BranchCount, boot.CurrentID, alphaID)
+	}
+}
+
+func dropUndoTree(t *testing.T, st *Store) {
+	t.Helper()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if _, err := st.db.Exec(`DELETE FROM undo_nodes; DELETE FROM undo_state;`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func titleOf(t *testing.T, st *Store, ref domain.Ref) string {
+	t.Helper()
+	rec, err := st.Get(t.Context(), ref)
+	if errors.Is(err, ErrNotFound) {
+		return "(gone)"
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rec.Title()
+}
+
+// wantUndo presses u once for each title, and compares what the record is called then.
+func wantUndo(t *testing.T, st *Store, ref domain.Ref, titles ...string) {
+	t.Helper()
+	for i, want := range titles {
+		if msg, err := st.Undo(t.Context()); err != nil {
+			t.Fatalf("undo %d: %v", i+1, err)
+		} else if got := titleOf(t, st, ref); got != want {
+			t.Fatalf("undo %d (%s): title = %q, want %q", i+1, msg, got, want)
+		}
+	}
+}
+
+func openWithTitles(t *testing.T, titles ...string) (*Store, domain.Ref) {
+	t.Helper()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	task, err := st.Create(t.Context(), "task", "t1", map[string]any{"title": titles[0]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range titles[1:] {
+		if _, err := st.SetProperty(t.Context(), task.Ref(), "title", title); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return st, task.Ref()
+}
+
+// lastSeq is the change that gave the record its title.
+func lastSeq(t *testing.T, st *Store, ref domain.Ref) int64 {
+	t.Helper()
+	changes, err := st.ChangesOf(t.Context(), ref, 1)
+	if err != nil || len(changes) != 1 {
+		t.Fatalf("ChangesOf = %v, %v", changes, err)
+	}
+	return changes[0].Seq
+}
+
+func TestUndoTreeOfAnOldHistoryLeavesOutWhatWasUndone(t *testing.T) {
+	st, ref := openWithTitles(t, "Origin", "V1", "V2")
+	wantUndo(t, st, ref, "V1", "Origin")
+	if _, err := st.SetProperty(t.Context(), ref, "title", "B1"); err != nil {
+		t.Fatal(err)
+	}
+	dropUndoTree(t, st)
+	tree, err := st.UndoTree(t.Context(), 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tree.Nodes) != 4 || tree.ForkCount != 1 || tree.BranchCount != 2 || tree.Depth != 2 {
+		t.Fatalf("tree = nodes:%d forks:%d branches:%d depth:%d, want 4/1/2/2", len(tree.Nodes), tree.ForkCount, tree.BranchCount, tree.Depth)
+	}
+	wantUndo(t, st, ref, "Origin", "(gone)")
+}
+
+func TestUndoDoesNotComeToWhatWasTakenBack(t *testing.T) {
+	for _, rebuilt := range []bool{false, true} { // the tree as it is kept, and made from the history
+		t.Run(fmt.Sprintf("rebuilt=%v", rebuilt), func(t *testing.T) {
+			ctx := t.Context()
+			st, ref := openWithTitles(t, "Origin", "V1", "V2")
+			if err := st.TakeBack(ctx, ref, lastSeq(t, st, ref), map[string]any{"title": "V1"}); err != nil {
+				t.Fatal(err)
+			}
+			if rebuilt {
+				dropUndoTree(t, st)
+			}
+			wantUndo(t, st, ref, "Origin")
+			for _, want := range []string{"V1", "V2"} {
+				if _, err := st.Redo(ctx); err != nil || titleOf(t, st, ref) != want {
+					t.Fatalf("redo: title = %q, %v, want %q", titleOf(t, st, ref), err, want)
+				}
+			}
+			lastSeq(t, st, ref) // done again, so it stands again
+
+			// An earlier change is taken back: only that one is stepped over.
+			if _, err := st.SetProperty(ctx, ref, "priority", "high"); err != nil {
+				t.Fatal(err)
+			}
+			changes, err := st.ChangesOf(ctx, ref, 2)
+			if err != nil || len(changes) != 2 {
+				t.Fatalf("ChangesOf = %v, %v", changes, err)
+			}
+			if err := st.TakeBack(ctx, ref, changes[1].Seq, map[string]any{"title": "V1"}); err != nil {
+				t.Fatal(err)
+			}
+			if rebuilt {
+				dropUndoTree(t, st)
+			}
+			wantUndo(t, st, ref, "V1", "Origin", "(gone)")
+		})
+	}
+}
+
+func TestUndoStepsOverADeleteThatWasTakenBack(t *testing.T) {
+	ctx := t.Context()
+	st, ref := openWithTitles(t, "Origin", "V1")
+	if err := st.Delete(ctx, ref); err != nil {
+		t.Fatal(err)
+	}
+	tree, err := st.UndoTree(ctx, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UndoChangeSet(ctx, ref, tree.Nodes[len(tree.Nodes)-1].Seq); err != nil {
+		t.Fatal(err)
+	}
+	wantUndo(t, st, ref, "Origin")
+}
+
+func TestSingleNodeOfARenameMovesTheRecord(t *testing.T) {
+	for _, relink := range []bool{false, true} {
+		t.Run(fmt.Sprintf("relink=%v", relink), func(t *testing.T) {
+			ctx := t.Context()
+			st, was := openWithTitles(t, "Origin")
+			lane, err := st.Create(ctx, "lane", "l1", map[string]any{"title": "Lane", "taskId": was.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.Relate(ctx, lane.Ref(), "about", was, nil); err != nil {
+				t.Fatal(err)
+			}
+			now := domain.Ref{Kind: "task", ID: "t2"}
+			if relink {
+				_, err = st.Relink(ctx, was, now)
+			} else {
+				_, err = st.SetProperty(ctx, was, "id", now.ID)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			tree, err := st.UndoTree(ctx, 50)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rename := tree.CurrentID
+			if _, err := st.SetProperty(ctx, now, "title", "Later"); err != nil {
+				t.Fatal(err)
+			}
+			check := func(at, gone domain.Ref) {
+				t.Helper()
+				if a, b := titleOf(t, st, at), titleOf(t, st, gone); a != "Later" || b != "(gone)" {
+					t.Fatalf("%s = %q, %s = %q, want one record with its later title", at, a, gone, b)
+				}
+				if rels, err := st.Related(ctx, at, "about"); err != nil || len(rels) != 1 {
+					t.Fatalf("relations of %s = %v, %v", at, rels, err)
+				}
+				if rec, _ := st.Get(ctx, lane.Ref()); relink && rec.StringProp("taskId") != at.ID {
+					t.Fatalf("taskId = %q, want %q", rec.StringProp("taskId"), at.ID)
+				}
+			}
+			if _, err := st.UndoRevertNode(ctx, rename); err != nil {
+				t.Fatal(err)
+			}
+			check(was, now)
+			if _, err := st.UndoRevertNode(ctx, rename); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("second revert = %v, want ErrNotFound", err)
+			}
+			if _, err := st.UndoApplyNode(ctx, rename); err != nil {
+				t.Fatal(err)
+			}
+			check(now, was)
+		})
+	}
+}
+
+func TestUndoTreeWindowKeepsTheShapeOfTheWholeTree(t *testing.T) {
+	ctx := t.Context()
+	st, ref := openWithTitles(t, "0", "1", "2", "3", "4", "5", "6", "7")
+	tree, err := st.UndoTree(ctx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tree.Nodes) != 3 || tree.Total != 8 || tree.Depth != 8 || tree.Nodes[0].ParentID == "" {
+		t.Fatalf("window = %d of %d, depth %d, first parent %q", len(tree.Nodes), tree.Total, tree.Depth, tree.Nodes[0].ParentID)
+	}
+	wantUndo(t, st, ref, "6", "5", "4", "3", "2")
+	if tree, err = st.UndoTree(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	first, last := tree.Nodes[0], tree.Nodes[2]
+	if len(tree.Nodes) != 3 || first.ID != tree.CurrentID || tree.Depth != 3 || len(first.Changes) == 0 {
+		t.Fatalf("where you are is not in the window: %+v", tree)
+	}
+	if last.StepsUp != 0 || last.StepsDown != 5 || !last.OnActivePath {
+		t.Fatalf("newest = up:%d down:%d active:%v, want 0/5/true", last.StepsUp, last.StepsDown, last.OnActivePath)
 	}
 }

@@ -33,12 +33,6 @@ func withSkipUndoTree(ctx context.Context) context.Context {
 	return context.WithValue(ctx, skipUndoTreeKey{}, true)
 }
 
-type undoRow struct {
-	id, parentID, activeChildID, batchID, kind, refKind, refID, summary string
-	seq                                                                 int64
-	createdAt                                                           time.Time
-}
-
 func summarizeUndoEvent(ev domain.Event) string {
 	switch ev.Kind {
 	case "record.created":
@@ -89,7 +83,7 @@ func (s *Store) ensureUndoTreeTx(ctx context.Context, tx *sql.Tx, beforeSeq int6
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM undo_state WHERE id=1`).Scan(&has); err != nil || has > 0 {
 		return err
 	}
-	q, args := `SELECT seq, ts, kind, ref_kind, ref_id, payload_json FROM events WHERE kind IN ('record.created','record.updated','record.deleted','record.undone')`, []any(nil)
+	q, args := `SELECT seq, ts, kind, ref_kind, ref_id, payload_json FROM events WHERE kind IN ('record.created','record.updated','record.deleted','record.undone','record.redone')`, []any(nil)
 	if beforeSeq > 0 {
 		q, args = q+` AND seq < ?`, []any{beforeSeq}
 	}
@@ -101,17 +95,19 @@ func (s *Store) ensureUndoTreeTx(ctx context.Context, tx *sql.Tx, beforeSeq int6
 	if err != nil {
 		return err
 	}
-	undone, byBatch := map[int64]bool{}, map[string]int{}
-	type bootNode struct {
-		row    undoRow
-		undone bool
-		count  int
-	}
-	var chain []bootNode
+	// Do again in memory what the history says, so that what was undone is a branch of its own.
+	links, nodeOf, byBatch, count := domain.NewUndoLinks(""), map[int64]string{}, map[string]int{}, map[string]int{}
+	var nodes []domain.UndoNode
 	for _, ev := range all {
-		if ev.Kind == "record.undone" {
-			if u, ok := parseUndoneSeq(ev.Payload["undoneSeq"]); ok {
-				undone[u] = true
+		switch ev.Kind {
+		case "record.undone":
+			if seq, ok := parseUndoneSeq(ev.Payload["undoneSeq"]); ok {
+				links.TakeBack(nodeOf[seq])
+			}
+			continue
+		case "record.redone":
+			if seq, ok := parseUndoneSeq(ev.Payload["redoneSeq"]); ok {
+				links.Redone(nodeOf[seq])
 			}
 			continue
 		}
@@ -119,48 +115,68 @@ func (s *Store) ensureUndoTreeTx(ctx context.Context, tx *sql.Tx, beforeSeq int6
 			continue
 		}
 		bid, _ := ev.Payload["batchId"].(string)
+		if i, ok := byBatch[bid]; ok {
+			count[bid]++
+			nodes[i].Seq, nodes[i].Summary = ev.Seq, fmt.Sprintf("Batch %s (%d records)", ev.Ref.Kind, count[bid])
+			nodeOf[ev.Seq] = nodes[i].ID
+			continue
+		}
+		n := undoRowOf(ev)
 		if bid != "" {
-			if idx, ok := byBatch[bid]; ok {
-				chain[idx].row.seq, chain[idx].count = ev.Seq, chain[idx].count+1
-				chain[idx].row.summary = fmt.Sprintf("Batch %s (%d records)", ev.Ref.Kind, chain[idx].count)
-				chain[idx].undone = chain[idx].undone || undone[ev.Seq]
-				continue
-			}
+			byBatch[bid], count[bid] = len(nodes), 1
 		}
-		n := bootNode{
-			row: undoRow{
-				id: fmt.Sprintf("un-%d", ev.Seq), seq: ev.Seq, batchID: bid, kind: ev.Kind,
-				refKind: ev.Ref.Kind, refID: ev.Ref.ID, summary: summarizeUndoEvent(ev), createdAt: ev.Timestamp,
-			},
-			undone: undone[ev.Seq], count: 1,
-		}
-		if bid != "" {
-			n.row.kind, byBatch[bid] = "batch", len(chain)
-		}
-		chain = append(chain, n)
+		nodes, nodeOf[ev.Seq] = append(nodes, n), n.ID
+		links.Add(n.ID)
 	}
-	parentID, currentID, rootActive := "", "", ""
-	for i := range chain {
-		chain[i].row.parentID = parentID
-		if i+1 < len(chain) {
-			chain[i].row.activeChildID = chain[i+1].row.id
-		}
-		if i == 0 {
-			rootActive = chain[i].row.id
-		}
-		if !chain[i].undone {
-			currentID = chain[i].row.id
-		}
-		r := chain[i].row
-		if _, err := tx.ExecContext(ctx,
-			`INSERT OR IGNORE INTO undo_nodes(id, parent_id, active_child_id, event_seq, batch_id, kind, ref_kind, ref_id, summary, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-			r.id, r.parentID, r.activeChildID, r.seq, r.batchID, r.kind, r.refKind, r.refID, r.summary, r.createdAt.UTC().Format(time.RFC3339Nano),
-		); err != nil {
+	for _, r := range nodes {
+		r.ParentID, r.ActiveChildID = links.Parent(r.ID), links.Next(r.ID)
+		if err := insertUndoRowTx(ctx, tx, r); err != nil {
 			return err
 		}
-		parentID = r.id
 	}
-	_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO undo_state(id, current_node_id, root_active_child_id) VALUES(1,?,?)`, currentID, rootActive)
+	_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO undo_state(id, current_node_id, root_active_child_id) VALUES(1,?,?)`, links.At(), links.Next(""))
+	return err
+}
+
+func undoNodeID(seq int64) string { return fmt.Sprintf("un-%d", seq) }
+
+func undoRowOf(ev domain.Event) domain.UndoNode {
+	r := domain.UndoNode{ID: undoNodeID(ev.Seq), Seq: ev.Seq, Kind: ev.Kind, Ref: ev.Ref, Summary: summarizeUndoEvent(ev), CreatedAt: ev.Timestamp}
+	if r.BatchID, _ = ev.Payload["batchId"].(string); r.BatchID != "" {
+		r.Kind = "batch"
+	}
+	return r
+}
+
+func insertUndoRowTx(ctx context.Context, tx *sql.Tx, r domain.UndoNode) error {
+	_, err := tx.ExecContext(ctx,
+		`INSERT OR IGNORE INTO undo_nodes(id, parent_id, active_child_id, event_seq, batch_id, kind, ref_kind, ref_id, summary, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		r.ID, r.ParentID, r.ActiveChildID, r.Seq, r.BatchID, r.Kind, r.Ref.Kind, r.Ref.ID, r.Summary, r.CreatedAt.UTC().Format(time.RFC3339Nano))
+	return err
+}
+
+// takeOffUndoPathTx says in the undo tree that a change was taken back in another way than with
+// u, so that u does not come to it again. A tree that is not there yet is made from the history,
+// which says it too.
+func takeOffUndoPathTx(ctx context.Context, tx *sql.Tx, seq int64) error {
+	at, rootNext, nodes, err := readUndoTree(ctx, tx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	links := domain.NewUndoLinks(at)
+	links.Put("", "", rootNext)
+	for _, r := range nodes {
+		links.Put(r.ID, r.ParentID, r.ActiveChildID)
+	}
+	for _, id := range links.TakeBack(undoNodeID(seq)) {
+		if _, err := tx.ExecContext(ctx, `UPDATE undo_nodes SET parent_id=?, active_child_id=? WHERE id=?`, links.Parent(id), links.Next(id), id); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE undo_state SET current_node_id=?, root_active_child_id=? WHERE id=1`, links.At(), links.Next(""))
 	return err
 }
 
@@ -183,92 +199,95 @@ func (s *Store) recordUndoEventTx(ctx context.Context, tx *sql.Tx, ev domain.Eve
 			return err
 		}
 	}
-	nodeID, kind := fmt.Sprintf("un-%d", ev.Seq), ev.Kind
-	if batchID != "" {
-		kind = "batch"
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO undo_nodes(id, parent_id, active_child_id, event_seq, batch_id, kind, ref_kind, ref_id, summary, created_at) VALUES(?,?,'',?,?,?,?,?,?,?)`,
-		nodeID, curID, ev.Seq, batchID, kind, ev.Ref.Kind, ev.Ref.ID, summarizeUndoEvent(ev), ev.Timestamp.UTC().Format(time.RFC3339Nano),
-	); err != nil {
+	r := undoRowOf(ev)
+	r.ParentID = curID
+	if err := insertUndoRowTx(ctx, tx, r); err != nil {
 		return err
 	}
 	if curID != "" {
-		if _, err := tx.ExecContext(ctx, `UPDATE undo_nodes SET active_child_id=? WHERE id=?`, nodeID, curID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE undo_nodes SET active_child_id=? WHERE id=?`, r.ID, curID); err != nil {
 			return err
 		}
 	} else {
-		rootActive = nodeID
+		rootActive = r.ID
 	}
-	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO undo_state(id, current_node_id, root_active_child_id) VALUES(1,?,?)`, nodeID, rootActive)
+	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO undo_state(id, current_node_id, root_active_child_id) VALUES(1,?,?)`, r.ID, rootActive)
 	return err
 }
 
-func (s *Store) loadUndoStateAndNodes(ctx context.Context) (string, string, map[string]undoRow, []undoRow, error) {
-	s.mu.Lock()
+func (s *Store) loadUndoStateAndNodes(ctx context.Context) (string, string, map[string]domain.UndoNode, []domain.UndoNode, error) {
+	var curID, rootActive string
+	var ordered []domain.UndoNode
+	s.mu.RLock()
 	db, err := s.openDBLocked()
 	if err == nil {
-		var has int
-		if err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM undo_state WHERE id=1`).Scan(&has); err == nil && has == 0 {
-			if tx, txErr := db.BeginTx(ctx, nil); txErr != nil {
-				err = txErr
-			} else if err = s.ensureUndoTreeTx(ctx, tx, 0); err != nil {
-				_ = tx.Rollback()
-			} else {
-				err = s.commitLocked(tx)
-			}
+		curID, rootActive, ordered, err = readUndoTree(ctx, db)
+	}
+	s.mu.RUnlock()
+	if errors.Is(err, sql.ErrNoRows) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		tx, txErr := db.BeginTx(ctx, nil)
+		if txErr != nil {
+			return "", "", nil, nil, txErr
+		}
+		if err = s.ensureUndoTreeTx(ctx, tx, 0); err != nil {
+			_ = tx.Rollback()
+		} else if err = s.commitLocked(tx); err == nil {
+			curID, rootActive, ordered, err = readUndoTree(ctx, db)
 		}
 	}
-	s.mu.Unlock()
 	if err != nil {
 		return "", "", nil, nil, err
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err = s.openDBLocked()
-	if err != nil {
-		return "", "", nil, nil, err
+	byID := make(map[string]domain.UndoNode, len(ordered))
+	for _, r := range ordered {
+		byID[r.ID] = r
 	}
-	var curID, rootActive string
-	if err := db.QueryRowContext(ctx, `SELECT current_node_id, root_active_child_id FROM undo_state WHERE id=1`).Scan(&curID, &rootActive); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", "", nil, nil, err
+	return curID, rootActive, byID, ordered, nil
+}
+
+// readUndoTree gives where you are, what a redo does at the root, and all nodes, the oldest
+// first. The error is sql.ErrNoRows when there is no tree yet.
+func readUndoTree(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) (at, rootNext string, nodes []domain.UndoNode, err error) {
+	if err := db.QueryRowContext(ctx, `SELECT current_node_id, root_active_child_id FROM undo_state WHERE id=1`).Scan(&at, &rootNext); err != nil {
+		return "", "", nil, err
 	}
 	rows, err := db.QueryContext(ctx, `SELECT id, parent_id, active_child_id, event_seq, batch_id, kind, ref_kind, ref_id, summary, created_at FROM undo_nodes ORDER BY event_seq ASC`)
 	if err != nil {
-		return "", "", nil, nil, err
+		return "", "", nil, err
 	}
 	defer rows.Close()
-	byID := map[string]undoRow{}
-	var ordered []undoRow
 	for rows.Next() {
-		var r undoRow
+		var r domain.UndoNode
 		var ts string
-		if err := rows.Scan(&r.id, &r.parentID, &r.activeChildID, &r.seq, &r.batchID, &r.kind, &r.refKind, &r.refID, &r.summary, &ts); err != nil {
-			return "", "", nil, nil, err
+		if err := rows.Scan(&r.ID, &r.ParentID, &r.ActiveChildID, &r.Seq, &r.BatchID, &r.Kind, &r.Ref.Kind, &r.Ref.ID, &r.Summary, &ts); err != nil {
+			return "", "", nil, err
 		}
-		r.createdAt, _ = time.Parse(time.RFC3339Nano, ts)
-		byID[r.id], ordered = r, append(ordered, r)
+		r.CreatedAt, _ = time.Parse(time.RFC3339Nano, ts)
+		nodes = append(nodes, r)
 	}
-	return curID, rootActive, byID, ordered, rows.Err()
+	return at, rootNext, nodes, rows.Err()
 }
 
-func (s *Store) loadEventsForUndoNode(ctx context.Context, r undoRow, desc bool) ([]domain.Event, error) {
+func (s *Store) loadEventsForUndoNode(ctx context.Context, r domain.UndoNode, desc bool) ([]domain.Event, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	db, err := s.openDBLocked()
 	if err != nil {
 		return nil, err
 	}
-	var rows *sql.Rows
-	if r.batchID != "" {
-		order := "ASC"
+	where, arg := `seq = ?`, any(r.Seq)
+	if r.BatchID != "" {
+		where, arg = `kind IN ('record.created','record.updated','record.deleted') AND json_extract(payload_json, '$.batchId') = ? ORDER BY seq`, r.BatchID
 		if desc {
-			order = "DESC"
+			where += ` DESC`
 		}
-		rows, err = db.QueryContext(ctx, `SELECT seq, ts, kind, ref_kind, ref_id, payload_json FROM events WHERE kind IN ('record.created','record.updated','record.deleted') AND json_extract(payload_json, '$.batchId') = ? ORDER BY seq `+order, r.batchID)
-	} else {
-		rows, err = db.QueryContext(ctx, `SELECT seq, ts, kind, ref_kind, ref_id, payload_json FROM events WHERE seq = ?`, r.seq)
 	}
+	rows, err := db.QueryContext(ctx, `SELECT seq, ts, kind, ref_kind, ref_id, payload_json FROM events WHERE `+where, arg)
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +302,7 @@ func decodeEventRelations(raw any) []domain.Relation {
 	return rels
 }
 
-func (s *Store) applyTreeStep(ctx context.Context, r undoRow, undo bool) (string, bool, error) {
+func (s *Store) applyTreeStep(ctx context.Context, r domain.UndoNode, undo bool) (string, bool, error) {
 	events, err := s.loadEventsForUndoNode(ctx, r, undo)
 	if err != nil {
 		return "", false, err
@@ -338,8 +357,8 @@ func (s *Store) applyTreeStep(ctx context.Context, r undoRow, undo bool) (string
 			ops[i].ref = s.movedLocked(ctx, ops[i].ref)
 			continue
 		}
-		if ops[i].dropRef.IsZero() {
-			ops[i].rec.Kind = s.movedLocked(ctx, ops[i].rec.Ref()).Kind
+		if moved := s.movedLocked(ctx, ops[i].rec.Ref()); ops[i].dropRef.IsZero() || moved == ops[i].dropRef {
+			ops[i].rec.Kind, ops[i].dropRef = moved.Kind, domain.Ref{} // a question that became a decision stays one
 		}
 		if _, has := schemas[ops[i].rec.Kind]; !has {
 			var sc domain.NounSchema
@@ -361,8 +380,8 @@ func (s *Store) applyTreeStep(ctx context.Context, r undoRow, undo bool) (string
 	var emitted []domain.Event
 	for _, o := range ops {
 		payload := map[string]any{seqKey: o.ev.Seq}
-		if r.batchID != "" {
-			payload["batchId"] = r.batchID
+		if r.BatchID != "" {
+			payload["batchId"] = r.BatchID
 		}
 		if o.del {
 			err = s.deleteRecordTx(ctx, tx, o.ref)
@@ -381,14 +400,14 @@ func (s *Store) applyTreeStep(ctx context.Context, r undoRow, undo bool) (string
 		emitted = append(emitted, ev)
 	}
 	if err == nil {
-		nextCur := r.id
+		nextCur := r.ID
 		if undo {
-			nextCur = r.parentID
+			nextCur = r.ParentID
 		}
-		if r.parentID != "" {
-			_, err = tx.ExecContext(ctx, `UPDATE undo_nodes SET active_child_id=? WHERE id=?`, r.id, r.parentID)
+		if r.ParentID != "" {
+			_, err = tx.ExecContext(ctx, `UPDATE undo_nodes SET active_child_id=? WHERE id=?`, r.ID, r.ParentID)
 		} else {
-			_, err = tx.ExecContext(ctx, `UPDATE undo_state SET root_active_child_id=? WHERE id=1`, r.id)
+			_, err = tx.ExecContext(ctx, `UPDATE undo_state SET root_active_child_id=? WHERE id=1`, r.ID)
 		}
 		if err == nil {
 			_, err = tx.ExecContext(ctx, `UPDATE undo_state SET current_node_id=? WHERE id=1`, nextCur)
@@ -414,10 +433,10 @@ func (s *Store) applyTreeStep(ctx context.Context, r undoRow, undo bool) (string
 	if !undo {
 		verb = "redid"
 	}
-	if r.batchID != "" && len(ops) > 1 {
+	if r.BatchID != "" && len(ops) > 1 {
 		return fmt.Sprintf("%s %d %s records (%s + %d sub-items)", verb, len(ops), ops[0].rec.Kind, ops[0].rec.Title(), len(ops)-1), true, nil
 	}
-	return verb + " " + r.summary, true, nil
+	return verb + " " + r.Summary, true, nil
 }
 
 func (s *Store) undoStep(ctx context.Context) (string, error) {
@@ -433,7 +452,7 @@ func (s *Store) undoStep(ctx context.Context) (string, error) {
 		if msg, applied, err := s.applyTreeStep(ctx, r, true); err != nil || applied {
 			return msg, err
 		}
-		curID = r.parentID
+		curID = r.ParentID
 	}
 	return "", errors.New("nothing to undo")
 }
@@ -445,9 +464,9 @@ func (s *Store) Redo(ctx context.Context) (string, error) {
 		return "", err
 	}
 	for {
-		var kids []undoRow
+		var kids []domain.UndoNode
 		for _, r := range ordered {
-			if r.parentID == curID {
+			if r.ParentID == curID {
 				kids = append(kids, r)
 			}
 		}
@@ -456,11 +475,11 @@ func (s *Store) Redo(ctx context.Context) (string, error) {
 		}
 		want := rootActive
 		if curID != "" {
-			want = byID[curID].activeChildID
+			want = byID[curID].ActiveChildID
 		}
 		chosen := kids[len(kids)-1]
 		for _, k := range kids {
-			if k.id == want {
+			if k.ID == want {
 				chosen = k
 				break
 			}
@@ -468,7 +487,7 @@ func (s *Store) Redo(ctx context.Context) (string, error) {
 		if msg, applied, err := s.applyTreeStep(ctx, chosen, false); err != nil || applied {
 			return msg, err
 		}
-		curID = chosen.id
+		curID = chosen.ID
 	}
 }
 
@@ -492,7 +511,7 @@ func (s *Store) UndoGoto(ctx context.Context, targetNodeID string) (string, erro
 	}
 	parentOf := make(map[string]string, len(byID))
 	for id, r := range byID {
-		parentOf[id] = r.parentID
+		parentOf[id] = r.ParentID
 	}
 	up, down := domain.UndoPath(parentOf, curID, targetNodeID)
 	for _, id := range up {
@@ -505,14 +524,7 @@ func (s *Store) UndoGoto(ctx context.Context, targetNodeID string) (string, erro
 			return "", err
 		}
 	}
-	switch {
-	case len(up) > 0 && len(down) == 0:
-		return fmt.Sprintf("walked back %d undo step(s)", len(up)), nil
-	case len(up) == 0 && len(down) > 0:
-		return fmt.Sprintf("walked forward %d redo step(s)", len(down)), nil
-	default:
-		return fmt.Sprintf("switched branch (%d undo, %d redo)", len(up), len(down)), nil
-	}
+	return domain.UndoWalked(len(up), len(down)), nil
 }
 
 // UndoRevertNode applies ONLY nodeID's reverse delta on top of current_node_id as a new undoable child node.
@@ -539,13 +551,13 @@ func (s *Store) cherryApplyUndoNode(ctx context.Context, nodeID string, revert b
 		return "", fmt.Errorf("undo node %q: %w", nodeID, ErrNotFound)
 	}
 	events, err := s.loadEventsForUndoNode(ctx, r, revert)
-	if err != nil || len(events) == 0 {
-		if err != nil {
-			return "", err
-		}
-		return "", fmt.Errorf("undo node %q has no events", nodeID)
+	if err == nil && len(events) == 0 {
+		err = fmt.Errorf("undo node %q has no events", nodeID)
 	}
-	if r.batchID != "" && len(events) > 1 {
+	if err != nil {
+		return "", err
+	}
+	if r.BatchID != "" && len(events) > 1 {
 		return s.cherryApplyBatch(ctx, r, events, revert)
 	}
 	ev, verb := events[0], "reverted single node"
@@ -553,48 +565,58 @@ func (s *Store) cherryApplyUndoNode(ctx context.Context, nodeID string, revert b
 		verb = "re-applied single node"
 	}
 	restore := func(rec domain.Record) error {
-		if _, gerr := s.Get(ctx, rec.Ref()); errors.Is(gerr, ErrNotFound) {
-			_, err := s.Create(ctx, rec.Kind, rec.ID, rec.Props)
-			return err
+		_, err := s.Get(ctx, rec.Ref())
+		if errors.Is(err, ErrNotFound) {
+			_, err = s.Create(ctx, rec.Kind, rec.ID, rec.Props)
+		} else if err == nil {
+			_, err = s.Patch(ctx, rec.Ref(), rec.Props)
 		}
-		_, err := s.Patch(ctx, rec.Ref(), rec.Props)
 		return err
 	}
 	switch ev.Kind {
 	case "record.updated":
+		from, okFrom := decodeEventRecord(ev.Payload["before"])
+		to, okTo := decodeEventRecord(ev.Payload["after"])
+		if revert {
+			from, to = to, from
+		}
+		if okFrom && okTo && from.Ref() != to.Ref() {
+			return fmt.Sprintf("%s (%s)", verb, r.Summary), s.cherryRename(ctx, from, to, ev.Payload["relink"] == true)
+		}
 		target, ok := s.applyEventDiff(ctx, ev, !revert)
 		if !ok {
-			return fmt.Sprintf("%s (%s)", verb, r.summary), nil
+			return fmt.Sprintf("%s (%s)", verb, r.Summary), nil
 		}
 		cur, gerr := s.Get(ctx, target.Ref())
 		if errors.Is(gerr, ErrNotFound) {
 			_, err = s.Create(ctx, target.Kind, target.ID, target.Props)
-			return fmt.Sprintf("%s (%s)", verb, r.summary), err
+			return fmt.Sprintf("%s (%s)", verb, r.Summary), err
+		}
+		if gerr != nil {
+			return "", gerr
 		}
 		patch := map[string]any{}
 		for _, fc := range diffRecords(cur, target) {
 			patch[fc.Field] = fc.After
 		}
-		if len(patch) > 0 {
-			_, err = s.Patch(ctx, target.Ref(), patch)
-		}
-		return fmt.Sprintf("%s (%s)", verb, r.summary), err
+		_, err = s.Patch(ctx, target.Ref(), patch)
+		return fmt.Sprintf("%s (%s)", verb, r.Summary), err
 	case "record.created":
 		if revert {
 			if err := s.Delete(ctx, ev.Ref); err != nil && !errors.Is(err, ErrNotFound) {
 				return "", err
 			}
-			return fmt.Sprintf("%s (%s)", verb, r.summary), nil
+			return fmt.Sprintf("%s (%s)", verb, r.Summary), nil
 		}
 		if after, ok := decodeEventRecord(ev.Payload["after"]); ok {
-			return fmt.Sprintf("%s (%s)", verb, r.summary), restore(after)
+			return fmt.Sprintf("%s (%s)", verb, r.Summary), restore(after)
 		}
 	case "record.deleted":
 		if !revert {
 			if err := s.Delete(ctx, ev.Ref); err != nil && !errors.Is(err, ErrNotFound) {
 				return "", err
 			}
-			return fmt.Sprintf("%s (%s)", verb, r.summary), nil
+			return fmt.Sprintf("%s (%s)", verb, r.Summary), nil
 		}
 		if before, ok := decodeEventRecord(ev.Payload["before"]); ok {
 			if err := restore(before); err != nil {
@@ -603,13 +625,32 @@ func (s *Store) cherryApplyUndoNode(ctx context.Context, nodeID string, revert b
 			for _, rel := range decodeEventRelations(ev.Payload["relations"]) {
 				_, _ = s.Relate(ctx, rel.From, rel.Edge, rel.To, rel.Meta)
 			}
-			return fmt.Sprintf("%s (%s)", verb, r.summary), nil
+			return fmt.Sprintf("%s (%s)", verb, r.Summary), nil
 		}
 	}
 	return "", fmt.Errorf("cannot apply undo node %q (%s)", nodeID, ev.Kind)
 }
 
-func (s *Store) cherryApplyBatch(ctx context.Context, r undoRow, events []domain.Event, revert bool) (string, error) {
+// cherryRename gives the record that is called as from the name of to, and changes only what else
+// differs between the two. What pointed to it by its name follows when relink did that before too.
+func (s *Store) cherryRename(ctx context.Context, from, to domain.Record, relink bool) error {
+	patch, at := map[string]any{}, from.Ref()
+	for _, fc := range diffRecords(from, to) {
+		patch[fc.Field] = fc.After
+	}
+	if relink {
+		if _, err := s.Relink(ctx, at, to.Ref()); err != nil {
+			return fmt.Errorf("%s: %w", at, err)
+		}
+		at = to.Ref()
+	}
+	if _, err := s.Patch(ctx, at, patch); err != nil {
+		return fmt.Errorf("%s: %w", at, err)
+	}
+	return nil
+}
+
+func (s *Store) cherryApplyBatch(ctx context.Context, r domain.UndoNode, events []domain.Event, revert bool) (string, error) {
 	now, batchID := time.Now().UTC(), fmt.Sprintf("batch-cherry-%d", time.Now().UnixNano())
 	type item struct {
 		before, after domain.Record
@@ -630,7 +671,7 @@ func (s *Store) cherryApplyBatch(ctx context.Context, r undoRow, events []domain
 		}
 	}
 	if len(items) == 0 {
-		return fmt.Sprintf("node %s already matches target state", r.id), nil
+		return fmt.Sprintf("node %s already matches target state", r.ID), nil
 	}
 	s.mu.Lock()
 	db, err := s.openDBLocked()
@@ -700,49 +741,37 @@ func (s *Store) UndoTree(ctx context.Context, limit int) (domain.UndoTreeSnapsho
 	if err != nil || len(ordered) == 0 {
 		return domain.UndoTreeSnapshot{}, err
 	}
-	window := ordered
-	if len(window) > limit {
-		window = ordered[len(ordered)-limit:]
-	}
-	evBySeq := s.loadEventsBySeqs(ctx, window)
-	nodes := make([]domain.UndoNode, 0, len(window))
-	for _, r := range window {
-		var changes []domain.FieldChange
-		var recTitle string
-		if ev, ok := evBySeq[r.seq]; ok {
+	tree := domain.FinalizeUndoTree(curID, rootActive, ordered).Window(limit)
+	evBySeq := s.loadEventsBySeqs(ctx, tree.Nodes)
+	for i := range tree.Nodes {
+		n := &tree.Nodes[i]
+		if ev, ok := evBySeq[n.Seq]; ok {
 			if before, okB := decodeEventRecord(ev.Payload["before"]); okB {
-				recTitle = before.Title()
+				n.RecordTitle = before.Title()
 			}
 			if after, okA := decodeEventRecord(ev.Payload["after"]); okA && after.Title() != "" {
-				recTitle = after.Title()
+				n.RecordTitle = after.Title()
 			}
 			if raw, err := json.Marshal(ev.Payload); err == nil {
 				if cs, ok := buildChangeSet(ev.Seq, ev.Timestamp.Format(time.RFC3339Nano), ev.Kind, ev.Ref, string(raw), false); ok {
-					changes = cs.Changes
+					n.Changes = cs.Changes
 				}
 			}
 		}
-		if recTitle == "" && r.refKind != "" && r.refID != "" {
-			if rec, err := s.Get(ctx, domain.Ref{Kind: r.refKind, ID: r.refID}); err == nil {
-				recTitle = rec.Title()
+		if n.RecordTitle == "" && !n.Ref.IsZero() {
+			if rec, err := s.Get(ctx, n.Ref); err == nil {
+				n.RecordTitle = rec.Title()
 			}
 		}
-		nodes = append(nodes, domain.UndoNode{
-			ID: r.id, ParentID: r.parentID, ActiveChildID: r.activeChildID,
-			Seq: r.seq, BatchID: r.batchID, Kind: r.kind, Ref: domain.Ref{Kind: r.refKind, ID: r.refID},
-			RecordTitle: recTitle, Summary: r.summary, Changes: changes, CreatedAt: r.createdAt,
-		})
 	}
-	return domain.FinalizeUndoTree(curID, rootActive, nodes), nil
+	return tree, nil
 }
 
-func (s *Store) loadEventsBySeqs(ctx context.Context, rows []undoRow) map[int64]domain.Event {
+func (s *Store) loadEventsBySeqs(ctx context.Context, nodes []domain.UndoNode) map[int64]domain.Event {
 	out := map[int64]domain.Event{}
 	var args []any
-	for _, r := range rows {
-		if r.seq > 0 {
-			args = append(args, r.seq)
-		}
+	for _, n := range nodes {
+		args = append(args, n.Seq)
 	}
 	if len(args) == 0 {
 		return out

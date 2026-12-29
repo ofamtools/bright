@@ -60,6 +60,7 @@ type UndoTreeSnapshot struct {
 	CurrentID         string     `json:"currentId"`
 	RootActiveChildID string     `json:"rootActiveChildId,omitempty"`
 	Nodes             []UndoNode `json:"nodes"`
+	Total             int        `json:"total"` // nodes of the whole tree; Nodes may be only the newest of them
 	BranchCount       int        `json:"branchCount"`
 	ForkCount         int        `json:"forkCount"`
 	Depth             int        `json:"depth"` // steps from root to CurrentID
@@ -100,8 +101,119 @@ func UndoPath(parentOf map[string]string, fromID, toID string) (up, down []strin
 	return up, down
 }
 
+// UndoLinks is the shape of an undo tree while changes are added to it and taken back: what each
+// change follows, which one a redo does next, and where you are. The root is "".
+type UndoLinks struct {
+	parent, next map[string]string
+	at           string
+}
+
+// NewUndoLinks is a tree without changes, with you at the change at.
+func NewUndoLinks(at string) *UndoLinks {
+	return &UndoLinks{parent: map[string]string{}, next: map[string]string{}, at: at}
+}
+
+// Put sets what is known about a change. Of the root only next is used.
+func (l *UndoLinks) Put(id, parent, next string) {
+	if id != "" {
+		l.parent[id] = parent
+	}
+	l.next[id] = next
+}
+
+func (l *UndoLinks) At() string              { return l.at }
+func (l *UndoLinks) Parent(id string) string { return l.parent[id] }
+func (l *UndoLinks) Next(id string) string   { return l.next[id] }
+
+// Add puts a new change after the one where you are, and goes to it.
+func (l *UndoLinks) Add(id string) {
+	l.parent[id], l.next[l.at], l.at = l.at, id, id
+}
+
+// Redone goes to a change that was done again.
+func (l *UndoLinks) Redone(id string) {
+	if parent, ok := l.parent[id]; ok {
+		l.next[parent], l.at = id, id
+	}
+}
+
+// TakeBack takes a change off the way from the root to where you are, and gives the changes
+// whose links are different now. The last change is stepped back over. An earlier one becomes
+// a branch of its own, and what came after it follows the change before it.
+func (l *UndoLinks) TakeBack(id string) []string {
+	parent, ok := l.parent[id]
+	if !ok {
+		return nil
+	}
+	if l.at == id {
+		l.next[parent], l.at = id, parent
+		return []string{parent}
+	}
+	for _, after := range UndoAncestors(l.parent, l.at) {
+		if l.parent[after] == id {
+			l.parent[after], l.next[parent], l.next[id] = parent, after, ""
+			return []string{after, parent, id}
+		}
+	}
+	return nil // it was off the way already
+}
+
+// Window is the tree with only its newest limit nodes, and always the one where you are. What
+// the nodes say about the tree (children, distances, counts) stays that of the whole tree.
+func (t UndoTreeSnapshot) Window(limit int) UndoTreeSnapshot {
+	cut := len(t.Nodes) - limit
+	if limit <= 0 || cut <= 0 {
+		return t
+	}
+	isCurrent := func(n UndoNode) bool { return n.ID == t.CurrentID }
+	if at := slices.IndexFunc(t.Nodes, isCurrent); at >= 0 && at < cut {
+		t.Nodes = append([]UndoNode{t.Nodes[at]}, t.Nodes[cut+1:]...)
+	} else {
+		t.Nodes = slices.Clone(t.Nodes[cut:])
+	}
+	return t
+}
+
+// undoDistances gives the undo and redo steps from curID to any node, walking each link once.
+func undoDistances(parentOf map[string]string, curID string) func(id string) (up, down int) {
+	type steps struct{ up, down int }
+	chain := UndoAncestors(parentOf, curID)
+	root := steps{up: len(chain)}
+	known := map[string]steps{"": root}
+	for i, id := range chain {
+		known[id] = steps{up: i}
+	}
+	return func(id string) (int, int) {
+		var way []string
+		for at := id; ; at = parentOf[at] {
+			if _, ok := known[at]; ok {
+				break
+			}
+			known[at], way = root, append(way, at) // known already, so that a loop ends
+		}
+		for _, at := range slices.Backward(way) {
+			before := known[parentOf[at]]
+			known[at] = steps{up: before.up, down: before.down + 1}
+		}
+		return known[id].up, known[id].down
+	}
+}
+
+// UndoWalked says how a walk through the tree went.
+func UndoWalked(up, down int) string {
+	switch {
+	case down == 0:
+		return fmt.Sprintf("walked back %d undo step(s)", up)
+	case up == 0:
+		return fmt.Sprintf("walked forward %d redo step(s)", down)
+	default:
+		return fmt.Sprintf("switched branch (%d undo, %d redo)", up, down)
+	}
+}
+
 // FinalizeUndoTree enriches a slice of raw undo nodes with children lists, active-path flags,
-// LCA distances from curID, branch/fork counts, and current depth.
+// LCA distances from curID, branch/fork counts, and current depth. Give it the whole tree, and
+// take the Window of what it returns.
 func FinalizeUndoTree(curID, rootActive string, nodes []UndoNode) UndoTreeSnapshot {
 	if len(nodes) == 0 {
 		return UndoTreeSnapshot{}
@@ -148,7 +260,7 @@ func FinalizeUndoTree(curID, rootActive string, nodes []UndoNode) UndoTreeSnapsh
 		}
 		seen[next], activePath[next], walk = true, true, next
 	}
-	branches, forks := 0, 0
+	branches, forks, distance := 0, 0, undoDistances(parentOf, curID)
 	if len(children[""]) > 1 {
 		forks++
 	}
@@ -160,16 +272,15 @@ func FinalizeUndoTree(curID, rootActive string, nodes []UndoNode) UndoTreeSnapsh
 		if len(kids) > 1 {
 			forks++
 		}
-		up, down := UndoPath(parentOf, curID, nodes[i].ID)
 		nodes[i].Children = kids
 		nodes[i].OnActivePath = activePath[nodes[i].ID]
-		nodes[i].StepsUp = len(up)
-		nodes[i].StepsDown = len(down)
+		nodes[i].StepsUp, nodes[i].StepsDown = distance(nodes[i].ID)
 	}
 	return UndoTreeSnapshot{
 		CurrentID:         curID,
 		RootActiveChildID: rootActive,
 		Nodes:             nodes,
+		Total:             len(nodes),
 		BranchCount:       branches,
 		ForkCount:         forks,
 		Depth:             len(UndoAncestors(parentOf, curID)),

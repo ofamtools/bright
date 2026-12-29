@@ -41,31 +41,38 @@ func buildGraph(tree domain.UndoTreeSnapshot) []graphRow {
 		byID[n.ID] = n
 		children[n.ParentID] = append(children[n.ParentID], n.ID)
 	}
+	// A long tree comes without its oldest nodes. What followed those begins here, like the
+	// children of the root, and its rail goes on to the bottom.
+	var starts []string
+	for _, n := range tree.Nodes {
+		if _, ok := byID[n.ParentID]; !ok {
+			starts = append(starts, n.ID)
+		}
+	}
 	lanes, nextLane := map[string]int{"": 0}, 1
-	var assign func(parentID string)
-	assign = func(parentID string) {
-		kids := children[parentID]
+	var assign func(kids []string, lane int)
+	assign = func(kids []string, lane int) {
 		if len(kids) == 0 {
 			return
 		}
-		mainChild := kids[0]
-		for _, cid := range kids {
-			if byID[cid].OnActivePath {
-				mainChild = cid
-				break
+		active := func(id string) bool { return byID[id].OnActivePath }
+		someActive := slices.ContainsFunc(kids, active)
+		goesOn := func(i int) bool { return active(kids[i]) || (!someActive && i == 0) }
+		for i, cid := range kids {
+			if goesOn(i) {
+				lanes[cid] = lane
+				assign(children[cid], lane)
 			}
 		}
-		lanes[mainChild] = lanes[parentID]
-		assign(mainChild)
-		for _, cid := range kids {
-			if cid != mainChild {
+		for i, cid := range kids {
+			if !goesOn(i) {
 				lanes[cid] = nextLane
 				nextLane++
-				assign(cid)
+				assign(children[cid], lanes[cid])
 			}
 		}
 	}
-	assign("")
+	assign(starts, 0)
 
 	ordered := slices.Clone(tree.Nodes)
 	slices.SortFunc(ordered, func(a, b domain.UndoNode) int {
@@ -93,7 +100,11 @@ func buildGraph(tree domain.UndoTreeSnapshot) []graphRow {
 			branchLabel: branchLbl, badge: badge, badgeTone: tone, distText: n.DistanceLabel(),
 		})
 	}
-	rootNode := domain.UndoNode{Children: children[""], Summary: "Initial state (Root)", OnActivePath: true, StepsUp: tree.Depth}
+	rootText := "Initial state (Root)"
+	if older := tree.Total - len(tree.Nodes); older > 0 {
+		rootText += fmt.Sprintf(" · %d older changes not shown", older)
+	}
+	rootNode := domain.UndoNode{Children: children[""], Summary: rootText, OnActivePath: true, StepsUp: tree.Depth}
 	rootRail := drawRailWords(0, nextLane, activeLanes, childLanesOf("", 0, children, lanes), tree.CurrentID == "", len(children[""]) > 1, true, true, false)
 	rows = append(rows, graphRow{
 		node: rootNode, isCurrent: tree.CurrentID == "", isFork: len(children[""]) > 1, isRoot: true,
