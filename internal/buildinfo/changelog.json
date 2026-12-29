@@ -1,5 +1,73 @@
 [
 {
+  "version": "v0.3.221",
+  "date": "2026-12-29",
+  "summary": "Unified dictations in Saved Prompts, quick prompt/dictation send to any pane, task re-dispatch picker, and trailing JSON step output",
+  "changes": [
+    {
+      "text": "[[Dictations in Saved Prompts]] automatically mirrors voice dictations into Prompts ({page:prompts}) with a `🎙 Dictations` folder and `🎙 dictation` badges (`audio.save_dictations_as_prompts`)",
+      "where": "Prompts ({page:prompts}), the Dictation modal (`g '`), and `/` autocomplete in textboxes",
+      "open": "prompts",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "opens the `🎙 Dictations` folder or `All Prompts` to browse saved prompts and dictations together"
+        },
+        {
+          "key": "g '",
+          "does": "opens the Dictation modal where `b` pulls from the unified Prompts & Dictation Bank (`esc` closes)"
+        }
+      ],
+      "expect": "Recorded dictations mirror into Saved Prompts (`source=dictation`), appear under `🎙 Dictations`, `All Prompts`, and `/` autocomplete (`🎙 dict`), and pulling bank text never saves a duplicate; turn `audio.save_dictations_as_prompts` off in Config ({page:config}) to store dictations only in the Dictation History Bank.",
+      "setting": "audio.save_dictations_as_prompts",
+      "feature": "Prompts"
+    },
+    {
+      "text": "[[Send Prompt or Dictation]] opens `Saved Prompts & Dictations` with `alt+'` (or `ctrl+a p` / `ctrl+a '` in live panes, `ctrl+x p` in textboxes) to send or dictate straight to any focused pane or textbox",
+      "where": "Any page in normal mode (`alt+'`), a live pane on Agents ({page:agents}) (`ctrl+a p`, `ctrl+a '`), or any textbox (`ctrl+x p`)",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "alt+'",
+          "does": "opens `Saved Prompts & Dictations` (with `🎙 Record new dictation…` at top) and sends the chosen item to the focused pane, textbox, or destination picker (`esc` closes)"
+        },
+        {
+          "key": "ctrl+a p",
+          "does": "while attached to a live pane, opens the picker targeted to that live pane (moves with `mux.leader`)"
+        },
+        {
+          "key": "ctrl+a '",
+          "does": "while attached to a live pane, opens the Dictation modal targeted to that live pane (moves with `mux.leader`)"
+        }
+      ],
+      "expect": "Saved prompts and voice dictations send directly to live or non-live focused panes, insert at the cursor via `ctrl+x p` in any textbox, or offer a live-pane/clipboard destination picker when nothing is focused; `prompt.send` also works via CLI and MCP.",
+      "feature": "Prompts"
+    },
+    {
+      "text": "[[Task Re-Dispatch Picker]] asks whether to notify the active agent or spawn a coordinating peer when pressing `a` on an already-dispatched task",
+      "where": "Tasks ({page:tasks}) with focus on a task that already has a live agent pane",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "a",
+          "does": "on a task with an active agent pane, opens `Task Already Dispatched` with `✉ Notify active agent` and `✦ Spawn new agent & coordinate` (`esc` closes)"
+        }
+      ],
+      "expect": "Choosing `notify` sends the active agent the new/pending subtasks and logs a linked turn; choosing `spawn` starts a new peer pane linked via `coordinates_with` and sends a heads-up to the existing pane so both coordinate (also via `task.dispatch_agent` `redispatchMode=notify|spawn`).",
+      "feature": "Tasks"
+    },
+    {
+      "text": "[[Trailing JSON Step Output]] lets pipeline `{{step.field}}` placeholders parse trailing JSON after stderr warnings so release bisect never fails on `put-news.sh` notes",
+      "where": "Pipelines ({page:pipelines}) and release bisect runs",
+      "open": "pipelines",
+      "look": "Check a release bisect run or any shell pipeline step that writes diagnostic lines ahead of a final JSON object.",
+      "expect": "`{{step.field}}` extracts fields cleanly from trailing JSON even when earlier stderr lines precede it, and `put-news.sh` writes non-news notes to its log file instead of stderr.",
+      "feature": "Pipelines"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.220",
   "date": "2026-12-29",
   "summary": "Per-harness intermediate turn replies and interactive Binding Sandbox Base, Minor Mode Overlaps, and 1-key rebind/unbind/reset",
