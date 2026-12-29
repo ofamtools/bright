@@ -1,4 +1,4 @@
-{"version":"v0.3.202",
+{"version":"v0.3.203",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -240,6 +240,7 @@
 ,{"id":"spec.file.open_os","title":"open in OS","action":"file.open_os","key":"O","mode":"minor.file"}
 ,{"id":"spec.file.pick","title":"find a file","action":"file.pick","key":"g /","mode":"normal"}
 ,{"id":"spec.file.reveal","title":"reveal in OS","action":"file.reveal","key":"r","mode":"minor.file"}
+,{"id":"spec.history.mark","title":"mark action","action":"history.mark","key":"alt+k","mode":"global"}
 ,{"id":"spec.history.pick","title":"recent actions","action":"history.pick","key":"alt+r","mode":"normal"}
 ,{"id":"spec.image.copy","title":"copy image","action":"image.copy","key":"C","mode":"minor.image"}
 ,{"id":"spec.image.copy_markdown","title":"copy md image","action":"image.copy_markdown","key":"P","mode":"minor.image"}
@@ -897,6 +898,7 @@
 ,{"id":"helper.show","title":"Show one of Bright's own AI calls"}
 ,{"id":"helper.stop","title":"Stop an AI call"}
 ,{"id":"history.list","title":"List recent actions"}
+,{"id":"history.mark","title":"Mark moment in action history","key":"alt+k"}
 ,{"id":"history.pick","title":"Pick recent action to replay","key":"alt+r"}
 ,{"id":"history.replay","title":"Replay recent action"}
 ,{"id":"history.save_verb","title":"Save history as verb"}

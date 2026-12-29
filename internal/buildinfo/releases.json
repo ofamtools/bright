@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.203","since":"v0.3.202",
+"keys":[
+{"what":"new","now":{"id":"spec.history.mark","title":"mark action","action":"history.mark","key":"alt+k","mode":"global"}}
+],
+"actions":[
+{"what":"new","now":{"id":"history.mark","title":"Mark moment in action history","key":"alt+k"}}
+]},
 {"version":"v0.3.202","since":"v0.3.201"},
 {"version":"v0.3.201","since":"v0.3.200"},
 {"version":"v0.3.200","since":"v0.3.199",

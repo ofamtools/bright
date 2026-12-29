@@ -1,5 +1,128 @@
 [
 {
+  "version": "v0.3.203",
+  "date": "2026-12-28",
+  "summary": "Binding Sandbox Key Boxes, Action View & simulation (g ;), full-context alt+k action markers, richer ? help header, and interactive HTML auditor",
+  "changes": [
+    {
+      "text": "[[Binding Sandbox: Key Boxes & Simulation]] adds prefix and base keyspace boxes in Binding Sandbox (`g ;`) with emerald free slots, clash/occlusion badges, live `p`/`n`/`m` context simulation, and instant bind or unset",
+      "where": "Binding Sandbox (`g ;`) in Browse mode (start from Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g ;",
+          "does": "opens Binding Sandbox in live Capture mode"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "leaves Capture mode and enters Browse mode"
+        },
+        {
+          "key": "tab",
+          "does": "switches from Capture / History to Key Boxes"
+        },
+        {
+          "key": "l",
+          "does": "steps to the next prefix or base keyspace box (`h` steps back)"
+        },
+        {
+          "key": "f",
+          "does": "cycles the slot filter across All, Available / Unbound, Used / Bound, and Clashes / Warns"
+        },
+        {
+          "key": "p",
+          "does": "cycles the simulated page (`n` cycles noun, `m` cycles mode) to preview what each key would run"
+        },
+        {
+          "key": "enter",
+          "does": "opens the bind flow for the selected key slot (`u` unsets or re-enables an existing binding)"
+        }
+      ],
+      "expect": "Key Boxes displays fixed alphabetical slots per prefix (`ctrl+w`, `g`, `g h`, `z`, `t`, `F`, `y`, `ctrl+a`, `ctrl+x`, `\"`) and base keyspace, with free slots in emerald (`✦ FREE`), used slots muted (`USED`), occlusions in amber (`WARN`), and clashes in rose (`CLASH`).",
+      "feature": "Binding Sandbox"
+    },
+    {
+      "text": "[[Binding Sandbox: Action View]] lists all catalog actions in Binding Sandbox (`g ;`) with unbound actions highlighted first and instant key binding or unsetting",
+      "where": "Binding Sandbox (`g ;`) in Browse mode, Action View tab",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g ;",
+          "does": "opens Binding Sandbox in live Capture mode"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "enters Browse mode"
+        },
+        {
+          "key": "tab",
+          "does": "switches to Key Boxes"
+        },
+        {
+          "key": "tab",
+          "does": "switches to Action View (`⚡ ACTIONS`)"
+        },
+        {
+          "key": "f",
+          "does": "filters between All, Available / Unbound, and Used / Bound actions"
+        },
+        {
+          "key": "enter",
+          "does": "prompts for a key or chord (for example `ctrl+w s`, `g K`, or `alt+j`) to bind the selected action (`u` unsets or re-enables it)"
+        }
+      ],
+      "expect": "Action View puts unbound actions first in emerald (`✦ FREE`), shows each action's mode, guard, and bound keys in the inspector, and lets you bind or toggle bindings without leaving the sandbox.",
+      "feature": "Binding Sandbox"
+    },
+    {
+      "text": "[[Action History Marker]] adds global `alt+k` (`history.mark`) from any mode to log what you wanted and expected with full live Page, Section, Record, Modes, Guards, and Last Action context",
+      "where": "Anywhere in Bright—even live terminal or insert mode (try from Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "alt+k",
+          "does": "opens the `⚑ Mark Moment` prompt pre-filled with Page, Section, Record, Major/Minor Modes, Guards, and Last Action"
+        },
+        {
+          "key": "enter",
+          "does": "saves the `⚑` marker into action history (blank text still saves the captured context; `esc` cancels)"
+        },
+        {
+          "key": "alt+r",
+          "does": "opens Recent Actions where markers appear with an amber `⚑` icon and can be filtered by typing `mark`"
+        }
+      ],
+      "expect": "A single `⚑` marker is saved with the live context and preceding action, shows up in amber inside Recent Actions (`alt+r`), and displays its note in the status line when selected.",
+      "feature": "Action History"
+    },
+    {
+      "text": "[[Full-Context Help Header]] updates Contextual Help (`?`) to display the live `Page/Section`, focused `Record` title, `Major` and `Minor` modes, and an `alt+k mark` hint",
+      "where": "Contextual Help (`?`) on any page (for example Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "?",
+          "does": "opens Contextual Help showing `Page: <page>/<section> · Record: <kind> · <title> · Major: <mode> · Minor: <minors>`"
+        },
+        {
+          "key": "esc",
+          "does": "closes Contextual Help"
+        }
+      ],
+      "expect": "The Help subtitle names the focused section under the overlay (such as `tasks/tasks:roots`, `tasks/hub_split`, `panes_dock`, `side_tabs`, or `main`) and the focused record by title rather than ID.",
+      "feature": "Help"
+    },
+    {
+      "text": "[[Interactive Bindings Auditor]] adds a standalone HTML auditor (`docs/reports/bindings-audit-interactive.html`) with fixed Key Boxes, Action View, live bind/unset previews, and page-to-noun filtering",
+      "where": "Open `docs/reports/bindings-audit-interactive.html` in a browser",
+      "look": "Open `docs/reports/bindings-audit-interactive.html` and pick a page in the top context bar to see only nouns seen on that page (or toggle all nouns) while browsing Key Boxes and Action View.",
+      "expect": "Selecting a page filters the noun list and Action View to nouns present on that page, with a one-click toggle to inspect all nouns and jump straight to any page-noun-prefix context.",
+      "feature": "Binding Auditor"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.202",
   "date": "2026-12-28",
   "summary": "Prototypes: Fable 5.2 adds gfargo, Hyperskills, and Pageton sets (18 screens)",
