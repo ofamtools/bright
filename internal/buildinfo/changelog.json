@@ -1,5 +1,31 @@
 [
 {
+  "version": "v0.3.206",
+  "date": "2026-12-29",
+  "summary": "Keep main left nav open beside the Live Panes rail on Agents and By pane by default",
+  "changes": [
+    {
+      "text": "[[Side-by-Side Main Nav]] keeps the main left Pages nav open beside the Live Panes rail on Agents ({page:agents}) and By pane ({page:by_pane}) by default; turn on `ui.nested_pane_nav_collapse_main` to collapse it into an overlay on focus",
+      "where": "Agents ({page:agents}) or By pane ({page:by_pane}) with side tabs and `ui.nested_pane_nav` on",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "h",
+          "does": "from the Live Panes rail, moves focus to the open main left nav without an overlay"
+        },
+        {
+          "key": "l",
+          "does": "steps focus back from the main left nav into the Live Panes rail"
+        }
+      ],
+      "expect": "Both the main left Pages nav and the Live Panes rail stay visible side-by-side; turning on `ui.nested_pane_nav_collapse_main` hides the main nav again and opens it as an overlay on focus.",
+      "setting": "ui.nested_pane_nav_collapse_main",
+      "feature": "Nested Pane Nav"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.205",
   "date": "2026-12-29",
   "summary": "Extract shared TUI, terminal, edit, archtest, agent, and host packages into standalone ofam.dev/* libraries (-17k LOC)",

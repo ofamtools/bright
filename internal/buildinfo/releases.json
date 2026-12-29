@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.206","since":"v0.3.205",
+"settings":[
+{"what":"new","now":{"id":"ui.nested_pane_nav_collapse_main","title":"Collapse Main Nav In Nested Pane Nav","value":false}}
+]},
 {"version":"v0.3.205","since":"v0.3.204"},
 {"version":"v0.3.204","since":"v0.3.203",
 "settings":[

@@ -1,4 +1,4 @@
-{"version":"v0.3.205",
+{"version":"v0.3.206",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -642,6 +642,7 @@
 ,{"id":"ui.mouse","title":"Mouse Support (Click & Scroll)","value":true}
 ,{"id":"ui.multiline_compact_fields","title":"Compact Multi-Line Text Fields","value":true}
 ,{"id":"ui.nested_pane_nav","title":"Nested Pane Navigation","value":true}
+,{"id":"ui.nested_pane_nav_collapse_main","title":"Collapse Main Nav In Nested Pane Nav","value":false}
 ,{"id":"ui.noise_page","title":"Noise Page","value":true}
 ,{"id":"ui.noise_title","title":"Title of the Noise Page","value":"うるさい"}
 ,{"id":"ui.noun_default_show_view","title":"Use Per-Noun Default Show View","value":true}
