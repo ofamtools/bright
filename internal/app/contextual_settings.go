@@ -49,6 +49,7 @@ var pageRenderedNouns = map[string][]string{
 	"repos":         {"repo", "worktree", "lane", "pane"},
 	"branches":      {"repo", "worktree"},
 	"flat_branches": {"repo", "worktree", "lane"},
+	"usage":         {"provider_usage"},
 }
 
 // renderedNounSchemasForPage returns the ordered, deduplicated noun schemas rendered on

@@ -3319,22 +3319,66 @@
         {
           "name": "dailyUsedPct",
           "type": "int",
-          "default": 0
+          "default": -1
         },
         {
           "name": "weeklyUsedPct",
           "type": "int",
-          "default": 0
+          "default": -1
         },
         {
           "name": "sessionUsedPct",
           "type": "int",
-          "default": 0
+          "default": -1
         },
         {
           "name": "tokensUsed",
           "type": "int",
           "default": 0
+        },
+        {
+          "name": "turnCount",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "turnsToday",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "summaryCount",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "sessionsCount",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "sessions24h",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "sessions7d",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "messagesCount",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "promptsToday",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "quotaBuckets",
+          "type": "text"
         },
         {
           "name": "costUsd",

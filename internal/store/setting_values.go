@@ -76,5 +76,6 @@ const settingValues = `{
   "ui.tasks_modal_height_pct":     {"min": 50, "max": 95, "unit": "%"},
   "ui.tasks_modal_width_pct":      {"min": 50, "max": 95, "unit": "%"},
   "ui.page_tabs_keep_minutes":    {"unit": "minutes"},
+  "usage.refresh_interval_minutes": {"min": 0, "unit": "minutes"},
   "whatsnew.new_versions":        {"unit": "versions"}
 }`

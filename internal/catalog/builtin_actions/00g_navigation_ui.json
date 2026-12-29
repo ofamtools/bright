@@ -69,7 +69,8 @@
             "releases",
             "release_timing",
             "queues",
-            "audio"
+            "audio",
+            "usage"
           ]
         }
       ],

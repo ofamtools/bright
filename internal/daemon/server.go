@@ -51,6 +51,7 @@ type Server struct {
 	git         *gitWatch
 	courier     *dispatch.Courier
 	tidy        *historyTidy
+	usage       *usageRefresher
 	sources     *watch.Watcher    // reads the pull requests
 	readGitHub  bool              // see AllowGitHub
 	postHooks   bool              // see AllowPostUpdateHooks
@@ -185,9 +186,10 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 
 	watch, tidy := s.startGitWatch(), s.startHistoryTidy()
+	usage := s.startUsageRefresher()
 	s.mu.Lock()
 	s.listener = ln
-	s.git, s.tidy = watch, tidy
+	s.git, s.tidy, s.usage = watch, tidy, usage
 	s.sources = s.startSourceWatch()
 	s.mu.Unlock()
 

@@ -59,6 +59,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/tasks"
 	"ofam.dev/mabuchii/internal/page/today"
 	"ofam.dev/mabuchii/internal/page/topics"
+	"ofam.dev/mabuchii/internal/page/usage"
 	"ofam.dev/mabuchii/internal/page/whatsnew"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
@@ -134,6 +135,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageMyQuestions:   minePage,
 		pageAsksBefore:    questions.Spec(),
 		pageSystem:        system.Spec(),
+		pageUsage:         usage.Spec(),
 		pageAudio:         audio.Spec(),
 		pageBranches:      branches.Spec(),
 		pageFlatBranches:  flatbranches.Spec(),

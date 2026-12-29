@@ -39,6 +39,7 @@ var pagePrefixes = map[string][]string{
 	"release_timing": {"ui.release_timing_"},
 	"prs":            {"ui.prs_", "prs.", "gh."},
 	"noise":          {"ui.noise_", "noise.", "prs.", "gh."},
+	"usage":          {"ui.usage_", "usage."},
 }
 
 var pageCategories = map[string][]string{
