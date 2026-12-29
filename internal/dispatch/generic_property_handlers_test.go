@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/audio"
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/store"
+	"ofam.dev/o-hostkit/audio"
 )
 
 type fakeAudioBackend struct {

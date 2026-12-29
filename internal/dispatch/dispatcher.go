@@ -13,7 +13,6 @@ import (
 
 	"bright/internal/actionhistory"
 	"bright/internal/actionhistory/mark"
-	"bright/internal/audio"
 	"bright/internal/callerpane"
 	"bright/internal/catalog"
 	"bright/internal/coordination"
@@ -26,6 +25,7 @@ import (
 	"bright/internal/signals"
 	"bright/internal/store"
 	"bright/internal/sysmon"
+	"ofam.dev/o-hostkit/audio"
 )
 
 // Result is the immutable structured response returned by every catalog action.

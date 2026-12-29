@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"maps"
 
-	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
+	"ofam.dev/o-agentkit/harnesses"
 )
 
 func offLimitsSettings() map[string]map[string]any {

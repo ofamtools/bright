@@ -11,8 +11,6 @@
     "cmd/bright/main.go run": "Bright's own program, after an update",
     "internal/app/clipboard.go readGenericClipboard": "one of the clipboard tools that stand in the function",
     "internal/app/clipboard.go readMacOSImage": "pngpaste, found on the PATH",
-    "internal/audio/exec.go runCommand": "macOS/OS audio, media playback, and local STT tools (osascript, system_profiler, SwitchAudioSource, swift, media-control, nowplaying-cli, playerctl, ffmpeg, whisper, whisper-cli, mlx_whisper)",
-    "internal/audio/exec.go startCommand": "local audio microphone capture tool (ffmpeg or rec) started by the user for Phase-1 dictation",
     "internal/buildinfo/coming.go InstalledChanges": "Bright's own program, asked for its changes",
     "internal/buildinfo/installed.go ProbeInstalledBinary": "Bright's own program, asked for its version",
     "internal/daemon/binary_check.go checkBinary": "Bright's own program, checked before an update",
@@ -27,8 +25,6 @@
     "internal/dispatch/handlers.go revealExternalAsync": "the system's file browser",
     "internal/dispatch/show_in_finder.go openPlace": "the system's file browser",
     "internal/dispatch/views_editor.go editInTerminal": "the person's own editor, in the person's terminal",
-    "internal/providerusage/collectors.go runLocalCLI": "asks agy how much of the plan is used; no model",
-    "internal/ghcli/ghcli.go Command": "gh, from gh.bin or PATH",
     "internal/sysmon/machine.go run": "commands of system tools such as docker, which the person allowed one by one on the System page"
   }
 }

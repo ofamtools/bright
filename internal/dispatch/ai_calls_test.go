@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/checker"
 	"bright/internal/domain"
 	"bright/internal/workers"
+	"ofam.dev/o-agentkit/checker"
 )
 
 func lastCall(t *testing.T, r *messageRig) domain.AICall {

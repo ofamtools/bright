@@ -14,6 +14,7 @@ func TestExtractedLibrariesAreNotDuplicatedLocally(t *testing.T) {
 		"tui/value", "tui/presenter", "tui/views", "tui/renderer",
 		"vt", "runlayer", "pipeline/recover", "gitwork/bisect",
 		"sysstats", "daemon/rpcpipe", "shortcuts",
+		"audio", "checker", "ghcli", "defs/harnesses",
 	}
 	for _, dir := range extracted {
 		if _, err := os.Stat(filepath.Join("..", dir)); err == nil {

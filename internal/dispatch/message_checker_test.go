@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/checker"
 	"bright/internal/domain"
+	"ofam.dev/o-agentkit/checker"
 )
 
 type checkerRig struct {

@@ -11,10 +11,10 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/checker"
 	"bright/internal/domain"
 	"bright/internal/store"
 	"bright/internal/workers"
+	"ofam.dev/o-agentkit/checker"
 )
 
 const (

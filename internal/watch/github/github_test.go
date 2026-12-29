@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/ghcli"
+	"ofam.dev/o-agentkit/ghcli"
 )
 
 const hosts = `example.test:

@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/transcript"
 	turnowner "bright/internal/turns"
 	"bright/internal/turntext"
+	"ofam.dev/o-agentkit/transcript"
 )
 
 const (

@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bright/internal/audio"
 	"bright/internal/domain"
 	"bright/internal/store"
+	"ofam.dev/o-hostkit/audio"
 )
 
 func (d *Dispatcher) audioService() *audio.Service {

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/transcript"
 	"bright/internal/turntext"
+	"ofam.dev/o-agentkit/transcript"
 )
 
 // owners says which turn of a pane has the answer that the agent wrote. It is the only place that

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
+	"ofam.dev/o-agentkit/harnesses"
 )
 
 // helperProgramFacts say how each program that Bright comes with takes a model, and how it

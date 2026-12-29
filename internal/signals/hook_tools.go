@@ -1,7 +1,7 @@
 package signals
 
 import (
-	"bright/internal/transcript"
+	"ofam.dev/o-agentkit/transcript"
 )
 
 // The steps of a conversation that a tool's hook can report.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/checker"
 	"bright/internal/domain"
+	"ofam.dev/o-agentkit/checker"
 )
 
 // fakeProgram is an agent program that writes down its arguments and says something.

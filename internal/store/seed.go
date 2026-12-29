@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"bright/internal/catalog"
-	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
+	"ofam.dev/o-agentkit/harnesses"
 )
 
 // SeedDefaults ensures every built-in first-class noun, harness, minor mode,
