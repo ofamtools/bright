@@ -21,17 +21,15 @@ func (e graphEntry) freshFS(now time.Time) bool { return now.Sub(e.at) < fsGraph
 
 // pageReads caches store reads keyed by store.Epoch() (and live pane signature for graphs).
 type pageReads struct {
-	store       *store.Store
-	epoch       int64
-	panesSig    string
-	records     map[domain.Ref]domain.Record
-	lists       map[latestQuery][]domain.Record
-	graphs      map[graphQuery]graphEntry
-	paneLatest  map[string]time.Time
-	childPanes  map[string][]domain.Record
-	childVer    int64
-	markedReady bool
-	markedTotal int
+	store      *store.Store
+	epoch      int64
+	panesSig   string
+	records    map[domain.Ref]domain.Record
+	lists      map[latestQuery][]domain.Record
+	graphs     map[graphQuery]graphEntry
+	paneLatest map[string]time.Time
+	childPanes map[string][]domain.Record
+	childVer   int64
 }
 
 type latestQuery struct {
@@ -51,8 +49,6 @@ func (r *pageReads) forget() {
 	r.graphs = nil
 	r.paneLatest = nil
 	r.childPanes = nil
-	r.markedReady = false
-	r.markedTotal = 0
 }
 func (r *pageReads) syncPanes(sig string) {
 	if r.panesSig != sig {
@@ -70,26 +66,8 @@ func (r *pageReads) fresh() bool {
 		r.lists = map[latestQuery][]domain.Record{}
 		r.graphs = map[graphQuery]graphEntry{}
 		r.paneLatest, r.childPanes = nil, nil
-		r.markedReady, r.markedTotal = false, 0
 	}
 	return true
-}
-
-func (r *pageReads) markedCount() int {
-	if !r.fresh() {
-		return 0
-	}
-	if r.markedReady {
-		return r.markedTotal
-	}
-	recs, err := r.store.List(context.Background(), domain.Query{
-		Filters: map[string]string{"marked": "true"},
-	})
-	if err == nil {
-		r.markedTotal = len(recs)
-	}
-	r.markedReady = true
-	return r.markedTotal
 }
 
 func (r *pageReads) graph(ref domain.Ref, depth int) (page.Graph, bool) {

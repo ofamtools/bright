@@ -1,6 +1,9 @@
 package render
 
-import "ofam.dev/mabuchii/internal/domain"
+import (
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/o-term/vt"
+)
 
 // RecordSlot records one rendered record container's rectangle during the current frame
 // (never dot strips) so page-wide overlays can paint over its right edge regardless of
@@ -49,4 +52,39 @@ func (s *Screen) RecordSlots() []RecordSlot {
 		return nil
 	}
 	return s.recordSlots
+}
+
+// DrawMarks puts a ✓ on each line of a marked record, in the first blank cell of its left
+// gutter (focus bar, then the two cells of the star), or else in its last cell. Draw it after
+// all that writes at the right edge.
+func (s *Screen) DrawMarks(pal Palette) {
+	type line struct {
+		ref domain.Ref
+		y   int
+	}
+	done := map[line]bool{}
+	sw, sh := s.Size()
+	for _, sl := range s.RecordSlots() {
+		at := line{ref: sl.Record.Ref(), y: sl.Rect.Y}
+		if at.y < 0 || at.y >= sh || done[at] || !sl.Record.BoolProp("marked") {
+			continue
+		}
+		x0, x1 := max(0, sl.Rect.X), min(sw, sl.Rect.X+sl.Rect.W)
+		for _, x := range []int{x0, x0 + 1, x0 + 2, x1 - 1} {
+			if x < x0 || x >= x1 {
+				continue
+			}
+			cell := s.CellAt(x, at.y)
+			if cell.Rune != ' ' && (cell.Rune != 0 || cell.Width == 0) { // a width of 0 is the second half of a wide rune
+				continue
+			}
+			bg := cell.BG
+			if bg == vt.ColorDefault {
+				bg = pal.Bg
+			}
+			s.SetCell(x, at.y, vt.Cell{Rune: '✓', FG: pal.Emerald, BG: bg, Attrs: vt.AttrBold, Width: 1})
+			done[at] = true
+			break
+		}
+	}
 }

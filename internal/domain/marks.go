@@ -39,6 +39,17 @@ func IsMarked(rec Record) bool {
 	return rec.BoolProp("marked")
 }
 
+// MarkedAmong is how many of the records are marked.
+func MarkedAmong(recs ...Record) int {
+	n := 0
+	for _, rec := range recs {
+		if IsMarked(rec) {
+			n++
+		}
+	}
+	return n
+}
+
 func (m *MarkSet) ensureIndex() {
 	if m.index == nil {
 		m.index = make(map[Ref]int, len(m.refs))
