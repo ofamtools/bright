@@ -88,13 +88,9 @@ func (a *App) brandLook(w int, pal render.Palette, now time.Time) (look render.E
 
 // drawBrand draws the name, and returns the column after it. A click on it opens About.
 func (a *App) drawBrand(x, y, end int, pal render.Palette) int {
-	label := brandLabel
-	if a.brandIcon.isActive() {
-		label = brandLabelImage
-	}
-	next := a.screen.DrawBadge(x, y, end, label, pal.Bg, pal.Accent, true)
-	if next > x && a.brandIcon.isActive() {
-		a.brandIcon.mark(render.Rect{X: x + 1, Y: y, W: brandIconCols, H: brandIconRows})
+	next := a.screen.DrawBadge(x, y, end, a.brandIcon.Label(brandLabel), pal.Bg, pal.Accent, true)
+	if next > x {
+		a.brandIcon.Mark(x+1, y)
 	}
 	r := render.Rect{X: x, Y: y, W: next - x, H: 1}
 	a.dressBrand(r, pal, time.Now())
@@ -118,8 +114,8 @@ func (a *App) tickBrand(w io.Writer, now time.Time) {
 		return
 	}
 	a.dressBrand(a.brand.place(), a.ui.currentPalette(), now)
-	_, _, _ = a.screen.Flush(w)
-	a.brandIcon.refresh(w, a.screen)
+	flushed, _, _ := a.screen.Flush(w)
+	a.brandIcon.Sync(w, a.screen, flushed)
 }
 
 // programSign tells one installed program from another without running it.
