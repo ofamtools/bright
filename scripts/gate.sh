@@ -4,6 +4,8 @@
 # in parts. Then the tests of timing-tests.txt run one after the other, as they measure the clock:
 # they failed at random beside the others, or have a limit of a few milliseconds. See AGENTS.md.
 export HERE=$(cd "$(dirname "$0")" && pwd); cd "$1" || exit 1; mkdir -p "$2"; L=$(cd "$2" && pwd); rm -f "$L"/*.log "$L"/*.status "$L"/*.names; export GOWORK=off GOFLAGS=-trimpath L
+MOD=$(awk '$1 == "module" { print $2; exit }' go.mod)
+MOD=${MOD:-bright}
 export ALONE=$HERE/timing-tests.txt
 # Packages, beside internal/app, with tests of that list: once without those tests, once with only them.
 export TIMED=$(awk '$1 != "internal/app" { print "./" $1 }' "$ALONE" | sort -u | while read -r p; do [ ! -d "$p" ] || echo "$p"; done)
@@ -26,7 +28,7 @@ go test -v -p=1 -run "$TIMED_TESTS" $TIMED > "$L/timed.1.log" 2>&1'
 	for i in 0 1; do
 		cat "$L/dispatch.$i.log" 2>/dev/null
 		s=; read -r s _ 2>/dev/null <"$L/dispatch.$i.status"
-		[ "$s" = 0 ] && printf 'ok  \tbright/internal/dispatch\tpart %s\n' "$i" || printf 'exit status %s\nFAIL\tbright/internal/dispatch\tpart %s\n' "${s:-255}" "$i"
+		[ "$s" = 0 ] && printf 'ok  \t%s/internal/dispatch\tpart %s\n' "$MOD" "$i" || printf 'exit status %s\nFAIL\t%s/internal/dispatch\tpart %s\n' "${s:-255}" "$MOD" "$i"
 	done
 	cat "$L"/timed.[01].log 2>/dev/null
 } >>"$L/rest.log"

@@ -14,7 +14,8 @@ if [ -x "$program" ] && "$program" version --json | jq -e --arg v "$3" --arg c "
 	exit 0
 fi
 log=$(mktemp) && trap 'rm -f "$log" "$program.new"' EXIT
-at=bright/internal/buildinfo
+mod=$(awk '$1 == "module" { print $2; exit }' go.mod)
+at="${mod:-bright}/internal/buildinfo"
 GOWORK=off GOFLAGS=-trimpath "$HERE/limit.sh" 1800 ~/bin/heavy go build -o "$program.new" \
 	-ldflags "-s -w -X $at.Version=$3 -X $at.Commit=$(git rev-parse --short HEAD) -X $at.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 	./cmd/bright >"$log" 2>&1 || { tail -40 "$log"; exit 1; }
