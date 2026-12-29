@@ -215,7 +215,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.selectPipeline(((p.pipe+in.Step)%n + n) % n)
 		}
 	case page.Click:
-		p.click(in, s)
+		return p.click(in, s)
 	case page.Show:
 		p.stepsFocus = false
 		if i := slices.IndexFunc(pipelines(s), func(r domain.Record) bool { return r.ID == in.Record.ID }); i >= 0 {
@@ -235,7 +235,10 @@ func (p *Page) resettle(s page.Snapshot) {
 	}
 }
 
-func (p *Page) click(in page.Click, s page.Snapshot) {
+func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
+	if in.Kind == "action" && in.ID == "archive_merged" {
+		return []page.Effect{page.Run{Action: "lane.archive_finished"}}
+	}
 	switch in.Kind {
 	case "tab":
 		if n := len(pipelines(s)); n > 0 && in.Index >= 0 && in.Index < n {
@@ -274,6 +277,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) {
 		}
 	}
 	p.resettle(s)
+	return nil
 }
 
 func findLaneIdx(lanes []laneRow, id string, index int) int {

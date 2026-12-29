@@ -196,12 +196,13 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 	if focused {
 		headText = fmt.Sprintf("WORKSTREAMS (%d) — space/enter expand · j/k navigate · {/} roots%s", rootCount, tabHint)
 	}
+	archiveKey := cmp.Or(page.KeyForMode(s, "lane.archive_finished", "minor.lane"), "A")
 	values := func() []value.Field {
 		return []value.Field{
 			declarative.Text("emptyText", emptyText),
 			declarative.Flag("lanesFocused", focused),
 			declarative.Flag("hasReady", readyCount > 0),
-			declarative.Text("readyBadge", fmt.Sprintf(" %d merged ready (A) ", readyCount)),
+			declarative.Text("readyBadge", fmt.Sprintf(" %d merged ready (%s) ", readyCount, archiveKey)),
 			declarative.Text("headText", headText),
 			{Name: "barW", Value: value.IntOf(barColW)},
 		}

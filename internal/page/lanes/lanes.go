@@ -121,7 +121,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Column:
 		p.fold(in.Step > 0, s)
 	case page.Click:
-		p.click(in, s)
+		return p.click(in, s)
 	case page.Reveal:
 		if in.Record.Kind == "lane" {
 			p.reveal(in.Record, s)
@@ -165,10 +165,13 @@ func (p *Page) resettle(s page.Snapshot) {
 	}
 }
 
-func (p *Page) click(in page.Click, s page.Snapshot) {
+func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
+	if in.Kind == "action" && in.ID == "archive_merged" {
+		return []page.Effect{page.Run{Action: "lane.archive_finished"}}
+	}
 	rows := p.buildRows(s)
 	if len(rows) == 0 {
-		return
+		return nil
 	}
 	switch in.Kind {
 	case "lane_toggle":
@@ -183,6 +186,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) {
 		}
 	}
 	p.resettle(s)
+	return nil
 }
 
 func (p *Page) fold(open bool, s page.Snapshot) {
@@ -400,12 +404,13 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 		emptyText = "No lane has “" + s.Search() + "” in it."
 	}
 	headText := fmt.Sprintf("WORKSTREAMS (%d) — space/enter expand · j/k navigate · {/} roots", rootCount)
+	archiveKey := cmp.Or(page.KeyForMode(s, "lane.archive_finished", "minor.lane"), "A")
 	values := func() []value.Field {
 		return []value.Field{
 			declarative.Text("emptyText", emptyText),
 			declarative.Flag("lanesFocused", true),
 			declarative.Flag("hasReady", readyCount > 0),
-			declarative.Text("readyBadge", fmt.Sprintf(" %d merged ready (A) ", readyCount)),
+			declarative.Text("readyBadge", fmt.Sprintf(" %d merged ready (%s) ", readyCount, archiveKey)),
 			declarative.Text("headText", headText),
 			{Name: "barW", Value: value.IntOf(barColW)},
 		}

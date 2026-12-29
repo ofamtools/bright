@@ -76,14 +76,14 @@
                   {"use": "box", "args": {"fill": "focus"}, "children": [
                     {"use": "text", "args": {"text": " LANES · FOCUSED ", "tone": "bg", "weight": "bold", "cut": true}}
                   ]},
-                  {"use": "box", "when": "hasReady", "args": {"fill": "merged"}, "children": [
+                  {"use": "box", "when": "hasReady", "args": {"fill": "merged", "hit": "action", "hitID": "archive_merged"}, "children": [
                     {"use": "text", "args": {"prop": "readyBadge", "tone": "bg", "weight": "bold", "cut": true}}
                   ]},
                   {"use": "text", "args": {"prop": "headText", "tone": "text", "weight": "bold"}}
                 ]},
                 {"use": "line", "when": "!lanesFocused", "args": {"gap": 2}, "children": [
                   {"use": "text", "args": {"prop": "headText", "tone": "cyan", "weight": "bold"}},
-                  {"use": "box", "when": "hasReady", "args": {"fill": "merged"}, "children": [
+                  {"use": "box", "when": "hasReady", "args": {"fill": "merged", "hit": "action", "hitID": "archive_merged"}, "children": [
                     {"use": "text", "args": {"prop": "readyBadge", "tone": "bg", "weight": "bold", "cut": true}}
                   ]}
                 ]},
@@ -178,14 +178,14 @@
               {"use": "box", "args": {"fill": "focus"}, "children": [
                 {"use": "text", "args": {"text": " LANES · FOCUSED ", "tone": "bg", "weight": "bold", "cut": true}}
               ]},
-              {"use": "box", "when": "hasReady", "args": {"fill": "merged"}, "children": [
+              {"use": "box", "when": "hasReady", "args": {"fill": "merged", "hit": "action", "hitID": "archive_merged"}, "children": [
                 {"use": "text", "args": {"prop": "readyBadge", "tone": "bg", "weight": "bold", "cut": true}}
               ]},
               {"use": "text", "args": {"prop": "headText", "tone": "text", "weight": "bold"}}
             ]},
             {"use": "line", "when": "!lanesFocused", "args": {"gap": 2}, "children": [
               {"use": "text", "args": {"prop": "headText", "tone": "cyan", "weight": "bold"}},
-              {"use": "box", "when": "hasReady", "args": {"fill": "merged"}, "children": [
+              {"use": "box", "when": "hasReady", "args": {"fill": "merged", "hit": "action", "hitID": "archive_merged"}, "children": [
                 {"use": "text", "args": {"prop": "readyBadge", "tone": "bg", "weight": "bold", "cut": true}}
               ]}
             ]},

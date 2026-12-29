@@ -11,6 +11,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/store"
 )
@@ -327,5 +328,100 @@ func TestLaneArchiveFinishedConfirmSkipsWhenZeroReadyAndShowsHumanPreview(t *tes
 		if err != nil || rec.BoolProp("archived") {
 			t.Errorf("merged lane %s should be restored by single u, got archived=%v err=%v", id, rec.BoolProp("archived"), err)
 		}
+	}
+}
+
+func TestArchiveMergedKeyOnLanesAndFromPalette(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newConfirmTestApp(t)
+
+	// Seed 1 running lane + 3 fully-merged lane trees (4 merged lanes total).
+	if _, err := st.Create(ctx, "lane", "lane-run-1", map[string]any{
+		"title":      "Active Lane",
+		"laneStatus": "running",
+	}); err != nil {
+		t.Fatalf("create running lane: %v", err)
+	}
+	for i, name := range []string{"Merged Root A", "Merged Root B", "Merged Root C"} {
+		id := "lane-merged-" + string(rune('a'+i))
+		if _, err := st.Create(ctx, "lane", id, map[string]any{
+			"title":      name,
+			"laneStatus": "merged",
+		}); err != nil {
+			t.Fatalf("create merged lane %s: %v", id, err)
+		}
+	}
+	if _, err := st.Create(ctx, "lane", "lane-merged-a-sub", map[string]any{
+		"title":      "Merged Child A1",
+		"laneStatus": "merged",
+		"parentId":   "lane-merged-a",
+	}); err != nil {
+		t.Fatalf("create merged child lane: %v", err)
+	}
+	a.reloadCache()
+
+	// 1. Real keypress `A` on standalone Lanes page must open the bulk confirm modal and archive ALL 4 merged lanes.
+	a.switchPage(pageLanes)
+	var out bytes.Buffer
+	a.RenderFrame(&out)
+	if rec, ok := a.focusedRecord(); !ok || rec.Kind != "lane" {
+		t.Fatalf("expected focused lane on pageLanes, got ok=%v kind=%q", ok, rec.Kind)
+	}
+
+	a.HandleKeyForTest(keymap.Key{Name: "A", Rune: 'A'})
+	if a.ui.overlay != overlayConfirm {
+		t.Fatalf("pressing A on pageLanes should open overlayConfirm, got overlay=%q status=%q", a.ui.overlay, a.ui.statusMsg)
+	}
+	out.Reset()
+	a.RenderFrame(&out)
+	if frame := out.String(); !strings.Contains(frame, "3 merged lane trees") || !strings.Contains(frame, "4 lanes total") {
+		t.Fatalf("A on pageLanes should preview all 3 trees / 4 lanes, got:\n%s", frame)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
+	for _, id := range []string{"lane-merged-a", "lane-merged-a-sub", "lane-merged-b", "lane-merged-c"} {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: id})
+		if err != nil || !rec.BoolProp("archived") {
+			t.Errorf("A on pageLanes should archive %s, got archived=%v err=%v", id, rec.BoolProp("archived"), err)
+		}
+	}
+
+	// Undo with `u` so all 4 merged lanes are active again for the Palette test.
+	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	a.reloadCache()
+
+	// 2. Command Palette execution while focused on a SINGLE merged lane must NOT inject that lane's id:
+	//    commandTarget must be empty, confirm must preview ALL 3 trees / 4 lanes, and confirming must archive ALL 4!
+	sp, ok := a.catalog.Get("lane.archive_finished")
+	if !ok {
+		t.Fatalf("lane.archive_finished missing from catalog")
+	}
+	mergedRec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: "lane-merged-a"})
+	if err != nil {
+		t.Fatalf("get lane-merged-a: %v", err)
+	}
+	a.tell(pageLanes, page.Reveal{Record: mergedRec})
+	out.Reset()
+	a.RenderFrame(&out)
+	if target, _ := a.commandTarget(sp); target.ID != "" {
+		t.Fatalf("commandTarget(lane.archive_finished) must not lock onto single lane %q", target.ID)
+	}
+	a.paletteActionForTarget(sp, mergedRec, true)
+	if a.ui.overlay != overlayConfirm {
+		t.Fatalf("paletteAction(lane.archive_finished) should open overlayConfirm, got overlay=%q status=%q", a.ui.overlay, a.ui.statusMsg)
+	}
+	out.Reset()
+	a.RenderFrame(&out)
+	if frame := out.String(); !strings.Contains(frame, "3 merged lane trees") || !strings.Contains(frame, "4 lanes total") {
+		t.Fatalf("paletteAction should preview all 3 trees / 4 lanes (not 1!), got:\n%s", frame)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
+	for _, id := range []string{"lane-merged-a", "lane-merged-a-sub", "lane-merged-b", "lane-merged-c"} {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: id})
+		if err != nil || !rec.BoolProp("archived") {
+			t.Errorf("paletteAction should archive ALL merged lanes (%s missed), got archived=%v err=%v", id, rec.BoolProp("archived"), err)
+		}
+	}
+	if rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: "lane-run-1"}); err != nil || rec.BoolProp("archived") {
+		t.Errorf("running lane must remain active, got archived=%v err=%v", rec.BoolProp("archived"), err)
 	}
 }

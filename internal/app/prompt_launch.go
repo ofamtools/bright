@@ -420,6 +420,10 @@ func (a *App) runPageAction(p page.Page, e page.Run) {
 		a.launchDialogForTaskSendPrompt(e.Args, p)
 		return
 	}
+	if e.Action == "lane.archive_finished" {
+		a.confirmOrRunAction(e.Action, e.Args)
+		return
+	}
 	err := a.runAction(e.Action, e.Args)
 	if strings.HasPrefix(e.Action, "audio.") || strings.HasPrefix(e.Action, "media.") {
 		a.triggerAudioRefreshNow()

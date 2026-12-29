@@ -21,9 +21,22 @@ func (u *uiState) commandArgsFor(sp catalog.ActionSpec, rec domain.Record, ok bo
 	return commandArgsWithComposition(sp, rec, ok, composed)
 }
 
+// isBulkNoFocusIDAction reports actions that operate on a whole collection by
+// default (accepting an optional explicit id only when passed programmatically),
+// so neither keybindings nor the Command Palette should auto-inject the focused
+// record's id.
+func isBulkNoFocusIDAction(actionID string) bool {
+	switch actionID {
+	case "lane.archive_finished", "pane.stop_idle", "task.consolidate_whitespace", "checklist.consolidate_whitespace":
+		return true
+	default:
+		return false
+	}
+}
+
 func commandArgsWithComposition(sp catalog.ActionSpec, rec domain.Record, ok, composed bool) map[string]any {
 	args := map[string]any{}
-	if !ok {
+	if !ok || isBulkNoFocusIDAction(sp.ID) {
 		return args
 	}
 	needsKind := false

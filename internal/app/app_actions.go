@@ -99,7 +99,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		directMatch := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
 		composedMatch := hasSpec && !directMatch && a.ui.nounComposes(rec.Kind, spec.Noun)
-		if directMatch && actionID != "lane.archive_finished" && actionID != "pane.stop_idle" && actionID != "task.consolidate_whitespace" && actionID != "checklist.consolidate_whitespace" {
+		if directMatch && !isBulkNoFocusIDAction(actionID) {
 			if _, has := args["id"]; !has {
 				args["id"] = rec.ID
 			}

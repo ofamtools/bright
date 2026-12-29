@@ -80,6 +80,11 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 			}
 		}
 	}
+	if bRec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.lane.archive_finished"}); err == nil && bRec.BoolProp("builtin") && bRec.StringProp("when") == "page==pipelines" {
+		if _, err := s.SetProperty(ctx, bRec.Ref(), "when", "page==lanes || page==pipelines"); lockedOut(err) != nil {
+			return err
+		}
+	}
 	if err := errors.Join(renameActions(ctx, s), renameLabels(ctx, s)); err != nil {
 		return err
 	}
