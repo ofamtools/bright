@@ -1,0 +1,15 @@
+{
+  "settings": {
+    "ui.release_timing_page": {
+      "category": "pipelines",
+      "description": "Show the Release timing history page (top metric summary cards, wait vs work ratios, filter/sort chips, proportional stacked timing waterfall, and step attempt breakdown) in navigation, the page picker, and page pins. Off: the page is hidden.",
+      "pages": [
+        "release_timing",
+        "releases"
+      ],
+      "title": "Release Timing History Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

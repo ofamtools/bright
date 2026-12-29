@@ -81,6 +81,7 @@ func MorePages() []BuiltinPage {
 		{Token: "helpers", ID: "helpers", Title: "Helpers", Icon: "●", Color: "violet", Hint: "Every AI call that Bright makes by itself: what it was asked, what it answered, how many tokens it used", Setting: HelpersPageSetting},
 		{Token: "lanes", ID: "lanes", Title: "Lanes", Icon: "═", Color: "emerald", Hint: "Active workstream lane trees, segmented status progress bars, linked panes, and dossiers"},
 		{Token: "releases", ID: "releases", Title: "Releases", Icon: "⬢", Color: "sky", Hint: "Each version with what it brought, how far the next one is, and what is not out yet and why (g Z)", Setting: ReleasesPageSetting},
+		{Token: "release_timing", ID: "release_timing", Title: "Release timing", Icon: "⏱", Color: "amber", Hint: "Release & test timing history, wait vs work ratios, and step retry waterfall", Setting: ReleaseTimingPageSetting},
 		{Token: "topics", ID: "topics", Title: "Topics", Icon: "◈", Color: "teal", Hint: "What you said about each thing, across all panes", Setting: TopicsPageSetting},
 		{Token: "prs", ID: "prs", Title: "Pull requests", Icon: "⑂", Color: "pink", Hint: "Your pull requests, what needs you first (g h)", Setting: PullsPageSetting},
 		{Token: "noise", ID: NoisePage, Title: NoiseTitle, Icon: "◉", Color: "orange", Hint: "Noise: what other people want from you, what needs you first (g J)", Setting: NoisePageSetting},
@@ -171,7 +172,7 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 		}
 		switch {
 		case !shown:
-		case p.Token == "today" || p.Token == "coordination" || p.Token == "branches" || p.Token == "flat_branches" || p.Token == "prs" || p.Token == "noise" && on(PullsPageSetting):
+		case p.Token == "today" || p.Token == "coordination" || p.Token == "branches" || p.Token == "flat_branches" || p.Token == "release_timing" || p.Token == "prs" || p.Token == "noise" && on(PullsPageSetting):
 			main = append(main, p)
 		case p.Token == "lanes" && on(LanesOwnPageSetting):
 			main = append(main, p)
