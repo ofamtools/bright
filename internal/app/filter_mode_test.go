@@ -36,19 +36,19 @@ func TestConfigFiltersByTheModeItNames(t *testing.T) {
 		}
 	}
 	check("typing", "FUZZY", "", true)
-	u.press("ctrl+r")
-	check("ctrl+r while typing", "SUBSTR", "", false)
+	u.press("ctrl+m")
+	check("ctrl+m while typing", "SUBSTR", "", false)
 	if got := u.bottom(); !strings.Contains(got, "/ dcmnt   SUBSTR ") {
 		t.Fatalf("the line of the search does not name the mode: %q", got)
 	}
 	u.press("enter")
 	check("enter", "SUBSTR", "substring", false)
-	u.press("ctrl+r")
-	check("ctrl+r after enter", "REGEX", "regex", false)
-	u.press("ctrl+r")
-	check("ctrl+r again", "FUZZY", "fuzzy", true)
+	u.press("ctrl+m")
+	check("ctrl+m after enter", "REGEX", "regex", false)
+	u.press("ctrl+m")
+	check("ctrl+m again", "FUZZY", "fuzzy", true)
 
-	u.press("ctrl+r", "g", ",")
+	u.press("ctrl+m", "g", ",")
 	if got := u.screen(); u.a.ui.overlay != overlayPicker || !strings.Contains(got, "INSERT  >") || strings.Count(got, "SUBSTR") != 2 {
 		t.Fatalf("a dialog opened next has another mode:\n%s", got)
 	}
@@ -60,8 +60,8 @@ func TestAFormDoesNotOfferAFilterMode(t *testing.T) {
 	u.press("g", "8", "l", "l", "l", "/")
 	u.typed("theme")
 	u.press("enter")
-	if !strings.Contains(u.bottom(), "ctrl+r filter mode") {
-		t.Fatalf("the filtered page does not offer ctrl+r: %q", u.bottom())
+	if !strings.Contains(u.bottom(), "ctrl+m filter mode") {
+		t.Fatalf("the filtered page does not offer ctrl+m: %q", u.bottom())
 	}
 	u.press("enter")
 	if u.a.ui.overlay != overlayForm || strings.Contains(u.bottom(), "filter mode") {
@@ -108,16 +108,16 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 				t.Fatalf("names a mode: %v, want %v: %q", got, tc.modes, u.bottom())
 			}
 			if !tc.modes {
-				u.press("ctrl+r")
+				u.press("ctrl+m")
 				if u.a.search.activeModalFilterMode() != filterModeFuzzy {
-					t.Fatal("ctrl+r changed a mode that this page does not use")
+					t.Fatal("ctrl+m changed a mode that this page does not use")
 				}
 				return
 			}
 			if got := u.screen(); !strings.Contains(got, "Z1 Q2 X3 V4") {
 				t.Fatalf("fuzzy does not find it:\n%s", got)
 			}
-			u.press("ctrl+r")
+			u.press("ctrl+m")
 			if got := u.screen(); strings.Contains(got, "Z1 Q2 X3 V4") || !strings.Contains(u.bottom(), "SUBSTR") {
 				t.Fatalf("substring still finds it:\n%s", got)
 			}
@@ -127,7 +127,7 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 
 func TestChangingTheFilterModeSettingWins(t *testing.T) {
 	u := newHub(t, 170, 40)
-	u.press("g", "8", "/", "ctrl+r", "esc")
+	u.press("g", "8", "/", "ctrl+m", "esc")
 	u.set("setting", "ui.modal_filter_mode", "value", "regex")
 	u.screen()
 	u.press("/")
@@ -145,6 +145,6 @@ func TestResultFollowsAModeChangedInADialog(t *testing.T) {
 	h.text(title[:1] + title[len(title)-4:])
 	h.press("enter")
 	h.line(title)
-	h.press(":", "ctrl+r", "esc", "esc")
+	h.press(":", "ctrl+m", "esc", "esc")
 	h.line("No row has that in it")
 }

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 
 	"ofam.dev/mabuchii/internal/domain"
 )
@@ -17,9 +18,7 @@ func lateNounProps() map[string][]map[string]any {
 	return all
 }
 
-// offerFilterModeWhereItWorks updates the saved ctrl+r and m keys of an older database: they were
-// offered in every dialog and search (or only when overlayOpen), also where no filter mode is used.
-// A guard that the user changed stays.
+// offerFilterModeWhereItWorks migrates legacy filter-mode guards and default ctrl+r -> ctrl+m keys, preserving user overrides.
 func offerFilterModeWhereItWorks(ctx context.Context, s *Store) error {
 	for id, oldGuards := range map[string][]string{
 		"bind.modal.filter_mode.insert":   {"overlayOpen || filtering", "overlayOpen"},
@@ -31,13 +30,14 @@ func offerFilterModeWhereItWorks(ctx context.Context, s *Store) error {
 		if err != nil || !rec.BoolProp("builtin") {
 			continue
 		}
-		when := rec.StringProp("when")
-		for _, was := range oldGuards {
-			if when == was {
-				if _, err := s.SetProperty(ctx, rec.Ref(), "when", "filterByMode"); lockedOut(err) != nil {
-					return err
-				}
-				break
+		if slices.Contains(oldGuards, rec.StringProp("when")) {
+			if _, err := s.SetProperty(ctx, rec.Ref(), "when", "filterByMode"); lockedOut(err) != nil {
+				return err
+			}
+		}
+		if id != "bind.modal.filter_mode.picker_m" && rec.StringProp("key") == "ctrl+r" && rec.StringProp("action") == "ui.filter_mode.cycle" {
+			if _, err := s.SetProperty(ctx, rec.Ref(), "key", "ctrl+m"); lockedOut(err) != nil {
+				return err
 			}
 		}
 	}

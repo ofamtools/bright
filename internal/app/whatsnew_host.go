@@ -97,13 +97,13 @@ func (d pageSnapshot) OwnRepo(repo domain.Record) bool {
 	return buildinfo.IsOwnRemote(repo.StringProp("remote"))
 }
 
-func (a *App) normalKeyOf(action string) string {
-	for _, b := range a.keymap.AllBindings() {
-		if b.Action == action && b.Mode == "normal" {
-			return b.Key
-		}
+func (a *App) normalKeyOf(action string) string { return a.keyForMode(action, "normal") }
+
+func (a *App) keyForMode(action, mode string) string {
+	if a == nil || a.keymap == nil {
+		return ""
 	}
-	return ""
+	return a.keymap.KeyFor(action, mode, domain.Facts{})
 }
 
 func (u *uiState) whatsNewInNavigation() bool { return u.settingBool(domain.WhatsNewPageSetting, true) }

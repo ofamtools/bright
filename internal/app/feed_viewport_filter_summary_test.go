@@ -257,10 +257,10 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 		t.Fatalf("modal filter bar must display FUZZY badge")
 	}
 
-	// Press ctrl+r -> switches to SUBSTRING mode! "aou" must NO LONGER match!
-	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	// Press ctrl+m -> switches to SUBSTRING mode! "aou" must NO LONGER match!
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+m"})
 	if a.search.activeModalFilterMode() != filterModeSubstring {
-		t.Fatalf("first ctrl+r must switch to substring mode, got %q", a.search.activeModalFilterMode())
+		t.Fatalf("first ctrl+m must switch to substring mode, got %q", a.search.activeModalFilterMode())
 	}
 	if items := a.filteredPickerItems(); len(items) != 0 {
 		t.Fatalf("substring mode must NOT fuzzy-match 'aou', got %+v", items)
@@ -276,10 +276,10 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 		t.Fatalf("modal filter bar must display SUBSTR badge")
 	}
 
-	// Press ctrl+r -> switches to REGEX mode!
-	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	// Press ctrl+m -> switches to REGEX mode!
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+m"})
 	if a.search.activeModalFilterMode() != filterModeRegex {
-		t.Fatalf("second ctrl+r must switch to regex mode, got %q", a.search.activeModalFilterMode())
+		t.Fatalf("second ctrl+m must switch to regex mode, got %q", a.search.activeModalFilterMode())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
 	typeText(a, "gamma\\s+\\d+")
@@ -298,10 +298,10 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 		t.Fatalf("invalid regex must display REGEX! indicator")
 	}
 
-	// Press ctrl+r again -> wraps back to FUZZY
-	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	// Press ctrl+m again -> wraps back to FUZZY
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+m"})
 	if a.search.activeModalFilterMode() != filterModeFuzzy {
-		t.Fatalf("third ctrl+r must wrap back to fuzzy, got %q", a.search.activeModalFilterMode())
+		t.Fatalf("third ctrl+m must wrap back to fuzzy, got %q", a.search.activeModalFilterMode())
 	}
 	// Also test `m` in modal NORMAL mode cycles filter mode
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
@@ -313,7 +313,7 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 
 	// Verify Command Palette (`:`) also honors regex mode!
 	a.HandleKeyForTest(keymap.Key{Name: ":", Rune: ':'})
-	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"}) // substring -> regex
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+m"}) // substring -> regex
 	a.ui.overlayBuf.Set("^ui\\.quit$")
 	items := a.overlayActionsList(a.currentFacts())
 	if len(items) != 1 || items[0].ID != "ui.quit" {

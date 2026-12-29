@@ -38,10 +38,12 @@ func TestCtrlRFilterModeMigrationAndFilesModalCycling(t *testing.T) {
 		t.Fatalf("seed defaults: %v", err)
 	}
 
-	// Simulate older database where bind.modal.filter_mode.insert had when="overlayOpen"
-	// (preventing ctrl+r from cycling filter modes during inline `/` search!).
+	// Simulate older database where bind.modal.filter_mode.insert had when="overlayOpen" and key="ctrl+r".
 	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "bind.modal.filter_mode.insert"}, "when", "overlayOpen"); err != nil {
 		t.Fatalf("set legacy when: %v", err)
+	}
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "bind.modal.filter_mode.insert"}, "key", "ctrl+r"); err != nil {
+		t.Fatalf("set legacy key: %v", err)
 	}
 	if err := store.SeedDefaults(ctx, st); err != nil {
 		t.Fatalf("re-seed migration: %v", err)
@@ -53,8 +55,11 @@ func TestCtrlRFilterModeMigrationAndFilesModalCycling(t *testing.T) {
 	if got := migrated.StringProp("when"); got != "filterByMode" {
 		t.Fatalf("legacy overlayOpen binding was not migrated: got when=%q, want filterByMode", got)
 	}
+	if got := migrated.StringProp("key"); got != "ctrl+m" {
+		t.Fatalf("legacy ctrl+r binding was not migrated: got key=%q, want ctrl+m", got)
+	}
 
-	// Verify ctrl+r cycles filter modes inside the Files page search!
+	// Verify ctrl+m cycles filter modes inside the Files page search!
 	a := newTestAppWithStore(t, st)
 	a.SetSize(140, 40)
 	dir := t.TempDir()
@@ -69,13 +74,13 @@ func TestCtrlRFilterModeMigrationAndFilesModalCycling(t *testing.T) {
 	if a.search.activeModalFilterMode() != filterModeFuzzy {
 		t.Fatalf("initial filter mode = %q, want fuzzy", a.search.activeModalFilterMode())
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+m"})
 	if a.search.activeModalFilterMode() != filterModeSubstring {
-		t.Fatalf("ctrl+r in Files search did not cycle to substring, got %q", a.search.activeModalFilterMode())
+		t.Fatalf("ctrl+m in Files search did not cycle to substring, got %q", a.search.activeModalFilterMode())
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+m"})
 	if a.search.activeModalFilterMode() != filterModeRegex {
-		t.Fatalf("second ctrl+r in Files search did not cycle to regex, got %q", a.search.activeModalFilterMode())
+		t.Fatalf("second ctrl+m in Files search did not cycle to regex, got %q", a.search.activeModalFilterMode())
 	}
 }
 

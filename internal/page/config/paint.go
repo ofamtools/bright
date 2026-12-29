@@ -40,7 +40,12 @@ func (p *Page) paintTabs(at declarative.Place) {
 		tx = c.Screen.DrawBadge(tx+1, y, right, bLabel, pal.Bg, pal.SemanticColor(bCol), true) + 1
 	}
 	if filter != "" {
-		tx = c.Screen.DrawBadge(tx, y, right, fmt.Sprintf("FILTER: %s · ctrl+r mode · esc clear", filter), pal.Bg, pal.Amber, true) + 1
+		pill := page.FormatKeyHint(at.Snapshot, " · ",
+			page.KeyHint{Label: "FILTER: " + filter},
+			page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "normal", Label: "mode", Compact: true},
+			page.KeyHint{Key: "esc", Label: "clear"},
+		)
+		tx = c.Screen.DrawBadge(tx, y, right, pill, pal.Bg, pal.Amber, true) + 1
 	}
 	hint := "h/l tabs · </> cell · m mode · O edit · E expand · / filter"
 	if marksOffLimits(t.kind) {

@@ -41,8 +41,16 @@ func TestSavedFilterModeKeysAreOfferedOnlyWhereAModeFilters(t *testing.T) {
 			t.Fatal(err)
 		}
 		offerFilterModeWhereItWorks(t.Context(), s)
-		if rec, err := s.Get(t.Context(), ref); err != nil || rec.StringProp("when") != want {
-			t.Errorf("%q became %q (%v), want %q", saved, rec.StringProp("when"), err, want)
+		if rec, err := s.Get(t.Context(), ref); err != nil || rec.StringProp("when") != want || rec.StringProp("key") != "ctrl+m" {
+			t.Errorf("%q became when=%q key=%q (%v), want when=%q key=ctrl+m", saved, rec.StringProp("when"), rec.StringProp("key"), err, want)
 		}
+	}
+	// User-customized key must be preserved.
+	if _, err := s.Upsert(t.Context(), ref.Kind, ref.ID, map[string]any{"key": "alt+f", "action": "ui.filter_mode.cycle", "builtin": true, "when": "filterByMode"}); err != nil {
+		t.Fatal(err)
+	}
+	offerFilterModeWhereItWorks(t.Context(), s)
+	if rec, err := s.Get(t.Context(), ref); err != nil || rec.StringProp("key") != "alt+f" {
+		t.Errorf("custom key became %q (%v), want alt+f", rec.StringProp("key"), err)
 	}
 }

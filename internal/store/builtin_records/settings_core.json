@@ -650,7 +650,7 @@
     },
     "ui.modal_filter_mode": {
       "category": "appearance",
-      "description": "How searches and dialogs match until you change it with ctrl+r: fuzzy, substring, or regex.",
+      "description": "How searches and dialogs match until you change it with the filter-mode key (default ctrl+m): fuzzy, substring, or regex.",
       "options": [
         "fuzzy",
         "substring",

@@ -92,7 +92,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		}
 		sc.DrawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
 	}
-	sc.DrawTruncated(x, footerY, iw, StartLabel(p.startMode, p.insert)+p.footer(), pal.Muted, pal.Surface, 0)
+	sc.DrawTruncated(x, footerY, iw, StartLabel(p.startMode, p.insert)+p.footer(s), pal.Muted, pal.Surface, 0)
 	_, canEdit := p.crud.Target(p.createKinds, p.currentID(s))
 	crud.Draw(sc, box, pal, p.crud.NewKind(p.createKinds), canEdit, p.insert, func(r render.Rect, zone string) { hit(r, zone, "", 0) })
 }
@@ -105,8 +105,18 @@ func StartLabel(mode string, insert bool) string {
 	return map[bool]string{true: "alt+s", false: "S"}[insert] + " start:" + mode + " · "
 }
 
-func (p *Page) footer() string {
-	hint := crud.Hint{Insert: p.insert, CanDrill: p.canDrill, HasParent: p.hasParent, EnterLabel: p.enterLabel}
+func (p *Page) footer(s page.Snapshot) string {
+	mode := "picker"
+	if p.insert {
+		mode = "insert"
+	}
+	hint := crud.Hint{
+		Insert:        p.insert,
+		CanDrill:      p.canDrill,
+		HasParent:     p.hasParent,
+		EnterLabel:    p.enterLabel,
+		FilterModeKey: page.KeyForMode(s, "ui.filter_mode.cycle", mode),
+	}
 	for _, k := range p.rowKeys {
 		hint.RowKeys = append(hint.RowKeys, k.Key+" "+k.Label)
 	}

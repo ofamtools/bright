@@ -1,10 +1,30 @@
 package crud
 
+import "strings"
+
 // Hint is what the footer of a picker depends on.
 type Hint struct {
 	Insert, CanDrill, HasParent bool
 	EnterLabel                  string
 	RowKeys                     []string // "key label" of the list's own keys
+	FilterModeKey               string   // live resolved key for ui.filter_mode.cycle (empty omits hint)
+}
+
+func joinHint(parts ...string) string {
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, " · ")
+}
+
+func (h Hint) modePart(suffix string) string {
+	if h.FilterModeKey == "" {
+		return ""
+	}
+	return h.FilterModeKey + " " + suffix
 }
 
 // Text names the keys of the picker. A list with keys of its own names them first, so a narrow
@@ -17,30 +37,30 @@ func (h Hint) Text() string {
 		}
 		foot = "enter " + foot
 		if h.Insert {
-			return "type filter · ↑↓/ctrl+n/p · enter/esc normal, then " + foot
+			return joinHint("type filter", "↑↓/ctrl+n/p", "enter/esc normal, then "+foot)
 		}
-		for _, k := range h.RowKeys {
-			foot += " · " + k
-		}
-		foot += " · / filter"
+		parts := []string{foot}
+		parts = append(parts, h.RowKeys...)
+		parts = append(parts, "/ filter")
 		if h.HasParent {
-			foot += " · h back"
+			parts = append(parts, "h back")
 		}
-		return foot + " · j/k move · m mode · esc close"
+		parts = append(parts, "j/k move", h.modePart("mode"), "esc close")
+		return joinHint(parts...)
 	}
 	if h.Insert {
 		if h.CanDrill || h.HasParent {
-			return "type filter · ctrl+r mode · ↑↓/ctrl+n/p · enter/esc normal, then enter open (h/l nav)"
+			return joinHint("type filter", h.modePart("mode"), "↑↓/ctrl+n/p", "enter/esc normal, then enter open (h/l nav)")
 		}
-		return "type filter · ctrl+r mode (fuzzy/substr/regex) · ↑↓/ctrl+n/p · enter/esc normal, then enter select"
+		return joinHint("type filter", h.modePart("mode (fuzzy/substr/regex)"), "↑↓/ctrl+n/p", "enter/esc normal, then enter select")
 	}
 	switch {
 	case h.CanDrill && h.HasParent:
-		return "j/k move · l/enter open · h back · i or / filter · m mode · esc close"
+		return joinHint("j/k move", "l/enter open", "h back", "i or / filter", h.modePart("mode"), "esc close")
 	case h.CanDrill:
-		return "j/k move · l/enter open · i or / filter · m mode · esc close"
+		return joinHint("j/k move", "l/enter open", "i or / filter", h.modePart("mode"), "esc close")
 	case h.HasParent:
-		return "j/k move · enter select · h back · i or / filter · m mode · esc close"
+		return joinHint("j/k move", "enter select", "h back", "i or / filter", h.modePart("mode"), "esc close")
 	}
-	return "j/k/gg/G move · i or / filter · m/ctrl+r mode · enter select · esc close"
+	return joinHint("j/k/gg/G move", "i or / filter", h.modePart("mode"), "enter select", "esc close")
 }

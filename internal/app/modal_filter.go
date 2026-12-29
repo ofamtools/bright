@@ -25,7 +25,7 @@ const (
 	filterModeExact     filterMode = "exact"
 )
 
-// filterChoice is the mode chosen with ctrl+r. Changing the setting later wins over it.
+// filterChoice is the mode chosen with the filter-mode key. Changing the setting later wins over it.
 type filterChoice struct{ mode, setting filterMode }
 
 func (c *filterChoice) choose(mode, setting filterMode) { c.mode, c.setting = mode, setting }
@@ -163,7 +163,7 @@ func (q *searching) filterModeFor(kind string) domain.FilterModeSpec {
 	return mode
 }
 
-// activeModalFilterMode is the mode that the user chose last, with ctrl+r or in the settings.
+// activeModalFilterMode is the mode that the user chose last, with the filter-mode key or in settings.
 func (q *searching) activeModalFilterMode() filterMode {
 	return q.chosenMode.current(q.ui.filterModeSetting())
 }
@@ -216,7 +216,13 @@ func (a *App) drawSearchLine(y, w int, pal render.Palette) {
 	if kind, on := a.filterKind(); on {
 		badge, color = domain.CompileFilterMode(a.search.filterModeFor(kind), box.Text).Badge()
 		badgeW = runewidth.StringWidth(badge) + 3
-		keys = "(enter apply · esc clear · ctrl+r mode · alt+/ search or filter · Readline)"
+		keys = "(" + page.FormatKeyHint(newPageSnapshot(a), " · ",
+			page.KeyHint{Key: "enter", Label: "apply"},
+			page.KeyHint{Key: "esc", Label: "clear"},
+			page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode"},
+			page.KeyHint{Action: "ui.search_style.toggle", Mode: "insert", Label: "search or filter"},
+			page.KeyHint{Label: "Readline"},
+		) + ")"
 	}
 	text, caret := windowLine(box.Text, box.Caret, max(2, w-5-badgeW))
 	x := a.screen.DrawText(1, y, w-2, "/ "+text+"  ", pal.Amber, pal.Surface, vt.AttrBold)

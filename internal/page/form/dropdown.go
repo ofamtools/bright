@@ -655,19 +655,45 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 		sc.DrawModalPreview(x, footerY-previewH, iw, previewH, "OPTION", plines, pal)
 	}
 
-	foot := "type filter · ctrl+r mode · ↑/↓ move · enter/esc normal, then enter select"
+	foot := page.FormatKeyHint(s, " · ",
+		page.KeyHint{Label: "type filter"},
+		page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode"},
+		page.KeyHint{Key: "↑/↓", Label: "move"},
+		page.KeyHint{Key: "enter/esc", Label: "normal, then enter select"},
+	)
 	if d.canDrill {
 		foot = "type filter · tab toggle/walk rel · enter/esc normal, then enter add"
 		if !d.insertMode {
 			foot = "NORMAL · j/k move · space toggle/walk · l/→ rel · h/← back · enter add · esc cancel"
 		}
 	} else if d.multiSelect {
-		foot = "type filter · ctrl+r mode · tab toggle · enter/esc normal, then enter save"
+		foot = page.FormatKeyHint(s, " · ",
+			page.KeyHint{Label: "type filter"},
+			page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode"},
+			page.KeyHint{Key: "tab", Label: "toggle"},
+			page.KeyHint{Key: "enter/esc", Label: "normal, then enter save"},
+		)
 		if !d.insertMode {
-			foot = "NORMAL · j/k move · m/ctrl+r mode · space toggle · enter confirm · i filter · esc back"
+			foot = page.FormatKeyHint(s, " · ",
+				page.KeyHint{Label: "NORMAL"},
+				page.KeyHint{Key: "j/k", Label: "move"},
+				page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "picker", Label: "mode"},
+				page.KeyHint{Key: "space", Label: "toggle"},
+				page.KeyHint{Key: "enter", Label: "confirm"},
+				page.KeyHint{Key: "i", Label: "filter"},
+				page.KeyHint{Key: "esc", Label: "back"},
+			)
 		}
 	} else if !d.insertMode {
-		foot = "NORMAL · j/k move · m/ctrl+r mode · space toggle · enter confirm · i filter · esc back"
+		foot = page.FormatKeyHint(s, " · ",
+			page.KeyHint{Label: "NORMAL"},
+			page.KeyHint{Key: "j/k", Label: "move"},
+			page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "picker", Label: "mode"},
+			page.KeyHint{Key: "space", Label: "toggle"},
+			page.KeyHint{Key: "enter", Label: "confirm"},
+			page.KeyHint{Key: "i", Label: "filter"},
+			page.KeyHint{Key: "esc", Label: "back"},
+		)
 	}
 	foot += picker.CreateFooterSuffix(d.createKinds, d.insertMode)
 	sc.DrawTruncated(x, footerY, iw, foot, pal.Muted, pal.Surface, 0)
