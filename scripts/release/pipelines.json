@@ -594,7 +594,11 @@
           "action": "pipeline.run",
           "args": {
             "id": "update-what-runs",
-            "wait": false
+            "wait": false,
+            "after": [
+              "release-what-is-ready",
+              "install-a-version"
+            ]
           }
         }
       ]
@@ -602,7 +606,7 @@
     {
       "id": "update-what-runs",
       "title": "Update what runs",
-      "description": "Waits until no other pipeline is at work. Then the daemon hands its panes to the installed program, and the owner gets a note. It needs no value.",
+      "description": "Waits until no other pipeline is at work, and after an install only until no release or install is. Then the daemon hands its panes to the installed program, and the owner gets a note. It needs no value.",
       "runs": "alone",
       "afterRestart": "again",
       "restartTimes": 3,
@@ -618,7 +622,7 @@
           "id": "load-daemon",
           "name": "Hand over the panes",
           "stepKind": "shell",
-          "command": "\"{{load-scripts.folder}}\"/check-running.sh || \"$HOME/bin/bright\" daemon upgrade --force"
+          "command": "\"{{load-scripts.folder}}\"/check-running.sh || \"$HOME/bin/bright\" daemon upgrade --force || \"{{load-scripts.folder}}\"/check-running.sh"
         },
         {
           "id": "load-check",

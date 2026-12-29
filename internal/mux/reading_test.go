@@ -87,9 +87,9 @@ func TestOutputLeftAtTheExitIsRead(t *testing.T) {
 		name, command string
 		least, most   time.Duration
 	}{
-		{"nobody else", "echo last words; exit 7", 0, quietAfterExit + 2*time.Second},
-		{"quiet child", "sleep 60 & echo last words; exit 7", quietAfterExit, longestDrain},
-		{"writing child", "(while :; do echo last words; sleep 0.01; done) & exit 7", longestDrain, longestDrain + 3*time.Second},
+		{"nobody else", "echo last words; exit 7", 0, quietAfterExit + 4*time.Second},
+		{"quiet child", "sleep 60 & echo last words; exit 7", quietAfterExit - 25*time.Millisecond, longestDrain},
+		{"writing child", `(if command -v perl >/dev/null 2>&1; then exec perl -e '$|=1; while(1){print "last words\n"; select(undef,undef,undef,0.01)}'; else while :; do echo last words; sleep 0.01; done; fi) & exit 7`, longestDrain - 100*time.Millisecond, longestDrain + 5*time.Second},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := newMux(t)

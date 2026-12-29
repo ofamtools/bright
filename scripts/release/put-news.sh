@@ -36,25 +36,80 @@ put() {
 	{ echo '['; jq --arg v "$tag" --arg d "$(date +%F)" '{version: $v, date: $d, summary, changes}' "$news"; echo ','; tail -n +2 "$all"; } >"$kept/all" &&
 		jq -e --arg v "$tag" '.[0].version == $v and ([.[] | select(.version == $v)] | length == 1)' "$kept/all" >/dev/null && cat "$kept/all" >"$all"
 }
-export GOWORK=off GOFLAGS=-trimpath tag
-fits() {
-	"$HERE/limit.sh" 1800 ~/bin/heavy bash -c 'go test -count=1 ./internal/buildinfo && go test -count=1 -run "TestAbout|Changelog|WhatsNew" ./internal/app' >"$log" 2>&1
-}
+export GOWORK=off GOFLAGS=-trimpath tag kept own
 put || say "The news does not fit into the changelog"
-if "$HERE/limit.sh" 1800 ~/bin/heavy go run ./cmd/bright release compare --version "$tag" >"$log" 2>&1; then
-	if ! fits; then
-		cp "$log" "$kept/first"; cp $own "$kept/"
+# Consolidate release compare + buildinfo/app news checks (+ attribution check on failure) into ONE heavy call.
+"$HERE/limit.sh" 1800 ~/bin/heavy bash -c '
+	fits() {
+		go test -count=1 ./internal/buildinfo && go test -count=1 -run "TestAbout|Changelog|WhatsNew" ./internal/app
+	}
+	if ! go run ./cmd/bright release compare --version "$tag" >"$kept/compare.log" 2>&1; then
+		if grep -qi "no space left on device" "$kept/compare.log" 2>/dev/null; then
+			echo infra_error >"$kept/outcome"
+			exit 75
+		fi
+		if ! go build -o /dev/null ./cmd/bright >"$kept/build.log" 2>&1; then
+			git checkout --quiet -- internal/buildinfo/releases.json internal/buildinfo/builtins.json 2>/dev/null || true
+			echo build_error >"$kept/outcome"
+			exit 0
+		fi
+		cp $own "$kept/"
 		git checkout --quiet -- $own
-		if fits; then # without the news it passes
-			grep -vE '^(ok|PASS|FAIL$)' "$kept/first" | tail -40
+		if go run ./cmd/bright release compare --version "$tag" >"$kept/compare-without.log" 2>&1; then
+			echo compare_news_failed >"$kept/outcome"
 			exit 1
 		fi
-		cp "$kept"/*.json internal/buildinfo/ # not the fault of the news: the full test says whose it is
+		cp "$kept/changelog.json" internal/buildinfo/changelog.json
+		git checkout --quiet -- internal/buildinfo/releases.json internal/buildinfo/builtins.json 2>/dev/null || true
+		echo compare_not_news >"$kept/outcome"
+		exit 0
 	fi
-elif go build -o /dev/null ./cmd/bright 2>/dev/null; then
-	tail -20 "$log"
+	if ! fits >"$kept/first.log" 2>&1; then
+		if grep -qi "no space left on device" "$kept/first.log" 2>/dev/null; then
+			echo infra_error >"$kept/outcome"
+			exit 75
+		fi
+		cp $own "$kept/"
+		git checkout --quiet -- $own
+		if fits >"$kept/without.log" 2>&1; then
+			echo news_failed >"$kept/outcome"
+			exit 1
+		fi
+		cp "$kept"/*.json internal/buildinfo/
+		echo not_news_fault >"$kept/outcome"
+		exit 0
+	fi
+	echo ok >"$kept/outcome"
+' >"$log" 2>&1
+rc=$?
+outcome=$(cat "$kept/outcome" 2>/dev/null || true)
+case "$outcome" in
+infra_error)
+	echo "infra_error: low_disk during put-news"
+	tail -20 "$kept/compare.log" "$kept/first.log" 2>/dev/null
+	exit 75
+	;;
+compare_news_failed)
+	echo "release_compare_error: failed with news but passed without news"
+	tail -20 "$kept/compare.log" 2>/dev/null
 	exit 1
-fi
+	;;
+news_failed)
+	grep -vE '^(ok|PASS|FAIL$)' "$kept/first.log" 2>/dev/null | tail -40
+	exit 1
+	;;
+build_error|compare_not_news|not_news_fault)
+	echo "put-news: $outcome (not the fault of news; deferring to full test)" >&2
+	;;
+ok)
+	;;
+*)
+	if [ "$rc" != 0 ]; then
+		cat "$log"
+		exit "$rc"
+	fi
+	;;
+esac
 git add $own && git commit --quiet -m "docs(changelog): $tag" >"$log" 2>&1 || { cat "$log"; exit 1; }
 keep=${RELEASE_WORK:-$HOME/.cache/bright-release}/news
 mkdir -p "$keep" && cp "$news" "$keep/$(git rev-parse "$commit^{tree}").json" # for kept-news.sh
