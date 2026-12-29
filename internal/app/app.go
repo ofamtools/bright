@@ -102,6 +102,7 @@ type App struct {
 	run         *actionRun
 	resume      resumeHost
 	brand       brandBadge
+	brandIcon   brandIcon
 	updates     *updateWatch
 	calls       *windowCalls
 	regs        *registerState
@@ -334,6 +335,7 @@ func (a *App) Run(ctx context.Context) error {
 		if kbProtocolEnabled {
 			kbOff = keymap.KeyboardProtocolDisable
 		}
+		a.brandIcon.cleanup(os.Stdout)
 		_, _ = os.Stdout.WriteString(mouseDisableSeq + kbOff + "\x1b]8;;\x1b\\\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
 		a.StopPaneArchiver()
@@ -428,6 +430,7 @@ func (a *App) Run(ctx context.Context) error {
 		case <-winchCh:
 			if w, h, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
 				a.screen.Resize(w, h)
+				a.brandIcon.invalidate()
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}

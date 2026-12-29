@@ -14,10 +14,11 @@ import (
 )
 
 const (
-	brandLabel   = "🏮 mabuchii"
-	ptyModeLabel = "LIVE PTY (ctrl+a d)"
-	ptyModeShort = "ctrl+a d"
-	shortTab     = 9 // the least a name is cut to, with its mark
+	brandLabel      = "🏮 mabuchii"
+	brandLabelImage = "   mabuchii" // reserves 2 cells for inline Kitty lantern PNG + 1 space gap
+	ptyModeLabel    = "LIVE PTY (ctrl+a d)"
+	ptyModeShort    = "ctrl+a d"
+	shortTab        = 9 // the least a name is cut to, with its mark
 )
 
 // topBar is what the top bar shows. There is always room for the main pages, for the name of

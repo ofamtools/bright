@@ -31,6 +31,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.screen.BeginFrame(pal.Bg)
 	a.terms.reset()
 	a.brand.begin()
+	a.brandIcon.begin(a.useInlineBrandIcon(w))
 	a.ui.setOverlayRect(render.Rect{})
 
 	a.decisions.visit(a.ui.currentPage(), a.navPreviewing(), start)
@@ -104,6 +105,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.syncTerminalMouseMode(w)
 	}
 	_, _, _ = a.screen.Flush(w)
+	a.brandIcon.sync(w, a.screen)
 	a.ui.countFrame(time.Since(start))
 }
 
