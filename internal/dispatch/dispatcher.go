@@ -192,6 +192,7 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 		dynSteps = steps
 		isDynamic = true
 	}
+	actionID = spec.ID // the old ID of a renamed action calls it under its new one
 	if spec.NotBuilt { // before the names in args are looked up
 		return Result{}, domain.NotBuilt(actionID)
 	}

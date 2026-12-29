@@ -65,19 +65,43 @@ func TestTaskNotesShowALinkedContextRecord(t *testing.T) {
 }
 
 func TestArchivingIdlePanesLetsGoOfTheComposerTarget(t *testing.T) {
+	for _, action := range []string{"pane.stop_idle", "pane.archive_idle"} {
+		u := newHub(t, 160, 50)
+		u.add("pane", "idle", map[string]any{"title": "Idle", "runStatus": "idle"})
+		u.a.composer.SetTarget("idle")
+		for _, step := range []struct {
+			dryRun bool
+			want   string
+		}{{true, "idle"}, {false, ""}} {
+			if err := u.a.runAction(action, map[string]any{"dryRun": step.dryRun}); err != nil {
+				t.Fatal(err)
+			}
+			if got := u.a.composer.Target(); got != step.want {
+				t.Fatalf("%s dryRun=%v: the target is %q, want %q", action, step.dryRun, got, step.want)
+			}
+		}
+	}
+}
+
+// A binding that still has the old ID must not take the focused pane for the target.
+func TestOldStopIdleBindingKeepsTheFocusedPaneAsComposerTarget(t *testing.T) {
 	u := newHub(t, 160, 50)
+	u.set("setting", "ui.confirm_destructive", "value", false)
 	u.add("pane", "idle", map[string]any{"title": "Idle", "runStatus": "idle"})
-	u.a.composer.SetTarget("idle")
-	for _, step := range []struct {
-		dryRun bool
-		want   string
-	}{{true, "idle"}, {false, ""}} {
-		if err := u.a.runAction("pane.archive_idle", map[string]any{"dryRun": step.dryRun}); err != nil {
-			t.Fatal(err)
-		}
-		if got := u.a.composer.Target(); got != step.want {
-			t.Fatalf("dryRun=%v: the target is %q, want %q", step.dryRun, got, step.want)
-		}
+	u.add("pane", "kept", map[string]any{"title": "Kept", "runStatus": "idle", "starred": true})
+	kept, err := u.a.store.Get(context.Background(), domain.Ref{Kind: "pane", ID: "kept"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.a.refreshCacheIfNeeded()
+	u.a.composer.SetTarget("kept")
+	u.a.executeActionForTarget("pane.archive_idle", nil, kept, true)
+	idle, err := u.a.store.Get(context.Background(), domain.Ref{Kind: "pane", ID: "idle"})
+	if err != nil || !idle.BoolProp("archived") {
+		t.Fatalf("the idle pane was not stopped: %v, %v", idle.Props, err)
+	}
+	if got := u.a.composer.Target(); got != "kept" {
+		t.Fatalf("the target is %q, want the kept pane", got)
 	}
 }
 

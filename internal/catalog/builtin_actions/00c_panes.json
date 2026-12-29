@@ -553,15 +553,15 @@
       "surface": "window"
     },
     {
-      "id": "pane.archive_idle",
+      "id": "pane.stop_idle",
       "noun": "pane",
-      "verb": "archive_idle",
-      "title": "Archive idle panes",
-      "description": "Close live PTYs and archive idle panes outside the active window (skips running/waiting, pinned, starred, and panes with active runs or unfinished turns; press u to undo).",
+      "verb": "stop_idle",
+      "title": "Stop idle panes",
+      "description": "Stop the programs of idle panes and clear those panes from the Agents page. Keeps panes that are working, waiting for you, hold unsent text, are pinned or starred, or have an active run or an unfinished turn; u brings the panes back, not their programs.",
       "tier": "mid",
       "mode": "normal",
       "defaultKey": "alt+a",
-      "shortLabel": "archive idle",
+      "shortLabel": "stop idle",
       "when": "page==agents",
       "destructive": true,
       "params": [
@@ -574,19 +574,19 @@
           "name": "includePinned",
           "type": "bool",
           "default": false,
-          "description": "Also archive idle pinned panes"
+          "description": "Also stop idle pinned panes"
         },
         {
           "name": "includeStarred",
           "type": "bool",
           "default": false,
-          "description": "Also archive idle starred panes"
+          "description": "Also stop idle starred panes"
         },
         {
           "name": "dryRun",
           "type": "bool",
           "default": false,
-          "description": "Preview eligible idle panes without closing or archiving them"
+          "description": "Preview which panes would be stopped and which kept, without changing anything"
         }
       ]
     },
