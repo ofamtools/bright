@@ -271,3 +271,31 @@ func TestWriteResultAdditionalListTypes(t *testing.T) {
 		}
 	})
 }
+
+func TestAudioStatusPrintsItsTable(t *testing.T) {
+	view := domain.AudioView{
+		Platform:  "darwin",
+		Volume:    domain.AudioVolume{Known: true, OutputVolume: 40, InputVolume: 70, InputMuted: true},
+		Media:     []domain.MediaApp{{App: "Music", State: domain.MediaStatePlaying, Title: "Song", Artist: "Band"}},
+		Outputs:   []domain.AudioDevice{{Name: "Speakers", Default: true, Transport: "builtin", Channels: 2, SampleRate: 48000}},
+		Inputs:    []domain.AudioDevice{{Name: "Desk Mic", Channels: 1, SampleRate: 44100}},
+		Dictation: domain.DictationCapability{SetupHint: "install whisper"},
+	}
+	var out bytes.Buffer
+	if err := writeResult(&out, dispatch.Result{Data: view, Message: "summary line"}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"AUDIO & MEDIA (darwin)",
+		"Output volume:  40% (on)   Input volume:  70% (muted)",
+		"NOW PLAYING (1)", "Song — Band",
+		"OUTPUT DEVICES (1)\n  * Speakers", "2ch 48000Hz",
+		"INPUT DEVICES (1)\n    Desk Mic", "1ch 44100Hz",
+		"Setup needed: install whisper",
+		"summary line",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
