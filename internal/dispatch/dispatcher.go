@@ -348,6 +348,12 @@ func (d *Dispatcher) resolveTargetRef(ctx context.Context, kind, query string, a
 			return query, nil
 		}
 	}
+	if kind == "change" {
+		id := strings.TrimPrefix(query, "change:")
+		if _, err := d.store.Get(ctx, domain.Ref{Kind: "change", ID: id}); errors.Is(err, store.ErrNotFound) && store.IsRunningChangeID(id) {
+			return id, nil
+		}
+	}
 	live := kind == "pane" && d.mux != nil
 	if !live && !allowNew {
 		rec, err := d.store.ResolveRef(ctx, kind, query)

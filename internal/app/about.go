@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/whatsnew"
 	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-term/vt"
 )
 
@@ -55,29 +56,15 @@ func (a *App) readComing(st buildinfo.VersionStatus) {
 	a.markDirty()
 }
 
-// changeRecords are the change records, and the changes of versions that only the installed
-// program knows yet.
 func (a *App) changeRecords(search string) []domain.Record {
-	recs := a.search.findRecords("change", search)
-	coming, _, _ := a.about.comingChanges()
-	if len(coming) == 0 {
-		return recs
+	var extra []domain.Record
+	if a.store != nil {
+		extra = a.store.UnsavedChanges(context.Background(), a.savedBy(context.Background()), a.ui.settingInt(domain.WhatsNewVersionsSetting, 3))
 	}
-	stored := map[string]bool{}
-	for _, rec := range a.search.findRecords("change", "") {
-		stored[rec.StringProp("version")] = true
+	if coming, _, _ := a.about.comingChanges(); len(coming) > 0 {
+		extra = append(extra, coming...)
 	}
-	match := domain.CompileFilterMode(a.search.filterModeFor("change"), search)
-	out := recs[:len(recs):len(recs)]
-	for _, rec := range coming {
-		if stored[rec.StringProp("version")] {
-			continue
-		}
-		if _, ok := match.MatchText(rec.Title() + " " + rec.StringProp("version") + " " + rec.StringProp("feature")); ok || match.IsEmpty() {
-			out = append(out, rec)
-		}
-	}
-	return out
+	return store.MergeChanges(a.search.findRecords("change", search), a.search.findRecords("change", ""), extra, domain.CompileFilterMode(a.search.filterModeFor("change"), search))
 }
 
 func (d pageSnapshot) Changes(search string) []domain.Record { return d.app.changeRecords(search) }

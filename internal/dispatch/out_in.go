@@ -17,9 +17,19 @@ import (
 func StepResults(logs []pipeline.StepResult, now time.Time) (out []page.StepResult, ticking bool) {
 	for _, l := range logs {
 		ticking = ticking || !l.StartedAt.IsZero() && l.EndedAt.IsZero()
+		var hist []page.StepAttempt
+		if len(l.History) > 0 {
+			hist = make([]page.StepAttempt, len(l.History))
+			for i, h := range l.History {
+				hist[i] = page.StepAttempt{
+					Attempt: h.Attempt, StartedAt: h.StartedAt, EndedAt: h.EndedAt,
+					Status: h.Status, WaitMs: h.WaitMs, WorkMs: h.WorkMs, Error: h.Error, Summary: h.Summary,
+				}
+			}
+		}
 		out = append(out, page.StepResult{
 			ID: l.ID, Name: l.Name, Kind: l.Kind, Pane: l.PaneID, Status: l.Status, Output: l.Output,
-			DurationMs: l.Took(now).Milliseconds(), Started: l.StartedAt, Attempts: l.Attempts,
+			DurationMs: l.Took(now).Milliseconds(), Started: l.StartedAt, Attempts: l.Attempts, History: hist,
 		})
 	}
 	return out, ticking

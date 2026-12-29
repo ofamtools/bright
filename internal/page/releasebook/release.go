@@ -14,6 +14,7 @@ import (
 type Release struct {
 	rec   domain.Record
 	parts []Part
+	tries int
 }
 
 func (r Release) Record() domain.Record { return r.rec }
@@ -21,7 +22,20 @@ func (r Release) ID() string            { return r.rec.ID }
 func (r Release) RepoID() string        { return r.rec.StringProp("repoId") }
 func (r Release) State() string         { return r.rec.StringProp("state") }
 func (r Release) Out() bool             { return r.State() == domain.ReleaseOut }
-func (r Release) Tries() int            { return r.rec.IntProp("tries") }
+func (r Release) Tries() int            { return max(r.tries, r.rec.IntProp("tries")) }
+
+func (r *Release) setTries(total int, lastChain string, chainOf func(string) string) {
+	r.tries = total
+	if lastChain == "" {
+		return
+	}
+	for i := range r.parts {
+		if r.parts[i].in() && (r.parts[i].runID() == "" || chainOf(r.parts[i].runID()) == lastChain) && r.parts[i].Try() < total {
+			r.parts[i].setTry(total)
+		}
+	}
+	slices.SortFunc(r.parts, Part.before)
+}
 
 // Reason is why it waits or was given up, in one line.
 func (r Release) Reason() string { return FirstLine(r.rec.StringProp("reason")) }
@@ -120,7 +134,10 @@ func (r Release) Finds() string {
 }
 
 // Part is a branch in one try of a release.
-type Part struct{ rec domain.Record }
+type Part struct {
+	rec         domain.Record
+	tryOverride int
+}
 
 func (p Part) known() bool           { return p.rec.ID != "" }
 func (p Part) runID() string         { return p.rec.StringProp("runId") }
@@ -129,7 +146,8 @@ func (p Part) Record() domain.Record { return p.rec }
 func (p Part) Title() string {
 	return cmp.Or(FirstLine(p.rec.StringProp("title")), p.branch(), "A branch")
 }
-func (p Part) Try() int        { return max(1, p.rec.IntProp("try")) }
+func (p *Part) setTry(n int)   { p.tryOverride = n }
+func (p Part) Try() int        { return max(1, cmp.Or(p.tryOverride, p.rec.IntProp("try"))) }
 func (p Part) Outcome() string { return p.rec.StringProp("outcome") }
 func (p Part) Reason() string  { return FirstLine(p.rec.StringProp("reason")) }
 func (p Part) entry() string   { return p.rec.StringProp("entryId") }

@@ -33,6 +33,12 @@ func runCommand(ctx context.Context, gate startGate, step StepSpec, cwd string, 
 	return runCommandInto(ctx, gate, step, cwd, env, newLiveOutput(tell))
 }
 
+func runCommandTimed(ctx context.Context, gate startGate, step StepSpec, cwd string, env []string, tell func(tail string)) (string, time.Duration, error) {
+	out := newLiveOutput(tell)
+	text, err := runCommandInto(ctx, gate, step, cwd, env, out)
+	return text, out.waited(), err
+}
+
 func runCommandInto(ctx context.Context, gate startGate, step StepSpec, cwd string, env []string, out *liveOutput) (text string, err error) {
 	defer func() { text = strings.TrimSpace(out.finish()) }()
 	if err := domain.CheckCwd(cwd); err != nil {
@@ -41,8 +47,12 @@ func runCommandInto(ctx context.Context, gate startGate, step StepSpec, cwd stri
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	gateStart := time.Now()
 	if err := gate.mayStart(ctx, domain.ProgramStart{Text: step.Command}); err != nil {
 		return "", err
+	}
+	if w := time.Since(gateStart); w >= 10*time.Millisecond {
+		out.addWait(w)
 	}
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -144,11 +154,13 @@ func groupsUnder(pid int) []int {
 
 // liveOutput keeps what a command writes, and tells the end of it now and then.
 type liveOutput struct {
-	mu   sync.Mutex
-	buf  bytes.Buffer
-	news chan struct{}
-	over chan struct{}
-	told chan struct{} // closed when nothing is told any more
+	mu             sync.Mutex
+	buf            bytes.Buffer
+	heavyWaitStart time.Time
+	heavyWait      time.Duration
+	news           chan struct{}
+	over           chan struct{}
+	told           chan struct{} // closed when nothing is told any more
 }
 
 func newLiveOutput(tell func(tail string)) *liveOutput {
@@ -163,6 +175,14 @@ func newLiveOutput(tell func(tail string)) *liveOutput {
 
 func (o *liveOutput) Write(b []byte) (int, error) {
 	o.mu.Lock()
+	if bytes.Contains(b, []byte("waiting for the heavy-check lock")) {
+		if o.heavyWaitStart.IsZero() {
+			o.heavyWaitStart = time.Now()
+		}
+	} else if !o.heavyWaitStart.IsZero() && len(bytes.TrimSpace(b)) > 0 {
+		o.heavyWait += time.Since(o.heavyWaitStart)
+		o.heavyWaitStart = time.Time{}
+	}
 	n, err := o.buf.Write(b)
 	o.mu.Unlock()
 	select {
@@ -170,6 +190,22 @@ func (o *liveOutput) Write(b []byte) (int, error) {
 	default:
 	}
 	return n, err
+}
+
+func (o *liveOutput) addWait(d time.Duration) {
+	o.mu.Lock()
+	o.heavyWait += d
+	o.mu.Unlock()
+}
+
+func (o *liveOutput) waited() time.Duration {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.heavyWaitStart.IsZero() {
+		o.heavyWait += time.Since(o.heavyWaitStart)
+		o.heavyWaitStart = time.Time{}
+	}
+	return o.heavyWait
 }
 
 // tellTo tells the first output at once, and more of it every outputEvery.

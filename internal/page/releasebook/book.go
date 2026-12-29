@@ -12,6 +12,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/tries"
 )
 
 // Source is where the records are read. The Snapshot of a page is one.
@@ -78,12 +79,14 @@ func (b *Book) readReleases(s Source) {
 	of := map[string][]Part{}
 	for rec := range s.Records("release_part") {
 		id := rec.StringProp("releaseId")
-		of[id] = append(of[id], Part{rec})
+		of[id] = append(of[id], Part{rec: rec})
 	}
 	for rec := range s.Records("release") {
 		parts := of[rec.ID]
 		slices.SortFunc(parts, Part.before)
-		b.releases = append(b.releases, Release{rec: rec, parts: parts})
+		rel := Release{rec: rec, parts: parts}
+		b.reconcileTries(s, &rel)
+		b.releases = append(b.releases, rel)
 	}
 	slices.SortFunc(b.releases, func(x, y Release) int { return y.before(x) })
 	for i, r := range b.releases {
@@ -99,6 +102,24 @@ func (b *Book) readReleases(s Source) {
 			}
 		}
 	}
+}
+
+// reconcileTries counts the tries inside one run that the record of an older release does not have.
+// A record that has them already stays as it is.
+func (b *Book) reconcileTries(s Source, rel *Release) {
+	most := rel.Tries()
+	var tally tries.Tally
+	for _, p := range rel.all() {
+		most = max(most, p.Try())
+		tally.Add(b.First(p.runID()), p.Try())
+	}
+	last := b.First(rel.prop("runId"))
+	tally.Add(last, 0)
+	if total := tally.Total(func(first string) int { return b.triesOf(s, first) }); total > max(1, most) {
+		rel.setTries(total, last, b.First)
+		return
+	}
+	rel.setTries(most, "", nil)
 }
 
 // readRunsOfReleases finds the release of each run: the one it names, that of the run which started
