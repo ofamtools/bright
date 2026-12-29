@@ -15,6 +15,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Git can report each command it runs on a socket (its trace2 events). Bright's panes get the
@@ -27,7 +29,10 @@ const (
 	traceSuffix  = "-git.sock"
 )
 
-var tracedVars = []string{"BRIGHT_PANE_ID", "BRIGHT_LANE_ID", "BRIGHT_TASK_ID", "BRIGHT_RUN_ID"}
+var tracedVars = []string{
+	"MAB_PANE_ID", "MAB_LANE_ID", "MAB_TASK_ID", "MAB_RUN_ID",
+	"BRIGHT_PANE_ID", "BRIGHT_LANE_ID", "BRIGHT_TASK_ID", "BRIGHT_RUN_ID",
+}
 
 const (
 	maxTraceLine  = 64 << 10 // longer lines are skipped; git's own events are far shorter
@@ -176,8 +181,11 @@ func (c Command) addsWorktree() bool {
 
 // touch is what the command says about the pane that ran it.
 func (c Command) touch() Touch {
+	env := func(suffix string) string {
+		return domain.EnvFrom(func(name string) string { return c.Env[name] }, suffix)
+	}
 	t := Touch{
-		Pane: c.Env["BRIGHT_PANE_ID"], Lane: c.Env["BRIGHT_LANE_ID"], Task: c.Env["BRIGHT_TASK_ID"], Run: c.Env["BRIGHT_RUN_ID"],
+		Pane: env("PANE_ID"), Lane: env("LANE_ID"), Task: env("TASK_ID"), Run: env("RUN_ID"),
 		Dir: c.Dir, Made: strings.HasPrefix(c.Name, "worktree/"),
 	}
 	if c.addsWorktree() {

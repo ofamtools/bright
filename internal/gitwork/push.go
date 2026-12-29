@@ -5,8 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
+
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // remoteRefs are the commits of the remote by full name, asked for now.
@@ -192,7 +193,7 @@ func (e *NamelessTagError) Unwrap() error { return e.err }
 
 // send is the only place that pushes.
 func (r *Repo) send(ctx context.Context, options []string, specs ...string) error {
-	if os.Getenv("MAB_NO_EXEC") == "1" || os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if domain.Env("NO_EXEC") == "1" {
 		return errors.New("MAB_NO_EXEC=1 / BRIGHT_NO_EXEC=1 keeps Mabuchii from pushing")
 	}
 	c, err := r.login(ctx)

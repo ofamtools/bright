@@ -16,16 +16,16 @@ type lab struct {
 	dir, repo, bare string
 }
 
-// TestMain gives git a setup of its own, and the tests a value of Bright that no command may see.
+// TestMain gives git a setup of its own, and the tests values of Bright that no command may see.
 func TestMain(m *testing.M) {
 	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") || strings.HasPrefix(name, "BRIGHT_") {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") || strings.HasPrefix(name, "BRIGHT_") || strings.HasPrefix(name, "MAB_") {
 			_ = os.Unsetenv(name)
 		}
 	}
 	for name, value := range map[string]string{
 		"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@localhost",
-		"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@localhost", "BRIGHT_DB": "the real one",
+		"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@localhost", "BRIGHT_DB": "the real one", "MAB_DB": "the real one",
 	} {
 		_ = os.Setenv(name, value)
 	}
@@ -327,7 +327,7 @@ func TestNamesAreOnlyNames(t *testing.T) {
 
 func TestFindBreaking(t *testing.T) {
 	l, ctx := newLab(t), t.Context()
-	l.commit(l.repo, "check.sh", "test -z \"$BRIGHT_DB\" && echo \"looking at $(ls)\" && ! test -e bad && ! { test -e left && test -e right; }\n")
+	l.commit(l.repo, "check.sh", "test -z \"$BRIGHT_DB$MAB_DB\" && echo \"looking at $(ls)\" && ! test -e bad && ! { test -e left && test -e right; }\n")
 	l.git(l.repo, "push", "-q", "origin", "main")
 	l.branch("good", "fine", "x\n")
 	bad := l.branch("bad", "bad", "x\n")

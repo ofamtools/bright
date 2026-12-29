@@ -27,7 +27,7 @@ type lab struct {
 func newLab(t *testing.T) *lab {
 	t.Helper()
 	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") || strings.HasPrefix(name, "BRIGHT_") {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") || strings.HasPrefix(name, "BRIGHT_") || strings.HasPrefix(name, "MAB_") {
 			t.Setenv(name, "")
 			_ = os.Unsetenv(name)
 		}
@@ -162,6 +162,21 @@ not json
 		argv := strings.Fields(line)
 		if c := (Command{Name: argv[0], Argv: append([]string{"git"}, argv...), Dir: "/w"}); c.changesRecords() != want {
 			t.Errorf("git %s: changesRecords = %v", line, !want)
+		}
+	}
+}
+
+func TestTouchPrefersMabVariables(t *testing.T) {
+	c := Command{Env: map[string]string{
+		"MAB_PANE_ID": "pane-new", "BRIGHT_PANE_ID": "pane-old", "MAB_LANE_ID": "lane-1", "BRIGHT_TASK_ID": "task-1", "MAB_RUN_ID": "run-1",
+	}}
+	if got := c.touch(); got.Pane != "pane-new" || got.Lane != "lane-1" || got.Task != "task-1" || got.Run != "run-1" {
+		t.Errorf("got %+v", got)
+	}
+	vars := strings.Join(PaneEnv(nil, "/tmp/b-git.sock"), "\n")
+	for name := range c.Env {
+		if !strings.Contains(vars, name) {
+			t.Errorf("git is not asked for %s", name)
 		}
 	}
 }
