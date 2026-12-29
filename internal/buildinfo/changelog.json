@@ -1,5 +1,20 @@
 [
 {
+  "version": "v0.3.227",
+  "date": "2026-12-29",
+  "summary": "Require web-page visual layouts and full CRUD, search, filtering, and direct actions in AGENTS.md",
+  "changes": [
+    {
+      "text": "[[Web-Page UI & Full CRUD Mandate]] adds non-negotiable rules in `AGENTS.md` requiring web-page visual layouts (card grids, bordered boxes, wrapped pills, tabs) instead of default flat tables, plus full CRUD, live search, multi-facet filtering, and direct actionability on every noun and page",
+      "where": "No UI change — repository root `AGENTS.md`",
+      "look": "Open `AGENTS.md` and read the `Web-Page Visual Standard & Complete Functionality Mandate (NON-NEGOTIABLE)` section near the top.",
+      "expect": "Coding agents working on this repo are required to build multi-column bordered card grids, wrapped pills, inline tabs, and split panels instead of flattening layouts into tables, and to ship full CRUD, live search, multi-facet filtering, sorting, and direct keyboard and mouse actions on every noun and page.",
+      "feature": "Docs"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.226",
   "date": "2026-12-29",
   "summary": "By pane shows the selected badge's items inline instead of modals, with a configurable default badge",

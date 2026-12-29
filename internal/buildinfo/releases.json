@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.227","since":"v0.3.226"},
 {"version":"v0.3.226","since":"v0.3.225",
 "settings":[
 {"what":"new","now":{"id":"ui.by_pane_badge_section","title":"Selected Badge Inline Section in By Pane","value":true}}
