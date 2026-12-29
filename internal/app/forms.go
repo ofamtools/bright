@@ -8,13 +8,16 @@ import (
 	"strconv"
 	"strings"
 
+	"bright/internal/app/autofill"
 	"bright/internal/catalog"
 	"bright/internal/domain"
+	"bright/internal/page/data"
 	"bright/internal/page/form"
 	"bright/internal/page/form/entries"
 	"bright/internal/page/form/ruleform"
 	"bright/internal/page/picker"
 	"bright/internal/page/questions"
+	"bright/internal/page/tasks"
 )
 
 func formFieldInt(v any) int { return form.IntValue(v) }
@@ -162,6 +165,59 @@ func (u *uiState) recordFields(rec domain.Record) []form.Field {
 	})
 }
 
+func (a *App) emptyNotice(rec domain.Record) (string, string) {
+	return autofill.EmptyNotice(a.ui.settingBool(autofill.EmptyRecordNoticeSetting, true), rec)
+}
+
+func (a *App) computeAutofill(kind, parentID, todayOverride string, preset map[string]any) autofill.Result {
+	in := autofill.Input{
+		Enabled: a.ui.settingBool(autofill.Setting, true), Kind: kind,
+		Schema: a.ui.schemaFor(kind), ExplicitPreset: preset, ActiveTag: a.ui.activeTag(),
+	}
+	if !in.Enabled {
+		return autofill.Compute(in)
+	}
+	if kind == "task" {
+		if td := cmp.Or(todayOverride, a.activeTodayFilterDate()); a.markNeeded(td, parentID) {
+			in.TodayDate = td
+		}
+		if a.ui.onPage(pageTasks) || a.ui.tasksModalOpen() {
+			p, ok := a.hosted.modal(overlayTasks)
+			if !ok {
+				p, ok = a.hosted.page(pageTasks)
+			}
+			if tp, is := p.(*tasks.Page); ok && is {
+				in.TasksViewID, in.TasksCustomScope, in.HasTasksCustom = tp.ActiveView(newPageSnapshot(a))
+			}
+		}
+		in.Scope, in.HasScope = a.lib.scopeNeedsMembership(parentID)
+	} else {
+		in.Scope, in.HasScope = a.lib.activeScopeSpec()
+	}
+	if kind != "project" && (kind != "task" || parentID == "") {
+		in.ActiveProjectID = a.ui.activeProjectID()
+	}
+	if a.ui.onPage(pageData) {
+		if p, ok := a.hosted.page(pageData); ok {
+			if dp, is := p.(*data.Page); is {
+				in.QueryConditions = dp.ActiveConditions(kind)
+			}
+		}
+	}
+	if kind == "checklist_item" {
+		if a.ui.checklistModalOpen() {
+			if f, ok := a.modalFacts(overlayChecklist); ok {
+				in.ActiveChecklistID = f.Extra["checklistId"]
+			}
+		} else if a.ui.onPage(pageChecklists) {
+			if f, ok := a.factsOf(pageChecklists); ok {
+				in.ActiveChecklistID = f.Extra["checklistId"]
+			}
+		}
+	}
+	return autofill.Compute(in)
+}
+
 func (a *App) openRecordForm(rec domain.Record) { a.openRecordFormDialog(rec, false) }
 
 func (a *App) openRecordFormDialog(rec domain.Record, nest bool) {
@@ -175,7 +231,8 @@ func (a *App) openRecordFormDialog(rec domain.Record, nest bool) {
 			startIdx = idx
 		}
 	}
-	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: startIdx}, nest, nil)
+	noticeMsg, noticeTone := a.emptyNotice(rec)
+	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: startIdx, Notice: noticeMsg, NoticeTone: noticeTone}, nest, nil)
 }
 
 func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
@@ -410,15 +467,14 @@ func (a *App) beginDraft(title string, fields []form.Field, required map[string]
 }
 
 func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field, required map[string]bool, depends map[string]string, submit func(map[string]any)) {
+	a.beginDraftNotice(rec, startIdx, fields, required, depends, "", "", submit)
+}
+
+func (a *App) beginDraftNotice(rec domain.Record, startIdx int, fields []form.Field, required map[string]bool, depends map[string]string, noticeMsg, noticeTone string, submit func(map[string]any)) {
 	fields = append(fields, form.Field{IsAddRow: true, Label: "✓ Submit"})
 	a.ui.setStatus("", false)
 	a.openFormDialog(form.Ask{
-		Record:   rec,
-		Fields:   fields,
-		StartIdx: startIdx,
-		Draft:    true,
-		Required: required,
-		Depends:  depends,
+		Record: rec, Fields: fields, StartIdx: startIdx, Draft: true, Required: required, Depends: depends, Notice: noticeMsg, NoticeTone: noticeTone,
 	}, a.ui.currentOverlay() == overlayForm, submit)
 }
 
@@ -433,57 +489,17 @@ func (a *App) createForm(kind string) {
 // createFormWith asks for every property of a noun. The property lead comes first and has to be
 // filled in: without one, that is the label.
 func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated func(domain.Record)) {
-	sc := a.ui.schemaFor(kind)
-	label := cmp.Or(lead, sc.EffectiveLabelProp())
-	fields := []form.Field{{Name: label, Label: label, Type: domain.PropString}}
-	todayAuto := ""
-	if kind == "task" {
-		todayAuto = a.activeTodayFilterDate()
-	}
-	projAuto := ""
-	if _, given := preset["projectId"]; kind != "project" && !given {
-		projAuto = a.ui.activeProjectID()
-		if projAuto == "" && kind == "task" {
-			if sc, ok := a.lib.activeScopeSpec(); ok && len(sc.ProjectIDs) > 0 {
-				projAuto = sc.ProjectIDs[0]
-			}
-		}
-	}
-	for _, p := range sc.Properties {
-		defVal := p.Default
-		if preset != nil {
-			if pv, has := preset[p.Name]; has {
-				defVal = pv
-			}
-		}
-		if p.Name == "harness" && p.TargetKind == "harness" && domain.FormatValue(defVal) == "claude" {
-			defVal = nil
-		}
-		if todayAuto != "" && p.Name == "todayDate" && domain.FormatValue(defVal) == "" {
-			defVal = todayAuto
-		}
-		if projAuto != "" && p.Name == "projectId" && domain.FormatValue(defVal) == "" {
-			defVal = projAuto
-		}
-		f := form.FieldOf(p, defVal)
-		if p.Name == label {
-			fields[0] = f
-		} else {
-			fields = append(fields, f)
-		}
-	}
-	a.beginDraft("New "+kind, fields, map[string]bool{label: true}, nil, func(values map[string]any) {
+	af := a.computeAutofill(kind, domain.FormatValue(preset["parentId"]), "", preset)
+	label, fields := autofill.BuildCreateFields(a.ui.schemaFor(kind), lead, af)
+	noticeMsg, noticeTone := af.Notice()
+	a.beginDraftNotice(domain.Record{Props: map[string]any{"title": "New " + kind}}, 0, fields, map[string]bool{label: true}, nil, noticeMsg, noticeTone, func(values map[string]any) {
 		if kind == "task" {
-			if td := strings.TrimSpace(domain.FormatValue(values["todayDate"])); td != "" {
-				if _, hasHist := values["todayHistory"]; !hasHist {
-					values["todayHistory"] = []string{td}
-				}
+			if td := strings.TrimSpace(domain.FormatValue(values["todayDate"])); td != "" && len(domain.Strings(values["todayHistory"])) == 0 {
+				values["todayHistory"] = []string{td}
 			}
 		}
 		callArgs := map[string]any{"kind": kind, "props": values}
-		if projAuto != "" && strings.TrimSpace(domain.FormatValue(values["projectId"])) == "" {
-			callArgs["projectId"] = projAuto
-		}
+		withoutProject := af.ApplyProjectChoice(a.ui.schemaFor(kind), values, callArgs)
 		if onCreated == nil {
 			a.runAction("record.create", callArgs)
 			return
@@ -496,7 +512,7 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 		a.ui.setStatus(res.Message, false)
 		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
 			if rec.Kind == "task" {
-				a.applyActiveScopeToTaskRecord(context.Background(), rec)
+				a.applyActiveScopeToTaskRecord(context.Background(), rec, withoutProject)
 			}
 			onCreated(rec)
 		}

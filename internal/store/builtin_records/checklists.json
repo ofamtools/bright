@@ -154,6 +154,11 @@
           "targetKind": "checklist"
         },
         {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
           "name": "parentId",
           "type": "ref",
           "targetKind": "checklist_item"

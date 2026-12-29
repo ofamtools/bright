@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/page/form"
 	"bright/internal/page/picker"
 )
 
@@ -228,5 +230,79 @@ func TestScopePickerAndMatches(t *testing.T) {
 	pickFocused(a)
 	if _, ok := a.lib.activeScopeSpec(); ok {
 		t.Errorf("expected scope cleared after selecting (All / No Scope)")
+	}
+}
+
+func TestActiveScopeMovesATaskToItsOneProject(t *testing.T) {
+	ctx := context.Background()
+	a, st := newProjectsAppHarness(t)
+	projA, _ := st.Create(ctx, "project", "proj-a", map[string]any{"title": "Alpha"})
+	projB, _ := st.Create(ctx, "project", "proj-b", map[string]any{"title": "Beta"})
+	sc, _ := st.Create(ctx, "scope", "scope-b", map[string]any{"title": "Beta Desk", "projectIds": []string{projB.ID}, "tags": []string{"wave"}})
+	a.reloadCache()
+	a.switchScope(sc.ID)
+
+	tk, _ := st.Create(ctx, "task", "task-pasted", map[string]any{"title": "Pasted", "projectId": projA.ID})
+	_, _ = st.Relate(ctx, tk.Ref(), "in_project", projA.Ref(), nil)
+	a.applyActiveScopeToTaskRecord(ctx, tk, false)
+
+	got, _ := st.Get(ctx, tk.Ref())
+	if got.StringProp("projectId") != projB.ID || !slices.Contains(got.Tags(), "wave") {
+		t.Errorf("projectId = %q, tags = %v, want %s and wave", got.StringProp("projectId"), got.Tags(), projB.ID)
+	}
+	if rels, _ := st.Related(ctx, tk.Ref(), "in_project"); len(rels) != 1 || rels[0].To != projB.Ref() {
+		t.Errorf("in_project = %+v, want only %s", rels, projB.Ref())
+	}
+}
+
+// The scope, the project filter and the active project all pre-set the project of a new task.
+// None of them brings it back once the owner cleared it in the form.
+func TestCreateFormKeepsAClearedProjectCleared(t *testing.T) {
+	ctx := context.Background()
+	a, st := newProjectsAppHarness(t)
+	proj, _ := st.Create(ctx, "project", "proj-a", map[string]any{"title": "Alpha"})
+	sc, _ := st.Create(ctx, "scope", "scope-a", map[string]any{"title": "Alpha Desk", "projectIds": []string{proj.ID}, "tags": []string{}})
+	if _, err := st.Upsert(ctx, "setting", "project.active", map[string]any{"value": proj.ID}); err != nil {
+		t.Fatal(err)
+	}
+	a.reloadCache()
+	a.switchScope(sc.ID)
+
+	create := func(title string, clearProject bool, onCreated func(domain.Record)) domain.Record {
+		t.Helper()
+		a.createFormWith("task", "", nil, onCreated)
+		fp, ok := formPage(a)
+		if !ok {
+			t.Fatal("no create form")
+		}
+		for i, f := range fp.Fields() {
+			switch {
+			case f.Name == "title":
+				a.tellOpenModal(form.SetField(i, title))
+			case f.Name == "projectId":
+				if domain.FormatValue(f.Value) != proj.ID || !f.Preset {
+					t.Fatalf("projectId field = %v (preset %v), want %s pre-set", f.Value, f.Preset, proj.ID)
+				}
+				if clearProject {
+					a.tellOpenModal(form.SetField(i, ""))
+				}
+			}
+		}
+		sendKeys(a, "ctrl+s")
+		all, _ := st.List(ctx, domain.Query{Kind: "task"})
+		i := slices.IndexFunc(all, func(r domain.Record) bool { return r.StringProp("title") == title })
+		if i < 0 {
+			t.Fatalf("task %q was not created", title)
+		}
+		return all[i]
+	}
+	if got := create("Kept", false, nil).StringProp("projectId"); got != proj.ID {
+		t.Errorf("kept project = %q, want %s", got, proj.ID)
+	}
+	for title, onCreated := range map[string]func(domain.Record){"Cleared": nil, "Cleared for a picker": func(domain.Record) {}} {
+		rec := create(title, true, onCreated)
+		if rels, _ := st.Related(ctx, rec.Ref(), "in_project"); rec.StringProp("projectId") != "" || len(rels) != 0 {
+			t.Errorf("%s: projectId = %q, in_project = %+v, want none", title, rec.StringProp("projectId"), rels)
+		}
 	}
 }

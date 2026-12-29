@@ -73,7 +73,7 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 		}
 		resRecord, err = execCreate("task.create", args)
 		if err == nil && resRecord.ID != "" {
-			a.applyActiveScopeToTaskRecord(ctx, resRecord)
+			a.applyActiveScopeToTaskRecord(ctx, resRecord, false)
 		}
 
 	case "project":

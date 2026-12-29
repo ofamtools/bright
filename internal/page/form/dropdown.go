@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/notice"
 	"bright/internal/page/picker"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
@@ -36,7 +37,8 @@ type DropdownAsk struct {
 	CanDrill bool
 	Trail    []string
 	// NormalStart opens the dropdown in normal mode instead of filter/insert mode.
-	NormalStart bool
+	NormalStart        bool
+	Notice, NoticeTone string
 }
 
 // Results emitted by Dropdown via page.Result.
@@ -94,27 +96,28 @@ func AddDropdownItem(it picker.Item, autoSelect bool) page.Update {
 }
 
 type Dropdown struct {
-	fieldIdx        int
-	title           string
-	multiSelect     bool
-	allowCreate     bool
-	createPrefix    string
-	createBadge     string
-	createColor     string
-	createKinds     []string
-	createRefFormat bool
-	items           []picker.Item
-	selected        map[string]bool
-	buf             *textedit.Buffer
-	rows            list.List
-	lastH           int
-	insertMode      bool
-	everything      string
-	toggled         bool
-	canDrill        bool
-	trail           []string
-	stack           []dropdownLevel
-	selectedOrder   []string
+	fieldIdx           int
+	title              string
+	multiSelect        bool
+	allowCreate        bool
+	createPrefix       string
+	createBadge        string
+	createColor        string
+	createKinds        []string
+	createRefFormat    bool
+	items              []picker.Item
+	selected           map[string]bool
+	buf                *textedit.Buffer
+	rows               list.List
+	lastH              int
+	insertMode         bool
+	everything         string
+	toggled            bool
+	canDrill           bool
+	trail              []string
+	stack              []dropdownLevel
+	selectedOrder      []string
+	notice, noticeTone string
 }
 
 func DropdownSpec(ask DropdownAsk) page.Spec {
@@ -134,24 +137,12 @@ func DropdownSpec(ask DropdownAsk) page.Spec {
 			var rows list.List
 			rows.Select(ask.StartIdx, len(items))
 			return &Dropdown{
-				fieldIdx:        ask.FieldIdx,
-				title:           ask.Title,
-				multiSelect:     ask.MultiSelect,
-				allowCreate:     ask.AllowCreate,
-				createPrefix:    ask.CreatePrefix,
-				createBadge:     ask.CreateBadge,
-				createColor:     ask.CreateColor,
-				createKinds:     picker.SanitizeCreateKinds(ask.CreateKinds),
-				createRefFormat: ask.RefFormat,
-				items:           items,
-				selected:        sel,
-				selectedOrder:   order,
-				buf:             textedit.New(""),
-				rows:            rows,
-				insertMode:      !ask.NormalStart,
-				everything:      ask.Everything,
-				canDrill:        ask.CanDrill,
-				trail:           slices.Clone(ask.Trail),
+				fieldIdx: ask.FieldIdx, title: ask.Title, multiSelect: ask.MultiSelect, allowCreate: ask.AllowCreate,
+				createPrefix: ask.CreatePrefix, createBadge: ask.CreateBadge, createColor: ask.CreateColor,
+				createKinds: picker.SanitizeCreateKinds(ask.CreateKinds), createRefFormat: ask.RefFormat,
+				items: items, selected: sel, selectedOrder: order, buf: textedit.New(""), rows: rows,
+				insertMode: !ask.NormalStart, everything: ask.Everything, canDrill: ask.CanDrill, trail: slices.Clone(ask.Trail),
+				notice: ask.Notice, noticeTone: ask.NoticeTone,
 			}
 		},
 		Keys: dropdownKeys(),
@@ -212,7 +203,7 @@ func (d *Dropdown) visibleRows(boxH, n int) int {
 	if boxH >= 15 && n > 0 {
 		previewH = 3
 	}
-	return max(1, boxH-6-previewH)
+	return max(1, boxH-6-previewH-notice.Height(d.notice))
 }
 
 func (d *Dropdown) settleViewport(n int) {
@@ -582,8 +573,7 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	sc.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
-	y++
-
+	y = notice.Draw(sc, x, y+1, iw, d.notice, d.noticeTone, pal)
 	picker.DrawFilterBar(sc, x, y, iw, "FILTER", d.insertMode, d.buf, d.filterMode(s), pal)
 	y += 2
 

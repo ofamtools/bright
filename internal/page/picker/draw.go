@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"bright/internal/page"
+	"bright/internal/page/notice"
 	"bright/internal/page/picker/crud"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
@@ -26,6 +27,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		sc.DrawText(x, y, iw, tl, pal.Accent, pal.Surface, vt.AttrBold)
 		y++
 	}
+	y = notice.Draw(sc, x, y, iw, p.notice, p.noticeTone, pal)
 	DrawFilterBar(sc, x, y, iw, "INSERT", p.insert, p.buf, p.filterMode(s), pal)
 	y += 2
 
