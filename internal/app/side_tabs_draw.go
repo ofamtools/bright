@@ -39,21 +39,32 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 		a.screen.DrawText(w-3, 0, 1, "«", pal.TextDim, pal.Surface, 0)
 	}
 	a.chrome.sideHit(render.Rect{X: w - 4, W: 3, H: 1}, "fold")
-	bottom := h
+	bottom, layout := h, a.pageLayout()
 	if keys && !folded {
 		hints := []string{"j/k preview  l/enter open", "p pin  x close  esc back"}
 		if a.ui.ownPageOrder() {
 			hints = append([]string{"J K move   N group", "- hide     + hidden"}, hints...)
-			if h < 17+len(a.ui.standardMainPages()) { // the first new page stays in sight
-				hints = hints[:2]
-			}
+			// The first new page stays in sight: below the brand, a gap and the main pages it needs
+			// a gap, the head of its group, its own row and the row that counts the rest.
+			room := h - mainRowCount(layout) - 6
+			hints = hints[:max(0, min(room, len(hints)))]
 		}
 		bottom -= len(hints)
 		for i, text := range hints {
 			a.screen.DrawTruncated(1, bottom+i, w-2, text, pal.TextDim, pal.Surface, 0)
 		}
 	}
-	a.drawSideRows(render.Rect{Y: 2, W: w - 1, H: bottom - 2}, folded, pal)
+	a.drawSideRows(render.Rect{Y: 2, W: w - 1, H: bottom - 2}, layout, folded, pal)
+}
+
+// mainRowCount is how many rows the main pages take in the list.
+func mainRowCount(l domain.PageLayout) (n int) {
+	for _, row := range l.Rows() {
+		if row.Group == domain.PagesMain {
+			n++
+		}
+	}
+	return n
 }
 
 func (c *chrome) sideHit(r render.Rect, id string) {
@@ -62,8 +73,7 @@ func (c *chrome) sideHit(r render.Rect, id string) {
 
 // drawSideRows draws the lines that fit. The main pages stay while the rest scrolls, unless
 // they leave too little room. The last line then counts what is not in sight.
-func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
-	layout := a.pageLayout()
+func (a *App) drawSideRows(r render.Rect, layout domain.PageLayout, folded bool, pal render.Palette) {
 	rows := a.sideRowsOf(layout)
 	lines := make([]sideRow, 0, len(rows)+2)
 	fixed, on := 0, -1
