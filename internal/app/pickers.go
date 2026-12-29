@@ -213,6 +213,7 @@ func (a *App) openPageJumpPicker() {
 	}
 	items = append(items, a.ui.tagsPickerItems()...)
 	items = append(items, a.ui.branchesPickerItems()...)
+	items = append(items, a.ui.undoTreePickerItems()...)
 	items = append(items, a.ui.topicsPickerItems()...)
 	items = append(items, a.ui.helpersPickerItems()...)
 	if a.ui.lanesOwnPage() {

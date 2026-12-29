@@ -89,6 +89,19 @@ func PaneLatestTurn(s Snapshot, paneID string) time.Time {
 	return time.Time{}
 }
 
+// UndoTreeSource is an optional Snapshot capability exposing the persistent branching undo/redo tree.
+type UndoTreeSource interface {
+	UndoTree() domain.UndoTreeSnapshot
+}
+
+// UndoTreeOf returns the branching undo/redo tree from s when available.
+func UndoTreeOf(s Snapshot) domain.UndoTreeSnapshot {
+	if src, ok := s.(UndoTreeSource); ok {
+		return src.UndoTree()
+	}
+	return domain.UndoTreeSnapshot{}
+}
+
 // StoredSteps is an optional Snapshot capability: the steps of a pipeline that are records, with archived ones.
 type StoredSteps interface {
 	StepRecords(pipe domain.Record) []domain.Record

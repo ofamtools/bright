@@ -337,6 +337,45 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		}
 		return Result{ActionID: actionID, Message: msg}, true, nil
 
+	case "record.redo":
+		msg, err := d.store.Redo(ctx)
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: msg}, true, nil
+
+	case "record.undo_goto":
+		msg, err := d.store.UndoGoto(ctx, strArg(args, "nodeId"))
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: msg}, true, nil
+
+	case "record.undo_node":
+		msg, err := d.store.UndoRevertNode(ctx, strArg(args, "nodeId"))
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: msg}, true, nil
+
+	case "record.redo_node":
+		msg, err := d.store.UndoApplyNode(ctx, strArg(args, "nodeId"))
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: msg}, true, nil
+
+	case "record.undo_tree":
+		tree, err := d.store.UndoTree(ctx, cmp.Or(max(0, intArg(args, "limit")), 200))
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{
+			ActionID: actionID,
+			Message:  fmt.Sprintf("%d node(s), %d branch(es), %d fork(s), depth %d", len(tree.Nodes), tree.BranchCount, tree.ForkCount, tree.Depth),
+			Data:     tree,
+		}, true, nil
+
 	case "relation.add":
 		from, to := domain.Ref{Kind: strArg(args, "fromKind"), ID: strArg(args, "fromId")}, domain.Ref{Kind: strArg(args, "toKind"), ID: strArg(args, "toId")}
 		rel, err := d.store.Relate(ctx, from, strArg(args, "edge"), to, nil)

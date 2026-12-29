@@ -60,6 +60,7 @@
             "repos",
             "branches",
             "flat_branches",
+            "undo_tree",
             "whatsnew",
             "by_pane",
             "topics",

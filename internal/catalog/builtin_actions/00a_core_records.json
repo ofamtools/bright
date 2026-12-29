@@ -807,11 +807,94 @@
       "noun": "record",
       "verb": "undo",
       "title": "Undo last change",
-      "description": "Revert the most recent record mutation using the event ledger.",
+      "description": "Revert the most recent record mutation along the branching undo/redo tree.",
       "tier": "atomic",
       "mode": "normal",
       "defaultKey": "u",
       "shortLabel": "undo"
+    },
+    {
+      "id": "record.redo",
+      "noun": "record",
+      "verb": "redo",
+      "title": "Redo undone change",
+      "description": "Re-apply the active undone step along the branching undo/redo tree.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "ctrl+r",
+      "shortLabel": "redo",
+      "when": "!filterByMode"
+    },
+    {
+      "id": "record.undo_goto",
+      "noun": "record",
+      "verb": "undo_goto",
+      "title": "Walk undo tree to node",
+      "description": "Walk the branching undo/redo tree via Lowest Common Ancestor to a target node, undoing and redoing every intermediate step.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "undo goto",
+      "params": [
+        {
+          "name": "nodeId",
+          "type": "string",
+          "description": "Target undo tree node ID (empty or 'root' walks back to initial root state)"
+        }
+      ]
+    },
+    {
+      "id": "record.undo_node",
+      "noun": "record",
+      "verb": "undo_node",
+      "title": "Undo single node",
+      "description": "Apply only the specified undo tree node's reverse delta on top of the current state without touching sibling or descendant changes.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "undo node",
+      "params": [
+        {
+          "name": "nodeId",
+          "type": "string",
+          "required": true,
+          "description": "Undo tree node ID to revert"
+        }
+      ]
+    },
+    {
+      "id": "record.redo_node",
+      "noun": "record",
+      "verb": "redo_node",
+      "title": "Redo single node",
+      "description": "Re-apply only the specified undo tree node's forward delta on top of the current state without switching branches.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "redo node",
+      "params": [
+        {
+          "name": "nodeId",
+          "type": "string",
+          "required": true,
+          "description": "Undo tree node ID to re-apply"
+        }
+      ]
+    },
+    {
+      "id": "record.undo_tree",
+      "noun": "record",
+      "verb": "undo_tree",
+      "title": "Inspect undo tree",
+      "description": "Return the persistent branching undo/redo tree snapshot with nodes, branches, forks, and distances from the current pointer.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "undo tree",
+      "params": [
+        {
+          "name": "limit",
+          "type": "int",
+          "default": 200,
+          "description": "Maximum number of recent undo tree nodes to include"
+        }
+      ]
     },
     {
       "id": "relation.add",

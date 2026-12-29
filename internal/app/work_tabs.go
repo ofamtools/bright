@@ -172,6 +172,8 @@ func (u *uiState) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, u.branchesInNavigation()
 	case pageFlatBranches:
 		return aux, u.flatBranchesInNavigation()
+	case pageUndoTree:
+		return aux, u.undoTreeInNavigation()
 	default:
 		return aux, true
 	}

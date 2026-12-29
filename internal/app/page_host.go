@@ -58,6 +58,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/tasks"
 	"ofam.dev/mabuchii/internal/page/today"
 	"ofam.dev/mabuchii/internal/page/topics"
+	"ofam.dev/mabuchii/internal/page/undotree"
 	"ofam.dev/mabuchii/internal/page/whatsnew"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
@@ -136,6 +137,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageAudio:        audio.Spec(),
 		pageBranches:     branches.Spec(),
 		pageFlatBranches: flatbranches.Spec(),
+		pageUndoTree:     undotree.Spec(),
 		pageLanes:        lanes.Spec(),
 		pageReleases:     releases.Spec(),
 		pageRelease:      onerelease.Spec(),
@@ -242,6 +244,7 @@ var _ interface {
 	page.PaneFamily
 	page.PaneTurns
 	page.StoredSteps
+	page.UndoTreeSource
 	feed.TurnReads
 } = pageSnapshot{}
 
@@ -366,6 +369,7 @@ func (d pageSnapshot) TaskTree() []domain.Record {
 	return slices.Collect(d.app.withRevealed("task", slices.Values(tree)))
 }
 func (d pageSnapshot) Links(rec domain.Record) []view.Link { return d.app.rawLinks(rec) }
+func (d pageSnapshot) UndoTree() domain.UndoTreeSnapshot   { return d.app.undoTreeSnapshot() }
 
 func (l *library) dataVersion() int64 { return l.taskIndex.version() }
 
