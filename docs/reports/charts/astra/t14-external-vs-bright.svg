@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 466" width="900" height="466" role="img" aria-label="Astra 6.3 · Proposed External Modules vs. Bright Core by Pool">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="466" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Astra 6.3 · Proposed External Modules vs. Bright Core by Pool</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">160,296 LOC in external modules alongside 52,126 LOC remaining in Bright (family total: 212,422)</text>
+<rect x="24" y="67" width="11" height="11" rx="3" fill="#a78bfa"/>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">External Modules (160.3k)</text>
+<rect x="212" y="67" width="11" height="11" rx="3" fill="#38bdf8"/>
+<text x="228" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Bright Core (52.1k)</text>
+<line x1="146.0" y1="86" x2="146.0" y2="422" stroke="#1e293b" stroke-width="1"/>
+<text x="146.0" y="440" fill="#64748b" font-size="11" text-anchor="middle" class="mono">0</text>
+<line x1="280.0" y1="86" x2="280.0" y2="422" stroke="#1e293b" stroke-width="1"/>
+<text x="280.0" y="440" fill="#64748b" font-size="11" text-anchor="middle" class="mono">10.0k</text>
+<line x1="414.0" y1="86" x2="414.0" y2="422" stroke="#1e293b" stroke-width="1"/>
+<text x="414.0" y="440" fill="#64748b" font-size="11" text-anchor="middle" class="mono">20.0k</text>
+<line x1="548.0" y1="86" x2="548.0" y2="422" stroke="#1e293b" stroke-width="1"/>
+<text x="548.0" y="440" fill="#64748b" font-size="11" text-anchor="middle" class="mono">30.0k</text>
+<line x1="682.0" y1="86" x2="682.0" y2="422" stroke="#1e293b" stroke-width="1"/>
+<text x="682.0" y="440" fill="#64748b" font-size="11" text-anchor="middle" class="mono">40.0k</text>
+<line x1="816.0" y1="86" x2="816.0" y2="422" stroke="#1e293b" stroke-width="1"/>
+<text x="816.0" y="440" fill="#64748b" font-size="11" text-anchor="middle" class="mono">50.0k</text>
+<text x="136" y="106.0" fill="#f1f5f9" font-size="12" text-anchor="end">Pages</text>
+<rect x="146.0" y="94" width="469.0" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="615.0" y="94" width="180.9" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="802.9" y="106.0" fill="#94a3b8" font-size="11.5" class="mono">48,500</text>
+<text x="136" y="136.0" fill="#f1f5f9" font-size="12" text-anchor="end">Gallery</text>
+<rect x="146.0" y="124" width="442.2" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="588.2" y="124" width="4.8" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="600.0" y="136.0" fill="#94a3b8" font-size="11.5" class="mono">33,357</text>
+<text x="136" y="166.0" fill="#f1f5f9" font-size="12" text-anchor="end">Records</text>
+<rect x="146.0" y="154" width="268.0" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="414.0" y="154" width="87.1" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="508.1" y="166.0" fill="#94a3b8" font-size="11.5" class="mono">26,500</text>
+<text x="136" y="196.0" fill="#f1f5f9" font-size="12" text-anchor="end">Shell</text>
+<rect x="146.0" y="184" width="147.4" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="293.4" y="184" width="187.6" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="488.0" y="196.0" fill="#94a3b8" font-size="11.5" class="mono">25,000</text>
+<text x="136" y="226.0" fill="#f1f5f9" font-size="12" text-anchor="end">Actions</text>
+<rect x="146.0" y="214" width="174.2" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="320.2" y="214" width="96.5" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="423.7" y="226.0" fill="#94a3b8" font-size="11.5" class="mono">20,200</text>
+<text x="136" y="256.0" fill="#f1f5f9" font-size="12" text-anchor="end">Automation</text>
+<rect x="146.0" y="244" width="199.6" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="345.6" y="244" width="46.9" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="399.5" y="256.0" fill="#94a3b8" font-size="11.5" class="mono">18,397</text>
+<text x="136" y="286.0" fill="#f1f5f9" font-size="12" text-anchor="end">Sessions</text>
+<rect x="146.0" y="274" width="124.5" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="270.5" y="274" width="40.2" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="317.7" y="286.0" fill="#94a3b8" font-size="11.5" class="mono">12,294</text>
+<text x="136" y="316.0" fill="#f1f5f9" font-size="12" text-anchor="end">Documents</text>
+<rect x="146.0" y="304" width="127.8" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="273.8" y="304" width="13.4" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="294.2" y="316.0" fill="#94a3b8" font-size="11.5" class="mono">10,539</text>
+<text x="136" y="346.0" fill="#f1f5f9" font-size="12" text-anchor="end">Git</text>
+<rect x="146.0" y="334" width="108.1" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="254.1" y="334" width="20.1" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="281.2" y="346.0" fill="#94a3b8" font-size="11.5" class="mono">9,565</text>
+<text x="136" y="376.0" fill="#f1f5f9" font-size="12" text-anchor="end">Canvas</text>
+<rect x="146.0" y="364" width="87.1" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="233.1" y="364" width="6.7" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="246.8" y="376.0" fill="#94a3b8" font-size="11.5" class="mono">7,001</text>
+<text x="136" y="406.0" fill="#f1f5f9" font-size="12" text-anchor="end">Checks</text>
+<rect x="146.0" y="394" width="14.3" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="167.3" y="406.0" fill="#94a3b8" font-size="11.5" class="mono">1,069</text>
+</svg>

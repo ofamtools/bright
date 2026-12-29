@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" width="900" height="390" role="img" aria-label="Opus 5.6 · Bright Core LOC Burndown Curve (Phases 0–6)">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="390" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Opus 5.6 · Bright Core LOC Burndown Curve (Phases 0–6)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Phase 3 pilot is the go/no-go gate (+0.9k engine before Phase 4 cuts -41k)</text>
+<rect x="24" y="67" width="11" height="11" rx="3" fill="#38bdf8"/>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Bright Core LOC</text>
+<line x1="74" y1="322.0" x2="848" y2="322.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="326.0" fill="#64748b" font-size="11" text-anchor="end" class="mono">0</text>
+<line x1="74" y1="276.8" x2="848" y2="276.8" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="280.8" fill="#64748b" font-size="11" text-anchor="end" class="mono">60.0k</text>
+<line x1="74" y1="231.6" x2="848" y2="231.6" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="235.6" fill="#64748b" font-size="11" text-anchor="end" class="mono">120.0k</text>
+<line x1="74" y1="186.4" x2="848" y2="186.4" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="190.4" fill="#64748b" font-size="11" text-anchor="end" class="mono">180.0k</text>
+<line x1="74" y1="141.2" x2="848" y2="141.2" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="145.2" fill="#64748b" font-size="11" text-anchor="end" class="mono">240.0k</text>
+<line x1="74" y1="96.0" x2="848" y2="96.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="100.0" fill="#64748b" font-size="11" text-anchor="end" class="mono">300.0k</text>
+<rect x="74" y="276.8" width="774" height="15.1" fill="#34d399" fill-opacity="0.14"/>
+<line x1="74" y1="276.8" x2="848" y2="276.8" stroke="#34d399" stroke-dasharray="5 3" stroke-opacity="0.75"/>
+<line x1="74" y1="291.9" x2="848" y2="291.9" stroke="#34d399" stroke-dasharray="5 3" stroke-opacity="0.75"/>
+<text x="842" y="290.8" fill="#34d399" font-size="11" font-weight="600" text-anchor="end">Target Band: 40k–60k LOC</text>
+<line x1="74" y1="322" x2="848" y2="322" stroke="#334155" stroke-width="1.2"/>
+<line x1="74.0" y1="322" x2="74.0" y2="327" stroke="#334155"/>
+<text x="74.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">Phase 0</text>
+<text x="74.0" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">Safety net and…</text>
+<line x1="203.0" y1="322" x2="203.0" y2="327" stroke="#334155"/>
+<text x="203.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">Phase 1</text>
+<text x="203.0" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">Take out what i…</text>
+<line x1="332.0" y1="322" x2="332.0" y2="327" stroke="#334155"/>
+<text x="332.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">Phase 2</text>
+<text x="332.0" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">Literals to data</text>
+<line x1="461.0" y1="322" x2="461.0" y2="327" stroke="#334155"/>
+<text x="461.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">Phase 3</text>
+<text x="461.0" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">Page engine, th…</text>
+<line x1="590.0" y1="322" x2="590.0" y2="327" stroke="#334155"/>
+<text x="590.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">Phase 4</text>
+<text x="590.0" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">Convert the oth…</text>
+<line x1="719.0" y1="322" x2="719.0" y2="327" stroke="#334155"/>
+<text x="719.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">Phase 5</text>
+<text x="719.0" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">Actions as data…</text>
+<line x1="848.0" y1="322" x2="848.0" y2="327" stroke="#334155"/>
+<text x="848.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">Phase 6</text>
+<text x="848.0" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">Form the subsys…</text>
+<polygon points="74.0,322.0 74.0,119.7 203.0,152.4 332.0,159.2 461.0,158.5 590.0,189.4 719.0,195.4 848.0,276.3 848.0,322.0" fill="#38bdf8" fill-opacity="0.12"/>
+<path d="M74.0,119.7 L203.0,152.4 L332.0,159.2 L461.0,158.5 L590.0,189.4 L719.0,195.4 L848.0,276.3" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="74.0" cy="119.7" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="74.0" y="109.7" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">268.6k</text>
+<circle cx="203.0" cy="152.4" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="203.0" y="142.4" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">225.1k</text>
+<text x="203.0" y="170.4" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-43.5k</text>
+<circle cx="332.0" cy="159.2" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="332.0" y="149.2" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">216.1k</text>
+<text x="332.0" y="177.2" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-9,000</text>
+<circle cx="461.0" cy="158.5" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="461.0" y="148.5" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">217.0k</text>
+<text x="461.0" y="176.5" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">+900</text>
+<circle cx="590.0" cy="189.4" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="590.0" y="179.4" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">176.0k</text>
+<text x="590.0" y="207.4" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-41.0k</text>
+<circle cx="719.0" cy="195.4" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="719.0" y="185.4" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">168.0k</text>
+<text x="719.0" y="213.4" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-8,000</text>
+<circle cx="848.0" cy="276.3" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="848.0" y="266.3" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">60.7k</text>
+<text x="848.0" y="294.3" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-107.3k</text>
+</svg>

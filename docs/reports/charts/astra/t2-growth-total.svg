@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" width="900" height="390" role="img" aria-label="Astra 6.3 · Growth by Evenly-Spaced Release Tags (v0.3.0 → v0.3.135)">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="390" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Astra 6.3 · Growth by Evenly-Spaced Release Tags (v0.3.0 → v0.3.135)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Every 45 minor versions: +60.6k → +79.8k → +101.8k (quadratic R²=1.000 per release step)</text>
+<rect x="24" y="67" width="11" height="11" rx="3" fill="#f472b6"/>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">All Go (non-test)</text>
+<rect x="160" y="67" width="11" height="11" rx="3" fill="#fb923c"/>
+<text x="176" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Tests</text>
+<line x1="74" y1="322.0" x2="848" y2="322.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="326.0" fill="#64748b" font-size="11" text-anchor="end" class="mono">0</text>
+<line x1="74" y1="276.8" x2="848" y2="276.8" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="280.8" fill="#64748b" font-size="11" text-anchor="end" class="mono">60.0k</text>
+<line x1="74" y1="231.6" x2="848" y2="231.6" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="235.6" fill="#64748b" font-size="11" text-anchor="end" class="mono">120.0k</text>
+<line x1="74" y1="186.4" x2="848" y2="186.4" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="190.4" fill="#64748b" font-size="11" text-anchor="end" class="mono">180.0k</text>
+<line x1="74" y1="141.2" x2="848" y2="141.2" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="145.2" fill="#64748b" font-size="11" text-anchor="end" class="mono">240.0k</text>
+<line x1="74" y1="96.0" x2="848" y2="96.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="100.0" fill="#64748b" font-size="11" text-anchor="end" class="mono">300.0k</text>
+<line x1="74" y1="322" x2="848" y2="322" stroke="#334155" stroke-width="1.2"/>
+<line x1="74.0" y1="322" x2="74.0" y2="327" stroke="#334155"/>
+<text x="74.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">v0.3.0</text>
+<line x1="332.0" y1="322" x2="332.0" y2="327" stroke="#334155"/>
+<text x="332.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">v0.3.45</text>
+<line x1="590.0" y1="322" x2="590.0" y2="327" stroke="#334155"/>
+<text x="590.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">v0.3.90</text>
+<line x1="848.0" y1="322" x2="848.0" y2="327" stroke="#334155"/>
+<text x="848.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">v0.3.135</text>
+<polygon points="74.0,322.0 74.0,302.2 332.0,256.5 590.0,196.4 848.0,119.7 848.0,322.0" fill="#f472b6" fill-opacity="0.12"/>
+<path d="M74.0,302.2 L332.0,256.5 L590.0,196.4 L848.0,119.7" fill="none" stroke="#f472b6" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="74.0" cy="302.2" r="4.2" fill="#0f172a" stroke="#f472b6" stroke-width="2.3"/>
+<text x="74.0" y="292.2" fill="#f472b6" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">26.3k</text>
+<circle cx="332.0" cy="256.5" r="4.2" fill="#0f172a" stroke="#f472b6" stroke-width="2.3"/>
+<text x="332.0" y="246.5" fill="#f472b6" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">86.9k</text>
+<circle cx="590.0" cy="196.4" r="4.2" fill="#0f172a" stroke="#f472b6" stroke-width="2.3"/>
+<text x="590.0" y="186.4" fill="#f472b6" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">166.7k</text>
+<circle cx="848.0" cy="119.7" r="4.2" fill="#0f172a" stroke="#f472b6" stroke-width="2.3"/>
+<text x="848.0" y="109.7" fill="#f472b6" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">268.6k</text>
+<path d="M74.0,316.9 L332.0,301.8 L590.0,271.6 L848.0,244.5" fill="none" stroke="#fb923c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="74.0" cy="316.9" r="4.2" fill="#0f172a" stroke="#fb923c" stroke-width="2.3"/>
+<text x="74.0" y="333.9" fill="#fb923c" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">6,830</text>
+<circle cx="332.0" cy="301.8" r="4.2" fill="#0f172a" stroke="#fb923c" stroke-width="2.3"/>
+<text x="332.0" y="318.8" fill="#fb923c" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">26.8k</text>
+<circle cx="590.0" cy="271.6" r="4.2" fill="#0f172a" stroke="#fb923c" stroke-width="2.3"/>
+<text x="590.0" y="288.6" fill="#fb923c" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">66.9k</text>
+<circle cx="848.0" cy="244.5" r="4.2" fill="#0f172a" stroke="#fb923c" stroke-width="2.3"/>
+<text x="848.0" y="261.5" fill="#fb923c" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">102.9k</text>
+</svg>
