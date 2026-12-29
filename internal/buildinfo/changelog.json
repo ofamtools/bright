@@ -1,5 +1,100 @@
 [
 {
+  "version": "v0.3.201",
+  "date": "2026-12-28",
+  "summary": "Prototypes: Sonnet 5.6 tab with gfargo, Hyperskills, and Pageton sets (18 screens) plus compact model tabs",
+  "changes": [
+    {
+      "text": "[[Sonnet 5.6: gfargo]] adds the rose-accented Sonnet 5.6 model tab on Prototypes ({page:prototypes}) with six Plain answers screens: Fleet board, Task tree, Pull request, Clean up worktrees, Command palette, and Release run",
+      "where": "Prototypes ({page:prototypes}), Sonnet 5.6 tab, gfargo",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps to the Sonnet 5.6 model tab"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to gfargo (6)"
+        },
+        {
+          "key": "j",
+          "does": "picks among the 6 screens in the list"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `:` in Command palette or `x` on Fleet board)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "Sonnet 5.6 appears with a rose accent and 6 interactive gfargo screens that answer in plain words with narrow fallbacks and undo.",
+      "feature": "Prototypes"
+    },
+    {
+      "text": "[[Sonnet 5.6: Hyperskills]] adds six Hold still screens under Sonnet 5.6, Hyperskills: Lane board, Event log, Task drill-down, Alert rule, Remove worktree, and Signal bench",
+      "where": "Prototypes ({page:prototypes}), Sonnet 5.6 tab, Hyperskills",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps to the Sonnet 5.6 model tab"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to Hyperskills (6)"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `r` on Lane board, `k` on Event log, or `ctrl+r` on Alert rule)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "Your selection, scroll position, and draft stay in place while rows reorder, live lines arrive, late previews drop, or colour and motion are turned off.",
+      "feature": "Prototypes"
+    },
+    {
+      "text": "[[Sonnet 5.6: Pageton]] adds six You keep your place screens under Sonnet 5.6, Pageton: Daemon log, Task store, Pipeline run, New pipeline, Worktree cleanup, and Daemon link",
+      "where": "Prototypes ({page:prototypes}), Sonnet 5.6 tab, Pageton",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps to the Sonnet 5.6 model tab"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to Pageton (6)"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `/` filter chips on Task store or `d` on Daemon link)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "All 6 Pageton screens keep your place across live logs, multi-step drafts, step-back navigation, and named destructive confirmations.",
+      "feature": "Prototypes"
+    },
+    {
+      "text": "[[Compact Model Tabs]] drops the `H/L model` lead and `(n)` counts on Prototypes ({page:prototypes}) before folding into a single-tab switcher so all six model tabs fit at medium widths",
+      "where": "Prototypes ({page:prototypes}) top model tab bar",
+      "open": "prototypes",
+      "look": "Resize the terminal to a medium width on Prototypes ({page:prototypes}) and watch the top model tab row.",
+      "expect": "The row drops the `H/L model` lead and tab counts first so all six tabs stay visible side by side, folding to a single-tab switcher only when bare names no longer fit.",
+      "feature": "Prototypes"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.200",
   "date": "2026-12-28",
   "summary": "Feed composer Project/Dir pills and direct submit, clearer Stop idle panes, Releases 'You are on' line, #hub-ai link shortcuts, and size audits in docs/",

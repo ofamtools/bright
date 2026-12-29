@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.201","since":"v0.3.200"},
 {"version":"v0.3.200","since":"v0.3.199",
 "keys":[
 {"what":"new","now":{"id":"bind.feed.empty.pick_cwd","title":"pick directory","action":"feed.pick_cwd","key":"t w","mode":"normal","when":"page==feed && !hasFocus"}}
