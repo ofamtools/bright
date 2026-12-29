@@ -159,11 +159,7 @@ func (f *ModalFrame) drawScopeCell(rowX, rowW, y int, scope keymap.Scope, runIdx
 		return rowX + scopeW, rowW - scopeW
 	}
 	if runIdx == 0 {
-		lbl := strings.ToUpper(keymap.ScopeLabel(scope))
-		if scope == keymap.ScopeNoun {
-			lbl = "THIS RECORD"
-		}
-		f.screen.DrawTruncated(rowX, y, scopeW-1, lbl, f.pal.Muted, bg, vt.AttrBold)
+		f.screen.DrawTruncated(rowX, y, scopeW-1, strings.ToUpper(keymap.ScopeLabel(scope)), f.pal.Muted, bg, vt.AttrBold)
 	}
 	return rowX + scopeW, rowW - scopeW
 }

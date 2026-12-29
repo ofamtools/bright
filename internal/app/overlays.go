@@ -343,7 +343,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			entry := entries[cur]
 			sp := entry.spec
 			head := sp.ID
-			if lbl := keymap.ScopeLabel(entry.scope); lbl != "" {
+			if lbl := keymap.ScopeLabel(entry.scope); lbl != "" && (isActions || showScopes) {
 				head += " · " + lbl
 			} else if sp.Mode != "" {
 				head += " · " + sp.Mode

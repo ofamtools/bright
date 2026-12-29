@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"slices"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -132,5 +133,42 @@ func TestEmptySlotEnterSpawnsAndAttachesNewTerminal(t *testing.T) {
 	}
 	if a.ui.majorMode != "terminal" || a.ui.activeTermPaneID == "" {
 		t.Fatalf("expected immediate live attach after Enter on empty slot, got mode=%q pane=%q", a.ui.majorMode, a.ui.activeTermPaneID)
+	}
+}
+
+func TestProjectFilterKeepsPanesWithoutAProject(t *testing.T) {
+	ctx := context.Background()
+	a, st, m := newFeedTestRig(t)
+	for _, id := range []string{"proj-mine", "proj-other"} {
+		if _, err := st.Create(ctx, "project", id, map[string]any{"title": id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, project := range map[string]string{"in-mine": "proj-mine", "in-other": "proj-other", "in-none": ""} {
+		if _, err := st.Create(ctx, "task", id, map[string]any{"title": id, "projectId": project}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mine := domain.Ref{Kind: "project", ID: "proj-mine"}
+	if _, err := st.Relate(ctx, domain.Ref{Kind: "task", ID: "in-mine"}, "in_project", mine, nil); err != nil {
+		t.Fatal(err)
+	}
+	m.add("mine", "Mine", "in-mine", "idle")
+	m.add("other", "Other", "in-other", "idle")
+	m.add("free", "Free", "", "idle")
+	m.add("free-task", "Free task", "in-none", "idle")
+	a.runAction("ui.filter_project", map[string]any{"project": "proj-mine"})
+	for keep, want := range map[bool][]string{true: {"free", "free-task", "mine"}, false: {"mine"}} {
+		if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.project_filter_keep_unassigned"}, "value", keep); err != nil {
+			t.Fatal(err)
+		}
+		a.refreshCacheIfNeeded()
+		var got []string
+		for _, p := range a.workspacePanes("") {
+			got = append(got, p.ID)
+		}
+		if slices.Sort(got); !slices.Equal(got, want) {
+			t.Errorf("keep unassigned %v: panes %v, want %v", keep, got, want)
+		}
 	}
 }

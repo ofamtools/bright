@@ -44,14 +44,12 @@ func Spec(ask Ask) page.Spec {
 		New: func() page.Page {
 			all := slices.Clone(Known)
 			cur := strings.TrimSpace(ask.Current)
-			start := 0
-			if cur != "" {
-				if idx := slices.IndexFunc(all, func(g Glyph) bool { return g.Symbol == cur }); idx >= 0 {
-					start = idx
-				} else {
-					all = append([]Glyph{{Symbol: cur, Name: "current", Category: "Objects", Keywords: "current custom"}}, all...)
-				}
+			isCurrent := func(g Glyph) bool { return g.Symbol == cur }
+			if cur != "" && !slices.ContainsFunc(all, isCurrent) {
+				all = append(all, Glyph{Symbol: cur, Name: "current", Category: "Objects", Keywords: "current custom"})
 			}
+			slices.SortStableFunc(all, byName)
+			start := max(0, slices.IndexFunc(all, isCurrent))
 			return &Page{
 				title:     cmp.Or(strings.TrimSpace(ask.Title), "Pick Icon / Glyph"),
 				current:   cur,
@@ -65,6 +63,14 @@ func Spec(ask Ask) page.Spec {
 		Keys:      keys(),
 		KeysFirst: true,
 	}
+}
+
+// byName is the order in which the grid shows glyphs, down each column.
+func byName(a, b Glyph) int {
+	return cmp.Or(
+		strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
+		cmp.Compare(a.Symbol, b.Symbol),
+	)
 }
 
 func keys() []page.Key {
@@ -86,6 +92,8 @@ func keys() []page.Key {
 		{Name: "down", Mode: "normal", Intent: cmd("down")},
 		{Name: "k", Mode: "normal", Intent: cmd("up")},
 		{Name: "up", Mode: "normal", Intent: cmd("up")},
+		{Name: "ctrl+n", Mode: "normal", Intent: cmd("down")},
+		{Name: "ctrl+p", Mode: "normal", Intent: cmd("up")},
 		{Name: "g", Mode: "normal", Intent: cmd("first")},
 		{Name: "G", Mode: "normal", Intent: cmd("last")},
 		{Name: "c", Mode: "normal", Intent: cmd("custom")},
@@ -107,7 +115,7 @@ func (p *Page) filtered(s page.Snapshot) []Glyph {
 	cat := Categories[p.catIdx%len(Categories)]
 	var base []Glyph
 	if cat == "All" {
-		base = slices.Clone(p.all)
+		base = p.all
 	} else {
 		for _, g := range p.all {
 			if g.Category == cat {
@@ -115,12 +123,6 @@ func (p *Page) filtered(s page.Snapshot) []Glyph {
 			}
 		}
 	}
-	slices.SortStableFunc(base, func(a, b Glyph) int {
-		return cmp.Or(
-			strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
-			cmp.Compare(a.Symbol, b.Symbol),
-		)
-	})
 	q := strings.TrimSpace(p.buf.String())
 	if q == "" {
 		return base

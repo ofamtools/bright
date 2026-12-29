@@ -82,3 +82,38 @@ func TestGlyphPickerSortsVerticallyAndCtrlPMovesVisuallyUp(t *testing.T) {
 		t.Fatalf("ctrl+p at top of col 1 must clamp at %d, got %d", totalRows, pg.cursor)
 	}
 }
+
+func TestCtrlPAndCtrlNMoveVisuallyInNormalMode(t *testing.T) {
+	pg := Spec(Ask{Title: "Icon"}).New().(*Page)
+	pg.Do(page.Settle{W: 100, H: 24}, nil)
+	press := func(name string) {
+		t.Helper()
+		for _, k := range keys() {
+			if k.Name == name && k.Mode == "normal" {
+				pg.Do(k.Intent, nil)
+				return
+			}
+		}
+		t.Fatalf("%s has no key in normal mode", name)
+	}
+	press("l")
+	top := pg.cursor
+	press("ctrl+p")
+	if pg.cursor != top {
+		t.Fatalf("ctrl+p at the top of column 2 went to %d, want %d", pg.cursor, top)
+	}
+	press("ctrl+n")
+	if pg.cursor != top+1 {
+		t.Fatalf("ctrl+n went to %d, want %d", pg.cursor, top+1)
+	}
+}
+
+func TestPickerOpensOnTheCurrentGlyph(t *testing.T) {
+	for _, cur := range []string{Known[0].Symbol, Known[len(Known)-1].Symbol, "my-own"} {
+		pg := Spec(Ask{Current: cur}).New().(*Page)
+		pg.Do(page.Settle{W: 100, H: 24}, nil)
+		if got := pg.filtered(nil)[pg.cursor].Symbol; got != cur {
+			t.Errorf("opened on %q, want %q", got, cur)
+		}
+	}
+}

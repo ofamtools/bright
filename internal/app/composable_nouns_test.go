@@ -63,12 +63,12 @@ func TestAttachmentComposesFileImageClipboardAndSeparatesRelatedActions(t *testi
 	}
 	for _, want := range []string{"attachment.copy_mention", "file.open_os", "file.reveal", "image.copy", "image.inspect", "clipboard.copy_content"} {
 		if !slices.Contains(nounIDs, want) {
-			t.Errorf("THIS NOUN missing composed action %q (got %v)", want, nounIDs)
+			t.Errorf("THIS RECORD missing composed action %q (got %v)", want, nounIDs)
 		}
 	}
 	for _, parentAct := range []string{"task.indent", "pane.spawn", "worktree.unlink", "lane.create", "project.create"} {
 		if slices.Contains(nounIDs, parentAct) {
-			t.Errorf("THIS NOUN must not contain unrelated parent action %q", parentAct)
+			t.Errorf("THIS RECORD must not contain unrelated parent action %q", parentAct)
 		}
 		if !slices.Contains(relatedIDs, parentAct) {
 			t.Errorf("RELATED should contain parent action %q (got %v)", parentAct, relatedIDs)
@@ -99,14 +99,14 @@ func TestAttachmentComposesFileImageClipboardAndSeparatesRelatedActions(t *testi
 		}
 	}
 
-	// Verify rendered `;` modal labels THIS NOUN and RELATED separately.
+	// Verify rendered `;` modal labels THIS RECORD and RELATED separately.
 	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: store.ActionsShowRelatedSetting}, "value", true); err != nil {
 		t.Fatalf("set ui.actions_show_related=true: %v", err)
 	}
 	a.reloadCache()
 	scr := strings.Join(frameRows(a), "\n")
-	if !strings.Contains(scr, "THIS NOUN") {
-		t.Errorf("expected THIS NOUN gutter in `;` overlay:\n%s", scr)
+	if !strings.Contains(scr, "This Record") || !strings.Contains(scr, "📎 clipboard-") {
+		t.Errorf("expected the attachment in the THIS RECORD gutter in `;` overlay:\n%s", scr)
 	}
 }
 
@@ -146,7 +146,7 @@ func TestPropertyModesFollowTheFocusedDot(t *testing.T) {
 		}
 	}
 	if !slices.Contains(noun, "clipboard.copy_content") || slices.Contains(noun, "image.copy") {
-		t.Errorf("THIS NOUN must go by the properties of the dot, not of the row: %v", noun)
+		t.Errorf("THIS RECORD must go by the properties of the dot, not of the row: %v", noun)
 	}
 }
 
