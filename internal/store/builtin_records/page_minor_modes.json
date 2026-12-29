@@ -399,6 +399,14 @@
       "targetKind": "",
       "title": "Usage Page Mode",
       "when": "page==usage"
+    },
+    "minor.page.undo_tree": {
+      "description": "Page-scoped bindings and overrides active on the Undo Tree page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Undo Tree Page Mode",
+      "when": "page==undo_tree"
     }
   },
   "settings": {

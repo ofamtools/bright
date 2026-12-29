@@ -157,6 +157,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return a.openBranches(nil), true, nil
 		case pageFlatBranches:
 			return a.openFlatBranches(nil), true, nil
+		case pageUndoTree:
+			return a.openUndoTree(), true, nil
 		case pageTopics:
 			return a.openTopics(), true, nil
 		case pageSchedules:

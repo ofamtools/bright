@@ -106,6 +106,9 @@ type dataCache struct {
 	projectFilter      string
 	themeProjectID     string
 	palette            render.Palette
+	undoTreeEpoch      int64
+	undoTreeLoaded     bool
+	undoTree           domain.UndoTreeSnapshot
 
 	// The lists of the same nouns. Only the locked tests read them here: everything else asks list.
 	tasks, pipelines []domain.Record
@@ -270,13 +273,25 @@ func (u *uiState) tracksOf(ref domain.Ref) []string            { return u.cache.
 func (u *uiState) lists() *dataCache                           { return &u.cache }
 func (u *uiState) forgetLoaded()                               { u.cache.invalidateEpoch() }
 
-func (u *uiState) activeProject() string            { return u.activeProjectFilter }
-func (u *uiState) onPage(id pageID) bool            { return u.page == id }
-func (u *uiState) currentPage() pageID              { return u.page }
-func (u *uiState) typing() bool                     { return u.majorMode == "insert" }
-func (u *uiState) cachedProjects() []domain.Record  { return u.listOf(projectsKey) }
-func (u *uiState) cachedTasks() []domain.Record     { return u.listOf("task") }
-func (u *uiState) cachedTaskTree() []domain.Record  { return u.listOf(taskTreeKey) }
+func (u *uiState) activeProject() string           { return u.activeProjectFilter }
+func (u *uiState) onPage(id pageID) bool           { return u.page == id }
+func (u *uiState) currentPage() pageID             { return u.page }
+func (u *uiState) typing() bool                    { return u.majorMode == "insert" }
+func (u *uiState) cachedProjects() []domain.Record { return u.listOf(projectsKey) }
+func (u *uiState) cachedTasks() []domain.Record    { return u.listOf("task") }
+func (u *uiState) cachedTaskTree() []domain.Record { return u.listOf(taskTreeKey) }
+func (c *dataCache) cachedUndoTree(epoch int64, load func() domain.UndoTreeSnapshot) domain.UndoTreeSnapshot {
+	if c.undoTreeLoaded && c.undoTreeEpoch == epoch {
+		return c.undoTree
+	}
+	c.undoTree = load()
+	c.undoTreeEpoch = epoch
+	c.undoTreeLoaded = true
+	return c.undoTree
+}
+func (u *uiState) cachedUndoTree(epoch int64, load func() domain.UndoTreeSnapshot) domain.UndoTreeSnapshot {
+	return u.cache.cachedUndoTree(epoch, load)
+}
 func (u *uiState) currentVimCount() int             { return u.vimCount }
 func (u *uiState) setVimCount(n int)                { u.vimCount = n }
 func (u *uiState) isLeaderPending() bool            { return u.leaderPending }

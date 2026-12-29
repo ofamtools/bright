@@ -1,0 +1,14 @@
+{
+  "settings": {
+    "ui.undo_tree_page": {
+      "category": "navigation",
+      "description": "Show the Undo tree page (Compare-style visual branching undo/redo graph with walk-to-node and single-node undo/redo) in the list of pages, the page picker, and the page pins. Off: the page is hidden.",
+      "pages": [
+        "undo_tree"
+      ],
+      "title": "Undo Tree Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

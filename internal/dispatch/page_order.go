@@ -150,15 +150,6 @@ func (d *Dispatcher) takeBackOrder(ctx context.Context) (res Result, ok bool, er
 		return Result{}, false, nil
 	}
 	c := changes[at]
-	if back, seqText, token, ok := cutPin(c.After.StringProp("pin")); ok {
-		ref, prop, value := pinned(pinEdit{token: token, on: back}, d.settingText(ctx, "ui.pinned_pages"))
-		seq, _ := strconv.ParseInt(seqText, 10, 64)
-		if _, err := d.store.Get(ctx, ref); err == nil {
-			if err := d.store.TakeBack(ctx, ref, seq, map[string]any{prop: value}); err != nil {
-				return Result{}, true, err
-			}
-		}
-	}
 	text := c.Before.StringProp("value")
 	if now := view.Text; now != c.After.StringProp("value") {
 		o := domain.ParsePageOrder(now)
@@ -171,6 +162,16 @@ func (d *Dispatcher) takeBackOrder(ctx context.Context) (res Result, ok bool, er
 	}
 	if err := d.store.TakeBack(ctx, pageOrderRef, c.Seq, props); err != nil {
 		return Result{}, true, err
+	}
+	// The pin was set before the order was: newest first, so that a redo does both again.
+	if back, seqText, token, ok := cutPin(c.After.StringProp("pin")); ok {
+		ref, prop, value := pinned(pinEdit{token: token, on: back}, d.settingText(ctx, "ui.pinned_pages"))
+		seq, _ := strconv.ParseInt(seqText, 10, 64)
+		if _, err := d.store.Get(ctx, ref); err == nil {
+			if err := d.store.TakeBack(ctx, ref, seq, map[string]any{prop: value}); err != nil {
+				return Result{}, true, err
+			}
+		}
 	}
 	rows, err := d.pageRows(ctx)
 	if err != nil {

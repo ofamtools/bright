@@ -171,7 +171,7 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_ref ON events(ref_kind, ref_id, seq);
 CREATE INDEX IF NOT EXISTS idx_events_undone ON events(seq) WHERE kind = 'record.undone';
 `
-	if _, err := s.db.Exec(ddl + sideSchema + checkInSchema); err != nil {
+	if _, err := s.db.Exec(ddl + sideSchema + checkInSchema + undoTreeSchema); err != nil {
 		return fmt.Errorf("init schema: %w", err)
 	}
 	if err := updateSideTables(s.db); err != nil {
@@ -793,13 +793,11 @@ func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref 
 	}
 	seq, _ := res.LastInsertId()
 	s.outside.stageEvent(tx, seq)
-	return domain.Event{
-		Seq:       seq,
-		Timestamp: now,
-		Kind:      kind,
-		Ref:       ref,
-		Payload:   payload,
-	}, nil
+	ev := domain.Event{Seq: seq, Timestamp: now, Kind: kind, Ref: ref, Payload: payload}
+	if err := s.recordUndoEventTx(ctx, tx, ev); err != nil {
+		return domain.Event{}, err
+	}
+	return ev, nil
 }
 
 func (s *Store) notify(ev domain.Event) {
