@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.260",
+  "date": "2026-12-30",
+  "summary": "Perf: Focus paging + Stamp, Agents nav/turns cache, Tasks & Feed steady-state caches",
+  "changes": [
+    {
+      "text": "Perf: Focus paging + Stamp, Agents nav/turns cache, Tasks & Feed steady-state caches",
+      "look": "Focus is now paged with Stamp caching; Agents caches panenav and pane turns; Tasks and Feed skip steady-state per-frame rebuilds."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.259",
   "date": "2026-12-30",
   "summary": "Tasks/Checklists: remove order prop, expand focused row, backspace merge & unified checklist dis…",

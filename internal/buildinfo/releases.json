@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.260","since":"v0.3.259",
+"settings":[
+{"what":"new","now":{"id":"ui.focus_page_size","title":"Focus Page Size","value":50}}
+]},
 {"version":"v0.3.259","since":"v0.3.258",
 "settings":[
 {"what":"new","now":{"id":"ui.tasks_expand_focused","title":"Expand Focused Task (Drawer Closed)","value":true}}
