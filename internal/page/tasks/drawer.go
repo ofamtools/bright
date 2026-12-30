@@ -9,6 +9,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/page/tasks/lists"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-term/vt"
@@ -86,6 +87,7 @@ func drawerWidth(w int, s page.Snapshot) int {
 
 // frame is where the parts of the Tasks page are, for one size of it. It is plain data.
 type frame struct {
+	lists   render.Rect // optional Lists sidebar rail on the left
 	list    render.Rect // the task rows
 	hub     render.Rect
 	dock    render.Rect
@@ -121,9 +123,18 @@ func (p *Page) frameOf(area render.Rect, focused domain.Record, s page.Snapshot)
 	body := p.bodyOf(area, s)
 	dockH := p.activePanesDockHeight(body.H, s)
 	bodyH := max(1, body.H-dockH)
+	var listsRect render.Rect
+	if p.listsSidebarVisible(s) {
+		if rw := lists.RailWidth(body.W); rw > 0 {
+			listsRect = render.Rect{X: body.X, Y: body.Y, W: rw, H: bodyH}
+			body.X += rw
+			body.W -= rw
+		}
+	}
 	f := frame{
+		lists:  listsRect,
 		list:   render.Rect{X: body.X, Y: body.Y, W: body.W, H: bodyH},
-		dock:   render.Rect{X: body.X, Y: body.Y + bodyH, W: body.W, H: dockH},
+		dock:   render.Rect{X: area.X, Y: body.Y + bodyH, W: area.W, H: dockH},
 		hasHub: p.canSplit(s),
 	}
 	if !p.lanesLayout(s) {

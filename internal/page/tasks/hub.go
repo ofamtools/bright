@@ -19,6 +19,9 @@ var (
 )
 
 func (p *Page) canSplit(s page.Snapshot) bool {
+	if !p.activeChecklistConfig(s).showHub {
+		return false
+	}
 	w, h, _ := s.MainSize()
 	if p.lanesLayout(s) {
 		return p.drawerOpen && w >= minDrawerPageW && h >= 7

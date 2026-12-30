@@ -165,6 +165,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.switchPage(pageSchedules)
 			return dispatch.Result{Message: "Page -> Schedules"}, true, nil
 		case pageChecklists:
+			if a.unifiedChecklistsEnabled() {
+				return a.openChecklistsPageUnified(), true, nil
+			}
 			a.switchPage(pageChecklists)
 			return dispatch.Result{Message: "Page -> Checklists (N new · S states · o item · space cycle)"}, true, nil
 		}
@@ -261,6 +264,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.switchPage(pagePrompts)
 		return dispatch.Result{Message: "Page -> Saved Prompts (l/enter drill · h/bksp back · n new · r run)"}, true, nil
 	case "ui.page.checklists", "checklist.open_page":
+		if a.unifiedChecklistsEnabled() {
+			return a.openChecklistsPageUnified(), true, nil
+		}
 		a.switchPage(pageChecklists)
 		return dispatch.Result{Message: "Page -> Checklists (N new · S states · o item · space cycle)"}, true, nil
 	case "checklist.new_modal":

@@ -65,16 +65,18 @@ type keptDock struct {
 }
 
 type kept struct {
-	Board     keptBoard  `json:"board"`
-	Top       int        `json:"top,omitempty"`
-	View      string     `json:"view,omitempty"`
-	TodayOnly bool       `json:"todayOnly,omitempty"`
-	TodayDate string     `json:"todayDate,omitempty"`
-	TodayView string     `json:"todayView,omitempty"`
-	Revealed  string     `json:"revealed,omitempty"`
-	Active    keptActive `json:"active"`
-	Hub       keptHub    `json:"hub"`
-	Dock      keptDock   `json:"dock"`
+	Board      keptBoard  `json:"board"`
+	Top        int        `json:"top,omitempty"`
+	ActiveList string     `json:"activeList,omitempty"`
+	ListsFocus bool       `json:"listsFocus,omitempty"`
+	View       string     `json:"view,omitempty"`
+	TodayOnly  bool       `json:"todayOnly,omitempty"`
+	TodayDate  string     `json:"todayDate,omitempty"`
+	TodayView  string     `json:"todayView,omitempty"`
+	Revealed   string     `json:"revealed,omitempty"`
+	Active     keptActive `json:"active"`
+	Hub        keptHub    `json:"hub"`
+	Dock       keptDock   `json:"dock"`
 
 	Screens keptScreens `json:"screens"`
 }
@@ -126,7 +128,8 @@ func (p *Page) Keep(s page.Snapshot) any {
 	if p.modal {
 		return k
 	}
-	views := allTaskViews(allTasks(s), p.index.of(s), s, p.active.picker(s))
+	k.ActiveList, k.ListsFocus = p.activeListID, p.listsFocus
+	views := allTaskViews(p.listScopedAllTasks(s), p.index.of(s), s, p.active.picker(s))
 	k.View = views[p.activeViewIndex(views)].id
 	k.TodayOnly, k.TodayDate, k.TodayView, k.Revealed, k.Active = p.todayOnly, p.todayDate, p.todayView, p.revealedID, p.active.keep()
 	k.Screens = p.screens.keep()
@@ -156,11 +159,12 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	}
 	p.b.fold(k.Board)
 	if !p.modal {
+		p.activeListID, p.listsFocus = k.ActiveList, k.ListsFocus
 		p.resumeHub(k.Hub, s)
 		p.todayOnly, p.todayDate, p.todayView, p.revealedID = k.TodayOnly, k.TodayDate, k.TodayView, k.Revealed
 		p.active.resume(k.Active)
 		p.dockFocus, p.dockCollapsed, p.dockIdx, p.dockScroll = k.Dock.Focus, k.Dock.Collapsed, max(0, k.Dock.At), max(0, k.Dock.Top)
-		views := allTaskViews(allTasks(s), p.index.of(s), s, p.active.picker(s))
+		views := allTaskViews(p.listScopedAllTasks(s), p.index.of(s), s, p.active.picker(s))
 		p.view = max(0, slices.IndexFunc(views, func(v taskViewEntry) bool { return v.id == k.View }))
 	}
 	if p.twoScreens(s) {

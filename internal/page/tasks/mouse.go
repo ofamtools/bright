@@ -25,9 +25,36 @@ func (p *Page) leaveInputsForClick() []page.Effect {
 
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	switch in.Kind {
+	case "list_row":
+		if p.modal {
+			return nil
+		}
+		effects := p.leaveInputsForClick()
+		p.hubFocus, p.dockFocus, p.paneFilterFocus = false, false, false
+		if in.ID != "" {
+			p.selectListID(in.ID)
+		} else {
+			p.selectListAt(in.Index, s)
+		}
+		p.listsFocus = !in.Double
+		return effects
+
+	case "lists_toggle":
+		return append(p.leaveInputsForClick(), p.command(page.Command{Name: "lists_toggle"}, s)...)
+
+	case "list_new":
+		return append(p.leaveInputsForClick(), p.command(page.Command{Name: "list_new"}, s)...)
+
+	case "list_edit":
+		return append(p.leaveInputsForClick(), p.command(page.Command{Name: "list_edit"}, s)...)
+
+	case "list_pin":
+		return append(p.leaveInputsForClick(), p.command(page.Command{Name: "list_toggle_pin"}, s)...)
+
 	case "task_row":
 		effects := p.leaveInputsForClick()
 		if !p.modal {
+			p.listsFocus = false
 			p.hubFocus = false
 			p.dockFocus = false
 			p.paneFilterFocus = false
@@ -129,12 +156,21 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		}
 		effects := p.leaveInputsForClick()
 		switch in.ID {
+		case "lists":
+			if p.listsSidebarVisible(s) {
+				p.listsFocus = true
+				p.hubFocus = false
+				p.dockFocus = false
+				p.paneFilterFocus = false
+			}
 		case "tree":
+			p.listsFocus = false
 			p.hubFocus = false
 			p.dockFocus = false
 			p.paneFilterFocus = false
 		case "hub":
 			if p.canSplit(s) {
+				p.listsFocus = false
 				p.dockFocus = false
 				p.hubFocus = true
 				p.paneFilterFocus = false
@@ -144,6 +180,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 				if !p.dockFocus {
 					p.dockPrevHub = p.hubFocus
 				}
+				p.listsFocus = false
 				p.dockFocus = true
 				p.paneFilterFocus = false
 				rows := p.activePaneRows(s)

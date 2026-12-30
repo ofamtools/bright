@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/searchbox"
+	"ofam.dev/mabuchii/internal/page/tasks/lists"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 )
@@ -20,6 +21,9 @@ import (
 type Page struct {
 	b               *board
 	modal           bool
+	activeListID    string
+	listsFocus      bool
+	modalScoped     bool
 	oScroll         outlineScroll
 	view            int
 	todayOnly       bool
@@ -100,159 +104,16 @@ func Specs() (full, modal page.Spec) {
 			}
 			return p
 		},
-		Keys:   pageKeys(),
+		Keys:   lists.PageKeys(),
 		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "hub_tab"), cycles.Naming(cycles.View, "task.hub_cycle_view")),
 	}
 	modal = page.Spec{
 		New: func() page.Page {
 			return &Page{b: b, modal: true, notesExpanded: map[string]bool{}, sheets: newSheets()}
 		},
-		Keys: modalKeys(),
+		Keys: lists.ModalKeys(),
 	}
 	return full, modal
-}
-
-// Open clears Tasks page filters and selects a task by ID.
-func Open(taskID string) page.Intent { return page.Command{Name: "open_task", Arg: taskID} }
-
-// SelectTask moves the outliner cursor to idx regardless of hub focus.
-func SelectTask(idx int) page.Intent { return page.Command{Name: "select_task", N: idx} }
-
-// ReturnTo puts the cursor back on the task of ref. Row idx counts when the list is one tree.
-func ReturnTo(ref domain.Ref, idx int) page.Intent {
-	return page.Command{Name: "return_to", N: idx, Arg: ref.Kind + ":" + ref.ID}
-}
-
-// OpenList shows a root task with its tree under it, in the place of the root tasks.
-func OpenList(taskID string) page.Intent { return page.Command{Name: "open_list", Arg: taskID} }
-
-// LeaveList goes back to the root tasks.
-func LeaveList() page.Intent { return page.Command{Name: "leave_list"} }
-
-// Indent indents or outdents the focused or currently edited task in place.
-func Indent(outdent bool) page.Intent {
-	if outdent {
-		return page.Command{Name: "outdent"}
-	}
-	return page.Command{Name: "indent"}
-}
-
-// CloseModal commits any active inline task edit and closes the Tasks modal.
-func CloseModal() page.Intent { return page.Command{Name: "close"} }
-
-// HubAction dispatches a task.hub_* catalog action to the Tasks page.
-func HubAction(actionID, arg string) page.Intent { return page.Command{Name: actionID, Arg: arg} }
-
-// FlipCard turns the focused thread card over: its summary, or all its turns.
-func FlipCard(turnID string) page.Intent { return page.Command{Name: "flip_card", Arg: turnID} }
-
-// FocusHub focuses the Hub on the given tab index (0=overview..4=thread).
-func FocusHub(tab int) page.Intent { return page.Command{Name: "focus_hub", N: tab} }
-
-// SetToday enables the Today filter for date (empty clears it).
-func SetToday(date string) page.Intent { return page.Command{Name: "set_today", Arg: date} }
-
-// Fold collapses or expands a task's subtask tree (toggle, collapse, expand, collapse_all, expand_all).
-func Fold(state, taskID string) page.Intent {
-	if state == "" {
-		state = "toggle"
-	}
-	return page.Command{Name: "fold:" + state, Arg: taskID}
-}
-
-func pageKeys() []page.Key {
-	return []page.Key{
-		// Normal mode: Hub focused
-		{Name: "tab", Mode: "normal", When: "hubFocus", EndsCount: true, Intent: page.Command{Name: "hub_tab", N: 1}},
-		{Name: "backtab", Mode: "normal", When: "hubFocus", EndsCount: true, Intent: page.Command{Name: "hub_tab", N: -1}},
-		{Name: "enter", Mode: "normal", When: "hubFocus", Intent: page.Command{Name: "hub_activate"}},
-		{Name: "space", Mode: "normal", When: "hubFocus && !paneFilterFocus", Intent: page.Command{Name: "hub_expand"}},
-		{Name: "k", Mode: "normal", When: "hubFocus && threads && hubAtTop && !paneFilterFocus && containerFocus && !counting", Intent: page.Command{Name: "focus_pane_filter"}},
-		{Name: "up", Mode: "normal", When: "hubFocus && threads && hubAtTop && !paneFilterFocus && containerFocus && !counting", Intent: page.Command{Name: "focus_pane_filter"}},
-		{Name: "j", Mode: "normal", When: "hubFocus && paneFilterFocus", Intent: page.Command{Name: "leave_pane_filter"}},
-		{Name: "down", Mode: "normal", When: "hubFocus && paneFilterFocus", Intent: page.Command{Name: "leave_pane_filter"}},
-
-		{Name: "P", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "bound", Arg: "record.toggle_pin"}},
-		{Name: ">", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "next"}},
-		{Name: "<", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "prev"}},
-		{Name: "=", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page"}},
-		{Name: "f", Mode: "normal", When: "threads && !dockFocus && !onCard", Intent: page.Command{Name: "task.hub_filter_threads"}},
-		{Name: "f", Mode: "normal", When: "artifacts && !dockFocus", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "next"}},
-		{Name: "F", Mode: "normal", When: "artifacts && !dockFocus", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "prev"}},
-		{Name: "v", Mode: "normal", When: "hubFocus && lanes && !dockFocus", Intent: page.Command{Name: "task.hub_cycle_lane_scope"}},
-		{Name: "t g", Mode: "normal", When: "hubFocus && lanes && !dockFocus", Intent: page.Command{Name: "task.hub_cycle_tag"}},
-
-		// Normal mode: Active Panes dock focused
-		{Name: "enter", Mode: "normal", When: "dockFocus", EndsCount: true, Intent: page.Command{Name: "dock_activate"}},
-		{Name: "v", Mode: "normal", When: "dockFocus", EndsCount: true, Intent: page.Command{Name: "dock_open_live"}},
-		{Name: "z", Mode: "normal", When: "dockFocus", EndsCount: true, Intent: page.Command{Name: "dock_toggle_collapse"}},
-		{Name: "c", Mode: "normal", When: "dockFocus", EndsCount: true, Intent: page.Command{Name: "dock_toggle_collapse"}},
-		{Name: "space", Mode: "normal", When: "dockFocus && dockCollapsed", EndsCount: true, Intent: page.Command{Name: "dock_toggle_collapse"}},
-
-		// Normal mode: Outliner focused
-		{Name: "i", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "i"}},
-		{Name: "A", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "A"}},
-		{Name: "enter", Mode: "normal", When: "!hubFocus && !dockFocus && !lanesLayout", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "enter"}},
-		{Name: "enter", Mode: "normal", When: "!hubFocus && !dockFocus && lanesLayout", EndsCount: true, Intent: page.Command{Name: "drawer_enter"}},
-		{Name: "o", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "insert_below"}},
-		{Name: "O", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "insert_above"}},
-		{Name: "tab", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "indent"}},
-		{Name: "backtab", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "outdent"}},
-
-		// Normal mode: Page-wide
-		{Name: "Y", Mode: "normal", Intent: page.Command{Name: "toggle_today"}},
-		{Name: "E", Mode: "normal", Intent: page.Command{Name: "toggle_expand"}},
-		{Name: "-", Mode: "normal", When: "split", EndsCount: true, Intent: page.Command{Name: "drawer_shrink"}},
-		{Name: "+", Mode: "normal", When: "split", EndsCount: true, Intent: page.Command{Name: "drawer_grow"}},
-
-		// Insert mode: page number
-		{Name: "esc", Mode: "insert", When: "jumping", Intent: page.Command{Name: "jump_stop"}},
-		{Name: "enter", Mode: "insert", When: "jumping", Intent: page.Command{Name: "jump_go"}},
-
-		// Insert mode: Hub composer
-		{Name: "esc", Mode: "insert", When: "composing", Intent: page.Command{Name: "hub_stop"}},
-		{Name: "enter", Mode: "insert", When: "composing && pasting", Intent: page.Command{Name: "hub_newline"}},
-		{Name: "enter", Mode: "insert", When: "composing && !pasting", Intent: page.Command{Name: "hub_send"}},
-		{Name: "ctrl+s", Mode: "insert", When: "composing && pasting", Intent: page.Command{Name: "hub_newline"}},
-		{Name: "ctrl+s", Mode: "insert", When: "composing && !pasting", Intent: page.Command{Name: "hub_send"}},
-
-		// Insert mode: Outliner inline task editing
-		{Name: "esc", Mode: "insert", When: "taskEditing", Intent: page.Command{Name: "commit"}},
-		{Name: "enter", Mode: "insert", When: "taskEditing && pasting", Intent: page.Command{Name: "edit_space"}},
-		{Name: "enter", Mode: "insert", When: "taskEditing && !pasting", Intent: page.Command{Name: "commit_and_new"}},
-		{Name: "tab", Mode: "insert", When: "taskEditing", Intent: page.Command{Name: "indent"}},
-		{Name: "backtab", Mode: "insert", When: "taskEditing", Intent: page.Command{Name: "outdent"}},
-	}
-}
-
-func modalKeys() []page.Key {
-	return []page.Key{
-		// Normal mode inside modal
-		{Name: "esc", Mode: "normal", Intent: page.Command{Name: "close"}},
-		{Name: "q", Mode: "normal", Intent: page.Command{Name: "close"}},
-		{Name: "T", Mode: "normal", Intent: page.Command{Name: "close"}},
-		{Name: "i", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "i"}},
-		{Name: "A", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "A"}},
-		{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "enter"}},
-		{Name: "o", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "insert_below"}},
-		{Name: "O", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "insert_above"}},
-		{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "indent"}},
-		{Name: "backtab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "outdent"}},
-		{Name: "e", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "record.set"}},
-		{Name: "d", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "record.delete"}},
-		{Name: "*", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "record.toggle_star"}},
-		{Name: ";", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "ui.actions.open"}},
-		{Name: ":", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "ui.palette.open"}},
-		{Name: "!", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "pane.run_shell"}},
-		{Name: "?", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "ui.help.open"}},
-
-		// Insert mode inside modal
-		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "commit"}},
-		{Name: "enter", Mode: "insert", When: "pasting", Intent: page.Command{Name: "edit_space"}},
-		{Name: "enter", Mode: "insert", When: "!pasting", Intent: page.Command{Name: "commit_and_new"}},
-		{Name: "tab", Mode: "insert", Intent: page.Command{Name: "indent"}},
-		{Name: "backtab", Mode: "insert", Intent: page.Command{Name: "outdent"}},
-	}
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
@@ -268,7 +129,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		at := p.b.at(len(vis))
 		extra["taskIdx"] = strconv.Itoa(at)
 		extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
+		if p.modalScoped && p.activeListID != "" {
+			extra["checklistId"] = p.activeListID
+			extra["checklistModal"] = "true"
+		}
 		f := page.Facts{Editing: editing, ModeFor: "*", MarksMatches: true, Extra: extra}
+		if p.modalScoped {
+			f.ModeFor = ""
+		}
 		if editing {
 			f.Caret, f.TextLen = p.b.editCaret()
 			f.EditText = p.b.editText()
@@ -297,6 +165,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	hubFocused := p.hubFocus && !dockFocused && split
 	extra["taskIdx"] = strconv.Itoa(taskAt)
 	extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
+	extra["checklistId"] = p.selectedListID()
+	if p.listsFocused(s) && !editing && p.composing == "" && p.jumping == "" {
+		return p.listsFacts(s, extra)
+	}
 	if p.lanesLayout(s) {
 		extra["lanesLayout"] = "true"
 		if p.drawerOpen {
@@ -464,7 +336,9 @@ func (p *Page) react(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.command(in, s)
 	case page.Select:
 		p.revealedID = "" // the cursor moves on: the filters hold again
-		if !p.modal && p.dockFocused(s) {
+		if !p.modal && p.listsFocused(s) {
+			p.selectListAt(in.Index, s)
+		} else if !p.modal && p.dockFocused(s) {
 			rows := p.activePaneRows(s)
 			p.dockIdx = clamp(in.Index, len(rows))
 			p.settleDock(p.mainBody(s).H, s)
@@ -487,6 +361,9 @@ func (p *Page) react(in page.Intent, s page.Snapshot) []page.Effect {
 		if !p.modal && p.dockFocused(s) {
 			return nil
 		}
+		if eff, handled := p.stepListsHorizontal(in.Step, s); handled {
+			return eff
+		}
 		return p.stepHubColumn(in.Step, s)
 	case page.Window:
 		if in.Vertical {
@@ -500,6 +377,9 @@ func (p *Page) react(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 			p.hubFocus = false
 			return []page.Effect{page.Status{Text: "Tasks tree"}}
+		}
+		if eff, handled := p.stepListsHorizontal(in.Step, s); handled {
+			return eff
 		}
 		if in.Step < 0 {
 			return p.leaveHubToTree(s)
@@ -531,13 +411,31 @@ func (p *Page) react(in page.Intent, s page.Snapshot) []page.Effect {
 
 func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	if rec.Ref().IsZero() {
+		if p.modal {
+			p.modalScoped = false
+			p.activeListID = ""
+		}
 		if id := p.b.stoodOn(); p.modal && id != "" { // the page lists other rows: start on its task
 			p.expandAncestors(id, p.baseTasks(s))
 			p.b.selectByID(p.visible(s), id)
 		}
 		return
 	}
+	if rec.Kind == "checklist" {
+		if p.modal {
+			p.activeListID = rec.ID
+			p.modalScoped = true
+		} else {
+			p.selectListID(rec.ID)
+			p.listsFocus = true
+		}
+		return
+	}
 	if rec.Kind == "task" {
+		if !p.modal {
+			p.selectListID(domain.TaskChecklistID(rec))
+			p.listsFocus = false
+		}
 		p.expandAncestors(rec.ID, p.baseTasks(s))
 		p.bringHome(rec.ID, s)
 		p.b.selectByID(p.visible(s), rec.ID)
@@ -557,6 +455,9 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 }
 
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
+	if eff, handled := p.listsCommand(c, s); handled {
+		return eff
+	}
 	if strings.HasPrefix(c.Name, "task.hub_") {
 		return p.hubAction(c.Name, c.Arg, s)
 	}
@@ -569,6 +470,10 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	}
 	switch c.Name {
 	case "esc":
+		if !p.modal && p.listsFocused(s) {
+			p.listsFocus = false
+			return []page.Effect{page.Status{Text: "Tasks tree"}}
+		}
 		if !p.modal && p.dockFocus {
 			p.dockFocus = false
 			p.hubFocus = p.dockPrevHub && p.canSplit(s)
@@ -821,6 +726,11 @@ func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) created(rec domain.Record, s page.Snapshot) []page.Effect {
+	if rec.Kind == "checklist" {
+		p.selectListID(rec.ID)
+		p.listsFocus = false
+		return []page.Effect{page.Status{Text: "List created · " + lists.TitleOf(rec)}}
+	}
 	if !p.modal && p.view >= 2 {
 		p.view = 0
 	}
@@ -889,7 +799,10 @@ func (p *Page) baseTasks(s page.Snapshot) []domain.Record {
 
 // viewTasks is every task in scope, and those of the current view, without the Today filter.
 func (p *Page) viewTasks(s page.Snapshot) (all, base []domain.Record) {
-	all = allTasks(s)
+	all = p.listScopedAllTasks(s)
+	if p.modal && p.modalScoped {
+		return all, all
+	}
 	immuneID := p.revealedID
 	if p.b.isEditing() {
 		immuneID = p.b.editingID()
@@ -897,7 +810,7 @@ func (p *Page) viewTasks(s page.Snapshot) (all, base []domain.Record) {
 	// Insert-mode filter immunity: while editing/creating a task under an active left-tree
 	// filter, keep the edited task and its entire ancestor chain visible until insert exits.
 	if immuneID != "" && strings.TrimSpace(s.Search()) != "" {
-		tree := s.TaskTree()
+		tree := lists.FilterTasks(s.TaskTree(), p.selectedListID())
 		if len(tree) == 0 {
 			tree = all
 		}

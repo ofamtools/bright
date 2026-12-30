@@ -11,7 +11,18 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/checklists"
+	"ofam.dev/mabuchii/internal/page/tasks"
 )
+
+func (a *App) unifiedChecklistsEnabled() bool {
+	return a.ui.settingBool("ui.tasks_unified_checklists", true)
+}
+
+func (a *App) openChecklistsPageUnified() dispatch.Result {
+	a.switchPage(pageTasks)
+	a.tell(pageTasks, tasks.FocusLists())
+	return dispatch.Result{Message: "Page -> Tasks · Lists"}
+}
 
 func (u *uiState) checklistModalOpen() bool { return u.showsOverlay(overlayChecklist) }
 func (u *uiState) inlineModalOpen() bool    { return u.inlineModal() != overlayNone }
@@ -32,6 +43,9 @@ func (a *App) closeInlineModal() {
 }
 
 func (a *App) openNewChecklistModalAction(args map[string]any) (dispatch.Result, bool, error) {
+	if a.unifiedChecklistsEnabled() {
+		return a.openUnifiedChecklistModalAction(args)
+	}
 	ctx, autoInsert := context.Background(), a.ui.settingBool("ui.checklist_modal_auto_insert", true)
 	a.refreshCacheIfNeeded()
 	var cl domain.Record
@@ -75,6 +89,65 @@ func (a *App) openNewChecklistModalAction(args map[string]any) (dispatch.Result,
 		a.tellModal(overlayChecklist, page.Created{Record: show})
 	}
 	return dispatch.Result{Message: "Checklist modal · " + checklists.ChecklistTitle(cl), Done: cl}, true, nil
+}
+
+func (a *App) openUnifiedChecklistModalAction(args map[string]any) (dispatch.Result, bool, error) {
+	ctx, autoInsert := context.Background(), a.ui.settingBool("ui.checklist_modal_auto_insert", true)
+	a.refreshCacheIfNeeded()
+	var cl domain.Record
+	hasItems := false
+	var err error
+	if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" {
+		if cl, err = a.store.Get(ctx, domain.Ref{Kind: "checklist", ID: id}); err != nil {
+			return dispatch.Result{}, true, err
+		}
+		hasItems = slices.ContainsFunc(a.search.findRecords("task", ""), func(t domain.Record) bool {
+			return domain.TaskChecklistID(t) == cl.ID
+		})
+	} else {
+		props := map[string]any{"title": cmp.Or(strings.TrimSpace(domain.FormatValue(args["title"])), "Quick Checklist"), "states": checklists.DefaultStates()}
+		proj := a.ui.activeProjectID()
+		if proj != "" {
+			props["projectId"] = proj
+		}
+		if cl, err = a.store.Create(ctx, "checklist", "", props); err != nil {
+			return dispatch.Result{}, true, err
+		}
+		if proj != "" {
+			_, _ = a.store.Relate(ctx, cl.Ref(), "in_project", domain.Ref{Kind: "project", ID: proj}, nil)
+		}
+	}
+	var showTask domain.Record
+	created := false
+	if !hasItems {
+		initialState := "open"
+		if states := domain.ChecklistStates(cl, true); len(states) > 0 {
+			initialState = states[0].Name
+		}
+		taskProps := map[string]any{
+			"title": "", "body": "", "checklistId": cl.ID, "parentId": "",
+			"level": 1, "order": 10, "status": initialState,
+		}
+		if pid := strings.TrimSpace(cl.StringProp("projectId")); pid != "" {
+			taskProps["projectId"] = pid
+		}
+		if showTask, err = a.store.Create(ctx, "task", "", taskProps); err != nil {
+			return dispatch.Result{}, true, err
+		}
+		_, _ = a.store.Relate(ctx, showTask.Ref(), "in_checklist", cl.Ref(), nil)
+		if pid := strings.TrimSpace(cl.StringProp("projectId")); pid != "" {
+			_, _ = a.store.Relate(ctx, showTask.Ref(), "in_project", domain.Ref{Kind: "project", ID: pid}, nil)
+		}
+		created = true
+	}
+	a.refreshCacheIfNeeded()
+	a.resetPrefixes()
+	a.openModal(overlayTasks, page.Show{Record: cl})
+	a.tellModal(overlayTasks, tasks.OpenChecklist(cl.ID, showTask.ID))
+	if created && autoInsert {
+		a.tellModal(overlayTasks, page.Created{Record: showTask})
+	}
+	return dispatch.Result{Message: "List modal · " + checklists.ChecklistTitle(cl), Done: cl}, true, nil
 }
 
 func (a *App) createRecordForPage(p page.Page, e page.Create) {

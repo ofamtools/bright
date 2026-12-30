@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/checklists"
 )
 
@@ -34,6 +35,12 @@ func TestChecklistsPageEndToEndAndSeeding(t *testing.T) {
 	if !splitSet.BoolProp("value") {
 		t.Fatalf("ui.checklists_split default = false, want true")
 	}
+
+	// Verify opt-out fallback preserves legacy Checklists page end-to-end.
+	if err := a.runAction("record.set", map[string]any{"kind": "setting", "id": "ui.tasks_unified_checklists", "key": "value", "value": false}); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
 
 	// 2. Navigate via `g O` to Checklists page!
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
@@ -127,5 +134,57 @@ func TestChecklistsPageEndToEndAndSeeding(t *testing.T) {
 	frame := text.String()
 	if !strings.Contains(frame, "Ship Prep") || !strings.Contains(frame, "Tag release") || !strings.Contains(frame, "[blocked]") {
 		t.Errorf("rendered frame missing expected checklist UI:\n%s", frame)
+	}
+}
+
+func TestUnifiedTasksChecklistsRoutingAndListsSidebar(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+
+	// Default ui.tasks_unified_checklists=true and ui.tasks_lists_sidebar=true are seeded.
+	for _, id := range []string{"ui.tasks_unified_checklists", "ui.tasks_lists_sidebar"} {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
+		if err != nil || !rec.BoolProp("value") {
+			t.Fatalf("setting %s = %+v (err=%v), want true", id, rec, err)
+		}
+	}
+
+	// Navigating via g O routes to pageTasks with the Lists sidebar focused.
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "O", Rune: 'O'})
+	if a.ui.currentPage() != pageTasks {
+		t.Fatalf("g O with unified checklists must open pageTasks, got %s", a.ui.currentPage())
+	}
+	if f, ok := a.factsOf(pageTasks); !ok || f.Extra["listsFocus"] != "true" {
+		t.Fatalf("expected Lists sidebar focused on pageTasks, got ok=%v extra=%v", ok, f.Extra)
+	}
+
+	// Create a custom list and switch into it, then insert a task with `o`.
+	cl, err := st.Create(ctx, "checklist", "cl-buy", map[string]any{"title": "To Buy", "states": []string{"open", "bought"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.reloadCache()
+	a.tell(pageTasks, page.Show{Record: cl})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // enter Tasks outliner for cl-buy
+	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
+	for _, r := range "Oat milk" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	tasksList, err := st.List(ctx, domain.Query{Kind: "task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, tk := range tasksList {
+		if tk.Title() == "Oat milk" && tk.StringProp("checklistId") == "cl-buy" && tk.StringProp("status") == "open" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected task 'Oat milk' stamped with checklistId=cl-buy status=open, got %+v", tasksList)
 	}
 }
