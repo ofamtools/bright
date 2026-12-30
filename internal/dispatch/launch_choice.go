@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/dispatch/tailorkit"
 	"ofam.dev/mabuchii/internal/domain"
 )
 
@@ -29,14 +30,7 @@ func (d *Dispatcher) launchHarness(ctx context.Context, args map[string]any, fal
 
 // passLaunchChoice hands what was chosen for a new pane on to pane.spawn.
 func passLaunchChoice(spawn, args map[string]any) {
-	for _, name := range []string{"profileId", "model", "projectId", "cwd"} {
-		if v := strArg(args, name); v != "" {
-			spawn[name] = v
-		}
-	}
-	if boolArg(args, withoutProject, false) {
-		spawn[withoutProject] = true
-	}
+	tailorkit.PassLaunchChoice(spawn, args)
 }
 
 // createRecord files a new folder under the ID of its path, where projects and launches look for

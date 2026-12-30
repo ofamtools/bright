@@ -213,7 +213,7 @@ func (p *Page) runRecordAction(act string) []page.Effect {
 		return []page.Effect{page.Bound{Action: "record.create", Args: map[string]any{"kind": "provider_usage"}}}
 	case "archive":
 		if ok {
-			return []page.Effect{page.Bound{Action: "record.archive", Args: map[string]any{"kind": cur.Rec.Kind, "id": cur.Rec.ID}}}
+			return []page.Effect{page.Bound{Action: "record.delete", Args: map[string]any{"kind": cur.Rec.Kind, "id": cur.Rec.ID}}}
 		}
 	}
 	return nil

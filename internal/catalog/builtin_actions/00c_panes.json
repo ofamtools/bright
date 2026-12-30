@@ -85,7 +85,8 @@
           "name": "prompt",
           "type": "string"
         }
-      ]
+      ],
+      "launch": "pane"
     },
     {
       "id": "pane.run_shell",

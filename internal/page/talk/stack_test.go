@@ -114,3 +114,44 @@ func TestAStackComesBackFromPastItsEnd(t *testing.T) {
 		t.Fatalf("the oldest was put at the top, and now %d is there", st.At(list))
 	}
 }
+
+func TestConversationDoesNotScrollWhenEntirelyVisible(t *testing.T) {
+	// Two short exchanges = 7 lines total (3 + 1 separator + 3), fitting comfortably in 12 rows.
+	list := []Exchange{
+		{turn: domain.Record{ID: "turn-0"}},
+		{turn: domain.Record{ID: "turn-1"}},
+	}
+	body := func(ex Exchange) []Line {
+		return []Line{{text: ex.Turn().ID}, {text: "asked"}, {text: "answered"}}
+	}
+
+	// Stack with pastEnd=true must refuse to scroll when all exchanges fit in viewport.
+	st := NewStack()
+	st.SetScroll(3, true)
+	st.Settle(list, 12, body)
+	if st.Scroll(list, 1, body) || st.Scroll(list, 20, body) {
+		t.Fatalf("stack scrolled even though entire conversation (7 lines) fits in 12 rows")
+	}
+	if shown := st.Shown(list, body); len(shown) != 7 || st.HasAbove(list) {
+		t.Fatalf("stack should stay at top with all 7 lines visible, got %d lines (hasAbove=%v)", len(shown), st.HasAbove(list))
+	}
+
+	// Growing the viewport after scrolling a taller view snaps back to showing the whole conversation.
+	st.Settle(list, 4, body)
+	if !st.Scroll(list, 3, body) {
+		t.Fatalf("expected stack to scroll when 7 lines exceed 4 rows")
+	}
+	st.Settle(list, 12, body)
+	if st.HasAbove(list) || len(st.Shown(list, body)) != 7 {
+		t.Fatalf("resizing viewport to fit entire conversation should reset to top, got hasAbove=%v len=%d", st.HasAbove(list), len(st.Shown(list, body)))
+	}
+
+	// Reader with pastEnd=true must refuse to scroll when lines <= rows.
+	var r Reader
+	r.SetScroll(3, true)
+	r.Settle(make([]Line, 8), 12)
+	r.ScrollBy(5)
+	if r.Scroll() != 0 || r.Step(1) {
+		t.Fatalf("reader scrolled to %d even though 8 lines fit in 12 rows", r.Scroll())
+	}
+}

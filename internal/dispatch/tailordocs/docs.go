@@ -301,7 +301,6 @@ func runDocumentAskAgent(ctx context.Context, env tailorkit.Env, args map[string
 		spawnArgs["cwd"] = filepath.Dir(path)
 	}
 	for _, kv := range [][2]string{
-		{"harness", tailorkit.StrArg(args, "harness")},
 		{"taskId", strings.TrimSpace(doc.StringProp("taskId"))},
 		{"projectId", strings.TrimSpace(doc.StringProp("projectId"))},
 	} {
@@ -309,6 +308,7 @@ func runDocumentAskAgent(ctx context.Context, env tailorkit.Env, args map[string
 			spawnArgs[kv[0]] = kv[1]
 		}
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {
 		return tailorkit.Outcome{}, err

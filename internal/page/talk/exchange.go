@@ -135,6 +135,9 @@ func (r *Reader) Leave(list []Exchange) {
 func (r *Reader) Scroll() int { return r.scroll }
 
 func (r *Reader) hidden() int {
+	if r.lines <= r.rows {
+		return 0
+	}
 	if r.pastEnd {
 		return list.MaxTopPastEnd(r.lines, r.rows, r.scrolloff)
 	}

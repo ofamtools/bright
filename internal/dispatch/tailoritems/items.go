@@ -84,11 +84,10 @@ func runAttachmentSendToAgent(ctx context.Context, env tailorkit.Env, args map[s
 		return tailorkit.Outcome{Message: fmt.Sprintf("Sent attachment %s to pane %s", filepath.Base(path), paneID), Done: res.Done, Warnings: res.Warnings}, err
 	}
 	spawnArgs := map[string]any{"title": "File · " + filepath.Base(path), "cwd": filepath.Dir(path), "prompt": prompt}
-	for _, kv := range [][2]string{{"harness", tailorkit.StrArg(args, "harness")}, {"taskId", rec.StringProp("taskId")}} {
-		if kv[1] != "" {
-			spawnArgs[kv[0]] = kv[1]
-		}
+	if tid := strings.TrimSpace(rec.StringProp("taskId")); tid != "" {
+		spawnArgs["taskId"] = tid
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {
 		return tailorkit.Outcome{}, err
@@ -186,14 +185,13 @@ func runDirOpenPane(ctx context.Context, env tailorkit.Env, args map[string]any)
 		return tailorkit.Outcome{}, fmt.Errorf("dir %q has no path", rec.Title())
 	}
 	spawnArgs := map[string]any{"cwd": dirPath, "title": cmp.Or(tailorkit.StrArg(args, "title"), rec.Title())}
-	for _, k := range []string{"harness", "profileId", "prompt"} {
-		if v := tailorkit.StrArg(args, k); v != "" {
-			spawnArgs[k] = v
-		}
+	if prompt := tailorkit.StrArg(args, "prompt"); prompt != "" {
+		spawnArgs["prompt"] = prompt
 	}
 	if pid := strings.TrimSpace(rec.StringProp("projectId")); pid != "" {
 		spawnArgs["projectId"] = pid
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {
 		return tailorkit.Outcome{}, err
@@ -233,6 +231,7 @@ func runProfileOpenPane(ctx context.Context, env tailorkit.Env, args map[string]
 			spawnArgs[kv[0]] = kv[1]
 		}
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {
 		return tailorkit.Outcome{}, err
@@ -371,11 +370,12 @@ func runContextSendToPane(ctx context.Context, env tailorkit.Env, args map[strin
 		return tailorkit.Outcome{Message: fmt.Sprintf("Sent context %s to pane %s", rec.Title(), paneID), Done: res.Done, Warnings: res.Warnings}, err
 	}
 	spawnArgs := map[string]any{"title": "Context · " + rec.Title(), "prompt": text}
-	for _, kv := range [][2]string{{"harness", tailorkit.StrArg(args, "harness")}, {"projectId", rec.StringProp("projectId")}, {"taskId", rec.StringProp("taskId")}} {
+	for _, kv := range [][2]string{{"projectId", rec.StringProp("projectId")}, {"taskId", rec.StringProp("taskId")}} {
 		if kv[1] != "" {
 			spawnArgs[kv[0]] = kv[1]
 		}
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	return tailorkit.Outcome{Message: fmt.Sprintf("Spawned pane with context %s", rec.Title()), Done: res.Done, UIEffect: "focus_agents", Warnings: res.Warnings}, err
 }

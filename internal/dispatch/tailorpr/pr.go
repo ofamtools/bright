@@ -184,11 +184,10 @@ func runPRReadComments(ctx context.Context, env tailorkit.Env, args map[string]a
 
 func spawnPRWorker(ctx context.Context, env tailorkit.Env, pr domain.Record, titlePrefix, prompt, edge string, args map[string]any) (tailorkit.Outcome, error) {
 	spawnArgs := map[string]any{"title": titlePrefix + pr.Title(), "cwd": resolvePRCwd(ctx, env, pr), "prompt": prompt}
-	for _, kv := range [][2]string{{"harness", tailorkit.StrArg(args, "harness")}, {"profileId", tailorkit.StrArg(args, "profileId")}, {"taskId", pr.StringProp("taskId")}} {
-		if kv[1] != "" {
-			spawnArgs[kv[0]] = kv[1]
-		}
+	if tid := pr.StringProp("taskId"); tid != "" {
+		spawnArgs["taskId"] = tid
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {
 		return tailorkit.Outcome{}, err

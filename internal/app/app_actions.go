@@ -181,6 +181,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 
 	case "record.set":
+		if strings.TrimSpace(domain.FormatValue(args["key"])) != "" && strings.TrimSpace(domain.FormatValue(args["id"])) != "" {
+			break
+		}
 		if !ok {
 			a.pickRecord()
 			return
@@ -295,6 +298,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 
 	case "record.create":
+		if explicitKind := strings.TrimSpace(domain.FormatValue(args["kind"])); explicitKind != "" {
+			a.createForm(explicitKind)
+			return
+		}
 		kind := "task"
 		if f, _ := a.hostedFacts(); f.NewKind != "" {
 			kind = f.NewKind
@@ -493,47 +500,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.enablePickerCreate("task")
 			return
 		}
-	case "pane.spawn":
-		a.openSpawnDialogWith(args)
-		return
 	case "prompt.new":
 		a.openNewPromptDialog(args)
 		return
-	case "task.dispatch_agent":
-		if ok && rec.Kind == "task" && a.handleTaskDispatchUI(rec, args) {
-			return
-		}
-		if ok && rec.Kind == "checklist" && a.handleChecklistDispatchUI(rec, args) {
-			return
-		}
-	case "checklist.dispatch_agent":
-		target := rec
-		hasTarget := ok && rec.Kind == "checklist"
-		if !hasTarget {
-			if cid := strings.TrimSpace(domain.FormatValue(args["id"])); cid != "" && a.store != nil {
-				if fetched, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: "checklist", ID: cid}); err == nil {
-					target, hasTarget = fetched, true
-				}
-			}
-		}
-		if hasTarget && a.handleChecklistDispatchUI(target, args) {
-			return
-		}
-	case "task.send_prompt":
-		if a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["text"])) != "" && a.taskSendPromptWillSpawn(args) {
-			a.launchDialogForTaskSendPrompt(args, nil)
-			return
-		}
-	case "pr.review":
-		if ok && rec.Kind == "pr" && a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
-			a.launchDialogForPRReview(rec, args)
-			return
-		}
-	case "link.summarize":
-		if ok && rec.Kind == "link" && a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
-			a.launchDialogForLinkSummarize(rec, args)
-			return
-		}
 
 	case "pane.run_shell":
 		if strings.TrimSpace(domain.FormatValue(args["command"])) == "" {
@@ -589,6 +558,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 
 	case "pane.send":
+		if strings.TrimSpace(domain.FormatValue(args["text"])) != "" && strings.TrimSpace(domain.FormatValue(args["id"])) != "" {
+			break
+		}
 		if !ok {
 			return
 		}
@@ -657,7 +629,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		taskID := rec.ID
 		taskTitle := rec.Title()
 		a.openPicker("Run Pipeline on "+truncateTitle(taskTitle, 32), "Fuzzy search reusable pipelines (or type new name to create & run)", items, func(chosen picker.Item) {
-			a.pipeline.RunAsyncForTask(chosen.ID, taskID)
+			if err := a.runAction("task.run_pipeline", map[string]any{"id": taskID, "pipelineId": chosen.ID, "wait": false}); err != nil {
+				return
+			}
 			if !a.stayOnTasksOnSpawn() {
 				a.ui.standOn(pagePipelines)
 				a.ui.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28), false)
@@ -670,13 +644,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "pipeline.run":
 		if id, ok := args["id"].(string); ok && id != "" {
-			taskID, _ := args["taskId"].(string)
-			a.pipeline.RunAsyncForTask(id, taskID)
-			name := id
-			if pl, ok := a.lib.storedRecord(domain.Ref{Kind: "pipeline", ID: id}); ok {
-				name = pl.Title()
+			callArgs := maps.Clone(args)
+			if _, hasWait := callArgs["wait"]; !hasWait {
+				callArgs["wait"] = false
 			}
-			a.ui.setStatus("Started "+name, false)
+			a.confirmOrRunAction("pipeline.run", callArgs)
 			return
 		}
 
@@ -706,6 +678,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 	}
 
+	if a.handleCatalogLaunchUI(actionID, rec, ok, args) {
+		return
+	}
 	a.askOrRun(actionID, args)
 }
 

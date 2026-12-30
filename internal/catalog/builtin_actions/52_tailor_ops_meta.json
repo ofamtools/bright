@@ -128,7 +128,8 @@
           "type": "string",
           "description": "Optional pane title"
         }
-      ]
+      ],
+      "launch": "pane"
     },
     {
       "id": "repo.create_worktree",
@@ -372,7 +373,8 @@
           "type": "string",
           "description": "Optional pane title"
         }
-      ]
+      ],
+      "launch": "pane"
     },
     {
       "id": "pr.work_reviews",
@@ -411,7 +413,8 @@
           "type": "string",
           "description": "Optional extra instructions for the agent"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "pr.read_comments",
@@ -524,7 +527,8 @@
           "type": "string",
           "description": "Optional extra instructions for fixing CI"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "pr.refresh",
@@ -1075,7 +1079,8 @@
           "type": "string",
           "description": "Optional extra instructions"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "tag.prune_unused",
@@ -1195,7 +1200,8 @@
           "targetKind": "harness",
           "description": "Optional harness when spawning a fresh pane"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "link.save_text",
@@ -1475,7 +1481,8 @@
           "type": "string",
           "description": "Optional instructions accompanying the attachment"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "attachment.open",
@@ -1565,7 +1572,8 @@
           "type": "string",
           "description": "Optional pane title"
         }
-      ]
+      ],
+      "launch": "pane"
     },
     {
       "id": "profile.open_pane",
@@ -1607,7 +1615,8 @@
           "type": "string",
           "description": "Optional pane title"
         }
-      ]
+      ],
+      "launch": "pane"
     },
     {
       "id": "setting.reset_default",
@@ -1826,7 +1835,8 @@
           "type": "string",
           "description": "Optional note prepended before the context content"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "integration.sync_now",

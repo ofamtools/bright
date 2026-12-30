@@ -2,60 +2,30 @@ package catalog
 
 import "slices"
 
-// addPromptLaunchParams attaches optional profileId, model, projectId, and cwd
-// parameters to the catalog actions that kick off an agent prompt. task.send_prompt keeps its
-// own: to start a pane for a task with these choices, pane.spawn takes the taskId.
-func addPromptLaunchParams(c *Catalog) {
-	noProject := ParamSpec{Name: "withoutProject", Type: "bool", Description: "Start in no project, not even that of the task or the active one"}
-	extra := map[string][]ParamSpec{
-		"pane.spawn": {
-			{Name: "profileId", Type: "ref", TargetKind: "profile", Description: "Optional model profile preset (sets harness, model, extraArgs, and default cwd)"},
-			noProject,
-		},
-		"task.dispatch_agent": {
-			{Name: "profileId", Type: "ref", TargetKind: "profile"},
-			{Name: "model", Type: "string"},
-			{Name: "projectId", Type: "ref", TargetKind: "project"},
-			noProject,
-		},
-		"checklist.dispatch_agent": {
-			{Name: "profileId", Type: "ref", TargetKind: "profile"},
-			{Name: "model", Type: "string"},
-			{Name: "projectId", Type: "ref", TargetKind: "project"},
-			noProject,
-			{Name: "cwd", Type: "dir"},
-			{Name: "prompt", Type: "string"},
-		},
-		"pr.review": {
-			{Name: "profileId", Type: "ref", TargetKind: "profile"},
-			{Name: "model", Type: "string"},
-			{Name: "projectId", Type: "ref", TargetKind: "project"},
-			noProject,
-			{Name: "cwd", Type: "string"},
-		},
-		"link.summarize": {
-			{Name: "profileId", Type: "ref", TargetKind: "profile"},
-			{Name: "model", Type: "string"},
-			{Name: "projectId", Type: "ref", TargetKind: "project"},
-			noProject,
-			{Name: "cwd", Type: "string"},
-		},
-		"turn.reply": {
-			{Name: "harness", Type: "ref", TargetKind: "harness", Description: "Program of the new pane, when the pane of the turn is gone"},
-			{Name: "profileId", Type: "ref", TargetKind: "profile"},
-			{Name: "model", Type: "string"},
-			{Name: "projectId", Type: "ref", TargetKind: "project"},
-			noProject,
-			{Name: "cwd", Type: "string"},
-		},
+// StandardLaunchParams are the canonical override parameters accepted by every
+// catalog action that starts an agent or pane (Launch != "").
+func StandardLaunchParams() []ParamSpec {
+	return []ParamSpec{
+		{Name: "profileId", Type: "ref", TargetKind: "profile", Description: "Optional model profile preset (sets harness, model, extraArgs, and default cwd)"},
+		{Name: "harness", Type: "ref", TargetKind: "harness", Description: "Agent or shell harness to launch"},
+		{Name: "model", Type: "string", Description: "Optional model override"},
+		{Name: "projectId", Type: "ref", TargetKind: "project", Description: "Project to associate with the spawned pane"},
+		{Name: "withoutProject", Type: "bool", Description: "Start in no project, not even that of the task or the active one"},
+		{Name: "cwd", Type: "dir", Description: "Working directory for the spawned pane"},
 	}
-	for id, params := range extra {
-		sp, ok := c.Get(id)
-		if !ok {
+}
+
+// addPromptLaunchParams attaches standard launch parameters to every catalog action
+// marked with Launch != "", plus turn.reply and task.send_prompt (which spawn a pane
+// on demand when no live target pane exists).
+func addPromptLaunchParams(c *Catalog) {
+	standard := StandardLaunchParams()
+	for _, sp := range c.All() {
+		if sp.Launch == "" && sp.ID != "turn.reply" && sp.ID != "task.send_prompt" {
 			continue
 		}
 		changed := false
-		for _, p := range params {
+		for _, p := range standard {
 			exists := slices.ContainsFunc(sp.Params, func(cur ParamSpec) bool { return cur.Name == p.Name })
 			if !exists {
 				sp.Params = append(sp.Params, p)

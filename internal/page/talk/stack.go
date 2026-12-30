@@ -117,9 +117,28 @@ func (st *Stack) HasBelow(list []Exchange, body func(Exchange) []Line) bool {
 	return st.rows > 0 && len(st.lines(list, st.rows+1, body)) > st.rows
 }
 
+// fitsWhole reports whether the entire conversation fits within st.rows lines.
+// It stops as soon as total exceeds st.rows so long conversations stay lazy.
+func (st *Stack) fitsWhole(list []Exchange, body func(Exchange) []Line) bool {
+	if st.rows <= 0 || len(list) == 0 {
+		return true
+	}
+	total := 0
+	for i := len(list) - 1; i >= 0; i-- {
+		total += len(block(list, i, body))
+		if total > st.rows {
+			return false
+		}
+	}
+	return true
+}
+
 // Scroll goes down n lines, or up. It is false when nothing moved.
 func (st *Stack) Scroll(list []Exchange, n int, body func(Exchange) []Line) bool {
 	if len(list) == 0 {
+		return false
+	}
+	if n > 0 && st.fitsWhole(list, body) {
 		return false
 	}
 	at, down := st.At(list), st.down
@@ -172,6 +191,10 @@ func (st *Stack) Settle(list []Exchange, rows int, body func(Exchange) []Line) {
 	}
 	st.down = max(0, min(st.down, len(lines)-1))
 	st.keep(list, at)
+	if !st.placed && st.fitsWhole(list, body) {
+		st.turnID, st.down = "", 0
+		return
+	}
 	if short := st.least() - len(st.lines(list, st.least(), body)); short > 0 && !st.placed {
 		st.Scroll(list, -short, body)
 	}

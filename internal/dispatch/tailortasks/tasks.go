@@ -72,9 +72,7 @@ func runTaskSplitSubtasks(ctx context.Context, env tailorkit.Env, args map[strin
 	if pid := tailorkit.StrArg(args, "paneId"); pid != "" {
 		sendArgs["paneId"] = pid
 	}
-	if h := tailorkit.StrArg(args, "harness"); h != "" {
-		sendArgs["harness"] = h
-	}
+	tailorkit.PassLaunchChoice(sendArgs, args)
 	res, err := env.Execute(ctx, "task.send_prompt", sendArgs)
 	if err != nil {
 		return tailorkit.Outcome{}, err

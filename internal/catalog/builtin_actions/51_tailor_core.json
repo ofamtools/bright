@@ -37,7 +37,8 @@
           "type": "string",
           "description": "Optional extra guidance on how to break the task down"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "task.archive_untitled",
@@ -330,7 +331,8 @@
           "type": "string",
           "description": "Optional initial prompt for the restarted pane"
         }
-      ]
+      ],
+      "launch": "pane"
     },
     {
       "id": "pane.archive_ended",
@@ -460,7 +462,8 @@
           "targetKind": "harness",
           "description": "Optional harness override for the new pane"
         }
-      ]
+      ],
+      "launch": "pane"
     },
     {
       "id": "lane.complete_tree",
@@ -561,7 +564,8 @@
           "type": "dir",
           "description": "Optional working directory override"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "question.dismiss_ended",
@@ -767,7 +771,8 @@
           "type": "dir",
           "description": "Optional working directory override"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "turn.to_task",
@@ -1191,7 +1196,8 @@
           "targetKind": "harness",
           "description": "Optional agent harness when spawning a new pane"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "page.export_markdown",

@@ -439,7 +439,7 @@ func (p *Page) bankCommand(name string, s page.Snapshot) []page.Effect {
 	case "edit_dictation":
 		return []page.Effect{page.Form{Record: rec}}
 	case "archive_dictation":
-		return []page.Effect{page.Run{Action: "record.archive", Args: map[string]any{"kind": rec.Kind, "id": rec.ID}}}
+		return []page.Effect{page.Bound{Action: "record.delete", Args: map[string]any{"kind": rec.Kind, "id": rec.ID}}}
 	case "route_focused":
 		return []page.Effect{page.Run{Action: "dictation.route", Args: map[string]any{"id": rec.ID, "route": domain.DictationRouteFocused}}}
 	case "route_pane":
