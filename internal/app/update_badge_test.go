@@ -220,20 +220,31 @@ func TestAClickOnTheNameOpensAbout(t *testing.T) {
 	}
 }
 
-// oldDaemon is a daemon that runs a version of its own.
+// oldDaemon is a daemon that reports controllable status fields.
 type oldDaemon struct {
 	mux.Backend
-	version atomic.Value
+	status atomic.Value
+}
+
+func (d *oldDaemon) setVersion(v string) {
+	st, _ := d.status.Load().(daemon.Status)
+	st.Version = v
+	d.status.Store(st)
+}
+
+func (d *oldDaemon) setStatus(st daemon.Status) {
+	d.status.Store(st)
 }
 
 func (d *oldDaemon) Status() (daemon.Status, error) {
-	return daemon.Status{Version: d.version.Load().(string)}, nil
+	st, _ := d.status.Load().(daemon.Status)
+	return st, nil
 }
 
 func TestAnotherInstalledProgramIsNoticedOnce(t *testing.T) {
 	u := newPageTabsUI(t, 160)
 	d := &oldDaemon{Backend: u.a.mux}
-	d.version.Store("v9.0.1")
+	d.setVersion("v9.0.1")
 	u.a.mux = d
 	running := buildinfo.Version
 	buildinfo.Version = "v9.0.1"
@@ -283,11 +294,70 @@ func TestAnotherInstalledProgramIsNoticedOnce(t *testing.T) {
 	if n := probes.Load(); n != 2 || !u.a.about.outdated() {
 		t.Fatalf("the new program is asked once: %d probes", n)
 	}
-	d.version.Store("v9.0.2")
+	d.setVersion("v9.0.2")
 	look(4)
 	st, _ := u.a.versionStatusSnapshot()
 	if n := probes.Load(); n != 3 || st.DaemonOutdated || !st.ClientOutdated {
 		t.Fatalf("the daemon took over, the app did not: %d probes, %+v", n, st)
+	}
+}
+
+func TestDaemonDataNotReadyChangeRefreshesEvenWhenUpToDate(t *testing.T) {
+	u := newPageTabsUI(t, 160)
+	d := &oldDaemon{Backend: u.a.mux}
+	d.setStatus(daemon.Status{
+		Version:      "v9.0.1",
+		Waiting:      true,
+		DataNotReady: "The daemon runs and all panes live on. It opens its data now: /tmp/bright.db",
+	})
+	u.a.mux = d
+	running := buildinfo.Version
+	buildinfo.Version = "v9.0.1"
+	t.Cleanup(func() { buildinfo.Version = running })
+
+	program := filepath.Join(t.TempDir(), "bright")
+	if err := os.WriteFile(program, []byte("one"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	u.a.updates.find = func() (string, error) { return program, nil }
+	var probes atomic.Int32
+	t.Cleanup(buildinfo.SetProbeHook(func(context.Context, string) (buildinfo.Info, error) {
+		probes.Add(1)
+		return buildinfo.Info{Version: "v9.0.1"}, nil
+	}))
+
+	look := func(times int) {
+		t.Helper()
+		for range times {
+			u.a.lookForUpdate()
+			for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+				u.a.about.mu.Lock()
+				asking := u.a.about.probing
+				u.a.about.mu.Unlock()
+				if !asking {
+					break
+				}
+				if time.Now().After(end) {
+					t.Fatal("the versions never came")
+				}
+			}
+		}
+	}
+
+	// First probe captures DataNotReady while client & daemon versions already match.
+	look(3)
+	st, _ := u.a.versionStatusSnapshot()
+	if n := probes.Load(); n != 1 || !st.DaemonWaiting || st.DataNotReady == "" {
+		t.Fatalf("expected initial DataNotReady probe once: probes=%d st=%+v", n, st)
+	}
+
+	// Once the daemon finishes opening its DB, lookForUpdate must detect and clear DataNotReady,
+	// then stop re-probing in steady state.
+	d.setStatus(daemon.Status{Version: "v9.0.1"})
+	look(4)
+	st, _ = u.a.versionStatusSnapshot()
+	if n := probes.Load(); n != 2 || st.DaemonWaiting || st.DataNotReady != "" {
+		t.Fatalf("expected DataNotReady to clear once without steady-state reprobing: probes=%d st=%+v", n, st)
 	}
 }
 

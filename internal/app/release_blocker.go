@@ -37,6 +37,12 @@ func isLocalBuildVersion(v string) bool {
 	return strings.Contains(v, "-local") || strings.Contains(v, "-dev") || strings.Contains(v, "dirty")
 }
 
+// isTransientDaemonOpening reports whether DataNotReady is the brief normal notice emitted while
+// a freshly upgraded daemon opens SQLite (not an open failure or schema migration error).
+func isTransientDaemonOpening(st buildinfo.VersionStatus) bool {
+	return strings.Contains(st.DataNotReady, "It opens its data now:")
+}
+
 // brandAlertColors returns a pure crimson/rose red gradient (never a rainbow) for release blockers.
 func brandAlertColors(pal render.Palette) []vt.Color {
 	crimson := pal.ResolveIndicatorColor("crimson")
@@ -116,7 +122,7 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 		if eq := e.StringProp("queueId"); eq != "" && eq != qid {
 			continue
 		}
-		switch strings.ToLower(strings.TrimSpace(e.StringProp("status"))) {
+		switch strings.ToLower(strings.TrimSpace(cmp.Or(e.StringProp("state"), e.StringProp("status")))) {
 		case "waits_for_you", "blocked":
 			waiting++
 		}
@@ -154,11 +160,15 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 			}, true
 		}
 	}
-	if msg := cmp.Or(strings.TrimSpace(st.NotUpgraded), strings.TrimSpace(st.DataNotReady)); msg != "" {
+	daemonMsg := strings.TrimSpace(st.NotUpgraded)
+	if daemonMsg == "" && !isTransientDaemonOpening(st) {
+		daemonMsg = strings.TrimSpace(st.DataNotReady)
+	}
+	if daemonMsg != "" {
 		return releaseBlocker{
 			kind:    "daemon",
 			queueID: qid,
-			reason:  msg,
+			reason:  daemonMsg,
 		}, true
 	}
 	return releaseBlocker{}, false
@@ -198,6 +208,9 @@ func (a *App) openReleaseBlockerFix() {
 	if !blocked {
 		a.ui.setStatus("No active release blocker — Bright/Mabuchii is clear to release", false)
 		return
+	}
+	if b.kind == "daemon" {
+		a.refreshVersionStatusAsync()
 	}
 	var items []picker.Item
 	if b.blockedPrg != "" {
@@ -266,6 +279,7 @@ func (a *App) applyReleaseBlockerFix(b releaseBlocker, choice string) {
 		a.clearReleaseBlockerProps(b.queueID)
 		_ = a.runAction("queue.hold", map[string]any{"id": b.queueID, "on": false})
 		_ = a.runAction("queue.start", map[string]any{"id": b.queueID})
+		a.refreshVersionStatusAsync()
 		a.ui.setStatus("Cleared blocker, unheld "+b.queueID+", and triggered release", false)
 	case "install_pending":
 		if b.blockedPrg == "" {

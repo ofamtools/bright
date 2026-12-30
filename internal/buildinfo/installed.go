@@ -25,6 +25,7 @@ type VersionStatus struct {
 	DaemonPID      int       `json:"daemonPid,omitempty"`
 	DaemonUptime   int64     `json:"daemonUptime,omitempty"`
 	DaemonRunning  bool      `json:"daemonRunning"`
+	DaemonWaiting  bool      `json:"daemonWaiting,omitempty"`
 	NotUpgraded    string    `json:"notUpgraded,omitempty"`  // why the daemon did not take the last upgrade
 	DataNotReady   string    `json:"dataNotReady,omitempty"` // why the data of the daemon are not open, or not of its version
 	Later          string    `json:"later,omitempty"`        // that the daemon follows after the release that runs

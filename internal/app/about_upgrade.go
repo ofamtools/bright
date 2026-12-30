@@ -96,6 +96,15 @@ func (s *aboutState) outdated() bool {
 	return s.status.ClientOutdated || s.status.DaemonOutdated
 }
 
+// needsDaemonCheck is true while the daemon version, readiness, or upgrade notice can still change.
+func (s *aboutState) needsDaemonCheck() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status.ClientOutdated || s.status.DaemonOutdated ||
+		s.status.DaemonWaiting || s.status.DataNotReady != "" ||
+		s.status.NotUpgraded != "" || s.status.Later != ""
+}
+
 func (s *aboutState) probeFailed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -215,6 +224,7 @@ func (a *App) probeVersionStatus(ctx context.Context) (buildinfo.VersionStatus, 
 	if dc, ok := a.askableDaemon(); ok {
 		if dst, serr := dc.Status(); serr == nil {
 			st.DaemonRunning = true
+			st.DaemonWaiting = dst.Waiting
 			st.DaemonVersion = dst.Version
 			st.DaemonCommit = dst.Commit
 			st.DaemonPID = dst.PID
@@ -230,6 +240,7 @@ func (a *App) probeVersionStatus(ctx context.Context) (buildinfo.VersionStatus, 
 			if dc, derr := daemon.Dial(sockPath); derr == nil {
 				if dst, serr := dc.Status(); serr == nil {
 					st.DaemonRunning = true
+					st.DaemonWaiting = dst.Waiting
 					st.DaemonVersion = dst.Version
 					st.DaemonCommit = dst.Commit
 					st.DaemonPID = dst.PID

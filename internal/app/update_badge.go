@@ -273,11 +273,11 @@ func (a *App) askableDaemon() (daemonStatus, bool) {
 	return d, ok
 }
 
-// daemonChanged asks the daemon only while an update waits, which is when it can change. It can also
-// have been asked to follow after a release.
+// daemonChanged asks the daemon while an update waits or while a daemon readiness/upgrade notice
+// is cached and may clear once the daemon finishes opening its data or upgrading.
 func (a *App) daemonChanged() bool {
 	d, ok := a.askableDaemon()
-	if !ok || !a.about.outdated() {
+	if !ok || !a.about.needsDaemonCheck() {
 		return false
 	}
 	now, err := d.Status()
@@ -285,5 +285,10 @@ func (a *App) daemonChanged() bool {
 		return false
 	}
 	st, _ := a.versionStatusSnapshot()
-	return now.Version != st.DaemonVersion || now.Commit != st.DaemonCommit || now.Later != st.Later
+	return now.Version != st.DaemonVersion ||
+		now.Commit != st.DaemonCommit ||
+		now.Later != st.Later ||
+		now.Waiting != st.DaemonWaiting ||
+		now.DataNotReady != st.DataNotReady ||
+		now.NotUpgraded != st.NotUpgraded
 }

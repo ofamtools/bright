@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	"ofam.dev/mabuchii/internal/buildinfo"
 )
 
 func TestFocusableBrandOpensAboutAndCompactToggleFoldsNav(t *testing.T) {
@@ -86,5 +88,50 @@ func TestReleaseBlockerShowsRedGradientAndFixPickerResolvesIt(t *testing.T) {
 	u.a.refreshCacheIfNeeded()
 	if _, stillBlocked := u.a.releaseBlocker(); stillBlocked {
 		t.Fatal("release blocker should be cleared after unhold_start fix")
+	}
+}
+
+func TestReleaseBlockerIgnoresTransientDaemonOpeningAndFlagsRealErrors(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+
+	// Routine daemon startup opening SQLite is transient and must not raise RELEASE BLOCKED.
+	u.a.setVersionStatusCache(buildinfo.VersionStatus{
+		DaemonRunning: true,
+		DaemonWaiting: true,
+		DataNotReady:  "The daemon runs and all panes live on. It opens its data now: /tmp/bright.db",
+	}, nil)
+	if b, blocked := u.a.releaseBlocker(); blocked {
+		t.Fatalf("transient daemon DB opening should not be a release blocker, got %+v", b)
+	}
+
+	// An actual DB open failure must raise a daemon release blocker.
+	u.a.setVersionStatusCache(buildinfo.VersionStatus{
+		DaemonRunning: true,
+		DaemonWaiting: true,
+		DataNotReady:  "The daemon runs and all panes live on, but it can not open its data and tries again every second: permission denied (/tmp/bright.db)",
+	}, nil)
+	if b, blocked := u.a.releaseBlocker(); !blocked || b.kind != "daemon" {
+		t.Fatalf("expected daemon blocker on DB open failure, got blocked=%v %+v", blocked, b)
+	}
+
+	// A refused daemon upgrade must raise a daemon release blocker.
+	u.a.setVersionStatusCache(buildinfo.VersionStatus{
+		DaemonRunning: true,
+		NotUpgraded:   "The daemon stays on v0.3.5 and all panes live on: exec format error",
+	}, nil)
+	if b, blocked := u.a.releaseBlocker(); !blocked || b.kind != "daemon" {
+		t.Fatalf("expected daemon blocker on NotUpgraded, got blocked=%v %+v", blocked, b)
+	}
+
+	// Clear daemon error and verify queue_entry state="waits_for_you" triggers waiting_entry.
+	u.a.setVersionStatusCache(buildinfo.VersionStatus{DaemonRunning: true}, nil)
+	u.add("queue_entry", "entry-waits-1", map[string]any{
+		"queueId": releaseQueueID,
+		"state":   "waits_for_you",
+		"title":   "Waiting branch",
+	})
+	u.a.refreshCacheIfNeeded()
+	if b, blocked := u.a.releaseBlocker(); !blocked || b.kind != "waiting_entry" || b.waiting != 1 {
+		t.Fatalf("expected waiting_entry blocker for state=waits_for_you, got blocked=%v %+v", blocked, b)
 	}
 }
