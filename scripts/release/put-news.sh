@@ -6,11 +6,13 @@
 # run, automatically falls back to plain-news.sh. Caches both exact merged-tree news and per-branch
 # commit fragments (Speedup B) under $HOME/.cache/bright-release/news-parts/.
 # The full test ran before this, and nothing tests after it. So what fails here and is not the fault
-# of the news ends the release (75), with nothing committed: neither other news nor a push helps.
+# of the news ends the release (75), with nothing committed: neither other news nor a push helps. Only a
+# minor failure (classify-failure.sh) does not: it is repaired in a later release, see defer-failure.sh.
+# A release that repairs an earlier one has "repairOf" in the changelog, and "Repairs TAG" in the commit.
 # Prints pure JSON {"commit": ...} on stdout.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-[ $# -eq 4 ] || [ $# -eq 6 ] || [ $# -eq 8 ] || { sed -n '2,10s/^# //p' "$0" >&2; exit 2; }
+[ $# -eq 4 ] || [ $# -eq 6 ] || [ $# -eq 8 ] || { sed -n '2,12s/^# //p' "$0" >&2; exit 2; }
 news=$1 tag=$2 folder=$3 commit=$4
 branches_json=${5:-} commits_json=${6:-} titles_json=${7:-} texts_json=${8:-}
 
@@ -31,6 +33,34 @@ if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ -d "$BRIGHT_ARTIFACTS_DIR" ]; then
 	fi
 	printf '%s\n' "$attempt" >"$attempt_file"
 fi
+
+# The release that this one repairs: what the run knows, or what the news say.
+repair_of=""
+[ -z "${BRIGHT_ARTIFACTS_DIR:-}" ] || [ ! -s "$BRIGHT_ARTIFACTS_DIR/repair.json" ] ||
+	repair_of=$(jq -r '.repairOf // ""' "$BRIGHT_ARTIFACTS_DIR/repair.json")
+[ -n "$repair_of" ] || repair_of=$(jq -r '.repairOf? // ""' "$news" 2>/dev/null || true)
+
+# goes_on_all_the_same: the tests of the news fail without the news too. Is that minor, and do the news
+# add nothing to it? Then it is written down, the news are put back, and the release goes on.
+goes_on_all_the_same() {
+	[ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ "$("$HERE/release-setting.sh" queue.forward_moving_release true)" = true ] || return 1
+	local gate="$kept/gate" names='/^--- FAIL: / { print $3 }' known="$HERE/../known-failures.txt"
+	mkdir -p "$gate"
+	[ -z "$(comm -23 <(awk "$names" "$kept/first.log" | sort -u) <(awk "$names" "$kept/without.log" | sort -u))" ] || return 1
+	cp "$kept/without.log" "$gate/rest.log"
+	: >"$gate/said"
+	awk '/^--- FAIL: / { t[++k] = $3 }
+		/^(FAIL|ok  )\t/ { if ($1 == "FAIL" && !k) print "package", $2; for (i = 1; i <= k; i++) print "test", $2, t[i]; k = 0 }' "$gate/rest.log" >"$gate/failed"
+	[ "$("$HERE/classify-failure.sh" "$gate" 1 "$gate/classification.json" | jq -r .severity)" = minor ] || return 1
+	# What is known to fail needs no repair of its own.
+	jq --rawfile known "$known" '($known | split("\n")) as $k | .failures |= map(select(.name as $n | $k | index($n) | not))' \
+		"$gate/classification.json" >"$gate/new.json"
+	if [ "$(jq '.failures | length' "$gate/new.json")" -gt 0 ]; then
+		"$HERE/defer-failure.sh" "$gate/new.json" "Tests of the news" >&2
+	fi
+	local f
+	for f in $own; do cp "$kept/own/${f##*/}" "$f" || return 1; done
+}
 
 validate_news() {
 	local file=$1
@@ -72,7 +102,9 @@ apply_and_check() {
 	formatted=$(git diff --name-only)
 
 	local all=internal/buildinfo/changelog.json
-	if ! { echo '['; jq --arg v "$tag" --arg d "$(date +%F)" '{version: $v, date: $d, summary, changes: (.changes | map(del(.branch)))}' "$file"; echo ','; tail -n +2 "$all"; } >"$kept/all" ||
+	if ! { echo '['; jq --arg v "$tag" --arg d "$(date +%F)" --arg of "$repair_of" '{version: $v, date: $d}
+		+ (if $of == "" then {summary} else {repairOf: $of, summary: (.summary as $s | if $s | ascii_downcase | contains("repairs \($of)") then $s else "Repairs \($of): \($s)" end)} end)
+		+ {changes: (.changes | map(del(.branch)))}' "$file"; echo ','; tail -n +2 "$all"; } >"$kept/all" ||
 		! jq -e --arg v "$tag" '.[0].version == $v and ([.[] | select(.version == $v)] | length == 1)' "$kept/all" >/dev/null; then
 		echo "The news does not fit into the changelog" >&2
 		return 1
@@ -88,7 +120,10 @@ apply_and_check() {
 			unset "$v"
 		done
 		fits() {
-			go test -count=1 ./internal/buildinfo && go test -count=1 -run "TestAbout|Changelog|WhatsNew" ./internal/app
+			local bad=0
+			go test -count=1 ./internal/buildinfo || bad=1
+			go test -count=1 -run "TestAbout|Changelog|WhatsNew" ./internal/app || bad=1
+			return $bad
 		}
 		if ! go run ./cmd/bright release compare --version "$tag" >"$kept/compare.log" 2>&1; then
 			if grep -qi "no space left on device" "$kept/compare.log" 2>/dev/null; then
@@ -112,6 +147,7 @@ apply_and_check() {
 				echo infra_error >"$kept/outcome"
 				exit 75
 			fi
+			mkdir -p "$kept/own" && cp $own "$kept/own/"
 			git checkout --quiet -- $own
 			if fits >"$kept/without.log" 2>&1; then
 				echo news_failed >"$kept/outcome"
@@ -151,6 +187,9 @@ apply_and_check() {
 		return 75
 		;;
 	not_news_fault)
+		if goes_on_all_the_same; then
+			return 0
+		fi
 		grep -vE '^(ok|PASS|FAIL$)' "$kept/first.log" | tail -40 >&2
 		echo "put-news: not_news_fault: the tests of the news fail without them too" >&2
 		return 75
@@ -200,12 +239,11 @@ fi
 
 [ -z "$formatted" ] || git add --pathspec-from-file=- <<<"$formatted"
 git add $own
-if [ -n "$formatted" ]; then
-	git commit --quiet -m "docs(changelog): $tag" -m "Formatted with gofmt:
-$formatted" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
-else
-	git commit --quiet -m "docs(changelog): $tag" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
-fi
+said=(-m "docs(changelog): $tag")
+[ -z "$repair_of" ] || said+=(-m "Repairs $repair_of")
+[ -z "$formatted" ] || said+=(-m "Formatted with gofmt:
+$formatted")
+git commit --quiet "${said[@]}" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
 
 release_work=${RELEASE_WORK:-$HOME/.cache/bright-release}
 keep="$release_work/news"

@@ -20,6 +20,8 @@ type ChangelogEntry struct {
 	Summary string   `json:"summary"`
 	Changes []string `json:"changes"`
 	Details []Change `json:"details,omitempty"`
+
+	RepairOf string `json:"repairOf,omitempty"` // the release that this one repairs
 }
 
 // Step is one key to press and what happens then. A step without a key is done by hand.
@@ -59,11 +61,13 @@ func (e *ChangelogEntry) UnmarshalJSON(raw []byte) error {
 		Date    string   `json:"date"`
 		Summary string   `json:"summary"`
 		Changes []Change `json:"changes"`
+
+		RepairOf string `json:"repairOf"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
 	}
-	*e = ChangelogEntry{Version: in.Version, Date: in.Date, Summary: in.Summary, Details: in.Changes}
+	*e = ChangelogEntry{Version: in.Version, Date: in.Date, Summary: in.Summary, Details: in.Changes, RepairOf: in.RepairOf}
 	for _, c := range in.Changes {
 		e.Changes = append(e.Changes, c.Text)
 	}

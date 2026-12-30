@@ -1,0 +1,29 @@
+{
+  "note": "What classify-failure.sh goes by. A new failure of a test is minor unless one of critical fits. limits only gives a minor one its name: a budget, ceiling or debt was crossed, and nothing stopped working. All are regular expressions of jq.",
+  "limits": [
+    "^TestNoGodFiles$",
+    "^TestRatchets",
+    "^TestStrictEncapsulationBoundaries$",
+    "^TestDotStripIsARegisteredStatefulStruct$",
+    "^TestNoNewHardcodedUIKeyHints$",
+    "^TestNoNewPrefixOcclusions$",
+    "^TestEveryProgramStartAsksWhetherItIsOffLimits$",
+    "^TestDomainFilenames$",
+    "FrameBudget$"
+  ],
+  "critical": {
+    "output": [
+      "WARNING: DATA RACE",
+      "database disk image is malformed",
+      "SQLITE_CORRUPT",
+      "file is not a database",
+      "all goroutines are asleep - deadlock"
+    ],
+    "tests": [
+      {
+        "package": "internal/(store|queue|daemon)$",
+        "name": "Corrupt|Migrat|Lossless|Loses|Lost|Lock|Atomic|Concurren|Integrity|Persists|PreservesData|PreservesDataRelations"
+      }
+    ]
+  }
+}

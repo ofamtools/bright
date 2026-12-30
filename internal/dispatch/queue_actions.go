@@ -151,6 +151,7 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 	e := queue.Entry{
 		QueueID: strArg(args, "queueId"), Title: strArg(args, "title"), Branch: strArg(args, "branch"), Text: strArg(args, "text"),
 		PaneID: strArg(args, "paneId"), LaneID: strArg(args, "laneId"), TaskID: strArg(args, "taskId"),
+		RepairOf: strArg(args, "repairOf"), RepairRoot: strArg(args, "repairRoot"), RepairAttempt: intArg(args, "repairAttempt"),
 	}
 	// One that is given and empty is gone. Then no other takes its place.
 	missing := func(name string) bool { _, given := args[name]; return !given }
@@ -214,16 +215,32 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 		if open, err := gitSays(ctx, w.folder(), "status", "--porcelain"); err == nil && open != "" && e.Branch == here {
 			warnings = append(warnings, "some files here are not committed, and only what is committed goes along")
 		}
+		if e.RepairOf == "" && queue.RepairsIn(e.Title, e.Text, e.Handoff) == "" {
+			if said, err := gitSays(ctx, w.folder(), "log", "-1", "--format=%B", e.Commit); err == nil {
+				subject, body, _ := strings.Cut(said, "\n")
+				e.RepairOf = queue.RepairsIn(subject, body)
+			}
+		}
 	}
 	rec, err := queue.Add(ctx, d.store, e)
 	if err != nil {
 		return Result{}, err
 	}
+	rec, err = d.alertRepeatedRepair(ctx, rec)
+	if err != nil {
+		warnings = append(warnings, "the owner could not be told that this release is repaired again: "+err.Error())
+	}
 	state := rec.StringProp("state")
+	done := map[string]any{"entryId": rec.ID, "state": state, "commit": rec.StringProp("commit"), "queueId": e.QueueID}
+	for _, name := range repairNames {
+		if v, there := rec.Prop(name); there && v != nil {
+			done[name] = v
+		}
+	}
 	return Result{
 		ActionID: actionID, Warnings: warnings,
 		Message: fmt.Sprintf("%s is in the queue: %s", rec.Title(), strings.ReplaceAll(state, "_", " ")),
-		Done:    map[string]any{"entryId": rec.ID, "state": state, "commit": rec.StringProp("commit"), "queueId": e.QueueID},
+		Done:    done,
 	}, nil
 }
 

@@ -2,13 +2,14 @@
 # test.sh FOLDER: targeted local gate for a checkout (owner rule 2026-12-29:
 # run targeted tests only locally — changed packages + internal/archtest — and
 # leave the full test suite to GitHub Actions). What failed is kept for
-# test-again.sh; what passed is not tested again. Set BRIGHT_FULL_LOCAL_GATE=1
+# test-again.sh, and how bad it is in classification.json (classify-failure.sh);
+# what passed is not tested again. Set BRIGHT_FULL_LOCAL_GATE=1
 # to run the legacy full gate.sh locally.
-[ -d "$1" ] || { sed -n '2,6s/^# //p' "$0"; exit 2; }
+[ -d "$1" ] || { sed -n '2,7s/^# //p' "$0"; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 release_work=${RELEASE_WORK:-$HOME/.cache/bright-release}
 logs=$release_work/gate
-mkdir -p "$logs" && rm -f "$logs/failed"
+mkdir -p "$logs" && rm -f "$logs/failed" "$logs/classification.json"
 files=$(git -C "$1" rev-parse 'HEAD^{tree}') && [ -z "$(git -C "$1" status --porcelain)" ] || { echo "Something in $1 is not committed"; exit 1; }
 grep -qxs "$files" "$logs/passed" && { echo "The test passed already, for the same files"; exit 0; }
 
@@ -179,5 +180,6 @@ if [ "$status" != 0 ] && [ ! -s "$logs/failed" ] && [ -f "$logs/rest.log" ] && !
 fi
 [ "$status" = 0 ] || [ -s "$logs/failed" ] || echo all >"$logs/failed"
 
-[ ! -s "$logs/failed" ] || { echo "--- what is tried with each branch alone:"; cat "$logs/failed"; exit 1; }
+[ ! -s "$logs/failed" ] || { echo "--- what is tried with each branch alone:"; cat "$logs/failed"
+	echo "--- how bad it is:"; "$HERE/classify-failure.sh" "$logs" "$status" "$logs/classification.json"; exit 1; }
 echo "$files" >>"$logs/passed"

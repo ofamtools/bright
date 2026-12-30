@@ -1,10 +1,12 @@
 #!/bin/bash
 # serial-test.sh ENTRY_IDS_JSON BRANCHES_JSON FOLDER: run targeted local release tests (test.sh)
-# inside a clean BRIGHT_/MAB_-free subshell. On non-infra failure, immediately gives the entry back
-# with the failing summary and forward-moving instructions, returning answer="given_back" so the
-# queue advances to the next ready branch without stalling. Infra errors (exit 75) still fail the run.
+# inside a clean BRIGHT_/MAB_-free subshell. A real problem gives the entry back with the failing
+# summary and forward-moving instructions, so that the queue advances to the next ready branch. A minor
+# one (classify-failure.sh) does not hold the release up: it is written to deferred-repairs.json, and
+# serial-ship.sh reports it and starts a repair for a later release. The setting
+# queue.forward_moving_release turns that off. Infra errors (exit 75) still fail the run.
 set -euo pipefail
-[ $# -ge 3 ] || { sed -n '2,5s/^# //p' "$0" >&2; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,8s/^# //p' "$0" >&2; exit 2; }
 entry_ids_json=$1
 branches_json=$2
 folder=$3
@@ -20,6 +22,14 @@ branch=$(printf '%s' "$branches_json" | jq -r 'if type == "array" then (.[0] // 
 if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ -f "$BRIGHT_ARTIFACTS_DIR/given-back" ]; then
 	jq -cn '{skipped: true}'
 	exit 0
+fi
+
+# What later steps need to know of the entry: which it is, and which release it repairs.
+if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ]; then
+	mkdir -p "$BRIGHT_ARTIFACTS_DIR"
+	rm -f "$BRIGHT_ARTIFACTS_DIR/deferred-repairs.json"
+	printf '%s\n' "$entry_ids_json" >"$BRIGHT_ARTIFACTS_DIR/entries.json"
+	"$HERE/repair-of.sh" "$entry_ids_json" >"$BRIGHT_ARTIFACTS_DIR/repair.json"
 fi
 
 rc=0
@@ -40,6 +50,20 @@ if [ "$rc" -eq 75 ]; then
 	exit 75
 fi
 
+# test.sh writes no classification when it could not begin. That is real, as is all that is unclear.
+class_file="$logs/classification.json"
+severity=real classification=unknown
+if [ -s "$class_file" ]; then
+	severity=$(jq -r '.severity // "real"' "$class_file")
+	classification=$(jq -r '.classification // "unknown"' "$class_file")
+fi
+if [ "$severity" = minor ] && [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] &&
+	[ "$("$HERE/release-setting.sh" queue.forward_moving_release true)" = true ]; then
+	"$HERE/defer-failure.sh" "$class_file" "Targeted tests of the release" >&2
+	jq -c '{passed: false, goesOn: true, classification, failed: [.failures[].name]}' "$BRIGHT_ARTIFACTS_DIR/deferred-repairs.json"
+	exit 0
+fi
+
 failed_list=""
 if [ -s "$logs/failed" ]; then
 	failed_list=$(head -n 20 "$logs/failed" | paste -sd '; ' -)
@@ -48,7 +72,7 @@ tail_out=""
 if [ -s "$logs/said" ]; then
 	tail_out=$(tail -n 25 "$logs/said")
 fi
-reason="Targeted release gate failed after merging ${branch:-branch} with origin/main: ${failed_list:-check gate logs}."
+reason="Targeted release gate failed after merging ${branch:-branch} with origin/main ($classification): ${failed_list:-check gate logs}."
 if [ -n "$tail_out" ]; then
 	reason="${reason}
 

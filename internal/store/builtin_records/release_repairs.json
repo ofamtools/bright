@@ -1,0 +1,80 @@
+{
+  "settings": {
+    "queue.forward_moving_release": {
+      "category": "pipelines",
+      "description": "A release goes on when only a small test fails or a limit is crossed: it reports that, and starts a repair for a later release. A real problem (it does not build, vet, gofmt, a crash, damaged data) always stops it. Off: every failure gives the branch back.",
+      "title": "Forward-Moving Releases",
+      "value": true,
+      "valueType": "bool"
+    },
+    "queue.repair_alert_threshold": {
+      "category": "pipelines",
+      "description": "From this attempt on to repair the same release you are asked about it, with the whole chain of repairs. The release goes on meanwhile. 0: never.",
+      "title": "Alert at Repair Attempt",
+      "value": 3,
+      "valueType": "int"
+    }
+  },
+  "fields": {
+    "queue_entry": [
+      {
+        "description": "The release that this repairs",
+        "label": "Repairs",
+        "name": "repairOf",
+        "type": "string"
+      },
+      {
+        "description": "The first release of the chain of repairs",
+        "label": "First Release of the Chain",
+        "name": "repairRoot",
+        "type": "string"
+      },
+      {
+        "description": "Which repair for the first release of the chain this is, 1 for the first",
+        "label": "Repair Attempt",
+        "name": "repairAttempt",
+        "type": "int"
+      },
+      {
+        "description": "The question to the owner, because this is repaired again and again",
+        "label": "Repair Alert",
+        "name": "repairAlertId",
+        "targetKind": "decision",
+        "type": "ref"
+      },
+      {
+        "description": "The release in which it went out",
+        "label": "Went Out In",
+        "name": "releaseTag",
+        "type": "string"
+      }
+    ],
+    "release": [
+      {
+        "description": "The release that this repairs",
+        "label": "Repairs",
+        "name": "repairOf",
+        "type": "string"
+      },
+      {
+        "description": "The first release of the chain of repairs",
+        "label": "First Release of the Chain",
+        "name": "repairRoot",
+        "type": "string"
+      },
+      {
+        "description": "Which repair for the first release of the chain this is, 1 for the first",
+        "label": "Repair Attempt",
+        "name": "repairAttempt",
+        "type": "int"
+      },
+      {
+        "description": "The question to the owner, because this is repaired again and again",
+        "label": "Repair Alert",
+        "name": "repairAlertId",
+        "targetKind": "decision",
+        "type": "ref"
+      }
+    ]
+  }
+}

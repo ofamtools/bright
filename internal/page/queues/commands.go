@@ -159,7 +159,7 @@ func folderOf(e domain.Record, s page.Snapshot) string {
 
 func (p *Page) again(e domain.Record, s page.Snapshot) map[string]any {
 	args := map[string]any{"queueId": e.StringProp("queueId"), "title": e.Title()}
-	for _, name := range []string{"branch", "text", "handoff", "laneId", "paneId", "taskId", "values"} {
+	for _, name := range []string{"branch", "text", "handoff", "laneId", "paneId", "taskId", "values", "repairOf", "repairRoot", "repairAttempt"} {
 		if v := e.Props[name]; v != nil && v != "" {
 			args[name] = v
 		}
