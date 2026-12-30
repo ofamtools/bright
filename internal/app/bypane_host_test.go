@@ -33,7 +33,7 @@ func TestByPaneBadgesShowTheirRecordsInThePage(t *testing.T) {
 		t.Fatalf("without topics the first badge shows its decision:\n%s", got)
 	}
 	// Up from the talk: past the decision to the badges, then to the documents and into them.
-	u.press("enter", "k", "k", "l", "enter")
+	u.press("l", "k", "k", "l", "enter")
 	if got := u.screen(); u.a.ui.page != pageByPane || u.childOpen() || !strings.Contains(got, "DOCUMENTS") || !strings.Contains(got, "Cart notes") || !strings.Contains(got, "Cart plan") {
 		t.Fatalf("l and enter show the two documents in the page: page %q, picker open %v\n%s", u.a.ui.page, u.childOpen(), got)
 	}
@@ -77,13 +77,13 @@ func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
 	if got := u.screen(); strings.Contains(got, "enter attach") || strings.Contains(got, "a attach") || strings.Contains(got, "cycle view") {
 		t.Errorf("a hint names a key that does something else on this page:\n%s", got)
 	}
-	u.press("g", "j", "b", "y", " ", "p", "a", "n", "e")
+	u.press("g", "j", "p", "a", "n", "e", "s")
 	pickFocused(u.a)
-	if got := u.screen(); u.a.ui.page != pageByPane || !strings.Contains(got, "Page -> By pane") {
+	if got := u.screen(); u.a.ui.page != pageByPane || !strings.Contains(got, "Page -> Panes") {
 		t.Errorf("the page picker opens the page and names it in the status line:\n%s", got)
 	}
 	// Up from the talk: past the rows of the two documents, to the badges.
-	u.press("enter", "k", "k", "k", "enter")
+	u.press("l", "k", "k", "k", "enter")
 	if u.a.ui.page != pageQuestions {
 		t.Fatalf("enter on the questions badge opened %q:\n%s", u.a.ui.page, u.screen())
 	}

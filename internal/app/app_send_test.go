@@ -18,12 +18,12 @@ import (
 func TestAppSendActionExecutesKeystrokes(t *testing.T) {
 	a, _, _ := newReplyRig(t, 140, 42)
 
-	// Send chord `g 5` to jump to [5] Tasks.
+	// Send chord `g 4` to jump to [4] Tasks.
 	res, err := a.dispatcher.Execute(context.Background(), "app.send", map[string]any{
-		"keys": []string{"g", "5"},
+		"keys": []string{"g", "4"},
 	})
 	if err != nil {
-		t.Fatalf("app.send g 5: %v", err)
+		t.Fatalf("app.send g 4: %v", err)
 	}
 	if !strings.Contains(res.Message, "Sent 2 key(s)") {
 		t.Fatalf("unexpected message: %q", res.Message)

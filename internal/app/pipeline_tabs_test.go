@@ -99,7 +99,7 @@ func TestPipelineTabs(t *testing.T) {
 	}
 	u.set("setting", domain.ReleasesPageSetting, "value", false)
 	u.a.refreshCacheIfNeeded()
-	u.press("g", "6")
+	u.press("g", "5")
 	if got := row(); strings.Contains(got, "Releases") || !strings.Contains(got, "Pipelines") {
 		t.Errorf("without Releases: %q", got)
 	}
@@ -137,8 +137,8 @@ func TestTheOrderOfThePipelineTabs(t *testing.T) {
 		}
 		t.Errorf("no tab %s to click", tab)
 	}
-	u.press("g", "6")
-	on("g 6", pagePipelines)
+	u.press("g", "5")
+	on("g 5", pagePipelines)
 	u.press("g", "1")
 	u.a.openSideTab(string(pagePipelines))
 	on("the row in the list of pages", pagePipelines)
@@ -165,7 +165,7 @@ func TestTheOrderOfThePipelineTabs(t *testing.T) {
 		if strings.Join(got, " ") != want {
 			t.Errorf("order %q: %v, want %s", value, got, want)
 		}
-		u.press("g", "1", "g", "6")
-		on("g 6 with "+value, pageID(got[0]))
+		u.press("g", "1", "g", "5")
+		on("g 5 with "+value, pageID(got[0]))
 	}
 }

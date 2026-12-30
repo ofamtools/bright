@@ -126,12 +126,13 @@ func newHub(t *testing.T, w, h int) *hubUI {
 	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: dispatch.New(st, cat, m, pipe)})
 	u := &hubUI{uiHarness: &uiHarness{t: t, st: st, a: a}, mux: m}
 	u.set("setting", "ui.tasks_layout", "value", "split")
+	u.set("setting", "ui.tasks_lists_sidebar", "value", false)
 	u.set("setting", domain.TabsPlaceSetting, "value", domain.TabsAtTop)
 	u.set("setting", store.SettingPromptLaunchPicker, "value", false)
 	u.resize(w, h)
-	u.press("g", "5")
+	u.press("g", "4")
 	if a.ui.page != pageTasks {
-		t.Fatalf("g 5 opened %q", a.ui.page)
+		t.Fatalf("g 4 opened %q", a.ui.page)
 	}
 	return u
 }
@@ -972,7 +973,7 @@ func TestHubFocusNeverEditsTasks(t *testing.T) {
 			u.press("esc")
 		}
 		if u.a.ui.page != pageTasks {
-			u.press("g", "5")
+			u.press("g", "4")
 		}
 	}
 	if a, b := u.get("task", "full"), u.get("task", "bare"); a.Title() != "Full house" || b.Title() != "Bare bones" || b.StringProp("parentId") != "" {

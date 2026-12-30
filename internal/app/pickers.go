@@ -205,10 +205,10 @@ func (a *App) openPageJumpPicker() {
 			Detail: "Noise, urusai, うるさい: reviews that others ask of you, what needs you first, and every read that Mabuchii made", Color: "orange",
 		})
 	}
-	if a.ui.byPaneInNavigation() && !a.ui.byPaneStandardPage() {
+	if a.ui.byPaneInNavigation() && !a.ui.byPaneStandardPage() && !a.ui.panesReplacesAgents() {
 		items = append(items, picker.Item{
 			ID:     "page:" + string(pageByPane),
-			Label:  "◫ By pane (What Each Pane Does and Asks)",
+			Label:  "◫ Panes (What Each Pane Does and Asks)",
 			Badge:  "page",
 			Detail: "Each pane: what it works on, the conversation with it, and badges for what waits there",
 			Color:  "cyan",

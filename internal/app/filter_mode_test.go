@@ -21,7 +21,7 @@ func (u *hubUI) typed(text string) { u.press(strings.Split(text, "")...) }
 // The owner saw "Filter mode -> substring" on Config while it filtered with FUZZY.
 func TestConfigFiltersByTheModeItNames(t *testing.T) {
 	u := newHub(t, 170, 40)
-	u.press("g", "8", "/")
+	u.press("g", "7", "/")
 	if got := u.bottom(); !strings.Contains(got, "FUZZY") {
 		t.Fatalf("an empty search does not name its mode: %q", got)
 	}
@@ -63,7 +63,7 @@ func TestConfigFiltersByTheModeItNames(t *testing.T) {
 // enter on a match opens a form over the page. It has no filter, so it must not offer a mode.
 func TestAFormDoesNotOfferAFilterMode(t *testing.T) {
 	u := newHub(t, 170, 40)
-	u.press("g", "8", "l", "l", "l", "/")
+	u.press("g", "7", "l", "l", "l", "/")
 	u.typed("theme")
 	u.press("enter")
 	if !strings.Contains(u.bottom(), "ctrl+m filter mode") {
@@ -86,6 +86,10 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 	} {
 		t.Run(string(tc.id), func(t *testing.T) {
 			u := newHub(t, 170, 45)
+			if tc.id == pageAgents {
+				u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+				u.a.refreshCacheIfNeeded()
+			}
 			for kind, props := range map[string]map[string]any{
 				"task":      {"title": "Z1 Q2 X3 V4", "status": "in_progress", "todayDate": time.Now().Format("2006-01-02")},
 				"turn":      {"title": "Z1 Q2 X3 V4", "prompt": "Z1 Q2 X3 V4", "response": "ok", "status": "done"},
@@ -133,7 +137,7 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 
 func TestChangingTheFilterModeSettingWins(t *testing.T) {
 	u := newHub(t, 170, 40)
-	u.press("g", "8", "/", "ctrl+m", "esc")
+	u.press("g", "7", "/", "ctrl+m", "esc")
 	u.set("setting", "ui.modal_filter_mode", "value", "regex")
 	u.screen()
 	u.press("/")
@@ -288,7 +292,7 @@ func TestUnifiedFilterModesAcrossSurfacesAndMouseClick(t *testing.T) {
 // Config shows its pill also with nothing typed, once the mode is not fuzzy. A click has to work.
 func TestTheModePillOfConfigWorksWithoutAText(t *testing.T) {
 	u := newHub(t, 170, 40)
-	u.press("g", "8")
+	u.press("g", "7")
 	u.a.setModalFilterMode(filterModeSubstring)
 	u.screen()
 	z, ok := u.a.screen.FindHit("page", "filter_mode", "cycle", 0)

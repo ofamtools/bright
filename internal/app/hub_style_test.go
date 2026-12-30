@@ -281,7 +281,7 @@ func TestFixedLaneSpotsInTaskListAndLanesTab(t *testing.T) {
 	if u.a.ui.page != pageShow {
 		t.Fatalf("enter on dimmed lane opened %q, want show", u.a.ui.page)
 	}
-	u.press("g", "5")
+	u.press("g", "4")
 
 	// Classic style leaves the Lanes tab as own-only.
 	u.set("setting", "ui.tasks_hub_style", "value", "classic")

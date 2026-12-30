@@ -24,7 +24,7 @@ func (focusNavStubPage) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 func TestMotionCrossingLeftEdgeEntersSideTabsAndRespectsOptOut(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.add("task", "t-1", map[string]any{"title": "Ship nav", "status": "todo"})
-	u.press("g", "5") // Tasks page
+	u.press("g", "4") // Tasks page
 	u.screen()
 
 	if u.a.sideTabsFocused() {
@@ -212,7 +212,7 @@ func TestSideTabsPreviewDoesNotClearUnreadUntilSelect(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.make("Audit", "Plan")
 	u.add("decision", "dec-1", map[string]any{"title": "Pick one?", "status": "open", "choices": []any{"A", "B"}})
-	u.press("g", "5") // Tasks
+	u.press("g", "4") // Tasks
 	u.screen()
 
 	if !u.get("page", "audit").BoolProp("unread") {
@@ -295,7 +295,7 @@ func TestSingleRailNestedNavDrillsIntoPanesOnL(t *testing.T) {
 	u.a.refreshCacheIfNeeded()
 	u.mux.add("p-1", "Alpha", "", "running")
 	u.mux.add("p-2", "Beta", "", "idle")
-	u.press("g", "5") // Start on Tasks
+	u.press("g", "4") // Start on Tasks
 	u.screen()
 
 	for _, tc := range []struct {
@@ -534,7 +534,7 @@ func TestAPreviewedPageNeverEntersTheHistory(t *testing.T) {
 			u := newSideTabsUI(t, 180, 40)
 			u.make("Audit", "Plan")
 			u.add("task", "t-1", map[string]any{"title": "Ship nav", "status": "todo"})
-			u.press("g", "5")
+			u.press("g", "4")
 			u.screen()
 			steps := u.a.trail.at
 			u.a.focusSideTabs()

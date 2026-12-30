@@ -99,7 +99,8 @@ func TestListOfPagesWorksWhileZoomed(t *testing.T) {
 		t.Fatal("the list has no keys")
 	}
 	u.press("esc")
-	clickAt(u.a, 5, 2) // Focus
+	u.screen()
+	clickHitCenter(u.a, findHitZone(t, u.a, "shell", "tab", string(pageFocus), -1))
 	if !u.a.ui.onPage(pageFocus) {
 		t.Fatalf("a click in the list opened %q", u.a.ui.currentPage())
 	}
@@ -118,14 +119,14 @@ func TestZoomedCardAndPrototypeKeepTheListOfPages(t *testing.T) {
 	if !u.a.cardModalZoomed() {
 		t.Fatal("z does not zoom the card")
 	}
-	u.wantSide(22, "1 Focus", "2 By pane", "5 Tasks", "9 Decisions")
+	u.wantSide(22, "1 Focus", "2 Panes", "5 Tasks", "9 Decisions")
 	if got, want := u.a.cardModalBox(all), (render.Rect{X: 23, Y: 1, W: 156, H: 38}); got != want {
 		t.Fatalf("the card is at %+v, want %+v", got, want)
 	}
 	if got := u.a.copyCardModalBox(all); got != u.a.cardModalBox(all) {
 		t.Fatalf("copying moves the card to %+v", got)
 	}
-	u.a.HandleKeyForTest(keymap.MouseClick(5, 6))
+	clickHitCenter(u.a, findHitZone(t, u.a, "shell", "tab", string(pageTasks), -1))
 	if !u.a.ui.onPage(pageTasks) || u.a.ui.overlay != overlayNone {
 		t.Fatalf("a click in the list: %q, %q", u.a.ui.currentPage(), u.a.ui.overlay)
 	}

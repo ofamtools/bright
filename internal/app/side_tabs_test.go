@@ -68,7 +68,7 @@ func TestSideTabsFollowTheSizeOfTheWindow(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.make("Audit", "Roadmap")
 	u.set("page", "roadmap", "pinned", true)
-	u.wantSide(22, "1 Focus", "2 By pane", "9 Decisions", "Today", "NEW FROM AGENTS", "● Audit", "PINNED", "Roadmap")
+	u.wantSide(22, "1 Focus", "2 Panes", "8 Decisions", "Today", "NEW FROM AGENTS", "● Audit", "PINNED", "Roadmap")
 	u.want(" Tasks", "Focus", "Audit")
 
 	u.resize(132, 40)
@@ -84,7 +84,7 @@ func TestSideTabsFollowTheSizeOfTheWindow(t *testing.T) {
 
 	u.press("g", "\\")
 	u.wantWidth(0) // it lies over the page
-	for h := 26; h <= 29; h++ {
+	for h := 29; h <= 32; h++ {
 		u.resize(80, h)
 		u.a.screen.Invalidate()
 		u.wantSide(22, "1 Focus", "● Audit")
@@ -174,6 +174,8 @@ func TestSideTabsKeys(t *testing.T) {
 // A key in the list is about the row, never about what has the focus in the page behind it.
 func TestSideTabsKeysActOnTheirRow(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
+	u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
 	u.add("task", "t-1", map[string]any{"title": "Behind", "status": "todo"})
 	u.add("task", "t-2", map[string]any{"title": "Of the row", "status": "todo"})
 	u.mux.add("p-1", "One", "t-2", "running")
@@ -549,8 +551,8 @@ func TestSideTabsBrandBarSpacingAndNewPaneAction(t *testing.T) {
 	wantSpawnDialog := func(how string) {
 		t.Helper()
 		scr := u.screen()
-		if u.a.ui.currentOverlay() != overlayForm || !strings.Contains(scr, "Spawn Agent Pane") {
-			t.Fatalf("%s did not open Spawn Agent Pane dialog: overlay=%v\n%s", how, u.a.ui.currentOverlay(), scr)
+		if u.a.ui.currentOverlay() != overlayForm || !strings.Contains(strings.ToLower(scr), "spawn agent pane") {
+			t.Fatalf("%s did not open Spawn agent pane dialog: overlay=%v\n%s", how, u.a.ui.currentOverlay(), scr)
 		}
 		u.press("esc")
 		if u.a.ui.hasOverlay() {

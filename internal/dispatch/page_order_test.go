@@ -28,7 +28,7 @@ func TestPageOrderForAgents(t *testing.T) {
 		want   string // of the answer, or of the error
 	}{
 		{"page.move", map[string]any{"page": "work", "after": "Feed"}, "Work is under Feed, now g 4"},
-		{"page.move", map[string]any{"page": "Wrok", "top": true}, "The list has: Focus, By pane, Feed, Work"},
+		{"page.move", map[string]any{"page": "Wrok", "top": true}, "The list has: Focus, Panes, Feed, Work"},
 		{"page.move", map[string]any{"page": "Work"}, "say where"},
 		{"page.group", map[string]any{"name": "Daily", "pages": "Today, Tasks"}, "Daily is under"},
 		{"page.move", map[string]any{"page": "Data", "group": "daily"}, "Data is under Tasks"},

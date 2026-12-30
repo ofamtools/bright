@@ -71,9 +71,9 @@ func TestInspectorPinFreezesTargetAcrossNavigationAndUnpins(t *testing.T) {
 	// Move cursor down to Beta Task AND switch to a completely different page (Config)!
 	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
-	a.HandleKeyForTest(keymap.Key{Name: "8", Rune: '8'})
+	a.HandleKeyForTest(keymap.Key{Name: "7", Rune: '7'})
 	if a.ui.page != pageConfig {
-		t.Fatalf("expected pageConfig after g8, got %s", a.ui.page)
+		t.Fatalf("expected pageConfig after g7, got %s", a.ui.page)
 	}
 
 	insp = renderInspector()
