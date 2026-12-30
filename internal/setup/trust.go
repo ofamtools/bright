@@ -35,14 +35,31 @@ type Trust struct{ store *store.Store }
 // asks InstalledTrust.
 func NewTrust(st *store.Store) *Trust { return &Trust{store: st} }
 
-// InstalledTrust is nil unless this is the installed release. A test or a development build
-// must never write to the real files of the person.
+// InstalledTrust is nil unless this is the installed release and the user opted
+// into agent config updates (via setup.auto_sync or a prior `mab setup sync`).
+// A test, development build, or unconfigured fresh install must never silently
+// write to the user's agent config files.
 func InstalledTrust(st *store.Store) *Trust {
 	home, _ := os.UserHomeDir()
 	if st == nil || home == "" || buildinfo.Current().Version == "dev" || installedBright(home) == "" {
 		return nil
 	}
+	if !setupOptedIn(context.Background(), st, home) {
+		return nil
+	}
 	return NewTrust(st)
+}
+
+func setupOptedIn(ctx context.Context, st *store.Store, home string) bool {
+	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: SettingAutoSync}); err == nil && rec.BoolProp("value") {
+		return true
+	}
+	stateDir := filepath.Join(home, ".local", "share", "bright")
+	if p := st.Path(); p != "" && p != ":memory:" && !strings.HasPrefix(p, "file:") {
+		stateDir = filepath.Dir(p)
+	}
+	_, err := os.Stat(hashFilePath(stateDir))
+	return err == nil
 }
 
 func (t *Trust) on(ctx context.Context) bool {

@@ -239,8 +239,37 @@ function toast(msg, isErr=false) {
   el._t = setTimeout(() => el.style.display = 'none', 3200);
 }
 
-async function api(path, opts) {
-  const res = await fetch(path, opts);
+let authToken = '';
+
+function consumeHashToken() {
+  const hash = location.hash || '';
+  const m = hash.match(/(?:^|[#&])token=([0-9a-fA-F]{16,})/);
+  if (!m) return;
+  authToken = m[1];
+  const cleaned = hash.replace(/(?:^#|&)token=[0-9a-fA-F]{16,}/, '').replace(/^&/, '#');
+  try { history.replaceState(null, '', location.pathname + location.search + (cleaned === '#' ? '' : cleaned)); } catch {}
+}
+
+async function ensureAuthSession() {
+  consumeHashToken();
+  if (!authToken) return;
+  await fetch('/api/auth/session', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + authToken,
+    },
+    body: '{}',
+  }).catch(() => {});
+}
+
+async function api(path, opts={}) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (authToken && !headers['Authorization']) {
+    headers['Authorization'] = 'Bearer ' + authToken;
+  }
+  const res = await fetch(path, Object.assign({credentials: 'same-origin'}, opts, {headers}));
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
@@ -1268,10 +1297,12 @@ window.addEventListener('popstate', () => {
   renderView();
 });
 
-applyRouteFromLocation();
-updateNavChrome();
-connectSSE();
-refreshAll();
+ensureAuthSession().then(() => {
+  applyRouteFromLocation();
+  updateNavChrome();
+  connectSSE();
+  refreshAll();
+});
 </script>
 </body>
 </html>

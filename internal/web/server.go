@@ -47,6 +47,8 @@ type Server struct {
 	dispatcher *dispatch.Dispatcher
 	wantAddr   string
 	url        string
+	token      string
+	tokenPath  string
 	listener   net.Listener
 	httpSrv    *http.Server
 	mdWeb      *mdweb.Handler
@@ -80,12 +82,15 @@ func NewServer(st *store.Store, cat *catalog.Catalog, m mux.Backend, disp *dispa
 		IndexRefreshInterval: mdweb.DefaultIndexRefreshInterval,
 		CLIOpenHint:          "bright web open <file>",
 	})
+	tok, _ := generateAuthToken()
 	s := &Server{
 		store:      st,
 		catalog:    cat,
 		mux:        m,
 		dispatcher: disp,
 		wantAddr:   addr,
+		token:      tok,
+		tokenPath:  AuthTokenPath(dbPath),
 		mdWeb:      md,
 		subs:       make(map[chan domain.Event]struct{}),
 		stopCh:     make(chan struct{}),
@@ -108,7 +113,17 @@ func (s *Server) Start() (string, error) {
 		return u, nil
 	}
 	addr := s.wantAddr
+	tok := s.token
+	tokenPath := s.tokenPath
 	s.mu.Unlock()
+
+	if tok == "" {
+		var terr error
+		tok, terr = generateAuthToken()
+		if terr != nil {
+			return "", terr
+		}
+	}
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil && addr == DefaultAddr {
@@ -116,6 +131,12 @@ func (s *Server) Start() (string, error) {
 	}
 	if err != nil {
 		return "", fmt.Errorf("web listen %s: %w", addr, err)
+	}
+	if tokenPath != "" {
+		if err := writeTokenFile(tokenPath, tok); err != nil {
+			_ = ln.Close()
+			return "", fmt.Errorf("write web auth token: %w", err)
+		}
 	}
 
 	var handler http.Handler = s.routes()
@@ -129,6 +150,7 @@ func (s *Server) Start() (string, error) {
 	u := "http://" + ln.Addr().String()
 
 	s.mu.Lock()
+	s.token = tok
 	s.listener = ln
 	s.httpSrv = httpSrv
 	s.url = u
@@ -149,6 +171,8 @@ func (s *Server) Stop(ctx context.Context) error {
 		srv := s.httpSrv
 		ln := s.listener
 		md := s.mdWeb
+		tokenPath := s.tokenPath
+		tok := s.token
 		s.httpSrv = nil
 		s.listener = nil
 		s.url = ""
@@ -157,6 +181,7 @@ func (s *Server) Stop(ctx context.Context) error {
 			delete(s.subs, ch)
 		}
 		s.mu.Unlock()
+		removeTokenFileIfMatch(tokenPath, tok)
 		if md != nil {
 			md.Close()
 		}
@@ -244,7 +269,7 @@ func (s *Server) routes() http.Handler {
 	muxHTTP.HandleFunc("/api/panes", s.handlePanes)
 	muxHTTP.HandleFunc("/api/panes/", s.handlePaneSubroute)
 	muxHTTP.HandleFunc("/api/action", s.handleAction)
-	return muxHTTP
+	return s.withSecurity(muxHTTP)
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -492,12 +517,16 @@ func (s *Server) handlePaneSubroute(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusMethodNotAllowed, errors.New("POST required"))
 			return
 		}
+		if !s.allowExecActions(r.Context()) {
+			writeErr(w, http.StatusForbidden, fmt.Errorf("action %q is disabled over HTTP; enable setting %q to allow it", "pane.send", SettingWebAllowExecActions))
+			return
+		}
 		var body struct {
 			Text   string `json:"text"`
 			Submit *bool  `json:"submit"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
+			writeErr(w, decodeErrorStatus(err), err)
 			return
 		}
 		submit := true
@@ -571,11 +600,19 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		Args   map[string]any `json:"args"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, http.StatusBadRequest, err)
+		writeErr(w, decodeErrorStatus(err), err)
 		return
 	}
 	if strings.TrimSpace(req.Action) == "" {
 		writeErr(w, http.StatusBadRequest, errors.New("action is required"))
+		return
+	}
+	if isWebSecuritySettingMutation(req.Action, req.Args) {
+		writeErr(w, http.StatusForbidden, errors.New("web.* security settings cannot be modified over HTTP; edit them in the TUI or CLI"))
+		return
+	}
+	if isExecAction(req.Action) && !s.allowExecActions(r.Context()) {
+		writeErr(w, http.StatusForbidden, fmt.Errorf("action %q is disabled over HTTP; enable setting %q to allow it", req.Action, SettingWebAllowExecActions))
 		return
 	}
 	res, err := s.dispatcher.Execute(domain.WithOrigin(r.Context(), domain.OriginWebPage), req.Action, req.Args)

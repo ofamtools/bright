@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"maps"
 
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
@@ -15,6 +16,8 @@ type Change struct {
 }
 
 // ChangesOf are the last changes of a record that still stand, the newest first.
+// Compact diff events are reconstructed backward from the current record state so
+// callers always observe full Before/After property maps regardless of storage format.
 func (s *Store) ChangesOf(ctx context.Context, ref domain.Ref, limit int) ([]Change, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -25,6 +28,10 @@ func (s *Store) ChangesOf(ctx context.Context, ref domain.Ref, limit int) ([]Cha
 	undone, err := loadUndoneSeqsForRefLocked(ctx, db, ref)
 	if err != nil {
 		return nil, err
+	}
+	var state map[string]any
+	if cur, gerr := s.getLocked(ctx, ref); gerr == nil {
+		state = maps.Clone(cur.Props)
 	}
 	rows, err := db.QueryContext(ctx, `SELECT seq, payload_json FROM events WHERE ref_kind = ? AND ref_id = ? AND kind = 'record.updated' ORDER BY seq DESC LIMIT ?`, ref.Kind, ref.ID, limit)
 	if err != nil {
@@ -45,9 +52,37 @@ func (s *Store) ChangesOf(ctx context.Context, ref domain.Ref, limit int) ([]Cha
 		var okB, okA bool
 		c.Before, okB = decodeEventRecord(payload["before"])
 		c.After, okA = decodeEventRecord(payload["after"])
-		if okB && okA {
-			out = append(out, c)
+		if !okB || !okA {
+			continue
 		}
+		if domain.Truthy(payload["compact"]) && state != nil {
+			afterProps := maps.Clone(state)
+			for k, v := range c.After.Props {
+				afterProps[k] = v
+			}
+			for k := range c.Before.Props {
+				if _, kept := c.After.Props[k]; !kept {
+					delete(afterProps, k)
+				}
+			}
+			beforeProps := maps.Clone(afterProps)
+			for k := range c.After.Props {
+				if oldVal, had := c.Before.Props[k]; had {
+					beforeProps[k] = oldVal
+				} else {
+					delete(beforeProps, k)
+				}
+			}
+			for k, oldVal := range c.Before.Props {
+				beforeProps[k] = oldVal
+			}
+			c.After.Props = afterProps
+			c.Before.Props = beforeProps
+			state = beforeProps
+		} else {
+			state = maps.Clone(c.Before.Props)
+		}
+		out = append(out, c)
 	}
 	return out, rows.Err()
 }

@@ -47,7 +47,7 @@ type Store struct {
 // Pass ":memory:" for an ephemeral in-memory database.
 func Open(path string) (*Store, error) {
 	if path != ":memory:" && !strings.HasPrefix(path, "file:") {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, fmt.Errorf("create store dir: %w", err)
 		}
 	}
@@ -67,6 +67,7 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	tightenDBPerms(path)
 	return s, nil
 }
 
@@ -124,10 +125,18 @@ func (s *Store) Subscribe(fn func(domain.Event)) func() {
 }
 
 func (s *Store) initSchema() error {
+	if _, err := s.db.Exec(`PRAGMA busy_timeout=5000;`); err != nil {
+		return fmt.Errorf("pragma busy_timeout: %w", err)
+	}
+	var pages int
+	if err := s.db.QueryRow(`PRAGMA page_count;`).Scan(&pages); err == nil && pages == 0 {
+		if _, err := s.db.Exec(`PRAGMA auto_vacuum=INCREMENTAL;`); err != nil {
+			return fmt.Errorf("pragma auto_vacuum: %w", err)
+		}
+	}
 	pragmas := []string{
 		`PRAGMA journal_mode=WAL;`,
 		`PRAGMA synchronous=NORMAL;`,
-		`PRAGMA busy_timeout=5000;`,
 		`PRAGMA foreign_keys=ON;`,
 		fmt.Sprintf(`PRAGMA journal_size_limit=%d;`, journalLimit),
 	}
@@ -251,6 +260,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		schema = s.nounSchemaLocked(ctx, nRec)
 	}
 	callerpane.Stamp(ctx, schema, kind, cleanProps)
+	s.redactPropsLocked(ctx, kind, cleanProps)
 	raw, err := s.prepareCreateLocked(ctx, db, kind, cleanProps)
 	if err != nil {
 		s.mu.Unlock()

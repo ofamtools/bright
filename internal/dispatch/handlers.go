@@ -266,18 +266,11 @@ func openExternalAsync(target string) {
 		return
 	}
 	go func() {
-		if strings.HasSuffix(strings.ToLower(target), ".md") {
-			if mtmBin, err := exec.LookPath("mtm"); err == nil {
-				if err := exec.Command(mtmBin, "web", "open", target).Run(); err == nil {
-					return
-				}
-			}
-		}
-		opener := "open"
 		if runtime.GOOS == "linux" {
-			opener = "xdg-open"
+			_ = exec.Command("xdg-open", target).Run()
+			return
 		}
-		_ = exec.Command(opener, target).Run()
+		_ = exec.Command("open", target).Run()
 	}()
 }
 
@@ -308,19 +301,28 @@ func copyClipboardAsync(text string) {
 	}()
 }
 
-// ReadClipboard reads plain text from the OS clipboard (macOS pbpaste), returning
-// empty string when unavailable or under noExec().
+// ReadClipboard reads plain text from the OS clipboard (macOS pbpaste, or Linux
+// wl-paste/xclip/xsel), returning empty string when unavailable or under noExec().
 func ReadClipboard() string {
 	if noExec() {
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "pbpaste").Output()
-	if err != nil {
-		return ""
+	for _, argv := range [][]string{
+		{"pbpaste"},
+		{"wl-paste", "--no-newline"},
+		{"xclip", "-o", "-selection", "clipboard"},
+		{"xsel", "-ob"},
+	} {
+		if _, err := exec.LookPath(argv[0]); err != nil {
+			continue
+		}
+		if out, err := exec.CommandContext(ctx, argv[0], argv[1:]...).Output(); err == nil {
+			return string(out)
+		}
 	}
-	return string(out)
+	return ""
 }
 
 // RecordCopyText returns the primary copyable text representation for any record.

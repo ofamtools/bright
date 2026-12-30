@@ -8,9 +8,9 @@ import (
 	"ofam.dev/o-hostkit/shortcuts"
 )
 
-// The settings that say which Links are shortcuts and where those are. An empty one turns the
-// shortcuts off.
+// The settings that control setup auto-sync and Link shortcuts.
 const (
+	SettingAutoSync    = "setup.auto_sync"
 	SettingLinksFolder = "setup.links_folder"
 	SettingLinksTag    = "setup.links_tag"
 )
@@ -18,7 +18,9 @@ const (
 // Saved is the options that the data of this Bright ask for.
 func Saved(ctx context.Context, st *store.Store) Options {
 	hooks, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: SettingHooks})
+	autoRec, autoErr := st.Get(ctx, domain.Ref{Kind: "setting", ID: SettingAutoSync})
 	return Options{
+		AutoSync:  autoErr == nil && autoRec.BoolProp("value"),
 		SkipHooks: err == nil && hooks.Props["value"] != nil && !hooks.BoolProp("value"),
 		Shortcuts: savedShortcuts(ctx, st),
 	}

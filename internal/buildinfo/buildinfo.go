@@ -3,6 +3,7 @@ package buildinfo
 import (
 	"fmt"
 	"runtime"
+	"runtime/debug"
 	"strings"
 )
 
@@ -26,17 +27,53 @@ type Info struct {
 }
 
 // Current returns the immutable build metadata snapshot.
+// When built without -ldflags (e.g. `go install ofam.dev/mabuchii/cmd/mab@latest`),
+// it falls back to runtime/debug.ReadBuildInfo() for version and VCS metadata.
 func Current() Info {
+	ver, commit, buildDate := Version, Commit, BuildDate
+	if ver == "dev" || commit == "none" || buildDate == "unknown" {
+		if bi, ok := debug.ReadBuildInfo(); ok {
+			ver, commit, buildDate = resolveFromBuildInfo(ver, commit, buildDate, bi)
+		}
+	}
 	return Info{
 		Name:      "mabuchii",
-		Version:   Version,
-		Commit:    Commit,
-		BuildDate: BuildDate,
+		Version:   ver,
+		Commit:    commit,
+		BuildDate: buildDate,
 		GoVersion: runtime.Version(),
 		Platform:  runtime.GOOS + "/" + runtime.GOARCH,
 		RepoURL:   "https://github.com/ofamtools/mabuchii",
 		Summary:   "Zero-lag multi-agent TUI, terminal multiplexer, extensible schema-free admin dashboard & MCP server",
 	}
+}
+
+func resolveFromBuildInfo(ver, commit, buildDate string, bi *debug.BuildInfo) (string, string, string) {
+	if bi == nil {
+		return ver, commit, buildDate
+	}
+	if ver == "dev" {
+		if mv := strings.TrimSpace(bi.Main.Version); mv != "" && mv != "(devel)" {
+			ver = mv
+		}
+	}
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			if commit == "none" && strings.TrimSpace(s.Value) != "" {
+				rev := strings.TrimSpace(s.Value)
+				if len(rev) > 12 {
+					rev = rev[:12]
+				}
+				commit = rev
+			}
+		case "vcs.time":
+			if buildDate == "unknown" && strings.TrimSpace(s.Value) != "" {
+				buildDate = strings.TrimSpace(s.Value)
+			}
+		}
+	}
+	return ver, commit, buildDate
 }
 
 // Release is the version of a released build, such as v0.3.86, and empty for any other build.

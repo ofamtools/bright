@@ -86,24 +86,24 @@ func SeedDemo(ctx context.Context, s *Store) error {
 	// Custom minor-mode domain elements: PR, Slack message, Video, Link
 	if err := ensure(ctx, s, "pr", "pr-142", map[string]any{
 		"title":  "feat(render): Mode 2026 synchronized cell diffing",
-		"repo":   "unixsuperhero/bright",
+		"repo":   "ofamtools/mabuchii",
 		"number": 142,
 		"branch": "feat/sync-cell-diff",
 		"status": "open",
 		"checks": "passing",
-		"url":    "https://github.com/unixsuperhero/bright/pull/142",
+		"url":    "https://github.com/ofamtools/mabuchii/pull/142",
 		"taskId": "task-01",
 	}); err != nil {
 		return err
 	}
 	if err := ensure(ctx, s, "pr", "pr-145", map[string]any{
 		"title":  "feat(keymap): Emacs minor-mode binding stack",
-		"repo":   "unixsuperhero/bright",
+		"repo":   "ofamtools/mabuchii",
 		"number": 145,
 		"branch": "feat/minor-modes",
 		"status": "approved",
 		"checks": "passing",
-		"url":    "https://github.com/unixsuperhero/bright/pull/145",
+		"url":    "https://github.com/ofamtools/mabuchii/pull/145",
 		"taskId": "task-04",
 	}); err != nil {
 		return err

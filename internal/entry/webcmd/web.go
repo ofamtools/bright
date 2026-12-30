@@ -2,6 +2,7 @@ package webcmd
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -309,7 +310,7 @@ func Run(ctx context.Context, dbPath, sockPath string, args []string) error {
 		}
 		return runWebServeDashboard(ctx, dbPath, sockPath, spec, os.Stdout)
 	case "actions":
-		return runWebActions(ctx, sockPath, spec.fileFilter, os.Stdout)
+		return runWebActions(ctx, dbPath, sockPath, spec.fileFilter, os.Stdout)
 	default:
 		return fmt.Errorf("unknown web subcommand %q (expected: open, url, serve, actions)", spec.sub)
 	}
@@ -342,7 +343,8 @@ func runWebOpenOrURL(dbPath, sockPath string, spec webCmdSpec, stdout io.Writer)
 	targetURL := buildWebTargetURL(st.WebURL, absPath, isDir)
 	opened := false
 	if spec.sub == "open" && !spec.noOpen {
-		if err := web.OpenBrowser(targetURL); err != nil {
+		tok := cmp.Or(web.ReadAuthToken(dbPath), web.ReadAuthToken(sockPath))
+		if err := web.OpenBrowser(web.WithAuthToken(targetURL, tok)); err != nil {
 			return fmt.Errorf("open browser for %s: %w", targetURL, err)
 		}
 		opened = true
@@ -476,7 +478,7 @@ func runWebServeDashboard(ctx context.Context, dbPath, sockPath string, spec web
 	}
 	_, _ = fmt.Fprintf(stdout, "bright web serving at %s (Ctrl-C to stop)\n", u)
 	if spec.open {
-		_ = web.OpenBrowser(u)
+		_ = web.OpenBrowser(web.WithAuthToken(u, srv.AuthToken()))
 	}
 	sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -487,7 +489,7 @@ func runWebServeDashboard(ctx context.Context, dbPath, sockPath string, spec web
 	return srv.Stop(shutCtx)
 }
 
-func runWebActions(ctx context.Context, sockPath, fileFilter string, stdout io.Writer) error {
+func runWebActions(ctx context.Context, dbPath, sockPath, fileFilter string, stdout io.Writer) error {
 	dc, err := daemon.Dial(sockPath)
 	if err != nil {
 		return fmt.Errorf("bright daemon not running on %s: %w", sockPath, err)
@@ -502,10 +504,11 @@ func runWebActions(ctx context.Context, sockPath, fileFilter string, stdout io.W
 	}
 	sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return streamWebActions(sigCtx, st.WebURL, fileFilter, stdout)
+	tok := cmp.Or(web.ReadAuthToken(dbPath), web.ReadAuthToken(sockPath))
+	return streamWebActions(sigCtx, st.WebURL, tok, fileFilter, stdout)
 }
 
-func streamWebActions(ctx context.Context, baseURL, fileFilter string, stdout io.Writer) error {
+func streamWebActions(ctx context.Context, baseURL, token, fileFilter string, stdout io.Writer) error {
 	streamURL := strings.TrimRight(baseURL, "/") + "/md/api/actions/stream"
 	if strings.TrimSpace(fileFilter) != "" {
 		abs, err := filepath.Abs(fileFilter)
@@ -517,6 +520,9 @@ func streamWebActions(ctx context.Context, baseURL, fileFilter string, stdout io
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamURL, nil)
 	if err != nil {
 		return err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

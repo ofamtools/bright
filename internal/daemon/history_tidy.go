@@ -6,15 +6,18 @@ import (
 	"fmt"
 	"os"
 	"time"
+
+	"ofam.dev/mabuchii/internal/store"
 )
 
 const (
-	historyTidyFirst = 2 * time.Minute // a daemon that just started has other work
-	historyTidyEvery = time.Minute     // how often it is asked whether something is due
-	historyTidyAgain = time.Hour       // after an error
+	historyTidyFirst      = 2 * time.Minute // a daemon that just started has other work
+	historyTidyEvery      = time.Minute     // how often it is asked whether something is due
+	historyTidyAgain      = time.Hour       // after an error
+	eventRetentionCadence = time.Hour       // how often rolling event retention + incremental vacuum runs once caught up
 )
 
-// historyTidy removes old steps from the history, away from everything else.
+// historyTidy removes old steps and expired events from the history, away from everything else.
 type historyTidy struct {
 	cancel context.CancelFunc
 	ended  chan struct{}
@@ -23,7 +26,22 @@ type historyTidy struct {
 func (s *Server) startHistoryTidy() *historyTidy {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &historyTidy{cancel: cancel, ended: make(chan struct{})}
-	go h.run(ctx, s.dispatcher.TidyHistory)
+	var lastRetention time.Time
+	tidy := func(ctx context.Context) error {
+		stepErr := s.dispatcher.TidyHistory(ctx)
+		if lastRetention.IsZero() || time.Since(lastRetention) >= eventRetentionCadence {
+			pruned, err := s.store.TidyEvents(ctx, time.Now())
+			if err != nil {
+				return errors.Join(stepErr, err)
+			}
+			// If we hit the batch cap, keep draining on the next tick; otherwise wait a full cadence.
+			if pruned < store.EventPruneBatchLimit {
+				lastRetention = time.Now()
+			}
+		}
+		return stepErr
+	}
+	go h.run(ctx, tidy)
 	return h
 }
 

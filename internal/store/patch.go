@@ -147,6 +147,7 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 	stampPageNews(ctx, after.Kind, before.Props, patch, after.Props, now)
 	keepOldTopicName(before, after)
 	applyInlineAutoTagsToProps(after.Props, inlineTags)
+	s.redactPropsLocked(ctx, after.Kind, after.Props)
 
 	raw, err := json.Marshal(after.Props)
 	if err != nil {
