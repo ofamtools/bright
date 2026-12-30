@@ -607,6 +607,10 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("action is required"))
 		return
 	}
+	if isWebSecuritySettingMutation(req.Action, req.Args) {
+		writeErr(w, http.StatusForbidden, errors.New("web.* security settings cannot be modified over HTTP; edit them in the TUI or CLI"))
+		return
+	}
 	if isExecAction(req.Action) && !s.allowExecActions(r.Context()) {
 		writeErr(w, http.StatusForbidden, fmt.Errorf("action %q is disabled over HTTP; enable setting %q to allow it", req.Action, SettingWebAllowExecActions))
 		return
