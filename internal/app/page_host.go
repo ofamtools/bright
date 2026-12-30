@@ -251,6 +251,7 @@ var _ interface {
 	page.PaneTurns
 	page.PaneUnreadTurns
 	page.RecordCounter
+	page.NounVersions
 	page.StoredSteps
 	page.UnifiedSideNavHost
 	page.UndoTreeSource
@@ -369,6 +370,7 @@ func (d pageSnapshot) TrackedTasks(ref domain.Ref) []string      { return d.ui.t
 func (d pageSnapshot) Relations(edge string) []domain.Relation   { return d.ui.relations(edge) }
 func (d pageSnapshot) Replying() (domain.Ref, bool)              { return d.app.replyingThread() }
 func (d pageSnapshot) Version() int64                            { return d.lib.dataVersion() }
+func (d pageSnapshot) NounVersion(kinds ...string) int64         { return d.ui.nounVersion(kinds...) }
 func (d pageSnapshot) RecordsVersion(kind string) int64          { return d.app.recordsVersion(kind) }
 func (d pageSnapshot) Epoch() int64                              { return d.lib.dataVersion() }
 func (d pageSnapshot) Graph(ref domain.Ref, depth int) page.Graph {

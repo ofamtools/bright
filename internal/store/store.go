@@ -82,7 +82,7 @@ func Open(path string) (*Store, error) {
 // Close waits for the readings that go on, and closes all connections. The one that writes goes
 // last, so that SQLite can put the write-ahead file away.
 func (s *Store) Close() error {
-	defer s.memory.close()
+	s.memory.close() // first: it reads, and takes the lock for that
 	readErr := s.readers.close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -116,8 +116,10 @@ func (s *Store) Epoch() int64 {
 // who shows the data reads all of them again.
 func (s *Store) BumpEpoch() int64 {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.moveEpochBlindLocked()
+	epoch := s.moveEpochBlindLocked()
+	s.mu.Unlock()
+	s.published(context.Background())
+	return epoch
 }
 
 // Subscribe registers a callback invoked after every committed mutation event.
@@ -733,7 +735,7 @@ func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref 
 // notify follows every write of this process, after its lock is free again. The memory takes the
 // write in before anybody hears of it.
 func (s *Store) notify(ev domain.Event) {
-	s.memory.took(context.Background())
+	s.published(context.Background())
 	if ev.Ref == readConnections {
 		s.sizeReadPool(context.Background())
 	}

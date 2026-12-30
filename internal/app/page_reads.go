@@ -22,16 +22,18 @@ func (e graphEntry) freshFS(now time.Time) bool { return now.Sub(e.at) < fsGraph
 
 // pageReads is where a frame reads what the lists of the window do not have. The window answers
 // from memory; what it found, and what is not there, is kept until something is written (graphs
-// also until the live panes change).
+// also until the live panes change). What takes all turns or panes to work out has the version of
+// those as its key, so that no other write has it made again.
 type pageReads struct {
 	store      *store.Store
 	window     *store.Window
-	epoch      int64
+	from       *store.Snapshot // the one that the answers are of
 	panesSig   string
 	records    map[domain.Ref]foundRecord
 	lists      map[latestQuery][]domain.Record
 	graphs     map[graphQuery]graphEntry
 	paneLatest map[string]time.Time
+	latestVer  int64
 	paneUnread map[string]int
 	unreadVer  int64
 	childPanes map[string][]domain.Record
@@ -57,7 +59,7 @@ type graphQuery struct {
 }
 
 func newPageReads(st *store.Store) *pageReads {
-	r := &pageReads{store: st, epoch: -1}
+	r := &pageReads{store: st}
 	if st != nil {
 		r.window = st.NewWindow()
 	}
@@ -67,7 +69,7 @@ func newPageReads(st *store.Store) *pageReads {
 func (r *pageReads) shown() *store.Window { return r.window }
 
 func (r *pageReads) forget() {
-	r.epoch = -1
+	r.from = nil
 	r.panesSig = ""
 	r.graphs = nil
 	r.paneLatest = nil
@@ -84,12 +86,12 @@ func (r *pageReads) fresh() bool {
 	if r.store == nil {
 		return false
 	}
-	if ep := r.store.Epoch(); ep != r.epoch {
-		r.epoch = ep
+	_ = r.window.Open(context.Background())
+	if now := r.window.Latest(); now != r.from {
+		r.from = now
 		r.records = map[domain.Ref]foundRecord{}
 		r.lists = map[latestQuery][]domain.Record{}
 		r.graphs = map[graphQuery]graphEntry{}
-		r.paneLatest, r.paneUnread, r.childPanes = nil, nil, nil
 	}
 	return true
 }
@@ -115,36 +117,36 @@ func (r *pageReads) setGraph(ref domain.Ref, depth int, g page.Graph) {
 	r.graphs[graphQuery{ref: ref, depth: depth}] = graphEntry{graph: g, at: time.Now()}
 }
 
-func (r *pageReads) paneLatestTurn(paneID string) (time.Time, bool) {
-	if !r.fresh() || r.paneLatest == nil {
+func (r *pageReads) paneLatestTurn(paneID string, ver int64) (time.Time, bool) {
+	if r.store == nil || r.paneLatest == nil || r.latestVer != ver {
 		return time.Time{}, false
 	}
 	return r.paneLatest[paneID], true
 }
 
-func (r *pageReads) setPaneLatest(m map[string]time.Time) {
-	if r.fresh() {
-		r.paneLatest = m
+func (r *pageReads) setPaneLatest(m map[string]time.Time, ver int64) {
+	if r.store != nil {
+		r.paneLatest, r.latestVer = m, ver
 	}
 }
 
 func (r *pageReads) paneUnreadBy(paneID string, ver int64, build func() map[string]int) int {
-	if r.fresh() && r.paneUnread != nil && r.unreadVer == ver {
+	if r.store != nil && r.paneUnread != nil && r.unreadVer == ver {
 		return r.paneUnread[paneID]
 	}
 	m := build()
-	if r.fresh() {
+	if r.store != nil {
 		r.paneUnread, r.unreadVer = m, ver
 	}
 	return m[paneID]
 }
 
 func (r *pageReads) childPanesBy(parentID string, ver int64, build func() map[string][]domain.Record) []domain.Record {
-	if r.fresh() && r.childPanes != nil && r.childVer == ver {
+	if r.store != nil && r.childPanes != nil && r.childVer == ver {
 		return r.childPanes[parentID]
 	}
 	m := build()
-	if r.fresh() {
+	if r.store != nil {
 		r.childPanes, r.childVer = m, ver
 	}
 	return m[parentID]

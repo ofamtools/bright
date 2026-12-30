@@ -35,6 +35,9 @@ func appendNestedKeys(base []page.Key) []page.Key {
 	return base
 }
 
+// nounsListed are the panes and turns of the rail, what waits for the owner, and what names them.
+var nounsListed = append([]string{"turn", "decision", "question", "message", "lane", "run", "scope", "tag", "noun"}, page.ProjectNouns...)
+
 type recordVersions interface{ RecordsVersion(string) int64 }
 
 func (p *Page) nestedList(s page.Snapshot, pal render.Palette) panenav.List {
@@ -46,12 +49,12 @@ func (p *Page) nestedList(s page.Snapshot, pal render.Palette) panenav.List {
 	// As on By Pane, live terminals can change independently of the saved
 	// records. Include their ordering, status, names and activity in the key.
 	var stamp strings.Builder
-	fmt.Fprintf(&stamp, "%d %d %d %q %t %t %t %t %t %q %#v", s.Epoch(), versions.RecordsVersion("turn"), versions.RecordsVersion("pane"),
+	fmt.Fprintf(&stamp, "%d %d %d %q %q %t %t %t %t %t %q %#v", page.Version(s, nounsListed...), versions.RecordsVersion("turn"), versions.RecordsVersion("pane"), p.navSettings.Stamp(s, "ui.*", "scope.active"),
 		p.task, p.includeClosed, opts.StablePanes, s.Flag(panenav.SidebarUnreadPanesSetting, true),
 		s.Flag("ui.scope_enabled", true), s.Flag("ui.project_filter_keep_unassigned", true), s.Search(), s.FilterMode("pane"))
 	active := page.NewActivePanes(s)
 	fmt.Fprintf(&stamp, " %q %t", s.FilterMode("*").ID, active.Only())
-	for _, kind := range []string{"decision", "question", "setting", "scope"} {
+	for _, kind := range []string{"decision", "question", "scope"} {
 		fmt.Fprintf(&stamp, " %d", versions.RecordsVersion(kind))
 	}
 	for _, wp := range s.Workspace(p.task) {

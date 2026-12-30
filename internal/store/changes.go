@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
 
@@ -92,6 +93,7 @@ func (l *changeLog) since(epoch, now int64) (touched map[domain.Ref]touch, ok bo
 func (s *Store) moveEpochLocked(touches ...touch) int64 {
 	epoch := s.epoch.Add(1)
 	s.changes.add(epoch, touches)
+	s.memory.nudge()
 	return epoch
 }
 
@@ -99,27 +101,63 @@ func (s *Store) moveEpochLocked(touches ...touch) int64 {
 func (s *Store) moveEpochBlindLocked() int64 {
 	epoch := s.epoch.Add(1)
 	s.changes.begin(epoch)
+	s.memory.nudge()
 	return epoch
 }
 
 // anyRecord is the reference of a signal that stands for all records and relations.
 var anyRecord = domain.Ref{Kind: "*", ID: "*"}
 
-// outsideTouch is what an event of another process touched. renamed says that the record had
-// another name before. ok is false for anything that does not name all that it changed.
-func outsideTouch(ev domain.Event, renamed bool) (t touch, ok bool) {
-	if ev.Ref == anyRecord || renamed {
-		return touch{}, false
+// touchedKey is where an event says what it touched, when that is more than its own record.
+const touchedKey = "touched"
+
+// loggedRef is a touch as an event keeps it, for the other processes that show the data.
+type loggedRef struct {
+	Kind   string `json:"kind"`
+	ID     string `json:"id"`
+	Record bool   `json:"record,omitempty"`
+	Around bool   `json:"around,omitempty"`
+}
+
+// logTouches puts them into the payload of an event. More than another process would read one by
+// one are left out.
+func logTouches(payload map[string]any, touches []touch) {
+	if len(touches) > mostTouched {
+		return
+	}
+	list := make([]loggedRef, len(touches))
+	for i, t := range touches {
+		list[i] = loggedRef{Kind: t.on().Kind, ID: t.on().ID, Record: t.hasRecord(), Around: t.hasAround()}
+	}
+	payload[touchedKey] = list
+}
+
+// outsideTouches is what an event of another process touched. logged is what the event itself says
+// of it, and renamed that the record had another name before. ok is false for anything that does not
+// name all that it changed.
+func outsideTouches(ev domain.Event, renamed bool, logged string) (touches []touch, ok bool) {
+	if ev.Ref == anyRecord {
+		return nil, false
+	}
+	if logged != "" {
+		var list []loggedRef
+		if err := json.Unmarshal([]byte(logged), &list); err != nil {
+			return nil, false
+		}
+		for _, l := range list {
+			touches = append(touches, touch{ref: domain.Ref{Kind: l.Kind, ID: l.ID}, record: l.Record, around: l.Around})
+		}
+		return touches, true
 	}
 	switch ev.Kind {
 	case "relation.created", "relation.deleted":
-		return linked(ev.Ref), true
+		return []touch{linked(ev.Ref)}, true
 	case "record.created", "record.updated":
-		return wrote(ev.Ref), true
+		return []touch{wrote(ev.Ref)}, !renamed
 	case "record.deleted":
-		return replaced(ev.Ref), true
+		return []touch{replaced(ev.Ref)}, true
 	}
-	return touch{}, false // record.undone can bring relations back that start elsewhere
+	return nil, false // an undo from before events named what they touched
 }
 
 // Changes is what a Window took in when it was refreshed.

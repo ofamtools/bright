@@ -80,3 +80,39 @@ func TestFocusPagesReuseMatchesAndRestoreSelection(t *testing.T) {
 		t.Fatal("search miss must not show welcome")
 	}
 }
+
+// countedData counts by noun, as the app does.
+type countedData struct {
+	*pagingData
+	nouns map[string]int64
+}
+
+func (d countedData) NounVersion(kinds ...string) (n int64) {
+	for _, kind := range kinds {
+		n += d.nouns[kind]
+	}
+	return n
+}
+
+func TestOtherNounsDoNotExpireFocus(t *testing.T) {
+	s := countedData{&pagingData{data: data{records: []domain.Record{rec("document", "red", nil)}}}, map[string]int64{}}
+	p := newPage()
+	p.Facts(s)
+	for i := range 5 {
+		s.records = append(s.records, rec("turn", "u"+string(rune('1'+i)), props{"prompt": "go"}))
+	}
+	s.nouns["turn"]++ // new prompts show in the list
+	p.Facts(s)
+	scans := s.scans
+	s.records[5] = rec("turn", "u5", props{"prompt": "go", "response": "more"})
+	s.records = append(s.records, rec("setting", "sidebar.width", props{"value": 30}))
+	s.nouns["turn"]++
+	s.nouns["setting"]++
+	if p.Facts(s); scans != 2 || s.scans != scans {
+		t.Errorf("%d scans, then %d: an old turn or another setting made the list again", scans, s.scans)
+	}
+	s.nouns["document"]++
+	if p.Facts(s); s.scans != scans+1 {
+		t.Error("a document did not make the list again")
+	}
+}

@@ -309,7 +309,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	if s == nil {
 		return
 	}
-	stamp := fmt.Sprintf("%d %d %q %s", s.Epoch(), s.Version(), p.search.Text(), searchbox.Mode(s, "tag").ID)
+	stamp := fmt.Sprintf("%d %q %s", page.Version(s, "tag", "profile", "noun", "setting", "theme"), p.search.Text(), searchbox.Mode(s, "tag").ID)
 	if stamp == p.stamp {
 		return
 	}

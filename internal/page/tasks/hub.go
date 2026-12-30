@@ -79,29 +79,27 @@ type hubGroups [4][]domain.Record
 // hubMemo keeps the last hub index and bound lane strips until a record, view or live pane
 // changes. One key press asks for it many times, and building it reads every record.
 type hubMemo struct {
-	built                  bool
-	data                   taskStamp
-	running                projection[rowSet, bool]
-	threadCount            projection[rowSet, int]
-	gen                    int64
-	panes                  string
-	groups                 map[string]hubGroups
-	trees                  map[domain.Ref]laneTrees
-	laneTab                map[string][]domain.Record
-	ownLanes               map[string]map[string]bool
-	laneIdx                domain.LaneIndex
-	viewCache              view.Cache
-	strips                 map[string]view.Bound
-	cmdStrips              map[string]cmdStripData
-	subtasks               map[string][]subtaskState
-	summaryByTurn          map[string]domain.Record
-	summaryByPane          map[string]domain.Record
-	latestTurnByPane       map[string]domain.Record
-	latestPromptTurnByPane map[string]domain.Record
-	paneConvByID           map[string]paneConvStats
-	paneTaskByID           map[string]string
-	comments               map[string]taskCommentSummary
-	runningPanes           map[string]bool
+	reads         taskReads
+	built         bool
+	index         hubIndex
+	turns         hubTurns
+	data          taskStamp
+	turnsAt       int64
+	running       projection[rowSet, bool]
+	threadCount   projection[rowSet, int]
+	gen           int64 // moves with everything in here
+	rows          int64 // moves only with what the rows of the tasks show
+	panes         string
+	groups        map[string]hubGroups
+	trees         map[domain.Ref]laneTrees
+	viewCache     view.Cache
+	strips        map[string]view.Bound
+	cmdStrips     map[string]cmdStripData
+	subtasks      map[string][]subtaskState
+	summaryByTurn map[string]domain.Record
+	summaryByPane map[string]domain.Record
+	comments      map[string]taskCommentSummary
+	runningPanes  map[string]bool
 }
 
 // paneConvStats is a pure methodless DTO of conversation & attention counts for one pane.
@@ -120,78 +118,45 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 			wp.Record.ID, wp.Task, wp.Record.StringProp("runStatus"),
 			wp.Record.Title(), wp.Record.BoolProp("alive"), wp.Record.IntProp("waitingMessages"))
 	}
-	data := taskSnapshot(s)
-	if !m.built || m.data != data || m.panes != panes.String() {
-		groups, laneTab, ownLanes, laneIdx, latestTurnByPane, latestPromptTurnByPane, paneConvByID, paneTaskByID := buildHubIndex(s)
-		sumTurn, sumPane := buildSummaryIndex(s)
-		m.built = true
-		m.data = data
-		m.gen++
-		m.panes = panes.String()
-		m.groups = groups
-		m.trees = laneWorktrees(s)
-		m.laneTab = laneTab
-		m.ownLanes = ownLanes
-		m.laneIdx = laneIdx
-		m.strips = map[string]view.Bound{}
-		comments, taskComments := buildCommentIndex(s, groups)
-		for tid, recs := range taskComments {
-			g := groups[tid]
-			seen := make(map[domain.Ref]bool, len(g[2]))
-			for _, existing := range g[2] {
-				seen[existing.Ref()] = true
-			}
-			for _, c := range recs {
-				if !seen[c.Ref()] {
-					seen[c.Ref()] = true
-					g[2] = append(g[2], c)
-				}
-			}
-			groups[tid] = g
-		}
-		m.comments = comments
-		m.runningPanes = buildRunningPaneTasks(groups)
-		m.cmdStrips = buildCmdStripIndex(s, groups)
-		m.subtasks = subtaskStatuses(s)
-		m.summaryByTurn = sumTurn
-		m.summaryByPane = sumPane
-		m.latestTurnByPane = latestTurnByPane
-		m.latestPromptTurnByPane = latestPromptTurnByPane
-		m.paneConvByID = paneConvByID
-		m.paneTaskByID = paneTaskByID
+	data, turnsAt := m.stamp(s), page.Version(s, "turn")
+	other := !m.built || m.data != data || m.panes != panes.String()
+	if !other && m.turnsAt == turnsAt {
+		return m.groups
 	}
+	m.built, m.data, m.turnsAt, m.panes = true, data, turnsAt, panes.String()
+	m.gen++
+	if other {
+		m.index = *readHubIndex(s)
+		m.trees = laneWorktrees(s)
+		m.strips = map[string]view.Bound{}
+		m.subtasks = subtaskStatuses(s)
+		m.summaryByTurn, m.summaryByPane = buildSummaryIndex(s)
+	}
+	was := m.turns.looks()
+	m.turns = *m.index.turns(s)
+	if !other && was == m.turns.looks() {
+		m.groups = m.turns.under(m.groups)
+		return m.groups
+	}
+	m.rows++
+	m.groups, m.comments = m.index.with(&m.turns, s)
+	m.runningPanes = buildRunningPaneTasks(m.groups)
+	m.cmdStrips = buildCmdStripIndex(s, m.groups)
 	return m.groups
 }
 
-func (m *hubMemo) paneConv(paneID string) paneConvStats {
-	if paneID == "" {
-		return paneConvStats{}
-	}
-	return m.paneConvByID[paneID]
-}
+// stamp is what the page reads of the records, except the turns.
+func (m *hubMemo) stamp(s page.Snapshot) taskStamp { return m.reads.stamp(s) }
 
-func (m *hubMemo) latestTurn(paneID string) (domain.Record, bool) {
-	if paneID == "" {
-		return domain.Record{}, false
-	}
-	tr, ok := m.latestTurnByPane[paneID]
-	return tr, ok
-}
+func (m *hubMemo) paneConv(paneID string) paneConvStats { return m.turns.stats(paneID) }
+
+func (m *hubMemo) latestTurn(paneID string) (domain.Record, bool) { return m.turns.of(paneID) }
 
 func (m *hubMemo) latestPromptTurn(paneID string) (domain.Record, bool) {
-	if paneID == "" {
-		return domain.Record{}, false
-	}
-	tr, ok := m.latestPromptTurnByPane[paneID]
-	return tr, ok
+	return m.turns.prompt(paneID)
 }
 
-func (m *hubMemo) taskForPane(paneID string) string {
-	if paneID == "" {
-		return ""
-	}
-	return m.paneTaskByID[paneID]
-}
+func (m *hubMemo) taskForPane(paneID string) string { return m.turns.taskOf(paneID) }
 
 func (m *hubMemo) summaryForTurn(turnID string) (domain.Record, bool) {
 	if turnID == "" {
@@ -300,11 +265,11 @@ func buildSummaryIndex(s page.Snapshot) (byTurn, byPane map[string]domain.Record
 func (m *hubMemo) worktrees() map[domain.Ref]laneTrees { return m.trees }
 
 // lanesFor returns the Lanes tab rows for taskID, as of the last call of of.
-func (m *hubMemo) lanesFor(taskID string) []domain.Record { return m.laneTab[taskID] }
+func (m *hubMemo) lanesFor(taskID string) []domain.Record { return m.index.lanesFor(taskID) }
 
 // ownsLane reports whether r belongs to taskID (runs are always own).
 func (m *hubMemo) ownsLane(taskID string, r domain.Record) bool {
-	return r.Kind != "lane" || m.ownLanes[taskID][r.ID]
+	return r.Kind != "lane" || m.index.owns(taskID, r.ID)
 }
 
 // laneStrip returns the bound lane-square view for task t, or false when strips are off or empty.
@@ -320,7 +285,7 @@ func (m *hubMemo) laneStripPreloaded(t domain.Record, s page.Snapshot) (view.Bou
 	if b, ok := m.strips[t.ID]; ok {
 		return b, !b.Empty()
 	}
-	src := laneViewSource{snap: s, idx: m.laneIdx}
+	src := laneViewSource{snap: s, idx: m.index.lanes()}
 	b := m.viewCache.ForWithFallback(m.gen, src, t, "lanes", "", laneStripView, domain.Facts{Page: "tasks"})
 	m.strips[t.ID] = b
 	return b, !b.Empty()
@@ -396,206 +361,6 @@ func laneWorktrees(s page.Snapshot) map[domain.Ref]laneTrees {
 func laneLinkedTasks(r domain.Record, s page.Snapshot) []string {
 	ids := append([]string{r.StringProp("taskId")}, s.TrackedTasks(r.Ref())...)
 	return append(ids, s.LinkedTasks(r.Ref())...)
-}
-
-func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.Record, map[string]map[string]bool, domain.LaneIndex, map[string]domain.Record, map[string]domain.Record, map[string]paneConvStats, map[string]string) {
-	parents := map[string]string{}
-	for _, t := range s.TaskTree() {
-		parents[t.ID] = t.StringProp("parentId")
-	}
-	walkTasks := func(ids []string, visit func(string)) {
-		seen := map[string]bool{}
-		for _, id := range ids {
-			for ; id != "" && !seen[id]; id = parents[id] {
-				seen[id] = true
-				visit(id)
-			}
-		}
-	}
-	index := map[string]hubGroups{}
-	add := func(n int, r domain.Record, ids ...string) {
-		walkTasks(ids, func(id string) {
-			g := index[id]
-			g[n] = append(g[n], r)
-			index[id] = g
-		})
-	}
-	runTasks, paneTasks := map[string][]string{}, map[string][]string{}
-	forest := domain.BuildLaneForest(slices.Collect(s.Records("lane")))
-	runs := slices.Collect(s.Records("run"))
-	ownLanes := map[string]map[string]bool{}
-	touchedRoots := map[string]map[string]bool{}
-	for _, l := range forest.Ordered() {
-		ids := laneLinkedTasks(l, s)
-		rootID := forest.RootOf(l.ID)
-		walkTasks(ids, func(tid string) {
-			if ownLanes[tid] == nil {
-				ownLanes[tid] = map[string]bool{}
-				touchedRoots[tid] = map[string]bool{}
-			}
-			ownLanes[tid][l.ID] = true
-			touchedRoots[tid][rootID] = true
-		})
-		runTasks[l.ID] = ids
-		if id := hubPaneID(l); id != "" {
-			paneTasks[id] = append(paneTasks[id], ids...)
-		}
-	}
-	laneTab := map[string][]domain.Record{}
-	for tid, roots := range touchedRoots {
-		own := ownLanes[tid]
-		for _, r := range forest.Roots() {
-			if !roots[r.ID] {
-				continue
-			}
-			tree := forest.Tree(r.ID)
-			allOwn := own[r.ID]
-			laneTab[tid] = append(laneTab[tid], tree...)
-			g := index[tid]
-			for _, l := range tree {
-				if allOwn {
-					own[l.ID] = true
-				}
-				if own[l.ID] {
-					g[0] = append(g[0], l)
-				}
-			}
-			index[tid] = g
-		}
-	}
-	for _, r := range runs {
-		ids := laneLinkedTasks(r, s)
-		walkTasks(ids, func(tid string) {
-			g := index[tid]
-			g[0] = append(g[0], r)
-			index[tid] = g
-			laneTab[tid] = append(laneTab[tid], r)
-		})
-		runTasks[r.ID] = ids
-		if id := hubPaneID(r); id != "" {
-			paneTasks[id] = append(paneTasks[id], ids...)
-		}
-	}
-	panes := map[string]domain.Record{}
-	paneTaskByID := map[string]string{}
-	latestTurnByPane := map[string]domain.Record{}
-	latestPromptTurnByPane := map[string]domain.Record{}
-	paneConvByID := map[string]paneConvStats{}
-	var order []string
-	put := func(r domain.Record, wsTask string) {
-		if _, ok := panes[r.ID]; !ok {
-			order = append(order, r.ID)
-		}
-		panes[r.ID] = r
-		tid := cmp.Or(strings.TrimSpace(wsTask), strings.TrimSpace(r.StringProp("taskId")))
-		if tid != "" && paneTaskByID[r.ID] == "" {
-			paneTaskByID[r.ID] = tid
-		}
-		paneTasks[r.ID] = append(paneTasks[r.ID], tid)
-	}
-	for r := range s.Records("pane") {
-		put(r, "")
-	}
-	for _, wp := range s.Workspace("") {
-		put(wp.Record, wp.Task)
-	}
-	for _, id := range order {
-		linked := s.LinkedTasks(domain.Ref{Kind: "pane", ID: id})
-		paneTasks[id] = append(paneTasks[id], linked...)
-		if paneTaskByID[id] == "" {
-			for _, tid := range linked {
-				if tid = strings.TrimSpace(tid); tid != "" {
-					paneTaskByID[id] = tid
-					break
-				}
-			}
-		}
-		if paneTaskByID[id] == "" {
-			for _, tid := range paneTasks[id] {
-				if tid = strings.TrimSpace(tid); tid != "" {
-					paneTaskByID[id] = tid
-					break
-				}
-			}
-		}
-		add(1, panes[id], paneTasks[id]...)
-	}
-	showCodeFiles := s.Flag(domain.CodeFileInArtifactsSetting, false)
-	for _, kind := range []string{"decision", "question", "document", "pr", "snippet", "link", "video", "turn"} {
-		records := slices.Collect(s.Records(kind))
-		if kind == "turn" { // the order of the conversation
-			slices.SortFunc(records, func(a, b domain.Record) int {
-				return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
-			})
-		}
-		for _, r := range records {
-			if r.Kind == "document" && !showCodeFiles && domain.ShouldFileAsCodeFile(r) {
-				continue
-			}
-			ids := append([]string{r.StringProp("taskId")}, paneTasks[r.StringProp("paneId")]...)
-			ids = append(ids, s.LinkedTasks(r.Ref())...)
-			if r.Kind == "turn" {
-				if pid := strings.TrimSpace(r.StringProp("paneId")); pid != "" {
-					latestTurnByPane[pid] = r
-					st := paneConvByID[pid]
-					st.turns++
-					// A prompt that was just sent is unread too; only an answer is a reply to read.
-					// Interactive shell commands typed by the owner never count as unread agent replies.
-					st.hasResponse = domain.TurnHasAnswer(r)
-					if st.hasResponse && r.BoolProp("unread") && !domain.IsShellHarness(r.StringProp("harness")) {
-						st.unread++
-					}
-					if strings.TrimSpace(r.StringProp("prompt")) != "" {
-						latestPromptTurnByPane[pid] = r
-						st.hasPrompt = true
-					}
-					paneConvByID[pid] = st
-					if paneTaskByID[pid] == "" {
-						if tid := strings.TrimSpace(r.StringProp("taskId")); tid != "" {
-							paneTaskByID[pid] = tid
-						}
-					}
-				}
-				add(3, r, ids...)
-			} else {
-				if (r.Kind == "question" || r.Kind == "decision") && domain.NeedsAnswer(r) {
-					if pid := strings.TrimSpace(r.StringProp("paneId")); pid != "" {
-						st := paneConvByID[pid]
-						st.openQuestions++
-						paneConvByID[pid] = st
-					}
-				}
-				ids = append(ids, runTasks[r.StringProp("runId")]...)
-				add(2, r, ids...)
-			}
-		}
-	}
-	// Include any other noun (page, context, command, service, slack_message, repo, worktree, custom nouns, etc.)
-	// assigned to a task so literally anything assigned to a task surfaces in the Task Hub!
-	skipKind := map[string]bool{
-		"task": true, "lane": true, "run": true, "pane": true, "turn": true,
-		"decision": true, "question": true, "document": true, "pr": true, "snippet": true, "link": true, "video": true,
-		domain.CodeFileKind: !showCodeFiles,
-		"project":           true, "tag": true, "noun": true, "setting": true, "theme": true, "binding": true,
-		"mode": true, "harness": true, "profile": true, "step": true, "step_signal": true, "summary_report": true,
-	}
-	for _, sc := range s.Schemas() {
-		if skipKind[sc.Kind] {
-			continue
-		}
-		for _, r := range s.Find(sc.Kind, "") {
-			ids := append([]string{r.StringProp("taskId")}, s.LinkedTasks(r.Ref())...)
-			if pid := r.StringProp("paneId"); pid != "" {
-				ids = append(ids, paneTasks[pid]...)
-			}
-			if rid := r.StringProp("runId"); rid != "" {
-				ids = append(ids, runTasks[rid]...)
-			}
-			add(2, r, ids...)
-		}
-	}
-	laneIdx := domain.BuildLaneIndex(forest, runs, func(r domain.Record) []string { return laneLinkedTasks(r, s) })
-	return index, laneTab, ownLanes, laneIdx, latestTurnByPane, latestPromptTurnByPane, paneConvByID, paneTaskByID
 }
 
 // taskViews sorts tasks into All, Active, Needs You and Done. active says what Active shows.

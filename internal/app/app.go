@@ -45,6 +45,7 @@ type App struct {
 	taskIndex   taskIndex
 	projectIdx  projectIndex
 	dotCache    dotViewCache
+	dotSettings page.SettingsRead
 	store       *store.Store
 	catalog     *catalog.Catalog
 	keymap      *keymap.Resolver
@@ -253,6 +254,7 @@ func New(opts Options) *App {
 	a.store.Subscribe(func(_ domain.Event) {
 		a.markDirty()
 	})
+	a.store.OnSnapshot(a.markDirty) // also for what no event tells of
 	a.loadComposerDraft()
 	a.resume.hold(opts.Resume)
 	a.prototypes.openOnLead()

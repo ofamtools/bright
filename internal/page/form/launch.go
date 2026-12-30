@@ -627,7 +627,7 @@ func (p *Launch) ensureSynced(s page.Snapshot) {
 	if s == nil {
 		return
 	}
-	ver := s.Version()
+	ver := page.Version(s)
 	if !p.synced {
 		p.synced = true
 		p.lastVersion = ver

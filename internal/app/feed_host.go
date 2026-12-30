@@ -208,13 +208,13 @@ func cleanRecentLines(lines []string, n int) []string {
 	return lines[max(0, len(lines)-n):]
 }
 
-// childPanesByParent indexes non-archived child panes by parentId once per data version
+// childPanesByParent indexes non-archived child panes by parentId once per version of the panes
 // so callers never scan all panes and relations per pane on every frame.
 func (l *library) childPanesByParent(parentPaneID string) []domain.Record {
 	if parentPaneID == "" {
 		return nil
 	}
-	return l.reads.childPanesBy(parentPaneID, l.dataVersion(), func() map[string][]domain.Record {
+	return l.reads.childPanesBy(parentPaneID, l.ui.nounVersion("pane"), func() map[string][]domain.Record {
 		byParent, seen := map[string][]domain.Record{}, map[[2]string]bool{}
 		add := func(parentID string, rec domain.Record) {
 			if key := [2]string{parentID, rec.ID}; parentID != "" && rec.ID != "" && !rec.BoolProp("archived") && !seen[key] {
@@ -275,7 +275,8 @@ func (l *library) paneLatestTurn(paneID string) time.Time {
 	if paneID == "" {
 		return time.Time{}
 	}
-	if ts, ok := l.reads.paneLatestTurn(paneID); ok {
+	version := l.ui.nounVersion("turn")
+	if ts, ok := l.reads.paneLatestTurn(paneID, version); ok {
 		return ts
 	}
 	showArchived := l.ui.settingBool("ui.show_archived", false)
@@ -304,7 +305,7 @@ func (l *library) paneLatestTurn(paneID string) time.Time {
 			latestPrompt[pid] = ts
 		}
 	}
-	l.reads.setPaneLatest(latestPrompt)
+	l.reads.setPaneLatest(latestPrompt, version)
 	return latestPrompt[paneID]
 }
 

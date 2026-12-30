@@ -41,6 +41,8 @@ type Page struct {
 	sorted                                                                 shelf
 	det                                                                    detail
 	stamp                                                                  string
+	reads                                                                  page.EveryNounBut
+	settings                                                               page.SettingsRead
 	builtAt, wake, now                                                     time.Time
 	loaded, nestedOn, hideRail, mine                                       bool
 	reloadSeq, lastW, lastH, storyFrom                                     int
@@ -467,8 +469,8 @@ func (p *Page) refresh(s page.Snapshot, immediate bool) {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
 		names.WriteString(rec.StringProp("taskId") + rec.StringProp("title") + " ")
 	}
-	stamp := fmt.Sprintf("%d %d %t %t %t %t %t %t %t %q %t %q %s|%s",
-		s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), s.Flag(panenav.StableSortSetting, true),
+	stamp := fmt.Sprintf("%d %q %t %t %t %t %t %t %t %q %t %q %s|%s",
+		p.reads.Version(s, "setting", "step", "step_signal"), p.settings.Stamp(s, "ui.*", "scope.active"), s.Flag(StablePanesSetting, true), s.Flag(panenav.StableSortSetting, true),
 		s.Flag(FullPaneInfoSetting, true), s.Flag(sections.AllDotBadgesSetting, true),
 		s.Flag(sections.BadgeSectionSetting, true), s.Flag(sections.DocRowsSetting, true),
 		s.Flag(sections.UnreadBadgeSetting, true), defaultBadgeSetting(s), p.nestedOn,

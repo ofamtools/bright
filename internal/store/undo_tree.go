@@ -382,16 +382,18 @@ func (s *Store) applyTreeStep(ctx context.Context, r domain.UndoNode, undo bool)
 		if r.BatchID != "" {
 			payload["batchId"] = r.BatchID
 		}
+		var touches []touch
 		if o.del {
-			err = s.deleteRecordTx(ctx, tx, o.ref)
+			touches, err = s.deleteRecordTx(ctx, tx, o.ref)
 			payload["removed"] = o.ref.String()
 		} else {
-			err = s.writeRestoredRecordTx(ctx, tx, o.rec, o.dropRef, o.rels, schemas[o.rec.Kind], now)
+			touches, err = s.writeRestoredRecordTx(ctx, tx, o.rec, o.dropRef, o.rels, schemas[o.rec.Kind], now)
 			payload["restored"] = o.rec.Ref().String()
 		}
 		if err != nil {
 			break
 		}
+		logTouches(payload, touches)
 		var ev domain.Event
 		if ev, err = s.appendEventTx(skipCtx, tx, evKind, o.ref, payload); err != nil {
 			break

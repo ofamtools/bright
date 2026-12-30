@@ -130,7 +130,8 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 	after.Kind = newRef.Kind
 	after.ID = newRef.ID
 	after.UpdatedAt = now
-	after.Epoch = s.moveEpochLocked(replaced(oldRef), replaced(newRef))
+	touches := []touch{replaced(oldRef), replaced(newRef)}
+	after.Epoch = s.moveEpochLocked(touches...)
 	if rewrittenSelf, changed := rewritePropsForRelink(after, schemaByKind[after.Kind], oldRef, newRef); changed {
 		after.Props = rewrittenSelf
 	}
@@ -185,6 +186,7 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 			s.mu.Unlock()
 			return RelinkResult{}, fmt.Errorf("marshal cascaded props for %s: %w", rec.Ref(), merr)
 		}
+		touches = append(touches, wrote(rec.Ref()))
 		ep := s.moveEpochLocked(wrote(rec.Ref()))
 		if _, uerr := tx.ExecContext(ctx,
 			`UPDATE records SET props_json=?, updated_at=?, epoch=? WHERE kind=? AND id=?`,
@@ -213,7 +215,7 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 	}
 
 	// 4. Record an audited ChangeSet event in the ledger.
-	ev, err := s.appendEventTx(ctx, tx, "record.updated", newRef, map[string]any{
+	payload := map[string]any{
 		"before":           before,
 		"after":            after,
 		"relink":           true,
@@ -221,7 +223,9 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 		"newRef":           newRef.String(),
 		"relationsUpdated": relationsUpdated,
 		"recordsUpdated":   recordsUpdated,
-	})
+	}
+	logTouches(payload, touches)
+	ev, err := s.appendEventTx(ctx, tx, "record.updated", newRef, payload)
 	if err != nil {
 		_ = tx.Rollback()
 		s.mu.Unlock()

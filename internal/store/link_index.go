@@ -44,34 +44,25 @@ func compareRefs(a, b domain.Ref) int {
 	return cmp.Or(strings.Compare(a.Kind, b.Kind), strings.Compare(a.ID, b.ID))
 }
 
-// linkIndex has every relation at both of its ends, and in one list. A write changes only the
-// entries of the records that it links. The list is brought up to date when somebody asks for it.
+// linkIndex has every relation at both of its ends, and in one list. Nobody changes one: taking in
+// a write gives another, with other entries for the records that the write links.
 type linkIndex struct {
-	byRef     map[domain.Ref][]*storedLink // the newest first
-	order     []*storedLink                // the list, in its order
-	relations []domain.Relation            // the list, as others get it: never changed in place
-	came      map[linkKey]*storedLink      // not in the list yet
-	gone      map[linkKey]*storedLink      // still in the list
+	byRef shards[domain.Ref, []*storedLink] // the newest first
+	list  *linkList
 }
 
 // newLinkIndex takes relations that come the newest first.
-func newLinkIndex(links []storedLink) *linkIndex {
-	x := &linkIndex{
-		byRef: map[domain.Ref][]*storedLink{}, came: map[linkKey]*storedLink{}, gone: map[linkKey]*storedLink{},
-		order: make([]*storedLink, len(links)), relations: make([]domain.Relation, len(links)),
-	}
-	x.fill(links)
-	return x
-}
-
-func (x *linkIndex) fill(links []storedLink) {
+func newLinkIndex(links []storedLink) linkIndex {
+	order, byRef := make([]*storedLink, len(links)), shards[domain.Ref, []*storedLink]{}.edit()
 	for i := range links {
 		link := &links[i]
-		x.order[i], x.relations[i] = link, link.relation()
+		order[i] = link
 		for _, end := range link.ends() {
-			x.byRef[end] = append(x.byRef[end], link)
+			at, _ := byRef.get(end)
+			byRef.set(end, append(at, link))
 		}
 	}
+	return linkIndex{byRef: byRef.done(), list: madeList(order)}
 }
 
 // ends are the records that the relation links: one, when it links a record to itself.
@@ -84,8 +75,8 @@ func (l storedLink) ends() []domain.Ref {
 
 func compareLinks(a, b *storedLink) int { return a.compare(*b) }
 
-func (x *linkIndex) of(ref domain.Ref) []domain.Relation {
-	links := x.byRef[ref]
+func (x linkIndex) of(ref domain.Ref) []domain.Relation {
+	links, _ := x.byRef.get(ref)
 	if len(links) == 0 {
 		return nil
 	}
@@ -96,92 +87,56 @@ func (x *linkIndex) of(ref domain.Ref) []domain.Relation {
 	return out
 }
 
-// take puts the relations that were read in place of those of the touched records, and says which
-// came and went.
-func (x *linkIndex) take(touched map[domain.Ref]touch, read []storedLink) (changed []domain.Relation) {
+func (x linkIndex) all() []domain.Relation { return x.list.all() }
+
+// take gives the index with the relations that were read in place of those of the touched records,
+// and says which came and went.
+func (x linkIndex) take(touched map[domain.Ref]touch, read []storedLink) (next linkIndex, changed []domain.Relation) {
 	fresh := make(map[linkKey]storedLink, len(read))
 	for _, link := range read {
 		fresh[link.key()] = link
 	}
 	old := map[linkKey]*storedLink{}
 	for ref, t := range touched {
-		for _, link := range x.byRef[ref] {
+		links, _ := x.byRef.get(ref)
+		for _, link := range links {
 			if t.hasAround() || link.relation().From == ref {
 				old[link.key()] = link
 			}
 		}
 	}
+	var gone, came []*storedLink
 	for _, link := range slices.SortedFunc(maps.Values(old), compareLinks) {
 		if now, still := fresh[link.key()]; still && link.same(now) {
 			delete(fresh, link.key())
 			continue
 		}
-		x.remove(link)
-		changed = append(changed, link.relation())
+		gone, changed = append(gone, link), append(changed, link.relation())
 	}
 	for _, link := range slices.SortedFunc(maps.Values(fresh), storedLink.compare) {
-		x.add(&link)
-		changed = append(changed, link.relation())
+		came, changed = append(came, &link), append(changed, link.relation())
 	}
-	return changed
-}
-
-func (x *linkIndex) add(link *storedLink) {
-	for _, end := range link.ends() {
-		at, _ := slices.BinarySearchFunc(x.byRef[end], link, compareLinks)
-		x.byRef[end] = slices.Insert(x.byRef[end], at, link)
+	if len(changed) == 0 {
+		return x, nil
 	}
-	x.came[link.key()] = link
-}
-
-func (x *linkIndex) remove(link *storedLink) {
-	for _, end := range link.ends() {
-		if at, ok := slices.BinarySearchFunc(x.byRef[end], link, compareLinks); ok {
-			x.byRef[end] = slices.Delete(x.byRef[end], at, at+1)
-		}
-		if len(x.byRef[end]) == 0 {
-			delete(x.byRef, end)
+	byRef := x.byRef.edit()
+	for _, link := range gone {
+		for _, end := range link.ends() {
+			links, _ := byRef.get(end)
+			links = slices.DeleteFunc(slices.Clone(links), func(l *storedLink) bool { return l == link })
+			if len(links) == 0 {
+				byRef.drop(end)
+			} else {
+				byRef.set(end, links)
+			}
 		}
 	}
-	if x.came[link.key()] == link { // the list never had it
-		delete(x.came, link.key())
-	} else {
-		x.gone[link.key()] = link
-	}
-}
-
-// listed is false while the list waits for relations that came or went.
-func (x *linkIndex) listed() bool { return len(x.came)+len(x.gone) == 0 }
-
-// all is the list. What did not change is copied as it is, and nothing is sorted again.
-func (x *linkIndex) all() []domain.Relation {
-	if x.listed() {
-		return x.relations
-	}
-	came := slices.SortedFunc(maps.Values(x.came), compareLinks)
-	gone := slices.SortedFunc(maps.Values(x.gone), compareLinks)
-	room := len(x.order) - len(gone) + len(came)
-	order, relations := make([]*storedLink, 0, room), make([]domain.Relation, 0, room)
-	from := 0
-	keep := func(to int) {
-		order, relations = append(order, x.order[from:to]...), append(relations, x.relations[from:to]...)
-		from = to
-	}
-	for len(came)+len(gone) > 0 {
-		if len(gone) > 0 && (len(came) == 0 || compareLinks(gone[0], came[0]) <= 0) {
-			at, _ := slices.BinarySearchFunc(x.order, gone[0], compareLinks)
-			keep(at)
-			from, gone = at+1, gone[1:]
-			continue
+	for _, link := range came {
+		for _, end := range link.ends() {
+			links, _ := byRef.get(end)
+			at, _ := slices.BinarySearchFunc(links, link, compareLinks)
+			byRef.set(end, slices.Insert(slices.Clone(links), at, link))
 		}
-		at, _ := slices.BinarySearchFunc(x.order, came[0], compareLinks)
-		keep(max(at, from))
-		order, relations = append(order, came[0]), append(relations, came[0].relation())
-		came = came[1:]
 	}
-	keep(len(x.order))
-	x.order, x.relations = order, relations
-	clear(x.came)
-	clear(x.gone)
-	return x.relations
+	return linkIndex{byRef: byRef.done(), list: x.list.with(gone, came)}, changed
 }

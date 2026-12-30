@@ -202,7 +202,7 @@ func (p *Page) refresh(s page.Snapshot, now bool) {
 	if s == nil {
 		return
 	}
-	stamp := fmt.Sprintf("%d %d %q %s", s.Epoch(), s.Version(), p.search.Text(), searchbox.Mode(s, "topic").ID)
+	stamp := fmt.Sprintf("%d %q %s", page.Version(s), p.search.Text(), searchbox.Mode(s, "topic").ID)
 	switch {
 	case stamp == p.stamp:
 		p.wake = time.Time{}

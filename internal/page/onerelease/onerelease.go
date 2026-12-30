@@ -27,7 +27,7 @@ type Page struct {
 	host  *declarative.Host
 	id    string // the release
 	book  *releasebook.Book
-	from  string // what the book was read from
+	from  int64 // what the book was read from
 	rows  []row
 	heads map[string]heading
 	note  string               // below the rows
@@ -238,13 +238,16 @@ func (p *Page) agent(rel releasebook.Release, s page.Snapshot) []page.Effect {
 	return say("No agent is at work on it now")
 }
 
+// nounsShown are those of the book, and what the page says besides.
+var nounsShown = append([]string{"change", "binding", "decision", "question", "setting", "noun"}, releasebook.Nouns...)
+
 // stamp changes with the records and with what makes the rows.
 func (p *Page) stamp(s page.Snapshot) string {
-	return fmt.Sprintf("%d %d %s %q %s %d", s.Epoch(), s.Version(), p.id, s.Search(), s.FilterMode("*").ID, s.Now().Unix()/5)
+	return fmt.Sprintf("%d %s %q %s %d", page.Version(s, nounsShown...), p.id, s.Search(), s.FilterMode("*").ID, s.Now().Unix()/5)
 }
 
 func (p *Page) read(s page.Snapshot) (out declarative.Reading) {
-	if from := fmt.Sprint(s.Epoch(), s.Version()); p.book == nil || from != p.from {
+	if from := page.Version(s, releasebook.Nouns...); p.book == nil || from != p.from {
 		p.book, p.from = releasebook.Read(s), from
 	}
 	p.keep(rows{})

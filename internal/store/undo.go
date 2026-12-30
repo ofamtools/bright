@@ -90,14 +90,15 @@ func isBackgroundNoiseEvent(ev domain.Event) bool {
 	return ev.Ref.Kind == "draft" || ev.Ref.Kind == "step_signal" || ev.Ref.Kind == "message"
 }
 
-func (s *Store) writeRestoredRecordTx(ctx context.Context, tx *sql.Tx, rec domain.Record, dropRef domain.Ref, rels []domain.Relation, schema domain.NounSchema, now time.Time) error {
+// writeRestoredRecordTx also says what it touched, for the event of it. So does deleteRecordTx.
+func (s *Store) writeRestoredRecordTx(ctx context.Context, tx *sql.Tx, rec domain.Record, dropRef domain.Ref, rels []domain.Relation, schema domain.NounSchema, now time.Time) ([]touch, error) {
 	if rec.CreatedAt.IsZero() {
 		rec.CreatedAt = now
 	}
 	rec.UpdatedAt = now
 	raw, err := json.Marshal(rec.Props)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	touches := []touch{replaced(rec.Ref())}
 	if !dropRef.IsZero() {
@@ -109,20 +110,20 @@ func (s *Store) writeRestoredRecordTx(ctx context.Context, tx *sql.Tx, rec domai
 	rec.Epoch = s.moveEpochLocked(touches...)
 	if !dropRef.IsZero() {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM records WHERE kind=? AND id=?`, dropRef.Kind, dropRef.ID); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO records(kind, id, props_json, created_at, updated_at, epoch) VALUES(?,?,?,?,?,?)`,
 		rec.Kind, rec.ID, string(raw), rec.CreatedAt.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), rec.Epoch); err != nil {
-		return err
+		return nil, err
 	}
 	if !dropRef.IsZero() {
 		if _, err := cascadeRelationsTx(ctx, tx, dropRef, rec.Ref()); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := syncRefRelationsTx(ctx, tx, rec, schema, now); err != nil {
-		return err
+		return nil, err
 	}
 	for _, rel := range rels {
 		metaRaw, _ := json.Marshal(rel.Meta)
@@ -135,21 +136,22 @@ func (s *Store) writeRestoredRecordTx(ctx context.Context, tx *sql.Tx, rec domai
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO relations(from_kind, from_id, edge, to_kind, to_id, meta_json, created_at) VALUES(?,?,?,?,?,?,?)`,
 			rel.From.Kind, rel.From.ID, rel.Edge, rel.To.Kind, rel.To.ID, string(metaRaw), ts.UTC().Format(time.RFC3339Nano)); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return touches, nil
 }
 
-func (s *Store) deleteRecordTx(ctx context.Context, tx *sql.Tx, ref domain.Ref) error {
+func (s *Store) deleteRecordTx(ctx context.Context, tx *sql.Tx, ref domain.Ref) ([]touch, error) {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM records WHERE kind=? AND id=?`, ref.Kind, ref.ID); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM relations WHERE (from_kind=? AND from_id=?) OR (to_kind=? AND to_id=?)`, ref.Kind, ref.ID, ref.Kind, ref.ID); err != nil {
-		return err
+		return nil, err
 	}
-	s.moveEpochLocked(replaced(ref))
-	return nil
+	touches := []touch{replaced(ref)}
+	s.moveEpochLocked(touches...)
+	return touches, nil
 }
 
 func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec domain.Record, rels []domain.Relation) error {
@@ -170,10 +172,12 @@ func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec
 		s.mu.Unlock()
 		return err
 	}
-	err = s.writeRestoredRecordTx(ctx, tx, rec, domain.Ref{}, rels, schema, now)
+	touches, err := s.writeRestoredRecordTx(ctx, tx, rec, domain.Ref{}, rels, schema, now)
 	var ev domain.Event
 	if err == nil {
-		ev, err = s.appendEventTx(withSkipUndoTree(ctx), tx, "record.undone", rec.Ref(), map[string]any{"undoneSeq": undoneSeq, "restored": rec.Ref().String()})
+		payload := map[string]any{"undoneSeq": undoneSeq, "restored": rec.Ref().String()}
+		logTouches(payload, touches)
+		ev, err = s.appendEventTx(withSkipUndoTree(ctx), tx, "record.undone", rec.Ref(), payload)
 	}
 	if err == nil {
 		err = takeOffUndoPathTx(ctx, tx, undoneSeq)

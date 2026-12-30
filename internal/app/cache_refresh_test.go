@@ -28,7 +28,7 @@ func shownOf(a *App) map[string]any {
 	c := reflect.ValueOf(&a.ui.cache).Elem()
 	for i := range c.NumField() {
 		switch name := c.Type().Field(i).Name; name {
-		case "lists", "stored", "listed", "epoch", "pipeSteps":
+		case "lists", "stored", "listed", "viewed", "reworded", "epoch", "pipeSteps":
 		default:
 			out[name] = reflect.NewAt(c.Field(i).Type(), c.Field(i).Addr().UnsafePointer()).Elem().Interface()
 		}

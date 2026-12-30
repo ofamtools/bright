@@ -283,13 +283,17 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	return out
 }
 
+// nounsShown are those that the board and the words in it are made of.
+var nounsShown = append([]string{"run", "pipeline", "schedule", "step", "step_signal", "decision", "question", "harness", "profile", "pr", "lane",
+	"queue", "queue_entry", "release", "setting", "noun"}, page.ProjectNouns...)
+
 func (p *Page) refresh(s page.Snapshot) {
 	now := s.Now()
 	var busy []string
 	if f, ok := s.(page.RunFollower); ok {
 		busy, _ = f.FollowedRuns()
 	}
-	stamp := fmt.Sprintf("%d %d %q %s %d %v %v", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, now.Unix()/5, p.open, busy)
+	stamp := fmt.Sprintf("%d %q %s %d %v %v", page.Version(s, nounsShown...), s.Search(), s.FilterMode("*").ID, now.Unix()/5, p.open, busy)
 	if stamp != p.stamp {
 		p.data, p.stamp = readBoard(s, p.known, p.open), stamp
 		p.listHost.Refresh(s)

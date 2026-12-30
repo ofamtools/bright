@@ -110,7 +110,7 @@ func (p *Page) layOut(size value.Size, fv taskFoldView, cur int, covered bool, p
 		return p.layoutRows(ol, dots, pal, s)
 	}
 	key := layoutStamp{dots: dots, first: &ol.tasks[0], count: len(ol.tasks), size: size, cur: cur, pal: pal, settings: ol.settings, pins: ol.pins,
-		hub: p.index.generation(), notes: p.notesRevision, covered: covered, split: ol.split, lanes: ol.cols != nil,
+		hub: p.index.rowsShown(), notes: p.notesRevision, covered: covered, split: ol.split, lanes: ol.cols != nil,
 		markdown: ol.markdown, inline: tasksInlineNotesDefault(s), minimal: tasksMinimalAwarenessEnabled(s),
 		comments: tasksCommentGutterEnabled(s), gutter: tasksNotesGutterEnabled(s)}
 	// Settling uses a colourless palette and drawing uses the actual theme.

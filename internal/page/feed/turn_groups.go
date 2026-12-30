@@ -2,6 +2,7 @@ package feed
 
 import (
 	"cmp"
+	"fmt"
 	"iter"
 	"maps"
 	"slices"
@@ -35,7 +36,8 @@ type groupInputs struct {
 	scoped bool
 	turns  int64      // version of the turns
 	panes  int64      // version of the saved panes
-	data   int64      // version of all records; it counts only for a scope, or with outside
+	data   int64      // version of what a scope judges by; it counts only for a scope, or with outside
+	scope  string     // the active one, and whether it keeps what has no project
 	alive  []string   // the panes that run, for the Live filter
 	live   []livePane // what the running panes say of themselves
 }
@@ -55,6 +57,7 @@ type TurnReads interface {
 type coarseReads struct{ page.Snapshot }
 
 func (c coarseReads) RecordsVersion(string) int64 { return c.Version() }
+
 func (c coarseReads) AlivePanes() []string {
 	var out []string
 	for rec := range c.LivePanes() {
@@ -65,13 +68,19 @@ func (c coarseReads) AlivePanes() []string {
 	return out
 }
 
+// scopeNouns say whether a turn is in a scope. The turns themselves are counted apart.
+var scopeNouns = append([]string{"scope", "tag"}, page.ProjectNouns...)
+
 func newGroupInputs(f turnFilter, s page.Snapshot) groupInputs {
 	reads, ok := s.(TurnReads)
 	if !ok {
 		reads = coarseReads{s}
 	}
 	sc, scoped := page.ActiveScope(s)
-	in := groupInputs{filter: f, scoped: scoped && !sc.IsEmpty(), turns: reads.RecordsVersion("turn"), data: s.Version()}
+	in := groupInputs{filter: f, scoped: scoped && !sc.IsEmpty(), turns: reads.RecordsVersion("turn"), data: page.Version(s, scopeNouns...)}
+	if in.scoped {
+		in.scope = fmt.Sprint(sc.ID, s.Flag("ui.project_filter_keep_unassigned", true))
+	}
 	if f.readsAlive() {
 		in.alive = reads.AlivePanes()
 	}
@@ -85,7 +94,7 @@ func newGroupInputs(f turnFilter, s page.Snapshot) groupInputs {
 }
 
 func (in groupInputs) same(now groupInputs, outside bool) bool {
-	return in.filter == now.filter && in.scoped == now.scoped &&
+	return in.filter == now.filter && in.scoped == now.scoped && in.scope == now.scope &&
 		in.turns == now.turns && in.panes == now.panes &&
 		(in.data == now.data || !in.scoped && !outside) &&
 		slices.Equal(in.alive, now.alive) && slices.Equal(in.live, now.live)

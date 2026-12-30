@@ -142,7 +142,7 @@ func (p *Page) viewsOf(rec domain.Record, s page.Snapshot) (row, detail string) 
 			detail = view.ShapedID(s, rec.Kind, "open", turnOpenView)
 		}
 	case "summary_report":
-		turn, about := p.reports.Newest(s.Epoch(), rec, s.Records("turn"))
+		turn, about := p.reports.Newest(page.Version(s, "turn"), rec, s.Records("turn"))
 		row = view.ReportTitleView(s, turn, about)
 	}
 	return row, detail
@@ -154,7 +154,7 @@ func (p *Page) titleOf(rec domain.Record, s page.Snapshot) string {
 	if rec.Kind != "summary_report" {
 		return rec.Title()
 	}
-	turn, about := p.reports.Newest(s.Epoch(), rec, s.Records("turn"))
+	turn, about := p.reports.Newest(page.Version(s, "turn"), rec, s.Records("turn"))
 	return view.ReportTitle(s, rec, turn, about, "activity", nil)
 }
 

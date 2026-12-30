@@ -18,7 +18,7 @@ type row struct {
 	from   value
 	prefix string // the lines of the tree before the title
 	gone   bool
-	epoch  int64 // when the record was read
+	epoch  int64 // version of its noun when the record was read
 }
 
 // newRow finds the record that a thing is or names, and what else it says.
@@ -146,8 +146,11 @@ func (r row) under(prefix string) row {
 
 // fresh is the row with its record as it is now.
 func (r row) fresh(s page.Snapshot) row {
-	now := s.Epoch()
-	if r.epoch == now || !r.isRecord() {
+	if !r.isRecord() {
+		return r
+	}
+	now := page.Version(s, r.rec.Kind)
+	if r.epoch == now {
 		return r
 	}
 	r.epoch = now

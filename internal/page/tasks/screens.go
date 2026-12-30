@@ -89,26 +89,32 @@ func taskFinishedFor(t domain.Record, s page.Snapshot) bool {
 
 // taskForest answers which root task each task is under, for all tasks whatever the filters.
 type taskForest struct {
-	built          bool
-	version, epoch int64
-	twoScreens     bool
-	byID           map[string]domain.Record
-	rootOf         map[string]string
-	roots          []domain.Record // in list order
-	open           map[string]int  // by root task: how many tasks under it are still open
-	trees          doneTrees
+	built             bool
+	version, settings int64
+	layout            string // what ui.tasks_list says
+	twoScreens        bool
+	byID              map[string]domain.Record
+	rootOf            map[string]string
+	roots             []domain.Record // in list order
+	open              map[string]int  // by root task: how many tasks under it are still open
+	trees             doneTrees
 }
 
 func (f *taskForest) of(s page.Snapshot) *taskForest {
-	if v, ep := s.Version(), s.Epoch(); !f.built || f.version != v || f.epoch != ep {
+	v, at, layout := page.Version(s, "task", "checklist"), page.Version(s, "setting"), f.layout
+	if !f.built || f.settings != at {
+		layout = settingText(s, settingTasksList)
+	}
+	if !f.built || f.version != v || f.layout != layout {
 		tasks := s.TaskTree()
-		*f = plantForest(tasks, settingText(s, settingTasksList), s)
+		*f = plantForest(tasks, layout, s)
 		if len(tasks) == 0 {
 			tasks = allTasks(s)
 		}
 		f.trees = readDoneTrees(tasks, s)
-		f.built, f.version, f.epoch = true, v, ep
+		f.built, f.version, f.layout = true, v, layout
 	}
+	f.settings = at
 	return f
 }
 

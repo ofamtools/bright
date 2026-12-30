@@ -19,7 +19,7 @@ func (a *App) refreshCacheIfNeeded() {
 	search, project, themed := a.search.listSearch(), a.ui.activeProject(), a.themeProject()
 	c := a.ui.lists()
 	texts := a.turnTexts.news()
-	if !texts && c.shows(a.store.Epoch(), search, project, themed) {
+	if !texts && c.shows(search, project, themed) {
 		return
 	}
 	ctx := context.Background()
@@ -197,10 +197,17 @@ func (s staleLists) turnCopies() bool              { return s.turns || s.of("tur
 // kinds that can propagate project membership (or any link change) require rebuilding all lists.
 func (c *dataCache) staleLists(in listInputs, changed store.Changes, texts bool, load int64) staleLists {
 	projRebuild := in.inProject() && (changed.Kind("project", "task", "pane", "repo", "worktree", "checklist") || len(changed.Links()) > 0)
+	reworded := texts || !in.sameTurns(c.from)
 	stale := staleLists{
 		all:     changed.Whole() || !in.sameLists(c.from) || projRebuild || in.searching() && changed.Kind("noun"),
-		turns:   texts || !in.sameTurns(c.from),
+		turns:   reworded,
 		changed: changed,
+	}
+	if projRebuild || !in.sameLists(c.from) || in.searching() && changed.Kind("noun") {
+		c.viewed++
+	}
+	if reworded {
+		c.reworded++
 	}
 	c.from = in
 	if c.listed == nil {
@@ -221,6 +228,22 @@ func (c *dataCache) staleLists(in listInputs, changed store.Changes, texts bool,
 	return stale
 }
 
+// nounVersion moves when a page can get other records of these nouns, or other relations that start
+// at one: by a write, which the store counts for each noun, or because the lists show others now.
+// Without a noun it is about all of them.
+func (c *dataCache) nounVersion(kinds ...string) int64 {
+	version := c.viewed
+	if len(kinds) == 0 || slices.Contains(kinds, "turn") {
+		version += c.reworded
+	}
+	if c.stored != nil {
+		version += c.stored.Version(kinds...)
+	}
+	return version
+}
+
+func (u *uiState) nounVersion(kinds ...string) int64 { return u.cache.nounVersion(kinds...) }
+
 // listedAt is the load since which the records of a noun and its list are the same.
 func (c *dataCache) listedAt(kind string) int64 { return max(c.listed[""], c.listed[kind]) }
 
@@ -238,8 +261,10 @@ func (u *uiState) workReleased() int64 {
 
 func (u *uiState) storedList(kind string) []domain.Record { return u.cache.storedList(kind) }
 
-func (c *dataCache) shows(epoch int64, search listSearch, project, themed string) bool {
-	return c.epoch == epoch && c.mainSearch == search && c.projectFilter == project && c.themeProjectID == themed
+// shows is true when nothing was published since the lists were made. A frame does not wait for a
+// write that is still being read: the window is drawn again when that is out.
+func (c *dataCache) shows(search listSearch, project, themed string) bool {
+	return c.epoch >= 0 && c.stored != nil && c.stored.UpToDate() && c.mainSearch == search && c.projectFilter == project && c.themeProjectID == themed
 }
 
 func (c *dataCache) showing(search listSearch, project, themed string) {
@@ -255,7 +280,10 @@ func (c *dataCache) readStore(ctx context.Context, st *store.Store) store.Change
 	if c.stored == nil {
 		c.stored = st.NewWindow()
 	}
-	changed, err := c.stored.Refresh(ctx)
+	if c.epoch < 0 { // somebody wants the lists anew
+		c.viewed++
+	}
+	changed, err := c.stored.Show(ctx)
 	c.epoch = c.stored.Epoch()
 	c.labels = map[domain.Ref]string{}
 	c.dotLoadErr = ""

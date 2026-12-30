@@ -50,6 +50,8 @@ type Page struct {
 	visible        []item
 	criteria       string
 	sourceStamp    string
+	prompts        recentPrompts
+	settings       page.SettingsRead
 	countsDate     string
 	unreadCount    int
 	serviceCount   int
@@ -122,7 +124,7 @@ func (p *Page) stamp(s page.Snapshot) string {
 		insetH = p.inset.Height(insetRef, p.contentW(), insetRoom)
 	}
 	// The presenter owns selection. Only inset geometry changes the lines.
-	return fmt.Sprintf("%s|%d|%d|%d|%d|%q:%d", p.sourceStamp, p.pageAt, p.size, p.width, p.height, insetRef.String(), insetH)
+	return fmt.Sprintf("%s|%s|%d|%d|%d|%d|%q:%d", p.sourceStamp, p.titlesStamp(s), p.pageAt, p.size, p.width, p.height, insetRef.String(), insetH)
 }
 
 func (p *Page) inFilterBar() bool { return p.filterBar || p.filterInside }
@@ -141,7 +143,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if f.HasFocused && !p.inFilterBar() {
 		extra["focused"] = "true"
 		if f.Focused.Kind == "summary_report" {
-			turn, about := p.reports.Newest(s.Epoch(), f.Focused, s.Records("turn"))
+			turn, about := p.reports.Newest(page.Version(s, "turn"), f.Focused, s.Records("turn"))
 			f.View = view.ReportTitleView(s, turn, about)
 		}
 	}
@@ -514,7 +516,7 @@ func (p *Page) rowValues(it item, showTask bool, insetH int, s page.Snapshot) []
 		if m := reportMeta(rec, s); m != "" {
 			meta = " " + m + "  "
 		}
-		turn, about := p.reports.Newest(s.Epoch(), rec, s.Records("turn"))
+		turn, about := p.reports.Newest(page.Version(s, "turn"), rec, s.Records("turn"))
 		fields = append(fields, declarative.Flag("read", read), declarative.Toned("dot", dot, tagTone),
 			declarative.Text("title", cmp.Or(view.ReportTitle(s, rec, turn, about, "focus", nil), rec.Title())),
 			declarative.Text("meta", meta), declarative.Toned("tag", tag, tagTone))

@@ -118,8 +118,8 @@ func (p *Page) listStamp(s page.Snapshot) string {
 	}
 	win := p.winOf(s)
 	search := p.search(s)
-	return fmt.Sprintf("%d|%d|%t|%t|%q|%s|%s|%t|%d",
-		s.Version(), s.Epoch(), p.onlyToTry, p.inside, search, p.shown.String(),
+	return fmt.Sprintf("%d|%t|%t|%q|%s|%s|%t|%d",
+		page.Version(s, "change", "release", "binding", "task", "setting", "noun"), p.onlyToTry, p.inside, search, p.shown.String(),
 		win.version(), win.highlight, len(changesIn(s, search)))
 }
 

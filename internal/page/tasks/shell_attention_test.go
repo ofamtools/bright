@@ -21,17 +21,18 @@ func TestShellTurnsAndPanesNeverTriggerNeedsOwnerOrUnreadAttention(t *testing.T)
 		rec("turn", "tr-agent", map[string]any{"title": "fix bug", "harness": "claude", "paneId": "p-agent", "taskId": "tk-agent", "response": "Fixed it.", "unread": true}),
 	}
 
-	idx, _, _, _, _, _, conv, _ := buildHubIndex(s)
+	var hub hubMemo
+	idx := hub.of(s)
 	views := taskViews(s.records["task"], idx, s, func(domain.Record) bool { return false })
 
 	// Only tk-agent belongs in Needs You (views[2]); tk-shell must NOT appear there.
 	if len(views[2]) != 1 || views[2][0].ID != "tk-agent" {
 		t.Fatalf("Needs You tasks = %+v, want only tk-agent", views[2])
 	}
-	if conv["p-shell"].unread != 0 {
-		t.Fatalf("shell pane unread count = %d, want 0", conv["p-shell"].unread)
+	if hub.paneConv("p-shell").unread != 0 {
+		t.Fatalf("shell pane unread count = %d, want 0", hub.paneConv("p-shell").unread)
 	}
-	if conv["p-agent"].unread != 1 {
-		t.Fatalf("agent pane unread count = %d, want 1", conv["p-agent"].unread)
+	if hub.paneConv("p-agent").unread != 1 {
+		t.Fatalf("agent pane unread count = %d, want 1", hub.paneConv("p-agent").unread)
 	}
 }

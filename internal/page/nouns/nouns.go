@@ -274,7 +274,7 @@ func (p *Page) stampFor(s page.Snapshot, main bool, extra string) string {
 	if s == nil {
 		return fmt.Sprintf("%d %s", p.reloadSeq, p.kind)
 	}
-	return fmt.Sprintf("%d %d %d %q %s", p.reloadSeq, s.Epoch(), s.Version(), p.search.Text(), searchbox.Mode(s, "*").ID)
+	return fmt.Sprintf("%d %d %q %s", p.reloadSeq, page.Version(s), p.search.Text(), searchbox.Mode(s, "*").ID)
 }
 
 func (p *Page) sync(s page.Snapshot) {

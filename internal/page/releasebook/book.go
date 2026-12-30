@@ -21,6 +21,9 @@ type Source interface {
 	Run(run domain.Record) page.RunInfo
 }
 
+// Nouns are those that a Book is read from.
+var Nouns = []string{"repo", "queue", "queue_entry", "run", "release", "release_part", "worktree", "lane", "task", "pane"}
+
 // Book is one reading of the records.
 type Book struct {
 	releases []Release // the newest first

@@ -157,7 +157,7 @@ func (p *Page) stamp(s page.Snapshot) string {
 	search := ""
 	if s != nil {
 		search = s.Search()
-		return fmt.Sprintf("%d %d %d %s %s %s %s %s", p.reloadSeq, s.Epoch(), s.Version(), p.projectID, p.tab, p.board.FilterKind(), p.board.GroupMode(), search)
+		return fmt.Sprintf("%d %d %s %s %s %s %s", p.reloadSeq, page.Version(s), p.projectID, p.tab, p.board.FilterKind(), p.board.GroupMode(), search)
 	}
 	return fmt.Sprintf("%d %s %s %s %s", p.reloadSeq, p.projectID, p.tab, p.board.FilterKind(), p.board.GroupMode())
 }

@@ -45,8 +45,9 @@ func (s *Store) SaveCheck(ctx context.Context, c MessageCheck) error {
 // checksChanged moves the epoch for who shows the checks. No record is another by it.
 func (s *Store) checksChanged() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.moveEpochLocked()
+	s.mu.Unlock()
+	s.published(context.Background())
 }
 
 // MarkCheckSeen takes a flag off the user's list.

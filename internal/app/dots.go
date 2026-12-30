@@ -17,35 +17,89 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
-// dotViewCache keeps bound dot strips per record until the store epoch or live panes change.
+// dotViewCache keeps the dots of each record until what they are made of is another: the record, the
+// records that they stand for, or its links. What all of them depend on is look: the live panes, the
+// settings of dots, the views and the nouns.
 type dotViewCache struct {
-	epoch  int64
-	panes  string
-	loaded bool
-	views  view.Cache
-	byRef  map[domain.Ref][]domain.DotSpec
+	kept  string // the look that byRef is for
+	views view.Cache
+	byRef map[domain.Ref]keptDots
 }
 
-func (c *dotViewCache) sync(epoch int64, panes string) {
-	if c.loaded && c.epoch == epoch && c.panes == panes {
-		return
+// look forgets everything when the look is another than before.
+func (c *dotViewCache) look(now string) {
+	if c.byRef == nil || c.kept != now {
+		c.kept, c.byRef = now, map[domain.Ref]keptDots{}
 	}
-	c.epoch, c.panes, c.loaded = epoch, panes, true
-	c.byRef = map[domain.Ref][]domain.DotSpec{}
 }
 
-func (c *dotViewCache) dots(epoch int64, panes string, src view.Source, rec domain.Record, ownerSchema domain.NounSchema, propNames []string, order dotorder.Order) []domain.DotSpec {
-	c.sync(epoch, panes)
-	ref := rec.Ref()
-	if got, ok := c.byRef[ref]; ok {
-		return got
+func (c *dotViewCache) of(ref domain.Ref) (keptDots, bool) {
+	kept, ok := c.byRef[ref]
+	return kept, ok
+}
+
+func (c *dotViewCache) keep(ref domain.Ref, dots keptDots) []domain.DotSpec {
+	c.byRef[ref] = dots
+	return dots.shown()
+}
+
+// bind gives the dots as the view lists them, and the ID of that view.
+func (c *dotViewCache) bind(looks int64, src view.Source, rec domain.Record) ([]domain.DotSpec, string) {
+	return slices.Clone(c.views.For(looks, src, rec, "dots", "", domain.Facts{}).Dots()), c.views.Choose(looks, src, rec.Kind, "dots", "", "")
+}
+
+type keptDots struct {
+	at      int64 // the load for which it is known to be true
+	version int64 // of nouns
+	nouns   []string
+	links   []domain.Relation
+	dots    []domain.DotSpec
+}
+
+func (k keptDots) shown() []domain.DotSpec { return k.dots }
+func (k keptDots) trueAt(load int64) bool  { return k.at == load }
+func (k keptDots) stillAt(load int64) keptDots {
+	k.at = load
+	return k
+}
+
+// fits is true when neither the records nor the links are others than when the dots were made.
+func (k keptDots) fits(links []domain.Relation, version func(...string) int64) bool {
+	return k.version == version(k.nouns...) && slices.EqualFunc(k.links, links, func(a, b domain.Relation) bool {
+		return a.From == b.From && a.Edge == b.Edge && a.To == b.To
+	})
+}
+
+// dotNouns are the nouns of a record, of what it is linked to and of what its text names. None,
+// which stands for all, when that cannot be told: a view that the owner made may show more than
+// the links, and a text may name a record that does not exist yet.
+func (a *App) dotNouns(rec domain.Record, links []domain.Relation, viewID string) []string {
+	if viewID != "record.dots" && viewID != "task.dots" {
+		return nil
 	}
-	b := c.views.For(epoch, src, rec, "dots", "", domain.Facts{})
-	got := slices.Clone(b.Dots())
-	dotorder.Sort(got, rec, ownerSchema, propNames, order)
-	got = dotorder.Coalesce(got)
-	c.byRef[ref] = got
-	return got
+	nouns := []string{rec.Kind}
+	add := func(kind string) {
+		if !slices.Contains(nouns, kind) {
+			nouns = append(nouns, kind)
+		}
+	}
+	for _, l := range links {
+		add(l.From.Kind)
+		add(l.To.Kind)
+	}
+	for _, prop := range []string{"title", "body"} {
+		for _, tok := range domain.RefTokens(rec.StringProp(prop)) {
+			to, ok := a.findRef(tok.Kind, tok.ID)
+			if !ok {
+				return nil
+			}
+			add(to.Kind)
+		}
+	}
+	if slices.Contains(nouns, "pane") {
+		add("message") // a pane says how many wait for it
+	}
+	return nouns
 }
 
 // DotStrip owns a snapshot of one record's links and its 2-level container/child focus.
@@ -357,7 +411,25 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 	if rec.Kind == "" || rec.ID == "" {
 		return nil
 	}
-	return a.dotCache.dots(a.lib.dataVersion(), a.livePanesSig(), newPageSnapshot(a), rec, a.ui.schemaFor(rec.Kind), a.ui.dotProps(), a.ui.dotOrder())
+	now, ref := a.lib.dataVersion(), rec.Ref()
+	a.dotCache.look(a.dotLook())
+	had, ok := a.dotCache.of(ref)
+	if ok && had.trueAt(now) {
+		return had.shown()
+	}
+	links := a.reads.links(ref)
+	if ok && had.fits(links, a.ui.nounVersion) {
+		return a.dotCache.keep(ref, had.stillAt(now))
+	}
+	got, viewID := a.dotCache.bind(a.ui.nounVersion("view", "noun"), newPageSnapshot(a), rec)
+	dotorder.Sort(got, rec, a.ui.schemaFor(rec.Kind), a.ui.dotProps(), a.ui.dotOrder())
+	nouns := a.dotNouns(rec, links, viewID)
+	return a.dotCache.keep(ref, keptDots{at: now, version: a.ui.nounVersion(nouns...), nouns: nouns, links: links, dots: dotorder.Coalesce(got)})
+}
+
+// dotLook is what the dots of every record depend on.
+func (a *App) dotLook() string {
+	return fmt.Sprint(a.ui.nounVersion("view", "noun"), " ", a.dotSettings.Stamp(newPageSnapshot(a), "ui.dot_*", refPillsSetting, refLinkKindsSetting), " ", a.livePanesSig())
 }
 
 func (a *App) syncFocusedDots() {

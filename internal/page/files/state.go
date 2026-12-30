@@ -185,12 +185,12 @@ func (s *pickerState) isExpanded(p string) bool { return s.expanded[p] }
 func (s *pickerState) lastPickedPath() string   { return s.lastPicked }
 
 // syncTrackedFromSnapshot reconciles tracked file/dir records and persisted
-// marks from Bright's store whenever the snapshot epoch advances.
+// marks from Bright's store when one of them, or a setting, changed.
 func (s *pickerState) syncTrackedFromSnapshot(snap page.Snapshot) {
 	if snap == nil {
 		return
 	}
-	ep := snap.Epoch()
+	ep := page.Version(snap, "file", "dir", "setting")
 	if s.hasSyncedEpoch && ep == s.lastSyncEpoch {
 		return
 	}

@@ -355,7 +355,7 @@ func (p *Page) nounDefaultEnabled(s page.Snapshot) bool {
 }
 
 func (p *Page) schemasFor(s page.Snapshot, cache bool) ([]domain.NounSchema, map[string]domain.NounSchema) {
-	ep := s.Epoch()
+	ep := page.Version(s, "noun")
 	if p.schemasLoaded && p.schemasEpoch == ep {
 		return p.schemas, p.schemasByKind
 	}
@@ -377,7 +377,7 @@ func (p *Page) compactProps(s page.Snapshot) bool {
 func (p *Page) fresh(s page.Snapshot) bool {
 	return p.loaded &&
 		p.loadedRef == p.ref &&
-		p.loadedEpoch == s.Epoch() &&
+		p.loadedEpoch == page.Version(s) &&
 		p.loadedDepth == p.depth(s) &&
 		p.loadedNounDefault == p.nounDefaultEnabled(s) &&
 		p.loadedActionBadges == s.Flag(actionbar.SettingActionBadges, true) &&
@@ -394,7 +394,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	if p.ref.Kind == "" || p.ref.ID == "" || p.fresh(s) {
 		return
 	}
-	ep, d, nd, cp := s.Epoch(), p.depth(s), p.nounDefaultEnabled(s), p.compactProps(s)
+	ep, d, nd, cp := page.Version(s), p.depth(s), p.nounDefaultEnabled(s), p.compactProps(s)
 	relOn, inhOn := s.Flag(relgraph.SettingShowRelGraph, true), s.Flag(inherit.SettingShowRelInherit, true)
 	schemas, byKind := p.schemasFor(s, true)
 	files, same := len(filesOf(p.bound)), p.loaded && p.loadedRef == p.ref
@@ -460,7 +460,7 @@ func (p *Page) bindWith(s page.Snapshot, schemas []domain.NounSchema, byKind map
 	viewID, source := p.resolveShowView(s, g.Root.Kind, byKind)
 	facts := domain.Facts{Page: "show", FocusedKind: g.Root.Kind, FocusedID: g.Root.ID, HasFocus: true}
 	src := view.Known(wrapSchemas(s, schemas), g)
-	return g, p.viewCache.For(s.Epoch(), src, g.Root, "show", viewID, facts), crumb, source
+	return g, p.viewCache.For(page.Version(s, "view", "noun"), src, g.Root, "show", viewID, facts), crumb, source
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {

@@ -9,7 +9,6 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
-	"ofam.dev/mabuchii/internal/page/dispatched"
 )
 
 //go:embed pager.txt
@@ -27,6 +26,48 @@ func pageSize(s page.Snapshot) int {
 	return 50
 }
 
+// nounsShown are the nouns of the lists and of the counts above them, and what names their tasks and
+// projects. Turns are not among them: see recentPrompts and titlesStamp.
+var nounsShown = append([]string{"summary_report", "service", "decision", "question", "run", "document", "pr", "snippet", "link",
+	"slack_message", "video", "scope", "tag", "noun"}, page.ProjectNouns...)
+
+var settingsUsed = []string{"summary.ignored_types", "summary.ignored_sources", "ui.artifacts_by_kind", "ui.collapse_dispatched_subtasks",
+	"ui.scope_*", "ui.project_*", "ui.dot_*", domain.IncludeSubtasksSetting, "scope.active"}
+
+// recentPrompts are the newest turns, the only ones that the list shows. The page is made again
+// for them and not for a write to any older turn.
+type recentPrompts struct {
+	known bool
+	at    int64
+	words string
+}
+
+func (r *recentPrompts) stamp(s page.Snapshot) string {
+	if at := page.Version(s, "turn"); !r.known || r.at != at {
+		r.known, r.at, r.words = true, at, ""
+		for _, it := range appendRecent(nil, prompts, "turn", s, nil) {
+			turn := it.record
+			r.words += fmt.Sprintf("%q %q %q %q %q ", turn.ID, turn.StringProp("prompt"), turn.StringProp("status"), turn.StringProp("taskId"), turn.StringProp("paneId"))
+		}
+	}
+	return r.words
+}
+
+// titlesStamp is about the turns that title the reports on this page of the list.
+func (p *Page) titlesStamp(s page.Snapshot) string {
+	var b strings.Builder
+	from := min(p.pageAt*p.size, len(p.matches))
+	for _, it := range p.matches[from:min(from+p.size, len(p.matches))] {
+		if it.record.Kind != "summary_report" {
+			continue
+		}
+		if turn, about := p.reports.Newest(page.Version(s, "turn"), it.record, s.Records("turn")); about {
+			fmt.Fprintf(&b, "%s:%d ", turn.ID, turn.UpdatedAt.UnixNano())
+		}
+	}
+	return b.String()
+}
+
 // Keep the source list separate from the host's reading. Resizing, moving
 // the cursor, opening an inset and paging all reuse the same matches.
 func (p *Page) refreshMatches(s page.Snapshot) {
@@ -39,8 +80,7 @@ func (p *Page) refreshMatches(s page.Snapshot) {
 	}
 	p.criteria = criteria
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s|%d|%d|%t|%t", criteria, s.Version(), s.Epoch(),
-		settingBool(s, "ui.artifacts_by_kind", true), dispatched.Enabled(s))
+	fmt.Fprintf(&b, "%s|%d|%s|%s", criteria, page.Version(s, nounsShown...), p.settings.Stamp(s, settingsUsed...), p.prompts.stamp(s))
 	if p.filter == showAll || p.filter == showUnread {
 		for lp := range s.LivePanes() {
 			fmt.Fprintf(&b, "|%q:%q:%q:%q:%q:%q:%t", lp.ID, lp.Title(), lp.StringProp("runStatus"),

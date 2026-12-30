@@ -178,7 +178,7 @@ func (p *Page) followActive(covered bool, s page.Snapshot) {
 			focus = vis[p.at(len(vis))]
 		}
 	}
-	key := activeStamp{data: taskSnapshot(s), focus: focus.ID, covered: covered, watching: watching, strict: activeStrict(s), window: activeDoneWindow(s), scope: s.Flag("ui.scope_enabled", true)}
+	key := activeStamp{data: p.index.stamp(s), focus: focus.ID, covered: covered, watching: watching, strict: activeStrict(s), window: activeDoneWindow(s), scope: s.Flag("ui.scope_enabled", true)}
 	// Between wakeups the same focus, scope and data yield the same membership.
 	if wake := p.active.wakeAt(); p.activeRevision != 0 && p.activeKey == key && (wake.IsZero() || s.Now().Before(wake)) {
 		return

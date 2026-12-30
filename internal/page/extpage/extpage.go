@@ -162,8 +162,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) (fx []page.Effect) {
 		p.host.Do(in, s)
 		p.syncPTYPane(s)
 		p.setWake()
-		if s != nil && s.Version() != p.snapVer {
-			p.snapVer = s.Version()
+		if s != nil && page.Version(s) != p.snapVer {
+			p.snapVer = page.Version(s)
 			p.analyzeClashes(s)
 		}
 	case page.Search:

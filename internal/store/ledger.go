@@ -276,10 +276,17 @@ DELETE FROM events WHERE seq IN (
 // logUpdateTx writes the history row of an update or, when there is nothing to keep, the
 // signal that other processes look for.
 func (s *Store) logUpdateTx(ctx context.Context, tx *sql.Tx, before, after domain.Record, entry map[string]any) (domain.Event, error) {
+	changed := after.Ref()
+	if before.Ref() != changed { // the old name went, and the relations of others have the new one
+		changed = anyRecord
+		if entry != nil {
+			logTouches(entry, []touch{replaced(before.Ref()), replaced(after.Ref())})
+		}
+	}
 	if entry != nil {
 		return s.appendEventTx(ctx, tx, "record.updated", after.Ref(), entry)
 	}
-	if err := s.signalTx(ctx, tx, after.Ref()); err != nil {
+	if err := s.signalTx(ctx, tx, changed); err != nil {
 		return domain.Event{}, err
 	}
 	payload := map[string]any{"before": before, "after": after}

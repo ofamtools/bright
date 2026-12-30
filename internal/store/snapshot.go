@@ -1,0 +1,278 @@
+package store
+
+import (
+	"maps"
+	"slices"
+
+	"ofam.dev/mabuchii/internal/domain"
+)
+
+// Snapshot is all records and relations of a Store as they were at one moment. Nobody changes one:
+// a write gives another, which shares with it everything that the write left alone. So any number
+// of goroutines read one at the same time, without a lock, and nobody waits for a write.
+//
+// The records and relations are shared by all who got them, so nobody may write to their
+// properties. Whoever wants to, asks the Store, which gives away copies.
+type Snapshot struct {
+	epoch    int64
+	sound    bool // the reading had no mistake, so the next one can go on from it
+	rows     rowLists
+	byRef    shards[domain.Ref, storedRow]
+	settings map[string]domain.Record // by ID, without the archived ones
+	links    linkIndex
+
+	// A number says which snapshot it was, and not which epoch: after a mistake, everything can be
+	// read again at the same epoch.
+	number   int64
+	versions map[string]int64          // by noun, the snapshot that has other records or relations of it
+	written  shards[domain.Ref, int64] // the snapshot after the last write that named the record
+	loaded   int64                     // the last snapshot for which everything was read
+	moved    int64                     // the last snapshot that is not the same as the one before
+	steps    changeSteps
+}
+
+// noSnapshot is what there is before anything was read.
+var noSnapshot = &Snapshot{links: newLinkIndex(nil)}
+
+// next is the snapshot after a reading.
+func (s *Snapshot) next(got reading, sound bool) *Snapshot {
+	touched, some := got.touchedOnly()
+	if !some {
+		return s.anew(got, sound)
+	}
+	n := *s
+	n.epoch, n.sound, n.number = got.upTo(), sound, s.number+1
+	records := n.takeRows(touched, got.newRows())
+	links, related := s.links.take(touched, got.newLinks())
+	n.links = links
+	if len(records)+len(related) > 0 {
+		n.moved, n.versions = n.number, maps.Clone(s.versions)
+		for _, ref := range records {
+			n.versions[ref.Kind] = n.number
+		}
+		for _, rel := range related {
+			n.versions[rel.From.Kind] = n.number
+		}
+	}
+	n.steps = s.steps.and(n.number, Changes{records: records, links: related})
+	return &n
+}
+
+// anew is a snapshot of all that there is. Everything in it can be another than before.
+func (s *Snapshot) anew(got reading, sound bool) *Snapshot {
+	n := &Snapshot{
+		epoch: got.upTo(), sound: sound, rows: rowLists{}, settings: map[string]domain.Record{}, links: newLinkIndex(got.newLinks()),
+		number: s.number + 1, loaded: s.number + 1, moved: s.number + 1, versions: map[string]int64{}, steps: startSteps(s.number + 1),
+	}
+	byRef := n.byRef.edit()
+	for _, row := range got.newRows() {
+		n.rows[row.ref().Kind] = append(n.rows[row.ref().Kind], row)
+		byRef.set(row.ref(), row)
+		noteSetting(n.settings, row.ref(), row.record(), true)
+	}
+	n.byRef = byRef.done()
+	for _, rows := range n.rows {
+		slices.SortFunc(rows, storedRow.compare)
+	}
+	return n
+}
+
+// doubted is the same snapshot, for when nothing could be read after it.
+func (s *Snapshot) doubted() *Snapshot {
+	n := *s
+	n.sound = false
+	return &n
+}
+
+// takeRows puts the records that were read in place of the touched ones. What the snapshot before
+// has stays as it is.
+func (s *Snapshot) takeRows(touched map[domain.Ref]touch, read []storedRow) (changed []domain.Ref) {
+	fresh := make(map[domain.Ref]storedRow, len(read))
+	for _, row := range read {
+		fresh[row.ref()] = row
+	}
+	byRef, written := s.byRef.edit(), s.written.edit()
+	own := map[string]bool{} // the kinds whose list is a copy already
+	for _, t := range sortedTouches(touched) {
+		if !t.hasRecord() {
+			continue
+		}
+		ref := t.on()
+		written.set(ref, s.number)
+		old, had := byRef.get(ref)
+		now, has := fresh[ref]
+		if had == has && (!had || old.same(now)) {
+			continue
+		}
+		if len(changed) == 0 {
+			s.rows = maps.Clone(s.rows)
+		}
+		changed = append(changed, ref)
+		if !own[ref.Kind] {
+			own[ref.Kind], s.rows[ref.Kind] = true, slices.Clone(s.rows[ref.Kind])
+			if ref.Kind == "setting" {
+				s.settings = maps.Clone(s.settings)
+			}
+		}
+		if had {
+			s.rows.drop(old)
+			byRef.drop(ref)
+		}
+		if has {
+			s.rows.add(now)
+			byRef.set(ref, now)
+		}
+		noteSetting(s.settings, ref, now.record(), has)
+	}
+	s.byRef, s.written = byRef.done(), written.done()
+	return changed
+}
+
+// noteSetting keeps the index of settings true to one record.
+func noteSetting(settings map[string]domain.Record, ref domain.Ref, rec domain.Record, has bool) {
+	if ref.Kind != "setting" {
+		return
+	}
+	if has && !rec.BoolProp("archived") {
+		settings[ref.ID] = rec
+	} else {
+		delete(settings, ref.ID)
+	}
+}
+
+// Epoch is the epoch of the Store that this shows.
+func (s *Snapshot) Epoch() int64 { return s.epoch }
+
+// Version is a number that is another as soon as one of these nouns has another record, or a
+// relation that starts at one of its records came or went. It only grows, and a write to any other
+// noun leaves it alone. Without a noun it is about all of them.
+func (s *Snapshot) Version(kinds ...string) int64 {
+	if len(kinds) == 0 {
+		return s.moved
+	}
+	version := s.loaded
+	for _, kind := range kinds {
+		version = max(version, s.versions[kind])
+	}
+	return version
+}
+
+// Record is a record, archived or not.
+func (s *Snapshot) Record(ref domain.Ref) (domain.Record, bool) {
+	row, ok := s.byRef.get(ref)
+	return row.record(), ok
+}
+
+// List is what Store.List gives for nouns whose records are in the table of records, and for a
+// query without conditions. The slice is the caller's own.
+func (s *Snapshot) List(q domain.Query) []domain.Record { return s.rows.list(q) }
+
+// Links are the relations that start or end at a record, the newest first. The slice is the
+// caller's own.
+func (s *Snapshot) Links(ref domain.Ref) []domain.Relation { return s.links.of(ref) }
+
+// Relations are all relations, the newest first. Everybody gets the same slice.
+func (s *Snapshot) Relations() []domain.Relation { return s.links.all() }
+
+// Setting is a setting that is not archived.
+func (s *Snapshot) Setting(id string) (domain.Record, bool) {
+	rec, ok := s.settings[id]
+	return rec, ok
+}
+
+// Counts are the records of each noun.
+func (s *Snapshot) Counts(includeArchived bool) map[string]int { return s.rows.counts(includeArchived) }
+
+// Changed is what is another than in the snapshot before.
+func (s *Snapshot) Changed() Changes { return s.steps.after(s.number - 1) }
+
+// since is what is another than in an older snapshot.
+func (s *Snapshot) since(older *Snapshot) Changes {
+	if older == s {
+		return Changes{}
+	}
+	return s.steps.after(older.which())
+}
+
+func (s *Snapshot) which() int64 { return s.number }
+
+// whole is true when the reading had no mistake: what this does not have is not there.
+func (s *Snapshot) whole() bool { return s.sound }
+
+// has is true when it shows every write up to this epoch.
+func (s *Snapshot) has(epoch int64) bool { return s.sound && s.epoch >= epoch }
+
+// writtenAt moves when a write names the record, also one that leaves it as it was.
+func (s *Snapshot) writtenAt(ref domain.Ref) int64 {
+	at, _ := s.written.get(ref)
+	return max(s.loaded, at)
+}
+
+func (s *Snapshot) lists() rowLists { return s.rows }
+
+// look is what Store.Get gives for a record of the table, or for the noun of a side table. A whole
+// snapshot has every record, so what it does not have is not there: nobody has to ask again.
+func (s *Snapshot) look(ref domain.Ref) (domain.Record, error) {
+	if rec, ok := s.Record(s.follow(ref)); ok {
+		return rec, nil
+	}
+	if ref.Kind == "noun" {
+		return sideNounRecord(ref.ID)
+	}
+	return domain.Record{}, ErrNotFound
+}
+
+// follow is what Store.movedLocked gives.
+func (s *Snapshot) follow(ref domain.Ref) domain.Ref {
+	if ref.Kind != "question" {
+		return ref
+	}
+	if _, ok := s.byRef.get(ref); ok {
+		return ref
+	}
+	decision := domain.Ref{Kind: "decision", ID: ref.ID}
+	if _, ok := s.byRef.get(decision); ok {
+		return decision
+	}
+	return ref
+}
+
+// maxSteps is how many snapshots a window can miss and still hear what is another.
+const maxSteps = 1024
+
+// changeSteps is what the last snapshots changed. Snapshots share the list: each sees only as much
+// of it as there was, and only the newest one is added to.
+type changeSteps struct {
+	from int64 // what changed after this snapshot is known
+	list []changeStep
+}
+
+type changeStep struct {
+	number int64
+	what   Changes
+}
+
+func (c changeStep) at() int64        { return c.number }
+func (c changeStep) changes() Changes { return c.what }
+
+func startSteps(number int64) changeSteps { return changeSteps{from: number} }
+
+func (c changeSteps) and(number int64, what Changes) changeSteps {
+	if len(c.list) >= maxSteps {
+		cut := maxSteps / 2
+		c.from, c.list = c.list[cut-1].at(), slices.Clone(c.list[cut:])
+	}
+	c.list = append(c.list, changeStep{number: number, what: what})
+	return c
+}
+
+func (c changeSteps) after(number int64) (all Changes) {
+	if number < c.from {
+		return Changes{whole: true}
+	}
+	at, _ := slices.BinarySearchFunc(c.list, number+1, func(step changeStep, n int64) int { return int(step.at() - n) })
+	for _, step := range c.list[at:] {
+		all = all.and(step.changes())
+	}
+	return all
+}

@@ -231,7 +231,7 @@ func BenchmarkTelemetryWindowAfterWrite(b *testing.B) {
 				b.Fatal("the write failed")
 			}
 			b.StartTimer()
-			if m.Epoch() == s.Epoch() {
+			if m.shown().Epoch() == s.Epoch() {
 				continue
 			}
 			redraws++

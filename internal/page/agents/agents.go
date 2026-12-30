@@ -49,6 +49,7 @@ type Page struct {
 	includeClosed bool
 
 	navStamp                 string
+	navSettings              page.SettingsRead
 	navLists                 map[render.Palette]panenav.List
 	turnsEpoch, turnsVersion int64
 	turnsByPane              map[string][]domain.Record

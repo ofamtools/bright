@@ -10,18 +10,18 @@ import (
 	"ofam.dev/mabuchii/internal/render"
 )
 
-// dayMemo keeps the tasks of each shown day until a record or the setting changes.
+// dayMemo keeps the tasks of each shown day until a task or the setting changes.
 type dayMemo struct {
-	version, epoch int64
-	subtasks       bool
-	days           map[string]domain.DayTasks
-	activity       map[string]domain.DayTasks
+	version  int64
+	subtasks bool
+	days     map[string]domain.DayTasks
+	activity map[string]domain.DayTasks
 }
 
 func (m *dayMemo) resetIfStale(s page.Snapshot) {
-	v, ep, sub := s.Version(), s.Epoch(), s.Flag(domain.IncludeSubtasksSetting, true)
-	if m.days == nil || m.activity == nil || m.version != v || m.epoch != ep || m.subtasks != sub {
-		m.version, m.epoch, m.subtasks = v, ep, sub
+	v, sub := page.Version(s, "task"), s.Flag(domain.IncludeSubtasksSetting, true)
+	if m.days == nil || m.activity == nil || m.version != v || m.subtasks != sub {
+		m.version, m.subtasks = v, sub
 		m.days = map[string]domain.DayTasks{}
 		m.activity = map[string]domain.DayTasks{}
 	}

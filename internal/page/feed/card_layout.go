@@ -12,14 +12,14 @@ import (
 // Keep one layout per pane (or ungrouped turn). Resizing and paging replace
 // entries instead of retaining each geometry and each selected turn.
 func (p *Page) layout(tr domain.Record, s page.Snapshot) *cardLayout {
-	version := s.Version()
-	turns := version
+	version, settings := p.layoutReads.Version(s, "turn", "setting", "step", "step_signal"), p.layoutSettings.Stamp(s, "ui.*")
+	turns := page.Version(s, "turn")
 	if reads, ok := s.(TurnReads); ok {
 		turns = reads.RecordsVersion("turn")
 	}
-	if p.layouts == nil || p.layoutVersion != version || p.layoutTurns != turns {
+	if p.layouts == nil || p.layoutVersion != version || p.layoutTurns != turns || p.layoutLook != settings {
 		p.layouts = make(map[string]*cardLayout)
-		p.layoutVersion, p.layoutTurns = version, turns
+		p.layoutVersion, p.layoutTurns, p.layoutLook = version, turns, settings
 	}
 	key := cardViewKey(tr)
 	if p.layouts[key] == nil {

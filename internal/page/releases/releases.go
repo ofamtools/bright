@@ -25,7 +25,7 @@ var view []byte
 type Page struct {
 	host *declarative.Host
 	book *releasebook.Book
-	from string // what the book was read from
+	from int64 // what the book was read from
 	rows []row
 	repo string // "" is the one with the newest release
 }
@@ -157,13 +157,16 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	p.host.Show(want, earlier, s)
 }
 
+// nounsShown are those of the book, and what the page says besides.
+var nounsShown = append([]string{"change", "binding", "decision", "question", "setting", "noun"}, releasebook.Nouns...)
+
 // stamp changes with the records and with what sorts them.
 func (p *Page) stamp(s page.Snapshot) string {
-	return fmt.Sprintf("%d %d %q %s %d %s", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, s.Now().Unix()/5, p.repo)
+	return fmt.Sprintf("%d %q %s %d %s", page.Version(s, nounsShown...), s.Search(), s.FilterMode("*").ID, s.Now().Unix()/5, p.repo)
 }
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {
-	if from := fmt.Sprint(s.Epoch(), s.Version()); p.book == nil || from != p.from {
+	if from := page.Version(s, releasebook.Nouns...); p.book == nil || from != p.from {
 		p.book, p.from = releasebook.Read(s), from
 	}
 	if all := p.book.Releases(); len(all) > 0 && !slices.Contains(p.book.Repos(), p.repo) {

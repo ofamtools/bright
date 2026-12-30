@@ -152,10 +152,11 @@ func (s *Store) readOutside(ctx context.Context) (primed, same bool, version, la
 	}
 	sinceEvent, sinceSignal := s.outside.since()
 	history, err = newRows(ctx, db, `SELECT seq, kind, ref_kind, ref_id,
-			kind='record.updated' AND (json_extract(payload_json,'$.before.id') IS NOT ref_id OR json_extract(payload_json,'$.before.kind') IS NOT ref_kind)
+			kind='record.updated' AND (json_extract(payload_json,'$.before.id') IS NOT ref_id OR json_extract(payload_json,'$.before.kind') IS NOT ref_kind),
+			CASE WHEN kind IN ('record.updated','record.undone','record.redone') THEN COALESCE(json_extract(payload_json,'$.`+touchedKey+`'), '') ELSE '' END
 		FROM events WHERE seq > ? AND seq <= ? ORDER BY seq DESC`, sinceEvent, lastEvent, s.outside.ownEvent)
 	if err == nil {
-		quiet, err = newRows(ctx, db, `SELECT seq, 'record.updated', ref_kind, ref_id, 0 FROM record_signals WHERE seq > ? AND seq <= ? ORDER BY seq DESC`, sinceSignal, lastSignal, s.outside.ownSignal)
+		quiet, err = newRows(ctx, db, `SELECT seq, 'record.updated', ref_kind, ref_id, 0, '' FROM record_signals WHERE seq > ? AND seq <= ? ORDER BY seq DESC`, sinceSignal, lastSignal, s.outside.ownSignal)
 	}
 	return
 }
@@ -205,16 +206,17 @@ func (s *Store) outsideEvents(ctx context.Context) ([]domain.Event, bool, error)
 type outsideRows struct {
 	events  []domain.Event
 	touches []touch
+	taken   int
 	blind   bool
 }
 
-func (r *outsideRows) take(ev domain.Event, renamed bool) bool {
-	if len(r.touches) >= maxOutsideEvents {
+func (r *outsideRows) take(ev domain.Event, renamed bool, logged string) bool {
+	if r.taken++; r.taken > maxOutsideEvents {
 		r.blind = true
 		return false
 	}
-	t, known := outsideTouch(ev, renamed)
-	r.touches = append(r.touches, t)
+	touches, known := outsideTouches(ev, renamed, logged)
+	r.touches = append(r.touches, touches...)
 	r.blind = r.blind || !known
 	if ev.Ref != anyRecord {
 		r.events = append(r.events, ev)
@@ -222,7 +224,7 @@ func (r *outsideRows) take(ev domain.Event, renamed bool) bool {
 	return true
 }
 
-func (r *outsideRows) none() bool           { return len(r.touches) == 0 }
+func (r *outsideRows) none() bool           { return r.taken == 0 }
 func (r *outsideRows) list() []domain.Event { return r.events }
 func (r *outsideRows) and(other *outsideRows) ([]touch, bool) {
 	return append(slices.Clone(r.touches), other.touches...), !r.blind && !other.blind
@@ -238,10 +240,11 @@ func newRows(ctx context.Context, db *sql.DB, query string, since, last int64, o
 	for rows.Next() {
 		var ev domain.Event
 		var renamed bool
-		if err := rows.Scan(&ev.Seq, &ev.Kind, &ev.Ref.Kind, &ev.Ref.ID, &renamed); err != nil {
+		var logged string
+		if err := rows.Scan(&ev.Seq, &ev.Kind, &ev.Ref.Kind, &ev.Ref.ID, &renamed, &logged); err != nil {
 			return nil, err
 		}
-		if !own(ev.Seq) && !out.take(ev, renamed) {
+		if !own(ev.Seq) && !out.take(ev, renamed, logged) {
 			break
 		}
 	}

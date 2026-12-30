@@ -41,41 +41,44 @@ const (
 
 // Page holds all private Feed page state.
 type Page struct {
-	host                   *declarative.Host
-	signalsHost            *declarative.Host
-	turnsHost              *declarative.Host
-	composer               *composer.Box
-	cursor                 int
-	scroll                 int
-	viewBottom             int
-	lastW                  int
-	lastH                  int
-	composing              bool
-	expanded               map[string]bool
-	cardViews              map[string]int // 0=answer, 1=turns
-	cardScroll             map[string]int
-	paneTurnIdx            map[string]int // per-pane turn page offset (0 = newest)
-	signalKey              string
-	cachedSignals          []domain.Record
-	layoutVersion          int64
-	layoutTurns            int64
-	layouts                map[string]*cardLayout
-	groups                 *turnGroups // the listed turns by pane, kept while nothing changes
-	sigData                []domain.Record
-	unreadOnly             bool
-	starredOnly            bool
-	activeOnly             bool
-	liveOnly               bool
-	liveInit               bool
-	taskOnly               bool
-	signalsView            bool
-	shown                  domain.Ref // the pane or turn that enter went to: listed whatever the filter
-	lastCycleLabel         string
-	lastToggleState        bool
-	colFocus               int
-	extraIdx               int
-	promotedChild          map[string]string
-	pendingSideSpawnParent string
+	host                           *declarative.Host
+	signalsHost                    *declarative.Host
+	turnsHost                      *declarative.Host
+	composer                       *composer.Box
+	cursor                         int
+	scroll                         int
+	viewBottom                     int
+	lastW                          int
+	lastH                          int
+	composing                      bool
+	expanded                       map[string]bool
+	cardViews                      map[string]int // 0=answer, 1=turns
+	cardScroll                     map[string]int
+	paneTurnIdx                    map[string]int // per-pane turn page offset (0 = newest)
+	signalKey                      string
+	cachedSignals                  []domain.Record
+	layoutReads                    page.EveryNounBut
+	layoutSettings, signalSettings page.SettingsRead
+	layoutLook                     string // the settings that the layouts were made with
+	layoutVersion                  int64
+	layoutTurns                    int64
+	layouts                        map[string]*cardLayout
+	groups                         *turnGroups // the listed turns by pane, kept while nothing changes
+	sigData                        []domain.Record
+	unreadOnly                     bool
+	starredOnly                    bool
+	activeOnly                     bool
+	liveOnly                       bool
+	liveInit                       bool
+	taskOnly                       bool
+	signalsView                    bool
+	shown                          domain.Ref // the pane or turn that enter went to: listed whatever the filter
+	lastCycleLabel                 string
+	lastToggleState                bool
+	colFocus                       int
+	extraIdx                       int
+	promotedChild                  map[string]string
+	pendingSideSpawnParent         string
 }
 
 // Specs returns the Feed page and its expanded card modal, sharing one Page and composer.

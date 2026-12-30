@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"ofam.dev/mabuchii/internal/domain"
 )
@@ -13,117 +14,136 @@ import (
 //
 //   - A program that shows data opens a Window. From its first Refresh on, all records and
 //     relations are in memory, once for the whole Store.
-//   - Every write tells the memory what it touched, and the memory reads only that again.
+//   - Every write says what it touched. The Refresher reads only that again, in the background, and
+//     publishes the next Snapshot. A write is done when that is out, so whoever wrote finds it.
+//   - Who reads a Snapshot takes one pointer. No lock is held, and no write is waited for.
 //   - Get, List, Related and the like answer from memory only when it is certain that no other
 //     process wrote meanwhile. To know that costs one small question to SQLite.
 //   - A Window does not ask even that. It shows what this process knows, and learns of the writes
 //     of others from CheckOutside. That is what a frame needs, and it reads no table.
 //
+// Nobody has to say what is out of date: Snapshot.Version tells of each noun whether it changed.
 // A program without a Window, such as one call of the CLI, keeps nothing and reads the tables.
 
-// memory is the mirror of a Store with the lock that lets many read it. Who holds mu may take
-// Store.mu, and never the other way round.
+// memory is the newest Snapshot of a Store and the Refresher that makes the next one.
 type memory struct {
-	mu      sync.RWMutex
-	data    *mirror // nil until a Window wants it, and after Close
-	closed  bool
-	windows []*Window
+	now  atomic.Pointer[Snapshot]  // nil until a Window wants it, and after Close
+	work atomic.Pointer[Refresher] // the same
+	mu   sync.Mutex                // guards closed, and that only one Refresher starts
+	over bool
+
+	hearMu sync.RWMutex
+	heard  map[int]func()
+	nextID int
 }
 
-// read runs do with a mirror that has every write of this process. It is false when there is
+// latest is the newest snapshot, or nil.
+func (m *memory) latest() *Snapshot { return m.now.Load() }
+
+// nudge is for whoever moves the epoch.
+func (m *memory) nudge() {
+	if work := m.work.Load(); work != nil {
+		work.nudge()
+	}
+}
+
+// open starts the Refresher when there is none yet.
+func (m *memory) open(s *Store) (*Refresher, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.over {
+		return nil, ErrClosed
+	}
+	if m.work.Load() == nil {
+		m.work.Store(startRefresher(s, m.publish))
+	}
+	return m.work.Load(), nil
+}
+
+func (m *memory) publish(next *Snapshot) {
+	m.now.Store(next)
+	m.hearMu.RLock()
+	defer m.hearMu.RUnlock()
+	for _, fn := range m.heard {
+		fn()
+	}
+}
+
+func (m *memory) hear(fn func()) (stop func()) {
+	m.hearMu.Lock()
+	defer m.hearMu.Unlock()
+	if m.heard == nil {
+		m.heard = map[int]func(){}
+	}
+	id := m.nextID
+	m.nextID++
+	m.heard[id] = fn
+	return func() {
+		m.hearMu.Lock()
+		defer m.hearMu.Unlock()
+		delete(m.heard, id)
+	}
+}
+
+// current is a snapshot with every write of this process up to this epoch. It is nil when there is
 // none, or when only reading everything would help: then the tables have to answer.
-func (m *memory) read(ctx context.Context, do func(*mirror)) bool {
-	if m.readCurrent(do) {
-		return true
+func (m *memory) current(ctx context.Context, epoch int64) *Snapshot {
+	now, work := m.latest(), m.work.Load()
+	switch {
+	case now == nil || work == nil || !now.whole():
+		return nil
+	case now.has(epoch):
+		return now
+	case work.ask(ctx, false) != nil:
+		return nil
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if !m.catchUpLocked(ctx) {
-		return false
+	if now = m.latest(); now == nil || !now.whole() {
+		return nil
 	}
-	do(m.data)
-	return true
+	return now
 }
 
-func (m *memory) readCurrent(do func(*mirror)) bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	if m.data == nil || !m.data.current() {
-		return false
+// took is called after each write, when its lock is free again. It waits until the write is
+// published, so that whoever draws next only takes the pointer. After a mistake every write has
+// everything read again, and nobody waits for that.
+func (m *memory) took(ctx context.Context, epoch int64) {
+	now, work := m.latest(), m.work.Load()
+	if work != nil && (now == nil || !now.has(epoch)) {
+		_ = work.ask(ctx, now != nil && now.whole())
 	}
-	do(m.data)
-	return true
-}
-
-func (m *memory) catchUpLocked(ctx context.Context) bool {
-	if m.data == nil {
-		return false
-	}
-	if m.data.current() {
-		return true
-	}
-	changed, ok := m.data.catchUp(ctx)
-	if ok {
-		m.tellLocked(changed)
-	}
-	return ok
-}
-
-func (m *memory) tellLocked(changed Changes) {
-	for _, w := range m.windows {
-		w.hear(changed)
-	}
-}
-
-// took is called after each write, when its lock is free again. Whoever draws next finds the
-// memory up to date.
-func (m *memory) took(ctx context.Context) {
-	if !m.readCurrent(func(*mirror) {}) {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		m.catchUpLocked(ctx)
-	}
-}
-
-// peek runs do with the mirror as it is. It reads no table, and is false without a mirror.
-func (m *memory) peek(do func(*mirror)) bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	if m.data == nil {
-		return false
-	}
-	do(m.data)
-	return true
-}
-
-// refresh brings the memory up to date for w, also when that means to read everything, and gives
-// what w has not heard of yet.
-func (m *memory) refresh(ctx context.Context, w *Window) (Changes, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.closed {
-		return Changes{whole: true}, ErrClosed
-	}
-	if m.data == nil {
-		m.data = newMirror(w.of())
-	}
-	if !slices.Contains(m.windows, w) {
-		m.windows = append(m.windows, w)
-	}
-	var err error
-	if !m.data.current() {
-		var changed Changes
-		changed, err = m.data.Refresh(ctx)
-		m.tellLocked(changed)
-	}
-	return w.show(m.data), err
 }
 
 func (m *memory) close() {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.data, m.windows, m.closed = nil, nil, true
+	m.over = true
+	work := m.work.Swap(nil)
+	m.mu.Unlock()
+	if work != nil {
+		work.stop()
+	}
+	m.now.Store(nil)
 }
+
+// Latest is the newest snapshot. Before the first Window, and after Close, it is an empty one.
+func (s *Store) Latest() *Snapshot {
+	if now := s.memory.latest(); now != nil {
+		return now
+	}
+	return noSnapshot
+}
+
+// Version is Snapshot.Version of the newest snapshot.
+func (s *Store) Version(kinds ...string) int64 { return s.Latest().Version(kinds...) }
+
+// OnSnapshot has fn called whenever a snapshot was published, also for a write that no Subscribe
+// hears of. fn must be quick and must not write, because the next snapshot waits for it.
+func (s *Store) OnSnapshot(fn func()) (stop func()) { return s.memory.hear(fn) }
+
+// refresher starts one when there is none yet.
+func (s *Store) refresher() (*Refresher, error) { return s.memory.open(s) }
+
+// published waits until everything that this process wrote so far is in the newest snapshot.
+func (s *Store) published(ctx context.Context) { s.memory.took(ctx, s.Epoch()) }
 
 // Window is what one window shows of the Store. It takes in what was written when it is refreshed;
 // until then its lists stay as they are. One goroutine uses it.
@@ -132,11 +152,7 @@ func (m *memory) close() {
 // properties. Whoever wants to, asks the Store, which gives away copies.
 type Window struct {
 	store     *Store
-	news      Changes // what it has not shown yet; guarded by memory.mu
-	epoch     int64
-	rows      rowLists
-	settings  map[string]domain.Record
-	relations []domain.Relation
+	shown     *Snapshot
 	checks    sideRows[MessageCheck]
 	reads     map[readsOf]sideRows[domain.SourceRead]
 	histories map[pastOf]past
@@ -172,7 +188,7 @@ type pastOf struct {
 	limit int
 }
 
-// past is the history of a record, with the epoch of its last write.
+// past is the history of a record, with the snapshot after its last write.
 type past struct {
 	at   int64
 	sets []domain.ChangeSet
@@ -182,61 +198,94 @@ func (p past) of(at int64) bool            { return p.at == at }
 func (p past) changes() []domain.ChangeSet { return p.sets }
 
 // NewWindow makes one that shows nothing yet.
-func (s *Store) NewWindow() *Window { return &Window{store: s, news: Changes{whole: true}} }
+func (s *Store) NewWindow() *Window { return &Window{store: s, shown: noSnapshot} }
 
-func (s *Store) recollection() *memory { return &s.memory }
+// Refresh takes in what was written until now, and says what is another since the last call. It
+// waits for the Refresher when that is not done. With an error the window has what could be read,
+// and the next call reads everything again.
+func (w *Window) Refresh(ctx context.Context) (Changes, error) {
+	work, err := w.store.refresher()
+	if err != nil {
+		return Changes{whole: true}, err
+	}
+	if !w.store.Latest().has(w.store.Epoch()) {
+		err = work.ask(ctx, true)
+	}
+	return w.take(w.store.Latest()), err
+}
 
-func (w *Window) of() *Store           { return w.store }
-func (w *Window) hear(changed Changes) { w.news = w.news.and(changed) }
+// Show takes in what is published, and says what is another since the last call. It waits for
+// nothing: a write that is not published yet is for the next frame. Only the first call is Refresh.
+func (w *Window) Show(ctx context.Context) (Changes, error) {
+	if w.shown == noSnapshot {
+		return w.Refresh(ctx)
+	}
+	return w.take(w.store.Latest()), nil
+}
 
-func (w *Window) show(m *mirror) (news Changes) {
-	w.epoch, w.rows, w.settings, w.relations = m.Epoch(), m.lists(), m.settingsByID(), m.Relations()
-	news, w.news = w.news, Changes{}
+// Open waits until there is a snapshot at all, and shows nothing new by itself.
+func (w *Window) Open(ctx context.Context) error {
+	if w.Latest() != noSnapshot {
+		return nil
+	}
+	work, err := w.store.refresher()
+	if err != nil {
+		return err
+	}
+	return work.ask(ctx, true)
+}
+
+// UpToDate is true when Show has nothing to take in.
+func (w *Window) UpToDate() bool {
+	now := w.Latest()
+	return now == noSnapshot || now == w.shown
+}
+
+func (w *Window) take(now *Snapshot) Changes {
+	if now == noSnapshot { // closed, or never read
+		return Changes{whole: true}
+	}
+	news := now.since(w.shown)
+	w.shown = now
 	return news
 }
 
-// Refresh takes in what was written since the last call, and says what that was. With an error the
-// window has what could be read, and the next call reads everything again.
-func (w *Window) Refresh(ctx context.Context) (Changes, error) {
-	return w.store.recollection().refresh(ctx, w)
-}
-
 // Epoch is the epoch of the store that the lists are of.
-func (w *Window) Epoch() int64 { return w.epoch }
+func (w *Window) Epoch() int64 { return w.shown.Epoch() }
+
+// Version is Snapshot.Version of what the lists are of.
+func (w *Window) Version(kinds ...string) int64 { return w.shown.Version(kinds...) }
 
 // Relations are all relations, the newest first. No Refresh changes the slice that it gave before.
-func (w *Window) Relations() []domain.Relation { return w.relations }
+func (w *Window) Relations() []domain.Relation { return w.shown.Relations() }
 
 // Setting is a setting that is not archived.
-func (w *Window) Setting(id string) (domain.Record, bool) {
-	rec, ok := w.settings[id]
-	return rec, ok
-}
+func (w *Window) Setting(id string) (domain.Record, bool) { return w.shown.Setting(id) }
 
 // Counts are the records of each noun.
-func (w *Window) Counts(includeArchived bool) map[string]int { return w.rows.counts(includeArchived) }
+func (w *Window) Counts(includeArchived bool) map[string]int { return w.shown.Counts(includeArchived) }
 
-// List is what Store.List gives for nouns whose records are in the table of records, and for a
-// query without conditions. The slice is the caller's own. Query answers every query.
-func (w *Window) List(q domain.Query) []domain.Record { return w.rows.list(q) }
+// List is Snapshot.List. Query answers every query.
+func (w *Window) List(q domain.Query) []domain.Record { return w.shown.List(q) }
+
+// What follows is not as the lists are, but as the newest snapshot has it.
+
+// Latest is the newest snapshot.
+func (w *Window) Latest() *Snapshot { return w.store.Latest() }
 
 // Record is a record that is saved, archived or not.
-func (w *Window) Record(ref domain.Ref) (rec domain.Record, ok bool) {
-	w.store.recollection().peek(func(m *mirror) { rec, ok = m.Record(ref) })
-	return rec, ok
-}
+func (w *Window) Record(ref domain.Ref) (domain.Record, bool) { return w.Latest().Record(ref) }
 
 // Links are the relations that start or end at a record, the newest first.
-func (w *Window) Links(ref domain.Ref) (links []domain.Relation) {
-	w.store.recollection().peek(func(m *mirror) { links = m.Links(ref) })
-	return links
-}
+func (w *Window) Links(ref domain.Ref) []domain.Relation { return w.Latest().Links(ref) }
 
 // Get is Store.Get with what this process knows of. That a record is not there, it knows too.
 // Only the rows of a side table are always read.
 func (w *Window) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) {
-	if rec, known, err := w.store.recall(ctx, ref); known {
-		return rec, err
+	if _, side := virtualNoun(ref.Kind); !side {
+		if now := w.Latest(); now.whole() {
+			return now.look(ref)
+		}
 	}
 	return w.store.readTables(ctx, ref)
 }
@@ -244,16 +293,16 @@ func (w *Window) Get(ctx context.Context, ref domain.Ref) (domain.Record, error)
 // Query is Store.List with what this process knows of. Side tables, conditions and lists of sorts
 // are still read.
 func (w *Window) Query(ctx context.Context, q domain.Query) ([]domain.Record, error) {
-	if lists, ok := w.store.recallLists(ctx, q); ok {
-		return lists.list(q), nil
+	if now := w.Latest(); now.whole() && listsAnswer(q) {
+		return now.List(q), nil
 	}
 	return w.store.queryTables(ctx, q)
 }
 
 // ConnectedGraph is Store.ConnectedGraph with what this process knows of.
-func (w *Window) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int) (g ConnectedGraph, err error) {
-	if w.store.recollection().read(ctx, func(m *mirror) { g, err = connectedGraph(recalled{ctx, w.store, m}, ref, maxDepth) }) {
-		return g, err
+func (w *Window) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int) (ConnectedGraph, error) {
+	if now := w.Latest(); now.whole() {
+		return connectedGraph(recalled{ctx, w.store, now}, ref, maxDepth)
 	}
 	return w.store.graphOfTables(ctx, ref, maxDepth)
 }
@@ -283,9 +332,8 @@ const mostHistories = 64
 
 // RecordHistory is Store.RecordHistory. It is read again when a write named the record.
 func (w *Window) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([]domain.ChangeSet, error) {
-	var at int64
-	key := pastOf{ref: ref, limit: limit}
-	known := w.store.recollection().read(ctx, func(m *mirror) { at = max(m.writtenAt(ref), m.writtenAt(m.moved(ref))) })
+	now, key := w.Latest(), pastOf{ref: ref, limit: limit}
+	known, at := now.whole(), max(now.writtenAt(ref), now.writtenAt(now.follow(ref)))
 	if had, ok := w.histories[key]; ok && known && had.of(at) {
 		return had.changes(), nil
 	}
@@ -300,28 +348,26 @@ func (w *Window) RecordHistory(ctx context.Context, ref domain.Ref, limit int) (
 	return sets, nil
 }
 
-// recall looks a record up in memory. known is false when memory can not tell.
-func (s *Store) recall(ctx context.Context, ref domain.Ref) (rec domain.Record, known bool, err error) {
-	if _, side := virtualNoun(ref.Kind); side {
-		return domain.Record{}, false, nil
+// recall is a snapshot with all that is saved, also by other processes, or nil when the tables have
+// to answer.
+func (s *Store) recall(ctx context.Context) *Snapshot {
+	if !s.remembers(ctx) {
+		return nil
 	}
-	known = s.memory.read(ctx, func(m *mirror) { rec, err = m.look(ref) })
-	return rec, known, err
+	return s.memory.current(ctx, s.Epoch())
 }
 
-func (s *Store) recallLists(ctx context.Context, q domain.Query) (lists rowLists, ok bool) {
-	if _, side := virtualNoun(q.Kind); side || len(q.Conditions) > 0 || len(q.Sorts) > 0 {
-		return nil, false
-	}
-	ok = s.memory.read(ctx, func(m *mirror) { lists = m.lists() })
-	return lists, ok
+// listsAnswer is true for a query that the lists in memory can answer.
+func listsAnswer(q domain.Query) bool {
+	_, side := virtualNoun(q.Kind)
+	return !side && len(q.Conditions) == 0 && len(q.Sorts) == 0
 }
 
 // remembers is true when the memory is sure to have all that is saved, also by other processes.
 // It is a promise about this moment: a write of this process after it still counts, because every
 // reading of the memory looks for those.
 func (s *Store) remembers(ctx context.Context) bool {
-	if !s.memory.peek(func(*mirror) {}) {
+	if s.memory.latest() == nil {
 		return false
 	}
 	s.mu.RLock()
@@ -339,8 +385,9 @@ func (s *Store) remembers(ctx context.Context) bool {
 
 // Get retrieves a single record by Ref, also one of a VirtualNoun. The record is the caller's own.
 func (s *Store) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) {
-	if s.remembers(ctx) {
-		if rec, known, err := s.recall(ctx, ref); known {
+	if _, side := virtualNoun(ref.Kind); !side {
+		if now := s.recall(ctx); now != nil {
+			rec, err := now.look(ref)
 			return ownRecord(rec), err
 		}
 	}
@@ -350,9 +397,9 @@ func (s *Store) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) 
 // List queries records matching optional kind, search text, property filters, and sort order. The
 // records are the caller's own.
 func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, error) {
-	if s.remembers(ctx) {
-		if lists, ok := s.recallLists(ctx, q); ok {
-			return ownRecords(lists.list(q)), nil
+	if listsAnswer(q) {
+		if now := s.recall(ctx); now != nil {
+			return ownRecords(now.List(q)), nil
 		}
 	}
 	return s.queryTables(ctx, q)
@@ -360,18 +407,16 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 
 // CountByKindOptions returns a map of record counts per kind, optionally including archived records.
 func (s *Store) CountByKindOptions(ctx context.Context, includeArchived bool) (map[string]int, error) {
-	if s.remembers(ctx) {
-		if lists, ok := s.recallLists(ctx, domain.Query{}); ok {
-			return lists.counts(includeArchived), nil
-		}
+	if now := s.recall(ctx); now != nil {
+		return now.Counts(includeArchived), nil
 	}
 	return s.countTables(ctx, includeArchived)
 }
 
 // Related returns all outgoing and incoming relations touching ref (filtered by optional edge).
-func (s *Store) Related(ctx context.Context, ref domain.Ref, edge string) (out []domain.Relation, err error) {
-	if s.remembers(ctx) && s.memory.read(ctx, func(m *mirror) { out = m.Links(m.moved(ref)) }) {
-		return ownRelations(out, edge), nil
+func (s *Store) Related(ctx context.Context, ref domain.Ref, edge string) ([]domain.Relation, error) {
+	if now := s.recall(ctx); now != nil {
+		return ownRelations(now.Links(now.follow(ref)), edge), nil
 	}
 	db, done, err := s.beginRead(ctx)
 	if err != nil {
@@ -387,8 +432,9 @@ func (s *Store) Related(ctx context.Context, ref domain.Ref, edge string) (out [
 
 // ConnectedGraph returns the hydrated 1-hop direct and optional 2-hop indirect
 // relation graph around ref across all noun kinds.
-func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int) (g ConnectedGraph, err error) {
-	if s.remembers(ctx) && s.memory.read(ctx, func(m *mirror) { g, err = connectedGraph(recalled{ctx, s, m}, ref, maxDepth) }) {
+func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int) (ConnectedGraph, error) {
+	if now := s.recall(ctx); now != nil {
+		g, err := connectedGraph(recalled{ctx, s, now}, ref, maxDepth)
 		return g.own(), err
 	}
 	return s.graphOfTables(ctx, ref, maxDepth)
@@ -429,11 +475,11 @@ func (a savedAround) related(ref domain.Ref) ([]domain.Relation, error) {
 	return a.db.related(a.ctx, ref)
 }
 
-// recalled has them from memory, for a caller that holds memory.mu. Only a row of a side table is read.
+// recalled has them from one snapshot. Only a row of a side table is read.
 type recalled struct {
 	ctx   context.Context
 	store *Store
-	data  *mirror
+	data  *Snapshot
 }
 
 func (r recalled) look(ref domain.Ref) (domain.Record, error) {

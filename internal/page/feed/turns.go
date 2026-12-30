@@ -209,9 +209,12 @@ func (p *Page) filteredTurns(s page.Snapshot) []domain.Record {
 	return p.turnGroups(s).cards(p.paneTurnIdx, reply, func(pid string, group []domain.Record) int { return p.turnIdx(pid, group, s) })
 }
 
+// signalNouns are those of the signals, and what says to which task, project and scope they belong.
+var signalNouns = append([]string{"decision", "question", "pr", "document", "snippet", "link", "scope", "tag"}, page.ProjectNouns...)
+
 // The filter bar counts these even when the signals list is closed.
 func (p *Page) signalStamp(s page.Snapshot) string {
-	return fmt.Sprintf("%d %t %q %q %t %t", s.Version(), p.taskOnly, p.composer.Task(), s.Search(),
+	return fmt.Sprintf("%d %q %t %q %q %t %t", page.Version(s, signalNouns...), p.signalSettings.Stamp(s, "scope.active"), p.taskOnly, p.composer.Task(), s.Search(),
 		s.Flag("ui.scope_enabled", true), s.Flag("ui.project_filter_keep_unassigned", true))
 }
 

@@ -27,25 +27,39 @@ func (m *projection[K, V]) read(key K, build func() V) V {
 	return m.value
 }
 
+// taskStamp is about the records that the page reads, except the turns.
 type taskStamp struct {
-	version, epoch, tasks, turns int64
-	search, mode                 string
+	records                int64
+	settings, search, mode string
 }
 
-func taskSnapshot(s page.Snapshot) taskStamp {
-	k := taskStamp{version: s.Version(), epoch: s.Epoch(), search: s.Search()}
-	if k.search != "" {
-		k.mode = s.FilterMode("*").ID
+// taskReads sums up what the page reads. The hub shows every noun that is linked to a task, so all
+// count but the few that never show and are written all the time.
+type taskReads struct {
+	nouns    page.EveryNounBut
+	settings page.SettingsRead
+}
+
+// Turns have a version of their own, see hubMemo.of, and so have settings.
+var neverOnATask = []string{"turn", "setting", "step", "step_signal"}
+
+var settingsUsed = []string{"ui.tasks_*", "ui.today_*", "ui.scope_*", "ui.project_*", "ui.dot_*", "ui.filter_*", "ui.readline_*",
+	"ui.panes_active_*", "ui.artifacts_by_kind", "ui.custom_tag_views", "ui.ref_pills", "ui.attachment_pills", "ui.collapse_dispatched_subtasks",
+	domain.CodeFileInArtifactsSetting, domain.ThreadCardSummarySetting, domain.CardPaneSnapshotSetting, domain.ScrollPastEndSetting,
+	"scope.active", "project.active"}
+
+func (r *taskReads) stamp(s page.Snapshot) taskStamp {
+	search, mode := s.Search(), ""
+	if search != "" {
+		mode = s.FilterMode("*").ID
 	}
-	if v, ok := s.(interface{ RecordsVersion(string) int64 }); ok {
-		k.tasks, k.turns = v.RecordsVersion("task"), v.RecordsVersion("turn")
-	}
-	return k
+	return taskStamp{records: r.nouns.Version(s, neverOnATask...), settings: r.settings.Stamp(s, settingsUsed...), search: search, mode: mode}
 }
 
 // The modal and page share folds and held tasks, even when just one receives a key.
 func (b *board) revision() uint64    { return b.changed }
 func (m *hubMemo) generation() int64 { return m.gen }
+func (m *hubMemo) rowsShown() int64  { return m.rows }
 
 type outlineStamp struct {
 	data                                         taskStamp
@@ -64,7 +78,7 @@ func (p *Page) outlineStamp(s page.Snapshot) outlineStamp {
 		p.index.of(s)
 	}
 	return outlineStamp{
-		data: taskSnapshot(s), hub: p.index.generation(), board: p.b.revision(), active: p.activeRevision,
+		data: p.index.stamp(s), hub: p.index.rowsShown(), board: p.b.revision(), active: p.activeRevision,
 		list: p.activeListID, scoped: p.modalScoped, edit: p.b.editingID(), editing: p.b.isEditing(),
 		reveal: p.revealedID, date: todayISO(s), today: p.todayDate, todayOnly: p.todayOnly, todayView: p.activeTodayView(s),
 		opened: p.screens.openedID(), whole: p.screens.wholeUnder(), done: p.screens.doneShown(),
@@ -172,7 +186,7 @@ func (p *Page) hubStamp(taskID string, s page.Snapshot) hubStamp {
 }
 
 func (p *Page) listsEntries(s page.Snapshot) []lists.Entry {
-	return p.sidebar.read(taskSnapshot(s), func() []lists.Entry { return lists.BuildEntries(s) })
+	return p.sidebar.read(p.index.stamp(s), func() []lists.Entry { return lists.BuildEntries(s) })
 }
 
 type activeStamp struct {

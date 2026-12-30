@@ -28,7 +28,8 @@ var viewRaw []byte
 type Page struct {
 	host           *declarative.Host
 	book           *releasebook.Book
-	from, repo     string
+	from           int64 // what the book was read from
+	repo           string
 	entries        []releaseEntry
 	summary        summaryMetrics
 	filter, sortBy int
@@ -188,12 +189,15 @@ func (p *Page) command(c page.Command) []page.Effect {
 	return nil
 }
 
+// nounsShown are those of the book, and what the page says besides.
+var nounsShown = append([]string{"change", "binding", "decision", "question", "setting", "noun"}, releasebook.Nouns...)
+
 func (p *Page) stamp(s page.Snapshot) string {
-	return fmt.Sprintf("%d %d %q %s %d %d %d %s", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, s.Now().Unix()/5, p.filter, p.sortBy, p.repo)
+	return fmt.Sprintf("%d %q %s %d %d %d %s", page.Version(s, nounsShown...), s.Search(), s.FilterMode("*").ID, s.Now().Unix()/5, p.filter, p.sortBy, p.repo)
 }
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {
-	if from := fmt.Sprint(s.Epoch(), s.Version()); p.book == nil || from != p.from {
+	if from := page.Version(s, releasebook.Nouns...); p.book == nil || from != p.from {
 		p.book, p.from = releasebook.Read(s), from
 	}
 	if p.repo != "" && !slices.Contains(p.book.Repos(), p.repo) {

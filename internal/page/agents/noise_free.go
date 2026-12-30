@@ -224,7 +224,7 @@ func (p *Page) paneTurnsChronological(paneID string, s page.Snapshot) []domain.R
 	}
 	versions, cacheable := s.(recordVersions)
 	if cacheable {
-		epoch, version := s.Epoch(), versions.RecordsVersion("turn")
+		epoch, version := page.Version(s, "turn"), versions.RecordsVersion("turn")
 		if p.turnsByPane != nil && epoch == p.turnsEpoch && version == p.turnsVersion {
 			return p.turnsByPane[paneID]
 		}

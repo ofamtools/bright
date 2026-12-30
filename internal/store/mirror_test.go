@@ -74,11 +74,11 @@ func TestMirrorReadsOnlyWhatAWriteTouched(t *testing.T) {
 		{"a new name from outside", func(ctx context.Context, _, other *Store) {
 			_, err := other.Relink(ctx, doc, domain.Ref{Kind: "document", ID: "renamed"})
 			must(err)
-		}, true, 0},
+		}, false, 1},
 		{"an undo from outside", func(ctx context.Context, _, other *Store) {
-			_, err := other.Undo(ctx)
+			_, err := other.Undo(ctx) // takes doc-29 away again
 			must(err)
-		}, true, 0},
+		}, false, 0},
 		{"all links from outside", func(ctx context.Context, _, other *Store) { must(other.BackfillRefRelations(ctx)) }, true, 0},
 		{"more from outside than is passed on", func(ctx context.Context, _, other *Store) {
 			for i := range maxOutsideEvents + 1 {
@@ -104,7 +104,7 @@ func TestMirrorReadsOnlyWhatAWriteTouched(t *testing.T) {
 			if _, err := mine.CheckOutside(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			got, err := mine.readSince(t.Context(), m.Epoch(), true)
+			got, err := mine.readSince(t.Context(), m.shown().Epoch(), true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -128,11 +128,11 @@ func sameAsStore(t *testing.T, s *Store, m *mirror) {
 	}
 	for _, kind := range append(kinds, "") {
 		q := domain.Query{Kind: kind, IncludeArchived: true}
-		if want, err := s.List(t.Context(), q); err != nil || !reflect.DeepEqual(m.List(q), want) {
+		if want, err := s.List(t.Context(), q); err != nil || !reflect.DeepEqual(m.shown().List(q), want) {
 			t.Errorf("the mirror has other records of %q than the store (%v)", kind, err)
 		}
 	}
-	if want, err := s.AllRelations(t.Context()); err != nil || len(want)+len(m.Relations()) > 0 && !reflect.DeepEqual(m.Relations(), want) {
+	if want, err := s.AllRelations(t.Context()); err != nil || len(want)+len(m.shown().Relations()) > 0 && !reflect.DeepEqual(m.shown().Relations(), want) {
 		t.Errorf("the mirror has other relations than the store (%v)", err)
 	}
 }
@@ -181,14 +181,14 @@ func TestMirrorLosesNoWriteThatLandsWhileItReads(t *testing.T) {
 		if _, err := mine.CheckOutside(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if m.Epoch() == mine.Epoch() {
+		if m.shown().Epoch() == mine.Epoch() {
 			continue
 		}
 		if _, err := m.Refresh(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if want != nil {
-			if _, ok := m.Record(want.Ref()); !ok {
+			if _, ok := m.shown().Record(want.Ref()); !ok {
 				t.Fatalf("%s was saved before the mirror read, and is not in it", want.Ref())
 			}
 		}

@@ -165,6 +165,7 @@ func (s *Store) BackfillRefRelations(ctx context.Context) error {
 		return err
 	}
 	s.mu.Unlock()
+	s.published(ctx)
 	return nil
 }
 
