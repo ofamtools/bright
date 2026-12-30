@@ -4,7 +4,7 @@
 # goes on to the newest main if nothing is in the way. It never fails a release.
 [ -n "$1" ] || { sed -n '2,4s/^# //p' "$0"; exit 2; }
 entries=$(bright record list --kind queue_entry --json 2>/dev/null || echo '{}')
-out=$(jq -r --arg q "$1" '.data[]?.props | select(.queueId == $q and .state == "done") | "\(.branch) \(.readyCommit)"' <<<"$entries" |
+out=$(jq -r --arg q "$1" '.data[]?.props | select(.queueId == $q and .state == "done" and (.branch // "") != "" and (.readyCommit // "") != "") | "\(.branch) \(.readyCommit)"' <<<"$entries" |
 	sort -u | while read -r branch commit; do ! git show-ref --verify --quiet "refs/heads/$branch" || echo "$branch $commit"; done)
 [ -z "$out" ] || "$(dirname "$0")/limit.sh" 300 bright worktree cleanup_merged --path "$PWD" --branches "$(cut -d' ' -f1 <<<"$out" | paste -sd, -)" --commits "$(cut -d' ' -f2 <<<"$out" | paste -sd, -)" || true
 
