@@ -149,8 +149,8 @@ func TestBangBindingOpensShellModalFromAnyPageAndRunsCommand(t *testing.T) {
 	a.reloadCache()
 	a.executeActionForTarget("task.dispatch_agent", nil, tk, true)
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.page != pageAgents {
-		t.Fatalf("expected task.dispatch_agent to jump to Agents when ui.tasks_stay_on_spawn=false, got %q", a.ui.page)
+	if a.ui.page != pageByPane {
+		t.Fatalf("expected task.dispatch_agent to jump to Panes when ui.tasks_stay_on_spawn=false, got %q", a.ui.page)
 	}
 	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.tasks_stay_on_spawn"}, "value", true)
 	a.reloadCache()
@@ -296,8 +296,8 @@ func TestSavedCLICommandsStarredModalOpensNewShellAndRunsCommand(t *testing.T) {
 	if a.ui.overlay != overlayNone {
 		t.Fatalf("expected picker closed after Enter, got %q", a.ui.overlay)
 	}
-	if a.ui.page != pageAgents {
-		t.Fatalf("expected Agents page focused on new shell pane, got %q", a.ui.page)
+	if a.ui.page != pageByPane {
+		t.Fatalf("expected Panes page focused on new shell pane, got %q", a.ui.page)
 	}
 	panes := m.List()
 	if len(panes) != 1 {

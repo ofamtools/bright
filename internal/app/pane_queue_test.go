@@ -38,6 +38,9 @@ func newQueueRig(t *testing.T) *queueRig {
 	if _, err := st.SetProperty(t.Context(), domain.Ref{Kind: "setting", ID: domain.MessageQueueSetting}, "value", domain.QueueAsk); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := st.SetProperty(t.Context(), domain.Ref{Kind: "setting", ID: domain.PanesReplacesAgentsSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
 	panes, cat := mux.New(nil), catalog.NewDefault()
 	t.Cleanup(panes.StopAll)
 	for _, title := range []string{"Worker", "Other"} {

@@ -15,7 +15,7 @@ func nestedShop() *data {
 	d.pages = [][2]string{
 		{"1", "Tasks"},
 		{"2", "Agents"},
-		{"3", "By Pane"},
+		{"3", "Panes"},
 		{"4", "Decisions"},
 	}
 	d.add("pr", "pr-1", 2*time.Minute, map[string]any{"paneId": "pane-ask", "title": "One-step checkout PR", "status": "open"})
@@ -58,7 +58,7 @@ func TestNestedNavRailMotionAndEverywherePages(t *testing.T) {
 	d := nestedShop()
 	p := open(d, 132, 36)
 	scr := strings.Join(frame(p, d, 132, 36), "\n")
-	for _, want := range []string{"‹ Pages", "By Pane", "NEEDS YOU", "WORKING", "PANES", "CLOSED", "EVERYWHERE", "Tasks", "Overview", "● Live", "Artifacts"} {
+	for _, want := range []string{"‹ Pages", "Panes", "NEEDS YOU", "WORKING", "PANES", "CLOSED", "EVERYWHERE", "Tasks", "Overview", "● Live", "Artifacts"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("nested layout missing %q:\n%s", want, scr)
 		}

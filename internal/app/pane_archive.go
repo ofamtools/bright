@@ -293,7 +293,7 @@ func (a *App) HandleSafePaneArchive(actionID string, args map[string]any) (bool,
 		}
 		return false, nil
 	case "record.delete", "pane.stop":
-		if !a.ui.onPage(pageAgents) {
+		if !a.ui.onPage(pageAgents) && !a.ui.onPage(pageByPane) {
 			return false, nil
 		}
 		if actionID == "record.delete" {
@@ -419,8 +419,7 @@ func (a *App) UndoPendingPaneArchive() (bool, error) {
 		}
 	}
 	a.refreshCacheIfNeeded()
-	a.tell(pageAgents, agents.Jump(paneID))
-	a.tell(pageAgents, agents.Terminals())
+	a.focusPanePage(paneID, true)
 	a.ui.setStatus("Restored "+title, false)
 	a.markDirty()
 	return true, nil
@@ -762,16 +761,17 @@ func (a *App) spawnCompanionPaneFor(paneOrTask domain.Record, editor bool) (doma
 
 	rec, _ := res.Data.(domain.Record)
 	if rec.ID != "" {
+		target := a.ui.panesPage()
 		if !a.stayOnTasksOnSpawn() {
-			a.switchPage(pageAgents)
-			a.tell(pageAgents, agents.Jump(rec.ID))
+			a.switchPage(target)
+			a.focusPanePage(rec.ID, true)
 			if a.mux != nil {
 				if _, live := a.mux.Get(rec.ID); live {
 					a.attachLivePane(rec.ID)
 				}
 			}
 		} else {
-			a.tell(pageAgents, agents.Jump(rec.ID))
+			a.tell(target, agents.Jump(rec.ID))
 		}
 	}
 	a.ui.setStatus(fmt.Sprintf("Opened companion %s in %s", kindLabel, cwd), false)

@@ -16,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/panestage"
 	"ofam.dev/mabuchii/internal/page/talk"
 	"ofam.dev/mabuchii/internal/render"
@@ -220,9 +221,9 @@ func (p *Page) selectBadge(kind string) {
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
-	f.Badge = page.Badge{Text: "◫ By pane", Color: "cyan"}
+	f.Badge = page.Badge{Text: "◫ Panes", Color: "cyan"}
 	f.ModeFor = "*"
-	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic, "stageTab": p.activeStageTab()}
+	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic, "stageTab": p.activeStageTab(), "pane": p.paneID}
 	if page.NewActivePanes(s).Only() {
 		f.Badge.Text += " · only active (F a)"
 	}
@@ -463,11 +464,12 @@ func (p *Page) refresh(s page.Snapshot) {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
 		names.WriteString(rec.StringProp("taskId") + rec.StringProp("title") + " ")
 	}
-	stamp := fmt.Sprintf("%d %d %t %t %t %t %t %t %q %t %q %s|%s",
-		s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), s.Flag(FullPaneInfoSetting, true),
-		s.Flag(sections.AllDotBadgesSetting, true), s.Flag(sections.BadgeSectionSetting, true),
-		s.Flag(sections.DocRowsSetting, true), s.Flag(sections.UnreadBadgeSetting, true),
-		defaultBadgeSetting(s), p.nestedOn, s.Search(), s.FilterMode("*").ID, live.String())
+	stamp := fmt.Sprintf("%d %d %t %t %t %t %t %t %t %q %t %q %s|%s",
+		s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), s.Flag(panenav.StableSortSetting, true),
+		s.Flag(FullPaneInfoSetting, true), s.Flag(sections.AllDotBadgesSetting, true),
+		s.Flag(sections.BadgeSectionSetting, true), s.Flag(sections.DocRowsSetting, true),
+		s.Flag(sections.UnreadBadgeSetting, true), defaultBadgeSetting(s), p.nestedOn,
+		s.Search(), s.FilterMode("*").ID, live.String())
 	p.linked = stamp + names.String()
 	now := s.Now()
 	if page.NewActivePanes(s).Only() {
@@ -622,6 +624,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return p.toggleDrawerZoom()
 	case "drawer_attach":
 		return p.attachDrawer()
+	case "terminals":
+		if p.drawerAllowed && p.det.known() {
+			p.drawerOpen, p.side = true, sideTerminal
+		}
 	case "inside":
 		if p.drawerVisible() && p.drawerZoom {
 			p.side = sideTerminal

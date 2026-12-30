@@ -111,11 +111,14 @@ func TestNestedPaneNavGeometryAndOverlay(t *testing.T) {
 		railTitle string
 		focusKey  string
 		focusVal  string
+		optOut    bool
 	}{
-		{"By pane", "2", pageByPane, "By Pane", "side", "panes"},
-		{"Agents", "4", pageAgents, "Live Panes", "nestedFocus", "nav"},
+		{"Panes", "2", pageByPane, "Panes", "side", "panes", false},
+		{"Agents", "4", pageAgents, "Live Panes", "nestedFocus", "nav", true},
 	} {
 		t.Run(tc.name+"/single_rail_default", func(t *testing.T) {
+			u.set("setting", domain.PanesReplacesAgentsSetting, "value", !tc.optOut)
+			u.a.refreshCacheIfNeeded()
 			u.mux.add("p-nav-1", "Builder", "", "running")
 			u.press("g", tc.key)
 			scr := u.screen()
@@ -167,14 +170,17 @@ func TestNestedPaneNavGeometryAndOverlay(t *testing.T) {
 	u.set("setting", domain.NestedPaneNavDualRailSetting, "value", true)
 	u.a.refreshCacheIfNeeded()
 	for _, tc := range []struct {
-		name string
-		key  string
-		want pageID
+		name   string
+		key    string
+		want   pageID
+		optOut bool
 	}{
-		{"By pane", "2", pageByPane},
-		{"Agents", "4", pageAgents},
+		{"Panes", "2", pageByPane, false},
+		{"Agents", "4", pageAgents, true},
 	} {
 		t.Run(tc.name+"/dual_rail_opt_in", func(t *testing.T) {
+			u.set("setting", domain.PanesReplacesAgentsSetting, "value", !tc.optOut)
+			u.a.refreshCacheIfNeeded()
 			u.press("g", tc.key)
 			u.screen()
 			if !u.a.nestedPaneNavActive() {
@@ -299,12 +305,19 @@ func TestSingleRailNestedNavDrillsIntoPanesOnL(t *testing.T) {
 		railKey  string
 		railVal  string
 		stageVal string
+		optOut   bool
 	}{
-		{"By pane", string(pageByPane), pageByPane, "side", "panes", "content"},
-		{"Agents", string(pageAgents), pageAgents, "nestedFocus", "nav", "stage"},
+		{"Panes", string(pageByPane), pageByPane, "side", "panes", "content", false},
+		{"Agents", string(pageAgents), pageAgents, "nestedFocus", "nav", "stage", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			u.press("g", "5")
+			u.set("setting", domain.PanesReplacesAgentsSetting, "value", !tc.optOut)
+			u.a.refreshCacheIfNeeded()
+			tasksKey := "4"
+			if tc.optOut {
+				tasksKey = "5"
+			}
+			u.press("g", tasksKey)
 			u.screen()
 			u.press("h") // Enter Level 0 rail from Tasks
 			if !u.a.sideTabsFocused() {
@@ -481,6 +494,7 @@ func TestAgentsKeepsItsFocusWhileThePagesRailIsOpen(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				u := newSideTabsUI(t, width, 40)
 				u.set("setting", domain.SideNavPagesAccordionSetting, "value", false)
+				u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
 				u.a.refreshCacheIfNeeded()
 				u.a.keepSideTabs(1, domain.SideTabsOpen)
 				u.a.keepSideTabs(sidetabs.Width, "40")

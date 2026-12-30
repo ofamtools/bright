@@ -20,6 +20,8 @@ func (u *pageTabsUI) ask(id, pane string) {
 func twoPanes(t *testing.T) (u *pageTabsUI, quiet, asks render.Rect) {
 	u = newSideTabsUI(t, 180, 40)
 	u.set("setting", domain.NestedPaneNavSetting, "value", false)
+	u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
 	u.mux.add("p-1", "One", "", "running")
 	u.mux.add("p-2", "Two", "", "running")
 	u.press("g", "4")

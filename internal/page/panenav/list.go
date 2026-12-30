@@ -20,6 +20,11 @@ import (
 // in an UNREAD section at the top of the left sidebar panes list.
 const SidebarUnreadPanesSetting = "ui.sidebar_unread_panes"
 
+// StableSortSetting orders pane listing sections (UNREAD, NEEDS YOU, WORKING, IDLE, CLOSED)
+// by last user prompt time (falling back to last turn creation or pane creation) instead of
+// mutable pane UpdatedAt so lists do not flicker or jump while panes stream output.
+const StableSortSetting = "ui.pane_list_stable_sort"
+
 // State describes a pane's live attention state.
 type State int
 
@@ -190,6 +195,11 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 		}
 	}
 	showUnread := s.Flag(SidebarUnreadPanesSetting, true)
+	stableSort := s.Flag(StableSortSetting, true)
+	var fallbackTurns map[string]time.Time
+	if _, hasCap := s.(page.PaneTurns); !hasCap {
+		fallbackTurns = latestPromptTimes(s)
+	}
 	activeOnly := page.NewActivePanes(s)
 	_, scoped := page.ActiveScope(s)
 	searchText := strings.TrimSpace(s.Search())
@@ -231,7 +241,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 		if !open && !opts.IncludeClosed {
 			continue
 		}
-		it := makePaneItem(s, rec, wp, asksByPane[rec.ID], 0, pal)
+		it := makePaneItem(s, rec, wp, asksByPane[rec.ID], 0, pal, stableSort, fallbackTurns)
 		if !open {
 			if matcher.IsEmpty() || matchesSearch(it, matcher) {
 				closedItems = append(closedItems, it)
@@ -254,7 +264,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 			if seen[rec.ID] || live[rec.ID] || isHidden(rec) || !onTask(s, rec, opts.TaskFilter) {
 				continue
 			}
-			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], 0, pal)
+			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], 0, pal, stableSort, fallbackTurns)
 			it.Open, it.State = false, StateClosed
 			if matcher.IsEmpty() || matchesSearch(it, matcher) {
 				closedItems = append(closedItems, it)
@@ -405,7 +415,54 @@ func attachUnreadCounts(s page.Snapshot, openItems []Item) {
 	}
 }
 
-func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount, unreadCount int, pal render.Palette) Item {
+func latestPromptTimes(s page.Snapshot) map[string]time.Time {
+	promptAt := map[string]time.Time{}
+	anyAt := map[string]time.Time{}
+	for tr := range s.Records("turn") {
+		pid := strings.TrimSpace(tr.StringProp("paneId"))
+		if pid == "" || tr.CreatedAt.IsZero() {
+			continue
+		}
+		if tr.CreatedAt.After(anyAt[pid]) {
+			anyAt[pid] = tr.CreatedAt
+		}
+		if strings.TrimSpace(tr.StringProp("prompt")) != "" && tr.CreatedAt.After(promptAt[pid]) {
+			promptAt[pid] = tr.CreatedAt
+		}
+	}
+	for pid, ts := range anyAt {
+		if promptAt[pid].IsZero() {
+			promptAt[pid] = ts
+		}
+	}
+	return promptAt
+}
+
+func paneSortTime(s page.Snapshot, rec domain.Record, stableSort bool, fallbackTurns map[string]time.Time) time.Time {
+	lt := page.PaneLatestTurn(s, rec.ID)
+	if lt.IsZero() && fallbackTurns != nil {
+		lt = fallbackTurns[rec.ID]
+	}
+	if stableSort {
+		if !lt.IsZero() {
+			return lt
+		}
+		if !rec.CreatedAt.IsZero() {
+			return rec.CreatedAt
+		}
+		return rec.UpdatedAt
+	}
+	at := rec.UpdatedAt
+	if lt.After(at) {
+		at = lt
+	}
+	if at.IsZero() {
+		at = rec.CreatedAt
+	}
+	return at
+}
+
+func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount, unreadCount int, pal render.Palette, stableSort bool, fallbackTurns map[string]time.Time) Item {
 	mark := s.ProjectMark(rec)
 	col := pal.NoProject
 	if mark.Assigned {
@@ -430,13 +487,7 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount, un
 	if open && st == StateIdle && unreadCount == 0 && rec.BoolProp("unread") {
 		unreadCount = 1
 	}
-	at := rec.UpdatedAt
-	if lt := page.PaneLatestTurn(s, rec.ID); lt.After(at) {
-		at = lt
-	}
-	if at.IsZero() {
-		at = rec.CreatedAt
-	}
+	at := paneSortTime(s, rec, stableSort, fallbackTurns)
 	return Item{
 		PaneID: rec.ID, Record: rec, Title: cmp.Or(strings.TrimSpace(rec.Title()), strings.TrimSpace(rec.StringProp("harness")), rec.ID),
 		Project: mark.Title, Color: col, Assigned: mark.Assigned, State: st, Open: open, Need: need, Unread: unreadCount, At: at,
@@ -498,7 +549,7 @@ func buildPageItems(s page.Snapshot, currentPageID string, pal render.Palette) [
 		}
 	}
 	fallback := map[string]string{
-		"focus": "focus", "by pane": "by_pane", "agents": "agents", "tasks": "tasks", "today": "today",
+		"focus": "focus", "panes": "by_pane", "by pane": "by_pane", "agents": "agents", "tasks": "tasks", "today": "today",
 		"feed": "feed", "decisions": "questions", "data": "data", "work": "coordination",
 		"pipelines": "pipelines", "checklists": "checklists", "config": "config",
 	}

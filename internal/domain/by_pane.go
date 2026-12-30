@@ -1,11 +1,13 @@
 package domain
 
-// ByPanePageSetting shows the By pane page in the page picker and the page pins.
-// ByPaneStandardPageSetting puts By pane as a standard page at position 2 in navigation.
-// ByPaneTerminalDrawerSetting allows opening the selected pane's live terminal as a drawer right on By pane.
+// ByPanePageSetting shows the Panes page (formerly By pane) in the page picker and the page pins.
+// ByPaneStandardPageSetting puts Panes as a standard page at position 2 in navigation.
+// PanesReplacesAgentsSetting replaces the Agents page with Panes across navigation and pane jumps.
+// ByPaneTerminalDrawerSetting allows opening the selected pane's live terminal as a drawer right on Panes.
 const (
 	ByPanePageSetting           = "ui.by_pane_page"
 	ByPaneStandardPageSetting   = "ui.by_pane_standard_page"
+	PanesReplacesAgentsSetting  = "ui.panes_replaces_agents"
 	ByPaneTerminalDrawerSetting = "ui.by_pane_terminal_drawer"
 )
 

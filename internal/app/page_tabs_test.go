@@ -309,9 +309,9 @@ func TestWhatWaitsIsAlwaysInTheTopBar(t *testing.T) {
 				u.add("page", "mine", map[string]any{"title": "Mine"})
 				u.a.openCustomPage("mine")
 				check("a page without a tab", "▤ Mine", "NORMAL")
-				u.press("g", "4")
+				u.press("g", "2")
 				u.a.ui.majorMode = "terminal"
-				check("live", "[4] Agents", "ctrl+a d")
+				check("live", "[2] Panes", "ctrl+a d")
 				u.a.ui.majorMode = "normal"
 				if hidden := pins - strings.Count(u.bar(), "📌 P"); hidden > 0 {
 					clickHitCenter(u.a, findHitZone(t, u.a, "shell", "badge", "pins", -1))
@@ -330,7 +330,7 @@ func TestMessagesStayInASmallTopBar(t *testing.T) {
 		u.add("page", fmt.Sprintf("pin%d", i+1), map[string]any{"title": "Pinned with a name", "pinned": true})
 	}
 	u.make("Report1")
-	u.press("g", "4")
+	u.press("g", "2")
 	u.a.ui.majorMode = "terminal"
 	u.bar()
 	pal := u.a.ui.cache.palette

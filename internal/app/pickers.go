@@ -376,7 +376,7 @@ func (a *App) jumpToPane(paneID string) {
 			pane = p
 		}
 	}
-	a.openHostedPage(pageAgents, agents.Jump(paneID))
+	a.openHostedPage(a.ui.panesPage(), agents.Jump(paneID))
 	if ok {
 		a.ui.setStatus("Focused pane -> "+pane.Title, false)
 	}

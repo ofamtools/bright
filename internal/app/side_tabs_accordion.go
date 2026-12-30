@@ -456,10 +456,12 @@ func (a *App) openPaneNeed(paneID string) bool {
 				a.tell(pageAgents, page.Command{Name: "terminals"})
 			} else if a.ui.onPage(pageByPane) {
 				a.tell(pageByPane, page.SideNavSelect{ID: "needs:" + paneID, Preview: false})
+				a.tell(pageByPane, page.Command{Name: "terminals"})
 			} else {
-				a.switchPage(pageAgents)
-				a.tell(pageAgents, page.SideNavSelect{ID: "needs:" + paneID, Preview: false})
-				a.tell(pageAgents, page.Command{Name: "terminals"})
+				target := a.ui.panesPage()
+				a.switchPage(target)
+				a.tell(target, page.SideNavSelect{ID: "needs:" + paneID, Preview: false})
+				a.tell(target, page.Command{Name: "terminals"})
 			}
 			a.attachLivePane(paneID)
 			return true

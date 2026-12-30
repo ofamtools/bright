@@ -11,6 +11,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/bypane/worklinks"
+	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/page/talk"
 	"ofam.dev/mabuchii/internal/view"
@@ -68,7 +69,7 @@ type records struct {
 	work                                                            worklinks.Links
 	senders                                                         talk.Senders
 	topics                                                          talk.Topics
-	topicRows, stablePanes                                          bool
+	topicRows, stablePanes, stableSort                              bool
 	allDotBadges, badgeSection, docRowsOn, includeCode, unreadBadge bool
 	defaultBadge                                                    string
 	pills                                                           refpill.Set
@@ -139,6 +140,7 @@ func load(s page.Snapshot, k shelf) records {
 		senders:      talk.LoadSenders(s),
 		topicRows:    s.Flag(domain.ByPaneTopicRowsSetting, true),
 		stablePanes:  s.Flag(StablePanesSetting, true),
+		stableSort:   s.Flag(panenav.StableSortSetting, true),
 		allDotBadges: s.Flag(sections.AllDotBadgesSetting, true),
 		badgeSection: s.Flag(sections.BadgeSectionSetting, true),
 		defaultBadge: defaultBadgeSetting(s),
@@ -201,6 +203,16 @@ func (r records) onlyActive(s page.Snapshot, chosen string) records {
 		})
 	}
 	return r
+}
+
+func (r records) lastPromptTurn(paneID string) time.Time {
+	turns := r.turns[paneID]
+	for i := len(turns) - 1; i >= 0; i-- {
+		if strings.TrimSpace(turns[i].StringProp("prompt")) != "" && !turns[i].CreatedAt.IsZero() {
+			return turns[i].CreatedAt
+		}
+	}
+	return r.lastTurn(paneID)
 }
 
 func (r records) lastTurn(paneID string) time.Time {
@@ -277,14 +289,20 @@ func (r records) paneRows(s page.Snapshot) []paneRow {
 
 func (r records) row(s page.Snapshot, rec domain.Record, taskID string) paneRow {
 	mark := s.ProjectMark(rec)
-	row := paneRow{
+	at := rec.UpdatedAt
+	if r.stableSort {
+		if ts := r.lastPromptTurn(rec.ID); !ts.IsZero() {
+			at = ts
+		} else if !rec.CreatedAt.IsZero() {
+			at = rec.CreatedAt
+		}
+	} else if last := r.lastTurn(rec.ID); last.After(at) {
+		at = last
+	}
+	return paneRow{
 		rec: rec, title: cmp.Or(strings.TrimSpace(rec.StringProp("title")), rec.StringProp("harness"), "pane"),
-		color: mark.Color, project: mark.Title, assigned: mark.Assigned, taskID: taskID, at: rec.UpdatedAt,
+		color: mark.Color, project: mark.Title, assigned: mark.Assigned, taskID: taskID, at: at,
 	}
-	if last := r.lastTurn(rec.ID); last.After(row.at) {
-		row.at = last
-	}
-	return row
 }
 
 // detail collects what the right side shows about one pane.

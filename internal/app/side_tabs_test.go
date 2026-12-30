@@ -140,6 +140,8 @@ func TestSideTabsKeepWhatThisWindowChose(t *testing.T) {
 func TestSideTabsKeys(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.set("setting", domain.SideNavPagesAccordionSetting, "value", false)
+	u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
 	u.add("task", "t-1", map[string]any{"title": "Ship it", "status": "todo"})
 	u.mux.add("p-1", "One", "t-1", "needs_input")
 	u.make("Audit", "Notes")
@@ -284,7 +286,7 @@ func TestStepPageVisitsEveryRowOnce(t *testing.T) {
 				want = append(want, p.Title)
 			}
 			all := strings.Join(want, ", ")
-			for _, name := range []string{"Work", "Pull requests", u.a.ui.noiseTitle(), "What's new", "By pane", "Roadmap"} {
+			for _, name := range []string{"Work", "Pull requests", u.a.ui.noiseTitle(), "What's new", "Panes", "Roadmap"} {
 				if strings.Count(all, name) != 1 {
 					t.Fatalf("%s is not in the list once: %s", name, all)
 				}
@@ -387,6 +389,8 @@ func TestSideTabsMouse(t *testing.T) {
 func TestSideTabsResizeAPaneOnce(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.set("setting", domain.NestedPaneNavSetting, "value", false)
+	u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
 	m := &trackingMux{hubMux: *u.mux}
 	m.add("p-1", "One", "", "running")
 	u.a.mux = m

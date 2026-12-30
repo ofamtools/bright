@@ -667,12 +667,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				a.ui.setStatus(err.Error(), true)
 				return
 			}
+			pid := ""
 			if data, ok := res.Data.(map[string]any); ok {
-				if pid, ok := data["paneId"].(string); ok && pid != "" {
-					a.tell(pageAgents, agents.Jump(pid))
-				}
+				pid, _ = data["paneId"].(string)
 			}
-			a.ui.standOn(pageAgents)
+			a.ui.standOn(a.focusPanePage(pid, true))
 			a.ui.setStatus(res.Message, false)
 			return
 		}
@@ -791,15 +790,19 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 	a.chooseAsker(res)
 	a.resolveUnsentTextIfBlocked(res)
 	if res.UIEffect == "focus_agents" {
+		target := a.ui.panesPage()
 		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "pane" && rec.ID != "" {
-			a.tell(pageAgents, agents.Jump(rec.ID))
+			a.tell(target, agents.Jump(rec.ID))
+			if target == pageByPane {
+				a.tell(target, agents.Terminals())
+			}
 		}
 		if a.stayOnTasksOnSpawn() {
 			if res.Message != "" {
-				a.ui.setStatus(res.Message+" ("+a.wayToPage(pageAgents)+": Agents)", false)
+				a.ui.setStatus(res.Message+" ("+a.wayToPage(target)+": "+pageName(target)+")", false)
 			}
 		} else {
-			a.ui.standOn(pageAgents)
+			a.ui.standOn(target)
 		}
 	} else if res.UIEffect == "rule.create_guided" {
 		a.openGuidedRulePicker()

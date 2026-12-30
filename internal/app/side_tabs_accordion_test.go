@@ -16,18 +16,21 @@ func TestUnifiedLeftRailCtrlWLKeepsNavVisibleAndReturnsWithCtrlWH(t *testing.T) 
 	u.a.refreshCacheIfNeeded()
 
 	for _, tc := range []struct {
-		name string
-		page pageID
+		name   string
+		page   pageID
+		optOut bool
 	}{
-		{"Focus", pageFocus},
-		{"By pane", pageByPane},
-		{"Agents", pageAgents},
-		{"Tasks", pageTasks},
-		{"Pipelines", pagePipelines},
-		{"Data", pageData},
-		{"Config", pageConfig},
+		{"Focus", pageFocus, false},
+		{"Panes", pageByPane, false},
+		{"Agents", pageAgents, true},
+		{"Tasks", pageTasks, false},
+		{"Pipelines", pagePipelines, false},
+		{"Data", pageData, false},
+		{"Config", pageConfig, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			u.set("setting", domain.PanesReplacesAgentsSetting, "value", !tc.optOut)
+			u.a.refreshCacheIfNeeded()
 			u.a.switchPage(tc.page)
 			u.screen()
 
@@ -292,8 +295,8 @@ func TestUnifiedLeftRailOptOutRestoresPriorBehavior(t *testing.T) {
 	if w := u.a.sideTabsWidth(180); w != 0 {
 		t.Fatalf("opt-out By pane sideTabsWidth = %d, want 0", w)
 	}
-	if !strings.Contains(scr, "By Pane") {
-		t.Fatalf("opt-out By pane should render its own nested rail:\n%s", scr)
+	if !strings.Contains(scr, "Panes") {
+		t.Fatalf("opt-out Panes should render its own nested rail:\n%s", scr)
 	}
 
 	u.a.switchPage(pageData)

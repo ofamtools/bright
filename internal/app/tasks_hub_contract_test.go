@@ -910,7 +910,7 @@ func TestEnterOpensHubRows(t *testing.T) {
 	t.Run("live pane attaches", func(t *testing.T) {
 		u := setup(t, "panes", "pane", "pane-3")
 		u.press("enter")
-		if u.a.ui.page != pageAgents || u.a.ui.majorMode != "terminal" {
+		if u.a.ui.page != pageByPane || u.a.ui.majorMode != "terminal" {
 			t.Fatalf("page=%q mode=%q", u.a.ui.page, u.a.ui.majorMode)
 		}
 		u.a.HandleKeyForTest(keymap.Key{Name: "x", Rune: 'x', Raw: []byte("x")})
@@ -921,7 +921,7 @@ func TestEnterOpensHubRows(t *testing.T) {
 	t.Run("lane jumps to its pane", func(t *testing.T) {
 		u := setup(t, "lanes", "lane", "lane-pane")
 		u.press("enter")
-		if u.a.ui.page != pageAgents {
+		if u.a.ui.page != pageByPane {
 			t.Fatalf("page=%q", u.a.ui.page)
 		}
 		u.wantFocused("pane", "pane-4")

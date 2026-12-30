@@ -27,6 +27,9 @@ func newPaneArchiveTestApp(t *testing.T) (*App, *store.Store, *mux.Multiplexer) 
 	if err := store.SeedDefaults(context.Background(), st); err != nil {
 		t.Fatalf("seed defaults: %v", err)
 	}
+	if _, err := st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.PanesReplacesAgentsSetting}, "value", false); err != nil {
+		t.Fatalf("disable panes_replaces_agents: %v", err)
+	}
 
 	cat := catalog.NewDefault()
 	m := mux.New(nil)

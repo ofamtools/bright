@@ -265,7 +265,7 @@ func (a *App) runLivePaneAction(pane mux.PaneInfo, leader string, b keymap.Bindi
 		} else if a.ui.onPage(pageByPane) {
 			a.tell(pageByPane, bypane.Zoom())
 			f, _ := a.factsOf(pageByPane)
-			a.ui.setStatus(fmt.Sprintf("By pane terminal zoom=%v (%s z toggle · %s d detach)", f.Extra["drawerZoom"] == "true", leader, leader), false)
+			a.ui.setStatus(fmt.Sprintf("Panes terminal zoom=%v (%s z toggle · %s d detach)", f.Extra["drawerZoom"] == "true", leader, leader), false)
 		} else {
 			a.ui.setStatus(fmt.Sprintf("Live pane zoom=%v (%s z toggle · %s d detach)", a.toggleAgentsZoom(), leader, leader), false)
 		}

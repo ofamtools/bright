@@ -601,8 +601,8 @@ func TestDotsOpenALivePane(t *testing.T) {
 	h.a.tell(pageAgents, agents.Workspace("task-01")) // hides the pane until the Dot opens it
 	h.focusDot(domain.Ref{Kind: "pane", ID: "dots-live"})
 	h.press("enter")
-	if rec, _ := h.a.focusedRecord(); h.a.ui.page != pageAgents || rec.ID != "dots-live" {
-		t.Fatalf("on %s with %s, want pane dots-live on Agents", h.a.ui.page, rec.Ref())
+	if rec, _ := h.a.focusedRecord(); h.a.ui.page != pageByPane || rec.ID != "dots-live" {
+		t.Fatalf("on %s with %s, want pane dots-live on Panes", h.a.ui.page, rec.Ref())
 	}
 	if h.a.ui.majorMode != "normal" {
 		t.Error("opening a pane Dot must not attach to its terminal")

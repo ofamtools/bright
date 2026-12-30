@@ -88,7 +88,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 				if p.num == target { // the key means the page, a name means that tab
 					id = a.frontTab(id)
 				}
-				if id != p.id {
+				if shown := a.ui.shownPage(id); shown != id {
+					id, label = shown, pageName(shown)
+				} else if id != p.id {
 					label += " › " + pageName(id)
 				}
 				a.switchPage(id)
@@ -458,7 +460,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			}
 		}
 		if !a.ui.showsOverlay(overlayCard) && !a.ui.onPage(pageFeed) {
-			a.ui.standOn(pageAgents)
+			a.ui.standOn(a.ui.panesPage())
 		}
 		a.terms.clearScroll(target.ID)
 		a.ui.attachTerminal(target.ID)
@@ -606,7 +608,11 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return dispatch.Result{}, true, fmt.Errorf("turn %s has no linked live pane", rec.ID)
 		}
 		if p, ok := a.mux.Get(pid); ok {
-			a.openHostedPage(pageAgents, agents.Jump(pid))
+			target := a.ui.panesPage()
+			a.openHostedPage(target, agents.Jump(pid))
+			if target == pageByPane {
+				a.tell(target, agents.Terminals())
+			}
 			return dispatch.Result{Message: "Opened live pane " + p.Title}, true, nil
 		}
 		return dispatch.Result{}, true, fmt.Errorf("pane %s is no longer running", pid)
