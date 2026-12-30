@@ -28,6 +28,7 @@ const (
 	SettingWebUploadMaxMB       = "web.upload_max_mb"
 	SettingWebTLSEnabled        = "web.tls_enabled"
 	SettingWebShareTTLMin       = "web.share_ttl_min"
+	SettingWebPersistAuthToken  = "web.persist_auth_token"
 )
 
 const (

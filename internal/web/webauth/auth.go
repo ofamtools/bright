@@ -31,7 +31,24 @@ func AuthTokenPath(dbOrSockPath string) string {
 	return filepath.Join(filepath.Dir(p), TokenFileName)
 }
 
-// ReadAuthToken reads the per-boot local Web API auth token from beside dbOrSockPath.
+// ReadTokenFile reads a persisted auth token directly from path (returns "" if missing or too short).
+func ReadTokenFile(path string) string {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	tok := strings.TrimSpace(string(raw))
+	if len(tok) < 32 {
+		return ""
+	}
+	return tok
+}
+
+// ReadAuthToken reads the local Web API auth token from beside dbOrSockPath.
 func ReadAuthToken(dbOrSockPath string) string {
 	if p := AuthTokenPath(dbOrSockPath); p != "" {
 		if raw, err := os.ReadFile(p); err == nil {

@@ -9,10 +9,17 @@
     },
     "web.password": {
       "category": "system",
-      "description": "Optional human-friendly password for logging into the Web UI from browsers and LAN devices, in addition to the per-boot auth token. Leave blank to require the per-boot token.",
+      "description": "Optional human-friendly password for logging into the Web UI from browsers and LAN devices, in addition to the auth token. Leave blank to require the auth token.",
       "title": "Web UI Login Password",
       "value": "",
       "valueType": "string"
+    },
+    "web.persist_auth_token": {
+      "category": "system",
+      "description": "Keep and reuse the 0600 web-auth.token across daemon restarts and upgrades so open browser tabs and doc links stay authenticated. Off: rotate to a fresh random token on every daemon restart.",
+      "title": "Persist Web Auth Token Across Upgrades",
+      "value": true,
+      "valueType": "bool"
     },
     "web.share_ttl_min": {
       "category": "system",

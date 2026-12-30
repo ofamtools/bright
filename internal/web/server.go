@@ -142,6 +142,12 @@ func (s *Server) Start() (string, error) {
 			addr = DefaultAddr
 		}
 	}
+	persistToken := s.settingBool(context.Background(), SettingWebPersistAuthToken, true)
+	if tokenPath != "" && persistToken {
+		if existing := webauth.ReadTokenFile(tokenPath); existing != "" {
+			tok = existing
+		}
+	}
 	if tok == "" {
 		var terr error
 		tok, terr = webauth.GenerateAuthToken()
@@ -243,7 +249,9 @@ func (s *Server) Stop(ctx context.Context) error {
 			delete(s.subs, ch)
 		}
 		s.mu.Unlock()
-		webauth.RemoveTokenFileIfMatch(tokenPath, tok)
+		if !s.settingBool(context.Background(), SettingWebPersistAuthToken, true) {
+			webauth.RemoveTokenFileIfMatch(tokenPath, tok)
+		}
 		if md != nil {
 			md.Close()
 		}

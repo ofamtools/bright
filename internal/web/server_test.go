@@ -397,8 +397,28 @@ func TestWebServerFileStoreIndexPath(t *testing.T) {
 	if err := srv.Stop(shutCtx); err != nil {
 		t.Errorf("stop web server: %v", err)
 	}
+	// By default (web.persist_auth_token=true), the token file persists across restarts
+	// so browser cookies and open doc tabs stay authenticated across daemon upgrades.
+	firstToken := srv.AuthToken()
+	if got := ReadAuthToken(dbPath); got != firstToken {
+		t.Fatalf("expected token persisted on Stop, got %q want %q", got, firstToken)
+	}
+	srv2 := NewServer(st, nil, nil, nil, "127.0.0.1:0")
+	if _, err := srv2.Start(); err != nil {
+		t.Fatalf("start second web server: %v", err)
+	}
+	if srv2.AuthToken() != firstToken {
+		t.Fatalf("second server rotated token = %q, want persisted %q", srv2.AuthToken(), firstToken)
+	}
+	// Turning web.persist_auth_token off restores per-boot token removal on Stop.
+	if _, err := st.Create(context.Background(), "setting", SettingWebPersistAuthToken, map[string]any{"title": "Persist Web Auth Token", "value": false}); err != nil {
+		t.Fatalf("disable persist_auth_token: %v", err)
+	}
+	if err := srv2.Stop(shutCtx); err != nil {
+		t.Errorf("stop second web server: %v", err)
+	}
 	if _, err := os.Stat(tokPath); !os.IsNotExist(err) {
-		t.Fatalf("expected token file removed on Stop, err=%v", err)
+		t.Fatalf("expected token file removed on Stop when persist_auth_token=false, err=%v", err)
 	}
 }
 
