@@ -554,7 +554,7 @@ func (p *Page) rootCount(t domain.Record, fv taskFoldView, pal render.Palette) (
 		}
 		return "", pal.TextDim
 	}
-	if n := p.forest.openUnder(t.ID); n > 0 && (p.forest.trees.done[t.ID] || taskFinished(t)) {
+	if n := p.forest.openUnder(t.ID); n > 0 && (p.forest.doneTrees().done[t.ID] || taskFinished(t)) {
 		return fmt.Sprintf("%d open", n), pal.Amber
 	}
 	return doneRatio(p.index.subtasksOf(t.ID), pal)
