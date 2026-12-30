@@ -22,7 +22,7 @@ func TestShellTurnsAndPanesNeverTriggerNeedsOwnerOrUnreadAttention(t *testing.T)
 	}
 
 	idx, _, _, _, _, _, conv, _ := buildHubIndex(s)
-	views := taskViews(s.records["task"], idx, func(domain.Record) bool { return false })
+	views := taskViews(s.records["task"], idx, s, func(domain.Record) bool { return false })
 
 	// Only tk-agent belongs in Needs You (views[2]); tk-shell must NOT appear there.
 	if len(views[2]) != 1 || views[2][0].ID != "tk-agent" {

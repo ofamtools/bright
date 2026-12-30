@@ -146,14 +146,23 @@ func (p *Page) drawLanesCells(c page.Canvas, cols lanesColumns, left, y int, t d
 	}
 }
 
+// subtaskState captures the resolved state presentation of one direct subtask for progress bars.
+// Kept methodless so strict encapsulation treats it as pure data.
+type subtaskState struct {
+	status   string
+	color    string
+	terminal bool
+	initial  bool
+}
+
 // doneRatio is how many of the subtasks are done, such as 3/8, or nothing without any.
-func doneRatio(subs []string, pal render.Palette) (string, vt.Color) {
+func doneRatio(subs []subtaskState, pal render.Palette) (string, vt.Color) {
 	if len(subs) == 0 {
 		return "", pal.TextDim
 	}
 	done := 0
 	for _, st := range subs {
-		if st == "done" {
+		if st.terminal {
 			done++
 		}
 	}
@@ -178,40 +187,56 @@ func (p *Page) showsProject(t domain.Record, mark page.ProjectMark, fv taskFoldV
 	return of.Assigned != mark.Assigned || of.Title != mark.Title
 }
 
-// subtaskRank orders the segments of a bar: done first, todo last.
-func subtaskRank(status string) int {
-	switch status {
-	case "done":
+// subtaskRank orders the segments of a bar: terminal/done first, initial/todo last.
+func subtaskRank(st subtaskState) int {
+	if st.terminal {
 		return 0
+	}
+	switch st.status {
 	case "in_progress":
 		return 1
 	case "review":
 		return 2
 	case "blocked":
 		return 3
-	default:
+	}
+	if st.initial {
 		return 4
 	}
+	return 2
 }
 
 // subtaskSegment is the bar piece of one subtask. A task still to do is a thin line.
-func subtaskSegment(status string, pal render.Palette) render.Segment {
-	if subtaskRank(status) == 4 {
+func subtaskSegment(st subtaskState, pal render.Palette) render.Segment {
+	if subtaskRank(st) == 4 {
 		return render.Segment{Rune: '─', FG: pal.Muted}
 	}
-	return render.Segment{Rune: '━', FG: pal.StatusColor(status), Attr: vt.AttrBold}
+	col := pal.StatusColor(st.status)
+	if st.color != "" && col == pal.TextDim {
+		col = pal.SemanticColor(st.color)
+	}
+	return render.Segment{Rune: '━', FG: nonFocusGutterColor(col, pal), Attr: vt.AttrBold}
 }
 
 // subtaskStatuses is the status of every direct subtask of each task, in bar order.
-func subtaskStatuses(s page.Snapshot) map[string][]string {
-	out := map[string][]string{}
+func subtaskStatuses(s page.Snapshot) map[string][]subtaskState {
+	out := map[string][]subtaskState{}
 	for t := range s.Records("task") {
 		if parent := t.StringProp("parentId"); parent != "" && !isBlankSpacerTask(t) {
-			out[parent] = append(out[parent], t.StringProp("status"))
+			cfg := checklistConfigFor(t, s)
+			raw := t.StringProp("status")
+			matched, idx := listStateIndex(cfg.states, raw)
+			st := subtaskState{
+				status:   raw,
+				color:    matched.Color,
+				terminal: idx >= 0 && matched.Terminal,
+				initial:  idx == 0 || (idx < 0 && raw != "in_progress" && raw != "review" && raw != "blocked" && raw != "done"),
+			}
+			out[parent] = append(out[parent], st)
 		}
 	}
 	for id := range out {
-		slices.SortStableFunc(out[id], func(a, b string) int { return cmp.Compare(subtaskRank(a), subtaskRank(b)) })
+		slices.SortStableFunc(out[id], func(a, b subtaskState) int { return cmp.Compare(subtaskRank(a), subtaskRank(b)) })
 	}
 	return out
 }

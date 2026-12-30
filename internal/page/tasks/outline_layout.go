@@ -49,6 +49,7 @@ type outlineSettings struct {
 // outlineRow is where the parts of one task are, and what it says.
 type outlineRow struct {
 	kind                          outlineNodeKind
+	cfg                           taskChecklistConfig
 	selected, editing             bool
 	above, start, end             int // empty lines above it, and its lines among all lines
 	indent, foldW, markerW, textX int
@@ -179,6 +180,7 @@ func (p *Page) place(ol outline, t domain.Record) (row outlineRow) {
 func (p *Page) layoutRow(ol outline, i int, pal render.Palette, s page.Snapshot) outlineRow {
 	t, set := ol.tasks[i], ol.settings
 	row, end, least := p.place(ol, t), ol.size.W-1, 1
+	row.cfg = checklistConfigFor(t, s)
 	row.selected = i == ol.cur && !ol.covered
 	row.editing = p.b.editingTask(t.ID) && !ol.covered
 	if ol.modal {
@@ -215,7 +217,7 @@ func (p *Page) layoutRow(ol outline, i int, pal render.Palette, s page.Snapshot)
 		if ol.size.W >= 58 {
 			row.statusW = 12
 		}
-		if ol.size.W >= 38 {
+		if ol.size.W >= 38 && row.cfg.showPriority {
 			row.prioW = 4
 		}
 		end -= row.statusW + row.prioW
@@ -237,7 +239,10 @@ func (p *Page) layoutRow(ol outline, i int, pal render.Palette, s page.Snapshot)
 			}
 		}
 	default:
-		if row.prioW = 4; ol.size.W >= 66 {
+		if row.cfg.showPriority {
+			row.prioW = 4
+		}
+		if ol.size.W >= 66 {
 			row.statusW = 12
 		}
 		end -= row.statusW

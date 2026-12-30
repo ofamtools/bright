@@ -383,6 +383,13 @@
           "targetKind": "project"
         },
         {
+          "name": "checklistId",
+          "label": "List",
+          "type": "ref",
+          "targetKind": "checklist",
+          "description": "Owning list/checklist whose custom states and display knobs govern this task (defaults to Tasks)."
+        },
+        {
           "name": "notes",
           "type": "text"
         },

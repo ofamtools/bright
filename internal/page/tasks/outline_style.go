@@ -44,7 +44,13 @@ func resolveTaskTitleStyle(unstyled, selected, editing, focusPlain bool, titleFG
 // applyDoneTaskStyle applies readable muted italic + strikethrough styling to
 // done task text without harsh AttrDim, keeping pal.Focus and project colors untouched.
 func applyDoneTaskStyle(status string, strikeOn bool, titleFG vt.Color, titleAttr vt.Attr, pal render.Palette) (vt.Color, vt.Attr) {
-	if !strikeOn || !strings.EqualFold(strings.TrimSpace(status), "done") {
+	return applyTerminalTaskStyle(strings.EqualFold(strings.TrimSpace(status), "done"), strikeOn, titleFG, titleAttr, pal)
+}
+
+// applyTerminalTaskStyle applies readable muted italic + strikethrough styling when
+// a task is in a terminal state of its owning list.
+func applyTerminalTaskStyle(terminal, strikeOn bool, titleFG vt.Color, titleAttr vt.Attr, pal render.Palette) (vt.Color, vt.Attr) {
+	if !strikeOn || !terminal {
 		return titleFG, titleAttr
 	}
 	return nonFocusGutterColor(pal.Muted, pal), (titleAttr &^ (vt.AttrDim | vt.AttrBold)) | vt.AttrItalic | vt.AttrStrike

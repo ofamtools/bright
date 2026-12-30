@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"cmp"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -188,6 +189,170 @@ func resolveTaskGutterStyle(kind outlineNodeKind, status, priority string, starr
 
 	// Preserve starred highlight and crisp selected text on active tasks.
 	if st != "done" && st != "cancelled" && st != "canceled" {
+		if selected {
+			out.titleAttr |= vt.AttrBold
+		}
+		out.titleFG, out.titleAttr = render.StarredText(starred, out.titleFG, out.titleAttr, pal)
+	}
+
+	out.barFG = nonFocusGutterColor(out.barFG, pal)
+	out.markerFG = nonFocusGutterColor(out.markerFG, pal)
+	out.titleFG = nonFocusGutterColor(out.titleFG, pal)
+	return out
+}
+
+// resolveTaskGutterStyleFor resolves gutter bar, marker glyph, and title styling using
+// the task's owning checklist configuration (custom states, showPriority, gutterStyle).
+// When the task belongs to default Tasks with standard gutter and showPriority=true, it
+// delegates directly to resolveTaskGutterStyle for identical behavior.
+func resolveTaskGutterStyleFor(kind outlineNodeKind, status, priority string, starred, selected bool, taskIcon, taskColorName string, cfg taskChecklistConfig, pal render.Palette) taskGutterStyle {
+	if !cfg.customStates && cfg.gutterStyle == gutterStyleStandard {
+		prio := priority
+		if !cfg.showPriority {
+			prio = ""
+		}
+		return resolveTaskGutterStyle(kind, status, prio, starred, selected, taskIcon, taskColorName, pal)
+	}
+
+	st, idx := listStateIndex(cfg.states, status)
+	found := idx >= 0
+	terminal := found && st.Terminal
+	initial := idx == 0
+	isHeading := kind == nodeH1 || kind == nodeH2
+
+	// Start from base outline node colors so H1/H2 headings stay intact.
+	baseStatus := status
+	if terminal {
+		baseStatus = "done"
+	}
+	marker, markerFG, markerAttr, titleFG, titleAttr := outlineNodeColors(kind, baseStatus, starred, selected, taskIcon, taskColorName, pal)
+	out := taskGutterStyle{
+		marker:     marker,
+		markerFG:   markerFG,
+		markerAttr: markerAttr,
+		titleFG:    titleFG,
+		titleAttr:  titleAttr,
+	}
+
+	stateCol := pal.TextDim
+	if found && st.Color != "" {
+		stateCol = pal.SemanticColor(st.Color)
+	}
+	prio := ""
+	if cfg.showPriority {
+		prio = strings.ToLower(strings.TrimSpace(priority))
+	}
+
+	// 1. Left gutter bar according to gutterStyle.
+	if cfg.gutterStyle != gutterStyleMinimal {
+		switch {
+		case terminal:
+			out.barRune = '▏'
+			out.barFG = pal.Muted
+			out.barAttr = vt.AttrDim
+		case found && !initial:
+			out.barRune = '▎'
+			if st.Color == "rose" || st.Color == "crimson" {
+				out.barRune = '┃'
+			}
+			out.barFG = stateCol
+			out.barAttr = vt.AttrBold
+		case prio == "p0":
+			out.barRune = '┃'
+			out.barFG = pal.Crimson
+			out.barAttr = vt.AttrBold
+		case prio == "p1":
+			out.barRune = '▎'
+			out.barFG = pal.Amber
+			out.barAttr = vt.AttrBold
+		case prio == "p2":
+			out.barRune = '▏'
+			out.barFG = pal.Slate
+		case prio == "p3":
+			out.barRune = '▏'
+			out.barFG = pal.Muted
+			out.barAttr = vt.AttrDim
+		case cfg.gutterStyle == gutterStyleCheckbox:
+			out.barRune = '▏'
+			out.barFG = pal.Slate
+		}
+	}
+
+	// 2. Marker glyph and title styling.
+	if !isHeading {
+		switch cfg.gutterStyle {
+		case gutterStyleCheckbox:
+			switch {
+			case terminal:
+				out.marker = "☑"
+				out.markerFG = pal.Muted
+				out.markerAttr = vt.AttrDim
+			case initial || !found:
+				out.marker = "☐"
+				out.markerFG = pal.TextDim
+				out.markerAttr = 0
+			default:
+				out.marker = cmp.Or(st.Icon, "◐")
+				out.markerFG = stateCol
+				out.markerAttr = vt.AttrBold
+			}
+		case gutterStyleMinimal:
+			if terminal {
+				out.marker = "✓"
+				out.markerFG = pal.Muted
+				out.markerAttr = vt.AttrDim
+			} else if found && st.Icon != "" && !initial {
+				out.marker = st.Icon
+				out.markerFG = stateCol
+				out.markerAttr = vt.AttrBold
+			} else {
+				out.marker = "•"
+				out.markerFG = pal.TextDim
+				out.markerAttr = 0
+			}
+		default: // standard with custom states
+			if terminal {
+				out.marker = cmp.Or(st.Icon, "✓")
+				out.markerFG = pal.Muted
+				out.markerAttr = vt.AttrDim
+			} else if found {
+				out.marker = cmp.Or(st.Icon, taskIcon)
+				out.markerFG = stateCol
+				if !initial {
+					out.markerAttr = vt.AttrBold
+				} else {
+					out.markerAttr = 0
+				}
+			}
+		}
+	}
+
+	if terminal {
+		out.titleFG = pal.Muted
+		out.titleAttr = vt.AttrDim
+	} else {
+		if !isHeading {
+			switch {
+			case found && !initial && (st.Color == "rose" || st.Color == "crimson"):
+				out.titleFG = pal.Rose
+				out.titleAttr = vt.AttrBold
+			case found && !initial:
+				out.titleFG = pal.Text
+				out.titleAttr = vt.AttrBold
+			case prio == "p0":
+				out.titleFG = pal.Rose
+				out.titleAttr = vt.AttrBold
+			case prio == "p1":
+				out.titleFG = pal.Text
+				out.titleAttr = vt.AttrBold
+			case prio == "p3":
+				out.titleFG = pal.TextDim
+				out.titleAttr = vt.AttrDim
+			default:
+				out.titleFG = pal.Text
+				out.titleAttr = 0
+			}
+		}
 		if selected {
 			out.titleAttr |= vt.AttrBold
 		}

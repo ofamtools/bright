@@ -1,4 +1,55 @@
 {
+  "ensureRecords": {
+    "checklist": {
+      "list-tasks": {
+        "color": "cyan",
+        "dailyPin": false,
+        "description": "Default task list for work items, projects, and agent workflows.",
+        "doneAtBottom": true,
+        "gutterStyle": "standard",
+        "icon": "☑",
+        "isDefault": true,
+        "order": 0,
+        "pinned": true,
+        "showHub": true,
+        "showPaneDock": true,
+        "showPriority": true,
+        "states": [
+          {
+            "color": "violet",
+            "icon": "○",
+            "name": "todo",
+            "terminal": false
+          },
+          {
+            "color": "blue",
+            "icon": "●",
+            "name": "in_progress",
+            "terminal": false
+          },
+          {
+            "color": "cyan",
+            "icon": "◉",
+            "name": "review",
+            "terminal": false
+          },
+          {
+            "color": "rose",
+            "icon": "✗",
+            "name": "blocked",
+            "terminal": false
+          },
+          {
+            "color": "emerald",
+            "icon": "✓",
+            "name": "done",
+            "terminal": true
+          }
+        ],
+        "title": "Tasks"
+      }
+    }
+  },
   "modes": {
     "minor.checklist": {
       "description": "Contextual controls for custom checklists: rename, customize per-list states, and manage items.",
@@ -42,9 +93,80 @@
             "open",
             "done"
           ],
-          "description": "Ordered list of custom state names defined per checklist",
+          "description": "Ordered custom states per checklist (plain names or rich {name, icon, color, terminal} objects)",
           "name": "states",
           "type": "json"
+        },
+        {
+          "default": "☑",
+          "description": "Icon shown for this list in navigation and headers",
+          "name": "icon",
+          "type": "icon"
+        },
+        {
+          "default": "emerald",
+          "description": "Semantic accent color for this list",
+          "name": "color",
+          "type": "color"
+        },
+        {
+          "description": "Optional color theme override when viewing this list",
+          "name": "themeId",
+          "targetKind": "theme",
+          "type": "ref"
+        },
+        {
+          "default": false,
+          "description": "Pin this list in the sidebar",
+          "name": "pinned",
+          "type": "bool"
+        },
+        {
+          "default": false,
+          "description": "Default list for tasks without an explicit checklistId",
+          "name": "isDefault",
+          "type": "bool"
+        },
+        {
+          "default": false,
+          "description": "Pin this list onto the Today daily view",
+          "name": "dailyPin",
+          "type": "bool"
+        },
+        {
+          "default": true,
+          "description": "Show task priority badges and priority gutter emphasis for items in this list",
+          "name": "showPriority",
+          "type": "bool"
+        },
+        {
+          "default": true,
+          "description": "Allow the Task Hub panel beside this list",
+          "name": "showHub",
+          "type": "bool"
+        },
+        {
+          "default": true,
+          "description": "Show the Active Panes dock at the bottom when viewing this list",
+          "name": "showPaneDock",
+          "type": "bool"
+        },
+        {
+          "default": true,
+          "description": "Group fully completed root trees into a separated Done section at the bottom",
+          "name": "doneAtBottom",
+          "type": "bool"
+        },
+        {
+          "default": "standard",
+          "description": "Row indicator style: standard task bars & glyphs, checkbox glyphs, or minimal clean rows",
+          "name": "gutterStyle",
+          "options": [
+            "standard",
+            "checkbox",
+            "minimal"
+          ],
+          "type": "enum"
         },
         {
           "name": "description",
