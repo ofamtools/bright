@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.275",
+  "date": "2026-12-30",
+  "summary": "PR 0: Frame Stage Timing & Benchmark Harness",
+  "changes": [
+    {
+      "text": "PR 0: Frame Stage Timing & Benchmark Harness",
+      "look": "p50, p99 and max per render stage and page + count of SQL/daemon calls per frame; clean build/vet/gofmt + queue hand-in."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.274",
   "date": "2026-12-30",
   "summary": "Persist Web auth token across daemon upgrades",
