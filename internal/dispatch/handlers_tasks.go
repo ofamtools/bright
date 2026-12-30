@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -39,14 +40,16 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
-		next := nextCycleValue([]string{"todo", "in_progress", "review", "done"}, rec.StringProp("status"))
+		states := d.taskListStates(ctx, rec)
+		nextState := domain.NextListState(states, rec.StringProp("status"))
+		next := nextState.Name
 		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "status", next)
 		if err != nil {
 			return Result{}, true, err
 		}
-		if next == "done" && d.taskCascadeDoneEnabled(ctx) {
-			if n := d.cascadeTaskDone(ctx, id); n > 0 {
-				return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> done (+%d subtask(s))", id, n), Done: updated}, true, nil
+		if nextState.Terminal && d.taskCascadeDoneEnabled(ctx) {
+			if n := d.cascadeTaskTerminal(ctx, id, next); n > 0 {
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> %s (+%d subtask(s))", id, next, n), Done: updated}, true, nil
 			}
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> %s", id, next), Done: updated}, true, nil
@@ -55,17 +58,34 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		id := strArg(args, "id")
 		status := strArg(args, "status")
 		if id == "" || status == "" {
-			return Result{ActionID: actionID, Message: "Open status picker", UIEffect: actionID, Meta: args}, true, nil
+			meta := maps.Clone(args)
+			if id != "" {
+				if rec, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id}); err == nil {
+					if meta == nil {
+						meta = map[string]any{}
+					}
+					meta["states"] = d.taskListStates(ctx, rec)
+				}
+			}
+			return Result{ActionID: actionID, Message: "Open status picker", UIEffect: actionID, Meta: meta}, true, nil
 		}
-		if status == "done" && d.taskCascadeDoneEnabled(ctx) {
-			res, err := d.Execute(ctx, "task.complete", map[string]any{"id": id, "cascadeSubtasks": true})
-			return res, true, err
-		}
-		rec, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "task", ID: id}, "status", status)
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", rec.Title(), status), Done: rec}, true, nil
+		states := d.taskListStates(ctx, rec)
+		if matched, ok := domain.FindListState(states, status); ok {
+			status = matched.Name
+		}
+		if domain.IsTerminalState(states, status) && d.taskCascadeDoneEnabled(ctx) {
+			res, err := d.Execute(ctx, "task.complete", map[string]any{"id": id, "status": status, "cascadeSubtasks": true})
+			return res, true, err
+		}
+		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "status", status)
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", updated.Title(), status), Done: updated}, true, nil
 
 	case "task.complete":
 		id := strArg(args, "id")
@@ -73,13 +93,18 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
-		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "status", "done")
+		states := d.taskListStates(ctx, rec)
+		doneStatus := terminalStateName(states)
+		if explicit := strArg(args, "status"); explicit != "" {
+			doneStatus = explicit
+		}
+		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "status", doneStatus)
 		if err != nil {
 			return Result{}, true, err
 		}
 		cascaded := 0
 		if boolArg(args, "cascadeSubtasks", true) {
-			cascaded = d.cascadeTaskDone(ctx, id)
+			cascaded = d.cascadeTaskTerminal(ctx, id, doneStatus)
 		}
 		msg := fmt.Sprintf("Completed %s", updated.Title())
 		if cascaded > 0 {
@@ -521,9 +546,24 @@ func (d *Dispatcher) createTaskRecord(ctx context.Context, parentID string, requ
 	} else if harness == "" {
 		harness = d.store.DefaultHarness(ctx)
 	}
+	status := strArg(args, "status")
+	checklistID := cmp.Or(strArg(args, "checklistId"), parent.StringProp("checklistId"))
+	if status == "" {
+		status = "todo"
+		if checklistID != "" {
+			if cl, err := d.store.Get(ctx, domain.Ref{Kind: "checklist", ID: checklistID}); err == nil {
+				if states := domain.ChecklistStates(cl, true); len(states) > 0 {
+					status = states[0].Name
+				}
+			}
+		}
+	}
 	props := map[string]any{
-		"title": strArg(args, "title"), "status": "todo", "priority": priority,
+		"title": strArg(args, "title"), "status": status, "priority": priority,
 		"level": level, "parentId": parentID, "harness": harness, "cwd": cwd,
+	}
+	if checklistID != "" {
+		props["checklistId"] = checklistID
 	}
 	if body := strArg(args, "body"); body != "" {
 		props["body"] = body
@@ -549,21 +589,51 @@ func (d *Dispatcher) createTaskRecord(ctx context.Context, parentID string, requ
 	return rec, nil
 }
 
+func (d *Dispatcher) taskListStates(ctx context.Context, task domain.Record) []domain.ListState {
+	if d.store == nil {
+		return domain.DefaultTaskStates()
+	}
+	listID := domain.TaskChecklistID(task)
+	cl, err := d.store.Get(ctx, domain.Ref{Kind: "checklist", ID: listID})
+	if err != nil {
+		return domain.DefaultTaskStates()
+	}
+	return domain.ChecklistStates(cl, true)
+}
+
+func terminalStateName(states []domain.ListState) string {
+	for _, st := range states {
+		if st.Terminal {
+			return st.Name
+		}
+	}
+	return "done"
+}
+
 func (d *Dispatcher) taskCascadeDoneEnabled(ctx context.Context) bool {
 	return settingBool(ctx, d.store, "task.cascade_done", true)
 }
 
 func (d *Dispatcher) cascadeTaskDone(ctx context.Context, parentID string) int {
+	return d.cascadeTaskTerminal(ctx, parentID, "done")
+}
+
+func (d *Dispatcher) cascadeTaskTerminal(ctx context.Context, parentID, doneStatus string) int {
 	tree, err := d.store.TaskTree(ctx, parentID)
 	if err != nil || len(tree) <= 1 {
 		return 0
 	}
 	n := 0
 	for _, sub := range tree[1:] {
-		if sub.StringProp("status") == "done" {
+		subStates := d.taskListStates(ctx, sub)
+		if domain.IsTerminalState(subStates, sub.StringProp("status")) {
 			continue
 		}
-		if _, err := d.store.SetProperty(ctx, sub.Ref(), "status", "done"); err == nil {
+		target := doneStatus
+		if !domain.IsTerminalState(subStates, target) {
+			target = terminalStateName(subStates)
+		}
+		if _, err := d.store.SetProperty(ctx, sub.Ref(), "status", target); err == nil {
 			n++
 		}
 	}

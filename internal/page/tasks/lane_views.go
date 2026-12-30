@@ -69,7 +69,7 @@ func taskMatchesTagView(spec domain.ScopeSpec, t domain.Record, s page.Snapshot)
 }
 
 func allTaskViews(all []domain.Record, idx map[string]hubGroups, s page.Snapshot, active func(domain.Record) bool) []taskViewEntry {
-	built := taskViews(all, idx, active)
+	built := taskViews(all, idx, s, active)
 	customs := customTagViews(s)
 	out := make([]taskViewEntry, 0, len(built)+len(customs))
 	for i := range built {

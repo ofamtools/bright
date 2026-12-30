@@ -78,27 +78,39 @@ func (a *App) openThemePicker() {
 
 func (a *App) openTaskStatusPicker(rec domain.Record) {
 	cur := rec.StringProp("status")
-	statuses := []struct {
-		id, label, desc, color string
-	}{
-		{"todo", "Todo", "Queued / not started yet", "violet"},
-		{"in_progress", "In Progress", "Actively being worked on", "blue"},
-		{"review", "Review", "Ready for verification or review", "cyan"},
-		{"blocked", "Blocked", "Waiting on dependency or owner input", "rose"},
-		{"done", "Done", "Completed (cascades to subtasks if enabled)", "emerald"},
+	var listRec domain.Record
+	if cid := domain.TaskChecklistID(rec); cid != "" {
+		if got, err := a.store.Get(context.Background(), domain.Ref{Kind: "checklist", ID: cid}); err == nil {
+			listRec = got
+		}
 	}
-	items := make([]picker.Item, 0, len(statuses))
-	for _, st := range statuses {
-		badge := st.id
-		if st.id == cur {
+	states := domain.ChecklistStates(listRec, true)
+	descs := map[string]struct{ label, desc string }{
+		"todo":        {"Todo", "Queued / not started yet"},
+		"in_progress": {"In Progress", "Actively being worked on"},
+		"review":      {"Review", "Ready for verification or review"},
+		"blocked":     {"Blocked", "Waiting on dependency or owner input"},
+		"done":        {"Done", "Completed (cascades to subtasks if enabled)"},
+	}
+	items := make([]picker.Item, 0, len(states))
+	for _, st := range states {
+		label, desc := st.Name, "List state"
+		if st.Terminal {
+			desc = "Completed state (cascades to subtasks if enabled)"
+		}
+		if d, ok := descs[st.Name]; ok {
+			label, desc = d.label, d.desc
+		}
+		badge := st.Name
+		if st.Name == cur {
 			badge = "current"
 		}
 		items = append(items, picker.Item{
-			ID:     st.id,
-			Label:  st.label,
+			ID:     st.Name,
+			Label:  label,
 			Badge:  badge,
-			Detail: st.desc,
-			Color:  st.color,
+			Detail: desc,
+			Color:  st.Color,
 		})
 	}
 	noticeMsg, noticeTone := a.emptyNotice(rec)

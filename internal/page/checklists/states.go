@@ -45,23 +45,8 @@ func ParseStates(rec domain.Record) []string {
 	if !ok || raw == nil {
 		return DefaultStates()
 	}
-	var candidates []string
-	switch v := raw.(type) {
-	case []string:
-		candidates = v
-	case []any:
-		candidates = make([]string, 0, len(v))
-		for _, elem := range v {
-			if s := strings.TrimSpace(domain.FormatValue(elem)); s != "" {
-				candidates = append(candidates, s)
-			}
-		}
-	case string:
-		candidates = splitStatesString(v)
-	default:
-		candidates = splitStatesString(domain.FormatValue(v))
-	}
-	out := normalizeStates(candidates)
+	parsed := domain.ParseListStates(raw)
+	out := normalizeStates(domain.ListStateNames(parsed))
 	if len(out) == 0 {
 		return DefaultStates()
 	}

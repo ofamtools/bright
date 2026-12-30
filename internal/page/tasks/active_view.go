@@ -14,7 +14,6 @@ const (
 	settingActiveStrict   = "ui.tasks_active_in_progress_only"
 	settingActiveDoneMins = "ui.tasks_active_done_minutes"
 	statusInProgress      = "in_progress"
-	statusDone            = "done"
 )
 
 // activeView decides which tasks the Active view shows: tasks in progress, tasks finished a
@@ -51,7 +50,7 @@ func taskCompletedAt(t domain.Record) (time.Time, bool) {
 // page looked (see look), so rows leave only when the page settles, never under a key.
 func (v *activeView) picker(s page.Snapshot) func(domain.Record) bool {
 	if !activeStrict(s) {
-		return func(t domain.Record) bool { return t.StringProp("status") != statusDone }
+		return func(t domain.Record) bool { return !isTaskTerminal(t, s) }
 	}
 	window := activeDoneWindow(s)
 	asOf := v.asOf
@@ -62,17 +61,15 @@ func (v *activeView) picker(s page.Snapshot) func(domain.Record) bool {
 		if t.ID == v.heldID && t.ID != "" {
 			return true
 		}
-		if v.created[t.ID] && t.StringProp("status") != statusDone {
+		terminal := isTaskTerminal(t, s)
+		if v.created[t.ID] && !terminal {
 			return true
 		}
-		switch t.StringProp("status") {
-		case statusInProgress:
-			return true
-		case statusDone:
+		if terminal {
 			until, ok := v.leavesAt(t, window)
 			return ok && asOf.Before(until)
 		}
-		return false
+		return t.StringProp("status") == statusInProgress
 	}
 }
 
@@ -96,7 +93,7 @@ func (v *activeView) look(focus domain.Record, watching bool, tasks []domain.Rec
 	}
 	if v.heldID != "" && v.heldID != focus.ID {
 		for _, t := range tasks {
-			if t.ID == v.heldID && t.StringProp("status") == statusDone {
+			if t.ID == v.heldID && isTaskTerminal(t, s) {
 				if v.seen == nil {
 					v.seen = map[string]time.Time{}
 				}
@@ -110,7 +107,7 @@ func (v *activeView) look(focus domain.Record, watching bool, tasks []domain.Rec
 	} else if len(v.created) > 0 {
 		present := make(map[string]bool, len(tasks))
 		for _, t := range tasks {
-			if t.StringProp("status") != statusDone {
+			if !isTaskTerminal(t, s) {
 				present[t.ID] = true
 			}
 		}
@@ -137,7 +134,7 @@ func (v *activeView) age(tasks []domain.Record, s page.Snapshot) {
 	v.asOf, v.wake = now, time.Time{}
 	recent := map[string]bool{}
 	for _, t := range tasks {
-		if t.StringProp("status") != statusDone {
+		if !isTaskTerminal(t, s) {
 			continue
 		}
 		until, ok := v.leavesAt(t, window)

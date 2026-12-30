@@ -89,7 +89,7 @@ type hubMemo struct {
 	viewCache              view.Cache
 	strips                 map[string]view.Bound
 	cmdStrips              map[string]cmdStripData
-	subtasks               map[string][]string
+	subtasks               map[string][]subtaskState
 	summaryByTurn          map[string]domain.Record
 	summaryByPane          map[string]domain.Record
 	latestTurnByPane       map[string]domain.Record
@@ -322,7 +322,7 @@ func (m *hubMemo) laneStripPreloaded(t domain.Record, s page.Snapshot) (view.Bou
 }
 
 // subtasksOf is the status of each direct subtask of taskID, done first.
-func (m *hubMemo) subtasksOf(taskID string) []string { return m.subtasks[taskID] }
+func (m *hubMemo) subtasksOf(taskID string) []subtaskState { return m.subtasks[taskID] }
 
 func (m *hubMemo) cmdStrip(taskID string) cmdStripData {
 	return m.cmdStrips[taskID]
@@ -592,12 +592,12 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 }
 
 // taskViews sorts tasks into All, Active, Needs You and Done. active says what Active shows.
-func taskViews(tasks []domain.Record, index map[string]hubGroups, active func(domain.Record) bool) [4][]domain.Record {
+func taskViews(tasks []domain.Record, index map[string]hubGroups, s page.Snapshot, active func(domain.Record) bool) [4][]domain.Record {
 	var views [4][]domain.Record
 	views[0] = tasks
 	for _, t := range tasks {
 		status := t.StringProp("status")
-		if status == "done" {
+		if isTaskTerminal(t, s) {
 			views[3] = append(views[3], t)
 		}
 		if active(t) {

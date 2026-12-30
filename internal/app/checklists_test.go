@@ -50,11 +50,20 @@ func TestChecklistsPageEndToEndAndSeeding(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 
 	lists, err := st.List(ctx, domain.Query{Kind: "checklist"})
-	if err != nil || len(lists) != 1 {
-		t.Fatalf("expected 1 checklist in store, got %d (err=%v)", len(lists), err)
+	if err != nil {
+		t.Fatalf("list checklists: %v", err)
 	}
-	if got := lists[0].StringProp("title"); got != "Ship Prep" {
-		t.Fatalf("checklist title = %q, want Ship Prep", got)
+	var shipPrep domain.Record
+	foundShipPrep := false
+	for _, l := range lists {
+		if l.StringProp("title") == "Ship Prep" {
+			shipPrep = l
+			foundShipPrep = true
+			break
+		}
+	}
+	if !foundShipPrep {
+		t.Fatalf("expected Ship Prep checklist in store, got %d lists", len(lists))
 	}
 
 	// 4. Customize per-list states via `S` -> "todo, doing, blocked, done" -> enter
@@ -65,7 +74,7 @@ func TestChecklistsPageEndToEndAndSeeding(t *testing.T) {
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 
-	reloaded, err := st.Get(ctx, lists[0].Ref())
+	reloaded, err := st.Get(ctx, shipPrep.Ref())
 	if err != nil {
 		t.Fatalf("get checklist: %v", err)
 	}

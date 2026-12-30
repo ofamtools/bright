@@ -22,25 +22,30 @@ func tasksDoneBottomEnabled(s page.Snapshot) bool {
 	return s.Flag("ui.tasks_done_bottom", true)
 }
 
-func isTaskStatusDone(t domain.Record) bool {
-	return strings.EqualFold(strings.TrimSpace(t.StringProp("status")), "done")
-}
-
 // doneTrees says of each task whether it is done, whether something in its tree is not, and what is at the
 // top of its tree. It is worked out once for a state of the store.
 type doneTrees struct {
-	done, unfinished map[string]bool
-	top              map[string]string
+	done, unfinished, noDoneBottom map[string]bool
+	top                            map[string]string
 }
 
-func readDoneTrees(tasks []domain.Record) doneTrees {
-	d := doneTrees{done: make(map[string]bool, len(tasks)), unfinished: make(map[string]bool, len(tasks)), top: make(map[string]string, len(tasks))}
+func readDoneTrees(tasks []domain.Record, s page.Snapshot) doneTrees {
+	d := doneTrees{
+		done:         make(map[string]bool, len(tasks)),
+		unfinished:   make(map[string]bool, len(tasks)),
+		noDoneBottom: make(map[string]bool),
+		top:          make(map[string]string, len(tasks)),
+	}
 	parents := make(map[string]string, len(tasks))
 	for _, t := range tasks {
 		parents[t.ID] = strings.TrimSpace(t.StringProp("parentId"))
 	}
 	for _, t := range tasks {
-		done := isTaskStatusDone(t)
+		cfg := checklistConfigFor(t, s)
+		if !cfg.doneAtBottom {
+			d.noDoneBottom[t.ID] = true
+		}
+		done := domain.IsTerminalState(cfg.states, t.StringProp("status"))
 		d.done[t.ID] = done
 		for up := t.ID; !done && !isBlankSpacerTask(t) && !d.unfinished[up]; up = parents[up] {
 			if _, ok := parents[up]; !ok {
@@ -77,6 +82,9 @@ func fullyDoneRootTrees(base []domain.Record, d doneTrees, fv taskFoldView) map[
 	out := map[string]bool{}
 	for _, t := range base {
 		top := d.top[t.ID] // a filtered list may leave it out, but it has to be done too
+		if d.noDoneBottom[t.ID] || d.noDoneBottom[top] {
+			continue
+		}
 		if fv.parent(t.ID) == "" && d.done[top] && !d.unfinished[top] && !unfinished[top] && !unfinished[t.ID] {
 			out[t.ID] = true
 		}

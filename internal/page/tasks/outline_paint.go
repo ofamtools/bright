@@ -143,13 +143,17 @@ func rowValues(ol outline, r shownRow) []value.Field {
 		cells = ol.size.W - 1 - ol.cols.textEnd
 	}
 	status, priority := r.task.StringProp("status"), r.task.StringProp("priority")
+	statusTone := status
+	if st, ok := domain.FindListState(r.laid.cfg.states, status); ok && st.Color != "" {
+		statusTone = st.Color
+	}
 	return append(out,
 		number("main", r.main), number("sub", r.sub), number("dots", r.dots), number("indent", r.laid.indent), number("foldW", r.laid.foldW),
 		number("markerW", r.laid.markerW), number("markW", r.laid.markW), number("badgeW", r.laid.badgeW), number("tagsW", r.laid.tagsW), number("prioW", r.laid.prioW),
 		number("statusW", r.laid.statusW), number("cellsW", cells), declarative.Flag("starred", top && r.task.BoolProp("starred")),
 		declarative.Flag("on", r.on), declarative.Flag("lit", r.laid.selected), declarative.Flag("head", top && !r.blank), declarative.Flag("aside", top && !r.blank && !r.laid.editing),
 		declarative.Flag("roomy", ol.size.W-2-r.laid.textX > 10), declarative.Text("arrow", arrow),
-		declarative.Toned("status", status, status), declarative.Toned("priority", priority, priority),
+		declarative.Toned("status", status, statusTone), declarative.Toned("priority", priority, priority),
 	)
 }
 
@@ -306,7 +310,11 @@ func (p *Page) paintStrip(ol outline, row shownRow, owner render.Rect, at declar
 // styleRow gives a task its colors.
 func (p *Page) styleRow(ol outline, row *shownRow, pal render.Palette, s page.Snapshot) {
 	t, status := row.task, row.task.StringProp("status")
-	starred, done, written := t.BoolProp("starred"), isTaskStatusDone(t), !ol.modal || t.TaskBody() != ""
+	cfg := row.laid.cfg
+	if len(cfg.states) == 0 {
+		cfg = checklistConfigFor(t, s)
+	}
+	starred, done, written := t.BoolProp("starred"), domain.IsTerminalState(cfg.states, status), !ol.modal || t.TaskBody() != ""
 	icon, color := s.Style("task")
 	styledGutter, strike := tasksGutterStylingEnabled(s), tasksDoneStrikethroughEnabled(s)
 	row.blank = !row.laid.editing && tasksKeepSpacersEnabled(s) && isBlankSpacerTask(t)
@@ -325,9 +333,11 @@ func (p *Page) styleRow(ol outline, row *shownRow, pal render.Palette, s page.Sn
 	}
 	gs := taskGutterStyle{}
 	if styledGutter {
-		if gs = resolveTaskGutterStyle(row.laid.kind, status, t.StringProp("priority"), starred, row.laid.selected, icon, color, pal); gs.barRune != 0 && !row.blank {
+		if gs = resolveTaskGutterStyleFor(row.laid.kind, status, t.StringProp("priority"), starred, row.laid.selected, icon, color, cfg, pal); gs.barRune != 0 && !row.blank {
 			row.bar = styled{string(gs.barRune), gs.barFG, gs.barAttr}
 		}
+	} else if cfg.customStates || cfg.gutterStyle != gutterStyleStandard {
+		gs = resolveTaskGutterStyleFor(row.laid.kind, status, t.StringProp("priority"), starred, row.laid.selected, icon, color, cfg, pal)
 	} else {
 		gs.marker, gs.markerFG, gs.markerAttr, gs.titleFG, gs.titleAttr = outlineNodeColors(row.laid.kind, status, starred, row.laid.selected, icon, color, pal)
 		if ol.modal && row.laid.kind == nodeClassic { // the modal is calmer
@@ -348,7 +358,7 @@ func (p *Page) styleRow(ol outline, row *shownRow, pal render.Palette, s page.Sn
 	case !written:
 		row.title.fg, row.title.attr = pal.Muted, vt.AttrItalic
 	case done && strike:
-		row.title.fg, row.title.attr = applyDoneTaskStyle(status, true, row.title.fg, row.title.attr, pal)
+		row.title.fg, row.title.attr = applyTerminalTaskStyle(true, true, row.title.fg, row.title.attr, pal)
 		if row.marker.fg = nonFocusGutterColor(row.marker.fg, pal); !ol.modal {
 			row.marker.attr &^= vt.AttrDim
 		}
@@ -367,8 +377,13 @@ func (p *Page) styleRow(ol outline, row *shownRow, pal render.Palette, s page.Sn
 func pinStyle(kind outlineNodeKind, t domain.Record, s page.Snapshot, pal render.Palette) (marker, title styled) {
 	icon, color := s.Style("task")
 	starred, status := t.BoolProp("starred"), t.StringProp("status")
-	marker.text, marker.fg, marker.attr, title.fg, title.attr = outlineNodeColors(kind, status, starred, false, icon, color, pal)
-	if title.text = cmp.Or(t.StringProp("title"), "(empty task)"); status == "done" {
+	done := isTaskTerminal(t, s)
+	nodeStatus := status
+	if done {
+		nodeStatus = "done"
+	}
+	marker.text, marker.fg, marker.attr, title.fg, title.attr = outlineNodeColors(kind, nodeStatus, starred, false, icon, color, pal)
+	if title.text = cmp.Or(t.StringProp("title"), "(empty task)"); done {
 		return marker, title
 	}
 	switch kind {

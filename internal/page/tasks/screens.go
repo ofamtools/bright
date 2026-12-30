@@ -83,6 +83,10 @@ func taskFinished(t domain.Record) bool {
 	return false
 }
 
+func taskFinishedFor(t domain.Record, s page.Snapshot) bool {
+	return isTaskTerminal(t, s) || taskFinished(t)
+}
+
 // taskForest answers which root task each task is under, for all tasks whatever the filters.
 type taskForest struct {
 	built          bool
@@ -98,17 +102,17 @@ type taskForest struct {
 func (f *taskForest) of(s page.Snapshot) *taskForest {
 	if v, ep := s.Version(), s.Epoch(); !f.built || f.version != v || f.epoch != ep {
 		tasks := s.TaskTree()
-		*f = plantForest(tasks, settingText(s, settingTasksList))
+		*f = plantForest(tasks, settingText(s, settingTasksList), s)
 		if len(tasks) == 0 {
 			tasks = allTasks(s)
 		}
-		f.trees = readDoneTrees(tasks)
+		f.trees = readDoneTrees(tasks, s)
 		f.built, f.version, f.epoch = true, v, ep
 	}
 	return f
 }
 
-func plantForest(tasks []domain.Record, layout string) taskForest {
+func plantForest(tasks []domain.Record, layout string, s page.Snapshot) taskForest {
 	f := taskForest{twoScreens: strings.EqualFold(layout, tasksListRoots)}
 	if !f.twoScreens {
 		return f
@@ -137,7 +141,7 @@ func plantForest(tasks []domain.Record, layout string) taskForest {
 		}
 		if root == t.ID {
 			f.roots = append(f.roots, t)
-		} else if !taskFinished(t) && !isBlankSpacerTask(t) {
+		} else if !taskFinishedFor(t, s) && !isBlankSpacerTask(t) {
 			f.open[root]++
 		}
 	}
@@ -176,7 +180,7 @@ func (f *taskForest) parentIn(t domain.Record, in map[string]bool) string {
 
 // rootRows are the root tasks that shown has something of, itself or under it. Finished ones
 // are left out unless they still have open tasks, onPurpose is true or keep names them.
-func (f *taskForest) rootRows(shown []domain.Record, onPurpose bool, keep ...string) []domain.Record {
+func (f *taskForest) rootRows(shown []domain.Record, onPurpose bool, s page.Snapshot, keep ...string) []domain.Record {
 	has := make(map[string]bool, len(f.roots))
 	for _, t := range shown {
 		has[f.rootOf[t.ID]] = true
@@ -186,7 +190,7 @@ func (f *taskForest) rootRows(shown []domain.Record, onPurpose bool, keep ...str
 		if !has[t.ID] {
 			continue
 		}
-		if onPurpose || !taskFinished(t) || f.open[t.ID] > 0 || slices.Contains(keep, t.ID) {
+		if onPurpose || !taskFinishedFor(t, s) || f.open[t.ID] > 0 || slices.Contains(keep, t.ID) {
 			out = append(out, t)
 		}
 	}
@@ -254,9 +258,9 @@ func (p *Page) rootRows(shown []domain.Record, view int, s page.Snapshot) []doma
 	if p.b.isEditing() {
 		keep = append(keep, p.b.editingID())
 	}
-	rows := p.forest.of(s).rootRows(shown, p.showsDoneRoots(view, s), keep...)
+	rows := p.forest.of(s).rootRows(shown, p.showsDoneRoots(view, s), s, keep...)
 	if view == doneViewIndex { // done tasks under an open one are listed in it
-		rows = slices.DeleteFunc(rows, func(t domain.Record) bool { return !taskFinished(t) })
+		rows = slices.DeleteFunc(rows, func(t domain.Record) bool { return !taskFinishedFor(t, s) })
 	}
 	return rows
 }
@@ -408,7 +412,7 @@ func (p *Page) bringOn(taskID string, s page.Snapshot) {
 
 // bringHome shows a task that something else led to, even a finished root task.
 func (p *Page) bringHome(taskID string, s page.Snapshot) {
-	if p.twoScreens(s) && taskFinished(p.forest.of(s).task(taskID)) {
+	if p.twoScreens(s) && taskFinishedFor(p.forest.of(s).task(taskID), s) {
 		p.screens.showDone(taskID)
 	}
 	p.bringOn(taskID, s)
@@ -550,7 +554,7 @@ func (p *Page) rootCount(t domain.Record, fv taskFoldView, pal render.Palette) (
 		}
 		return "", pal.TextDim
 	}
-	if n := p.forest.openUnder(t.ID); n > 0 && taskFinished(t) {
+	if n := p.forest.openUnder(t.ID); n > 0 && (p.forest.doneTrees().done[t.ID] || taskFinished(t)) {
 		return fmt.Sprintf("%d open", n), pal.Amber
 	}
 	return doneRatio(p.index.subtasksOf(t.ID), pal)
