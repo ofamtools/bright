@@ -45,10 +45,22 @@ func (s *paneSession) questionShown() bool {
 	return s.questionLinesShown()
 }
 
+func isEditorStatusLine(low string) bool {
+	return strings.Contains(low, "-- insert --") ||
+		strings.Contains(low, "-- normal --") ||
+		strings.Contains(low, "-- visual --") ||
+		strings.Contains(low, "-- replace --") ||
+		strings.Contains(low, "· /tasks") ||
+		strings.Contains(low, "? for shortcuts")
+}
+
 func (s *paneSession) questionLinesShown() bool {
 	pointed := false
 	for _, line := range s.recentLines(lookLines) {
 		low := strings.ToLower(line)
+		if isEditorStatusLine(low) {
+			continue
+		}
 		if pickRow.MatchString(line) || strings.Contains(low, "[y/n]") || strings.Contains(low, "(y/n)") ||
 			strings.Contains(low, "esc to cancel") || strings.Contains(low, "enter to select") ||
 			pointed && menuKeys(low) {

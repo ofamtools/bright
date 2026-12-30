@@ -31,6 +31,8 @@ func TestAnAgentAtAMenuNeedsInput(t *testing.T) {
 		{"codex", codexAsks, "needs_input"},
 		{"antigravity", antigravityAsks, "needs_input"},
 		{"finished", "> a quote\nPress ↑/↓ and enter there.\n" + rule + "❯ \n" + rule, "idle"},
+		{"antigravity bg task status bar", "⣷ Running command...\n" + rule + ">\n" + rule + "  ● [14:14:46] echo hi ... running\n" + rule + "-- INSERT -- esc to cancel  auto · 1 task(s) · /tasks\n", "idle"},
+		{"vim insert status bar without box", "All is done.\n-- INSERT -- esc to cancel  auto · Gemini Neon\n", "idle"},
 		{"no menu", "> a quote\nAll is done.\n", "idle"},
 	} {
 		t.Run(tc.id, func(t *testing.T) {

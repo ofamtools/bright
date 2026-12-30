@@ -182,6 +182,10 @@ func (a *App) handleReplaySubmit(e page.ReplaySubmit) {
 	sending, err := a.dispatcher.SendToPane(a.ctxBG(), dispatch.PaneText{PaneID: e.Pane, Text: body, NoEnter: !submit})
 	if err == nil && !sending.Sent {
 		a.replay.clearActive()
+		if sending.Message.ID != "" && sending.Message.StringProp("state") == domain.MessageApproved &&
+			a.resolveUnsentTextMessages([]domain.Record{sending.Message}, "") {
+			return
+		}
 		a.ui.setStatus("Step "+sending.Note(), true)
 		return
 	}

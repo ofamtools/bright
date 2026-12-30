@@ -40,11 +40,12 @@ type (
 		Messages []domain.Record
 		Now      bool
 	}
-	Wait struct{}
-	Move struct{ Message domain.Record }
-	Done struct{ Sent int }
-	Edit struct{ Message domain.Record }
-	Drop struct{ Message domain.Record }
+	Wait       struct{}
+	Move       struct{ Message domain.Record }
+	Done       struct{ Sent int }
+	Edit       struct{ Message domain.Record }
+	Drop       struct{ Message domain.Record }
+	ResolveBox struct{ Message domain.Record }
 )
 
 const settleTime = 500 * time.Millisecond
@@ -99,7 +100,7 @@ func live(s page.Snapshot, rec domain.Record) domain.Record {
 
 func keys() (out []page.Key) {
 	for _, k := range [][2]string{
-		{"space", "check"}, {"s", "send"}, {"n", "now"}, {"t", "move"}, {"w", "wait"},
+		{"space", "check"}, {"s", "send"}, {"n", "now"}, {"f", "resolve_box"}, {"t", "move"}, {"w", "wait"},
 		{"esc", "wait"}, {"q", "wait"}, {"enter", "read"}, {"e", "edit"}, {"x", "drop"},
 	} {
 		out = append(out, page.Key{Name: k[0], Mode: "normal", Intent: page.Command{Name: k[1]}})
@@ -233,6 +234,10 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		if ok && !gone(live(s, cur.rec)) {
 			return answer(Edit{Message: cur.rec})
 		}
+	case "resolve_box":
+		if ok && !gone(live(s, cur.rec)) && !p.ask.Nowhere {
+			return answer(ResolveBox{Message: cur.rec})
+		}
 	case "drop":
 		if !ok {
 			return nil
@@ -340,6 +345,9 @@ func (p *Page) title(s page.Snapshot) string {
 
 func (p *Page) hints(s page.Snapshot, w int) []string {
 	keys := []string{"s send when free", "n type it in now", "t another pane", "w keep waiting", "x delete", "enter read", "space check", "e edit"}
+	if !p.ask.Nowhere && (p.ask.Unsent != "" || p.ask.Unsure) {
+		keys = append([]string{"f edit/clear box"}, keys...)
+	}
 	_, cur, _ := p.current()
 	switch {
 	case gone(live(s, cur.rec)):
@@ -387,9 +395,9 @@ func (p *Page) notes(s page.Snapshot, w int) (good, warn, said string, count int
 	if !gone(rec) && rec.StringProp("paneId") == p.ask.PaneID && !p.ask.Nowhere {
 		if p.ask.Unsent != "" {
 			wl = append(wl, render.Truncate("Your unsent text stays: “"+domain.FirstLine(p.ask.Unsent)+"”", w))
-			add(&wl, "The messages go after you send or clear it.")
+			add(&wl, "Press f or s to edit, delete, or combine it and send.")
 		} else if p.ask.Unsure {
-			add(&wl, "Look at the pane first: if nothing is typed there, press n.")
+			add(&wl, "Unsent text may be in the input box. Press f or s to edit, clear, or combine and send.")
 		}
 		if p.ask.Shell {
 			add(&wl, "The shell would run this text as a command. Press t to choose an agent.")

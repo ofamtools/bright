@@ -294,8 +294,20 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 				setFocus(panestage.FocusStage)
 			}
 		case "nested_enter", "stage_attach":
-			if in.Name == "nested_enter" && rowIdx >= 0 && rowIdx < len(list.Items) && list.Items[rowIdx].IsPage() {
-				return []page.Effect{page.GoTo{Page: list.Items[rowIdx].PageID}}
+			if in.Name == "nested_enter" && rowIdx >= 0 && rowIdx < len(list.Items) {
+				it := list.Items[rowIdx]
+				if it.IsPage() {
+					return []page.Effect{page.GoTo{Page: it.PageID}}
+				}
+				if it.Section == panenav.SecNeedsYou {
+					if effs := panenav.NeedJumpEffects(s, it); len(effs) > 0 {
+						p.syncNavToPane(it.PaneID, s)
+						if it.Record.StringProp("runStatus") == "needs_input" {
+							p.shell.SetTab("live")
+						}
+						return effs
+					}
+				}
 			}
 			if !hasPane {
 				return []page.Effect{page.QuickTerminal{TaskID: p.task}}

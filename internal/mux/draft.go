@@ -83,4 +83,73 @@ func (s *paneSession) putDraft(text string) bool {
 	return true
 }
 
+// ClearAndDeliver atomically clears any unsent text currently in paneID's input box and
+// optionally types and submits text. When text is empty and submit is false, it simply
+// clears the box.
+func (m *Multiplexer) ClearAndDeliver(paneID, text string, submit bool) (bool, error) {
+	sess, err := m.session(paneID)
+	if err != nil {
+		return false, err
+	}
+	if text == "" && !submit {
+		return sess.clearAndDeliver("", false)
+	}
+	return m.withNews(paneID, text, submit, func(t string) (bool, error) {
+		return sess.clearAndDeliver(t, submit)
+	})
+}
+
+func (s *paneSession) clearAndDeliver(text string, submit bool) (bool, error) {
+	s.input.lock()
+	defer s.input.unlock()
+	s.clearBoxLocked()
+	if text == "" {
+		return true, nil
+	}
+	if err := s.typeKeysLocked([]byte(text)); err != nil {
+		return false, err
+	}
+	if submit {
+		return true, s.submitLocked()
+	}
+	return true, nil
+}
+
+// clearBoxLocked clears whatever unsent text sits in the pane's input box.
+func (s *paneSession) clearBoxLocked() {
+	if s.boxEmpty() {
+		return
+	}
+	if draft, exact := s.draft(); exact && draft != "" {
+		for range utf8.RuneCountInString(draft) {
+			if s.typeKeysLocked([]byte{0x7f}) != nil {
+				break
+			}
+			time.Sleep(draftKeyPause)
+		}
+	} else {
+		// Ctrl+E (end of line) + Ctrl+U (kill line backward) clears standard line/TUI editors
+		// without sending Ctrl+C (which could interrupt an active agent).
+		_ = s.typeKeysLocked([]byte{0x05, 0x15})
+		time.Sleep(draftKeyPause)
+		if shown, found := s.shownBox(); found && shown.text != "" {
+			for range min(maxDraft, utf8.RuneCountInString(shown.text)+4) {
+				if s.typeKeysLocked([]byte{0x7f}) != nil {
+					break
+				}
+				time.Sleep(draftKeyPause)
+			}
+		}
+	}
+	for end := time.Now().Add(clearedWithin); time.Now().Before(end); time.Sleep(30 * time.Millisecond) {
+		if s.isShell() {
+			break
+		}
+		if shown, found := s.shownBox(); !found || shown.text == "" {
+			break
+		}
+	}
+	s.input.settle()
+}
+
 func (s *paneSession) shownBox() (boxOnScreen, bool) { return readBox(s.term.Snapshot(nil)) }

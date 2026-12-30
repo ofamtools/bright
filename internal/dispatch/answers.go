@@ -127,17 +127,33 @@ func (d *Dispatcher) askerOf(ctx context.Context, q domain.Record) (paneID strin
 // MetaNoPane is where a result has the ids of the messages that need the user to choose a pane.
 const MetaNoPane = "chooseAgentFor"
 
+// MetaUnsentBox is where a result has the id of an approved message blocked by unsent box text.
+const MetaUnsentBox = "unsentBoxMessageId"
+
 func noPane(sendings ...Sending) map[string]any {
 	var ids []string
+	var blocked string
 	for _, s := range sendings {
-		if s.Message.ID != "" && s.Message.StringProp("paneId") == "" {
+		if s.Message.ID == "" {
+			continue
+		}
+		if s.Message.StringProp("paneId") == "" {
 			ids = append(ids, s.Message.ID)
+		} else if blocked == "" && s.Message.StringProp("state") == domain.MessageApproved {
+			blocked = s.Message.ID
 		}
 	}
-	if ids == nil {
+	if ids == nil && blocked == "" {
 		return nil
 	}
-	return map[string]any{MetaNoPane: ids}
+	meta := map[string]any{}
+	if ids != nil {
+		meta[MetaNoPane] = ids
+	}
+	if blocked != "" {
+		meta[MetaUnsentBox] = blocked
+	}
+	return meta
 }
 
 // answerQuestion sends the answer to a question to the agent that asked. Without a certain

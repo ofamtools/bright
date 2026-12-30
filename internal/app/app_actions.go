@@ -798,6 +798,7 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 	}
 	a.showAnswer(actionID, args, res)
 	a.chooseAsker(res)
+	a.resolveUnsentTextIfBlocked(res)
 	if res.UIEffect == "focus_agents" {
 		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "pane" && rec.ID != "" {
 			a.tell(pageAgents, agents.Jump(rec.ID))

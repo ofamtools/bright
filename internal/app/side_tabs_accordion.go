@@ -415,47 +415,107 @@ func (a *App) focusSideTabsFromStage() {
 	a.focusSideTabs()
 }
 
+// openPaneNeed jumps directly to whatever caused paneID to appear under NEEDS YOU:
+// 1. an unanswered decision or question for paneID -> opens it directly;
+// 2. waiting/blocked messages for paneID -> opens the unsent-text resolver or message review modal;
+// 3. a live terminal waiting for input (needs_input) -> selects the pane on Live tab and attaches.
+// Returns true if it navigated directly and handled focus itself.
+func (a *App) openPaneNeed(paneID string) bool {
+	if paneID == "" {
+		return false
+	}
+	// 1. Open decision or question for this pane (decisions first, then questions; newest first).
+	var openAsk domain.Record
+	for _, kind := range []string{"decision", "question"} {
+		for _, rec := range a.search.findRecords(kind, "") {
+			if rec.StringProp("paneId") != paneID || !domain.NeedsAnswer(rec) {
+				continue
+			}
+			if openAsk.ID == "" || rec.UpdatedAt.After(openAsk.UpdatedAt) {
+				openAsk = rec
+			}
+		}
+		if openAsk.ID != "" {
+			a.deepLinkRecord(openAsk)
+			return true
+		}
+	}
+	// 2. Waiting or blocked messages for this pane.
+	if recs := a.mail.messagesToReview(paneID); len(recs) > 0 {
+		if len(recs) == 1 && recs[0].StringProp("state") == domain.MessageApproved && a.resolveUnsentTextMessages(recs, "") {
+			return true
+		}
+		a.askAboutMessages(paneID, recs, "")
+		return true
+	}
+	// 3. Live terminal waiting for input in the pane itself.
+	if a.mux != nil {
+		if info, ok := a.mux.Get(paneID); ok && info.Alive && info.Status == "needs_input" && !domain.IsShellHarness(info.Harness) {
+			if a.ui.onPage(pageAgents) {
+				a.tell(pageAgents, page.SideNavSelect{ID: "needs:" + paneID, Preview: false})
+				a.tell(pageAgents, page.Command{Name: "terminals"})
+			} else if a.ui.onPage(pageByPane) {
+				a.tell(pageByPane, page.SideNavSelect{ID: "needs:" + paneID, Preview: false})
+			} else {
+				a.switchPage(pageAgents)
+				a.tell(pageAgents, page.SideNavSelect{ID: "needs:" + paneID, Preview: false})
+				a.tell(pageAgents, page.Command{Name: "terminals"})
+			}
+			a.attachLivePane(paneID)
+			return true
+		}
+	}
+	return false
+}
+
 // activateSideNavItem applies a SideNav selection (preview or commit) for the active page.
-func (a *App) activateSideNavItem(id string, preview bool) {
+// Returns true when commit navigation jumped directly to a specific destination and owns focus.
+func (a *App) activateSideNavItem(id string, preview bool) bool {
 	if raw, ok := strings.CutPrefix(id, "work:"); ok {
 		if preview {
-			return
+			return false
 		}
 		a.openWorkTab(pageID(raw))
-		return
+		return false
 	}
 	if raw, ok := strings.CutPrefix(id, "pipe:"); ok {
 		if preview {
-			return
+			return false
 		}
 		target := pageID(raw)
 		if target == pageQueues {
 			a.openWorkTab(pageQueues)
-			return
+			return false
 		}
 		a.openPipelineTab(target)
-		return
+		return false
 	}
 	if paneID, ok := strings.CutPrefix(id, unreadPanePrefix); ok {
 		if preview {
 			if a.ui.onPage(pageByPane) || a.ui.onPage(pageAgents) {
 				a.tellShown(page.SideNavSelect{ID: "panes:" + paneID, Preview: true})
 			}
-			return
+			return false
 		}
 		a.markPaneRead(paneID)
 		if !a.ui.onPage(pageByPane) && !a.ui.onPage(pageAgents) {
 			a.switchPage(pageByPane)
 		}
 		a.tellShown(page.SideNavSelect{ID: "panes:" + paneID, Preview: false})
-		return
+		return false
 	}
 	if !preview {
+		if paneID, ok := strings.CutPrefix(id, "needs:"); ok && paneID != "" {
+			if a.openPaneNeed(paneID) {
+				return true
+			}
+		}
 		if paneID, ok := paneIDFromSideNav(id); ok {
 			a.markPaneRead(paneID)
 		}
 	}
 	a.tellShown(page.SideNavSelect{ID: id, Preview: preview})
+	return false
 }
 
 // focusMainStage ensures pages whose duplicate inner rail is hidden by the unified left rail

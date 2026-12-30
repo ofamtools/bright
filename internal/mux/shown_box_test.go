@@ -29,6 +29,8 @@ func TestReadBox(t *testing.T) {
 		{"text on the second row only", rule + "❯\r\n  more\r\n" + rule, "more", true},
 		{"a question", rule + "Do you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n" + rule, "", false},
 		{"a question right under the line", rule + "❯ 1. Yes\r\n  2. No\r\n" + rule, "", false},
+		{"antigravity, with background task strip", rule + ">\r\n" + rule + "  ● [14:14:46] echo test ... running\r\n" + rule + "-- INSERT -- esc to cancel · 1 task(s) · /tasks", "", true},
+		{"antigravity, with background task strip and draft", rule + "> half typed\r\n" + rule + "  ● [14:14:46] echo test ... running\r\n" + rule + "-- INSERT -- esc to cancel · 1 task(s) · /tasks", "halftyped", true},
 		{"no box", "$ ls\r\nfile\r\n", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

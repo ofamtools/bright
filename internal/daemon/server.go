@@ -565,7 +565,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		}
 		return okResp(map[string]bool{"ok": true})
 
-	case "mux.deliver", "mux.attend":
+	case "mux.deliver", "mux.attend", "mux.clear_and_deliver":
 		sent, err := s.messageRPC(req)
 		if err != nil {
 			return errResp(err)
