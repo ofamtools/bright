@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.250","since":"v0.3.249"},
 {"version":"v0.3.249","since":"v0.3.248",
 "settings":[
 {"what":"new","now":{"id":"ui.splash_style","title":"Startup Splash Style","value":"auto"}}

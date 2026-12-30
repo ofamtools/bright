@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.250",
+  "date": "2026-12-30",
+  "summary": "Stop false-positive NEEDS YOU when agent input box is visible",
+  "changes": [
+    {
+      "text": "Stop false-positive NEEDS YOU when agent input box is visible",
+      "look": "Guards raw PTY needsInput substring matches ([y/n], press enter to, do you want to) with !hasShownBox() on agent panes so reading code or printing text never falsely marks a working agent as NEEDS YOU"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.249",
   "date": "2026-12-30",
   "summary": "Festive splash lantern + braille garland, Launch preview & ctrl+v paste",
