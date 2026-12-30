@@ -33,6 +33,7 @@ type releaseStepSpecJSON struct {
 	Prompt       string                          `json:"prompt"`
 	Action       string                          `json:"action"`
 	Args         map[string]any                  `json:"args"`
+	CleanEnv     bool                            `json:"cleanEnv"`
 	LoopBackTo   string                          `json:"loopBackTo"`
 	NotBy        []string                        `json:"notBy"`
 	OnlyWhenSent bool                            `json:"onlyWhenSent"`
@@ -254,20 +255,47 @@ func TestReleasePipelinesContract(t *testing.T) {
 		}
 	}
 
-	// 4. Speedup A invariant: out-test MUST precede out-write-news and out-ship in release-what-is-ready.
+	// 4. Speedup A & deterministic serial invariants:
+	//    - out-test MUST precede out-write-news and out-ship in release-what-is-ready.
+	//    - release-what-is-ready MUST contain zero LLM agent steps (deterministic plain-news).
+	//    - out-ship MUST keep BRIGHT_* env (cleanEnv=false) for BRIGHT_ARTIFACTS_DIR + BRIGHT_RUN_ID.
+	//    - out-install MUST have zero {{...}} placeholders so nothing/clashed/given_back jumps succeed.
+	//    - serial-*.sh scripts MUST NOT pipe multi-line jq output through `tail -n 1 | jq`.
 	relIdx := func(id string) int {
 		return slices.IndexFunc(relPipe.Steps, func(s releaseStepSpecJSON) bool { return s.ID == id })
 	}
 	testIdx := relIdx("out-test")
 	writeNewsIdx := relIdx("out-write-news")
 	shipIdx := relIdx("out-ship")
-	if testIdx < 0 || writeNewsIdx < 0 || shipIdx < 0 {
-		t.Fatalf("release-what-is-ready missing expected steps: out-test=%d out-write-news=%d out-ship=%d",
-			testIdx, writeNewsIdx, shipIdx)
+	installIdx := relIdx("out-install")
+	if testIdx < 0 || writeNewsIdx < 0 || shipIdx < 0 || installIdx < 0 {
+		t.Fatalf("release-what-is-ready missing expected steps: out-test=%d out-write-news=%d out-ship=%d out-install=%d",
+			testIdx, writeNewsIdx, shipIdx, installIdx)
 	}
 	if !(testIdx < writeNewsIdx && writeNewsIdx < shipIdx) {
 		t.Errorf("Speedup A violated: out-test (idx %d) must precede out-write-news (idx %d) and out-ship (idx %d)",
 			testIdx, writeNewsIdx, shipIdx)
+	}
+	for _, s := range relPipe.Steps {
+		if s.StepKind == "agent" {
+			t.Errorf("release-what-is-ready step %q must be deterministic (not agent)", s.ID)
+		}
+	}
+	if relPipe.Steps[shipIdx].CleanEnv {
+		t.Errorf("out-ship must not set cleanEnv=true (needs BRIGHT_ARTIFACTS_DIR and BRIGHT_RUN_ID)")
+	}
+	if m := contractPlaceholderRe.FindString(relPipe.Steps[installIdx].Command); m != "" {
+		t.Errorf("out-install must not reference placeholder %s (breaks nothing/clashed/given_back jumps)", m)
+	}
+	for _, name := range []string{"serial-prep.sh", "serial-test.sh", "serial-ship.sh", "serial-install.sh"} {
+		body, err := os.ReadFile(filepath.Join(releaseDir, name))
+		if err != nil {
+			t.Errorf("read %s: %v", name, err)
+			continue
+		}
+		if strings.Contains(string(body), "tail -n 1 | jq") {
+			t.Errorf("%s pipes multi-line JSON through `tail -n 1 | jq`; use `jq -rs 'last | ...'`", name)
+		}
 	}
 
 	// 5. Queue page templates must reference valid step IDs in release-what-is-ready.

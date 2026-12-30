@@ -3,7 +3,7 @@
     {
       "id": "release-what-is-ready",
       "title": "Release Mabuchii (Serial)",
-      "description": "Single 6-step serial release pipeline (1 branch at a time, 1 shot max): take 1 branch, merge & tag, targeted local tests (full gates run on GitHub Actions), write changelog news, build+sign+push, install & upgrade daemon. On any failure or clash, stops immediately and hands back to an agent/owner.",
+      "description": "Deterministic 6-step serial release pipeline (1 branch at a time, 0 LLM steps): take 1 branch, merge & tag, targeted local tests (full gates run on GitHub Actions), deterministic plain-news changelog, build+sign+push, install & upgrade daemon. On merge clash or test failure, automatically gives the branch back with forward-moving instructions and advances to the next ready branch.",
       "needs": [
         "queueId"
       ],
@@ -35,40 +35,49 @@
           "id": "out-prep",
           "name": "Fetch, merge branch, and pick next tag",
           "stepKind": "shell",
-          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && perl -e 'alarm 120; exec @ARGV' git fetch --quiet origin && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release/serial-prep.sh\" {{out-take.branches}} {{out-take.commits}}"
+          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && perl -e 'alarm 120; exec @ARGV' git fetch --quiet origin && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release/serial-prep.sh\" {{out-take.entryIds}} {{out-take.branches}} {{out-take.commits}}",
+          "answers": {
+            "ok": {
+              "go": "on"
+            },
+            "clashed": {
+              "go": "on",
+              "to": "out-install"
+            }
+          }
         },
         {
           "id": "out-test",
           "name": "Targeted local tests",
           "stepKind": "shell",
-          "command": "\"{{out-prep.scripts}}\"/test.sh {{out-prep.folder}}",
-          "cleanEnv": true
+          "command": "\"{{out-prep.scripts}}\"/serial-test.sh {{out-take.entryIds}} {{out-prep.merged}} {{out-prep.folder}}",
+          "answers": {
+            "passed": {
+              "go": "on"
+            },
+            "given_back": {
+              "go": "on",
+              "to": "out-install"
+            }
+          }
         },
         {
           "id": "out-write-news",
-          "name": "Write changelog news",
-          "stepKind": "agent",
-          "harness": "antigravity",
-          "prompt": "Write the news for {{out-prep.tag}} of this program, for its owner, who tries each change from the What's new page. Write them as one JSON object to the file news.json in the folder $BRIGHT_ARTIFACTS_DIR.\n\nBranch in this release:\n{{out-prep.merged}}\n\nTitle:\n{{out-take.titles}}\n\nDescription:\n{{out-take.texts}}\n\nThe code is in {{out-prep.folder}}: read it there with `git -C`, and work in no folder of the repo. Diff: `git -C {{out-prep.folder}} log --no-merges {{out-prep.base}}..{{out-prep.commit}}`.\n\n{\"summary\": \"one short line\", \"changes\": [{\n  \"text\": \"what is new, in one short line, with [[Key Term]] and `setting.id`\",\n  \"where\": \"how to get there, in words\", \"open\": \"the page or action that opens it\",\n  \"steps\": [{\"key\": \"enter\", \"does\": \"what happens then\"}],\n  \"look\": \"what to look at, when there are no keys\",\n  \"expect\": \"the result\", \"setting\": \"the setting that turns it off\", \"feature\": \"a word or two\"}]}\n\n- Plain and short words. No version and no date: put-news.sh puts them in and commits them.",
-          "whenDone": "stop",
-          "answers": {
-            "written": {
-              "go": "on"
-            }
-          }
+          "name": "Build deterministic changelog news",
+          "stepKind": "shell",
+          "command": "\"{{out-prep.scripts}}\"/plain-news.sh {{out-take.titles}} {{out-take.texts}} >\"$BRIGHT_ARTIFACTS_DIR/news.json\" && jq -c '{summary}' \"$BRIGHT_ARTIFACTS_DIR/news.json\""
         },
         {
           "id": "out-ship",
           "name": "Commit news, build, sign, and push",
           "stepKind": "shell",
-          "command": "\"{{out-prep.scripts}}\"/serial-ship.sh {{queueId}} {{out-prep.folder}} {{out-prep.commit}} {{out-prep.tag}} \"$BRIGHT_ARTIFACTS_DIR/news.json\" {{out-prep.merged}} {{out-prep.commits}} {{out-take.titles}} {{out-take.texts}}",
-          "cleanEnv": true
+          "command": "\"{{out-prep.scripts}}\"/serial-ship.sh {{queueId}} {{out-prep.folder}} {{out-prep.commit}} {{out-prep.tag}} \"$BRIGHT_ARTIFACTS_DIR/news.json\" {{out-prep.merged}} {{out-prep.commits}} {{out-take.titles}} {{out-take.texts}}"
         },
         {
           "id": "out-install",
           "name": "Install binary and upgrade daemon",
           "stepKind": "shell",
-          "command": "if [ -n {{out-ship.tag}} ]; then \"{{out-prep.scripts}}\"/serial-install.sh {{out-ship.tag}} {{out-ship.program}}; else printf '{\"version\": \"\"}\\n'; fi"
+          "command": "if [ -f \"$BRIGHT_ARTIFACTS_DIR/shipped.json\" ]; then tag=$(jq -r '.tag // \"\"' \"$BRIGHT_ARTIFACTS_DIR/shipped.json\"); program=$(jq -r '.program // \"\"' \"$BRIGHT_ARTIFACTS_DIR/shipped.json\"); scripts=$(jq -r '.scripts // \"\"' \"$BRIGHT_ARTIFACTS_DIR/shipped.json\"); \"$scripts/serial-install.sh\" \"$tag\" \"$program\"; else printf '{\"version\": \"\"}\\n'; fi"
         }
       ]
     },
@@ -128,7 +137,7 @@
     {
       "id": "bright-goes-out",
       "title": "Release Mabuchii",
-      "description": "Strictly serial 1-shot release queue: takes 1 branch at a time through the 6-step release pipeline with zero parallel review/repair agents and 1 retry max before handing back to an agent.",
+      "description": "Deterministic 6-step serial release queue: takes 1 branch at a time with zero LLM steps, generates changelog news from hand-ins, and on merge clash or test failure gives the branch back with forward-moving instructions before advancing to the next branch.",
       "starts": "at_once",
       "pauseSec": 0,
       "longestSec": 600,
