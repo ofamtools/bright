@@ -350,6 +350,28 @@
       "title": "Checklists Tree Folding",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.tasks_lists_sidebar": {
+      "category": "tasks",
+      "description": "Show the pinned and custom Lists sidebar rail inside the Tasks page.",
+      "pages": [
+        "tasks",
+        "checklists"
+      ],
+      "title": "Tasks Lists Sidebar",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_unified_checklists": {
+      "category": "tasks",
+      "description": "Route Checklists navigation and quick checklist modals into the unified Tasks Lists experience (off keeps the legacy Checklists page).",
+      "pages": [
+        "tasks",
+        "checklists"
+      ],
+      "title": "Unified Tasks & Checklists",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

@@ -6,6 +6,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/tasks/lists"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/value"
 
@@ -84,10 +85,16 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			return
 		}
 		head := newBar(at.Rect.W)
+		headLabel := "TASKS"
+		if p.modalScoped {
+			if cl, ok := p.activeChecklistRecord(s); ok {
+				headLabel = lists.IconOf(cl) + " " + lists.TitleOf(cl)
+			}
+		}
 		if editing {
-			head.chip("TASKS · INSERT", "bg", "emerald").skip(1)
+			head.chip(headLabel+" · INSERT", "bg", "emerald").skip(1)
 		} else {
-			head.chip("TASKS · FOCUSED", "bg", "focus").skip(1)
+			head.chip(headLabel+" · FOCUSED", "bg", "focus").skip(1)
 		}
 		if len(tasks) > 0 {
 			head.most(head.room()-14, fmt.Sprintf("%d/%d", cur+1, len(tasks)), "muted", "").skip(1)

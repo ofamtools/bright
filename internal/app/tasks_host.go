@@ -130,10 +130,95 @@ func (a *App) hubAction(id string, args map[string]any) bool {
 	return true
 }
 
+func (a *App) activeTasksChecklistID() string {
+	if a.ui.tasksModalOpen() {
+		if p, ok := a.hosted.modal(overlayTasks); ok {
+			if tp, is := p.(*tasks.Page); is {
+				return strings.TrimSpace(tp.ActiveChecklistID())
+			}
+		}
+	}
+	if a.ui.onPage(pageTasks) {
+		if p, ok := a.hosted.page(pageTasks); ok {
+			if tp, is := p.(*tasks.Page); is {
+				return strings.TrimSpace(tp.ActiveChecklistID())
+			}
+		}
+	}
+	return ""
+}
+
+func (a *App) initialStateForChecklist(ctx context.Context, listID string) string {
+	if listID == "" || listID == domain.DefaultTasksChecklistID {
+		return "todo"
+	}
+	if cl, err := a.store.Get(ctx, domain.Ref{Kind: "checklist", ID: listID}); err == nil {
+		if states := domain.ChecklistStates(cl, true); len(states) > 0 {
+			return states[0].Name
+		}
+	}
+	return "todo"
+}
+
+func (a *App) stampActiveChecklistArgs(actionID string, args map[string]any) map[string]any {
+	cid := a.activeTasksChecklistID()
+	if cid == "" || cid == domain.DefaultTasksChecklistID {
+		return args
+	}
+	switch actionID {
+	case "task.create":
+		if strings.TrimSpace(domain.FormatValue(args["checklistId"])) != "" {
+			return args
+		}
+		cloned := make(map[string]any, len(args)+2)
+		for k, v := range args {
+			cloned[k] = v
+		}
+		cloned["checklistId"] = cid
+		if strings.TrimSpace(domain.FormatValue(cloned["status"])) == "" {
+			cloned["status"] = a.initialStateForChecklist(context.Background(), cid)
+		}
+		return cloned
+	case "record.create":
+		if !strings.EqualFold(strings.TrimSpace(domain.FormatValue(args["kind"])), "task") {
+			return args
+		}
+		props, _ := args["props"].(map[string]any)
+		if strings.TrimSpace(domain.FormatValue(props["checklistId"])) != "" {
+			return args
+		}
+		pClone := make(map[string]any, len(props)+2)
+		for k, v := range props {
+			pClone[k] = v
+		}
+		pClone["checklistId"] = cid
+		if strings.TrimSpace(domain.FormatValue(pClone["status"])) == "" {
+			pClone["status"] = a.initialStateForChecklist(context.Background(), cid)
+		}
+		aClone := make(map[string]any, len(args)+1)
+		for k, v := range args {
+			aClone[k] = v
+		}
+		aClone["props"] = pClone
+		return aClone
+	}
+	return args
+}
+
 func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	ctx := context.Background()
 	a.refreshCacheIfNeeded()
-	base := map[string]any{"title": "", "status": "todo", "priority": "p2", "level": max(1, e.Level), "parentId": e.ParentID}
+	activeListID := ""
+	if tp, ok := p.(*tasks.Page); ok {
+		activeListID = strings.TrimSpace(tp.ActiveChecklistID())
+	}
+	base := map[string]any{
+		"title": "", "status": a.initialStateForChecklist(ctx, activeListID),
+		"priority": "p2", "level": max(1, e.Level), "parentId": e.ParentID,
+	}
+	if activeListID != "" && activeListID != domain.DefaultTasksChecklistID {
+		base["checklistId"] = activeListID
+	}
 	af := a.computeAutofill("task", e.ParentID, e.TodayDate, base)
 	newRec, err := a.store.Create(ctx, "task", "", af.Values)
 	if err != nil {
@@ -143,6 +228,9 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	if e.ParentID != "" {
 		_, _ = a.store.Relate(ctx, newRec.Ref(), "child_of", domain.Ref{Kind: "task", ID: e.ParentID}, nil)
 	}
+	if cid := strings.TrimSpace(newRec.StringProp("checklistId")); cid != "" && cid != domain.DefaultTasksChecklistID {
+		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_checklist", domain.Ref{Kind: "checklist", ID: cid}, nil)
+	}
 	if af.ProjectID != "" {
 		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: af.ProjectID}, nil)
 	}
@@ -150,10 +238,15 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 		a.lib.bindTaskToScopeRecord(ctx, af.BindScopeID, newRec.Ref())
 	}
 	sibPool := a.ui.taskTreeRecords()
-	if len(sibPool) == 0 {
+	if activeListID != "" && activeListID != domain.DefaultTasksChecklistID {
+		sibPool = a.search.findRecords("task", "")
+	} else if len(sibPool) == 0 {
 		sibPool = a.ui.cachedTasks()
 	}
-	siblings := slices.DeleteFunc(slices.Clone(sibPool), func(t domain.Record) bool { return t.StringProp("parentId") != e.ParentID })
+	wantList := domain.TaskChecklistID(newRec)
+	siblings := slices.DeleteFunc(slices.Clone(sibPool), func(t domain.Record) bool {
+		return t.StringProp("parentId") != e.ParentID || domain.TaskChecklistID(t) != wantList
+	})
 	a.ui.renumber(ctx, placeBeside(siblings, newRec, e.AnchorID, e.Above))
 	a.refreshCacheIfNeeded()
 	if msg := af.StatusText(); msg != "" {

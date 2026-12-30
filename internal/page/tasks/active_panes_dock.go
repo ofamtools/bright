@@ -62,7 +62,7 @@ func (p *Page) dockFocused(s page.Snapshot) bool {
 }
 
 func (p *Page) activePanesDockVisible(s page.Snapshot) bool {
-	if p.modal || !activePanesDockEnabled(s) {
+	if p.modal || !activePanesDockEnabled(s) || !p.activeChecklistConfig(s).showPaneDock {
 		return false
 	}
 	return len(p.activePaneRows(s)) > 0

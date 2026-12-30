@@ -7,6 +7,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
+	"ofam.dev/mabuchii/internal/page/tasks/lists"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/value"
 )
@@ -22,7 +23,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
 	idx := p.index.of(s)
-	all := allTasks(s)
+	all := p.listScopedAllTasks(s)
 	views := allTaskViews(all, idx, s, p.active.picker(s))
 	activeView := p.activeViewIndex(views)
 	modalOpen := c.Covered
@@ -35,7 +36,15 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	tasks := fv.rows()
 	curIdx := p.at(len(tasks))
 
-	head := newBar(r.W-1).skip(1).most(7, "Tasks ", "text", "bold").skip(1)
+	headTitle := "Tasks "
+	if cl, ok := p.activeChecklistRecord(s); ok && cl.ID != domain.DefaultTasksChecklistID {
+		headTitle = lists.IconOf(cl) + " " + lists.TitleOf(cl) + " "
+	}
+	head := newBar(r.W - 1).skip(1)
+	if !lists.SidebarEnabled(s) && len(p.listsEntries(s)) > 0 {
+		head.chip("Lists ▸", "text", "surfaceHi").zone("lists_toggle", "toggle", 0).skip(1)
+	}
+	head.most(20, headTitle, "text", "bold").skip(1)
 	for i, v := range views {
 		if head.room() <= 0 {
 			break
@@ -100,6 +109,9 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	// A hub beside the list is drawn first; a drawer goes over the list, so it comes last.
+	if fr.lists.W > 0 {
+		p.drawListsSidebar(c, fr.lists, s)
+	}
 	if fr.hasHub && !fr.overlay {
 		drawHub()
 	}

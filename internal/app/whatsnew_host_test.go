@@ -10,6 +10,7 @@ import (
 
 func TestTakeMeThereKeepsTheStepsInAStripThatOnlyWatches(t *testing.T) {
 	u := newHub(t, 132, 40)
+	u.set("setting", "ui.tasks_unified_checklists", "value", false)
 	for _, rec := range u.a.search.findRecords("change", "") { // the seeded ones are not this test's
 		u.set("change", rec.ID, "state", domain.ChangeSeen)
 	}

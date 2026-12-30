@@ -15,8 +15,43 @@ func typeKeysForTest(a *App, s string) {
 	}
 }
 
+func disableUnifiedChecklistsForLegacyTest(t *testing.T, a *App) {
+	t.Helper()
+	if err := a.runAction("record.set", map[string]any{"kind": "setting", "id": "ui.tasks_unified_checklists", "key": "value", "value": false}); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+}
+
+func TestUnifiedChecklistNewModalCreatesTaskScopedToList(t *testing.T) {
+	a := newInvariantsTestApp(t)
+	a.HandleKeyForTest(keymap.Key{Name: "alt+c"})
+	if !a.ui.tasksModalOpen() || !a.ui.isOverlayInsert() {
+		t.Fatalf("alt+c with unified checklists should open tasks modal in insert mode, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	f, ok := a.modalFacts(overlayTasks)
+	if !ok || !f.Editing || f.Focused.Kind != "task" || f.Extra["checklistId"] == "" {
+		t.Fatalf("expected editing task in unified checklist modal, got ok=%v editing=%v kind=%q extra=%v", ok, f.Editing, f.Focused.Kind, f.Extra)
+	}
+	cid := f.Extra["checklistId"]
+	typeKeysForTest(a, "Ship unified list modal")
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if !a.ui.tasksModalOpen() || a.ui.isOverlayInsert() {
+		t.Fatalf("first esc should leave insert mode inside unified modal, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	rec, err := a.store.Get(context.Background(), f.Focused.Ref())
+	if err != nil || rec.Title() != "Ship unified list modal" || rec.StringProp("checklistId") != cid {
+		t.Fatalf("expected saved task scoped to %s, got rec=%+v err=%v", cid, rec, err)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "alt+c"})
+	if a.ui.tasksModalOpen() {
+		t.Fatalf("alt+c should close unified checklist modal, got overlay=%q", a.ui.currentOverlay())
+	}
+}
+
 func TestChecklistNewModalCreatesAndStartsTyping(t *testing.T) {
 	a := newInvariantsTestApp(t)
+	disableUnifiedChecklistsForLegacyTest(t, a)
 	a.HandleKeyForTest(keymap.Key{Name: "alt+c"})
 	if !a.ui.checklistModalOpen() || !a.ui.isOverlayInsert() {
 		t.Fatalf("alt+c should open checklist modal in insert mode, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
@@ -42,6 +77,7 @@ func TestChecklistNewModalCreatesAndStartsTyping(t *testing.T) {
 
 func TestChecklistModalAutoInsertOptOutAndReopenByID(t *testing.T) {
 	a := newInvariantsTestApp(t)
+	disableUnifiedChecklistsForLegacyTest(t, a)
 	if err := a.runAction("record.set", map[string]any{"kind": "setting", "id": "ui.checklist_modal_auto_insert", "key": "value", "value": false}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +101,7 @@ func TestChecklistModalAutoInsertOptOutAndReopenByID(t *testing.T) {
 
 func TestInlineSlashCommandsInChecklistAndTaskModals(t *testing.T) {
 	a := newInvariantsTestApp(t)
+	disableUnifiedChecklistsForLegacyTest(t, a)
 	a.HandleKeyForTest(keymap.Key{Name: "alt+c"})
 	typeKeysForTest(a, "Milk /state")
 	if !a.prefixes.isActive() {
@@ -116,6 +153,7 @@ func TestChecklistModalIgnoresTheFiltersOfThePageBelow(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, ctx := newInvariantsTestApp(t), context.Background()
+			disableUnifiedChecklistsForLegacyTest(t, a)
 			add := func(kind, id string, props map[string]any) {
 				t.Helper()
 				if _, err := a.store.Create(ctx, kind, id, props); err != nil {
@@ -167,6 +205,7 @@ func TestChecklistModalIgnoresTheFiltersOfThePageBelow(t *testing.T) {
 // Cleaning blank rows from the modal, for instance with its command line, keeps to the checklist it shows.
 func TestChecklistModalWhitespaceKeepsToItsOwnChecklist(t *testing.T) {
 	a, ctx := newInvariantsTestApp(t), context.Background()
+	disableUnifiedChecklistsForLegacyTest(t, a)
 	add := func(kind, id string, props map[string]any) {
 		t.Helper()
 		if _, err := a.store.Create(ctx, kind, id, props); err != nil {

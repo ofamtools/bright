@@ -531,6 +531,8 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		f, _ := a.hostedFacts()
 		if a.ui.checklistModalOpen() { // the checklist in front, not the one of the page below
 			f, _ = a.modalFacts(overlayChecklist)
+		} else if a.ui.tasksModalOpen() {
+			f, _ = a.modalFacts(overlayTasks)
 		}
 		args["checklistId"] = cmp.Or(strings.TrimSpace(domain.FormatValue(args["checklistId"])), f.Extra["checklistId"])
 	case "pane.copy_mode":
@@ -741,6 +743,7 @@ func (a *App) runActionWithSurface(actionID string, args map[string]any, surface
 			}
 		}
 	}
+	args = a.stampActiveChecklistArgs(actionID, args)
 	if a.systemAway(actionID, args) {
 		return nil
 	}

@@ -1,0 +1,266 @@
+package tasks
+
+import (
+	"cmp"
+	"strings"
+
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/tasks/lists"
+	"ofam.dev/mabuchii/internal/render"
+)
+
+// Open clears Tasks page filters and selects a task by ID.
+func Open(taskID string) page.Intent { return page.Command{Name: "open_task", Arg: taskID} }
+
+// SelectTask moves the outliner cursor to idx regardless of hub focus.
+func SelectTask(idx int) page.Intent { return page.Command{Name: "select_task", N: idx} }
+
+// ReturnTo puts the cursor back on the task of ref. Row idx counts when the list is one tree.
+func ReturnTo(ref domain.Ref, idx int) page.Intent {
+	return page.Command{Name: "return_to", N: idx, Arg: ref.Kind + ":" + ref.ID}
+}
+
+// OpenList shows a root task with its tree under it, in the place of the root tasks.
+func OpenList(taskID string) page.Intent { return page.Command{Name: "open_list", Arg: taskID} }
+
+// LeaveList goes back to the root tasks.
+func LeaveList() page.Intent { return page.Command{Name: "leave_list"} }
+
+// Indent indents or outdents the focused or currently edited task in place.
+func Indent(outdent bool) page.Intent {
+	if outdent {
+		return page.Command{Name: "outdent"}
+	}
+	return page.Command{Name: "indent"}
+}
+
+// CloseModal commits any active inline task edit and closes the Tasks modal.
+func CloseModal() page.Intent { return page.Command{Name: "close"} }
+
+// HubAction dispatches a task.hub_* catalog action to the Tasks page.
+func HubAction(actionID, arg string) page.Intent { return page.Command{Name: actionID, Arg: arg} }
+
+// FlipCard turns the focused thread card over: its summary, or all its turns.
+func FlipCard(turnID string) page.Intent { return page.Command{Name: "flip_card", Arg: turnID} }
+
+// FocusHub focuses the Hub on the given tab index (0=overview..4=thread).
+func FocusHub(tab int) page.Intent { return page.Command{Name: "focus_hub", N: tab} }
+
+// SetToday enables the Today filter for date (empty clears it).
+func SetToday(date string) page.Intent { return page.Command{Name: "set_today", Arg: date} }
+
+// Fold collapses or expands a task's subtask tree (toggle, collapse, expand, collapse_all, expand_all).
+func Fold(state, taskID string) page.Intent {
+	if state == "" {
+		state = "toggle"
+	}
+	return page.Command{Name: "fold:" + state, Arg: taskID}
+}
+
+// FocusLists focuses the Lists sidebar rail on the Tasks page.
+func FocusLists() page.Intent { return page.Command{Name: "focus_lists"} }
+
+func pageKeys() []page.Key { return lists.PageKeys() }
+
+// OpenChecklist scopes the Tasks page or modal to listID and optionally selects taskID.
+// Passing an empty listID clears modal checklist scoping.
+func OpenChecklist(listID, taskID string) page.Intent {
+	return page.Command{Name: "open_checklist", Arg: listID + "|" + taskID}
+}
+
+// ActiveChecklistID returns the active checklist ID for new task creation.
+func (p *Page) ActiveChecklistID() string {
+	if p.modal && !p.modalScoped {
+		return ""
+	}
+	return p.selectedListID()
+}
+
+func (p *Page) selectedListID() string {
+	return cmp.Or(strings.TrimSpace(p.activeListID), domain.DefaultTasksChecklistID)
+}
+
+func (p *Page) activeChecklistRecord(s page.Snapshot) (domain.Record, bool) {
+	if s == nil {
+		return domain.Record{}, false
+	}
+	return s.Record(domain.Ref{Kind: "checklist", ID: p.selectedListID()})
+}
+
+func (p *Page) activeChecklistConfig(s page.Snapshot) taskChecklistConfig {
+	return checklistConfigFor(domain.Record{Kind: "task", Props: map[string]any{"checklistId": p.selectedListID()}}, s)
+}
+
+func (p *Page) listsEntries(s page.Snapshot) []lists.Entry { return lists.BuildEntries(s) }
+
+func (p *Page) listsSidebarVisible(s page.Snapshot) bool {
+	return !p.modal && lists.SidebarEnabled(s) && len(p.listsEntries(s)) > 0 && lists.RailWidth(p.mainBody(s).W) > 0
+}
+
+func (p *Page) listsFocused(s page.Snapshot) bool {
+	return !p.modal && p.listsFocus && p.listsSidebarVisible(s)
+}
+
+func (p *Page) stepListsHorizontal(step int, s page.Snapshot) ([]page.Effect, bool) {
+	if p.modal {
+		return nil, false
+	}
+	if p.listsFocused(s) {
+		if step > 0 {
+			p.listsFocus = false
+			return []page.Effect{page.Status{Text: "Tasks tree"}}, true
+		}
+		return nil, true
+	}
+	if !p.hubFocused(s) && step < 0 && p.listsSidebarVisible(s) {
+		p.listsFocus = true
+		return []page.Effect{page.Status{Text: "Lists"}}, true
+	}
+	return nil, false
+}
+
+func (p *Page) listScopedAllTasks(s page.Snapshot) []domain.Record {
+	if p.modal && p.modalScoped && p.activeListID != "" {
+		return lists.FilterTasks(s.Find("task", ""), p.activeListID)
+	}
+	if p.modal {
+		return allTasks(s)
+	}
+	return lists.FilterTasks(allTasks(s), p.selectedListID())
+}
+
+func (p *Page) selectListID(id string) {
+	id = cmp.Or(strings.TrimSpace(id), domain.DefaultTasksChecklistID)
+	if p.activeListID == id {
+		return
+	}
+	p.activeListID, p.revealedID, p.screens = id, "", screens{}
+	p.b.selectAt(0, 0)
+	p.oScroll.reset()
+}
+
+func (p *Page) selectListAt(idx int, s page.Snapshot) {
+	if entries := p.listsEntries(s); len(entries) > 0 {
+		p.selectListID(entries[clamp(idx, len(entries))].ID)
+	}
+}
+
+func (p *Page) listsFacts(s page.Snapshot, extra map[string]string) page.Facts {
+	entries := p.listsEntries(s)
+	at := lists.IndexOf(entries, p.selectedListID())
+	extra["listsFocus"] = "true"
+	f := page.Facts{
+		ModeFor: "*", MarksMatches: true, NewKind: "checklist", Extra: extra,
+		Cursor: page.Cursor{At: max(0, at), Size: len(entries), Chrome: 3, RowHeight: 1, ViewTop: 0, ViewBottom: max(0, len(entries)-1), HasViewport: true},
+	}
+	if at >= 0 && at < len(entries) {
+		f.Focused, f.HasFocused = entries[at].Record, true
+		extra["checklistId"] = entries[at].ID
+	}
+	return f
+}
+
+func (p *Page) listsCommand(c page.Command, s page.Snapshot) ([]page.Effect, bool) {
+	switch c.Name {
+	case "focus_lists":
+		p.hubFocus, p.dockFocus, p.paneFilterFocus = false, false, false
+		if !lists.SidebarEnabled(s) {
+			p.listsFocus = true
+			return []page.Effect{
+				page.Patch{Ref: domain.Ref{Kind: "setting", ID: lists.SettingSidebar}, Props: map[string]any{"value": true}},
+				page.Status{Text: "Tasks · Lists"},
+			}, true
+		}
+		p.listsFocus = p.listsSidebarVisible(s)
+		return []page.Effect{page.Status{Text: "Tasks · Lists"}}, true
+	case "open_checklist":
+		listID, taskID, _ := strings.Cut(c.Arg, "|")
+		listID = strings.TrimSpace(listID)
+		if p.modal {
+			p.activeListID, p.modalScoped = listID, listID != ""
+		} else if listID != "" {
+			p.selectListID(listID)
+			p.listsFocus = false
+		}
+		if taskID != "" {
+			p.expandAncestors(taskID, p.listScopedAllTasks(s))
+			p.b.selectByID(p.visible(s), taskID)
+		} else {
+			p.b.selectAt(0, len(p.visible(s)))
+		}
+		p.oScroll.reset()
+		return nil, true
+	case "lists_toggle":
+		next := !lists.SidebarEnabled(s)
+		if !next {
+			p.listsFocus = false
+		}
+		msg := "Lists sidebar hidden"
+		if next {
+			msg = "Lists sidebar shown"
+		}
+		return []page.Effect{
+			page.Patch{Ref: domain.Ref{Kind: "setting", ID: lists.SettingSidebar}, Props: map[string]any{"value": next}},
+			page.Status{Text: msg},
+		}, true
+	case "lists_enter_tree":
+		p.listsFocus = false
+		return []page.Effect{page.Status{Text: "Tasks tree"}}, true
+	}
+	cl, hasCL := p.activeChecklistRecord(s)
+	return lists.RecordCommand(c.Name, c.Arg, cl, hasCL)
+}
+
+func (p *Page) drawListsSidebar(c page.Canvas, r render.Rect, s page.Snapshot) {
+	entries := p.listsEntries(s)
+	if r.W < 6 || r.H < 2 || len(entries) == 0 {
+		return
+	}
+	pal, focused, innerW := c.Palette, p.listsFocused(s) && c.Live, r.W-1
+	c.Screen.FillRect(r, ' ', pal.Text, pal.Bg, 0)
+	border := pal.Border
+	if focused {
+		border = pal.Focus
+	}
+	c.Screen.DrawVLine(r.X+r.W-1, r.Y, r.H, border, pal.Bg)
+	region(c, r, "lists")
+
+	titleTone := "text"
+	if focused {
+		titleTone = "focus"
+	}
+	head := newBar(innerW).skip(1).text("LISTS", titleTone, "bold")
+	if pad := innerW - head.used() - 5; pad > 0 {
+		head.skip(pad)
+	}
+	head.text("+", "emerald", "bold").zone("list_new", "new", 0).skip(1)
+	head.text("◂", "muted", "").zone("lists_toggle", "toggle", 0)
+	p.drawBar(c, r.X, r.Y, innerW, "surface", head, s)
+
+	footH := 0
+	if r.H >= 4 {
+		footH = 1
+	}
+	rows := lists.BuildRenderLines(entries, p.selectedListID(), focused, innerW, max(0, r.H-1-footH), colorName)
+	for i, row := range rows {
+		y := r.Y + 1 + i
+		if row.Divider {
+			p.drawBar(c, r.X, y, innerW, "", newBar(innerW).skip(1).text(strings.Repeat("─", max(1, innerW-2)), "muted", ""), s)
+			continue
+		}
+		line := newBar(innerW).words(row.Words...)
+		if row.Fill != "" {
+			line.fill(row.Fill)
+		}
+		line.zone("list_row", row.ZoneID, row.Index)
+		p.drawBar(c, r.X, y, innerW, row.Ground, line, s)
+	}
+	if footH > 0 {
+		foot := newBar(innerW).skip(1)
+		foot.text("+New", "emerald", "").zone("list_new", "new", 0).skip(2)
+		foot.text("✎Edit", "cyan", "").zone("list_edit", "edit", 0).skip(2)
+		foot.text("📌Pin", "amber", "").zone("list_pin", "pin", 0)
+		p.drawBar(c, r.X, r.Y+r.H-1, innerW, "surface", foot, s)
+	}
+}
