@@ -20,6 +20,8 @@ import (
 	"ofam.dev/mabuchii/internal/page/navstage"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/page/show/actionbar"
+	"ofam.dev/mabuchii/internal/page/show/inherit"
+	"ofam.dev/mabuchii/internal/page/show/relgraph"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-tui/presenter"
@@ -48,9 +50,11 @@ type Page struct {
 	nounShowViews   map[string]string
 	cursor          list.List
 	search          *searchbox.Box
-	head            actionbar.Bar // head containers: action badges and dot strip
-	rail            navstage.Rail // the list of sections, with a view of the template nav
-	kept            []int         // where the spots that pass the filter are among all of them
+	head            actionbar.Bar  // head containers: action badges and dot strip
+	inherit         inherit.Bar    // non-intrusive inheritance suggestion chips
+	relGraph        relgraph.Panel // traversable relationship pill/dot graph
+	rail            navstage.Rail  // the list of sections, with a view of the template nav
+	kept            []int          // where the spots that pass the filter are among all of them
 
 	graph              page.Graph
 	bound              view.Bound
@@ -66,6 +70,8 @@ type Page struct {
 	loadedDepth        int
 	loadedNounDefault  bool
 	loadedActionBadges bool
+	loadedRelGraph     bool
+	loadedRelInherit   bool
 	loadedCompactProps bool
 	loadedFilter       string
 	loadedDirty        int64
@@ -83,10 +89,14 @@ type Page struct {
 func Spec() page.Spec {
 	keys := []page.Key{
 		{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},
-		{Name: "space", Mode: "normal", When: "inActionBar", EndsCount: true, Intent: page.Command{Name: "activate"}},
+		{Name: "space", Mode: "normal", When: "inActionBar || inInheritBar || inRelGraph", EndsCount: true, Intent: page.Command{Name: "activate_space"}},
+		{Name: "tab", Mode: "normal", When: "hasRelGraph || hasInherit", EndsCount: true, Intent: page.Command{Name: "cycle_panels", N: 1}},
+		{Name: "backtab", Mode: "normal", When: "hasRelGraph || hasInherit", EndsCount: true, Intent: page.Command{Name: "cycle_panels", N: -1}},
 	}
 	for _, name := range []string{"k", "up"} {
 		keys = append(keys,
+			page.Key{Name: name, Mode: "normal", When: "inRelGraph", EndsCount: true, Intent: page.Command{Name: "rel_up"}},
+			page.Key{Name: name, Mode: "normal", When: "inInheritBar", EndsCount: true, Intent: page.Command{Name: "inherit_up"}},
 			page.Key{Name: name, Mode: "normal", When: "atDotEdge && !counting", Intent: page.Command{Name: "reach_dots"}},
 			page.Key{Name: name, Mode: "normal", When: "atActionEdge && !counting", Intent: page.Command{Name: "reach_actions"}},
 			page.Key{Name: name, Mode: "normal", When: "inDotBar", EndsCount: true, Intent: page.Command{Name: "stay_in_dots"}},
@@ -94,6 +104,8 @@ func Spec() page.Spec {
 	}
 	for _, name := range []string{"j", "down"} {
 		keys = append(keys,
+			page.Key{Name: name, Mode: "normal", When: "inRelGraph", EndsCount: true, Intent: page.Command{Name: "rel_down"}},
+			page.Key{Name: name, Mode: "normal", When: "inInheritBar", EndsCount: true, Intent: page.Command{Name: "inherit_down"}},
 			page.Key{Name: name, Mode: "normal", When: "inDotBar", EndsCount: true, Intent: page.Command{Name: "leave_dots"}},
 			page.Key{Name: name, Mode: "normal", When: "inActionBar", EndsCount: true, Intent: page.Command{Name: "leave_actions"}})
 	}
@@ -178,11 +190,13 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 func (p *Page) drawBody(at declarative.Place) {
 	c, s, g, b, pal := at.Canvas, at.Snapshot, p.drawGraph, p.drawBound, at.Canvas.Palette
 	onBar, onActions, actionIdx := p.head.DrawState(s, g.Root, b)
+	panelActive := p.inherit.Active() || p.relGraph.Active()
 	dots, opts := s.Dots(g.Root)
+	inset := p.panelInset(c, g.Root.Ref(), b, pal)
 	f := view.Frame{
 		Screen: c.Screen, Area: at.Rect, Palette: pal, Cursor: p.cursor.At(b.Len()),
-		Live: c.Live && !onBar && !onActions && !p.rail.Focused(), DotBar: c.Live && onBar,
-		Actions: view.ActionFocus{Active: c.Live && onActions, Index: actionIdx}, Inset: c.Inset, Dots: dots, DotOptions: opts,
+		Live: c.Live && !onBar && !onActions && !panelActive && !p.rail.Focused(), DotBar: c.Live && onBar,
+		Actions: view.ActionFocus{Active: c.Live && onActions, Index: actionIdx}, Inset: inset, Dots: dots, DotOptions: opts,
 	}
 	if dot, ok := s.FocusedDot(); ok {
 		f.FocusedDot = &dot
@@ -192,7 +206,7 @@ func (p *Page) drawBody(at declarative.Place) {
 		return
 	}
 	y := at.Rect.Y + b.HeadHeight(at.Rect.W, view.DotRows(dots, opts))
-	rootInset := c.Inset.Height(g.Root.Ref(), at.Rect.W, at.Rect.Y+at.Rect.H+1-y-6)
+	rootInset := inset.Height(g.Root.Ref(), at.Rect.W, at.Rect.Y+at.Rect.H+1-y-6)
 	y += rootInset + 1
 	f.Top = p.top(c, b, at.Rect.W, max(1, at.Rect.Y+at.Rect.H-1-y), rootInset, f.Cursor)
 	drawn := b.Draw(f)
@@ -208,10 +222,57 @@ func (p *Page) drawBody(at declarative.Place) {
 		}
 		spotY += h
 		if i == f.Cursor {
-			spotY += c.Inset.Height(b.Below(i), at.Rect.W, room-3)
+			spotY += inset.Height(b.Below(i), at.Rect.W, room-3)
 		}
 	}
 	c.Screen.DrawScrollBadge(at.Rect.X+at.Rect.W, at.Rect.Y-1, f.Top, drawn, b.Len(), pal, pal.Bg)
+}
+
+func (p *Page) panelInset(c page.Canvas, root domain.Ref, b view.Bound, pal render.Palette) page.Inset {
+	if (!p.inherit.Has() && !p.relGraph.Has()) || root.IsZero() {
+		return c.Inset
+	}
+	// Preserve any shell inset targeting a non-root child spot.
+	if b.Len() > 0 {
+		if below := b.Below(p.cursor.At(b.Len())); !below.IsZero() && below != root && c.Inset.Height(below, 80, 20) > 0 {
+			return c.Inset
+		}
+	}
+	orig := c.Inset
+	live := c.Live && !p.rail.Focused()
+	panelH := func(w, room int) int {
+		avail := max(0, room-4) // always keep at least 4 rows for scrollable spots
+		want := p.inherit.Height() + p.relGraph.Height(w)
+		if avail < 2 || want == 0 {
+			return 0
+		}
+		if p.inherit.Has() && !p.relGraph.Has() {
+			return min(avail, p.inherit.Height())
+		}
+		if avail < 5 {
+			if p.inherit.Has() {
+				return min(avail, p.inherit.Height())
+			}
+			return 0
+		}
+		return min(avail, want)
+	}
+	return page.NewInset(root, func(w, room int) (int, int) {
+		ph := panelH(w, room)
+		onow, ofull := orig.Height(root, w, max(0, room-ph)), orig.FullHeight(root, w, max(0, room-ph))
+		return ph + onow, ph + ofull
+	}, func(r render.Rect) {
+		y := r.Y
+		if p.inherit.Has() && y < r.Y+r.H {
+			y += p.inherit.Draw(c.Screen, render.Rect{X: r.X, Y: y, W: r.W, H: r.Y + r.H - y}, pal, live)
+		}
+		if p.relGraph.Has() && y+4 <= r.Y+r.H {
+			y += p.relGraph.Draw(c.Screen, render.Rect{X: r.X, Y: y, W: r.W, H: r.Y + r.H - y}, pal, live)
+		}
+		if rem := r.Y + r.H - y; rem > 0 {
+			orig.Draw(root, render.Rect{X: r.X, Y: y, W: r.W, H: rem})
+		}
+	})
 }
 
 func (p *Page) top(c page.Canvas, b view.Bound, contentW, avail, rootInset, at int) int {
@@ -320,6 +381,8 @@ func (p *Page) fresh(s page.Snapshot) bool {
 		p.loadedDepth == p.depth(s) &&
 		p.loadedNounDefault == p.nounDefaultEnabled(s) &&
 		p.loadedActionBadges == s.Flag(actionbar.SettingActionBadges, true) &&
+		p.loadedRelGraph == s.Flag(relgraph.SettingShowRelGraph, true) &&
+		p.loadedRelInherit == s.Flag(inherit.SettingShowRelInherit, true) &&
 		p.loadedCompactProps == p.compactProps(s) &&
 		p.loadedFilter == p.filter(s) &&
 		p.loadedDirty == dirtyIn(s, p.ref).Stamp
@@ -332,9 +395,12 @@ func (p *Page) refresh(s page.Snapshot) {
 		return
 	}
 	ep, d, nd, cp := s.Epoch(), p.depth(s), p.nounDefaultEnabled(s), p.compactProps(s)
+	relOn, inhOn := s.Flag(relgraph.SettingShowRelGraph, true), s.Flag(inherit.SettingShowRelInherit, true)
 	schemas, byKind := p.schemasFor(s, true)
 	files, same := len(filesOf(p.bound)), p.loaded && p.loadedRef == p.ref
 	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, schemas, byKind)
+	p.relGraph.Refresh(p.graph, byKind, s.Style, relOn)
+	p.inherit.Refresh(p.graph, byKind[p.graph.Root.Kind], s.Label, inhOn)
 	if cp {
 		p.bound = p.bound.WithoutEmptyProperties()
 	}
@@ -343,7 +409,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	if at := p.cursor.At(p.bound.Len()); same && at >= files && at > 0 {
 		p.cursor.Select(at+len(filesOf(p.bound))-files, p.bound.Len()) // the files are above it
 	}
-	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loadedNounDefault, p.loadedActionBadges, p.loadedCompactProps, p.loaded = p.ref, ep, d, nd, s.Flag(actionbar.SettingActionBadges, true), cp, true
+	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loadedNounDefault, p.loadedActionBadges, p.loadedRelGraph, p.loadedRelInherit, p.loadedCompactProps, p.loaded = p.ref, ep, d, nd, s.Flag(actionbar.SettingActionBadges, true), relOn, inhOn, cp, true
 }
 
 // current is what refresh would keep, without keeping it.
@@ -473,6 +539,39 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return p.selectRow(in.Index, s)
 		case "action":
 			return p.clickAction(in.Index, s)
+		case "inherit_chip":
+			p.refresh(s)
+			p.rail.Enter()
+			p.relGraph.Leave()
+			return append(p.head.Leave(), p.inherit.Apply(in.Index, p.graph.Root.Ref())...)
+		case "rel_node":
+			p.refresh(s)
+			p.rail.Enter()
+			p.inherit.Leave()
+			eff := p.head.Leave()
+			if cur, ok := p.relGraph.FocusedNode(); ok && (in.Double || cur.Record().Ref().String() == in.ID) {
+				if p.relGraph.SelectNode(in.Index) {
+					if node, ok := p.relGraph.FocusedNode(); ok {
+						return append(eff, p.open(page.OpenRecord{Ref: node.Record().Ref()}, s)...)
+					}
+				}
+			}
+			p.relGraph.SelectNode(in.Index)
+			return eff
+		case "rel_mode":
+			p.refresh(s)
+			mode := p.relGraph.ToggleMode()
+			return []page.Effect{page.Status{Text: "Relationships view: " + mode}}
+		case "rel_scope":
+			p.refresh(s)
+			p.relGraph.SetScope(in.ID)
+			return nil
+		case "rel_card":
+			p.refresh(s)
+			p.rail.Enter()
+			p.inherit.Leave()
+			p.relGraph.Enter()
+			return p.head.Leave()
 		case "crumb":
 			if in.ID == "back" {
 				return p.pop(s)
@@ -516,6 +615,8 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 		}
 		p.loaded = false
 		p.head.Reset()
+		p.inherit.Reset()
+		p.relGraph.Reset()
 		p.refresh(s)
 		return nil
 	}
@@ -538,6 +639,8 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 	}
 	p.ref, p.loaded = in.Ref, false
 	p.head.Reset()
+	p.inherit.Reset()
+	p.relGraph.Reset()
 	p.rail.Reset()
 	p.cursor.Reset()
 	p.refresh(s)
@@ -601,6 +704,8 @@ func (p *Page) pop(s page.Snapshot) []page.Effect {
 		}
 		p.loaded = false
 		p.head.Reset()
+		p.inherit.Reset()
+		p.relGraph.Reset()
 		p.rail.Reset()
 		p.search.Do(page.Search{Op: "clear"})
 		p.cursor.Reset()
@@ -701,7 +806,19 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	}
 	_, stage := p.rail.Split(render.Rect{W: in.W, H: in.H})
 	_, w := column(0, stage.W)
-	avail := max(1, in.H-5-p.bound.HeadHeight(w, view.DotRows(s.Dots(p.graph.Root))))
+	headH := p.bound.HeadHeight(w, view.DotRows(s.Dots(p.graph.Root)))
+	room := max(0, in.H-5-headH)
+	panelH := 0
+	if p.inherit.Has() || p.relGraph.Has() {
+		availPanel := max(0, room-4)
+		want := p.inherit.Height() + p.relGraph.Height(w)
+		if availPanel >= 5 {
+			panelH = min(availPanel, want)
+		} else if p.inherit.Has() && availPanel >= 2 {
+			panelH = min(availPanel, p.inherit.Height())
+		}
+	}
+	avail := max(1, room-panelH)
 	p.cursor.ScrollHeights(n, avail, func(row int, first bool) int {
 		return p.bound.SpotHeight(row, first, w)
 	})

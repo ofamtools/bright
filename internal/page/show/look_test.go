@@ -23,7 +23,8 @@ var updateLook = flag.Bool("update-look", false, "rewrite testdata/record_show.g
 type lookWorld struct{ *world }
 
 func (w lookWorld) Flag(setting string, fallback bool) bool {
-	if setting == "ui.action_badges" {
+	switch setting {
+	case "ui.action_badges", "ui.show_rel_graph", "ui.show_rel_inherit":
 		return false
 	}
 	return w.world.Flag(setting, fallback)
