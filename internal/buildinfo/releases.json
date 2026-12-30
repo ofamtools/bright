@@ -1,4 +1,20 @@
 [
+{"version":"v0.3.262","since":"v0.3.261",
+"settings":[
+{"what":"new","now":{"id":"queues.auto_drain_stalled","title":"Auto-Drain Stalled Release Queues","value":true}}
+,{"what":"new","now":{"id":"queues.check_every_sec","title":"Work Queue Check Interval (sec)","value":60}}
+,{"what":"new","now":{"id":"queues.idle_after_sec","title":"Idle Queue Trigger Threshold (sec)","value":1800}}
+,{"what":"new","now":{"id":"queues.max_active_agents","title":"Work Queue Max Active Agents","value":3}}
+,{"what":"new","now":{"id":"queues.max_cpu_pct","title":"Work Queue Max CPU (%)","value":85}}
+,{"what":"new","now":{"id":"queues.max_mem_pct","title":"Work Queue Max Memory (%)","value":85}}
+,{"what":"new","now":{"id":"queues.min_free_disk_gb","title":"Work Queue Min Free Disk (GB)","value":10}}
+,{"what":"new","now":{"id":"queues.release_stall_check_sec","title":"Release Queue Stall Check (sec)","value":300}}
+,{"what":"new","now":{"id":"queues.work_queues_enabled","title":"Enable Tag-Based Work Queues","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"queue.check_stalled","title":"Check stalled release queues"}}
+,{"what":"new","now":{"id":"queue.tick_work","title":"Check tag work queues"}}
+]},
 {"version":"v0.3.261","since":"v0.3.260"},
 {"version":"v0.3.260","since":"v0.3.259",
 "settings":[

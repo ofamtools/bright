@@ -1,4 +1,4 @@
-{"version":"v0.3.261",
+{"version":"v0.3.262",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -511,6 +511,15 @@
 ,{"id":"prs.repos","title":"Repos for Pull Requests","value":"all"}
 ,{"id":"prs.sizes","title":"Pull Request Sizes","value":"50,300,1000"}
 ,{"id":"prs.sort","title":"Sort Pull Requests By","value":"need"}
+,{"id":"queues.auto_drain_stalled","title":"Auto-Drain Stalled Release Queues","value":true}
+,{"id":"queues.check_every_sec","title":"Work Queue Check Interval (sec)","value":60}
+,{"id":"queues.idle_after_sec","title":"Idle Queue Trigger Threshold (sec)","value":1800}
+,{"id":"queues.max_active_agents","title":"Work Queue Max Active Agents","value":3}
+,{"id":"queues.max_cpu_pct","title":"Work Queue Max CPU (%)","value":85}
+,{"id":"queues.max_mem_pct","title":"Work Queue Max Memory (%)","value":85}
+,{"id":"queues.min_free_disk_gb","title":"Work Queue Min Free Disk (GB)","value":10}
+,{"id":"queues.release_stall_check_sec","title":"Release Queue Stall Check (sec)","value":300}
+,{"id":"queues.work_queues_enabled","title":"Enable Tag-Based Work Queues","value":true}
 ,{"id":"releases.record","title":"Releases: Keep a Record of Each","value":true}
 ,{"id":"rules.enabled","title":"Enable Property-Transition Rules","value":true}
 ,{"id":"runlayer.others_run_tools","title":"Runlayer: Agents May Run Tools","value":false}
@@ -1179,6 +1188,7 @@
 ,{"id":"question.submit_batch","title":"Submit batch questionnaire answers"}
 ,{"id":"question.to_task","title":"Create task from question"}
 ,{"id":"queue.add","title":"Hand in to a queue"}
+,{"id":"queue.check_stalled","title":"Check stalled release queues"}
 ,{"id":"queue.close","title":"Close an entry"}
 ,{"id":"queue.done","title":"Say that an entry is in"}
 ,{"id":"queue.give_back","title":"Give an entry back"}
@@ -1186,6 +1196,7 @@
 ,{"id":"queue.put_back","title":"Put an entry back for the next run"}
 ,{"id":"queue.start","title":"Start a queue now"}
 ,{"id":"queue.take","title":"Take what is ready"}
+,{"id":"queue.tick_work","title":"Check tag work queues"}
 ,{"id":"queue.use_commit","title":"Say for which commit an entry is ready"}
 ,{"id":"record.clear_marks","title":"Clear all marks","key":"g X"}
 ,{"id":"record.copy","title":"Copy (yank) record","key":"y y"}

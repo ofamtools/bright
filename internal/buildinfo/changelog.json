@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.262",
+  "date": "2026-12-30",
+  "summary": "Tag-based work queues (#idle, #ready) & release queue stall auto-drain",
+  "changes": [
+    {
+      "text": "Tag-based work queues (#idle, #ready) & release queue stall auto-drain",
+      "look": "Tag tasks, checklist items, or checklists with #idle/#queue:idle (auto-starts after 30m keyboard/mouse idle, polls every 1m until done) or #ready/#queue:ready (pulls when agent slots and host CPU/RAM/"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.261",
   "date": "2026-12-30",
   "summary": "Fix stale daemon DataNotReady release blocker & queue state detection",
