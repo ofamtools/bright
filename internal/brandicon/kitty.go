@@ -12,6 +12,9 @@ import (
 //go:embed mabuchii_icon.png
 var iconPNG []byte
 
+//go:embed mabuchii_splash.png
+var splashPNG []byte
+
 // chunkLimit is the most payload that the protocol allows in one sequence.
 const chunkLimit = 4096
 

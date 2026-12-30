@@ -172,15 +172,22 @@ func launchKeys() []page.Key {
 	}
 }
 
-func (p *Launch) RowIndex() int      { return p.rowIdx }
-func (p *Launch) ProfileID() string  { return p.profileID }
-func (p *Launch) ProjectID() string  { return p.projectID }
-func (p *Launch) Cwd() string        { return p.cwd }
-func (p *Launch) PromptText() string { return p.promptBuf.String() }
-func (p *Launch) Editing() bool      { return p.editingPrompt }
-func (p *Launch) ProfileCursor() int { return p.profileCur }
-func (p *Launch) ProjectCursor() int { return p.projectCur }
-func (p *Launch) CwdCursor() int     { return p.cwdCur }
+func (p *Launch) RowIndex() int         { return p.rowIdx }
+func (p *Launch) ProfileID() string     { return p.profileID }
+func (p *Launch) ProjectID() string     { return p.projectID }
+func (p *Launch) Cwd() string           { return p.cwd }
+func (p *Launch) PromptText() string    { return p.promptBuf.String() }
+func (p *Launch) AllowPromptEdit() bool { return p.allowPromptEdit }
+func (p *Launch) Editing() bool         { return p.editingPrompt }
+func (p *Launch) ProfileCursor() int    { return p.profileCur }
+func (p *Launch) ProjectCursor() int    { return p.projectCur }
+func (p *Launch) CwdCursor() int        { return p.cwdCur }
+
+func (p *Launch) PromptTextAroundCaret() (string, string) {
+	runes := []rune(p.promptBuf.String())
+	pos := max(0, min(p.promptBuf.Cursor(), len(runes)))
+	return string(runes[:pos]), string(runes[pos:])
+}
 
 // FinalPrompt returns the exact final prompt that will be sent given the current
 // dialog selection and typed prompt text. It is pure and never mutates Launch state.
@@ -232,10 +239,11 @@ func (p *Launch) Facts(s page.Snapshot) page.Facts {
 		extra["editing"] = "true"
 	}
 	f := page.Facts{
-		Editing: p.editingPrompt,
-		Caret:   p.promptBuf.Cursor(),
-		TextLen: p.promptBuf.Len(),
-		Extra:   extra,
+		Editing:  p.editingPrompt,
+		EditText: p.promptBuf.String(),
+		Caret:    p.promptBuf.Cursor(),
+		TextLen:  p.promptBuf.Len(),
+		Extra:    extra,
 	}
 	if !p.editingPrompt {
 		n := p.rowCount()
@@ -267,6 +275,16 @@ func (p *Launch) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Edit:
 		if p.editingPrompt {
 			p.promptBuf.ApplyReadline(in.Op)
+		}
+	case page.Insert:
+		if p.editingPrompt && p.allowPromptEdit {
+			p.promptBuf.InsertText(in.Text)
+			p.errMsg = ""
+		}
+	case page.ReplaceText:
+		if p.allowPromptEdit {
+			p.promptBuf.ReplaceBeforeCaret(in.Back, in.Text)
+			p.errMsg = ""
 		}
 	case page.Select:
 		if !p.editingPrompt {
