@@ -266,7 +266,7 @@ func (s *paneSession) computeRunStatus(
 	//    submission: once its input box or idle prompt is visible (and no dialog blocks it),
 	//    it is sitting idle awaiting its first prompt — ignore status-line clock repaints.
 	if !hasOverrideCmd && !hasInitialTask && hookBackedHarness(harness) && !s.input.hasSubmitted() {
-		if needsInput || s.waitsAtQuestion() {
+		if (needsInput && !s.hasShownBox()) || s.waitsAtQuestion() {
 			return "needs_input"
 		}
 		if s.hasShownBox() || detectIdlePrompt(s.term.RecentLines(3)) {
@@ -276,7 +276,7 @@ func (s *paneSession) computeRunStatus(
 
 	// 4. Hookless agent / custom CLI (or before first hook arrives): use non-echo work output
 	//    so typing in an idle input box never flips idle -> running.
-	if needsInput {
+	if needsInput && !s.hasShownBox() {
 		return "needs_input"
 	}
 	return s.outputRunStatus(now, workOut, repainting, true)
@@ -345,7 +345,7 @@ func (s *paneSession) statusSinceSubmission(now time.Time, needsInput, repaintin
 	if !sent.After(idleAt) || !workOut.After(sent) {
 		return "idle"
 	}
-	if needsInput {
+	if needsInput && !s.hasShownBox() {
 		return "needs_input"
 	}
 	// This tool reports its prompts and did not report this one: it was a command of the tool.
