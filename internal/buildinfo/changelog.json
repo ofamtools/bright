@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.249",
+  "date": "2026-12-30",
+  "summary": "Festive splash lantern + braille garland, Launch preview & ctrl+v paste",
+  "changes": [
+    {
+      "text": "Festive splash lantern + braille garland, Launch preview & ctrl+v paste",
+      "look": "Startup splash now shows a draped braille string-light garland and a bigger, symmetric Mabuchii lantern (with a custom Kitty-graphics PNG icon in auto mode; opt out via ui.splash_style). Dispatch Laun"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.248",
   "date": "2026-12-30",
   "summary": "By pane: popping leading N unread badge with 1-line heterogeneous list",
