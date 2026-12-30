@@ -303,7 +303,7 @@
           {"use": "list", "args": {"of": "rows"}, "children": [
             {"use": "box", "each": "rows", "when": "!partial", "children": [
               {"use": "box", "when": "isBlank", "args": {"minH": 1}},
-              {"use": "grid", "when": "isStory", "args": {"tracks": [1, 1, "*"], "hit": "stop", "hitID": "talk"}, "children": [
+              {"use": "grid", "when": "isStory", "args": {"tracks": [1, 1, "*"], "hit": "turn", "hitID": "turnID"}, "children": [
                 {"use": "text", "args": {"text": {"sel && live": "▌"}, "tone": "focus", "cut": true}},
                 {"use": "box"},
                 {"use": "canvas", "args": {"name": "storyLine"}}

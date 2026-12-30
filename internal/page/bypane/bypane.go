@@ -297,7 +297,12 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.refresh(s, false)
 	}
 	before := p.side
-	out := p.host.Do(in, s)
+	var out []page.Effect
+	for _, effect := range p.host.Do(in, s) {
+		if !p.revealHere(effect, s) {
+			out = append(out, effect)
+		}
+	}
 	p.settle()
 	if p.nestedOn && page.UnifiedSideNav(s) {
 		out = append(out, p.leaveHiddenRail(before, in)...)
@@ -585,11 +590,19 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		if in.Double != p.opens() {
 			return p.open(s)
 		}
+		if item, ok := p.focusedDoc(); ok && item.Action() == "" {
+			p.activateHere(item.Record(), s)
+		}
 	case "work":
 		p.side, p.stop, p.row = sideContent, stopWork, in.ID
 		if in.Double != p.opens() {
 			return p.open(s)
 		}
+		if item, ok := p.focusedWork(); ok {
+			p.activateHere(item.Record(), s)
+		}
+	case "turn":
+		p.activateTurn(domain.Record{Kind: "turn", ID: in.ID}, s)
 	case "stop":
 		p.side, p.stop = sideContent, in.ID
 	case "term", "drawer":
@@ -710,9 +723,7 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 	case stopDocs:
 		return p.openDoc()
 	case stopTalk:
-		if ex, ok := p.reading(); ok {
-			return []page.Effect{page.Follow{Record: ex.Turn()}}
-		}
+		return nil // Already reading this exchange. Keep its topic and scroll position.
 	case stopTopics:
 		return p.openTopic()
 	case stopBadges:

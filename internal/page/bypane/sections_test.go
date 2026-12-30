@@ -398,3 +398,46 @@ func TestSoleUnreadBadgeIsNotSelectedByDefault(t *testing.T) {
 		t.Fatalf("clicking sole unread badge should show UNREAD section:\n%s", opened)
 	}
 }
+
+func TestTurnActivationStaysInByPane(t *testing.T) {
+	d := shop()
+	d.add("turn", "unread", time.Minute, map[string]any{
+		"paneId": "pane-ask", "harness": "claude", "status": "done", "unread": true,
+		"prompt": "What changed?", "response": strings.Repeat("- Another change.\n", 60),
+	})
+	p := open(d, 132, 36)
+	check := func(in page.Intent, pane, turn string) {
+		t.Helper()
+		if effects := p.Do(in, d); len(effects) != 0 {
+			t.Fatalf("%+v left By Pane with %#v", in, effects)
+		}
+		f := p.Facts(d)
+		if f.Extra["pane"] != pane || f.Extra["stop"] != stopTalk || f.Focused.Ref() != (domain.Ref{Kind: "turn", ID: turn}) {
+			t.Fatalf("%+v focused %v at %v, want %s in %s", in, f.Focused.Ref(), f.Extra, turn, pane)
+		}
+	}
+	p.Do(page.Click{Kind: "badge", ID: sections.UnreadBadgeKind}, d)
+	check(page.Click{Kind: "doc", ID: "turn:unread"}, "pane-ask", "unread")
+	check(page.Click{Kind: "doc", ID: "turn:unread", Double: true}, "pane-ask", "unread")
+	press(p, d, "j")
+	scroll := p.read.Scroll()
+	check(page.Command{Name: "open"}, "pane-ask", "unread")
+	if scroll == 0 || p.read.Scroll() != scroll {
+		t.Fatalf("Enter moved the answer from scroll %d to %d", scroll, p.read.Scroll())
+	}
+	check(page.Command{Name: "record", Arg: "turn:turn-old"}, "pane-old", "turn-old")
+}
+
+func TestClickOlderTurnKeepsTopicOpen(t *testing.T) {
+	d := talkShop()
+	p := open(d, 132, 49)
+	p.Do(page.Command{Name: "topic", Arg: "topi-form"}, d)
+	for _, in := range []page.Intent{page.Click{Kind: "turn", ID: "turn-3"}, page.Command{Name: "open"}} {
+		if effects := p.Do(in, d); len(effects) != 0 {
+			t.Fatalf("%+v emitted %#v", in, effects)
+		}
+		if f := p.Facts(d); f.Focused.ID != "turn-3" || f.Extra["topic"] != "topi-form" {
+			t.Fatalf("%+v focused %v at %v", in, f.Focused.Ref(), f.Extra)
+		}
+	}
+}

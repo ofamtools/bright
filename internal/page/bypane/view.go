@@ -123,7 +123,7 @@ func (p *Page) hint() string {
 	}
 	switch p.stop {
 	case stopTalk:
-		return "h/l older, newer · j/k scroll · space expand" + map[bool]string{true: " · c change topic"}[p.topicsOn()] + " · enter Feed" + esc + rest
+		return "h/l older, newer · j/k scroll · space expand" + map[bool]string{true: " · c change topic"}[p.topicsOn()] + esc + rest
 	case stopBadges:
 		if p.det.badgeSectionOn() {
 			return "h/l switch section · enter browse · j/k up, down" + esc + rest
@@ -453,11 +453,15 @@ func (p *Page) readTopics(page.Snapshot) declarative.Reading {
 			}
 		}})
 		if open {
-			at := p.story.At(p.shown())
+			list := p.shown()
+			at := p.story.At(list)
 			for idx, placed := range p.storyLines {
-				placed := placed
+				if placed.At() < 0 || placed.At() >= len(list) {
+					continue
+				}
+				turnID, selected := list[placed.At()].Turn().ID, placed.At() == at
 				out.Lines = append(out.Lines, declarative.Line{Key: "story:" + strconv.Itoa(idx), Values: func() []value.Field {
-					return []value.Field{flag("isStory", true), flag("sel", p.side == sideContent && p.stop == stopTalk && placed.At() == at)}
+					return []value.Field{flag("isStory", true), text("turnID", turnID), flag("sel", p.side == sideContent && p.stop == stopTalk && selected)}
 				}})
 			}
 			out.Lines = append(out.Lines, declarative.Line{Key: "story:blank", Values: func() []value.Field { return []value.Field{flag("isBlank", true)} }})
