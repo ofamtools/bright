@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.259",
+  "date": "2026-12-30",
+  "summary": "Tasks/Checklists: remove order prop, expand focused row, backspace merge & unified checklist dis…",
+  "changes": [
+    {
+      "text": "Tasks/Checklists: remove order prop, expand focused row, backspace merge & unified checklist dis…",
+      "look": "Task order is now an in-memory tree walk (no task order prop; newest items append at bottom); focused rows expand inline when the drawer is closed (opt-out ui.tasks_expand_focused); backspace at caret"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.258",
   "date": "2026-12-30",
   "summary": "Interactive unsent-text resolver, Antigravity NEEDS YOU fix, and direct NEEDS YOU jump",

@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.259","since":"v0.3.258",
+"settings":[
+{"what":"new","now":{"id":"ui.tasks_expand_focused","title":"Expand Focused Task (Drawer Closed)","value":true}}
+]},
 {"version":"v0.3.258","since":"v0.3.255",
 "settings":[
 {"what":"new","now":{"id":"ui.release_blocker_alert","title":"Release Blocker Red Gradient Alert","value":true}}

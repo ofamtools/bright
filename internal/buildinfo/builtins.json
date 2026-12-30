@@ -1,4 +1,4 @@
-{"version":"v0.3.258",
+{"version":"v0.3.259",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -776,6 +776,7 @@
 ,{"id":"ui.tasks_detail_right","title":"Show Full Task Body in Right Column","value":false}
 ,{"id":"ui.tasks_dock_gutter","title":"Tasks Dock Status & Conversation Gutter","value":true}
 ,{"id":"ui.tasks_drawer_width_pct","title":"Tasks Drawer Width (%)","value":42}
+,{"id":"ui.tasks_expand_focused","title":"Expand Focused Task (Drawer Closed)","value":true}
 ,{"id":"ui.tasks_expand_max_lines","title":"Focused Task Max Lines","value":8}
 ,{"id":"ui.tasks_gradient_speed","title":"Tasks Gradient Stepping Speed","value":"frame"}
 ,{"id":"ui.tasks_gutter_styling","title":"Tasks Gutter & Priority Styling","value":true}
