@@ -62,7 +62,7 @@ func setupOptedIn(ctx context.Context, st *store.Store, home string) bool {
 	return err == nil
 }
 
-func (t *Trust) on(ctx context.Context) bool {
+func (t *Trust) worktreesEnabled(ctx context.Context) bool {
 	rec, err := t.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.TrustWorktreesSetting})
 	if errors.Is(err, store.ErrNotFound) {
 		return true
@@ -70,8 +70,94 @@ func (t *Trust) on(ctx context.Context) bool {
 	return err == nil && (rec.Props["value"] == nil || rec.BoolProp("value"))
 }
 
-// BeforeStart does it for each program that is about to start. What goes wrong is noted on the
-// record of the folder, and the program starts all the same.
+func (t *Trust) mode(ctx context.Context) string {
+	if rec, err := t.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.TrustFoldersSetting}); err == nil {
+		switch m := strings.ToLower(strings.TrimSpace(rec.StringProp("value"))); m {
+		case domain.TrustFoldersOff:
+			return domain.TrustFoldersOff
+		case domain.TrustFoldersWorktrees:
+			if !t.worktreesEnabled(ctx) {
+				return domain.TrustFoldersOff
+			}
+			return domain.TrustFoldersWorktrees
+		case domain.TrustFoldersProjects, domain.TrustFoldersAll:
+			return m
+		}
+	}
+	if !t.worktreesEnabled(ctx) {
+		return domain.TrustFoldersOff
+	}
+	return domain.TrustFoldersProjects
+}
+
+// isSafeAutoTrustFolder rejects empty paths, filesystem roots, and the user's home
+// directory (or any ancestor of it), which harnesses either reject or treat as unsafe.
+func isSafeAutoTrustFolder(folder, home string) bool {
+	if folder == "" || !filepath.IsAbs(folder) || folder == filepath.Dir(folder) {
+		return false
+	}
+	if home != "" && within(home, folder) {
+		return false
+	}
+	return true
+}
+
+// configuredFolderRoot reports whether folder matches or lies inside a non-archived
+// Bright project (cwd/dirs), dir, repo, or worktree folder.
+func (t *Trust) configuredFolderRoot(ctx context.Context, folder, home string) (string, bool) {
+	if t.store == nil {
+		return "", false
+	}
+	checkPath := func(raw string) (string, bool) {
+		resolved := domain.ResolveCwd(raw)
+		if resolved == "" {
+			return "", false
+		}
+		cfg := gittrack.Canonical(resolved)
+		if !isSafeAutoTrustFolder(cfg, home) {
+			return "", false
+		}
+		if within(folder, cfg) {
+			return cfg, true
+		}
+		return "", false
+	}
+	if projects, err := t.store.List(ctx, domain.Query{Kind: "project", Limit: 500}); err == nil {
+		for _, rec := range projects {
+			if rec.BoolProp("archived") {
+				continue
+			}
+			if root, ok := checkPath(rec.StringProp("cwd")); ok {
+				return root, true
+			}
+			for _, d := range domain.Strings(rec.Props["dirs"]) {
+				if root, ok := checkPath(d); ok {
+					return root, true
+				}
+			}
+		}
+	}
+	for _, kind := range []string{"dir", "repo", "worktree"} {
+		recs, err := t.store.List(ctx, domain.Query{Kind: kind, Limit: 1000})
+		if err != nil {
+			continue
+		}
+		for _, rec := range recs {
+			if rec.BoolProp("archived") || (kind == "worktree" && rec.StringProp("status") == "removed") {
+				continue
+			}
+			if root, ok := checkPath(rec.StringProp("path")); ok {
+				return root, true
+			}
+		}
+	}
+	return "", false
+}
+
+// BeforeStart is the single pre-spawn folder-trust path for every harness about to start.
+// Depending on agent.trust_folders ("worktrees" | "projects" | "all" | "off"), it trusts
+// linked worktrees of already-trusted repos, configured Bright project/dir/repo folders, or
+// any non-home spawned folder. Failures are recorded on Trusted Folders without blocking spawn.
 func (t *Trust) BeforeStart(start domain.ProgramStart, cwd string, env []string) {
 	ctx, cancel := context.WithTimeout(store.Automatic(context.Background()), 10*time.Second)
 	defer cancel()
@@ -81,34 +167,57 @@ func (t *Trust) BeforeStart(start domain.ProgramStart, cwd string, env []string)
 			lists = append(lists, l)
 		}
 	}
-	if len(lists) == 0 || !t.on(ctx) {
+	mode := t.mode(ctx)
+	if len(lists) == 0 || mode == domain.TrustFoldersOff {
+		return
+	}
+	home := gittrack.Canonical(envValue(env, "HOME"))
+	folder := gittrack.Canonical(cwd)
+	if !isSafeAutoTrustFolder(folder, home) {
 		return
 	}
 	var at gittrack.LinkedFolder
-	looked := false
+	looked, requireMain := false, true
 	for _, l := range lists {
 		file := l.file(env)
 		src, err := os.ReadFile(file)
 		if file == "" || errors.Is(err, fs.ErrNotExist) {
 			continue // the program keeps no list yet
 		}
-		if yes, _ := l.trusts(src, gittrack.Canonical(cwd)); yes && err == nil {
-			t.allWell(ctx, trustRef(l, gittrack.Canonical(cwd), file))
+		if yes, _ := l.trusts(src, folder); yes && err == nil {
+			t.allWell(ctx, trustRef(l, folder, file))
 			continue
 		}
 		if !looked {
-			var linked bool
-			var gerr error
-			if at, linked, gerr = gittrack.FindLinked(ctx, cwd); gerr != nil {
-				at = gittrack.LinkedFolder{Folder: gittrack.Canonical(cwd)}
+			linkedAt, linked, gerr := gittrack.FindLinked(ctx, cwd)
+			direct, configuredRoot := false, ""
+			switch mode {
+			case domain.TrustFoldersAll:
+				direct = true
+			case domain.TrustFoldersProjects:
+				configuredRoot, direct = t.configuredFolderRoot(ctx, folder, home)
+			}
+			switch {
+			case direct:
+				if linked {
+					at = linkedAt
+				} else {
+					at = gittrack.LinkedFolder{Folder: folder, Main: configuredRoot}
+				}
+				requireMain = false
+			case gerr != nil:
+				at = gittrack.LinkedFolder{Folder: folder}
 				t.failed(ctx, l, at, file, errors.New("git did not say to which repo this folder belongs"))
 				return
-			} else if !linked {
+			case linked && t.worktreesEnabled(ctx):
+				at = linkedAt
+				requireMain = true
+			default:
 				return
 			}
 			looked = true
 		}
-		t.add(ctx, l, at, file, envValue(env, "HOME"))
+		t.addWithPolicy(ctx, l, at, file, home, requireMain)
 	}
 }
 
@@ -130,9 +239,14 @@ var (
 	errMainNotTrusted = errors.New("the program stopped trusting the main folder while Bright was about to write, so nothing was written")
 )
 
-// add writes one entry. The record says first what is about to happen, so that nothing is ever
-// written unseen, and says that the entry is Bright's only once the file has it from Bright.
+// add writes one entry requiring the main repo folder to be trusted already.
 func (t *Trust) add(ctx context.Context, l trustList, at gittrack.LinkedFolder, file, home string) {
+	t.addWithPolicy(ctx, l, at, file, home, true)
+}
+
+// addWithPolicy writes one entry. The record says first what is about to happen, so that nothing is
+// ever written unseen, and says that the entry is Bright's only once the file has it from Bright.
+func (t *Trust) addWithPolicy(ctx context.Context, l trustList, at gittrack.LinkedFolder, file, home string, requireTrustedMain bool) {
 	if !utf8.ValidString(at.Folder) || strings.ContainsFunc(at.Folder, unicode.IsControl) {
 		t.failed(ctx, l, at, file, errors.New("the name of the folder has characters that Bright does not write there"))
 		return
@@ -146,9 +260,11 @@ func (t *Trust) add(ctx context.Context, l trustList, at gittrack.LinkedFolder, 
 		if err := t.retire(ctx, trustRef(l, at.Folder, file)); err != nil {
 			return nil, err
 		}
-		if yes, err := l.covers(src, at.Main, gittrack.Canonical(home)); !yes || err != nil {
-			notNow = errMainNotTrusted
-			return src, err
+		if requireTrustedMain {
+			if yes, err := l.covers(src, at.Main, gittrack.Canonical(home)); !yes || err != nil {
+				notNow = errMainNotTrusted
+				return src, err
+			}
 		}
 		next, was, err := l.add(src, at.Folder)
 		if err != nil {

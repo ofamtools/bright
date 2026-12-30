@@ -479,3 +479,98 @@ func TestTrustThatWasResetAndGivenByHandStays(t *testing.T) {
 		})
 	}
 }
+
+func TestTrustPreTrustsConfiguredProjectAndSpawnedFolders(t *testing.T) {
+	ctx := t.Context()
+	p := newTrustPlace(t)
+
+	projDir := filepath.Join(p.home, "proj", "o-proto")
+	subDir := filepath.Join(projDir, "cmd", "app")
+	adhocDir := filepath.Join(p.home, "proj", "scratch-repo")
+	for _, d := range []string{subDir, adhocDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := p.store.Create(ctx, "project", "proj-oproto", map[string]any{
+		"title": "o-proto",
+		"cwd":   projDir,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	seedConfigs := func() {
+		p.write(t, claudeTrust{}, `{"projects":{}}`)
+		p.write(t, codexTrust{}, "# user config\n")
+		p.write(t, agyTrust{}, `{"trustedWorkspaces":[]}`)
+	}
+
+	// 1. Default ("projects") trusts configured project folder and subfolders across all 3 harnesses,
+	// while skipping unconfigured non-worktree folders and $HOME.
+	seedConfigs()
+	for _, l := range trustLists() {
+		p.start(l, projDir)
+		p.start(l, subDir)
+		p.start(l, adhocDir)
+		p.start(l, p.home)
+
+		raw := []byte(p.read(t, l))
+		if yes, err := l.trusts(raw, projDir); !yes || err != nil {
+			t.Fatalf("%s (projects mode): expected configured project dir trusted, err=%v\n%s", l.program(), err, raw)
+		}
+		if yes, err := l.trusts(raw, subDir); !yes || err != nil {
+			t.Fatalf("%s (projects mode): expected project subdir trusted, err=%v\n%s", l.program(), err, raw)
+		}
+		if yes, _ := l.trusts(raw, adhocDir); yes {
+			t.Fatalf("%s (projects mode): unconfigured folder must not be trusted\n%s", l.program(), raw)
+		}
+		if yes, _ := l.trusts(raw, p.home); yes {
+			t.Fatalf("%s (projects mode): $HOME must never be auto-trusted\n%s", l.program(), raw)
+		}
+	}
+	// Permanent project folders have empty worktreePath so TakeOffTrust never removes them.
+	if rec := p.records(t)["claude o-proto"]; rec.StringProp("state") != domain.TrustAdded || rec.StringProp("worktreePath") != "" {
+		t.Fatalf("expected added trusted_folder with empty worktreePath, got %v", rec.Props)
+	}
+
+	// 2. Mode "all" trusts any non-home spawned folder (including unconfigured adhocDir), still skipping $HOME.
+	seedConfigs()
+	if _, err := p.store.Upsert(ctx, "setting", domain.TrustFoldersSetting, map[string]any{"value": domain.TrustFoldersAll}); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range trustLists() {
+		p.start(l, adhocDir)
+		p.start(l, p.home)
+		raw := []byte(p.read(t, l))
+		if yes, err := l.trusts(raw, adhocDir); !yes || err != nil {
+			t.Fatalf("%s (all mode): expected spawned folder trusted, err=%v\n%s", l.program(), err, raw)
+		}
+		if yes, _ := l.trusts(raw, p.home); yes {
+			t.Fatalf("%s (all mode): $HOME must never be auto-trusted\n%s", l.program(), raw)
+		}
+	}
+
+	// 3. Mode "worktrees" restricts back to linked worktrees of trusted repos only.
+	seedConfigs()
+	if _, err := p.store.Upsert(ctx, "setting", domain.TrustFoldersSetting, map[string]any{"value": domain.TrustFoldersWorktrees}); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range trustLists() {
+		p.start(l, projDir)
+		if yes, _ := l.trusts([]byte(p.read(t, l)), projDir); yes {
+			t.Fatalf("%s (worktrees mode): non-worktree project folder must not be trusted", l.program())
+		}
+	}
+
+	// 4. Mode "off" disables pre-spawn trust completely.
+	seedConfigs()
+	if _, err := p.store.Upsert(ctx, "setting", domain.TrustFoldersSetting, map[string]any{"value": domain.TrustFoldersOff}); err != nil {
+		t.Fatal(err)
+	}
+	wt := p.worktree(t, "wt-off")
+	p.write(t, agyTrust{}, `{"trustedWorkspaces":["`+p.main+`"]}`)
+	p.start(agyTrust{}, wt)
+	if yes, _ := (agyTrust{}).trusts([]byte(p.read(t, agyTrust{})), wt); yes {
+		t.Fatal("off mode must not trust linked worktree")
+	}
+}

@@ -5,7 +5,17 @@
       "value": true,
       "valueType": "bool",
       "category": "agents",
+      "pages": ["agents", "projects", "files", "system"],
       "description": "Before Claude Code, Codex or Antigravity starts in a worktree, write that folder to the program's own list of trusted folders, so that it does not stop to ask. Only when the program trusts the main folder of the repo already. Trusted Folders lists what was written; it is taken off again when Bright removes the worktree. Off: nothing is written, and the program asks."
+    },
+    "agent.trust_folders": {
+      "title": "Pre-Spawn Trusted Folders Scope",
+      "value": "projects",
+      "valueType": "enum",
+      "options": ["off", "worktrees", "projects", "all"],
+      "category": "agents",
+      "pages": ["agents", "projects", "files", "system"],
+      "description": "Controls which folders Bright pre-trusts in Claude Code, Codex, and Antigravity configs before starting a pane so agents do not stop at 'Trust this folder?'. worktrees: only linked worktrees of already-trusted repos; projects: linked worktrees plus configured Bright project, dir, and repo folders; all: any non-home spawned folder; off: disable pre-spawn folder trust."
     }
   },
   "nouns": [
