@@ -51,7 +51,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			return Result{}, true, err
 		}
 		harness := d.launchHarness(ctx, args, "")
-		prompt := fmt.Sprintf("Review PR #%s (%s): %s [%s]", rec.StringProp("number"), rec.StringProp("repo"), rec.Title(), rec.StringProp("url"))
+		prompt := PRReviewPrompt(rec)
 		if d.mux != nil {
 			spawnArgs := map[string]any{
 				"harness": harness, "title": fmt.Sprintf("Review PR #%s", rec.StringProp("number")),
@@ -131,7 +131,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if d.mux != nil {
 			spawnArgs := map[string]any{
 				"harness": harness, "title": "Summarize · " + rec.Title(), "taskId": rec.StringProp("taskId"),
-				"prompt": domain.WrapSummaryPrompt(fmt.Sprintf("Summarize this link concisely: %s (%s)", rec.StringProp("url"), rec.Title())),
+				"prompt": LinkSummarizePrompt(rec),
 			}
 			passLaunchChoice(spawnArgs, args)
 			_, _ = d.Execute(ctx, "pane.spawn", spawnArgs)
@@ -179,6 +179,16 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		return res, true, err
 	}
 	return Result{}, false, nil
+}
+
+// PRReviewPrompt returns the auto-generated prompt used by pr.review.
+func PRReviewPrompt(rec domain.Record) string {
+	return fmt.Sprintf("Review PR #%s (%s): %s [%s]", rec.StringProp("number"), rec.StringProp("repo"), rec.Title(), rec.StringProp("url"))
+}
+
+// LinkSummarizePrompt returns the auto-generated prompt used by link.summarize.
+func LinkSummarizePrompt(rec domain.Record) string {
+	return domain.WrapSummaryPrompt(fmt.Sprintf("Summarize this link concisely: %s (%s)", rec.StringProp("url"), rec.Title()))
 }
 
 func (d *Dispatcher) createQuestionRecord(ctx context.Context, item, outer map[string]any, title, qKind, dir, groupID, groupTitle string, groupOrder int) (domain.Record, error) {

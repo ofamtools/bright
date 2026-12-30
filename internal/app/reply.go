@@ -81,12 +81,14 @@ func (a *App) openPanePrompt(rec domain.Record, alive bool) {
 			a.reloadCache()
 		} else if a.ui.promptLaunchPickerEnabled() {
 			projID := a.lib.resolveLaunchProjectID("", rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
+			harnessHint := cmp.Or(rec.StringProp("harness"), a.ui.defaultHarness())
 			a.openPromptLaunchDialog(form.LaunchAsk{
-				Title:     "Reply (New Agent Pane)",
-				Subtitle:  truncateTitle(text, 60),
-				ProfileID: a.defaultLaunchProfileID("", cmp.Or(rec.StringProp("harness"), a.ui.defaultHarness())),
-				ProjectID: projID,
-				Cwd:       rec.StringProp("cwd"),
+				Title:         "Reply (New Agent Pane)",
+				Subtitle:      truncateTitle(text, 60),
+				PromptPreview: a.fixedLaunchPromptPreview(text, harnessHint),
+				ProfileID:     a.defaultLaunchProfileID("", harnessHint),
+				ProjectID:     projID,
+				Cwd:           rec.StringProp("cwd"),
 			}, func(chosen form.LaunchConfirmed) {
 				spawnArgs := map[string]any{
 					"harness": cmp.Or(rec.StringProp("harness"), a.ui.defaultHarness()),
@@ -271,12 +273,14 @@ func (a *App) sendReply() {
 		if origPane, pok := a.lib.storedRecord(domain.Ref{Kind: "pane", ID: rec.StringProp("paneId")}); pok {
 			cwd = origPane.StringProp("cwd")
 		}
+		harnessHint := cmp.Or(rec.StringProp("harness"), a.ui.defaultHarness())
 		a.openPromptLaunchDialog(form.LaunchAsk{
-			Title:     "Reply (New Agent Pane)",
-			Subtitle:  truncateTitle(text, 60),
-			ProfileID: a.defaultLaunchProfileID("", cmp.Or(rec.StringProp("harness"), a.ui.defaultHarness())),
-			ProjectID: projID,
-			Cwd:       cwd,
+			Title:         "Reply (New Agent Pane)",
+			Subtitle:      truncateTitle(text, 60),
+			PromptPreview: a.fixedLaunchPromptPreview(text, harnessHint),
+			ProfileID:     a.defaultLaunchProfileID("", harnessHint),
+			ProjectID:     projID,
+			Cwd:           cwd,
 		}, func(chosen form.LaunchConfirmed) {
 			replyArgs := map[string]any{"id": t.Thread.ID, "text": text}
 			a.lib.applyChosenLaunchArgs(replyArgs, chosen)

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/dispatch/redispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/page"
@@ -194,6 +195,65 @@ func (l *library) applyChosenLaunchArgs(dst map[string]any, chosen form.LaunchCo
 	}
 }
 
+func (a *App) launchOffLimitsNote() string {
+	note, _ := a.offLimits().NewsSince("")
+	return note
+}
+
+func appendLaunchOffLimitsNote(prompt, harness, command, note string) string {
+	if note == "" || strings.TrimSpace(command) != "" || strings.EqualFold(strings.TrimSpace(harness), "shell") || strings.TrimSpace(prompt) == "" {
+		return prompt
+	}
+	return strings.TrimRight(prompt, "\n") + "\n\n" + note
+}
+
+func (a *App) fixedLaunchPromptPreview(basePrompt, fallbackHarness string) func(form.LaunchPreviewInput) string {
+	note := a.launchOffLimitsNote()
+	return func(in form.LaunchPreviewInput) string {
+		return appendLaunchOffLimitsNote(basePrompt, cmp.Or(in.Harness, fallbackHarness), "", note)
+	}
+}
+
+func (a *App) feedLaunchPromptPreview(text, fallbackHarness string) func(form.LaunchPreviewInput) string {
+	note := a.launchOffLimitsNote()
+	var treeBlock string
+	if text != "" {
+		if taskID := a.composer.Task(); taskID != "" && a.store != nil {
+			if tree, err := a.store.TaskTree(context.Background(), taskID); err == nil && len(tree) > 0 {
+				treeBlock = store.FormatTaskTreePrompt(tree)
+			}
+		}
+	}
+	return func(in form.LaunchPreviewInput) string {
+		h := cmp.Or(in.Harness, fallbackHarness, a.ui.defaultHarness())
+		full := text
+		if full != "" && treeBlock != "" && !strings.EqualFold(h, "shell") {
+			full = full + "\n\n" + treeBlock
+		}
+		return appendLaunchOffLimitsNote(full, h, "", note)
+	}
+}
+
+func (a *App) fallbackLaunchProject(projID string) (string, string) {
+	if projID == "" {
+		if envProj := domain.Env("PROJECT_ID"); envProj != "" && a.store != nil {
+			if proj, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: "project", ID: envProj}); err == nil {
+				return proj.ID, proj.Title()
+			}
+		}
+		return "", ""
+	}
+	if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "project", ID: projID}); ok {
+		return rec.ID, rec.Title()
+	}
+	if a.store != nil {
+		if rec, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: "project", ID: projID}); err == nil {
+			return rec.ID, rec.Title()
+		}
+	}
+	return projID, projID
+}
+
 func (a *App) launchDialogForSpawn(preset map[string]any) {
 	base := maps.Clone(preset)
 	if base == nil {
@@ -204,6 +264,8 @@ func (a *App) launchDialogForSpawn(preset map[string]any) {
 	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]))
 	cwd := domain.FormatValue(base["cwd"])
 	promptText := domain.FormatValue(base["prompt"])
+	cmdOverride := domain.FormatValue(base["command"])
+	offLimitsNote := a.launchOffLimitsNote()
 	title := "Spawn Agent Pane"
 	if t := strings.TrimSpace(domain.FormatValue(base["title"])); t != "" {
 		title = "Launch · " + truncateTitle(t, 36)
@@ -213,9 +275,12 @@ func (a *App) launchDialogForSpawn(preset map[string]any) {
 		subtitle = truncateTitle(strings.TrimSpace(promptText), 60)
 	}
 	a.openPromptLaunchDialog(form.LaunchAsk{
-		Title:           title,
-		Subtitle:        subtitle,
-		Prompt:          promptText,
+		Title:    title,
+		Subtitle: subtitle,
+		Prompt:   promptText,
+		PromptPreview: func(in form.LaunchPreviewInput) string {
+			return appendLaunchOffLimitsNote(strings.TrimSpace(in.Prompt), cmp.Or(in.Harness, harnessHint, a.ui.defaultHarness()), cmdOverride, offLimitsNote)
+		},
 		AllowPromptEdit: true,
 		ProfileID:       a.defaultLaunchProfileID(profHint, harnessHint),
 		ProjectID:       projID,
@@ -266,10 +331,31 @@ func (a *App) launchDialogForTaskDispatch(rec domain.Record, args map[string]any
 	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), rec.Ref())
 	cwd := cmp.Or(domain.FormatValue(base["cwd"]), rec.StringProp("cwd"))
 	promptText := domain.FormatValue(base["prompt"])
+	tree := []domain.Record{rec}
+	if a.store != nil {
+		if fetched, err := a.store.TaskTree(a.ctxBG(), rec.ID); err == nil && len(fetched) > 0 {
+			tree = fetched
+		}
+	}
+	var existing mux.PaneInfo
+	var hasActive bool
+	if a.dispatcher != nil {
+		existing, hasActive = a.dispatcher.ActiveTaskPane(a.ctxBG(), rec.ID)
+	}
+	fallbackProjID, fallbackProjTitle := a.fallbackLaunchProject(projID)
+	offLimitsNote := a.launchOffLimitsNote()
 	a.openPromptLaunchDialog(form.LaunchAsk{
-		Title:           "Dispatch · " + truncateTitle(rec.Title(), 30),
-		Subtitle:        "Task: " + truncateTitle(rec.Title(), 52),
-		Prompt:          promptText,
+		Title:    "Dispatch · " + truncateTitle(rec.Title(), 30),
+		Subtitle: "Task: " + truncateTitle(rec.Title(), 52),
+		Prompt:   promptText,
+		PromptPreview: func(in form.LaunchPreviewInput) string {
+			pID, pTitle := in.ProjectID, in.ProjectTitle
+			if pID == "" && !in.ProjectCleared {
+				pID, pTitle = fallbackProjID, fallbackProjTitle
+			}
+			prompt, _, _ := redispatch.FormatSpawnPrompt(tree[0], tree, existing, hasActive, strings.TrimSpace(in.Prompt), pID, pTitle)
+			return appendLaunchOffLimitsNote(prompt, cmp.Or(in.Harness, harnessHint), "", offLimitsNote)
+		},
 		AllowPromptEdit: true,
 		ProfileID:       profID,
 		ProjectID:       projID,
@@ -329,10 +415,14 @@ func (a *App) launchDialogForTaskSendPrompt(args map[string]any, origin page.Pag
 	if taskRec.Title() != "" {
 		title = "Send Prompt · " + truncateTitle(taskRec.Title(), 32)
 	}
+	offLimitsNote := a.launchOffLimitsNote()
 	a.openPromptLaunchDialog(form.LaunchAsk{
-		Title:           title,
-		Subtitle:        truncateTitle(strings.TrimSpace(text), 60),
-		Prompt:          text,
+		Title:    title,
+		Subtitle: truncateTitle(strings.TrimSpace(text), 60),
+		Prompt:   text,
+		PromptPreview: func(in form.LaunchPreviewInput) string {
+			return appendLaunchOffLimitsNote(strings.TrimSpace(in.Prompt), cmp.Or(in.Harness, harnessHint), "", offLimitsNote)
+		},
 		AllowPromptEdit: true,
 		PromptRequired:  true,
 		ProfileID:       profID,
@@ -381,11 +471,12 @@ func (a *App) launchDialogForPRReview(rec domain.Record, args map[string]any) {
 	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
 	cwd := domain.FormatValue(base["cwd"])
 	a.openPromptLaunchDialog(form.LaunchAsk{
-		Title:     "Review PR #" + cmp.Or(rec.StringProp("number"), rec.ID),
-		Subtitle:  truncateTitle(rec.Title(), 60),
-		ProfileID: a.defaultLaunchProfileID(domain.FormatValue(base["profileId"]), harnessHint),
-		ProjectID: projID,
-		Cwd:       cwd,
+		Title:         "Review PR #" + cmp.Or(rec.StringProp("number"), rec.ID),
+		Subtitle:      truncateTitle(rec.Title(), 60),
+		PromptPreview: a.fixedLaunchPromptPreview(dispatch.PRReviewPrompt(rec), harnessHint),
+		ProfileID:     a.defaultLaunchProfileID(domain.FormatValue(base["profileId"]), harnessHint),
+		ProjectID:     projID,
+		Cwd:           cwd,
 	}, func(chosen form.LaunchConfirmed) {
 		callArgs := maps.Clone(base)
 		a.lib.applyChosenLaunchArgs(callArgs, chosen)
@@ -403,11 +494,12 @@ func (a *App) launchDialogForLinkSummarize(rec domain.Record, args map[string]an
 	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
 	cwd := domain.FormatValue(base["cwd"])
 	a.openPromptLaunchDialog(form.LaunchAsk{
-		Title:     "Summarize Link · " + truncateTitle(rec.Title(), 28),
-		Subtitle:  truncateTitle(rec.StringProp("url"), 60),
-		ProfileID: a.defaultLaunchProfileID(domain.FormatValue(base["profileId"]), harnessHint),
-		ProjectID: projID,
-		Cwd:       cwd,
+		Title:         "Summarize Link · " + truncateTitle(rec.Title(), 28),
+		Subtitle:      truncateTitle(rec.StringProp("url"), 60),
+		PromptPreview: a.fixedLaunchPromptPreview(dispatch.LinkSummarizePrompt(rec), harnessHint),
+		ProfileID:     a.defaultLaunchProfileID(domain.FormatValue(base["profileId"]), harnessHint),
+		ProjectID:     projID,
+		Cwd:           cwd,
 	}, func(chosen form.LaunchConfirmed) {
 		callArgs := maps.Clone(base)
 		a.lib.applyChosenLaunchArgs(callArgs, chosen)

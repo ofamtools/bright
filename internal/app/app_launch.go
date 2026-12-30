@@ -593,6 +593,7 @@ func (a *App) submitFeedPrompt() {
 		a.openPromptLaunchDialog(form.LaunchAsk{
 			Title:          "Launch Prompt",
 			Subtitle:       subtitle,
+			PromptPreview:  a.feedLaunchPromptPreview(text, prof.StringProp("harness")),
 			ProfileID:      a.defaultLaunchProfileID(prof.ID, ""),
 			ProjectID:      projID,
 			ProjectCleared: projCleared,
