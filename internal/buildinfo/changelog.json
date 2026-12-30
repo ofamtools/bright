@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.272",
+  "date": "2026-12-30",
+  "summary": "Rename primary CLI binary and Homebrew formula from mab to mabu",
+  "changes": [
+    {
+      "text": "Rename primary CLI binary and Homebrew formula from mab to mabu",
+      "look": "Run mabu (or brew install ofamtools/tap/mabu / go install ofam.dev/mabuchii/cmd/mabu@latest) with mab, mabuchii, and bright preserved as compatibility symlinks"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.271",
   "date": "2026-12-30",
   "summary": "Commit 2026-12-29 OFAM library extraction session report",
