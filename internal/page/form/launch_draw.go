@@ -77,18 +77,20 @@ func (p *Launch) Draw(c page.Canvas, s page.Snapshot) {
 	y++
 
 	// Optional Row 3: Prompt text
+	finalPrompt := p.FinalPrompt(s)
 	if p.allowPromptEdit {
 		most := max(1, min(maxInlineRows, box.Y+box.H-2-y-3)) // some of the details stay in view
-		y += p.drawPromptRow(sc, s, x, y, iw, labelW, stripX, stripAvail, most, pal)
+		y += p.drawPromptRow(sc, s, x, y, iw, labelW, stripX, stripAvail, most, finalPrompt != "", pal)
 	}
 
-	// Details area below the strips — displays live details for whichever icon has cursor focus!
+	// Details area below the strips — displays live details for whichever icon has cursor focus,
+	// plus a persistent Prompt Preview section whenever a final prompt will be sent.
 	footerY := box.Y + box.H - 2
 	if y < footerY-1 {
 		sc.DrawHLine(x, y, iw, pal.Border, pal.Surface)
 		y++
 		detailH := max(1, footerY-y)
-		p.drawDetailsArea(sc, s, x, y, iw, detailH, profs, projs, cwds, profIcon, profColName, projIcon, projColName, dirIcon, dirColName, selProjCol, pal)
+		p.drawDetailsArea(sc, s, x, y, iw, detailH, profs, projs, cwds, profIcon, profColName, projIcon, projColName, dirIcon, dirColName, selProjCol, finalPrompt, pal)
 	}
 
 	// Footer
@@ -137,7 +139,7 @@ func (p *Launch) onAddSlot(profs, projs []domain.Record, cwds []domain.CwdCandid
 
 // drawPromptRow draws the prompt on one line, and on more while it is written, most at the most.
 // It returns how many.
-func (p *Launch) drawPromptRow(sc *render.Screen, s page.Snapshot, x, y, iw, labelW, valX, valW, most int, pal render.Palette) int {
+func (p *Launch) drawPromptRow(sc *render.Screen, s page.Snapshot, x, y, iw, labelW, valX, valW, most int, hasAutoPrompt bool, pal render.Palette) int {
 	pills := composer.PillsFor(s)
 	edW, rows := promptWidth(valW), 1
 	var wrapped []composer.RichLine
@@ -181,7 +183,11 @@ func (p *Launch) drawPromptRow(sc *render.Screen, s page.Snapshot, x, y, iw, lab
 	}
 	txt := strings.TrimSpace(p.promptBuf.String())
 	if txt == "" {
-		sc.DrawTruncated(valX, y, valW, "— ("+p.promptNeed()+" — enter/i to type)", pal.Muted, rowBG, vt.AttrItalic)
+		placeholder := "— (" + p.promptNeed() + " — enter/i to type)"
+		if hasAutoPrompt {
+			placeholder += " · auto-generated below"
+		}
+		sc.DrawTruncated(valX, y, valW, placeholder, pal.Muted, rowBG, vt.AttrItalic)
 		return rows
 	}
 	composer.DrawCompactRichLine(sc, valX, y, valW, txt, pal.Text, pal.Muted, rowBG, 0, pal, pills)
@@ -196,69 +202,15 @@ func (p *Launch) drawDetailsArea(
 	cwds []domain.CwdCandidate,
 	profIcon, profColName, projIcon, projColName, dirIcon, dirColName string,
 	selProjCol vt.Color,
+	finalPrompt string,
 	pal render.Palette,
 ) {
 	if h <= 0 {
 		return
 	}
-	switch p.rowIdx {
-	case launchRowProfile:
-		if p.profileCur >= len(profs) {
-			drawAddDetails(sc, x, y, w, h, "+ New Agent Profile", "Press Enter to open the form and configure a new agent profile (harness, model, effort, permissions, extra args, icon, color).", pal)
-			return
-		}
-		rec := profs[p.profileCur]
-		icon := string(render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), profIcon)))
-		col := pal.SemanticColor(cmp.Or(rec.StringProp("color"), profColName))
-		badge := cmp.Or(rec.StringProp("harness"), "profile")
-		badgeCol := col
-		if p.offLimits[rec.ID] != "" {
-			badge = "OFF-LIMITS"
-			badgeCol = pal.Rose
-		}
-		rows := profileDetailRows(rec, s, p.offLimits[rec.ID], pal)
-		drawDetailPanel(sc, x, y, w, h, icon, rec.Title(), badge, badgeCol, rows, pal)
-
-	case launchRowProject:
-		if p.projectCur >= len(projs) {
-			drawAddDetails(sc, x, y, w, h, "+ New Project", "Press Enter to open the form and configure a new project (title, icon, color, default cwd, theme, description).", pal)
-			return
-		}
-		rec := projs[p.projectCur]
-		icon := string(render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), projIcon)))
-		col := pal.SemanticColor(cmp.Or(rec.StringProp("color"), projColName))
-		status := cmp.Or(rec.StringProp("status"), "active")
-		rows := projectDetailRows(rec, s, pal)
-		drawDetailPanel(sc, x, y, w, h, icon, rec.Title(), status, col, rows, pal)
-
-	case launchRowCwd:
-		if p.cwdCur >= len(cwds) {
-			desc := "Press Enter to configure a new working directory path."
-			if p.projectID != "" {
-				desc = "Press Enter to configure a new working directory path and add it to the selected project."
-			}
-			drawAddDetails(sc, x, y, w, h, "+ Add Working Directory (cwd)", desc, pal)
-			return
-		}
-		cand := cwds[p.cwdCur]
-		icon := string(render.DotGlyphRune(dirIcon))
-		badge := "DIR"
-		badgeCol := pal.SemanticColor(dirColName)
-		if cand.InProject {
-			badge = "PROJECT"
-			badgeCol = selProjCol
-		}
-		if p.cwdCur == 0 && !cand.LastUsed.IsZero() {
-			badge += " · RECENT"
-		} else if cand.UseCount > 0 {
-			badge += fmt.Sprintf(" · %d×", cand.UseCount)
-		}
-		rows := cwdDetailRows(cand, s, pal)
-		drawDetailPanel(sc, x, y, w, h, icon, cand.Title, badge, badgeCol, rows, pal)
-
-	case launchRowPrompt:
-		txt := strings.TrimSpace(p.promptBuf.String())
-		if txt == "" {
+	userPrompt := strings.TrimSpace(p.promptBuf.String())
+	if p.rowIdx == launchRowPrompt {
+		if finalPrompt == "" {
 			desc := "Press Enter or i to type an initial prompt, or press ctrl+s to launch an interactive session."
 			if p.promptRequired {
 				desc = "Press Enter or i to type what to send."
@@ -266,26 +218,190 @@ func (p *Launch) drawDetailsArea(
 			drawAddDetails(sc, x, y, w, h, "Initial Prompt ("+p.promptNeed()+")", desc, pal)
 			return
 		}
-		lines := render.Wrap(txt, w)
-		sc.DrawTruncated(x, y, w, "Prompt Preview", pal.Accent, pal.Surface, vt.AttrBold)
-		for i := 0; i < len(lines) && i+1 < h; i++ {
-			sc.DrawTruncated(x, y+1+i, w, lines[i], pal.Text, pal.Surface, 0)
+		drawPromptPreview(sc, x, y, w, h, userPrompt, finalPrompt, pal)
+		return
+	}
+
+	detailCap := h
+	if finalPrompt != "" && h >= 5 {
+		detailCap = max(2, h-3)
+		if h >= 8 {
+			detailCap = min(detailCap, max(6, h/2))
+		}
+	}
+
+	var used int
+	switch p.rowIdx {
+	case launchRowProfile:
+		if p.profileCur >= len(profs) {
+			used = drawAddDetails(sc, x, y, w, detailCap, "+ New Agent Profile", "Press Enter to open the form and configure a new agent profile (harness, model, effort, permissions, extra args, icon, color).", pal)
+		} else {
+			rec := profs[p.profileCur]
+			icon := string(render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), profIcon)))
+			col := pal.SemanticColor(cmp.Or(rec.StringProp("color"), profColName))
+			badge := cmp.Or(rec.StringProp("harness"), "profile")
+			badgeCol := col
+			if p.offLimits[rec.ID] != "" {
+				badge = "OFF-LIMITS"
+				badgeCol = pal.Rose
+			}
+			rows := profileDetailRows(rec, s, p.offLimits[rec.ID], pal)
+			used = drawDetailPanel(sc, x, y, w, detailCap, icon, rec.Title(), badge, badgeCol, rows, pal)
+		}
+
+	case launchRowProject:
+		if p.projectCur >= len(projs) {
+			used = drawAddDetails(sc, x, y, w, detailCap, "+ New Project", "Press Enter to open the form and configure a new project (title, icon, color, default cwd, theme, description).", pal)
+		} else {
+			rec := projs[p.projectCur]
+			icon := string(render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), projIcon)))
+			col := pal.SemanticColor(cmp.Or(rec.StringProp("color"), projColName))
+			status := cmp.Or(rec.StringProp("status"), "active")
+			rows := projectDetailRows(rec, s, pal)
+			used = drawDetailPanel(sc, x, y, w, detailCap, icon, rec.Title(), status, col, rows, pal)
+		}
+
+	case launchRowCwd:
+		if p.cwdCur >= len(cwds) {
+			desc := "Press Enter to configure a new working directory path."
+			if p.projectID != "" {
+				desc = "Press Enter to configure a new working directory path and add it to the selected project."
+			}
+			used = drawAddDetails(sc, x, y, w, detailCap, "+ Add Working Directory (cwd)", desc, pal)
+		} else {
+			cand := cwds[p.cwdCur]
+			icon := string(render.DotGlyphRune(dirIcon))
+			badge := "DIR"
+			badgeCol := pal.SemanticColor(dirColName)
+			if cand.InProject {
+				badge = "PROJECT"
+				badgeCol = selProjCol
+			}
+			if p.cwdCur == 0 && !cand.LastUsed.IsZero() {
+				badge += " · RECENT"
+			} else if cand.UseCount > 0 {
+				badge += fmt.Sprintf(" · %d×", cand.UseCount)
+			}
+			rows := cwdDetailRows(cand, s, pal)
+			used = drawDetailPanel(sc, x, y, w, detailCap, icon, cand.Title, badge, badgeCol, rows, pal)
+		}
+	}
+
+	if finalPrompt != "" {
+		if rem := h - used; rem >= 3 {
+			sc.DrawHLine(x, y+used, w, pal.Border, pal.Surface)
+			drawPromptPreview(sc, x, y+used+1, w, rem-1, userPrompt, finalPrompt, pal)
 		}
 	}
 }
 
-func drawAddDetails(sc *render.Screen, x, y, w, h int, heading, desc string, pal render.Palette) {
-	sc.DrawTruncated(x, y, w, heading, pal.Emerald, pal.Surface, vt.AttrBold)
-	if h <= 1 {
+func drawPromptPreview(sc *render.Screen, x, y, w, h int, userPrompt, finalPrompt string, pal render.Palette) {
+	if h <= 0 || w <= 0 {
 		return
 	}
-	lines := render.Wrap(desc, w)
-	for i := 0; i < len(lines) && i+1 < h; i++ {
-		sc.DrawTruncated(x, y+1+i, w, lines[i], pal.TextDim, pal.Surface, 0)
+	bodyW := max(8, w-2)
+	lines := wrapPromptLines(finalPrompt, bodyW)
+
+	cx := sc.DrawTruncated(x, y, max(8, w-18), "Prompt Preview", pal.Accent, pal.Surface, vt.AttrBold) + 1
+	var badge string
+	var badgeCol vt.Color
+	switch {
+	case userPrompt == "":
+		badge, badgeCol = "AUTO-GENERATED", pal.Cyan
+		if w < 44 {
+			badge = "AUTO"
+		}
+	case finalPrompt != userPrompt:
+		badge, badgeCol = "FINAL PROMPT", pal.Emerald
+		if w < 44 {
+			badge = "FINAL"
+		}
+	}
+	if badge != "" && cx < x+w-2 {
+		cx = sc.DrawBadge(cx, y, x+w, badge, pal.Bg, badgeCol, true) + 1
+	}
+	if len(lines) > 0 && cx < x+w-4 {
+		unit := "lines"
+		if len(lines) == 1 {
+			unit = "line"
+		}
+		sc.DrawTruncated(cx, y, x+w-cx, fmt.Sprintf("(%d %s)", len(lines), unit), pal.Muted, pal.Surface, 0)
+	}
+
+	bodyH := h - 1
+	if bodyH <= 0 {
+		return
+	}
+	clipped := len(lines) > bodyH
+	show := len(lines)
+	if clipped {
+		show = max(1, bodyH-1)
+	}
+	for i := 0; i < show && i < bodyH; i++ {
+		ry := y + 1 + i
+		sc.SetCell(x, ry, vt.Cell{Rune: '│', FG: pal.Border, BG: pal.Surface, Width: 1})
+		sc.DrawTruncated(x+2, ry, bodyW, lines[i], pal.Text, pal.Surface, 0)
+	}
+	if clipped && bodyH > 1 {
+		ry := y + h - 1
+		more := len(lines) - show
+		unit := "lines"
+		if more == 1 {
+			unit = "line"
+		}
+		sc.SetCell(x, ry, vt.Cell{Rune: '│', FG: pal.Border, BG: pal.Surface, Width: 1})
+		sc.DrawTruncated(x+2, ry, bodyW, fmt.Sprintf("… (+%d more %s)", more, unit), pal.Muted, pal.Surface, vt.AttrItalic)
 	}
 }
 
-func drawDetailPanel(sc *render.Screen, x, y, w, h int, icon, title, badge string, badgeCol vt.Color, rows []detailKV, pal render.Palette) {
+func wrapPromptLines(text string, width int) []string {
+	if width < 8 {
+		width = 8
+	}
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	if text == "" {
+		return nil
+	}
+	var out []string
+	for _, raw := range strings.Split(text, "\n") {
+		if strings.TrimSpace(raw) == "" {
+			out = append(out, "")
+			continue
+		}
+		trimmed := strings.TrimLeft(raw, " \t")
+		indent := strings.ReplaceAll(raw[:len(raw)-len(trimmed)], "\t", "  ")
+		if len(indent) > width/3 {
+			indent = indent[:width/3]
+		}
+		innerW := max(8, width-len(indent))
+		for _, seg := range render.Wrap(trimmed, innerW) {
+			out = append(out, indent+seg)
+		}
+	}
+	return out
+}
+
+func drawAddDetails(sc *render.Screen, x, y, w, h int, heading, desc string, pal render.Palette) int {
+	if h <= 0 {
+		return 0
+	}
+	sc.DrawTruncated(x, y, w, heading, pal.Emerald, pal.Surface, vt.AttrBold)
+	if h <= 1 {
+		return 1
+	}
+	lines := render.Wrap(desc, w)
+	drawn := 1
+	for i := 0; i < len(lines) && i+1 < h; i++ {
+		sc.DrawTruncated(x, y+1+i, w, lines[i], pal.TextDim, pal.Surface, 0)
+		drawn++
+	}
+	return drawn
+}
+
+func drawDetailPanel(sc *render.Screen, x, y, w, h int, icon, title, badge string, badgeCol vt.Color, rows []detailKV, pal render.Palette) int {
+	if h <= 0 {
+		return 0
+	}
 	cx := sc.DrawText(x, y, 2, icon+" ", badgeCol, pal.Surface, vt.AttrBold)
 	titleW := max(6, w-len([]rune(badge))-6)
 	cx = sc.DrawTruncated(cx, y, titleW, title, pal.Text, pal.Surface, vt.AttrBold) + 1
@@ -295,6 +411,7 @@ func drawDetailPanel(sc *render.Screen, x, y, w, h int, icon, title, badge strin
 	keyW := min(14, max(10, w/4))
 	valX := x + keyW + 1
 	valW := max(8, x+w-valX)
+	drawn := 1
 	for i, kv := range rows {
 		ry := y + 1 + i
 		if ry >= y+h {
@@ -306,7 +423,9 @@ func drawDetailPanel(sc *render.Screen, x, y, w, h int, icon, title, badge strin
 			fg = pal.Text
 		}
 		sc.DrawTruncated(valX, ry, valW, kv.val, fg, pal.Surface, 0)
+		drawn++
 	}
+	return drawn
 }
 
 func profileDetailRows(rec domain.Record, s page.Snapshot, offLimitReason string, pal render.Palette) []detailKV {

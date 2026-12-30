@@ -531,3 +531,92 @@ func TestPromptLaunchCaretAndDollarStayOnLineAndPlus(t *testing.T) {
 		t.Fatalf("0 crossed lines or failed to jump to first dir: row=%d cur=%d", lp.RowIndex(), lp.CwdCursor())
 	}
 }
+
+func TestPromptLaunchPreviewMatchesDispatchedFinalPrompt(t *testing.T) {
+	ctx := context.Background()
+	a, st, m := newFeedTestRig(t)
+
+	proj, _ := st.Create(ctx, "project", "proj-prev", map[string]any{
+		"title": "PreviewProj", "status": "active", "cwd": "/tmp/prev",
+	})
+	parent, _ := st.Create(ctx, "task", "tk-prev-root", map[string]any{
+		"title": "Parent task", "body": "Parent task full body", "status": "todo", "projectId": proj.ID,
+	})
+	_, _ = st.Create(ctx, "task", "tk-prev-sub", map[string]any{
+		"title": "Subtask one", "status": "todo", "parentId": parent.ID, "level": 2,
+	})
+	_, _ = st.Relate(ctx, parent.Ref(), "in_project", proj.Ref(), nil)
+	pr, _ := st.Create(ctx, "pr", "pr-prev", map[string]any{
+		"title": "Show final prompt", "number": "99", "repo": "ofamtools/bright", "url": "https://github.com/ofamtools/bright/pull/99",
+	})
+	lnk, _ := st.Create(ctx, "link", "lnk-prev", map[string]any{
+		"title": "Spec doc", "url": "https://example.com/spec",
+	})
+	a.reloadCache()
+
+	// 1. task.dispatch_agent previews the exact generated prompt (project + instructions + task tree + subtask),
+	//    updates live when typing custom text, and matches the spawned InitialPrompt byte-for-byte.
+	a.executeActionForTarget("task.dispatch_agent", nil, parent, true)
+	lp, ok := a.over.activeLaunchPage()
+	if !ok {
+		t.Fatalf("expected Launch modal open for task.dispatch_agent")
+	}
+	snap := newPageSnapshot(a)
+	autoPreview := lp.FinalPrompt(snap)
+	for _, want := range []string{"Project: PreviewProj (`proj-prev`)", "Work through the current task", "Task [tk-prev-root] (todo): Parent task full body", "(tk-prev-sub) Subtask one"} {
+		if !strings.Contains(autoPreview, want) {
+			t.Fatalf("task dispatch preview missing %q:\n%s", want, autoPreview)
+		}
+	}
+	// Type custom prompt instructions -> preview switches to custom + task tree and matches spawned prompt.
+	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
+	typeText(a, "Check edge cases first")
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	wantFinal := lp.FinalPrompt(newPageSnapshot(a))
+	if !strings.Contains(wantFinal, "Check edge cases first") || !strings.Contains(wantFinal, "Task [tk-prev-root]") {
+		t.Fatalf("expected combined custom + task preview, got:\n%s", wantFinal)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
+	if len(m.spawned) != 1 {
+		t.Fatalf("expected 1 spawned pane, got %d (status=%q)", len(m.spawned), a.ui.statusMsg)
+	}
+	if m.spawned[0].InitialPrompt != wantFinal {
+		t.Fatalf("dispatched prompt mismatch:\ngot:  %q\nwant: %q", m.spawned[0].InitialPrompt, wantFinal)
+	}
+
+	// 2. pr.review previews the exact auto-generated PR review prompt.
+	a.executeActionForTarget("pr.review", nil, pr, true)
+	lp, ok = a.over.activeLaunchPage()
+	if !ok {
+		t.Fatalf("expected Launch modal open for pr.review")
+	}
+	wantPR := lp.FinalPrompt(newPageSnapshot(a))
+	if !strings.Contains(wantPR, "Review PR #99 (ofamtools/bright): Show final prompt") {
+		t.Fatalf("unexpected pr.review preview: %q", wantPR)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if len(m.spawned) != 2 {
+		t.Fatalf("expected 2 spawned panes after pr.review, got %d", len(m.spawned))
+	}
+	if m.spawned[1].InitialPrompt != wantPR {
+		t.Fatalf("pr.review prompt mismatch:\ngot:  %q\nwant: %q", m.spawned[1].InitialPrompt, wantPR)
+	}
+
+	// 3. link.summarize previews the exact wrapped summary prompt.
+	a.executeActionForTarget("link.summarize", nil, lnk, true)
+	lp, ok = a.over.activeLaunchPage()
+	if !ok {
+		t.Fatalf("expected Launch modal open for link.summarize")
+	}
+	wantLink := lp.FinalPrompt(newPageSnapshot(a))
+	if !strings.Contains(wantLink, "https://example.com/spec") || !strings.Contains(wantLink, "minimize cognitive load") {
+		t.Fatalf("unexpected link.summarize preview: %q", wantLink)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if len(m.spawned) != 3 {
+		t.Fatalf("expected 3 spawned panes after link.summarize, got %d", len(m.spawned))
+	}
+	if m.spawned[2].InitialPrompt != wantLink {
+		t.Fatalf("link.summarize prompt mismatch:\ngot:  %q\nwant: %q", m.spawned[2].InitialPrompt, wantLink)
+	}
+}

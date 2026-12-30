@@ -333,3 +333,71 @@ func TestLaunchStaysOnAddAcrossSnapshotUpdates(t *testing.T) {
 		t.Fatalf("CwdCursor after strip_first = %d, want 0", lp.CwdCursor())
 	}
 }
+
+func TestLaunchAlwaysShowsFinalPromptPreviewAndUpdatesLive(t *testing.T) {
+	snap := newLaunchTestSnap()
+	lp := LaunchSpec(LaunchAsk{
+		Title:           "Dispatch · Ship feature",
+		ProfileID:       "claude-opus",
+		ProjectID:       "proj-bright",
+		AllowPromptEdit: true,
+		PromptPreview: func(in LaunchPreviewInput) string {
+			var parts []string
+			if in.ProjectID != "" && !in.ProjectCleared {
+				parts = append(parts, "Project: "+in.ProjectTitle+" ("+in.ProjectID+")")
+			}
+			if strings.TrimSpace(in.Prompt) != "" {
+				parts = append(parts, strings.TrimSpace(in.Prompt))
+			} else {
+				parts = append(parts, "Work through the current task:")
+			}
+			parts = append(parts, "Task [tk-1] (todo): Ship feature")
+			return strings.Join(parts, "\n\n")
+		},
+	}).New().(*Launch)
+
+	sc := render.NewScreen(100, 28)
+	pal := render.DefaultPalette()
+	lp.Do(page.Settle{W: 100, H: 28}, snap)
+	lp.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 28}, Palette: pal}, snap)
+	out := screenText(sc)
+
+	// Cursor is on Profile (row 0), yet BOTH profile details and the auto-generated prompt preview show.
+	if !strings.Contains(out, "Claude Code") {
+		t.Fatalf("expected focused profile details, got:\n%s", out)
+	}
+	if !strings.Contains(out, "Prompt Preview") || !strings.Contains(out, "AUTO-GENERATED") {
+		t.Fatalf("expected Prompt Preview with AUTO-GENERATED badge on Profile row, got:\n%s", out)
+	}
+	if !strings.Contains(out, "Project: bright (proj-bright)") || !strings.Contains(out, "Task [tk-1] (todo): Ship feature") {
+		t.Fatalf("expected generated task prompt in preview, got:\n%s", out)
+	}
+
+	// Clearing Project immediately removes the Project line from the live preview.
+	lp.Do(page.Select{Index: launchRowProject}, snap)
+	lp.Do(page.Command{Name: "clear_row"}, snap)
+	if got := lp.FinalPrompt(snap); strings.Contains(got, "Project:") {
+		t.Fatalf("expected Project prefix removed after clearing project, got:\n%s", got)
+	}
+
+	// Focusing Prompt row with empty user input still shows the generated prompt (not empty help text).
+	lp.Do(page.Select{Index: launchRowPrompt}, snap)
+	sc.Clear(pal.Bg)
+	lp.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 28}, Palette: pal}, snap)
+	out = screenText(sc)
+	if !strings.Contains(out, "Prompt Preview") || !strings.Contains(out, "Task [tk-1] (todo): Ship feature") {
+		t.Fatalf("expected Prompt row to show generated prompt preview, got:\n%s", out)
+	}
+
+	// Typing custom instructions updates the preview to FINAL PROMPT combining user + generated prompt.
+	lp.Do(page.Command{Name: "edit_prompt"}, snap)
+	for _, r := range "Focus on tests" {
+		lp.Do(page.Type{Rune: r}, snap)
+	}
+	sc.Clear(pal.Bg)
+	lp.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 28}, Palette: pal}, snap)
+	out = screenText(sc)
+	if !strings.Contains(out, "FINAL PROMPT") || !strings.Contains(out, "Focus on tests") || !strings.Contains(out, "Task [tk-1] (todo): Ship feature") {
+		t.Fatalf("expected combined custom + auto prompt preview while typing, got:\n%s", out)
+	}
+}

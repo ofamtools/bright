@@ -96,9 +96,9 @@ func Summarize(tasks []domain.Record) (string, []string) {
 	return strings.TrimRight(b.String(), "\n"), ids
 }
 
-// BuildSpawnPrompt builds the initial prompt for fresh or peer-coordinated task dispatch,
-// prepending saved project context instructions when a project is linked.
-func BuildSpawnPrompt(ctx context.Context, st *store.Store, taskRec domain.Record, tree []domain.Record, existing mux.PaneInfo, hasActive bool, customPrompt string, projIDs []string) (prompt, newSummary string, newIDs []string) {
+// FormatSpawnPrompt builds the exact initial prompt for fresh or peer-coordinated task dispatch
+// without store I/O, prepending saved project context instructions when projectID is non-empty.
+func FormatSpawnPrompt(taskRec domain.Record, tree []domain.Record, existing mux.PaneInfo, hasActive bool, customPrompt, projectID, projectTitle string) (prompt, newSummary string, newIDs []string) {
 	treeBlock := store.FormatTaskTreePrompt(tree)
 	newSummary, newIDs = Summarize(PendingOrNew(tree, taskRec.StringProp("dispatchedAt")))
 	switch {
@@ -109,13 +109,23 @@ func BuildSpawnPrompt(ctx context.Context, st *store.Store, taskRec domain.Recor
 	default:
 		prompt = customPrompt + "\n\n" + treeBlock
 	}
-	if len(projIDs) > 0 && st != nil {
-		if projRec, err := st.Get(ctx, domain.Ref{Kind: "project", ID: projIDs[0]}); err == nil {
-			prompt = fmt.Sprintf("Project: %s (`%s`) — run `bright project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
-				projRec.Title(), projRec.ID, projRec.ID, prompt)
-		}
+	if projectID != "" {
+		prompt = fmt.Sprintf("Project: %s (`%s`) — run `bright project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
+			cmp.Or(projectTitle, projectID), projectID, projectID, prompt)
 	}
 	return prompt, newSummary, newIDs
+}
+
+// BuildSpawnPrompt builds the initial prompt for fresh or peer-coordinated task dispatch,
+// prepending saved project context instructions when a project is linked.
+func BuildSpawnPrompt(ctx context.Context, st *store.Store, taskRec domain.Record, tree []domain.Record, existing mux.PaneInfo, hasActive bool, customPrompt string, projIDs []string) (prompt, newSummary string, newIDs []string) {
+	var projID, projTitle string
+	if len(projIDs) > 0 && st != nil {
+		if projRec, err := st.Get(ctx, domain.Ref{Kind: "project", ID: projIDs[0]}); err == nil {
+			projID, projTitle = projRec.ID, projRec.Title()
+		}
+	}
+	return FormatSpawnPrompt(taskRec, tree, existing, hasActive, customPrompt, projID, projTitle)
 }
 
 // NotifyPrompt builds the message sent to an already-active agent pane in notify mode.

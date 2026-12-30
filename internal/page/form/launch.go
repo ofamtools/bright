@@ -19,12 +19,25 @@ const (
 	launchRowPrompt  = 3
 )
 
+// LaunchPreviewInput carries the live Launch dialog selection used to build
+// the exact final prompt that will be sent when launching.
+type LaunchPreviewInput struct {
+	ProfileID      string
+	Harness        string
+	ProjectID      string
+	ProjectTitle   string
+	ProjectCleared bool
+	Cwd            string
+	Prompt         string
+}
+
 // LaunchAsk configures the reusable horizontal noun-icon launch picker dialog
 // for selecting (or creating via `+`) an agent profile, project, and cwd.
 type LaunchAsk struct {
 	Title           string
 	Subtitle        string
 	Prompt          string
+	PromptPreview   func(LaunchPreviewInput) string
 	AllowPromptEdit bool
 	PromptRequired  bool // a blank prompt is not confirmed
 	ProfileID       string
@@ -102,6 +115,7 @@ type Launch struct {
 	editingPrompt   bool
 	promptBuf       *textedit.Buffer
 	givenPrompt     string // as it was when the dialog opened
+	promptPreview   func(LaunchPreviewInput) string
 	errMsg          string
 	synced          bool
 	lastVersion     int64
@@ -125,6 +139,7 @@ func LaunchSpec(ask LaunchAsk) page.Spec {
 				offLimits:       maps.Clone(ask.OffLimits),
 				promptBuf:       textedit.New(ask.Prompt),
 				givenPrompt:     ask.Prompt,
+				promptPreview:   ask.PromptPreview,
 			}
 		},
 		Keys: launchKeys(),
@@ -166,6 +181,43 @@ func (p *Launch) Editing() bool      { return p.editingPrompt }
 func (p *Launch) ProfileCursor() int { return p.profileCur }
 func (p *Launch) ProjectCursor() int { return p.projectCur }
 func (p *Launch) CwdCursor() int     { return p.cwdCur }
+
+// FinalPrompt returns the exact final prompt that will be sent given the current
+// dialog selection and typed prompt text. It is pure and never mutates Launch state.
+func (p *Launch) FinalPrompt(s page.Snapshot) string {
+	userText := p.promptBuf.String()
+	if p.promptPreview == nil {
+		return strings.TrimSpace(userText)
+	}
+	profID := p.profileID
+	var harness, projTitle string
+	if s != nil {
+		if profID == "" {
+			if profs := p.profiles(s); len(profs) > 0 {
+				profID = profs[0].ID
+			}
+		}
+		if profID != "" {
+			if prof, ok := s.Record(domain.Ref{Kind: "profile", ID: profID}); ok {
+				harness = strings.TrimSpace(prof.StringProp("harness"))
+			}
+		}
+		if p.projectID != "" && !p.projectCleared {
+			if proj, ok := s.Record(domain.Ref{Kind: "project", ID: p.projectID}); ok {
+				projTitle = proj.Title()
+			}
+		}
+	}
+	return strings.TrimSpace(p.promptPreview(LaunchPreviewInput{
+		ProfileID:      profID,
+		Harness:        harness,
+		ProjectID:      p.projectID,
+		ProjectTitle:   projTitle,
+		ProjectCleared: p.projectCleared,
+		Cwd:            p.cwd,
+		Prompt:         userText,
+	}))
+}
 
 func (p *Launch) rowCount() int {
 	if p.allowPromptEdit {
