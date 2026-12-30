@@ -357,3 +357,13 @@ func TestNextCommandOfAShellIsNotIdleAfterItsAgentEnded(t *testing.T) {
 		t.Fatalf("command after the agent: %s", p.Status)
 	}
 }
+
+func TestAgentOutputWithQuestionTextDoesNotMarkNeedsInputWhileBoxIsVisible(t *testing.T) {
+	sess := newPaneSession(SpawnOptions{ID: "p", Harness: "antigravity"}, "antigravity", nil, nil, "")
+	sess.setAgentStatus("idle")
+	sess.ago(10 * time.Second)
+	_, _ = sess.term.Write([]byte("────────────────────\r\n> \r\n────────────────────\r\n"))
+	sess.input.feed([]byte("check status\r"), time.Now(), noDialog)
+	sess.noteOutput([]byte("strings.Contains(s, \"[y/n]\") || strings.Contains(s, \"press enter to\")"))
+	wantStatus(t, sess, "agent working with input box visible", "running")
+}
