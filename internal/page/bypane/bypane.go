@@ -193,11 +193,14 @@ func (p *Page) focusedBadge() (sections.Badge, int) {
 			return badges[i], i
 		}
 	}
+	want := ""
 	if p.det.badgeSectionOn() {
-		i := sections.DefaultBadgeAt(badges, p.det.defaultBadgeKind())
+		want = p.det.defaultBadgeKind()
+	}
+	if i := sections.DefaultBadgeAt(badges, want); i >= 0 {
 		return badges[i], i
 	}
-	return badges[0], 0
+	return sections.Badge{}, -1
 }
 
 func (p *Page) selectBadge(kind string) {
@@ -460,11 +463,11 @@ func (p *Page) refresh(s page.Snapshot) {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
 		names.WriteString(rec.StringProp("taskId") + rec.StringProp("title") + " ")
 	}
-	stamp := fmt.Sprintf("%d %d %t %t %t %t %t %q %t %q %s|%s",
+	stamp := fmt.Sprintf("%d %d %t %t %t %t %t %t %q %t %q %s|%s",
 		s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), s.Flag(FullPaneInfoSetting, true),
 		s.Flag(sections.AllDotBadgesSetting, true), s.Flag(sections.BadgeSectionSetting, true),
-		s.Flag(sections.DocRowsSetting, true), defaultBadgeSetting(s), p.nestedOn,
-		s.Search(), s.FilterMode("*").ID, live.String())
+		s.Flag(sections.DocRowsSetting, true), s.Flag(sections.UnreadBadgeSetting, true),
+		defaultBadgeSetting(s), p.nestedOn, s.Search(), s.FilterMode("*").ID, live.String())
 	p.linked = stamp + names.String()
 	now := s.Now()
 	if page.NewActivePanes(s).Only() {
@@ -542,9 +545,11 @@ func (p *Page) column(step int) {
 	case p.stop == stopBadges:
 		badges := p.badges()
 		_, i := p.focusedBadge()
-		if next := i + step; next >= 0 && next < len(badges) {
+		if i < 0 && len(badges) > 0 && step > 0 {
+			p.selectBadge(badges[0].Kind())
+		} else if next := i + step; i >= 0 && next >= 0 && next < len(badges) {
 			p.selectBadge(badges[next].Kind())
-		} else if next < 0 {
+		} else if step < 0 && i <= 0 {
 			p.side = sidePanes
 		}
 	}
@@ -707,7 +712,14 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 	case stopTopics:
 		return p.openTopic()
 	case stopBadges:
-		if b, i := p.focusedBadge(); i >= 0 {
+		b, i := p.focusedBadge()
+		if i < 0 {
+			if badges := p.badges(); len(badges) > 0 {
+				b, i = badges[0], 0
+				p.selectBadge(b.Kind())
+			}
+		}
+		if i >= 0 {
 			if p.det.badgeSectionOn() {
 				most := p.layout().most
 				if b.Kind() == sections.TopicsBadgeKind && p.showTopicsSection() {

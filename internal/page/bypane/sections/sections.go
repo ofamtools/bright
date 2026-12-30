@@ -18,14 +18,16 @@ const (
 	BadgeSectionSetting = "ui.by_pane_badge_section"
 	DefaultBadgeSetting = "ui.by_pane_default_badge"
 	DocRowsSetting      = "ui.by_pane_doc_rows"
+	UnreadBadgeSetting  = "ui.by_pane_unread_badge"
 	TopicsBadgeKind     = "topics"
+	UnreadBadgeKind     = "unread"
 	MoreTasks           = "+tasks"
 	MoreLanes           = "+lanes"
 	MoreDocs            = "+docs"
 )
 
 // CachedExtraKinds are extra artifact kinds guaranteed to exist in the shell's cached lists.
-var CachedExtraKinds = []string{"link", "snippet", "page", "context", "video", "file", "checklist"}
+var CachedExtraKinds = []string{"link", "snippet", "page", "context", "video", "file", "checklist", "comment", "slack_message"}
 
 // Caps is how many rows each collapsible section shows at most.
 type Caps struct{ Tasks, Lanes, Docs, Topics, Facts int }
@@ -43,8 +45,14 @@ type OwnerIndex struct{ ByPane, ByTask map[string][]domain.Record }
 func ByOwner(recs iter.Seq[domain.Record]) OwnerIndex {
 	out := OwnerIndex{ByPane: map[string][]domain.Record{}, ByTask: map[string][]domain.Record{}}
 	for rec := range recs {
-		if id := rec.StringProp("paneId"); id != "" {
-			out.ByPane[id] = append(out.ByPane[id], rec)
+		paneID := cmp.Or(rec.StringProp("paneId"), rec.StringProp("authorPaneId"))
+		if paneID != "" {
+			out.ByPane[paneID] = append(out.ByPane[paneID], rec)
+		}
+		if rec.StringProp("targetKind") == "pane" {
+			if targetID := rec.StringProp("targetId"); targetID != "" && targetID != paneID {
+				out.ByPane[targetID] = append(out.ByPane[targetID], rec)
+			}
 		}
 		if id := rec.StringProp("taskId"); id != "" {
 			out.ByTask[id] = append(out.ByTask[id], rec)
@@ -55,14 +63,14 @@ func ByOwner(recs iter.Seq[domain.Record]) OwnerIndex {
 
 // PaneInput carries pane context and cached record maps used to build badges and doc rows.
 type PaneInput struct {
-	Pane                                    domain.Record
-	TaskID                                  string
-	Waiting, TopicCount                     int
-	Worktree                                domain.Record
-	Questions, Documents, PRs, Services     []domain.Record
-	ExtraByPane, ExtraByTask                map[string]map[string][]domain.Record
-	Relations                               []domain.Relation
-	AllDotBadges, BadgeSection, IncludeCode bool
+	Pane                                                 domain.Record
+	TaskID                                               string
+	Waiting, TopicCount                                  int
+	Worktree                                             domain.Record
+	Turns, Questions, Documents, PRs, Services           []domain.Record
+	ExtraByPane, ExtraByTask                             map[string]map[string][]domain.Record
+	Relations                                            []domain.Relation
+	AllDotBadges, BadgeSection, IncludeCode, UnreadBadge bool
 }
 
 // Listed returns visible row keys of a collapsible list plus the count of hidden items.
@@ -116,12 +124,14 @@ var kindLabels = map[string]string{
 	"code_file": "code file", "summary_report": "report", "slack_message": "Slack message", "checklist_item": "checklist item",
 }
 
-func PluralKind(n int, kind string) string {
+func kindWord(kind string) string {
 	if word, ok := kindLabels[kind]; ok {
-		return Plural(n, word)
+		return word
 	}
-	return Plural(n, strings.ReplaceAll(kind, "_", " "))
+	return strings.ReplaceAll(kind, "_", " ")
 }
+
+func PluralKind(n int, kind string) string { return Plural(n, kindWord(kind)) }
 
 func OneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 

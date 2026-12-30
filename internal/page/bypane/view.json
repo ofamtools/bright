@@ -216,8 +216,8 @@
         {"use": "stack", "children": [
           {"use": "scroll", "args": {"of": "rows", "minH": 64}, "children": [
             {"use": "wrap", "args": {"gap": 2}, "children": [
-              {"use": "box", "each": "rows", "args": {"fill": {"sel && live": "focus", "chosen && urgent": "orange", "chosen": "cyan", "urgent": "orange", "": "surfaceHi"}, "hit": "badge"}, "children": [
-                {"use": "text", "args": {"prop": "label", "tone": {"sel && live": "bg", "chosen": "bg", "urgent": "bg", "": "text"}, "weight": {"sel && live": "bold", "chosen": "bold", "urgent": "bold"}, "cut": true}}
+              {"use": "box", "each": "rows", "args": {"fill": {"sel && live": "focus", "unread": "gold", "chosen && urgent": "orange", "chosen": "cyan", "urgent": "orange", "": "surfaceHi"}, "hit": "badge"}, "children": [
+                {"use": "text", "args": {"prop": "label", "tone": {"sel && live": "bg", "unread": "bg", "chosen": "bg", "urgent": "bg", "": "text"}, "weight": {"sel && live": "bold", "unread": "bold", "chosen": "bold", "urgent": "bold"}, "cut": true}}
               ]}
             ]}
           ]}

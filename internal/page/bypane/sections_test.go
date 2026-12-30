@@ -8,9 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mattn/go-runewidth"
+
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/bypane/sections"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func richSectionsShop() *data {
@@ -296,5 +299,102 @@ func TestLeavingTheTopicsBadgeClosesTheOpenTopic(t *testing.T) {
 	p.Do(page.Click{Kind: "badge", ID: sections.TopicsBadgeKind}, d)
 	if p.stacked() {
 		t.Fatal("the topic opened again with its badge")
+	}
+}
+
+// The leading N unread badge pops in gold, is never selected by default, opens a simple 1-line-each
+// heterogeneous list of unread items across kinds, and honors ui.by_pane_unread_badge=false opt-out.
+func TestUnreadBadgeFrontPoppingNotDefaultAndHeterogeneousRows(t *testing.T) {
+	d := richSectionsShop()
+	d.recs["turn"][1].Props["unread"] = true
+	d.recs["turn"][1].Props["status"] = "done"
+	d.recs["turn"][1].Props["harness"] = "claude"
+	d.recs["page"][0].Props["unread"] = true
+	d.add("comment", "cmt-1", 8*time.Minute, map[string]any{
+		"authorPaneId": "pane-ask", "author": "alice", "title": "Check checkout edge case", "unread": true,
+	})
+
+	p := open(d, 150, 44)
+	lines := frame(p, d, 150, 44)
+	scr := strings.Join(lines, "\n")
+	// 4 unread: ques-1 (new decision), turn-1 (unread done), pg-1 (unread page), cmt-1 (unread comment).
+	if !strings.Contains(scr, "4 unread") {
+		t.Fatalf("expected '4 unread' badge at front of strip:\n%s", scr)
+	}
+	if idxU, idxD := strings.Index(scr, "4 unread"), strings.Index(scr, "1 decision"); idxU < 0 || idxD < 0 || idxU > idxD {
+		t.Fatalf("expected '4 unread' before '1 decision':\n%s", scr)
+	}
+	// Not selected by default: TOPICS is shown, not UNREAD.
+	if !strings.Contains(scr, "TOPICS") || strings.Contains(scr, "UNREAD") {
+		t.Fatalf("unread badge must not be selected by default:\n%s", scr)
+	}
+
+	// Verify unique gold theme fill (never focus color while unfocused).
+	pal := p.pal
+	screen := render.NewScreen(150, 44)
+	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: 150, H: 44}, Palette: pal, Live: true}, d)
+	foundGold := false
+	for y := range 44 {
+		if idx := strings.Index(lines[y], "4 unread"); idx >= 0 {
+			x := runewidth.StringWidth(lines[y][:idx])
+			cell := screen.CellAt(x, y)
+			if cell.BG == pal.Gold && cell.FG == pal.Bg {
+				foundGold = true
+			}
+			if cell.BG == pal.Focus {
+				t.Fatalf("unfocused unread badge must not use Focus color")
+			}
+		}
+	}
+	if !foundGold {
+		t.Fatalf("expected unread badge to render with distinct Gold bg and Bg fg")
+	}
+
+	// Clicking the unread badge shows the simple 1-line-each heterogeneous UNREAD list.
+	p.Do(page.Click{Kind: "badge", ID: sections.UnreadBadgeKind}, d)
+	uScr := strings.Join(frame(p, d, 150, 44), "\n")
+	for _, want := range []string{"UNREAD", "Check checkout edge case", "comment", "Rollout Plan", "page", "Delete the old steps now?", "decision"} {
+		if !strings.Contains(uScr, want) {
+			t.Fatalf("UNREAD inline section missing %q:\n%s", want, uScr)
+		}
+	}
+	// Enter on the badge focuses the first unread row; Enter opens it cleanly.
+	press(p, d, "open")
+	if p.stop != stopDocs {
+		t.Fatalf("enter on unread badge should focus inline unread rows, got stop=%q", p.stop)
+	}
+	if eff := press(p, d, "open"); len(eff) != 1 {
+		t.Fatalf("enter on unread comment row = %#v, want 1 Open effect", eff)
+	}
+
+	// Opt-out (ui.by_pane_unread_badge = false) hides the unread badge.
+	d.disable(sections.UnreadBadgeSetting)
+	p.builtAt = time.Time{}
+	off := strings.Join(frame(p, d, 150, 44), "\n")
+	if strings.Contains(off, "4 unread") {
+		t.Fatalf("opt-out %s=false still showed unread badge:\n%s", sections.UnreadBadgeSetting, off)
+	}
+}
+
+// When a pane has only the unread badge, nothing is selected by default until the owner clicks or enters it.
+func TestSoleUnreadBadgeIsNotSelectedByDefault(t *testing.T) {
+	d := &data{recs: map[string][]domain.Record{}, reads: new(int)}
+	d.pane("pane-only", "quiet worker", "idle")
+	d.add("turn", "t-only", time.Minute, map[string]any{
+		"paneId": "pane-only", "harness": "claude", "status": "done", "unread": true, "prompt": "Ping", "response": "Pong ready",
+	})
+	p := open(d, 132, 36)
+	scr := strings.Join(frame(p, d, 132, 36), "\n")
+	if !strings.Contains(scr, "1 unread") {
+		t.Fatalf("expected '1 unread' badge:\n%s", scr)
+	}
+	if strings.Contains(scr, "UNREAD") {
+		t.Fatalf("sole unread badge must not auto-open UNREAD section by default:\n%s", scr)
+	}
+	// Clicking it opens the UNREAD section and lists the unread turn.
+	p.Do(page.Click{Kind: "badge", ID: sections.UnreadBadgeKind}, d)
+	opened := strings.Join(frame(p, d, 132, 36), "\n")
+	if !strings.Contains(opened, "UNREAD") || !strings.Contains(opened, "Pong ready") {
+		t.Fatalf("clicking sole unread badge should show UNREAD section:\n%s", opened)
 	}
 }

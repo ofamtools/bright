@@ -159,3 +159,96 @@ func TestDefaultBadgeAtTakesKindsAndTheirNames(t *testing.T) {
 		}
 	}
 }
+
+func TestUnreadBadgeFrontOfListHeterogeneousAndNotDefault(t *testing.T) {
+	t0 := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	pane := domain.Record{Kind: "pane", ID: "pane-1", Props: map[string]any{"title": "worker", "unread": true}}
+	turnDone := domain.Record{Kind: "turn", ID: "t-1", UpdatedAt: t0.Add(4 * time.Minute), Props: map[string]any{
+		"paneId": "pane-1", "harness": "claude", "status": "done", "unread": true, "prompt": "Fix race", "response": "Fixed the worker race.\nMore details.",
+	}}
+	turnRunning := domain.Record{Kind: "turn", ID: "t-run", UpdatedAt: t0.Add(5 * time.Minute), Props: map[string]any{
+		"paneId": "pane-1", "harness": "claude", "status": "running", "unread": true, "prompt": "Still going",
+	}}
+	turnShell := domain.Record{Kind: "turn", ID: "t-sh", UpdatedAt: t0.Add(5 * time.Minute), Props: map[string]any{
+		"paneId": "pane-1", "harness": "shell", "status": "done", "unread": true, "prompt": "ls", "response": "ok",
+	}}
+	turnRead := domain.Record{Kind: "turn", ID: "t-read", UpdatedAt: t0.Add(time.Minute), Props: map[string]any{
+		"paneId": "pane-1", "harness": "claude", "status": "done", "unread": false, "prompt": "Old", "response": "Done",
+	}}
+	decNew := domain.Record{Kind: "decision", ID: "dec-1", UpdatedAt: t0.Add(3 * time.Minute), Props: map[string]any{
+		"paneId": "pane-1", "status": "open", "direction": "from_agent", "title": "Ship now?", "groupTitle": "Release",
+	}}
+	pg := domain.Record{Kind: "page", ID: "pg-1", UpdatedAt: t0.Add(2 * time.Minute), Props: map[string]any{
+		"paneId": "pane-1", "title": "Rollout Plan", "slug": "rollout", "unread": true,
+	}}
+	cmt := domain.Record{Kind: "comment", ID: "cmt-1", UpdatedAt: t0.Add(time.Minute), Props: map[string]any{
+		"authorPaneId": "pane-1", "author": "alice", "body": "Check nil case\nsecond line", "unread": true,
+	}}
+	docRead := domain.Record{Kind: "document", ID: "doc-1", UpdatedAt: t0, Props: map[string]any{
+		"paneId": "pane-1", "title": "Spec", "unread": false,
+	}}
+
+	in := PaneInput{
+		Pane:         pane,
+		Turns:        []domain.Record{turnDone, turnRunning, turnShell, turnRead},
+		Questions:    []domain.Record{decNew},
+		Documents:    []domain.Record{docRead},
+		ExtraByPane:  map[string]map[string][]domain.Record{"page": {"pane-1": {pg}}, "comment": {"pane-1": {cmt}}},
+		AllDotBadges: true, BadgeSection: true, UnreadBadge: true, TopicCount: 2,
+	}
+	badges := BuildBadges(stubSnap{}, in)
+	if len(badges) < 2 || badges[0].Kind() != UnreadBadgeKind || badges[0].Label() != "4 unread" {
+		t.Fatalf("expected leading '4 unread' badge, got %+v", badges)
+	}
+	if BadgeSectionHeading(badges[0]) != "UNREAD" {
+		t.Fatalf("BadgeSectionHeading(unread) = %q, want UNREAD", BadgeSectionHeading(badges[0]))
+	}
+	// Never selected by default unless explicitly requested.
+	if got := badges[DefaultBadgeAt(badges, "topics")].Kind(); got != TopicsBadgeKind {
+		t.Errorf("default topics selected %q, want topics", got)
+	}
+	if got := badges[DefaultBadgeAt(badges, "")].Kind(); got != "questions" {
+		t.Errorf("blank default selected %q, want questions (skip unread)", got)
+	}
+	if got := badges[DefaultBadgeAt(badges, "first")].Kind(); got != "questions" {
+		t.Errorf("first default selected %q, want questions (skip unread)", got)
+	}
+	if got := badges[DefaultBadgeAt(badges, "unread")].Kind(); got != UnreadBadgeKind {
+		t.Errorf("explicit unread default selected %q, want unread", got)
+	}
+	if got := DefaultBadgeAt([]Badge{badges[0]}, "topics"); got != -1 {
+		t.Errorf("sole unread badge default index = %d, want -1", got)
+	}
+	if got := DefaultBadgeAt([]Badge{badges[0]}, "unread"); got != 0 {
+		t.Errorf("sole unread badge explicit unread index = %d, want 0", got)
+	}
+
+	// Heterogeneous 1-line rows sorted newest first with kind labels.
+	rows := RowsForBadge(badges[0], "pane-1")
+	if len(rows) != 4 {
+		t.Fatalf("RowsForBadge(unread) = %d rows, want 4: %+v", len(rows), rows)
+	}
+	wantIDs := []string{"turn:t-1", "decision:dec-1", "page:pg-1", "comment:cmt-1"}
+	if gotIDs := DocIDs(rows); !slices.Equal(gotIDs, wantIDs) {
+		t.Fatalf("unread row order = %v, want %v", gotIDs, wantIDs)
+	}
+	if rows[0].Title() != "Fixed the worker race. More details." || rows[0].Meta() != "turn · claude" || rows[0].Glyph() != "●" {
+		t.Errorf("turn row = %+v", rows[0])
+	}
+	if rows[1].Title() != "Ship now?" || rows[1].Meta() != "decision · Release" || rows[1].Glyph() != "?" {
+		t.Errorf("decision row = %+v", rows[1])
+	}
+	if rows[2].Title() != "Rollout Plan" || rows[2].Meta() != "page · /rollout" || rows[2].Glyph() != "◫" {
+		t.Errorf("page row = %+v", rows[2])
+	}
+	if rows[3].Title() != "Check nil case second line" || rows[3].Meta() != "comment · alice" || rows[3].Glyph() != "❞" {
+		t.Errorf("comment row = %+v", rows[3])
+	}
+
+	// Opt-out hides the unread badge completely.
+	in.UnreadBadge = false
+	off := BuildBadges(stubSnap{}, in)
+	if len(off) > 0 && off[0].Kind() == UnreadBadgeKind {
+		t.Fatalf("UnreadBadge=false still emitted unread badge: %+v", off)
+	}
+}

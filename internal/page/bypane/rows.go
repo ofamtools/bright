@@ -498,7 +498,7 @@ func (p *Page) openDoc() []page.Effect {
 		if item.Action() != "" {
 			return []page.Effect{page.Run{Action: item.Action(), Args: item.ActionArgs()}}
 		}
-		if item.Record().Kind == "question" || item.Record().Kind == "decision" {
+		if item.Record().Kind == "question" || item.Record().Kind == "decision" || item.Record().Kind == "turn" {
 			return []page.Effect{page.Follow{Record: item.Record()}}
 		}
 		return []page.Effect{page.Open{Ref: item.Record().Ref()}}

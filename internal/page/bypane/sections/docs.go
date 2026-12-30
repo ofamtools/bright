@@ -70,6 +70,10 @@ func DocGlyph(kind string) (glyph, tone string) {
 		return "▤", "gold"
 	case "checklist", "checklist_item":
 		return "☐", "teal"
+	case "turn":
+		return "●", "cyan"
+	case "comment":
+		return "❞", "cyan"
 	default:
 		return "·", "dim"
 	}
@@ -120,14 +124,17 @@ func RowsForBadge(b Badge, paneID string) []DocRow {
 	for _, rec := range recs {
 		glyph, tone := DocGlyph(rec.Kind)
 		meta := cmp.Or(HostOrPath(rec), rec.StringProp("status"), rec.StringProp("state"), rec.StringProp("branch"))
-		if b.Kind() == "questions" {
+		if b.Kind() == "questions" || rec.Kind == "question" || rec.Kind == "decision" {
 			if grp := strings.TrimSpace(cmp.Or(rec.StringProp("batchTitle"), rec.StringProp("groupTitle"))); grp != "" {
 				meta = grp
 			}
 		}
-		title := strings.TrimSpace(rec.Title())
-		if title == "" || title == rec.ID {
-			title = cmp.Or(strings.TrimSpace(rec.StringProp("slug")), meta, rec.ID)
+		if rec.Kind == "comment" {
+			meta = cmp.Or(strings.TrimSpace(rec.StringProp("author")), meta)
+		}
+		title := rowTitle(rec, meta)
+		if b.Kind() == UnreadBadgeKind {
+			meta = unreadMeta(rec, meta)
 		}
 		at := rec.UpdatedAt
 		if at.IsZero() {
@@ -139,6 +146,32 @@ func RowsForBadge(b Badge, paneID string) []DocRow {
 		return cmp.Or(b.At().Compare(a.At()), cmp.Compare(a.Record().Kind, b.Record().Kind), cmp.Compare(a.Record().ID, b.Record().ID))
 	})
 	return out
+}
+
+func rowTitle(rec domain.Record, meta string) string {
+	switch rec.Kind {
+	case "turn":
+		return OneLine(cmp.Or(strings.TrimSpace(rec.StringProp("title")), domain.TurnAnswer(rec), strings.TrimSpace(rec.StringProp("prompt")), rec.ID))
+	case "comment":
+		return OneLine(cmp.Or(strings.TrimSpace(rec.StringProp("title")), strings.TrimSpace(rec.StringProp("body")), rec.ID))
+	}
+	title := OneLine(rec.Title())
+	if title == "" || title == rec.ID {
+		title = OneLine(cmp.Or(strings.TrimSpace(rec.StringProp("slug")), meta, rec.ID))
+	}
+	return title
+}
+
+func unreadMeta(rec domain.Record, detail string) string {
+	kind := kindWord(rec.Kind)
+	detail = OneLine(detail)
+	if rec.Kind == "turn" {
+		detail = OneLine(rec.StringProp("harness"))
+	}
+	if detail == "" || strings.EqualFold(detail, kind) {
+		return kind
+	}
+	return kind + " · " + detail
 }
 
 // HostOrPath returns the clean host/domain for a link URL or shortened path for a file/document.

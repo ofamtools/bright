@@ -349,8 +349,7 @@ func (p *Page) readWork(s page.Snapshot) declarative.Reading {
 
 func (p *Page) readBadges(page.Snapshot) declarative.Reading {
 	_, focused := p.focusedBadge()
-	onBadges := p.side == sideContent && p.stop == stopBadges
-	badgeSec := p.det.badgeSectionOn()
+	onBadges, badgeSec, selIdx := p.side == sideContent && p.stop == stopBadges, p.det.badgeSectionOn(), max(0, focused)
 	var out declarative.Reading
 	for i, b := range p.badges() {
 		i, b := i, b
@@ -358,8 +357,9 @@ func (p *Page) readBadges(page.Snapshot) declarative.Reading {
 			return []value.Field{
 				text("label", " "+b.Label()+" "),
 				flag("urgent", b.Urgent()),
+				flag("unread", b.Kind() == sections.UnreadBadgeKind),
 				flag("chosen", badgeSec && i == focused),
-				flag("sel", onBadges && i == focused),
+				flag("sel", onBadges && i == selIdx),
 			}
 		}})
 	}
