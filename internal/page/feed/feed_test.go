@@ -300,3 +300,67 @@ func TestFeedCardsAndSignalsViewport(t *testing.T) {
 		t.Fatalf("signals scrolled viewport = [%d,%d], want top>0 bottom=%d", c.ViewTop, c.ViewBottom, len(sigs)-1)
 	}
 }
+
+type versionedFeed struct {
+	fakeSnap
+	version   int64
+	documents int
+}
+
+func (s *versionedFeed) Version() int64              { return s.version }
+func (s *versionedFeed) RecordsVersion(string) int64 { return s.version }
+func (s *versionedFeed) Records(kind string) iter.Seq[domain.Record] {
+	if kind == "document" {
+		s.documents++
+	}
+	return s.fakeSnap.Records(kind)
+}
+
+func TestFeedReusesCardsAndRefreshesLiveText(t *testing.T) {
+	tr := domain.Record{Kind: "turn", ID: "new", CreatedAt: time.Unix(1, 0), Props: map[string]any{"paneId": "p", "prompt": "Hello"}}
+	old := domain.Record{Kind: "turn", ID: "old", Props: map[string]any{"paneId": "p"}}
+	s := &versionedFeed{fakeSnap: fakeSnap{
+		records: map[string][]domain.Record{"turn": {tr, old}},
+		alive:   map[string]bool{"p": true}, recent: map[string][]string{"p": {"before"}},
+	}}
+	spec, _ := Specs(nil)
+	p := spec.New().(*Page)
+	first := p.filteredTurns(s)
+	if again := p.filteredTurns(s); &first[0] != &again[0] || first[0].ID != "new" {
+		t.Fatal("card order was rebuilt or wrong")
+	}
+	p.Do(SetPaneTurn("p", 1), s)
+	if p.filteredTurns(s)[0].ID != "old" {
+		t.Fatal("paging left a stale card")
+	}
+	s.reply, s.replying = tr.Ref(), true
+	if p.filteredTurns(s)[0].ID != "new" {
+		t.Fatal("reply left a stale card")
+	}
+
+	read := func(width int) []string {
+		_, answer, _, _ := p.measureStackedCard(tr, width, 24, s)
+		return answer
+	}
+	original := read(60)
+	if again := read(60); len(original) == 0 || &original[0] != &again[0] {
+		t.Fatal("preview was rebuilt")
+	}
+	if narrow := read(30); &original[0] == &narrow[0] {
+		t.Fatal("width change missed")
+	}
+	s.recent["p"][0] = "after"
+	if got := read(30); !slices.Contains(got, "after") {
+		t.Fatalf("stale live tail %q", got)
+	}
+	p.signalRecords(s)
+	p.signalRecords(s)
+	if s.documents != 1 {
+		t.Fatalf("read documents %d times", s.documents)
+	}
+	s.records["document"] = []domain.Record{{Kind: "document", ID: "doc"}}
+	s.version++
+	if len(p.signalRecords(s)) != 1 {
+		t.Fatal("new signal missed")
+	}
+}

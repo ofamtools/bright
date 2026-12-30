@@ -27,7 +27,14 @@
              {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [
                {"use": "text", "args": {"prop": "filterHint", "tone": {"live && inFilterBar": "focus", "": "muted"}}}]}]},
            {"use": "box"}]}]},
-       {"use": "box"},
+       {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
+         {"use": "line", "when": "paged", "args": {"gap": 1}, "children": [
+           {"use": "box", "args": {"hit": "action", "hitID": "previous", "fill": "surface"}, "children": [
+             {"use": "text", "args": {"text": " ◀ ", "tone": "accent"}}]},
+           {"use": "box", "args": {"hit": "action", "hitID": "pager"}, "children": [
+             {"use": "text", "args": {"prop": "indicator", "tone": "text", "weight": "bold", "cut": true}}]},
+           {"use": "box", "args": {"hit": "action", "hitID": "next", "fill": "surface"}, "children": [
+             {"use": "text", "args": {"text": " ▶ ", "tone": "accent"}}]}]}]},
        {"use": "box", "args": {"hit": "region", "hitID": "list"}, "children": [
          {"use": "rows", "when": "welcome", "args": {"tracks": [2, 6, 1, 6, "*"], "pad": [0, 1, 0, 1]}, "children": [
            {"use": "stack", "children": [

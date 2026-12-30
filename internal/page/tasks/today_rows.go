@@ -125,7 +125,7 @@ func (p *Page) cycleTodayView(arg string, s page.Snapshot) []page.Effect {
 	return []page.Effect{page.Status{Text: fmt.Sprintf("Today view: %s (%d · %s)", todayViewLabel(view), len(rows), date)}}
 }
 
-func (p *Page) drawTodayTabsBar(c page.Canvas, r render.Rect, s page.Snapshot) {
+func (p *Page) drawTodayTabsBar(c page.Canvas, r render.Rect, counts map[string]int, s page.Snapshot) {
 	today := todayISO(s)
 	date := cmp.Or(p.todayDate, today)
 	prefix := "Today "
@@ -137,7 +137,7 @@ func (p *Page) drawTodayTabsBar(c page.Canvas, r render.Rect, s page.Snapshot) {
 		if line.room() <= 0 {
 			break
 		}
-		label := fmt.Sprintf("%s (%d)", todayViewLabel(id), p.countOnScreen(p.todayRowsFor(s, date, id), p.view, s))
+		label := fmt.Sprintf("%s (%d)", todayViewLabel(id), counts[id])
 		if id == p.activeTodayView(s) {
 			line.chip("["+label+"]", "bg", "amber").zone("today_tab", id, i).skip(1)
 		} else {

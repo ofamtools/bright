@@ -9,6 +9,7 @@ import (
 
 // board holds the outliner cursor and inline editor shared by the Tasks page and modal.
 type board struct {
+	changed        uint64
 	taskIdx        int
 	editing        bool
 	editID         string
@@ -166,6 +167,7 @@ func (b *board) holdForScope(scopeID, taskID string) {
 	if scopeID == "" || taskID == "" {
 		return
 	}
+	b.changed++
 	if b.scopeHeldFor != scopeID {
 		b.scopeHeldFor = scopeID
 		clear(b.scopeHeld)
@@ -178,6 +180,7 @@ func (b *board) holdForScope(scopeID, taskID string) {
 
 func (b *board) unholdForScope(taskID string) {
 	if taskID != "" && b.scopeHeld != nil {
+		b.changed++
 		delete(b.scopeHeld, taskID)
 	}
 }
@@ -221,6 +224,7 @@ func (b *board) isCollapsedFor(id string, def func(string) bool) bool {
 }
 
 func (b *board) setCollapsed(id string, on bool) {
+	b.changed++
 	if on {
 		b.collapsed[id] = true
 		delete(b.expanded, id)
@@ -248,6 +252,7 @@ func (b *board) collapseAll(ids []string) int {
 }
 
 func (b *board) expandAll(parents []string, isCollapsed func(string) bool) int {
+	b.changed++
 	n := len(b.collapsed)
 	for _, id := range parents {
 		if !b.collapsed[id] && isCollapsed != nil && isCollapsed(id) {

@@ -10,11 +10,12 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 	idx := p.index.of(s)
 	p.settleScreens(modalOpen, s)
 	p.followActive(modalOpen, s)
-	base := p.baseTasks(s)
+	var fv taskFoldView
 	if modalOpen && !p.twoScreens(s) {
-		base = filterTasksByScope(allTasks(s), s, "", nil)
+		fv = p.coveredSettle.read(p.outlineStamp(s), func() taskFoldView { return p.foldViewFor(filterTasksByScope(allTasks(s), s, "", nil), true, s) })
+	} else {
+		fv = p.foldView(s)
 	}
-	fv := p.foldViewFor(base, modalOpen, s)
 	tasks := fv.rows()
 	p.gradient.step(s.Now(), tasksRunningGradientEnabled(s) && !modalOpen, tasksGradientSpeed(s), p.index.anyRunningPane(tasks))
 	curIdx := p.at(len(tasks))

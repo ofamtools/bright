@@ -204,6 +204,14 @@ func threadCardMatches(card threadCard, matcher domain.FilterMatcher, s page.Sna
 }
 
 func (p *Page) threadCardPage(taskID string, turns []domain.Record, s page.Snapshot) (hubPage, map[domain.Ref]threadCard) {
+	result := p.threadPages.read(p.hubStamp(taskID, s), func() threadPage {
+		pg, cards := p.groupedThreads(taskID, turns, s)
+		return threadPage{open: pg, cards: cards}
+	})
+	return result.open, result.cards
+}
+
+func (p *Page) groupedThreads(taskID string, turns []domain.Record, s page.Snapshot) (hubPage, map[domain.Ref]threadCard) {
 	kept := slices.DeleteFunc(slices.Clone(turns), func(rec domain.Record) bool { return !p.passes(taskID, rec) })
 	var replyAnchor domain.Ref
 	if rep, open := s.Replying(); open {

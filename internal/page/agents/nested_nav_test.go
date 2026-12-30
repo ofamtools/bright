@@ -574,3 +574,62 @@ func TestPreviewedAgentsShowsNoFocusAndKeepsIt(t *testing.T) {
 		}
 	}
 }
+
+func (nestedWorld) FilterMode(string) domain.FilterModeSpec { return domain.FilterModeSpec{} }
+
+type versionedAgents struct {
+	nestedWorld
+	epoch, turns int64
+	turnReads    int
+	search       string
+}
+
+func (s *versionedAgents) Epoch() int64   { return s.epoch }
+func (s *versionedAgents) Search() string { return s.search }
+func (s *versionedAgents) RecordsVersion(kind string) int64 {
+	if kind == "turn" {
+		return s.turns
+	}
+	return s.epoch
+}
+func (s *versionedAgents) Records(kind string) iter.Seq[domain.Record] {
+	if kind == "turn" {
+		s.turnReads++
+	}
+	return s.nestedWorld.Records(kind)
+}
+
+func TestAgentsReuseRailAndPaneTurns(t *testing.T) {
+	s := &versionedAgents{nestedWorld: sampleNestedWorld()}
+	p := Spec().New().(*Page)
+	pal := render.DefaultPalette()
+	first := p.nestedList(s, pal)
+	p.SideNav(s)
+	if again := p.nestedList(s, pal); &first.Items[0] != &again.Items[0] {
+		t.Fatal("rail rebuilt on repeated read")
+	}
+	s.panes[0].Record.Props["title"] = "Changed live"
+	if changed := p.nestedList(s, pal); &first.Items[0] == &changed.Items[0] {
+		t.Fatal("live pane change missed")
+	}
+	s.search = "no such pane"
+	if p.nestedList(s, pal).OpenCount != 0 {
+		t.Fatal("search change missed")
+	}
+
+	s.turnReads = 0
+	if got := p.paneTurnsChronological("p1", s); len(got) != 1 {
+		t.Fatal(got)
+	}
+	p.paneTurnsChronological("p2", s)
+	if s.turnReads != 1 {
+		t.Fatalf("read turns %d times", s.turnReads)
+	}
+	s.records["turn"] = append(s.records["turn"],
+		domain.Record{Kind: "turn", ID: "earlier", Props: map[string]any{"paneId": "p1"}},
+		domain.Record{Kind: "turn", ID: "gone", Props: map[string]any{"paneId": "p1", "archived": true}})
+	s.turns++
+	if got := p.paneTurnsChronological("p1", s); len(got) != 2 || got[0].ID != "earlier" {
+		t.Fatal(got)
+	}
+}

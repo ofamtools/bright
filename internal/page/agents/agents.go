@@ -13,7 +13,9 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/panestage"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 type Page struct {
@@ -45,6 +47,11 @@ type Page struct {
 
 	shell         *panestage.Shell
 	includeClosed bool
+
+	navStamp                 string
+	navLists                 map[render.Palette]panenav.List
+	turnsEpoch, turnsVersion int64
+	turnsByPane              map[string][]domain.Record
 
 	// Per-frame declarative sub-host view state.
 	drawW, drawH      int

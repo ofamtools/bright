@@ -578,21 +578,10 @@ func (p *Page) measureColumnRow(tr domain.Record, cardBoxW int, s page.Snapshot)
 	hasLeft, hasRight := p.turnPeekSides(tr, s)
 	mainBox, _, _ := cardMainRect(render.Rect{W: cardBoxW}, hasLeft, hasRight)
 	cardInnerW := max(10, mainBox.W-4)
-	var boxH int
-	switch p.cardViewMode(tr) {
-	case viewTurns:
-		boxH = 9
-	default:
-		promptLines, respLines := cardPreviewLines(tr, cardInnerW, s)
-		tagRow := 0
-		if len(tr.Tags()) > 0 {
-			tagRow = 1
-		}
-		boxH = 3 + max(1, len(promptLines)+len(respLines)) + tagRow
-		if boxH < 6 {
-			boxH = 6
-		}
+	if p.cardViewMode(tr) == viewTurns {
+		return 9 + dotRows, dotRows
 	}
+	_, _, boxH := p.layout(tr, s).measure(tr, cardInnerW, true, 0, s)
 	return boxH + dotRows, dotRows
 }
 
@@ -601,39 +590,11 @@ func (p *Page) measureStackedCard(tr domain.Record, contentW, availH int, s page
 	hasLeft, hasRight := p.turnPeekSides(tr, s)
 	mainBox, _, _ := cardMainRect(render.Rect{W: contentW}, hasLeft, hasRight)
 	innerW := max(14, mainBox.W-4)
-	expanded := p.expanded[tr.ID]
-
-	if expanded {
-		maxRespLines := max(12, availH-dotRows-6)
-		prompt := tr.StringProp("prompt")
-		promptLines = wrapText(prompt, innerW)
-		if len(promptLines) > 4 {
-			promptLines = promptLines[:4]
-		}
-		rawLines := splitNonEmpty(domain.AnswerWithNote(tr))
-		if len(rawLines) == 0 {
-			if pid := tr.StringProp("paneId"); pid != "" {
-				if liveTail := s.RecentLines(pid, max(3, maxRespLines)); len(liveTail) > 0 {
-					rawLines = liveTail
-				}
-			}
-		}
-		for _, l := range rawLines {
-			respLines = append(respLines, wrapText(l, innerW-2)...)
-		}
-		if len(respLines) > maxRespLines && domain.AnswerFromAgent(tr) {
-			// A whole answer is read from its beginning; the opened card has the rest.
-			respLines = append(respLines[:maxRespLines-1], "…")
-		}
-		if len(respLines) > maxRespLines {
-			respLines = respLines[len(respLines)-maxRespLines:]
-		}
-		boxH := max(5, 3+max(1, len(promptLines)+len(respLines)))
-		return promptLines, respLines, boxH + dotRows, dotRows
+	maxRespLines := 0
+	if p.expanded[tr.ID] {
+		maxRespLines = max(12, availH-dotRows-6)
 	}
-
-	promptLines, respLines = cardPreviewLines(tr, innerW, s)
-	boxH := max(5, 3+max(1, len(promptLines)+len(respLines)))
+	promptLines, respLines, boxH := p.layout(tr, s).measure(tr, innerW, false, maxRespLines, s)
 	return promptLines, respLines, boxH + dotRows, dotRows
 }
 
@@ -824,8 +785,7 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 
 	switch viewMode {
 	case viewTurns:
-		turns := turnsForCard(tr, s)
-		lines := buildConversationLines(turns, iw, pal, s)
+		lines := p.layout(tr, s).conversation(tr, iw, pal, s)
 		scroll := p.cardScroll[cardViewKey(tr)]
 		avail := max(1, contentBottom-contentTop)
 		if scroll > max(0, len(lines)-avail) {
@@ -837,7 +797,7 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 		}
 	default:
 		rowY := contentTop
-		promptLines, respLines := cardPreviewLines(tr, iw, s)
+		promptLines, respLines, _ := p.layout(tr, s).measure(tr, iw, true, 0, s)
 		tags := tr.Tags()
 		tagReserve := 0
 		if len(tags) > 0 && contentBottom-contentTop >= 2 {

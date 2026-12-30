@@ -65,6 +65,7 @@ func (p *Page) toggleTaskNotes(taskID string, s page.Snapshot) []page.Effect {
 	}
 	next := !cur
 	p.notesExpanded[taskID] = next
+	p.notesRevision++
 	if next {
 		return []page.Effect{page.Status{Text: "Expanded task thoughts & links inline (z n collapse)"}}
 	}

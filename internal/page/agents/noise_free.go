@@ -130,7 +130,7 @@ func (p *Page) noiseFreeMaxOffset(paneID string, w, h int, s page.Snapshot) int 
 	}
 	chat, _ := noiseFreeParts(inner, pane, s)
 	viewH := max(1, chat.H-1) // bottom 1 row is the Noise-Free footer
-	lines := buildNoiseFreeLines(pane, inner.W, render.DefaultPalette(), s)
+	lines := p.buildNoiseFreeLines(pane, inner.W, render.DefaultPalette(), s)
 	return max(0, len(lines)-viewH)
 }
 
@@ -216,36 +216,35 @@ type nfToolEntry struct {
 	output string
 }
 
-func paneTurnCount(paneID string, s page.Snapshot) int {
-	if s == nil || paneID == "" {
-		return 0
-	}
-	n := 0
-	for tr := range s.Records("turn") {
-		if !tr.BoolProp("archived") && strings.TrimSpace(tr.StringProp("paneId")) == paneID {
-			n++
-		}
-	}
-	return n
-}
-
-func paneTurnsChronological(paneID string, s page.Snapshot) []domain.Record {
+// The tab count, scroll limits and chat share one chronological index.
+// A new snapshot drops all panes, including ones no longer present.
+func (p *Page) paneTurnsChronological(paneID string, s page.Snapshot) []domain.Record {
 	if s == nil || paneID == "" {
 		return nil
 	}
-	var out []domain.Record
-	for tr := range s.Records("turn") {
-		if tr.BoolProp("archived") {
-			continue
+	versions, cacheable := s.(recordVersions)
+	if cacheable {
+		epoch, version := s.Epoch(), versions.RecordsVersion("turn")
+		if p.turnsByPane != nil && epoch == p.turnsEpoch && version == p.turnsVersion {
+			return p.turnsByPane[paneID]
 		}
-		if strings.TrimSpace(tr.StringProp("paneId")) == paneID {
-			out = append(out, tr)
+		p.turnsEpoch, p.turnsVersion = epoch, version
+	}
+	groups := make(map[string][]domain.Record)
+	for tr := range s.Records("turn") {
+		if id := strings.TrimSpace(tr.StringProp("paneId")); id != "" && !tr.BoolProp("archived") {
+			groups[id] = append(groups[id], tr)
 		}
 	}
-	slices.SortFunc(out, func(a, b domain.Record) int {
-		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
-	})
-	return out
+	for _, turns := range groups {
+		slices.SortFunc(turns, func(a, b domain.Record) int {
+			return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
+		})
+	}
+	if cacheable {
+		p.turnsByPane = groups
+	}
+	return groups[paneID]
 }
 
 func extractThinkingAndCleanResponse(tr domain.Record) (cleanResp, thinking string, inlineTools []nfToolEntry) {
@@ -432,9 +431,9 @@ func relativeAge(now, ts time.Time) string {
 	}
 }
 
-func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.Snapshot) []nfLine {
+func (p *Page) buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.Snapshot) []nfLine {
 	opts := readNoiseFreeOptions(s)
-	turns := paneTurnsChronological(pane.Record.ID, s)
+	turns := p.paneTurnsChronological(pane.Record.ID, s)
 	contentW := max(10, width-6) // 1 left pad + 2 gutter + 1 right pad + 2 breathing room
 
 	var arts []domain.Record
@@ -664,7 +663,7 @@ func (p *Page) drawNoiseFreePane(c page.Canvas, inner render.Rect, pane page.Pan
 	}
 
 	viewH := max(1, inner.H-1) // reserve bottom 1 row for crisp footer
-	lines := buildNoiseFreeLines(pane, inner.W, pal, s)
+	lines := p.buildNoiseFreeLines(pane, inner.W, pal, s)
 	total := len(lines)
 	maxOff := max(0, total-viewH)
 	off := min(p.noiseFreeScroll[pane.Record.ID], maxOff)

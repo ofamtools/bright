@@ -107,6 +107,12 @@ func (p *Page) hubRecordMatches(r domain.Record, matcher domain.FilterMatcher, s
 // sections is what the open tab lists of a task. Drawing, focus and scrolling all use it, so
 // a row is at the same index everywhere.
 func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) []hubSection {
+	return p.hubSections.read(p.hubStamp(taskID, s), func() []hubSection {
+		return p.buildSections(taskID, groups, s)
+	})
+}
+
+func (p *Page) buildSections(taskID string, groups hubGroups, s page.Snapshot) []hubSection {
 	if p.hubTab != 0 {
 		i := p.hubTab - 1
 		rows := groups[i]

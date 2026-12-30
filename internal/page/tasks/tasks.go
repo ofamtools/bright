@@ -77,6 +77,19 @@ type Page struct {
 	screens         screens // the root tasks, or one of them with its tree
 	forest          taskForest
 	sheets          map[string]*sheet // the views that the page draws with
+
+	sidebar        projection[taskStamp, []lists.Entry]
+	coveredSettle  projection[outlineStamp, taskFoldView]
+	coveredDraw    projection[outlineStamp, taskFoldView]
+	folded         projection[outlineStamp, taskFoldView]
+	headings       projection[outlineStamp, taskHeading]
+	layouts        [2]projection[layoutStamp, outline]
+	hubSections    projection[hubStamp, []hubSection]
+	threadPages    projection[hubStamp, threadPage]
+	activeKey      activeStamp
+	activeRevision uint64
+	notesRevision  uint64
+	filters        hubFilters
 }
 
 // Specs returns the full Tasks page and the Tasks modal, sharing one outliner board.

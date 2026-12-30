@@ -94,7 +94,7 @@ func (b *board) keep(visible []domain.Record) keptBoard {
 
 func (b *board) fold(k keptBoard) {
 	for _, id := range k.Collapsed {
-		b.collapsed[id] = true
+		b.setCollapsed(id, true)
 	}
 }
 
@@ -163,6 +163,8 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 		p.resumeHub(k.Hub, s)
 		p.todayOnly, p.todayDate, p.todayView, p.revealedID = k.TodayOnly, k.TodayDate, k.TodayView, k.Revealed
 		p.active.resume(k.Active)
+		p.activeRevision++
+		p.activeKey = activeStamp{}
 		p.dockFocus, p.dockCollapsed, p.dockIdx, p.dockScroll = k.Dock.Focus, k.Dock.Collapsed, max(0, k.Dock.At), max(0, k.Dock.Top)
 		views := allTaskViews(p.listScopedAllTasks(s), p.index.of(s), s, p.active.picker(s))
 		p.view = max(0, slices.IndexFunc(views, func(v taskViewEntry) bool { return v.id == k.View }))
