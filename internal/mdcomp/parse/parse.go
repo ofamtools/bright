@@ -27,8 +27,16 @@ func letterAt(s string, i int) bool {
 	return i >= 0 && i < len(s) && (s[i] == '_' || unicode.IsLetter(rune(s[i])) || unicode.IsDigit(rune(s[i])))
 }
 
-// Inline splits a line into **bold**, *italic*, `code`, [label](url), and bare URL spans.
+// Inline splits a line into **bold**, *italic*, `code`, [label](url), bare URLs, and
+// inline <tag ...>...</tag> markers while keeping inner styling intact.
 func Inline(s string) []Span {
+	if spans, ok := splitInlineXML(s, parseInlineMarks); ok {
+		return spans
+	}
+	return parseInlineMarks(s)
+}
+
+func parseInlineMarks(s string) []Span {
 	var out []Span
 	pos := 0
 	for _, m := range inlineMark.FindAllStringSubmatchIndex(s, -1) {
@@ -179,6 +187,10 @@ func Parse(md string) []Block {
 				out, i = append(out, Divider{}), i+1
 				continue
 			}
+			if xb, next, ok := parseXMLBlock(raw, i); ok {
+				out, i = append(out, xb), next
+				continue
+			}
 			if lvl, text, ok := HeadingLine(trim); ok {
 				out, i = append(out, Heading{Level: lvl, Text: text, Spans: Inline(text)}), i+1
 				continue
@@ -222,6 +234,9 @@ func Parse(md string) []Block {
 			}
 			lines := []string{line}
 			for i++; i < len(raw) && !startsBlock(raw[i]); i++ {
+				if _, _, ok := parseXMLBlock(raw, i); ok {
+					break
+				}
 				lines = append(lines, raw[i])
 			}
 			out = append(out, Paragraph{Lines: lines})

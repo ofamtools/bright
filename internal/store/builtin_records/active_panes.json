@@ -37,6 +37,28 @@
       "value": "10m",
       "valueType": "enum"
     },
+    "ui.card_pane_snapshot": {
+      "category": "tasks",
+      "description": "When a turn has no agent response yet, fall back to a small live snapshot of the pane (@tail) on turn cards and expanded cards. Off (default): always show the last response received from the agent, including mid-turn replies before the final answer.",
+      "pages": [
+        "tasks",
+        "agents"
+      ],
+      "title": "Card Pane Snapshot Fallback",
+      "value": false,
+      "valueType": "bool"
+    },
+    "turns.live_refresh_seconds": {
+      "category": "agents",
+      "description": "How often in-progress turns re-check the agent's transcript file for new intermediate responses (seconds; fallback default 2).",
+      "pages": [
+        "tasks",
+        "agents"
+      ],
+      "title": "Live Turn Transcript Refresh (Seconds)",
+      "value": 2,
+      "valueType": "int"
+    },
     "ui.thread_card_summary": {
       "category": "tasks",
       "description": "The card of a thread with several turns begins with its last 4 turns, each in one line: what you asked and how the agent's answer begins. The view turn.card says how. Off: the card shows only the newest prompt and answer.",

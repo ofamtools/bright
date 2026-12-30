@@ -11,6 +11,33 @@ const ThreadCardSummarySetting = "ui.thread_card_summary"
 // CleanPaneTailSetting leaves the agent tool's own lines out of the last lines of a pane.
 const CleanPaneTailSetting = "ui.pane_tail_clean"
 
+// CardPaneSnapshotSetting falls back to a small live terminal snapshot (@tail) on turn cards
+// and expanded cards when no agent response is available yet (default false).
+const CardPaneSnapshotSetting = "ui.card_pane_snapshot"
+
+// LiveRefreshSecondsSetting controls how often unfinished turns re-read their agent
+// transcript for intermediate (non-final) replies (fallback default: 2s).
+const LiveRefreshSecondsSetting = "turns.live_refresh_seconds"
+
+// LastAgentResponse returns the most recent non-empty agent response across newest-first
+// turns (preferring agent-authored text over screen captures).
+func LastAgentResponse(turns []Record) string {
+	fallback := ""
+	for _, tr := range turns {
+		ans := strings.TrimSpace(AnswerOf(tr))
+		if ans == "" {
+			continue
+		}
+		if AnswerFromAgent(tr) {
+			return ans
+		}
+		if fallback == "" {
+			fallback = ans
+		}
+	}
+	return fallback
+}
+
 const (
 	digestAsk    = 60
 	digestAnswer = 110

@@ -22,8 +22,8 @@
       {
         "name": "answer",
         "show": "markdown",
-        "when": "{@answer|@tail}",
-        "text": "{@answer|@tail} {@more}",
+        "when": "{@answer|@lastResponse|@tail}",
+        "text": "{@answer|@lastResponse|@tail} {@more}",
         "style": {
           "lines": 6,
           "tight": true,
@@ -33,7 +33,7 @@
       {
         "name": "note",
         "show": "markdown",
-        "when": "!{@answer|@tail} && {@note}",
+        "when": "!{@answer|@lastResponse|@tail} && {@note}",
         "text": "*({@note})*",
         "style": {
           "color": "muted",
@@ -44,7 +44,7 @@
       {
         "name": "waiting",
         "show": "markdown",
-        "when": "!{@answer|@tail} && !{@note} && {prompt}",
+        "when": "!{@answer|@lastResponse|@tail} && !{@note} && {prompt}",
         "text": "*no answer yet*",
         "style": {
           "color": "muted"
