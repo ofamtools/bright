@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.255",
+  "date": "2026-12-30",
+  "summary": "Add New prompt action (prompt.new) and redesign Launch modal form",
+  "changes": [
+    {
+      "text": "Add New prompt action (prompt.new) and redesign Launch modal form",
+      "look": "Adds basic prompt.new action opening the Prompt Launch modal and upgrades Launch styling with framed Target & Session card, recessed Prompt Composer, two-column Inspector & Preview cards, clickable La"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.254",
   "date": "2026-12-30",
   "summary": "Remove inaccurate zero-lag claims from CLI, README, and formula",
