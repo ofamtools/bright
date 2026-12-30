@@ -89,6 +89,16 @@ func PaneLatestTurn(s Snapshot, paneID string) time.Time {
 	return time.Time{}
 }
 
+// PaneUnreadTurns is an optional Snapshot capability: cached unread finished non-shell turns per pane.
+type PaneUnreadTurns interface{ PaneUnreadTurns(paneID string) int }
+
+func PaneUnreadCount(s Snapshot, paneID string) (int, bool) {
+	if u, ok := s.(PaneUnreadTurns); ok {
+		return u.PaneUnreadTurns(paneID), true
+	}
+	return 0, false
+}
+
 // UndoTreeSource is an optional Snapshot capability exposing the persistent branching undo/redo tree.
 type UndoTreeSource interface {
 	UndoTree() domain.UndoTreeSnapshot

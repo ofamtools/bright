@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/feed"
+	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/signals"
 	"ofam.dev/o-term/vt"
@@ -283,6 +285,31 @@ func (l *library) paneLatestTurn(paneID string) time.Time {
 	}
 	l.reads.setPaneLatest(latest)
 	return latest[paneID]
+}
+
+func (l *library) paneUnreadTurns(paneID string, ver int64, turns iter.Seq[domain.Record]) int {
+	if paneID == "" {
+		return 0
+	}
+	return l.reads.paneUnreadBy(paneID, ver, func() map[string]int {
+		counts := map[string]int{}
+		for tr := range turns {
+			if !panenav.IsFinishedUnreadTurn(tr) {
+				continue
+			}
+			if pid := strings.TrimSpace(tr.StringProp("paneId")); pid != "" {
+				counts[pid]++
+			}
+		}
+		return counts
+	})
+}
+
+func (a *App) paneUnreadTurns(paneID string) int {
+	if paneID == "" {
+		return 0
+	}
+	return a.lib.paneUnreadTurns(paneID, a.recordsVersion("turn"), a.withRevealed("turn", a.lib.cachedRecords("turn")))
 }
 
 func (a *App) replyingThread() (domain.Ref, bool) {

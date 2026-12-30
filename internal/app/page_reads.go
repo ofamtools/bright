@@ -28,6 +28,8 @@ type pageReads struct {
 	lists      map[latestQuery][]domain.Record
 	graphs     map[graphQuery]graphEntry
 	paneLatest map[string]time.Time
+	paneUnread map[string]int
+	unreadVer  int64
 	childPanes map[string][]domain.Record
 	childVer   int64
 }
@@ -48,6 +50,7 @@ func (r *pageReads) forget() {
 	r.panesSig = ""
 	r.graphs = nil
 	r.paneLatest = nil
+	r.paneUnread = nil
 	r.childPanes = nil
 }
 func (r *pageReads) syncPanes(sig string) {
@@ -65,7 +68,7 @@ func (r *pageReads) fresh() bool {
 		r.records = map[domain.Ref]domain.Record{}
 		r.lists = map[latestQuery][]domain.Record{}
 		r.graphs = map[graphQuery]graphEntry{}
-		r.paneLatest, r.childPanes = nil, nil
+		r.paneLatest, r.paneUnread, r.childPanes = nil, nil, nil
 	}
 	return true
 }
@@ -102,6 +105,17 @@ func (r *pageReads) setPaneLatest(m map[string]time.Time) {
 	if r.fresh() {
 		r.paneLatest = m
 	}
+}
+
+func (r *pageReads) paneUnreadBy(paneID string, ver int64, build func() map[string]int) int {
+	if r.fresh() && r.paneUnread != nil && r.unreadVer == ver {
+		return r.paneUnread[paneID]
+	}
+	m := build()
+	if r.fresh() {
+		r.paneUnread, r.unreadVer = m, ver
+	}
+	return m[paneID]
 }
 
 func (r *pageReads) childPanesBy(parentID string, ver int64, build func() map[string][]domain.Record) []domain.Record {
