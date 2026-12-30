@@ -275,7 +275,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}); err != nil {
 		return err
 	}
-	if err := errors.Join(seedLateDefaults(ctx, s), migrateChecklistItems(ctx, s), migrateTaskOrderOutOfProps(ctx, s)); err != nil {
+	if err := errors.Join(seedLateDefaults(ctx, s), seedWorkQueues(ctx, s), migrateChecklistItems(ctx, s), migrateTaskOrderOutOfProps(ctx, s)); err != nil {
 		return err
 	}
 	if err := s.BackfillRefRelations(ctx); err != nil {

@@ -1,11 +1,13 @@
 {
   "programs": {
     "git": "no agent program",
+    "ioreg": "macOS reads host HID idle time for #idle work queues",
     "open": "macOS opens a file or a page",
     "osascript": "macOS reads the clipboard",
     "pbpaste": "macOS reads the clipboard",
     "ps": "lists processes",
-    "xdg-open": "Linux opens a file or a page"
+    "xdg-open": "Linux opens a file or a page",
+    "xprintidle": "Linux reads X11 host idle time for #idle work queues"
   },
   "functions": {
     "internal/entry/entry.go run": "Bright's own program, after an update",

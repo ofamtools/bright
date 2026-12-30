@@ -46,6 +46,9 @@ func (v view) queueLines(q domain.Record) []line {
 		return append(v.problem(), text(margin, w, "There is no queue yet. bright pipeline read_file FILE brings the ones of a repo.", "muted"))
 	}
 	out := append(v.problem(), v.queueNames(q)...)
+	if isTagWorkQueue(q) {
+		out = append(out, v.tagQueueConfigLine(q)...)
+	}
 	runs := b.runsOf(q)
 	var current run
 	busy := false
@@ -79,7 +82,11 @@ func (v view) queueLines(q domain.Record) []line {
 		out = append(out, heading(margin, w, strings.ToUpper(current.pipeline()), "cyan", more...))
 		out = append(append(out, b.stepLines(current, margin+indent, w-indent, now)...), line{})
 	}
-	return append(out, v.table(q, runs, now)...)
+	out = append(out, v.table(q, runs, now)...)
+	if isTagWorkQueue(q) {
+		out = append(out, v.tagQueueWaitingLines(q, now)...)
+	}
+	return out
 }
 
 func (v view) problem() []line {
@@ -120,6 +127,9 @@ func (v view) waiting(q domain.Record) int {
 			n++
 		}
 	}
+	if isTagWorkQueue(q) {
+		n += len(v.tagQueueWaitingRecords(q))
+	}
 	return n
 }
 
@@ -135,6 +145,18 @@ func (v view) stateOf(q domain.Record, r run, busy bool) (string, string) {
 	}
 	if held {
 		return "Held: nothing starts until H is pressed again", "orange"
+	}
+	if isTagWorkQueue(q) {
+		if st := strings.TrimSpace(q.StringProp("lastStatus")); st != "" {
+			ink := "cyan"
+			if strings.HasPrefix(st, "Error") || strings.Contains(st, "busy") || strings.Contains(st, "Low disk") {
+				ink = "orange"
+			} else if strings.HasPrefix(st, "Pulled") {
+				ink = "emerald"
+			}
+			return st, ink
+		}
+		return "Ready: checks automatically", "cyan"
 	}
 	in := v.inQueue(q)
 	due, ok := v.due(q)
@@ -158,7 +180,148 @@ func (v view) stateOf(q domain.Record, r run, busy bool) (string, string) {
 	if slices.ContainsFunc(in, func(e domain.Record) bool { return e.StringProp("state") == domain.EntryReady }) {
 		return "Ready: r starts it", "cyan"
 	}
+	if st := strings.TrimSpace(q.StringProp("lastStatus")); st != "" && strings.Contains(st, "Stalled") {
+		return st, "orange"
+	}
 	return "Nothing runs now", "dim"
+}
+
+func isTagWorkQueue(q domain.Record) bool {
+	if strings.EqualFold(strings.TrimSpace(q.StringProp("queueKind")), "tag_work") {
+		return true
+	}
+	return len(domain.Strings(q.Props["matchTags"])) > 0 && q.StringProp("runPipelineId") == ""
+}
+
+func (v view) tagQueueConfigLine(q domain.Record) []line {
+	var parts []string
+	if tags := domain.Strings(q.Props["matchTags"]); len(tags) > 0 {
+		prefixed := make([]string, len(tags))
+		for i, t := range tags {
+			prefixed[i] = "#" + strings.TrimPrefix(strings.TrimSpace(t), "#")
+		}
+		parts = append(parts, "tags "+strings.Join(prefixed, ", "))
+	}
+	if q.BoolProp("requireIdle") {
+		sec := q.IntProp("idleAfterSec")
+		if sec <= 0 {
+			sec = 1800
+		}
+		parts = append(parts, "after "+took(time.Duration(sec)*time.Second)+" idle")
+	}
+	checkSec := q.IntProp("checkEverySec")
+	if checkSec <= 0 {
+		checkSec = 60
+	}
+	parts = append(parts, "checks every "+took(time.Duration(checkSec)*time.Second))
+	if maxA := q.IntProp("maxActiveAgents"); maxA > 0 {
+		parts = append(parts, "max "+domain.FormatValue(maxA)+" agents")
+	}
+	if prof := strings.TrimSpace(q.StringProp("profileId")); prof != "" {
+		parts = append(parts, "profile "+prof)
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	return []line{text(margin, v.inner(), strings.Join(parts, " · "), "muted")}
+}
+
+func (v view) tagQueueWaitingRecords(q domain.Record) []domain.Record {
+	if v.s == nil {
+		return nil
+	}
+	rawTags := domain.Strings(q.Props["matchTags"])
+	if len(rawTags) == 0 {
+		return nil
+	}
+	want := make([]string, 0, len(rawTags))
+	for _, t := range rawTags {
+		t = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(t), "#"))
+		if t != "" {
+			want = append(want, t)
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	activeRefs := map[string]bool{}
+	for _, e := range v.b.allEntries() {
+		if e.StringProp("queueId") != q.ID || v.b.group(e) == "" {
+			continue
+		}
+		if sr := strings.TrimSpace(e.StringProp("sourceRef")); sr != "" {
+			activeRefs[sr] = true
+		}
+		if tid := strings.TrimSpace(e.StringProp("taskId")); tid != "" {
+			activeRefs["task:"+tid] = true
+		}
+		if cid := strings.TrimSpace(e.StringProp("checklistId")); cid != "" {
+			activeRefs["checklist:"+cid] = true
+		}
+	}
+	matchesTag := func(rec domain.Record) bool {
+		for _, rt := range rec.Tags() {
+			if slices.Contains(want, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(rt), "#"))) {
+				return true
+			}
+		}
+		return false
+	}
+	search := domain.CompileFilterMode(v.s.FilterMode("*"), v.s.Search())
+	var out []domain.Record
+	for cl := range v.s.Records("checklist") {
+		if cl.BoolProp("archived") || !matchesTag(cl) || activeRefs[cl.Ref().String()] {
+			continue
+		}
+		if !search.IsEmpty() {
+			if _, ok := search.MatchRecord(cl, "title"); !ok {
+				continue
+			}
+		}
+		out = append(out, cl)
+	}
+	for tk := range v.s.Records("task") {
+		if tk.BoolProp("archived") || !matchesTag(tk) || activeRefs[tk.Ref().String()] {
+			continue
+		}
+		status := strings.ToLower(strings.TrimSpace(tk.StringProp("status")))
+		if status == "done" || status == "cancelled" || status == "canceled" {
+			continue
+		}
+		if !search.IsEmpty() {
+			if _, ok := search.MatchRecord(tk, "title"); !ok {
+				continue
+			}
+		}
+		out = append(out, tk)
+	}
+	return out
+}
+
+func (v view) tagQueueWaitingLines(q domain.Record, now time.Time) []line {
+	recs := v.tagQueueWaitingRecords(q)
+	if len(recs) == 0 {
+		return nil
+	}
+	w := v.inner()
+	out := []line{{}, heading(margin, w, "TAGGED & WAITING", "emerald", domain.FormatValue(len(recs)))}
+	cols := list.FitColumns(margin+indent, w-indent, []list.Column{
+		{ID: "title", Head: "ITEM", W: max(16, w*3/5)},
+		{ID: "kind", Head: "KIND", W: 10},
+		{ID: "age", Head: "AGE", W: 4, Right: true},
+	})
+	for _, rec := range recs {
+		l := row(cols, map[string]cell{
+			"title": {text: rec.Title(), ink: "text"},
+			"kind":  {text: rec.Kind, ink: "muted"},
+			"age":   {text: domain.AgeSince(rec.CreatedAt, now), ink: "muted"},
+		})
+		if v.s.Starred(rec) {
+			l.Cells = append(l.Cells, cell{x: margin, w: 1, text: render.StarGlyph, ink: "amber", bold: true})
+		}
+		out = append(out, l.on(margin-1, w+2, target{onMade, rec.Kind + "/" + rec.ID}))
+	}
+	return out
 }
 
 // due is when the queue starts by itself, as it is now.

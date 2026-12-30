@@ -1,0 +1,256 @@
+package workqueue
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/o-hostkit/sysstats"
+)
+
+type fakeMux struct {
+	mux.Backend
+	panes []mux.PaneInfo
+}
+
+func (f *fakeMux) List() []mux.PaneInfo { return append([]mux.PaneInfo(nil), f.panes...) }
+
+func openWorkQueueTestStore(t *testing.T) *store.Store {
+	t.Helper()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := store.SeedDefaults(context.Background(), st); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func healthyStats() sysstats.Snapshot {
+	return sysstats.Snapshot{
+		HasCPU:         true,
+		SysCPUPct:      22,
+		CPUCores:       8,
+		HasRAM:         true,
+		SysRAMPct:      45,
+		HasDisk:        true,
+		DiskFreeBytes:  120 << 30,
+		DiskTotalBytes: 500 << 30,
+	}
+}
+
+func TestParseIOHIDIdleNanos(t *testing.T) {
+	raw := []byte(`
+  | |   "HIDIdleTime" = 1860000000000
+  | |   "IOClass" = "IOHIDSystem"
+`)
+	d, ok := parseIOHIDIdleNanos(raw)
+	if !ok || d != 31*time.Minute {
+		t.Fatalf("parseIOHIDIdleNanos = (%v, %v), want (31m, true)", d, ok)
+	}
+}
+
+func TestIdleWorkQueueWaitsFor30mThenPollsEveryMinuteAndPlansWithSubitems(t *testing.T) {
+	ctx := context.Background()
+	st := openWorkQueueTestStore(t)
+	m := &fakeMux{}
+
+	parent, err := st.Create(ctx, "task", "t-idle-root", map[string]any{
+		"title":  "Refactor caching layer",
+		"status": "todo",
+		"tags":   []string{"queue:idle"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Create(ctx, "task", "t-idle-sub", map[string]any{
+		"title":    "Add cache invalidation metrics",
+		"status":   "todo",
+		"parentId": parent.ID,
+		"tags":     []string{"idle"}, // child also tagged: must NOT double-dispatch!
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var spawned []map[string]any
+	r := NewRunner(st, m, func(_ context.Context, args map[string]any) (domain.Record, error) {
+		spawned = append(spawned, args)
+		id := "pane-idle-1"
+		m.panes = append(m.panes, mux.PaneInfo{ID: id, Harness: "claude", Status: "running", Alive: true, TaskID: domain.FormatValue(args["taskId"])})
+		return domain.Record{Kind: "pane", ID: id}, nil
+	})
+	r.SetStatsFunc(healthyStats)
+
+	t0 := time.Date(2026, 12, 30, 16, 0, 0, 0, time.UTC)
+
+	// 1. Only 10 min idle (< 30m threshold): must NOT pull.
+	r.SetIdleFunc(func(context.Context) (time.Duration, bool) { return 10 * time.Minute, true })
+	sum, err := r.TickWorkQueues(ctx, t0, "queue-idle", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Pulled != 0 || len(spawned) != 0 {
+		t.Fatalf("expected 0 pulled while only 10m idle, got %+v", sum)
+	}
+
+	// 2. 31 min idle (>= 30m) and 1 min later: pulls parent with sub-item and planning-first protocol.
+	r.SetIdleFunc(func(context.Context) (time.Duration, bool) { return 31 * time.Minute, true })
+	sum, err = r.TickWorkQueues(ctx, t0.Add(time.Minute), "queue-idle", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Pulled != 1 || len(spawned) != 1 {
+		t.Fatalf("expected 1 item pulled when 31m idle, got pulled=%d spawned=%d outcomes=%+v", sum.Pulled, len(spawned), sum.Outcomes)
+	}
+	prompt := domain.FormatValue(spawned[0]["prompt"])
+	if !strings.Contains(prompt, "Refactor caching layer") || !strings.Contains(prompt, "Add cache invalidation metrics") {
+		t.Fatalf("prompt missing parent or sub-item:\n%s", prompt)
+	}
+	if !strings.Contains(prompt, "Planning Session First") {
+		t.Fatalf("prompt missing planning-first section:\n%s", prompt)
+	}
+
+	// 3. Next 1-minute tick: child must NOT be dispatched separately while parent is taken.
+	sum, err = r.TickWorkQueues(ctx, t0.Add(2*time.Minute), "queue-idle", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Pulled != 0 || len(spawned) != 1 {
+		t.Fatalf("expected no duplicate child pull, got pulled=%d spawned=%d", sum.Pulled, len(spawned))
+	}
+
+	// 4. Mark both tasks done -> next tick reconciles queue_entry to done.
+	_, _ = st.SetProperty(ctx, parent.Ref(), "status", "done")
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "task", ID: "t-idle-sub"}, "status", "done")
+	if _, err := r.TickWorkQueues(ctx, t0.Add(3*time.Minute), "queue-idle", false); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := st.List(ctx, domain.Query{Kind: "queue_entry", Filters: map[string]string{"queueId": "queue-idle"}})
+	if len(entries) != 1 || entries[0].StringProp("state") != domain.EntryDone {
+		t.Fatalf("expected reconciled done entry, got %+v", entries)
+	}
+}
+
+func TestReadyQueueHonorsSlotsSystemResourcesAndChecklists(t *testing.T) {
+	ctx := context.Background()
+	st := openWorkQueueTestStore(t)
+	m := &fakeMux{}
+
+	cl, err := st.Create(ctx, "checklist", "cl-ready", map[string]any{
+		"title":  "Ready Checklist",
+		"states": []string{"open", "done"},
+		"tags":   []string{"ready"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Create(ctx, "task", "t-cl-item", map[string]any{
+		"title":       "Ship ready checklist item",
+		"checklistId": cl.ID,
+		"status":      "open",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var spawned []map[string]any
+	r := NewRunner(st, m, func(_ context.Context, args map[string]any) (domain.Record, error) {
+		spawned = append(spawned, args)
+		return domain.Record{Kind: "pane", ID: "pane-ready-1"}, nil
+	})
+	t0 := time.Date(2026, 12, 30, 16, 0, 0, 0, time.UTC)
+
+	// 1. Overloaded CPU blocks pull.
+	hot := healthyStats()
+	hot.SysCPUPct = 94
+	r.SetStatsFunc(func() sysstats.Snapshot { return hot })
+	sum, err := r.TickWorkQueues(ctx, t0, "queue-ready", false)
+	if err != nil || sum.Pulled != 0 {
+		t.Fatalf("expected 0 pulled under high CPU, got sum=%+v err=%v", sum, err)
+	}
+
+	// 2. Full active agent slots blocks pull (default max 3).
+	r.SetStatsFunc(healthyStats)
+	m.panes = []mux.PaneInfo{
+		{ID: "p1", Harness: "claude", Status: "running", Alive: true},
+		{ID: "p2", Harness: "codex", Status: "working", Alive: true},
+		{ID: "p3", Harness: "antigravity", Status: "running", Alive: true},
+	}
+	sum, err = r.TickWorkQueues(ctx, t0.Add(time.Minute), "queue-ready", false)
+	if err != nil || sum.Pulled != 0 {
+		t.Fatalf("expected 0 pulled when 3/3 slots active, got sum=%+v err=%v", sum, err)
+	}
+
+	// 3. One slot opens -> pulls tagged checklist with all open items.
+	m.panes[2].Status = "idle"
+	sum, err = r.TickWorkQueues(ctx, t0.Add(2*time.Minute), "queue-ready", false)
+	if err != nil || sum.Pulled != 1 || len(spawned) != 1 {
+		t.Fatalf("expected 1 checklist pulled with open slot, got sum=%+v err=%v", sum, err)
+	}
+	if !strings.Contains(domain.FormatValue(spawned[0]["prompt"]), "Ship ready checklist item") {
+		t.Fatalf("expected checklist open items included in prompt:\n%s", spawned[0]["prompt"])
+	}
+}
+
+func TestReleaseQueueStallWatchdogSpawnsDrainAgentWhenUnchanged(t *testing.T) {
+	ctx := context.Background()
+	st := openWorkQueueTestStore(t)
+	m := &fakeMux{}
+
+	q, err := st.Create(ctx, "queue", "q-rel", map[string]any{
+		"title":            "Release Mabuchii",
+		"queueKind":        "pipeline",
+		"runPipelineId":    "release-what-is-ready",
+		"autoDrainStalled": true,
+		"stallCheckSec":    300,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Create(ctx, "queue_entry", "ent-stuck", map[string]any{
+		"title":   "Stuck branch",
+		"queueId": q.ID,
+		"state":   domain.EntryWaitsForYou,
+		"branch":  "fix/stuck-branch",
+		"commit":  "abc12345",
+		"reason":  "merge conflict on main",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var spawned []map[string]any
+	r := NewRunner(st, m, func(_ context.Context, args map[string]any) (domain.Record, error) {
+		spawned = append(spawned, args)
+		id := "pane-drain-1"
+		m.panes = append(m.panes, mux.PaneInfo{ID: id, Harness: "claude", Status: "running", Alive: true})
+		return domain.Record{Kind: "pane", ID: id}, nil
+	})
+	r.SetStatsFunc(healthyStats)
+	t0 := time.Date(2026, 12, 30, 16, 0, 0, 0, time.UTC)
+
+	// 1. First check snapshots waiting items without spawning.
+	sum, err := r.CheckStalledReleaseQueues(ctx, t0, q.ID, false)
+	if err != nil || sum.Spawned != 0 {
+		t.Fatalf("first check should snapshot without spawning, got %+v err=%v", sum, err)
+	}
+
+	// 2. Second check 5m later with exact same items -> spawns drain agent.
+	sum, err = r.CheckStalledReleaseQueues(ctx, t0.Add(5*time.Minute), q.ID, false)
+	if err != nil || sum.Spawned != 1 || len(spawned) != 1 {
+		t.Fatalf("second check with unchanged items should spawn drain agent, got %+v err=%v", sum, err)
+	}
+	if !strings.Contains(domain.FormatValue(spawned[0]["prompt"]), "fix/stuck-branch") {
+		t.Fatalf("drain prompt missing stalled branch:\n%s", spawned[0]["prompt"])
+	}
+
+	// 3. Third check 10m later while drain agent is still alive -> does NOT double-spawn.
+	sum, err = r.CheckStalledReleaseQueues(ctx, t0.Add(10*time.Minute), q.ID, false)
+	if err != nil || sum.Spawned != 0 || len(spawned) != 1 {
+		t.Fatalf("should not double-spawn while drain agent is alive, got %+v err=%v", sum, err)
+	}
+}
