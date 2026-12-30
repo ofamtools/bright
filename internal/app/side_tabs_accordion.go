@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
@@ -19,6 +21,7 @@ const (
 	pagesAccordionTarget = "accordion:pages"
 	sideNavItemPrefix    = "sidenav:"
 	sideNavHeadPrefix    = "sidenav_head:"
+	unreadPanePrefix     = "unread_pane:"
 )
 
 func sideNavTarget(id string) string { return sideNavItemPrefix + id }
@@ -57,14 +60,104 @@ func (a *App) activeSideNav() page.SideNav {
 	if origin, previews := a.sideTabs.Origin(); previews {
 		pid = origin.place.page
 	}
+	snap := newPageSnapshot(a)
+	var nav page.SideNav
 	if p, ok := a.hosted.page(pid); ok {
 		if prov, ok := p.(page.SideNavProvider); ok {
-			if nav := prov.SideNav(newPageSnapshot(a)); !nav.Empty() {
-				return nav
+			nav = prov.SideNav(snap)
+		}
+	}
+	if nav.Empty() {
+		nav = a.workOrPipelineSideNav(pid)
+	}
+	if a.ui.settingBool(panenav.SidebarUnreadPanesSetting, true) && (pid == pageByPane || pid == pageAgents || nav.Empty()) {
+		if sec, ok := a.unreadPanesSideNavSection(snap, pid, nav); ok {
+			if nav.Title == "" {
+				nav.Title = "Unread Panes"
+			}
+			nav.Sections = append([]page.SideNavSection{sec}, nav.Sections...)
+		}
+	}
+	return nav
+}
+
+func (a *App) unreadPanesSideNavSection(snap page.Snapshot, pid pageID, nav page.SideNav) (page.SideNavSection, bool) {
+	pal := a.ui.currentPalette()
+	opts := panenav.Options{StablePanes: true}
+	if pid == pageAgents {
+		opts.TaskFilter = a.agentsFacts().Extra["workspace"]
+	}
+	list := panenav.Build(snap, opts, pal)
+	activeID := ""
+	for _, sec := range nav.Sections {
+		for _, it := range sec.Items {
+			if it.Active && it.Record.Kind == "pane" {
+				activeID = it.Record.ID
+				break
 			}
 		}
 	}
-	return a.workOrPipelineSideNav(pid)
+	var items []page.SideNavItem
+	for _, it := range list.Items {
+		if it.Section != panenav.SecUnread || it.IsPage() {
+			continue
+		}
+		items = append(items, page.SideNavItem{
+			ID:        unreadPanePrefix + it.PaneID,
+			Label:     it.Title,
+			Icon:      "●",
+			Tone:      "gold",
+			BarTone:   panenav.ColorTone(it.Color, pal),
+			Badge:     fmt.Sprintf("◆%d", it.Unread),
+			BadgeTone: "gold",
+			Active:    it.PaneID != "" && it.PaneID == activeID,
+			Record:    it.Record,
+		})
+	}
+	if len(items) == 0 {
+		return page.SideNavSection{}, false
+	}
+	return page.SideNavSection{
+		ID:    "unread",
+		Title: panenav.SectionName(panenav.SecUnread, true),
+		Tone:  "gold",
+		Count: len(items),
+		Items: items,
+	}, true
+}
+
+func paneIDFromSideNav(id string) (string, bool) {
+	for _, pfx := range []string{unreadPanePrefix, "unread:", "panes:", "needs:", "working:"} {
+		if pid, ok := strings.CutPrefix(id, pfx); ok && pid != "" {
+			return pid, true
+		}
+	}
+	return "", false
+}
+
+// markPaneRead clears unread status on completed non-shell turns (and any pane-level unread flag)
+// for paneID so selecting a finished pane removes it from the sidebar UNREAD section.
+func (a *App) markPaneRead(paneID string) {
+	if a.store == nil || paneID == "" {
+		return
+	}
+	ctx := context.Background()
+	changed := false
+	for _, tr := range a.search.findRecords("turn", "") {
+		if tr.StringProp("paneId") == paneID && panenav.IsFinishedUnreadTurn(tr) {
+			if _, err := a.store.Patch(ctx, tr.Ref(), map[string]any{"unread": false}); err == nil {
+				changed = true
+			}
+		}
+	}
+	if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "pane", ID: paneID}); ok && rec.BoolProp("unread") {
+		if _, err := a.store.Patch(ctx, rec.Ref(), map[string]any{"unread": false}); err == nil {
+			changed = true
+		}
+	}
+	if changed {
+		a.refreshCacheIfNeeded()
+	}
 }
 
 func (a *App) workOrPipelineSideNav(pid pageID) page.SideNav {
@@ -245,6 +338,25 @@ func (a *App) activateSideNavItem(id string, preview bool) {
 		}
 		a.openPipelineTab(target)
 		return
+	}
+	if paneID, ok := strings.CutPrefix(id, unreadPanePrefix); ok {
+		if preview {
+			if a.ui.onPage(pageByPane) || a.ui.onPage(pageAgents) {
+				a.tellShown(page.SideNavSelect{ID: "panes:" + paneID, Preview: true})
+			}
+			return
+		}
+		a.markPaneRead(paneID)
+		if !a.ui.onPage(pageByPane) && !a.ui.onPage(pageAgents) {
+			a.switchPage(pageByPane)
+		}
+		a.tellShown(page.SideNavSelect{ID: "panes:" + paneID, Preview: false})
+		return
+	}
+	if !preview {
+		if paneID, ok := paneIDFromSideNav(id); ok {
+			a.markPaneRead(paneID)
+		}
 	}
 	a.tellShown(page.SideNavSelect{ID: id, Preview: preview})
 }

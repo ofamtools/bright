@@ -411,3 +411,47 @@ func TestAKeyOnAVersionNeverMeansAnotherOne(t *testing.T) {
 		t.Errorf("%d at work, want the running one and the one that waits for its turn", n)
 	}
 }
+
+func TestAtWorkOrderStaysStableAcrossUpdates(t *testing.T) {
+	d := newStore()
+	d.busy = []string{"first", "second", "third"}
+	step := page.StepResult{ID: "build", Name: "Build", Kind: "agent", Status: "running"}
+	d.run("first", "running", 30*time.Minute, "", step)
+	d.run("second", "running", 20*time.Minute, "", step)
+	d.run("third", "running", 10*time.Minute, "", step)
+
+	atWorkIDs := func(p *Page) []string {
+		var ids []string
+		for _, l := range p.data.rows() {
+			if l.section() == atWork {
+				if r, ok := l.ofRun(); ok {
+					ids = append(ids, r.id())
+				}
+			}
+		}
+		return ids
+	}
+
+	p, do := newPage(t, d)
+	want := []string{"first", "second", "third"}
+	if got := atWorkIDs(p); !slices.Equal(got, want) {
+		t.Fatalf("initial at work order = %v, want %v", got, want)
+	}
+
+	// Simulate volatile output updates rewriting UpdatedAt on the oldest and newest runs.
+	d.recs["run"][0].UpdatedAt = now.Add(-1 * time.Second)
+	d.recs["run"][2].UpdatedAt = now
+	p.stamp = ""
+	do(page.Settle{W: 140, H: 40})
+	if got := atWorkIDs(p); !slices.Equal(got, want) {
+		t.Fatalf("at work order jumped after UpdatedAt tick = %v, want %v", got, want)
+	}
+
+	// Opting out via ui.runs_stable_pane_order=false restores most-recently-updated ordering.
+	d.off = stableAtWorkSetting
+	p.stamp = ""
+	do(page.Settle{W: 140, H: 40})
+	if got := atWorkIDs(p); !slices.Equal(got, []string{"third", "first", "second"}) {
+		t.Fatalf("opt-out at work order = %v, want [third first second]", got)
+	}
+}

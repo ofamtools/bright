@@ -5,8 +5,11 @@ package custom
 
 import (
 	"encoding/json"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
@@ -24,18 +27,19 @@ const KeysSetting = "ui.custom_page_keys"
 // Page holds which page is open, the line that has the cursor, and which sections and tabs
 // are open. Without keys, the cursor of scroll is the first visible line.
 type Page struct {
-	id     string
-	found  domain.Ref // the record that enter went to, when a line of the page names it
-	scroll list.List
-	width  int           // of the text, from the last Settle
-	height int           // of the text, from the last Settle
-	on     string        // what the cursor is on, so that it stays there when the page changes
-	rail   navstage.Rail // the list of parts, with the template nav
-	folded map[string]bool
-	tab    map[string]int
-	host   *declarative.Host // it draws what is in sight, as view.json says
-	ruler  *render.Screen    // it only tells how wide something gets
-	area   *render.Rect      // where it is drawn
+	id      string
+	found   domain.Ref // the record that enter went to, when a line of the page names it
+	scroll  list.List
+	width   int           // of the text, from the last Settle
+	height  int           // of the text, from the last Settle
+	on      string        // what the cursor is on, so that it stays there when the page changes
+	itemIdx int           // focused interactive item index when a line has multiple items
+	rail    navstage.Rail // the list of parts, with the template nav
+	folded  map[string]bool
+	tab     map[string]int
+	host    *declarative.Host // it draws what is in sight, as view.json says
+	ruler   *render.Screen    // it only tells how wide something gets
+	area    *render.Rect      // where it is drawn
 }
 
 func newPage() *Page {
@@ -137,6 +141,7 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 
 func (p *Page) moveTo(at int, lines []line) {
 	p.found = domain.Ref{}
+	p.itemIdx = 0
 	p.scroll.Select(at, len(lines))
 	p.on = ""
 	if len(lines) > 0 {
@@ -170,7 +175,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Reveal:
 		p.reveal(in.Record, s)
 	case page.Show:
-		p.id, p.found, p.on = in.Record.ID, domain.Ref{}, ""
+		p.id, p.found, p.on, p.itemIdx = in.Record.ID, domain.Ref{}, "", 0
 		p.scroll.Reset()
 		p.rail.Reset()
 		keys := "j/k scroll · e edit · g v switch · ctrl+o back"
@@ -182,6 +187,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if in.Kind == "nav" {
 			p.rail.Reset()
 			p.toPart(in.Index, s)
+			return nil
+		}
+		if in.Kind == "row" {
+			return p.clickRow(in, s)
 		}
 	case page.Select:
 		p.found = domain.Ref{}
@@ -229,9 +238,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.act(s, func(rec domain.Record, lines []line, at int) []page.Effect {
 			switch in.Name {
 			case "open":
-				return p.press(rec, lines[at], false, s)
+				return p.press(rec, lines, at, false, s)
 			case "tick":
-				return p.press(rec, lines[at], true, s)
+				return p.press(rec, lines, at, true, s)
 			case "next_tab":
 				return p.stepTab(lines, at, 1)
 			case "previous_tab":
@@ -264,9 +273,62 @@ func (p *Page) act(s page.Snapshot, do func(rec domain.Record, lines []line, at 
 	return do(rec, lines, p.scroll.At(len(lines)))
 }
 
-// press is enter or space on a line. Space also ticks a task; for the rest they are the same.
-func (p *Page) press(rec domain.Record, l line, space bool, s page.Snapshot) []page.Effect {
-	switch a := l.act; a.kind {
+// clickRow handles a direct mouse click on a rendered Markdown/blocks line, focusing it
+// and activating a clicked checkbox, link, section, tab, button, or record.
+func (p *Page) clickRow(in page.Click, s page.Snapshot) []page.Effect {
+	rec, ok := p.open(s)
+	if !ok || !takesKeys(s) {
+		return nil
+	}
+	idx, err := strconv.Atoi(in.ID)
+	if err != nil {
+		idx = in.Index
+	}
+	lines := p.lines(rec, p.width, s)
+	if idx < 0 || idx >= len(lines) {
+		return nil
+	}
+	p.rail.Enter()
+	p.moveTo(idx, lines)
+	l := lines[idx]
+	items := l.interactiveItems()
+	if len(items) == 0 {
+		return nil
+	}
+	_, stage := p.rail.Split(*p.area)
+	col := in.X - (stage.X + 2 + render.StringWidth(l.lead))
+	chosen := -1
+	for i, it := range items {
+		if it.span.end > it.span.start && col >= it.span.start && col < it.span.end {
+			chosen = i
+			break
+		}
+	}
+	if chosen < 0 {
+		chosen = 0
+	}
+	p.itemIdx = chosen
+	return p.activate(rec, lines, items[chosen], false, s)
+}
+
+// press is enter or space on a line. Space also ticks a task or a checkbox on a line that
+// also contains links; for the rest they act on the focused interactive item.
+func (p *Page) press(rec domain.Record, lines []line, at int, space bool, s page.Snapshot) []page.Effect {
+	l := lines[at]
+	a := l.activeAction(p.itemIdx)
+	if space && a.kind == actLink {
+		for _, it := range l.interactiveItems() {
+			if it.kind == actTick {
+				a = it
+				break
+			}
+		}
+	}
+	return p.activate(rec, lines, a, space, s)
+}
+
+func (p *Page) activate(rec domain.Record, lines []line, a action, space bool, s page.Snapshot) []page.Effect {
+	switch a.kind {
 	case actTick:
 		return []page.Effect{tick(rec, a)}
 	case actSection:
@@ -279,7 +341,7 @@ func (p *Page) press(rec domain.Record, l line, space bool, s page.Snapshot) []p
 		}
 		return []page.Effect{page.AskFirst{Action: a.action, Args: a.args, Label: a.label, Fill: a.fill}}
 	case actLink:
-		return []page.Effect{page.Run{Action: "prs.open_link", Args: map[string]any{"url": a.label}}}
+		return p.openLink(a.label, lines, s)
 	case actRecord:
 		if space && a.ref.Kind == "task" {
 			return tickTask(a.ref, s)
@@ -287,6 +349,75 @@ func (p *Page) press(rec domain.Record, l line, space bool, s page.Snapshot) []p
 		return []page.Effect{page.Open{Ref: a.ref}}
 	}
 	return nil
+}
+
+// openLink routes a Markdown link target to the appropriate Bright effect:
+// in-page heading anchor, external http(s) URL, local file, Bright page/record, or file path.
+func (p *Page) openLink(target string, lines []line, s page.Snapshot) []page.Effect {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return nil
+	}
+	if anchor, ok := strings.CutPrefix(target, "#"); ok {
+		want := headingSlug(anchor)
+		for i, l := range lines {
+			if l.nav != "" && headingSlug(l.nav) == want {
+				p.moveTo(i, lines)
+				p.scroll.SelectTop(i, len(lines))
+				return []page.Effect{page.Status{Text: "Jumped to " + l.nav}}
+			}
+		}
+		return []page.Effect{page.Status{Text: "Heading not found: " + target, IsErr: true}}
+	}
+	lower := strings.ToLower(target)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		return []page.Effect{page.Run{Action: "prs.open_link", Args: map[string]any{"url": target}}}
+	}
+	if strings.HasPrefix(lower, "file://") {
+		path := strings.TrimPrefix(target, "file://")
+		if u, err := url.Parse(target); err == nil && u.Path != "" {
+			path = u.Path
+		}
+		return []page.Effect{page.Run{Action: "file.open_bright", Args: map[string]any{"path": path}}}
+	}
+	if kind, id, ok := strings.Cut(target, ":"); ok && kind != "" && id != "" && !strings.Contains(kind, "/") {
+		if kind == "bright" {
+			return []page.Effect{page.GoTo{Page: id}}
+		}
+		ref := domain.Ref{Kind: kind, ID: id}
+		if _, found := s.Record(ref); found {
+			return []page.Effect{page.Open{Ref: ref}}
+		}
+		if kind == "page" {
+			for rec := range s.Records("page") {
+				if rec.ID == id || strings.EqualFold(rec.StringProp("slug"), id) {
+					return []page.Effect{page.Open{Ref: rec.Ref()}}
+				}
+			}
+			return []page.Effect{page.GoTo{Page: id}}
+		}
+		switch kind {
+		case "task", "pane", "document", "pr", "pipeline", "run", "lane", "question", "decision", "note", "link", "file":
+			return []page.Effect{page.Open{Ref: ref}}
+		}
+	}
+	return []page.Effect{page.Run{Action: "file.open_bright", Args: map[string]any{"path": target}}}
+}
+
+func headingSlug(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			b.WriteRune(r)
+			dash = false
+		case (r == ' ' || r == '-' || r == '_') && !dash && b.Len() > 0:
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	return strings.TrimRight(b.String(), "-")
 }
 
 // column is h and l: they go to the tab on that side, and stop at the last one. On a section, h
@@ -348,13 +479,59 @@ func (p *Page) stepTab(lines []line, at, step int) []page.Effect {
 		}
 	}
 	if bar < 0 {
-		return []page.Effect{page.Status{Text: "This page has no subtabs"}}
+		return p.stepInteractive(lines, at, step)
 	}
 	a := lines[bar].act
 	p.setTab(a, ((a.tab+step)%a.tabs+a.tabs)%a.tabs)
 	if own == a.id { // what the cursor was on is on the other tab
 		p.moveTo(bar, lines)
 	}
+	return nil
+}
+
+// stepInteractive cycles focus forward or backward across all interactive elements
+// (links, checkboxes, records, buttons, sections) on pages without subtabs.
+func (p *Page) stepInteractive(lines []line, at, step int) []page.Effect {
+	type spot struct{ line, item int }
+	var spots []spot
+	for i, l := range lines {
+		if !isPlace(l) {
+			continue
+		}
+		for j, it := range l.interactiveItems() {
+			if l.more && it.kind != actLink {
+				continue
+			}
+			spots = append(spots, spot{line: i, item: j})
+		}
+	}
+	if len(spots) == 0 {
+		return []page.Effect{page.Status{Text: "This page has no subtabs"}}
+	}
+	cur := slices.IndexFunc(spots, func(sp spot) bool { return sp.line == at && sp.item == p.itemIdx })
+	var target spot
+	switch {
+	case cur >= 0:
+		target = spots[(cur+step%len(spots)+len(spots))%len(spots)]
+	case step >= 0:
+		target = spots[0]
+		for _, sp := range spots {
+			if sp.line > at {
+				target = sp
+				break
+			}
+		}
+	default:
+		target = spots[len(spots)-1]
+		for _, sp := range slices.Backward(spots) {
+			if sp.line < at {
+				target = sp
+				break
+			}
+		}
+	}
+	p.moveTo(target.line, lines)
+	p.itemIdx = target.item
 	return nil
 }
 
@@ -385,8 +562,8 @@ func textHeight(h int) int { return max(1, h-4) }
 func scrollStops(lines, visible int) int { return max(0, lines-visible) + 1 }
 
 // hint names the keys for the line under the cursor.
-func hint(l line) string {
-	switch a := l.act; a.kind {
+func hint(l line, itemIdx int) string {
+	switch a := l.activeAction(itemIdx); a.kind {
 	case actTick:
 		if a.done {
 			return "space takes the tick away · u undoes"

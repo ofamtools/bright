@@ -126,6 +126,20 @@ func (g *bundle) last() time.Time {
 	return at
 }
 
+// createdAt returns the earliest immutable creation time of the bundle so active rows stay put.
+func (g *bundle) createdAt() time.Time {
+	var first time.Time
+	if !g.isGroup() {
+		first = g.of.Since()
+	}
+	for _, r := range g.all() {
+		if t := r.record().CreatedAt; !t.IsZero() && (first.IsZero() || t.Before(first)) {
+			first = t
+		}
+	}
+	return first
+}
+
 func (g *bundle) sentence(progress releasebook.Progress) string {
 	r, ok := g.main()
 	switch {

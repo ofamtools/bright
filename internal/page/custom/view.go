@@ -11,6 +11,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
 )
@@ -64,8 +65,9 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 	see.rows = len(inSight)
 	out := declarative.Reading{Values: func() []value.Field { return p.values(see, textWidth(area.W), s) }}
 	for i, l := range inSight {
-		cursor := keys && see.top+i == see.at && !p.rail.Focused()
-		out.Lines = append(out.Lines, declarative.Line{Key: strconv.Itoa(i), Values: func() []value.Field { return lineValues(l, cursor) }})
+		absIdx := see.top + i
+		cursor := keys && absIdx == see.at && !p.rail.Focused()
+		out.Lines = append(out.Lines, declarative.Line{Key: strconv.Itoa(i), Values: func() []value.Field { return lineValues(l, absIdx, cursor) }})
 	}
 	return out
 }
@@ -98,7 +100,7 @@ func (p *Page) values(see *sight, width int, s page.Snapshot) []value.Field {
 func (p *Page) footer(see *sight, s page.Snapshot) string {
 	foot := "j/k/ctrl+u/d scroll · gg/G top/bottom · e edit · g r relate · g v pages · ctrl+o back"
 	if takesKeys(s) && len(see.lines) > 0 {
-		foot = hint(see.lines[see.at]) + " · J/K next place · e edit · g v pages · ctrl+o back"
+		foot = hint(see.lines[see.at], p.itemIdx) + " · J/K next place · e edit · g v pages · ctrl+o back"
 	}
 	switch {
 	case p.rail.Focused():
@@ -109,9 +111,10 @@ func (p *Page) footer(see *sight, s page.Snapshot) string {
 	return foot
 }
 
-func lineValues(l line, cursor bool) []value.Field {
+func lineValues(l line, absIdx int, cursor bool) []value.Field {
 	return []value.Field{
-		flag("cursor", cursor), flag("lit", cursor && l.act.kind != actNone), flag("raised", l.raised), flag("rule", l.rule),
+		text("rowIdx", strconv.Itoa(absIdx)),
+		flag("cursor", cursor), flag("lit", cursor && len(l.interactiveItems()) > 0), flag("raised", l.raised), flag("rule", l.rule),
 		flag("rich", l.rich != nil), text("lead", l.lead), flag("tabs", len(l.tabs) > 0),
 		toned("text", l.text, l.tone), flag("bold", l.weight == "bold"), flag("italic", l.weight == "italic"),
 		text("count", countText(l.count)), text("countTone", countTone(l.count)), text("after", l.after),
@@ -123,8 +126,13 @@ func lineValues(l line, cursor bool) []value.Field {
 func (p *Page) painters(see *sight) map[string]declarative.Painter {
 	return map[string]declarative.Painter{
 		"rich": func(at declarative.Place) {
+			idx := see.top + at.Line
+			l := see.lines[idx]
 			look := refpill.Look{FG: at.Fore, BG: at.Back, Attrs: at.Attrs}
-			see.lines[see.top+at.Line].rich.Draw(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, refpill.Set{}, look, at.Canvas.Palette)
+			l.rich.Draw(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, refpill.Set{}, look, at.Canvas.Palette)
+			if takesKeys(at.Snapshot) && idx == see.at && !p.rail.Focused() {
+				highlightFocusedItem(at.Canvas.Screen, at.Rect, l.activeAction(p.itemIdx), at.Canvas.Palette)
+			}
 		},
 		"tabs": func(at declarative.Place) {
 			x, pal := at.Rect.X, at.Canvas.Palette
@@ -148,5 +156,34 @@ func (p *Page) painters(see *sight) map[string]declarative.Painter {
 		"position": func(at declarative.Place) {
 			at.Canvas.Screen.DrawScrollBadge(at.Rect.X+at.Rect.W, at.Rect.Y, see.top, see.rows, len(see.lines), at.Canvas.Palette, at.Canvas.Palette.Surface)
 		},
+	}
+}
+
+// highlightFocusedItem applies theme focus styling to the active link or checkbox span
+// on the focused line without mutating page state or calling DrawText.
+func highlightFocusedItem(scr *render.Screen, rect render.Rect, act action, pal render.Palette) {
+	if act.span.end <= act.span.start {
+		return
+	}
+	x0 := rect.X + act.span.start
+	x1 := min(rect.X+rect.W, rect.X+act.span.end)
+	if x0 >= x1 {
+		return
+	}
+	switch act.kind {
+	case actLink:
+		for x := x0; x < x1; x++ {
+			c := scr.CellAt(x, rect.Y)
+			c.FG, c.BG = pal.Bg, pal.Focus
+			c.Attrs |= vt.AttrBold | vt.AttrUnderline
+			scr.SetCell(x, rect.Y, c)
+		}
+	case actTick:
+		for x := x0; x < x1; x++ {
+			c := scr.CellAt(x, rect.Y)
+			c.FG, c.BG = pal.Focus, pal.FocusBg
+			c.Attrs |= vt.AttrBold
+			scr.SetCell(x, rect.Y, c)
+		}
 	}
 }

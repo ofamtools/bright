@@ -1,0 +1,32 @@
+{
+  "settings": {
+    "ui.runs_stable_pane_order": {
+      "category": "pipelines",
+      "description": "Keep live runs under Pipelines > At work in stable creation order instead of jumping on every output update. Turn off to sort At work by most recent activity.",
+      "title": "Pipelines: Stable At Work Order",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.sidebar_unread_panes": {
+      "category": "navigation",
+      "description": "Show an UNREAD section at the top of the left sidebar panes list for completed panes with unread turns. Turn off to keep finished panes only in their regular section.",
+      "title": "Sidebar: Unread Finished Panes Section",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.splash": {
+      "category": "appearance",
+      "description": "Show the animated Mabuchii lantern splash screen briefly when starting an interactive terminal session. Turn off to jump straight to the workspace.",
+      "title": "Startup Lantern Splash",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.splash_duration_ms": {
+      "category": "appearance",
+      "description": "How long the animated startup lantern splash stays visible before auto-dismissing, in milliseconds. Any keypress or click dismisses it immediately.",
+      "title": "Startup Splash Duration (ms)",
+      "value": 1800,
+      "valueType": "int"
+    }
+  }
+}

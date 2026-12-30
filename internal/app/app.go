@@ -76,6 +76,7 @@ type App struct {
 	chosenMode  filterChoice
 	chosenStyle filterChoice // search or filter, as chosen with alt+/
 	about       *aboutState
+	splash      *splashState
 	mouse       *mouseState
 	copyMode    *copyModeState
 	terms       *termViewportState
@@ -167,6 +168,7 @@ func New(opts Options) *App {
 		reads:       newPageReads(opts.Store),
 		async:       uiasync.New(),
 		about:       newAboutState(),
+		splash:      newSplashState(opts.Resume != nil),
 		updates:     newUpdateWatch(),
 		mouse:       newMouseState(),
 		terms:       newTermViewportState(),
@@ -379,6 +381,7 @@ func (a *App) Run(ctx context.Context) error {
 		a.screen.Resize(w, h)
 	}
 	a.comeBack(time.Now())
+	a.startSplash(time.Now())
 
 	if a.demo {
 		a.spawnDemoPanes()
@@ -472,7 +475,7 @@ func (a *App) Run(ctx context.Context) error {
 			a.readDirty(now)
 			a.readFollowed(now)
 			a.watchUpdates(now)
-			if a.tickPageOrder(now) || a.systemDue(now) || a.audioDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.over.hostedWakeDue(now) || a.over.modalWakeDue(now) {
+			if a.tickSplash(now) || a.tickPageOrder(now) || a.systemDue(now) || a.audioDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.over.hostedWakeDue(now) || a.over.modalWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}

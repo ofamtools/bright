@@ -3,6 +3,7 @@ package custom
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/mattn/go-runewidth"
@@ -27,6 +28,11 @@ const (
 	actTabs
 )
 
+// actionSpan marks the column range [start, end) of an interactive element on a line.
+type actionSpan struct {
+	start, end int
+}
+
 // action is what a key does with a line.
 type action struct {
 	kind   actionKind
@@ -40,6 +46,7 @@ type action struct {
 	closed bool           // of a section
 	tab    int            // of tabs: the open one
 	tabs   int
+	span   actionSpan // optional column span for focus highlighting and click hit-testing
 }
 
 // keyOf names what a line is about, wherever it stands on the page.
@@ -79,7 +86,8 @@ type line struct {
 	tabs   []tabLabel
 	after  string
 	act    action
-	more   bool // it goes on with the line above
+	items  []action // all interactive elements on this line in left-to-right order
+	more   bool     // it goes on with the line above
 	inside []container
 	lead   string // what stands before rich, which is the rest of text
 	rich   *view.RichLine
@@ -87,8 +95,37 @@ type line struct {
 	depth  int    // of nav
 }
 
-// isPlace reports whether a key does something with a line, once for a text of several lines.
-func isPlace(l line) bool { return l.act.kind != actNone && !l.more }
+// interactiveItems returns all interactive actions on the line in visual order.
+func (l line) interactiveItems() []action {
+	if len(l.items) > 0 {
+		return l.items
+	}
+	if l.act.kind != actNone {
+		return []action{l.act}
+	}
+	return nil
+}
+
+// activeAction returns the currently focused interactive action on this line.
+func (l line) activeAction(itemIdx int) action {
+	items := l.interactiveItems()
+	if len(items) == 0 {
+		return action{}
+	}
+	return items[max(0, min(itemIdx, len(items)-1))]
+}
+
+// isPlace reports whether a key does something with a line, once for a text of several lines
+// (and also for wrapped continuation lines that carry an inline link).
+func isPlace(l line) bool {
+	if len(l.interactiveItems()) == 0 {
+		return false
+	}
+	if !l.more {
+		return true
+	}
+	return slices.ContainsFunc(l.items, func(a action) bool { return a.kind == actLink })
+}
 
 // wholeText is all that a line says, with its badges.
 func wholeText(l line) string {
@@ -157,8 +194,15 @@ func pageLines(rec domain.Record, width int, s page.Snapshot, f folds) []line {
 // withoutTicks is for a text that is not the one that a tick would be saved in.
 func withoutTicks(lines []line) []line {
 	for i := range lines {
+		if len(lines[i].items) > 0 {
+			lines[i].items = slices.DeleteFunc(lines[i].items, func(a action) bool { return a.kind == actTick })
+		}
 		if lines[i].act.kind == actTick {
-			lines[i].act = action{}
+			if len(lines[i].items) > 0 {
+				lines[i].act = lines[i].items[0]
+			} else {
+				lines[i].act = action{}
+			}
 		}
 	}
 	return lines
@@ -242,6 +286,60 @@ func codeHead(name string) line {
 	return line{text: "── " + cmp.Or(name, "code") + " ──", tone: "cyan", raised: true, weight: "bold"}
 }
 
+type linkSpan struct {
+	start, end int
+	label, uri string
+}
+
+// linkSpansOf extracts every OSC-8 link span painted by rl with exact column coordinates.
+func linkSpansOf(rl *view.RichLine, width int) []linkSpan {
+	if rl == nil || width <= 0 {
+		return nil
+	}
+	scr := render.NewScreen(width, 1)
+	scr.SetLinksEnabled(true)
+	scr.BeginFrame(0)
+	rl.Draw(scr, 0, 0, width, refpill.Set{}, refpill.Look{}, render.Palette{})
+	var out []linkSpan
+	for x := 0; x < width; {
+		lnk, ok := scr.LinkAt(x, 0)
+		if !ok || lnk.URI == "" {
+			x++
+			continue
+		}
+		start := x
+		var lbl strings.Builder
+		for x < width {
+			next, ok := scr.LinkAt(x, 0)
+			if !ok || next.URI != lnk.URI {
+				break
+			}
+			if ch := scr.CellAt(x, 0).Rune; ch != 0 {
+				lbl.WriteRune(ch)
+			}
+			x++
+		}
+		out = append(out, linkSpan{start: start, end: x, label: strings.TrimSpace(lbl.String()), uri: lnk.URI})
+	}
+	return out
+}
+
+// checkGlyphSpan locates the column range of the leading checkbox glyph ("○" or "✓") in text.
+func checkGlyphSpan(text string) actionSpan {
+	col := 0
+	for _, r := range text {
+		rw := runewidth.RuneWidth(r)
+		if rw <= 0 {
+			rw = 1
+		}
+		if r == '○' || r == '✓' {
+			return actionSpan{start: col, end: col + rw}
+		}
+		col += rw
+	}
+	return actionSpan{start: 0, end: min(2, render.StringWidth(text))}
+}
+
 // markdownLines lays out Markdown using Bright's shared component renderer. at is the place
 // of its block, for interactive checkboxes.
 func markdownLines(s page.Snapshot, md string, width int, at string) []line {
@@ -263,10 +361,34 @@ func markdownLines(s page.Snapshot, md string, width int, at string) []line {
 		} else if r.Italic {
 			l.weight = "italic"
 		}
+		var items []action
 		if r.CheckAt >= 0 {
-			l.act = action{kind: actTick, id: fmt.Sprintf("%s#%d", at, r.CheckAt), label: r.CheckLabel, done: r.Checked}
-		} else if r.LinkURL != "" {
-			l.act = action{kind: actLink, label: r.LinkURL}
+			items = append(items, action{
+				kind:  actTick,
+				id:    fmt.Sprintf("%s#%d", at, r.CheckAt),
+				label: r.CheckLabel,
+				done:  r.Checked,
+				span:  checkGlyphSpan(r.Text),
+			})
+		}
+		if r.LinkURL != "" {
+			links := linkSpansOf(&rl, width)
+			if len(links) > 0 {
+				for _, ls := range links {
+					items = append(items, action{
+						kind:  actLink,
+						id:    ls.label,
+						label: ls.uri,
+						span:  actionSpan{start: ls.start, end: ls.end},
+					})
+				}
+			} else {
+				items = append(items, action{kind: actLink, label: r.LinkURL})
+			}
+		}
+		if len(items) > 0 {
+			l.items = items
+			l.act = items[0]
 		}
 		out = append(out, l)
 	}

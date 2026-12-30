@@ -22,6 +22,9 @@ import (
 func (a *App) handleKey(k keymap.Key) {
 	a.refreshCacheIfNeeded()
 	a.noteUserKey(time.Now())
+	if a.dismissSplash(k) {
+		return
+	}
 	if a.pasteKey(k) {
 		return
 	}

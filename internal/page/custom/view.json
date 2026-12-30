@@ -22,7 +22,7 @@
        {"use": "box", "args": {"pad": [1, 2, 0, 0]}, "children": [{"use": "list", "args": {"of": "rows"}, "children": [
          {"use": "grid", "each": "rows", "args": {"tracks": [2, "*"], "minH": 1}, "children": [
            {"use": "text", "args": {"text": {"cursor": "▎"}, "tone": "focus", "weight": "bold"}},
-           {"use": "box", "args": {"fill": {"rule": "", "lit": "surfaceHi", "raised": "surface"}}, "children": [
+           {"use": "box", "args": {"fill": {"rule": "", "lit": "focusBg", "raised": "surface"}, "hit": "row", "hitID": "rowIdx"}, "children": [
              {"use": "text", "when": "rule", "args": {"text": "─", "tone": "border", "repeat": true}},
              {"use": "canvas", "when": "tabs", "args": {"name": "tabs"}},
              {"use": "grid", "when": "rich", "args": {"tracks": ["auto", "*"]}, "children": [
