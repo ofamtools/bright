@@ -125,11 +125,18 @@ func (s *Store) Subscribe(fn func(domain.Event)) func() {
 }
 
 func (s *Store) initSchema() error {
+	if _, err := s.db.Exec(`PRAGMA busy_timeout=5000;`); err != nil {
+		return fmt.Errorf("pragma busy_timeout: %w", err)
+	}
+	var pages int
+	if err := s.db.QueryRow(`PRAGMA page_count;`).Scan(&pages); err == nil && pages == 0 {
+		if _, err := s.db.Exec(`PRAGMA auto_vacuum=INCREMENTAL;`); err != nil {
+			return fmt.Errorf("pragma auto_vacuum: %w", err)
+		}
+	}
 	pragmas := []string{
-		`PRAGMA auto_vacuum=INCREMENTAL;`,
 		`PRAGMA journal_mode=WAL;`,
 		`PRAGMA synchronous=NORMAL;`,
-		`PRAGMA busy_timeout=5000;`,
 		`PRAGMA foreign_keys=ON;`,
 		fmt.Sprintf(`PRAGMA journal_size_limit=%d;`, journalLimit),
 	}
