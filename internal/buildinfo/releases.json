@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.258","since":"v0.3.255",
+"settings":[
+{"what":"new","now":{"id":"ui.release_blocker_alert","title":"Release Blocker Red Gradient Alert","value":true}}
+,{"what":"changed","now":{"id":"ui.splash_duration_ms","title":"Startup Splash Duration (ms)","value":0},"was":{"id":"ui.splash_duration_ms","title":"Startup Splash Duration (ms)","value":1800}}
+]},
 {"version":"v0.3.255","since":"v0.3.254",
 "actions":[
 {"what":"new","now":{"id":"prompt.new","title":"New prompt"}}

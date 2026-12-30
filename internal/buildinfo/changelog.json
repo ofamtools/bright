@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.258",
+  "date": "2026-12-30",
+  "summary": "Interactive unsent-text resolver, Antigravity NEEDS YOU fix, and direct NEEDS YOU jump",
+  "changes": [
+    {
+      "text": "Interactive unsent-text resolver, Antigravity NEEDS YOU fix, and direct NEEDS YOU jump",
+      "look": "When unsent box text blocks a send (outside LIVE mode), an editable modal prefills the box text so you can edit, clear+send, combine+send, or keep draft (and f or s in g n). Antigravity background-tas"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.255",
   "date": "2026-12-30",
   "summary": "Add New prompt action (prompt.new) and redesign Launch modal form",

@@ -1,4 +1,4 @@
-{"version":"v0.3.255",
+{"version":"v0.3.258",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -726,6 +726,7 @@
 ,{"id":"ui.ref_pills","title":"References as Pills","value":true}
 ,{"id":"ui.registers_enabled","title":"Vim Registers & Multi-Register Yank/Paste","value":true}
 ,{"id":"ui.relate_top_nouns","title":"Relate Picker Top Nouns","value":"task,project,pane,lane,document,pr,question,command"}
+,{"id":"ui.release_blocker_alert","title":"Release Blocker Red Gradient Alert","value":true}
 ,{"id":"ui.release_on_records","title":"Records: Say Which Release","value":true}
 ,{"id":"ui.release_timing_page","title":"Release Timing History Page","value":true}
 ,{"id":"ui.releases_page","title":"Releases: Tab beside Pipelines","value":true}
@@ -756,7 +757,7 @@
 ,{"id":"ui.side_tabs_width","title":"Tabs at the Side: Width","value":22}
 ,{"id":"ui.sidebar_unread_panes","title":"Sidebar: Unread Finished Panes Section","value":true}
 ,{"id":"ui.splash","title":"Startup Lantern Splash","value":true}
-,{"id":"ui.splash_duration_ms","title":"Startup Splash Duration (ms)","value":1800}
+,{"id":"ui.splash_duration_ms","title":"Startup Splash Duration (ms)","value":0}
 ,{"id":"ui.splash_style","title":"Startup Splash Style","value":"auto"}
 ,{"id":"ui.sys_stats","title":"Status Bar System Stats","value":true}
 ,{"id":"ui.sys_stats_error_pct","title":"System Stats Error Threshold (%)","value":92}
