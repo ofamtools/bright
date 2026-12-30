@@ -17,6 +17,7 @@ import (
 // Item is one selectable row of a picker or dropdown.
 type Item struct {
 	ID, Label, Detail, Badge, Color, Link string
+	Dim                                   bool
 }
 
 func haystack(it Item) string { return it.Label + " " + it.ID + " " + it.Detail + " " + it.Badge }

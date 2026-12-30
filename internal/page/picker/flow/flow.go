@@ -132,6 +132,13 @@ func (s *Session) patch() {
 		if old := before.Title(); old != "" {
 			row.Label = strings.Replace(row.Label, old, now.Title(), 1)
 		}
+		if oldSt, hadSt := before.DuckStatus(); hadSt && row.Badge == oldSt.Badge() {
+			if newSt, hasSt := now.DuckStatus(); hasSt {
+				row.Badge = newSt.Badge()
+				row.Color = newSt.Color
+				row.Dim = newSt.IsTerminal()
+			}
+		}
 		for name := range before.Props {
 			old, next := domain.FormatValue(before.Props[name]), domain.FormatValue(now.Props[name])
 			if old == "" || old == next {

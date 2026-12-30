@@ -86,26 +86,7 @@ func (l *library) formRefLabel(targetKind, id string) string {
 }
 
 func (a *App) formRefPickerItems(targetKind string) []picker.Item {
-	recs, _ := a.store.List(context.Background(), domain.Query{Kind: targetKind, SortBy: "id"})
-	items := make([]picker.Item, 0, len(recs)+1)
-	items = append(items, picker.Item{
-		ID:     "",
-		Label:  "(none)",
-		Badge:  "clear",
-		Detail: "Clear reference",
-		Color:  "muted",
-	})
-	for _, r := range recs {
-		detail := cmp.Or(r.StringProp("description"), r.StringProp("status"), r.StringProp("model"))
-		items = append(items, picker.Item{
-			ID:     r.ID,
-			Label:  r.Title(),
-			Badge:  r.Kind,
-			Detail: truncateTitle(detail, 42),
-			Color:  "cyan",
-		})
-	}
-	return a.markOffLimits(targetKind, items)
+	return a.buildRefPickerItems(targetKind)
 }
 
 // recordFields are all properties of a record as fields, and the row that adds one.
@@ -243,6 +224,7 @@ func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
 	if fld.Type == domain.PropRef && fld.TargetKind != "" {
 		items = a.formRefPickerItems(fld.TargetKind)
 		a.lib.labelChoices(fld.TargetKind, items)
+		enrichDropdownStatusDetail(fld.TargetKind, items)
 		title = "Pick " + fld.TargetKind + " for " + fld.Label
 		createKinds = []string{fld.TargetKind}
 	} else if fld.Type == domain.PropTags {
@@ -344,29 +326,7 @@ func (a *App) applyFieldToForm(fp *form.Page, idx int, v any) {
 }
 
 func (a *App) allRecordTargetPickerItems() []picker.Item {
-	if a.store == nil {
-		return nil
-	}
-	rows, err := a.store.List(a.ctxBG(), domain.Query{IncludeArchived: false, Limit: 500})
-	if err != nil {
-		return nil
-	}
-	items := make([]picker.Item, 0, len(rows))
-	for _, r := range rows {
-		if r.Kind == "" || r.ID == "" {
-			continue
-		}
-		lbl := cmp.Or(strings.TrimSpace(r.Title()), r.ID)
-		sc := a.ui.schemaFor(r.Kind)
-		items = append(items, picker.Item{
-			ID:     r.Kind + ":" + r.ID,
-			Label:  lbl,
-			Badge:  r.Kind,
-			Detail: r.ID,
-			Color:  sc.Color,
-		})
-	}
-	return items
+	return a.buildAllRecordTargetPickerItems()
 }
 
 func (a *App) answerQuestion(rec domain.Record) {
@@ -616,7 +576,21 @@ func (a *App) actionFormFor(sp catalog.ActionSpec, args map[string]any, place fu
 		f := fields[0]
 		switch f.Type {
 		case domain.PropRef, domain.PropEnum, domain.PropBool:
-			a.openPicker(sp.Title, "Choose "+f.Name, a.fieldItems(f, required[f.Name]), func(it picker.Item) {
+			items := a.fieldItems(f, required[f.Name])
+			hint := "Choose " + f.Name
+			noticeMsg, noticeTone, paneHint := panePickerFeedback(sp.ID, f.TargetKind, items)
+			if paneHint != "" {
+				hint = paneHint
+			}
+			a.openPickerWith(picker.Ask{
+				Title:      sp.Title,
+				Hint:       hint,
+				Notice:     noticeMsg,
+				NoticeTone: noticeTone,
+				Items:      items,
+				Insert:     true,
+				TargetKind: f.TargetKind,
+			}, false, false, func(it picker.Item) {
 				var v any = it.ID
 				if f.Type == domain.PropBool {
 					v = domain.Truthy(v)

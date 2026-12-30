@@ -105,14 +105,25 @@ func (a *App) promptNextActionInput(spec catalog.ActionSpec, actionID string, co
 			a.openActionTextInputPrompt(title, hint, prompt, advance)
 			return
 		}
-		if hint == "" {
+		noticeMsg, noticeTone, paneHint := panePickerFeedback(actionID, targetKind, items)
+		if paneHint != "" {
+			hint = paneHint
+		} else if hint == "" {
 			if targetKind != "" {
 				hint = "Choose " + targetKind
 			} else {
 				hint = "Choose " + label
 			}
 		}
-		a.openPicker(title, hint, items, func(it picker.Item) {
+		a.openPickerWith(picker.Ask{
+			Title:      title,
+			Hint:       hint,
+			Notice:     noticeMsg,
+			NoticeTone: noticeTone,
+			Items:      items,
+			Insert:     true,
+			TargetKind: targetKind,
+		}, false, false, func(it picker.Item) {
 			if strings.TrimSpace(it.ID) == "" && prompt.Required {
 				a.ui.setStatus(label+" is required", true)
 				return
