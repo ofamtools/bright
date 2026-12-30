@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.261",
+  "date": "2026-12-30",
+  "summary": "Fix stale daemon DataNotReady release blocker & queue state detection",
+  "changes": [
+    {
+      "text": "Fix stale daemon DataNotReady release blocker & queue state detection",
+      "look": "The TUI no longer gets stuck on RELEASE BLOCKED after a daemon upgrade finishes opening bright.db, and waits_for_you queue entries are detected via state."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.260",
   "date": "2026-12-30",
   "summary": "Perf: Focus paging + Stamp, Agents nav/turns cache, Tasks & Feed steady-state caches",

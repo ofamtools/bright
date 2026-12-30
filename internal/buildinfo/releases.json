@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.261","since":"v0.3.260"},
 {"version":"v0.3.260","since":"v0.3.259",
 "settings":[
 {"what":"new","now":{"id":"ui.focus_page_size","title":"Focus Page Size","value":50}}
