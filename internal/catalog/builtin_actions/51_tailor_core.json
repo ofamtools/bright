@@ -1,0 +1,1282 @@
+{
+  "actions": [
+    {
+      "id": "task.split_subtasks",
+      "noun": "task",
+      "verb": "split_subtasks",
+      "title": "Split task into subtasks",
+      "description": "Ask an agent to break this task into concrete child subtasks linked via task.add_subtask.",
+      "tier": "high",
+      "mode": "minor.task",
+      "shortLabel": "split subtasks",
+      "when": "focusedKind==task",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "task",
+          "required": true,
+          "description": "Task to split into child subtasks"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional live agent pane to receive the split request"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional agent harness when spawning a fresh pane"
+        },
+        {
+          "name": "instructions",
+          "type": "string",
+          "description": "Optional extra guidance on how to break the task down"
+        }
+      ]
+    },
+    {
+      "id": "task.archive_untitled",
+      "noun": "task",
+      "verb": "archive_untitled",
+      "title": "Archive untitled tasks",
+      "description": "Archive all non-archived tasks whose title is empty or whitespace.",
+      "tier": "mid",
+      "mode": "minor.task",
+      "shortLabel": "archive untitled",
+      "params": [
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview matching untitled tasks without archiving them"
+        }
+      ]
+    },
+    {
+      "id": "task.snooze",
+      "noun": "task",
+      "verb": "snooze",
+      "title": "Snooze task until later",
+      "description": "Put a task off until a date or time (sets snoozedUntil and todayDate; defaults to tomorrow).",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "shortLabel": "snooze task",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "task",
+          "required": true,
+          "description": "Task to snooze"
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "default": "tomorrow",
+          "description": "Target date/time (e.g. tomorrow, +3d, next_week, 2026-12-31, or RFC3339)"
+        }
+      ]
+    },
+    {
+      "id": "task.copy_tree",
+      "noun": "task",
+      "verb": "copy_tree",
+      "title": "Copy task tree as Markdown",
+      "description": "Copy this task and its full subtask hierarchy as indented Markdown to the clipboard.",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "shortLabel": "copy tree",
+      "when": "focusedKind==task",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "task",
+          "required": true,
+          "description": "Root task to copy with its subtasks"
+        }
+      ]
+    },
+    {
+      "id": "task.merge",
+      "noun": "task",
+      "verb": "merge",
+      "title": "Merge task into another task",
+      "description": "Reparent subtasks, move relations, append notes into targetId, and archive the source task.",
+      "tier": "mid",
+      "mode": "minor.task",
+      "shortLabel": "merge task",
+      "when": "focusedKind==task",
+      "destructive": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "task",
+          "required": true,
+          "description": "Source task to merge away and archive"
+        },
+        {
+          "name": "targetId",
+          "type": "ref",
+          "targetKind": "task",
+          "required": true,
+          "description": "Destination task that absorbs subtasks, relations, and notes"
+        }
+      ]
+    },
+    {
+      "id": "task.create_worktree",
+      "noun": "task",
+      "verb": "create_worktree",
+      "title": "Create git worktree for task",
+      "description": "Create a new git worktree and branch from the task slug, register it, and link it to the task.",
+      "tier": "mid",
+      "mode": "minor.task",
+      "shortLabel": "new worktree",
+      "when": "focusedKind==task",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "task",
+          "required": true,
+          "description": "Task to create a git worktree for"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "description": "Optional git branch name (defaults to feat/<task-slug>)"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "Optional target directory for the new worktree"
+        },
+        {
+          "name": "repoPath",
+          "type": "dir",
+          "description": "Optional git repository directory (defaults to task or project cwd)"
+        }
+      ]
+    },
+    {
+      "id": "pane.list_prompts",
+      "noun": "pane",
+      "verb": "list_prompts",
+      "title": "List prompts sent in pane",
+      "description": "List all prompts sent in this pane in chronological order with turn IDs and previews.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "shortLabel": "list prompts",
+      "when": "focusedKind==pane",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Pane whose sent prompts should be listed"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": 50,
+          "description": "Maximum number of prompts to return"
+        }
+      ]
+    },
+    {
+      "id": "pane.jump_turn",
+      "noun": "pane",
+      "verb": "jump_turn",
+      "title": "Jump to turn in pane",
+      "description": "Resolve and focus a specific conversation turn belonging to this pane.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "shortLabel": "jump turn",
+      "when": "focusedKind==pane",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Pane containing the turn"
+        },
+        {
+          "name": "turnId",
+          "type": "ref",
+          "targetKind": "turn",
+          "required": true,
+          "description": "Turn to jump to and inspect"
+        }
+      ]
+    },
+    {
+      "id": "pane.send_prompt",
+      "noun": "pane",
+      "verb": "send_prompt",
+      "title": "Send saved prompt to pane",
+      "description": "Render a saved prompt record (with optional template vars) and send it to this pane.",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "shortLabel": "send saved prompt",
+      "when": "focusedKind==pane",
+      "sends": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Target pane to receive the prompt"
+        },
+        {
+          "name": "promptId",
+          "type": "ref",
+          "targetKind": "prompt",
+          "required": true,
+          "description": "Saved prompt record to send"
+        },
+        {
+          "name": "vars",
+          "type": "json",
+          "description": "Optional JSON object of {{var}} template substitutions"
+        },
+        {
+          "name": "submit",
+          "type": "bool",
+          "default": true,
+          "description": "Submit with Enter after typing"
+        }
+      ]
+    },
+    {
+      "id": "pane.broadcast",
+      "noun": "pane",
+      "verb": "broadcast",
+      "title": "Broadcast prompt to multiple panes",
+      "description": "Send the same prompt text to a list of panes or to all live agent panes.",
+      "tier": "high",
+      "mode": "minor.pane",
+      "shortLabel": "broadcast",
+      "sends": true,
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "Prompt text to send to every target pane"
+        },
+        {
+          "name": "paneIds",
+          "type": "string",
+          "description": "Comma-separated pane IDs (or JSON array) to send to"
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "default": false,
+          "description": "Send to all live panes when paneIds is omitted"
+        },
+        {
+          "name": "includeShells",
+          "type": "bool",
+          "default": false,
+          "description": "Include plain shell panes when all=true"
+        },
+        {
+          "name": "submit",
+          "type": "bool",
+          "default": true,
+          "description": "Submit with Enter after typing"
+        }
+      ]
+    },
+    {
+      "id": "pane.restart",
+      "noun": "pane",
+      "verb": "restart",
+      "title": "Restart agent pane",
+      "description": "Stop this pane if running and spawn a fresh pane in the same working directory, harness, profile, and links.",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "shortLabel": "restart pane",
+      "when": "focusedKind==pane",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Pane to restart"
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional initial prompt for the restarted pane"
+        }
+      ]
+    },
+    {
+      "id": "pane.archive_ended",
+      "noun": "pane",
+      "verb": "archive_ended",
+      "title": "Archive ended panes",
+      "description": "Immediately archive all non-archived panes whose process has already exited or stopped.",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "shortLabel": "archive ended",
+      "params": [
+        {
+          "name": "keepPinned",
+          "type": "bool",
+          "default": true,
+          "description": "Keep pinned panes unarchived"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview ended panes without archiving them"
+        }
+      ]
+    },
+    {
+      "id": "pane.notify_done",
+      "noun": "pane",
+      "verb": "notify_done",
+      "title": "Notify when pane finishes turn",
+      "description": "Register a one-shot rule that notifies when this pane finishes its current turn.",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "shortLabel": "notify done",
+      "when": "focusedKind==pane",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Pane to watch for turn completion"
+        },
+        {
+          "name": "notifyPaneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional recipient pane to notify via message.send (defaults to caller pane)"
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "description": "Optional custom notification message"
+        }
+      ]
+    },
+    {
+      "id": "pane.copy_last_answer",
+      "noun": "pane",
+      "verb": "copy_last_answer",
+      "title": "Copy pane's last answer",
+      "description": "Copy the latest turn response from this pane to the clipboard and return it.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "shortLabel": "copy answer",
+      "when": "focusedKind==pane",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Pane whose last answer should be copied"
+        }
+      ]
+    },
+    {
+      "id": "pane.interrupt",
+      "noun": "pane",
+      "verb": "interrupt",
+      "title": "Interrupt agent (Ctrl-C)",
+      "description": "Send Ctrl-C (SIGINT) to a live pane to stop its current work while keeping the pane open.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "shortLabel": "interrupt",
+      "when": "focusedKind==pane",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Live pane to interrupt"
+        }
+      ]
+    },
+    {
+      "id": "pane.resume_new",
+      "noun": "pane",
+      "verb": "resume_new",
+      "title": "Resume conversation in new pane",
+      "description": "Spawn a new pane in the same working directory and harness to resume this pane's session or last context.",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "shortLabel": "resume new pane",
+      "when": "focusedKind==pane",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Pane whose conversation should be resumed"
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional follow-up prompt for the resumed conversation"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional harness override for the new pane"
+        }
+      ]
+    },
+    {
+      "id": "lane.complete_tree",
+      "noun": "lane",
+      "verb": "complete_tree",
+      "title": "Mark lane and sublanes done",
+      "description": "Mark this lane and all of its descendant sublanes as done.",
+      "tier": "mid",
+      "mode": "minor.lane",
+      "shortLabel": "complete tree",
+      "when": "focusedKind==lane",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "lane",
+          "required": true,
+          "description": "Root lane whose subtree should be marked done"
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "Optional completion summary to record on the root lane"
+        }
+      ]
+    },
+    {
+      "id": "lane.ask_progress",
+      "noun": "lane",
+      "verb": "ask_progress",
+      "title": "Ask lane agent for progress",
+      "description": "Send a concise progress check prompt to the agent pane assigned to this lane.",
+      "tier": "mid",
+      "mode": "minor.lane",
+      "shortLabel": "ask progress",
+      "when": "focusedKind==lane",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "lane",
+          "required": true,
+          "description": "Lane whose agent should be asked for progress"
+        },
+        {
+          "name": "question",
+          "type": "string",
+          "description": "Optional custom progress question"
+        }
+      ]
+    },
+    {
+      "id": "lane.start_agent",
+      "noun": "lane",
+      "verb": "start_agent",
+      "title": "Start agent on lane",
+      "description": "Spawn an agent pane in the lane's linked worktree or project directory, wire lane/task links, and mark it running.",
+      "tier": "high",
+      "mode": "minor.lane",
+      "shortLabel": "start agent",
+      "when": "focusedKind==lane",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "lane",
+          "required": true,
+          "description": "Lane to start an agent on"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional agent harness"
+        },
+        {
+          "name": "profileId",
+          "type": "ref",
+          "targetKind": "profile",
+          "description": "Optional model profile preset"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "description": "Optional model name"
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional initial prompt for the lane agent"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory override"
+        }
+      ]
+    },
+    {
+      "id": "question.dismiss_ended",
+      "noun": "question",
+      "verb": "dismiss_ended",
+      "title": "Dismiss questions from ended panes",
+      "description": "Dismiss all open agent questions whose asking pane has already ended.",
+      "tier": "mid",
+      "mode": "minor.question",
+      "shortLabel": "dismiss ended",
+      "params": [
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview matching open questions without dismissing them"
+        }
+      ]
+    },
+    {
+      "id": "question.goto_source",
+      "noun": "question",
+      "verb": "goto_source",
+      "title": "Go to question's source pane/turn",
+      "description": "Resolve the pane and turn where the agent asked this question for direct navigation.",
+      "tier": "atomic",
+      "mode": "minor.question",
+      "shortLabel": "goto source",
+      "when": "focusedKind==question",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "question",
+          "required": true,
+          "description": "Question record whose source pane/turn to locate"
+        }
+      ]
+    },
+    {
+      "id": "question.snooze",
+      "noun": "question",
+      "verb": "snooze",
+      "title": "Snooze question until later",
+      "description": "Put a question off until a later time or date (sets snoozedUntil; defaults to +1h).",
+      "tier": "atomic",
+      "mode": "minor.question",
+      "shortLabel": "snooze question",
+      "when": "focusedKind==question",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "question",
+          "required": true,
+          "description": "Question record to snooze"
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "default": "1h",
+          "description": "Duration or date/time (e.g. 1h, 30m, tomorrow, 2026-12-31, or RFC3339)"
+        }
+      ]
+    },
+    {
+      "id": "question.to_task",
+      "noun": "question",
+      "verb": "to_task",
+      "title": "Create task from question",
+      "description": "Turn a question into a tracked task, copying details and linking project, pane, and question relations.",
+      "tier": "mid",
+      "mode": "minor.question",
+      "shortLabel": "to task",
+      "when": "focusedKind==question",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "question",
+          "required": true,
+          "description": "Question record to convert into a task"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional task title override (defaults to question title)"
+        },
+        {
+          "name": "parentId",
+          "type": "ref",
+          "targetKind": "task",
+          "description": "Optional parent task"
+        },
+        {
+          "name": "priority",
+          "type": "string",
+          "enum": [
+            "p0",
+            "p1",
+            "p2",
+            "p3"
+          ],
+          "default": "p2"
+        }
+      ]
+    },
+    {
+      "id": "question.ask_back",
+      "noun": "question",
+      "verb": "ask_back",
+      "title": "Ask clarifying question back",
+      "description": "Send a clarifying follow-up question back to the asking agent pane without closing the question.",
+      "tier": "mid",
+      "mode": "minor.question",
+      "shortLabel": "ask back",
+      "when": "focusedKind==question",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "question",
+          "required": true,
+          "description": "Question record to clarify with the agent"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "Clarifying follow-up question to send to the asking pane"
+        }
+      ]
+    },
+    {
+      "id": "turn.save_document",
+      "noun": "turn",
+      "verb": "save_document",
+      "title": "Save turn answer as document",
+      "description": "Save this turn's response as a linked document record attached to its pane, task, and project.",
+      "tier": "mid",
+      "mode": "minor.turn",
+      "shortLabel": "save doc",
+      "when": "focusedKind==turn",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "turn",
+          "required": true,
+          "description": "Turn whose answer should be saved as a document"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional document title"
+        }
+      ]
+    },
+    {
+      "id": "turn.compare_agent",
+      "noun": "turn",
+      "verb": "compare_agent",
+      "title": "Compare turn with another agent",
+      "description": "Send this turn's prompt to a second agent harness or profile in a new pane to compare answers.",
+      "tier": "high",
+      "mode": "minor.turn",
+      "shortLabel": "compare agent",
+      "when": "focusedKind==turn",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "turn",
+          "required": true,
+          "description": "Turn whose prompt to send to a second agent"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Second agent harness (defaults to an alternate installed harness)"
+        },
+        {
+          "name": "profileId",
+          "type": "ref",
+          "targetKind": "profile",
+          "description": "Optional model profile preset"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "description": "Optional model name"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory override"
+        }
+      ]
+    },
+    {
+      "id": "turn.to_task",
+      "noun": "turn",
+      "verb": "to_task",
+      "title": "Create task from turn",
+      "description": "Create a task record from this turn and link it to the turn, pane, and project.",
+      "tier": "mid",
+      "mode": "minor.turn",
+      "shortLabel": "to task",
+      "when": "focusedKind==turn",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "turn",
+          "required": true,
+          "description": "Turn to convert into a task"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional task title override"
+        },
+        {
+          "name": "parentId",
+          "type": "ref",
+          "targetKind": "task",
+          "description": "Optional parent task"
+        },
+        {
+          "name": "priority",
+          "type": "string",
+          "enum": [
+            "p0",
+            "p1",
+            "p2",
+            "p3"
+          ],
+          "default": "p2"
+        }
+      ]
+    },
+    {
+      "id": "turn.save_prompt",
+      "noun": "turn",
+      "verb": "save_prompt",
+      "title": "Save turn prompt as reusable prompt",
+      "description": "Save this turn's prompt text as a reusable saved prompt record.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "shortLabel": "save prompt",
+      "when": "focusedKind==turn",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "turn",
+          "required": true,
+          "description": "Turn whose prompt should be saved"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional saved prompt title"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "enum": [
+            "general",
+            "review",
+            "summarize"
+          ],
+          "default": "general"
+        }
+      ]
+    },
+    {
+      "id": "turn.copy_prompt",
+      "noun": "turn",
+      "verb": "copy_prompt",
+      "title": "Copy turn prompt",
+      "description": "Copy this turn's prompt text to the clipboard and return it.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "shortLabel": "copy prompt",
+      "when": "focusedKind==turn",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "turn",
+          "required": true,
+          "description": "Turn whose prompt text should be copied"
+        }
+      ]
+    },
+    {
+      "id": "prompt.send_many",
+      "noun": "prompt",
+      "verb": "send_many",
+      "title": "Send saved prompt to multiple panes",
+      "description": "Send a saved prompt record to several specified panes or to all live agent panes.",
+      "tier": "high",
+      "mode": "minor.prompt",
+      "shortLabel": "send many",
+      "when": "focusedKind==prompt",
+      "sends": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "prompt",
+          "required": true,
+          "description": "Saved prompt record to send"
+        },
+        {
+          "name": "paneIds",
+          "type": "string",
+          "description": "Comma-separated pane IDs (or JSON array) to send to"
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "default": false,
+          "description": "Send to all live panes when paneIds is omitted"
+        },
+        {
+          "name": "includeShells",
+          "type": "bool",
+          "default": false,
+          "description": "Include plain shell panes when all=true"
+        },
+        {
+          "name": "submit",
+          "type": "bool",
+          "default": true,
+          "description": "Submit with Enter after typing"
+        }
+      ]
+    },
+    {
+      "id": "prompt.fill_and_send",
+      "noun": "prompt",
+      "verb": "fill_and_send",
+      "title": "Fill template prompt and send",
+      "description": "Fill {{var}} placeholders in a saved prompt and send to a pane (or return the rendered preview).",
+      "tier": "mid",
+      "mode": "minor.prompt",
+      "shortLabel": "fill & send",
+      "when": "focusedKind==prompt",
+      "sends": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "prompt",
+          "required": true,
+          "description": "Saved prompt record with {{var}} placeholders"
+        },
+        {
+          "name": "vars",
+          "type": "json",
+          "description": "JSON object mapping placeholder names to values"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional target pane (omit to return rendered preview without sending)"
+        },
+        {
+          "name": "submit",
+          "type": "bool",
+          "default": true,
+          "description": "Submit with Enter after typing"
+        }
+      ]
+    },
+    {
+      "id": "prompt.send_running",
+      "noun": "prompt",
+      "verb": "send_running",
+      "title": "Send saved prompt to running pane",
+      "description": "Send a saved prompt to an already-running live pane, rejecting exited or closed panes.",
+      "tier": "mid",
+      "mode": "minor.prompt",
+      "shortLabel": "send running",
+      "when": "focusedKind==prompt",
+      "sends": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "prompt",
+          "required": true,
+          "description": "Saved prompt record to send"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Live running pane to receive the prompt"
+        },
+        {
+          "name": "submit",
+          "type": "bool",
+          "default": true,
+          "description": "Submit with Enter after typing"
+        }
+      ]
+    },
+    {
+      "id": "document.goto_source",
+      "noun": "document",
+      "verb": "goto_source",
+      "title": "Go to document's source pane/turn",
+      "description": "Resolve the generating pane, turn, task, or run for this document via relations and properties.",
+      "tier": "atomic",
+      "mode": "minor.document",
+      "shortLabel": "goto source",
+      "when": "focusedKind==document",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "document",
+          "required": true,
+          "description": "Document record whose source pane/turn to locate"
+        }
+      ]
+    },
+    {
+      "id": "document.archive_missing",
+      "noun": "document",
+      "verb": "archive_missing",
+      "title": "Archive documents missing on disk",
+      "description": "Archive all document records whose file path no longer exists on disk.",
+      "tier": "mid",
+      "mode": "minor.document",
+      "shortLabel": "archive missing",
+      "params": [
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview missing document records without archiving them"
+        }
+      ]
+    },
+    {
+      "id": "document.ignore_pattern",
+      "noun": "document",
+      "verb": "ignore_pattern",
+      "title": "Ignore documents matching pattern",
+      "description": "Create an ignore_rule matching this document's path pattern so similar files are not captured again.",
+      "tier": "mid",
+      "mode": "minor.document",
+      "shortLabel": "ignore pattern",
+      "when": "focusedKind==document",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "document",
+          "required": true,
+          "description": "Document to derive the ignore pattern from"
+        },
+        {
+          "name": "pattern",
+          "type": "string",
+          "description": "Optional explicit glob/regex pattern override"
+        },
+        {
+          "name": "matchKind",
+          "type": "string",
+          "enum": [
+            "glob",
+            "regex",
+            "hash"
+          ],
+          "default": "glob"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "description": "Optional explanation for the ignore rule"
+        },
+        {
+          "name": "archiveDoc",
+          "type": "bool",
+          "default": false,
+          "description": "Also archive this document record"
+        }
+      ]
+    },
+    {
+      "id": "document.open_editor",
+      "noun": "document",
+      "verb": "open_editor",
+      "title": "Open document in editor",
+      "description": "Open this document's file on disk in the configured terminal editor ($VISUAL/$EDITOR).",
+      "tier": "mid",
+      "mode": "minor.document",
+      "shortLabel": "open editor",
+      "when": "focusedKind==document",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "document",
+          "required": true,
+          "description": "Document record to open in the editor"
+        },
+        {
+          "name": "editor",
+          "type": "string",
+          "description": "Optional editor binary override (defaults to $VISUAL, $EDITOR, or vi)"
+        }
+      ]
+    },
+    {
+      "id": "document.copy_text",
+      "noun": "document",
+      "verb": "copy_text",
+      "title": "Copy document text",
+      "description": "Copy this document's file contents (or stored body) to the clipboard and return it.",
+      "tier": "atomic",
+      "mode": "minor.document",
+      "shortLabel": "copy text",
+      "when": "focusedKind==document",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "document",
+          "required": true,
+          "description": "Document record whose text should be copied"
+        }
+      ]
+    },
+    {
+      "id": "document.ask_agent",
+      "noun": "document",
+      "verb": "ask_agent",
+      "title": "Ask an agent about document",
+      "description": "Send this document's path or body to an agent pane with a question or instruction.",
+      "tier": "high",
+      "mode": "minor.document",
+      "shortLabel": "ask agent",
+      "when": "focusedKind==document",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "document",
+          "required": true,
+          "description": "Document to ask the agent about"
+        },
+        {
+          "name": "question",
+          "type": "string",
+          "required": true,
+          "description": "Question or instruction for the agent"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional live pane to ask (spawns a new agent pane if omitted)"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional agent harness when spawning a new pane"
+        }
+      ]
+    },
+    {
+      "id": "page.export_markdown",
+      "noun": "page",
+      "verb": "export_markdown",
+      "title": "Export page as Markdown file",
+      "description": "Save this custom page's body as a .md file on disk.",
+      "tier": "atomic",
+      "mode": "minor.page",
+      "shortLabel": "export md",
+      "when": "focusedKind==page",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "page",
+          "required": true,
+          "description": "Page record to export"
+        },
+        {
+          "name": "path",
+          "type": "path",
+          "description": "Optional destination .md file path (defaults to project dir or ~/Downloads/<slug>.md)"
+        }
+      ]
+    },
+    {
+      "id": "page.comment_and_send",
+      "noun": "page",
+      "verb": "comment_and_send",
+      "title": "Comment on page and send to agent",
+      "description": "Record a comment (with optional quote) on this page and send it to the page's authoring agent pane.",
+      "tier": "mid",
+      "mode": "minor.page",
+      "shortLabel": "comment & send",
+      "when": "focusedKind==page",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "page",
+          "required": true,
+          "description": "Page record to comment on"
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "required": true,
+          "description": "Comment text to save and send"
+        },
+        {
+          "name": "quote",
+          "type": "string",
+          "description": "Optional section or quote from the page being referenced"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional target pane override (defaults to the page's authoring pane)"
+        }
+      ]
+    },
+    {
+      "id": "page.open_browser",
+      "noun": "page",
+      "verb": "open_browser",
+      "title": "Open page in browser",
+      "description": "Open this custom page in the local Mabuchii Web UI in the default browser.",
+      "tier": "atomic",
+      "mode": "minor.page",
+      "shortLabel": "open browser",
+      "when": "focusedKind==page",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "page",
+          "required": true,
+          "description": "Page record to open in the browser"
+        }
+      ]
+    },
+    {
+      "id": "page.ask_update",
+      "noun": "page",
+      "verb": "ask_update",
+      "title": "Ask authoring agent to update page",
+      "description": "Send update instructions to the agent pane that created this page.",
+      "tier": "mid",
+      "mode": "minor.page",
+      "shortLabel": "ask update",
+      "when": "focusedKind==page",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "page",
+          "required": true,
+          "description": "Page record to request an update for"
+        },
+        {
+          "name": "instructions",
+          "type": "string",
+          "required": true,
+          "description": "What should be changed or added on the page"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional target pane override (defaults to the page's authoring pane)"
+        }
+      ]
+    }
+  ]
+}
