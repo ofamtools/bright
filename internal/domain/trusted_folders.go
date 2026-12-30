@@ -4,6 +4,18 @@ package domain
 // program that starts in it.
 const TrustWorktreesSetting = "agent.trust_worktrees"
 
+// TrustFoldersSetting controls which folders Bright pre-trusts in agent configs before spawn:
+// "off", "worktrees" (linked worktrees of trusted repos only), "projects" (worktrees +
+// configured Bright project/dir/repo folders), or "all" (any non-home spawned folder).
+const TrustFoldersSetting = "agent.trust_folders"
+
+const (
+	TrustFoldersOff       = "off"
+	TrustFoldersWorktrees = "worktrees"
+	TrustFoldersProjects  = "projects"
+	TrustFoldersAll       = "all"
+)
+
 // TrustedFolderKind is the noun of what Bright wrote to such a list.
 const TrustedFolderKind = "trusted_folder"
 
