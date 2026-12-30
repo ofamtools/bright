@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.279",
+  "date": "2026-12-30",
+  "summary": "PR 1: Read from Mirror, Incremental ID & Link Index, Cache Not-Found",
+  "changes": [
+    {
+      "text": "PR 1: Read from Mirror, Incremental ID & Link Index, Cache Not-Found",
+      "look": "0 SQLite reads in steady/post-write page frames; Mirror maintains incremental record-by-ID and links-by-record indexes without full rebuilds; missing records/settings cached as not-found; TestStoreFac"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.278",
   "date": "2026-12-30",
   "summary": "Nav: Enter on turn or pane opens in By Pane (focused on that turn/pane)",
