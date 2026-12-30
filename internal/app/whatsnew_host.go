@@ -83,7 +83,7 @@ func (s *stepsStrip) lines() (title string, marks []rune, steps []domain.ChangeS
 
 func (s *stepsStrip) finished() bool { return s.shown() && s.next() >= len(s.steps) }
 
-func (d pageSnapshot) RunningVersion() string { return buildinfo.Current().Release() }
+func (d pageSnapshot) RunningVersion() string { return buildinfo.Current().RunningRelease() }
 func (d pageSnapshot) DaemonVersion() string {
 	if st, _ := d.app.versionStatusSnapshot(); st.DaemonRunning && st.DaemonVersion != "" {
 		return st.DaemonVersion

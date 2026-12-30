@@ -84,6 +84,28 @@ func (i Info) Release() string {
 	return i.Version
 }
 
+// BaseRelease returns the canonical vMAJOR.MINOR.PATCH release number for any semver-tagged
+// build (including prerelease/local tags like v0.3.243-local), and empty for dev builds.
+func (i Info) BaseRelease() string {
+	if !strings.HasPrefix(i.Version, "v") {
+		return ""
+	}
+	v, ok := parseSemver(i.Version)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("v%d.%d.%d", v.major, v.minor, v.patch)
+}
+
+// RunningRelease returns the display version for any semver-tagged build (such as v0.3.243 or
+// v0.3.243-local), and empty for unversioned development builds like "dev".
+func (i Info) RunningRelease() string {
+	if i.BaseRelease() == "" {
+		return ""
+	}
+	return i.Version
+}
+
 // IsOwnRemote is true for a git remote of the repo of Mabuchii (or legacy Bright) itself:
 // git@host:owner/name.git is the same as https://host/owner/name.
 func IsOwnRemote(remote string) bool {
@@ -106,7 +128,7 @@ func IsOwnRemote(remote string) bool {
 // NewerThanRunning is true for a release that came after this one. No release is newer than a
 // development build.
 func NewerThanRunning(version string) bool {
-	here, ok := parseSemver(Current().Release())
+	here, ok := parseSemver(Current().BaseRelease())
 	v, known := parseSemver(version)
 	return ok && known && compareSemver(v, here) > 0
 }

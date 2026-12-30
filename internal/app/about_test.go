@@ -138,3 +138,38 @@ func TestAboutAsksTheInstalledProgramForItsChanges(t *testing.T) {
 		t.Fatalf("what is known still shows: %q", text)
 	}
 }
+
+func TestAboutDrawsDividerBetweenPendingUpdateAndLocalRunningBuild(t *testing.T) {
+	u := newHub(t, 180, 50)
+	for _, rec := range u.a.search.findRecords("change", "") {
+		if _, err := u.st.SetProperty(t.Context(), rec.Ref(), "archived", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u.add("change", "v9.0.5-1", map[string]any{"title": "Pending release change", "version": "v9.0.5", "state": domain.ChangeNew})
+	u.add("change", "v9.0.2-1", map[string]any{"title": "Already available change", "version": "v9.0.2", "state": domain.ChangeNew})
+
+	run := runningRelease(t, "v9.0.4-local")
+	st := buildinfo.VersionStatus{
+		Running:        run,
+		Installed:      buildinfo.Info{Version: "v9.0.5"},
+		ClientOutdated: true,
+		CheckedAt:      time.Now(),
+	}
+	u.a.setVersionStatusCache(st, nil)
+	u.a.ui.overlay = overlayAbout
+
+	screen := drawnAbout(u.a, 180, 50)
+	pendingIdx := strings.Index(screen, "Pending release change")
+	dividerIdx := strings.Index(screen, "You are on v9.0.4-local")
+	availIdx := strings.Index(screen, "Already available change")
+	if pendingIdx < 0 || dividerIdx < 0 || availIdx < 0 || !(pendingIdx < dividerIdx && dividerIdx < availIdx) {
+		t.Fatalf("expected divider between pending v9.0.5 and available v9.0.2 for local build v9.0.4-local:\n%s", screen)
+	}
+	if !strings.Contains(screen, "NEW IN v9.0.5 · pending update") || !strings.Contains(screen, "after update") {
+		t.Fatalf("expected pending update badge and state on v9.0.5:\n%s", screen)
+	}
+	if !strings.Contains(screen, "Updating gives you v9.0.5: 1 change") {
+		t.Fatalf("expected update summary banner for local build:\n%s", screen)
+	}
+}
