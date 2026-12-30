@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -145,8 +146,10 @@ func (s *Server) listenAgain(ctx context.Context, fd int) (ln net.Listener, note
 	}
 }
 
+var listenUmaskMu sync.Mutex
+
 func (s *Server) listen() (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(s.sockPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.sockPath), 0o700); err != nil {
 		return nil, err
 	}
 	// Remove stale socket only if no live daemon responds on it.
@@ -157,7 +160,13 @@ func (s *Server) listen() (net.Listener, error) {
 		}
 		_ = os.Remove(s.sockPath)
 	}
+	// Restrict umask around bind so the socket is never world/group-accessible
+	// in the window between bind(2) and chmod(2).
+	listenUmaskMu.Lock()
+	oldMask := syscall.Umask(0o077)
 	ln, err := net.Listen("unix", s.sockPath)
+	syscall.Umask(oldMask)
+	listenUmaskMu.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("listen %s: %w", s.sockPath, err)
 	}

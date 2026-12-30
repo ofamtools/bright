@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +16,20 @@ import (
 
 // KeepAllHistorySetting keeps history rows also for properties of which only the latest value counts.
 const KeepAllHistorySetting = "history.keep_all"
+
+// EventRetentionDaysSetting removes history events older than this many days (0 keeps forever).
+const EventRetentionDaysSetting = "history.event_retention_days"
+
+// RedactSecretsSetting redacts likely secrets before persisting turn/pane text.
+const RedactSecretsSetting = "privacy.redact_persisted_secrets"
+
+// EventPruneBatchLimit is the maximum number of expired event rows removed in a single tidy pass.
+const EventPruneBatchLimit = 500
+
+const (
+	defaultEventRetentionDays = 30
+	incrementalVacuumPages    = 200
+)
 
 // journalLimit is the size that SQLite cuts the write-ahead file back to when it starts it anew.
 const journalLimit = 16 << 20
@@ -104,15 +119,43 @@ func (r historyRule) noun() domain.NounSchema { return r.schema }
 func (r historyRule) keeps(prop string) bool { return r.all || !r.schema.LatestOnly(prop) }
 
 // entry is what the history gets for a change of these properties, or nil when it keeps none
-// of them. The copies in it leave out what is not kept.
+// of them. Normal updates store only the changed kept properties (compact diff) instead of
+// cloning the full record twice, while renames/kind changes store the full kept snapshots.
 func (r historyRule) entry(before, after domain.Record, changed []string) map[string]any {
 	if before.Ref() != after.Ref() || !before.CreatedAt.Equal(after.CreatedAt) {
-		return map[string]any{"before": before, "after": after}
+		return map[string]any{"before": r.kept(before), "after": r.kept(after)}
 	}
-	if !slices.ContainsFunc(changed, r.keeps) {
+	var keptChanged []string
+	for _, prop := range changed {
+		if r.keeps(prop) {
+			keptChanged = append(keptChanged, prop)
+		}
+	}
+	if len(keptChanged) == 0 {
 		return nil
 	}
-	return map[string]any{"before": r.kept(before), "after": r.kept(after)}
+	return map[string]any{
+		"compact": true,
+		"before":  compactRecord(before, keptChanged),
+		"after":   compactRecord(after, keptChanged),
+	}
+}
+
+func compactRecord(rec domain.Record, props []string) domain.Record {
+	out := domain.Record{
+		ID:        rec.ID,
+		Kind:      rec.Kind,
+		Props:     make(map[string]any, len(props)),
+		CreatedAt: rec.CreatedAt,
+		UpdatedAt: rec.UpdatedAt,
+		Epoch:     rec.Epoch,
+	}
+	for _, prop := range props {
+		if v, ok := rec.Props[prop]; ok {
+			out.Props[prop] = v
+		}
+	}
+	return out
 }
 
 func (r historyRule) kept(rec domain.Record) domain.Record {
@@ -123,6 +166,111 @@ func (r historyRule) kept(rec domain.Record) domain.Record {
 		}
 	}
 	return out
+}
+
+// tightenDBPerms restricts file-backed SQLite database files to owner-only (0600).
+func tightenDBPerms(path string) {
+	if path == "" || path == ":memory:" || strings.HasPrefix(path, "file:") {
+		return
+	}
+	for _, f := range []string{path, path + "-wal", path + "-shm"} {
+		_ = os.Chmod(f, 0o600)
+	}
+}
+
+func (s *Store) redactSecretsEnabledLocked(ctx context.Context) bool {
+	rec, err := s.getLocked(ctx, domain.Ref{Kind: "setting", ID: RedactSecretsSetting})
+	if err != nil || rec.Props["value"] == nil {
+		return true
+	}
+	return rec.BoolProp("value")
+}
+
+// redactPropsLocked applies domain.HideLikelySecrets to high-risk persisted text fields
+// (turn.prompt, turn.response, pane.lastOutput) unless privacy.redact_persisted_secrets is off.
+func (s *Store) redactPropsLocked(ctx context.Context, kind string, props map[string]any) {
+	var keys []string
+	switch kind {
+	case "turn":
+		keys = []string{"prompt", "response"}
+	case "pane":
+		keys = []string{"lastOutput"}
+	default:
+		return
+	}
+	hasAny := false
+	for _, k := range keys {
+		if v, ok := props[k].(string); ok && v != "" {
+			hasAny = true
+			break
+		}
+	}
+	if !hasAny || !s.redactSecretsEnabledLocked(ctx) {
+		return
+	}
+	for _, k := range keys {
+		if v, ok := props[k].(string); ok && v != "" {
+			props[k] = domain.HideLikelySecrets(v)
+		}
+	}
+}
+
+// TidyEvents prunes expired history events older than history.event_retention_days
+// (default 30; 0 keeps forever) in a bounded batch and runs bounded incremental vacuum.
+func (s *Store) TidyEvents(ctx context.Context, now time.Time) (int64, error) {
+	days := defaultEventRetentionDays
+	keepAll := false
+	if rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: KeepAllHistorySetting}); err == nil {
+		keepAll = rec.BoolProp("value")
+	}
+	if rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: EventRetentionDaysSetting}); err == nil && rec.Props["value"] != nil {
+		days = rec.IntProp("value")
+	}
+
+	var pruned int64
+	if !keepAll && days > 0 {
+		upTo, err := s.lastEntryBefore(ctx, now.UTC().AddDate(0, 0, -days))
+		if err != nil {
+			return 0, err
+		}
+		if upTo > 0 {
+			s.mu.Lock()
+			db, err := s.openDBLocked()
+			if err != nil {
+				s.mu.Unlock()
+				return 0, err
+			}
+			res, derr := db.ExecContext(ctx, `
+DELETE FROM events WHERE seq IN (
+	SELECT seq FROM events
+	WHERE seq <= ?
+	  AND seq NOT IN (
+		SELECT u.event_seq FROM undo_nodes u
+		JOIN undo_state st ON st.id = 1 AND st.current_node_id = u.id
+	  )
+	ORDER BY seq ASC
+	LIMIT ?
+)`, upTo, EventPruneBatchLimit)
+			s.mu.Unlock()
+			if derr != nil {
+				return 0, derr
+			}
+			pruned, _ = res.RowsAffected()
+		}
+	}
+
+	s.mu.Lock()
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return pruned, err
+	}
+	_, verr := db.ExecContext(ctx, fmt.Sprintf(`PRAGMA incremental_vacuum(%d);`, incrementalVacuumPages))
+	s.mu.Unlock()
+	if verr != nil {
+		return pruned, verr
+	}
+	return pruned, nil
 }
 
 // logUpdateTx writes the history row of an update or, when there is nothing to keep, the

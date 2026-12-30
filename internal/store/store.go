@@ -47,7 +47,7 @@ type Store struct {
 // Pass ":memory:" for an ephemeral in-memory database.
 func Open(path string) (*Store, error) {
 	if path != ":memory:" && !strings.HasPrefix(path, "file:") {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, fmt.Errorf("create store dir: %w", err)
 		}
 	}
@@ -67,6 +67,7 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	tightenDBPerms(path)
 	return s, nil
 }
 
@@ -125,6 +126,7 @@ func (s *Store) Subscribe(fn func(domain.Event)) func() {
 
 func (s *Store) initSchema() error {
 	pragmas := []string{
+		`PRAGMA auto_vacuum=INCREMENTAL;`,
 		`PRAGMA journal_mode=WAL;`,
 		`PRAGMA synchronous=NORMAL;`,
 		`PRAGMA busy_timeout=5000;`,
@@ -251,6 +253,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		schema = s.nounSchemaLocked(ctx, nRec)
 	}
 	callerpane.Stamp(ctx, schema, kind, cleanProps)
+	s.redactPropsLocked(ctx, kind, cleanProps)
 	raw, err := s.prepareCreateLocked(ctx, db, kind, cleanProps)
 	if err != nil {
 		s.mu.Unlock()

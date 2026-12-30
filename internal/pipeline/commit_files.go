@@ -279,7 +279,7 @@ func isRunning(open openCommit) bool {
 		}
 		which, in = []string{"-p", strconv.Itoa(pid)}, " "
 	}
-	ps := exec.Command("ps", append(which, "-ww", "-o", "ucomm=", "-o", "args=")...)
+	ps := exec.Command("ps", append(which, "-ww", "-o", "comm=", "-o", "args=")...)
 	ps.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
 	out, _ := ps.Output()
 	for line := range strings.Lines(string(out)) {
@@ -287,7 +287,7 @@ func isRunning(open openCommit) bool {
 		// the same number.
 		program, args, _ := strings.Cut(strings.TrimSpace(line), " ")
 		// Settings can stand between the folder and the command: git -C top -c key=value commit.
-		if _, rest, ok := strings.Cut(args, in); program == "git" && ok && strings.Contains(" "+rest, " commit ") {
+		if _, rest, ok := strings.Cut(args, in); filepath.Base(program) == "git" && ok && strings.Contains(" "+rest, " commit ") {
 			return true
 		}
 	}

@@ -275,6 +275,9 @@ func TestWebPathResolutionAgainstLiveWebServer(t *testing.T) {
 	if err := os.WriteFile(mdFile, []byte("# End-to-End Bright Web\n\nRendered via **mdweb**!\n"), 0o644); err != nil {
 		t.Fatalf("write temp md file: %v", err)
 	}
+	if _, err := st.Create(ctx, "project", "proj-webcmd-test", map[string]any{"title": "WebCmd Test", "cwd": dir}); err != nil {
+		t.Fatalf("register project dir: %v", err)
+	}
 
 	absPath, isDir, err := statWebPath(mdFile)
 	if err != nil {
@@ -288,14 +291,26 @@ func TestWebPathResolutionAgainstLiveWebServer(t *testing.T) {
 		t.Fatalf("unexpected targetURL %q", targetURL)
 	}
 
-	resp, err := http.Get(targetURL)
+	// Unauthenticated request must return 401.
+	unauthResp, err := http.Get(targetURL)
 	if err != nil {
-		t.Fatalf("GET %s: %v", targetURL, err)
+		t.Fatalf("unauth GET %s: %v", targetURL, err)
+	}
+	_, _ = io.Copy(io.Discard, unauthResp.Body)
+	_ = unauthResp.Body.Close()
+	if unauthResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated %s, got %d", targetURL, unauthResp.StatusCode)
+	}
+
+	authURL := web.WithAuthToken(targetURL, srv.AuthToken())
+	resp, err := http.Get(authURL)
+	if err != nil {
+		t.Fatalf("GET %s: %v", authURL, err)
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET %s: status=%d body=%s", targetURL, resp.StatusCode, string(body))
+		t.Fatalf("GET %s: status=%d body=%s", authURL, resp.StatusCode, string(body))
 	}
 	if !strings.Contains(string(body), "End-to-End Bright Web") || !strings.Contains(string(body), "mdweb") {
 		t.Fatalf("expected rendered markdown HTML, got: %s", string(body))
@@ -308,13 +323,14 @@ func TestWebPathResolutionAgainstLiveWebServer(t *testing.T) {
 }
 
 func TestStreamWebActions(t *testing.T) {
-	var gotQuery string
+	var gotQuery, gotAuth string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/md/api/actions/stream" {
 			http.NotFound(w, r)
 			return
 		}
 		gotQuery = r.URL.Query().Get("file")
+		gotAuth = r.Header.Get("Authorization")
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "event: ready\ndata: {\"ok\":true}\n\n")
 		_, _ = io.WriteString(w, "event: action\ndata: {\"kind\":\"toggle\",\"line\":3}\n\n")
@@ -322,8 +338,11 @@ func TestStreamWebActions(t *testing.T) {
 	defer ts.Close()
 
 	var buf bytes.Buffer
-	if err := streamWebActions(context.Background(), ts.URL, "README.md", &buf); err != nil {
+	if err := streamWebActions(context.Background(), ts.URL, "tok-abc", "README.md", &buf); err != nil {
 		t.Fatalf("streamWebActions: %v", err)
+	}
+	if gotAuth != "Bearer tok-abc" {
+		t.Fatalf("Authorization = %q, want Bearer tok-abc", gotAuth)
 	}
 	wantAbs, _ := filepath.Abs("README.md")
 	if gotQuery != wantAbs {

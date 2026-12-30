@@ -202,6 +202,9 @@ func (s *Server) Start(ctx context.Context) error {
 	s.settler.Watch()
 	if domain.Env("NO_WEB") != "1" {
 		ws := web.NewServer(s.store, s.catalog, s.mux, s.dispatcher, domain.Env("WEB_ADDR"))
+		if web.AuthTokenPath(s.dbPath) == "" && s.sockPath != "" {
+			ws.SetTokenPath(web.AuthTokenPath(s.sockPath))
+		}
 		if _, werr := ws.Start(); werr == nil {
 			s.mu.Lock()
 			s.webSrv = ws
@@ -263,7 +266,9 @@ func (s *Server) Stop() {
 
 		s.mu.Lock()
 		ln := s.listener
+		ws := s.webSrv
 		s.listener = nil
+		s.webSrv = nil
 		for ch := range s.subs {
 			close(ch)
 			delete(s.subs, ch)
@@ -274,6 +279,11 @@ func (s *Server) Stop() {
 		}
 		s.mu.Unlock()
 
+		if ws != nil {
+			shutCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+			_ = ws.Stop(shutCtx)
+			cancel()
+		}
 		if ln != nil {
 			_ = ln.Close()
 		}

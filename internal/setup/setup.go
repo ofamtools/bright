@@ -27,6 +27,7 @@ type Options struct {
 	StateDir  string
 	BrightBin string
 	Force     bool
+	AutoSync  bool           // the setting setup.auto_sync is on (opt-in)
 	SkipHooks bool           // the setting agent.hooks is off
 	AgyHooks  bool           // install hooks for Antigravity too
 	Shortcuts shortcuts.Plan // the tagged Links, see Saved
@@ -101,13 +102,15 @@ func hashFilePath(stateDir string) string {
 	return filepath.Join(stateDir, "setup.sha256")
 }
 
-// AutoSync performs a hash-gated sync on TUI startup / daemon upgrade; it returns
-// after the shortcuts when the current content hash is already synced. Links change without the
-// hash, so missing shortcuts are made at each start.
-// A test or development build only looks: it must not rewrite the person's real files.
+// AutoSync performs a hash-gated sync on TUI startup / daemon upgrade when the
+// user opted in via setup.auto_sync; it returns after the shortcuts when the current
+// content hash is already synced. Links change without the hash, so missing shortcuts
+// are made at each start.
+// A test, development build, or fresh install with setup.auto_sync off only inspects
+// status and never silently mutates agent config files.
 func AutoSync(opts Options) (Report, error) {
 	opts = resolveOpts(opts)
-	if opts.hookBin == "" || buildinfo.Current().Version == "dev" {
+	if opts.hookBin == "" || buildinfo.Current().Version == "dev" || !opts.AutoSync {
 		return Status(opts), nil
 	}
 	want := hooksHash(opts)

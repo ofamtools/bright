@@ -1,0 +1,46 @@
+{
+  "settings": {
+    "history.event_retention_days": {
+      "category": "system",
+      "description": "Automatically prune history events older than this many days during background tidy and reclaim space via bounded incremental vacuum. 0 keeps all events forever.",
+      "title": "Event Ledger Retention Days",
+      "value": 30,
+      "valueType": "int"
+    },
+    "privacy.redact_persisted_secrets": {
+      "category": "system",
+      "description": "Automatically redact likely API keys, tokens, and credentials before persisting turn.prompt, turn.response, and pane.lastOutput to SQLite. Off: persist raw text.",
+      "title": "Redact Likely Secrets Before Persisting",
+      "value": true,
+      "valueType": "bool"
+    },
+    "setup.auto_sync": {
+      "category": "agents",
+      "description": "Automatically sync embedded skills, instruction markers, and agent hooks into ~/.claude, ~/.codex, ~/.gemini, and Antigravity configs on startup and upgrade. Off (default): run `mab setup sync` explicitly to opt in.",
+      "title": "Auto-Sync Agent Skills & Hooks on Startup",
+      "value": false,
+      "valueType": "bool"
+    },
+    "web.allow_any_local_file": {
+      "category": "system",
+      "description": "Allow /md/files/ and /md/view on the local Web UI to read any local file on disk. Off (default): only files inside registered project directories and the Mabuchii data directory are served.",
+      "title": "Web UI Allow Any Local File",
+      "value": false,
+      "valueType": "bool"
+    },
+    "web.allow_exec_actions": {
+      "category": "system",
+      "description": "Allow high-risk execution actions (shell.output, shell.run, file.write, file.replace, pane.spawn, pane.send, pane.run_shell, command.run) over the local HTTP /api/action and /api/panes/*/send endpoints. Off (default): HTTP returns 403 Forbidden.",
+      "title": "Web API Allow Execution Actions",
+      "value": false,
+      "valueType": "bool"
+    },
+    "web.max_body_bytes": {
+      "category": "system",
+      "description": "Maximum request body size in bytes accepted by local Web API POST endpoints (default 1048576 = 1 MiB).",
+      "title": "Web API Max Request Body Bytes",
+      "value": 1048576,
+      "valueType": "int"
+    }
+  }
+}
