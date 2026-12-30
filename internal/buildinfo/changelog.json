@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.281",
+  "date": "2026-12-30",
+  "summary": "Fix: clicking/opening a turn on By Pane stays on By Pane",
+  "changes": [
+    {
+      "text": "Fix: clicking/opening a turn on By Pane stays on By Pane",
+      "look": "Clicking or activating a turn while already on By Pane reveals/focuses that turn in-place instead of jumping to the Show page (g o still opens Show explicitly)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.280",
   "date": "2026-12-30",
   "summary": "PR 4: SQLite WAL Read Connection Pool & Short Store.mu",
