@@ -1,0 +1,64 @@
+{
+  "fields": {
+    "project": [
+      {
+        "description": "Primary git repository and worktree root directories preferred when starting agents for this project.",
+        "label": "Base Directories",
+        "listOf": "folder",
+        "name": "baseDirs",
+        "type": "json"
+      },
+      {
+        "description": "Sub-directories and sparse-checkout paths associated with this project (deprioritized when launching agents).",
+        "label": "Sparse Directories",
+        "listOf": "folder",
+        "name": "sparseDirs",
+        "type": "json"
+      },
+      {
+        "description": "Record references explicitly promoted to official project context.",
+        "label": "Official Context",
+        "name": "officialContext",
+        "type": "json"
+      },
+      {
+        "description": "Record references dismissed from auto-suggested project context.",
+        "label": "Dismissed Context",
+        "name": "dismissedContext",
+        "type": "json"
+      }
+    ]
+  },
+  "settings": {
+    "ui.project_page_size": {
+      "category": "navigation",
+      "description": "Maximum number of related ref-pill items displayed per section page on the Project Show page before rendering Prev/Next pager controls.",
+      "pages": [
+        "project_review"
+      ],
+      "title": "Project Section Page Size",
+      "value": 10,
+      "valueType": "int"
+    },
+    "ui.show_rel_graph": {
+      "category": "appearance",
+      "description": "Render related records on the generic Show page as an interactive traversable pill/dot graph with keyboard traversal, mode toggle, and Inspector auto-preview. Off: show only the standard vertical Show sections.",
+      "pages": [
+        "show"
+      ],
+      "title": "Show Traversable Relationship Graph",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.show_rel_inherit": {
+      "category": "appearance",
+      "description": "Show non-intrusive 1-click/1-key inheritance suggestion chips on the Show page when a linked neighbor carries a parent field (such as projectId or taskId) missing from the current record.",
+      "pages": [
+        "show"
+      ],
+      "title": "Show Relationship Inheritance Suggestions",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}
