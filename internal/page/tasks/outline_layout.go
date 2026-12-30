@@ -34,6 +34,7 @@ type outline struct {
 	pins     int
 	rows     []outlineRow
 	total    int // lines
+	heights  outlineLines
 	settings outlineSettings
 	pills    refpill.Set
 	groups   map[string]hubGroups
@@ -98,16 +99,39 @@ func (p *Page) layOut(size value.Size, fv taskFoldView, cur int, covered bool, p
 	} else if ol.cols == nil && !fv.onlyRoots() {
 		ol.settings.laneStrip, ol.settings.cmdMode = s.Flag("ui.tasks_lane_strip", true), tasksCmdStripMode(s)
 	}
+	// A cached fold owns its row slice. Replacing that slice invalidates its metrics.
+	// The editor sets wrapping and caret state during layout, so always lay it out live.
+	// Dot loading and dot focus may change independently of the record epoch.
+	dots := 0
+	if !ol.modal && ol.cols == nil && !fv.onlyRoots() && !ol.split && !covered && cur >= 0 && cur < len(ol.tasks) {
+		dots = dotstrip.RecordRows(ol.tasks[cur], s)
+	}
+	if p.b.isEditing() || len(ol.tasks) == 0 {
+		return p.layoutRows(ol, dots, pal, s)
+	}
+	key := layoutStamp{dots: dots, first: &ol.tasks[0], count: len(ol.tasks), size: size, cur: cur, pal: pal, settings: ol.settings, pins: ol.pins,
+		hub: p.index.generation(), notes: p.notesRevision, covered: covered, split: ol.split, lanes: ol.cols != nil,
+		markdown: ol.markdown, inline: tasksInlineNotesDefault(s), minimal: tasksMinimalAwarenessEnabled(s),
+		comments: tasksCommentGutterEnabled(s), gutter: tasksNotesGutterEnabled(s)}
+	// Settling uses a colourless palette and drawing uses the actual theme.
+	slot := 0
+	if pal != (render.Palette{}) {
+		slot = 1
+	}
+	return p.layouts[slot].read(key, func() outline { return p.layoutRows(ol, dots, pal, s) })
+}
+
+func (p *Page) layoutRows(ol outline, dots int, pal render.Palette, s page.Snapshot) outline {
 	ol.rows = make([]outlineRow, len(ol.tasks))
 	for i, t := range ol.tasks {
 		row := p.layoutRow(ol, i, pal, s)
-		if !p.modal && ol.cols == nil && !fv.onlyRoots() { // else a task is one line, and its notes
+		if !p.modal && ol.cols == nil && !ol.fv.onlyRoots() { // else a task is one line, and its notes
 			if ol.settings.laneStrip {
 				row.strip, row.hasStrip = p.index.laneStripPreloaded(t, s)
 			}
 			row.hasCmds = hasCmdStripSubLine(p.index.cmdStrip(t.ID), ol.settings.cmdMode, row.selected)
 			if !ol.split && row.selected {
-				row.dotRows = dotstrip.RecordRows(t, s)
+				row.dotRows = dots
 			}
 		}
 		if i > 0 {
@@ -117,6 +141,7 @@ func (p *Page) layOut(size value.Size, fv taskFoldView, cur int, covered bool, p
 		row.end = row.start + textLines(row) + subLines(row) + row.dotRows
 		ol.rows[i], ol.total = row, row.end
 	}
+	ol.heights = measureRows(ol)
 	return ol
 }
 
@@ -141,7 +166,9 @@ func spaceAbove(ol outline, i int) int {
 }
 
 // heightsOf is what the presenter of the outline scrolls by.
-func heightsOf(ol outline) outlineLines {
+func heightsOf(ol outline) outlineLines { return ol.heights }
+
+func measureRows(ol outline) outlineLines {
 	n := len(ol.rows)
 	out := outlineLines{ids: make([]string, n), above: make([]int, n), lines: make([]int, n), parent: make([]int, n), cur: ol.cur, caret: -1}
 	at := make(map[string]int, n)

@@ -23,15 +23,16 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
 	idx := p.index.of(s)
-	all := p.listScopedAllTasks(s)
-	views := allTaskViews(all, idx, s, p.active.picker(s))
+	headings := p.heading(s, idx)
+	all, views := headings.all, headings.views
 	activeView := p.activeViewIndex(views)
 	modalOpen := c.Covered
-	base := p.baseTasks(s)
+	var fv taskFoldView
 	if modalOpen && !p.twoScreens(s) {
-		base = all
+		fv = p.coveredDraw.read(p.outlineStamp(s), func() taskFoldView { return p.foldViewFor(all, true, s) })
+	} else {
+		fv = p.foldView(s)
 	}
-	fv := p.foldViewFor(base, modalOpen, s)
 	folding := p.foldingEnabled(s)
 	tasks := fv.rows()
 	curIdx := p.at(len(tasks))
@@ -49,7 +50,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		if head.room() <= 0 {
 			break
 		}
-		label := fmt.Sprintf("%s (%d)", v.label, p.countOnScreen(v.tasks, i, s))
+		label := fmt.Sprintf("%s (%d)", v.label, headings.counts[i])
 		tone, weight, fill := "dim", "", "accent"
 		if v.custom {
 			tone, fill = colorName(v.color), colorName(v.color)
@@ -69,10 +70,10 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			if d != today {
 				name = d
 			}
-			label := fmt.Sprintf("[☀ %s (%d)]", name, p.countOnScreen(p.todayRows(s, d), activeView, s))
+			label := fmt.Sprintf("[☀ %s (%d)]", name, headings.today)
 			head.chip(label, "bg", "amber").zone("today_toggle", "today", 0).skip(1)
 		} else {
-			n := p.countOnScreen(p.todayRowsFor(s, today, domain.TodayViewAssigned), activeView, s)
+			n := headings.today
 			head.text(fmt.Sprintf("☀ Today (%d)", n), "amber", "").zone("today_toggle", "today", 0).skip(2)
 		}
 	}
@@ -93,7 +94,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	}
 	p.drawBar(c, r.X, r.Y, r.W, "surface", head, s)
 	if p.showTodayTabs(r.H, s) {
-		p.drawTodayTabsBar(c, r, s)
+		p.drawTodayTabsBar(c, r, headings.tabs, s)
 	}
 	focused := p.focusedTask(tasks)
 	fr := p.frameOf(r, focused, s)
@@ -119,7 +120,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	region(c, r, "tree")
 	if len(tasks) == 0 {
 		msg := "No tasks yet. Press o or n to create your first task."
-		if fv.onlyRoots() && !p.todayOnly && s.Search() == "" && p.countOnScreen(views[doneViewIndex].tasks, doneViewIndex, s) > 0 && activeView == 0 {
+		if fv.onlyRoots() && !p.todayOnly && s.Search() == "" && headings.counts[doneViewIndex] > 0 && activeView == 0 {
 			msg = "No open tasks — alt+v shows the done ones · o adds one"
 		} else if p.todayOnly {
 			if todayViewsEnabled(s) {
@@ -138,7 +139,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		ol := p.layOut(value.Size{W: r.W, H: r.H}, fv, curIdx, modalOpen, pal, s)
 		ol.away = !c.Live
 		p.drawOutline(c, r, ol, s)
-		if fv.isOpened() && len(p.forest.of(s).under(fv.openedID(), base)) == 0 && len(tasks) == 1 {
+		if fv.isOpened() && len(tasks) == 1 && len(p.forest.of(s).under(fv.openedID(), p.baseTasks(s))) == 0 {
 			p.drawEmptyList(c, r, r.Y+ol.total+1, views[activeView].label, s)
 		}
 		if fr.dots.H > 0 {

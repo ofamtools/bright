@@ -306,7 +306,9 @@ func (p *Page) foldViewFor(base []domain.Record, modalOpen bool, s page.Snapshot
 }
 
 func (p *Page) foldView(s page.Snapshot) taskFoldView {
-	return p.foldViewFor(p.baseTasks(s), false, s)
+	return p.folded.read(p.outlineStamp(s), func() taskFoldView {
+		return p.foldViewFor(p.baseTasks(s), false, s)
+	})
 }
 
 func (p *Page) expandAncestors(id string, base []domain.Record) {

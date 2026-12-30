@@ -101,6 +101,7 @@ func TestTaskTreeFoldToggleAllSharedModalAndAutoExpand(t *testing.T) {
 	// Created child under collapsed root2 auto-expands root2.
 	newChild := rec("task", "leaf2b", map[string]any{"title": "New Sub", "status": "todo", "priority": "p1", "level": 2, "order": 20, "parentId": "root2"})
 	s.records["task"] = append(s.records["task"], newChild)
+	s.version++
 	full.Do(page.Created{Record: newChild}, s)
 	if f := full.Facts(s); f.Focused.ID != "leaf2b" || f.Cursor.Size != 7 {
 		t.Fatalf("Created under collapsed parent should auto-expand: size=%d focused=%s", f.Cursor.Size, f.Focused.ID)
@@ -175,6 +176,7 @@ func TestOnlyADispatchedTaskStartsFolded(t *testing.T) {
 	}
 
 	s.records["task"][0].Props["dispatchedAt"] = "2026-12-28T10:00:00Z"
+	s.version++
 	if got := full.Facts(s).Cursor.Size; got != 3 {
 		t.Fatalf("dispatched root1: size=%d, want 3", got)
 	}

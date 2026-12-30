@@ -517,13 +517,13 @@ func threadCardCount(turns []domain.Record) int {
 
 // tabLabels fits the names of the tabs in w cells: with counts if there is room, then
 // without, then shorter. from is the first tab to draw so that the open one is in view.
-func tabLabels(open int, groups hubGroups, threadCards bool, w int) (names, counts []string, gap, from int) {
+func (m *hubMemo) tabLabels(open int, groups hubGroups, threadCards bool, w int) (names, counts []string, gap, from int) {
 	names = []string{"Overview", "Lanes", "Panes", "Artifacts", "Thread"}
 	counts = make([]string, len(names))
 	for i, g := range groups {
 		n := len(g)
 		if i+1 == threadTab && threadCards {
-			n = threadCardCount(g)
+			n = m.threadCount.read(m.rowsKey(g), func() int { return threadCardCount(g) })
 		}
 		counts[i+1] = fmt.Sprintf(" %d", n)
 	}
@@ -555,7 +555,7 @@ func (p *Page) drawHubTabs(c page.Canvas, lay hubLayout, groups hubGroups, activ
 	if lay.classic {
 		p.badgeTabs(line, groups, open)
 	} else {
-		names, counts, gap, first := tabLabels(p.hubTab, groups, threadCardsEnabled(s), lay.w)
+		names, counts, gap, first := p.index.tabLabels(p.hubTab, groups, threadCardsEnabled(s), lay.w)
 		for i := first; i < len(names); i++ {
 			name := declarative.Word{Text: names[i], Tone: "text"}
 			count := declarative.Word{Text: counts[i], Tone: hubTabTones[i], Weight: "bold"}

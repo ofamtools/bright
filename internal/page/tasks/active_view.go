@@ -171,15 +171,24 @@ func (v *activeView) wakeAt() time.Time { return v.wake }
 // followActive tells the Active view the time and what has the focus, and keeps the cursor
 // on that task when other rows leave the view. Under the Tasks modal only the clock moves.
 func (p *Page) followActive(covered bool, s page.Snapshot) {
+	watching := p.view == activeViewIndex
+	var focus domain.Record
+	if !covered {
+		if vis := p.visible(s); len(vis) > 0 {
+			focus = vis[p.at(len(vis))]
+		}
+	}
+	key := activeStamp{data: taskSnapshot(s), focus: focus.ID, covered: covered, watching: watching, strict: activeStrict(s), window: activeDoneWindow(s), scope: s.Flag("ui.scope_enabled", true)}
+	// Between wakeups the same focus, scope and data yield the same membership.
+	if wake := p.active.wakeAt(); p.activeRevision != 0 && p.activeKey == key && (wake.IsZero() || s.Now().Before(wake)) {
+		return
+	}
+	p.activeRevision++
+	p.activeKey = key
 	scoped := filterTasksByScope(allTasks(s), s, "", nil)
 	if covered {
 		p.active.age(scoped, s)
 		return
-	}
-	watching := p.view == activeViewIndex
-	var focus domain.Record
-	if vis := p.visible(s); len(vis) > 0 {
-		focus = vis[p.at(len(vis))]
 	}
 	p.active.look(focus, watching, scoped, s)
 	if watching && focus.ID != "" {
@@ -191,6 +200,8 @@ func (p *Page) followActive(covered bool, s page.Snapshot) {
 func (p *Page) holdCreated(rec domain.Record) {
 	if !p.modal && p.view == activeViewIndex {
 		p.active.hold(rec.ID)
+		p.activeRevision++
+		p.activeKey = activeStamp{}
 	}
 }
 

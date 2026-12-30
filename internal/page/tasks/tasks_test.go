@@ -216,6 +216,7 @@ func TestOutlinerViewsTodayFilterAndSharedModalEdit(t *testing.T) {
 	}
 	blank := rec("task", "t-new", map[string]any{"title": "", "status": "todo", "level": 1})
 	s.records["task"] = []domain.Record{s.records["task"][0], blank, s.records["task"][1], s.records["task"][2]}
+	s.version++
 	full.Do(page.Created{Record: blank}, s)
 	if !full.Facts(s).Editing || full.Facts(s).Extra["editID"] != "t-new" {
 		t.Fatalf("expected editing t-new after Created, got %+v", full.Facts(s).Extra)

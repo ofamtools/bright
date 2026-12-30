@@ -92,8 +92,6 @@ func (p *Page) activeChecklistConfig(s page.Snapshot) taskChecklistConfig {
 	return checklistConfigFor(domain.Record{Kind: "task", Props: map[string]any{"checklistId": p.selectedListID()}}, s)
 }
 
-func (p *Page) listsEntries(s page.Snapshot) []lists.Entry { return lists.BuildEntries(s) }
-
 func (p *Page) listsSidebarVisible(s page.Snapshot) bool {
 	return !p.modal && lists.SidebarEnabled(s) && len(p.listsEntries(s)) > 0 && lists.RailWidth(p.mainBody(s).W) > 0
 }

@@ -80,8 +80,9 @@ type hubGroups [4][]domain.Record
 // changes. One key press asks for it many times, and building it reads every record.
 type hubMemo struct {
 	built                  bool
-	version                int64
-	epoch                  int64
+	data                   taskStamp
+	running                projection[rowSet, bool]
+	threadCount            projection[rowSet, int]
 	gen                    int64
 	panes                  string
 	groups                 map[string]hubGroups
@@ -119,13 +120,12 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 			wp.Record.ID, wp.Task, wp.Record.StringProp("runStatus"),
 			wp.Record.Title(), wp.Record.BoolProp("alive"), wp.Record.IntProp("waitingMessages"))
 	}
-	v, ep := s.Version(), s.Epoch()
-	if !m.built || m.version != v || m.epoch != ep || m.panes != panes.String() {
+	data := taskSnapshot(s)
+	if !m.built || m.data != data || m.panes != panes.String() {
 		groups, laneTab, ownLanes, laneIdx, latestTurnByPane, latestPromptTurnByPane, paneConvByID, paneTaskByID := buildHubIndex(s)
 		sumTurn, sumPane := buildSummaryIndex(s)
 		m.built = true
-		m.version = v
-		m.epoch = ep
+		m.data = data
 		m.gen++
 		m.panes = panes.String()
 		m.groups = groups
@@ -342,12 +342,14 @@ func (m *hubMemo) hasRunningPane(taskID string) bool {
 }
 
 func (m *hubMemo) anyRunningPane(tasks []domain.Record) bool {
-	for _, t := range tasks {
-		if m.runningPanes[t.ID] {
-			return true
+	return m.running.read(m.rowsKey(tasks), func() bool {
+		for _, t := range tasks {
+			if m.runningPanes[t.ID] {
+				return true
+			}
 		}
-	}
-	return false
+		return false
+	})
 }
 
 // laneTrees is every worktree that a lane or run names, that its run made or that belongs to
