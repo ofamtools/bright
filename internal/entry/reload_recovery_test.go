@@ -13,8 +13,8 @@ func TestChooseAndFindRecoveryBinary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cur := filepath.Join(dir, "mab")
-	old := filepath.Join(dir, "mab.old")
+	cur := filepath.Join(dir, "mabu")
+	old := filepath.Join(dir, "mabu.old")
 	if err := os.WriteFile(cur, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestChooseAndFindRecoveryBinary(t *testing.T) {
 
 func TestPrepareCrashRecoveryGuardsLoopsAndLogsStack(t *testing.T) {
 	dir := t.TempDir()
-	old := filepath.Join(dir, "mab.old")
+	old := filepath.Join(dir, "mabu.old")
 	if err := os.WriteFile(old, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}

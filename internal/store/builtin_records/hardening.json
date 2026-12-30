@@ -16,7 +16,7 @@
     },
     "setup.auto_sync": {
       "category": "agents",
-      "description": "Automatically sync embedded skills, instruction markers, and agent hooks into ~/.claude, ~/.codex, ~/.gemini, and Antigravity configs on startup and upgrade. Off (default): run `mab setup sync` explicitly to opt in.",
+      "description": "Automatically sync embedded skills, instruction markers, and agent hooks into ~/.claude, ~/.codex, ~/.gemini, and Antigravity configs on startup and upgrade. Off (default): run `mabu setup sync` explicitly to opt in.",
       "title": "Auto-Sync Agent Skills & Hooks on Startup",
       "value": false,
       "valueType": "bool"

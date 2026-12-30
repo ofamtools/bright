@@ -44,25 +44,25 @@ jobs:
             GOARCH="${target#*/}"
             STAGE="dist/stage_${GOOS}_${GOARCH}"
             mkdir -p "${STAGE}"
-            GOOS="${GOOS}" GOARCH="${GOARCH}" go build -ldflags "${LDFLAGS}" -o "${STAGE}/mab" ./cmd/mab
+            GOOS="${GOOS}" GOARCH="${GOARCH}" go build -ldflags "${LDFLAGS}" -o "${STAGE}/mabu" ./cmd/mabu
             for extra in README.md LICENSE LICENSE.md; do
               if [ -f "${extra}" ]; then
                 cp "${extra}" "${STAGE}/"
               fi
             done
-            ARCHIVE="mab_${VERSION}_${GOOS}_${GOARCH}.tar.gz"
+            ARCHIVE="mabu_${VERSION}_${GOOS}_${GOARCH}.tar.gz"
             tar -C "${STAGE}" -czf "dist/${ARCHIVE}" .
             rm -rf "${STAGE}"
           done
 
-          (cd dist && sha256sum mab_*.tar.gz > checksums.txt)
+          (cd dist && sha256sum mabu_*.tar.gz > checksums.txt)
           cat dist/checksums.txt
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/mab_*.tar.gz
+            dist/mabu_*.tar.gz
             dist/checksums.txt
           generate_release_notes: true
 
@@ -85,10 +85,10 @@ jobs:
             awk -v file="$1" '$2 == file { print $1; exit }' dist/checksums.txt
           }
 
-          SHA256_DARWIN_ARM64="$(sha_for "mab_${VERSION}_darwin_arm64.tar.gz")"
-          SHA256_DARWIN_AMD64="$(sha_for "mab_${VERSION}_darwin_amd64.tar.gz")"
-          SHA256_LINUX_ARM64="$(sha_for "mab_${VERSION}_linux_arm64.tar.gz")"
-          SHA256_LINUX_AMD64="$(sha_for "mab_${VERSION}_linux_amd64.tar.gz")"
+          SHA256_DARWIN_ARM64="$(sha_for "mabu_${VERSION}_darwin_arm64.tar.gz")"
+          SHA256_DARWIN_AMD64="$(sha_for "mabu_${VERSION}_darwin_amd64.tar.gz")"
+          SHA256_LINUX_ARM64="$(sha_for "mabu_${VERSION}_linux_arm64.tar.gz")"
+          SHA256_LINUX_AMD64="$(sha_for "mabu_${VERSION}_linux_amd64.tar.gz")"
 
           RENDERED="$(mktemp)"
           sed \
@@ -98,19 +98,19 @@ jobs:
             -e "s/{{SHA256_DARWIN_AMD64}}/${SHA256_DARWIN_AMD64}/g" \
             -e "s/{{SHA256_LINUX_ARM64}}/${SHA256_LINUX_ARM64}/g" \
             -e "s/{{SHA256_LINUX_AMD64}}/${SHA256_LINUX_AMD64}/g" \
-            packaging/homebrew/mab.rb.tmpl > "${RENDERED}"
+            packaging/homebrew/mabu.rb.tmpl > "${RENDERED}"
 
           TAP_DIR="$(mktemp -d)"
           git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${TAP_REPO}.git" "${TAP_DIR}"
           mkdir -p "${TAP_DIR}/Formula"
-          cp "${RENDERED}" "${TAP_DIR}/Formula/mab.rb"
+          cp "${RENDERED}" "${TAP_DIR}/Formula/mabu.rb"
           cd "${TAP_DIR}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet Formula/mab.rb 2>/dev/null || [ -n "$(git ls-files --others --exclude-standard Formula/mab.rb)" ]; then
-            git add Formula/mab.rb
-            git commit -m "mab ${TAG}"
+          if ! git diff --quiet Formula/mabu.rb 2>/dev/null || [ -n "$(git ls-files --others --exclude-standard Formula/mabu.rb)" ]; then
+            git add Formula/mabu.rb
+            git commit -m "mabu ${TAG}"
             git push origin HEAD
           else
-            echo "Formula/mab.rb is already up to date for ${TAG}."
+            echo "Formula/mabu.rb is already up to date for ${TAG}."
           fi

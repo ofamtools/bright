@@ -55,7 +55,7 @@ func SetProbeHook(fn func(ctx context.Context, exePath string) (Info, error)) fu
 }
 
 // ResolveExecutablePath locates the installed bright binary via os.Executable +
-// filepath.EvalSymlinks, falling back to the first mab, mabuchii or bright in the
+// filepath.EvalSymlinks, falling back to the first mabu, mab, mabuchii or bright in the
 // absolute directories of PATH, in PATH order.
 // Test binaries (*.test) are skipped so tests never recursively invoke themselves.
 func ResolveExecutablePath() (string, error) {
@@ -73,14 +73,14 @@ func ResolveExecutablePath() (string, error) {
 		}
 	}
 	// Walk PATH directories in order so an earlier directory (e.g. a dev override or test stub)
-	// wins over a later directory, while preferring mab > mabuchii > bright within each directory.
+	// wins over a later directory, while preferring mabu > mab > mabuchii > bright within each directory.
 	// Empty and relative entries are skipped, so a binary in the working directory is never picked
 	// up (exec.LookPath refuses those with exec.ErrDot) and the result is always an absolute path.
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		if !filepath.IsAbs(dir) {
 			continue
 		}
-		for _, bin := range []string{"mab", "mabuchii", "bright"} {
+		for _, bin := range []string{"mabu", "mab", "mabuchii", "bright"} {
 			cand := filepath.Join(dir, bin)
 			info, err := os.Stat(cand)
 			if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {

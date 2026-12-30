@@ -96,6 +96,7 @@ jobs:
 
       - name: Build Binaries
         run: |
+          go build -o /dev/null ./cmd/mabu
           go build -o /dev/null ./cmd/mab
           go build -o /dev/null ./cmd/bright
           go build -o /dev/null .
@@ -136,6 +137,7 @@ jobs:
 
       - name: Build binaries (macOS)
         run: |
+          go build -o /dev/null ./cmd/mabu
           go build -o /dev/null ./cmd/mab
           go build -o /dev/null ./cmd/bright
           go build -o /dev/null .

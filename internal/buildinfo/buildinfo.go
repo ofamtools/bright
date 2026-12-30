@@ -27,7 +27,7 @@ type Info struct {
 }
 
 // Current returns the immutable build metadata snapshot.
-// When built without -ldflags (e.g. `go install ofam.dev/mabuchii/cmd/mab@latest`),
+// When built without -ldflags (e.g. `go install ofam.dev/mabuchii/cmd/mabu@latest`),
 // it falls back to runtime/debug.ReadBuildInfo() for version and VCS metadata.
 func Current() Info {
 	ver, commit, buildDate := Version, Commit, BuildDate

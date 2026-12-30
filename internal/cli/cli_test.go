@@ -37,7 +37,7 @@ func TestCLICatalogParity(t *testing.T) {
 		t.Fatalf("unexpected message: %s", res.Message)
 	}
 
-	// Verify `mab mcp list` emits valid JSON for all actions
+	// Verify `mabu mcp list` emits valid JSON for all actions
 	out.Reset()
 	if err := runner.Execute(ctx, []string{"mcp", "list"}, nil, &out); err != nil {
 		t.Fatalf("mcp list: %v", err)
@@ -50,12 +50,12 @@ func TestCLICatalogParity(t *testing.T) {
 		t.Fatalf("want %d tools, got %d", len(cat.All()), len(tools))
 	}
 
-	// Verify `mab help` banner uses the mab CLI branding
+	// Verify `mabu help` banner uses the mabu CLI branding
 	out.Reset()
 	if err := runner.Execute(ctx, []string{"help"}, nil, &out); err != nil {
 		t.Fatalf("help: %v", err)
 	}
-	if !strings.Contains(out.String(), "mab — multi-agent TUI") || !strings.Contains(out.String(), "mab [--demo]") {
+	if !strings.Contains(out.String(), "mabu — multi-agent TUI") || !strings.Contains(out.String(), "mabu [--demo]") {
 		t.Fatalf("help unexpected output: %q", out.String())
 	}
 

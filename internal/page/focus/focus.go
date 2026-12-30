@@ -366,7 +366,7 @@ func (p *Page) activateWelcome(idx int) []page.Effect {
 	case 2:
 		return []page.Effect{page.Bound{Action: "task.create"}}
 	case 3:
-		return []page.Effect{page.Status{Text: "Run `mab --demo` for a populated demo workspace, or `mab setup sync` to opt in to agent skills and hooks"}}
+		return []page.Effect{page.Status{Text: "Run `mabu --demo` for a populated demo workspace, or `mabu setup sync` to opt in to agent skills and hooks"}}
 	}
 	return nil
 }

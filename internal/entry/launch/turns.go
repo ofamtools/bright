@@ -11,7 +11,7 @@ import (
 )
 
 const turnsUsage = `Usage:
-  mab turns texts ID   the prompt and all that the agent wrote for a turn, read from the
+  mabu turns texts ID  the prompt and all that the agent wrote for a turn, read from the
                        file of the agent; nothing is stored`
 
 func RunTurnsCommand(ctx context.Context, dbPath string, args []string) error {

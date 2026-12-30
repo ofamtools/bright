@@ -17,7 +17,7 @@ const (
 	recoveryNoticeEnv = "MAB_RECOVERY_NOTICE"
 
 	// startupRecoveryWindow is how long after launch or `g U` reload an unhandled
-	// TUI panic triggers automatic rollback to the previous binary (e.g. mab.old).
+	// TUI panic triggers automatic rollback to the previous binary (e.g. mabu.old).
 	startupRecoveryWindow = 30 * time.Second
 )
 

@@ -79,7 +79,7 @@
                    {"use": "box"},
                    {"use": "box", "args": {"fill": "violet"}, "children": [
                      {"use": "text", "args": {"text": " Explore ", "tone": "bg", "weight": "bold", "cut": true}}]}]},
-                 {"use": "text", "args": {"text": "Run mab --demo for a populated sandbox, or mab setup sync to opt in to agent skills and hooks.", "tone": "text", "wrap": true}},
+                 {"use": "text", "args": {"text": "Run mabu --demo for a populated sandbox, or mabu setup sync to opt in to agent skills and hooks.", "tone": "text", "wrap": true}},
                  {"use": "text", "args": {"text": "▸ Show CLI quick-start tip", "tone": {"live && !inFilterBar && welcomeCard==demo": "focus", "": "violet"}, "weight": "bold", "cut": true}}]}]}]},
            {"use": "box"}]},
          {"use": "box", "when": "rows.empty && !welcome", "args": {"pad": [1, 1, 0, 1]}, "children": [

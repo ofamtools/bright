@@ -66,7 +66,7 @@
     {
       "id": "update-what-runs",
       "title": "Update what runs",
-      "description": "Standalone daemon upgrade helper invoked when the owner reloads a window mid-release (daemon.update_pipeline). Ensures mabuchii/bright symlinks, hands panes to the installed daemon, and verifies it answers.",
+      "description": "Standalone daemon upgrade helper invoked when the owner reloads a window mid-release (daemon.update_pipeline). Ensures mab/mabuchii/bright symlinks, hands panes to the installed daemon, and verifies it answers.",
       "runs": "alone",
       "afterRestart": "again",
       "restartTimes": 1,
@@ -87,7 +87,7 @@
             "slug": "newest-version",
             "title": "{{load-upgrade.version}} is installed: g U",
             "summary": "g U loads it into this window",
-            "body": "# {{load-upgrade.version}} is installed\n\nThe daemon runs it already. Your windows still have the version they began with.\n\n- **g U** loads the new one into a window. Your panes keep running.\n- What is new stands on the What's new page.\n- The program from before is beside the new one: `~/bin/mab.old`."
+            "body": "# {{load-upgrade.version}} is installed\n\nThe daemon runs it already. Your windows still have the version they began with.\n\n- **g U** loads the new one into a window. Your panes keep running.\n- What is new stands on the What's new page.\n- The program from before is beside the new one: `~/bin/mabu.old`."
           }
         }
       ]
@@ -129,7 +129,7 @@
       "clashLimit": 1,
       "readyPipelineId": "",
       "runPipelineId": "release-what-is-ready",
-      "words": "Do not release by yourself unless asked. Commit your branch and hand it in: mab queue add --handoff FILE",
+      "words": "Do not release by yourself unless asked. Commit your branch and hand it in: mabu queue add --handoff FILE",
       "page": {
         "run": "Release {{out-prep.tag}}",
         "entry": "Branch",

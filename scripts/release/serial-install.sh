@@ -1,5 +1,5 @@
 #!/bin/bash
-# serial-install.sh TAG PROGRAM: atomically install ~/bin/mab, link mabuchii/bright aliases,
+# serial-install.sh TAG PROGRAM: atomically install ~/bin/mabu, link mab/mabuchii/bright aliases,
 # queue the standalone update-what-runs pipeline (runs=alone) to upgrade the daemon cleanly once
 # this release run finishes, and update the newest-version page.
 # Refuses to overwrite an unreleased -local build unless MAB_ALLOW_OVERWRITE_LOCAL=1.
@@ -9,14 +9,16 @@ tag=$1
 program=$2
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-bin=$(command -v mab || command -v bright)
+bin=$(command -v mabu || command -v mab || command -v bright)
 
 "$HERE/check-program.sh" "$tag" >/dev/null
 
 # Guard: never silently overwrite an unreleased local build (-local / -dev / dirty) whose
 # commit is not already an ancestor of the incoming release tag.
-if [ "${MAB_ALLOW_OVERWRITE_LOCAL:-0}" != "1" ] && [ -x "$HOME/bin/mab" ]; then
-	cur_json=$("$HOME/bin/mab" version --json 2>/dev/null || true)
+installed_bin="$HOME/bin/mabu"
+[ -x "$installed_bin" ] || installed_bin="$HOME/bin/mab"
+if [ "${MAB_ALLOW_OVERWRITE_LOCAL:-0}" != "1" ] && [ -x "$installed_bin" ]; then
+	cur_json=$("$installed_bin" version --json 2>/dev/null || true)
 	cur_ver=$(printf '%s\n' "$cur_json" | jq -r '.data.version // ""' 2>/dev/null || true)
 	cur_commit=$(printf '%s\n' "$cur_json" | jq -r '.data.commit // ""' 2>/dev/null || true)
 	case "$cur_ver" in
@@ -42,7 +44,12 @@ if [ "${MAB_ALLOW_OVERWRITE_LOCAL:-0}" != "1" ] && [ -x "$HOME/bin/mab" ]; then
 	esac
 fi
 
-"$bin" file replace --path "$HOME/bin/mab" --with "$program" >&2
+# Preserve pre-cutover ~/bin/mab as ~/bin/mabu.old on the very first install to ~/bin/mabu.
+if [ ! -e "$HOME/bin/mabu" ] && [ -f "$HOME/bin/mab" ] && [ ! -L "$HOME/bin/mab" ] && [ ! -e "$HOME/bin/mabu.old" ]; then
+	cp -p "$HOME/bin/mab" "$HOME/bin/mabu.old" 2>/dev/null || true
+fi
+
+"$bin" file replace --path "$HOME/bin/mabu" --with "$program" >&2
 "$HERE/link-aliases.sh" "$HOME/bin" >/dev/null
 
 # Clear any prior local-overwrite release blocker once install succeeds.
@@ -62,7 +69,7 @@ The binary is installed and the daemon is upgrading in place. Your windows still
 
 - **g U** loads the new one into a window. Your panes keep running.
 - What is new stands on the What's new page.
-- The program from before is beside the new one: \`~/bin/mab.old\`." >&2 || true
+- The program from before is beside the new one: \`~/bin/mabu.old\`." >&2 || true
 
 # Queue daemon upgrade as its own runs=alone pipeline so we never cut off the active release run.
 "$bin" pipeline run --id update-what-runs --wait=false >&2 || true

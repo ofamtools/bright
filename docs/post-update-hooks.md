@@ -1,6 +1,6 @@
 # Automatic Versioned Post-Update Hooks & Pipeline Sync
 
-When the Mabuchii daemon starts or completes an in-place upgrade (`mab daemon upgrade`), it runs a non-blocking post-update pass in the background whenever the `daemon.post_update_hooks` setting is enabled (default: `true`).
+When the Mabuchii daemon starts or completes an in-place upgrade (`mabu daemon upgrade`), it runs a non-blocking post-update pass in the background whenever the `daemon.post_update_hooks` setting is enabled (default: `true`).
 
 ## 1. Versioned Post-Update Hooks
 
@@ -47,7 +47,7 @@ If a hook already succeeded with the same `(hookName, sha256)`, subsequent start
 When `<repoRoot>/scripts/release/pipelines.json` is present, the daemon computes its SHA-256 and compares it against `context:post-update-pipelines-sync`.
 
 - If the hash matches the last passed sync, it is skipped.
-- If the file is new or changed, the daemon runs the same non-destructive hash-gated sync as `mab pipeline read_file --path scripts/release/pipelines.json --sync`:
+- If the file is new or changed, the daemon runs the same non-destructive hash-gated sync as `mabu pipeline read_file --path scripts/release/pipelines.json --sync`:
   - Missing pipelines, steps, queues, nouns, and tags are added.
   - Unmodified records update to match the file.
   - Any hand-edited pipeline, step, or queue stays untouched.

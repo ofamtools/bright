@@ -80,7 +80,7 @@ type namedHooks struct {
 	Stop          []hookHandler `json:"Stop"`
 }
 
-var ownHook = regexp.MustCompile(`(?:^|[/'"\s])(?:mab|mabuchii|bright)[\w.-]*['"]? hook (?:claude|codex|gemini|antigravity)\b`)
+var ownHook = regexp.MustCompile(`(?:^|[/'"\s])(?:mabu|mab|mabuchii|bright)[\w.-]*['"]? hook (?:claude|codex|gemini|antigravity)\b`)
 
 func (t hookTool) handler(bin string) hookHandler {
 	command := shellQuote(bin) + " hook " + t.name
@@ -128,7 +128,7 @@ func hooksHash(opts Options) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// installedBright is the path of the installed mab/mabuchii/bright that this process runs from, or "".
+// installedBright is the path of the installed mabu/mab/mabuchii/bright that this process runs from, or "".
 // A build in a worktree or a temporary directory must not end up in the settings of tools.
 func installedBright(home string) string {
 	exe, err := os.Executable()
@@ -140,7 +140,7 @@ func installedBright(home string) string {
 		return ""
 	}
 	places := []string{filepath.Join(home, "bin"), filepath.Join(home, ".local", "bin"), filepath.Join(home, "go", "bin"), "/opt/homebrew/bin", "/usr/local/bin"}
-	for _, name := range []string{"mab", "mabuchii", "bright"} {
+	for _, name := range []string{"mabu", "mab", "mabuchii", "bright"} {
 		for _, dir := range places {
 			path := filepath.Join(dir, name)
 			if st, err := os.Stat(path); err == nil && os.SameFile(st, self) {

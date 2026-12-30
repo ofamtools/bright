@@ -218,7 +218,7 @@ func (a *App) openReleaseBlockerFix() {
 			ID:     "install_pending",
 			Label:  "Approve overwrite & install " + cmp.Or(b.blockedTag, "pending release"),
 			Badge:  "INSTALL",
-			Detail: "Replace local ~/bin/mab with " + filepath.Base(b.blockedPrg) + ", upgrade daemon, and unhold",
+			Detail: "Replace local ~/bin/mabu with " + filepath.Base(b.blockedPrg) + ", upgrade daemon, and unhold",
 			Color:  "rose",
 		})
 	}
@@ -287,7 +287,7 @@ func (a *App) applyReleaseBlockerFix(b releaseBlocker, choice string) {
 			return
 		}
 		home, _ := os.UserHomeDir()
-		target := filepath.Join(home, "bin", "mab")
+		target := filepath.Join(home, "bin", "mabu")
 		if err := a.runAction("file.replace", map[string]any{"path": target, "with": b.blockedPrg}); err != nil {
 			a.ui.setStatus("Install failed: "+err.Error(), true)
 			return

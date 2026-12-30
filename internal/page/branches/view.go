@@ -118,7 +118,7 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 		if p.in.Problem != "" {
 			text = "Could not read the commits: " + p.in.Problem
 		} else if p.in.RepoID == "" {
-			text = "Mabuchii knows no repo yet. The command mab repo sync adds the one you are in."
+			text = "Mabuchii knows no repo yet. The command mabu repo sync adds the one you are in."
 		}
 		return []value.Field{declarative.Flag("hasGraph", false), declarative.Words("head", head...), declarative.Text("emptyText", text)}
 	}

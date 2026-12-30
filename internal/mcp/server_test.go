@@ -69,8 +69,8 @@ func TestMCPDynamicVerbLiveRefreshAndCall(t *testing.T) {
 	if !ok || !strings.Contains(string(initRaw), `"listChanged":true`) {
 		t.Fatalf("expected initialize listChanged:true, got %s", string(initRaw))
 	}
-	if !strings.Contains(string(initRaw), `"name":"mabuchii"`) || !strings.Contains(string(initRaw), `mab web url`) {
-		t.Fatalf("expected Mabuchii serverInfo and mab web url instructions, got %s", string(initRaw))
+	if !strings.Contains(string(initRaw), `"name":"mabuchii"`) || !strings.Contains(string(initRaw), `mabu web url`) {
+		t.Fatalf("expected Mabuchii serverInfo and mabu web url instructions, got %s", string(initRaw))
 	}
 
 	listTools := func() map[string]ToolDefinition {
