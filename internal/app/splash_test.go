@@ -52,12 +52,23 @@ func TestStartupSplashLifecycleAndDismiss(t *testing.T) {
 		t.Fatalf("expected custom splash image slot in auto mode, got ok=%v slot=%+v", ok, slot)
 	}
 
-	// Advancing time animates the lantern and NEVER auto-dismisses without user input.
-	if !u.a.tickSplash(now.Add(200 * time.Millisecond)) {
-		t.Fatal("tickSplash should advance animation frame")
+	// Ticking hydrates caches step-by-step from 0% to 100% and NEVER auto-dismisses.
+	if _, prog0, _ := u.a.splash.snapshot(); prog0 != 0 {
+		t.Fatalf("initial splash hydration progress = %v, want 0", prog0)
+	}
+	for i := 1; i <= 10 && !u.a.splash.hydrated(); i++ {
+		if !u.a.tickSplash(now.Add(time.Duration(i*50) * time.Millisecond)) {
+			t.Fatalf("tick %d should report work while hydrating", i)
+		}
+	}
+	if !u.a.splash.hydrated() {
+		t.Fatal("splash hydration should complete across ticks")
+	}
+	if _, progDone, status := u.a.splash.snapshot(); progDone != 1 || !strings.Contains(status, "ready") {
+		t.Fatalf("after hydration: progress=%v status=%q, want 1 and ready", progDone, status)
 	}
 	if !u.a.splashActive(now.Add(10 * time.Minute)) {
-		t.Fatal("splash must stay active until the user types or clicks")
+		t.Fatal("splash must stay active after hydration until the user types or clicks")
 	}
 
 	// Mouse release/wheel alone must not dismiss; keypress or click dismisses immediately.

@@ -49,6 +49,9 @@ func TestDrawLanternSplashFramesAndCompactSizes(t *testing.T) {
 				break
 			}
 		}
+		if !strings.Contains(out, "%") {
+			t.Fatalf("frame %d missing hydration progress bar percentage:\n%s", frame, out)
+		}
 		if !hasBraille {
 			t.Fatalf("frame %d missing braille lantern aura:\n%s", frame, out)
 		}

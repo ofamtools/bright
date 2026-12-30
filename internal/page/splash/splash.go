@@ -3,6 +3,7 @@
 package splash
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -31,7 +32,8 @@ const (
 // Options configures optional visual layers for DrawWith.
 type Options struct {
 	Style    Style
-	UseImage bool // when true and Style is auto, reserves a blank centered slot for the Kitty PNG
+	UseImage bool   // when true and Style is auto, reserves a blank centered slot for the Kitty PNG
+	Status   string // optional hydration status line shown below the progress bar
 }
 
 type swayPose struct {
@@ -117,7 +119,7 @@ func DrawWith(scr *render.Screen, area render.Rect, pal render.Palette, frame in
 	p := poses[f]
 	style := ParseStyle(string(opts.Style))
 	if area.H < 20 || area.W < 42 {
-		drawCompact(scr, area, pal, p)
+		drawCompact(scr, area, pal, p, progress, opts.Status)
 		return render.Rect{}, false
 	}
 
@@ -128,21 +130,21 @@ func DrawWith(scr *render.Screen, area render.Rect, pal render.Palette, frame in
 			imgH = 13
 		}
 		imgW := imgH * 2
-		imgTop := area.Y + max(0, (area.H-(imgH+3))/2)
+		imgTop := area.Y + max(0, (area.H-(imgH+4))/2)
 		slot := render.Rect{X: cx - imgW/2, Y: imgTop, W: imgW, H: imgH}
 		drawLanternAura(scr, area, slot, pal, f, p.bright)
 		drawEmbers(scr, area, cx, imgTop+1, slot, pal, f, p.bright)
 		scr.FillRect(slot, ' ', pal.Text, pal.Bg, 0)
-		drawBrandFooter(scr, area, imgTop+imgH+1, pal)
+		drawBrandFooter(scr, area, imgTop+imgH+1, pal, progress, opts.Status)
 		return slot, true
 	}
 
-	topY := area.Y + max(0, (area.H-17)/2)
+	topY := area.Y + max(0, (area.H-18)/2)
 	lanternBox := render.Rect{X: cx - 10 + p.bodyDx, Y: topY + 2, W: 20, H: 9}
 	drawLanternAura(scr, area, lanternBox, pal, f, p.bright)
 	drawEmbers(scr, area, cx, topY, lanternBox, pal, f, p.bright)
 	drawHeroLantern(scr, area, cx, topY, pal, p)
-	drawBrandFooter(scr, area, topY+15, pal)
+	drawBrandFooter(scr, area, topY+15, pal, progress, opts.Status)
 	return render.Rect{}, false
 }
 
@@ -210,18 +212,34 @@ func drawEmbers(scr *render.Screen, area render.Rect, cx, topY int, avoid render
 	}
 }
 
-func drawBrandFooter(scr *render.Screen, area render.Rect, y int, pal render.Palette) {
+func drawBrandFooter(scr *render.Screen, area render.Rect, y int, pal render.Palette, progress float64, status string) {
 	drawCentered(scr, area, y, pal.Bg,
 		seg{"─ ", pal.Muted, pal.Bg, 0}, seg{"✦", pal.Gold, pal.Bg, vt.AttrBold}, seg{"  ", pal.Bg, pal.Bg, 0},
 		seg{"m a b u c h i i", pal.Gold, pal.Bg, vt.AttrBold},
 		seg{"  ", pal.Bg, pal.Bg, 0}, seg{"✦", pal.Gold, pal.Bg, vt.AttrBold}, seg{" ─", pal.Muted, pal.Bg, 0},
 	)
-	drawCentered(scr, area, y+1, pal.Bg, seg{"press any key or click to continue", pal.TextDim, pal.Bg, vt.AttrItalic})
+	clamped := max(0.0, min(1.0, progress))
+	barW := min(26, max(10, area.W-18))
+	lit := int(clamped*float64(barW) + 0.5)
+	barCol := pal.Amber
+	if clamped >= 1.0 {
+		barCol = pal.Gold
+	}
+	pct := fmt.Sprintf(" %3d%%", int(clamped*100+0.5))
+	drawCentered(scr, area, y+1, pal.Bg,
+		seg{strings.Repeat("━", lit), barCol, pal.Bg, vt.AttrBold},
+		seg{strings.Repeat("─", barW-lit), pal.Border, pal.Bg, 0},
+		seg{pct, pal.TextDim, pal.Bg, 0},
+	)
+	if strings.TrimSpace(status) == "" {
+		status = "press any key or click to continue"
+	}
+	drawCentered(scr, area, y+2, pal.Bg, seg{status, pal.TextDim, pal.Bg, vt.AttrItalic})
 }
 
-func drawCompact(scr *render.Screen, area render.Rect, pal render.Palette, p swayPose) {
+func drawCompact(scr *render.Screen, area render.Rect, pal render.Palette, p swayPose, progress float64, status string) {
 	cx := area.X + area.W/2
-	topY := area.Y + max(0, (area.H-8)/2)
+	topY := area.Y + max(0, (area.H-9)/2)
 	bgInner := render.BlendColor(pal.Bg, pal.Amber, 40, pal.Bg)
 	left := cx - 5 + p.bodyDx
 	drawSegs(scr, area, cx-1+p.topDx, topY, pal.Bg, seg{p.cord, pal.Amber, pal.Bg, vt.AttrBold})
@@ -232,7 +250,17 @@ func drawCompact(scr *render.Screen, area render.Rect, pal render.Palette, p swa
 	drawSegs(scr, area, left, topY+3, pal.Bg, seg{"╰────────╯", pal.Crimson, pal.Bg, vt.AttrBold})
 	drawSegs(scr, area, cx-2+p.tailDx, topY+4, pal.Bg, seg{p.tail1, pal.Rose, pal.Bg, vt.AttrBold})
 	drawCentered(scr, area, topY+6, pal.Bg, seg{"m a b u c h i i", pal.Gold, pal.Bg, vt.AttrBold})
-	drawCentered(scr, area, topY+7, pal.Bg, seg{"press any key or click to continue", pal.TextDim, pal.Bg, vt.AttrItalic})
+	clamped := max(0.0, min(1.0, progress))
+	barW := min(18, max(8, area.W-12))
+	lit := int(clamped*float64(barW) + 0.5)
+	drawCentered(scr, area, topY+7, pal.Bg,
+		seg{strings.Repeat("━", lit), pal.Amber, pal.Bg, vt.AttrBold},
+		seg{strings.Repeat("─", barW-lit), pal.Border, pal.Bg, 0},
+	)
+	if strings.TrimSpace(status) == "" {
+		status = "press any key or click to continue"
+	}
+	drawCentered(scr, area, topY+8, pal.Bg, seg{status, pal.TextDim, pal.Bg, vt.AttrItalic})
 }
 
 func drawCentered(scr *render.Screen, area render.Rect, y int, fallbackBG vt.Color, parts ...seg) {
