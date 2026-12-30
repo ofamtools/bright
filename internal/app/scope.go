@@ -458,6 +458,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageReleases, true
 	case pageReleaseTiming:
 		return pageReleaseTiming, true
+	case pageQAReview:
+		return pageQAReview, true
 	case pageFiles:
 		return pageFiles, true
 	case pageEditor:

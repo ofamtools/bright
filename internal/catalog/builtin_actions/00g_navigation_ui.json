@@ -69,6 +69,7 @@
             "lanes",
             "releases",
             "release_timing",
+            "qa_review",
             "queues",
             "audio",
             "usage"
