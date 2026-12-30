@@ -3,10 +3,7 @@ package form
 import (
 	"cmp"
 	"fmt"
-	"os"
-	"sort"
 	"strings"
-	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
@@ -22,101 +19,173 @@ type detailKV struct {
 	col vt.Color
 }
 
-// Draw renders the prompt launch dialog: header, horizontal zero-gap noun-icon strips
-// with trailing `+` for Profile, Project, and Directory (plus optional Prompt row),
-// live details area below for the focused icon, and footer hints.
+type launchHint struct {
+	key   string
+	label string
+}
+
+type launchSummary struct {
+	profIcon string
+	profCol  vt.Color
+	profName string
+	projIcon string
+	projCol  vt.Color
+	projName string
+	dirIcon  string
+	dirCol   vt.Color
+	dirName  string
+}
+
+// Draw renders the prompt launch dialog using framed web-page-style cards:
+// header band with mode & confirm pills, Target & Session card with zero-gap
+// noun-icon strips, recessed Prompt Composer panel, side-by-side or full-width
+// Live Inspector + Prompt Preview cards, and a crisp keycap footer bar.
 func (p *Launch) Draw(c page.Canvas, s page.Snapshot) {
 	sc, pal, box := c.Screen, c.Palette, c.Area
 	sc.DrawBox(box, pal.Focus, pal.Surface, true)
+	if box.W < 10 || box.H < 8 {
+		return
+	}
 	x, iw, y := box.X+2, box.W-4, box.Y+1
+	roomy := box.H >= 32
 
+	profs, projs, cwds := p.profiles(s), p.projects(s), p.cwds(s)
 	profIcon, profColName := styleFor(s, "profile")
-	hx := sc.DrawTruncated(x, y, max(8, iw-14), p.title, pal.Accent, pal.Surface, vt.AttrBold) + 1
-	sc.DrawBadge(hx, y, x+iw, profIcon+" LAUNCH", pal.Bg, pal.SemanticColor(profColName), true)
-	y++
-
-	subText := p.subtitle
-	if subText == "" {
-		subText = "h/l icon · j/k row · enter launch / + new · esc cancel"
-	}
-	if p.editingPrompt {
-		subText = "INSERT prompt · enter save · ctrl+s launch · esc back to strips"
-	}
-	sc.DrawTruncated(x, y, iw, subText, pal.Muted, pal.Surface, 0)
-	y++
-	sc.DrawHLine(x, y, iw, pal.Border, pal.Surface)
-	y++
-
-	profs := p.profiles(s)
-	projs := p.projects(s)
-	cwds := p.cwds(s)
-
-	labelW, stripAvail := launchColumns(box.W)
-	stripX := x + labelW + 1
-
-	row := func(idx int, label, hitKind string, glyphs []strip.Glyph, cursor int, summary string) {
-		strip.Row{X: x, Y: y, W: iw, LabelW: labelW, StripW: stripAvail, Label: label, Summary: summary, HitKind: hitKind,
-			Glyphs: glyphs, Cursor: cursor, Active: !p.editingPrompt && p.rowIdx == idx}.Draw(sc, pal)
-	}
-
-	// Row 0: Profile horizontal noun icons (no spaces), then a space and `+`
-	pGlyphs, pSummary := buildProfileStrip(profs, p.profileID, p.offLimits, profIcon, profColName, pal)
-	row(launchRowProfile, "Profile", "launch_profile", pGlyphs, p.profileCur, pSummary)
-	y++
-
-	// Row 1: Project horizontal noun icons (no spaces), then a space and `+`
 	projIcon, projColName := styleFor(s, "project")
-	projGlyphs, projSummary, selProjCol := buildProjectStrip(projs, p.projectID, projIcon, projColName, pal)
-	row(launchRowProject, "Project", "launch_project", projGlyphs, p.projectCur, projSummary)
-	y++
-
-	// Row 2: Directory (cwd) horizontal noun icons (no spaces), then a space and `+`
 	dirIcon, dirColName := styleFor(s, "dir")
-	dirGlyphs, dirSummary := buildCwdStrip(cwds, p.cwd, dirIcon, dirColName, selProjCol, pal)
-	row(launchRowCwd, "Directory", "launch_cwd", dirGlyphs, p.cwdCur, dirSummary)
-	y++
 
-	// Optional Row 3: Prompt text
+	y = p.drawHeaderBand(sc, x, y, iw, profIcon, profColName, pal)
+
+	pGlyphs, pSummary := buildProfileStrip(profs, p.profileID, p.offLimits, profIcon, profColName, pal)
+	projGlyphs, projSummary, selProjCol := buildProjectStrip(projs, p.projectID, projIcon, projColName, pal)
+	dirGlyphs, dirSummary := buildCwdStrip(cwds, p.cwd, dirIcon, dirColName, selProjCol, pal)
+
+	summary := launchSummary{
+		profIcon: profIcon, profCol: pal.SemanticColor(profColName), profName: pSummary,
+		projIcon: projIcon, projCol: selProjCol, projName: projSummary,
+		dirIcon: dirIcon, dirCol: pal.SemanticColor(dirColName), dirName: dirSummary,
+	}
+	if p.offLimits[p.profileID] != "" {
+		summary.profCol = pal.Rose
+	}
+
+	y += p.drawTargetCard(sc, x, y, iw, pGlyphs, pSummary, projGlyphs, projSummary, dirGlyphs, dirSummary, pal)
+	if roomy {
+		y++
+	}
+
+	footerY := box.Y + box.H - 2
 	finalPrompt := p.FinalPrompt(s)
 	if p.allowPromptEdit {
-		most := max(1, min(maxInlineRows, box.Y+box.H-2-y-3)) // some of the details stay in view
-		y += p.drawPromptRow(sc, s, x, y, iw, labelW, stripX, stripAvail, most, finalPrompt != "", pal)
+		maxComposerLines := max(1, min(6, footerY-y-8))
+		y += p.drawPromptComposer(sc, s, x, y, iw, maxComposerLines, finalPrompt != "", pal)
+		if roomy && y < footerY-5 {
+			y++
+		}
 	}
 
-	// Details area below the strips — displays live details for whichever icon has cursor focus,
-	// plus a persistent Prompt Preview section whenever a final prompt will be sent.
-	footerY := box.Y + box.H - 2
-	if y < footerY-1 {
-		sc.DrawHLine(x, y, iw, pal.Border, pal.Surface)
-		y++
-		detailH := max(1, footerY-y)
-		p.drawDetailsArea(sc, s, x, y, iw, detailH, profs, projs, cwds, profIcon, profColName, projIcon, projColName, dirIcon, dirColName, selProjCol, finalPrompt, pal)
+	if y < footerY {
+		p.drawDetailsArea(sc, s, x, y, iw, max(1, footerY-y), profs, projs, cwds, profIcon, profColName, projIcon, projColName, dirIcon, dirColName, selProjCol, finalPrompt, summary, pal)
 	}
+	p.drawFooterBar(sc, x, footerY, iw, profs, projs, cwds, pal)
+}
 
-	// Footer
-	foot, fg := "enter launch · h/l move icon · j/k switch row · + new · esc cancel", pal.Muted
+func (p *Launch) drawHeaderBand(sc *render.Screen, x, y, iw int, profIcon, profColName string, pal render.Palette) int {
+	right, profCol := x+iw, pal.SemanticColor(profColName)
+
+	confirmLabel := "↵Launch"
+	confirmW := render.StringWidth(confirmLabel) + 2
+	modeLabel, modeFG, modeBG := "NORMAL", pal.Cyan, pal.SurfaceHi
 	if p.editingPrompt {
-		foot = "INSERT · enter save prompt · shift+enter newline · ctrl+s launch · esc back"
-	} else if p.onAddSlot(profs, projs, cwds) {
-		foot = "enter open create form · h/l move icon · j/k switch row · ctrl+s launch · esc cancel"
-	} else if p.rowIdx == launchRowProject {
-		foot = "enter launch · h/l project · x clear project · + new · esc cancel"
+		modeLabel, modeFG, modeBG = "INSERT", pal.Bg, pal.Focus
 	}
-	if p.errMsg != "" {
-		foot, fg = p.errMsg, pal.Rose
+	modeW := render.StringWidth(modeLabel) + 2
+	rightReserve := 0
+	if iw >= 46 {
+		confirmX := right - confirmW
+		sc.SetCell(confirmX, y, vt.Cell{Rune: ' ', FG: pal.Bg, BG: pal.Emerald, Attrs: vt.AttrBold, Width: 1})
+		sc.DrawTextHit(confirmX+1, y, confirmW-2, confirmLabel, pal.Bg, pal.Emerald, vt.AttrBold, render.HitZone{
+			Scope: "modal", Kind: "launch_confirm", ID: "confirm", Index: 0,
+		})
+		sc.SetCell(right-1, y, vt.Cell{Rune: ' ', FG: pal.Bg, BG: pal.Emerald, Attrs: vt.AttrBold, Width: 1})
+		modeX := confirmX - 1 - modeW
+		sc.DrawBadge(modeX, y, confirmX-1, modeLabel, modeFG, modeBG, true)
+		rightReserve = right - modeX + 2
 	}
-	sc.FillRect(render.Rect{X: x, Y: footerY, W: iw, H: 1}, ' ', fg, pal.Surface, 0)
-	sc.DrawTruncated(x, footerY, iw, foot, fg, pal.Surface, 0)
+
+	badgeText := profIcon + " LAUNCH"
+	badgeW := render.StringWidth(badgeText) + 2
+	titleMax := max(8, iw-rightReserve-badgeW-3)
+	cx := sc.DrawTruncated(x, y, 2, profIcon, profCol, pal.Surface, vt.AttrBold)
+	cx = sc.DrawTruncated(cx+1, y, titleMax, p.title, pal.Text, pal.Surface, vt.AttrBold) + 1
+	if cx+badgeW <= right-rightReserve {
+		sc.DrawBadge(cx, y, right-rightReserve, badgeText, pal.Bg, profCol, true)
+	}
+	y++
+
+	subText := cmp.Or(p.subtitle, "Choose agent profile, project & directory, then launch")
+	if p.editingPrompt {
+		subText = "Composing prompt — save draft or send straight to a new agent pane"
+	}
+	sc.DrawTruncated(x, y, iw, subText, pal.Muted, pal.Surface, 0)
+	return y + 1
 }
 
-// launchColumns is how wide the labels are in a box, and what stands next to them.
-func launchColumns(boxW int) (label, value int) {
-	iw := boxW - 4
-	label = min(13, max(10, iw/5))
-	return label, max(8, iw-label-1)
+func (p *Launch) drawTargetCard(
+	sc *render.Screen,
+	x, y, iw int,
+	pGlyphs []strip.Glyph, pSummary string,
+	projGlyphs []strip.Glyph, projSummary string,
+	dirGlyphs []strip.Glyph, dirSummary string,
+	pal render.Palette,
+) int {
+	cardH := 5
+	cardRect := render.Rect{X: x, Y: y, W: iw, H: cardH}
+	sc.DrawBox(cardRect, pal.Border, pal.SurfaceHi, true)
+	drawCardTitle(sc, cardRect, "TARGET & SESSION", pal.Accent, pal.SurfaceHi)
+
+	ready := 0
+	if p.profileID != "" {
+		ready++
+	}
+	if p.projectID != "" && !p.projectCleared {
+		ready++
+	}
+	if p.cwd != "" {
+		ready++
+	}
+	statusText, statusCol := fmt.Sprintf("%d/3 ready", ready), pal.Emerald
+	if ready < 3 {
+		statusCol = pal.Amber
+	}
+	if p.offLimits[p.profileID] != "" {
+		statusText, statusCol = "OFF-LIMITS", pal.Rose
+	}
+	drawCardRightTag(sc, cardRect, statusText, statusCol, pal.SurfaceHi)
+
+	innerX, innerW := x+2, max(8, iw-4)
+	labelW, stripAvail := launchStripColumns(innerW)
+	drawRow := func(offset, idx int, label, hitKind string, glyphs []strip.Glyph, cursor int, summary string) {
+		strip.Row{
+			X: innerX, Y: y + 1 + offset, W: innerW,
+			LabelW: labelW, StripW: stripAvail,
+			Label: label, Summary: summary, HitKind: hitKind,
+			Glyphs: glyphs, Cursor: cursor,
+			Active: !p.editingPrompt && p.rowIdx == idx, BG: pal.SurfaceHi,
+		}.Draw(sc, pal)
+	}
+	drawRow(0, launchRowProfile, "Profile", "launch_profile", pGlyphs, p.profileCur, pSummary)
+	drawRow(1, launchRowProject, "Project", "launch_project", projGlyphs, p.projectCur, projSummary)
+	drawRow(2, launchRowCwd, "Directory", "launch_cwd", dirGlyphs, p.cwdCur, dirSummary)
+	return cardH
 }
 
-func promptWidth(valueW int) int { return max(valueW-2, 4) }
+func launchStripColumns(innerW int) (label, value int) {
+	label = min(12, max(9, innerW/6))
+	return label, max(8, innerW-label-1)
+}
+
+func promptBoxWidth(iw int) int { return max(iw-4, 8) }
 
 func (p *Launch) promptNeed() string {
 	if p.promptRequired {
@@ -137,61 +206,84 @@ func (p *Launch) onAddSlot(profs, projs []domain.Record, cwds []domain.CwdCandid
 	return false
 }
 
-// drawPromptRow draws the prompt on one line, and on more while it is written, most at the most.
-// It returns how many.
-func (p *Launch) drawPromptRow(sc *render.Screen, s page.Snapshot, x, y, iw, labelW, valX, valW, most int, hasAutoPrompt bool, pal render.Palette) int {
+// drawPromptComposer draws the bordered, recessed Prompt Composer input panel
+// and returns the total rows it occupies (including top and bottom borders).
+func (p *Launch) drawPromptComposer(sc *render.Screen, s page.Snapshot, x, y, iw, most int, hasAutoPrompt bool, pal render.Palette) int {
 	pills := composer.PillsFor(s)
-	edW, rows := promptWidth(valW), 1
+	edW, rawText := promptBoxWidth(iw), p.promptBuf.String()
+	trimmed := strings.TrimSpace(rawText)
+	activeRow := p.rowIdx == launchRowPrompt || p.editingPrompt
+
 	var wrapped []composer.RichLine
 	var curRow, curCol int
+	rows := 1
 	if p.editingPrompt {
-		wrapped, curRow, curCol = composer.WrapRichInput(p.promptBuf.String(), p.promptBuf.Cursor(), edW, pills)
+		wrapped, curRow, curCol = composer.WrapRichInput(rawText, p.promptBuf.Cursor(), edW, pills)
 		rows = max(1, min(most, len(wrapped)))
+	} else if trimmed != "" {
+		wrapped, _, _ = composer.WrapRichInput(rawText, 0, edW, pills)
+		rows = max(1, min(min(2, most), len(wrapped)))
 	}
-	activeRow := p.rowIdx == launchRowPrompt
-	rowBG := pal.Surface
+
+	boxH := rows + 2
+	rect := render.Rect{X: x, Y: y, W: iw, H: boxH}
+	borderCol, titleCol := pal.Border, pal.Accent
 	if activeRow {
-		rowBG = pal.FocusBg
+		borderCol, titleCol = pal.Focus, pal.Focus
 	}
-	sc.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: rows}, ' ', pal.Text, rowBG, 0)
-	sc.AddHit(render.HitZone{
-		Rect:  render.Rect{X: x - 1, Y: y, W: iw + 2, H: rows},
-		Scope: "modal",
-		Kind:  "launch_prompt",
-		ID:    "prompt",
-		Index: launchRowPrompt,
+	sc.DrawCardBoxHit(rect, borderCol, pal.Bg, true, render.HitZone{
+		Scope: "modal", Kind: "launch_prompt", ID: "prompt", Index: launchRowPrompt,
 	})
+	drawCardTitle(sc, rect, "✎ PROMPT", titleCol, pal.Bg)
+
+	needTag, tagCol := p.promptNeed(), pal.Muted
+	if p.promptRequired && trimmed == "" {
+		tagCol = pal.Amber
+	}
+	if p.editingPrompt {
+		needTag, tagCol = fmt.Sprintf("EDITING · %d chars", len([]rune(rawText))), pal.Focus
+	} else if trimmed != "" {
+		needTag, tagCol = fmt.Sprintf("%d chars", len([]rune(trimmed))), pal.Cyan
+	}
+	drawCardRightTag(sc, rect, needTag, tagCol, pal.Bg)
+
 	if activeRow {
 		for row := range rows {
-			sc.SetCell(x-1, y+row, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
+			sc.SetCell(x+1, y+1+row, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Bg, Width: 1})
 		}
 	}
-	lblFG := pal.TextDim
-	if activeRow {
-		lblFG = pal.Text
-	}
-	sc.DrawTruncated(x+1, y, labelW-1, "Prompt", lblFG, rowBG, vt.AttrBold)
 
+	innerX := x + 2
 	if p.editingPrompt {
-		sc.FillRect(render.Rect{X: valX, Y: y, W: valW, H: rows}, ' ', pal.Text, pal.Bg, 0)
 		top := max(0, curRow-rows+1)
 		for row := 0; row < rows && top+row < len(wrapped); row++ {
-			composer.DrawRichLine(sc, valX+1, y+row, edW, wrapped[top+row], pal.Amber, pal.Bg, vt.AttrBold, pal)
+			composer.DrawRichLine(sc, innerX, y+1+row, edW, wrapped[top+row], pal.Text, pal.Bg, 0, pal)
 		}
-		sc.SetCursor(valX+1+min(curCol, max(edW-1, 0)), y+curRow-top, true)
-		return rows
+		sc.SetCursor(innerX+min(curCol, max(edW-1, 0)), y+1+curRow-top, true)
+		return boxH
 	}
-	txt := strings.TrimSpace(p.promptBuf.String())
-	if txt == "" {
-		placeholder := "— (" + p.promptNeed() + " — enter/i to type)"
+	if trimmed == "" {
+		enterK := cmp.Or(launchKeyFor("normal", "activate"), "enter")
+		editK := cmp.Or(launchKeyFor("normal", "edit_prompt"), "i")
+		placeholder := fmt.Sprintf("Compose an initial prompt… (%s or %s to type)", enterK, editK)
 		if hasAutoPrompt {
-			placeholder += " · auto-generated below"
+			placeholder += " · auto-generated preview below"
 		}
-		sc.DrawTruncated(valX, y, valW, placeholder, pal.Muted, rowBG, vt.AttrItalic)
-		return rows
+		sc.DrawTruncated(innerX, y+1, edW, placeholder, pal.Muted, pal.Bg, vt.AttrItalic)
+		return boxH
 	}
-	composer.DrawCompactRichLine(sc, valX, y, valW, txt, pal.Text, pal.Muted, rowBG, 0, pal, pills)
-	return rows
+	if rows == 1 {
+		composer.DrawCompactRichLine(sc, innerX, y+1, edW, trimmed, pal.Text, pal.Muted, pal.Bg, 0, pal, pills)
+		return boxH
+	}
+	for row := 0; row < rows && row < len(wrapped); row++ {
+		if row == rows-1 && len(wrapped) > rows {
+			composer.DrawCompactRichOverflow(sc, innerX, y+1+row, edW, wrapped[row], len(wrapped)-rows, pal.Text, pal.Muted, pal.Bg, 0, pal)
+			continue
+		}
+		composer.DrawRichLine(sc, innerX, y+1+row, edW, wrapped[row], pal.Text, pal.Bg, 0, pal)
+	}
+	return boxH
 }
 
 func (p *Launch) drawDetailsArea(
@@ -203,423 +295,140 @@ func (p *Launch) drawDetailsArea(
 	profIcon, profColName, projIcon, projColName, dirIcon, dirColName string,
 	selProjCol vt.Color,
 	finalPrompt string,
+	summary launchSummary,
 	pal render.Palette,
 ) {
-	if h <= 0 {
+	if h <= 0 || w <= 0 {
 		return
 	}
 	userPrompt := strings.TrimSpace(p.promptBuf.String())
 	if p.rowIdx == launchRowPrompt {
 		if finalPrompt == "" {
-			desc := "Press Enter or i to type an initial prompt, or press ctrl+s to launch an interactive session."
+			enterK := cmp.Or(launchKeyFor("normal", "activate"), "enter")
+			editK := cmp.Or(launchKeyFor("normal", "edit_prompt"), "i")
+			sendK := cmp.Or(launchKeyFor("normal", "confirm"), "send")
+			desc := fmt.Sprintf("Press %s or %s to type an initial prompt, or press %s to launch an interactive session right away.", enterK, editK, sendK)
 			if p.promptRequired {
-				desc = "Press Enter or i to type what to send."
+				desc = fmt.Sprintf("Press %s or %s to compose the prompt before sending.", enterK, editK)
 			}
-			drawAddDetails(sc, x, y, w, h, "Initial Prompt ("+p.promptNeed()+")", desc, pal)
+			drawMessageCard(sc, render.Rect{X: x, Y: y, W: w, H: h}, "SESSION OVERVIEW", "Initial Prompt ("+p.promptNeed()+")", desc, &summary, pal)
 			return
 		}
-		drawPromptPreview(sc, x, y, w, h, userPrompt, finalPrompt, pal)
+		drawPromptPreviewCard(sc, render.Rect{X: x, Y: y, W: w, H: h}, userPrompt, finalPrompt, &summary, pal)
 		return
 	}
 
-	detailCap := h
-	if finalPrompt != "" && h >= 5 {
-		detailCap = max(2, h-3)
-		if h >= 8 {
-			detailCap = min(detailCap, max(6, h/2))
+	drawInspector := func(rect render.Rect, withSummary bool) {
+		var sumPtr *launchSummary
+		if withSummary {
+			sumPtr = &summary
 		}
-	}
-
-	var used int
-	switch p.rowIdx {
-	case launchRowProfile:
-		if p.profileCur >= len(profs) {
-			used = drawAddDetails(sc, x, y, w, detailCap, "+ New Agent Profile", "Press Enter to open the form and configure a new agent profile (harness, model, effort, permissions, extra args, icon, color).", pal)
-		} else {
+		switch p.rowIdx {
+		case launchRowProfile:
+			if p.profileCur >= len(profs) {
+				drawMessageCard(sc, rect, "CREATE PROFILE", "+ New Agent Profile", "Press Enter to open the form and configure a new agent profile (harness, model, effort, permissions, extra args, icon, color).", sumPtr, pal)
+				return
+			}
 			rec := profs[p.profileCur]
 			icon := string(render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), profIcon)))
 			col := pal.SemanticColor(cmp.Or(rec.StringProp("color"), profColName))
-			badge := cmp.Or(rec.StringProp("harness"), "profile")
-			badgeCol := col
+			badge, badgeCol := cmp.Or(rec.StringProp("harness"), "profile"), col
 			if p.offLimits[rec.ID] != "" {
-				badge = "OFF-LIMITS"
-				badgeCol = pal.Rose
+				badge, badgeCol = "OFF-LIMITS", pal.Rose
 			}
-			rows := profileDetailRows(rec, s, p.offLimits[rec.ID], pal)
-			used = drawDetailPanel(sc, x, y, w, detailCap, icon, rec.Title(), badge, badgeCol, rows, pal)
-		}
+			drawInspectorCard(sc, rect, "PROFILE", icon, rec.Title(), badge, badgeCol, profileDetailRows(rec, s, p.offLimits[rec.ID], pal), sumPtr, pal)
 
-	case launchRowProject:
-		if p.projectCur >= len(projs) {
-			used = drawAddDetails(sc, x, y, w, detailCap, "+ New Project", "Press Enter to open the form and configure a new project (title, icon, color, default cwd, theme, description).", pal)
-		} else {
+		case launchRowProject:
+			if p.projectCur >= len(projs) {
+				drawMessageCard(sc, rect, "CREATE PROJECT", "+ New Project", "Press Enter to open the form and configure a new project (title, icon, color, default cwd, theme, description).", sumPtr, pal)
+				return
+			}
 			rec := projs[p.projectCur]
 			icon := string(render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), projIcon)))
 			col := pal.SemanticColor(cmp.Or(rec.StringProp("color"), projColName))
-			status := cmp.Or(rec.StringProp("status"), "active")
-			rows := projectDetailRows(rec, s, pal)
-			used = drawDetailPanel(sc, x, y, w, detailCap, icon, rec.Title(), status, col, rows, pal)
-		}
+			drawInspectorCard(sc, rect, "PROJECT", icon, rec.Title(), cmp.Or(rec.StringProp("status"), "active"), col, projectDetailRows(rec, s, pal), sumPtr, pal)
 
-	case launchRowCwd:
-		if p.cwdCur >= len(cwds) {
-			desc := "Press Enter to configure a new working directory path."
-			if p.projectID != "" {
-				desc = "Press Enter to configure a new working directory path and add it to the selected project."
+		case launchRowCwd:
+			if p.cwdCur >= len(cwds) {
+				desc := "Press Enter to configure a new working directory path."
+				if p.projectID != "" {
+					desc = "Press Enter to configure a new working directory path and add it to the selected project."
+				}
+				drawMessageCard(sc, rect, "ADD DIRECTORY", "+ Add Working Directory (cwd)", desc, sumPtr, pal)
+				return
 			}
-			used = drawAddDetails(sc, x, y, w, detailCap, "+ Add Working Directory (cwd)", desc, pal)
-		} else {
 			cand := cwds[p.cwdCur]
-			icon := string(render.DotGlyphRune(dirIcon))
-			badge := "DIR"
-			badgeCol := pal.SemanticColor(dirColName)
+			badge, badgeCol := "DIR", pal.SemanticColor(dirColName)
 			if cand.InProject {
-				badge = "PROJECT"
-				badgeCol = selProjCol
+				badge, badgeCol = "PROJECT", selProjCol
 			}
 			if p.cwdCur == 0 && !cand.LastUsed.IsZero() {
 				badge += " · RECENT"
 			} else if cand.UseCount > 0 {
 				badge += fmt.Sprintf(" · %d×", cand.UseCount)
 			}
-			rows := cwdDetailRows(cand, s, pal)
-			used = drawDetailPanel(sc, x, y, w, detailCap, icon, cand.Title, badge, badgeCol, rows, pal)
+			drawInspectorCard(sc, rect, "DIRECTORY", string(render.DotGlyphRune(dirIcon)), cand.Title, badge, badgeCol, cwdDetailRows(cand, s, pal), sumPtr, pal)
 		}
 	}
 
-	if finalPrompt != "" {
-		if rem := h - used; rem >= 3 {
-			sc.DrawHLine(x, y+used, w, pal.Border, pal.Surface)
-			drawPromptPreview(sc, x, y+used+1, w, rem-1, userPrompt, finalPrompt, pal)
-		}
-	}
-}
-
-func drawPromptPreview(sc *render.Screen, x, y, w, h int, userPrompt, finalPrompt string, pal render.Palette) {
-	if h <= 0 || w <= 0 {
+	if finalPrompt == "" {
+		drawInspector(render.Rect{X: x, Y: y, W: w, H: h}, true)
 		return
 	}
-	bodyW := max(8, w-2)
-	lines := wrapPromptLines(finalPrompt, bodyW)
+	if w >= 76 && h >= 5 {
+		leftW := max(36, w*44/100)
+		drawInspector(render.Rect{X: x, Y: y, W: leftW, H: h}, false)
+		drawPromptPreviewCard(sc, render.Rect{X: x + leftW + 1, Y: y, W: w - leftW - 1, H: h}, userPrompt, finalPrompt, nil, pal)
+		return
+	}
+	if h < 8 {
+		drawInspector(render.Rect{X: x, Y: y, W: w, H: h}, false)
+		return
+	}
+	topH := max(4, min(h-4, h/2))
+	drawInspector(render.Rect{X: x, Y: y, W: w, H: topH}, false)
+	drawPromptPreviewCard(sc, render.Rect{X: x, Y: y + topH, W: w, H: h - topH}, userPrompt, finalPrompt, nil, pal)
+}
 
-	cx := sc.DrawTruncated(x, y, max(8, w-18), "Prompt Preview", pal.Accent, pal.Surface, vt.AttrBold) + 1
-	var badge string
-	var badgeCol vt.Color
+func (p *Launch) drawFooterBar(sc *render.Screen, x, y, iw int, profs, projs []domain.Record, cwds []domain.CwdCandidate, pal render.Palette) {
+	sc.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+	if p.errMsg != "" {
+		sc.DrawTruncated(x, y, iw, "⚠ "+p.errMsg, pal.Rose, pal.Surface, vt.AttrBold)
+		return
+	}
+	enterK := cmp.Or(launchKeyFor("normal", "activate"), "enter")
+	sendK := cmp.Or(page.CompactKey(launchKeyFor("normal", "confirm")), "send")
+	addK := cmp.Or(launchKeyFor("normal", "add_current"), "+")
+	escK := cmp.Or(launchKeyFor("normal", "close"), "esc")
+	var hints []launchHint
 	switch {
-	case userPrompt == "":
-		badge, badgeCol = "AUTO-GENERATED", pal.Cyan
-		if w < 44 {
-			badge = "AUTO"
+	case p.editingPrompt:
+		hints = []launchHint{
+			{cmp.Or(launchKeyFor("insert", "save_edit"), "enter"), "save"},
+			{"shift+enter", "newline"},
+			{cmp.Or(page.CompactKey(launchKeyFor("insert", "save_and_confirm")), "send"), "launch"},
+			{cmp.Or(launchKeyFor("insert", "stop_edit"), "esc"), "back"},
 		}
-	case finalPrompt != userPrompt:
-		badge, badgeCol = "FINAL PROMPT", pal.Emerald
-		if w < 44 {
-			badge = "FINAL"
-		}
+	case p.onAddSlot(profs, projs, cwds):
+		hints = []launchHint{{enterK, "create"}, {"h/l", "icon"}, {"j/k", "row"}, {sendK, "launch"}, {escK, "cancel"}}
+	case p.rowIdx == launchRowProject:
+		hints = []launchHint{{enterK, "launch"}, {"h/l", "project"}, {"x", "clear"}, {addK, "new"}, {escK, "cancel"}}
+	case p.rowIdx == launchRowPrompt:
+		hints = []launchHint{{enterK, "compose"}, {"j/k", "row"}, {sendK, "launch"}, {escK, "cancel"}}
+	default:
+		hints = []launchHint{{enterK, "launch"}, {"h/l", "icon"}, {"j/k", "row"}, {addK, "new"}, {sendK, "send"}, {escK, "cancel"}}
 	}
-	if badge != "" && cx < x+w-2 {
-		cx = sc.DrawBadge(cx, y, x+w, badge, pal.Bg, badgeCol, true) + 1
-	}
-	if len(lines) > 0 && cx < x+w-4 {
-		unit := "lines"
-		if len(lines) == 1 {
-			unit = "line"
-		}
-		sc.DrawTruncated(cx, y, x+w-cx, fmt.Sprintf("(%d %s)", len(lines), unit), pal.Muted, pal.Surface, 0)
-	}
-
-	bodyH := h - 1
-	if bodyH <= 0 {
-		return
-	}
-	clipped := len(lines) > bodyH
-	show := len(lines)
-	if clipped {
-		show = max(1, bodyH-1)
-	}
-	for i := 0; i < show && i < bodyH; i++ {
-		ry := y + 1 + i
-		sc.SetCell(x, ry, vt.Cell{Rune: '│', FG: pal.Border, BG: pal.Surface, Width: 1})
-		sc.DrawTruncated(x+2, ry, bodyW, lines[i], pal.Text, pal.Surface, 0)
-	}
-	if clipped && bodyH > 1 {
-		ry := y + h - 1
-		more := len(lines) - show
-		unit := "lines"
-		if more == 1 {
-			unit = "line"
-		}
-		sc.SetCell(x, ry, vt.Cell{Rune: '│', FG: pal.Border, BG: pal.Surface, Width: 1})
-		sc.DrawTruncated(x+2, ry, bodyW, fmt.Sprintf("… (+%d more %s)", more, unit), pal.Muted, pal.Surface, vt.AttrItalic)
-	}
-}
-
-func wrapPromptLines(text string, width int) []string {
-	if width < 8 {
-		width = 8
-	}
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	if text == "" {
-		return nil
-	}
-	var out []string
-	for _, raw := range strings.Split(text, "\n") {
-		if strings.TrimSpace(raw) == "" {
-			out = append(out, "")
-			continue
-		}
-		trimmed := strings.TrimLeft(raw, " \t")
-		indent := strings.ReplaceAll(raw[:len(raw)-len(trimmed)], "\t", "  ")
-		if len(indent) > width/3 {
-			indent = indent[:width/3]
-		}
-		innerW := max(8, width-len(indent))
-		for _, seg := range render.Wrap(trimmed, innerW) {
-			out = append(out, indent+seg)
-		}
-	}
-	return out
-}
-
-func drawAddDetails(sc *render.Screen, x, y, w, h int, heading, desc string, pal render.Palette) int {
-	if h <= 0 {
-		return 0
-	}
-	sc.DrawTruncated(x, y, w, heading, pal.Emerald, pal.Surface, vt.AttrBold)
-	if h <= 1 {
-		return 1
-	}
-	lines := render.Wrap(desc, w)
-	drawn := 1
-	for i := 0; i < len(lines) && i+1 < h; i++ {
-		sc.DrawTruncated(x, y+1+i, w, lines[i], pal.TextDim, pal.Surface, 0)
-		drawn++
-	}
-	return drawn
-}
-
-func drawDetailPanel(sc *render.Screen, x, y, w, h int, icon, title, badge string, badgeCol vt.Color, rows []detailKV, pal render.Palette) int {
-	if h <= 0 {
-		return 0
-	}
-	cx := sc.DrawText(x, y, 2, icon+" ", badgeCol, pal.Surface, vt.AttrBold)
-	titleW := max(6, w-len([]rune(badge))-6)
-	cx = sc.DrawTruncated(cx, y, titleW, title, pal.Text, pal.Surface, vt.AttrBold) + 1
-	if badge != "" && cx < x+w-2 {
-		sc.DrawBadge(cx, y, x+w, badge, pal.Bg, badgeCol, true)
-	}
-	keyW := min(14, max(10, w/4))
-	valX := x + keyW + 1
-	valW := max(8, x+w-valX)
-	drawn := 1
-	for i, kv := range rows {
-		ry := y + 1 + i
-		if ry >= y+h {
+	cx, maxX := x, x+iw
+	for _, h := range hints {
+		if h.key == "" || cx >= maxX-2 {
 			break
 		}
-		sc.DrawTruncated(x, ry, keyW, kv.key, pal.Muted, pal.Surface, vt.AttrBold)
-		fg := kv.col
-		if fg.IsDefault() {
-			fg = pal.Text
+		if cx+render.StringWidth(h.key)+3+render.StringWidth(h.label) > maxX && cx > x {
+			break
 		}
-		sc.DrawTruncated(valX, ry, valW, kv.val, fg, pal.Surface, 0)
-		drawn++
-	}
-	return drawn
-}
-
-func profileDetailRows(rec domain.Record, s page.Snapshot, offLimitReason string, pal render.Palette) []detailKV {
-	var rows []detailKV
-	if offLimitReason != "" {
-		rows = append(rows, detailKV{key: "Warning", val: offLimitReason, col: pal.Rose})
-	}
-	add := func(key, val string, col vt.Color) {
-		if val = strings.TrimSpace(val); val != "" {
-			rows = append(rows, detailKV{key: key, val: val, col: col})
+		cx = sc.DrawBadge(cx, y, maxX, h.key, pal.Text, pal.SurfaceHi, true) + 1
+		if cx < maxX {
+			cx = sc.DrawTruncated(cx, y, maxX-cx, h.label, pal.Muted, pal.Surface, 0) + 2
 		}
-	}
-	if h := strings.TrimSpace(rec.StringProp("harness")); h != "" {
-		add("Harness", refLabel(s, "harness", h), pal.Cyan)
-	}
-	add("Model", rec.StringProp("model"), pal.Text)
-	add("Effort", rec.StringProp("effort"), pal.Amber)
-	add("Permissions", rec.StringProp("permissionMode"), pal.Emerald)
-	add("Extra args", rec.StringProp("extraArgs"), pal.TextDim)
-	add("Default cwd", shortenHomePath(strings.TrimSpace(rec.StringProp("cwd"))), pal.TextDim)
-	// Include any extra user-defined properties on the profile (Complete Transparency).
-	known := map[string]bool{
-		"title": true, "harness": true, "model": true, "effort": true,
-		"permissionMode": true, "extraArgs": true, "cwd": true,
-		"icon": true, "color": true, "tags": true, "archived": true,
-	}
-	var extras []string
-	for k := range rec.Props {
-		if !known[k] {
-			extras = append(extras, k)
-		}
-	}
-	sort.Strings(extras)
-	for _, k := range extras {
-		add(domain.HumanName(k), Summary(rec.Props[k]), pal.TextDim)
-	}
-	return rows
-}
-
-func projectDetailRows(rec domain.Record, s page.Snapshot, pal render.Palette) []detailKV {
-	var rows []detailKV
-	if cwd := strings.TrimSpace(rec.StringProp("cwd")); cwd != "" {
-		rows = append(rows, detailKV{key: "Default cwd", val: shortenHomePath(cwd), col: pal.Cyan})
-	}
-	if dirs := domain.Strings(rec.Props["dirs"]); len(dirs) > 0 {
-		short := make([]string, 0, min(3, len(dirs)))
-		for i := 0; i < len(dirs) && i < 3; i++ {
-			short = append(short, shortenHomePath(dirs[i]))
-		}
-		val := fmt.Sprintf("%d dir(s): %s", len(dirs), strings.Join(short, ", "))
-		if len(dirs) > 3 {
-			val += fmt.Sprintf(" (+%d more)", len(dirs)-3)
-		}
-		rows = append(rows, detailKV{key: "Directories", val: val, col: pal.Text})
-	}
-	if th := strings.TrimSpace(rec.StringProp("themeId")); th != "" {
-		rows = append(rows, detailKV{key: "Theme", val: refLabel(s, "theme", th), col: pal.Violet})
-	}
-	if desc := strings.TrimSpace(rec.StringProp("description")); desc != "" {
-		rows = append(rows, detailKV{key: "Description", val: desc, col: pal.TextDim})
-	}
-	if len(rows) == 0 {
-		rows = append(rows, detailKV{key: "Status", val: cmp.Or(rec.StringProp("status"), "active"), col: pal.Emerald})
-	}
-	return rows
-}
-
-func cwdDetailRows(cand domain.CwdCandidate, s page.Snapshot, pal render.Palette) []detailKV {
-	rows := []detailKV{
-		{key: "Path", val: shortenHomePath(cand.Path), col: pal.Text},
-	}
-	if len(cand.ProjectIDs) > 0 {
-		names := make([]string, 0, len(cand.ProjectIDs))
-		for _, pid := range cand.ProjectIDs {
-			names = append(names, refLabel(s, "project", pid))
-		}
-		col := pal.Cyan
-		if !cand.InProject {
-			col = pal.TextDim
-		}
-		rows = append(rows, detailKV{key: "Project", val: strings.Join(names, ", "), col: col})
-	}
-	var usageParts []string
-	if cand.UseCount > 0 {
-		word := "runs"
-		if cand.UseCount == 1 {
-			word = "run"
-		}
-		usageParts = append(usageParts, fmt.Sprintf("%d %s", cand.UseCount, word))
-	}
-	if !cand.LastUsed.IsZero() {
-		now := time.Now()
-		if s != nil {
-			now = s.Now()
-		}
-		usageParts = append(usageParts, "last used "+formatRelativeAge(now, cand.LastUsed))
-	}
-	if cand.IsProjectDefault {
-		usageParts = append(usageParts, "project default")
-	}
-	if len(usageParts) > 0 {
-		rows = append(rows, detailKV{key: "Usage", val: strings.Join(usageParts, " · "), col: pal.Amber})
-	}
-	if cand.Description != "" {
-		rows = append(rows, detailKV{key: "Description", val: cand.Description, col: pal.TextDim})
-	}
-	return rows
-}
-
-func buildProfileStrip(profs []domain.Record, selectedID string, offLimits map[string]string, nounIcon, nounCol string, pal render.Palette) ([]strip.Glyph, string) {
-	out, summary, _ := buildProjectStrip(profs, selectedID, nounIcon, nounCol, pal)
-	for i := range out {
-		if offLimits[profs[i].ID] != "" {
-			out[i].Color = pal.Rose
-		}
-	}
-	return out, summary
-}
-
-func buildProjectStrip(projs []domain.Record, selectedID, nounIcon, nounCol string, pal render.Palette) ([]strip.Glyph, string, vt.Color) {
-	out, summary, selCol := make([]strip.Glyph, len(projs)), "(none)", pal.SemanticColor(nounCol)
-	for i, rec := range projs {
-		g := strip.Glyph{
-			ID: rec.ID, Rune: render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), nounIcon)),
-			Color: pal.SemanticColor(cmp.Or(rec.StringProp("color"), nounCol)), Selected: rec.ID == selectedID,
-		}
-		if g.Selected {
-			summary, selCol = rec.Title(), g.Color
-		}
-		out[i] = g
-	}
-	return out, summary, selCol
-}
-
-func buildCwdStrip(cwds []domain.CwdCandidate, selectedPath, nounIcon, nounCol string, projCol vt.Color, pal render.Palette) ([]strip.Glyph, string) {
-	out := make([]strip.Glyph, len(cwds))
-	summary := "(none)"
-	if selectedPath != "" {
-		summary = shortenHomePath(selectedPath)
-	}
-	dirCol := pal.SemanticColor(nounCol)
-	if !projCol.IsDefault() {
-		dirCol = projCol
-	}
-	glyph := render.DotGlyphRune(nounIcon)
-	for i, c := range cwds {
-		col := pal.Muted
-		if c.InProject {
-			col = dirCol
-		}
-		sel := c.Path == selectedPath
-		if sel {
-			summary = shortenHomePath(c.Path)
-		}
-		out[i] = strip.Glyph{
-			ID:       c.Path,
-			Rune:     glyph,
-			Color:    col,
-			Selected: sel,
-		}
-	}
-	return out, summary
-}
-
-func shortenHomePath(p string) string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return p
-	}
-	if p == home {
-		return "~"
-	}
-	if strings.HasPrefix(p, home+"/") {
-		return "~" + p[len(home):]
-	}
-	return p
-}
-
-func formatRelativeAge(now, then time.Time) string {
-	if then.IsZero() {
-		return ""
-	}
-	d := now.Sub(then)
-	if d < 0 {
-		d = 0
-	}
-	switch {
-	case d < time.Minute:
-		return "just now"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm ago", int(d.Minutes()))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d.Hours()))
-	default:
-		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 	}
 }

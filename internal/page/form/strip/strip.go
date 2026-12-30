@@ -25,6 +25,7 @@ type Row struct {
 	Glyphs         []Glyph
 	Cursor         int
 	Active         bool
+	BG             vt.Color
 }
 
 // gap is the empty cell between the last glyph and the `+`.
@@ -40,7 +41,11 @@ func (r Row) cellOf(item int) int {
 
 // Draw draws the row and makes each glyph and the `+` clickable.
 func (r Row) Draw(sc *render.Screen, pal render.Palette) {
-	rowBG, lblFG := pal.Surface, pal.TextDim
+	baseBG := r.BG
+	if baseBG.IsDefault() {
+		baseBG = pal.Surface
+	}
+	rowBG, lblFG := baseBG, pal.TextDim
 	if r.Active {
 		rowBG, lblFG = pal.FocusBg, pal.Text
 	}
@@ -73,7 +78,10 @@ func (r Row) Draw(sc *render.Screen, pal render.Palette) {
 	if end < total && cx < right {
 		cx = sc.DrawText(cx, r.Y, 1, "›", pal.Muted, rowBG, 0)
 	}
-	if cx+2 < right {
+	if cx+3 < right {
+		sc.SetCell(cx+1, r.Y, vt.Cell{Rune: '·', FG: pal.Border, BG: rowBG, Width: 1})
+		r.drawSummary(sc, cx+3, right, rowBG, pal)
+	} else if cx+2 < right {
 		r.drawSummary(sc, cx+2, right, rowBG, pal)
 	}
 }

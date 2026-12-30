@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/mux"
@@ -669,5 +670,73 @@ func TestPromptLaunchCtrlVPasteTextAndImage(t *testing.T) {
 	}
 	if !strings.Contains(lp.FinalPrompt(newPageSnapshot(a)), "Work through the current task") {
 		t.Fatalf("FinalPrompt lost auto-generated instructions:\n%s", lp.FinalPrompt(newPageSnapshot(a)))
+	}
+}
+
+func TestPromptNewActionOpensLaunchModalWithEditablePrompt(t *testing.T) {
+	ctx := context.Background()
+	a, st, m := newFeedTestRig(t)
+
+	spec, ok := a.catalog.Get("prompt.new")
+	if !ok {
+		t.Fatalf("prompt.new missing from default catalog")
+	}
+	if spec.Surface != catalog.WindowOnly || spec.Noun != "prompt" || spec.Verb != "new" || spec.Title != "New prompt" {
+		t.Fatalf("unexpected prompt.new spec: %+v", spec)
+	}
+
+	proj, _ := st.Create(ctx, "project", "proj-newprompt", map[string]any{
+		"title": "PromptProj", "status": "active", "cwd": "/tmp/prompt-proj",
+	})
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "project.active"}, "value", proj.ID); err != nil {
+		t.Fatal(err)
+	}
+	savedPrompt, _ := st.Create(ctx, "prompt", "prmt-1", map[string]any{
+		"title": "Saved template", "body": "Template text",
+	})
+	a.reloadCache()
+
+	// 1. Invoking prompt.new opens the Launch modal with editable prompt and active project.
+	a.executeBoundAction("prompt.new", nil)
+	lp, open := a.over.activeLaunchPage()
+	if !open {
+		t.Fatalf("expected prompt.new to open Launch modal, got overlay=%q", a.ui.overlay)
+	}
+	if !lp.AllowPromptEdit() || lp.Title() != "New Prompt" {
+		t.Fatalf("Launch modal = title:%q allowEdit:%v, want New Prompt / true", lp.Title(), lp.AllowPromptEdit())
+	}
+	if lp.ProjectID() != proj.ID {
+		t.Fatalf("Launch modal ProjectID = %q, want %q", lp.ProjectID(), proj.ID)
+	}
+
+	// Compose prompt and send via ctrl+s -> spawns agent pane with exact prompt text.
+	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
+	typeText(a, "Audit the launch modal")
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
+	if len(m.spawned) != 1 {
+		t.Fatalf("expected 1 spawned pane from prompt.new, got %d (status=%q)", len(m.spawned), a.ui.statusMsg)
+	}
+	if m.spawned[0].InitialPrompt != "Audit the launch modal" || m.spawned[0].ProjectID != proj.ID {
+		t.Fatalf("spawned = %+v, want prompt=%q project=%q", m.spawned[0], "Audit the launch modal", proj.ID)
+	}
+
+	// 2. Invoking prompt.new with explicit args while focused on a prompt record does not leak id/kind.
+	a.executeActionForTarget("prompt.new", map[string]any{
+		"prompt": "Prefilled prompt",
+		"cwd":    "/tmp/custom-prompt-dir",
+	}, savedPrompt, true)
+	lp, open = a.over.activeLaunchPage()
+	if !open {
+		t.Fatalf("expected Launch modal open with explicit args")
+	}
+	if lp.PromptText() != "Prefilled prompt" || lp.Cwd() != "/tmp/custom-prompt-dir" {
+		t.Fatalf("prefilled Launch modal = prompt:%q cwd:%q", lp.PromptText(), lp.Cwd())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
+	if len(m.spawned) != 2 {
+		t.Fatalf("expected 2nd spawned pane, got %d (status=%q)", len(m.spawned), a.ui.statusMsg)
+	}
+	if m.spawned[1].InitialPrompt != "Prefilled prompt" || m.spawned[1].Cwd != "/tmp/custom-prompt-dir" {
+		t.Fatalf("2nd spawn = %+v", m.spawned[1])
 	}
 }

@@ -172,6 +172,7 @@ func launchKeys() []page.Key {
 	}
 }
 
+func (p *Launch) Title() string         { return p.title }
 func (p *Launch) RowIndex() int         { return p.rowIdx }
 func (p *Launch) ProfileID() string     { return p.profileID }
 func (p *Launch) ProjectID() string     { return p.projectID }
@@ -260,12 +261,23 @@ func (p *Launch) Facts(s page.Snapshot) page.Facts {
 	return f
 }
 
+func launchKeyFor(mode, cmdName string) string {
+	for _, k := range launchKeys() {
+		if k.Mode != mode {
+			continue
+		}
+		if c, ok := k.Intent.(page.Command); ok && c.Name == cmdName {
+			return k.Name
+		}
+	}
+	return ""
+}
+
 func (p *Launch) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	p.ensureSynced(s)
 	switch in := in.(type) {
 	case page.Settle:
-		_, valW := launchColumns(in.W)
-		p.promptBuf.SetWrapWidth(promptWidth(valW))
+		p.promptBuf.SetWrapWidth(promptBoxWidth(in.W - 4))
 		p.promptBuf.SetWrapMode(textedit.WrapInput)
 		p.promptBuf.SetVisualLines(visualLinesEnabled(s))
 	case page.Type:

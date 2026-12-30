@@ -870,6 +870,41 @@
       ]
     },
     {
+      "id": "prompt.new",
+      "noun": "prompt",
+      "verb": "new",
+      "title": "New prompt",
+      "description": "Open the Launch prompt modal to compose and send a new prompt to an agent.",
+      "tier": "high",
+      "mode": "normal",
+      "shortLabel": "new prompt",
+      "surface": "window",
+      "params": [
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional initial prompt text to pre-fill in the composer"
+        },
+        {
+          "targetKind": "profile",
+          "name": "profileId",
+          "type": "ref",
+          "description": "Optional agent profile preset"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project to associate with the launched pane"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory override"
+        }
+      ]
+    },
+    {
       "id": "prompt.send_many",
       "noun": "prompt",
       "verb": "send_many",

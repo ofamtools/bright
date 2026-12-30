@@ -293,6 +293,62 @@ func (a *App) launchDialogForSpawn(preset map[string]any) {
 	})
 }
 
+func (a *App) openNewPromptDialog(args map[string]any) {
+	base := map[string]any{}
+	for _, key := range []string{"profileId", "harness", "projectId", "cwd", "taskId", "title"} {
+		if v := strings.TrimSpace(domain.FormatValue(args[key])); v != "" {
+			base[key] = v
+		}
+	}
+	if rawPrompt := domain.FormatValue(args["prompt"]); rawPrompt != "" {
+		base["prompt"] = rawPrompt
+	}
+	if base["projectId"] == nil {
+		if rec, ok := a.focusedRecord(); ok {
+			if rec.Kind == "project" {
+				base["projectId"] = rec.ID
+			} else if projs := a.lib.projectsForRecord(rec.Ref()); len(projs) > 0 {
+				base["projectId"] = projs[0].ID
+			} else if tid := rec.StringProp("taskId"); tid != "" {
+				if projs := a.lib.projectsForRecord(domain.Ref{Kind: "task", ID: tid}); len(projs) > 0 {
+					base["projectId"] = projs[0].ID
+				}
+			}
+		}
+	}
+	profHint := domain.FormatValue(base["profileId"])
+	harnessHint := domain.FormatValue(base["harness"])
+	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]))
+	cwd := domain.FormatValue(base["cwd"])
+	promptText := domain.FormatValue(base["prompt"])
+	offLimitsNote := a.launchOffLimitsNote()
+	title := "New Prompt"
+	if t := strings.TrimSpace(domain.FormatValue(base["title"])); t != "" {
+		title = "New Prompt · " + truncateTitle(t, 34)
+	}
+	subtitle := "Compose a prompt and choose agent profile, project & directory"
+	if strings.TrimSpace(promptText) != "" {
+		subtitle = truncateTitle(strings.TrimSpace(promptText), 60)
+	}
+	a.openPromptLaunchDialog(form.LaunchAsk{
+		Title:    title,
+		Subtitle: subtitle,
+		Prompt:   promptText,
+		PromptPreview: func(in form.LaunchPreviewInput) string {
+			return appendLaunchOffLimitsNote(strings.TrimSpace(in.Prompt), cmp.Or(in.Harness, harnessHint, a.ui.defaultHarness()), "", offLimitsNote)
+		},
+		AllowPromptEdit: true,
+		ProfileID:       a.defaultLaunchProfileID(profHint, harnessHint),
+		ProjectID:       projID,
+		Cwd:             cwd,
+	}, func(chosen form.LaunchConfirmed) {
+		callArgs := maps.Clone(base)
+		a.lib.applyChosenLaunchArgs(callArgs, chosen)
+		callArgs["prompt"] = chosen.Prompt
+		a.confirmOrRunAction("pane.spawn", callArgs)
+	})
+}
+
 func (a *App) handleTaskDispatchUI(rec domain.Record, args map[string]any) bool {
 	if strings.TrimSpace(domain.FormatValue(args["redispatchMode"])) == "" && a.dispatcher != nil {
 		if existing, active := a.dispatcher.ActiveTaskPane(a.ctxBG(), rec.ID); active {
