@@ -114,7 +114,7 @@ func (a *App) paneAlive(id string) bool {
 	if id == "" || a.mux == nil {
 		return id != ""
 	}
-	p, ok := a.mux.Get(id)
+	p, ok := a.livePane(id)
 	return ok && p.Alive
 }
 

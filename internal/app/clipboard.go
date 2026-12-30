@@ -261,9 +261,10 @@ func (a *App) resolveAttachedPane(paneID string) (mux.PaneInfo, bool) {
 		return mux.PaneInfo{}, false
 	}
 	if paneID != "" {
-		if p, ok := a.mux.Get(paneID); ok {
+		if p, ok := a.livePane(paneID); ok {
 			return a.lib.enrichPaneInfo(p), true
 		}
+		return mux.PaneInfo{}, false
 	}
 	return a.selectedAgentPane()
 }

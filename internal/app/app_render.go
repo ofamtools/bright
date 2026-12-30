@@ -142,6 +142,9 @@ func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 		a.drawSideTabs(over, sh, pal)
 		timing.mark(stageDrawSideTabs)
 	}
+	if err := a.inputFailure.Swap(nil); err != nil {
+		a.ui.setStatus((*err).Error(), true)
+	}
 	a.drawMessageNotice(sw, pal)
 	a.drawStepsStrip(sw, sh, pal)
 

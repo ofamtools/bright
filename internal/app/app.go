@@ -16,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/appstate/storeport"
 	"ofam.dev/mabuchii/internal/brandicon"
 	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/daemon"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
@@ -113,6 +114,11 @@ type App struct {
 	virtualFS   map[domain.Ref]string // in-memory paths for browsed/viewed file & dir records not yet persisted
 	localWebSrv *web.Server
 	demo        bool
+
+	input        daemon.KeyQueue
+	pictures     panePictures
+	replayReady  chan func()
+	inputFailure atomic.Pointer[error]
 
 	dirtyCh     chan struct{}
 	remoteKeyCh chan []keymap.Key
@@ -346,6 +352,11 @@ func (a *App) Run(ctx context.Context) error {
 		a.StopPaneArchiver()
 		a.branches.stop()
 		a.stopSysStats()
+		a.pictures.stop()
+		a.input.Close()
+		if a.replayReady != nil {
+			<-a.replayReady
+		}
 		if a.scheduler != nil {
 			a.scheduler.StopWithin(time.Second) // the caller closes the store next
 		}
@@ -465,6 +476,10 @@ func (a *App) Run(ctx context.Context) error {
 			}
 			a.renderAndFlush(os.Stdout)
 			needsRender = false
+		case apply := <-a.replayReady:
+			a.replayReady = nil
+			apply()
+			needsRender = true
 		case <-a.dirtyCh:
 			needsRender = true
 		case <-frameTick.C:

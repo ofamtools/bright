@@ -38,6 +38,8 @@ func StatefulStructs() map[string][]string {
 		"internal/mux/deliver.go":                      {"attendance"},
 		"internal/daemon/server.go":                    {"Server"},
 		"internal/daemon/client.go":                    {"Client"},
+		"internal/daemon/key_queue.go":                 {"KeyQueue"},
+		"internal/app/pane_pictures.go":                {"panePictures"},
 		"internal/pipeline/engine.go":                  {"Engine"},
 		"internal/signals/extractor.go":                {"Extractor"},
 		"internal/scheduler/engine.go":                 {"Engine"},

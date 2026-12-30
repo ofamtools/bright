@@ -295,7 +295,36 @@ func (a *App) pollReplayPane() {
 		return
 	}
 
-	captured := a.captureReplayOutput(paneID, a.replay.baseline())
+	baseline := a.replay.baseline()
+	if a.mux.IsRemote() {
+		if a.replayReady != nil {
+			return
+		}
+		// Only the UI loop consumes this one-shot completion. In particular,
+		// autoplay may submit a new step, so do not apply it inside a frame.
+		ready := make(chan func(), 1)
+		a.replayReady = ready
+		submitted := a.replay.submittedAt()
+		go func() {
+			captured := a.captureReplayOutput(paneID, baseline)
+			ready <- func() {
+				id, idx, active := a.replay.isTracking()
+				if !active || id != paneID || idx != stepIdx || submitted != a.replay.submittedAt() {
+					return
+				}
+				current, found := a.livePane(id)
+				if !found || current.Status != info.Status || current.Epoch != info.Epoch {
+					return
+				}
+				a.applyReplayOutput(paneID, stepIdx, info, captured)
+			}
+		}()
+		return
+	}
+	a.applyReplayOutput(paneID, stepIdx, info, a.captureReplayOutput(paneID, baseline))
+}
+
+func (a *App) applyReplayOutput(paneID string, stepIdx int, info mux.PaneInfo, captured string) {
 	asking := a.isReplayPaneAskingQuestion(paneID, captured, info)
 	a.replay.recordObserved(info.Status, info.Epoch)
 	if info.Status == "idle" || info.Status == "needs_input" || info.Status == "exited" || asking {

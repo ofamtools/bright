@@ -51,6 +51,12 @@ type Client struct {
 	closed  atomic.Bool
 }
 
+// inputConnection opens its own request pipe lazily through callOn. Input
+// does not need another subscriber, pane list or snapshot cache.
+func (c *Client) inputConnection() *Client {
+	return &Client{sockPath: c.sockPath}
+}
+
 // Dial connects to an already-running bright daemon on sockPath.
 func Dial(sockPath string) (*Client, error) {
 	conn, err := net.DialTimeout("unix", sockPath, 800*time.Millisecond)

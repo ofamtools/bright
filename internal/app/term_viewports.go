@@ -177,13 +177,12 @@ func (a *App) scrollPaneBy(paneID string, delta int) {
 		if a.mux == nil {
 			return 0
 		}
-		type scrollbackSnapper interface {
-			SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell) (vt.Snapshot, error)
+		if a.mux.IsRemote() {
+			snap, _ := a.pictures.cached(paneID)
+			return snap.Scrollback
 		}
-		if sb, ok := a.mux.(scrollbackSnapper); ok {
-			if snap, err := sb.SnapshotCellsAt(paneID, 0, nil); err == nil {
-				return snap.Scrollback
-			}
+		if snap, err := (pictureRequest{}).read(a.mux, paneID); err == nil {
+			return snap.Scrollback
 		}
 		return 0
 	})
@@ -191,6 +190,20 @@ func (a *App) scrollPaneBy(paneID string, delta int) {
 
 func (a *App) renderTermViewports(pal render.Palette) {
 	vps := a.terms.list()
+	var visible map[string]pictureRequest
+	if a.mux != nil && a.mux.IsRemote() {
+		visible = make(map[string]pictureRequest, len(vps))
+		defer a.pictures.request(a.mux, visible, a.markDirty)
+	}
+	picture := func(id string, cols, rows, offset int) (vt.Snapshot, bool) {
+		req := pictureRequest{cols: cols, rows: rows, offset: offset}
+		if visible != nil {
+			visible[id] = req
+			return a.pictures.cached(id)
+		}
+		snap, err := req.read(a.mux, id)
+		return snap, err == nil
+	}
 	inlineCopyID := a.terms.inlineCopyPane()
 	if (a.mux == nil && inlineCopyID == "") || len(vps) == 0 {
 		return
@@ -240,17 +253,7 @@ func (a *App) renderTermViewports(pal render.Palette) {
 			var secondarySnap vt.Snapshot
 			hasSecondarySnap := false
 			if len(group) > 1 && a.mux != nil {
-				scrollOff := a.terms.scroll(paneID)
-				type scrollbackSnapper interface {
-					SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell) (vt.Snapshot, error)
-				}
-				var err error
-				if sb, ok := a.mux.(scrollbackSnapper); ok {
-					secondarySnap, err = sb.SnapshotCellsAt(paneID, scrollOff, nil)
-				} else {
-					secondarySnap, err = a.mux.SnapshotCells(paneID, nil)
-				}
-				hasSecondarySnap = err == nil
+				secondarySnap, hasSecondarySnap = picture(paneID, 0, 0, a.terms.scroll(paneID))
 			}
 			for i, rv := range group {
 				isOwner := i == ownerIdx
@@ -294,30 +297,18 @@ func (a *App) renderTermViewports(pal render.Palette) {
 			continue
 		}
 
-		// Strictly ONE Resize call per paneID per frame — only from the resolved owner.
-		_ = a.mux.Resize(paneID, owner.vp.rect.W, owner.vp.rect.H)
-
 		scrollOff := a.terms.scroll(paneID)
 		if owner.vp.live {
 			scrollOff = 0
 			a.terms.setScroll(paneID, 0)
 		}
-		var snap vt.Snapshot
-		var err error
-		type scrollbackSnapper interface {
-			SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell) (vt.Snapshot, error)
-		}
-		if sb, ok := a.mux.(scrollbackSnapper); ok {
-			snap, err = sb.SnapshotCellsAt(paneID, scrollOff, nil)
-		} else {
-			snap, err = a.mux.SnapshotCells(paneID, nil)
-		}
-		if err != nil {
-			continue
-		}
-		a.terms.setScrollMax(paneID, snap.Scrollback)
-		if scrollOff > 0 && snap.ScrollOffset != scrollOff {
-			a.terms.setScroll(paneID, snap.ScrollOffset)
+		snap, ready := picture(paneID, owner.vp.rect.W, owner.vp.rect.H, scrollOff)
+		if ready {
+			a.terms.setScrollMax(paneID, snap.Scrollback)
+			// A cached picture from an earlier scroll must not undo newer input.
+			if scrollOff > snap.Scrollback && snap.ScrollOffset == snap.Scrollback {
+				a.terms.setScroll(paneID, snap.ScrollOffset)
+			}
 		}
 		reason := termOwnerReason(owner.vp)
 		lastRow := lastTextRow(snap)
@@ -366,6 +357,9 @@ func (a *App) renderTermViewports(pal render.Palette) {
 				})
 			}
 
+			if !ready {
+				continue
+			}
 			full := viewportPlaced(rv.vp, snap, lastRow)
 			if isOwner {
 				for _, vr := range rv.visRects {

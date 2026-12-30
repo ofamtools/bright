@@ -187,17 +187,7 @@ func (a *App) handleKey(k keymap.Key) {
 }
 
 func (a *App) handleTerminalKey(k keymap.Key) {
-	var pane mux.PaneInfo
-	found := false
-	if a.ui.attachedPane() != "" && a.mux != nil {
-		if p, ok := a.mux.Get(a.ui.attachedPane()); ok {
-			pane = a.lib.enrichPaneInfo(p)
-			found = true
-		}
-	}
-	if !found && a.mux != nil {
-		pane, found = a.selectedAgentPane()
-	}
+	pane, found := a.resolveAttachedPane(a.ui.attachedPane())
 	if !found || pane.Status == "exited" {
 		a.ui.detachTerminal()
 		a.reconcileExitedPanes()
@@ -248,7 +238,17 @@ func (a *App) typeIntoPane(paneID string, raw []byte) {
 	if a.ui.settingBool(domain.ProgramKeysSetting, true) {
 		send = mux.SendKeys
 	}
-	_ = send(a.mux, paneID, raw)
+	a.sendPaneInput(paneID, raw, send)
+}
+
+func (a *App) sendPaneInput(paneID string, raw []byte, send func(mux.Backend, string, []byte) error) {
+	err := a.input.Send(a.mux, paneID, raw, send, func(err error) {
+		a.inputFailure.Store(&err)
+		a.markDirty()
+	})
+	if err != nil {
+		a.ui.setStatus(err.Error(), true)
+	}
 }
 
 func (a *App) runLivePaneAction(pane mux.PaneInfo, leader string, b keymap.Binding) {

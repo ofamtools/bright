@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 // panePaste is the pane that a paste goes to. The whole paste goes there, whatever gets the
@@ -30,11 +31,11 @@ func (a *App) pasteKey(k keymap.Key) bool {
 		}
 		return true
 	case k.Name == keymap.PasteText:
-		_ = a.mux.Write(paneID, k.Raw)
+		a.sendPaneInput(paneID, k.Raw, mux.Backend.Write)
 		a.notePastedPrompt(paneID, k.Raw)
 		return true
 	case k.Name == "paste_end" && paneID != "":
-		_ = a.mux.Write(a.paste.end(), k.Raw)
+		a.sendPaneInput(a.paste.end(), k.Raw, mux.Backend.Write)
 		return true
 	}
 	return false
