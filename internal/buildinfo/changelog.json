@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.264",
+  "date": "2026-12-30",
+  "summary": "Action SSOT launch/dispatch consolidation & no-scroll for visible conversations",
+  "changes": [
+    {
+      "text": "Action SSOT launch/dispatch consolidation & no-scroll for visible conversations",
+      "look": "All 20 agent/pane-launching actions now route through the unified Profile/Project/Directory Launch Picker and tailorkit.PassLaunchChoice; fixed dead page actions (record.archive, record.edit), pre-sup"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.263",
   "date": "2026-12-30",
   "summary": "Release: forward-moving minor-failure policy, repair-chain alert & dashboard noise setting",

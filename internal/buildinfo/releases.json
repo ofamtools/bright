@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.264","since":"v0.3.263"},
 {"version":"v0.3.263","since":"v0.3.262",
 "settings":[
 {"what":"new","now":{"id":"queue.forward_moving_release","title":"Forward-Moving Releases","value":true}}
