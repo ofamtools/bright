@@ -350,6 +350,8 @@ func (a *App) sideTabsFacts() map[string]string {
 	}
 	if target := a.sideTabs.Row(); target == pagesAccordionTarget {
 		facts["tabsRow"] = "accordion"
+	} else if strings.HasPrefix(target, sideActionTargetPrefix) {
+		facts["tabsRow"] = "action"
 	} else if strings.HasPrefix(target, groupTarget) {
 		facts["tabsRow"] = "head"
 	} else if strings.HasPrefix(target, sideNavItemPrefix) {
@@ -415,7 +417,7 @@ func (a *App) focusSideTabs() {
 // previewSideTab shows what a row stands for while the keys stay in the list. That is no visit:
 // it is not in the history, and what is unread stays unread.
 func (a *App) previewSideTab(target string) {
-	if target == "" || target == pagesAccordionTarget || strings.HasPrefix(target, groupTarget) {
+	if target == "" || target == pagesAccordionTarget || strings.HasPrefix(target, sideActionTargetPrefix) || strings.HasPrefix(target, groupTarget) {
 		return
 	}
 	if id, ok := strings.CutPrefix(target, sideNavItemPrefix); ok {
@@ -491,7 +493,7 @@ func (a *App) sideTabsKey(k keymap.Key) {
 		a.resetPrefixes()
 		if slices.Contains([]string{"l", "right", "w", "ctrl+w"}, k.Name) {
 			row := a.sideTabs.Row()
-			if _, previews := a.sideTabs.Origin(); previews && row != pagesAccordionTarget && !strings.HasPrefix(row, sideNavItemPrefix) {
+			if _, previews := a.sideTabs.Origin(); previews && row != pagesAccordionTarget && !strings.HasPrefix(row, sideActionTargetPrefix) && !strings.HasPrefix(row, sideNavItemPrefix) {
 				a.openSideTab(row)
 			} else {
 				a.cancelSideTabs()
@@ -619,6 +621,10 @@ func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Resu
 	case "ui.tabs.close":
 		return a.closeSideTab(tab)
 	}
+	if act, ok := a.sideActionByTarget(tab); ok {
+		a.runSideAction(act)
+		return dispatch.Result{}
+	}
 	a.openSideTab(tab)
 	return dispatch.Result{}
 }
@@ -628,6 +634,11 @@ func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Resu
 // main stage. It starts from the page that was open before a preview, so that the history gets
 // that one and never a previewed page.
 func (a *App) openSideTab(target string) {
+	if strings.HasPrefix(target, sideActionTargetPrefix) {
+		a.cancelSideTabs()
+		a.focusMainStage()
+		return
+	}
 	if target == pagesAccordionTarget {
 		a.togglePagesAccordion()
 		return
@@ -662,6 +673,10 @@ func (a *App) openSideTab(target string) {
 
 // toggleSideGroup shows or hides the group of a row. On Agents these are its tasks.
 func (a *App) toggleSideGroup(target string) dispatch.Result {
+	if act, ok := a.sideActionByTarget(target); ok {
+		a.runSideAction(act)
+		return dispatch.Result{}
+	}
 	if target == pagesAccordionTarget {
 		a.togglePagesAccordion()
 		return dispatch.Result{}

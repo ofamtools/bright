@@ -17,12 +17,59 @@ import (
 )
 
 const (
-	pagesAccordionGroup  = "pages_accordion"
-	pagesAccordionTarget = "accordion:pages"
-	sideNavItemPrefix    = "sidenav:"
-	sideNavHeadPrefix    = "sidenav_head:"
-	unreadPanePrefix     = "unread_pane:"
+	pagesAccordionGroup    = "pages_accordion"
+	pagesAccordionTarget   = "accordion:pages"
+	sideActionTargetPrefix = "action:"
+	sideTabsActionsSetting = "ui.side_tabs_actions"
+	sideNavItemPrefix      = "sidenav:"
+	sideNavHeadPrefix      = "sidenav_head:"
+	unreadPanePrefix       = "unread_pane:"
 )
+
+// sideAction describes one focusable, clickable quick-action button in the left nav rail.
+type sideAction struct {
+	id       string
+	label    string
+	icon     string
+	actionID string
+	args     map[string]any
+}
+
+var defaultSideActions = []sideAction{
+	{id: "new_pane", label: "New Pane", icon: "+", actionID: "pane.spawn"},
+}
+
+func sideActionTarget(id string) string { return sideActionTargetPrefix + id }
+
+func (a *App) sideActionsOn() bool {
+	return a.ui.sideTabsOn() && a.ui.settingBool(sideTabsActionsSetting, true)
+}
+
+func (a *App) sideActions() []sideAction {
+	if !a.sideActionsOn() {
+		return nil
+	}
+	return defaultSideActions
+}
+
+func (a *App) sideActionByTarget(target string) (sideAction, bool) {
+	id, ok := strings.CutPrefix(target, sideActionTargetPrefix)
+	if !ok {
+		return sideAction{}, false
+	}
+	for _, act := range a.sideActions() {
+		if act.id == id {
+			return act, true
+		}
+	}
+	return sideAction{}, false
+}
+
+// runSideAction leaves the left rail (restoring any previewed page) and runs the action.
+func (a *App) runSideAction(act sideAction) {
+	a.cancelSideTabs()
+	a.executeBoundAction(act.actionID, act.args)
+}
 
 func sideNavTarget(id string) string { return sideNavItemPrefix + id }
 
@@ -283,10 +330,18 @@ func workTabIcon(id pageID) string {
 
 // unifiedSideTargets returns all keyboard-navigable target IDs in the left rail.
 func (a *App) unifiedSideTargets(rows []sideRow) []string {
+	actions := a.sideActions()
 	if !a.unifiedSideNavActive() {
-		return a.ui.sideTargets(rows)
+		out := make([]string, 0, len(actions)+len(rows))
+		for _, act := range actions {
+			out = append(out, sideActionTarget(act.id))
+		}
+		return append(out, a.ui.sideTargets(rows)...)
 	}
-	out := make([]string, 0, len(rows)+8)
+	out := make([]string, 0, len(actions)+len(rows)+8)
+	for _, act := range actions {
+		out = append(out, sideActionTarget(act.id))
+	}
 	out = append(out, pagesAccordionTarget)
 	if a.pagesAccordionOpen() {
 		out = append(out, a.ui.sideTargets(rows)...)
@@ -408,6 +463,42 @@ func (a *App) focusMainStage() {
 		if f.Extra["focus"] == "nouns" {
 			a.tell(pageData, page.Command{Name: "table"})
 		}
+	}
+}
+
+// drawSideAction renders a focusable, clickable sidebar quick-action button/badge.
+func (a *App) drawSideAction(r render.Rect, act sideAction, folded, on bool, pal render.Palette) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	icon := cmp.Or(act.icon, "+")
+	if on {
+		a.screen.FillRect(r, ' ', pal.Text, pal.FocusBg, vt.AttrBold)
+		a.screen.DrawText(r.X, r.Y, 1, "▌", pal.Focus, pal.FocusBg, 0)
+		if folded {
+			a.screen.DrawText(r.X+2, r.Y, 1, icon, pal.Focus, pal.FocusBg, vt.AttrBold)
+		} else {
+			a.drawSideActionLabel(render.Rect{X: r.X + 1, Y: r.Y, W: max(1, r.W-2), H: 1}, icon, act.label, pal.Focus, pal.Text, pal.FocusBg)
+		}
+	} else {
+		pill := render.Rect{X: r.X + 1, Y: r.Y, W: max(1, r.W-2), H: 1}
+		a.screen.FillRect(pill, ' ', pal.Text, pal.SurfaceHi, vt.AttrBold)
+		if folded {
+			a.screen.DrawText(pill.X+pill.W/2, r.Y, 1, icon, pal.Accent, pal.SurfaceHi, vt.AttrBold)
+		} else {
+			a.drawSideActionLabel(pill, icon, act.label, pal.Accent, pal.Text, pal.SurfaceHi)
+		}
+	}
+	a.chrome.sideHit(r, sideActionTarget(act.id))
+}
+
+func (a *App) drawSideActionLabel(pill render.Rect, icon, label string, iconFG, labelFG, bg vt.Color) {
+	iconW := runewidth.StringWidth(icon)
+	textW := iconW + 1 + runewidth.StringWidth(label)
+	startX := pill.X + max(1, (pill.W-textW)/2)
+	x := a.screen.DrawText(startX, pill.Y, iconW, icon, iconFG, bg, vt.AttrBold)
+	if avail := pill.X + pill.W - (x + 1); avail > 0 {
+		a.screen.DrawTruncated(x+1, pill.Y, avail, label, labelFG, bg, vt.AttrBold)
 	}
 }
 

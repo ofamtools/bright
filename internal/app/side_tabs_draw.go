@@ -35,25 +35,31 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 		a.screen.DrawText(w-3, 0, 1, "»", pal.TextDim, pal.Surface, 0)
 	} else {
 		a.chrome.sideHit(render.Rect{X: w - 1, W: 1, H: h}, "edge")
-		a.drawBrand(1, 0, w-3, pal)
-		a.screen.DrawText(w-3, 0, 1, "«", pal.TextDim, pal.Surface, 0)
+		a.drawBrandBar(render.Rect{X: 0, Y: 0, W: w - 1, H: 1}, "«", 3, pal)
 	}
 	a.chrome.sideHit(render.Rect{X: w - 4, W: 3, H: 1}, "fold")
 	bottom, layout := h, a.pageLayout()
+	actions := a.sideActions()
+	topY := 2 // Y=0 is the brand bar; Y=1 is always a blank line below it.
+	if len(actions) > 0 {
+		topY += len(actions) + 1 // action buttons + 1 blank line below them
+	}
 	if a.unifiedSideNavActive() && !folded {
-		a.drawPagesAccordionHeader(render.Rect{Y: 1, W: w - 1, H: 1}, layout, keys, pal)
+		topY++ // PAGES accordion header
 	}
 	if keys && !folded {
 		hints := []string{"j/k preview  l/enter open", "p pin  x close  esc back"}
-		if a.unifiedSideNavActive() && a.sideTabs.Row() == pagesAccordionTarget {
+		if strings.HasPrefix(a.sideTabs.Row(), sideActionTargetPrefix) {
+			hints = []string{"enter/space run", "j/k move  esc back"}
+		} else if a.unifiedSideNavActive() && a.sideTabs.Row() == pagesAccordionTarget {
 			hints = []string{"enter/space toggle pages", "ctrl+w l stage  esc back"}
 		} else if a.unifiedSideNavActive() && strings.HasPrefix(a.sideTabs.Row(), sideNavItemPrefix) {
 			hints = []string{"j/k preview  l/enter open", "ctrl+w l stage  esc back"}
 		} else if a.ui.ownPageOrder() {
 			hints = append([]string{"J K move   N group", "- hide     + hidden"}, hints...)
-			// The first new page stays in sight: below the brand, a gap and the main pages it needs
+			// The first new page stays in sight: below the header and the main pages it needs
 			// a gap, the head of its group, its own row and the row that counts the rest.
-			room := h - mainRowCount(layout) - 6
+			room := h - mainRowCount(layout) - topY - 4
 			hints = hints[:max(0, min(room, len(hints)))]
 		}
 		bottom -= len(hints)
@@ -61,7 +67,24 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 			a.screen.DrawTruncated(1, bottom+i, w-2, text, pal.TextDim, pal.Surface, 0)
 		}
 	}
-	a.drawSideRows(render.Rect{Y: 2, W: w - 1, H: bottom - 2}, layout, folded, pal)
+	y := 2
+	if len(actions) > 0 {
+		for _, act := range actions {
+			if y >= bottom {
+				break
+			}
+			a.drawSideAction(render.Rect{X: 0, Y: y, W: w - 1, H: 1}, act, folded, keys && a.sideTabs.Row() == sideActionTarget(act.id), pal)
+			y++
+		}
+		y++ // 1 blank line below the action buttons
+	}
+	if a.unifiedSideNavActive() && !folded && y < bottom {
+		a.drawPagesAccordionHeader(render.Rect{Y: y, W: w - 1, H: 1}, layout, keys, pal)
+		y++
+	}
+	if bottom > y {
+		a.drawSideRows(render.Rect{Y: y, W: w - 1, H: bottom - y}, layout, folded, pal)
+	}
 }
 
 // mainRowCount is how many rows the main pages take in the list.
@@ -131,7 +154,7 @@ func (a *App) drawSideRows(r render.Rect, layout domain.PageLayout, folded bool,
 	cursor := -1
 	if a.sideTabs.Dragging() && a.moves.moving() != "" {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && orderedName(row) == a.moves.moving() })
-	} else if on >= 0 && a.sideTabs.Row() != pagesAccordionTarget {
+	} else if on >= 0 && a.sideTabs.Row() != pagesAccordionTarget && !strings.HasPrefix(a.sideTabs.Row(), sideActionTargetPrefix) {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.target == a.sideTabs.Row() })
 	}
 	if hasSideNav || !a.pagesAccordionOpen() || a.sideTabs.IsOpen(domain.PagesTask) || r.H < fixed+sideTabsFixed {
@@ -419,6 +442,10 @@ func (a *App) clickSideTab(z render.HitZone) {
 	a.ui.exitTransientModes()
 	a.resetPrefixes()
 	switch {
+	case strings.HasPrefix(z.ID, sideActionTargetPrefix):
+		if act, ok := a.sideActionByTarget(z.ID); ok {
+			a.runSideAction(act)
+		}
 	case z.ID == pagesAccordionTarget:
 		a.togglePagesAccordion()
 	case strings.HasPrefix(z.ID, sideNavItemPrefix):
