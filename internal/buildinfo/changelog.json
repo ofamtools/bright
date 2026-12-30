@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.278",
+  "date": "2026-12-30",
+  "summary": "Nav: Enter on turn or pane opens in By Pane (focused on that turn/pane)",
+  "changes": [
+    {
+      "text": "Nav: Enter on turn or pane opens in By Pane (focused on that turn/pane)",
+      "look": "Default opensOn for turn and pane nouns to by_pane (with one-time migration from feed) and make By Pane reveal exact turn/pane in both standard and nested modes."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.277",
   "date": "2026-12-30",
   "summary": "PR 3: Non-Blocking Daemon Key Queue & Async Pane Pictures",
