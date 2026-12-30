@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.265",
+  "date": "2026-12-30",
+  "summary": "Pre-spawn folder trust SSOT for configured project & spawned folders",
+  "changes": [
+    {
+      "text": "Pre-spawn folder trust SSOT for configured project & spawned folders",
+      "look": "Pre-spawn folder trust (Trust.BeforeStart) now supports non-worktree folders via agent.trust_folders (off | worktrees | projects | all, default projects), automatically trusting Bright project/dir/rep"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.264",
   "date": "2026-12-30",
   "summary": "Action SSOT launch/dispatch consolidation & no-scroll for visible conversations",

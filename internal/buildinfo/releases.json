@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.265","since":"v0.3.264",
+"settings":[
+{"what":"new","now":{"id":"agent.trust_folders","title":"Pre-Spawn Trusted Folders Scope","value":"projects"}}
+]},
 {"version":"v0.3.264","since":"v0.3.263"},
 {"version":"v0.3.263","since":"v0.3.262",
 "settings":[
