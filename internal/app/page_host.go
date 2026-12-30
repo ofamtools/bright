@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"iter"
 	"maps"
 	"slices"
@@ -528,8 +527,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.AskFirst:
 			a.askFirst(e)
 		case page.Delete:
-			_ = a.store.Delete(context.Background(), e.Ref)
-			a.refreshCacheIfNeeded()
+			a.deleteRecordForPage(e.Ref)
 		case page.InsertTask:
 			a.insertTaskForPage(p, e)
 		case page.Create:

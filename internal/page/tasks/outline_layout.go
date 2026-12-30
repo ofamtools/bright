@@ -41,9 +41,9 @@ type outline struct {
 
 // outlineSettings are read once for all rows.
 type outlineSettings struct {
-	rootSpacing, detailRight, wrap, visualLines, laneStrip bool
-	maxLines                                               int
-	cmdMode                                                cmdStripMode
+	rootSpacing, detailRight, wrap, visualLines, laneStrip, expandFocused bool
+	maxLines                                                              int
+	cmdMode                                                               cmdStripMode
 }
 
 // outlineRow is where the parts of one task are, and what it says.
@@ -91,7 +91,7 @@ func (p *Page) layOut(size value.Size, fv taskFoldView, cur int, covered bool, p
 	}
 	ol.settings = outlineSettings{
 		rootSpacing: tasksRootSpacing(s, p.modal, ol.markdown), detailRight: tasksDetailRight(s, ol.split), wrap: tasksWrapEnabled(s),
-		visualLines: readlineVisualLines(s), maxLines: tasksExpandMaxLines(s), cmdMode: cmdStripOff,
+		visualLines: readlineVisualLines(s), expandFocused: tasksExpandFocusedEnabled(s), maxLines: tasksExpandMaxLines(s), cmdMode: cmdStripOff,
 	}
 	if p.modal {
 		ol.settings.maxLines = modalExpandMaxLines(s, size.H)
@@ -261,11 +261,20 @@ func (p *Page) layoutRow(ol outline, i int, pal render.Palette, s page.Snapshot)
 		row.textW -= 2
 	}
 	row.textW = max(least, row.textW)
+	focusedInList := row.selected && !p.hubFocus && !p.dockFocus && !p.listsFocus
 	switch {
 	case ol.cols != nil:
-		row.lines, row.truncate = []string{ol.pills.Show(cmp.Or(firstLine(t.StringProp("title")), "(empty task)"))}, true
-	case ol.fv.onlyRoots(): // one quiet line for each root task: its whole text is in the hub
-		row.lines, row.truncate, row.overflow = outlineDisplayLines(t, ol.pills, row.textW, false, true, false, set.maxLines)
+		if focusedInList && !ol.split && set.expandFocused {
+			row.lines, row.truncate, row.overflow = outlineDisplayLines(t, ol.pills, row.textW, true, false, set.wrap, set.maxLines)
+		} else {
+			row.lines, row.truncate = []string{ol.pills.Show(cmp.Or(firstLine(t.StringProp("title")), "(empty task)"))}, true
+		}
+	case ol.fv.onlyRoots(): // one quiet line for each root task when the hub/drawer is open; expand when closed
+		if focusedInList && !ol.split && set.expandFocused {
+			row.lines, row.truncate, row.overflow = outlineDisplayLines(t, ol.pills, row.textW, true, false, set.wrap, set.maxLines)
+		} else {
+			row.lines, row.truncate, row.overflow = outlineDisplayLines(t, ol.pills, row.textW, false, true, false, set.maxLines)
+		}
 	default:
 		row.lines, row.truncate, row.overflow = outlineDisplayLines(t, ol.pills, row.textW, row.selected, set.detailRight, set.wrap, set.maxLines)
 	}
@@ -382,6 +391,13 @@ const defaultExpandMaxLines = 8
 
 func tasksWrapEnabled(s page.Snapshot) bool {
 	return s.Flag("ui.tasks_wrap", true)
+}
+
+func tasksExpandFocusedEnabled(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag("ui.tasks_expand_focused", true)
 }
 
 func tasksDetailRight(s page.Snapshot, split bool) bool {

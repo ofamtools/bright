@@ -494,13 +494,29 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 	case "pane.spawn":
-		a.openSpawnDialog()
+		a.openSpawnDialogWith(args)
 		return
 	case "prompt.new":
 		a.openNewPromptDialog(args)
 		return
 	case "task.dispatch_agent":
 		if ok && rec.Kind == "task" && a.handleTaskDispatchUI(rec, args) {
+			return
+		}
+		if ok && rec.Kind == "checklist" && a.handleChecklistDispatchUI(rec, args) {
+			return
+		}
+	case "checklist.dispatch_agent":
+		target := rec
+		hasTarget := ok && rec.Kind == "checklist"
+		if !hasTarget {
+			if cid := strings.TrimSpace(domain.FormatValue(args["id"])); cid != "" && a.store != nil {
+				if fetched, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: "checklist", ID: cid}); err == nil {
+					target, hasTarget = fetched, true
+				}
+			}
+		}
+		if hasTarget && a.handleChecklistDispatchUI(target, args) {
 			return
 		}
 	case "task.send_prompt":

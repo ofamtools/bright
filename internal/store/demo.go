@@ -17,21 +17,21 @@ func SeedDemo(ctx context.Context, s *Store) error {
 		cwd = "."
 	}
 
-	// Hierarchical tasks with explicit `order` for effortless outliner editing (o / O / Enter / Backspace)
+	// Hierarchical tasks ordered cleanly by tree structure and creation order (no persisted `order` prop)
 	tasks := []struct {
 		id    string
 		props map[string]any
 	}{
-		{"task-01", map[string]any{"title": "Ship Bright v1 Multiplexer", "status": "in_progress", "priority": "p0", "level": 1, "order": 100, "harness": "claude", "cwd": cwd, "starred": true}},
-		{"task-02", map[string]any{"title": "Wire Mode-2026 cell-diff renderer", "status": "done", "priority": "p0", "level": 2, "order": 110, "parentId": "task-01", "harness": "claude", "cwd": cwd}},
-		{"task-03", map[string]any{"title": "Verify 4 agent harnesses (claude, codex, agy, omp)", "status": "in_progress", "priority": "p0", "level": 2, "order": 120, "parentId": "task-01", "harness": "codex", "cwd": cwd}},
-		{"task-04", map[string]any{"title": "Add Emacs minor-mode bindings for PR / Slack / Video / Link", "status": "review", "priority": "p1", "level": 2, "order": 130, "parentId": "task-01", "harness": "antigravity", "cwd": cwd}},
-		{"task-05", map[string]any{"title": "7-Step Deterministic TDD Pipeline Rollout", "status": "in_progress", "priority": "p1", "level": 1, "order": 200, "harness": "omp", "cwd": cwd}},
-		{"task-06", map[string]any{"title": "Add JSON & Markdown live file watcher", "status": "todo", "priority": "p1", "level": 2, "order": 210, "parentId": "task-05", "harness": "antigravity", "cwd": cwd}},
-		{"task-07", map[string]any{"title": "Unify Vim motions into Catalog actions", "status": "in_progress", "priority": "p1", "level": 2, "order": 220, "parentId": "task-05", "harness": "claude", "cwd": cwd}},
-		{"task-08", map[string]any{"title": "Tasks drawer outliner editing (o/O/Enter/Backspace)", "status": "in_progress", "priority": "p0", "level": 2, "order": 230, "parentId": "task-05", "harness": "codex", "cwd": cwd}},
-		{"task-09", map[string]any{"title": "Agent-authored custom UI pages (ui.page JSON)", "status": "review", "priority": "p1", "level": 2, "order": 240, "parentId": "task-05", "harness": "claude", "cwd": cwd}},
-		{"task-10", map[string]any{"title": "Mode-2026 zero-alloc framebuffer & PTY replies", "status": "done", "priority": "p0", "level": 2, "order": 250, "parentId": "task-05", "harness": "antigravity", "cwd": cwd}},
+		{"task-01", map[string]any{"title": "Ship Bright v1 Multiplexer", "status": "in_progress", "priority": "p0", "level": 1, "harness": "claude", "cwd": cwd, "starred": true}},
+		{"task-02", map[string]any{"title": "Wire Mode-2026 cell-diff renderer", "status": "done", "priority": "p0", "level": 2, "parentId": "task-01", "harness": "claude", "cwd": cwd}},
+		{"task-03", map[string]any{"title": "Verify 4 agent harnesses (claude, codex, agy, omp)", "status": "in_progress", "priority": "p0", "level": 2, "parentId": "task-01", "harness": "codex", "cwd": cwd}},
+		{"task-04", map[string]any{"title": "Add Emacs minor-mode bindings for PR / Slack / Video / Link", "status": "review", "priority": "p1", "level": 2, "parentId": "task-01", "harness": "antigravity", "cwd": cwd}},
+		{"task-05", map[string]any{"title": "7-Step Deterministic TDD Pipeline Rollout", "status": "in_progress", "priority": "p1", "level": 1, "harness": "omp", "cwd": cwd}},
+		{"task-06", map[string]any{"title": "Add JSON & Markdown live file watcher", "status": "todo", "priority": "p1", "level": 2, "parentId": "task-05", "harness": "antigravity", "cwd": cwd}},
+		{"task-07", map[string]any{"title": "Unify Vim motions into Catalog actions", "status": "in_progress", "priority": "p1", "level": 2, "parentId": "task-05", "harness": "claude", "cwd": cwd}},
+		{"task-08", map[string]any{"title": "Tasks drawer outliner editing (o/O/Enter/Backspace)", "status": "in_progress", "priority": "p0", "level": 2, "parentId": "task-05", "harness": "codex", "cwd": cwd}},
+		{"task-09", map[string]any{"title": "Agent-authored custom UI pages (ui.page JSON)", "status": "review", "priority": "p1", "level": 2, "parentId": "task-05", "harness": "claude", "cwd": cwd}},
+		{"task-10", map[string]any{"title": "Mode-2026 zero-alloc framebuffer & PTY replies", "status": "done", "priority": "p0", "level": 2, "parentId": "task-05", "harness": "antigravity", "cwd": cwd}},
 	}
 	for _, t := range tasks {
 		if err := ensure(ctx, s, "task", t.id, t.props); err != nil {

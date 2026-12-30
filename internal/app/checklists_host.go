@@ -126,7 +126,7 @@ func (a *App) openUnifiedChecklistModalAction(args map[string]any) (dispatch.Res
 		}
 		taskProps := map[string]any{
 			"title": "", "body": "", "checklistId": cl.ID, "parentId": "",
-			"level": 1, "order": 10, "status": initialState,
+			"level": 1, "status": initialState,
 		}
 		if pid := strings.TrimSpace(cl.StringProp("projectId")); pid != "" {
 			taskProps["projectId"] = pid

@@ -354,11 +354,6 @@
           "default": 1
         },
         {
-          "name": "order",
-          "type": "int",
-          "default": 0
-        },
-        {
           "name": "spacer",
           "type": "bool",
           "default": false

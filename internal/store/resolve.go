@@ -5,14 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 )
 
 // TaskTree returns the requested task followed by all recursive descendant subtasks
-// in deterministic depth-first order (sorted by `order`, then creation time).
+// in canonical depth-first order using the single in-memory TaskTreeIndex.
 func (s *Store) TaskTree(ctx context.Context, rootID string) ([]domain.Record, error) {
 	root, err := s.Get(ctx, domain.Ref{Kind: "task", ID: rootID})
 	if err != nil {
@@ -22,42 +21,14 @@ func (s *Store) TaskTree(ctx context.Context, rootID string) ([]domain.Record, e
 	if err != nil {
 		return nil, err
 	}
-	children := map[string][]domain.Record{}
-	for _, t := range all {
-		if pid := t.StringProp("parentId"); pid != "" {
-			children[pid] = append(children[pid], t)
-		}
+	if !slices.ContainsFunc(all, func(r domain.Record) bool { return r.ID == root.ID }) {
+		all = append(all, root)
 	}
-	lessTask := func(a, b domain.Record) bool {
-		oa, ob := a.IntProp("order"), b.IntProp("order")
-		if oa != ob {
-			if oa == 0 {
-				return false
-			}
-			if ob == 0 {
-				return true
-			}
-			return oa < ob
-		}
-		return a.CreatedAt.Before(b.CreatedAt)
+	tree := domain.BuildTaskTree(all, s.TaskOrderRanks(ctx))
+	if sub := tree.Subtree(root.ID); len(sub) > 0 {
+		return sub, nil
 	}
-	var out []domain.Record
-	visited := map[string]bool{}
-	var walk func(rec domain.Record)
-	walk = func(rec domain.Record) {
-		if visited[rec.ID] {
-			return
-		}
-		visited[rec.ID] = true
-		out = append(out, rec)
-		kids := children[rec.ID]
-		sort.SliceStable(kids, func(i, j int) bool { return lessTask(kids[i], kids[j]) })
-		for _, k := range kids {
-			walk(k)
-		}
-	}
-	walk(root)
-	return out, nil
+	return []domain.Record{root}, nil
 }
 
 func normalizeNewTaskProps(props map[string]any) {

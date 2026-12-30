@@ -122,7 +122,11 @@ func (p *Page) stepListsHorizontal(step int, s page.Snapshot) ([]page.Effect, bo
 
 func (p *Page) listScopedAllTasks(s page.Snapshot) []domain.Record {
 	if p.modal && p.modalScoped && p.activeListID != "" {
-		return lists.FilterTasks(s.Find("task", ""), p.activeListID)
+		base := s.TaskTree()
+		if len(base) == 0 {
+			base = s.Find("task", "")
+		}
+		return lists.FilterTasks(base, p.activeListID)
 	}
 	if p.modal {
 		return allTasks(s)

@@ -92,8 +92,25 @@ func TestLanesColumnsShareTheirEdges(t *testing.T) {
 	}
 }
 
-func TestLanesRowsStayOneLineWhenFocusMoves(t *testing.T) {
+func TestLanesFocusedRowExpandsWhenDrawerClosedAndOptOutStaysOneLine(t *testing.T) {
 	p, s := lanesPage(), lanesSnap()
+	// With drawer closed (default ui.tasks_expand_focused=true), focusing the long-body task expands it inline.
+	p.Do(page.Select{Index: 2}, s)
+	closedScreen := renderPage(p, s, 120, 30)
+	if !strings.Contains(closedScreen, "FIRSTWORD") {
+		t.Fatalf("expected focused row to expand body when drawer is closed:\n%s", closedScreen)
+	}
+	// Opening the drawer collapses the list row back to 1 compact line while the drawer shows the body.
+	p.Do(page.Command{Name: "drawer_enter"}, s)
+	openScreen := renderPage(p, s, 120, 30)
+	edge := 120 - drawerWidth(120, s)
+	if strings.Contains(sliceColumns(openScreen, 0, edge), "FIRSTWORD") {
+		t.Fatalf("expected focused list row to collapse back to 1 line when drawer opens:\n%s", openScreen)
+	}
+	p.Do(page.Command{Name: "esc"}, s)
+
+	// Opt-out setting ui.tasks_expand_focused=false keeps every row at 1 line even when drawer is closed.
+	s.flags["ui.tasks_expand_focused"] = false
 	titles := []string{"Root with a project", "Sub done", "Sub with a very long title", "Sub blocked", "Root without one", "Only child"}
 	var first []int
 	for at := range titles {
@@ -113,7 +130,7 @@ func TestLanesRowsStayOneLineWhenFocusMoves(t *testing.T) {
 			}
 		}
 		if strings.Contains(screen, "FIRSTWORD") {
-			t.Fatalf("focus on row %d put the body in the list:\n%s", at, screen)
+			t.Fatalf("opt-out ui.tasks_expand_focused=false put the body in the list on row %d:\n%s", at, screen)
 		}
 		if long, _ := rowOf(t, screen, "Sub with a very long title"); !strings.Contains(long, "…") {
 			t.Fatalf("the long title is cut with an ellipsis: %q", long)

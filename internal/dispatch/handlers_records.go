@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -300,25 +301,43 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		} else {
 			return Result{}, true, errors.New("nothing to paste (provide kind+id or text)")
 		}
+		delete(cpProps, "order")
+		var pasteAnchorID, pasteParentID, pasteListID string
+		var pasteFirst bool
 		if kind == "task" && cmp.Or(intoID, afterID) != "" {
 			if anchor, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: cmp.Or(intoID, afterID)}); err == nil {
-				parentID, level, order := anchor.StringProp("parentId"), max(1, anchor.IntProp("level")), anchor.IntProp("order")+1
+				parentID, level := anchor.StringProp("parentId"), max(1, anchor.IntProp("level"))
 				if intoID != "" {
-					parentID, level, order = anchor.ID, level+1, 1
+					parentID, level = anchor.ID, level+1
+					pasteFirst = true
+				} else {
+					pasteAnchorID = anchor.ID
 				}
-				if siblings, lerr := d.store.List(ctx, domain.Query{Kind: "task", Limit: 2000}); lerr == nil {
-					for _, sib := range siblings {
-						if sib.StringProp("parentId") == parentID && (intoID != "" || sib.IntProp("order") >= order) {
-							_, _ = d.store.Patch(ctx, sib.Ref(), map[string]any{"order": sib.IntProp("order") + 10})
-						}
-					}
+				pasteParentID = parentID
+				pasteListID = domain.TaskChecklistID(anchor)
+				cpProps["parentId"], cpProps["level"] = parentID, level
+				if cid := strings.TrimSpace(anchor.StringProp("checklistId")); cid != "" {
+					cpProps["checklistId"] = cid
 				}
-				cpProps["parentId"], cpProps["level"], cpProps["order"] = parentID, level, order
 			}
 		}
 		pasted, err := d.store.Create(ctx, kind, "", cpProps)
 		if err != nil {
 			return Result{}, true, err
+		}
+		if kind == "task" && pasteListID != "" {
+			if all, byID, lerr := d.loadActiveTasks(ctx); lerr == nil {
+				sibs := orderedTaskChildren(all, byID, pasteParentID, pasteListID, d.store.TaskOrderRanks(ctx))
+				var reordered []domain.Record
+				if pasteFirst {
+					reordered = append([]domain.Record{pasted}, slices.DeleteFunc(slices.Clone(sibs), func(r domain.Record) bool { return r.ID == pasted.ID })...)
+				} else if pasteAnchorID != "" {
+					reordered = insertSiblingRelative(sibs, pasted, pasteAnchorID, false)
+				}
+				if len(reordered) > 0 {
+					_ = d.saveTaskSiblingOrder(ctx, pasteListID, pasteParentID, reordered)
+				}
+			}
 		}
 		var pasteParents []domain.Ref
 		if kind != "" && id != "" {

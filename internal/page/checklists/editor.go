@@ -19,11 +19,11 @@ func (p *Page) applyEdit(op string, s page.Snapshot) []page.Effect {
 		if op == "previous" || op == "next" {
 			return nil
 		}
-		if op == "backspace" && p.editBuf.Len() == 0 {
+		if op == "backspace" && p.editBuf.Cursor() == 0 {
 			lists := p.visibleLists(s)
 			active, hasList := p.activeList(lists)
 			if hasList {
-				return p.mergeBlankItem(active, p.visibleItems(s), s)
+				return p.mergeItemAbove(active, p.visibleItems(s), s)
 			}
 			return nil
 		}
@@ -234,11 +234,12 @@ func (p *Page) editedRow(items []domain.Record) int {
 	return p.items.At()
 }
 
-// mergeBlankItem mirrors Tasks board.mergeBlank: pressing backspace on an empty
-// item in insert mode removes it and continues editing at the end of the previous item.
+// mergeItemAbove mirrors Tasks board.mergeIntoAbove: pressing backspace at caret 0
+// appends the current item's text onto the previous item, deletes the merged item,
+// and moves focus/caret to the exact join point.
 // An item with nested items stays, also when a fold or the search hides them.
-func (p *Page) mergeBlankItem(active domain.Record, items []domain.Record, s page.Snapshot) []page.Effect {
-	if p.editing != editItemText || p.editBuf.Len() != 0 {
+func (p *Page) mergeItemAbove(active domain.Record, items []domain.Record, s page.Snapshot) []page.Effect {
+	if p.editing != editItemText || p.editBuf.Cursor() != 0 {
 		return nil
 	}
 	idx := p.editedRow(items)
@@ -255,11 +256,22 @@ func (p *Page) mergeBlankItem(active domain.Record, items []domain.Record, s pag
 	if nested > 0 {
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Kept this item: it has %d nested %s", nested, subitemWord(nested))}}
 	}
+	movedText := p.editBuf.String()
 	prev := items[idx-1]
+	prevText := prev.TaskBody()
+	joinCaret := len([]rune(prevText))
+
 	p.items.Select(idx - 1)
 	p.openItemEditor(prev, false)
-	p.anchorItem(prev.ID, delID, s)
 	var effects []page.Effect
+	if movedText != "" {
+		p.editBuf.Set(prevText + movedText)
+		p.editBuf.SetCursor(joinCaret)
+		effects = append(effects, p.saveItemEditText()...)
+	} else {
+		p.editBuf.SetCursor(joinCaret)
+	}
+	p.anchorItem(prev.ID, delID, s)
 	if delID != "" {
 		effects = append(effects, page.Delete{Ref: domain.Ref{Kind: "checklist_item", ID: delID}})
 	}

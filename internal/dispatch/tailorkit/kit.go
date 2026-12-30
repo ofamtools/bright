@@ -81,6 +81,22 @@ func StrArg(args map[string]any, key string) string {
 	return ""
 }
 
+// PassLaunchChoice forwards standard agent-launch overrides (profileId, model,
+// harness, projectId, cwd, withoutProject) from an action's args into pane.spawn args.
+func PassLaunchChoice(spawn, args map[string]any) {
+	if spawn == nil || args == nil {
+		return
+	}
+	for _, name := range []string{"profileId", "model", "harness", "projectId", "cwd"} {
+		if v := StrArg(args, name); v != "" {
+			spawn[name] = v
+		}
+	}
+	if BoolArg(args, "withoutProject", false) {
+		spawn["withoutProject"] = true
+	}
+}
+
 // ReqArg extracts a required trimmed string argument.
 func ReqArg(action string, args map[string]any, key string) (string, error) {
 	if v := StrArg(args, key); v != "" {

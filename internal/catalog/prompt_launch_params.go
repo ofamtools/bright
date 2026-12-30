@@ -18,6 +18,14 @@ func addPromptLaunchParams(c *Catalog) {
 			{Name: "projectId", Type: "ref", TargetKind: "project"},
 			noProject,
 		},
+		"checklist.dispatch_agent": {
+			{Name: "profileId", Type: "ref", TargetKind: "profile"},
+			{Name: "model", Type: "string"},
+			{Name: "projectId", Type: "ref", TargetKind: "project"},
+			noProject,
+			{Name: "cwd", Type: "dir"},
+			{Name: "prompt", Type: "string"},
+		},
 		"pr.review": {
 			{Name: "profileId", Type: "ref", TargetKind: "profile"},
 			{Name: "model", Type: "string"},

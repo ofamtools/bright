@@ -246,39 +246,51 @@ func runProjectSinceYesterday(ctx context.Context, env tailorkit.Env, args map[s
 	}, nil
 }
 
-func loadChecklistEntries(ctx context.Context, env tailorkit.Env, cl domain.Record) ([]domain.Record, []domain.ListState, error) {
+func loadChecklistEntries(ctx context.Context, env tailorkit.Env, cl domain.Record) ([]domain.Record, []domain.ListState, map[string]int, error) {
 	states := domain.ChecklistStates(cl, true)
 	items, err := env.Store.List(ctx, domain.Query{Kind: "checklist_item", Filters: map[string]string{"checklistId": cl.ID}, Limit: 2000})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	tasks, err := env.Store.List(ctx, domain.Query{Kind: "task", Limit: 2000})
+	tasks, err := env.Store.List(ctx, domain.Query{Kind: "task", Limit: 5000})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	var out []domain.Record
+	var legacyItems []domain.Record
 	for _, it := range items {
-		if !it.BoolProp("archived") {
-			out = append(out, it)
+		if !it.BoolProp("archived") && strings.TrimSpace(it.StringProp("migratedToTaskId")) == "" {
+			legacyItems = append(legacyItems, it)
 		}
 	}
 	isDefault := cl.ID == domain.DefaultTasksChecklistID || cl.BoolProp("isDefault")
+	var listTasks []domain.Record
 	for _, tk := range tasks {
 		if tk.BoolProp("archived") {
 			continue
 		}
 		cid := strings.TrimSpace(tk.StringProp("checklistId"))
 		if cid == cl.ID || (isDefault && cid == "") {
-			out = append(out, tk)
+			listTasks = append(listTasks, tk)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if oi, oj := out[i].IntProp("order"), out[j].IntProp("order"); oi != oj {
-			return oi < oj
+
+	ranks := domain.TaskOrderRanks([]domain.Record{cl})
+	taskTree := domain.BuildTaskTree(listTasks, ranks)
+	depths := make(map[string]int, len(legacyItems)+taskTree.Len())
+	out := make([]domain.Record, 0, len(legacyItems)+taskTree.Len())
+
+	if len(legacyItems) > 0 {
+		itemTree := domain.BuildTaskTree(legacyItems, nil)
+		for _, it := range itemTree.Records() {
+			out = append(out, it)
+			depths[it.ID] = itemTree.Depth(it.ID)
 		}
-		return out[i].CreatedAt.Before(out[j].CreatedAt)
-	})
-	return out, states, nil
+	}
+	for _, tk := range taskTree.Records() {
+		out = append(out, tk)
+		depths[tk.ID] = taskTree.Depth(tk.ID)
+	}
+	return out, states, depths, nil
 }
 
 func entryStateProp(rec domain.Record) (propName, val string) {
@@ -288,11 +300,11 @@ func entryStateProp(rec domain.Record) (propName, val string) {
 	return "state", rec.StringProp("state")
 }
 
-func formatChecklistMarkdown(cl domain.Record, entries []domain.Record, states []domain.ListState) string {
+func formatChecklistMarkdown(cl domain.Record, entries []domain.Record, states []domain.ListState, depths map[string]int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n", cmp.Or(cl.Title(), "Checklist"))
 	for _, e := range entries {
-		indent := strings.Repeat("  ", max(1, e.IntProp("level"))-1)
+		indent := strings.Repeat("  ", max(0, depths[e.ID]))
 		_, st := entryStateProp(e)
 		mark := " "
 		if domain.IsTerminalState(states, st) {
@@ -301,6 +313,31 @@ func formatChecklistMarkdown(cl domain.Record, entries []domain.Record, states [
 		fmt.Fprintf(&b, "%s- [%s] %s\n", indent, mark, e.Title())
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// FormatChecklistDispatchPrompt builds the canonical agent dispatch prompt for a checklist
+// using tree-ordered entries and true ancestry depth. Shared by both backend dispatch and
+// the TUI Launch Dialog preview so both always stay in lockstep.
+func FormatChecklistDispatchPrompt(cl domain.Record, entries []domain.Record, states []domain.ListState, depths map[string]int, instructions string) (string, int) {
+	var openLines []string
+	for _, e := range entries {
+		if _, st := entryStateProp(e); !domain.IsTerminalState(states, st) {
+			indent := strings.Repeat("  ", max(0, depths[e.ID]))
+			text := cmp.Or(strings.TrimSpace(e.TaskBody()), e.Title())
+			openLines = append(openLines, fmt.Sprintf("%s- [ ] %s (`%s`)", indent, text, e.ID))
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Work through the open items in checklist %q (`%s`):\n\n", cl.Title(), cl.ID)
+	if len(openLines) > 0 {
+		b.WriteString(strings.Join(openLines, "\n"))
+	} else {
+		b.WriteString("(All items are currently complete.)")
+	}
+	if extra := strings.TrimSpace(instructions); extra != "" {
+		fmt.Fprintf(&b, "\n\nAdditional instructions:\n%s", extra)
+	}
+	return b.String(), len(openLines)
 }
 
 func runChecklistCopyTree(ctx context.Context, env tailorkit.Env, args map[string]any) (tailorkit.Outcome, error) {
@@ -312,11 +349,11 @@ func runChecklistCopyTree(ctx context.Context, env tailorkit.Env, args map[strin
 	if err != nil {
 		return tailorkit.Outcome{}, err
 	}
-	entries, states, err := loadChecklistEntries(ctx, env, cl)
+	entries, states, depths, err := loadChecklistEntries(ctx, env, cl)
 	if err != nil {
 		return tailorkit.Outcome{}, err
 	}
-	md := formatChecklistMarkdown(cl, entries, states)
+	md := formatChecklistMarkdown(cl, entries, states, depths)
 	if env.CopyClipboard != nil {
 		env.CopyClipboard(md)
 	}
@@ -338,7 +375,7 @@ func runChecklistUncheckAll(ctx context.Context, env tailorkit.Env, args map[str
 	if err != nil {
 		return tailorkit.Outcome{}, err
 	}
-	entries, states, err := loadChecklistEntries(ctx, env, cl)
+	entries, states, _, err := loadChecklistEntries(ctx, env, cl)
 	if err != nil {
 		return tailorkit.Outcome{}, err
 	}
@@ -367,6 +404,18 @@ func runChecklistUncheckAll(ctx context.Context, env tailorkit.Env, args map[str
 	}, nil
 }
 
+// LoadChecklistDispatchPrompt loads cl's items in canonical tree order and builds
+// the dispatch prompt. Single source of truth for both backend dispatch and the TUI
+// Launch Dialog preview.
+func LoadChecklistDispatchPrompt(ctx context.Context, env tailorkit.Env, cl domain.Record, instructions string) (string, int, error) {
+	entries, states, depths, err := loadChecklistEntries(ctx, env, cl)
+	if err != nil {
+		return "", 0, err
+	}
+	prompt, openCount := FormatChecklistDispatchPrompt(cl, entries, states, depths, instructions)
+	return prompt, openCount, nil
+}
+
 func runChecklistDispatchAgent(ctx context.Context, env tailorkit.Env, args map[string]any) (tailorkit.Outcome, error) {
 	id, err := tailorkit.ReqArg("checklist.dispatch_agent", args, "id")
 	if err != nil {
@@ -376,37 +425,26 @@ func runChecklistDispatchAgent(ctx context.Context, env tailorkit.Env, args map[
 	if err != nil {
 		return tailorkit.Outcome{}, err
 	}
-	entries, states, err := loadChecklistEntries(ctx, env, cl)
+	prompt, openCount, err := LoadChecklistDispatchPrompt(ctx, env, cl, tailorkit.StrArg(args, "instructions"))
 	if err != nil {
 		return tailorkit.Outcome{}, err
 	}
-	var openLines []string
-	for _, e := range entries {
-		if _, st := entryStateProp(e); !domain.IsTerminalState(states, st) {
-			indent := strings.Repeat("  ", max(1, e.IntProp("level"))-1)
-			openLines = append(openLines, fmt.Sprintf("%s- [ ] %s (`%s`)", indent, e.Title(), e.ID))
-		}
+	if explicitPrompt := tailorkit.StrArg(args, "prompt"); explicitPrompt != "" {
+		prompt = explicitPrompt
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "Work through the open items in checklist %q (`%s`):\n\n", cl.Title(), cl.ID)
-	if len(openLines) > 0 {
-		b.WriteString(strings.Join(openLines, "\n"))
-	} else {
-		b.WriteString("(All items are currently complete.)")
-	}
-	if extra := tailorkit.StrArg(args, "instructions"); extra != "" {
-		fmt.Fprintf(&b, "\n\nAdditional instructions:\n%s", extra)
-	}
-	prompt := b.String()
 	if paneID := tailorkit.StrArg(args, "paneId"); paneID != "" {
 		res, err := env.Execute(ctx, "pane.send", map[string]any{"id": paneID, "text": prompt})
-		return tailorkit.Outcome{Message: fmt.Sprintf("Sent checklist %s (%d open item(s)) to pane %s", cl.Title(), len(openLines), paneID), Done: res.Done, Warnings: res.Warnings}, err
+		return tailorkit.Outcome{Message: fmt.Sprintf("Sent checklist %s (%d open item(s)) to pane %s", cl.Title(), openCount, paneID), Done: res.Done, Warnings: res.Warnings}, err
 	}
 	spawnArgs := map[string]any{"title": "Checklist · " + cl.Title(), "prompt": prompt}
-	for _, kv := range [][2]string{{"harness", tailorkit.StrArg(args, "harness")}, {"projectId", cl.StringProp("projectId")}, {"taskId", cl.StringProp("taskId")}} {
-		if kv[1] != "" {
-			spawnArgs[kv[0]] = kv[1]
+	tailorkit.PassLaunchChoice(spawnArgs, args)
+	if !tailorkit.BoolArg(args, "withoutProject", false) && tailorkit.StrArg(spawnArgs, "projectId") == "" {
+		if pid := cl.StringProp("projectId"); pid != "" {
+			spawnArgs["projectId"] = pid
 		}
+	}
+	if tid := cl.StringProp("taskId"); tid != "" {
+		spawnArgs["taskId"] = tid
 	}
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {
@@ -416,8 +454,8 @@ func runChecklistDispatchAgent(ctx context.Context, env tailorkit.Env, args map[
 		_, _ = env.Store.Relate(ctx, paneRec.Ref(), "works_on", cl.Ref(), nil)
 	}
 	return tailorkit.Outcome{
-		Message:  fmt.Sprintf("Dispatched agent on checklist %s (%d open item(s))", cl.Title(), len(openLines)),
-		Done:     map[string]any{"checklistId": id, "openCount": len(openLines), "pane": res.Done},
+		Message:  fmt.Sprintf("Dispatched agent on checklist %s (%d open item(s))", cl.Title(), openCount),
+		Done:     map[string]any{"checklistId": id, "openCount": openCount, "pane": res.Done},
 		UIEffect: "focus_agents",
 		Warnings: res.Warnings,
 	}, nil

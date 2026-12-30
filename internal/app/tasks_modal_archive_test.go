@@ -199,8 +199,22 @@ func TestCountBeforeTaskMoveKey(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: "2", Rune: '2'})
 		a.HandleKeyForTest(keymap.Key{Name: "J", Rune: 'J'})
 		rec, err := a.store.Get(context.Background(), id.Ref())
-		if err != nil || rec.IntProp("order") != 30 {
-			t.Fatalf("modal=%v: 2J gave order %d (%v), want 30", modal, rec.IntProp("order"), err)
+		if err != nil {
+			t.Fatalf("modal=%v: get %s: %v", modal, id.ID, err)
+		}
+		if _, hasOrder := rec.Props["order"]; hasOrder {
+			t.Fatalf("modal=%v: task should not persist an order prop: %+v", modal, rec.Props)
+		}
+		tree := a.ui.taskTreeRecords()
+		gotIdx := -1
+		for i, tk := range tree {
+			if tk.ID == id.ID {
+				gotIdx = i
+				break
+			}
+		}
+		if gotIdx != 2 {
+			t.Fatalf("modal=%v: 2J placed %s at index %d, want 2", modal, id.ID, gotIdx)
 		}
 	}
 }

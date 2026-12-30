@@ -197,6 +197,11 @@
           "type": "tags"
         },
         {
+          "description": "Optional explicit item ordering (task IDs); items not listed append by creation time",
+          "name": "itemOrder",
+          "type": "json"
+        },
+        {
           "default": 0,
           "name": "order",
           "type": "int"

@@ -40,16 +40,11 @@ func tasksStickyAncestors(s page.Snapshot) bool {
 	return s.Flag("ui.tasks_sticky_ancestors", true)
 }
 
-// taskDepth returns the 0-based tree depth of t (0 = root, 1 = direct child, ...).
+// taskDepth returns the 0-based tree depth of t (0 = root, 1 = direct child, ...)
+// derived strictly from live tree ancestry so orphaned tasks never render with stale indent.
 func taskDepth(t domain.Record, fv taskFoldView) int {
 	if fv.onlyRoots() {
 		return 0
-	}
-	if fv.isOpened() {
-		return len(fv.ancestors(t.ID))
-	}
-	if lvl := t.IntProp("level"); lvl >= 1 {
-		return lvl - 1
 	}
 	return len(fv.ancestors(t.ID))
 }
