@@ -1,4 +1,4 @@
-{"version":"v0.3.269",
+{"version":"v0.3.270",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -849,7 +849,13 @@
 ,{"id":"usage.refresh_interval_minutes","title":"Usage Auto-Refresh Interval (Minutes)","value":5}
 ,{"id":"web.allow_any_local_file","title":"Web UI Allow Any Local File","value":false}
 ,{"id":"web.allow_exec_actions","title":"Web API Allow Execution Actions","value":false}
+,{"id":"web.listen_lan","title":"Web UI Listen on Local Network (LAN)","value":false}
 ,{"id":"web.max_body_bytes","title":"Web API Max Request Body Bytes","value":1048576}
+,{"id":"web.password","title":"Web UI Login Password","value":""}
+,{"id":"web.share_ttl_min","title":"Web Share Tunnel Default TTL (Minutes)","value":30}
+,{"id":"web.tls_enabled","title":"Web UI Enable Local HTTPS (Self-Signed TLS)","value":false}
+,{"id":"web.upload_max_mb","title":"Web Upload Max File Size (MiB)","value":100}
+,{"id":"web.upload_password","title":"Web Upload Password","value":""}
 ,{"id":"whatsnew.new_versions","title":"What's New: Versions That Start As New","value":3}
 ],
 "actions":[
@@ -1520,7 +1526,11 @@
 ,{"id":"view.set","title":"Change a slot of a view"}
 ,{"id":"view.slots","title":"List the slots of a view"}
 ,{"id":"view.use","title":"Use view","key":"g V"}
+,{"id":"web.copy_token","title":"Copy Web UI auth token"}
 ,{"id":"web.open","title":"Open Web UI in browser","key":"g W"}
+,{"id":"web.share_start","title":"Start ephemeral web share tunnel"}
+,{"id":"web.share_stop","title":"Stop ephemeral web share tunnel"}
+,{"id":"web.show_token","title":"Show Web UI auth token"}
 ,{"id":"worktree.cleanup","title":"Clean up git worktree","key":"x"}
 ,{"id":"worktree.cleanup_clean_merged","title":"Clean up merged clean worktrees"}
 ,{"id":"worktree.cleanup_merged","title":"Clean up after branches that went out"}

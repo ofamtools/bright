@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.270",
+  "date": "2026-12-30",
+  "summary": "Web auth login form, LAN/TLS, token copy, file upload & share tunnel",
+  "changes": [
+    {
+      "text": "Web auth login form, LAN/TLS, token copy, file upload & share tunnel",
+      "look": "Open local Web URLs already signed in (g W, bright web open, bright web url --auth); view/copy tokens (:web.show_token, :web.copy_token, bright web token --copy); sign in via Mabu Web Login or web.pas"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.269",
   "date": "2026-12-30",
   "repairOf": "v0.3.267",

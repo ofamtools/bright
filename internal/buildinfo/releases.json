@@ -1,4 +1,19 @@
 [
+{"version":"v0.3.270","since":"v0.3.269",
+"settings":[
+{"what":"new","now":{"id":"web.listen_lan","title":"Web UI Listen on Local Network (LAN)","value":false}}
+,{"what":"new","now":{"id":"web.password","title":"Web UI Login Password","value":""}}
+,{"what":"new","now":{"id":"web.share_ttl_min","title":"Web Share Tunnel Default TTL (Minutes)","value":30}}
+,{"what":"new","now":{"id":"web.tls_enabled","title":"Web UI Enable Local HTTPS (Self-Signed TLS)","value":false}}
+,{"what":"new","now":{"id":"web.upload_max_mb","title":"Web Upload Max File Size (MiB)","value":100}}
+,{"what":"new","now":{"id":"web.upload_password","title":"Web Upload Password","value":""}}
+],
+"actions":[
+{"what":"new","now":{"id":"web.copy_token","title":"Copy Web UI auth token"}}
+,{"what":"new","now":{"id":"web.share_start","title":"Start ephemeral web share tunnel"}}
+,{"what":"new","now":{"id":"web.share_stop","title":"Stop ephemeral web share tunnel"}}
+,{"what":"new","now":{"id":"web.show_token","title":"Show Web UI auth token"}}
+]},
 {"version":"v0.3.269","since":"v0.3.268"},
 {"version":"v0.3.268","since":"v0.3.267",
 "settings":[
