@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.273",
+  "date": "2026-12-30",
+  "summary": "Deduplicate dirty-tree repair agents & decisions by folder",
+  "changes": [
+    {
+      "text": "Deduplicate dirty-tree repair agents & decisions by folder",
+      "look": "A dirty main checkout now spawns at most one review agent and asks at most one decision across all queued branches, then re-queues all blocked branches once resolved."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.272",
   "date": "2026-12-30",
   "summary": "Rename primary CLI binary and Homebrew formula from mab to mabu",
