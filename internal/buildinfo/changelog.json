@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.269",
+  "date": "2026-12-30",
+  "repairOf": "v0.3.267",
+  "summary": "Repairs v0.3.267: update page shortcuts and Panes label in app/dispatch tests",
+  "changes": [
+    {
+      "text": "Repairs v0.3.267: update page shortcuts and Panes label in app/dispatch tests",
+      "look": "After v0.3.267 replaced Agents with Panes by default (shifting Tasks from the page back to the page and Pipelines..Prototypes to the page..the page), newHub and related tests still pressed the page fo"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.268",
   "date": "2026-12-30",
   "summary": "Rebase-first release, dirty-tree review, auto-spawn repair & auto-close merged entries",
