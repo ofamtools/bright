@@ -15,6 +15,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/queue"
+	"ofam.dev/mabuchii/internal/workqueue"
 )
 
 // dispatchQueue gathers entries and starts a pipeline with them.
@@ -39,11 +40,63 @@ func (d *Dispatcher) dispatchQueue(ctx context.Context, actionID string, args ma
 		on := boolArg(args, "on", true)
 		return Result{ActionID: actionID, Message: map[bool]string{true: "Held. Nothing starts until you let it go on", false: "It goes on"}[on]}, queue.Hold(ctx, d.store, id, on)
 	case "queue.start":
+		if q, gerr := d.store.Get(ctx, domain.Ref{Kind: "queue", ID: id}); gerr == nil && workqueue.IsTagWorkQueue(q) {
+			sum, err := d.workQueueRunner().TickWorkQueues(ctx, time.Now().UTC(), id, true)
+			if err != nil {
+				return Result{}, err
+			}
+			msg := fmt.Sprintf("Checked %s: pulled %d item(s)", q.Title(), sum.Pulled)
+			if len(sum.Outcomes) > 0 && sum.Outcomes[0].Status != "" {
+				msg = fmt.Sprintf("%s: %s", q.Title(), sum.Outcomes[0].Status)
+			}
+			return Result{ActionID: actionID, Message: msg, Done: sum}, nil
+		}
 		return Result{ActionID: actionID, Message: "It starts as soon as nothing of this queue is at work" + d.queueNote(ctx, id)}, queue.StartNow(ctx, d.store, id)
+	case "queue.tick_work":
+		sum, err := d.workQueueRunner().TickWorkQueues(ctx, time.Now().UTC(), id, boolArg(args, "force", false))
+		if err != nil {
+			return Result{}, err
+		}
+		msg := fmt.Sprintf("Checked %d work queue(s): pulled %d item(s), spawned %d agent(s)", sum.Checked, sum.Pulled, sum.Spawned)
+		if len(sum.Outcomes) == 1 && sum.Outcomes[0].Status != "" {
+			msg = fmt.Sprintf("%s: %s", sum.Outcomes[0].Title, sum.Outcomes[0].Status)
+		}
+		return Result{ActionID: actionID, Message: msg, Done: sum}, nil
+	case "queue.check_stalled":
+		sum, err := d.workQueueRunner().CheckStalledReleaseQueues(ctx, time.Now().UTC(), id, boolArg(args, "force", false))
+		if err != nil {
+			return Result{}, err
+		}
+		msg := fmt.Sprintf("Checked %d release queue(s): spawned %d drain agent(s)", sum.Checked, sum.Spawned)
+		if len(sum.Outcomes) == 1 && sum.Outcomes[0].Status != "" {
+			msg = fmt.Sprintf("%s: %s", sum.Outcomes[0].Title, sum.Outcomes[0].Status)
+		}
+		return Result{ActionID: actionID, Message: msg, Done: sum}, nil
 	case "queue.close":
 		return Result{ActionID: actionID, Message: "Closed"}, queue.Close(ctx, d.store, id)
 	}
 	return d.queueLeave(ctx, actionID, args)
+}
+
+func (d *Dispatcher) workQueueRunner() *workqueue.Runner {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.workQueues == nil {
+		d.workQueues = workqueue.NewRunner(d.store, d.mux, func(ctx context.Context, args map[string]any) (domain.Record, error) {
+			res, err := d.Execute(ctx, "pane.spawn", args)
+			if err != nil {
+				return domain.Record{}, err
+			}
+			if rec, ok := res.Done.(domain.Record); ok {
+				return rec, nil
+			}
+			if rec, ok := res.Data.(domain.Record); ok {
+				return rec, nil
+			}
+			return domain.Record{}, nil
+		})
+	}
+	return d.workQueues
 }
 
 func (d *Dispatcher) queueNote(ctx context.Context, id string) string {

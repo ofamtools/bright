@@ -1195,6 +1195,112 @@
       "value": "classic",
       "valueType": "enum"
     },
+    "queues.auto_drain_stalled": {
+      "category": "pipelines",
+      "description": "Automatically spin up a drain agent when a release queue has the exact same waiting/stalled items across consecutive periodic checks.",
+      "pages": [
+        "queues",
+        "pipelines",
+        "schedules"
+      ],
+      "title": "Auto-Drain Stalled Release Queues",
+      "value": true,
+      "valueType": "bool"
+    },
+    "queues.check_every_sec": {
+      "category": "automation",
+      "description": "Default polling interval in seconds for tag-based work queues once active or after host idle threshold is met.",
+      "pages": [
+        "queues",
+        "schedules",
+        "tasks"
+      ],
+      "title": "Work Queue Check Interval (sec)",
+      "value": 60,
+      "valueType": "int"
+    },
+    "queues.idle_after_sec": {
+      "category": "automation",
+      "description": "Default host keyboard/mouse idle seconds required before #idle / #queue:idle work queues start pulling items (1800 = 30 min).",
+      "pages": [
+        "queues",
+        "schedules",
+        "tasks"
+      ],
+      "title": "Idle Queue Trigger Threshold (sec)",
+      "value": 1800,
+      "valueType": "int"
+    },
+    "queues.max_active_agents": {
+      "category": "agents",
+      "description": "Default maximum actively running agent panes before tag-based work queues (#ready, #idle) pause pulling new items.",
+      "pages": [
+        "queues",
+        "agents",
+        "tasks",
+        "system"
+      ],
+      "title": "Work Queue Max Active Agents",
+      "value": 3,
+      "valueType": "int"
+    },
+    "queues.max_cpu_pct": {
+      "category": "system",
+      "description": "Default host CPU percent ceiling above which work queues wait before pulling new items.",
+      "pages": [
+        "queues",
+        "system"
+      ],
+      "title": "Work Queue Max CPU (%)",
+      "value": 85,
+      "valueType": "int"
+    },
+    "queues.max_mem_pct": {
+      "category": "system",
+      "description": "Default host memory percent ceiling above which work queues wait before pulling new items.",
+      "pages": [
+        "queues",
+        "system"
+      ],
+      "title": "Work Queue Max Memory (%)",
+      "value": 85,
+      "valueType": "int"
+    },
+    "queues.min_free_disk_gb": {
+      "category": "system",
+      "description": "Default minimum free disk space in GB required before work queues pull new items.",
+      "pages": [
+        "queues",
+        "system"
+      ],
+      "title": "Work Queue Min Free Disk (GB)",
+      "value": 10,
+      "valueType": "int"
+    },
+    "queues.release_stall_check_sec": {
+      "category": "pipelines",
+      "description": "Interval in seconds between periodic checks for unchanged/stalled release queue items (300 = 5 min).",
+      "pages": [
+        "queues",
+        "pipelines",
+        "schedules"
+      ],
+      "title": "Release Queue Stall Check (sec)",
+      "value": 300,
+      "valueType": "int"
+    },
+    "queues.work_queues_enabled": {
+      "category": "automation",
+      "description": "Enable autonomous tag-based work queues (#idle, #queue:idle, #ready, #queue:ready, and custom tag queues).",
+      "pages": [
+        "queues",
+        "schedules",
+        "tasks"
+      ],
+      "title": "Enable Tag-Based Work Queues",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.tasks_wrap": {
       "category": "tasks",
       "description": "Wrap task titles without ellipsis overflow whenever a task has no body property.",

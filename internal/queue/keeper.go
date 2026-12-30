@@ -169,6 +169,9 @@ func (k *Keeper) look(ctx context.Context, now time.Time) (next time.Time, err e
 	}
 	var all error
 	for _, q := range queues {
+		if q.StringProp("queueKind") == "tag_work" {
+			continue
+		}
 		at, err := k.lookAt(ctx, q, runs, starting, now)
 		if err != nil {
 			all = errors.Join(all, fmt.Errorf("%s: %w", q.Title(), err))

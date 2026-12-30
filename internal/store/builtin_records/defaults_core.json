@@ -91,6 +91,30 @@
         "maxRuns": 0,
         "runCount": 0,
         "title": "Nightly Pane Archive & Daily Report"
+      },
+      "sched-work-queues": {
+        "action": "queue.tick_work",
+        "description": "Checks tag-based work queues (#idle, #queue:idle, #ready, #queue:ready, and custom queues) every minute for idle threshold, open agent slots, and host resources.",
+        "enabled": true,
+        "everySeconds": 60,
+        "kind": "loop",
+        "lastStatus": "ready",
+        "maxRuns": 0,
+        "nextRunAt": "{{in 1m}}",
+        "runCount": 0,
+        "title": "Tag Work Queues (#idle & #ready)"
+      },
+      "sched-release-queue-watchdog": {
+        "action": "queue.check_stalled",
+        "description": "Periodically checks release queues; if the exact same waiting items remain from the previous check, spins up an agent to drain the queue.",
+        "enabled": true,
+        "everySeconds": 300,
+        "kind": "loop",
+        "lastStatus": "ready",
+        "maxRuns": 0,
+        "nextRunAt": "{{in 5m}}",
+        "runCount": 0,
+        "title": "Release Queue Stall Watchdog"
       }
     },
     "prompt": {

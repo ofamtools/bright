@@ -279,6 +279,56 @@
         }
       ],
       "sends": true
+    },
+    {
+      "id": "queue.tick_work",
+      "noun": "queue",
+      "verb": "tick_work",
+      "title": "Check tag work queues",
+      "description": "Evaluate tag-based work queues (#idle, #queue:idle, #ready, #queue:ready, custom) against host idle time, active agent slots, and CPU/RAM/disk thresholds, pulling eligible open items and their sub-items.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "check work queues",
+      "params": [
+        {
+          "targetKind": "queue",
+          "name": "id",
+          "type": "ref",
+          "description": "Optional specific work queue to evaluate (omit to evaluate all enabled tag_work queues)"
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "default": false,
+          "description": "Bypass idle threshold and check interval for an immediate pull"
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "queue.check_stalled",
+      "noun": "queue",
+      "verb": "check_stalled",
+      "title": "Check stalled release queues",
+      "description": "Compare each release/pipeline queue's waiting entries against the previous snapshot; if unchanged and no drain agent is running, spin up an agent to drain the queue.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "check stalled",
+      "params": [
+        {
+          "targetKind": "queue",
+          "name": "id",
+          "type": "ref",
+          "description": "Optional specific release queue to check (omit to check all pipeline queues)"
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "default": false,
+          "description": "Bypass stallCheckSec interval and evaluate immediately"
+        }
+      ],
+      "sends": true
     }
   ]
 }
