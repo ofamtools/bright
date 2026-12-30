@@ -1,4 +1,4 @@
-{"version":"v0.3.273",
+{"version":"v0.3.274",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -852,6 +852,7 @@
 ,{"id":"web.listen_lan","title":"Web UI Listen on Local Network (LAN)","value":false}
 ,{"id":"web.max_body_bytes","title":"Web API Max Request Body Bytes","value":1048576}
 ,{"id":"web.password","title":"Web UI Login Password","value":""}
+,{"id":"web.persist_auth_token","title":"Persist Web Auth Token Across Upgrades","value":true}
 ,{"id":"web.share_ttl_min","title":"Web Share Tunnel Default TTL (Minutes)","value":30}
 ,{"id":"web.tls_enabled","title":"Web UI Enable Local HTTPS (Self-Signed TLS)","value":false}
 ,{"id":"web.upload_max_mb","title":"Web Upload Max File Size (MiB)","value":100}

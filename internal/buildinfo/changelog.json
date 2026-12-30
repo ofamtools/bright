@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.274",
+  "date": "2026-12-30",
+  "summary": "Persist Web auth token across daemon upgrades",
+  "changes": [
+    {
+      "text": "Persist Web auth token across daemon upgrades",
+      "look": "Reuses the 0600 web-auth.token across daemon restarts/upgrades (setting web.persist_auth_token, default true) so open browser tabs and doc links stay authenticated instead of logging out on every rele"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.273",
   "date": "2026-12-30",
   "summary": "Deduplicate dirty-tree repair agents & decisions by folder",
