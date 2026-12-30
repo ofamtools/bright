@@ -3,7 +3,29 @@ package app
 import "strings"
 
 // typedPrompts is what the owner types into the programs of the panes, until they send it.
-type typedPrompts struct{ of map[string][]rune }
+type typedPrompts struct {
+	of       map[string][]rune
+	altEpoch map[string]uint64
+}
+
+func (t *typedPrompts) syncAlt(paneID string, epoch uint64) bool {
+	if epoch == 0 {
+		return false
+	}
+	if t.altEpoch == nil {
+		t.altEpoch = map[string]uint64{}
+	}
+	if prev, ok := t.altEpoch[paneID]; ok && prev == epoch {
+		return false
+	}
+	t.altEpoch[paneID] = epoch
+	delete(t.of, paneID)
+	return true
+}
+
+func (t *typedPrompts) clear(paneID string) {
+	delete(t.of, paneID)
+}
 
 func (t *typedPrompts) add(paneID string, text ...rune) {
 	if t.of == nil {

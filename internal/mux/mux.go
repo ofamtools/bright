@@ -1,6 +1,7 @@
 package mux
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -70,8 +71,10 @@ type PaneInfo struct {
 	Box        BoxState   `json:"box,omitempty"`
 	Unsent     string     `json:"unsent,omitempty"` // the start of the user's unsent text
 	Shell      ShellState `json:"shell,omitempty"`
-	Typed      bool       `json:"typed,omitempty"`  // somebody typed into it since it started
-	Prompt     string     `json:"prompt,omitempty"` // what a new agent got as its first prompt; only Spawn says it
+	Typed      bool       `json:"typed,omitempty"`      // somebody typed into it since it started
+	ChildFront bool       `json:"childFront,omitempty"` // foreground PGID belongs to a child program (e.g. vim/$EDITOR)
+	AltEpoch   uint64     `json:"altEpoch,omitempty"`   // increments when PTY enters or leaves alternate screen
+	Prompt     string     `json:"prompt,omitempty"`     // what a new agent got as its first prompt; only Spawn says it
 }
 
 type paneSession struct {
@@ -101,6 +104,7 @@ type paneSession struct {
 	lastStatus     string
 	lastTermStatus string
 	lastScanEp     uint64
+	altEpoch       uint64
 	agentHooked    bool
 	reportsPrompts bool // the tool's hooks say when a turn begins, not only when it ends
 	agentStatus    string
@@ -381,9 +385,13 @@ func (s *paneSession) noteOutput(chunk []byte) {
 	now := time.Now()
 	work := s.input.noteOutput(now)
 	needs := detectNeedsInput(chunk)
+	altToggle := hasAltScreenToggle(chunk)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lastOutput = now
+	if altToggle {
+		s.altEpoch++
+	}
 	if now.Before(s.repaintUntil) {
 		return
 	}
@@ -391,6 +399,24 @@ func (s *paneSession) noteOutput(chunk []byte) {
 		s.workOutput = now
 		s.needsInput = needs
 	}
+}
+
+var altScreenSeqs = [][]byte{
+	[]byte("\x1b[?1049h"), []byte("\x1b[?1049l"),
+	[]byte("\x1b[?1047h"), []byte("\x1b[?1047l"),
+	[]byte("\x1b[?47h"), []byte("\x1b[?47l"),
+}
+
+func hasAltScreenToggle(chunk []byte) bool {
+	if !bytes.ContainsRune(chunk, '\x1b') {
+		return false
+	}
+	for _, seq := range altScreenSeqs {
+		if bytes.Contains(chunk, seq) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *paneSession) paneID() string { return s.id }

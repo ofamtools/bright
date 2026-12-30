@@ -352,6 +352,13 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 	if a.store == nil || pane.ID == "" {
 		return
 	}
+	// Discard any buffered keystrokes when the PTY entered or exited an alternate screen
+	// (such as leaving vim via ZZ/:wq) or while a child foreground program owns the terminal.
+	a.typed.syncAlt(pane.ID, pane.AltEpoch)
+	if pane.ChildFront || pane.Shell == mux.ShellProgram {
+		a.typed.clear(pane.ID)
+		return
+	}
 	switch k.Name {
 	case "enter":
 		submitted := a.typed.take(pane.ID)
@@ -380,8 +387,8 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 	case "backspace":
 		a.typed.rubOut(pane.ID)
 		return
-	case "ctrl+u", "ctrl+c", "esc":
-		a.typed.take(pane.ID)
+	case "ctrl+u", "ctrl+c", "esc", "ctrl+g", "ctrl+x", "ctrl+e", "ctrl+r":
+		a.typed.clear(pane.ID)
 		return
 	case "ctrl+w":
 		a.typed.rubOutWord(pane.ID)
