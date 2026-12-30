@@ -55,6 +55,7 @@ type Page struct {
 	pal                                   render.Palette
 	ruler                                 *render.Screen
 	storyLines                            []talk.Placed
+	storyAbove, storyBelow                bool
 	talkLines                             []talk.Line
 
 	sight                    sight

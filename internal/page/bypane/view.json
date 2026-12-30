@@ -150,14 +150,9 @@
     "Sources": [{"Name": "rows", "From": "rows"}],
     "Root": {
       "use": "rows",
-      "args": {"tracks": [1, "*"]},
+      "args": {"tracks": ["auto", "*"]},
       "children": [
-        {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
-          {"use": "line", "args": {"gap": 3}, "children": [
-            {"use": "text", "args": {"text": "WORKING ON", "tone": "cyan", "weight": "bold", "cut": true}},
-            {"use": "text", "args": {"prop": "workCounts", "tone": "muted"}}
-          ]}
-        ]},
+        {"use": "heading", "args": {"text": "WORKING ON", "metaProp": "workCounts", "padLeft": 2}},
         {"use": "list", "args": {"of": "rows"}, "children": [
           {"use": "box", "each": "rows", "when": "!partial", "children": [
             {"use": "grid", "when": "isEmpty", "args": {"tracks": [1, "*"]}, "children": [
@@ -236,14 +231,9 @@
     "Sources": [{"Name": "rows", "From": "rows"}],
     "Root": {
       "use": "rows",
-      "args": {"tracks": [1, "*"]},
+      "args": {"tracks": ["auto", "*"]},
       "children": [
-        {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
-          {"use": "line", "args": {"gap": 3}, "children": [
-            {"use": "text", "args": {"prop": "sectionTitle", "tone": "cyan", "weight": "bold", "cut": true}},
-            {"use": "text", "args": {"prop": "docCount", "tone": "muted"}}
-          ]}
-        ]},
+        {"use": "heading", "args": {"prop": "sectionTitle", "metaProp": "docCount", "padLeft": 2}},
         {"use": "list", "args": {"of": "rows"}, "children": [
           {"use": "box", "each": "rows", "when": "!partial", "children": [
             {"use": "grid", "when": "isMore", "args": {"tracks": [1, "*"], "hit": "doc"}, "children": [
@@ -277,42 +267,39 @@
     "Root": {
       "use": "box",
       "children": [
-        {"use": "grid", "when": "!asRows", "args": {"tracks": [1, 1, "*"], "hit": "stop", "hitID": "topics"}, "children": [
-          {"use": "text", "args": {"text": {"onTopics && live": "▌"}, "tone": "focus", "cut": true}},
-          {"use": "box"},
-          {"use": "stack", "children": [
-            {"use": "scroll", "args": {"of": "rows", "minH": 64}, "children": [
-              {"use": "line", "args": {"gap": 2}, "children": [
-                {"use": "box", "args": {"pad": [0, 1, 0, 0]}, "children": [
-                  {"use": "text", "args": {"text": "TOPICS", "tone": "cyan", "weight": "bold", "cut": true}}
-                ]},
-                {"use": "box", "each": "rows", "args": {
-                  "fill": {
-                    "sel && live": "focus",
-                    "chosen && bg==cyan": "cyan", "chosen && bg==sky": "sky", "chosen && bg==blue": "blue",
-                    "chosen && bg==indigo": "indigo", "chosen && bg==violet": "violet", "chosen && bg==plum": "plum",
-                    "chosen && bg==magenta": "magenta", "chosen && bg==orchid": "orchid", "chosen && bg==pink": "pink",
-                    "chosen && bg==rose": "rose", "chosen && bg==crimson": "crimson", "chosen && bg==orange": "orange",
-                    "chosen && bg==amber": "amber", "chosen && bg==gold": "gold", "chosen && bg==lime": "lime",
-                    "chosen && bg==emerald": "emerald", "chosen && bg==jade": "jade", "chosen && bg==teal": "teal",
-                    "chosen && bg==slate": "slate", "chosen && bg==zinc": "zinc", "chosen && bg==muted": "muted",
-                    "chosen": "cyan", "": "surfaceHi"
-                  },
-                  "hit": "topic"
-                }, "children": [
-                  {"use": "text", "args": {"prop": "label", "tone": {"sel && live": "bg", "chosen": "bg", "": "text"}, "weight": {"sel && live": "bold", "chosen": "bold"}, "cut": true}}
+        {"use": "heading", "when": "!asRows", "children": [
+          {"use": "grid", "args": {"tracks": [1, 1, "*"], "hit": "stop", "hitID": "topics"}, "children": [
+            {"use": "text", "args": {"text": {"onTopics && live": "▌"}, "tone": "focus", "cut": true}},
+            {"use": "box"},
+            {"use": "stack", "children": [
+              {"use": "scroll", "args": {"of": "rows", "minH": 64}, "children": [
+                {"use": "line", "args": {"gap": 2}, "children": [
+                  {"use": "box", "args": {"pad": [0, 1, 0, 0]}, "children": [
+                    {"use": "text", "args": {"text": "TOPICS", "tone": "cyan", "weight": "bold", "cut": true}}
+                  ]},
+                  {"use": "box", "each": "rows", "args": {
+                    "fill": {
+                      "sel && live": "focus",
+                      "chosen && bg==cyan": "cyan", "chosen && bg==sky": "sky", "chosen && bg==blue": "blue",
+                      "chosen && bg==indigo": "indigo", "chosen && bg==violet": "violet", "chosen && bg==plum": "plum",
+                      "chosen && bg==magenta": "magenta", "chosen && bg==orchid": "orchid", "chosen && bg==pink": "pink",
+                      "chosen && bg==rose": "rose", "chosen && bg==crimson": "crimson", "chosen && bg==orange": "orange",
+                      "chosen && bg==amber": "amber", "chosen && bg==gold": "gold", "chosen && bg==lime": "lime",
+                      "chosen && bg==emerald": "emerald", "chosen && bg==jade": "jade", "chosen && bg==teal": "teal",
+                      "chosen && bg==slate": "slate", "chosen && bg==zinc": "zinc", "chosen && bg==muted": "muted",
+                      "chosen": "cyan", "": "surfaceHi"
+                    },
+                    "hit": "topic"
+                  }, "children": [
+                    {"use": "text", "args": {"prop": "label", "tone": {"sel && live": "bg", "chosen": "bg", "": "text"}, "weight": {"sel && live": "bold", "chosen": "bold"}, "cut": true}}
+                  ]}
                 ]}
               ]}
             ]}
           ]}
         ]},
-        {"use": "rows", "when": "asRows", "args": {"tracks": [1, "*"]}, "children": [
-          {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
-            {"use": "line", "args": {"gap": 3}, "children": [
-              {"use": "text", "args": {"text": "TOPICS", "tone": "cyan", "weight": "bold", "cut": true}},
-              {"use": "text", "args": {"prop": "useCount", "tone": "muted"}}
-            ]}
-          ]},
+        {"use": "rows", "when": "asRows", "args": {"tracks": ["auto", "*"]}, "children": [
+          {"use": "heading", "args": {"text": "TOPICS", "metaProp": "useCount", "padLeft": 2}},
           {"use": "list", "args": {"of": "rows"}, "children": [
             {"use": "box", "each": "rows", "when": "!partial", "children": [
               {"use": "box", "when": "isBlank", "args": {"minH": 1}},
@@ -368,8 +355,8 @@
       "children": [
         {"use": "text", "args": {"text": {"onTalk && live": "▌"}, "tone": "focus", "repeat": true, "wrap": true}},
         {"use": "box"},
-        {"use": "rows", "args": {"tracks": [1, "*"]}, "children": [
-          {"use": "box", "children": [
+        {"use": "rows", "args": {"tracks": ["auto", "*"]}, "children": [
+          {"use": "heading", "children": [
             {"use": "text", "args": {"prop": "talkHead"}},
             {"use": "canvas", "args": {"name": "talkScroll"}}
           ]},

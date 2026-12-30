@@ -92,6 +92,7 @@ func New(spec Spec) *Host {
 	if err := json.Unmarshal(spec.View, &rec); err != nil {
 		panic("the view of a page: " + err.Error())
 	}
+	rec.Root = expandComponents(rec.Root)
 	source := func(views.SourceInput) value.Loaded[presenter.Dataset] { return h.data.loaded() }
 	if err := h.views.RegisterSource(views.SourceSpec{Name: Rows}, source); err != nil {
 		panic(err.Error())
