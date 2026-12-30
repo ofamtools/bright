@@ -15,7 +15,6 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
-	"ofam.dev/mabuchii/internal/page/dispatched"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-tui/presenter"
@@ -47,7 +46,18 @@ type Page struct {
 	welcomeCard    int  // selected quick-start card (0..3) when workspace is empty
 	workspaceEmpty bool // true when the workspace has no Focus items to show
 	reports        domain.ReportTurns
-	all            []item
+	matches        []item
+	visible        []item
+	criteria       string
+	sourceStamp    string
+	countsDate     string
+	unreadCount    int
+	serviceCount   int
+	todayCount     int
+	decisionCount  int
+	size           int
+	pageAt         int
+	current        page.Snapshot
 	width          int
 	height         int
 	inset          page.Inset
@@ -63,6 +73,7 @@ func Specs() (full, preview page.Spec) {
 		return page.Key{Name: name, Mode: "normal", When: when, Intent: page.Command{Name: cmd, N: n}}
 	}
 	full = page.Spec{New: func() page.Page { return p }, KeysFirst: true, Keys: []page.Key{
+		key("<", "paged", "pager", -1), key(">", "paged", "pager", 1), key("=", "paged", "pager", 0),
 		key("f", "", "filter", 0), key("R", "", "refresh", 0), key("space", "focused", "preview", 0), key("enter", "", "open", 0),
 		key("k", "atTop && containerFocus && !counting", "focus_filter_bar", 0), key("up", "atTop && containerFocus && !counting", "focus_filter_bar", 0),
 		key("j", "inFilterBar", "leave_filter_bar", 0), key("down", "inFilterBar", "leave_filter_bar", 0),
@@ -102,29 +113,16 @@ func (p *Page) stamp(s page.Snapshot) string {
 	if s == nil {
 		return ""
 	}
-	if _, ok := s.(interface{ RecordsVersion(string) int64 }); !ok {
-		return ""
-	}
+	p.current = s
+	p.refreshMatches(s)
 	insetRef := p.inset.Target()
 	insetH := 0
 	if !insetRef.IsZero() {
 		insetRoom := max(1, p.height-listTop-listBottom-headings)
 		insetH = p.inset.Height(insetRef, p.contentW(), insetRoom)
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d|%d|%d|%q|%d|%d|%t|%t|%s:%d",
-		s.Version(), s.Epoch(), p.filter, s.Search(), p.width, p.height,
-		settingBool(s, "ui.artifacts_by_kind", true), dispatched.Enabled(s),
-		insetRef.String(), insetH)
-	if p.filter == showAll || p.filter == showUnread {
-		for lp := range s.LivePanes() {
-			b.WriteByte('|')
-			b.WriteString(lp.ID)
-			b.WriteByte(':')
-			b.WriteString(lp.StringProp("runStatus"))
-		}
-	}
-	return b.String()
+	// The presenter owns selection. Only inset geometry changes the lines.
+	return fmt.Sprintf("%s|%d|%d|%d|%d|%q:%d", p.sourceStamp, p.pageAt, p.size, p.width, p.height, insetRef.String(), insetH)
 }
 
 func (p *Page) inFilterBar() bool { return p.filterBar || p.filterInside }
@@ -137,6 +135,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	p.cursor = cursorTop(f.Cursor.ViewTop)
 	f.Insets, f.ModeFor = true, "*"
 	extra := map[string]string{}
+	if p.pageCount() > 1 {
+		extra["paged"] = "true"
+	}
 	if f.HasFocused && !p.inFilterBar() {
 		extra["focused"] = "true"
 		if f.Focused.Kind == "summary_report" {
@@ -193,17 +194,20 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 func (p *Page) Keep(s page.Snapshot) any {
 	p.ensure()
-	return p.host.Keep(s, declarative.Text("filter", p.filter.name()))
+	p.host.Refresh(s)
+	return p.host.Keep(s, declarative.Text("filter", p.filter.name()), value.Field{Name: "page", Value: value.IntOf(p.pageAt)})
 }
 
 func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	p.ensure()
 	var k struct {
 		Filter string `json:"filter"`
+		Page   int    `json:"page"`
 	}
 	if page.ReadKept(raw, &k) {
 		p.filter = filter(max(0, slices.Index(filterNames, k.Filter)))
 		p.filterCursor = p.filter
+		p.criteria, p.pageAt = "", k.Page
 	}
 	p.host.Resume(raw, s)
 	p.cursor = cursorTop(p.host.Facts(s).Cursor.ViewTop)
@@ -238,6 +242,14 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			return nil, true
 		case "action":
 			p.filterBar, p.filterInside = false, false
+			switch in.ID {
+			case "previous":
+				return p.pager(page.Command{N: -1}), true
+			case "next":
+				return p.pager(page.Command{N: 1}), true
+			case "pager":
+				return p.pager(page.Command{}), true
+			}
 			if in.ID == "show_all" {
 				p.filter, p.filterCursor = showAll, showAll
 				p.host.Reset()
@@ -259,8 +271,11 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		}
 	case page.Show:
 		p.filterBar, p.filterInside = false, false
-		if idx := slices.IndexFunc(p.all, func(it item) bool { return it.record.Ref() == in.Record.Ref() }); idx >= 0 {
-			p.host.Focus(rowKey(p.all[idx]))
+		if idx := slices.IndexFunc(p.matches, func(it item) bool { return it.record.Ref() == in.Record.Ref() }); idx >= 0 {
+			key := rowKey(p.matches[idx])
+			p.turnTo(idx / p.size)
+			p.host.Refresh(s)
+			p.host.Focus(key)
 		}
 		return nil, true
 	case page.Command:
@@ -272,6 +287,8 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	say := func(t string) []page.Effect { return []page.Effect{page.Status{Text: t}} }
 	switch in.Name {
+	case "pager":
+		return p.pager(in)
 	case "filter":
 		p.filter = p.filter.next()
 		p.filterCursor = p.filter
@@ -397,11 +414,11 @@ func rowKindOf(section string) string {
 }
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {
-	p.all = items(p.filter, s)
-	all := p.all
-	p.workspaceEmpty = len(all) == 0 && (p.filter == showAll || p.filter == showUnread || len(items(showAll, s)) == 0)
+	start := p.pageAt * p.size
+	p.visible = p.matches[start : start+min(p.size, len(p.matches)-start)]
+	all := p.visible
 	insetRoom := max(1, p.height-listTop-listBottom-headings)
-	out := declarative.Reading{Values: func() []value.Field { return p.pageValues(all, s) }}
+	out := declarative.Reading{Values: func() []value.Field { return p.pageValues(all, p.current) }}
 	for idx, it := range all {
 		i, cur := idx, it
 		st := startsTask(all, i, i == 0)
@@ -412,7 +429,7 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 		}
 		out.Lines = append(out.Lines, declarative.Line{
 			Key: rowKey(cur), Section: cur.section, Heading: true, Height: h, Record: cur.record,
-			Values: func() []value.Field { return p.rowValues(cur, st, ih, s) },
+			Values: func() []value.Field { return p.rowValues(cur, st, ih, p.current) },
 		})
 	}
 	return out
@@ -420,14 +437,20 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 
 func (p *Page) pageValues(all []item, s page.Snapshot) []value.Field {
 	now := s.Now()
-	repCount, runCount, open := unread(s), len(domain.RunningServices(s.Records("service"))), 0
-	for q := range page.Asks(s) {
-		if domain.NeedsAnswer(q) {
-			open++
+	date := now.Local().Format(domain.DateISO)
+	if p.countsDate != date {
+		p.countsDate = date
+		p.unreadCount = unread(s)
+		p.serviceCount = len(domain.RunningServices(s.Records("service")))
+		p.decisionCount = 0
+		for q := range page.Asks(s) {
+			if domain.NeedsAnswer(q) {
+				p.decisionCount++
+			}
 		}
+		taskList := slices.Collect(s.Records("task"))
+		p.todayCount = len(page.TodayTasks(s, date).Rows(taskList, taskList))
 	}
-	taskList := slices.Collect(s.Records("task"))
-	today := len(page.TodayTasks(s, now.Local().Format(domain.DateISO)).Rows(taskList, taskList))
 	hint := "f filter · space preview · enter open · U read · D don't care · R refresh · g y Today · g s Sched"
 	if p.filterInside {
 		hint = "h/l pick · enter apply · esc back"
@@ -448,13 +471,14 @@ func (p *Page) pageValues(all []item, s page.Snapshot) []value.Field {
 	return []value.Field{
 		declarative.Text("greeting", greeting(now.Hour())+" · Status Updates"),
 		declarative.Text("subtitle", fmt.Sprintf("Mabuchii · %s · %d unread reports · %d running services · %d Today tasks · %d decisions",
-			now.Format("Monday, 2 January"), repCount, runCount, today, open)),
+			now.Format("Monday, 2 January"), p.unreadCount, p.serviceCount, p.todayCount, p.decisionCount)),
+		declarative.Flag("paged", p.pageCount() > 1), declarative.Text("indicator", p.indicator()),
 		declarative.Flag("welcome", p.workspaceEmpty),
 		declarative.Text("welcomeCard", welcomeCardIDs[p.welcomeCard]),
 		declarative.Flag("inFilterBar", p.inFilterBar()), declarative.Flag("filterInside", p.filterInside),
 		declarative.Text("activeFilter", p.filter.name()), declarative.Text("fcur", p.filterCursor.name()),
-		declarative.Text("tabAll", " All "), declarative.Text("tabUnread", fmt.Sprintf(" Unread (%d) ", repCount)),
-		declarative.Text("tabRead", " Read "), declarative.Text("tabServices", fmt.Sprintf(" Services (%d) ", runCount)),
+		declarative.Text("tabAll", " All "), declarative.Text("tabUnread", fmt.Sprintf(" Unread (%d) ", p.unreadCount)),
+		declarative.Text("tabRead", " Read "), declarative.Text("tabServices", fmt.Sprintf(" Services (%d) ", p.serviceCount)),
 		declarative.Text("tabIgnored", " Don't Care "), declarative.Text("filterHint", hint),
 		declarative.Flag("quickInFooter", totalLines+3 > max(1, p.height-listTop-listBottom)),
 		declarative.Words("quickJump", words...),
@@ -564,16 +588,16 @@ func (p *Page) dotsBounds(kind string, rec domain.Record, w int, s page.Snapshot
 }
 
 func (p *Page) drawDots(at declarative.Place) {
-	if at.Line >= 0 && at.Line < len(p.all) {
-		it := p.all[at.Line]
+	if at.Line >= 0 && at.Line < len(p.visible) {
+		it := p.visible[at.Line]
 		minX, maxX := p.dotsBounds(rowKindOf(it.section), it.record, at.Rect.W, at.Snapshot)
 		page.DrawRightDots(at.Canvas.Screen, at.Rect.X+minX, at.Rect.X+maxX, at.Rect.Y, it.record, at.Back, at.Canvas.Palette, at.Snapshot)
 	}
 }
 
 func (p *Page) drawInset(at declarative.Place) {
-	if at.Line >= 0 && at.Line < len(p.all) && at.Rect.W > 0 && at.Rect.H > 0 {
-		at.Canvas.Inset.Draw(p.all[at.Line].record.Ref(), at.Rect)
+	if at.Line >= 0 && at.Line < len(p.visible) && at.Rect.W > 0 && at.Rect.H > 0 {
+		at.Canvas.Inset.Draw(p.visible[at.Line].record.Ref(), at.Rect)
 	}
 }
 

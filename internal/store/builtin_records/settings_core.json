@@ -568,6 +568,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.focus_page_size": {
+      "category": "layout",
+      "description": "How many items to show on each page of Focus. 0 shows all matching items.",
+      "pages": [
+        "focus"
+      ],
+      "title": "Focus Page Size",
+      "value": 50,
+      "valueType": "int"
+    },
     "ui.files_modal_default_view": {
       "category": "git",
       "description": "Default view layout when opening the File Picker modal.",
