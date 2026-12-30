@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.246",
+  "date": "2026-12-30",
+  "summary": "Show final auto-generated prompt in Launch modal Prompt Preview",
+  "changes": [
+    {
+      "text": "Show final auto-generated prompt in Launch modal Prompt Preview",
+      "look": "Dispatching tasks, PR reviews, link summaries, feed prompts, or replies now always shows the exact final prompt in the Launch modal Prompt Preview, updating live as you switch profile, project, or typ"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.245",
   "date": "2026-12-30",
   "summary": "Hardened deterministic 6-step serial release pipeline with forward-moving give-back",
