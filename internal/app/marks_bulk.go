@@ -16,10 +16,7 @@ func (u *uiState) bulkMarksEnabled() bool {
 
 // markedSet loads all currently marked non-archived records across every noun kind.
 func (l *library) markedSet() *domain.MarkSet {
-	if l.store == nil {
-		return domain.NewMarkSet()
-	}
-	recs, err := l.store.List(context.Background(), domain.Query{Filters: map[string]string{"marked": "true"}})
+	recs, err := l.reads.query(domain.Query{Filters: map[string]string{"marked": "true"}})
 	if err != nil {
 		return domain.NewMarkSet()
 	}
@@ -46,6 +43,9 @@ func (a *App) toggleFocusedMark() {
 	if !ok || rec.Ref().IsZero() {
 		a.ui.setStatus("No focused record to mark", true)
 		return
+	}
+	if shown, ok := a.store.Latest().Record(rec.Ref()); ok {
+		rec = shown // it can be newer than the list that has the focus
 	}
 	wasMarked := rec.BoolProp("marked")
 	if err := a.runAction("record.toggle_mark", map[string]any{

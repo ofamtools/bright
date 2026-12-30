@@ -759,6 +759,10 @@ func (a *App) runActionWithSurface(actionID string, args map[string]any, surface
 		a.runAway(actionID, args, time.Hour)
 		return nil
 	}
+	if a.savesSoon(actionID, args, surface) {
+		return nil
+	}
+	a.savedFirst()
 	res, err := a.dispatcher.Execute(actionhistory.WithSurface(context.Background(), surface), actionID, args)
 	if err == nil && (actionID == "task.create" || actionID == "task.add_subtask" || actionID == "record.create") {
 		if created, ok := res.Done.(domain.Record); ok && created.Kind == "task" {

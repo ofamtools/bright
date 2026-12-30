@@ -102,6 +102,11 @@
           "name": "id",
           "type": "ref",
           "required": true
+        },
+        {
+          "name": "starred",
+          "type": "bool",
+          "description": "Optional explicit starred state (omit to toggle)"
         }
       ]
     },

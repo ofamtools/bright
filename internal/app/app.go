@@ -518,9 +518,11 @@ func (a *App) SetSize(w, h int) {
 	a.screen.Resize(w, h)
 }
 
-// HandleKeyForTest injects a key event into the app (used by headless tests).
+// HandleKeyForTest injects a key event into the app (used by headless tests), and waits until what
+// the key wrote is saved.
 func (a *App) HandleKeyForTest(k keymap.Key) {
 	a.handleKey(k)
+	a.savedFirst()
 }
 
 func (a *App) markDirty() {

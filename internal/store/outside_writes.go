@@ -50,6 +50,21 @@ type stagedRows struct {
 	events, signals []int64
 }
 
+// stagedMark is how much of a transaction is written, for a savepoint in it.
+type stagedMark struct{ events, signals int }
+
+func (w *outsideWatch) mark(tx *sql.Tx) stagedMark { return w.stagedFor(tx).mark() }
+
+// backTo forgets what was written since: those numbers go to whoever writes next.
+func (w *outsideWatch) backTo(tx *sql.Tx, m stagedMark) { w.stagedFor(tx).backTo(m) }
+
+func (m stagedMark) of(events, signals []int64) ([]int64, []int64) {
+	return events[:m.events], signals[:m.signals]
+}
+func (r *stagedRows) mark() stagedMark {
+	return stagedMark{events: len(r.events), signals: len(r.signals)}
+}
+func (r *stagedRows) backTo(m stagedMark) { r.events, r.signals = m.of(r.events, r.signals) }
 func (r *stagedRows) of(tx *sql.Tx) bool  { return r.tx == tx }
 func (r *stagedRows) addEvent(seq int64)  { r.events = append(r.events, seq) }
 func (r *stagedRows) addSignal(seq int64) { r.signals = append(r.signals, seq) }

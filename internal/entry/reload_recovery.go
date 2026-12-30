@@ -1,6 +1,7 @@
 package entry
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 const (
@@ -35,6 +37,23 @@ func takeRecoveryNotice() string {
 	msg := strings.TrimSpace(os.Getenv(recoveryNoticeEnv))
 	_ = os.Unsetenv(recoveryNoticeEnv)
 	return msg
+}
+
+// unsavedNotice names what the store had to give up when it closed, or is "".
+func unsavedNotice(closed error) string {
+	var lost *store.UnsavedError
+	if !errors.As(closed, &lost) {
+		return ""
+	}
+	return lost.Error()
+}
+
+// withUnsavedNotice has the new program tell the owner what the old one could not save.
+func withUnsavedNotice(env []string, closed error) []string {
+	if notice := unsavedNotice(closed); notice != "" {
+		env = append(env, recoveryNoticeEnv+"="+notice)
+	}
+	return env
 }
 
 func withReloadFallbackEnv(env []string, targetExe string) []string {

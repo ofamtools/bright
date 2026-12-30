@@ -142,7 +142,11 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer func() { // last, as others still write while they stop
+		if lost := unsavedNotice(st.Close()); lost != "" {
+			fmt.Fprintln(os.Stderr, "mabu: "+lost)
+		}
+	}()
 
 	if len(rest) > 0 && rest[0] == "prime" {
 		fmt.Print(setup.FormatPrimeFor(ctx, st, domain.Env("PANE_ID"), domain.Env("TASK_ID"), domain.Env("PROJECT_ID")))
@@ -238,9 +242,9 @@ func run(args []string) error {
 		}
 		var re *app.ErrReloadExec
 		if errors.As(err, &re) && re.ExePath != "" {
-			_ = st.Close()
+			lost := st.Close()
 			env, drop := re.Environ(os.Environ())
-			env = withReloadFallbackEnv(env, re.ExePath)
+			env = withUnsavedNotice(withReloadFallbackEnv(env, re.ExePath), lost)
 			if execErr := syscall.Exec(re.ExePath, os.Args, env); execErr != nil {
 				drop()
 				return fmt.Errorf("reload exec %s: %w", re.ExePath, execErr)

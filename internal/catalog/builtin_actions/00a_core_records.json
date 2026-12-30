@@ -390,6 +390,11 @@
           "name": "id",
           "type": "ref",
           "required": true
+        },
+        {
+          "name": "starred",
+          "type": "bool",
+          "description": "Optional explicit starred state (omit to toggle)"
         }
       ]
     },
@@ -416,6 +421,11 @@
           "name": "id",
           "type": "ref",
           "required": true
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "description": "Optional explicit pinned state (omit to toggle)"
         }
       ]
     },

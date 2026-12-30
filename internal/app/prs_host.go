@@ -80,7 +80,7 @@ func (a *App) feedPulls() {
 		return
 	}
 	opening := a.pulls.opening(on)
-	if !a.pulls.due(on, a.store.Epoch(), now) {
+	if !a.pulls.due(on, a.store.Latest().Number(), now) {
 		return
 	}
 	reads, err := a.reads.shown().SourceReads(a.ctxBG(), domain.PullsSource, 200)

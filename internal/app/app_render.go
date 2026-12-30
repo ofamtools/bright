@@ -160,6 +160,7 @@ func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 	timing.start()
 	flushed, _, _ := a.screen.Flush(w)
 	timing.mark(stageFlush)
+	a.store.Drawn()
 	a.brandIcon.Sync(w, a.screen, flushed)
 	elapsed := time.Since(start)
 	a.ui.countFrame(elapsed)

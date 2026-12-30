@@ -284,7 +284,7 @@ func (c *dataCache) readStore(ctx context.Context, st *store.Store) store.Change
 		c.viewed++
 	}
 	changed, err := c.stored.Show(ctx)
-	c.epoch = c.stored.Epoch()
+	c.epoch = c.stored.Number() // moves with an open write too, which the epoch does not know
 	c.labels = map[domain.Ref]string{}
 	c.dotLoadErr = ""
 	if err != nil {

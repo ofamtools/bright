@@ -17,6 +17,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/callerpane"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 
 	_ "modernc.org/sqlite"
 )
@@ -42,6 +43,8 @@ type Store struct {
 	changes     changeLog
 	guards      writeGuards
 	memory      memory
+	writer      *writer   // saves in the background what the window shows already
+	shared      *sql.Tx   // the transaction that several changes share while mu is held, or nil
 	sideWrites  int64     // moves with each write of execMessage
 	readers     *readPool // nil when readings use db; set by Open and never changed
 }
@@ -66,6 +69,7 @@ func Open(path string) (*Store, error) {
 		path:        path,
 		subscribers: make(map[int]func(domain.Event)),
 	}
+	s.writer = newWriter(s)
 	if err := s.initSchema(); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -79,10 +83,12 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-// Close waits for the readings that go on, and closes all connections. The one that writes goes
-// last, so that SQLite can put the write-ahead file away.
+// Close saves what is still open, waits for the readings that go on, and closes all connections.
+// The one that writes goes last, so that SQLite can put the write-ahead file away. What could not
+// be saved in time is an *UnsavedError.
 func (s *Store) Close() error {
-	s.memory.close() // first: it reads, and takes the lock for that
+	unsaved := s.writer.close()
+	s.memory.close() // before the lock: it reads, and takes the lock for that
 	readErr := s.readers.close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -91,7 +97,7 @@ func (s *Store) Close() error {
 	}
 	err := s.db.Close()
 	s.db = nil
-	return errors.Join(err, readErr)
+	return errors.Join(unsaved, err, readErr)
 }
 
 func (s *Store) openDBLocked() (*sql.DB, error) {
@@ -258,7 +264,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		return domain.Record{}, err
 	}
 	if kind == "task" {
-		stampTaskCompletedAt(false, cleanProps, cleanProps, now)
+		optimistic.StampCompleted(false, cleanProps, cleanProps, now)
 	}
 	stampSetBy(kind, nil, cleanProps, cleanProps)
 	stampPageNews(ctx, kind, nil, cleanProps, cleanProps, now)

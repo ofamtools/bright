@@ -46,30 +46,6 @@ func normalizeNewTaskProps(props map[string]any) {
 	}
 }
 
-func normalizePatchedTaskProps(before domain.Record, patch, props map[string]any) {
-	_, hasTitle := patch["title"]
-	_, hasBody := patch["body"]
-	if hasTitle {
-		newTitle, _ := props["title"].(string)
-		if domain.IsLongTaskTitle(newTitle) {
-			if !hasBody && strings.TrimSpace(before.StringProp("body")) == "" {
-				props["body"] = newTitle
-			}
-			props["title"] = domain.CompactTaskTitle(newTitle)
-		}
-	}
-	if hasBody && !hasTitle {
-		newBody, _ := props["body"].(string)
-		oldTitle := before.StringProp("title")
-		oldBody := before.StringProp("body")
-		if strings.TrimSpace(oldTitle) == "" || (oldBody != "" && oldTitle == domain.CompactTaskTitle(oldBody)) {
-			if strings.TrimSpace(newBody) != "" {
-				props["title"] = domain.CompactTaskTitle(newBody)
-			}
-		}
-	}
-}
-
 // FormatTaskTreePrompt renders a task and all its subtasks into a crisp checklist block
 // so any dispatched agent immediately sees every subtask and its current state.
 func FormatTaskTreePrompt(tree []domain.Record) string {

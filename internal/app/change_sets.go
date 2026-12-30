@@ -26,6 +26,7 @@ func (a *App) openDiffPage(cs domain.ChangeSet) {
 
 // undoChange carries out a page's Undo.
 func (a *App) undoChange(u page.Undo) page.Undone {
+	a.savedFirst()
 	var rec domain.Record
 	var err error
 	if u.All {

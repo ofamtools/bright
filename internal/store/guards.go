@@ -48,7 +48,7 @@ func (s *Store) guardNew(ctx context.Context, kind, id string, props map[string]
 func (s *Store) guardChange(ctx context.Context, ref domain.Ref, patch map[string]any) error {
 	kind := ref.Kind
 	if to, ok := patch["kind"].(string); ok && strings.TrimSpace(to) != "" {
-		kind = strings.TrimSpace(to) // as setCore saves it
+		kind = strings.TrimSpace(to) // as it is saved
 	}
 	guard := s.guards.of(kind)
 	if guard == nil {

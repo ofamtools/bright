@@ -231,7 +231,7 @@ func (r *revealState) record(kind string, front func(pageID) bool, epoch int64, 
 
 // revealedOf is the revealed record when it is of this noun and its page is the one shown.
 func (a *App) revealedOf(kind string) (domain.Record, bool) {
-	rec, ok, gone := a.revealed.record(kind, a.ui.onPage, a.store.Latest().Epoch(), a.lib.storedRecord)
+	rec, ok, gone := a.revealed.record(kind, a.ui.onPage, a.store.Latest().Number(), a.lib.storedRecord)
 	if gone {
 		a.revealed = nil
 	}

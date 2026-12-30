@@ -29,6 +29,8 @@ type Snapshot struct {
 	loaded   int64                     // the last snapshot for which everything was read
 	moved    int64                     // the last snapshot that is not the same as the one before
 	steps    changeSteps
+
+	base *Snapshot // the saved one, when this one shows open writes too
 }
 
 // noSnapshot is what there is before anything was read.
@@ -45,17 +47,22 @@ func (s *Snapshot) next(got reading, sound bool) *Snapshot {
 	records := n.takeRows(touched, got.newRows())
 	links, related := s.links.take(touched, got.newLinks())
 	n.links = links
+	n.note(records, related)
+	return &n
+}
+
+// note says what is another than in the snapshot before, whose versions and steps this one has.
+func (s *Snapshot) note(records []domain.Ref, related []domain.Relation) {
 	if len(records)+len(related) > 0 {
-		n.moved, n.versions = n.number, maps.Clone(s.versions)
+		s.moved, s.versions = s.number, maps.Clone(s.versions)
 		for _, ref := range records {
-			n.versions[ref.Kind] = n.number
+			s.versions[ref.Kind] = s.number
 		}
 		for _, rel := range related {
-			n.versions[rel.From.Kind] = n.number
+			s.versions[rel.From.Kind] = s.number
 		}
 	}
-	n.steps = s.steps.and(n.number, Changes{records: records, links: related})
-	return &n
+	s.steps = s.steps.and(s.number, Changes{records: records, links: related})
 }
 
 // anew is a snapshot of all that there is. Everything in it can be another than before.
@@ -143,6 +150,10 @@ func noteSetting(settings map[string]domain.Record, ref domain.Ref, rec domain.R
 // Epoch is the epoch of the Store that this shows.
 func (s *Snapshot) Epoch() int64 { return s.epoch }
 
+// Number is another in every snapshot, also when only an open write came or went. It only grows, and
+// is for whoever keeps something that was made of all of it.
+func (s *Snapshot) Number() int64 { return s.number }
+
 // Version is a number that is another as soon as one of these nouns has another record, or a
 // relation that starts at one of its records came or went. It only grows, and a write to any other
 // noun leaves it alone. Without a noun it is about all of them.
@@ -204,6 +215,9 @@ func (s *Snapshot) has(epoch int64) bool { return s.sound && s.epoch >= epoch }
 
 // writtenAt moves when a write names the record, also one that leaves it as it was.
 func (s *Snapshot) writtenAt(ref domain.Ref) int64 {
+	if s.base != nil {
+		return s.base.writtenAt(ref) // the history has only what is saved
+	}
 	at, _ := s.written.get(ref)
 	return max(s.loaded, at)
 }
@@ -256,6 +270,11 @@ func (c changeStep) at() int64        { return c.number }
 func (c changeStep) changes() Changes { return c.what }
 
 func startSteps(number int64) changeSteps { return changeSteps{from: number} }
+
+// apart is the same list for somebody else to go on with.
+func (c changeSteps) apart() changeSteps {
+	return changeSteps{from: c.from, list: slices.Clip(c.list)}
+}
 
 func (c changeSteps) and(number int64, what Changes) changeSteps {
 	if len(c.list) >= maxSteps {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 )
 
 // taggedWrite is a write to one record together with what its tags do to it.
@@ -127,7 +128,7 @@ func (w *taggedWrite) fillCore(rec *domain.Record) error {
 		if key == "id" && strings.TrimSpace(rec.ID) != "" {
 			continue
 		}
-		if err := setCore(rec, key, w.core[key]); err != nil {
+		if err := optimistic.SetCore(rec, key, w.core[key]); err != nil {
 			return fmt.Errorf("a tag fills in %w", err)
 		}
 	}

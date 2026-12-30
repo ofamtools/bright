@@ -18,6 +18,7 @@ type boolPropSpec struct {
 	idArg      string // default "id"
 	prop       string
 	explicit   string // optional bool arg name overriding toggle
+	on, off    string // the words for what was done; with them a window shows it before it is saved
 	fixedSet   bool   // if true, uses boolArg(args, explicit, defaultVal) instead of toggling
 	defaultVal bool
 	msg        func(rec domain.Record, next bool) string
@@ -84,15 +85,15 @@ type pickPropSpec struct {
 
 var boolPropSpecs = map[string]boolPropSpec{
 	"record.toggle_star": {
-		prop: "starred", missingErr: "kind and id are required",
+		prop: "starred", explicit: "starred", on: "Starred", off: "Unstarred", missingErr: "kind and id are required",
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("%s starred=%v", r.Ref(), v) },
 	},
 	"record.toggle_pin": {
-		prop: "pinned", missingErr: "kind and id are required",
+		prop: "pinned", explicit: "pinned", on: "Pinned", off: "Unpinned", missingErr: "kind and id are required",
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("%s pinned=%v", r.Ref(), v) },
 	},
 	"record.toggle_mark": {
-		prop: "marked", explicit: "marked", missingErr: "kind and id are required",
+		prop: "marked", explicit: "marked", on: "Marked", off: "Unmarked", missingErr: "kind and id are required",
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("%s marked=%v", r.Ref(), v) },
 	},
 	"turn.toggle_read": {
@@ -100,7 +101,7 @@ var boolPropSpecs = map[string]boolPropSpec{
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("Turn %s unread=%v", r.ID, v) },
 	},
 	"turn.toggle_star": {
-		kind: "turn", prop: "starred",
+		kind: "turn", prop: "starred", explicit: "starred", on: "Starred", off: "Unstarred",
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("Turn %s starred=%v", r.ID, v) },
 	},
 	"rule.toggle": {

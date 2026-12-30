@@ -65,13 +65,28 @@ func (a *App) applyPagePatch(p page.Page, e page.Patch) {
 	if e.Ref.Kind == "file" || e.Ref.Kind == "dir" {
 		a.materializeVirtualFS(e.Ref)
 	}
-	var err error
+	if a.patchesSoon(p, e) {
+		return
+	}
+	a.savedFirst()
+	err := a.patchNow(a.ctxBG(), e)
+	if err != nil && e.Status {
+		a.ui.setStatus(a.store.NotSaved(context.Background(), e.Ref, err).Error(), true)
+	}
+	a.refreshCacheIfNeeded()
+	if e.Action != "" {
+		a.do(p, page.Finished{Action: e.Action, Err: err})
+	}
+}
+
+// patchNow saves a page.Patch. It touches nothing of the window, so the writer can run it too.
+func (a *App) patchNow(ctx context.Context, e page.Patch) (err error) {
 	routed := false
 	if a.dispatcher != nil && len(e.Props) == 1 {
-		if _, nounErr := a.store.Get(context.Background(), domain.Ref{Kind: "noun", ID: e.Ref.Kind}); nounErr == nil {
+		if _, nounErr := a.store.Get(ctx, domain.Ref{Kind: "noun", ID: e.Ref.Kind}); nounErr == nil {
 			for k, v := range e.Props {
 				if v != nil {
-					_, err = a.dispatcher.Execute(context.Background(), "record.set", map[string]any{
+					_, err = a.dispatcher.Execute(ctx, "record.set", map[string]any{
 						"kind":  e.Ref.Kind,
 						"id":    e.Ref.ID,
 						"key":   k,
@@ -83,15 +98,9 @@ func (a *App) applyPagePatch(p page.Page, e page.Patch) {
 		}
 	}
 	if !routed {
-		_, err = a.store.Patch(context.Background(), e.Ref, e.Props)
+		_, err = a.store.Patch(ctx, e.Ref, e.Props)
 	}
-	if err != nil && e.Status {
-		a.ui.setStatus(a.store.NotSaved(context.Background(), e.Ref, err).Error(), true)
-	}
-	a.refreshCacheIfNeeded()
-	if e.Action != "" {
-		a.do(p, page.Finished{Action: e.Action, Err: err})
-	}
+	return err
 }
 
 // ensureFocusedFSRecord materializes an untracked focused `file` or `dir`

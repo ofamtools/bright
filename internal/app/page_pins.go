@@ -116,8 +116,16 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 		if err != nil {
 			return false, "", err
 		}
+		if shown, ok := a.store.Latest().Record(rec.Ref()); ok {
+			rec = shown // with what is not saved yet
+		}
 		next := !rec.BoolProp("pinned")
-		if _, err := a.store.SetProperty(ctx, rec.Ref(), "pinned", next); err != nil {
+		if a.showsWritesFirst() {
+			err = a.saveSoon(rec.Ref(), map[string]any{"pinned": next}, nil, func(error) {})
+		} else {
+			_, err = a.store.SetProperty(ctx, rec.Ref(), "pinned", next)
+		}
+		if err != nil {
 			return false, "", err
 		}
 		if !next {

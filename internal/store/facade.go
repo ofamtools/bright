@@ -5,8 +5,10 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 )
 
 // The Store is its own facade. Nobody outside this package gets the database, a transaction or the
@@ -17,28 +19,58 @@ import (
 //   - Every write says what it touched. The Refresher reads only that again, in the background, and
 //     publishes the next Snapshot. A write is done when that is out, so whoever wrote finds it.
 //   - Who reads a Snapshot takes one pointer. No lock is held, and no write is waited for.
+//   - Write saves in the background. The windows show the change at once: what they get is the saved
+//     Snapshot with the open writes laid over it (shown_view.go), as one more Snapshot. So lists,
+//     counts and versions have it, and nobody who reads or draws has to know of open writes.
 //   - Get, List, Related and the like answer from memory only when it is certain that no other
 //     process wrote meanwhile. To know that costs one small question to SQLite.
 //   - A Window does not ask even that. It shows what this process knows, and learns of the writes
 //     of others from CheckOutside. That is what a frame needs, and it reads no table.
+//
+// Store.Get and its like give what is saved, also to whoever checks before a write. What the owner
+// sees, open writes included, is what a Window and Latest give.
 //
 // Nobody has to say what is out of date: Snapshot.Version tells of each noun whether it changed.
 // A program without a Window, such as one call of the CLI, keeps nothing and reads the tables.
 
 // memory is the newest Snapshot of a Store and the Refresher that makes the next one.
 type memory struct {
-	now  atomic.Pointer[Snapshot]  // nil until a Window wants it, and after Close
-	work atomic.Pointer[Refresher] // the same
-	mu   sync.Mutex                // guards closed, and that only one Refresher starts
-	over bool
+	saved atomic.Pointer[Snapshot]  // nil until a Window wants it, and after Close
+	view  shownView                 // what the windows show: saved, and the open writes
+	work  atomic.Pointer[Refresher] // the same
+	mu    sync.Mutex                // guards closed, and that only one Refresher starts
+	over  bool
 
 	hearMu sync.RWMutex
 	heard  map[int]func()
 	nextID int
 }
 
-// latest is the newest snapshot, or nil.
-func (m *memory) latest() *Snapshot { return m.now.Load() }
+// latest is the newest snapshot of what is saved, or nil.
+func (m *memory) latest() *Snapshot { return m.saved.Load() }
+
+// shown is the newest snapshot for a window, or nil.
+func (m *memory) shown() *Snapshot { return m.view.latest() }
+
+// begin shows a write that is not saved yet.
+func (m *memory) begin(rec domain.Record, set map[string]any, now time.Time) optimistic.Request {
+	defer m.say()
+	return m.view.begin(rec, set, now)
+}
+
+func (m *memory) retry(id optimistic.OpID, saved domain.Record, now time.Time) (optimistic.Request, bool) {
+	defer m.say()
+	return m.view.retry(id, saved, now)
+}
+
+func (m *memory) settle(r optimistic.Receipt) {
+	defer m.say()
+	m.view.settle(r)
+}
+
+func (m *memory) dismiss(id optimistic.OpID)     { m.view.dismiss(id) }
+func (m *memory) writes() []optimistic.PendingOp { return m.view.list() }
+func (m *memory) drawn()                         { m.view.drawn() }
 
 // nudge is for whoever moves the epoch.
 func (m *memory) nudge() {
@@ -61,7 +93,13 @@ func (m *memory) open(s *Store) (*Refresher, error) {
 }
 
 func (m *memory) publish(next *Snapshot) {
-	m.now.Store(next)
+	m.saved.Store(next)
+	m.view.take(next)
+	m.say()
+}
+
+// say tells those who listen that a window has something new to show.
+func (m *memory) say() {
 	m.hearMu.RLock()
 	defer m.hearMu.RUnlock()
 	for _, fn := range m.heard {
@@ -121,12 +159,14 @@ func (m *memory) close() {
 	if work != nil {
 		work.stop()
 	}
-	m.now.Store(nil)
+	m.saved.Store(nil)
+	m.view.close()
 }
 
-// Latest is the newest snapshot. Before the first Window, and after Close, it is an empty one.
+// Latest is the newest snapshot, with the open writes. Before the first Window, and after Close, it
+// is an empty one.
 func (s *Store) Latest() *Snapshot {
-	if now := s.memory.latest(); now != nil {
+	if now := s.memory.shown(); now != nil {
 		return now
 	}
 	return noSnapshot
@@ -253,6 +293,9 @@ func (w *Window) take(now *Snapshot) Changes {
 // Epoch is the epoch of the store that the lists are of.
 func (w *Window) Epoch() int64 { return w.shown.Epoch() }
 
+// Number is Snapshot.Number of what the lists are of.
+func (w *Window) Number() int64 { return w.shown.Number() }
+
 // Version is Snapshot.Version of what the lists are of.
 func (w *Window) Version(kinds ...string) int64 { return w.shown.Version(kinds...) }
 
@@ -273,7 +316,7 @@ func (w *Window) List(q domain.Query) []domain.Record { return w.shown.List(q) }
 // Latest is the newest snapshot.
 func (w *Window) Latest() *Snapshot { return w.store.Latest() }
 
-// Record is a record that is saved, archived or not.
+// Record is a record as the owner sees it, archived or not.
 func (w *Window) Record(ref domain.Ref) (domain.Record, bool) { return w.Latest().Record(ref) }
 
 // Links are the relations that start or end at a record, the newest first.
