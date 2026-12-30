@@ -1,4 +1,4 @@
-{"version":"v0.3.267",
+{"version":"v0.3.268",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -512,6 +512,8 @@
 ,{"id":"prs.repos","title":"Repos for Pull Requests","value":"all"}
 ,{"id":"prs.sizes","title":"Pull Request Sizes","value":"50,300,1000"}
 ,{"id":"prs.sort","title":"Sort Pull Requests By","value":"need"}
+,{"id":"queue.auto_close_merged_entries","title":"Auto-Close Already-Merged Queue Entries","value":true}
+,{"id":"queue.auto_spawn_branch_repair","title":"Auto-Spawn Branch Repair Agent","value":true}
 ,{"id":"queue.forward_moving_release","title":"Forward-Moving Releases","value":true}
 ,{"id":"queue.repair_alert_threshold","title":"Alert at Repair Attempt","value":3}
 ,{"id":"queues.auto_drain_stalled","title":"Auto-Drain Stalled Release Queues","value":true}

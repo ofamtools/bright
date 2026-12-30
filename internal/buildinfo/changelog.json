@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.268",
+  "date": "2026-12-30",
+  "summary": "Rebase-first release, dirty-tree review, auto-spawn repair & auto-close merged entries",
+  "changes": [
+    {
+      "text": "Rebase-first release, dirty-tree review, auto-spawn repair & auto-close merged entries",
+      "look": "Releases always rebase main onto origin/main then the feature branch onto main; dirty checkouts spawn a review agent (asking the owner if unsure); conflicts and serious failures spawn a fresh repair a"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.267",
   "date": "2026-12-30",
   "summary": "Stable pane list sort time; replace Agents with Panes",
