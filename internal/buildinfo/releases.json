@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.245","since":"v0.3.244"},
 {"version":"v0.3.244","since":"v0.3.241",
 "settings":[
 {"what":"new","now":{"id":"history.event_retention_days","title":"Event Ledger Retention Days","value":30}}

@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.245",
+  "date": "2026-12-30",
+  "summary": "Hardened deterministic 6-step serial release pipeline with forward-moving give-back",
+  "changes": [
+    {
+      "text": "Hardened deterministic 6-step serial release pipeline with forward-moving give-back",
+      "look": "Replaces LLM news step with deterministic plain-news.sh, fixes multi-line JSON parsing and cleanEnv in serial-ship.sh/serial-install.sh, fixes out-install skipped-ship handling, parses numeric strings"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.244",
   "date": "2026-12-30",
   "summary": "Fast unread-pane rendering, card last-response + XML tag styling, universal heading spacing & By Pane scroll markers, and vim exit turn guard",
