@@ -174,13 +174,13 @@ func (u *uiState) savedPaneByID(id string) (domain.Record, bool) {
 	if id == "" {
 		return domain.Record{}, false
 	}
+	if rec, ok := u.loaded(domain.Ref{Kind: "pane", ID: id}); ok {
+		return rec, true
+	}
 	for _, p := range u.listOf("pane") {
 		if p.ID == id {
 			return p, true
 		}
-	}
-	if rec, ok := u.loaded(domain.Ref{Kind: "pane", ID: id}); ok {
-		return rec, true
 	}
 	return domain.Record{}, false
 }

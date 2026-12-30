@@ -80,6 +80,15 @@ func AnswerPreview(md string) string {
 	return strings.Join(kept, "\n")
 }
 
+// TurnHasAnswer reports whether a turn carries a non-empty answer without running
+// Markdown preview formatting or regular expressions.
+func TurnHasAnswer(turn Record) bool {
+	if !AnswerFromAgent(turn) {
+		return strings.TrimSpace(turn.StringProp("response")) != ""
+	}
+	return strings.TrimSpace(AnswerOf(turn)) != ""
+}
+
 // TurnAnswer is a turn's answer for a card. What was read from the screen is short and
 // plain already, and stays as it is.
 func TurnAnswer(turn Record) string {

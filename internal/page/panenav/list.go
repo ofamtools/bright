@@ -189,7 +189,6 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 			}
 		}
 	}
-	unreadByPane := UnreadFinishedPanes(s)
 	showUnread := s.Flag(SidebarUnreadPanesSetting, true)
 	activeOnly := page.NewActivePanes(s)
 	_, scoped := page.ActiveScope(s)
@@ -232,7 +231,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 		if !open && !opts.IncludeClosed {
 			continue
 		}
-		it := makePaneItem(s, rec, wp, asksByPane[rec.ID], unreadByPane[rec.ID], pal)
+		it := makePaneItem(s, rec, wp, asksByPane[rec.ID], 0, pal)
 		if !open {
 			if matcher.IsEmpty() || matchesSearch(it, matcher) {
 				closedItems = append(closedItems, it)
@@ -243,6 +242,9 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 			openItems = append(openItems, it)
 		}
 	}
+	if showUnread {
+		attachUnreadCounts(s, openItems)
+	}
 	if opts.IncludeClosed {
 		live := map[string]bool{}
 		for rec := range s.LivePanes() {
@@ -252,7 +254,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 			if seen[rec.ID] || live[rec.ID] || isHidden(rec) || !onTask(s, rec, opts.TaskFilter) {
 				continue
 			}
-			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], unreadByPane[rec.ID], pal)
+			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], 0, pal)
 			it.Open, it.State = false, StateClosed
 			if matcher.IsEmpty() || matchesSearch(it, matcher) {
 				closedItems = append(closedItems, it)
@@ -337,7 +339,10 @@ func IsFinishedUnreadTurn(tr domain.Record) bool {
 	if st == "working" || st == "running" {
 		return false
 	}
-	return st == "done" || strings.TrimSpace(domain.TurnAnswer(tr)) != ""
+	if st == "done" || st == "answered" {
+		return true
+	}
+	return domain.TurnHasAnswer(tr)
 }
 
 // UnreadFinishedPanes counts unread completed non-shell turns per pane ID.
@@ -355,6 +360,49 @@ func UnreadFinishedPanes(s page.Snapshot) map[string]int {
 		}
 	}
 	return counts
+}
+
+// attachUnreadCounts populates Unread on open idle panes, short-circuiting when none exist
+// and using the cached Snapshot capability when available.
+func attachUnreadCounts(s page.Snapshot, openItems []Item) {
+	var idleIdx []int
+	for i := range openItems {
+		if openItems[i].Open && openItems[i].State == StateIdle {
+			idleIdx = append(idleIdx, i)
+		}
+	}
+	if len(idleIdx) == 0 {
+		return
+	}
+	if u, ok := s.(page.PaneUnreadTurns); ok {
+		for _, i := range idleIdx {
+			n := u.PaneUnreadTurns(openItems[i].PaneID)
+			if n == 0 && openItems[i].Record.BoolProp("unread") {
+				n = 1
+			}
+			openItems[i].Unread = n
+		}
+		return
+	}
+	want := make(map[string]bool, len(idleIdx))
+	for _, i := range idleIdx {
+		want[openItems[i].PaneID] = true
+	}
+	counts := make(map[string]int, len(idleIdx))
+	for tr := range s.Records("turn") {
+		pid := strings.TrimSpace(tr.StringProp("paneId"))
+		if pid == "" || !want[pid] || !IsFinishedUnreadTurn(tr) {
+			continue
+		}
+		counts[pid]++
+	}
+	for _, i := range idleIdx {
+		n := counts[openItems[i].PaneID]
+		if n == 0 && openItems[i].Record.BoolProp("unread") {
+			n = 1
+		}
+		openItems[i].Unread = n
+	}
 }
 
 func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount, unreadCount int, pal render.Palette) Item {

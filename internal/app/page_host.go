@@ -248,6 +248,7 @@ var _ interface {
 	agents.Tiling
 	page.PaneFamily
 	page.PaneTurns
+	page.PaneUnreadTurns
 	page.StoredSteps
 	page.UnifiedSideNavHost
 	page.UndoTreeSource
@@ -359,6 +360,7 @@ func (d pageSnapshot) ChildPanes(paneID string) []domain.Record  { return d.app.
 func (d pageSnapshot) PaneAlive(paneID string) bool              { return d.app.isPaneAliveForFeed(paneID) }
 func (d pageSnapshot) AlivePanes() []string                      { return d.app.alivePanes() }
 func (d pageSnapshot) PaneLatestTurn(paneID string) time.Time    { return d.lib.paneLatestTurn(paneID) }
+func (d pageSnapshot) PaneUnreadTurns(paneID string) int         { return d.app.paneUnreadTurns(paneID) }
 func (d pageSnapshot) LinkedTasks(ref domain.Ref) []string       { return d.lib.linkedTaskIDs(ref) }
 func (d pageSnapshot) TrackedTasks(ref domain.Ref) []string      { return d.ui.trackedTasks(ref) }
 func (d pageSnapshot) Relations(edge string) []domain.Relation   { return d.ui.relations(edge) }

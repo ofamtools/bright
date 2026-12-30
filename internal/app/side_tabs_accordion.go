@@ -81,7 +81,31 @@ func (a *App) activeSideNav() page.SideNav {
 	return nav
 }
 
+func (a *App) hasAnyUnreadIdlePane() bool {
+	if a.mux == nil {
+		return false
+	}
+	for _, p := range a.mux.List() {
+		if p.Status == "exited" || p.Status == "running" {
+			continue
+		}
+		if p.Status == "needs_input" && !domain.IsShellHarness(p.Harness) {
+			continue
+		}
+		if a.paneUnreadTurns(p.ID) > 0 {
+			return true
+		}
+		if saved, ok := a.ui.savedPaneByID(p.ID); ok && saved.BoolProp("unread") {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) unreadPanesSideNavSection(snap page.Snapshot, pid pageID, nav page.SideNav) (page.SideNavSection, bool) {
+	if !a.hasAnyUnreadIdlePane() {
+		return page.SideNavSection{}, false
+	}
 	pal := a.ui.currentPalette()
 	opts := panenav.Options{StablePanes: true}
 	if pid == pageAgents {
