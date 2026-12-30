@@ -107,6 +107,19 @@ func (f *Finder) Find(turn domain.Record) (Found, error) {
 		}
 		return f.within(turn, talk)
 	}
+	if f.store != nil {
+		if pid := strings.TrimSpace(turn.StringProp("paneId")); pid != "" {
+			if pane, err := f.store.Get(f.ctx, domain.Ref{Kind: "pane", ID: pid}); err == nil {
+				if path := strings.TrimSpace(pane.StringProp("transcriptPath")); path != "" {
+					if talk := f.talk(tool, path); talk != nil {
+						if found, err := f.within(turn, talk); err == nil {
+							return found, nil
+						}
+					}
+				}
+			}
+		}
+	}
 	var talks []*transcript.Reader
 	for _, path := range transcript.Find(f.home, tool, turn.CreatedAt.Add(-time.Minute)) {
 		session, mine := transcript.SessionOf(tool, path), turn.StringProp("sessionId")

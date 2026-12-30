@@ -49,6 +49,12 @@ func Missing(turn domain.Record) bool {
 	return empty || !domain.PromptFromAgent(turn) || !domain.AnswerFromAgent(turn) || cut("prompt") || cut("response")
 }
 
+// Live reports whether an unfinished turn can read the agent's latest non-final response
+// directly from its saved conversation file.
+func Live(turn domain.Record) bool {
+	return domain.UnfinishedStatus(turn.StringProp("status")) && transcript.Saves(turn.StringProp("harness"))
+}
+
 // Whole is the turn with its whole prompt and response, from the store or from the file of
 // the agent. It reads files, so a page must not wait for it. The copy is for reading only.
 func Whole(ctx context.Context, st *store.Store, turn domain.Record) domain.Record {
@@ -91,18 +97,35 @@ func Answered(ctx context.Context, st *store.Store, turns []domain.Record) []dom
 // All is Whole for many turns, and reads each file once.
 func All(ctx context.Context, st *store.Store, turns []domain.Record) []domain.Record {
 	out := turns
-	var f *Finder
+	var f, liveFinder *Finder
 	stored := false // nothing but what is stored
 	showShared := true
+	initShared := func() {
+		if f != nil {
+			return
+		}
+		f = NewFinder(ctx, st, 0)
+		stored = f.blind() || ScreenOnly(ctx, st)
+		showShared = ShowSharedAnswer(ctx, st)
+		out = append([]domain.Record(nil), turns...)
+	}
 	for i, turn := range turns {
-		if !Missing(turn) {
+		missing := Missing(turn)
+		live := !missing && Live(turn)
+		if !missing && !live {
 			continue
 		}
-		if f == nil {
-			f = NewFinder(ctx, st, 0)
-			stored = f.blind() || ScreenOnly(ctx, st)
-			showShared = ShowSharedAnswer(ctx, st)
-			out = append([]domain.Record(nil), turns...)
+		initShared()
+		if live {
+			if stored {
+				continue
+			}
+			if liveFinder == nil {
+				liveFinder = NewFinder(ctx, st, transcript.Tail)
+				liveFinder.AtRest()
+			}
+			out[i] = liveFinder.liveResponse(turn)
+			continue
 		}
 		id, own := turn.StringProp(domain.AnsweredWithProp), false
 		if !stored && (id == "" || !domain.PromptFromAgent(turn)) {
@@ -179,13 +202,45 @@ func (f *Finder) whole(turn domain.Record) (copied domain.Record, own bool) {
 	}
 	x := found.Exchange()
 	copied.Props["prompt"], copied.Props["promptSource"] = x.Prompt(), domain.FromTranscript
-	switch answer := x.Answer(); {
+	switch answer := latestExchangeText(x); {
 	case answer != "":
 		copied.Props["response"], copied.Props["captureSource"] = answer, domain.FromTranscript
 	case !domain.AnswerFromAgent(turn) && turn.StringProp("response") != "":
 		copied.Props[NoteProp] = "The agent saved no answer to this. This is what Mabuchii stored."
 	}
 	return copied, x.With() == "" && x.Answer() != ""
+}
+
+// liveResponse reads the latest non-final assistant text for an in-progress turn without
+// attaching error notes when the agent has not written to its file yet.
+func (f *Finder) liveResponse(turn domain.Record) domain.Record {
+	copied := turn.Clone()
+	found, err := f.Find(turn)
+	if err != nil {
+		return copied
+	}
+	x := found.Exchange()
+	if p := strings.TrimSpace(x.Prompt()); p != "" && !domain.PromptFromAgent(turn) {
+		copied.Props["prompt"], copied.Props["promptSource"] = x.Prompt(), domain.FromTranscript
+	}
+	if answer := latestExchangeText(x); answer != "" {
+		copied.Props["response"], copied.Props["captureSource"] = answer, domain.FromTranscript
+	}
+	return copied
+}
+
+func latestExchangeText(x transcript.Exchange) string {
+	if answer := strings.TrimSpace(x.Answer()); answer != "" {
+		return answer
+	}
+	if said := x.Said(); len(said) > 0 {
+		for i := len(said) - 1; i >= 0; i-- {
+			if s := strings.TrimSpace(said[i]); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
 }
 
 // ScreenOnly reads the setting that keeps turns to what the screen shows.

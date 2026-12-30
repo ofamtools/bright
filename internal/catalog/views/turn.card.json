@@ -4,7 +4,7 @@
   "noun": "turn",
   "shape": "card",
   "nounDefault": true,
-  "description": "A closed card of a turn: on the card of a thread first what happened in it (@thread, @turns; switch it off with ui.thread_card_summary), then what you asked, then what the agent answered. Without an answer it shows the last lines of the pane (@tail), then 'no answer yet'. @answer is the last part of the response. When the text could not be read from the agent's file, @note says why.",
+  "description": "A closed card of a turn: on the card of a thread first what happened in it (@thread, @turns; switch it off with ui.thread_card_summary), then what you asked, then the last response received from the agent (@answer, including mid-turn replies, or @lastResponse from the pane). Enable ui.card_pane_snapshot to fall back to raw pane lines (@tail). When the text could not be read from the agent's file, @note says why.",
   "layout": {
     "show": "stack",
     "parts": [
@@ -32,8 +32,8 @@
       {
         "name": "answer",
         "show": "markdown",
-        "when": "!{@thread} && {@answer|@tail}",
-        "text": "`[Agent · {harness|'agent'}]`\n{@answer|@tail} {@more}",
+        "when": "!{@thread} && {@answer|@lastResponse|@tail}",
+        "text": "`[Agent · {harness|'agent'}]`\n{@answer|@lastResponse|@tail} {@more}",
         "style": {
           "lines": 7,
           "tight": true,
@@ -43,8 +43,8 @@
       {
         "name": "answer_short",
         "show": "markdown",
-        "when": "{@thread} && {@answer|@tail}",
-        "text": "`[Agent · {harness|'agent'}]`\n{@answer|@tail} {@more}",
+        "when": "{@thread} && {@answer|@lastResponse|@tail}",
+        "text": "`[Agent · {harness|'agent'}]`\n{@answer|@lastResponse|@tail} {@more}",
         "style": {
           "lines": 4,
           "tight": true,
@@ -54,7 +54,7 @@
       {
         "name": "note",
         "show": "markdown",
-        "when": "!{@answer|@tail} && {@note}",
+        "when": "!{@answer|@lastResponse|@tail} && {@note}",
         "text": "*({@note})*",
         "style": {
           "color": "muted",
@@ -65,7 +65,7 @@
       {
         "name": "waiting",
         "show": "markdown",
-        "when": "!{@answer|@tail} && !{@note} && {status}!=done && {status}!=failed",
+        "when": "!{@answer|@lastResponse|@tail} && !{@note} && {status}!=done && {status}!=failed",
         "text": "`[Agent · {harness|'agent'}]` *no answer yet*",
         "style": {
           "color": "muted"

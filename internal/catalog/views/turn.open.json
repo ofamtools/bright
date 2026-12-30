@@ -4,7 +4,7 @@
   "noun": "turn",
   "shape": "open",
   "nounDefault": true,
-  "description": "A turn in an open card or in a modal: the whole prompt and the whole response. Without a response it shows the last lines of the pane (@tail), then 'no answer yet'. When the text could not be read from the agent's file, @note says why. Of several replies the response is the last one; @earlier says how many came before.",
+  "description": "A turn in an open card or in a modal: the whole prompt and the last response received from the agent (including mid-turn replies before the final answer, or @lastResponse from the pane). Enable ui.card_pane_snapshot to fall back to raw pane lines (@tail). When the text could not be read from the agent's file, @note says why. Of several replies the response is the last one; @earlier says how many came before.",
   "layout": {
     "show": "stack",
     "parts": [
@@ -29,8 +29,8 @@
       {
         "name": "answer",
         "show": "markdown",
-        "when": "{response|@tail}",
-        "text": "`[Agent · {harness|'agent'}]`\n{response|@tail}",
+        "when": "{response|@lastResponse|@tail}",
+        "text": "`[Agent · {harness|'agent'}]`\n{response|@lastResponse|@tail}",
         "style": {
           "color": "dim"
         }
@@ -47,7 +47,7 @@
       {
         "name": "waiting",
         "show": "markdown",
-        "when": "!{response|@tail} && !{@note} && {status}!=done && {status}!=failed",
+        "when": "!{response|@lastResponse|@tail} && !{@note} && {status}!=done && {status}!=failed",
         "text": "`[Agent · {harness|'agent'}]` *no answer yet*",
         "style": {
           "color": "muted"

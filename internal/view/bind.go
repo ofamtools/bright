@@ -144,6 +144,49 @@ var conventions = map[string]string{
 	"defaultPipelineId": "pipeline", "runId": "run", "turnId": "turn", "harness": "harness", "profileId": "profile",
 }
 
+// lastPaneResponse returns the newest non-empty agent response on the same pane as rec.
+func (b *binder) lastPaneResponse(rec domain.Record) string {
+	if rec.Kind != "turn" {
+		return ""
+	}
+	pid := strings.TrimSpace(rec.StringProp("paneId"))
+	if pid == "" {
+		return ""
+	}
+	var bestAgent, bestAny domain.Record
+	newer := func(a, prev domain.Record) bool {
+		if prev.ID == "" {
+			return true
+		}
+		if d := a.CreatedAt.Compare(prev.CreatedAt); d != 0 {
+			return d > 0
+		}
+		return a.ID > prev.ID
+	}
+	for tr := range b.src.Records("turn") {
+		if strings.TrimSpace(tr.StringProp("paneId")) != pid {
+			continue
+		}
+		if strings.TrimSpace(domain.AnswerOf(tr)) == "" {
+			continue
+		}
+		if domain.AnswerFromAgent(tr) {
+			if newer(tr, bestAgent) {
+				bestAgent = tr
+			}
+		} else if newer(tr, bestAny) {
+			bestAny = tr
+		}
+	}
+	if bestAgent.ID != "" {
+		return strings.TrimSpace(domain.AnswerOf(bestAgent))
+	}
+	if bestAny.ID != "" {
+		return strings.TrimSpace(domain.AnswerOf(bestAny))
+	}
+	return ""
+}
+
 // target is the noun that a reference property of kind points at, or "".
 func (b *binder) target(kind, prop string) string {
 	if ps, ok := b.schemas[kind].PropertySpec(prop); ok && ps.Type == domain.PropRef && ps.TargetKind != "" {
@@ -172,6 +215,8 @@ func (b *binder) path(p string, it item) string {
 		switch name {
 		case "answer":
 			return domain.AnswerOf(it.rec)
+		case "lastResponse":
+			return b.lastPaneResponse(it.rec)
 		case "summary":
 			if it.rec.Kind != "turn" {
 				return it.rec.StringProp("summary")

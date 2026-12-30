@@ -15,6 +15,7 @@ const (
 	KindList
 	KindDivider
 	KindFileBlock
+	KindXMLBlock
 	KindParagraph
 )
 
@@ -38,6 +39,11 @@ type Block interface{ Kind() BlockKind }
 type Blank struct{}
 type Divider struct{}
 type FileBlock struct{ Raw string }
+type XMLBlock struct {
+	Tag    string
+	Attrs  string
+	Blocks []Block
+}
 type Paragraph struct{ Lines []string }
 type Blockquote struct{ Lines []string }
 type CodeBlock struct {
@@ -89,4 +95,5 @@ func (Checklist) Kind() BlockKind  { return KindChecklist }
 func (List) Kind() BlockKind       { return KindList }
 func (Divider) Kind() BlockKind    { return KindDivider }
 func (FileBlock) Kind() BlockKind  { return KindFileBlock }
+func (XMLBlock) Kind() BlockKind   { return KindXMLBlock }
 func (Paragraph) Kind() BlockKind  { return KindParagraph }

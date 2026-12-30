@@ -50,16 +50,22 @@ func (m *hubMemo) chosenView(rec domain.Record, shape, fallback string, s page.S
 }
 
 // cardLines is the text of a card. What it shows of a turn is not decided here: the turn's
-// view says it (turn.card closed, turn.open for every turn of an open card). The page only
-// offers @tail, the last lines of the pane, for the newest turn, and on the closed card of a
-// thread that shows its newest turn @thread, what happened in all of it, and @turns.
+// view says it (turn.card closed, turn.open for every turn of an open card). The page offers
+// @lastResponse (the last response received from the agent on this thread) for the newest
+// turn, @tail only when ui.card_pane_snapshot is enabled, and on the closed card of a thread
+// that shows its newest turn @thread and @turns.
 func (m *hubMemo) cardLines(card threadCard, iw int, open bool, pal render.Palette, s page.Snapshot) []threadCardLine {
 	iw = max(8, iw)
+	lastResp := domain.LastAgentResponse(card.turns)
+	paneSnap := s != nil && s.Flag(domain.CardPaneSnapshotSetting, false)
 	var lines []threadCardLine
 	add := func(turn domain.Record, shape, fallback string, newest bool) {
 		facts := domain.Facts{Page: "tasks"}
 		if newest && card.paneID != "" {
-			facts.Extra = map[string]string{"@tail": strings.Join(s.RecentLines(card.paneID, 6), "\n")}
+			facts.Extra = map[string]string{"@lastResponse": lastResp}
+			if paneSnap {
+				facts.Extra["@tail"] = strings.Join(s.RecentLines(card.paneID, 6), "\n")
+			}
 			if !open && s.Flag(domain.ThreadCardSummarySetting, true) {
 				facts.Extra["@thread"] = domain.ThreadDigest(card.turns, threadDigestTurns)
 				facts.Extra["@turns"] = strconv.Itoa(len(card.turns))

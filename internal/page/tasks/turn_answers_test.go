@@ -64,3 +64,62 @@ func TestTurnCardsShowWhatTheTurnViewSays(t *testing.T) {
 	delete(s.records, "view")
 	byDefault("after the changed view is removed")
 }
+
+// When the newest turn has no final response yet, closed and expanded thread cards show the
+// last response received from the agent instead of the small pane snapshot (@tail), unless
+// ui.card_pane_snapshot is explicitly enabled.
+func TestTurnCardsPreferLastAgentResponseOverPaneSnapshot(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New()
+	s := newFakeSnap()
+	s.w, s.h, s.fw = 140, 38, 140
+	s.flags["ui.tasks_hub_split"] = true
+	s.flags["ui.tasks_thread_cards"] = true
+	s.flags[domain.ThreadCardSummarySetting] = false
+	s.tails = map[string][]string{"p1": {"RAW TERMINAL SNAPSHOT LINE"}}
+
+	t1 := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	t2 := t1.Add(time.Minute)
+	earlier := rec("turn", "tr1", map[string]any{
+		"taskId": "t1", "paneId": "p1", "status": "done", "captureSource": domain.FromTranscript,
+		"prompt":   "First question",
+		"response": "Last agent reply from earlier turn.",
+	})
+	earlier.CreatedAt, earlier.UpdatedAt = t1, t1
+	working := rec("turn", "tr2", map[string]any{
+		"taskId": "t1", "paneId": "p1", "status": "working",
+		"prompt": "Follow-up while working",
+	})
+	working.CreatedAt, working.UpdatedAt = t2, t2
+
+	s.records["task"] = []domain.Record{rec("task", "t1", map[string]any{"title": "Checkout", "status": "in_progress", "level": 1})}
+	s.records["turn"] = []domain.Record{earlier, working}
+	p.Do(FocusHub(threadTab), s)
+
+	renderRight := func() string {
+		s.version++
+		return sliceColumns(screenPlain(renderScreen(p, s, 140, 38)), max(36, 140*42/100)+2, 138)
+	}
+	closed := renderRight()
+	if !strings.Contains(closed, "Last agent reply from earlier turn.") {
+		t.Errorf("closed card should show last agent response:\n%s", closed)
+	}
+	if strings.Contains(closed, "RAW TERMINAL SNAPSHOT LINE") {
+		t.Errorf("closed card should not show pane snapshot by default:\n%s", closed)
+	}
+
+	// Expand the card: still shows the agent response, never the raw pane snapshot.
+	p.(*Page).expanded[working.Ref()] = true
+	expanded := renderRight()
+	if !strings.Contains(expanded, "Last agent reply from earlier turn.") || strings.Contains(expanded, "RAW TERMINAL SNAPSHOT LINE") {
+		t.Errorf("expanded card should prefer last agent response over pane snapshot:\n%s", expanded)
+	}
+
+	// With no prior agent responses, opt-in ui.card_pane_snapshot restores @tail.
+	s.records["turn"] = []domain.Record{working}
+	s.flags[domain.CardPaneSnapshotSetting] = true
+	withSnap := renderRight()
+	if !strings.Contains(withSnap, "RAW TERMINAL SNAPSHOT LINE") {
+		t.Errorf("opt-in ui.card_pane_snapshot should show pane snapshot when no response exists:\n%s", withSnap)
+	}
+}

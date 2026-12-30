@@ -110,6 +110,8 @@ func RenderBlocks(blocks []Block, opts Options) []Line {
 				}
 			}
 			lines = renderParagraph(parse.Paragraph{Lines: strings.Split(b.Raw, "\n")}, w, opts.Transform)
+		case XMLBlock:
+			lines = renderXMLBlock(b, w, opts)
 		case parse.Paragraph:
 			lines = renderParagraph(b, w, opts.Transform)
 		}

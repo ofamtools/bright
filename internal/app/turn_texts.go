@@ -15,7 +15,10 @@ import (
 )
 
 // keepTurnTexts bounds the texts that the app holds in memory, in bytes.
-const keepTurnTexts = 16 << 20
+const (
+	keepTurnTexts            = 16 << 20
+	defaultLiveRefreshPeriod = 2 * time.Second
+)
 
 // turnTexts gives pages the whole text of turns that Bright has not stored. It reads the
 // files of the agents in the background; until then a page shows what is stored.
@@ -31,13 +34,15 @@ type turnTexts struct {
 	redraw       func()
 	all          bool            // the setting: all replies of a turn joined, as before
 	allHarnesses string          // comma-separated harnesses that always show all intermediate replies
+	liveRefresh  time.Duration   // refresh period for unfinished live turns (from turns.live_refresh_seconds)
 	opened       map[string]bool // turns whose earlier replies are open
 }
 
 // turnCopy is what was read for a turn, as the turn was then.
 type turnCopy struct {
-	turn domain.Record
-	of   time.Time
+	turn    domain.Record
+	of      time.Time
+	checked time.Time
 }
 
 func newTurnTexts(st *store.Store, limit int, redraw func()) *turnTexts {
@@ -97,6 +102,13 @@ func (t *turnTexts) news() bool {
 	return arrived
 }
 
+func (t *turnTexts) refreshEvery() time.Duration {
+	if t.liveRefresh > 0 {
+		return t.liveRefresh
+	}
+	return defaultLiveRefreshPeriod
+}
+
 // shown is the turns as pages show them. Only copies change, never the records.
 func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 	t.mu.Lock()
@@ -107,6 +119,17 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 		if turntext.Missing(turn) {
 			have, ok := t.texts[turn.ID]
 			if !ok || !have.of.Equal(turn.UpdatedAt) {
+				missing = append(missing, turn)
+			}
+			if ok {
+				if &out[0] == &turns[0] {
+					out = slices.Clone(turns)
+				}
+				out[i] = withText(turn, have.turn)
+			}
+		} else if turntext.Live(turn) {
+			have, ok := t.texts[turn.ID]
+			if !ok || !have.of.Equal(turn.UpdatedAt) || time.Since(have.checked) >= t.refreshEvery() {
 				missing = append(missing, turn)
 			}
 			if ok {
@@ -224,23 +247,47 @@ func withText(turn, read domain.Record) domain.Record {
 func (t *turnTexts) read(turns []domain.Record) {
 	slices.SortFunc(turns, func(a, b domain.Record) int { return b.CreatedAt.Compare(a.CreatedAt) })
 	got := turntext.All(context.Background(), t.store, turns)
-	t.mu.Lock()
-	for i, turn := range got {
-		t.keep(turn, turns[i].UpdatedAt)
+	refresh := defaultLiveRefreshPeriod
+	if t.store != nil {
+		if rec, err := t.store.Get(context.Background(), domain.Ref{Kind: "setting", ID: domain.LiveRefreshSecondsSetting}); err == nil {
+			if sec := rec.IntProp("value"); sec > 0 {
+				refresh = time.Duration(sec) * time.Second
+			}
+		}
 	}
-	t.busy, t.arrived = false, true
+	t.mu.Lock()
+	t.liveRefresh = refresh
+	changed := false
+	for i, turn := range got {
+		if t.keep(turn, turns[i].UpdatedAt) {
+			changed = true
+		}
+	}
+	t.busy = false
+	if changed {
+		t.arrived = true
+	}
 	t.mu.Unlock()
-	t.redraw()
+	if changed {
+		t.redraw()
+	}
 }
 
 // keep holds a text. When there is no more room, a turn keeps what is stored of it, so the
-// same files are not read over and over.
-func (t *turnTexts) keep(turn domain.Record, of time.Time) {
+// same files are not read over and over. It reports whether the displayed text changed.
+func (t *turnTexts) keep(turn domain.Record, of time.Time) bool {
 	size := func(rec domain.Record) int { return len(rec.StringProp("prompt")) + len(rec.StringProp("response")) }
-	t.size -= size(t.texts[turn.ID].turn)
+	prev, had := t.texts[turn.ID]
+	t.size -= size(prev.turn)
 	if t.size+size(turn) > t.limit {
 		turn = domain.Record{ID: turn.ID, Props: map[string]any{turntext.NoteProp: "Too many texts are open to read this one from the agent's file. This is what Mabuchii stored."}}
 	}
 	t.size += size(turn)
-	t.texts[turn.ID] = turnCopy{turn: turn, of: of}
+	t.texts[turn.ID] = turnCopy{turn: turn, of: of, checked: time.Now()}
+	if !had {
+		return true
+	}
+	return prev.turn.StringProp("response") != turn.StringProp("response") ||
+		prev.turn.StringProp("prompt") != turn.StringProp("prompt") ||
+		prev.turn.StringProp(turntext.NoteProp) != turn.StringProp(turntext.NoteProp)
 }
