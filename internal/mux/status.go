@@ -153,6 +153,7 @@ func (s *paneSession) info() PaneInfo {
 	startedAt := s.startedAt
 	id := s.id
 	pid := s.pid
+	altEpoch := s.altEpoch
 	agentHooked := s.agentHooked
 	reportsPrompts := s.reportsPrompts
 	agentStatus := s.agentStatus
@@ -170,6 +171,12 @@ func (s *paneSession) info() PaneInfo {
 	}
 
 	shell := s.shellState()
+	childFront := false
+	if alive && pid > 0 {
+		if front := s.front(); front != 0 && front != pid {
+			childFront = true
+		}
+	}
 	status := s.computeRunStatus(now, alive, needsInput, repainting, lastOut, workOut, harness, command, shell, agentHooked, reportsPrompts, agentStatus, agentStatusAt, hasOverrideCmd, hasInitialTask)
 
 	box, unsent := s.input.export()
@@ -177,6 +184,8 @@ func (s *paneSession) info() PaneInfo {
 		Box:        box,
 		Unsent:     unsent,
 		Typed:      s.input.everTyped(),
+		ChildFront: childFront,
+		AltEpoch:   altEpoch,
 		Shell:      shell,
 		ID:         id,
 		Title:      title,
