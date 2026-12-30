@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.277",
+  "date": "2026-12-30",
+  "summary": "PR 3: Non-Blocking Daemon Key Queue & Async Pane Pictures",
+  "changes": [
+    {
+      "text": "PR 3: Non-Blocking Daemon Key Queue & Async Pane Pictures",
+      "look": "0 blocking daemon IPC calls during renderAndFlush or live-pane keystroke forwarding; keys go through an ordered non-blocking queue on its own pipe; pane pictures & resizes fetch asynchronously."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.276",
   "date": "2026-12-30",
   "summary": "PR 2: Leave Unchanged Auto-Links Alone + Real SQL LIMIT",
