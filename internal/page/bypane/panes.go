@@ -61,18 +61,18 @@ type detail struct {
 
 // records is every list sorted by pane. It is built once after the data changed.
 type records struct {
-	rows                                               []paneRow
-	turns, questions, documents, prs, services         map[string][]domain.Record
-	extraByPane, extraByTask                           map[string]map[string][]domain.Record
-	links                                              []domain.Relation
-	work                                               worklinks.Links
-	senders                                            talk.Senders
-	topics                                             talk.Topics
-	topicRows, stablePanes                             bool
-	allDotBadges, badgeSection, docRowsOn, includeCode bool
-	defaultBadge                                       string
-	pills                                              refpill.Set
-	style                                              view.MarkdownStyle
+	rows                                                            []paneRow
+	turns, questions, documents, prs, services                      map[string][]domain.Record
+	extraByPane, extraByTask                                        map[string]map[string][]domain.Record
+	links                                                           []domain.Relation
+	work                                                            worklinks.Links
+	senders                                                         talk.Senders
+	topics                                                          talk.Topics
+	topicRows, stablePanes                                          bool
+	allDotBadges, badgeSection, docRowsOn, includeCode, unreadBadge bool
+	defaultBadge                                                    string
+	pills                                                           refpill.Set
+	style                                                           view.MarkdownStyle
 }
 
 func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) bool) map[string][]domain.Record {
@@ -144,6 +144,7 @@ func load(s page.Snapshot, k shelf) records {
 		defaultBadge: defaultBadgeSetting(s),
 		docRowsOn:    s.Flag(sections.DocRowsSetting, true),
 		includeCode:  s.Flag(domain.CodeFileInArtifactsSetting, false),
+		unreadBadge:  s.Flag(sections.UnreadBadgeSetting, true),
 	}
 	for _, kind := range sections.CachedExtraKinds {
 		idx := kept(k, "extra:"+kind, versionOf(s, kind), func() sections.OwnerIndex { return sections.ByOwner(s.Records(kind)) })
@@ -312,10 +313,10 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 	}
 	in := sections.PaneInput{
 		Pane: row.rec, TaskID: cmp.Or(worklinks.FirstID(tasks), row.taskID), Waiting: row.waiting,
-		TopicCount: len(r.topics.Uses(all)), Worktree: worktree,
+		TopicCount: len(r.topics.Uses(all)), Worktree: worktree, Turns: r.turns[id],
 		Questions: r.questions[id], Documents: r.documents[id], PRs: r.prs[id], Services: r.services[id],
 		ExtraByPane: r.extraByPane, ExtraByTask: r.extraByTask, Relations: r.links,
-		AllDotBadges: r.allDotBadges, BadgeSection: r.badgeSection, IncludeCode: r.includeCode,
+		AllDotBadges: r.allDotBadges, BadgeSection: r.badgeSection, IncludeCode: r.includeCode, UnreadBadge: r.unreadBadge,
 	}
 	badges := sections.BuildBadges(s, in)
 	var docs []sections.DocRow

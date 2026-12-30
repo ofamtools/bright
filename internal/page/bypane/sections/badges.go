@@ -34,6 +34,8 @@ func (b Badge) WithLabel(label string) Badge {
 // BadgeSectionHeading returns the uppercase section header for a selected badge.
 func BadgeSectionHeading(b Badge) string {
 	switch b.Kind() {
+	case UnreadBadgeKind:
+		return "UNREAD"
 	case TopicsBadgeKind:
 		return "TOPICS"
 	case "questions":
@@ -58,17 +60,49 @@ func BadgeSectionHeading(b Badge) string {
 	}
 }
 
-// DefaultBadgeAt returns the index of the badge that ui.by_pane_default_badge names, or 0 when none
-// has that name. An exact kind wins. Otherwise a badge answers to its kind and to its section
-// heading, in singular or plural and in any case: "links", "Decisions", "queue entries".
+// DefaultBadgeAt returns the index of the badge that ui.by_pane_default_badge names, or the first
+// non-unread badge when none matches (returning -1 when only the unread badge is present).
+// An exact kind wins. Otherwise a badge answers to its kind and to its section heading,
+// in singular or plural and in any case: "links", "Decisions", "queue entries".
 func DefaultBadgeAt(badges []Badge, name string) int {
 	if i := slices.IndexFunc(badges, func(b Badge) bool { return b.Kind() == name }); i >= 0 {
 		return i
 	}
-	want := singularName(name)
-	return max(0, slices.IndexFunc(badges, func(b Badge) bool {
-		return singularName(b.Kind()) == want || singularName(BadgeSectionHeading(b)) == want
-	}))
+	if want := singularName(name); want != "" {
+		if i := slices.IndexFunc(badges, func(b Badge) bool {
+			return singularName(b.Kind()) == want || singularName(BadgeSectionHeading(b)) == want
+		}); i >= 0 {
+			return i
+		}
+	}
+	return slices.IndexFunc(badges, func(b Badge) bool { return b.Kind() != UnreadBadgeKind })
+}
+
+// IsUnreadItem reports whether a pane-linked record is unread and should appear in the Unread badge.
+func IsUnreadItem(rec domain.Record) bool {
+	if rec.Kind == "" || rec.ID == "" || rec.BoolProp("archived") {
+		return false
+	}
+	switch rec.Kind {
+	case "pane":
+		return false
+	case "turn":
+		if !rec.BoolProp("unread") || domain.IsShellHarness(rec.StringProp("harness")) {
+			return false
+		}
+		st := strings.ToLower(strings.TrimSpace(rec.StringProp("status")))
+		if st == "working" || st == "running" {
+			return false
+		}
+		if st == "done" || st == "answered" {
+			return true
+		}
+		return domain.TurnHasAnswer(rec)
+	case "question", "decision":
+		return rec.BoolProp("unread") || domain.IsNewDecision(rec)
+	default:
+		return rec.BoolProp("unread")
+	}
 }
 
 func singularName(name string) string {
@@ -104,10 +138,15 @@ var structuralKinds = map[string]bool{
 var extraKindOrder = []string{"link", "page", "snippet", "attachment", "command", "context", "file", "image", "video", "checklist"}
 
 // BuildBadges builds the top badge strip for one pane. When in.AllDotBadges is false,
-// only the 6 classic badges (questions, messages, files, documents, prs, services) are emitted.
+// only the 6 classic badges (questions, messages, files, documents, prs, services) are emitted,
+// plus the leading N unread badge when in.UnreadBadge is on and unread items exist.
 func BuildBadges(s page.Snapshot, in PaneInput) []Badge {
 	questions, documents, prs, services := in.Questions, in.Documents, in.PRs, in.Services
 	extras := map[string][]domain.Record{}
+	var related []domain.Record
+	if in.AllDotBadges || in.UnreadBadge {
+		related = relatedRecords(s, in)
+	}
 	if in.AllDotBadges {
 		seen := map[domain.Ref]bool{}
 		questions, documents, prs, services = nil, nil, nil, nil
@@ -155,8 +194,35 @@ func BuildBadges(s page.Snapshot, in PaneInput) []Badge {
 				}
 			}
 		}
-		for _, rec := range relatedRecords(s, in) {
+		for _, rec := range related {
 			ingest(rec)
+		}
+	}
+
+	var unread []domain.Record
+	if in.UnreadBadge {
+		seenUnread := map[domain.Ref]bool{in.Pane.Ref(): true}
+		addUnread := func(rec domain.Record) {
+			if seenUnread[rec.Ref()] || !IsUnreadItem(rec) {
+				return
+			}
+			seenUnread[rec.Ref()] = true
+			unread = append(unread, rec)
+		}
+		for _, list := range [][]domain.Record{in.Turns, in.Questions, in.Documents, in.PRs, in.Services, related} {
+			for _, rec := range list {
+				addUnread(rec)
+			}
+		}
+		for _, kind := range CachedExtraKinds {
+			for _, rec := range in.ExtraByPane[kind][in.Pane.ID] {
+				addUnread(rec)
+			}
+			if in.TaskID != "" {
+				for _, rec := range in.ExtraByTask[kind][in.TaskID] {
+					addUnread(rec)
+				}
+			}
 		}
 	}
 
@@ -165,6 +231,9 @@ func BuildBadges(s page.Snapshot, in PaneInput) []Badge {
 		if len(recs) > 0 {
 			badges = append(badges, Badge{kind: kind, label: label, urgent: urgent, recs: recs})
 		}
+	}
+	if len(unread) > 0 {
+		add(UnreadBadgeKind, fmt.Sprintf("%d unread", len(unread)), false, unread)
 	}
 	qLabel := Plural(len(questions), "decision")
 	if n := len(QuestionGroups(questions)); n > 1 {
@@ -226,9 +295,21 @@ func OpenBadge(b Badge, paneTitle, paneID string, now time.Time) []page.Effect {
 	case b.Kind() == "messages":
 		return []page.Effect{page.Run{Action: "ui.message.review", Args: map[string]any{"paneId": paneID}}}
 	case len(recs) == 1:
+		if recs[0].Kind == "question" || recs[0].Kind == "decision" || recs[0].Kind == "turn" {
+			return []page.Effect{page.Follow{Record: recs[0]}}
+		}
 		return []page.Effect{page.Open{Ref: recs[0].Ref()}}
 	}
 	pick := page.Pick{Title: b.Label() + " of " + paneTitle, Hint: "enter opens it", Arg: "record"}
+	if b.Kind() == UnreadBadgeKind {
+		for _, row := range RowsForBadge(b, paneID) {
+			rec := row.Record()
+			pick.Choices = append(pick.Choices, page.Choice{
+				ID: rec.Kind + ":" + rec.ID, Label: row.Title(), Detail: row.Meta(), Badge: domain.AgeSince(row.At(), now),
+			})
+		}
+		return []page.Effect{pick}
+	}
 	for _, rec := range recs {
 		pick.Choices = append(pick.Choices, page.Choice{
 			ID: rec.Kind + ":" + rec.ID, Label: rec.Title(), Detail: RecordDetail(rec), Badge: domain.AgeSince(rec.UpdatedAt, now),

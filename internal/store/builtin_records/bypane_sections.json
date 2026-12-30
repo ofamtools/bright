@@ -22,7 +22,7 @@
     },
     "ui.by_pane_default_badge": {
       "category": "feed",
-      "description": "Badge selected by default on each pane when Selected Badge Inline Section is on (for example: topics, documents, links, pages, questions, or first). Falls back to the first available badge.",
+      "description": "Badge selected by default on each pane when Selected Badge Inline Section is on (for example: topics, documents, links, pages, questions, unread, or first). Falls back to the first non-unread badge.",
       "pages": [
         "by_pane"
       ],
@@ -37,6 +37,16 @@
         "by_pane"
       ],
       "title": "Documents & Links Rows in By Pane",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.by_pane_unread_badge": {
+      "category": "feed",
+      "description": "Show a distinct 'N unread' badge at the front of the By pane badge strip (never selected by default) that opens a simple 1-line-each heterogeneous list of every unread item for that pane. Off: hide the unread badge.",
+      "pages": [
+        "by_pane"
+      ],
+      "title": "Unread Items Badge in By Pane",
       "value": true,
       "valueType": "bool"
     }
