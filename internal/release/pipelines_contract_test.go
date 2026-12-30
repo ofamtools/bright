@@ -179,6 +179,9 @@ func TestReleasePipelinesContract(t *testing.T) {
 			}
 			// Check answers to/then/skip and forward-order invariants.
 			for ansName, way := range s.Answers {
+				if strings.EqualFold(s.StepKind, "shell") && ansName != "passed" && ansName != "failed" {
+					t.Errorf("pipeline %q shell step %q answer %q is invalid (shell steps can only say passed or failed)", p.ID, s.ID, ansName)
+				}
 				if way.To != "" {
 					target, ok := stepIdx[way.To]
 					if !ok {

@@ -19,6 +19,11 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 bin=$(command -v mab || command -v bright)
 run_id=${BRIGHT_RUN_ID:-${MAB_RUN_ID:-}}
 
+if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ -f "$BRIGHT_ARTIFACTS_DIR/given-back" ]; then
+	jq -cn '{tag: "", program: "", commit: ""}'
+	exit 0
+fi
+
 put_out=$("$HERE/put-news.sh" "$news_file" "$tag" "$folder" "$commit" "$merged_json" "$commits_json" "$titles_json" "$texts_json")
 news_commit=$(printf '%s\n' "$put_out" | jq -rs 'last | .commit // ""')
 [ -n "$news_commit" ] && [ "$news_commit" != "null" ] || { echo "put-news.sh did not return a commit" >&2; exit 1; }

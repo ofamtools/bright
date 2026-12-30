@@ -38,6 +38,10 @@ if ! git -C "$merged_dir" merge --no-ff --no-edit "$target" >&2; then
 	reason="Merge conflict with origin/main on: ${clashed:-unknown files}. Fetch origin/main, merge or rebase $branch forward onto current origin/main, reconcile upstream changes, verify targeted tests, commit, and hand it in again."
 	if [ -n "$entry_id" ] && [ -n "$bin" ]; then
 		"$bin" queue give_back --id "$entry_id" --reason "$reason" >&2
+		if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ]; then
+			mkdir -p "$BRIGHT_ARTIFACTS_DIR"
+			printf '%s\n' "$reason" >"$BRIGHT_ARTIFACTS_DIR/given-back"
+		fi
 	else
 		echo "clash: $reason" >&2
 		exit 1
@@ -47,7 +51,7 @@ if ! git -C "$merged_dir" merge --no-ff --no-edit "$target" >&2; then
 		--arg base "$base" \
 		--arg reason "$reason" \
 		'{
-			answer: "clashed",
+			givenBack: true,
 			reason: $reason,
 			folder: "",
 			scripts: $scripts,
@@ -74,7 +78,6 @@ jq -cn \
 	--arg base "$base" \
 	--arg tag "$tag" \
 	'{
-		answer: "ok",
 		folder: $folder,
 		scripts: $scripts,
 		merged: [$branch],

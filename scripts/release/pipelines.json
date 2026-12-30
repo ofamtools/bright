@@ -35,37 +35,19 @@
           "id": "out-prep",
           "name": "Fetch, merge branch, and pick next tag",
           "stepKind": "shell",
-          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && perl -e 'alarm 120; exec @ARGV' git fetch --quiet origin && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release/serial-prep.sh\" {{out-take.entryIds}} {{out-take.branches}} {{out-take.commits}}",
-          "answers": {
-            "ok": {
-              "go": "on"
-            },
-            "clashed": {
-              "go": "on",
-              "to": "out-install"
-            }
-          }
+          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && perl -e 'alarm 120; exec @ARGV' git fetch --quiet origin && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release/serial-prep.sh\" {{out-take.entryIds}} {{out-take.branches}} {{out-take.commits}}"
         },
         {
           "id": "out-test",
           "name": "Targeted local tests",
           "stepKind": "shell",
-          "command": "\"{{out-prep.scripts}}\"/serial-test.sh {{out-take.entryIds}} {{out-prep.merged}} {{out-prep.folder}}",
-          "answers": {
-            "passed": {
-              "go": "on"
-            },
-            "given_back": {
-              "go": "on",
-              "to": "out-install"
-            }
-          }
+          "command": "\"{{out-prep.scripts}}\"/serial-test.sh {{out-take.entryIds}} {{out-prep.merged}} {{out-prep.folder}}"
         },
         {
           "id": "out-write-news",
           "name": "Build deterministic changelog news",
           "stepKind": "shell",
-          "command": "\"{{out-prep.scripts}}\"/plain-news.sh {{out-take.titles}} {{out-take.texts}} >\"$BRIGHT_ARTIFACTS_DIR/news.json\" && jq -c '{summary}' \"$BRIGHT_ARTIFACTS_DIR/news.json\""
+          "command": "if [ -f \"$BRIGHT_ARTIFACTS_DIR/given-back\" ]; then printf '{\"summary\": \"\"}\\n'; else \"{{out-prep.scripts}}\"/plain-news.sh {{out-take.titles}} {{out-take.texts}} >\"$BRIGHT_ARTIFACTS_DIR/news.json\" && jq -c '{summary}' \"$BRIGHT_ARTIFACTS_DIR/news.json\"; fi"
         },
         {
           "id": "out-ship",

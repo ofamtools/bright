@@ -17,6 +17,11 @@ logs="$release_work/gate"
 entry_id=$(printf '%s' "$entry_ids_json" | jq -r 'if type == "array" then (.[0] // "") else . end')
 branch=$(printf '%s' "$branches_json" | jq -r 'if type == "array" then (.[0] // "") else . end')
 
+if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ -f "$BRIGHT_ARTIFACTS_DIR/given-back" ]; then
+	jq -cn '{skipped: true}'
+	exit 0
+fi
+
 rc=0
 (
 	for v in $(compgen -v BRIGHT_) $(compgen -v MAB_); do
@@ -26,7 +31,7 @@ rc=0
 ) >&2 || rc=$?
 
 if [ "$rc" -eq 0 ]; then
-	jq -cn '{answer: "passed"}'
+	jq -cn '{passed: true}'
 	exit 0
 fi
 
@@ -55,7 +60,11 @@ Fetch origin/main, merge or rebase ${branch:-your branch} forward onto current o
 
 if [ -n "$entry_id" ] && [ -n "$bin" ]; then
 	"$bin" queue give_back --id "$entry_id" --reason "$reason" >&2
-	jq -cn --arg reason "$reason" '{answer: "given_back", reason: $reason}'
+	if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ]; then
+		mkdir -p "$BRIGHT_ARTIFACTS_DIR"
+		printf '%s\n' "$reason" >"$BRIGHT_ARTIFACTS_DIR/given-back"
+	fi
+	jq -cn --arg reason "$reason" '{givenBack: true, reason: $reason}'
 	exit 0
 fi
 
