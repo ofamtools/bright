@@ -48,10 +48,11 @@ func TestMigrateChecklistItemsLosslessAndIdempotent(t *testing.T) {
 		"level":       1,
 		"tags":        []string{"release", "ops"},
 		"starred":     true,
-		"createdAt":   createdAt,
-		"updatedAt":   updatedAt,
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Patch(ctx, parentItem.Ref(), map[string]any{"createdAt": createdAt, "updatedAt": updatedAt}); err != nil {
 		t.Fatal(err)
 	}
 	childItem, err := st.Create(ctx, "checklist_item", "ci-child", map[string]any{
