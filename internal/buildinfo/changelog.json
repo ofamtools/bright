@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.266",
+  "date": "2026-12-30",
+  "summary": "Picker create-on-missing confirm prompt",
+  "changes": [
+    {
+      "text": "Picker create-on-missing confirm prompt",
+      "look": "Offer and confirm creating a missing record when a picker query finds no match"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.265",
   "date": "2026-12-30",
   "summary": "Pre-spawn folder trust SSOT for configured project & spawned folders",
