@@ -40,8 +40,10 @@ find_branch_wt() {
 skip_with_repair() { # KIND REASON [DIR]
 	local kind=$1 reason=$2 dir=${3:-}
 	if [ -n "$entry_id" ] && [ -n "$bin" ]; then
-		"$bin" queue give_back --id "$entry_id" --reason "$reason" >&2 || true
+		# Spawn/dedupe repair first so repairPaneId/told are wired before give_back triggers tellOf,
+		# avoiding duplicate notifications to the original pane when a single dirty-tree agent owns main.
 		"$HERE/limit.sh" 120 "$HERE/spawn-branch-repair.sh" "$entry_id" "$branch" "$kind" "$reason" "$dir" >&2 || true
+		"$bin" queue give_back --id "$entry_id" --reason "$reason" >&2 || true
 		if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ]; then
 			mkdir -p "$BRIGHT_ARTIFACTS_DIR"
 			printf '%s\n' "$reason" >"$BRIGHT_ARTIFACTS_DIR/given-back"

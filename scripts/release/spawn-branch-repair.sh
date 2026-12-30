@@ -5,10 +5,12 @@
 # gets released instead of sitting orphaned in Given back.
 # KIND is one of: conflict | dirty | failure.
 # Controlled by setting queue.auto_spawn_branch_repair (default true).
-# Deduplicates against any active repair lane/pane for the same branch.
+# Deduplicates against any active repair lane/pane for the same branch, AND for KIND=dirty
+# deduplicates by dirty folder (and open decisions on that folder) so a dirty main checkout
+# never spawns multiple agents or asks the owner the same question twice.
 # Prints JSON {"lane", "pane", "kind", "branch", "skipped"}.
 set -euo pipefail
-[ $# -ge 4 ] || { sed -n '2,8s/^# //p' "$0" >&2; exit 2; }
+[ $# -ge 4 ] || { sed -n '2,10s/^# //p' "$0" >&2; exit 2; }
 entry_id=$1
 branch=$2
 kind=$3
@@ -29,30 +31,6 @@ if [ -n "$entry_id" ]; then
 		jq -c --arg id "$entry_id" '[.data[]? | select(.id == $id) | .props][0] // {}') || entry='{}'
 fi
 prop() { jq -r --arg key "$1" '.[$key] // ""' <<<"$entry"; }
-
-# Check if a live repair pane is already working on this entry or branch.
-live_panes=$("$bin" record list --kind pane --json 2>/dev/null |
-	jq -c '[.data[]? | select((.props.alive // false) == true or (.props.runStatus // "" | IN("running", "working", "needs_input"))) | .id]') || live_panes='[]'
-
-existing_pane=$(prop repairPaneId)
-if [ -n "$existing_pane" ] && jq -e --arg p "$existing_pane" 'index($p) != null' <<<"$live_panes" >/dev/null 2>&1; then
-	jq -cn --arg l "$(prop repairLaneId)" --arg p "$existing_pane" --arg b "$branch" --arg k "$kind" \
-		'{lane: $l, pane: $p, kind: $k, branch: $b, skipped: "already_running"}'
-	exit 0
-fi
-
-open_lane=$("$bin" record list --kind lane --json 2>/dev/null |
-	jq -r --arg b "$branch" --argjson live "$live_panes" '
-		[.data[]? | select(.props.laneStatus | IN("planned", "running", "review"))
-			| select((.props.branch // "") == $b)
-			| select((.props.title // "") | test("^(Repair|Resolve dirty)"))
-			| select((.props.paneId // "") as $p | $p != "" and ($live | index($p) != null))
-			| .id][0] // ""') || open_lane=""
-if [ -n "$open_lane" ]; then
-	jq -cn --arg l "$open_lane" --arg b "$branch" --arg k "$kind" \
-		'{lane: $l, pane: "", kind: $k, branch: $b, skipped: "open_repair_lane"}'
-	exit 0
-fi
 
 main_wt=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 find_branch_wt() {
@@ -77,14 +55,84 @@ if [ -z "$folder" ] && [ -n "$branch" ]; then
 fi
 [ -d "$folder" ] || folder="$main_wt"
 
+# Check live panes so we never double-spawn a repair agent.
+live_panes=$("$bin" record list --kind pane --json 2>/dev/null |
+	jq -c '[.data[]? | select((.props.alive // false) == true or (.props.runStatus // "" | IN("running", "working", "needs_input"))) | .id]') || live_panes='[]'
+
+link_existing() { # LANE PANE NOTE
+	local l=$1 p=$2 note=$3
+	if [ -n "$entry_id" ]; then
+		[ -z "$l" ] || "$bin" record set --kind queue_entry --id "$entry_id" --key repairLaneId --value "$l" >/dev/null 2>&1 || true
+		[ -z "$p" ] || "$bin" record set --kind queue_entry --id "$entry_id" --key repairPaneId --value "$p" >/dev/null 2>&1 || true
+		[ -z "$p" ] || "$bin" record set --kind queue_entry --id "$entry_id" --key paneId --value "$p" >/dev/null 2>&1 || true
+		[ -z "$note" ] || "$bin" record set --kind queue_entry --id "$entry_id" --key told --value "$note" >/dev/null 2>&1 || true
+	fi
+}
+
+existing_pane=$(prop repairPaneId)
+if [ -n "$existing_pane" ] && jq -e --arg p "$existing_pane" 'index($p) != null' <<<"$live_panes" >/dev/null 2>&1; then
+	jq -cn --arg l "$(prop repairLaneId)" --arg p "$existing_pane" --arg b "$branch" --arg k "$kind" \
+		'{lane: $l, pane: $p, kind: $k, branch: $b, skipped: "already_running"}'
+	exit 0
+fi
+
+lanes_json=$("$bin" record list --kind lane --json 2>/dev/null || echo '{"data":[]}')
+
+# For dirty worktrees (especially main), deduplicate by DIRTY FOLDER across all branches
+# and check for an already-open decision so the owner is never asked the same question twice.
+if [ "$kind" = "dirty" ]; then
+	folder_match=$(jq -c --arg dir "$folder" --argjson live "$live_panes" '
+		[.data[]? | select(.props.laneStatus | IN("planned", "running", "review"))
+			| select((.props.title // "") | test("^Resolve dirty"))
+			| select((.props.summary // "") | contains($dir))
+			| select((.props.paneId // "") as $p | $p != "" and ($live | index($p) != null))
+			| {id, pane: (.props.paneId // "")}][0] // empty' <<<"$lanes_json" 2>/dev/null || true)
+	if [ -n "$folder_match" ]; then
+		dlane=$(jq -r '.id // ""' <<<"$folder_match")
+		dpane=$(jq -r '.pane // ""' <<<"$folder_match")
+		link_existing "$dlane" "$dpane" "Waiting on existing dirty-tree review agent $dpane (lane $dlane) for $folder"
+		jq -cn --arg l "$dlane" --arg p "$dpane" --arg b "$branch" --arg k "$kind" \
+			'{lane: $l, pane: $p, kind: $k, branch: $b, skipped: "dirty_folder_already_claimed"}'
+		exit 0
+	fi
+	open_deci=$("$bin" record list --kind decision --json 2>/dev/null |
+		jq -r --arg dir "$folder" --arg base "$(basename "$folder")" '
+			[.data[]? | select((.props.status // "open") == "open")
+				| select(((.props.title // "") + "\n" + (.props.details // "")) | (contains($dir) or test("untracked|dirty"; "i")))
+				| .id][0] // ""') || open_deci=""
+	if [ -n "$open_deci" ]; then
+		link_existing "" "" "Waiting on open owner decision $open_deci for dirty folder $folder"
+		jq -cn --arg d "$open_deci" --arg b "$branch" --arg k "$kind" \
+			'{lane: "", pane: "", decision: $d, kind: $k, branch: $b, skipped: "open_dirty_decision"}'
+		exit 0
+	fi
+fi
+
+open_lane=$(jq -r --arg b "$branch" --argjson live "$live_panes" '
+	[.data[]? | select(.props.laneStatus | IN("planned", "running", "review"))
+		| select((.props.branch // "") == $b)
+		| select((.props.title // "") | test("^(Repair|Resolve dirty)"))
+		| select((.props.paneId // "") as $p | $p != "" and ($live | index($p) != null))
+		| .id][0] // ""' <<<"$lanes_json" 2>/dev/null || true)
+if [ -n "$open_lane" ]; then
+	jq -cn --arg l "$open_lane" --arg b "$branch" --arg k "$kind" \
+		'{lane: $l, pane: "", kind: $k, branch: $b, skipped: "open_repair_lane"}'
+	exit 0
+fi
+
 entry_title=$(prop title)
 entry_text=$(prop text)
 orig_title=${entry_title:-$branch}
 
 case "$kind" in
 dirty)
-	lane_title="Resolve dirty tree blocking release of ${branch:-main}"
-	lane_summary="Review uncommitted/untracked files in $folder blocking release of $branch; auto-resolve if clear, or ask the owner via decision ask."
+	if [ "$folder" = "$main_wt" ]; then
+		lane_title="Resolve dirty main checkout ($folder)"
+		lane_summary="Review uncommitted/untracked files in $folder blocking releases; auto-resolve if clear, or ask the owner once via decision ask, then re-queue all blocked branches."
+	else
+		lane_title="Resolve dirty tree blocking release of ${branch:-main}"
+		lane_summary="Review uncommitted/untracked files in $folder blocking release of $branch; auto-resolve if clear, or ask the owner via decision ask."
+	fi
 	prompt="Release of \`$branch\` ($orig_title) paused because a git checkout is dirty and cannot be rebased safely.
 
 ## Details
@@ -96,16 +144,18 @@ $reason
 ## Instructions
 1. Read \`AGENTS.md\` first.
 2. Inspect \`git -C "$folder" status --short\` and \`git -C "$folder" diff\` to see every modified and untracked file.
-3. Check \`mab coordination check\` and \`mab pane list\` to determine who created those files (an active agent pane, an abandoned session, or the owner).
+3. Check \`mab coordination check\`, \`mab pane list\`, and \`mab record list --kind decision --json\` FIRST:
+   - **Never ask a duplicate decision** if an open decision already exists for these dirty files.
+   - Determine who created the dirty files (an active agent pane, an abandoned session, or the owner).
 4. **If you can clearly and safely auto-resolve** (for example: stray build/temp artifacts, or work that unambiguously belongs on \`$branch\` with no active conflicting agent):
    - Clean up or commit the files cleanly.
    - Rebase \`main\` onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
    - Verify \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages.
-   - Hand \`$branch\` back into the release queue:
-     \`mab queue add --title "$orig_title" --text "${entry_text:-$orig_title}" --handoff /tmp/handoff-repair.md\`
+   - Hand \`$branch\` (and any other unmerged \`given_back\` branches that were blocked solely by this dirty \`main\` checkout) back into the release queue via \`mab queue add --handoff FILE\`.
 5. **If you are NOT sure** (unknown author, owner-edited files, or ambiguous uncommitted work):
    - **DO NOT discard, stash, or overwrite the files.**
-   - Reach out to the owner immediately via \`mab decision ask\` with the list of dirty files, a brief diff summary, and concrete choices (commit to branch / move to a new WIP branch / stash / keep untouched and pause release).
+   - Reach out to the owner ONCE via \`mab decision ask\` with the list of dirty files, a brief diff summary, and concrete choices (move to a new branch & re-queue blocked releases / commit / stash / keep untouched and pause).
+   - Once the owner answers, execute their choice AND re-queue all blocked branches that failed on this dirty checkout.
 6. Never merge into main, push main, tag, sign, or install yourself — Bright handles that."
 	;;
 conflict)
