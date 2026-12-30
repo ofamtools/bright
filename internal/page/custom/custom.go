@@ -291,7 +291,7 @@ func (p *Page) clickRow(in page.Click, s page.Snapshot) []page.Effect {
 	p.rail.Enter()
 	p.moveTo(idx, lines)
 	l := lines[idx]
-	items := l.interactiveItems()
+	items := lineInteractiveItems(l)
 	if len(items) == 0 {
 		return nil
 	}
@@ -315,9 +315,9 @@ func (p *Page) clickRow(in page.Click, s page.Snapshot) []page.Effect {
 // also contains links; for the rest they act on the focused interactive item.
 func (p *Page) press(rec domain.Record, lines []line, at int, space bool, s page.Snapshot) []page.Effect {
 	l := lines[at]
-	a := l.activeAction(p.itemIdx)
+	a := lineActiveAction(l, p.itemIdx)
 	if space && a.kind == actLink {
-		for _, it := range l.interactiveItems() {
+		for _, it := range lineInteractiveItems(l) {
 			if it.kind == actTick {
 				a = it
 				break
@@ -498,7 +498,7 @@ func (p *Page) stepInteractive(lines []line, at, step int) []page.Effect {
 		if !isPlace(l) {
 			continue
 		}
-		for j, it := range l.interactiveItems() {
+		for j, it := range lineInteractiveItems(l) {
 			if l.more && it.kind != actLink {
 				continue
 			}
@@ -563,7 +563,7 @@ func scrollStops(lines, visible int) int { return max(0, lines-visible) + 1 }
 
 // hint names the keys for the line under the cursor.
 func hint(l line, itemIdx int) string {
-	switch a := l.activeAction(itemIdx); a.kind {
+	switch a := lineActiveAction(l, itemIdx); a.kind {
 	case actTick:
 		if a.done {
 			return "space takes the tick away · u undoes"

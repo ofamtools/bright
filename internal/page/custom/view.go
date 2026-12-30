@@ -114,7 +114,7 @@ func (p *Page) footer(see *sight, s page.Snapshot) string {
 func lineValues(l line, absIdx int, cursor bool) []value.Field {
 	return []value.Field{
 		text("rowIdx", strconv.Itoa(absIdx)),
-		flag("cursor", cursor), flag("lit", cursor && len(l.interactiveItems()) > 0), flag("raised", l.raised), flag("rule", l.rule),
+		flag("cursor", cursor), flag("lit", cursor && len(lineInteractiveItems(l)) > 0), flag("raised", l.raised), flag("rule", l.rule),
 		flag("rich", l.rich != nil), text("lead", l.lead), flag("tabs", len(l.tabs) > 0),
 		toned("text", l.text, l.tone), flag("bold", l.weight == "bold"), flag("italic", l.weight == "italic"),
 		text("count", countText(l.count)), text("countTone", countTone(l.count)), text("after", l.after),
@@ -131,7 +131,7 @@ func (p *Page) painters(see *sight) map[string]declarative.Painter {
 			look := refpill.Look{FG: at.Fore, BG: at.Back, Attrs: at.Attrs}
 			l.rich.Draw(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, refpill.Set{}, look, at.Canvas.Palette)
 			if takesKeys(at.Snapshot) && idx == see.at && !p.rail.Focused() {
-				highlightFocusedItem(at.Canvas.Screen, at.Rect, l.activeAction(p.itemIdx), at.Canvas.Palette)
+				highlightFocusedItem(at.Canvas.Screen, at.Rect, lineActiveAction(l, p.itemIdx), at.Canvas.Palette)
 			}
 		},
 		"tabs": func(at declarative.Place) {

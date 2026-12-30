@@ -95,8 +95,8 @@ type line struct {
 	depth  int    // of nav
 }
 
-// interactiveItems returns all interactive actions on the line in visual order.
-func (l line) interactiveItems() []action {
+// lineInteractiveItems returns all interactive actions on the line in visual order.
+func lineInteractiveItems(l line) []action {
 	if len(l.items) > 0 {
 		return l.items
 	}
@@ -106,9 +106,9 @@ func (l line) interactiveItems() []action {
 	return nil
 }
 
-// activeAction returns the currently focused interactive action on this line.
-func (l line) activeAction(itemIdx int) action {
-	items := l.interactiveItems()
+// lineActiveAction returns the currently focused interactive action on this line.
+func lineActiveAction(l line, itemIdx int) action {
+	items := lineInteractiveItems(l)
 	if len(items) == 0 {
 		return action{}
 	}
@@ -118,7 +118,7 @@ func (l line) activeAction(itemIdx int) action {
 // isPlace reports whether a key does something with a line, once for a text of several lines
 // (and also for wrapped continuation lines that carry an inline link).
 func isPlace(l line) bool {
-	if len(l.interactiveItems()) == 0 {
+	if len(lineInteractiveItems(l)) == 0 {
 		return false
 	}
 	if !l.more {
