@@ -40,7 +40,7 @@ func (u *uiState) leaveAbout() {
 // yet: the records are made only when a daemon or a window of that version starts. It runs in
 // the background, after a check of the versions.
 func (a *App) readComing(st buildinfo.VersionStatus) {
-	running, installed := st.Running.Release(), st.Installed.Release()
+	running, installed := st.Running.BaseRelease(), st.Installed.BaseRelease()
 	if a.store == nil || running == "" || !buildinfo.Newer(installed, running) {
 		return
 	}
@@ -73,14 +73,14 @@ func (d pageSnapshot) Changes(search string) []domain.Record { return d.app.chan
 func (a *App) aboutUpdate(st buildinfo.VersionStatus) string {
 	run := cmp.Or(st.Running.Version, st.Running.Commit)
 	installed := cmp.Or(st.Installed.Version, st.Installed.Commit)
-	if release := st.Running.Release(); release != "" && (st.ClientOutdated || st.CheckErr != "" || st.CheckedAt.IsZero()) {
-		if coming := whatsnew.After(a.changeRecords(""), release, st.Installed.Release()); coming.Changes > 0 {
+	if release := st.Running.BaseRelease(); release != "" && (st.ClientOutdated || st.CheckErr != "" || st.CheckedAt.IsZero()) {
+		if coming := whatsnew.After(a.changeRecords(""), release, st.Installed.BaseRelease()); coming.Changes > 0 {
 			return fmt.Sprintf("You run %s. Updating gives you %s", run, coming.Gives())
 		}
 	}
 	_, of, why := a.about.comingChanges()
 	switch {
-	case st.ClientOutdated && buildinfo.Newer(st.Installed.Release(), st.Running.Release()) && of != st.Installed.Release():
+	case st.ClientOutdated && buildinfo.Newer(st.Installed.BaseRelease(), st.Running.BaseRelease()) && of != st.Installed.BaseRelease():
 		return fmt.Sprintf("You run %s. %s is installed: reading what is new in it…", run, installed)
 	case st.ClientOutdated && why != "":
 		return fmt.Sprintf("You run %s. %s is installed; what is new in it could not be read (r tries again)", run, installed)

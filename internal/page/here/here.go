@@ -33,10 +33,12 @@ func (w Window) UpdatedBy(key string) Window {
 	return w
 }
 
-func (w Window) Version() string          { return w.version }
-func (w Window) Key() string              { return w.key }
-func (w Window) Known() bool              { return w.version != "" }
-func (w Window) Runs(version string) bool { return w.Known() && w.version == version }
+func (w Window) Version() string { return w.version }
+func (w Window) Key() string     { return w.key }
+func (w Window) Known() bool     { return w.version != "" }
+func (w Window) Runs(version string) bool {
+	return w.Known() && (w.version == version || (version != "" && Parts(w.version) == Parts(version)))
+}
 
 // Newer is true for a release that this window gets only with its next update.
 func (w Window) Newer(version string) bool {
@@ -62,10 +64,17 @@ func (w Window) Line(width int, after, more string, update bool) string {
 	return "━━━━" + text + strings.Repeat("━", tail)
 }
 
-// Parts are the numbers of a version such as v0.3.86, for sorting.
+// Parts are the numbers of a version such as v0.3.86 or v0.3.86-local, for sorting.
 func Parts(v string) [3]int {
 	var out [3]int
-	for i, part := range strings.SplitN(strings.TrimPrefix(v, "v"), ".", 3) {
+	core := strings.TrimPrefix(v, "v")
+	if cut, _, ok := strings.Cut(core, "+"); ok {
+		core = cut
+	}
+	if cut, _, ok := strings.Cut(core, "-"); ok {
+		core = cut
+	}
+	for i, part := range strings.SplitN(core, ".", 3) {
 		out[i], _ = strconv.Atoi(part)
 	}
 	return out
