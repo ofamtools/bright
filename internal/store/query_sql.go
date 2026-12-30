@@ -228,35 +228,9 @@ func (s *Store) QueryRecords(ctx context.Context, q domain.Query) ([]domain.Reco
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	db, err := s.openDBLocked()
+	query, args := BuildRecordQuerySQL(q)
+	out, err := s.readMatchingLocked(ctx, q, recordQuery{text: query, args: args})
 	if err != nil {
-		return nil, err
-	}
-
-	sqlStr, sqlArgs := BuildRecordQuerySQL(q)
-	rows, err := db.QueryContext(ctx, sqlStr, sqlArgs...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []domain.Record
-	for rows.Next() {
-		var kind, id, raw, createdStr, updatedStr string
-		var ep int64
-		if err := rows.Scan(&kind, &id, &raw, &createdStr, &updatedStr, &ep); err != nil {
-			return nil, err
-		}
-		rec, err := decodeRecord(kind, id, raw, createdStr, updatedStr, ep)
-		if err != nil {
-			return nil, err
-		}
-		if !q.MatchesFilters(rec) {
-			continue
-		}
-		out = append(out, rec)
-	}
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
@@ -279,4 +253,97 @@ func (s *Store) QueryRecords(ctx context.Context, q domain.Query) ([]domain.Reco
 		out = out[:q.Limit]
 	}
 	return out, nil
+}
+
+// recordQuery is a SELECT of whole records with its arguments.
+type recordQuery struct {
+	text string
+	args []any
+}
+
+// notArchivedSQL is true where Record.BoolProp("archived") is false, for each type that JSON has.
+const notArchivedSQL = `CASE json_type(props_json, '$.archived')
+	WHEN 'true' THEN 0
+	WHEN 'text' THEN json_extract(props_json, '$.archived') NOT IN ('true', '1', 'yes')
+	WHEN 'integer' THEN json_extract(props_json, '$.archived') = 0
+	WHEN 'real' THEN json_extract(props_json, '$.archived') = 0
+	ELSE 1 END`
+
+// tableQuery reads the records of q in the order of the table. SQLite does the cutting when it
+// can tell by itself which records match, so that no other record is read or decoded.
+func tableQuery(q domain.Query) recordQuery {
+	var where []string
+	var args []any
+	order := " ORDER BY kind ASC, updated_at DESC"
+	if q.Kind != "" {
+		where, args, order = append(where, "kind=?"), append(args, q.Kind), " ORDER BY updated_at DESC"
+	}
+	if firstOnes(q) > 0 && !picksInGo(q) {
+		if !q.IncludeArchived {
+			where = append(where, notArchivedSQL)
+		}
+		order, args = order+" LIMIT ?", append(args, q.Limit)
+	}
+	text := "SELECT kind, id, props_json, created_at, updated_at, epoch FROM records"
+	if len(where) > 0 {
+		text += " WHERE " + strings.Join(where, " AND ")
+	}
+	return recordQuery{text: text + order, args: args}
+}
+
+// firstOnes is how many matching records are enough: the first ones in the order that SQLite
+// gives. It is 0 when all are needed, because a search or a sort in Go puts them in another order.
+func firstOnes(q domain.Query) int {
+	if q.SortBy != "" || len(q.Sorts) > 0 || !domain.CompileFilterMode(q.Mode, q.Search).IsEmpty() {
+		return 0
+	}
+	return max(q.Limit, 0)
+}
+
+// picksInGo is true when only Query.MatchesFilters can tell which records match. Being archived
+// is not such a filter: notArchivedSQL says the same.
+func picksInGo(q domain.Query) bool {
+	if q.Tag != "" || len(q.Conditions) > 0 {
+		return true
+	}
+	for _, want := range q.Filters {
+		if want != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// readMatchingLocked runs a query and keeps the records that pass the filters of q. It stops
+// reading as soon as it has enough of them.
+func (s *Store) readMatchingLocked(ctx context.Context, q domain.Query, query recordQuery) ([]domain.Record, error) {
+	db, err := s.openDBLocked()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, query.text, query.args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() // before the caller asks for more: there is one connection
+	enough := firstOnes(q)
+	var out []domain.Record
+	for rows.Next() {
+		var kind, id, raw, createdStr, updatedStr string
+		var ep int64
+		if err := rows.Scan(&kind, &id, &raw, &createdStr, &updatedStr, &ep); err != nil {
+			return nil, err
+		}
+		rec, err := decodeRecord(kind, id, raw, createdStr, updatedStr, ep)
+		if err != nil {
+			return nil, err
+		}
+		if !q.MatchesFilters(rec) {
+			continue
+		}
+		if out = append(out, rec); len(out) == enough {
+			return out, nil
+		}
+	}
+	return out, rows.Err()
 }

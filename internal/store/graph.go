@@ -54,32 +54,66 @@ func refEdgesForRecord(schema domain.NounSchema, rec domain.Record) []refEdge {
 	return out
 }
 
+// syncRefRelationsTx makes the automatic relations of a record those that its properties name. It
+// writes only the ones that came, went or have other data, so that the others keep their time and
+// a Mirror has nothing to do for them. It never takes away a relation that somebody made by hand.
 func syncRefRelationsTx(ctx context.Context, tx *sql.Tx, rec domain.Record, schema domain.NounSchema, now time.Time) error {
 	if rec.Kind == "noun" {
 		return nil
 	}
-	// Remove previous auto-synced outgoing edges for this record (never touches manual or tag edges).
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM relations WHERE from_kind=? AND from_id=? AND meta_json LIKE '%"auto":true%'`,
-		rec.Kind, rec.ID,
-	); err != nil {
+	saved, err := autoEdgesTx(ctx, tx, rec.Ref())
+	if err != nil {
 		return err
 	}
-	edges := refEdgesForRecord(schema, rec)
-	if len(edges) == 0 {
-		return nil
-	}
 	ts := now.UTC().Format(time.RFC3339Nano)
-	for _, e := range edges {
-		metaRaw, _ := json.Marshal(map[string]any{"auto": true, "prop": e.prop})
+	for _, e := range refEdgesForRecord(schema, rec) {
+		meta, err := json.Marshal(map[string]any{"auto": true, "prop": e.prop})
+		if err != nil {
+			return err
+		}
+		have, ok := saved[e]
+		delete(saved, e)
+		if ok && sameJSON(json.RawMessage(have), meta) {
+			continue
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT OR REPLACE INTO relations(from_kind, from_id, edge, to_kind, to_id, meta_json, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)`,
-			rec.Kind, rec.ID, e.prop, e.target.Kind, e.target.ID, string(metaRaw), ts,
+			rec.Kind, rec.ID, e.prop, e.target.Kind, e.target.ID, string(meta), ts,
+		); err != nil {
+			return err
+		}
+	}
+	for e := range saved { // no property names these any more
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM relations WHERE from_kind=? AND from_id=? AND edge=? AND to_kind=? AND to_id=?`,
+			rec.Kind, rec.ID, e.prop, e.target.Kind, e.target.ID,
 		); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// autoEdgesTx reads the automatic relations that start at a record, with their data as it is stored.
+func autoEdgesTx(ctx context.Context, tx *sql.Tx, from domain.Ref) (map[refEdge]string, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT edge, to_kind, to_id, meta_json FROM relations WHERE from_kind=? AND from_id=? AND meta_json LIKE '%"auto":true%'`,
+		from.Kind, from.ID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	saved := map[refEdge]string{}
+	for rows.Next() {
+		var e refEdge
+		var meta string
+		if err := rows.Scan(&e.prop, &e.target.Kind, &e.target.ID, &meta); err != nil {
+			return nil, err
+		}
+		saved[e] = meta
+	}
+	return saved, rows.Err()
 }
 
 // BackfillRefRelations materializes all ref properties across existing records into

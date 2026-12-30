@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -237,5 +238,88 @@ func TestRecordHistoryLimitBatchingAndUndoneScoping(t *testing.T) {
 	}
 	if plan := explain(undoneSeqsForRefQuery, "task", "t-hist"); !strings.Contains(plan, "USING INDEX") {
 		t.Errorf("undoneSeqsForRefQuery plan = %q, want USING INDEX", plan)
+	}
+}
+
+// A write that names the same records as before leaves the table of relations as it is, and a
+// Mirror has no relation to take in. Only what came or went is written.
+func TestAWriteLeavesUnchangedAutomaticRelationsAlone(t *testing.T) {
+	st := openStore(t, filepath.Join(t.TempDir(), "bright.db"))
+	ctx := t.Context()
+	task := domain.Ref{Kind: "task", ID: "t1"}
+	hand := domain.Ref{Kind: "document", ID: "d1"}
+	save(t, st, task, map[string]any{"title": "Task", "projectId": "p1", "parentId": "t0"})
+	if _, err := st.Relate(ctx, task, "references", hand, nil); err != nil {
+		t.Fatal(err)
+	}
+	m := st.NewMirror()
+	if _, err := m.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	made := func() map[string]string {
+		t.Helper()
+		rels, err := st.AllRelations(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, rel := range rels {
+			if rel.From == task {
+				out[rel.Edge+" "+rel.To.String()] = rel.CreatedAt.String()
+			}
+		}
+		return out
+	}
+	before := made()
+	for _, tc := range []struct {
+		name         string
+		patch        map[string]any
+		links        int
+		gone, coming string
+	}{
+		{"no reference", map[string]any{"title": "Other"}, 0, "", ""},
+		{"another project", map[string]any{"projectId": "p2"}, 2, "projectId project:p1", "projectId project:p2"},
+		{"no parent", map[string]any{"parentId": ""}, 1, "parentId task:t0", ""},
+	} {
+		if _, err := st.Patch(ctx, task, tc.patch); err != nil {
+			t.Fatal(err)
+		}
+		changes, err := m.Refresh(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(changes.Links()); changes.Whole() || got != tc.links {
+			t.Errorf("%s: the mirror took in %d relations, want %d", tc.name, got, tc.links)
+		}
+		after := made()
+		if tc.coming != "" {
+			if after[tc.coming] == "" {
+				t.Errorf("%s: %q is missing", tc.name, tc.coming)
+			}
+			before[tc.coming] = after[tc.coming]
+		}
+		delete(before, tc.gone)
+		if !maps.Equal(before, after) {
+			t.Errorf("%s: relations and their times are %v, want %v", tc.name, after, before)
+		}
+	}
+}
+
+// SQLite does the cutting only when it can tell by itself which records come first.
+func TestSQLiteCutsOnlyWhatNeedsNoGo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		q    domain.Query
+		cuts bool
+	}{
+		"plain":    {domain.Query{Kind: "task", Limit: 5}, true},
+		"no limit": {domain.Query{Kind: "task"}, false},
+		"filter":   {domain.Query{Kind: "task", Limit: 5, Filters: map[string]string{"status": "todo"}}, false},
+		"tag":      {domain.Query{Kind: "task", Limit: 5, Tag: "red"}, false},
+		"search":   {domain.Query{Kind: "task", Limit: 5, Search: "x"}, false},
+		"sort":     {domain.Query{Kind: "task", Limit: 5, SortBy: "title"}, false},
+	} {
+		if text := tableQuery(tc.q).text; strings.Contains(text, " LIMIT ") != tc.cuts {
+			t.Errorf("%s: SQLite cuts = %v, want %v: %s", name, !tc.cuts, tc.cuts, text)
+		}
 	}
 }

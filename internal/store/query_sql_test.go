@@ -2,6 +2,8 @@ package store_test
 
 import (
 	"context"
+	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -158,6 +160,44 @@ func TestQueryRecordsMatchesNumbersBooleansAndEmptyValues(t *testing.T) {
 		}
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s %s %q = %v, want %v", tc.field, tc.op, tc.value, got, tc.want)
+		}
+	}
+}
+
+// A limit gives the first records of the same list without one, whoever does the cutting.
+func TestListLimitIsTheStartOfTheWholeList(t *testing.T) {
+	st := openSeeded(t, false)
+	for i, archived := range []any{nil, true, false, "true", "false", "1", "yes", "YES", "", 1, 0, 2.5, []any{"x"}, map[string]any{"a": 1}} {
+		mustCreate(t, st, "limited", fmt.Sprintf("l-%02d", i), map[string]any{
+			"title": fmt.Sprintf("Record %d", 20-i), "archived": archived, "status": []string{"Todo", "done"}[i%2], "tags": []string{"red", "blue"}[i%2 : i%2+1],
+		})
+	}
+	for name, q := range map[string]domain.Query{
+		"plain":           {},
+		"with archived":   {IncludeArchived: true},
+		"only archived":   {Filters: map[string]string{"archived": "true"}},
+		"filter":          {Filters: map[string]string{"status": "todo"}},
+		"empty filter":    {Filters: map[string]string{"status": ""}},
+		"tag":             {Tag: "blue"},
+		"search":          {Search: "record 1"},
+		"sort":            {SortBy: "title"},
+		"sorts":           {Sorts: []domain.QuerySort{{Field: "title", Desc: true}}},
+		"condition":       {Conditions: []domain.QueryCondition{{Field: "status", Op: domain.QueryOpEq, Value: "done"}}},
+		"with every kind": {IncludeArchived: true, Filters: map[string]string{"kind": "limited"}},
+	} {
+		if name != "with every kind" {
+			q.Kind = "limited"
+		}
+		whole, err := st.List(context.Background(), q)
+		if err != nil || len(whole) < 2 {
+			t.Fatalf("%s: %d records (%v)", name, len(whole), err)
+		}
+		for limit := 1; limit <= len(whole)+1; limit++ {
+			q.Limit = limit
+			got, err := st.List(context.Background(), q)
+			if want := whole[:min(limit, len(whole))]; err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: the first %d are %v, want %v (%v)", name, limit, got, want, err)
+			}
 		}
 	}
 }

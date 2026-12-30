@@ -451,46 +451,10 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	db, err := s.openDBLocked()
+	out, err := s.readMatchingLocked(ctx, q, tableQuery(q))
 	if err != nil {
 		return nil, err
 	}
-	var rows *sql.Rows
-	if q.Kind != "" {
-		rows, err = db.QueryContext(ctx,
-			`SELECT kind, id, props_json, created_at, updated_at, epoch FROM records WHERE kind=? ORDER BY updated_at DESC`,
-			q.Kind,
-		)
-	} else {
-		rows, err = db.QueryContext(ctx,
-			`SELECT kind, id, props_json, created_at, updated_at, epoch FROM records ORDER BY kind ASC, updated_at DESC`,
-		)
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []domain.Record
-	for rows.Next() {
-		var kind, id, raw, createdStr, updatedStr string
-		var ep int64
-		if err := rows.Scan(&kind, &id, &raw, &createdStr, &updatedStr, &ep); err != nil {
-			return nil, err
-		}
-		rec, err := decodeRecord(kind, id, raw, createdStr, updatedStr, ep)
-		if err != nil {
-			return nil, err
-		}
-		if !q.MatchesFilters(rec) {
-			continue
-		}
-		out = append(out, rec)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
 	return arrange(q, out, func(kind string) string {
 		noun, _ := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind})
 		return noun.NounSchema().EffectiveLabelProp()
