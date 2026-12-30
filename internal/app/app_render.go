@@ -16,15 +16,24 @@ import (
 )
 
 func (a *App) renderAndFlush(w io.Writer) {
+	a.renderFrame(w, nil)
+}
+
+func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 	start := time.Now()
 	a.frame.begin(start)
 	defer a.frame.end()
+	timing.start()
 	a.followRun()
+	timing.mark(stageFollowRun)
 	a.refreshCacheIfNeeded()
+	timing.mark(stageRefreshCache)
 	a.pollReplayPane()
 	a.reconcileExitedPanes()
 	a.settleReply()
+	timing.start()
 	a.syncFocusedDots()
+	timing.mark(stageSyncDots)
 
 	sw, sh := a.screen.Size()
 	pal := a.ui.currentPalette()
@@ -42,11 +51,15 @@ func (a *App) renderAndFlush(w io.Writer) {
 		if w == os.Stdout {
 			a.syncTerminalMouseMode(w)
 		}
+		timing.start()
 		flushed, _, _ := a.screen.Flush(w)
+		timing.mark(stageFlush)
 		if w == os.Stdout {
 			a.brandIcon.SyncSplash(w, a.screen, flushed)
 		}
-		a.ui.countFrame(time.Since(start))
+		elapsed := time.Since(start)
+		a.ui.countFrame(elapsed)
+		timing.finish(elapsed)
 		return
 	}
 	if w == os.Stdout {
@@ -56,16 +69,20 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.ui.setOverlayRect(render.Rect{})
 
 	a.decisions.visit(a.ui.currentPage(), a.navPreviewing(), start)
+	timing.start()
 	facts := a.currentFacts()
+	timing.mark(stageFacts)
 
 	// 1. Top Navigation Bar (row 0)
 	sideW := a.sideTabsWidth(sw)
 	over := a.sideTabsOverWidth(sw)
+	timing.start()
 	if a.ui.sideTabsOn() {
 		a.drawQuietBar(max(sideW, over), sw, pal, facts)
 	} else {
 		a.drawTopBar(sw, pal, facts)
 	}
+	timing.mark(stageDrawTopBar)
 
 	// 2. Main content geometry (rows 1 .. sh-2)
 	bodyY := 1
@@ -83,19 +100,23 @@ func (a *App) renderAndFlush(w io.Writer) {
 	}
 
 	mainRect := a.dockReply(render.Rect{X: leftX, Y: bodyY, W: availW, H: bodyH}, pal)
+	timing.start()
 	switch a.ui.currentPage() {
 	case pagePrototypes:
 		a.drawPrototypesPage(mainRect, pal)
 	default:
 		a.drawHostedPage(mainRect, pal)
 	}
+	timing.mark(stageDrawPage)
 
 	if inspW > 0 {
 		a.drawInspector(render.Rect{X: leftX + availW, Y: bodyY, W: inspW, H: bodyH}, pal, facts)
+		timing.mark(stageDrawInspector)
 	}
 
 	if sideW > 0 && over == 0 {
 		a.drawSideTabs(sideW, sh, pal)
+		timing.mark(stageDrawSideTabs)
 	}
 
 	// 2b. Snapshot all rendered indicators before overlays/modals cover them, and apply any active highlight.
@@ -114,23 +135,32 @@ func (a *App) renderAndFlush(w io.Writer) {
 
 	// 3b. Resolve single terminal size owner per paneID, blit clipped VT frames,
 	// and draw visible-only locked overlays over secondary viewports.
+	timing.start()
 	a.renderTermViewports(pal)
+	timing.mark(stageRenderTermViewports)
 	if over > 0 {
 		a.drawSideTabs(over, sh, pal)
+		timing.mark(stageDrawSideTabs)
 	}
 	a.drawMessageNotice(sw, pal)
 	a.drawStepsStrip(sw, sh, pal)
 
 	// 4. Bottom Contextual Key-Hint & Status Bar (row sh-1)
+	timing.start()
 	a.drawBottomBar(sw, sh-1, pal, facts)
+	timing.mark(stageDrawBottomBar)
 	a.settleDecisionNews(start)
 
 	if w == os.Stdout {
 		a.syncTerminalMouseMode(w)
 	}
+	timing.start()
 	flushed, _, _ := a.screen.Flush(w)
+	timing.mark(stageFlush)
 	a.brandIcon.Sync(w, a.screen, flushed)
-	a.ui.countFrame(time.Since(start))
+	elapsed := time.Since(start)
+	a.ui.countFrame(elapsed)
+	timing.finish(elapsed)
 }
 
 func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
