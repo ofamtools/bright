@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.252",
+  "date": "2026-12-30",
+  "summary": "Full-width left nav mabuchii bar, spacing, and focusable New Pane button",
+  "changes": [
+    {
+      "text": "Full-width left nav mabuchii bar, spacing, and focusable New Pane button",
+      "look": "Spans mabuchii blue brand bar across the full left nav width, adds 1 blank line below it, adds a reusable focusable/clickable + New Pane button/badge (opt-out via ui.side_tabs_actions), and adds 1 bla"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.251",
   "date": "2026-12-30",
   "summary": "Interactive QA Review page with left nav and approve/reject workflow",

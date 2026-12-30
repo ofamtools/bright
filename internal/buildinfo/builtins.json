@@ -1,4 +1,4 @@
-{"version":"v0.3.251",
+{"version":"v0.3.252",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -745,6 +745,7 @@
 ,{"id":"ui.show_rel_graph","title":"Show Traversable Relationship Graph","value":true}
 ,{"id":"ui.show_rel_inherit","title":"Show Relationship Inheritance Suggestions","value":true}
 ,{"id":"ui.side_nav_pages_accordion","title":"Unified Left Rail with Collapsible Pages Accordion","value":true}
+,{"id":"ui.side_tabs_actions","title":"Side Tabs Quick Actions","value":true}
 ,{"id":"ui.side_tabs_badges","title":"Side Tabs Status Badges","value":true}
 ,{"id":"ui.side_tabs_fold_from","title":"Tabs at the Side: Middle Window From","value":100}
 ,{"id":"ui.side_tabs_middle","title":"Tabs at the Side: Middle Window","value":"folded"}

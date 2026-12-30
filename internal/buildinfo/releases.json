@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.252","since":"v0.3.251",
+"settings":[
+{"what":"new","now":{"id":"ui.side_tabs_actions","title":"Side Tabs Quick Actions","value":true}}
+]},
 {"version":"v0.3.251","since":"v0.3.250",
 "settings":[
 {"what":"new","now":{"id":"ui.qa_review_page","title":"QA Review Page","value":true}}
