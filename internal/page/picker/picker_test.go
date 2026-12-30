@@ -301,3 +301,54 @@ func TestTheWheelScrollsPastTheLastItem(t *testing.T) {
 		t.Fatalf("past the end: at %d, first %d, want 19 and 17", c.At, c.ViewTop)
 	}
 }
+
+func TestPickerStatusBadgesAlignAndDimInactiveRows(t *testing.T) {
+	items := []Item{
+		{ID: "p1", Label: "Live Needs Input", Badge: "? needs_input", Color: "orange"},
+		{ID: "p2", Label: "Live Running", Badge: "● running", Color: "amber"},
+		{ID: "p3", Label: "Old Exited Pane", Badge: "■ exited", Color: "zinc", Dim: true},
+	}
+	s := snap{mode: "fuzzy"}
+	p, _ := open(Ask{Title: "ID", Items: items, Insert: true})
+	p.Do(page.Settle{W: 80, H: 16}, s)
+
+	sc := render.NewScreen(80, 16)
+	pal := render.DefaultPalette()
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 80, H: 16}, Palette: pal, Live: true}, s)
+
+	rowLine := func(y int) string {
+		var b strings.Builder
+		for x := range 80 {
+			b.WriteRune(max(' ', sc.CellAt(x, y).Rune))
+		}
+		return b.String()
+	}
+	r0, r1, r2 := rowLine(4), rowLine(5), rowLine(6)
+	idx0 := strings.Index(r0, "Live Needs Input")
+	idx1 := strings.Index(r1, "Live Running")
+	idx2 := strings.Index(r2, "Old Exited Pane")
+	if idx0 < 0 || idx1 < 0 || idx2 < 0 {
+		t.Fatalf("missing labels in rows:\n%s\n%s\n%s", r0, r1, r2)
+	}
+	if idx0 != idx1 || idx1 != idx2 {
+		t.Fatalf("labels must align behind max badge width: idx0=%d idx1=%d idx2=%d", idx0, idx1, idx2)
+	}
+
+	// Unfocused dim row uses muted foreground; focused row keeps pal.Text.
+	if got := sc.CellAt(idx2, 6).FG; got != pal.Muted {
+		t.Fatalf("unfocused dim row label FG = %v, want pal.Muted (%v)", got, pal.Muted)
+	}
+	if got := sc.CellAt(idx0, 4).FG; got != pal.Text {
+		t.Fatalf("focused row label FG = %v, want pal.Text (%v)", got, pal.Text)
+	}
+
+	// Filtering by status text matches Badge.
+	for _, r := range "running" {
+		p.Do(page.Type{Rune: r}, s)
+	}
+	got := p.Filtered(s)
+	if len(got) != 1 || got[0].ID != "p2" {
+		t.Fatalf("filtering by status 'running' got %+v, want p2", got)
+	}
+}

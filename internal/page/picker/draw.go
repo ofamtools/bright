@@ -58,7 +58,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	for i := start; i < len(filtered) && i < start+maxRows; i++ {
 		it := filtered[i]
 		if it.Badge != "" {
-			maxBadgeW = max(maxBadgeW, min(16, runewidth.StringWidth(it.Badge)+1))
+			maxBadgeW = max(maxBadgeW, min(16, runewidth.StringWidth(it.Badge)))
 		}
 		maxLblW = max(maxLblW, runewidth.StringWidth(it.Label))
 		if it.Detail != "" {
@@ -83,17 +83,32 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		hit(render.Rect{X: x, Y: y, W: iw, H: 1}, "item", it.ID, i)
 		col := pal.SemanticColor(it.Color)
 		lx := x + 2
-		if it.Badge != "" {
-			lx = sc.DrawText(lx, y, 16, it.Badge+" ", col, bg, vt.AttrBold)
+		if maxBadgeW > 0 {
+			if it.Badge != "" {
+				badgeAttr := vt.AttrBold
+				if it.Dim && i != cur {
+					badgeAttr = 0
+				}
+				sc.DrawTruncated(lx, y, maxBadgeW, it.Badge, col, bg, badgeAttr)
+			}
+			lx += maxBadgeW + 1
 		}
 		avail := max(10, iw-(lx-x))
 		lblW, detailW := avail, 0
 		if anyDetail && it.Detail != "" && avail > 24 {
-			capLbl := max(16, (iw-maxBadgeW-2)*45/100)
+			badgeSpan := 0
+			if maxBadgeW > 0 {
+				badgeSpan = maxBadgeW + 1
+			}
+			capLbl := max(16, (iw-badgeSpan-2)*45/100)
 			lblW = min(max(16, maxLblW+2), capLbl)
 			detailW = max(0, avail-lblW-1)
 		}
-		searchbox.DrawHighlighted(sc, lx, y, lblW, it.Label, pal.Text, bg, vt.AttrBold, match.Spans(it.Label), pal, marked)
+		lblFG, lblAttr := pal.Text, vt.AttrBold
+		if it.Dim && i != cur {
+			lblFG, lblAttr = pal.Muted, 0
+		}
+		searchbox.DrawHighlighted(sc, lx, y, lblW, it.Label, lblFG, bg, lblAttr, match.Spans(it.Label), pal, marked)
 		if detailW > 0 {
 			det := formatDetailPath(it.Detail, detailW, home)
 			linkURI := detailLinkURI(it)
