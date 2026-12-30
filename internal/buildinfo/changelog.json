@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.254",
+  "date": "2026-12-30",
+  "summary": "Remove inaccurate zero-lag claims from CLI, README, and formula",
+  "changes": [
+    {
+      "text": "Remove inaccurate zero-lag claims from CLI, README, and formula",
+      "look": "Replaces zero-lag branding in README.md, mab help/version output, Homebrew formula template, and demo seed with accurate descriptions."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.253",
   "date": "2026-12-30",
   "summary": "Show live duck-typed status in pane and record pickers",
