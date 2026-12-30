@@ -3,6 +3,7 @@ package feed
 import (
 	"cmp"
 	"iter"
+	"maps"
 	"slices"
 	"time"
 
@@ -21,6 +22,10 @@ type turnGroups struct {
 	panes   []string
 	byPane  map[string][]domain.Record // the newest turn first; shared, so never written to
 	latest  map[string]time.Time
+
+	ordered []domain.Record
+	offsets map[string]int
+	reply   domain.Ref
 }
 
 // groupInputs is everything that decides what the groups are. What a filter does not read
@@ -147,7 +152,7 @@ func (g *turnGroups) update(f turnFilter, s page.Snapshot) {
 		return
 	}
 	panes := newPaneScan(s)
-	g.single, g.panes = nil, nil
+	g.single, g.panes, g.ordered = nil, nil, nil
 	g.byPane, g.latest = map[string][]domain.Record{}, map[string]time.Time{}
 	for tr := range s.Records("turn") {
 		if !now.lists(tr, panes, s) {
@@ -179,7 +184,10 @@ func (g *turnGroups) of(paneID string) []domain.Record { return g.byPane[paneID]
 
 // cards is one turn of each pane, which pick chooses, and every turn without a pane. The
 // pane with the newest turn is first, whichever of its turns is shown.
-func (g *turnGroups) cards(pick func(paneID string, group []domain.Record) int) []domain.Record {
+func (g *turnGroups) cards(offsets map[string]int, reply domain.Ref, pick func(paneID string, group []domain.Record) int) []domain.Record {
+	if g.ordered != nil && g.reply == reply && maps.Equal(offsets, g.offsets) {
+		return g.ordered
+	}
 	out := make([]domain.Record, 0, len(g.single)+len(g.panes))
 	out = append(out, g.single...)
 	for _, pid := range g.panes {
@@ -202,6 +210,7 @@ func (g *turnGroups) cards(pick func(paneID string, group []domain.Record) int) 
 			cmp.Compare(x.ID, y.ID),
 		)
 	})
+	g.ordered, g.reply, g.offsets = out, reply, maps.Clone(offsets)
 	return out
 }
 

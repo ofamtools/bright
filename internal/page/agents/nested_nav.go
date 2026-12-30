@@ -35,8 +35,45 @@ func appendNestedKeys(base []page.Key) []page.Key {
 	return base
 }
 
+type recordVersions interface{ RecordsVersion(string) int64 }
+
 func (p *Page) nestedList(s page.Snapshot, pal render.Palette) panenav.List {
-	return panenav.Build(s, panenav.Options{TaskFilter: p.task, IncludeClosed: p.includeClosed, IncludePages: true, StablePanes: s != nil && s.Flag("ui.by_pane_stable_panes", true), CurrentPageID: "agents"}, pal)
+	opts := panenav.Options{TaskFilter: p.task, IncludeClosed: p.includeClosed, IncludePages: true, StablePanes: s != nil && s.Flag("ui.by_pane_stable_panes", true), CurrentPageID: "agents"}
+	versions, ok := s.(recordVersions)
+	if !ok {
+		return panenav.Build(s, opts, pal)
+	}
+	// As on By Pane, live terminals can change independently of the saved
+	// records. Include their ordering, status, names and activity in the key.
+	var stamp strings.Builder
+	fmt.Fprintf(&stamp, "%d %d %d %q %t %t %t %t %t %q %#v", s.Epoch(), versions.RecordsVersion("turn"), versions.RecordsVersion("pane"),
+		p.task, p.includeClosed, opts.StablePanes, s.Flag(panenav.SidebarUnreadPanesSetting, true),
+		s.Flag("ui.scope_enabled", true), s.Flag("ui.project_filter_keep_unassigned", true), s.Search(), s.FilterMode("pane"))
+	active := page.NewActivePanes(s)
+	fmt.Fprintf(&stamp, " %q %t", s.FilterMode("*").ID, active.Only())
+	for _, kind := range []string{"decision", "question", "setting", "scope"} {
+		fmt.Fprintf(&stamp, " %d", versions.RecordsVersion(kind))
+	}
+	for _, wp := range s.Workspace(p.task) {
+		r := wp.Record
+		fmt.Fprintf(&stamp, " %q %q %q %q %q %d %d %t", r.ID, r.StringProp("runStatus"), r.Title(), r.StringProp("taskId"), r.StringProp("harness"), wp.Waiting.Count, r.UpdatedAt.UnixNano(), active.Shows(r))
+		fmt.Fprintf(&stamp, " %q %t %d %t %t", r.StringProp("projectId"), r.BoolProp("unread"), r.IntProp("waitingMessages"), r.BoolProp("archived"), r.BoolProp("pendingArchive"))
+	}
+	if p.includeClosed {
+		for r := range s.LivePanes() {
+			fmt.Fprintf(&stamp, " %q %q", r.ID, r.StringProp("runStatus"))
+		}
+	}
+	// Facts and SideNav use the default palette even when Draw uses a theme.
+	if key := stamp.String(); p.navStamp != key {
+		p.navStamp, p.navLists = key, make(map[render.Palette]panenav.List)
+	}
+	if list, found := p.navLists[pal]; found {
+		return list
+	}
+	list := panenav.Build(s, opts, pal)
+	p.navLists[pal] = list
+	return list
 }
 
 func (p *Page) nestedRailShown() bool {
@@ -484,7 +521,7 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 		if it, ok := list.PaneItem(sel.Record.ID); ok {
 			hdr.State = it.State
 		}
-		arts, turns = panestage.Artifacts(s, sel.Record, sel.Task), paneTurnCount(sel.Record.ID, s)
+		arts, turns = panestage.Artifacts(s, sel.Record, sel.Task), len(p.paneTurnsChronological(sel.Record.ID, s))
 		parts := []string{sel.Record.StringProp("harness")}
 		if sel.Task != "" {
 			parts = append(parts, "◆ "+s.TaskTitle(sel.Task))

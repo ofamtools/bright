@@ -202,10 +202,25 @@ func (p *Page) paneTurns(tr domain.Record, s page.Snapshot) ([]domain.Record, in
 
 // filteredTurns is the turn of each card, in order.
 func (p *Page) filteredTurns(s page.Snapshot) []domain.Record {
-	return p.turnGroups(s).cards(func(pid string, group []domain.Record) int { return p.turnIdx(pid, group, s) })
+	reply, open := s.Replying()
+	if !open {
+		reply = domain.Ref{}
+	}
+	return p.turnGroups(s).cards(p.paneTurnIdx, reply, func(pid string, group []domain.Record) int { return p.turnIdx(pid, group, s) })
+}
+
+// The filter bar counts these even when the signals list is closed.
+func (p *Page) signalStamp(s page.Snapshot) string {
+	return fmt.Sprintf("%d %t %q %q %t %t", s.Version(), p.taskOnly, p.composer.Task(), s.Search(),
+		s.Flag("ui.scope_enabled", true), s.Flag("ui.project_filter_keep_unassigned", true))
 }
 
 func (p *Page) signalRecords(s page.Snapshot) []domain.Record {
+	key := p.signalStamp(s)
+	if key == p.signalKey {
+		return p.cachedSignals
+	}
+	sc, scoped := page.ActiveScope(s)
 	taskID := p.composer.Task()
 	matchTask := func(r domain.Record) bool {
 		if !p.taskOnly || taskID == "" {
@@ -216,11 +231,12 @@ func (p *Page) signalRecords(s page.Snapshot) []domain.Record {
 	var out []domain.Record
 	for _, kind := range []string{"decision", "question", "pr", "document", "snippet", "link"} {
 		for rec := range s.Records(kind) {
-			if matchTask(rec) && page.ScopeMatches(s, rec) {
+			if matchTask(rec) && (!scoped || sc.IsEmpty() || page.ScopeMatches(s, rec)) {
 				out = append(out, rec)
 			}
 		}
 	}
+	p.signalKey, p.cachedSignals = key, out
 	return out
 }
 
@@ -262,7 +278,11 @@ func turnTail(tr domain.Record, n int, s page.Snapshot) domain.Facts {
 // cardPreviewLines is the text of a card as the turn's view says it (turn.feed): the lines
 // of the slot named prompt, and the lines of every other slot as the answer.
 func cardPreviewLines(tr domain.Record, width int, s page.Snapshot) (promptLines, respLines []string) {
-	bound := view.Shaped(s, tr, "feed", turnFeedView, turnTail(tr, unflippedRespMaxLines, s))
+	return previewWithTail(tr, width, s, turnTail(tr, unflippedRespMaxLines, s))
+}
+
+func previewWithTail(tr domain.Record, width int, s page.Snapshot, tail domain.Facts) (promptLines, respLines []string) {
+	bound := view.Shaped(s, tr, "feed", turnFeedView, tail)
 	for _, l := range bound.Lines(max(width-2, 10)) {
 		if l.Name() == "prompt" {
 			promptLines = append(promptLines, l.Text())

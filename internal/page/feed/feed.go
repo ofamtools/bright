@@ -55,7 +55,12 @@ type Page struct {
 	cardViews              map[string]int // 0=answer, 1=turns
 	cardScroll             map[string]int
 	paneTurnIdx            map[string]int // per-pane turn page offset (0 = newest)
-	groups                 *turnGroups    // the listed turns by pane, kept while nothing changes
+	signalKey              string
+	cachedSignals          []domain.Record
+	layoutVersion          int64
+	layoutTurns            int64
+	layouts                map[string]*cardLayout
+	groups                 *turnGroups // the listed turns by pane, kept while nothing changes
 	sigData                []domain.Record
 	unreadOnly             bool
 	starredOnly            bool
@@ -108,7 +113,7 @@ func (p *Page) initHosts() {
 	})
 	p.signalsHost = declarative.New(declarative.Spec{
 		View: viewParts["signals"], Arrange: presenter.NewList, Chrome: 3, Margin: true,
-		Read: p.readSignals, Do: noop,
+		Stamp: p.signalStamp, Read: p.readSignals, Do: noop,
 		Painters: map[string]declarative.Painter{"sig_hit": p.paintSignalHit},
 	})
 	p.turnsHost = declarative.New(declarative.Spec{
