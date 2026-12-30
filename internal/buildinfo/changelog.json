@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.247",
+  "date": "2026-12-30",
+  "summary": "Draw pending-vs-running divider in About Mabuchii for local/prerelease builds",
+  "changes": [
+    {
+      "text": "Draw pending-vs-running divider in About Mabuchii for local/prerelease builds",
+      "look": "About Mabuchii and What's New now recognize semver-tagged local builds (like v0.3.243-local) and draw the amber divider line, pending-update badge, and update summary separating changes available afte"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.246",
   "date": "2026-12-30",
   "summary": "Show final auto-generated prompt in Launch modal Prompt Preview",
