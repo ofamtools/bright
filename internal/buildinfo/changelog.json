@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.267",
+  "date": "2026-12-30",
+  "summary": "Stable pane list sort time; replace Agents with Panes",
+  "changes": [
+    {
+      "text": "Stable pane list sort time; replace Agents with Panes",
+      "look": "All pane listing sections (UNREAD, NEEDS YOU, WORKING, IDLE, CLOSED) now sort by last user prompt time instead of flickering on pane UpdatedAt (opt out: ui.pane_list_stable_sort). Renamed By pane to P"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.266",
   "date": "2026-12-30",
   "summary": "Picker create-on-missing confirm prompt",

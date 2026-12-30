@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.267","since":"v0.3.266",
+"settings":[
+{"what":"new","now":{"id":"ui.pane_list_stable_sort","title":"Stable Sort Time for Pane Lists","value":true}}
+,{"what":"new","now":{"id":"ui.panes_replaces_agents","title":"Panes Page Replaces Agents","value":true}}
+]},
 {"version":"v0.3.266","since":"v0.3.265"},
 {"version":"v0.3.265","since":"v0.3.264",
 "settings":[

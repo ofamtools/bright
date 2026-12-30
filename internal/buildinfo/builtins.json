@@ -1,4 +1,4 @@
-{"version":"v0.3.266",
+{"version":"v0.3.267",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -592,16 +592,16 @@
 ,{"id":"ui.brand_icon","title":"Brand Lantern Icon","value":"auto"}
 ,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
 ,{"id":"ui.by_pane_all_dot_badges","title":"All-Dots Badges in By Pane","value":true}
-,{"id":"ui.by_pane_all_lanes","title":"All Lanes in By Pane","value":true}
+,{"id":"ui.by_pane_all_lanes","title":"All Lanes in Panes","value":true}
 ,{"id":"ui.by_pane_badge_section","title":"Selected Badge Inline Section in By Pane","value":true}
 ,{"id":"ui.by_pane_default_badge","title":"Default Selected Badge in By Pane","value":"topics"}
 ,{"id":"ui.by_pane_doc_rows","title":"Documents & Links Rows in By Pane","value":true}
 ,{"id":"ui.by_pane_full_info","title":"By Pane Full Pane Info","value":true}
-,{"id":"ui.by_pane_page","title":"By Pane Page","value":true}
-,{"id":"ui.by_pane_stable_panes","title":"Stable Panes Section in By Pane","value":true}
-,{"id":"ui.by_pane_standard_page","title":"By Pane at Position 2 in Navigation","value":true}
-,{"id":"ui.by_pane_terminal_drawer","title":"Live Terminal Drawer in By Pane","value":true}
-,{"id":"ui.by_pane_topic_rows","title":"Topic Rows in By Pane","value":true}
+,{"id":"ui.by_pane_page","title":"Panes Page","value":true}
+,{"id":"ui.by_pane_stable_panes","title":"Stable Panes Section in Panes","value":true}
+,{"id":"ui.by_pane_standard_page","title":"Panes at Position 2 in Navigation","value":true}
+,{"id":"ui.by_pane_terminal_drawer","title":"Live Terminal Drawer in Panes","value":true}
+,{"id":"ui.by_pane_topic_rows","title":"Topic Rows in Panes","value":true}
 ,{"id":"ui.by_pane_topics","title":"Topics in By Pane","value":true}
 ,{"id":"ui.by_pane_unread_badge","title":"Unread Items Badge in By Pane","value":true}
 ,{"id":"ui.card_pane_snapshot","title":"Card Pane Snapshot Fallback","value":false}
@@ -698,6 +698,7 @@
 ,{"id":"ui.page_tabs_new","title":"Tabs for the Pages of Agents","value":true}
 ,{"id":"ui.pages_opened","title":"New Pages of Bright That You Opened","value":""}
 ,{"id":"ui.palette_contextual","title":"Contextual Command Palette Grouping","value":false}
+,{"id":"ui.pane_list_stable_sort","title":"Stable Sort Time for Pane Lists","value":true}
 ,{"id":"ui.pane_noise_free_artifacts","title":"Noise-Free: Show Artifacts","value":false}
 ,{"id":"ui.pane_noise_free_default","title":"Noise-Free Pane View Default","value":false}
 ,{"id":"ui.pane_noise_free_input_rows","title":"Noise-Free: Terminal Rows While Attached","value":8}
@@ -711,6 +712,7 @@
 ,{"id":"ui.pane_tail_clean","title":"Last Lines of a Pane Without the Agent's Own Bars","value":true}
 ,{"id":"ui.panes_active_only","title":"Only Active Panes","value":false}
 ,{"id":"ui.panes_active_window","title":"How Long a Pane Stays Active","value":"10m"}
+,{"id":"ui.panes_replaces_agents","title":"Panes Page Replaces Agents","value":true}
 ,{"id":"ui.path_picker","title":"File Picker on Path Fields","value":"key"}
 ,{"id":"ui.picker_auto_filter_min","title":"Picker Auto-Filter Minimum Items","value":11}
 ,{"id":"ui.picker_inline_crud","title":"Pickers: New and Edit in the List","value":true}
@@ -1432,7 +1434,7 @@
 ,{"id":"ui.page.activity","title":"Open Activity & Background History","key":"g x"}
 ,{"id":"ui.page.audio","title":"Open Audio & Media Control Center","key":"g &"}
 ,{"id":"ui.page.branches","title":"Open Compare","key":"g G"}
-,{"id":"ui.page.by_pane","title":"Open By pane"}
+,{"id":"ui.page.by_pane","title":"Open Panes"}
 ,{"id":"ui.page.checklists","title":"Open Checklists page"}
 ,{"id":"ui.page.coordination","title":"Open Work","key":"g u"}
 ,{"id":"ui.page.dirty","title":"Open dirty files","key":"g ~"}
@@ -1549,7 +1551,7 @@
 ,{"id":"schedules","title":"Schedules"}
 ,{"id":"coordination","title":"Coordination"}
 ,{"id":"whatsnew","title":"What's new"}
-,{"id":"by_pane","title":"By pane"}
+,{"id":"by_pane","title":"Panes"}
 ,{"id":"nouns","title":"Nouns"}
 ,{"id":"tags","title":"Tags"}
 ,{"id":"system","title":"System"}
