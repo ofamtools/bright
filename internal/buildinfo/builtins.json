@@ -1,4 +1,4 @@
-{"version":"v0.3.250",
+{"version":"v0.3.251",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -715,6 +715,7 @@
 ,{"id":"ui.prototypes_rich_theme","title":"Prototypes Rich Theme","value":true}
 ,{"id":"ui.prototypes_work_pages_first","title":"Work Pages First on Prototypes","value":true}
 ,{"id":"ui.prs_page","title":"Pull Requests Page","value":true}
+,{"id":"ui.qa_review_page","title":"QA Review Page","value":true}
 ,{"id":"ui.questions_grouped","title":"Group Questions on Questions Page","value":true}
 ,{"id":"ui.questions_split_sections","title":"Split Questions into For Me & My Questions","value":true}
 ,{"id":"ui.queues_page","title":"Queues Page","value":true}
@@ -1538,6 +1539,7 @@
 ,{"id":"lanes","title":"Lanes"}
 ,{"id":"releases","title":"Releases"}
 ,{"id":"release_timing","title":"Release timing"}
+,{"id":"qa_review","title":"QA Review"}
 ,{"id":"topics","title":"Topics"}
 ,{"id":"prs","title":"Pull requests"}
 ,{"id":"noise","title":"うるさい"}
@@ -1593,6 +1595,7 @@
 ,{"id":"project","title":"Projects"}
 ,{"id":"prompt","title":"Saved Prompts"}
 ,{"id":"provider_usage","title":"Provider Usage"}
+,{"id":"qa_review","title":"QA Reviews"}
 ,{"id":"query","title":"Queries"}
 ,{"id":"question","title":"My Questions"}
 ,{"id":"queue","title":"Queues"}

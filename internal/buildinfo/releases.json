@@ -1,4 +1,14 @@
 [
+{"version":"v0.3.251","since":"v0.3.250",
+"settings":[
+{"what":"new","now":{"id":"ui.qa_review_page","title":"QA Review Page","value":true}}
+],
+"pages":[
+{"what":"new","now":{"id":"qa_review","title":"QA Review"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"qa_review","title":"QA Reviews"}}
+]},
 {"version":"v0.3.250","since":"v0.3.249"},
 {"version":"v0.3.249","since":"v0.3.248",
 "settings":[

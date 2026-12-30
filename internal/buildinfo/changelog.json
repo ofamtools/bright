@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.251",
+  "date": "2026-12-30",
+  "summary": "Interactive QA Review page with left nav and approve/reject workflow",
+  "changes": [
+    {
+      "text": "Interactive QA Review page with left nav and approve/reject workflow",
+      "look": "Adds the native QA Review page (qa_review noun, ui.qa_review_page setting) with category-grouped left nav, KPI metric tiles, clickable status filters, live search, Open Screen launcher, and approve/re"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.250",
   "date": "2026-12-30",
   "summary": "Stop false-positive NEEDS YOU when agent input box is visible",
