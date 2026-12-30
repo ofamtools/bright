@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.282",
+  "date": "2026-12-30",
+  "summary": "PR 5: Background Refresher, Immutable Snapshots & Per-Noun Versions",
+  "changes": [
+    {
+      "text": "PR 5: Background Refresher, Immutable Snapshots & Per-Noun Versions",
+      "look": "Background Refresher owns Mirror and publishes immutable *store.Snapshot via atomic pointer; per-noun versions replace global epoch in page stamps so unrelated noun writes rebuild nothing; swap <0.5ms"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.281",
   "date": "2026-12-30",
   "summary": "Fix: clicking/opening a turn on By Pane stays on By Pane",
