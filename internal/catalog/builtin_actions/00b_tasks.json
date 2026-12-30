@@ -742,7 +742,8 @@
           ]
         }
       ],
-      "sends": true
+      "sends": true,
+      "launch": "agent"
     },
     {
       "id": "task.run_pipeline",

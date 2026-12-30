@@ -317,8 +317,6 @@ func runTurnCompareAgent(ctx context.Context, env tailorkit.Env, args map[string
 	}
 	for _, kv := range [][2]string{
 		{"harness", targetHarness},
-		{"profileId", tailorkit.StrArg(args, "profileId")},
-		{"model", tailorkit.StrArg(args, "model")},
 		{"cwd", cwd},
 		{"taskId", strings.TrimSpace(whole.StringProp("taskId"))},
 		{"projectId", strings.TrimSpace(whole.StringProp("projectId"))},
@@ -327,6 +325,7 @@ func runTurnCompareAgent(ctx context.Context, env tailorkit.Env, args map[string
 			spawnArgs[kv[0]] = kv[1]
 		}
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {
 		return tailorkit.Outcome{}, err

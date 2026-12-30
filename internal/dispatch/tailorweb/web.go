@@ -163,9 +163,13 @@ func runLinkAskAgent(ctx context.Context, env tailorkit.Env, args map[string]any
 		return tailorkit.Outcome{Message: fmt.Sprintf("Asked pane %s about %s", paneID, rec.Title()), Done: res.Done, Warnings: res.Warnings}, err
 	}
 	spawnArgs := map[string]any{"title": "Ask · " + rec.Title(), "prompt": prompt}
-	if h := tailorkit.StrArg(args, "harness"); h != "" {
-		spawnArgs["harness"] = h
+	if tid := strings.TrimSpace(rec.StringProp("taskId")); tid != "" {
+		spawnArgs["taskId"] = tid
 	}
+	if pid := strings.TrimSpace(rec.StringProp("projectId")); pid != "" {
+		spawnArgs["projectId"] = pid
+	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {
 		return tailorkit.Outcome{}, err

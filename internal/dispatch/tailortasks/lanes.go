@@ -137,14 +137,12 @@ func runLaneStartAgent(ctx context.Context, env tailorkit.Env, args map[string]a
 		{"taskId", taskID},
 		{"projectId", projID},
 		{"orchestratorPaneId", strings.TrimSpace(lane.StringProp("orchestratorPaneId"))},
-		{"harness", tailorkit.StrArg(args, "harness")},
-		{"profileId", tailorkit.StrArg(args, "profileId")},
-		{"model", tailorkit.StrArg(args, "model")},
 	} {
 		if kv[1] != "" {
 			spawnArgs[kv[0]] = kv[1]
 		}
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {
 		return tailorkit.Outcome{}, err

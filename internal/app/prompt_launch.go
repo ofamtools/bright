@@ -3,10 +3,11 @@ package app
 import (
 	"cmp"
 	"context"
-	"errors"
 	"maps"
+	"slices"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/dispatch/redispatch"
 	"ofam.dev/mabuchii/internal/domain"
@@ -537,29 +538,152 @@ func (a *App) launchDialogForTaskSendPrompt(args map[string]any, origin page.Pag
 	})
 }
 
-// launchTaskPrompt starts a pane for a task with what was chosen. Like task.send_prompt, it
-// takes the task out of todo.
+// launchTaskPrompt delegates to task.send_prompt with the chosen profile/project/cwd
+// and spawnNew=true so spawning, status transition, and history stay in one backend SSOT.
 func (a *App) launchTaskPrompt(task domain.Record, chosen form.LaunchConfirmed) error {
-	args := map[string]any{"taskId": task.ID, "prompt": chosen.Prompt}
+	args := map[string]any{
+		"id":       task.ID,
+		"text":     chosen.Prompt,
+		"spawnNew": true,
+	}
 	a.lib.applyChosenLaunchArgs(args, chosen)
-	args["title"] = task.Title() + " · " + cmp.Or(domain.FormatValue(args["harness"]), a.ui.defaultHarness())
-	if err := a.runAction("pane.spawn", args); err != nil {
-		return err
-	}
-	_, err := a.store.PatchIf(context.Background(), task.Ref(), map[string]any{"status": "in_progress"}, func(now domain.Record) error {
-		if now.StringProp("status") != "todo" {
-			return errNotTodo
-		}
-		return nil
-	})
-	if err != nil && !errors.Is(err, errNotTodo) {
-		a.ui.setStatus("Prompt sent, but the status of the task did not change: "+err.Error(), true)
-	}
-	return nil
+	return a.runAction("task.send_prompt", args)
 }
 
-// errNotTodo means that the task got another status while the picker was open. It keeps that one.
-var errNotTodo = errors.New("the task is not in todo any more")
+// handleCatalogLaunchUI is the single data-driven Launch Picker gate for every catalog
+// action declaring Launch != "" (plus task.send_prompt when spawning a new pane).
+func (a *App) handleCatalogLaunchUI(actionID string, rec domain.Record, ok bool, args map[string]any) bool {
+	if actionID == "pane.spawn" {
+		a.openSpawnDialogWith(args)
+		return true
+	}
+	if actionID == "task.send_prompt" {
+		if a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["text"])) != "" && a.taskSendPromptWillSpawn(args) {
+			a.launchDialogForTaskSendPrompt(args, nil)
+			return true
+		}
+		return false
+	}
+	sp, hasSpec := a.catalog.Get(actionID)
+	if !hasSpec || sp.Launch == "" {
+		return false
+	}
+	switch actionID {
+	case "task.dispatch_agent":
+		if ok && rec.Kind == "task" && a.handleTaskDispatchUI(rec, args) {
+			return true
+		}
+		if ok && rec.Kind == "checklist" && a.handleChecklistDispatchUI(rec, args) {
+			return true
+		}
+		return false
+	case "checklist.dispatch_agent":
+		target, hasTarget := a.resolveLaunchTarget("checklist", rec, ok, args)
+		return hasTarget && a.handleChecklistDispatchUI(target, args)
+	case "pr.review":
+		target, hasTarget := a.resolveLaunchTarget("pr", rec, ok, args)
+		if hasTarget && a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+			a.launchDialogForPRReview(target, args)
+			return true
+		}
+		return false
+	case "link.summarize":
+		target, hasTarget := a.resolveLaunchTarget("link", rec, ok, args)
+		if hasTarget && a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+			a.launchDialogForLinkSummarize(target, args)
+			return true
+		}
+		return false
+	}
+	if !a.ui.promptLaunchPickerEnabled() ||
+		strings.TrimSpace(domain.FormatValue(args["profileId"])) != "" ||
+		strings.TrimSpace(domain.FormatValue(args["paneId"])) != "" {
+		return false
+	}
+	target, hasTarget := a.resolveLaunchTarget(sp.Noun, rec, ok, args)
+	if sp.Noun != "" && !hasTarget {
+		return false
+	}
+	a.launchDialogForAction(sp, target, args)
+	return true
+}
+
+func (a *App) resolveLaunchTarget(kind string, rec domain.Record, ok bool, args map[string]any) (domain.Record, bool) {
+	if ok && (kind == "" || rec.Kind == kind) {
+		return rec, true
+	}
+	if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" && kind != "" && a.store != nil {
+		if fetched, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: kind, ID: id}); err == nil {
+			return fetched, true
+		}
+	}
+	return domain.Record{}, false
+}
+
+func launchPromptParam(sp catalog.ActionSpec) (name string, required bool) {
+	for _, want := range []string{"question", "instructions", "note", "prompt"} {
+		if i := slices.IndexFunc(sp.Params, func(p catalog.ParamSpec) bool { return p.Name == want }); i >= 0 {
+			return sp.Params[i].Name, sp.Params[i].Required
+		}
+	}
+	return "", false
+}
+
+func (a *App) launchDialogForAction(sp catalog.ActionSpec, rec domain.Record, args map[string]any) {
+	base := maps.Clone(args)
+	if base == nil {
+		base = map[string]any{}
+	}
+	if !rec.Ref().IsZero() && strings.TrimSpace(domain.FormatValue(base["id"])) == "" {
+		base["id"] = rec.ID
+	}
+	promptKey, promptReq := launchPromptParam(sp)
+	profHint := domain.FormatValue(base["profileId"])
+	if profHint == "" && rec.Kind == "profile" {
+		profHint = rec.ID
+	} else if profHint == "" {
+		profHint = rec.StringProp("profileId")
+	}
+	harnessHint := cmp.Or(domain.FormatValue(base["harness"]), rec.StringProp("harness"), a.ui.defaultHarness())
+	projID := a.lib.resolveLaunchProjectID(
+		domain.FormatValue(base["projectId"]),
+		rec.Ref(),
+		domain.Ref{Kind: "task", ID: rec.StringProp("taskId")},
+		domain.Ref{Kind: "project", ID: rec.StringProp("projectId")},
+	)
+	cwd := cmp.Or(domain.FormatValue(base["cwd"]), rec.StringProp("cwd"), rec.StringProp("path"))
+	title := cmp.Or(sp.Title, sp.ID)
+	if recTitle := strings.TrimSpace(rec.Title()); recTitle != "" {
+		title = truncateTitle(title, 20) + " · " + truncateTitle(recTitle, 28)
+	}
+	subtitle := truncateTitle(cmp.Or(rec.Title(), sp.Description), 60)
+	offLimitsNote := a.launchOffLimitsNote()
+	ask := form.LaunchAsk{
+		Title:           title,
+		Subtitle:        subtitle,
+		AllowPromptEdit: promptKey != "",
+		PromptRequired:  promptReq,
+		ProfileID:       a.defaultLaunchProfileID(profHint, harnessHint),
+		ProjectID:       projID,
+		Cwd:             cwd,
+	}
+	if promptKey != "" {
+		ask.Prompt = domain.FormatValue(base[promptKey])
+		ask.PromptPreview = func(in form.LaunchPreviewInput) string {
+			return appendLaunchOffLimitsNote(strings.TrimSpace(in.Prompt), cmp.Or(in.Harness, harnessHint), "", offLimitsNote)
+		}
+	} else if rec.Kind == "turn" {
+		ask.PromptPreview = a.fixedLaunchPromptPreview(strings.TrimSpace(rec.StringProp("prompt")), harnessHint)
+	}
+	a.openPromptLaunchDialog(ask, func(chosen form.LaunchConfirmed) {
+		callArgs := maps.Clone(base)
+		a.lib.applyChosenLaunchArgs(callArgs, chosen)
+		if promptKey != "" && (strings.TrimSpace(chosen.Prompt) != "" || promptReq) {
+			callArgs[promptKey] = chosen.Prompt
+		}
+		a.confirmOrRunAction(sp.ID, callArgs)
+	})
+}
 
 func (a *App) launchDialogForPRReview(rec domain.Record, args map[string]any) {
 	base := maps.Clone(args)
@@ -611,6 +735,15 @@ func (a *App) runPageAction(p page.Page, e page.Run) {
 	if e.Action == "task.send_prompt" && a.ui.promptLaunchPickerEnabled() && a.taskSendPromptWillSpawn(e.Args) {
 		a.launchDialogForTaskSendPrompt(e.Args, p)
 		return
+	}
+	if sp, ok := a.catalog.Get(e.Action); ok && sp.Launch == "agent" &&
+		strings.TrimSpace(domain.FormatValue(e.Args["profileId"])) == "" &&
+		strings.TrimSpace(domain.FormatValue(e.Args["harness"])) == "" &&
+		strings.TrimSpace(domain.FormatValue(e.Args["paneId"])) == "" {
+		rec, hasRec := a.focusedRecord()
+		if a.handleCatalogLaunchUI(e.Action, rec, hasRec, e.Args) {
+			return
+		}
 	}
 	if e.Action == "lane.archive_finished" {
 		a.confirmOrRunAction(e.Action, e.Args)

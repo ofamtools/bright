@@ -252,6 +252,7 @@ func runPaneRestart(ctx context.Context, env tailorkit.Env, args map[string]any)
 	if prompt := tailorkit.StrArg(args, "prompt"); prompt != "" {
 		spawnArgs["prompt"] = prompt
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {
 		return tailorkit.Outcome{}, err
@@ -495,6 +496,7 @@ func runPaneResumeNew(ctx context.Context, env tailorkit.Env, args map[string]an
 		}
 		spawnArgs["prompt"] = b.String()
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 
 	res, err := env.Execute(ctx, "pane.spawn", spawnArgs)
 	if err != nil {

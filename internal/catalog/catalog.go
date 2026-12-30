@@ -66,6 +66,10 @@ type ActionSpec struct {
 	Slow bool `json:"slow,omitempty"`
 	// NotBuilt means that it has its name and its place, and only answers that it is not built yet.
 	NotBuilt bool `json:"notBuilt,omitempty"`
+	// Launch marks actions that start an agent or pane ("agent" or "pane"), driving both
+	// standard launch parameters (profileId, harness, model, projectId, withoutProject, cwd)
+	// and the unified TUI Launch Picker gate.
+	Launch string `json:"launch,omitempty"`
 	// Surface says where it runs: in the backend, unless it says otherwise.
 	Surface Surface `json:"surface,omitempty"`
 }

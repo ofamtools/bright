@@ -461,7 +461,11 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if id != "" {
 			_, _ = d.store.SetProperty(ctx, domain.Ref{Kind: "task", ID: id}, "dispatchedAt", time.Now().UTC().Format(time.RFC3339))
 		}
-		res, err := d.Execute(ctx, "pipeline.run", map[string]any{"id": pipeID, "taskId": id})
+		runArgs := map[string]any{"id": pipeID, "taskId": id}
+		if _, hasWait := args["wait"]; hasWait {
+			runArgs["wait"] = boolArg(args, "wait", true)
+		}
+		res, err := d.Execute(ctx, "pipeline.run", runArgs)
 		return res, true, err
 	}
 	return Result{}, false, nil
@@ -731,10 +735,16 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 	var message string
 	if paneID == "" {
 		harness, profileID := d.taskProgram(ctx, task, args, text)
-		res, err := d.Execute(ctx, "pane.spawn", map[string]any{
+		spawnArgs := map[string]any{
 			"harness": harness, "title": fmt.Sprintf("%s · %s", task.Title(), harness),
 			"cwd": task.StringProp("cwd"), "taskId": id, "prompt": text, "profileId": profileID,
-		})
+		}
+		passLaunchChoice(spawnArgs, args)
+		if h := strArg(spawnArgs, "harness"); h != "" {
+			spawnArgs["title"] = fmt.Sprintf("%s · %s", task.Title(), h)
+			harness = h
+		}
+		res, err := d.Execute(ctx, "pane.spawn", spawnArgs)
 		if err != nil {
 			return Result{}, err
 		}

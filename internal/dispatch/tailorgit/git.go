@@ -129,10 +129,8 @@ func parseCommitLog(raw string) ([]map[string]any, [][]string) {
 
 func spawnPaneInDir(ctx context.Context, env tailorkit.Env, rec domain.Record, dir, defaultTitle string, args map[string]any) (tailorkit.Outcome, error) {
 	spawnArgs := map[string]any{"cwd": dir, "title": cmp.Or(tailorkit.StrArg(args, "title"), defaultTitle)}
-	for _, k := range []string{"harness", "profileId", "prompt"} {
-		if v := tailorkit.StrArg(args, k); v != "" {
-			spawnArgs[k] = v
-		}
+	if prompt := tailorkit.StrArg(args, "prompt"); prompt != "" {
+		spawnArgs["prompt"] = prompt
 	}
 	if tid := strings.TrimSpace(rec.StringProp("taskId")); tid != "" {
 		spawnArgs["taskId"] = tid
@@ -142,6 +140,7 @@ func spawnPaneInDir(ctx context.Context, env tailorkit.Env, rec domain.Record, d
 			spawnArgs["projectId"] = pids[0]
 		}
 	}
+	tailorkit.PassLaunchChoice(spawnArgs, args)
 	return env.Execute(ctx, "pane.spawn", spawnArgs)
 }
 

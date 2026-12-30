@@ -135,7 +135,8 @@
           "type": "ref"
         }
       ],
-      "sends": true
+      "sends": true,
+      "launch": "agent"
     },
     {
       "id": "pr.approve",
@@ -352,7 +353,8 @@
           "name": "harness",
           "type": "ref"
         }
-      ]
+      ],
+      "launch": "agent"
     },
     {
       "id": "link.attach_task",

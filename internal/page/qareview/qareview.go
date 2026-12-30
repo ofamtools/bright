@@ -293,7 +293,7 @@ func (p *Page) handleCommand(name string, s page.Snapshot) []page.Effect {
 		p.detailScroll = max(0, p.detailScroll-3)
 		return nil
 	case "create":
-		return []page.Effect{page.Run{Action: "record.create", Args: map[string]any{"kind": recordKind}}}
+		return []page.Effect{page.Bound{Action: "record.create", Args: map[string]any{"kind": recordKind}}}
 	}
 
 	rec, _, _, ok := p.current(s)
@@ -312,9 +312,9 @@ func (p *Page) handleCommand(name string, s page.Snapshot) []page.Effect {
 	case "reset":
 		return p.setStatus(rec, domain.QAReviewPending, "Reset to pending: "+rec.Title())
 	case "edit":
-		return []page.Effect{page.Run{Action: "record.edit", Args: map[string]any{"kind": rec.Kind, "id": rec.ID}}}
+		return []page.Effect{page.Form{Record: rec}}
 	case "delete":
-		return []page.Effect{page.Patch{Ref: rec.Ref(), Props: map[string]any{"archived": true}}}
+		return []page.Effect{page.Bound{Action: "record.delete", Args: map[string]any{"kind": rec.Kind, "id": rec.ID}}}
 	}
 	return nil
 }

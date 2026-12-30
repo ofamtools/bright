@@ -93,6 +93,7 @@ func PassLaunchChoice(spawn, args map[string]any) {
 		}
 	}
 	if BoolArg(args, "withoutProject", false) {
+		delete(spawn, "projectId")
 		spawn["withoutProject"] = true
 	}
 }

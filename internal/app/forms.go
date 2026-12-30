@@ -406,6 +406,10 @@ func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, o
 		a.pickRecord()
 		return
 	}
+	if sp.Launch != "" && a.handleCatalogLaunchUI(sp.ID, rec, ok, args) {
+		a.askAfter(sp, args)
+		return
+	}
 	if needsInput(sp, args) {
 		a.actionFormFrom(sp.ID, args)
 		return
