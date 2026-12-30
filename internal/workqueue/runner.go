@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +15,13 @@ import (
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-hostkit/sysstats"
 )
+
+// SettingAutoCloseMergedEntries controls automatic closing of given_back/stopped
+// release queue entries whose branch or commit is already merged into origin/main.
+const SettingAutoCloseMergedEntries = "queue.auto_close_merged_entries"
+
+// MergedFunc reports whether a branch or commit is already an ancestor of origin/main in repoDir.
+type MergedFunc func(ctx context.Context, repoDir, branch, commit string) bool
 
 // SpawnFunc invokes pane.spawn (via Dispatcher) and returns the spawned pane record.
 type SpawnFunc func(ctx context.Context, args map[string]any) (domain.Record, error)
@@ -40,12 +48,13 @@ type TickSummary struct {
 // Runner evaluates tag-based work queues and release-queue stall watchdogs.
 // Strictly encapsulated: zero exported fields.
 type Runner struct {
-	mu    sync.Mutex
-	store *store.Store
-	mux   mux.Backend
-	spawn SpawnFunc
-	idle  IdleFunc
-	stats StatsFunc
+	mu     sync.Mutex
+	store  *store.Store
+	mux    mux.Backend
+	spawn  SpawnFunc
+	idle   IdleFunc
+	stats  StatsFunc
+	merged MergedFunc
 }
 
 // NewRunner constructs a Runner wired to store, mux, and pane-spawn callback.
@@ -63,7 +72,42 @@ func NewRunner(st *store.Store, m mux.Backend, spawn SpawnFunc) *Runner {
 			}
 			return snap
 		},
+		merged: defaultBranchMerged,
 	}
+}
+
+// SetMergedFunc overrides git merged-into-origin/main detection (for deterministic tests).
+func (r *Runner) SetMergedFunc(fn MergedFunc) {
+	r.mu.Lock()
+	r.merged = fn
+	r.mu.Unlock()
+}
+
+func (r *Runner) isBranchMerged(ctx context.Context, repoDir, branch, commit string) bool {
+	r.mu.Lock()
+	fn := r.merged
+	r.mu.Unlock()
+	if fn == nil || strings.TrimSpace(repoDir) == "" {
+		return false
+	}
+	return fn(ctx, repoDir, branch, commit)
+}
+
+func defaultBranchMerged(ctx context.Context, repoDir, branch, commit string) bool {
+	if strings.TrimSpace(repoDir) == "" {
+		return false
+	}
+	cmdCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for _, ref := range []string{strings.TrimSpace(commit), strings.TrimSpace(branch)} {
+		if ref == "" {
+			continue
+		}
+		if err := exec.CommandContext(cmdCtx, "git", "-C", repoDir, "merge-base", "--is-ancestor", ref, "origin/main").Run(); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // SetIdleFunc overrides host idle detection (for deterministic tests).
@@ -392,18 +436,50 @@ func (r *Runner) checkOneReleaseQueue(ctx context.Context, q domain.Record, now 
 	if err != nil {
 		return outcome, err
 	}
+	repoDir := ""
+	if repoID := strings.TrimSpace(q.StringProp("repoId")); repoID != "" {
+		if repo, rerr := r.store.Get(ctx, domain.Ref{Kind: "repo", ID: repoID}); rerr == nil {
+			repoDir = strings.TrimSpace(repo.StringProp("path"))
+		}
+	}
+	autoCloseMerged := settingBool(ctx, r.store, SettingAutoCloseMergedEntries, true)
+	replaced := map[string]bool{}
+	for _, e := range entries {
+		if prev := strings.TrimSpace(e.StringProp("replacesId")); prev != "" {
+			replaced[prev] = true
+		}
+	}
+	ts := now.UTC().Format(time.RFC3339)
 	var waiting []domain.Record
 	for _, e := range entries {
 		if e.BoolProp("archived") {
 			continue
 		}
 		st := e.StringProp("state")
-		if st == domain.EntryGettingReady || st == domain.EntryReady || st == domain.EntryTaken || st == domain.EntryWaitsForYou {
+		switch st {
+		case domain.EntryGettingReady, domain.EntryReady, domain.EntryTaken, domain.EntryWaitsForYou:
+			waiting = append(waiting, e)
+		case domain.EntryGivenBack, domain.EntryStopped:
+			if replaced[e.ID] {
+				continue
+			}
+			dir := cmp.Or(repoDir, strings.TrimSpace(e.StringProp("path")))
+			if autoCloseMerged && r.isBranchMerged(ctx, dir, e.StringProp("branch"), cmp.Or(e.StringProp("readyCommit"), e.StringProp("commit"))) {
+				_, _ = r.store.Patch(ctx, e.Ref(), map[string]any{
+					"state":      domain.EntryClosed,
+					"stateSince": ts,
+				})
+				continue
+			}
+			repairPane := strings.TrimSpace(e.StringProp("repairPaneId"))
+			ownerPane := strings.TrimSpace(e.StringProp("paneId"))
+			if (repairPane != "" && alive[repairPane]) || (ownerPane != "" && alive[ownerPane]) {
+				continue
+			}
 			waiting = append(waiting, e)
 		}
 	}
 
-	ts := now.UTC().Format(time.RFC3339)
 	sig := releaseQueueSignature(q, waiting)
 	if sig == "" {
 		outcome.Status = "Idle (queue empty)"

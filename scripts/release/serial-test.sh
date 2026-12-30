@@ -84,6 +84,7 @@ Fetch origin/main, merge or rebase ${branch:-your branch} forward onto current o
 
 if [ -n "$entry_id" ] && [ -n "$bin" ]; then
 	"$bin" queue give_back --id "$entry_id" --reason "$reason" >&2
+	"$HERE/limit.sh" 120 "$HERE/spawn-branch-repair.sh" "$entry_id" "$branch" "failure" "$reason" >&2 || true
 	if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ]; then
 		mkdir -p "$BRIGHT_ARTIFACTS_DIR"
 		printf '%s\n' "$reason" >"$BRIGHT_ARTIFACTS_DIR/given-back"

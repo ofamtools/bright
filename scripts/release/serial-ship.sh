@@ -47,10 +47,12 @@ git -C "$folder" push --atomic origin HEAD:main "$tag" >&2
 if [ -n "$run_id" ]; then
 	"$bin" queue done --branches "$merged_json" --runId "$run_id" >&2 || true
 fi
-# With the tag on the entry a later repair of this release finds the chain that it belongs to.
+# With the tag and rebased commit on the entry, repair chains and tidy-up.sh cleanup_merged stay exact.
 if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ -s "$BRIGHT_ARTIFACTS_DIR/entries.json" ]; then
+	rebased_commit=$(printf '%s' "$commits_json" | jq -r 'if type == "array" then (.[0] // "") else . end' 2>/dev/null || true)
 	jq -r 'if type == "array" then .[] else . end' "$BRIGHT_ARTIFACTS_DIR/entries.json" | while IFS= read -r id; do
 		"$bin" record set --kind queue_entry --id "$id" --key releaseTag --value "$tag" >&2 </dev/null || true
+		[ -z "$rebased_commit" ] || "$bin" record set --kind queue_entry --id "$id" --key readyCommit --value "$rebased_commit" >&2 </dev/null || true
 	done
 fi
 "$HERE/tidy-up.sh" "$queue_id" >&2 || true

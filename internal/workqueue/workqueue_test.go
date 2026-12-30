@@ -254,3 +254,109 @@ func TestReleaseQueueStallWatchdogSpawnsDrainAgentWhenUnchanged(t *testing.T) {
 		t.Fatalf("should not double-spawn while drain agent is alive, got %+v err=%v", sum, err)
 	}
 }
+
+func TestReleaseQueueAutoClosesMergedAndWatchesOrphanedGivenBackEntries(t *testing.T) {
+	ctx := context.Background()
+	st := openWorkQueueTestStore(t)
+	m := &fakeMux{
+		panes: []mux.PaneInfo{
+			{ID: "pane-live-repair", Harness: "claude", Status: "running", Alive: true},
+		},
+	}
+
+	repo, err := st.Create(ctx, "repo", "repo-rel", map[string]any{
+		"title": "mabuchii",
+		"path":  "/tmp/fake-repo",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := st.Create(ctx, "queue", "q-rel-auto", map[string]any{
+		"title":            "Release Mabuchii",
+		"queueKind":        "pipeline",
+		"runPipelineId":    "release-what-is-ready",
+		"repoId":           repo.ID,
+		"autoDrainStalled": true,
+		"stallCheckSec":    300,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Already-merged given_back entry -> should be auto-closed immediately.
+	if _, err := st.Create(ctx, "queue_entry", "ent-merged", map[string]any{
+		"title":   "Already merged feature",
+		"queueId": q.ID,
+		"state":   domain.EntryGivenBack,
+		"branch":  "feat/already-merged",
+		"commit":  "11111111",
+		"reason":  "handled manually",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 2. Unmerged given_back entry with a live repair agent -> should NOT trigger stall drain.
+	if _, err := st.Create(ctx, "queue_entry", "ent-active-repair", map[string]any{
+		"title":        "Being repaired",
+		"queueId":      q.ID,
+		"state":        domain.EntryGivenBack,
+		"branch":       "feat/active-repair",
+		"commit":       "22222222",
+		"repairPaneId": "pane-live-repair",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 3. Unmerged given_back entry whose agent is gone -> should be watched & drained.
+	if _, err := st.Create(ctx, "queue_entry", "ent-orphaned", map[string]any{
+		"title":   "Orphaned clash",
+		"queueId": q.ID,
+		"state":   domain.EntryGivenBack,
+		"branch":  "fix/orphaned-clash",
+		"commit":  "33333333",
+		"paneId":  "pane-dead",
+		"reason":  "rebase conflict on main",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var spawned []map[string]any
+	r := NewRunner(st, m, func(_ context.Context, args map[string]any) (domain.Record, error) {
+		spawned = append(spawned, args)
+		id := "pane-drain-orphan"
+		m.panes = append(m.panes, mux.PaneInfo{ID: id, Harness: "claude", Status: "running", Alive: true})
+		return domain.Record{Kind: "pane", ID: id}, nil
+	})
+	r.SetStatsFunc(healthyStats)
+	r.SetMergedFunc(func(_ context.Context, _, branch, _ string) bool {
+		return branch == "feat/already-merged"
+	})
+
+	t0 := time.Date(2026, 12, 30, 17, 0, 0, 0, time.UTC)
+
+	// First check: closes ent-merged and snapshots ent-orphaned (ignoring ent-active-repair).
+	if _, err := r.CheckStalledReleaseQueues(ctx, t0, q.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	mergedRec, err := st.Get(ctx, domain.Ref{Kind: "queue_entry", ID: "ent-merged"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mergedRec.StringProp("state") != domain.EntryClosed {
+		t.Fatalf("ent-merged state = %q, want %q", mergedRec.StringProp("state"), domain.EntryClosed)
+	}
+	if len(spawned) != 0 {
+		t.Fatalf("first check should snapshot without spawning, got %d spawned", len(spawned))
+	}
+
+	// Second check 5m later: spawns drain agent ONLY for ent-orphaned.
+	sum, err := r.CheckStalledReleaseQueues(ctx, t0.Add(5*time.Minute), q.ID, false)
+	if err != nil || sum.Spawned != 1 || len(spawned) != 1 {
+		t.Fatalf("expected 1 drain agent for orphaned entry, got sum=%+v err=%v", sum, err)
+	}
+	prompt := domain.FormatValue(spawned[0]["prompt"])
+	if !strings.Contains(prompt, "fix/orphaned-clash") {
+		t.Fatalf("drain prompt missing orphaned branch:\n%s", prompt)
+	}
+	if strings.Contains(prompt, "feat/active-repair") || strings.Contains(prompt, "feat/already-merged") {
+		t.Fatalf("drain prompt unexpectedly included active-repair or merged entry:\n%s", prompt)
+	}
+}
