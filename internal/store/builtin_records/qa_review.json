@@ -1,0 +1,125 @@
+{
+  "nouns": [
+    {
+      "kind": "qa_review",
+      "plural": "QA Reviews",
+      "icon": "☑",
+      "color": "emerald",
+      "labelProp": "title",
+      "description": "Interactive UI/UX QA review screen entry with test steps, target action, and approve/reject verdict.",
+      "columns": ["title", "category", "status", "actionId"],
+      "properties": [
+        {"name": "title", "type": "string", "description": "Name of the screen or UI/UX experience to test"},
+        {"name": "category", "type": "enum", "options": ["forms", "navigation", "pickers", "cards", "modals", "pipelines", "general"], "default": "general", "description": "Left-nav group category"},
+        {"name": "status", "type": "enum", "options": ["pending", "approved", "rejected", "needs_changes"], "default": "pending", "description": "Current QA review verdict"},
+        {"name": "actionId", "type": "string", "description": "Catalog action ID to launch or open this screen directly"},
+        {"name": "actionArgs", "type": "json", "description": "Optional arguments passed when launching actionId"},
+        {"name": "steps", "type": "text", "description": "Step-by-step checks to run on this screen"},
+        {"name": "expected", "type": "text", "description": "Expected visual and behavioral outcome"},
+        {"name": "notes", "type": "text", "description": "Reviewer feedback, bug notes, or follow-up details"},
+        {"name": "reviewedAt", "type": "string", "description": "Timestamp when last approved or rejected"},
+        {"name": "order", "type": "int", "default": 100, "description": "Display sort order inside category"}
+      ]
+    }
+  ],
+  "settings": {
+    "ui.qa_review_page": {
+      "category": "navigation",
+      "description": "Show the interactive QA Review page (left-nav screen index, test checklists, direct Open Screen launcher, and approve/reject workflow) in navigation and page pins.",
+      "pages": ["qa_review"],
+      "title": "QA Review Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "modes": {
+    "minor.page.qa_review": {
+      "description": "Page-scoped bindings active on the QA Review page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "qa_review",
+      "title": "QA Review Page Mode",
+      "when": "page==qa_review"
+    }
+  },
+  "records": {
+    "qa_review": {
+      "qa-new-prompt-modal": {
+        "title": "New Prompt Action & Launch Form",
+        "category": "forms",
+        "status": "pending",
+        "actionId": "prompt.new",
+        "order": 10,
+        "steps": "1. Open Command Palette (:) and run 'New prompt' (prompt.new).\n2. Inspect the Launch modal header, Target strips (Profile/Project/Directory), and framed Prompt Composer.\n3. Navigate rows with j/k, switch icons with h/l, press i/enter on Prompt to type, and check live Preview.",
+        "expected": "Command palette exposes 'New prompt' opening the Launch modal directly. Form has clear visual hierarchy, framed prompt input, polished inspector/preview card, and zero wasted blank void."
+      },
+      "qa-sidenav-brand-and-new-pane": {
+        "title": "Left Nav Brand Bar & New Pane Button",
+        "category": "navigation",
+        "status": "pending",
+        "actionId": "ui.page.goto",
+        "actionArgs": {"page": "by_pane"},
+        "order": 20,
+        "steps": "1. Check the top of the left sidebar: verify 'mabuchii' blue background spans the full nav width.\n2. Verify 1 blank line immediately below the brand bar.\n3. Verify the '+ New Pane' focusable button/badge sits below that blank line, with 1 blank line below it before PAGES.\n4. Focus the left nav (ctrl+w h), move onto New Pane, and activate via Enter and mouse click.",
+        "expected": "Full-width blue mabuchii bar with '«' on the right, clean breathing room above and below '+ New Pane', and both keyboard focus and mouse click open the New Pane launch modal."
+      },
+      "qa-picker-pane-status": {
+        "title": "Active Pane Picker Status Indicators",
+        "category": "pickers",
+        "status": "pending",
+        "actionId": "pane.send",
+        "order": 30,
+        "steps": "1. Run 'Send prompt to pane' (pane.send) from the palette.\n2. Inspect the pane list in the picker modal.\n3. Verify live/active panes appear first with clear status badges (running, idle, needs_input) and exited panes are clearly marked.",
+        "expected": "Every pane row clearly shows its live status and semantic color, sorting active panes ahead of exited panes so dead panes are never picked blindly."
+      },
+      "qa-picker-universal-status": {
+        "title": "Universal Duck-Typed Status in Pickers",
+        "category": "pickers",
+        "status": "pending",
+        "actionId": "task.show",
+        "order": 35,
+        "steps": "1. Open pickers for tasks, lanes, PRs, pipelines, runs, or decisions.\n2. Verify any status-bearing record displays its semantic status badge and color consistently.",
+        "expected": "All records carrying status/state/runStatus/laneStatus surface scannable semantic status badges via the shared structural helper."
+      },
+      "qa-bypane-headings-scroll": {
+        "title": "By Pane Heading Spacing & Scroll Markers",
+        "category": "cards",
+        "status": "pending",
+        "actionId": "ui.page.goto",
+        "actionArgs": {"page": "by_pane"},
+        "order": 40,
+        "steps": "1. Open By Pane and inspect WORKING ON, DOCUMENTS & LINKS, TOPICS, and CONVERSATION headings.\n2. Scroll a long conversation up and down.\n3. Confirm top and bottom lines show centered '^^^ ...more text... ^^^' and 'vvv ...more text... vvv' when content overflows.",
+        "expected": "Every heading has 1 blank line above and below by default; overflow scroll markers replace the edge line cleanly when more text exists in that direction."
+      },
+      "qa-cards-last-response-xml": {
+        "title": "Card Last Response & XML Tag Styling",
+        "category": "cards",
+        "status": "pending",
+        "actionId": "ui.page.goto",
+        "actionArgs": {"page": "feed"},
+        "order": 45,
+        "steps": "1. Inspect turn cards and expanded cards on Feed and Tasks.\n2. Verify cards always display the latest agent response received (even mid-turn).\n3. Check XML-wrapped content renders with distinct themed start/end tag+props markers while preserving inner Markdown styling.",
+        "expected": "Latest agent reply appears instead of stale snapshots (opt-out via ui.card_pane_snapshot), and XML tags stand out cleanly."
+      },
+      "qa-about-modal-divider": {
+        "title": "About Mabuchii Pending vs Running Divider",
+        "category": "modals",
+        "status": "pending",
+        "actionId": "app.about",
+        "order": 50,
+        "steps": "1. Open About Mabuchii (g A).\n2. When an update is installed, verify the amber divider line clearly separates pending changes (available after g U / u) from changes already in the running binary.",
+        "expected": "Both tagged releases and -local semver builds show the pending-update badge, summary banner, and amber divider line."
+      },
+      "qa-release-serial-pipeline": {
+        "title": "Deterministic 6-Step Serial Release Queue",
+        "category": "pipelines",
+        "status": "pending",
+        "actionId": "ui.page.goto",
+        "actionArgs": {"page": "queues"},
+        "order": 60,
+        "steps": "1. Open Queues and inspect 'Release Mabuchii' (bright-goes-out).\n2. Verify the queue is unheld, uses 1-branch serial limits, and completed runs show all 6 deterministic steps passed.",
+        "expected": "Branches flow through take -> prep -> test -> plain-news -> ship -> install without LLM hangs, and clashes bounce cleanly with forward-moving prompts."
+      }
+    }
+  }
+}

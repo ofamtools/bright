@@ -31,6 +31,7 @@ var pageRenderedNouns = map[string][]string{
 	"lanes":          {"lane"},
 	"releases":       {"release", "release_part"},
 	"release_timing": {"release", "release_part", "run"},
+	"qa_review":      {"qa_review"},
 	"release":        {"release", "release_part", "change"},
 	"feed":           {"turn", "pane", "summary_report"},
 	"focus":          {"task", "pane", "decision", "summary_report"},

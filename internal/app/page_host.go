@@ -44,6 +44,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/prompts"
 	"ofam.dev/mabuchii/internal/page/prs"
 	"ofam.dev/mabuchii/internal/page/pull"
+	"ofam.dev/mabuchii/internal/page/qareview"
 	"ofam.dev/mabuchii/internal/page/questions"
 	"ofam.dev/mabuchii/internal/page/queues"
 	"ofam.dev/mabuchii/internal/page/releases"
@@ -145,6 +146,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageReleases:      releases.Spec(),
 		pageRelease:       onerelease.Spec(),
 		pageReleaseTiming: releasetiming.Spec(),
+		pageQAReview:      qareview.Spec(),
 		pageProject:       project.Spec(),
 
 		pagePipelinesBefore: pipelines.Spec(),
