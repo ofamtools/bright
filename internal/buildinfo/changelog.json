@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.280",
+  "date": "2026-12-30",
+  "summary": "PR 4: SQLite WAL Read Connection Pool & Short Store.mu",
+  "changes": [
+    {
+      "text": "PR 4: SQLite WAL Read Connection Pool & Short Store.mu",
+      "look": "Read queries use dedicated WAL read-only pool (store.read_connections, default 6) while writer stays 1 connection; Store.mu released during row decoding; :memory: DBs stay on single writer conn; Get p"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.279",
   "date": "2026-12-30",
   "summary": "PR 1: Read from Mirror, Incremental ID & Link Index, Cache Not-Found",

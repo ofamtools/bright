@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.280","since":"v0.3.279",
+"settings":[
+{"what":"new","now":{"id":"store.read_connections","title":"Database Read Connections","value":6}}
+]},
 {"version":"v0.3.279","since":"v0.3.278"},
 {"version":"v0.3.278","since":"v0.3.277"},
 {"version":"v0.3.277","since":"v0.3.276"},

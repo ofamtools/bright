@@ -1,4 +1,4 @@
-{"version":"v0.3.279",
+{"version":"v0.3.280",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -543,6 +543,7 @@
 ,{"id":"signals.separate_code_files","title":"Separate Code Files Noun","value":true}
 ,{"id":"signals.turn_quiet_minutes","title":"End of a Waiting Turn (min)","value":60}
 ,{"id":"signals.turn_text","title":"Text of Agent Turns","value":"agent"}
+,{"id":"store.read_connections","title":"Database Read Connections","value":6}
 ,{"id":"summary.again_per_turn","title":"Summaries Made Again per Turn","value":2}
 ,{"id":"summary.auto_summarize","title":"Auto-Summarize Prompts & Completions","value":true}
 ,{"id":"summary.auto_tag","title":"Auto-Apply Summarizer Tags","value":true}
