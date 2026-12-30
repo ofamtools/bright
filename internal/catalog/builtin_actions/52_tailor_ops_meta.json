@@ -1,0 +1,1929 @@
+{
+  "actions": [
+    {
+      "id": "repo.open_github",
+      "noun": "repo",
+      "verb": "open_github",
+      "title": "Open repo on GitHub",
+      "description": "Convert the repository's git remote URL to its web URL and open it in the browser.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open github",
+      "when": "focusedKind==repo",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "repo",
+          "required": true,
+          "description": "Repository to open in the browser"
+        },
+        {
+          "name": "remote",
+          "type": "string",
+          "default": "origin",
+          "description": "Git remote name to inspect when repo.remote is unset"
+        }
+      ]
+    },
+    {
+      "id": "repo.fetch",
+      "noun": "repo",
+      "verb": "fetch",
+      "title": "Fetch git remotes",
+      "description": "Run git fetch --all --prune in the repository and refresh Bright's tracked git state.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "git fetch",
+      "when": "focusedKind==repo",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "repo",
+          "required": true,
+          "description": "Repository to fetch"
+        },
+        {
+          "name": "prune",
+          "type": "bool",
+          "default": true,
+          "description": "Prune deleted remote-tracking branches"
+        }
+      ]
+    },
+    {
+      "id": "repo.recent_commits",
+      "noun": "repo",
+      "verb": "recent_commits",
+      "title": "List recent repo commits",
+      "description": "Show the last N commits in this repository as a compact table.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "recent commits",
+      "when": "focusedKind==repo",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "repo",
+          "required": true,
+          "description": "Repository whose recent commits to list"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": 20,
+          "description": "Maximum number of commits to show"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "description": "Optional branch or ref to inspect (defaults to HEAD)"
+        }
+      ]
+    },
+    {
+      "id": "repo.open_pane",
+      "noun": "repo",
+      "verb": "open_pane",
+      "title": "Open pane in repo",
+      "description": "Spawn a new agent or shell pane in this repository's directory.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "open pane",
+      "when": "focusedKind==repo",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "repo",
+          "required": true,
+          "description": "Repository whose directory to open in a pane"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional harness (defaults to default agent harness)"
+        },
+        {
+          "name": "profileId",
+          "type": "ref",
+          "targetKind": "profile",
+          "description": "Optional model profile preset"
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional initial prompt"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional pane title"
+        }
+      ]
+    },
+    {
+      "id": "repo.create_worktree",
+      "noun": "repo",
+      "verb": "create_worktree",
+      "title": "Create worktree in repo",
+      "description": "Create a new git worktree and branch inside this repository and register it in Bright.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "new worktree",
+      "when": "focusedKind==repo",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "repo",
+          "required": true,
+          "description": "Repository in which to create the worktree"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "required": true,
+          "description": "Branch name for the new worktree"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "Optional directory path for the new worktree"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task",
+          "description": "Optional task to link to the new worktree"
+        }
+      ]
+    },
+    {
+      "id": "worktree.cleanup_clean_merged",
+      "noun": "worktree",
+      "verb": "cleanup_clean_merged",
+      "title": "Clean up merged clean worktrees",
+      "description": "Remove all non-main merged worktrees with a clean git working tree and no open panes.",
+      "tier": "mid",
+      "mode": "minor.worktree",
+      "shortLabel": "cleanup merged",
+      "destructive": true,
+      "params": [
+        {
+          "name": "repoId",
+          "type": "ref",
+          "targetKind": "repo",
+          "description": "Optional repository to scope cleanup"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview eligible worktrees without removing them"
+        }
+      ]
+    },
+    {
+      "id": "worktree.commits_ahead",
+      "noun": "worktree",
+      "verb": "commits_ahead",
+      "title": "List commits ahead of main",
+      "description": "List commits in this worktree that are not yet on the base branch.",
+      "tier": "atomic",
+      "mode": "minor.worktree",
+      "shortLabel": "commits ahead",
+      "when": "focusedKind==worktree",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "worktree",
+          "required": true,
+          "description": "Worktree to inspect"
+        },
+        {
+          "name": "base",
+          "type": "string",
+          "description": "Optional base branch (defaults to baseBranch or repo defaultBranch)"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": 50,
+          "description": "Maximum number of commits to return"
+        }
+      ]
+    },
+    {
+      "id": "worktree.push",
+      "noun": "worktree",
+      "verb": "push",
+      "title": "Push worktree branch",
+      "description": "Push this worktree's current branch to origin and sync tracked git state.",
+      "tier": "mid",
+      "mode": "minor.worktree",
+      "shortLabel": "git push",
+      "when": "focusedKind==worktree",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "worktree",
+          "required": true,
+          "description": "Worktree whose branch to push"
+        },
+        {
+          "name": "remote",
+          "type": "string",
+          "default": "origin",
+          "description": "Git remote to push to"
+        },
+        {
+          "name": "forceWithLease",
+          "type": "bool",
+          "default": false,
+          "description": "Use --force-with-lease when pushing"
+        }
+      ]
+    },
+    {
+      "id": "worktree.update_from_main",
+      "noun": "worktree",
+      "verb": "update_from_main",
+      "title": "Update worktree from main",
+      "description": "Fetch origin and merge or rebase the base branch into this worktree.",
+      "tier": "mid",
+      "mode": "minor.worktree",
+      "shortLabel": "update from main",
+      "when": "focusedKind==worktree",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "worktree",
+          "required": true,
+          "description": "Worktree to update"
+        },
+        {
+          "name": "base",
+          "type": "string",
+          "description": "Optional base branch (defaults to baseBranch or main)"
+        },
+        {
+          "name": "strategy",
+          "type": "string",
+          "enum": [
+            "merge",
+            "rebase"
+          ],
+          "default": "merge",
+          "description": "Update strategy: merge (via branch.bring_in) or rebase"
+        }
+      ]
+    },
+    {
+      "id": "worktree.merge_to_main",
+      "noun": "worktree",
+      "verb": "merge_to_main",
+      "title": "Merge worktree branch into main",
+      "description": "Check for clashes and cleanly merge this worktree's branch into the main branch.",
+      "tier": "high",
+      "mode": "minor.worktree",
+      "shortLabel": "merge to main",
+      "when": "focusedKind==worktree",
+      "destructive": true,
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "worktree",
+          "required": true,
+          "description": "Worktree whose branch to merge into main"
+        },
+        {
+          "name": "base",
+          "type": "string",
+          "description": "Optional target branch (defaults to baseBranch or main)"
+        },
+        {
+          "name": "checkOnly",
+          "type": "bool",
+          "default": false,
+          "description": "Check for merge clashes without mutating main"
+        }
+      ]
+    },
+    {
+      "id": "worktree.open_pane",
+      "noun": "worktree",
+      "verb": "open_pane",
+      "title": "Open pane in worktree",
+      "description": "Spawn a new agent or shell pane in this worktree's folder and link it.",
+      "tier": "mid",
+      "mode": "minor.worktree",
+      "shortLabel": "open pane",
+      "when": "focusedKind==worktree",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "worktree",
+          "required": true,
+          "description": "Worktree whose folder to open in a pane"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional harness"
+        },
+        {
+          "name": "profileId",
+          "type": "ref",
+          "targetKind": "profile",
+          "description": "Optional model profile preset"
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional initial prompt"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional pane title"
+        }
+      ]
+    },
+    {
+      "id": "pr.work_reviews",
+      "noun": "pr",
+      "verb": "work_reviews",
+      "title": "Spawn agent to work PR reviews",
+      "description": "Fetch PR review comments and spawn an agent pane in the PR's folder to address them.",
+      "tier": "high",
+      "mode": "minor.pr",
+      "shortLabel": "work reviews",
+      "when": "focusedKind==pr",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pr",
+          "required": true,
+          "description": "Pull request whose review comments should be addressed"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional agent harness"
+        },
+        {
+          "name": "profileId",
+          "type": "ref",
+          "targetKind": "profile",
+          "description": "Optional model profile preset"
+        },
+        {
+          "name": "instructions",
+          "type": "string",
+          "description": "Optional extra instructions for the agent"
+        }
+      ]
+    },
+    {
+      "id": "pr.read_comments",
+      "noun": "pr",
+      "verb": "read_comments",
+      "title": "Read PR review comments",
+      "description": "Fetch and display comments and reviews on this pull request via gh.",
+      "tier": "atomic",
+      "mode": "minor.pr",
+      "shortLabel": "read comments",
+      "when": "focusedKind==pr",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pr",
+          "required": true,
+          "description": "Pull request whose comments to fetch"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": 50,
+          "description": "Maximum number of comments to return"
+        }
+      ]
+    },
+    {
+      "id": "pr.merge",
+      "noun": "pr",
+      "verb": "merge",
+      "title": "Merge pull request",
+      "description": "Merge this pull request on GitHub via gh pr merge and mark its status merged.",
+      "tier": "high",
+      "mode": "minor.pr",
+      "shortLabel": "merge PR",
+      "when": "focusedKind==pr",
+      "destructive": true,
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pr",
+          "required": true,
+          "description": "Pull request to merge"
+        },
+        {
+          "name": "method",
+          "type": "string",
+          "enum": [
+            "squash",
+            "merge",
+            "rebase"
+          ],
+          "default": "squash",
+          "description": "GitHub merge strategy"
+        },
+        {
+          "name": "deleteBranch",
+          "type": "bool",
+          "default": false,
+          "description": "Delete remote branch after merging"
+        },
+        {
+          "name": "auto",
+          "type": "bool",
+          "default": false,
+          "description": "Enable auto-merge when checks pass"
+        }
+      ]
+    },
+    {
+      "id": "pr.fix_checks",
+      "noun": "pr",
+      "verb": "fix_checks",
+      "title": "Spawn agent to fix PR checks",
+      "description": "Inspect failing CI checks on this pull request and spawn an agent pane to fix them.",
+      "tier": "high",
+      "mode": "minor.pr",
+      "shortLabel": "fix checks",
+      "when": "focusedKind==pr",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pr",
+          "required": true,
+          "description": "Pull request with failing checks"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional agent harness"
+        },
+        {
+          "name": "profileId",
+          "type": "ref",
+          "targetKind": "profile",
+          "description": "Optional model profile preset"
+        },
+        {
+          "name": "instructions",
+          "type": "string",
+          "description": "Optional extra instructions for fixing CI"
+        }
+      ]
+    },
+    {
+      "id": "pr.refresh",
+      "noun": "pr",
+      "verb": "refresh",
+      "title": "Refresh PR checks and reviews",
+      "description": "Refresh a pull request's status, checks, mergeability, and review decision from GitHub.",
+      "tier": "atomic",
+      "mode": "minor.pr",
+      "shortLabel": "refresh PR",
+      "when": "focusedKind==pr",
+      "slow": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pr",
+          "description": "Optional pull request to refresh directly (omitting refreshes all tracked PRs)"
+        }
+      ]
+    },
+    {
+      "id": "service.check_alive",
+      "noun": "service",
+      "verb": "check_alive",
+      "title": "Check live service status",
+      "description": "Probe PIDs and TCP ports of tracked services and update their running/stopped status.",
+      "tier": "atomic",
+      "mode": "minor.service",
+      "shortLabel": "check alive",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "service",
+          "description": "Optional service to probe (omitting checks all non-archived services)"
+        }
+      ]
+    },
+    {
+      "id": "service.output",
+      "noun": "service",
+      "verb": "output",
+      "title": "Show service output",
+      "description": "Capture recent terminal output or log lines for a tracked service.",
+      "tier": "atomic",
+      "mode": "minor.service",
+      "shortLabel": "service output",
+      "when": "focusedKind==service",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "service",
+          "required": true,
+          "description": "Service whose output to inspect"
+        },
+        {
+          "name": "lines",
+          "type": "int",
+          "default": 60,
+          "description": "Maximum number of trailing lines to return"
+        }
+      ]
+    },
+    {
+      "id": "service.restart",
+      "noun": "service",
+      "verb": "restart",
+      "title": "Restart service",
+      "description": "Stop this service and relaunch its command in a fresh shell pane.",
+      "tier": "mid",
+      "mode": "minor.service",
+      "shortLabel": "restart service",
+      "when": "focusedKind==service",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "service",
+          "required": true,
+          "description": "Service to restart"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory override"
+        }
+      ]
+    },
+    {
+      "id": "command.edit_and_run",
+      "noun": "command",
+      "verb": "edit_and_run",
+      "title": "Edit and run command",
+      "description": "Run a saved command with an optional one-off command or cwd override (optionally saving edits).",
+      "tier": "mid",
+      "mode": "minor.command",
+      "shortLabel": "edit & run",
+      "when": "focusedKind==command",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "command",
+          "required": true,
+          "description": "Saved command to run"
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "description": "Optional override command string to execute"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory override"
+        },
+        {
+          "name": "save",
+          "type": "bool",
+          "default": false,
+          "description": "Persist the edited command and cwd back onto the command record"
+        }
+      ]
+    },
+    {
+      "id": "command.last_run",
+      "noun": "command",
+      "verb": "last_run",
+      "title": "Show command last run",
+      "description": "Show the latest run timestamp, exit code, duration, and output of a saved command.",
+      "tier": "atomic",
+      "mode": "minor.command",
+      "shortLabel": "last run",
+      "when": "focusedKind==command",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "command",
+          "required": true,
+          "description": "Saved command to inspect"
+        }
+      ]
+    },
+    {
+      "id": "command.run_save_output",
+      "noun": "command",
+      "verb": "run_save_output",
+      "title": "Run command and save output",
+      "description": "Execute a saved command and persist its output as a linked document record.",
+      "tier": "mid",
+      "mode": "minor.command",
+      "shortLabel": "run & save",
+      "when": "focusedKind==command",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "command",
+          "required": true,
+          "description": "Saved command to run"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory override"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional document title for the saved output"
+        }
+      ]
+    },
+    {
+      "id": "command.rerun_in_pane",
+      "noun": "command",
+      "verb": "rerun_in_pane",
+      "title": "Rerun command in pane",
+      "description": "Send a saved command again to its last pane (or an explicit target pane).",
+      "tier": "mid",
+      "mode": "minor.command",
+      "shortLabel": "rerun in pane",
+      "when": "focusedKind==command",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "command",
+          "required": true,
+          "description": "Saved command to rerun"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional target pane (defaults to command's last pane)"
+        }
+      ]
+    },
+    {
+      "id": "schedule.last_runs",
+      "noun": "schedule",
+      "verb": "last_runs",
+      "title": "List schedule recent runs",
+      "description": "List recent executions, outcomes, and timestamps recorded for this schedule.",
+      "tier": "atomic",
+      "mode": "minor.schedule",
+      "shortLabel": "last runs",
+      "when": "focusedKind==schedule",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "schedule",
+          "required": true,
+          "description": "Schedule whose run history to inspect"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": 20,
+          "description": "Maximum number of runs to return"
+        }
+      ]
+    },
+    {
+      "id": "schedule.pause_all",
+      "noun": "schedule",
+      "verb": "pause_all",
+      "title": "Pause all schedules",
+      "description": "Set enabled=false on every active non-archived schedule.",
+      "tier": "mid",
+      "mode": "minor.schedule",
+      "shortLabel": "pause all",
+      "params": [
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview active schedules without pausing them"
+        }
+      ]
+    },
+    {
+      "id": "harness.add_custom",
+      "noun": "harness",
+      "verb": "add_custom",
+      "title": "Add custom agent harness",
+      "description": "Define or update a custom CLI agent harness record (binary, model, and interactive/batch args).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "add harness",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "harness",
+          "allowNew": true,
+          "required": true,
+          "description": "Unique harness identifier (e.g. muse)"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Human-readable harness display name"
+        },
+        {
+          "name": "binary",
+          "type": "string",
+          "required": true,
+          "description": "CLI executable name or path"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "description": "Default model identifier"
+        },
+        {
+          "name": "modelArgs",
+          "type": "string",
+          "description": "CLI argument template for model selection (e.g. --model {{model}})"
+        },
+        {
+          "name": "interactiveArgs",
+          "type": "string",
+          "description": "Arguments for interactive terminal sessions"
+        },
+        {
+          "name": "batchArgs",
+          "type": "string",
+          "description": "Optional arguments for non-interactive batch runs"
+        },
+        {
+          "name": "keepsTypingAtWork",
+          "type": "bool",
+          "default": false,
+          "description": "Whether the harness buffers typed input while busy"
+        }
+      ]
+    },
+    {
+      "id": "harness.fetch_usage",
+      "noun": "harness",
+      "verb": "fetch_usage",
+      "title": "Fetch harness provider usage",
+      "description": "Refresh and return provider usage metrics for this harness's backing AI provider.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "fetch usage",
+      "when": "focusedKind==harness",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "harness",
+          "required": true,
+          "description": "Harness whose provider usage to refresh"
+        }
+      ]
+    },
+    {
+      "id": "harness.update_cli",
+      "noun": "harness",
+      "verb": "update_cli",
+      "title": "Update harness CLI",
+      "description": "Preview or run the CLI upgrade command for this agent harness.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "update CLI",
+      "when": "focusedKind==harness",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "harness",
+          "required": true,
+          "description": "Harness whose CLI to update"
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "description": "Optional explicit update command override"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview the update command without executing it"
+        }
+      ]
+    },
+    {
+      "id": "harness.health_check",
+      "noun": "harness",
+      "verb": "health_check",
+      "title": "Check harness health",
+      "description": "Verify whether this harness's CLI binary is installed, check its version, and inspect auth configuration.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "health check",
+      "when": "focusedKind==harness",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "harness",
+          "required": true,
+          "description": "Harness to check"
+        }
+      ]
+    },
+    {
+      "id": "project.merge",
+      "noun": "project",
+      "verb": "merge",
+      "title": "Merge project into another project",
+      "description": "Move directories, tasks, lanes, artifacts, and relations from source project into targetId and archive the source.",
+      "tier": "mid",
+      "mode": "minor.project",
+      "shortLabel": "merge project",
+      "when": "focusedKind==project",
+      "destructive": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "project",
+          "required": true,
+          "description": "Source project to merge away and archive"
+        },
+        {
+          "name": "targetId",
+          "type": "ref",
+          "targetKind": "project",
+          "required": true,
+          "description": "Destination project that absorbs dirs, tasks, lanes, and relations"
+        }
+      ]
+    },
+    {
+      "id": "project.copy_brief",
+      "noun": "project",
+      "verb": "copy_brief",
+      "title": "Copy project brief to clipboard",
+      "description": "Build an agent-ready Markdown project brief (dirs, saved context, active tasks, and lanes) and copy it to the clipboard.",
+      "tier": "atomic",
+      "mode": "minor.project",
+      "shortLabel": "copy brief",
+      "when": "focusedKind==project",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "project",
+          "required": true,
+          "description": "Project whose brief to copy"
+        }
+      ]
+    },
+    {
+      "id": "project.since_yesterday",
+      "noun": "project",
+      "verb": "since_yesterday",
+      "title": "Summarize project activity since yesterday",
+      "description": "Summarize tasks, lanes, turns, pages, documents, and recent git commits updated in this project over the last 24 hours.",
+      "tier": "mid",
+      "mode": "minor.project",
+      "shortLabel": "since yesterday",
+      "when": "focusedKind==project",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "project",
+          "required": true,
+          "description": "Project to summarize"
+        },
+        {
+          "name": "hours",
+          "type": "int",
+          "default": 24,
+          "description": "Lookback window in hours"
+        }
+      ]
+    },
+    {
+      "id": "checklist.copy_tree",
+      "noun": "checklist",
+      "verb": "copy_tree",
+      "title": "Copy checklist tree as Markdown",
+      "description": "Copy a checklist and all of its items/tasks as an indented Markdown checklist to the clipboard.",
+      "tier": "atomic",
+      "mode": "minor.checklist",
+      "shortLabel": "copy tree",
+      "when": "focusedKind==checklist",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "checklist",
+          "required": true,
+          "description": "Checklist to copy as Markdown"
+        }
+      ]
+    },
+    {
+      "id": "checklist.uncheck_all",
+      "noun": "checklist",
+      "verb": "uncheck_all",
+      "title": "Uncheck all checklist items",
+      "description": "Reset all items and tasks in this checklist back to its initial state.",
+      "tier": "mid",
+      "mode": "minor.checklist",
+      "shortLabel": "uncheck all",
+      "when": "focusedKind==checklist",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "checklist",
+          "required": true,
+          "description": "Checklist whose items to reset"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview items that would be reset without modifying them"
+        }
+      ]
+    },
+    {
+      "id": "checklist.dispatch_agent",
+      "noun": "checklist",
+      "verb": "dispatch_agent",
+      "title": "Dispatch agent on checklist",
+      "description": "Send this checklist's open items to an existing or newly spawned agent pane.",
+      "tier": "high",
+      "mode": "minor.checklist",
+      "shortLabel": "dispatch agent",
+      "when": "focusedKind==checklist",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "checklist",
+          "required": true,
+          "description": "Checklist to dispatch to an agent"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional live pane to receive the prompt"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional harness when spawning a fresh pane"
+        },
+        {
+          "name": "instructions",
+          "type": "string",
+          "description": "Optional extra instructions"
+        }
+      ]
+    },
+    {
+      "id": "tag.prune_unused",
+      "noun": "tag",
+      "verb": "prune_unused",
+      "title": "Prune unused tags",
+      "description": "Archive all non-archived tags that are referenced by zero records.",
+      "tier": "mid",
+      "mode": "minor.tag",
+      "shortLabel": "prune unused",
+      "destructive": true,
+      "params": [
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview unused tags without archiving them"
+        }
+      ]
+    },
+    {
+      "id": "tag.merge",
+      "noun": "tag",
+      "verb": "merge",
+      "title": "Merge tag into another tag",
+      "description": "Replace source tag with target tag across every tagged record and archive the source tag.",
+      "tier": "mid",
+      "mode": "minor.tag",
+      "shortLabel": "merge tag",
+      "when": "focusedKind==tag",
+      "destructive": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "tag",
+          "required": true,
+          "description": "Source tag to replace and archive"
+        },
+        {
+          "name": "targetId",
+          "type": "ref",
+          "targetKind": "tag",
+          "allowNew": true,
+          "required": true,
+          "description": "Destination tag name or ID"
+        }
+      ]
+    },
+    {
+      "id": "link.archive_broken",
+      "noun": "link",
+      "verb": "archive_broken",
+      "title": "Archive broken links",
+      "description": "Check link reachability or local file existence and archive broken links.",
+      "tier": "mid",
+      "mode": "minor.link",
+      "shortLabel": "archive broken",
+      "slow": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "link",
+          "description": "Optional single link to check (omitting checks all non-archived links)"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview broken links without archiving them"
+        },
+        {
+          "name": "timeoutSeconds",
+          "type": "int",
+          "default": 5,
+          "description": "Per-URL HTTP timeout in seconds"
+        }
+      ]
+    },
+    {
+      "id": "link.ask_agent",
+      "noun": "link",
+      "verb": "ask_agent",
+      "title": "Ask agent about link",
+      "description": "Send a question about this link to an existing or newly spawned agent pane.",
+      "tier": "mid",
+      "mode": "minor.link",
+      "shortLabel": "ask agent",
+      "when": "focusedKind==link",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "link",
+          "required": true,
+          "description": "Link to ask about"
+        },
+        {
+          "name": "question",
+          "type": "string",
+          "required": true,
+          "description": "Question for the agent"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional live pane to receive the question"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional harness when spawning a fresh pane"
+        }
+      ]
+    },
+    {
+      "id": "link.save_text",
+      "noun": "link",
+      "verb": "save_text",
+      "title": "Save link readable text as document",
+      "description": "Fetch readable text from a link URL or local path and store it as a linked document record.",
+      "tier": "mid",
+      "mode": "minor.link",
+      "shortLabel": "save text",
+      "when": "focusedKind==link",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "link",
+          "required": true,
+          "description": "Link whose text to capture"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional document title override"
+        }
+      ]
+    },
+    {
+      "id": "message.schedule",
+      "noun": "message",
+      "verb": "schedule",
+      "title": "Schedule message delivery",
+      "description": "Set a sendAt timestamp on a queued message for delayed delivery.",
+      "tier": "atomic",
+      "mode": "minor.message",
+      "shortLabel": "schedule msg",
+      "when": "focusedKind==message",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "message",
+          "required": true,
+          "description": "Pending message to schedule"
+        },
+        {
+          "name": "sendAt",
+          "type": "string",
+          "required": true,
+          "description": "Delivery time (e.g. 15m, 2h, tomorrow, 2026-12-31, or RFC3339)"
+        }
+      ]
+    },
+    {
+      "id": "message.allow_sender",
+      "noun": "message",
+      "verb": "allow_sender",
+      "title": "Allow message sender automatically",
+      "description": "Record a standing auto-approve permission for this message's sender pane or harness.",
+      "tier": "mid",
+      "mode": "minor.message",
+      "shortLabel": "allow sender",
+      "when": "focusedKind==message",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "message",
+          "description": "Optional message whose sender to allow"
+        },
+        {
+          "name": "sender",
+          "type": "string",
+          "description": "Optional explicit sender name, pane ID, or harness"
+        },
+        {
+          "name": "revoke",
+          "type": "bool",
+          "default": false,
+          "description": "Remove the sender from the allowed list instead of adding"
+        }
+      ]
+    },
+    {
+      "id": "message.redirect",
+      "noun": "message",
+      "verb": "redirect",
+      "title": "Redirect message to another pane",
+      "description": "Retarget a pending message to a different pane and reset it to waiting.",
+      "tier": "atomic",
+      "mode": "minor.message",
+      "shortLabel": "redirect msg",
+      "when": "focusedKind==message",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "message",
+          "required": true,
+          "description": "Pending message to redirect"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "New target pane"
+        }
+      ]
+    },
+    {
+      "id": "message.broadcast",
+      "noun": "message",
+      "verb": "broadcast",
+      "title": "Broadcast message to panes",
+      "description": "Send or queue one message text across multiple target panes.",
+      "tier": "high",
+      "mode": "minor.message",
+      "shortLabel": "broadcast msg",
+      "sends": true,
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "Message text to send"
+        },
+        {
+          "name": "paneIds",
+          "type": "string",
+          "description": "Comma-separated pane IDs (or JSON array) to receive the message"
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "default": false,
+          "description": "Send to all live panes when paneIds is omitted"
+        },
+        {
+          "name": "submit",
+          "type": "bool",
+          "default": true,
+          "description": "Submit with Enter after typing"
+        }
+      ]
+    },
+    {
+      "id": "run.open_folder",
+      "noun": "run",
+      "verb": "open_folder",
+      "title": "Open run artifacts folder",
+      "description": "Open this pipeline run's artifacts or worktree directory in the OS file manager.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open folder",
+      "when": "focusedKind==run",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "run",
+          "required": true,
+          "description": "Pipeline run whose folder to open"
+        }
+      ]
+    },
+    {
+      "id": "run.retry_failed",
+      "noun": "run",
+      "verb": "retry_failed",
+      "title": "Retry failed pipeline run",
+      "description": "Re-run a pipeline starting from its first failed step.",
+      "tier": "high",
+      "mode": "normal",
+      "shortLabel": "retry failed",
+      "when": "focusedKind==run",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "run",
+          "required": true,
+          "description": "Failed pipeline run to retry"
+        },
+        {
+          "name": "fromStep",
+          "type": "string",
+          "description": "Optional explicit step ID or name to resume from"
+        },
+        {
+          "name": "wait",
+          "type": "bool",
+          "default": false,
+          "description": "Wait for full pipeline completion when delegating to pipeline.run"
+        }
+      ]
+    },
+    {
+      "id": "step.try_alone",
+      "noun": "step",
+      "verb": "try_alone",
+      "title": "Try pipeline step standalone",
+      "description": "Execute a single pipeline step by itself and return its output or spawned pane.",
+      "tier": "mid",
+      "mode": "minor.step",
+      "shortLabel": "try alone",
+      "when": "focusedKind==step",
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "step",
+          "required": true,
+          "description": "Pipeline step to execute standalone"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory for shell or agent execution"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task",
+          "description": "Optional task context for template variables"
+        },
+        {
+          "name": "args",
+          "type": "json",
+          "description": "Optional JSON object of variable overrides"
+        }
+      ]
+    },
+    {
+      "id": "attachment.send_to_agent",
+      "noun": "attachment",
+      "verb": "send_to_agent",
+      "title": "Send attachment to agent",
+      "description": "Send an attachment's @path reference and optional prompt to an existing or newly spawned agent pane.",
+      "tier": "mid",
+      "mode": "minor.attachment",
+      "shortLabel": "send to agent",
+      "when": "focusedKind==attachment",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "attachment",
+          "required": true,
+          "description": "Attachment to send"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional live agent pane (spawns a new pane if omitted)"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional harness when spawning a fresh pane"
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional instructions accompanying the attachment"
+        }
+      ]
+    },
+    {
+      "id": "attachment.open",
+      "noun": "attachment",
+      "verb": "open",
+      "title": "Open attachment file",
+      "description": "Open this attachment file with the default OS application.",
+      "tier": "atomic",
+      "mode": "minor.attachment",
+      "shortLabel": "open file",
+      "when": "focusedKind==attachment",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "attachment",
+          "required": true,
+          "description": "Attachment to open"
+        }
+      ]
+    },
+    {
+      "id": "snippet.save_file",
+      "noun": "snippet",
+      "verb": "save_file",
+      "title": "Save snippet to file",
+      "description": "Write a snippet's code content to disk with an extension inferred from its language.",
+      "tier": "atomic",
+      "mode": "minor.snippet",
+      "shortLabel": "save file",
+      "when": "focusedKind==snippet",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "snippet",
+          "required": true,
+          "description": "Snippet to export to disk"
+        },
+        {
+          "name": "path",
+          "type": "file",
+          "description": "Optional destination file path (defaults to project/Downloads folder)"
+        }
+      ]
+    },
+    {
+      "id": "dir.open_pane",
+      "noun": "dir",
+      "verb": "open_pane",
+      "title": "Open pane in directory",
+      "description": "Spawn a new agent or shell pane in this directory record's path.",
+      "tier": "mid",
+      "mode": "minor.dir",
+      "shortLabel": "open pane",
+      "when": "focusedKind==dir",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "dir",
+          "required": true,
+          "description": "Directory record to open in a pane"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional harness"
+        },
+        {
+          "name": "profileId",
+          "type": "ref",
+          "targetKind": "profile",
+          "description": "Optional model profile preset"
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional initial prompt"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional pane title"
+        }
+      ]
+    },
+    {
+      "id": "profile.open_pane",
+      "noun": "profile",
+      "verb": "open_pane",
+      "title": "Open pane with profile",
+      "description": "Spawn a new agent pane configured with this profile's harness, model, effort, and cwd.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "open pane",
+      "when": "focusedKind==profile",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "profile",
+          "required": true,
+          "description": "Profile preset to launch"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory override"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task",
+          "description": "Optional task to link"
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional initial prompt"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional pane title"
+        }
+      ]
+    },
+    {
+      "id": "setting.reset_default",
+      "noun": "setting",
+      "verb": "reset_default",
+      "title": "Reset setting to default",
+      "description": "Restore a setting record to its built-in default value.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "reset default",
+      "when": "focusedKind==setting",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "setting",
+          "required": true,
+          "description": "Setting to reset to default"
+        }
+      ]
+    },
+    {
+      "id": "binding.reset_default",
+      "noun": "binding",
+      "verb": "reset_default",
+      "title": "Reset keybinding to default",
+      "description": "Restore a keybinding record back to its built-in default key and action.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "reset default",
+      "when": "focusedKind==binding",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "binding",
+          "required": true,
+          "description": "Keybinding to restore to default"
+        }
+      ]
+    },
+    {
+      "id": "scope.save_current",
+      "noun": "scope",
+      "verb": "save_current",
+      "title": "Save current view as scope",
+      "description": "Capture the current project, active panes, tasks, page, and filter query into a saved scope.",
+      "tier": "mid",
+      "mode": "minor.scope",
+      "shortLabel": "save current",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Title for the saved scope"
+        },
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "scope",
+          "allowNew": true,
+          "description": "Optional existing scope to update in place"
+        },
+        {
+          "name": "defaultPage",
+          "type": "string",
+          "description": "Optional current page identifier to record"
+        },
+        {
+          "name": "filterQuery",
+          "type": "string",
+          "description": "Optional current filter query to record"
+        },
+        {
+          "name": "activate",
+          "type": "bool",
+          "default": true,
+          "description": "Activate the saved scope immediately"
+        }
+      ]
+    },
+    {
+      "id": "rule.recent_changes",
+      "noun": "rule",
+      "verb": "recent_changes",
+      "title": "Show rule recent changes",
+      "description": "List recent property transitions and rule executions recorded in the event ledger for this rule.",
+      "tier": "atomic",
+      "mode": "minor.rule",
+      "shortLabel": "recent changes",
+      "when": "focusedKind==rule",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "rule",
+          "description": "Optional rule to inspect (omitting shows recent activity across all rules)"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": 25,
+          "description": "Maximum number of recent entries to return"
+        }
+      ]
+    },
+    {
+      "id": "pomodoro.add_five",
+      "noun": "pomodoro",
+      "verb": "add_five",
+      "title": "Add 5 minutes to Pomodoro",
+      "description": "Extend the Pomodoro timer's remaining duration by 5 minutes (or a custom number of minutes).",
+      "tier": "atomic",
+      "mode": "minor.pomodoro",
+      "shortLabel": "+5 min",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pomodoro",
+          "description": "Optional Pomodoro timer (defaults to pomo-default)"
+        },
+        {
+          "name": "minutes",
+          "type": "int",
+          "default": 5,
+          "description": "Minutes to add to remaining time"
+        }
+      ]
+    },
+    {
+      "id": "summary_report.mark_all_read",
+      "noun": "summary_report",
+      "verb": "mark_all_read",
+      "title": "Mark all summary reports read",
+      "description": "Mark every unread non-archived summary report (and its covered turns) as read.",
+      "tier": "mid",
+      "mode": "minor.summary_report",
+      "shortLabel": "mark all read",
+      "params": [
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project",
+          "description": "Optional project filter"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview unread reports without marking them read"
+        }
+      ]
+    },
+    {
+      "id": "change.mark_release_seen",
+      "noun": "change",
+      "verb": "mark_release_seen",
+      "title": "Mark release changes seen",
+      "description": "Mark all new What's New change entries for a release version as seen.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "mark release seen",
+      "params": [
+        {
+          "name": "version",
+          "type": "string",
+          "description": "Release version (e.g. v0.3.242); inferred from id or latest release if omitted"
+        },
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "change",
+          "description": "Optional change entry whose release version to mark seen"
+        }
+      ]
+    },
+    {
+      "id": "context.send_to_pane",
+      "noun": "context",
+      "verb": "send_to_pane",
+      "title": "Send saved context to pane",
+      "description": "Format a saved context item and deliver it to an existing or newly spawned agent pane.",
+      "tier": "mid",
+      "mode": "minor.context",
+      "shortLabel": "send to pane",
+      "when": "focusedKind==context",
+      "sends": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "context",
+          "required": true,
+          "description": "Context item to send"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional live pane (spawns a new pane if omitted)"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness",
+          "description": "Optional harness when spawning a fresh pane"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "description": "Optional note prepended before the context content"
+        }
+      ]
+    },
+    {
+      "id": "integration.sync_now",
+      "noun": "integration",
+      "verb": "sync_now",
+      "title": "Sync integration now",
+      "description": "Verify integration configuration, trigger its live data reader/refresh immediately, and stamp lastSyncAt.",
+      "tier": "mid",
+      "mode": "minor.integration",
+      "shortLabel": "sync now",
+      "when": "focusedKind==integration",
+      "slow": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "integration",
+          "required": true,
+          "description": "Integration record to sync now"
+        }
+      ]
+    },
+    {
+      "id": "provider_usage.set_alert",
+      "noun": "provider_usage",
+      "verb": "set_alert",
+      "title": "Set provider usage alert threshold",
+      "description": "Configure warning and critical usage percentage alert thresholds for a provider.",
+      "tier": "atomic",
+      "mode": "minor.provider_usage",
+      "shortLabel": "set alert",
+      "when": "focusedKind==provider_usage",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "provider_usage",
+          "required": true,
+          "description": "Provider usage record to configure alerts for"
+        },
+        {
+          "name": "warnPct",
+          "type": "int",
+          "default": 80,
+          "description": "Warning threshold percentage (1-100)"
+        },
+        {
+          "name": "criticalPct",
+          "type": "int",
+          "default": 95,
+          "description": "Critical threshold percentage (1-100)"
+        }
+      ]
+    },
+    {
+      "id": "slack_message.open_slack",
+      "noun": "slack_message",
+      "verb": "open_slack",
+      "title": "Open message in Slack",
+      "description": "Open this Slack message's URL or channel deep link in Slack or the browser.",
+      "tier": "atomic",
+      "mode": "minor.slack_message",
+      "shortLabel": "open slack",
+      "when": "focusedKind==slack_message",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "slack_message",
+          "required": true,
+          "description": "Slack message to open"
+        }
+      ]
+    },
+    {
+      "id": "verb.record_next",
+      "noun": "verb",
+      "verb": "record_next",
+      "title": "Start recording actions as verb",
+      "description": "Place a history marker so subsequent actions can be captured and saved into a new composed verb.",
+      "tier": "mid",
+      "mode": "minor.verb",
+      "shortLabel": "record verb",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional working title for the verb being recorded"
+        },
+        {
+          "name": "actionId",
+          "type": "string",
+          "description": "Optional target actionId (noun.verb) for the recorded verb"
+        }
+      ]
+    }
+  ]
+}
