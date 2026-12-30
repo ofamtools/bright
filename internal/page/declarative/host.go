@@ -164,7 +164,7 @@ func (h *Host) Refresh(s page.Snapshot) {
 	}
 	stamp := ""
 	if h.spec.Stamp != nil {
-		if stamp = h.spec.Stamp(s); h.read && stamp == h.stamp {
+		if stamp = h.spec.Stamp(s); stamp != "" && h.read && stamp == h.stamp {
 			return
 		}
 	}

@@ -146,9 +146,15 @@ func load(s page.Snapshot, k shelf) records {
 		includeCode:  s.Flag(domain.CodeFileInArtifactsSetting, false),
 		unreadBadge:  s.Flag(sections.UnreadBadgeSetting, true),
 	}
-	for _, kind := range sections.CachedExtraKinds {
-		idx := kept(k, "extra:"+kind, versionOf(s, kind), func() sections.OwnerIndex { return sections.ByOwner(s.Records(kind)) })
-		r.extraByPane[kind], r.extraByTask[kind] = idx.ByPane, idx.ByTask
+	if r.allDotBadges || r.unreadBadge {
+		rc, hasCount := s.(page.RecordCounter)
+		for _, kind := range sections.CachedExtraKinds {
+			if hasCount && rc.RecordCount(kind) == 0 {
+				continue
+			}
+			idx := kept(k, "extra:"+kind, versionOf(s, kind), func() sections.OwnerIndex { return sections.ByOwner(s.Records(kind)) })
+			r.extraByPane[kind], r.extraByTask[kind] = idx.ByPane, idx.ByTask
+		}
 	}
 	if r.includeCode {
 		r.documents = kept(k, "files", versionOf(s, "document", domain.CodeFileKind), func() lists {

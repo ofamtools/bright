@@ -99,6 +99,10 @@ func PaneUnreadCount(s Snapshot, paneID string) (int, bool) {
 	return 0, false
 }
 
+// RecordCounter is an optional Snapshot capability returning the stored record count of a noun
+// without triggering a lazy cache load.
+type RecordCounter interface{ RecordCount(kind string) int }
+
 // UndoTreeSource is an optional Snapshot capability exposing the persistent branching undo/redo tree.
 type UndoTreeSource interface {
 	UndoTree() domain.UndoTreeSnapshot

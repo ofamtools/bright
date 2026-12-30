@@ -37,8 +37,13 @@ func TestStartupSplashLifecycleAndDismiss(t *testing.T) {
 	if !strings.Contains(out.String(), "m a b u c h i i") {
 		t.Fatalf("splash screen missing brand title:\n%s", out.String())
 	}
-	if !strings.Contains(out.String(), "●") {
-		t.Fatalf("splash screen missing festive garland bulbs:\n%s", out.String())
+	// Top rows must not contain Christmas string-light garland bulbs.
+	for y := 0; y < 3; y++ {
+		for x := range 100 {
+			if u.a.screen.CellAt(x, y).Rune == '●' {
+				t.Fatalf("unexpected garland bulb at (%d,%d):\n%s", x, y, out.String())
+			}
+		}
 	}
 
 	// Custom image slot is reserved when useImage=true under ui.splash_style=auto.
@@ -47,19 +52,19 @@ func TestStartupSplashLifecycleAndDismiss(t *testing.T) {
 		t.Fatalf("expected custom splash image slot in auto mode, got ok=%v slot=%+v", ok, slot)
 	}
 
-	// Advancing a frame triggers redraw; exceeding ui.splash_duration_ms auto-dismisses.
+	// Advancing time animates the lantern and NEVER auto-dismisses without user input.
 	if !u.a.tickSplash(now.Add(200 * time.Millisecond)) {
 		t.Fatal("tickSplash should advance animation frame")
 	}
-	if !u.a.tickSplash(now.Add(2 * time.Second)) {
-		t.Fatal("tickSplash should trigger redraw when auto-dismissing")
-	}
-	if u.a.splashActive(now.Add(2 * time.Second)) {
-		t.Fatal("splash must auto-dismiss after ui.splash_duration_ms")
+	if !u.a.splashActive(now.Add(10 * time.Minute)) {
+		t.Fatal("splash must stay active until the user types or clicks")
 	}
 
-	// Any keypress or mouse click dismisses splash immediately.
-	u.a.startSplash(now)
+	// Mouse release/wheel alone must not dismiss; keypress or click dismisses immediately.
+	u.a.dismissSplash(keymap.Key{Mouse: keymap.MouseEvent{Kind: keymap.MouseRelease, X: 10, Y: 10}})
+	if !u.a.splashActive(now) {
+		t.Fatal("mouse release should not dismiss splash")
+	}
 	if !u.a.dismissSplash(keymap.Key{Name: "j", Rune: 'j'}) {
 		t.Fatal("keypress should dismiss active splash")
 	}

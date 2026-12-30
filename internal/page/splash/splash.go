@@ -1,5 +1,5 @@
 // Package splash renders the animated Mabuchii chōchin lantern splash screen
-// with a festive braille string-light garland and optional Kitty-graphics hero icon.
+// with an optional Kitty-graphics hero lantern icon.
 package splash
 
 import (
@@ -116,45 +116,33 @@ func DrawWith(scr *render.Screen, area render.Rect, pal render.Palette, frame in
 	f := ((frame % FrameCount) + FrameCount) % FrameCount
 	p := poses[f]
 	style := ParseStyle(string(opts.Style))
-	showGarland := style != StyleClassic
-	if area.H < 24 || area.W < 42 {
-		drawCompact(scr, area, pal, p, f, showGarland)
+	if area.H < 20 || area.W < 42 {
+		drawCompact(scr, area, pal, p)
 		return render.Rect{}, false
 	}
 
-	contentTop := area.Y
-	if showGarland {
-		garlandY := area.Y
-		if area.H >= 30 {
-			garlandY = area.Y + min(2, (area.H-24)/4)
-		}
-		drawGarland(scr, area, garlandY, pal, f)
-		contentTop = garlandY + garlandHeight + 1
-	}
-
 	cx := area.X + area.W/2
-	availH := area.Y + area.H - contentTop
 	if opts.UseImage && style == StyleAuto {
 		imgH := 12
-		if availH >= 24 && area.W >= 64 {
+		if area.H >= 24 && area.W >= 64 {
 			imgH = 13
 		}
 		imgW := imgH * 2
-		imgTop := contentTop + max(0, (availH-(imgH+4))/2)
+		imgTop := area.Y + max(0, (area.H-(imgH+3))/2)
 		slot := render.Rect{X: cx - imgW/2, Y: imgTop, W: imgW, H: imgH}
 		drawLanternAura(scr, area, slot, pal, f, p.bright)
 		drawEmbers(scr, area, cx, imgTop+1, slot, pal, f, p.bright)
 		scr.FillRect(slot, ' ', pal.Text, pal.Bg, 0)
-		drawBrandFooter(scr, area, imgTop+imgH+1, pal, progress)
+		drawBrandFooter(scr, area, imgTop+imgH+1, pal)
 		return slot, true
 	}
 
-	topY := contentTop + max(0, (availH-18)/2)
+	topY := area.Y + max(0, (area.H-17)/2)
 	lanternBox := render.Rect{X: cx - 10 + p.bodyDx, Y: topY + 2, W: 20, H: 9}
 	drawLanternAura(scr, area, lanternBox, pal, f, p.bright)
 	drawEmbers(scr, area, cx, topY, lanternBox, pal, f, p.bright)
 	drawHeroLantern(scr, area, cx, topY, pal, p)
-	drawBrandFooter(scr, area, topY+15, pal, progress)
+	drawBrandFooter(scr, area, topY+15, pal)
 	return render.Rect{}, false
 }
 
@@ -222,29 +210,18 @@ func drawEmbers(scr *render.Screen, area render.Rect, cx, topY int, avoid render
 	}
 }
 
-func drawBrandFooter(scr *render.Screen, area render.Rect, y int, pal render.Palette, progress float64) {
+func drawBrandFooter(scr *render.Screen, area render.Rect, y int, pal render.Palette) {
 	drawCentered(scr, area, y, pal.Bg,
 		seg{"─ ", pal.Muted, pal.Bg, 0}, seg{"✦", pal.Gold, pal.Bg, vt.AttrBold}, seg{"  ", pal.Bg, pal.Bg, 0},
 		seg{"m a b u c h i i", pal.Gold, pal.Bg, vt.AttrBold},
 		seg{"  ", pal.Bg, pal.Bg, 0}, seg{"✦", pal.Gold, pal.Bg, vt.AttrBold}, seg{" ─", pal.Muted, pal.Bg, 0},
 	)
-	barW := min(24, max(8, area.W-12))
-	lit := int(max(0.0, min(1.0, progress))*float64(barW) + 0.5)
-	drawCentered(scr, area, y+1, pal.Bg,
-		seg{strings.Repeat("━", lit), pal.Amber, pal.Bg, vt.AttrBold},
-		seg{strings.Repeat("─", barW-lit), pal.Border, pal.Bg, 0},
-	)
-	drawCentered(scr, area, y+2, pal.Bg, seg{"press any key or click to continue", pal.TextDim, pal.Bg, vt.AttrItalic})
+	drawCentered(scr, area, y+1, pal.Bg, seg{"press any key or click to continue", pal.TextDim, pal.Bg, vt.AttrItalic})
 }
 
-func drawCompact(scr *render.Screen, area render.Rect, pal render.Palette, p swayPose, f int, showGarland bool) {
-	contentTop := area.Y
-	if showGarland && area.H >= 16 && area.W >= 26 {
-		drawGarland(scr, area, area.Y, pal, f)
-		contentTop = area.Y + garlandHeight + 1
-	}
+func drawCompact(scr *render.Screen, area render.Rect, pal render.Palette, p swayPose) {
 	cx := area.X + area.W/2
-	topY := contentTop + max(0, (area.Y+area.H-contentTop-8)/2)
+	topY := area.Y + max(0, (area.H-8)/2)
 	bgInner := render.BlendColor(pal.Bg, pal.Amber, 40, pal.Bg)
 	left := cx - 5 + p.bodyDx
 	drawSegs(scr, area, cx-1+p.topDx, topY, pal.Bg, seg{p.cord, pal.Amber, pal.Bg, vt.AttrBold})
@@ -255,7 +232,7 @@ func drawCompact(scr *render.Screen, area render.Rect, pal render.Palette, p swa
 	drawSegs(scr, area, left, topY+3, pal.Bg, seg{"╰────────╯", pal.Crimson, pal.Bg, vt.AttrBold})
 	drawSegs(scr, area, cx-2+p.tailDx, topY+4, pal.Bg, seg{p.tail1, pal.Rose, pal.Bg, vt.AttrBold})
 	drawCentered(scr, area, topY+6, pal.Bg, seg{"m a b u c h i i", pal.Gold, pal.Bg, vt.AttrBold})
-	drawCentered(scr, area, topY+7, pal.Bg, seg{"press any key to continue", pal.TextDim, pal.Bg, vt.AttrItalic})
+	drawCentered(scr, area, topY+7, pal.Bg, seg{"press any key or click to continue", pal.TextDim, pal.Bg, vt.AttrItalic})
 }
 
 func drawCentered(scr *render.Screen, area render.Rect, y int, fallbackBG vt.Color, parts ...seg) {

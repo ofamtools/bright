@@ -36,7 +36,6 @@ var cachedLists = []cachedList{
 	{kind: "snippet", tagged: true, projected: true},
 	{kind: "question", tagged: true, projected: true},
 	{kind: "decision", tagged: true, projected: true},
-	{kind: "comment", tagged: true, projected: true},
 	{kind: "profile", sortBy: "id"},
 	{kind: "schedule", sortBy: "id"},
 	{kind: "pomodoro", sortBy: "id"},
@@ -179,6 +178,9 @@ func (c *dataCache) setCachedArtifacts(key string, showCodeFiles bool, recs []do
 
 // load is the list that is there, or the one that read makes when the noun has expired.
 func (c *dataCache) load(key cache.CacheKey, kind string, read func() []domain.Record) []domain.Record {
+	if c.lists == nil {
+		return read()
+	}
 	scope := cache.Scope(kind)
 	got := c.lists.GetOrLoad(context.Background(), key, []cache.Scope{scope}, func(context.Context) (cache.RecordList, error) {
 		return cache.RecordList{Records: read(), Epoch: cache.Epoch{Scope: scope, Number: c.epoch}}, nil
@@ -191,6 +193,11 @@ func (c *dataCache) loadLists(stale staleLists, belongs func(domain.Record) bool
 	for _, l := range cachedLists {
 		if stale.of(l.noun()) {
 			c.expire(l.noun())
+		}
+	}
+	for kind := range c.lazyKinds {
+		if stale.of(kind) {
+			c.expire(kind)
 		}
 	}
 	if stale.turnCopies() {
@@ -215,17 +222,25 @@ func (c *dataCache) loadLists(stale staleLists, belongs func(domain.Record) bool
 	c.tasks, c.pipelines = c.list("task"), c.list("pipeline")
 }
 
-// pageList is the list of a noun for a page, and false for a noun without one. Turns come as they
-// are stored to a page that shows properties.
+// pageList is the list of a noun for a page. Standard nouns come from the eager window lists;
+// any other noun (unfilteredKinds, comment, or user-defined/extension nouns) is lazily cached
+// on demand only when a page actually requests it, and automatically invalidated on writes.
 func (c *dataCache) pageList(kind string, storedTurns bool) ([]domain.Record, bool) {
+	if kind == "" {
+		return nil, true
+	}
 	key := cache.CacheKey(kind)
 	switch {
-	case slices.Contains(unfilteredKinds, kind):
-		return c.storedList(kind), true
 	case key == turnsKey && storedTurns:
 		key = storedTurnsKey
-	case !slices.Contains(windowKeys, key):
-		return nil, false
+	case slices.Contains(windowKeys, key):
+		return c.list(key), true
+	default:
+		if c.lazyKinds == nil {
+			c.lazyKinds = map[string]bool{}
+		}
+		c.lazyKinds[kind] = true
+		return c.load(key, kind, func() []domain.Record { return c.storedList(kind) }), true
 	}
 	return c.list(key), true
 }

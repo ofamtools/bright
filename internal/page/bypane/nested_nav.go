@@ -334,11 +334,8 @@ func (p *Page) SideNav(s page.Snapshot) page.SideNav {
 	if s == nil || !s.Flag(domain.NestedPaneNavSetting, true) {
 		return page.SideNav{}
 	}
-	if !p.loaded {
-		p.refresh(s)
-	}
 	nav := p.navList(s)
-	return paneSideNav("By Pane", nav, p.paneID, p.data.stable(), p.pal)
+	return paneSideNav("By Pane", nav, p.paneID, s.Flag(StablePanesSetting, true), p.pal)
 }
 
 func paneSideNav(title string, list panenav.List, activePaneID string, stable bool, pal render.Palette) page.SideNav {

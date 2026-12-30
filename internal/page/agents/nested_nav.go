@@ -472,7 +472,7 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 		if it, ok := list.PaneItem(sel.Record.ID); ok {
 			hdr.State = it.State
 		}
-		arts, turns = panestage.Artifacts(s, sel.Record, sel.Task), len(paneTurnsChronological(sel.Record.ID, s))
+		arts, turns = panestage.Artifacts(s, sel.Record, sel.Task), paneTurnCount(sel.Record.ID, s)
 		parts := []string{sel.Record.StringProp("harness")}
 		if sel.Task != "" {
 			parts = append(parts, "◆ "+s.TaskTitle(sel.Task))

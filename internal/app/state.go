@@ -83,6 +83,7 @@ const (
 
 type dataCache struct {
 	lists              *cache.EpochCache // every list of records that pages show: see cachedLists
+	lazyKinds          map[string]bool   // nouns lazily cached on demand in lists
 	stored             *store.Mirror
 	from               listInputs       // what the lists were made with, besides the records
 	listed             map[string]int64 // the load that last made the list of a noun, "" for all

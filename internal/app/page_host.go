@@ -251,6 +251,7 @@ var _ interface {
 	page.PaneFamily
 	page.PaneTurns
 	page.PaneUnreadTurns
+	page.RecordCounter
 	page.StoredSteps
 	page.UnifiedSideNavHost
 	page.UndoTreeSource
@@ -334,6 +335,7 @@ func (d pageSnapshot) Find(kind, search string) []domain.Record {
 }
 func (d pageSnapshot) Schemas() []domain.NounSchema { return d.ui.nounSchemas() }
 func (d pageSnapshot) Count(kind string) int        { return d.ui.countRecords(kind) }
+func (d pageSnapshot) RecordCount(kind string) int  { return d.ui.countRecords(kind) }
 
 func (d pageSnapshot) Text(rec domain.Record, prop string) string {
 	return d.lib.propertyText(rec, prop, false)
@@ -906,13 +908,10 @@ func (a *App) openHostedPage(id pageID, in page.Intent) {
 	a.tell(id, in)
 }
 
-// cachedRecords is the loaded list of one noun. When a page needs another one, add a row to
-// cachedLists.
+// cachedRecords is the loaded list of one noun, lazily creating a cache entry on demand
+// when a page asks for a noun that is not eagerly preloaded.
 func (l *library) cachedRecords(kind string) iter.Seq[domain.Record] {
-	list, ok := l.ui.pageList(kind, l.ui.showsProperties())
-	if !ok {
-		panic("page snapshot: no cached list for noun " + kind)
-	}
+	list, _ := l.ui.pageList(kind, l.ui.showsProperties())
 	return slices.Values(list)
 }
 

@@ -40,6 +40,9 @@ func tasksCommentGutterEnabled(s page.Snapshot) bool {
 // (replies to comments or comments on items linked to a task) and computes aggregate
 // comment counts and unread status per task.
 func buildCommentIndex(s page.Snapshot, groups map[string]hubGroups) (map[string]taskCommentSummary, map[string][]domain.Record) {
+	if rc, ok := s.(page.RecordCounter); ok && rc.RecordCount("comment") == 0 {
+		return nil, nil
+	}
 	comments := s.Find("comment", "")
 	if len(comments) == 0 {
 		return nil, nil

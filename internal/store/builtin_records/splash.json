@@ -16,21 +16,21 @@
     },
     "ui.splash": {
       "category": "appearance",
-      "description": "Show the animated Mabuchii lantern splash screen briefly when starting an interactive terminal session. Turn off to jump straight to the workspace.",
+      "description": "Show the animated Mabuchii lantern splash screen when starting an interactive terminal session until you press a key or click. Turn off to jump straight to the workspace.",
       "title": "Startup Lantern Splash",
       "value": true,
       "valueType": "bool"
     },
     "ui.splash_duration_ms": {
       "category": "appearance",
-      "description": "How long the animated startup lantern splash stays visible before auto-dismissing, in milliseconds. Any keypress or click dismisses it immediately.",
+      "description": "Legacy splash duration setting (0 keeps the lantern visible until a keypress or click).",
       "title": "Startup Splash Duration (ms)",
-      "value": 1800,
+      "value": 0,
       "valueType": "int"
     },
     "ui.splash_style": {
       "category": "appearance",
-      "description": "Visual style for the startup lantern splash screen. auto: festive braille light garland with the custom Mabuchii lantern icon on Kitty-graphics terminals (falling back to detailed terminal lantern art elsewhere). art: festive braille light garland with detailed terminal lantern art. classic: centered lantern without the top light garland.",
+      "description": "Visual style for the startup lantern splash screen. auto: custom Mabuchii lantern icon on Kitty-graphics terminals (falling back to detailed terminal lantern art elsewhere). art/classic: centered terminal lantern art.",
       "options": [
         "auto",
         "art",

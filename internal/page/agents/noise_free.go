@@ -216,6 +216,19 @@ type nfToolEntry struct {
 	output string
 }
 
+func paneTurnCount(paneID string, s page.Snapshot) int {
+	if s == nil || paneID == "" {
+		return 0
+	}
+	n := 0
+	for tr := range s.Records("turn") {
+		if !tr.BoolProp("archived") && strings.TrimSpace(tr.StringProp("paneId")) == paneID {
+			n++
+		}
+	}
+	return n
+}
+
 func paneTurnsChronological(paneID string, s page.Snapshot) []domain.Record {
 	if s == nil || paneID == "" {
 		return nil

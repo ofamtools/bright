@@ -15,6 +15,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dispatched"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-tui/presenter"
@@ -92,9 +93,38 @@ func (p *Page) ensure() {
 	p.host = declarative.New(declarative.Spec{
 		View: viewJSON, Arrange: presenter.NewList,
 		HeadingLines: 3, Gap: 0, Sticky: true, MinW: minW, MinH: minH, Chrome: 8, Stays: true,
-		Read: p.read, Do: p.do,
+		Stamp: p.stamp, Read: p.read, Do: p.do,
 		Painters: map[string]declarative.Painter{"dots": p.drawDots, "inset": p.drawInset},
 	})
+}
+
+func (p *Page) stamp(s page.Snapshot) string {
+	if s == nil {
+		return ""
+	}
+	if _, ok := s.(interface{ RecordsVersion(string) int64 }); !ok {
+		return ""
+	}
+	insetRef := p.inset.Target()
+	insetH := 0
+	if !insetRef.IsZero() {
+		insetRoom := max(1, p.height-listTop-listBottom-headings)
+		insetH = p.inset.Height(insetRef, p.contentW(), insetRoom)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d|%d|%d|%q|%d|%d|%t|%t|%s:%d",
+		s.Version(), s.Epoch(), p.filter, s.Search(), p.width, p.height,
+		settingBool(s, "ui.artifacts_by_kind", true), dispatched.Enabled(s),
+		insetRef.String(), insetH)
+	if p.filter == showAll || p.filter == showUnread {
+		for lp := range s.LivePanes() {
+			b.WriteByte('|')
+			b.WriteString(lp.ID)
+			b.WriteByte(':')
+			b.WriteString(lp.StringProp("runStatus"))
+		}
+	}
+	return b.String()
 }
 
 func (p *Page) inFilterBar() bool { return p.filterBar || p.filterInside }
@@ -102,6 +132,7 @@ func (p *Page) contentW() int     { return max(12, min(maxContent, p.width-8)) }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	p.ensure()
+	p.host.Refresh(s)
 	f := p.host.Facts(s)
 	p.cursor = cursorTop(f.Cursor.ViewTop)
 	f.Insets, f.ModeFor = true, "*"
@@ -154,6 +185,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.ensure()
 	p.width, p.height, p.inset = c.Area.W, c.Area.H, c.Inset
+	p.host.Refresh(s)
 	p.host.Draw(c, s)
 	p.inset = page.Inset{} // it moves the rows of this picture only, and not where the list stands
 	p.cursor = cursorTop(p.host.Facts(s).Cursor.ViewTop)

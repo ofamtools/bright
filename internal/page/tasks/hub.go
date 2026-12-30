@@ -115,7 +115,9 @@ type paneConvStats struct {
 func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 	var panes strings.Builder
 	for _, wp := range s.Workspace("") {
-		fmt.Fprintln(&panes, wp.Record.ID, wp.Task, wp.Record.Props)
+		fmt.Fprintf(&panes, "%s|%s|%s|%s|%t|%d\n",
+			wp.Record.ID, wp.Task, wp.Record.StringProp("runStatus"),
+			wp.Record.Title(), wp.Record.BoolProp("alive"), wp.Record.IntProp("waitingMessages"))
 	}
 	v, ep := s.Version(), s.Epoch()
 	if !m.built || m.version != v || m.epoch != ep || m.panes != panes.String() {

@@ -35,8 +35,12 @@ func TestDrawLanternSplashFramesAndCompactSizes(t *testing.T) {
 		if !strings.Contains(out, "灯") {
 			t.Fatalf("frame %d missing lantern emblem:\n%s", frame, out)
 		}
-		if !strings.Contains(out, "●") {
-			t.Fatalf("frame %d missing festive garland bulbs:\n%s", frame, out)
+		for y := 0; y < 3; y++ {
+			for x := 0; x < 80; x++ {
+				if scr.CellAt(x, y).Rune == '●' {
+					t.Fatalf("frame %d drew unexpected garland bulb at (%d,%d):\n%s", frame, x, y, out)
+				}
+			}
 		}
 		hasBraille := false
 		for _, r := range out {
@@ -46,7 +50,7 @@ func TestDrawLanternSplashFramesAndCompactSizes(t *testing.T) {
 			}
 		}
 		if !hasBraille {
-			t.Fatalf("frame %d missing braille garland / glow dots:\n%s", frame, out)
+			t.Fatalf("frame %d missing braille lantern aura:\n%s", frame, out)
 		}
 		seen[out] = true
 	}

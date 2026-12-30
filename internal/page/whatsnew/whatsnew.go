@@ -7,6 +7,7 @@ import (
 	"cmp"
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -86,7 +87,7 @@ func (p *Page) ensureHosts() {
 	p.host = declarative.New(declarative.Spec{
 		View: viewPart("list"), Arrange: presenter.NewTable, HeadingLines: 1, Gap: 1, Sticky: true,
 		MinW: 40, MinH: LeastRows, Chrome: headLines + 1, Margin: true,
-		Read: p.readList, Do: p.doList, Scope: scope,
+		Stamp: p.listStamp, Read: p.readList, Do: p.doList, Scope: scope,
 	})
 	p.entryHost = declarative.New(declarative.Spec{
 		View: viewPart("entry"), Arrange: presenter.NewList,
@@ -106,6 +107,20 @@ func (p *Page) search(s page.Snapshot) string {
 		return ""
 	}
 	return s.Search()
+}
+
+func (p *Page) listStamp(s page.Snapshot) string {
+	if s == nil {
+		return ""
+	}
+	if _, ok := s.(interface{ RecordsVersion(string) int64 }); !ok {
+		return ""
+	}
+	win := p.winOf(s)
+	search := p.search(s)
+	return fmt.Sprintf("%d|%d|%t|%t|%q|%s|%s|%t|%d",
+		s.Version(), s.Epoch(), p.onlyToTry, p.inside, search, p.shown.String(),
+		win.version(), win.highlight, len(changesIn(s, search)))
 }
 
 // changesIn are the change records, with those that only the installed program has yet.
@@ -189,6 +204,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.relVersion != "" {
 		return p.relFacts(s)
 	}
+	p.host.Refresh(s)
 	f := p.host.Facts(s)
 	f.Badge = page.Badge{Text: "✦ What's new", Color: "sky"}
 	f.ModeFor = "change"
@@ -210,6 +226,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		p.drawRelease(c, s)
 		return
 	}
+	p.host.Refresh(s)
 	p.host.Draw(c, s)
 	if !p.open || c.Area.W < 40 || c.Area.H < LeastRows {
 		return

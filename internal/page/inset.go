@@ -20,6 +20,9 @@ func NewInset(below domain.Ref, size func(w, room int) (now, full int), draw fun
 	return Inset{below: below, size: size, draw: draw}
 }
 
+// Target returns the record Ref that this inset is attached below, or the zero Ref if none.
+func (i Inset) Target() domain.Ref { return i.below }
+
 // Height is the number of lines to leave below rec now. It is 0 for every other record.
 func (i Inset) Height(rec domain.Ref, w, room int) int {
 	now, _ := i.sizeBelow(rec, w, room)
