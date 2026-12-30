@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.248",
+  "date": "2026-12-30",
+  "summary": "By pane: popping leading N unread badge with 1-line heterogeneous list",
+  "changes": [
+    {
+      "text": "By pane: popping leading N unread badge with 1-line heterogeneous list",
+      "look": "By pane now shows a distinct gold 'N unread' badge at the front of the badge strip (never selected by default); click it or step onto it with h/l and press enter to browse a simple 1-line-each heterog"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.247",
   "date": "2026-12-30",
   "summary": "Draw pending-vs-running divider in About Mabuchii for local/prerelease builds",
