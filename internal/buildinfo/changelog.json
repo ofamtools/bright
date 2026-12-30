@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.276",
+  "date": "2026-12-30",
+  "summary": "PR 2: Leave Unchanged Auto-Links Alone + Real SQL LIMIT",
+  "changes": [
+    {
+      "text": "PR 2: Leave Unchanged Auto-Links Alone + Real SQL LIMIT",
+      "look": "Property write that does not change any ref/auto-link leaves the relation table untouched (no delete+re-insert with new timestamp); Store.List pushes LIMIT into SQL when safe so List(limit=50) runs <5"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.275",
   "date": "2026-12-30",
   "summary": "PR 0: Frame Stage Timing & Benchmark Harness",
