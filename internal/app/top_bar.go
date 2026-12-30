@@ -247,6 +247,7 @@ type topBadge struct {
 	label, id string
 	short     string // for a small window, without cutting the text
 	fg, bg    vt.Color
+	edge      render.Edge
 }
 
 // drawBarSign draws a count of pages that are not in the bar. A click opens their list.
@@ -307,6 +308,9 @@ func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
 			left := pomo.IntProp("remainingSec")
 			out = append(out, topBadge{label: fmt.Sprintf("◉ %s %02d:%02d", strings.ToUpper(state), left/60, left%60), fg: pal.Bg, bg: bg})
 		}
+	}
+	if b, blocked := a.releaseBlockerTopBadge(pal); blocked {
+		out = append(out, b)
 	}
 	if label := a.messageBadge(); label != "" {
 		out = append(out, topBadge{label: label, id: "messages", fg: pal.Bg, bg: a.ui.paneQueueAccent(pal)})

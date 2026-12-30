@@ -68,8 +68,12 @@ func (b *brandBadge) bare(s *render.Screen) bool {
 
 func (b *brandBadge) place() render.Rect { return b.rect }
 
-// brandLook is what is behind the name w columns wide, or nothing without an update.
+// brandLook is what is behind the name w columns wide: a pure red gradient when a release
+// blocker is active (never rainbow), otherwise the update gradient when an update waits.
 func (a *App) brandLook(w int, pal render.Palette, now time.Time) (look render.Edge, moves bool) {
+	if _, blocked := a.releaseBlocker(); blocked {
+		return a.redGradientEdge(w, pal, now)
+	}
 	if !a.about.outdated() {
 		return render.Edge{}, false
 	}
@@ -100,21 +104,39 @@ func (a *App) drawBrand(x, y, end int, pal render.Palette) int {
 }
 
 // drawBrandBar draws the brand across a full-width header bar r (such as the expanded left nav)
-// with an optional right-aligned trailing glyph (such as the fold icon "«"). The update gradient
-// paints the entire bar, and clicking anywhere left of trailW opens About.
-func (a *App) drawBrandBar(r render.Rect, trail string, trailW int, pal render.Palette) {
+// with an optional right-aligned trailing glyph (such as the fold icon "«"). The update or
+// release-blocker red gradient paints the entire bar, and clicking anywhere left of trailW opens About.
+func (a *App) drawBrandBar(r render.Rect, trail string, trailW int, brandFocused, foldFocused bool, pal render.Palette) {
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	a.screen.FillRect(r, ' ', pal.Bg, pal.Accent, vt.AttrBold)
+	baseBG, baseFG := pal.Accent, pal.Bg
+	if _, blocked := a.releaseBlocker(); blocked {
+		baseBG, baseFG = pal.Crimson, pal.Text
+	}
+	a.screen.FillRect(r, ' ', baseFG, baseBG, vt.AttrBold)
 	if labelMax := r.W - trailW - 1; labelMax > 0 {
-		a.screen.DrawTruncated(r.X+1, r.Y, labelMax, a.brandIcon.Label(brandLabel), pal.Bg, pal.Accent, vt.AttrBold)
+		a.screen.DrawTruncated(r.X+1, r.Y, labelMax, a.brandIcon.Label(brandLabel), baseFG, baseBG, vt.AttrBold)
 		a.brandIcon.Mark(r.X+1, r.Y)
 	}
 	if trail != "" && r.W >= 3 {
-		a.screen.DrawText(r.X+r.W-2, r.Y, 1, trail, pal.Bg, pal.Accent, vt.AttrBold)
+		a.screen.DrawText(r.X+r.W-2, r.Y, 1, trail, baseFG, baseBG, vt.AttrBold)
 	}
 	a.dressBrand(r, pal, time.Now())
+	if brandFocused {
+		aboutW := max(1, r.W-trailW)
+		a.screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: aboutW, H: r.H}, ' ', pal.Text, pal.FocusBg, vt.AttrBold)
+		a.screen.DrawText(r.X, r.Y, 1, "▌", pal.Focus, pal.FocusBg, 0)
+		if labelMax := aboutW - 1; labelMax > 0 {
+			a.screen.DrawTruncated(r.X+1, r.Y, labelMax, a.brandIcon.Label(brandLabel), pal.Text, pal.FocusBg, vt.AttrBold)
+		}
+	}
+	if foldFocused && trail != "" && r.W >= 3 {
+		fx := max(r.X, r.X+r.W-3)
+		fw := min(3, r.X+r.W-fx)
+		a.screen.FillRect(render.Rect{X: fx, Y: r.Y, W: fw, H: r.H}, ' ', pal.Bg, pal.Focus, vt.AttrBold)
+		a.screen.DrawText(r.X+r.W-2, r.Y, 1, trail, pal.Bg, pal.Focus, vt.AttrBold)
+	}
 	if aboutW := r.W - trailW; aboutW > 0 {
 		a.screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: r.Y, W: aboutW, H: r.H}, Scope: "shell", Kind: "badge", ID: "about"})
 	}

@@ -21,21 +21,44 @@ const sideZone = "side" // the kind of the click zones of the list
 // drawSideTabs draws the list over the left edge of the window, w columns wide.
 func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 	h, folded, keys := sh-1, w <= foldedTabs, a.sideTabsFocused()
+	_, blocked := a.releaseBlocker()
+	brandFocused := keys && a.sideTabs.Row() == brandTarget
+	foldFocused := keys && a.sideTabs.Row() == foldTarget
 	a.screen.FillRect(render.Rect{W: w, H: h}, ' ', pal.Text, pal.Surface, 0)
 	a.chrome.sideHit(render.Rect{W: w, H: h}, "")
 	edge, edgeFG := '│', pal.Border
+	if blocked {
+		edgeFG = pal.Crimson
+	}
 	if keys {
 		edge, edgeFG = '┃', pal.Focus
 	}
 	a.screen.FillRect(render.Rect{X: w - 1, W: 1, H: h}, edge, edgeFG, pal.Surface, 0)
 	if folded {
+		brandBG, brandFG := pal.Surface, pal.Accent
+		if blocked {
+			brandFG = pal.Crimson
+		}
+		if brandFocused {
+			brandBG, brandFG = pal.FocusBg, pal.Focus
+			a.screen.FillRect(render.Rect{X: 0, Y: 0, W: max(1, w-3), H: 1}, ' ', pal.Text, brandBG, vt.AttrBold)
+			a.screen.DrawText(0, 0, 1, "▌", pal.Focus, brandBG, 0)
+		}
 		a.brandIcon.Mark(1, 0)
-		a.screen.DrawText(1, 0, 2, a.brandIcon.Label("🏮"), pal.Accent, pal.Surface, vt.AttrBold)
-		a.dressBrand(render.Rect{X: 1, W: 2, H: 1}, pal, time.Now())
-		a.screen.DrawText(w-3, 0, 1, "»", pal.TextDim, pal.Surface, 0)
+		a.screen.DrawText(1, 0, 2, a.brandIcon.Label("🏮"), brandFG, brandBG, vt.AttrBold)
+		if !brandFocused {
+			a.dressBrand(render.Rect{X: 1, W: 2, H: 1}, pal, time.Now())
+		}
+		a.screen.AddHit(render.HitZone{Rect: render.Rect{X: 0, Y: 0, W: max(1, w-3), H: 1}, Scope: "shell", Kind: "badge", ID: "about"})
+		if foldFocused {
+			a.screen.FillRect(render.Rect{X: max(0, w-3), Y: 0, W: 2, H: 1}, ' ', pal.Bg, pal.Focus, vt.AttrBold)
+			a.screen.DrawText(w-3, 0, 1, "»", pal.Bg, pal.Focus, vt.AttrBold)
+		} else {
+			a.screen.DrawText(w-3, 0, 1, "»", pal.TextDim, pal.Surface, 0)
+		}
 	} else {
 		a.chrome.sideHit(render.Rect{X: w - 1, W: 1, H: h}, "edge")
-		a.drawBrandBar(render.Rect{X: 0, Y: 0, W: w - 1, H: 1}, "«", 3, pal)
+		a.drawBrandBar(render.Rect{X: 0, Y: 0, W: w - 1, H: 1}, "«", 3, brandFocused, foldFocused, pal)
 	}
 	a.chrome.sideHit(render.Rect{X: w - 4, W: 3, H: 1}, "fold")
 	bottom, layout := h, a.pageLayout()
@@ -49,7 +72,11 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 	}
 	if keys && !folded {
 		hints := []string{"j/k preview  l/enter open", "p pin  x close  esc back"}
-		if strings.HasPrefix(a.sideTabs.Row(), sideActionTargetPrefix) {
+		if a.sideTabs.Row() == brandTarget {
+			hints = []string{"enter/space about & what's new", "j/k move  esc back"}
+		} else if a.sideTabs.Row() == foldTarget {
+			hints = []string{"enter/space compact nav", "j/k move  esc back"}
+		} else if strings.HasPrefix(a.sideTabs.Row(), sideActionTargetPrefix) {
 			hints = []string{"enter/space run", "j/k move  esc back"}
 		} else if a.unifiedSideNavActive() && a.sideTabs.Row() == pagesAccordionTarget {
 			hints = []string{"enter/space toggle pages", "ctrl+w l stage  esc back"}
@@ -154,7 +181,7 @@ func (a *App) drawSideRows(r render.Rect, layout domain.PageLayout, folded bool,
 	cursor := -1
 	if a.sideTabs.Dragging() && a.moves.moving() != "" {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && orderedName(row) == a.moves.moving() })
-	} else if on >= 0 && a.sideTabs.Row() != pagesAccordionTarget && !strings.HasPrefix(a.sideTabs.Row(), sideActionTargetPrefix) {
+	} else if on >= 0 && a.sideTabs.Row() != brandTarget && a.sideTabs.Row() != foldTarget && a.sideTabs.Row() != pagesAccordionTarget && !strings.HasPrefix(a.sideTabs.Row(), sideActionTargetPrefix) {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.target == a.sideTabs.Row() })
 	}
 	if hasSideNav || !a.pagesAccordionOpen() || a.sideTabs.IsOpen(domain.PagesTask) || r.H < fixed+sideTabsFixed {
@@ -274,6 +301,15 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 			icon, mark = "?", pal.Amber
 		} else if p.Working > 0 {
 			icon, mark = "●", pal.Emerald
+		}
+	}
+	if !on && !open && p.Kind == "builtin" {
+		switch pageID(p.ID) {
+		case pageQueues, pageReleases, pagePipelines, pageCoordination:
+			if _, blocked := a.releaseBlocker(); blocked {
+				mark, name, attr = pal.Crimson, pal.Rose, vt.AttrBold
+				count, countFG = "!", pal.Crimson
+			}
 		}
 	}
 	switch {

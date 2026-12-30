@@ -195,10 +195,14 @@ func (c *chrome) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, fa
 	// leftmost side of the right cluster never shifts the stationary mode/status badges).
 	rx := sw
 	for _, b := range badges {
-		rx -= badgeWidth(b) + 1
-		c.screen.DrawBadge(rx, 0, rx+badgeWidth(b), b.label, b.fg, b.bg, true)
+		bw := badgeWidth(b)
+		rx -= bw + 1
+		c.screen.DrawBadge(rx, 0, rx+bw, b.label, b.fg, b.bg, true)
+		if b.edge.Shown() {
+			c.screen.FillEdge(render.Rect{X: rx, Y: 0, W: bw, H: 1}, b.edge, pal.Bg, pal.Text)
+		}
 		if b.id != "" {
-			c.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: badgeWidth(b), H: 1}, Scope: "shell", Kind: "badge", ID: b.id})
+			c.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: bw, H: 1}, Scope: "shell", Kind: "badge", ID: b.id})
 		}
 	}
 	if c.ui.settingValue("ui.topbar_right_stats", "full") != "full" {

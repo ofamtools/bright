@@ -2,8 +2,9 @@
 # serial-install.sh TAG PROGRAM: atomically install ~/bin/mab, link mabuchii/bright aliases,
 # queue the standalone update-what-runs pipeline (runs=alone) to upgrade the daemon cleanly once
 # this release run finishes, and update the newest-version page.
+# Refuses to overwrite an unreleased -local build unless MAB_ALLOW_OVERWRITE_LOCAL=1.
 set -euo pipefail
-[ $# = 2 ] || { sed -n '2,4s/^# //p' "$0" >&2; exit 2; }
+[ $# = 2 ] || { sed -n '2,5s/^# //p' "$0" >&2; exit 2; }
 tag=$1
 program=$2
 
@@ -11,8 +12,45 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 bin=$(command -v mab || command -v bright)
 
 "$HERE/check-program.sh" "$tag" >/dev/null
+
+# Guard: never silently overwrite an unreleased local build (-local / -dev / dirty) whose
+# commit is not already an ancestor of the incoming release tag.
+if [ "${MAB_ALLOW_OVERWRITE_LOCAL:-0}" != "1" ] && [ -x "$HOME/bin/mab" ]; then
+	cur_json=$("$HOME/bin/mab" version --json 2>/dev/null || true)
+	cur_ver=$(printf '%s\n' "$cur_json" | jq -r '.data.version // ""' 2>/dev/null || true)
+	cur_commit=$(printf '%s\n' "$cur_json" | jq -r '.data.commit // ""' 2>/dev/null || true)
+	case "$cur_ver" in
+	*-local*|*-dev*|*dirty*)
+		already_merged=0
+		if [ -n "$cur_commit" ] && git rev-parse --git-dir >/dev/null 2>&1; then
+			if git merge-base --is-ancestor "$cur_commit" "$tag" 2>/dev/null; then
+				already_merged=1
+			fi
+		fi
+		if [ "$already_merged" = "0" ]; then
+			reason="Protected local build $cur_ver (${cur_commit:-unknown}) from being overwritten by $tag"
+			"$bin" queue hold --id bright-goes-out --on true >&2 || true
+			"$bin" record set --kind queue --id bright-goes-out \
+				--prop "blockReason=$reason" \
+				--prop "blockedTag=$tag" \
+				--prop "blockedProgram=$program" \
+				--prop "blockedCommit=$cur_commit" >&2 || true
+			echo "BLOCKED: $reason. Approve overwrite or release local commits from the Mabuchii UI." >&2
+			exit 1
+		fi
+		;;
+	esac
+fi
+
 "$bin" file replace --path "$HOME/bin/mab" --with "$program" >&2
 "$HERE/link-aliases.sh" "$HOME/bin" >/dev/null
+
+# Clear any prior local-overwrite release blocker once install succeeds.
+"$bin" record set --kind queue --id bright-goes-out \
+	--prop "blockReason=" \
+	--prop "blockedTag=" \
+	--prop "blockedProgram=" \
+	--prop "blockedCommit=" >&2 || true
 
 "$bin" page create \
 	--slug newest-version \

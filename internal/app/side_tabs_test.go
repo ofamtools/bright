@@ -157,8 +157,8 @@ func TestSideTabsKeys(t *testing.T) {
 	if !u.get("page", "audit").BoolProp("pinned") {
 		t.Fatalf("p did not pin the page:\n%s", u.screen())
 	}
-	u.press("G", "k", "k", "x")     // past the head of the pinned pages
-	u.press("g", "g", "j", "enter") // g g lands on + New Pane; j moves to 1 Focus
+	u.press("G", "k", "k", "x")               // past the head of the pinned pages
+	u.press("g", "g", "j", "j", "j", "enter") // brand -> fold -> + New Pane -> 1 Focus
 	if u.a.ui.page != pageFocus || strings.Contains(u.side(22), "Notes") {
 		t.Fatalf("x did not close the tab, or enter did not open Focus:\n%s", u.screen())
 	}
@@ -518,11 +518,21 @@ func TestSideTabsBrandBarSpacingAndNewPaneAction(t *testing.T) {
 		t.Fatalf("Y=5 should start page list with 1 Focus, got %q", got)
 	}
 
-	// 3. Keyboard focus & activation (enter and space) on + New Pane.
+	// 3. Keyboard focus & activation on brand badge, compact toggle, and + New Pane.
 	u.press("g", "\\", "g", "g")
 	u.screen()
+	if got := u.a.sideTabs.Row(); got != brandTarget {
+		t.Fatalf("g g in left rail landed on %q, want %q", got, brandTarget)
+	}
+	u.press("j")
+	u.screen()
+	if got := u.a.sideTabs.Row(); got != foldTarget {
+		t.Fatalf("j from brand landed on %q, want %q", got, foldTarget)
+	}
+	u.press("j")
+	u.screen()
 	if got := u.a.sideTabs.Row(); got != sideActionTarget("new_pane") {
-		t.Fatalf("g g in left rail landed on %q, want %q", got, sideActionTarget("new_pane"))
+		t.Fatalf("j from fold landed on %q, want %q", got, sideActionTarget("new_pane"))
 	}
 	if c := u.a.screen.CellAt(0, 2); c.Rune != '▌' || c.FG != pal.Focus || c.BG != pal.FocusBg {
 		t.Fatalf("focused + New Pane cell (0,2) = %+v, want ▌ Focus on FocusBg", c)
@@ -544,10 +554,10 @@ func TestSideTabsBrandBarSpacingAndNewPaneAction(t *testing.T) {
 		}
 	}
 	// enter opens pane.spawn dialog.
-	u.press("g", "\\", "g", "g", "enter")
+	u.press("g", "\\", "g", "g", "j", "j", "enter")
 	wantSpawnDialog("enter on + New Pane")
 	// space also opens pane.spawn dialog.
-	u.press("g", "\\", "g", "g", "space")
+	u.press("g", "\\", "g", "g", "j", "j", "space")
 	wantSpawnDialog("space on + New Pane")
 
 	// 4. Mouse click on + New Pane opens pane.spawn dialog (expanded and folded).

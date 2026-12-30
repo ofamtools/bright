@@ -287,6 +287,11 @@ func (a *App) clickTopBarBadge(z render.HitZone) {
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.openAboutModal()
+	case "release_blocker":
+		a.over.dismissOverlayOnMouse()
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		a.openReleaseBlockerFix()
 	case "messages":
 		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()

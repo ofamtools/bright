@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mattn/go-runewidth"
 
@@ -17,6 +18,8 @@ import (
 )
 
 const (
+	brandTarget            = "brand:about"
+	foldTarget             = "brand:fold"
 	pagesAccordionGroup    = "pages_accordion"
 	pagesAccordionTarget   = "accordion:pages"
 	sideActionTargetPrefix = "action:"
@@ -33,6 +36,7 @@ type sideAction struct {
 	icon     string
 	actionID string
 	args     map[string]any
+	alert    bool
 }
 
 var defaultSideActions = []sideAction{
@@ -46,10 +50,14 @@ func (a *App) sideActionsOn() bool {
 }
 
 func (a *App) sideActions() []sideAction {
-	if !a.sideActionsOn() {
-		return nil
+	var out []sideAction
+	if _, blocked := a.releaseBlocker(); blocked {
+		out = append(out, sideAction{id: "fix_release", label: "Fix Release", icon: "⛔", alert: true})
 	}
-	return defaultSideActions
+	if a.sideActionsOn() {
+		out = append(out, defaultSideActions...)
+	}
+	return out
 }
 
 func (a *App) sideActionByTarget(target string) (sideAction, bool) {
@@ -68,6 +76,10 @@ func (a *App) sideActionByTarget(target string) (sideAction, bool) {
 // runSideAction leaves the left rail (restoring any previewed page) and runs the action.
 func (a *App) runSideAction(act sideAction) {
 	a.cancelSideTabs()
+	if act.id == "fix_release" {
+		a.openReleaseBlockerFix()
+		return
+	}
 	a.executeBoundAction(act.actionID, act.args)
 }
 
@@ -331,14 +343,20 @@ func workTabIcon(id pageID) string {
 // unifiedSideTargets returns all keyboard-navigable target IDs in the left rail.
 func (a *App) unifiedSideTargets(rows []sideRow) []string {
 	actions := a.sideActions()
+	header := []string{}
+	if a.ui.sideTabsOn() {
+		header = []string{brandTarget, foldTarget}
+	}
 	if !a.unifiedSideNavActive() {
-		out := make([]string, 0, len(actions)+len(rows))
+		out := make([]string, 0, len(header)+len(actions)+len(rows))
+		out = append(out, header...)
 		for _, act := range actions {
 			out = append(out, sideActionTarget(act.id))
 		}
 		return append(out, a.ui.sideTargets(rows)...)
 	}
-	out := make([]string, 0, len(actions)+len(rows)+8)
+	out := make([]string, 0, len(header)+len(actions)+len(rows)+8)
+	out = append(out, header...)
 	for _, act := range actions {
 		out = append(out, sideActionTarget(act.id))
 	}
@@ -479,6 +497,17 @@ func (a *App) drawSideAction(r render.Rect, act sideAction, folded, on bool, pal
 			a.screen.DrawText(r.X+2, r.Y, 1, icon, pal.Focus, pal.FocusBg, vt.AttrBold)
 		} else {
 			a.drawSideActionLabel(render.Rect{X: r.X + 1, Y: r.Y, W: max(1, r.W-2), H: 1}, icon, act.label, pal.Focus, pal.Text, pal.FocusBg)
+		}
+	} else if act.alert {
+		pill := render.Rect{X: r.X + 1, Y: r.Y, W: max(1, r.W-2), H: 1}
+		a.screen.FillRect(pill, ' ', pal.Text, pal.Crimson, vt.AttrBold)
+		if folded {
+			a.screen.DrawText(pill.X+pill.W/2, r.Y, 1, icon, pal.Text, pal.Crimson, vt.AttrBold)
+		} else {
+			a.drawSideActionLabel(pill, icon, act.label, pal.Text, pal.Text, pal.Crimson)
+		}
+		if edge, _ := a.redGradientEdge(pill.W, pal, time.Now()); edge.Shown() {
+			a.screen.FillEdge(pill, edge, pal.Bg, pal.Text)
 		}
 	} else {
 		pill := render.Rect{X: r.X + 1, Y: r.Y, W: max(1, r.W-2), H: 1}

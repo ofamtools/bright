@@ -1,5 +1,12 @@
 {
   "settings": {
+    "ui.release_blocker_alert": {
+      "category": "navigation",
+      "description": "Highlight the Mabuchii brand, top badge, and left nav with a red gradient whenever a release queue hold, local-build overwrite guard, waiting branch, or failed release run blocks releasing.",
+      "title": "Release Blocker Red Gradient Alert",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.runs_stable_pane_order": {
       "category": "pipelines",
       "description": "Keep live runs under Pipelines > At work in stable creation order instead of jumping on every output update. Turn off to sort At work by most recent activity.",
