@@ -3,7 +3,7 @@
     {
       "id": "release-what-is-ready",
       "title": "Release Mabuchii (Serial)",
-      "description": "Deterministic 6-step serial release pipeline (1 branch at a time, 0 LLM steps): take 1 branch, merge & tag, targeted local tests (full gates run on GitHub Actions), deterministic plain-news changelog, build+sign+push, install & upgrade daemon. On merge clash or test failure, automatically gives the branch back with forward-moving instructions and advances to the next ready branch.",
+      "description": "Deterministic 6-step serial release pipeline (1 branch at a time, 0 LLM steps): take 1 branch, merge & tag, targeted local tests (full gates run on GitHub Actions), deterministic plain-news changelog, build+sign+push, install & upgrade daemon. On a merge clash or a real problem (build, vet, gofmt, a crash, damaged data), automatically gives the branch back with forward-moving instructions and advances to the next ready branch. A small test failure or a crossed limit does not stop it: it is reported, and an agent repairs it for a later release.",
       "needs": [
         "queueId"
       ],
@@ -119,7 +119,7 @@
     {
       "id": "bright-goes-out",
       "title": "Release Mabuchii",
-      "description": "Deterministic 6-step serial release queue: takes 1 branch at a time with zero LLM steps, generates changelog news from hand-ins, and on merge clash or test failure gives the branch back with forward-moving instructions before advancing to the next branch.",
+      "description": "Deterministic 6-step serial release queue: takes 1 branch at a time with zero LLM steps, generates changelog news from hand-ins, and on a merge clash or a real problem gives the branch back with forward-moving instructions before advancing to the next branch. Small failures and crossed limits go out, and are repaired in a later release.",
       "starts": "at_once",
       "pauseSec": 0,
       "longestSec": 600,

@@ -172,6 +172,16 @@
       "value": "need",
       "valueType": "string"
     },
+    "ui.dashboard_show_noise": {
+      "category": "feed",
+      "description": "Include the Noise (urusai / うるさい) section on the unified Dashboard page when enabled.",
+      "pages": [
+        "noise"
+      ],
+      "title": "Show Urusai (Noise) on Dashboard",
+      "value": false,
+      "valueType": "bool"
+    },
     "ui.noise_page": {
       "category": "feed",
       "description": "Show the page for what other people want from you (reviews of pull requests first). Off: no such page and no entry in the list of pages; the reviews are then on no page.",

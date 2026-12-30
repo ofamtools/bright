@@ -36,9 +36,23 @@ bright queue add --title "What is new, in one short line" --text "What the owner
   1. Does it clash with main? Then main is brought in, and a new agent resolves the marked places.
   2. Another agent reviews it. The first "revise" goes to a new agent, which repairs it. After the second one a third agent decides. What was accepted is not reviewed again: later commits get a short look at only what is new.
   3. 2 minutes after the last hand-in, and when the reviews that still run are done too, all that is ready goes out as one version, at the latest 10 minutes after the first one was ready: merged together, news for the changelog, the full test once, build, signature, one push of main and the tag, install. The daemon follows when no pipeline is at work. The owner loads a window with `g U`. While a release runs, `g U` loads the window only, and the daemon follows right after that release (`daemon.wait_for_release`); `bright daemon upgrade` waits the same way, unless it has `--force`.
-  4. If the test fails, Bright finds out with which branch. That one goes back and a new agent repairs it. The others go out. If only the commit with the news makes it fail, no branch goes back: the news are written again once, and then the owner is asked. Until the push begins, `b` on the Queues tab gives a branch back, and the release begins again without it.
+  4. If the test finds a **real problem**, Bright finds out with which branch. That one goes back and a new agent repairs it. The others go out. A minor failure or a crossed limit stops nothing (see "Releases move forward" below). If only the commit with the news makes it fail, no branch goes back: the news are written again once, and then the owner is asked. Until the push begins, `b` on the Queues tab gives a branch back, and the release begins again without it.
   5. Once it is out, the branch and its folder are removed.
 - The branch belongs to the work and not to an agent. So whoever is sent to it reads the handoffs first and leaves one.
+
+### Releases move forward
+
+Owner's rule (2026-12-30): only a real problem sends a branch back. Everything else goes out, is reported, and is repaired in a later release.
+
+| | What it is | What happens |
+|---|---|---|
+| **Real problem** | no build, vet or gofmt; a crash; no disk space; damaged data, a race or a lock; anything unclear | the branch goes back (no disk space: the run fails) |
+| **Minor** | a small test that fails (`minor_test_failure`), or a crossed ceiling, budget or debt (`limit_crossed`) | it goes out, a page says what failed and where, and an agent repairs it on `repair/<tag>` |
+
+- `scripts/release/classify-failure.sh` decides, by the names in `scripts/release/failure-rules.json`. `queue.forward_moving_release` off: every failure gives the branch back.
+- **A repair names the release that it repairs.** Put `Repairs vX.Y.Z` on a line of its own in the commit message and the handoff, and hand in with `--repairOf vX.Y.Z`. The changelog and the news commit then say it too.
+- **The third attempt alerts the owner.** Bright counts the repairs for the first release of a chain. From `queue.repair_alert_threshold` (3) on it asks the owner, with the whole chain. The release goes on meanwhile. At that point look for the cause and do not patch again.
+- Never raise a limit or add to `known-failures.txt` to get a repair through.
 
 ### Who tests what, and when
 

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -29,7 +30,12 @@ type Entry struct {
 	Values                       map[string]any
 	LaneID, PaneID, TaskID, Path string
 	RepoID                       string
-	At                           time.Time // zero: now
+
+	RepairOf      string // the release that this repairs, such as v1.2.3
+	RepairRoot    string // the first release of the chain, empty: found out
+	RepairAttempt int    // which repair for the root this is, 1 for the first. 0: counted
+
+	At time.Time // zero: now
 }
 
 // Try is one step on the way to a reason.
@@ -76,12 +82,12 @@ func Add(ctx context.Context, st *store.Store, e Entry) (domain.Record, error) {
 var errAgain = errors.New("somebody else changes this entry at the same time, try again")
 
 func (e Entry) add(ctx context.Context, st *store.Store) (domain.Record, error) {
-	if e.Branch == "" {
-		return st.Create(ctx, kind, "", e.fresh(""))
-	}
 	all, err := entriesOf(ctx, st, e.QueueID, true)
 	if err != nil {
 		return domain.Record{}, err
+	}
+	if e.Branch == "" {
+		return st.Create(ctx, kind, "", e.linked(all, domain.Record{}).fresh(""))
 	}
 	earlier := slices.DeleteFunc(slices.Clone(all), func(r domain.Record) bool {
 		return r.StringProp("branch") != e.Branch || r.StringProp("repoId") != e.RepoID
@@ -89,6 +95,7 @@ func (e Entry) add(ctx context.Context, st *store.Store) (domain.Record, error) 
 	last := ""
 	if n := len(earlier); n > 0 {
 		rec := earlier[n-1]
+		e = e.linked(all, rec)
 		state := rec.StringProp("state")
 		if state == domain.EntryTaken && (e.Commit == "" || e.Commit == rec.StringProp("readyCommit")) {
 			return rec, nil // nothing new since it was taken
@@ -101,6 +108,8 @@ func (e Entry) add(ctx context.Context, st *store.Store) (domain.Record, error) 
 			return rec, err
 		}
 		last = rec.ID
+	} else {
+		e = e.linked(all, domain.Record{})
 	}
 	// The ID counts the hand-ins of the branch, so that two at the same moment are one.
 	h := fnv.New64a()
@@ -150,6 +159,7 @@ func (e Entry) given() map[string]any {
 	if len(e.Values) > 0 {
 		props["values"] = e.Values
 	}
+	maps.Copy(props, e.repairProps())
 	return props
 }
 

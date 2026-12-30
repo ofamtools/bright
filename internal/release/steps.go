@@ -67,16 +67,38 @@ func (b *Book) took(ctx context.Context, queueID, runID string, entryIDs []strin
 	if rel, err = b.patch(ctx, rel, props); err != nil {
 		return rel, false, err
 	}
+	var taken []domain.Record
 	for _, id := range entryIDs {
 		e, err := b.store.Get(ctx, domain.Ref{Kind: "queue_entry", ID: id})
 		if err != nil {
 			return rel, false, err
 		}
+		taken = append(taken, e)
 		if err := b.takePart(ctx, rel, first, e, map[string]any{"outcome": domain.PartTaken, "reason": nil, "runId": runs[0].ID}); err != nil {
 			return rel, false, err
 		}
 	}
+	if rel, err = b.patch(ctx, rel, repairOf(taken)); err != nil {
+		return rel, false, err
+	}
 	return rel, true, b.link(ctx, runs[0].Ref(), rel.ID)
+}
+
+// repairOf is what a release repairs: of what it takes, the repair that was tried most often. Nothing
+// is said when nothing in it is a repair, also when an earlier try had one.
+func repairOf(taken []domain.Record) map[string]any {
+	props := map[string]any{"repairOf": nil, "repairRoot": nil, "repairAttempt": nil, "repairAlertId": nil}
+	most := 0
+	for _, e := range taken {
+		if e.StringProp("repairOf") == "" || e.IntProp("repairAttempt") <= most {
+			continue
+		}
+		most = e.IntProp("repairAttempt")
+		for name := range props {
+			props[name] = e.Props[name]
+		}
+	}
+	return props
 }
 
 // settleBeforeRetry closes any still-taken parts of the current try before an in-run retry starts the next try.

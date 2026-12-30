@@ -69,6 +69,21 @@
           "name": "taskId",
           "type": "ref",
           "mayBeGone": true
+        },
+        {
+          "name": "repairOf",
+          "type": "string",
+          "description": "The release that this repairs, such as v1.2.3. Default: what the title, the text, the handoff or the last commit says as \"Repairs v1.2.3\""
+        },
+        {
+          "name": "repairRoot",
+          "type": "string",
+          "description": "The first release of the chain of repairs. Default: found from what went out before"
+        },
+        {
+          "name": "repairAttempt",
+          "type": "int",
+          "description": "Which repair for that first release this is, 1 for the first. Never lower than what went out before says. From queue.repair_alert_threshold on the owner is asked"
         }
       ]
     },
