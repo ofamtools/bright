@@ -401,3 +401,63 @@ func TestLaunchAlwaysShowsFinalPromptPreviewAndUpdatesLive(t *testing.T) {
 		t.Fatalf("expected combined custom + auto prompt preview while typing, got:\n%s", out)
 	}
 }
+
+func TestLaunchFramedCardsModePillAndConfirmHitZone(t *testing.T) {
+	snap := newLaunchTestSnap()
+	lp := LaunchSpec(LaunchAsk{
+		Title:           "New Prompt",
+		ProfileID:       "claude-opus",
+		ProjectID:       "proj-bright",
+		AllowPromptEdit: true,
+	}).New().(*Launch)
+	pal := render.DefaultPalette()
+
+	// Normal mode at 100x28: header mode pill, Target & Session card, Prompt Composer card, Inspector card, clickable launch_confirm.
+	sc := render.NewScreen(100, 28)
+	lp.Do(page.Settle{W: 100, H: 28}, snap)
+	lp.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 28}, Palette: pal}, snap)
+	out := screenText(sc)
+	for _, want := range []string{"New Prompt", "LAUNCH", "NORMAL", "TARGET & SESSION", "PROMPT", "PROFILE", "Claude Code"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in rendered Launch modal, got:\n%s", want, out)
+		}
+	}
+	hit, ok := sc.FindHit("modal", "launch_confirm", "confirm", 0)
+	if !ok {
+		t.Fatalf("expected clickable launch_confirm hit zone in header")
+	}
+	for hx := hit.Rect.X; hx < hit.Rect.X+hit.Rect.W; hx++ {
+		if sc.CellAt(hx, hit.Rect.Y).Rune == ' ' {
+			t.Fatalf("launch_confirm hit zone contains space at (%d,%d)", hx, hit.Rect.Y)
+		}
+	}
+	effs := lp.Do(page.Click{Kind: hit.Kind, ID: hit.ID, Index: hit.Index}, snap)
+	if len(effs) == 0 {
+		t.Fatalf("clicking launch_confirm produced no effects")
+	}
+
+	// Entering Prompt insert mode flips mode pill to INSERT and shows live editing counter.
+	lp.Do(page.Command{Name: "edit_prompt"}, snap)
+	for _, r := range "Ship it" {
+		lp.Do(page.Type{Rune: r}, snap)
+	}
+	sc.Clear(pal.Bg)
+	lp.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 28}, Palette: pal}, snap)
+	out = screenText(sc)
+	for _, want := range []string{"INSERT", "EDITING", "Ship it", "Prompt Preview"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q while editing prompt, got:\n%s", want, out)
+		}
+	}
+
+	// Narrow layout (64x26) renders stacked Inspector + Prompt Preview cleanly without panicking.
+	lp.Do(page.Command{Name: "stop_edit"}, snap)
+	lp.Do(page.Select{Index: launchRowProfile}, snap)
+	narrow := render.NewScreen(64, 26)
+	lp.Do(page.Settle{W: 64, H: 26}, snap)
+	lp.Draw(page.Canvas{Screen: narrow, Area: render.Rect{W: 64, H: 26}, Palette: pal}, snap)
+	narrowOut := screenText(narrow)
+	if !strings.Contains(narrowOut, "PROFILE") || !strings.Contains(narrowOut, "Prompt Preview") || !strings.Contains(narrowOut, "Ship it") {
+		t.Fatalf("expected stacked Inspector and Prompt Preview at 64x26, got:\n%s", narrowOut)
+	}
+}

@@ -91,7 +91,6 @@
   "internal/page/focus/preview.go": 13,
   "internal/page/form/contextual.go": 2,
   "internal/page/form/dropdown.go": 2,
-  "internal/page/form/launch_draw.go": 7,
   "internal/page/form/place.go": 1,
   "internal/page/form/view.go": 8,
   "internal/page/glyphs/draw.go": 3,

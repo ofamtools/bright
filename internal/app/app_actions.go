@@ -496,6 +496,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 	case "pane.spawn":
 		a.openSpawnDialog()
 		return
+	case "prompt.new":
+		a.openNewPromptDialog(args)
+		return
 	case "task.dispatch_agent":
 		if ok && rec.Kind == "task" && a.handleTaskDispatchUI(rec, args) {
 			return
@@ -814,6 +817,8 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		_, _ = a.SpawnCompanionPane(false)
 	} else if res.UIEffect == "pane.spawn_editor" {
 		_, _ = a.SpawnCompanionPane(true)
+	} else if res.UIEffect == "prompt.new" {
+		a.openNewPromptDialog(args)
 	} else if res.UIEffect == "ui.sandbox.open" {
 		a.openSandboxPage()
 	} else if res.UIEffect == "page.open" {
