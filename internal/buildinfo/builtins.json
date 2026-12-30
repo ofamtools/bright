@@ -1,4 +1,4 @@
-{"version":"v0.3.241",
+{"version":"v0.3.244",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -479,6 +479,7 @@
 ,{"id":"git.track_repos","title":"Track Git Repos","value":true}
 ,{"id":"helpers.keep_text_days","title":"Helpers: Keep Texts for Days","value":30}
 ,{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,gemini,antigravity,omp"}
+,{"id":"history.event_retention_days","title":"Event Ledger Retention Days","value":30}
 ,{"id":"history.include_navigation","title":"Include Navigation in Action History","value":false}
 ,{"id":"history.keep_all","title":"Keep Every Change in the History","value":false}
 ,{"id":"history.max_entries","title":"Max Action History Entries","value":1000}
@@ -501,6 +502,7 @@
 ,{"id":"panes.nightly_daily_report","title":"Nightly Daily Sessions Report","value":true}
 ,{"id":"pipeline.auto_worktree","title":"Auto-Isolate Pipeline Runs in Git Worktree","value":true}
 ,{"id":"pipeline.worktree_cleanup_delay_sec","title":"Worktree Auto-Cleanup Delay (sec)","value":300}
+,{"id":"privacy.redact_persisted_secrets","title":"Redact Likely Secrets Before Persisting","value":true}
 ,{"id":"project.active","title":"Active Default Project","value":""}
 ,{"id":"project.inherit_pane_cwd","title":"Inherit Pane Working Directories Into Project","value":true}
 ,{"id":"prs.accounts","title":"GitHub Accounts for Pull Requests","value":""}
@@ -513,6 +515,7 @@
 ,{"id":"rules.enabled","title":"Enable Property-Transition Rules","value":true}
 ,{"id":"runlayer.others_run_tools","title":"Runlayer: Agents May Run Tools","value":false}
 ,{"id":"scope.active","title":"Active Workspace Scope","value":""}
+,{"id":"setup.auto_sync","title":"Auto-Sync Agent Skills & Hooks on Startup","value":false}
 ,{"id":"setup.links_folder","title":"Shortcuts: Folder","value":"~/hub/ai/cli"}
 ,{"id":"setup.links_tag","title":"Shortcuts: Tag","value":"hub-ai"}
 ,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
@@ -554,6 +557,7 @@
 ,{"id":"topics.sort","title":"Sort Conversations by Topic","value":true}
 ,{"id":"turns.all_replies","title":"Show All Replies of a Turn","value":false}
 ,{"id":"turns.all_replies_harnesses","title":"Show All Replies for Harnesses","value":"antigravity"}
+,{"id":"turns.live_refresh_seconds","title":"Live Turn Transcript Refresh (Seconds)","value":2}
 ,{"id":"turns.show_shared_answer","title":"Show Shared Answer on Both Turns","value":true}
 ,{"id":"ui.about_changelog","title":"What's New in About","value":true}
 ,{"id":"ui.action_badges","title":"Action Badges on Record Views","value":true}
@@ -587,6 +591,7 @@
 ,{"id":"ui.by_pane_terminal_drawer","title":"Live Terminal Drawer in By Pane","value":true}
 ,{"id":"ui.by_pane_topic_rows","title":"Topic Rows in By Pane","value":true}
 ,{"id":"ui.by_pane_topics","title":"Topics in By Pane","value":true}
+,{"id":"ui.card_pane_snapshot","title":"Card Pane Snapshot Fallback","value":false}
 ,{"id":"ui.changelog_rich_terms","title":"Style Key Terms in Changelog","value":true}
 ,{"id":"ui.checklist_modal_auto_insert","title":"Checklist Modal Auto-Insert","value":true}
 ,{"id":"ui.checklists_done_bottom","title":"Checklists Completed Section at Bottom","value":true}
@@ -701,6 +706,7 @@
 ,{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"pipelines, helpers"}
 ,{"id":"ui.project_colors","title":"Project Colors on Panes & Tasks","value":true}
 ,{"id":"ui.project_filter_keep_unassigned","title":"Keep Unassigned Items Under Project Filter","value":true}
+,{"id":"ui.project_page_size","title":"Project Section Page Size","value":10}
 ,{"id":"ui.project_review_page","title":"Project Show & Review Page","value":true}
 ,{"id":"ui.project_theme","title":"Apply Active Project Theme","value":true}
 ,{"id":"ui.prompt_launch_picker","title":"Prompt Launch Profile/Project/Cwd Picker","value":true}
@@ -723,6 +729,7 @@
 ,{"id":"ui.releases_page","title":"Releases: Tab beside Pipelines","value":true}
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
 ,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
+,{"id":"ui.runs_stable_pane_order","title":"Pipelines: Stable At Work Order","value":true}
 ,{"id":"ui.sandbox_base_and_overlaps","title":"Base Bindings & Minor Mode Overlaps in Sandbox","value":true}
 ,{"id":"ui.sandbox_keybox_grid","title":"Key Boxes Card Grid in Binding Sandbox","value":true}
 ,{"id":"ui.scope_enabled","title":"Enable Workspace Scopes","value":true}
@@ -733,6 +740,8 @@
 ,{"id":"ui.show_2hop","title":"Show 2-Hop Connected Graph","value":true}
 ,{"id":"ui.show_archived","title":"Show Archived Records","value":false}
 ,{"id":"ui.show_hide_empty_props","title":"Show Page Hide Empty Properties","value":false}
+,{"id":"ui.show_rel_graph","title":"Show Traversable Relationship Graph","value":true}
+,{"id":"ui.show_rel_inherit","title":"Show Relationship Inheritance Suggestions","value":true}
 ,{"id":"ui.side_nav_pages_accordion","title":"Unified Left Rail with Collapsible Pages Accordion","value":true}
 ,{"id":"ui.side_tabs_badges","title":"Side Tabs Status Badges","value":true}
 ,{"id":"ui.side_tabs_fold_from","title":"Tabs at the Side: Middle Window From","value":100}
@@ -742,6 +751,9 @@
 ,{"id":"ui.side_tabs_small","title":"Tabs at the Side: Small Window","value":"hidden"}
 ,{"id":"ui.side_tabs_wide","title":"Tabs at the Side: Wide Window","value":"open"}
 ,{"id":"ui.side_tabs_width","title":"Tabs at the Side: Width","value":22}
+,{"id":"ui.sidebar_unread_panes","title":"Sidebar: Unread Finished Panes Section","value":true}
+,{"id":"ui.splash","title":"Startup Lantern Splash","value":true}
+,{"id":"ui.splash_duration_ms","title":"Startup Splash Duration (ms)","value":1800}
 ,{"id":"ui.sys_stats","title":"Status Bar System Stats","value":true}
 ,{"id":"ui.sys_stats_error_pct","title":"System Stats Error Threshold (%)","value":92}
 ,{"id":"ui.sys_stats_warn_pct","title":"System Stats Warning Threshold (%)","value":80}
@@ -773,6 +785,7 @@
 ,{"id":"ui.tasks_lane_strip","title":"Show task lane progress","value":true}
 ,{"id":"ui.tasks_layout","title":"Tasks Page Layout","value":"lanes"}
 ,{"id":"ui.tasks_list","title":"Tasks List","value":"tree"}
+,{"id":"ui.tasks_lists_sidebar","title":"Tasks Lists Sidebar","value":true}
 ,{"id":"ui.tasks_minimal_awareness","title":"Tasks Minimal Association Awareness","value":true}
 ,{"id":"ui.tasks_modal_height_pct","title":"Tasks Modal Height (%)","value":86}
 ,{"id":"ui.tasks_modal_width_pct","title":"Tasks Modal Width (%)","value":86}
@@ -785,6 +798,7 @@
 ,{"id":"ui.tasks_today_views","title":"Tasks Today Filter Views","value":true}
 ,{"id":"ui.tasks_tree_folding","title":"Fold task trees","value":true}
 ,{"id":"ui.tasks_tree_layout","title":"Tasks Tree Layout","value":"classic"}
+,{"id":"ui.tasks_unified_checklists","title":"Unified Tasks & Checklists","value":true}
 ,{"id":"ui.tasks_wrap","title":"Wrap Tasks Without Ellipsis","value":true}
 ,{"id":"ui.terminal_links","title":"Terminal Links (OSC 8)","value":true}
 ,{"id":"ui.theme","title":"Active Theme","value":"obsidian"}
@@ -809,6 +823,9 @@
 ,{"id":"ui.zoom_covers","title":"Zoom Covers","value":"page"}
 ,{"id":"usage.providers_enabled","title":"Tracked Usage Providers","value":"google,anthropic,openai"}
 ,{"id":"usage.refresh_interval_minutes","title":"Usage Auto-Refresh Interval (Minutes)","value":5}
+,{"id":"web.allow_any_local_file","title":"Web UI Allow Any Local File","value":false}
+,{"id":"web.allow_exec_actions","title":"Web API Allow Execution Actions","value":false}
+,{"id":"web.max_body_bytes","title":"Web API Max Request Body Bytes","value":1048576}
 ,{"id":"whatsnew.new_versions","title":"What's New: Versions That Start As New","value":3}
 ],
 "actions":[
@@ -821,7 +838,9 @@
 ,{"id":"attachment.copy_mention","title":"Copy @path mention","key":"a"}
 ,{"id":"attachment.link_pane","title":"Link attachment to pane","key":"R"}
 ,{"id":"attachment.link_task","title":"Link attachment to task","key":"A"}
+,{"id":"attachment.open","title":"Open attachment file"}
 ,{"id":"attachment.paste","title":"Paste clipboard attachment"}
+,{"id":"attachment.send_to_agent","title":"Send attachment to agent"}
 ,{"id":"attachment.verify","title":"Verify attachment on disk","key":"S"}
 ,{"id":"audio.devices","title":"List audio devices"}
 ,{"id":"audio.mute","title":"Toggle or set audio mute"}
@@ -833,6 +852,7 @@
 ,{"id":"binding.conflicts","title":"Report keybinding conflicts"}
 ,{"id":"binding.gaps","title":"Show open binding gaps"}
 ,{"id":"binding.reset","title":"Reset binding to default"}
+,{"id":"binding.reset_default","title":"Reset keybinding to default"}
 ,{"id":"binding.unbind","title":"Disable keybinding"}
 ,{"id":"binding.where_is","title":"Look up key or action bindings"}
 ,{"id":"branch.bring_in","title":"Bring one branch into another"}
@@ -848,6 +868,7 @@
 ,{"id":"catalog.list","title":"Inspect action catalog"}
 ,{"id":"change.check","title":"Check the changes of a release"}
 ,{"id":"change.mark","title":"Mark a change"}
+,{"id":"change.mark_release_seen","title":"Mark release changes seen"}
 ,{"id":"changed_file.diff","title":"Show what changed in a file"}
 ,{"id":"changed_file.list","title":"List dirty files"}
 ,{"id":"check_in.answer","title":"Say how a step goes"}
@@ -855,15 +876,22 @@
 ,{"id":"check_in.go_on","title":"Let a step go on"}
 ,{"id":"check_in.list","title":"List the check-ins of a run"}
 ,{"id":"checklist.consolidate_whitespace","title":"Consolidate blank checklist rows","key":"z w"}
+,{"id":"checklist.copy_tree","title":"Copy checklist tree as Markdown"}
+,{"id":"checklist.dispatch_agent","title":"Dispatch agent on checklist"}
 ,{"id":"checklist.new_modal","title":"New quick checklist modal","key":"alt+c"}
+,{"id":"checklist.uncheck_all","title":"Uncheck all checklist items"}
 ,{"id":"checklist_item.fold","title":"Fold or unfold checklist subtree"}
 ,{"id":"cli_action.run","title":"Run CLI action"}
 ,{"id":"clipboard.capture","title":"Capture OS clipboard","key":"v"}
 ,{"id":"clipboard.copy_content","title":"Copy content to clipboard","key":"c"}
 ,{"id":"command.create","title":"Save CLI command"}
+,{"id":"command.edit_and_run","title":"Edit and run command"}
+,{"id":"command.last_run","title":"Show command last run"}
 ,{"id":"command.list","title":"List saved CLI commands"}
 ,{"id":"command.pick","title":"Starred CLI commands","key":"g !"}
+,{"id":"command.rerun_in_pane","title":"Rerun command in pane"}
 ,{"id":"command.run","title":"Run saved CLI command","key":"r"}
+,{"id":"command.run_save_output","title":"Run command and save output"}
 ,{"id":"comment.add","title":"Add comment to any record"}
 ,{"id":"comment.list","title":"List comments for a record or task"}
 ,{"id":"comment.mark_read","title":"Mark comment read or unread","key":"R"}
@@ -872,6 +900,7 @@
 ,{"id":"commit.list","title":"List the commits of a range"}
 ,{"id":"connector.sync","title":"Sync connectors"}
 ,{"id":"context.attach","title":"Search & attach context","key":"g c"}
+,{"id":"context.send_to_pane","title":"Send saved context to pane"}
 ,{"id":"coordination.check","title":"Check Coordination"}
 ,{"id":"coordination.claim_release","title":"Take the release turn"}
 ,{"id":"coordination.done","title":"Report your work done"}
@@ -901,9 +930,16 @@
 ,{"id":"dir.open_bright","title":"Open directory in Bright","key":"o"}
 ,{"id":"dir.open_files","title":"Open directory in Files page","key":"f"}
 ,{"id":"dir.open_os","title":"Open directory in OS","key":"O"}
+,{"id":"dir.open_pane","title":"Open pane in directory"}
 ,{"id":"dir.reveal","title":"Reveal directory in OS","key":"r"}
 ,{"id":"dir.track","title":"Track directory"}
+,{"id":"document.archive_missing","title":"Archive documents missing on disk"}
+,{"id":"document.ask_agent","title":"Ask an agent about document"}
+,{"id":"document.copy_text","title":"Copy document text"}
+,{"id":"document.goto_source","title":"Go to document's source pane/turn"}
+,{"id":"document.ignore_pattern","title":"Ignore documents matching pattern"}
 ,{"id":"document.open","title":"Open document","key":"o"}
+,{"id":"document.open_editor","title":"Open document in editor"}
 ,{"id":"dot.clear","title":"Clear dot focus"}
 ,{"id":"dot.cycle_style","title":"Cycle dot style","key":"g D"}
 ,{"id":"dot.list","title":"List linked dots"}
@@ -940,6 +976,10 @@
 ,{"id":"file.track","title":"Track file"}
 ,{"id":"file.transcribe","title":"Transcribe audio or video"}
 ,{"id":"file.write","title":"Write a text file"}
+,{"id":"harness.add_custom","title":"Add custom agent harness"}
+,{"id":"harness.fetch_usage","title":"Fetch harness provider usage"}
+,{"id":"harness.health_check","title":"Check harness health"}
+,{"id":"harness.update_cli","title":"Update harness CLI"}
 ,{"id":"helper.list","title":"List Bright's own AI calls"}
 ,{"id":"helper.show","title":"Show one of Bright's own AI calls"}
 ,{"id":"helper.stop","title":"Stop an AI call"}
@@ -960,23 +1000,34 @@
 ,{"id":"input.pick_ref","title":"Insert a reference"}
 ,{"id":"input.submode","title":"Insert / modal actions sub-mode"}
 ,{"id":"integration.check","title":"Check integrations"}
+,{"id":"integration.sync_now","title":"Sync integration now"}
 ,{"id":"lane.archive_finished","title":"Archive merged lane trees","key":"A"}
+,{"id":"lane.ask_progress","title":"Ask lane agent for progress"}
 ,{"id":"lane.attach","title":"Attach artifact to lane"}
 ,{"id":"lane.claim","title":"Claim lane on pane"}
+,{"id":"lane.complete_tree","title":"Mark lane and sublanes done"}
 ,{"id":"lane.create","title":"Create lane"}
+,{"id":"lane.start_agent","title":"Start agent on lane"}
 ,{"id":"lane.status","title":"Update lane status"}
 ,{"id":"lane.sublane","title":"Create child sublane"}
+,{"id":"link.archive_broken","title":"Archive broken links"}
+,{"id":"link.ask_agent","title":"Ask agent about link"}
 ,{"id":"link.attach_task","title":"Attach link to task","key":"t a"}
 ,{"id":"link.open","title":"Open link","key":"o"}
+,{"id":"link.save_text","title":"Save link readable text as document"}
 ,{"id":"link.summarize","title":"Summarize link with agent","key":"s"}
 ,{"id":"media.control","title":"Control media playback"}
 ,{"id":"media.list","title":"List active media apps"}
+,{"id":"message.allow_sender","title":"Allow message sender automatically"}
 ,{"id":"message.approve","title":"Give the okay for a message","key":"S"}
+,{"id":"message.broadcast","title":"Broadcast message to panes"}
 ,{"id":"message.drop","title":"Drop message","key":"x"}
 ,{"id":"message.edit","title":"Edit message"}
 ,{"id":"message.let_through","title":"Let messages through until I am back","key":"g z"}
 ,{"id":"message.list","title":"List messages"}
 ,{"id":"message.move","title":"Send message to another pane"}
+,{"id":"message.redirect","title":"Redirect message to another pane"}
+,{"id":"message.schedule","title":"Schedule message delivery"}
 ,{"id":"message.send","title":"Send message to pane"}
 ,{"id":"message.wait","title":"Let a message wait","key":"w"}
 ,{"id":"mode.audit_overlaps","title":"Audit composed mode overlaps"}
@@ -993,14 +1044,18 @@
 ,{"id":"offlimits.add","title":"Put something off limits"}
 ,{"id":"offlimits.list","title":"List what is off limits"}
 ,{"id":"offlimits.remove","title":"Allow something again"}
+,{"id":"page.ask_update","title":"Ask authoring agent to update page"}
 ,{"id":"page.close_tab","title":"Close page tab"}
+,{"id":"page.comment_and_send","title":"Comment on page and send to agent"}
 ,{"id":"page.create","title":"Create custom page"}
 ,{"id":"page.cycle_template","title":"Cycle page template"}
+,{"id":"page.export_markdown","title":"Export page as Markdown file"}
 ,{"id":"page.group","title":"Make or name a group of pages"}
 ,{"id":"page.hide","title":"Hide a page of the list"}
 ,{"id":"page.list","title":"List custom pages"}
 ,{"id":"page.move","title":"Move a page of the list"}
 ,{"id":"page.open","title":"Open custom page","key":"g v"}
+,{"id":"page.open_browser","title":"Open page in browser"}
 ,{"id":"page.order","title":"Order of the pages as text"}
 ,{"id":"page.tabs","title":"List page tabs"}
 ,{"id":"page.take_back","title":"Take back your last change of the list"}
@@ -1008,17 +1063,27 @@
 ,{"id":"page.unhide","title":"Bring a hidden page back"}
 ,{"id":"page.update","title":"Update custom page"}
 ,{"id":"pane.archive_done","title":"Archive done panes & generate daily report"}
+,{"id":"pane.archive_ended","title":"Archive ended panes"}
 ,{"id":"pane.assign_task","title":"Assign pane to task","key":"A"}
 ,{"id":"pane.attach","title":"Attach live terminal","key":"enter"}
+,{"id":"pane.broadcast","title":"Broadcast prompt to multiple panes"}
+,{"id":"pane.copy_last_answer","title":"Copy pane's last answer"}
 ,{"id":"pane.copy_mode","title":"Enter terminal copy mode","key":"ctrl+a ["}
 ,{"id":"pane.cycle_layout","title":"Cycle mux layout","key":"g L"}
 ,{"id":"pane.cycle_view","title":"Cycle pane card view","key":"f"}
 ,{"id":"pane.detach","title":"Detach live PTY pane"}
+,{"id":"pane.interrupt","title":"Interrupt agent (Ctrl-C)"}
+,{"id":"pane.jump_turn","title":"Jump to turn in pane"}
 ,{"id":"pane.list","title":"List agent panes"}
+,{"id":"pane.list_prompts","title":"List prompts sent in pane"}
+,{"id":"pane.notify_done","title":"Notify when pane finishes turn"}
 ,{"id":"pane.pick","title":"Pick live agent pane","key":"g a"}
 ,{"id":"pane.pick_layout","title":"Pick mux layout","key":"g l"}
+,{"id":"pane.restart","title":"Restart agent pane"}
+,{"id":"pane.resume_new","title":"Resume conversation in new pane"}
 ,{"id":"pane.run_shell","title":"Run shell command","key":"!"}
 ,{"id":"pane.send","title":"Send prompt to pane","key":"r"}
+,{"id":"pane.send_prompt","title":"Send saved prompt to pane"}
 ,{"id":"pane.snapshot","title":"Snapshot pane screen"}
 ,{"id":"pane.spawn","title":"Spawn agent pane","key":"s"}
 ,{"id":"pane.spawn_editor","title":"Spawn companion editor pane"}
@@ -1051,6 +1116,7 @@
 ,{"id":"pipeline.resume","title":"Resume pipeline run","key":"R"}
 ,{"id":"pipeline.run","title":"Run pipeline","key":"r"}
 ,{"id":"pipeline.status","title":"Inspect pipeline run"}
+,{"id":"pomodoro.add_five","title":"Add 5 minutes to Pomodoro"}
 ,{"id":"pomodoro.pause","title":"Pause Pomodoro","key":"P"}
 ,{"id":"pomodoro.pick","title":"Pick Pomodoro mode / timer","key":"g P"}
 ,{"id":"pomodoro.reset","title":"Reset Pomodoro","key":"R"}
@@ -1061,19 +1127,32 @@
 ,{"id":"pr.babysit","title":"Babysit PR CI -> ready & reviewers"}
 ,{"id":"pr.create","title":"Create GitHub PR (optional draft)"}
 ,{"id":"pr.diff","title":"Inspect PR diff","key":"D"}
+,{"id":"pr.fix_checks","title":"Spawn agent to fix PR checks"}
+,{"id":"pr.merge","title":"Merge pull request"}
 ,{"id":"pr.open","title":"Open PR URL","key":"o"}
+,{"id":"pr.read_comments","title":"Read PR review comments"}
+,{"id":"pr.refresh","title":"Refresh PR checks and reviews"}
 ,{"id":"pr.review","title":"Review PR with agent","key":"r"}
+,{"id":"pr.work_reviews","title":"Spawn agent to work PR reviews"}
+,{"id":"profile.open_pane","title":"Open pane with profile"}
 ,{"id":"project.add_context","title":"Save context item to project","key":"c"}
 ,{"id":"project.add_dir","title":"Assign directory to project"}
 ,{"id":"project.assign","title":"Assign to projects","key":"@"}
 ,{"id":"project.capture","title":"Add to project","key":"g C"}
 ,{"id":"project.context","title":"Fetch project context","key":"C"}
+,{"id":"project.copy_brief","title":"Copy project brief to clipboard"}
 ,{"id":"project.create","title":"Create project"}
 ,{"id":"project.items","title":"List project items","key":"v"}
 ,{"id":"project.list","title":"List projects"}
+,{"id":"project.merge","title":"Merge project into another project"}
 ,{"id":"project.open_review","title":"Open Project Show & Review"}
 ,{"id":"project.review_item","title":"Review project item"}
+,{"id":"project.since_yesterday","title":"Summarize project activity since yesterday"}
+,{"id":"prompt.fill_and_send","title":"Fill template prompt and send"}
 ,{"id":"prompt.send","title":"Send saved prompt or dictation","key":"alt+'"}
+,{"id":"prompt.send_many","title":"Send saved prompt to multiple panes"}
+,{"id":"prompt.send_running","title":"Send saved prompt to running pane"}
+,{"id":"provider_usage.set_alert","title":"Set provider usage alert threshold"}
 ,{"id":"prs.open_link","title":"Open a link of a pull request"}
 ,{"id":"prs.read_now","title":"Read pull requests now"}
 ,{"id":"query.list","title":"List saved queries"}
@@ -1083,9 +1162,14 @@
 ,{"id":"question.answer","title":"Answer question","key":"a"}
 ,{"id":"question.answer_batch","title":"Submit grouped question answers"}
 ,{"id":"question.ask","title":"Record question or Q&A"}
+,{"id":"question.ask_back","title":"Ask clarifying question back"}
 ,{"id":"question.ask_batch","title":"Ask batch questionnaire"}
 ,{"id":"question.dismiss","title":"Dismiss question","key":"x"}
+,{"id":"question.dismiss_ended","title":"Dismiss questions from ended panes"}
+,{"id":"question.goto_source","title":"Go to question's source pane/turn"}
+,{"id":"question.snooze","title":"Snooze question until later"}
 ,{"id":"question.submit_batch","title":"Submit batch questionnaire answers"}
+,{"id":"question.to_task","title":"Create task from question"}
 ,{"id":"queue.add","title":"Hand in to a queue"}
 ,{"id":"queue.close","title":"Close an entry"}
 ,{"id":"queue.done","title":"Say that an entry is in"}
@@ -1137,15 +1221,25 @@
 ,{"id":"release.start","title":"Release what is ready"}
 ,{"id":"release.take_over_old","title":"Take over old releases"}
 ,{"id":"release.take_tag","title":"Make the release of a tag"}
+,{"id":"repo.create_worktree","title":"Create worktree in repo"}
+,{"id":"repo.fetch","title":"Fetch git remotes"}
 ,{"id":"repo.move_on","title":"Move the main folder on"}
+,{"id":"repo.open_github","title":"Open repo on GitHub"}
+,{"id":"repo.open_pane","title":"Open pane in repo"}
+,{"id":"repo.recent_commits","title":"List recent repo commits"}
 ,{"id":"repo.sync","title":"Sync git repo"}
 ,{"id":"report.daily_sessions","title":"Generate daily sessions report"}
 ,{"id":"rule.create_guided","title":"Create transition rule (guided)"}
+,{"id":"rule.recent_changes","title":"Show rule recent changes"}
 ,{"id":"rule.test","title":"Dry-run transition rule"}
 ,{"id":"rule.toggle","title":"Toggle transition rule"}
+,{"id":"run.open_folder","title":"Open run artifacts folder"}
+,{"id":"run.retry_failed","title":"Retry failed pipeline run"}
 ,{"id":"runlayer.find","title":"Find Runlayer tools"}
 ,{"id":"runlayer.run","title":"Run a Runlayer tool"}
 ,{"id":"schedule.create","title":"Create recurring schedule / loop"}
+,{"id":"schedule.last_runs","title":"List schedule recent runs"}
+,{"id":"schedule.pause_all","title":"Pause all schedules"}
 ,{"id":"schedule.run_now","title":"Run schedule now","key":"r"}
 ,{"id":"schedule.toggle","title":"Enable / disable schedule","key":"space"}
 ,{"id":"scope.active","title":"Active scope"}
@@ -1154,17 +1248,22 @@
 ,{"id":"scope.create","title":"Create scope"}
 ,{"id":"scope.list","title":"List scopes"}
 ,{"id":"scope.pick","title":"Pick scope","key":"g w"}
+,{"id":"scope.save_current","title":"Save current view as scope"}
 ,{"id":"scope.unbind","title":"Unbind from scope"}
 ,{"id":"scope.use","title":"Use scope"}
 ,{"id":"service.ask_stop","title":"Ask agent to stop service","key":"X"}
+,{"id":"service.check_alive","title":"Check live service status"}
 ,{"id":"service.create","title":"Register running service"}
 ,{"id":"service.list","title":"List services"}
 ,{"id":"service.open","title":"Open service URL","key":"o"}
+,{"id":"service.output","title":"Show service output"}
+,{"id":"service.restart","title":"Restart service"}
 ,{"id":"service.stop","title":"Stop service","key":"x"}
 ,{"id":"setting.diff","title":"Diff changed settings"}
 ,{"id":"setting.for_page","title":"List settings for page"}
 ,{"id":"setting.reset","title":"Reset setting to default"}
 ,{"id":"setting.reset_all","title":"Reset settings to defaults"}
+,{"id":"setting.reset_default","title":"Reset setting to default"}
 ,{"id":"setting.toggle","title":"Toggle boolean setting"}
 ,{"id":"shell.output","title":"Run a command and get its output"}
 ,{"id":"shell.run","title":"Run shell command (mode-aware)"}
@@ -1172,15 +1271,19 @@
 ,{"id":"slack.reply","title":"Reply to Slack message","key":"r"}
 ,{"id":"slack.resolve","title":"Resolve Slack thread","key":"x"}
 ,{"id":"slack.send_reply","title":"Send a reply to Slack"}
+,{"id":"slack_message.open_slack","title":"Open message in Slack"}
 ,{"id":"snippet.copy","title":"Copy code snippet","key":"c"}
+,{"id":"snippet.save_file","title":"Save snippet to file"}
 ,{"id":"step.create","title":"Create reusable pipeline step"}
 ,{"id":"step.move","title":"Reorder pipeline step"}
+,{"id":"step.try_alone","title":"Try pipeline step standalone"}
 ,{"id":"summary.care","title":"Re-enable summary type"}
 ,{"id":"summary.dont_care","title":"Mark summary type don't care","key":"D"}
 ,{"id":"summary.mark_read","title":"Mark summary read"}
 ,{"id":"summary.refresh","title":"Refresh summary reports"}
 ,{"id":"summary.toggle_read","title":"Toggle summary read status","key":"U"}
 ,{"id":"summary.toggle_replies","title":"Show or hide earlier replies","key":"Z"}
+,{"id":"summary_report.mark_all_read","title":"Mark all summary reports read"}
 ,{"id":"system.allow","title":"Allow the commands of a system source"}
 ,{"id":"system.free","title":"Free a place on the disk"}
 ,{"id":"system.history_steps","title":"Show old steps in the history"}
@@ -1193,15 +1296,20 @@
 ,{"id":"tag.create","title":"Create tag"}
 ,{"id":"tag.customize","title":"Say what a tag does"}
 ,{"id":"tag.list","title":"List tags"}
+,{"id":"tag.merge","title":"Merge tag into another tag"}
+,{"id":"tag.prune_unused","title":"Prune unused tags"}
 ,{"id":"tag.records","title":"List records with tag","key":"v"}
 ,{"id":"tag.remove","title":"Remove tag from record"}
 ,{"id":"tag.run_action","title":"Run action on tagged records","key":"r"}
 ,{"id":"tag.set","title":"Edit record tags","key":"#"}
 ,{"id":"task.add_subtask","title":"Add child subtask","key":"c"}
+,{"id":"task.archive_untitled","title":"Archive untitled tasks"}
 ,{"id":"task.assign","title":"Assign to task","key":"g K"}
 ,{"id":"task.complete","title":"Complete task tree"}
 ,{"id":"task.consolidate_whitespace","title":"Consolidate blank task rows","key":"z w"}
+,{"id":"task.copy_tree","title":"Copy task tree as Markdown"}
 ,{"id":"task.create","title":"Create task"}
+,{"id":"task.create_worktree","title":"Create git worktree for task"}
 ,{"id":"task.cycle_status","title":"Cycle task status","key":"s"}
 ,{"id":"task.dispatch_agent","title":"Dispatch agent to task","key":"a"}
 ,{"id":"task.fold","title":"Fold or unfold task tree","key":"space"}
@@ -1223,6 +1331,7 @@
 ,{"id":"task.leave_list","title":"Back to all root tasks"}
 ,{"id":"task.list","title":"List tasks"}
 ,{"id":"task.mark_today","title":"Toggle task for Today","key":"t d"}
+,{"id":"task.merge","title":"Merge task into another task"}
 ,{"id":"task.move","title":"Move task in tree","key":"alt+m"}
 ,{"id":"task.move_bottom","title":"Move task to bottom (before done)"}
 ,{"id":"task.move_done","title":"Move task to done list","key":"D"}
@@ -1236,6 +1345,8 @@
 ,{"id":"task.rollover_today","title":"Roll over past Today task","key":"R"}
 ,{"id":"task.run_pipeline","title":"Run pipeline on task","key":"r"}
 ,{"id":"task.send_prompt","title":"Send task prompt"}
+,{"id":"task.snooze","title":"Snooze task until later"}
+,{"id":"task.split_subtasks","title":"Split task into subtasks"}
 ,{"id":"task.toggle_detail_right","title":"Toggle right-pane full body mode"}
 ,{"id":"task.toggle_gradient","title":"Toggle running-agent gradient animation"}
 ,{"id":"task.toggle_gradient_speed","title":"Toggle running-agent gradient speed","key":"z g"}
@@ -1257,12 +1368,17 @@
 ,{"id":"topic.turns","title":"List what was said about a topic"}
 ,{"id":"topic.unlink","title":"Take a topic off an exchange"}
 ,{"id":"turn.answer","title":"Answer of a turn"}
+,{"id":"turn.compare_agent","title":"Compare turn with another agent"}
+,{"id":"turn.copy_prompt","title":"Copy turn prompt"}
 ,{"id":"turn.create","title":"Create feed turn"}
 ,{"id":"turn.cycle_view","title":"Cycle card view","key":"f"}
 ,{"id":"turn.open_pane","title":"Open turn live pane","key":"v"}
 ,{"id":"turn.reply","title":"Reply to turn","key":"r"}
+,{"id":"turn.save_document","title":"Save turn answer as document"}
+,{"id":"turn.save_prompt","title":"Save turn prompt as reusable prompt"}
 ,{"id":"turn.summarize","title":"Summarize turn","key":"S"}
 ,{"id":"turn.summarize_again","title":"Make this summary again"}
+,{"id":"turn.to_task","title":"Create task from turn"}
 ,{"id":"turn.toggle_expand","title":"Expand / collapse turn card","key":"space"}
 ,{"id":"turn.toggle_read","title":"Toggle read state","key":"U"}
 ,{"id":"turn.toggle_replies","title":"Show or hide earlier replies","key":"Z"}
@@ -1359,6 +1475,7 @@
 ,{"id":"usage.summary","title":"Provider usage summary"}
 ,{"id":"verb.create","title":"Create Composed Verb"}
 ,{"id":"verb.list","title":"List Composed Verbs"}
+,{"id":"verb.record_next","title":"Start recording actions as verb"}
 ,{"id":"verb.run","title":"Run Composed Verb"}
 ,{"id":"verb.validate","title":"Validate Composed Verb"}
 ,{"id":"video.extract_frames","title":"Extract video keyframes","key":"f"}
@@ -1378,10 +1495,16 @@
 ,{"id":"view.use","title":"Use view","key":"g V"}
 ,{"id":"web.open","title":"Open Web UI in browser","key":"g W"}
 ,{"id":"worktree.cleanup","title":"Clean up git worktree","key":"x"}
+,{"id":"worktree.cleanup_clean_merged","title":"Clean up merged clean worktrees"}
 ,{"id":"worktree.cleanup_merged","title":"Clean up after branches that went out"}
+,{"id":"worktree.commits_ahead","title":"List commits ahead of main"}
 ,{"id":"worktree.link","title":"Link worktree"}
+,{"id":"worktree.merge_to_main","title":"Merge worktree branch into main"}
+,{"id":"worktree.open_pane","title":"Open pane in worktree"}
+,{"id":"worktree.push","title":"Push worktree branch"}
 ,{"id":"worktree.register","title":"Register git worktree for run"}
 ,{"id":"worktree.unlink","title":"Unlink worktree"}
+,{"id":"worktree.update_from_main","title":"Update worktree from main"}
 ],
 "pages":[
 {"id":"focus","title":"Focus"}

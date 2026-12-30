@@ -1,4 +1,132 @@
 [
+{"version":"v0.3.244","since":"v0.3.241",
+"settings":[
+{"what":"new","now":{"id":"history.event_retention_days","title":"Event Ledger Retention Days","value":30}}
+,{"what":"new","now":{"id":"privacy.redact_persisted_secrets","title":"Redact Likely Secrets Before Persisting","value":true}}
+,{"what":"new","now":{"id":"setup.auto_sync","title":"Auto-Sync Agent Skills & Hooks on Startup","value":false}}
+,{"what":"new","now":{"id":"turns.live_refresh_seconds","title":"Live Turn Transcript Refresh (Seconds)","value":2}}
+,{"what":"new","now":{"id":"ui.card_pane_snapshot","title":"Card Pane Snapshot Fallback","value":false}}
+,{"what":"new","now":{"id":"ui.project_page_size","title":"Project Section Page Size","value":10}}
+,{"what":"new","now":{"id":"ui.runs_stable_pane_order","title":"Pipelines: Stable At Work Order","value":true}}
+,{"what":"new","now":{"id":"ui.show_rel_graph","title":"Show Traversable Relationship Graph","value":true}}
+,{"what":"new","now":{"id":"ui.show_rel_inherit","title":"Show Relationship Inheritance Suggestions","value":true}}
+,{"what":"new","now":{"id":"ui.sidebar_unread_panes","title":"Sidebar: Unread Finished Panes Section","value":true}}
+,{"what":"new","now":{"id":"ui.splash","title":"Startup Lantern Splash","value":true}}
+,{"what":"new","now":{"id":"ui.splash_duration_ms","title":"Startup Splash Duration (ms)","value":1800}}
+,{"what":"new","now":{"id":"ui.tasks_lists_sidebar","title":"Tasks Lists Sidebar","value":true}}
+,{"what":"new","now":{"id":"ui.tasks_unified_checklists","title":"Unified Tasks & Checklists","value":true}}
+,{"what":"new","now":{"id":"web.allow_any_local_file","title":"Web UI Allow Any Local File","value":false}}
+,{"what":"new","now":{"id":"web.allow_exec_actions","title":"Web API Allow Execution Actions","value":false}}
+,{"what":"new","now":{"id":"web.max_body_bytes","title":"Web API Max Request Body Bytes","value":1048576}}
+],
+"actions":[
+{"what":"new","now":{"id":"attachment.open","title":"Open attachment file"}}
+,{"what":"new","now":{"id":"attachment.send_to_agent","title":"Send attachment to agent"}}
+,{"what":"new","now":{"id":"binding.reset_default","title":"Reset keybinding to default"}}
+,{"what":"new","now":{"id":"change.mark_release_seen","title":"Mark release changes seen"}}
+,{"what":"new","now":{"id":"checklist.copy_tree","title":"Copy checklist tree as Markdown"}}
+,{"what":"new","now":{"id":"checklist.dispatch_agent","title":"Dispatch agent on checklist"}}
+,{"what":"new","now":{"id":"checklist.uncheck_all","title":"Uncheck all checklist items"}}
+,{"what":"new","now":{"id":"command.edit_and_run","title":"Edit and run command"}}
+,{"what":"new","now":{"id":"command.last_run","title":"Show command last run"}}
+,{"what":"new","now":{"id":"command.rerun_in_pane","title":"Rerun command in pane"}}
+,{"what":"new","now":{"id":"command.run_save_output","title":"Run command and save output"}}
+,{"what":"new","now":{"id":"context.send_to_pane","title":"Send saved context to pane"}}
+,{"what":"new","now":{"id":"dir.open_pane","title":"Open pane in directory"}}
+,{"what":"new","now":{"id":"document.archive_missing","title":"Archive documents missing on disk"}}
+,{"what":"new","now":{"id":"document.ask_agent","title":"Ask an agent about document"}}
+,{"what":"new","now":{"id":"document.copy_text","title":"Copy document text"}}
+,{"what":"new","now":{"id":"document.goto_source","title":"Go to document's source pane/turn"}}
+,{"what":"new","now":{"id":"document.ignore_pattern","title":"Ignore documents matching pattern"}}
+,{"what":"new","now":{"id":"document.open_editor","title":"Open document in editor"}}
+,{"what":"new","now":{"id":"harness.add_custom","title":"Add custom agent harness"}}
+,{"what":"new","now":{"id":"harness.fetch_usage","title":"Fetch harness provider usage"}}
+,{"what":"new","now":{"id":"harness.health_check","title":"Check harness health"}}
+,{"what":"new","now":{"id":"harness.update_cli","title":"Update harness CLI"}}
+,{"what":"new","now":{"id":"integration.sync_now","title":"Sync integration now"}}
+,{"what":"new","now":{"id":"lane.ask_progress","title":"Ask lane agent for progress"}}
+,{"what":"new","now":{"id":"lane.complete_tree","title":"Mark lane and sublanes done"}}
+,{"what":"new","now":{"id":"lane.start_agent","title":"Start agent on lane"}}
+,{"what":"new","now":{"id":"link.archive_broken","title":"Archive broken links"}}
+,{"what":"new","now":{"id":"link.ask_agent","title":"Ask agent about link"}}
+,{"what":"new","now":{"id":"link.save_text","title":"Save link readable text as document"}}
+,{"what":"new","now":{"id":"message.allow_sender","title":"Allow message sender automatically"}}
+,{"what":"new","now":{"id":"message.broadcast","title":"Broadcast message to panes"}}
+,{"what":"new","now":{"id":"message.redirect","title":"Redirect message to another pane"}}
+,{"what":"new","now":{"id":"message.schedule","title":"Schedule message delivery"}}
+,{"what":"new","now":{"id":"page.ask_update","title":"Ask authoring agent to update page"}}
+,{"what":"new","now":{"id":"page.comment_and_send","title":"Comment on page and send to agent"}}
+,{"what":"new","now":{"id":"page.export_markdown","title":"Export page as Markdown file"}}
+,{"what":"new","now":{"id":"page.open_browser","title":"Open page in browser"}}
+,{"what":"new","now":{"id":"pane.archive_ended","title":"Archive ended panes"}}
+,{"what":"new","now":{"id":"pane.broadcast","title":"Broadcast prompt to multiple panes"}}
+,{"what":"new","now":{"id":"pane.copy_last_answer","title":"Copy pane's last answer"}}
+,{"what":"new","now":{"id":"pane.interrupt","title":"Interrupt agent (Ctrl-C)"}}
+,{"what":"new","now":{"id":"pane.jump_turn","title":"Jump to turn in pane"}}
+,{"what":"new","now":{"id":"pane.list_prompts","title":"List prompts sent in pane"}}
+,{"what":"new","now":{"id":"pane.notify_done","title":"Notify when pane finishes turn"}}
+,{"what":"new","now":{"id":"pane.restart","title":"Restart agent pane"}}
+,{"what":"new","now":{"id":"pane.resume_new","title":"Resume conversation in new pane"}}
+,{"what":"new","now":{"id":"pane.send_prompt","title":"Send saved prompt to pane"}}
+,{"what":"new","now":{"id":"pomodoro.add_five","title":"Add 5 minutes to Pomodoro"}}
+,{"what":"new","now":{"id":"pr.fix_checks","title":"Spawn agent to fix PR checks"}}
+,{"what":"new","now":{"id":"pr.merge","title":"Merge pull request"}}
+,{"what":"new","now":{"id":"pr.read_comments","title":"Read PR review comments"}}
+,{"what":"new","now":{"id":"pr.refresh","title":"Refresh PR checks and reviews"}}
+,{"what":"new","now":{"id":"pr.work_reviews","title":"Spawn agent to work PR reviews"}}
+,{"what":"new","now":{"id":"profile.open_pane","title":"Open pane with profile"}}
+,{"what":"new","now":{"id":"project.copy_brief","title":"Copy project brief to clipboard"}}
+,{"what":"new","now":{"id":"project.merge","title":"Merge project into another project"}}
+,{"what":"new","now":{"id":"project.since_yesterday","title":"Summarize project activity since yesterday"}}
+,{"what":"new","now":{"id":"prompt.fill_and_send","title":"Fill template prompt and send"}}
+,{"what":"new","now":{"id":"prompt.send_many","title":"Send saved prompt to multiple panes"}}
+,{"what":"new","now":{"id":"prompt.send_running","title":"Send saved prompt to running pane"}}
+,{"what":"new","now":{"id":"provider_usage.set_alert","title":"Set provider usage alert threshold"}}
+,{"what":"new","now":{"id":"question.ask_back","title":"Ask clarifying question back"}}
+,{"what":"new","now":{"id":"question.dismiss_ended","title":"Dismiss questions from ended panes"}}
+,{"what":"new","now":{"id":"question.goto_source","title":"Go to question's source pane/turn"}}
+,{"what":"new","now":{"id":"question.snooze","title":"Snooze question until later"}}
+,{"what":"new","now":{"id":"question.to_task","title":"Create task from question"}}
+,{"what":"new","now":{"id":"repo.create_worktree","title":"Create worktree in repo"}}
+,{"what":"new","now":{"id":"repo.fetch","title":"Fetch git remotes"}}
+,{"what":"new","now":{"id":"repo.open_github","title":"Open repo on GitHub"}}
+,{"what":"new","now":{"id":"repo.open_pane","title":"Open pane in repo"}}
+,{"what":"new","now":{"id":"repo.recent_commits","title":"List recent repo commits"}}
+,{"what":"new","now":{"id":"rule.recent_changes","title":"Show rule recent changes"}}
+,{"what":"new","now":{"id":"run.open_folder","title":"Open run artifacts folder"}}
+,{"what":"new","now":{"id":"run.retry_failed","title":"Retry failed pipeline run"}}
+,{"what":"new","now":{"id":"schedule.last_runs","title":"List schedule recent runs"}}
+,{"what":"new","now":{"id":"schedule.pause_all","title":"Pause all schedules"}}
+,{"what":"new","now":{"id":"scope.save_current","title":"Save current view as scope"}}
+,{"what":"new","now":{"id":"service.check_alive","title":"Check live service status"}}
+,{"what":"new","now":{"id":"service.output","title":"Show service output"}}
+,{"what":"new","now":{"id":"service.restart","title":"Restart service"}}
+,{"what":"new","now":{"id":"setting.reset_default","title":"Reset setting to default"}}
+,{"what":"new","now":{"id":"slack_message.open_slack","title":"Open message in Slack"}}
+,{"what":"new","now":{"id":"snippet.save_file","title":"Save snippet to file"}}
+,{"what":"new","now":{"id":"step.try_alone","title":"Try pipeline step standalone"}}
+,{"what":"new","now":{"id":"summary_report.mark_all_read","title":"Mark all summary reports read"}}
+,{"what":"new","now":{"id":"tag.merge","title":"Merge tag into another tag"}}
+,{"what":"new","now":{"id":"tag.prune_unused","title":"Prune unused tags"}}
+,{"what":"new","now":{"id":"task.archive_untitled","title":"Archive untitled tasks"}}
+,{"what":"new","now":{"id":"task.copy_tree","title":"Copy task tree as Markdown"}}
+,{"what":"new","now":{"id":"task.create_worktree","title":"Create git worktree for task"}}
+,{"what":"new","now":{"id":"task.merge","title":"Merge task into another task"}}
+,{"what":"new","now":{"id":"task.snooze","title":"Snooze task until later"}}
+,{"what":"new","now":{"id":"task.split_subtasks","title":"Split task into subtasks"}}
+,{"what":"new","now":{"id":"turn.compare_agent","title":"Compare turn with another agent"}}
+,{"what":"new","now":{"id":"turn.copy_prompt","title":"Copy turn prompt"}}
+,{"what":"new","now":{"id":"turn.save_document","title":"Save turn answer as document"}}
+,{"what":"new","now":{"id":"turn.save_prompt","title":"Save turn prompt as reusable prompt"}}
+,{"what":"new","now":{"id":"turn.to_task","title":"Create task from turn"}}
+,{"what":"new","now":{"id":"verb.record_next","title":"Start recording actions as verb"}}
+,{"what":"new","now":{"id":"worktree.cleanup_clean_merged","title":"Clean up merged clean worktrees"}}
+,{"what":"new","now":{"id":"worktree.commits_ahead","title":"List commits ahead of main"}}
+,{"what":"new","now":{"id":"worktree.merge_to_main","title":"Merge worktree branch into main"}}
+,{"what":"new","now":{"id":"worktree.open_pane","title":"Open pane in worktree"}}
+,{"what":"new","now":{"id":"worktree.push","title":"Push worktree branch"}}
+,{"what":"new","now":{"id":"worktree.update_from_main","title":"Update worktree from main"}}
+]},
 {"version":"v0.3.241","since":"v0.3.240",
 "settings":[
 {"what":"new","now":{"id":"ui.timeline_fold","title":"Fold Long Timeline Runs","value":false}}

@@ -1,5 +1,33 @@
 [
 {
+  "version": "v0.3.244",
+  "date": "2026-12-30",
+  "summary": "Fast unread-pane rendering, card last-response + XML tag styling, universal heading spacing & By Pane scroll markers, and vim exit turn guard",
+  "changes": [
+    {
+      "title": "Eliminated 400–700ms TUI render lag on unread finished panes",
+      "text": "Sidebar and Tasks hub unread turn counts now short-circuit without Markdown regex scanning and reuse cached per-pane unread counts, restoring responsive typing under load.",
+      "look": "Open the sidebar or Tasks hub while panes finish turns — typing and scrolling stay instant without frame spikes."
+    },
+    {
+      "title": "Cards always show the agent's latest response + themed XML tags",
+      "text": "Turn cards and expanded cards now always display the latest response received from the agent (including non-final mid-turn replies), with `ui.card_pane_snapshot` opt-out. XML-style tags render in a distinct framed style with opening/closing tag+props markers while keeping inner Markdown styling.",
+      "look": "Inspect a turn card or expanded card on {page:tasks} or {page:by_pane} — the latest agent reply appears immediately, and XML blocks show styled start/end tag markers."
+    },
+    {
+      "title": "Universal heading spacing component & By Pane scroll markers",
+      "text": "Added the universal `heading`/`header` declarative view component with default 1-line breathing room before and after headings, migrated {page:by_pane} headings to it, and added centered `^^^ ...more text... ^^^` / `vvv ...more text... vvv` overflow markers when scrolling conversations.",
+      "look": "Open {page:by_pane} and scroll a long conversation — headings have clean spacing above and below, and top/bottom scroll markers appear when more text lies off-screen."
+    },
+    {
+      "title": "Stopped capturing vim/editor exit keys (ZZ) as turns",
+      "text": "Mux now tracks foreground child programs and alternate-screen transitions so keystrokes typed inside vim/`$EDITOR` (like `ZZ` or `:wq`) are cleared and never recorded as bogus turns.",
+      "look": "Open and exit vim with `ZZ` inside an agent pane — no spurious `ZZ` turn is created."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.241",
   "date": "2026-12-29",
   "summary": "Unified ui.scrolloff across lists, Replay dots, and horizontal timelines; removed forced [·N·] auto-fold",
