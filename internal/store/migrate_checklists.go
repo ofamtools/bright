@@ -80,6 +80,7 @@ func migrateChecklistItems(ctx context.Context, s *Store) error {
 				continue
 			}
 			taskID = created.ID
+			s.preserveMigratedTimestamps(autoCtx, created.Ref(), sourceTime(it, "createdAt", it.CreatedAt), sourceTime(it, "updatedAt", it.UpdatedAt))
 		}
 		itemToTask[it.ID] = taskID
 		stamp := map[string]any{propMigratedToTaskID: taskID}
@@ -115,6 +116,8 @@ func migrateChecklistItems(ctx context.Context, s *Store) error {
 				return perr
 			}
 			failed = errors.Join(failed, fmt.Errorf("remap parent for task:%s: %w", taskID, perr))
+		} else {
+			s.preserveMigratedTimestamps(autoCtx, domain.Ref{Kind: "task", ID: taskID}, sourceTime(it, "createdAt", it.CreatedAt), sourceTime(it, "updatedAt", it.UpdatedAt))
 		}
 	}
 
@@ -179,6 +182,30 @@ func migratedTaskProps(it domain.Record) map[string]any {
 		props["updatedAt"] = it.UpdatedAt.UTC().Format(time.RFC3339Nano)
 	}
 	return props
+}
+
+func sourceTime(rec domain.Record, prop string, fallback time.Time) time.Time {
+	if raw := strings.TrimSpace(rec.StringProp(prop)); raw != "" {
+		if parsed, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+			return parsed
+		}
+	}
+	return fallback
+}
+
+func (s *Store) preserveMigratedTimestamps(ctx context.Context, ref domain.Ref, createdAt, updatedAt time.Time) {
+	if createdAt.IsZero() && updatedAt.IsZero() {
+		return
+	}
+	cStr := createdAt.UTC().Format(time.RFC3339Nano)
+	uStr := updatedAt.UTC().Format(time.RFC3339Nano)
+	if createdAt.IsZero() {
+		cStr = uStr
+	}
+	if updatedAt.IsZero() {
+		uStr = cStr
+	}
+	_, _ = s.db.ExecContext(ctx, `UPDATE records SET created_at = ?, updated_at = ? WHERE kind = ? AND id = ?`, cStr, uStr, ref.Kind, ref.ID)
 }
 
 func migrateChecklistItemRelations(ctx context.Context, s *Store, it domain.Record, target domain.Ref, itemToTask map[string]string) error {
