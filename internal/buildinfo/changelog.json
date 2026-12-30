@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.263",
+  "date": "2026-12-30",
+  "summary": "Release: forward-moving minor-failure policy, repair-chain alert & dashboard noise setting",
+  "changes": [
+    {
+      "text": "Release: forward-moving minor-failure policy, repair-chain alert & dashboard noise setting",
+      "look": "Minor test/limit failures continue releasing, report what happened, kick off an async repair linking back to the original release, and alert the owner on 3rd+ attempts. Adds ui.dashboard_show_noise se"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.262",
   "date": "2026-12-30",
   "summary": "Tag-based work queues (#idle, #ready) & release queue stall auto-drain",

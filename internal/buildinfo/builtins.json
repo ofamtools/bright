@@ -1,4 +1,4 @@
-{"version":"v0.3.262",
+{"version":"v0.3.263",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -511,6 +511,8 @@
 ,{"id":"prs.repos","title":"Repos for Pull Requests","value":"all"}
 ,{"id":"prs.sizes","title":"Pull Request Sizes","value":"50,300,1000"}
 ,{"id":"prs.sort","title":"Sort Pull Requests By","value":"need"}
+,{"id":"queue.forward_moving_release","title":"Forward-Moving Releases","value":true}
+,{"id":"queue.repair_alert_threshold","title":"Alert at Repair Attempt","value":3}
 ,{"id":"queues.auto_drain_stalled","title":"Auto-Drain Stalled Release Queues","value":true}
 ,{"id":"queues.check_every_sec","title":"Work Queue Check Interval (sec)","value":60}
 ,{"id":"queues.idle_after_sec","title":"Idle Queue Trigger Threshold (sec)","value":1800}
@@ -624,6 +626,7 @@
 ,{"id":"ui.copy_mode_inline","title":"Inline Terminal Copy Mode","value":true}
 ,{"id":"ui.custom_page_keys","title":"Custom Pages Take Keys","value":true}
 ,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
+,{"id":"ui.dashboard_show_noise","title":"Show Urusai (Noise) on Dashboard","value":false}
 ,{"id":"ui.data_cell_focus","title":"Cell-First Focus on Data Tables","value":true}
 ,{"id":"ui.data_query_bar","title":"Show Query Builder Bar on Data Explorer","value":true}
 ,{"id":"ui.data_tree_default","title":"Default Hierarchical Nouns to Tree View","value":false}

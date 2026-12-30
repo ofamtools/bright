@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.263","since":"v0.3.262",
+"settings":[
+{"what":"new","now":{"id":"queue.forward_moving_release","title":"Forward-Moving Releases","value":true}}
+,{"what":"new","now":{"id":"queue.repair_alert_threshold","title":"Alert at Repair Attempt","value":3}}
+,{"what":"new","now":{"id":"ui.dashboard_show_noise","title":"Show Urusai (Noise) on Dashboard","value":false}}
+]},
 {"version":"v0.3.262","since":"v0.3.261",
 "settings":[
 {"what":"new","now":{"id":"queues.auto_drain_stalled","title":"Auto-Drain Stalled Release Queues","value":true}}
