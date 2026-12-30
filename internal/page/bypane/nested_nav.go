@@ -71,7 +71,7 @@ func (p *Page) navList(s page.Snapshot) panenav.List {
 	key := p.stamp
 	if v := versionOf(s, "pane", "decision", "question", "turn", "setting", "scope"); v != "" {
 		_, livePart, _ := strings.Cut(p.stamp, "|")
-		key = fmt.Sprintf("%s|%t|%t|%q|%s|%s", v, p.data.stable(), s.Flag("ui.scope_enabled", true), s.Search(), s.FilterMode("*").ID, livePart)
+		key = fmt.Sprintf("%s|%t|%t|%t|%q|%s|%s", v, p.data.stable(), s.Flag(panenav.StableSortSetting, true), s.Flag("ui.scope_enabled", true), s.Search(), s.FilterMode("*").ID, livePart)
 		if page.NewActivePanes(s).Only() {
 			key += s.Now().Format(" 15:04")
 		}
@@ -288,6 +288,10 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 				p.side = map[bool]string{true: sideTerminal, false: sideContent}[tab == tabLive]
 			}
 			return nil, true
+		case "terminals":
+			p.shell.SetTab(tabLive)
+			p.side = sideTerminal
+			return nil, true
 		case "tabbar_col":
 			return p.nestedDo(page.Column{Step: in.N}, s)
 		case "enter_stage", "inside":
@@ -346,7 +350,7 @@ func (p *Page) SideNav(s page.Snapshot) page.SideNav {
 		return page.SideNav{}
 	}
 	nav := p.navList(s)
-	return paneSideNav("By Pane", nav, p.paneID, s.Flag(StablePanesSetting, true), p.pal)
+	return paneSideNav("Panes", nav, p.paneID, s.Flag(StablePanesSetting, true), p.pal)
 }
 
 func paneSideNav(title string, list panenav.List, activePaneID string, stable bool, pal render.Palette) page.SideNav {
@@ -399,7 +403,7 @@ func paneSideNav(title string, list panenav.List, activePaneID string, stable bo
 
 func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	if c.Area.W < 30 || c.Area.H < 10 {
-		p.shell.DrawMessage(c, s, c.Area, "By pane needs more room")
+		p.shell.DrawMessage(c, s, c.Area, "Panes needs more room")
 		return
 	}
 	c.Screen.FillRect(c.Area, ' ', c.Palette.Text, c.Palette.Bg, 0)
@@ -420,7 +424,7 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 		hdr.PaneTitle, hdr.Project, hdr.ProjectColor, hdr.State, hdr.Subtitle = pane.title, pane.project, pane.color, panenav.State(pane.state), p.det.subtitle()
 	}
 	p.hideRail = panestage.HideRail(s)
-	body, _ := p.shell.DrawChrome(c, s, p.navList(s), "By Pane", p.data.stable(), hdr, p.hideRail)
+	body, _ := p.shell.DrawChrome(c, s, p.navList(s), "Panes", p.data.stable(), hdr, p.hideRail)
 	if body.H <= 0 {
 		return
 	}

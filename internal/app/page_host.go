@@ -511,7 +511,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.startReply(a.lib.storedOf(e.Record))
 		case page.Attach:
 			if e.OnAgents {
-				a.tell(pageAgents, agents.Jump(e.Pane))
+				a.focusPanePage(e.Pane, true)
 				a.runAction("pane.attach", map[string]any{"id": e.Pane})
 			} else {
 				a.attachLivePane(e.Pane)

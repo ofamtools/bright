@@ -296,10 +296,18 @@ func (m *mail) waitingMark(paneID string) string {
 // focus on the Agents page.
 func (a *App) paneHere() (id string, attached bool) {
 	id, attached = a.ui.attachedTerminal()
-	if id != "" || !attached && !(a.ui.onPage(pageAgents) && a.agentTerminalsFocused()) {
+	if id != "" {
 		return id, attached
 	}
-	return a.agentsFacts().Extra["pane"], attached
+	if a.ui.onPage(pageByPane) {
+		if f, _ := a.factsOf(pageByPane); f.Extra["side"] == "terminal" {
+			return f.Extra["pane"], false
+		}
+	}
+	if a.ui.onPage(pageAgents) && a.agentTerminalsFocused() {
+		return a.agentsFacts().Extra["pane"], false
+	}
+	return "", false
 }
 
 // settlePaneQueue runs after every key and click. If the user has left a pane with messages,

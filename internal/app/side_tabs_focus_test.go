@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func unifiedRailUI(t *testing.T) *pageTabsUI {
@@ -49,6 +51,10 @@ func TestUnifiedLeftRailLightsTheStageOnlyWhileItHasTheKeys(t *testing.T) {
 func TestUnifiedLeftRailStepsFromAPreviewIntoThePageRows(t *testing.T) {
 	for _, pid := range []pageID{pageByPane, pageAgents, pageConfig, pageData} {
 		u := unifiedRailUI(t)
+		if pid == pageAgents {
+			u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+			u.a.refreshCacheIfNeeded()
+		}
 		u.a.switchPage(pid)
 		u.screen()
 		u.press("g", "\\")

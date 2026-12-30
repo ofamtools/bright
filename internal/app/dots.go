@@ -384,11 +384,12 @@ func (a *App) openDotTarget(ref domain.Ref) error {
 	a.dots.ClearFocus()
 	if ref.Kind == "pane" {
 		if p, ok := a.livePane(ref.ID); ok && p.Alive {
-			if a.agentsFacts().Extra["workspace"] != p.TaskID {
+			target := a.ui.panesPage()
+			if target == pageAgents && a.agentsFacts().Extra["workspace"] != p.TaskID {
 				a.tell(pageAgents, agents.Workspace(""))
 			}
-			if slices.ContainsFunc(a.visibleWorkspacePanes(), func(p mux.PaneInfo) bool { return p.ID == ref.ID }) {
-				a.openHostedPage(pageAgents, agents.Jump(ref.ID))
+			if target == pageByPane || slices.ContainsFunc(a.visibleWorkspacePanes(), func(p mux.PaneInfo) bool { return p.ID == ref.ID }) {
+				a.openHostedPage(target, agents.Jump(ref.ID))
 				a.ui.setStatus("Opened pane "+p.Title, false)
 				return nil
 			}

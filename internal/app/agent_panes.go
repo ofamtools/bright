@@ -42,7 +42,15 @@ func (a *App) visibleWorkspacePanes() []mux.PaneInfo {
 // panes than the workspace has, and in another order, so its row says nothing about ours.
 func (a *App) selectedAgentPane() (mux.PaneInfo, bool) {
 	panes := a.visibleWorkspacePanes()
-	id := a.agentsFacts().Extra["pane"]
+	id := ""
+	if a.ui.onPage(pageByPane) || a.ui.panesReplacesAgents() && !a.ui.onPage(pageAgents) {
+		if f, ok := a.factsOf(pageByPane); ok {
+			id = f.Extra["pane"]
+		}
+	}
+	if id == "" {
+		id = a.agentsFacts().Extra["pane"]
+	}
 	if i := slices.IndexFunc(panes, func(p mux.PaneInfo) bool { return p.ID == id }); i >= 0 {
 		return panes[i], true
 	}

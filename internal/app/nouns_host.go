@@ -67,7 +67,7 @@ func (d pageSnapshot) PageTargets() []page.PageTarget {
 		{ID: string(pageToday), Label: "Today", Icon: "☀", Color: "amber", Kinds: []string{"task"}},
 		{ID: string(pageAgents), Label: "Agents", Icon: "▸", Color: "violet", Kinds: []string{"pane"}},
 		{ID: string(pageFeed), Label: "Feed", Icon: "💬", Color: "cyan", Kinds: []string{"pane", "turn", "decision", "question", "document", "link", "pr", "service"}},
-		{ID: string(pageByPane), Label: "By pane", Icon: "◫", Color: "cyan", Kinds: []string{"pane", "turn", "decision", "question", "lane", "worktree", "document", "pr", "service", "message"}},
+		{ID: string(pageByPane), Label: "Panes", Icon: "◫", Color: "cyan", Kinds: []string{"pane", "turn", "decision", "question", "lane", "worktree", "document", "pr", "service", "message"}},
 		{ID: string(pageFocus), Label: "Focus", Icon: "◎", Color: "amber", Kinds: []string{"task", "decision", "summary_report", "pr", "slack_message"}},
 		{ID: string(pageQuestions), Label: "Decisions", Icon: "?", Color: "orange", Kinds: []string{"decision", "question"}},
 		{ID: string(pageMyQuestions), Label: "My questions", Icon: "?", Color: "cyan", Kinds: []string{"question"}},

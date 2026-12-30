@@ -6,7 +6,7 @@
     "Root": {
       "use": "box",
       "children": [
-        {"use": "text", "when": "small", "args": {"text": "By pane needs more room", "tone": "muted"}},
+        {"use": "text", "when": "small", "args": {"text": "Panes needs more room", "tone": "muted"}},
         {"use": "box", "when": "!small && rows.empty", "args": {"pad": [1, 2, 0, 2]}, "children": [
           {"use": "text", "args": {"prop": "emptyText", "tone": "muted"}}
         ]},
@@ -18,7 +18,7 @@
                 {"use": "rows", "args": {"tracks": [1, 1, "*", 1]}, "children": [
                   {"use": "box", "children": [
                     {"use": "line", "args": {"pad": [0, 0, 0, 1], "gap": 3}, "children": [
-                      {"use": "text", "args": {"text": "By pane", "weight": "bold", "cut": true}},
+                      {"use": "text", "args": {"text": "Panes", "weight": "bold", "cut": true}},
                       {"use": "text", "args": {"prop": "openCount", "tone": "muted"}}
                     ]},
                     {"use": "canvas", "args": {"name": "scroll"}}
@@ -79,7 +79,7 @@
               {"use": "rows", "args": {"tracks": [1, 1, "*", 1]}, "children": [
                 {"use": "box", "children": [
                   {"use": "line", "args": {"pad": [0, 0, 0, 1], "gap": 3}, "children": [
-                    {"use": "text", "args": {"text": "By pane", "weight": "bold", "cut": true}},
+                    {"use": "text", "args": {"text": "Panes", "weight": "bold", "cut": true}},
                     {"use": "text", "args": {"prop": "openCount", "tone": "muted"}}
                   ]},
                   {"use": "canvas", "args": {"name": "scroll"}}

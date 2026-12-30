@@ -56,17 +56,22 @@ func TestCodeFileClassification(t *testing.T) {
 func TestStandardMainPagesByPanePosition2AndOptOut(t *testing.T) {
 	allOn := func(string) bool { return true }
 	std := StandardMainPages(allOn)
-	if len(std) < 10 || std[0].ID != "focus" || std[0].Key != "1" || std[1].ID != "by_pane" || std[1].Key != "2" || std[2].ID != "feed" || std[2].Key != "3" {
+	if len(std) != 9 || std[0].ID != "focus" || std[0].Key != "1" || std[1].ID != "by_pane" || std[1].Title != "Panes" || std[1].Key != "2" || std[2].ID != "feed" || std[2].Key != "3" || std[3].ID != "tasks" || std[3].Key != "4" {
 		t.Fatalf("StandardMainPages(allOn) = %+v", std)
 	}
-	if std[8].ID != "questions" || std[8].Key != "9" || std[9].ID != "prototypes" || std[9].Key != "" {
-		t.Fatalf("expected Decisions=9 and Prototypes unnumbered, got %+v %+v", std[8], std[9])
+	for _, p := range std {
+		if p.ID == "agents" {
+			t.Fatalf("agents should be replaced by Panes by default: %+v", std)
+		}
+	}
+	if std[7].ID != "questions" || std[7].Key != "8" || std[8].ID != "prototypes" || std[8].Key != "9" {
+		t.Fatalf("expected Decisions=8 and Prototypes=9, got %+v %+v", std[7], std[8])
 	}
 
 	// ListedPages should not duplicate by_pane in pinned even when pinned.
 	main, pinned := ListedPages([]string{"by_pane", "files"}, allOn)
-	if main[1].ID != "by_pane" || main[1].Key != "2" {
-		t.Fatalf("ListedPages main[1] = %+v, want by_pane key 2", main[1])
+	if main[1].ID != "by_pane" || main[1].Title != "Panes" || main[1].Key != "2" {
+		t.Fatalf("ListedPages main[1] = %+v, want Panes key 2", main[1])
 	}
 	for _, p := range pinned {
 		if p.ID == "by_pane" {
@@ -74,11 +79,18 @@ func TestStandardMainPagesByPanePosition2AndOptOut(t *testing.T) {
 		}
 	}
 
-	// Opt-out ui.by_pane_standard_page restores classic order and keeps by_pane pinnable.
-	optOut := func(id string) bool { return id != ByPaneStandardPageSetting }
+	// Opt-out ui.by_pane_standard_page while ui.panes_replaces_agents is on places Panes in Agents' slot (#3).
+	pos3 := func(id string) bool { return id != ByPaneStandardPageSetting }
+	mainPos3, _ := ListedPages([]string{"by_pane"}, pos3)
+	if mainPos3[1].ID != "feed" || mainPos3[1].Key != "2" || mainPos3[2].ID != "by_pane" || mainPos3[2].Title != "Panes" || mainPos3[2].Key != "3" {
+		t.Fatalf("pos3 main = %+v, want feed #2 and Panes #3", mainPos3[:4])
+	}
+
+	// Full opt-out (both settings off) restores classic Agents at #3 and keeps by_pane pinnable.
+	optOut := func(id string) bool { return id != ByPaneStandardPageSetting && id != PanesReplacesAgentsSetting }
 	mainOpt, pinnedOpt := ListedPages([]string{"by_pane"}, optOut)
-	if mainOpt[1].ID != "feed" || mainOpt[1].Key != "2" {
-		t.Fatalf("opt-out main[1] = %+v, want feed key 2", mainOpt[1])
+	if mainOpt[1].ID != "feed" || mainOpt[1].Key != "2" || mainOpt[2].ID != "agents" || mainOpt[2].Key != "3" {
+		t.Fatalf("opt-out main = %+v, want feed #2 and agents #3", mainOpt[:4])
 	}
 	if len(pinnedOpt) != 1 || pinnedOpt[0].ID != "by_pane" {
 		t.Fatalf("opt-out pinned = %+v, want [by_pane]", pinnedOpt)

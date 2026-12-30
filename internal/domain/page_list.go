@@ -73,7 +73,7 @@ func MorePages() []BuiltinPage {
 		{Token: "schedules", ID: "schedules", Title: "Schedules", Icon: "⏱", Color: "cyan", Hint: "Recurring Schedules & Background Monitor (g s)"},
 		{Token: "coordination", ID: "coordination", Title: "Coordination", Icon: "⇄", Color: "cyan", Hint: "Who works on what in each repo, overlapping files, release turn (g u)", Setting: CoordinationPageSetting},
 		{Token: "whatsnew", ID: "whatsnew", Title: "What's new", Icon: "✦", Color: "sky", Hint: "What each release changed, how to get there and which keys to try", Setting: WhatsNewPageSetting},
-		{Token: "by_pane", ID: "by_pane", Title: "By pane", Icon: "◫", Color: "cyan", Hint: "What each pane works on, the conversation with it, and what waits there", Setting: ByPanePageSetting},
+		{Token: "by_pane", ID: "by_pane", Title: "Panes", Icon: "◫", Color: "cyan", Hint: "What each pane works on, the conversation with it, live terminal, and what waits there", Setting: ByPanePageSetting},
 		{Token: "nouns", ID: "nouns", Title: "Nouns", Icon: "◈", Color: "cyan", Hint: "Every noun on the left; icon, color, opens-on, pages, actions, bindings, mode and missing actions on the right", Setting: NounsPageSetting},
 		{Token: "tags", ID: "tags", Title: "Tags", Icon: "#", Color: "pink", Hint: "What each tag does: the values it fills in, the agent it starts, what it makes, and if it leaves the text", Setting: TagsPageSetting},
 		{Token: "system", ID: "system", Title: "System", Icon: "▤", Color: "sky", Hint: "What uses the processor, the memory and the disk, and what is safe to stop or free", Setting: SystemPageSetting},
@@ -122,21 +122,34 @@ func WhatsNewInWork(on func(setting string) bool) bool {
 }
 
 // StandardMainPages returns the standard core navigation pages for the current settings.
-// When ByPanePageSetting and ByPaneStandardPageSetting are both on, By pane takes position 2
-// (right after Focus) and the first nine standard pages carry keys 1 through 9.
+// When PanesReplacesAgentsSetting is on (default), Panes (by_pane) replaces Agents in the core
+// navigation — at position 2 when ByPaneStandardPageSetting is on, or in Agents' slot otherwise.
 func StandardMainPages(on func(setting string) bool) []BuiltinPage {
 	main := MainPages()
-	if on == nil || !on(ByPanePageSetting) || !on(ByPaneStandardPageSetting) {
+	if on == nil || !on(ByPanePageSetting) {
 		return main
 	}
-	byPane := BuiltinPage{Token: "by_pane", ID: "by_pane", Title: "By pane", Icon: "◫", Color: "cyan", Setting: ByPanePageSetting}
+	panes := BuiltinPage{Token: "by_pane", ID: "by_pane", Title: "Panes", Icon: "◫", Color: "cyan", Setting: ByPanePageSetting}
 	for _, p := range MorePages() {
 		if p.ID == "by_pane" {
-			byPane = p
+			panes = p
 			break
 		}
 	}
-	main = slices.Insert(main, 1, byPane)
+	replacesAgents := on(PanesReplacesAgentsSetting)
+	switch {
+	case replacesAgents && on(ByPaneStandardPageSetting):
+		main = slices.DeleteFunc(main, func(p BuiltinPage) bool { return p.ID == "agents" })
+		main = slices.Insert(main, 1, panes)
+	case replacesAgents:
+		if i := slices.IndexFunc(main, func(p BuiltinPage) bool { return p.ID == "agents" }); i >= 0 {
+			main[i] = panes
+		}
+	case on(ByPaneStandardPageSetting):
+		main = slices.Insert(main, 1, panes)
+	default:
+		return main
+	}
 	for i := range main {
 		if i < 9 {
 			main[i].Key = string(rune('1' + i))

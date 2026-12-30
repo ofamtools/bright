@@ -1,9 +1,14 @@
 package panenav
 
 import (
+	"iter"
+	"slices"
 	"testing"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func TestFacetsOfAPaneAreDecidedByItsRecord(t *testing.T) {
@@ -50,5 +55,80 @@ func TestIsFinishedUnreadTurn(t *testing.T) {
 				t.Fatalf("IsFinishedUnreadTurn(%+v) = %v, want %v", tc.props, got, tc.want)
 			}
 		})
+	}
+}
+
+type stableSortSnap struct {
+	page.Snapshot
+	panes []page.Pane
+	turns []domain.Record
+	flags map[string]bool
+}
+
+func (s stableSortSnap) Workspace(string) []page.Pane { return s.panes }
+func (s stableSortSnap) Records(kind string) iter.Seq[domain.Record] {
+	if kind == "turn" {
+		return slices.Values(s.turns)
+	}
+	return slices.Values([]domain.Record(nil))
+}
+func (s stableSortSnap) LivePanes() iter.Seq[domain.Record] {
+	return slices.Values([]domain.Record(nil))
+}
+func (s stableSortSnap) Flag(name string, fallback bool) bool {
+	if v, ok := s.flags[name]; ok {
+		return v
+	}
+	return fallback
+}
+func (s stableSortSnap) Search() string { return "" }
+func (s stableSortSnap) FilterMode(string) domain.FilterModeSpec {
+	return domain.DefaultFilterModes()[0]
+}
+func (s stableSortSnap) ProjectMark(domain.Record) page.ProjectMark {
+	return page.ProjectMark{Title: "Shop", Assigned: true}
+}
+func (s stableSortSnap) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }
+func (s stableSortSnap) LinkedTasks(domain.Ref) []string         { return nil }
+func (s stableSortSnap) Pages() iter.Seq2[string, string] {
+	return func(func(string, string) bool) {}
+}
+
+func TestPaneListingSectionsUseStablePromptTimeAndDoNotFlickerOnUpdatedAt(t *testing.T) {
+	t0 := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	// Pane A has a newer user prompt (t0+10m), while Pane B has a much newer mutable UpdatedAt (t0+50m).
+	paneA := domain.Record{Kind: "pane", ID: "p-a", CreatedAt: t0, UpdatedAt: t0.Add(11 * time.Minute), Props: map[string]any{"title": "Alpha", "runStatus": "running"}}
+	paneB := domain.Record{Kind: "pane", ID: "p-b", CreatedAt: t0.Add(time.Minute), UpdatedAt: t0.Add(50 * time.Minute), Props: map[string]any{"title": "Beta", "runStatus": "running"}}
+	turns := []domain.Record{
+		{Kind: "turn", ID: "t-a", CreatedAt: t0.Add(10 * time.Minute), Props: map[string]any{"paneId": "p-a", "prompt": "Ship feature"}},
+		{Kind: "turn", ID: "t-b", CreatedAt: t0.Add(5 * time.Minute), Props: map[string]any{"paneId": "p-b", "prompt": "Earlier prompt"}},
+		// Prompt-less background turn on B at t0+40m must not beat B's last user prompt or jump ahead of A.
+		{Kind: "turn", ID: "t-b-bg", CreatedAt: t0.Add(40 * time.Minute), Props: map[string]any{"paneId": "p-b", "prompt": ""}},
+	}
+	snap := stableSortSnap{
+		panes: []page.Pane{{Record: paneA}, {Record: paneB}},
+		turns: turns,
+		flags: map[string]bool{},
+	}
+	workingIDs := func(l List) []string {
+		var ids []string
+		for _, it := range l.Items {
+			if it.Section == SecWorking {
+				ids = append(ids, it.PaneID)
+			}
+		}
+		return ids
+	}
+
+	got := workingIDs(Build(snap, Options{StablePanes: true}, render.DefaultPalette()))
+	if want := []string{"p-a", "p-b"}; !slices.Equal(got, want) {
+		t.Fatalf("stable working order = %v, want %v (must ignore mutable UpdatedAt flicker)", got, want)
+	}
+
+	// Opt-out restores UpdatedAt-driven ordering (p-b jumps ahead because UpdatedAt is t0+50m).
+	snap.flags[StableSortSetting] = false
+	gotOff := workingIDs(Build(snap, Options{StablePanes: true}, render.DefaultPalette()))
+	if want := []string{"p-b", "p-a"}; !slices.Equal(gotOff, want) {
+		t.Fatalf("opt-out working order = %v, want %v", gotOff, want)
 	}
 }

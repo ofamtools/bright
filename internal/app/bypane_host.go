@@ -5,13 +5,14 @@ import (
 
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/agents"
 )
 
 const pageByPane pageID = "by_pane"
 
 func (a *App) openByPane() dispatch.Result {
 	a.switchPage(pageByPane)
-	return dispatch.Result{Message: "Page -> By pane"}
+	return dispatch.Result{Message: "Page -> Panes"}
 }
 
 // byPaneInNavigation is false when the setting takes the page out of the page picker and the pins.
@@ -19,9 +20,33 @@ func (u *uiState) byPaneInNavigation() bool {
 	return u.settingBool(domain.ByPanePageSetting, true)
 }
 
-// byPaneStandardPage is true when By pane takes position 2 in standard navigation.
+// byPaneStandardPage is true when Panes takes position 2 in standard navigation.
 func (u *uiState) byPaneStandardPage() bool {
 	return u.byPaneInNavigation() && u.settingBool(domain.ByPaneStandardPageSetting, true)
+}
+
+// panesReplacesAgents is true when Panes (by_pane) replaces the legacy Agents page.
+func (u *uiState) panesReplacesAgents() bool {
+	return u.byPaneInNavigation() && u.settingBool(domain.PanesReplacesAgentsSetting, true)
+}
+
+// panesPage returns the active panes workspace page (Panes by default, or legacy Agents on opt-out).
+func (u *uiState) panesPage() pageID {
+	if u.panesReplacesAgents() {
+		return pageByPane
+	}
+	return pageAgents
+}
+
+func (a *App) focusPanePage(paneID string, live bool) pageID {
+	target := a.ui.panesPage()
+	if paneID != "" {
+		a.tell(target, agents.Jump(paneID))
+	}
+	if live {
+		a.tell(target, agents.Terminals())
+	}
+	return target
 }
 
 // standardMainPages returns the ordered core pages for the current settings.

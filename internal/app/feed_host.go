@@ -253,8 +253,20 @@ func (a *App) childPanesFor(parentPaneID string) []domain.Record {
 	rank := func(r domain.Record) int {
 		return 2*penalty[strings.EqualFold(r.StringProp("harness"), "shell")] + penalty[liveIDs[r.ID]]
 	}
+	stableSort := a.ui.settingBool(panenav.StableSortSetting, true)
+	sortAt := func(r domain.Record) int64 {
+		if stableSort {
+			if ts := a.lib.paneLatestTurn(r.ID); !ts.IsZero() {
+				return ts.UnixNano()
+			}
+			if !r.CreatedAt.IsZero() {
+				return r.CreatedAt.UnixNano()
+			}
+		}
+		return r.UpdatedAt.UnixNano()
+	}
 	slices.SortStableFunc(kids, func(x, y domain.Record) int {
-		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(y.UpdatedAt.UnixNano(), x.UpdatedAt.UnixNano()), cmp.Compare(x.ID, y.ID))
+		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(sortAt(y), sortAt(x)), cmp.Compare(x.ID, y.ID))
 	})
 	return kids
 }
@@ -267,14 +279,18 @@ func (l *library) paneLatestTurn(paneID string) time.Time {
 		return ts
 	}
 	showArchived := l.ui.settingBool("ui.show_archived", false)
-	latest := make(map[string]time.Time)
+	latestPrompt := make(map[string]time.Time)
+	latestAny := make(map[string]time.Time)
 	recordTurn := func(tr domain.Record) {
 		pid := tr.StringProp("paneId")
 		if pid == "" {
 			return
 		}
-		if tr.CreatedAt.After(latest[pid]) {
-			latest[pid] = tr.CreatedAt
+		if tr.CreatedAt.After(latestAny[pid]) {
+			latestAny[pid] = tr.CreatedAt
+		}
+		if strings.TrimSpace(tr.StringProp("prompt")) != "" && tr.CreatedAt.After(latestPrompt[pid]) {
+			latestPrompt[pid] = tr.CreatedAt
 		}
 	}
 	for _, rec := range l.ui.cachedRecords("turn", func(rec domain.Record) bool { return showArchived || !rec.BoolProp("archived") }) {
@@ -283,8 +299,13 @@ func (l *library) paneLatestTurn(paneID string) time.Time {
 	for _, tr := range l.ui.listOf("turn") {
 		recordTurn(tr)
 	}
-	l.reads.setPaneLatest(latest)
-	return latest[paneID]
+	for pid, ts := range latestAny {
+		if latestPrompt[pid].IsZero() {
+			latestPrompt[pid] = ts
+		}
+	}
+	l.reads.setPaneLatest(latestPrompt)
+	return latestPrompt[paneID]
 }
 
 func (l *library) paneUnreadTurns(paneID string, ver int64, turns iter.Seq[domain.Record]) int {

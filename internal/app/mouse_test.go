@@ -66,7 +66,7 @@ func TestMouseTopBarTabSwitching(t *testing.T) {
 	a.SetSize(160, 40)
 	renderFrameForMouse(a)
 
-	targets := []pageID{pageTasks, pageData, pageAgents, pageQuestions}
+	targets := []pageID{pageTasks, pageData, pageByPane, pageQuestions}
 	for _, want := range targets {
 		z := findHitZone(t, a, "shell", "tab", string(want), -1)
 		clickHitCenter(a, z)
@@ -94,6 +94,10 @@ func TestMouseTopBarTabDetachesLivePTYAndSwitchesPage(t *testing.T) {
 	if _, err := a.store.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.NestedPaneNavSetting}, "value", false); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := a.store.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.PanesReplacesAgentsSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
 	a.SetSize(160, 40)
 	a.switchPage(pageAgents)
 	a.refreshCacheIfNeeded()
@@ -248,6 +252,10 @@ func TestMouseWheelScrollsTerminalAndStepsList(t *testing.T) {
 		time.Sleep(30 * time.Millisecond)
 	}
 
+	if _, err := a.store.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.PanesReplacesAgentsSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
 	a.SetSize(140, 32)
 	a.ui.inspectorOpen = false
 	a.switchPage(pageAgents)

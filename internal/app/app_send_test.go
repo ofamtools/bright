@@ -76,8 +76,8 @@ func TestAppSendCommandTargetAndPalettePrompt(t *testing.T) {
 		}
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter", Raw: []byte{'\r'}})
-	if a.ui.page != pageAgents {
-		t.Fatalf("page = %q after submitting 'g 4' in Send Keystrokes dialog, want %q", a.ui.page, pageAgents)
+	if a.ui.page != pageTasks {
+		t.Fatalf("page = %q after submitting 'g 4' in Send Keystrokes dialog, want %q", a.ui.page, pageTasks)
 	}
 }
 

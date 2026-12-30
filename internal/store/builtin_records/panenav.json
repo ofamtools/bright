@@ -31,6 +31,17 @@
       "value": false,
       "valueType": "bool"
     },
+    "ui.pane_list_stable_sort": {
+      "category": "navigation",
+      "description": "Sort pane listing sections (UNREAD, NEEDS YOU, WORKING, IDLE, CLOSED) by last user prompt time (falling back to last turn or pane creation) instead of mutable pane UpdatedAt so lists stay stable while panes stream output. Off: sort by latest UpdatedAt/turn.",
+      "pages": [
+        "by_pane",
+        "agents"
+      ],
+      "title": "Stable Sort Time for Pane Lists",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.side_nav_pages_accordion": {
       "category": "navigation",
       "description": "Combine the main PAGES list (collapsible accordion, expanded by default and strictly user-controlled) and the active page's side navigation into one unified left rail that stays visible when focusing the main stage with ctrl+w l. Off: restore the prior nested rail layout.",

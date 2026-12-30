@@ -239,3 +239,44 @@ func TestByPaneStablePanesSectionAndOptOut(t *testing.T) {
 		t.Fatalf("opt-out should restore IDLE section:\n%s", legacy)
 	}
 }
+
+func TestPanesReplacesAgentsAndOptOut(t *testing.T) {
+	u := newHub(t, 132, 40)
+	u.mux.add("pane-a", "Alpha", "", "running")
+	u.a.refreshCacheIfNeeded()
+
+	// By default, Panes replaces Agents and sits at g 2 with label "Panes".
+	for _, p := range u.a.ui.standardMainPages() {
+		if p.id == pageAgents {
+			t.Fatalf("Agents should not appear in standardMainPages by default: %+v", u.a.ui.standardMainPages())
+		}
+	}
+	u.press("g", "2")
+	if u.a.ui.page != pageByPane {
+		t.Fatalf("g 2 opened %q, want %q", u.a.ui.page, pageByPane)
+	}
+	if got := u.screen(); !strings.Contains(got, "Panes") {
+		t.Fatalf("expected renamed 'Panes' title on screen:\n%s", got)
+	}
+
+	// Jumping to "agents" or "panes" via ui.page.goto lands on Panes (pageByPane).
+	for _, target := range []string{"agents", "panes", "by_pane"} {
+		u.a.switchPage(pageFocus)
+		if err := u.a.runAction("ui.page.goto", map[string]any{"page": target}); err != nil {
+			t.Fatalf("ui.page.goto(%q): %v", target, err)
+		}
+		if u.a.ui.page != pageByPane {
+			t.Fatalf("ui.page.goto(%q) opened %q, want %q", target, u.a.ui.page, pageByPane)
+		}
+	}
+
+	// Opt-out (ui.panes_replaces_agents=false) restores Agents as its own page.
+	u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
+	if err := u.a.runAction("ui.page.goto", map[string]any{"page": "agents"}); err != nil {
+		t.Fatalf("opt-out ui.page.goto(agents): %v", err)
+	}
+	if u.a.ui.page != pageAgents {
+		t.Fatalf("opt-out ui.page.goto(agents) opened %q, want %q", u.a.ui.page, pageAgents)
+	}
+}
