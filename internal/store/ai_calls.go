@@ -174,18 +174,16 @@ func (s *Store) aiCalls(ctx context.Context, query string, args ...any) ([]domai
 }
 
 func (s *Store) eachRow(ctx context.Context, query string, scan func(*sql.Rows) error, args ...any) error {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.scanLocked(ctx, query, scan, args...)
-}
-
-// scanLocked is eachRow for a caller that holds mu.
-func (s *Store) scanLocked(ctx context.Context, query string, scan func(*sql.Rows) error, args ...any) error {
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return err
 	}
-	rows, err := db.QueryContext(ctx, query, args...)
+	defer done()
+	return db.eachRow(ctx, query, scan, args...)
+}
+
+func (t tables) eachRow(ctx context.Context, query string, scan func(*sql.Rows) error, args ...any) error {
+	rows, err := t.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

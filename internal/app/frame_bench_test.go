@@ -190,12 +190,13 @@ func frameStore(b testing.TB, source string) *store.Store {
 		b.Fatal(err)
 	}
 	tls := libc.NewTLS()
-	defer tls.Close()
+	b.Cleanup(tls.Close)
 	hook := frameCallback(installFrameTrace)
 	if rc := sqlite.Xsqlite3_auto_extension(tls, hook); rc != sqlite.SQLITE_OK {
 		b.Fatalf("register SQLite trace: %d", rc)
 	}
-	defer sqlite.Xsqlite3_cancel_auto_extension(tls, hook)
+	// Until the end: the store opens more connections to read from when it needs them.
+	b.Cleanup(func() { sqlite.Xsqlite3_cancel_auto_extension(tls, hook) })
 	st, err := store.Open(path)
 	if err != nil {
 		b.Fatal(err)

@@ -35,12 +35,11 @@ func (s *Store) AskSourceDetail(ctx context.Context, source, key string) error {
 
 // SourceDetailAsks are the things that somebody asked the reader to read.
 func (s *Store) SourceDetailAsks(ctx context.Context, source string) ([]string, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	rows, err := db.QueryContext(ctx, `SELECT key FROM source_details WHERE source=? AND asked=1 ORDER BY key`, source)
 	if err != nil {
 		return nil, err
@@ -76,12 +75,11 @@ func (s *Store) PutSourceDetail(ctx context.Context, source string, d domain.Sou
 
 // SourceDetail is what is stored of one thing. ok is false when nothing is.
 func (s *Store) SourceDetail(ctx context.Context, source, key string) (d domain.SourceDetail, ok bool, err error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return d, false, err
 	}
+	defer done()
 	var at string
 	d.Key = key
 	err = db.QueryRowContext(ctx, `SELECT at, body, error, asked FROM source_details WHERE source=? AND key=?`, source, key).Scan(&at, &d.Body, &d.Error, &d.Asked)

@@ -373,9 +373,12 @@ func (s *Store) Related(ctx context.Context, ref domain.Ref, edge string) (out [
 	if s.remembers(ctx) && s.memory.read(ctx, func(m *mirror) { out = m.Links(m.moved(ref)) }) {
 		return ownRelations(out, edge), nil
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rels, err := s.relatedLocked(ctx, s.movedLocked(ctx, ref))
+	db, done, err := s.beginRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	rels, err := db.related(ctx, db.moved(ctx, ref))
 	if err != nil {
 		return nil, err
 	}
@@ -392,15 +395,21 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 }
 
 func (s *Store) readTables(ctx context.Context, ref domain.Ref) (domain.Record, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.lookLocked(ctx, ref)
+	db, done, err := s.beginRead(ctx)
+	if err != nil {
+		return domain.Record{}, err
+	}
+	defer done()
+	return db.look(ctx, ref)
 }
 
 func (s *Store) graphOfTables(ctx context.Context, ref domain.Ref, maxDepth int) (ConnectedGraph, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return connectedGraph(tables{ctx, s}, ref, maxDepth)
+	db, done, err := s.beginRead(ctx)
+	if err != nil {
+		return ConnectedGraph{}, err
+	}
+	defer done()
+	return connectedGraph(savedAround{ctx, db}, ref, maxDepth)
 }
 
 // surroundings are the records and relations that a graph is made of.
@@ -409,15 +418,15 @@ type surroundings interface {
 	related(ref domain.Ref) ([]domain.Relation, error)
 }
 
-// tables reads them for a caller that holds Store.mu.
-type tables struct {
-	ctx   context.Context
-	store *Store
+// savedAround has them from the tables, all from one reading.
+type savedAround struct {
+	ctx context.Context
+	db  tables
 }
 
-func (t tables) look(ref domain.Ref) (domain.Record, error) { return t.store.lookLocked(t.ctx, ref) }
-func (t tables) related(ref domain.Ref) ([]domain.Relation, error) {
-	return t.store.relatedLocked(t.ctx, ref)
+func (a savedAround) look(ref domain.Ref) (domain.Record, error) { return a.db.look(a.ctx, ref) }
+func (a savedAround) related(ref domain.Ref) ([]domain.Relation, error) {
+	return a.db.related(a.ctx, ref)
 }
 
 // recalled has them from memory, for a caller that holds memory.mu. Only a row of a side table is read.

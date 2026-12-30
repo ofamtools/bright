@@ -225,11 +225,14 @@ func (s *Store) ExplainQuerySQL(q domain.Query) (string, []any) {
 // QueryRecords executes q using SQLite json_extract pushdown for conditions and sorting,
 // then applies Go-side filter verification, search matching, numeric-aware sorting, and limit.
 func (s *Store) QueryRecords(ctx context.Context, q domain.Query) ([]domain.Record, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	db, done, err := s.beginRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 
 	query, args := BuildRecordQuerySQL(q)
-	out, err := s.readMatchingLocked(ctx, q, recordQuery{text: query, args: args})
+	out, err := db.matching(ctx, q, recordQuery{text: query, args: args})
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +244,7 @@ func (s *Store) QueryRecords(ctx context.Context, q domain.Query) ([]domain.Reco
 	noSortQ.Sorts = nil
 	noSortQ.Limit = 0
 	out = arrange(noSortQ, out, func(kind string) string {
-		noun, _ := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind})
+		noun, _ := db.get(ctx, domain.Ref{Kind: "noun", ID: kind})
 		return noun.NounSchema().EffectiveLabelProp()
 	})
 	if len(sorts) > 0 {
@@ -314,18 +317,14 @@ func picksInGo(q domain.Query) bool {
 	return false
 }
 
-// readMatchingLocked runs a query and keeps the records that pass the filters of q. It stops
+// matching runs a query and keeps the records that pass the filters of q. It stops
 // reading as soon as it has enough of them.
-func (s *Store) readMatchingLocked(ctx context.Context, q domain.Query, query recordQuery) ([]domain.Record, error) {
-	db, err := s.openDBLocked()
+func (t tables) matching(ctx context.Context, q domain.Query, query recordQuery) ([]domain.Record, error) {
+	rows, err := t.QueryContext(ctx, query.text, query.args...)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, query.text, query.args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close() // before the caller asks for more: there is one connection
+	defer rows.Close()
 	enough := firstOnes(q)
 	var out []domain.Record
 	for rows.Next() {

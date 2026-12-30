@@ -114,7 +114,7 @@ func snakeCase(name string) string {
 	return b.String()
 }
 
-// rowReader is Store.eachRow, or Store.scanLocked for a caller that holds the lock.
+// rowReader is Store.eachRow, or tables.eachRow as a part of another reading.
 type rowReader func(ctx context.Context, query string, scan func(*sql.Rows) error, args ...any) error
 
 func (v VirtualNoun) read(ctx context.Context, each rowReader, rest string, args ...any) ([]domain.Record, error) {
@@ -131,8 +131,8 @@ func (v VirtualNoun) read(ctx context.Context, each rowReader, rest string, args
 	return out, err
 }
 
-func (v VirtualNoun) getLocked(ctx context.Context, s *Store, id string) (domain.Record, error) {
-	recs, err := v.read(ctx, s.scanLocked, " WHERE "+v.spec.ID+" = ?", id)
+func (v VirtualNoun) get(ctx context.Context, db tables, id string) (domain.Record, error) {
+	recs, err := v.read(ctx, db.eachRow, " WHERE "+v.spec.ID+" = ?", id)
 	if err == nil && len(recs) == 0 {
 		err = ErrNotFound
 	}

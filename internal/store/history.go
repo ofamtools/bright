@@ -39,13 +39,11 @@ func (s *Store) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([
 		limit = 50
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 
 	inKinds := func(query string) string { return strings.Replace(query, "ref_kind = ?", eventKinds(ref), 1) }
 	batchSize := limit + 20
@@ -97,7 +95,7 @@ func (s *Store) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([
 		return nil, nil
 	}
 
-	undoneSeqs, err := loadUndoneSeqsForRefLocked(ctx, db, ref)
+	undoneSeqs, err := loadUndoneSeqsForRef(ctx, db, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -176,13 +174,11 @@ func (s *Store) UndoChangeSet(ctx context.Context, ref domain.Ref, seq int64) (d
 }
 
 func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (domain.ChangeSet, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return domain.ChangeSet{}, err
 	}
+	defer done()
 	var tsStr, kind, rk, ri, payloadRaw string
 	err = db.QueryRowContext(ctx,
 		`SELECT ts, kind, ref_kind, ref_id, payload_json
@@ -196,7 +192,7 @@ func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (d
 	if err != nil {
 		return domain.ChangeSet{}, err
 	}
-	undoneSeqs, err := loadUndoneSeqsForRefLocked(ctx, db, ref)
+	undoneSeqs, err := loadUndoneSeqsForRef(ctx, db, ref)
 	if err != nil {
 		return domain.ChangeSet{}, err
 	}
@@ -207,7 +203,7 @@ func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (d
 	return cs, nil
 }
 
-func loadUndoneSeqsForRefLocked(ctx context.Context, db *sql.DB, ref domain.Ref) (map[int64]bool, error) {
+func loadUndoneSeqsForRef(ctx context.Context, db querier, ref domain.Ref) (map[int64]bool, error) {
 	rows, err := db.QueryContext(ctx, strings.Replace(undoneSeqsForRefQuery, "ref_kind = ?", eventKinds(ref), 1), ref.Kind, ref.ID)
 	if err != nil {
 		return nil, err

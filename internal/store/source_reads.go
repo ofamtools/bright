@@ -73,12 +73,11 @@ func (s *Store) TakeSourceAsk(ctx context.Context, source string) (asked, byHand
 // SourceReads are the last reads of a source, the newest first. A read that somebody asked for
 // and that has not started is among them.
 func (s *Store) SourceReads(ctx context.Context, source string, limit int) ([]domain.SourceRead, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	rows, err := db.QueryContext(ctx, `SELECT id, account, at, took_ms, items, changed, used, left, most, error, note, asked FROM source_reads WHERE source=? ORDER BY id DESC LIMIT ?`, source, limit)
 	if err != nil {
 		return nil, err

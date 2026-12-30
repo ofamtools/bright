@@ -32,7 +32,7 @@ var ErrClosed = errors.New("store closed")
 // solely through methods.
 type Store struct {
 	mu          sync.RWMutex
-	db          *sql.DB
+	db          *sql.DB // the one connection that writes
 	path        string
 	epoch       atomic.Int64
 	subMu       sync.RWMutex
@@ -42,7 +42,8 @@ type Store struct {
 	changes     changeLog
 	guards      writeGuards
 	memory      memory
-	sideWrites  int64 // moves with each write of execMessage
+	sideWrites  int64     // moves with each write of execMessage
+	readers     *readPool // nil when readings use db; set by Open and never changed
 }
 
 // Open initializes (or creates) a zero-migration SQLite store at path.
@@ -69,13 +70,20 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if s.readers, err = openReadPool(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	tightenDBPerms(path)
+	s.sizeReadPool(context.Background())
 	return s, nil
 }
 
-// Close closes the underlying database connection.
+// Close waits for the readings that go on, and closes all connections. The one that writes goes
+// last, so that SQLite can put the write-ahead file away.
 func (s *Store) Close() error {
 	defer s.memory.close()
+	readErr := s.readers.close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -83,7 +91,7 @@ func (s *Store) Close() error {
 	}
 	err := s.db.Close()
 	s.db = nil
-	return err
+	return errors.Join(err, readErr)
 }
 
 func (s *Store) openDBLocked() (*sql.DB, error) {
@@ -128,7 +136,7 @@ func (s *Store) Subscribe(fn func(domain.Event)) func() {
 }
 
 func (s *Store) initSchema() error {
-	if _, err := s.db.Exec(`PRAGMA busy_timeout=5000;`); err != nil {
+	if _, err := s.db.Exec(fmt.Sprintf(`PRAGMA busy_timeout=%d;`, busyTimeoutMS)); err != nil {
 		return fmt.Errorf("pragma busy_timeout: %w", err)
 	}
 	var pages int
@@ -345,19 +353,25 @@ func (s *Store) Upsert(ctx context.Context, kind, id string, props map[string]an
 	return rec, err
 }
 
-// lookLocked is Get for a caller that holds mu.
-func (s *Store) lookLocked(ctx context.Context, ref domain.Ref) (domain.Record, error) {
+// look is what Get gives when memory does not answer.
+func (t tables) look(ctx context.Context, ref domain.Ref) (domain.Record, error) {
 	if v, ok := virtualNoun(ref.Kind); ok {
-		return v.getLocked(ctx, s, ref.ID)
+		return v.get(ctx, t, ref.ID)
 	}
-	rec, err := s.getLocked(ctx, ref)
+	rec, err := t.get(ctx, ref)
 	if ref.Kind == "noun" && errors.Is(err, ErrNotFound) {
 		return sideNounRecord(ref.ID)
 	}
 	return rec, err
 }
 
-// getLocked reads only the table of records, as whoever writes a record needs it.
+// get reads only the table of records.
+func (t tables) get(ctx context.Context, ref domain.Ref) (domain.Record, error) {
+	rec, _, err := t.read(ctx, ref)
+	return rec, err
+}
+
+// getLocked is get for whoever writes, with the connection that writes.
 func (s *Store) getLocked(ctx context.Context, ref domain.Ref) (domain.Record, error) {
 	rec, _, err := s.readLocked(ctx, ref)
 	return rec, err
@@ -392,12 +406,12 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 		return err
 	}
 	ref = before.Ref()
-	incidentRels, _ := s.relatedLocked(ctx, ref)
 	db, err := s.openDBLocked()
 	if err != nil {
 		s.mu.Unlock()
 		return err
 	}
+	incidentRels, _ := tables{from: db}.related(ctx, ref)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
@@ -444,15 +458,18 @@ func (s *Store) queryTables(ctx context.Context, q domain.Query) ([]domain.Recor
 	if len(q.Conditions) > 0 || len(q.Sorts) > 0 {
 		return s.QueryRecords(ctx, q)
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	db, done, err := s.beginRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 
-	out, err := s.readMatchingLocked(ctx, q, tableQuery(q))
+	out, err := db.matching(ctx, q, tableQuery(q))
 	if err != nil {
 		return nil, err
 	}
 	return arrange(q, out, func(kind string) string {
-		noun, _ := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind})
+		noun, _ := db.get(ctx, domain.Ref{Kind: "noun", ID: kind})
 		return noun.NounSchema().EffectiveLabelProp()
 	}), nil
 }
@@ -500,12 +517,11 @@ func (s *Store) CountByKind(ctx context.Context) (map[string]int, error) {
 }
 
 func (s *Store) countTables(ctx context.Context, includeArchived bool) (map[string]int, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	if includeArchived {
 		rows, err := db.QueryContext(ctx, `SELECT kind, COUNT(*) FROM records GROUP BY kind`)
 		if err != nil {
@@ -656,13 +672,11 @@ func (s *Store) Events(ctx context.Context, limit int) ([]domain.Event, error) {
 	if limit <= 0 {
 		limit = 50
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	rows, err := db.QueryContext(ctx,
 		`SELECT seq, ts, kind, ref_kind, ref_id, payload_json FROM events ORDER BY seq DESC LIMIT ?`,
 		limit,
@@ -720,6 +734,9 @@ func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref 
 // write in before anybody hears of it.
 func (s *Store) notify(ev domain.Event) {
 	s.memory.took(context.Background())
+	if ev.Ref == readConnections {
+		s.sizeReadPool(context.Background())
+	}
 	s.subMu.RLock()
 	subs := make([]func(domain.Event), 0, len(s.subscribers))
 	for _, fn := range s.subscribers {

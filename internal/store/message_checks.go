@@ -84,12 +84,11 @@ func (s *Store) HeldSince(ctx context.Context, since time.Time, exceptKind strin
 }
 
 func (s *Store) messageChecks(ctx context.Context, where string, args ...any) ([]MessageCheck, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	rows, err := db.QueryContext(ctx, `SELECT message_id, text_sum, kind, reason, held, checked_at FROM message_checks WHERE `+where+` ORDER BY checked_at, rowid`, args...)
 	if err != nil {
 		return nil, err
@@ -146,12 +145,11 @@ func (s *Store) ChangedSince(ctx context.Context, since time.Time, panesAndTasks
 }
 
 func (s *Store) recordIDs(ctx context.Context, query string, args ...any) ([]string, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

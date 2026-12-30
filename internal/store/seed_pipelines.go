@@ -71,12 +71,11 @@ func seedPipelineTags(ctx context.Context, s *Store) (int, error) {
 
 // everThere reports whether a record is there or was, as far as the history goes back.
 func (s *Store) everThere(ctx context.Context, ref domain.Ref) (bool, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return false, err
 	}
+	defer done()
 	var there bool
 	err = db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM records WHERE kind=? AND id=?)
 		OR EXISTS(SELECT 1 FROM events WHERE ref_kind=? AND ref_id=? AND kind IN ('record.created', 'record.deleted'))`,

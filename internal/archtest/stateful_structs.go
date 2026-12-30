@@ -25,6 +25,7 @@ func StatefulStructs() map[string][]string {
 		"internal/store/link_index.go":                 {"linkIndex", "storedLink"},
 		"internal/store/facade.go":                     {"memory", "Window", "sideRows"},
 		"internal/store/changes.go":                    {"changeLog", "touch"},
+		"internal/store/read_pool.go":                  {"readPool", "readView", "tables"},
 		"internal/catalog/catalog.go":                  {"Catalog"},
 		"internal/keymap/keymap.go":                    {"Resolver"},
 		"internal/mux/mux.go":                          {"Multiplexer", "paneSession"},

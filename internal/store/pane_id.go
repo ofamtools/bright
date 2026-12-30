@@ -24,12 +24,11 @@ func (s *Store) NewPaneID(ctx context.Context) (string, error) {
 // paneIDUsed reports whether id names a pane record (archived or not), a deleted
 // or renamed pane (from its events), or is mentioned by any relation or record.
 func (s *Store) paneIDUsed(ctx context.Context, id string) (bool, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return false, err
 	}
+	defer done()
 	var used bool
 	err = db.QueryRowContext(ctx, `SELECT
 		EXISTS(SELECT 1 FROM records WHERE kind='pane' AND id=?1)

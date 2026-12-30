@@ -50,12 +50,11 @@ func (k *Kept) All(ctx context.Context) ([]domain.Record, error) {
 // readChanged is what a kind has now, by the row in the table. When each was changed stands in an
 // index, so that nothing else of an old one is read.
 func (s *Store) readChanged(ctx context.Context, kind string, known map[int64]keptRecord) (map[int64]keptRecord, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	now, other, err := func() (map[int64]keptRecord, []int64, error) {
 		rows, err := db.QueryContext(ctx, `SELECT rowid, updated_at FROM records WHERE kind=?`, kind)
 		if err != nil {
@@ -82,18 +81,18 @@ func (s *Store) readChanged(ctx context.Context, kind string, known map[int64]ke
 	}
 	const oneByOne = 100
 	if len(other) > oneByOne {
-		return now, s.readRows(ctx, now, `kind=?`, kind)
+		return now, db.keepRows(ctx, now, `kind=?`, kind)
 	}
 	for _, row := range other {
-		if err := s.readRows(ctx, now, `rowid=? AND kind=?`, row, kind); err != nil {
+		if err := db.keepRows(ctx, now, `rowid=? AND kind=?`, row, kind); err != nil {
 			return nil, err
 		}
 	}
 	return now, nil
 }
 
-func (s *Store) readRows(ctx context.Context, into map[int64]keptRecord, which string, args ...any) error {
-	return s.eachRowLocked(ctx, which, args, func(row storedRow, err error) error {
+func (t tables) keepRows(ctx context.Context, into map[int64]keptRecord, which string, args ...any) error {
+	return t.eachRecord(ctx, which, args, func(row storedRow, err error) error {
 		if err == nil {
 			into[row.number()] = keptRecord{changed: row.changedAt(), rec: row.record()}
 		}
@@ -101,14 +100,10 @@ func (s *Store) readRows(ctx context.Context, into map[int64]keptRecord, which s
 	})
 }
 
-// eachRowLocked reads the records that a condition is true for, in no order. found also gets the
+// eachRecord reads the records that a condition is true for, in no order. found also gets the
 // error of a record that can not be read, and can go on by giving nil back.
-func (s *Store) eachRowLocked(ctx context.Context, which string, args []any, found func(storedRow, error) error) error {
-	db, err := s.openDBLocked()
-	if err != nil {
-		return err
-	}
-	rows, err := db.QueryContext(ctx, `SELECT rowid, kind, id, props_json, created_at, updated_at, epoch FROM records WHERE `+which, args...)
+func (t tables) eachRecord(ctx context.Context, which string, args []any, found func(storedRow, error) error) error {
+	rows, err := t.QueryContext(ctx, `SELECT rowid, kind, id, props_json, created_at, updated_at, epoch FROM records WHERE `+which, args...)
 	if err != nil {
 		return err
 	}

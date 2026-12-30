@@ -298,19 +298,28 @@ const mostTouched = 200
 
 // readSince reads what was written after an epoch, or everything when sound is false or nobody
 // knows what was written. The epoch and the records belong together: who writes holds the lock
-// from before the epoch moves until the write is done.
+// from before the epoch moves until the write is done, and beginReadAt takes both under that lock.
 func (s *Store) readSince(ctx context.Context, epoch int64, sound bool) (reading, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	now := s.epoch.Load()
-	if sound {
-		if some, ok := s.readTouchedSinceLocked(ctx, epoch, now); ok {
+	var now int64
+	var touched map[domain.Ref]touch
+	few := false
+	db, done, err := s.beginReadAt(ctx, func(at int64) {
+		if now = at; sound {
+			touched, few = s.fewTouchedLocked(epoch, at)
+		}
+	})
+	if err != nil {
+		return reading{epoch: s.Epoch()}, err
+	}
+	defer done()
+	if few {
+		if some, ok := db.readTouched(ctx, now, touched); ok {
 			return some, nil
 		}
 	}
 	all := reading{epoch: now}
 	var bad error // one record that can not be read does not take the others away
-	err := s.eachRowLocked(ctx, `1`, nil, func(row storedRow, err error) error {
+	err = db.eachRecord(ctx, `1`, nil, func(row storedRow, err error) error {
 		if err != nil {
 			bad = cmp.Or(bad, err)
 			return nil
@@ -321,7 +330,7 @@ func (s *Store) readSince(ctx context.Context, epoch int64, sound bool) (reading
 	if err = cmp.Or(err, bad); err != nil {
 		return all, err
 	}
-	err = s.eachLinkLocked(ctx, "", nil, all.addLink)
+	err = db.eachLink(ctx, "", nil, all.addLink)
 	if err != nil {
 		all.dropLinks()
 	}
@@ -330,25 +339,40 @@ func (s *Store) readSince(ctx context.Context, epoch int64, sound bool) (reading
 
 // readTouchedSince is readSince when it is known what was written, and little enough.
 func (s *Store) readTouchedSince(ctx context.Context, epoch int64) (reading, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.readTouchedSinceLocked(ctx, epoch, s.epoch.Load())
-}
-
-func (s *Store) readTouchedSinceLocked(ctx context.Context, epoch, now int64) (reading, bool) {
-	touched, ok := s.changes.since(epoch, now)
-	if !ok || len(touched) > mostTouched {
+	var now int64
+	var touched map[domain.Ref]touch
+	few := false
+	db, done, err := s.beginReadAt(ctx, func(at int64) {
+		now = at
+		touched, few = s.fewTouchedLocked(epoch, at)
+	})
+	if err != nil {
 		return reading{}, false
 	}
-	rows, links, err := s.readTouchedLocked(ctx, touched)
+	defer done()
+	if !few {
+		return reading{}, false
+	}
+	return db.readTouched(ctx, now, touched)
+}
+
+// fewTouchedLocked is what was written after an epoch. It is false when nobody knows, or when that
+// is too much to read one by one.
+func (s *Store) fewTouchedLocked(epoch, now int64) (map[domain.Ref]touch, bool) {
+	touched, ok := s.changes.since(epoch, now)
+	return touched, ok && len(touched) <= mostTouched
+}
+
+func (t tables) readTouched(ctx context.Context, now int64, touched map[domain.Ref]touch) (reading, bool) {
+	rows, links, err := t.touchedRows(ctx, touched)
 	return reading{epoch: now, some: true, touched: touched, rows: rows, links: links}, err == nil
 }
 
-func (s *Store) readTouchedLocked(ctx context.Context, touched map[domain.Ref]touch) (rows []storedRow, links []storedLink, err error) {
-	for _, t := range sortedTouches(touched) {
-		ref := t.on()
-		if t.hasRecord() {
-			err := s.eachRowLocked(ctx, `kind=? AND id=?`, []any{ref.Kind, ref.ID}, func(row storedRow, err error) error {
+func (t tables) touchedRows(ctx context.Context, touched map[domain.Ref]touch) (rows []storedRow, links []storedLink, err error) {
+	for _, what := range sortedTouches(touched) {
+		ref := what.on()
+		if what.hasRecord() {
+			err := t.eachRecord(ctx, `kind=? AND id=?`, []any{ref.Kind, ref.ID}, func(row storedRow, err error) error {
 				rows = append(rows, row)
 				return err
 			})
@@ -357,10 +381,10 @@ func (s *Store) readTouchedLocked(ctx context.Context, touched map[domain.Ref]to
 			}
 		}
 		where, args := " WHERE from_kind=? AND from_id=?", []any{ref.Kind, ref.ID}
-		if t.hasAround() {
+		if what.hasAround() {
 			where, args = where+" OR to_kind=? AND to_id=?", append(args, ref.Kind, ref.ID)
 		}
-		if err := s.eachLinkLocked(ctx, where, args, func(link storedLink) { links = append(links, link) }); err != nil {
+		if err := t.eachLink(ctx, where, args, func(link storedLink) { links = append(links, link) }); err != nil {
 			return nil, nil, err
 		}
 	}

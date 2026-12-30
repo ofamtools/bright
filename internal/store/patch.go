@@ -12,20 +12,25 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// readLocked also returns the properties exactly as they are stored.
+// readLocked reads with the connection that writes, as whoever writes a record needs it.
 func (s *Store) readLocked(ctx context.Context, ref domain.Ref) (rec domain.Record, stored string, err error) {
 	db, err := s.openDBLocked()
 	if err != nil {
 		return domain.Record{}, "", err
 	}
+	return tables{from: db}.read(ctx, ref)
+}
+
+// read also returns the properties exactly as they are stored.
+func (t tables) read(ctx context.Context, ref domain.Ref) (rec domain.Record, stored string, err error) {
 	var createdStr, updatedStr string
 	var ep int64
-	err = db.QueryRowContext(ctx,
+	err = t.QueryRowContext(ctx,
 		`SELECT props_json, created_at, updated_at, epoch FROM records WHERE kind = ? AND id = ?`,
 		ref.Kind, ref.ID,
 	).Scan(&stored, &createdStr, &updatedStr, &ep)
 	if errors.Is(err, sql.ErrNoRows) && ref.Kind == "question" {
-		return s.readLocked(ctx, domain.Ref{Kind: "decision", ID: ref.ID}) // it may have moved
+		return t.read(ctx, domain.Ref{Kind: "decision", ID: ref.ID}) // it may have moved
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Record{}, "", ErrNotFound

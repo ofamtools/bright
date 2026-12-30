@@ -212,12 +212,11 @@ func (s *Store) BackfillPipelineStepRelations(ctx context.Context) error {
 
 // everLinked reports whether the history knows this link: made once, or taken away.
 func (s *Store) everLinked(ctx context.Context, from domain.Ref, edge string, to domain.Ref) (bool, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return false, err
 	}
+	defer done()
 	var known bool
 	err = db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE ref_kind=? AND ref_id=? AND (
 		(kind='relation.created' AND json_extract(payload_json,'$.relation.edge')=? AND json_extract(payload_json,'$.relation.to.kind')=? AND json_extract(payload_json,'$.relation.to.id')=?) OR
@@ -399,39 +398,41 @@ func (g ConnectedGraph) own() ConnectedGraph {
 	return g
 }
 
-func (s *Store) relatedLocked(ctx context.Context, ref domain.Ref) ([]domain.Relation, error) {
-	return s.relationsLocked(ctx, " WHERE (from_kind=? AND from_id=?) OR (to_kind=? AND to_id=?)", ref.Kind, ref.ID, ref.Kind, ref.ID)
+func (t tables) related(ctx context.Context, ref domain.Ref) ([]domain.Relation, error) {
+	return t.relations(ctx, " WHERE (from_kind=? AND from_id=?) OR (to_kind=? AND to_id=?)", ref.Kind, ref.ID, ref.Kind, ref.ID)
 }
 
 // AllRelations returns newest edges first for the shared UI index.
 func (s *Store) AllRelations(ctx context.Context) ([]domain.Relation, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.relationsLocked(ctx, "")
+	db, done, err := s.beginRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	return db.relations(ctx, "")
 }
 
 // RelationsOf returns all relations of one kind of link, newest first.
 func (s *Store) RelationsOf(ctx context.Context, edge string) ([]domain.Relation, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.relationsLocked(ctx, " WHERE edge=?", edge)
+	db, done, err := s.beginRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	return db.relations(ctx, " WHERE edge=?", edge)
 }
 
-func (s *Store) relationsLocked(ctx context.Context, where string, args ...any) ([]domain.Relation, error) {
+func (t tables) relations(ctx context.Context, where string, args ...any) ([]domain.Relation, error) {
 	var out []domain.Relation
-	if err := s.eachLinkLocked(ctx, where, args, func(link storedLink) { out = append(out, link.relation()) }); err != nil {
+	if err := t.eachLink(ctx, where, args, func(link storedLink) { out = append(out, link.relation()) }); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// eachLinkLocked reads relations, the newest first.
-func (s *Store) eachLinkLocked(ctx context.Context, where string, args []any, found func(storedLink)) error {
-	db, err := s.openDBLocked()
-	if err != nil {
-		return err
-	}
-	rows, err := db.QueryContext(ctx, `SELECT from_kind, from_id, edge, to_kind, to_id, meta_json, created_at FROM relations`+where+" ORDER BY created_at DESC, from_kind, from_id, edge, to_kind, to_id", args...)
+// eachLink reads relations, the newest first.
+func (t tables) eachLink(ctx context.Context, where string, args []any, found func(storedLink)) error {
+	rows, err := t.QueryContext(ctx, `SELECT from_kind, from_id, edge, to_kind, to_id, meta_json, created_at FROM relations`+where+" ORDER BY created_at DESC, from_kind, from_id, edge, to_kind, to_id", args...)
 	if err != nil {
 		return err
 	}
@@ -470,15 +471,18 @@ func sortConnectedNodes(nodes []ConnectedNode) {
 	})
 }
 
-// ResolveDots reads the owner and its neighborhood under one store read lock.
+// ResolveDots reads the owner and its neighborhood in one reading.
 func (s *Store) ResolveDots(ctx context.Context, ref domain.Ref, propNames []string) ([]domain.DotSpec, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	owner, err := s.lookLocked(ctx, ref)
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rels, err := s.relatedLocked(ctx, ref)
+	defer done()
+	owner, err := db.look(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	rels, err := db.related(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -486,7 +490,7 @@ func (s *Store) ResolveDots(ctx context.Context, ref domain.Ref, propNames []str
 		if err != nil {
 			return domain.Record{}, false
 		}
-		rec, e := s.lookLocked(ctx, target)
+		rec, e := db.look(ctx, target)
 		if e != nil && !errors.Is(e, ErrNotFound) {
 			err = e
 		}

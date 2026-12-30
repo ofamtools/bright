@@ -19,18 +19,17 @@ type Change struct {
 // Compact diff events are reconstructed backward from the current record state so
 // callers always observe full Before/After property maps regardless of storage format.
 func (s *Store) ChangesOf(ctx context.Context, ref domain.Ref, limit int) ([]Change, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
-	undone, err := loadUndoneSeqsForRefLocked(ctx, db, ref)
+	defer done()
+	undone, err := loadUndoneSeqsForRef(ctx, db, ref)
 	if err != nil {
 		return nil, err
 	}
 	var state map[string]any
-	if cur, gerr := s.getLocked(ctx, ref); gerr == nil {
+	if cur, gerr := db.get(ctx, ref); gerr == nil {
 		state = maps.Clone(cur.Props)
 	}
 	rows, err := db.QueryContext(ctx, `SELECT seq, payload_json FROM events WHERE ref_kind = ? AND ref_id = ? AND kind = 'record.updated' ORDER BY seq DESC LIMIT ?`, ref.Kind, ref.ID, limit)

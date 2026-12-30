@@ -63,12 +63,11 @@ type MessageOkay struct {
 
 // OpenMessages lists the messages that are not sent or dropped, the oldest first.
 func (s *Store) OpenMessages(ctx context.Context) ([]domain.Record, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	// Times are stored without zeros at the end, and as text "28Z" comes after "2801Z".
 	rows, err := db.QueryContext(ctx, `SELECT id FROM records
 		WHERE kind='message' AND json_extract(props_json,'$.state') IN ('waiting','approved')
@@ -89,7 +88,7 @@ func (s *Store) OpenMessages(ctx context.Context) ([]domain.Record, error) {
 	}
 	out := make([]domain.Record, 0, len(ids))
 	for _, id := range ids {
-		rec, err := s.getLocked(ctx, domain.Ref{Kind: "message", ID: id})
+		rec, err := db.get(ctx, domain.Ref{Kind: "message", ID: id})
 		if err != nil {
 			return nil, err
 		}
@@ -123,12 +122,11 @@ func (s *Store) OkayIfNone(ctx context.Context, id string, okay MessageOkay) err
 
 // MessageOkayFor returns the okay of a message, if it has one.
 func (s *Store) MessageOkayFor(ctx context.Context, id string) (MessageOkay, bool, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return MessageOkay{}, false, err
 	}
+	defer done()
 	var okay MessageOkay
 	var sentAt string
 	err = db.QueryRowContext(ctx, `SELECT text, pane_id, urgent, force, sent_at FROM message_okays WHERE message_id=?`, id).

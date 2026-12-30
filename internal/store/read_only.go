@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -15,16 +16,37 @@ import (
 // OpenReadOnly opens an existing database for reading. SQLite refuses every write, and
 // nothing is created, seeded or repaired.
 func OpenReadOnly(path string) (*Store, error) {
-	dsn := (&url.URL{Scheme: "file", Opaque: (&url.URL{Path: path}).EscapedPath(), RawQuery: "mode=ro&_pragma=busy_timeout(5000)"}).String()
-	db, err := sql.Open("sqlite", dsn)
-	if err == nil {
-		err = db.Ping()
+	db, err := openToRead(path)
+	if err != nil {
+		return nil, err
 	}
+	db.SetMaxOpenConns(1)
+	readers, err := openReadPool(db)
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	s := &Store{db: db, path: path, readers: readers, subscribers: make(map[int]func(domain.Event))}
+	s.sizeReadPool(context.Background())
+	return s, nil
+}
+
+// busyTimeoutMS is how long SQLite waits for another process that has the database.
+const busyTimeoutMS = 5000
+
+// openToRead opens connections on which SQLite refuses every write.
+func openToRead(path string) (*sql.DB, error) {
+	only := url.Values{"mode": {"ro"}, "_query_only": {"1"}, "_busy_timeout": {strconv.Itoa(busyTimeoutMS)}}
+	dsn := (&url.URL{Scheme: "file", Opaque: (&url.URL{Path: path}).EscapedPath(), RawQuery: only.Encode()}).String()
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open %s for reading: %w", path, err)
 	}
-	db.SetMaxOpenConns(1)
-	return &Store{db: db, path: path, subscribers: make(map[int]func(domain.Event))}, nil
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("open %s for reading: %w", path, err)
+	}
+	return db, nil
 }
 
 // Readable says why a program that starts now could not use the data at path. It changes nothing.

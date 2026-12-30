@@ -218,15 +218,18 @@ func (s *Store) recordUndoEventTx(ctx context.Context, tx *sql.Tx, ev domain.Eve
 func (s *Store) loadUndoStateAndNodes(ctx context.Context) (string, string, map[string]domain.UndoNode, []domain.UndoNode, error) {
 	var curID, rootActive string
 	var ordered []domain.UndoNode
-	s.mu.RLock()
-	db, err := s.openDBLocked()
+	saved, done, err := s.beginRead(ctx)
 	if err == nil {
-		curID, rootActive, ordered, err = readUndoTree(ctx, db)
+		curID, rootActive, ordered, err = readUndoTree(ctx, saved)
+		done()
 	}
-	s.mu.RUnlock()
 	if errors.Is(err, sql.ErrNoRows) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		db, dbErr := s.openDBLocked()
+		if dbErr != nil {
+			return "", "", nil, nil, dbErr
+		}
 		tx, txErr := db.BeginTx(ctx, nil)
 		if txErr != nil {
 			return "", "", nil, nil, txErr
@@ -249,10 +252,7 @@ func (s *Store) loadUndoStateAndNodes(ctx context.Context) (string, string, map[
 
 // readUndoTree gives where you are, what a redo does at the root, and all nodes, the oldest
 // first. The error is sql.ErrNoRows when there is no tree yet.
-func readUndoTree(ctx context.Context, db interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}) (at, rootNext string, nodes []domain.UndoNode, err error) {
+func readUndoTree(ctx context.Context, db querier) (at, rootNext string, nodes []domain.UndoNode, err error) {
 	if err := db.QueryRowContext(ctx, `SELECT current_node_id, root_active_child_id FROM undo_state WHERE id=1`).Scan(&at, &rootNext); err != nil {
 		return "", "", nil, err
 	}
@@ -274,12 +274,11 @@ func readUndoTree(ctx context.Context, db interface {
 }
 
 func (s *Store) loadEventsForUndoNode(ctx context.Context, r domain.UndoNode, desc bool) ([]domain.Event, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	where, arg := `seq = ?`, any(r.Seq)
 	if r.BatchID != "" {
 		where, arg = `kind IN ('record.created','record.updated','record.deleted') AND json_extract(payload_json, '$.batchId') = ? ORDER BY seq`, r.BatchID
@@ -776,12 +775,11 @@ func (s *Store) loadEventsBySeqs(ctx context.Context, nodes []domain.UndoNode) m
 	if len(args) == 0 {
 		return out
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return out
 	}
+	defer done()
 	if qRows, err := db.QueryContext(ctx, `SELECT seq, ts, kind, ref_kind, ref_id, payload_json FROM events WHERE seq IN (`+strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")+`)`, args...); err == nil {
 		if list, err := scanEventRows(qRows); err == nil {
 			for _, ev := range list {

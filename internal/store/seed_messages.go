@@ -55,12 +55,11 @@ func seedMessagesWhenAway(ctx context.Context, s *Store) error {
 
 // wasChanged reports whether a record was edited after it was made.
 func (s *Store) wasChanged(ctx context.Context, ref domain.Ref) (bool, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return false, err
 	}
+	defer done()
 	var n int
 	err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM events WHERE ref_kind=? AND ref_id=? AND kind='record.updated'`, ref.Kind, ref.ID).Scan(&n)
 	return n > 0, err

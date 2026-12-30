@@ -131,13 +131,12 @@ type TopicCalls struct {
 }
 
 func (s *Store) TopicCallsSince(ctx context.Context, since time.Time) (TopicCalls, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 	var out TopicCalls
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return out, err
 	}
+	defer done()
 	var note sql.NullString
 	err = db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(turns),0), COALESCE(SUM(cost),0), (SELECT note FROM topic_calls ORDER BY rowid DESC LIMIT 1) FROM topic_calls WHERE called_at>=?`,
 		since.UTC().Format(checkTime)).Scan(&out.Calls, &out.Turns, &out.Cost, &note)

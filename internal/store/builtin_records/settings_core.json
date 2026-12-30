@@ -221,6 +221,18 @@
       "value": true,
       "valueType": "bool"
     },
+    "store.read_connections": {
+      "category": "system",
+      "description": "How many readings of the database can go on at the same time, beside the one connection that writes. With more, a long list keeps fewer others waiting, and each connection takes some memory. At least 1. A change counts at once.",
+      "min": 1,
+      "pages": [
+        "system"
+      ],
+      "title": "Database Read Connections",
+      "unit": "connections",
+      "value": 6,
+      "valueType": "int"
+    },
     "summary.ignored_sources": {
       "category": "feed",
       "description": "Comma-separated specific kind:id sources marked don't-care and excluded from Status Update summary reports.",

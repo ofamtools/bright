@@ -9,10 +9,18 @@ import (
 // movedLocked follows an old name. What an agent asks was saved as a question before there
 // were decisions, so agents, links and history can still say question:ID.
 func (s *Store) movedLocked(ctx context.Context, ref domain.Ref) domain.Ref {
+	db, err := s.openDBLocked()
+	if err != nil {
+		return ref
+	}
+	return tables{from: db}.moved(ctx, ref)
+}
+
+func (t tables) moved(ctx context.Context, ref domain.Ref) domain.Ref {
 	if ref.Kind != "question" {
 		return ref
 	}
-	if rec, err := s.getLocked(ctx, ref); err == nil {
+	if rec, err := t.get(ctx, ref); err == nil {
 		return rec.Ref()
 	}
 	return ref

@@ -29,12 +29,11 @@ func (s *Store) WasDeleted(ctx context.Context, ref domain.Ref) (bool, error) {
 }
 
 func (s *Store) hasEvent(ctx context.Context, query string, args ...any) (bool, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return false, err
 	}
+	defer done()
 	var found bool
 	err = db.QueryRowContext(ctx, query, args...).Scan(&found)
 	return found, err

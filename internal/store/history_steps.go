@@ -409,12 +409,11 @@ func (s *Store) findSteps(ctx context.Context, ref domain.Ref, f *stepFinder) er
 }
 
 func (s *Store) entriesAfter(ctx context.Context, ref domain.Ref, after int64) ([]historyEntry, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	rows, err := db.QueryContext(ctx, `SELECT seq, ts, kind, payload_json FROM events WHERE ref_kind=? AND ref_id=? AND seq>? ORDER BY seq LIMIT ?`, ref.Kind, ref.ID, after, stepRead)
 	if err != nil {
 		return nil, err
@@ -438,12 +437,11 @@ func (s *Store) entriesAfter(ctx context.Context, ref domain.Ref, after int64) (
 // lastEntryBefore looks for the newest entry that is older than a time. Times have no index, but
 // they grow with the number of the entry.
 func (s *Store) lastEntryBefore(ctx context.Context, before time.Time) (int64, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	db, done, err := s.beginRead(ctx)
 	if err != nil {
 		return 0, err
 	}
+	defer done()
 	var low, high int64 // low is old enough, high+1 is not
 	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq),0) FROM events`).Scan(&high); err != nil {
 		return 0, err
