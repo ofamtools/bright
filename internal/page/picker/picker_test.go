@@ -82,13 +82,31 @@ func TestDrillAndBack(t *testing.T) {
 }
 
 func TestCreateAndEmptyConfirm(t *testing.T) {
+	// Non-creatable empty picker stays inert on confirm.
+	plain, pressPlain := open(Ask{Title: "Plain", Items: []Item{{ID: "p1", Label: "One"}}, Insert: true})
+	for _, r := range "missing" {
+		plain.Do(page.Type{Rune: r}, nil)
+	}
+	pressPlain("insert", nil, "enter")
+	if got := pressPlain("normal", nil, "enter"); got != nil {
+		t.Fatalf("non-creatable empty confirm should do nothing, got %+v", got)
+	}
+
+	// Creatable picker with non-matching query leaves insert on first enter,
+	// then asks to create on normal confirm or clicking the create row.
 	p, press := open(Ask{Title: "Tasks", Items: []Item{{ID: "t1", Label: "One"}}, Insert: true, CreateKinds: []string{"task"}})
 	for _, r := range "new item" {
 		p.Do(page.Type{Rune: r}, nil)
 	}
-	press("insert", nil, "enter")
-	if got := press("normal", nil, "enter"); got != nil {
-		t.Fatalf("empty confirm should do nothing, got %+v", got)
+	if got := press("insert", nil, "enter"); got != nil || p.Facts(nil).Editing {
+		t.Fatalf("insert enter should only exit filter, got %+v editing=%v", got, p.Facts(nil).Editing)
+	}
+	wantAsk := []page.Effect{page.Result{Value: Create{Query: "new item", Kinds: []string{"task"}, Insert: false, AskFirst: true}}}
+	if got := press("normal", nil, "enter"); !reflect.DeepEqual(got, wantAsk) {
+		t.Fatalf("normal confirm on missing creatable item gave %+v, want %+v", got, wantAsk)
+	}
+	if got := p.Do(page.Click{Kind: "create_missing", ID: "new item"}, nil); !reflect.DeepEqual(got, wantAsk) {
+		t.Fatalf("clicking create_missing gave %+v, want %+v", got, wantAsk)
 	}
 	press("normal", nil, "i")
 	want := []page.Effect{page.Result{Value: Create{Query: "new item", Kinds: []string{"task"}, Insert: true}}}

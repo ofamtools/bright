@@ -65,6 +65,7 @@ type (
 		Kinds     []string
 		RefFormat bool
 		Insert    bool
+		AskFirst  bool
 	}
 )
 
@@ -284,6 +285,18 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if in.Kind == crud.NewZone || in.Kind == crud.EditZone {
 			return p.command(in.Kind, s)
 		}
+		if in.Kind == "create_missing" {
+			if q, ok := p.missingCreateQuery(s); ok {
+				return []page.Effect{page.Result{Value: Create{
+					Query:     q,
+					Kinds:     slices.Clone(p.createKinds),
+					RefFormat: p.refFormat,
+					Insert:    p.insert,
+					AskFirst:  true,
+				}}}
+			}
+			return nil
+		}
 		if in.Kind == "item" {
 			n := len(p.filtered(s))
 			if in.Index >= 0 && in.Index < n {
@@ -355,6 +368,19 @@ func (p *Page) current(s page.Snapshot) (Item, bool) {
 	return items[p.rows.At(len(items))], true
 }
 
+// missingCreateQuery reports the trimmed query when zero items match and the
+// picker supports creating a new record from the filter text.
+func (p *Page) missingCreateQuery(s page.Snapshot) (string, bool) {
+	if len(p.createKinds) == 0 || len(p.filtered(s)) > 0 {
+		return "", false
+	}
+	q := strings.TrimSpace(p.buf.String())
+	if q == "" {
+		return "", false
+	}
+	return q, true
+}
+
 func (p *Page) currentID(s page.Snapshot) string {
 	it, _ := p.current(s)
 	return it.ID
@@ -415,6 +441,15 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	case "confirm":
 		chosen, ok := p.current(s)
 		if !ok {
+			if q, can := p.missingCreateQuery(s); can {
+				return []page.Effect{page.Result{Value: Create{
+					Query:     q,
+					Kinds:     slices.Clone(p.createKinds),
+					RefFormat: p.refFormat,
+					Insert:    p.insert,
+					AskFirst:  true,
+				}}}
+			}
 			return nil
 		}
 		if p.canDrill {

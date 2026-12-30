@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/confirm"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/input"
 	"ofam.dev/mabuchii/internal/page/picker"
@@ -188,6 +189,10 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill bool, onSelect func
 
 	createOfKind := func(kind string) {
 		if prefill != "" {
+			if req.AskFirst {
+				a.askCreateMissingPickerItem(kind, prefill, deliver)
+				return
+			}
 			rec, err := a.quickCreateRefRecord(kind, prefill)
 			if err != nil {
 				a.ui.setStatus("Create "+kind+" failed: "+err.Error(), true)
@@ -239,6 +244,32 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill bool, onSelect func
 		HasParent: true,
 	}, true, true, func(chosen picker.Item) {
 		createOfKind(chosen.ID)
+	})
+}
+
+func (a *App) askCreateMissingPickerItem(kind, title string, deliver func(domain.Record)) {
+	noun := strings.ReplaceAll(kind, "_", " ")
+	opts := confirm.Options{
+		Title:          fmt.Sprintf("Create %s %q?", noun, title),
+		Badge:          "CREATE",
+		TargetLabel:    title,
+		TargetMeta:     "New " + noun,
+		TargetColor:    cmp.Or(a.ui.nounColorName(kind), "emerald"),
+		Body:           fmt.Sprintf("No matching %s was found. Create %q and select it now?", noun, title),
+		ConfirmLabel:   "Create & select",
+		CancelLabel:    "Cancel",
+		DefaultConfirm: true,
+	}
+	a.pushDialog(overlayConfirm, confirm.Spec(opts), func(answer any) {
+		if _, ok := answer.(confirm.Accepted); !ok {
+			return
+		}
+		rec, err := a.quickCreateRefRecord(kind, title)
+		if err != nil {
+			a.ui.setStatus("Create "+kind+" failed: "+err.Error(), true)
+			return
+		}
+		deliver(rec)
 	})
 }
 

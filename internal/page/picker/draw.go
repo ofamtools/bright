@@ -45,12 +45,33 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	view.Settle(len(filtered), maxRows)
 	cur := view.At(len(filtered))
 	start := view.Top()
+	hit := func(r render.Rect, kind, id string, i int) {
+		sc.AddHit(render.HitZone{Rect: r, Scope: "modal", Kind: kind, ID: id, Index: i})
+	}
 	if len(filtered) == 0 {
-		msg := "No matching items."
-		if len(p.createKinds) > 0 {
-			msg = CreateEmptyHint(msg, p.createKinds, p.buf.String())
+		if q, ok := p.missingCreateQuery(s); ok {
+			lbl := createKindLabel(p.createKinds)
+			prompt := fmt.Sprintf("Create %s %q?", strings.ReplaceAll(lbl, "_", " "), render.Truncate(q, 32))
+			sc.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
+			sc.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
+			hit(render.Rect{X: x, Y: y, W: iw, H: 1}, "create_missing", q, 0)
+			lx := sc.DrawBadge(x+2, y, x+iw, "+ new", pal.Bg, pal.Emerald, true) + 1
+			if lx < x+iw {
+				sc.DrawTruncated(lx, y, x+iw-lx, prompt, pal.Text, pal.FocusBg, vt.AttrBold)
+			}
+			if maxRows >= 2 {
+				msg := CreateEmptyHint("No matching items.", p.createKinds, p.buf.String())
+				sc.DrawTruncated(x+1, y+1, iw-2, msg, pal.Muted, pal.Surface, vt.AttrItalic)
+			} else if detailW := x + iw - lx - runewidth.StringWidth(prompt) - 2; detailW >= 18 {
+				sc.DrawTruncated(x+iw-detailW, y, detailW, "No matching items", pal.Muted, pal.FocusBg, vt.AttrItalic)
+			}
+		} else {
+			msg := "No matching items."
+			if len(p.createKinds) > 0 {
+				msg = CreateEmptyHint(msg, p.createKinds, p.buf.String())
+			}
+			sc.DrawTruncated(x+1, y, iw-2, msg, pal.Muted, pal.Surface, vt.AttrItalic)
 		}
-		sc.DrawTruncated(x+1, y, iw-2, msg, pal.Muted, pal.Surface, vt.AttrItalic)
 	}
 	// Size label vs detail columns from visible content so paths/details use available width
 	// instead of wasting dead empty space in the middle of the table.
@@ -68,9 +89,6 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	home, _ := os.UserHomeDir()
 	match, marked := p.matcher(s), searchbox.Highlights(s)
 	rendered := 0
-	hit := func(r render.Rect, kind, id string, i int) {
-		sc.AddHit(render.HitZone{Rect: r, Scope: "modal", Kind: kind, ID: id, Index: i})
-	}
 	for i := start; i < len(filtered) && i < start+maxRows; i++ {
 		it := filtered[i]
 		rendered++
