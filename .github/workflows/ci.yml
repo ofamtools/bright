@@ -94,11 +94,14 @@ jobs:
       - name: Go vet
         run: go vet ./...
 
+      - name: Build Binaries
+        run: |
+          go build -o /dev/null ./cmd/mab
+          go build -o /dev/null ./cmd/bright
+          go build -o /dev/null .
+
       - name: Architecture & Contract Gates
-        run: >
-          go test -v -count=1
-          -run 'TestStrictEncapsulationBoundaries|TestAccessDebtOnlyShrinks|TestSurfaceParity|TestNoBindingClashes|TestDotKeysNeverClash|TestExclusiveFocusColor|TestPagePackagesStayIndependent|TestReferenceParamsDeclareTheirTarget|TestNoRawSyntaxPromptsInApp|TestDotGuardsReadTheFacts|TestUnfocusedDotsNeverUseTheFocusColour|TestDotRendererKnowsNoNouns'
-          ./internal/archtest/...
+        run: scripts/test-known.sh -count=1 ./internal/archtest/...
 
       - name: Tests of the Other Packages
         run: |
@@ -113,6 +116,26 @@ jobs:
           scripts/test-known.sh -race -count=1
           ./internal/daemon/...
           ./internal/mux/...
-          ./internal/vt/...
+          ./internal/store/...
           ./internal/pipeline/...
           ./internal/signals/...
+
+  macos-build:
+    name: macOS Build & Vet
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Go vet (macOS)
+        run: go vet ./...
+
+      - name: Build binaries (macOS)
+        run: |
+          go build -o /dev/null ./cmd/mab
+          go build -o /dev/null ./cmd/bright
+          go build -o /dev/null .

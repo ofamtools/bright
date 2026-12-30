@@ -37,7 +37,7 @@ func TestCLICatalogParity(t *testing.T) {
 		t.Fatalf("unexpected message: %s", res.Message)
 	}
 
-	// Verify `bright mcp list` emits valid JSON for all actions
+	// Verify `mab mcp list` emits valid JSON for all actions
 	out.Reset()
 	if err := runner.Execute(ctx, []string{"mcp", "list"}, nil, &out); err != nil {
 		t.Fatalf("mcp list: %v", err)
@@ -48,6 +48,15 @@ func TestCLICatalogParity(t *testing.T) {
 	}
 	if len(tools) != len(cat.All()) {
 		t.Fatalf("want %d tools, got %d", len(cat.All()), len(tools))
+	}
+
+	// Verify `mab help` banner uses the mab CLI branding
+	out.Reset()
+	if err := runner.Execute(ctx, []string{"help"}, nil, &out); err != nil {
+		t.Fatalf("help: %v", err)
+	}
+	if !strings.Contains(out.String(), "mab — zero-lag") || !strings.Contains(out.String(), "mab [--demo]") {
+		t.Fatalf("help unexpected output: %q", out.String())
 	}
 
 	// Verify version, --version, -v, and about subcommands

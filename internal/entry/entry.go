@@ -41,7 +41,7 @@ func Main() {
 	dispatch.AllowExec()
 	web.AllowExec()
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintf(os.Stderr, "bright: %v\n", err)
+		fmt.Fprintf(os.Stderr, "mab: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -90,17 +90,17 @@ func run(args []string) error {
 		sockPath = daemon.DefaultSocketPath(dbPath)
 	}
 
-	// Daemon lifecycle subcommands (`bright daemon start|stop|status|restart|upgrade|serve`)
+	// Daemon lifecycle subcommands (`mab daemon start|stop|status|restart|upgrade|serve`)
 	if len(rest) > 0 && rest[0] == "daemon" {
 		return runDaemonCommand(ctx, dbPath, sockPath, rest[1:])
 	}
 
-	// Local Web UI & Markdown viewer (`bright web [<PATH>|open|url|serve|actions]`)
+	// Local Web UI & Markdown viewer (`mab web [<PATH>|open|url|serve|actions]`)
 	if len(rest) > 0 && rest[0] == "web" {
 		return webcmd.Run(ctx, dbPath, sockPath, rest[1:])
 	}
 
-	// Agent skill & setup commands (`bright setup [sync|status|purge]`, `bright skill`)
+	// Agent skill & setup commands (`mab setup [sync|status|purge]`, `mab skill`)
 	if len(rest) > 0 && rest[0] == "skill" {
 		fmt.Print(setup.SkillFor(ctx, dbPath))
 		return nil
@@ -157,7 +157,7 @@ func run(args []string) error {
 	cat := catalog.NewDefault()
 
 	// No subcommands -> launch interactive zero-lag TUI!
-	// In normal mode, attach to (or auto-start) the detached bright daemon so
+	// In normal mode, attach to (or auto-start) the detached mab daemon so
 	// quitting/restarting the TUI NEVER kills active agent panes or running pipelines!
 	if len(rest) == 0 {
 		var m mux.Backend
@@ -229,8 +229,8 @@ func run(args []string) error {
 		return err
 	}
 
-	// Subcommands (CLI & MCP): attach to live daemon if running so `bright pane ...`
-	// and `bright pipeline ...` control live panes and runs across processes!
+	// Subcommands (CLI & MCP): attach to live daemon if running so `mab pane ...`
+	// and `mab pipeline ...` control live panes and runs across processes!
 	var m mux.Backend
 	var pipe pipeline.Runner
 	if dc != nil {
@@ -272,7 +272,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 	switch sub {
 	case "check": // of a new binary, before an upgrade; it must not change the database
 		if len(args) != 3 || args[1] != "--handoff" {
-			return errors.New("usage: bright daemon check --handoff FILE")
+			return errors.New("usage: mab daemon check --handoff FILE")
 		}
 		return daemon.CheckHandoff(os.Stdout, args[2], dbPath)
 
@@ -311,7 +311,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 				fmt.Println(`{"running":false}`)
 				return nil
 			}
-			fmt.Printf("bright daemon is not running (socket: %s)\n", sockPath)
+			fmt.Printf("mab daemon is not running (socket: %s)\n", sockPath)
 			return nil
 		}
 		defer dc.Detach()
@@ -327,14 +327,14 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 			return err
 		}
 		if err != nil {
-			fmt.Printf("bright daemon is not running (socket: %s)\n", sockPath)
+			fmt.Printf("mab daemon is not running (socket: %s)\n", sockPath)
 			return nil
 		}
 		defer dc.Detach()
 		if err := dc.StopDaemon(); err != nil {
 			return err
 		}
-		fmt.Println("bright daemon stopped")
+		fmt.Println("mab daemon stopped")
 		return nil
 
 	case "restart":
@@ -406,13 +406,13 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 			return nil
 		}
 		if restarted {
-			fmt.Printf("bright daemon upgraded in-place to %s (%s) · %d pane(s) preserved\n", st.Version, st.Commit, st.PaneCount)
+			fmt.Printf("mab daemon upgraded in-place to %s (%s) · %d pane(s) preserved\n", st.Version, st.Commit, st.PaneCount)
 		} else if st.Later != "" {
-			fmt.Printf("%s. At once: bright daemon upgrade --force\n", st.Later)
+			fmt.Printf("%s. At once: mab daemon upgrade --force\n", st.Later)
 		} else if st.DataNotReady != "" {
-			fmt.Printf("bright daemon is %s already (%s), but its data are not\n", st.Version, st.Commit)
+			fmt.Printf("mab daemon is %s already (%s), but its data are not\n", st.Version, st.Commit)
 		} else {
-			fmt.Printf("bright daemon already up to date (%s %s)\n", st.Version, st.Commit)
+			fmt.Printf("mab daemon already up to date (%s %s)\n", st.Version, st.Commit)
 		}
 		return printDaemonStatus(st, false)
 
@@ -450,7 +450,7 @@ func runSetupCommand(ctx context.Context, dbPath string, args []string) error {
 		case "sync", "status", "purge":
 			sub = a
 		case "--help", "-h", "help":
-			fmt.Println("Usage: bright setup [sync|status|purge] [--force] [--agy-hooks] [--json]")
+			fmt.Println("Usage: mab setup [sync|status|purge] [--force] [--agy-hooks] [--json]")
 			return nil
 		}
 	}
@@ -478,7 +478,7 @@ func runSetupCommand(ctx context.Context, dbPath string, args []string) error {
 		fmt.Println(string(b))
 		return nil
 	}
-	fmt.Printf("bright setup %s · synced=%v changed=%v hash=%s\n", sub, rep.Synced, rep.Changed, rep.Hash[:12])
+	fmt.Printf("mab setup %s · synced=%v changed=%v hash=%s\n", sub, rep.Synced, rep.Changed, rep.Hash[:12])
 	for _, p := range rep.SkillFiles {
 		fmt.Printf("  skill: %s\n", p)
 	}
@@ -528,7 +528,7 @@ func printDaemonStatus(st daemon.Status, jsonOut bool) error {
 		fmt.Println(string(b))
 		return nil
 	}
-	fmt.Printf("bright daemon running · pid=%d · %s (%s) · uptime=%ds\n", st.PID, st.Version, st.Commit, st.UptimeSec)
+	fmt.Printf("mab daemon running · pid=%d · %s (%s) · uptime=%ds\n", st.PID, st.Version, st.Commit, st.UptimeSec)
 	fmt.Printf("  socket: %s\n", st.SocketPath)
 	fmt.Printf("  db:     %s\n", st.DBPath)
 	if st.DataNotReady != "" {

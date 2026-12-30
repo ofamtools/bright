@@ -14,17 +14,17 @@ import (
 )
 
 const releaseUsage = `Usage:
-  bright release compare [--version vX.Y.Z] [--dir PATH]
+  mab release compare [--version vX.Y.Z] [--dir PATH]
                                          compare the keys, settings, actions, pages and nouns
                                          of this build with the release before, and store the
                                          result beside the changelog (run in the source tree;
                                          default version: the newest in the changelog)
-  bright release changes [--after vX.Y.Z]
+  mab release changes [--after vX.Y.Z]
                                          the changelog of this program as JSON, or only what
                                          came after a version; it reads no database
 
-The records of the releases are ordinary ones: bright release list, show, find, start, take_over_old
-and more. bright actions release names them all.`
+The records of the releases are ordinary ones: mab release list, show, find, start, take_over_old
+and more. mab actions release names them all.`
 
 // aboutThisBuild is true for what is asked of the build itself. All else about releases is in the
 // catalog, as for every noun.

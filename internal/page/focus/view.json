@@ -29,8 +29,58 @@
            {"use": "box"}]}]},
        {"use": "box"},
        {"use": "box", "args": {"hit": "region", "hitID": "list"}, "children": [
-         {"use": "box", "when": "rows.empty", "args": {"pad": [1, 1, 0, 1]}, "children": [
-           {"use": "text", "args": {"text": "No items in this Focus filter. Press f to switch filter or R to refresh summary reports.", "tone": "muted", "weight": "italic", "cut": true}}]},
+         {"use": "rows", "when": "welcome", "args": {"tracks": [2, 6, 1, 6, "*"], "pad": [0, 1, 0, 1]}, "children": [
+           {"use": "stack", "children": [
+             {"use": "text", "args": {"text": "✦ Welcome to Mabuchii", "tone": "accent", "weight": "bold", "cut": true}},
+             {"use": "text", "args": {"text": "Your workspace is ready. Click a card or choose one and press Enter to begin.", "tone": "muted", "cut": true}}]},
+           {"use": "grid", "args": {"tracks": ["*", 2, "*"]}, "children": [
+             {"use": "box", "args": {"border": "rounded", "tone": {"live && !inFilterBar && welcomeCard==project": "focus", "": "border"}, "fill": {"live && !inFilterBar && welcomeCard==project": "focusBg", "": "surface"}, "pad": [0, 1, 0, 1], "hit": "action", "hitID": "project"}, "children": [
+               {"use": "rows", "args": {"tracks": [1, "*", 1]}, "children": [
+                 {"use": "grid", "args": {"tracks": ["auto", "*", "auto"]}, "children": [
+                   {"use": "text", "args": {"text": "◈ Add a Project", "tone": "cyan", "weight": "bold", "cut": true}},
+                   {"use": "box"},
+                   {"use": "box", "args": {"fill": "cyan"}, "children": [
+                     {"use": "text", "args": {"text": " Start here ", "tone": "bg", "weight": "bold", "cut": true}}]}]},
+                 {"use": "text", "args": {"text": "Create a project and link a local repo or directory to organize tasks, panes, and docs.", "tone": "text", "wrap": true}},
+                 {"use": "text", "args": {"text": "▸ Open project form", "tone": {"live && !inFilterBar && welcomeCard==project": "focus", "": "cyan"}, "weight": "bold", "cut": true}}]}]},
+             {"use": "box"},
+             {"use": "box", "args": {"border": "rounded", "tone": {"live && !inFilterBar && welcomeCard==agent": "focus", "": "border"}, "fill": {"live && !inFilterBar && welcomeCard==agent": "focusBg", "": "surface"}, "pad": [0, 1, 0, 1], "hit": "action", "hitID": "agent"}, "children": [
+               {"use": "rows", "args": {"tracks": [1, "*", 1]}, "children": [
+                 {"use": "grid", "args": {"tracks": ["auto", "*", "auto"]}, "children": [
+                   {"use": "text", "args": {"text": "▸ Launch an Agent Pane", "tone": "emerald", "weight": "bold", "cut": true}},
+                   {"use": "box"},
+                   {"use": "box", "args": {"fill": "emerald"}, "children": [
+                     {"use": "text", "args": {"text": " Sessions ", "tone": "bg", "weight": "bold", "cut": true}}]}]},
+                 {"use": "text", "args": {"text": "Spawn Claude, Codex, Antigravity, OMP, or a shell inside the persistent multiplexer.", "tone": "text", "wrap": true}},
+                 {"use": "text", "args": {"text": "▸ Open session launcher", "tone": {"live && !inFilterBar && welcomeCard==agent": "focus", "": "emerald"}, "weight": "bold", "cut": true}}]}]}]},
+           {"use": "box"},
+           {"use": "grid", "args": {"tracks": ["*", 2, "*"]}, "children": [
+             {"use": "box", "args": {"border": "rounded", "tone": {"live && !inFilterBar && welcomeCard==task": "focus", "": "border"}, "fill": {"live && !inFilterBar && welcomeCard==task": "focusBg", "": "surface"}, "pad": [0, 1, 0, 1], "hit": "action", "hitID": "task"}, "children": [
+               {"use": "rows", "args": {"tracks": [1, "*", 1]}, "children": [
+                 {"use": "grid", "args": {"tracks": ["auto", "*", "auto"]}, "children": [
+                   {"use": "text", "args": {"text": "☐ Create First Task", "tone": "amber", "weight": "bold", "cut": true}},
+                   {"use": "box"},
+                   {"use": "box", "args": {"fill": "amber"}, "children": [
+                     {"use": "text", "args": {"text": " Tasks ", "tone": "bg", "weight": "bold", "cut": true}}]}]},
+                 {"use": "text", "args": {"text": "Add a task to anchor your agent lanes, prompts, pull requests, and status reports.", "tone": "text", "wrap": true}},
+                 {"use": "text", "args": {"text": "▸ Open new task form", "tone": {"live && !inFilterBar && welcomeCard==task": "focus", "": "amber"}, "weight": "bold", "cut": true}}]}]},
+             {"use": "box"},
+             {"use": "box", "args": {"border": "rounded", "tone": {"live && !inFilterBar && welcomeCard==demo": "focus", "": "border"}, "fill": {"live && !inFilterBar && welcomeCard==demo": "focusBg", "": "surface"}, "pad": [0, 1, 0, 1], "hit": "action", "hitID": "demo"}, "children": [
+               {"use": "rows", "args": {"tracks": [1, "*", 1]}, "children": [
+                 {"use": "grid", "args": {"tracks": ["auto", "*", "auto"]}, "children": [
+                   {"use": "text", "args": {"text": "✦ Try Demo Workspace", "tone": "violet", "weight": "bold", "cut": true}},
+                   {"use": "box"},
+                   {"use": "box", "args": {"fill": "violet"}, "children": [
+                     {"use": "text", "args": {"text": " Explore ", "tone": "bg", "weight": "bold", "cut": true}}]}]},
+                 {"use": "text", "args": {"text": "Run mab --demo for a populated sandbox, or mab setup sync to opt in to agent skills and hooks.", "tone": "text", "wrap": true}},
+                 {"use": "text", "args": {"text": "▸ Show CLI quick-start tip", "tone": {"live && !inFilterBar && welcomeCard==demo": "focus", "": "violet"}, "weight": "bold", "cut": true}}]}]}]},
+           {"use": "box"}]},
+         {"use": "box", "when": "rows.empty && !welcome", "args": {"pad": [1, 1, 0, 1]}, "children": [
+           {"use": "box", "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1]}, "children": [
+             {"use": "line", "args": {"gap": 2}, "children": [
+               {"use": "text", "args": {"text": "No items match this Focus filter.", "tone": "muted", "weight": "italic", "cut": true}},
+               {"use": "box", "args": {"hit": "action", "hitID": "show_all", "fill": "accent"}, "children": [
+                 {"use": "text", "args": {"text": " Show All ", "tone": "bg", "weight": "bold", "cut": true}}]}]}]}]},
          {"use": "list", "args": {"of": "rows"}, "children": [
            {"use": "stack", "each": "rows", "when": "!partial", "children": [
              {"use": "box", "when": "begins && !first", "args": {"minH": 1}},
@@ -117,8 +167,13 @@
              {"use": "stack", "children": [
                {"use": "text", "args": {"text": "QUICK JUMP  (g y Today · g Y Today modal · g s Schedules · g A About · g U Upgrade · ctrl+o back)", "tone": "blue", "weight": "bold", "cut": true}},
                {"use": "text", "args": {"prop": "quickJump", "cut": true}}]}]}]}]},
-       {"use": "box", "when": "rows.end && !rows.empty && quickInFooter", "args": {"pad": [1, 1, 0, 1]}, "children": [
-         {"use": "stack", "children": [
-           {"use": "text", "args": {"text": "QUICK JUMP  (g y Today · g Y Today modal · g s Schedules · g A About · g U Upgrade · ctrl+o back)", "tone": "blue", "weight": "bold", "cut": true}},
-           {"use": "text", "args": {"prop": "quickJump", "cut": true}}]}]}]},
+       {"use": "box", "children": [
+         {"use": "box", "when": "rows.end && !rows.empty && quickInFooter", "args": {"pad": [1, 1, 0, 1]}, "children": [
+           {"use": "stack", "children": [
+             {"use": "text", "args": {"text": "QUICK JUMP  (g y Today · g Y Today modal · g s Schedules · g A About · g U Upgrade · ctrl+o back)", "tone": "blue", "weight": "bold", "cut": true}},
+             {"use": "text", "args": {"prop": "quickJump", "cut": true}}]}]},
+         {"use": "box", "when": "welcome", "args": {"pad": [1, 1, 0, 1]}, "children": [
+           {"use": "stack", "children": [
+             {"use": "text", "args": {"text": "QUICK JUMP  (g y Today · g Y Today modal · g s Schedules · g A About · g U Upgrade · ctrl+o back)", "tone": "blue", "weight": "bold", "cut": true}},
+             {"use": "text", "args": {"prop": "quickJump", "cut": true}}]}]}]}]},
      {"use": "box"}]}]}}

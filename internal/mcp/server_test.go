@@ -64,10 +64,13 @@ func TestMCPDynamicVerbLiveRefreshAndCall(t *testing.T) {
 	disp := dispatch.New(st, cat, nil, nil)
 	srv := NewServer(cat, disp)
 
-	// initialize advertises listChanged: true
+	// initialize advertises listChanged: true and Mabuchii server info
 	initRaw, ok := srv.HandleLine(ctx, []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
 	if !ok || !strings.Contains(string(initRaw), `"listChanged":true`) {
 		t.Fatalf("expected initialize listChanged:true, got %s", string(initRaw))
+	}
+	if !strings.Contains(string(initRaw), `"name":"mabuchii"`) || !strings.Contains(string(initRaw), `mab web url`) {
+		t.Fatalf("expected Mabuchii serverInfo and mab web url instructions, got %s", string(initRaw))
 	}
 
 	listTools := func() map[string]ToolDefinition {

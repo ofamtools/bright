@@ -21,7 +21,7 @@ func Meters(s sysstats.Snapshot, warn, high int) []domain.SystemMeter {
 	return []domain.SystemMeter{
 		{
 			Part: domain.PartCPU, Name: "CPU", Percent: s.SysCPUPct, Known: s.HasCPU, Level: level(s.SysCPUPct),
-			Note: fmt.Sprintf("%d cores, Bright %s", s.CPUCores, domain.SystemPercent(s.AppCPUPct)),
+			Note: fmt.Sprintf("%d cores, Mabuchii %s", s.CPUCores, domain.SystemPercent(s.AppCPUPct)),
 		},
 		{
 			Part: domain.PartMemory, Name: "Memory", Percent: s.SysRAMPct, Known: s.HasRAM, Level: level(s.SysRAMPct),
