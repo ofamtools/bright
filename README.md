@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <strong>mabuchii</strong> (眩しい — <em>dazzlingly bright</em>): a zero-lag terminal workspace, multi-agent multiplexer, extensible SQLite data graph, pipeline engine, and unified CLI/MCP catalog in pure Go.
+  <strong>mabuchii</strong> (眩しい — <em>dazzlingly bright</em>): a keyboard-first terminal workspace, multi-agent multiplexer, extensible SQLite data graph, pipeline engine, and unified CLI/MCP catalog in pure Go.
 </p>
 
 Mabuchii (`mab`) keeps everything you and your coding agents are doing in one place — live agent panes, tasks, lanes, decisions, questions, pipelines, git worktrees, and custom pages — so it is effortless to find things later and act on them immediately.
@@ -54,7 +54,7 @@ mab mcp serve
 
 ## Highlights
 
-- **Zero-Lag Terminal Rendering & Multiplexing:** Double-buffered `[]vt.Cell` framebuffer with run-length ANSI/SGR diffing wrapped in DEC Mode 2026 synchronized output (`ofam.dev/o-tui/screen`, `ofam.dev/o-term/vt`), real per-pane VT100/TrueColor emulators, and a detached background daemon so restarting or upgrading the UI (`g U`) never kills live agent panes.
+- **Double-Buffered Terminal Rendering & Multiplexing:** Double-buffered `[]vt.Cell` framebuffer with run-length ANSI/SGR diffing wrapped in DEC Mode 2026 synchronized output (`ofam.dev/o-tui/screen`, `ofam.dev/o-term/vt`), real per-pane VT100/TrueColor emulators, and a detached background daemon so restarting or upgrading the UI (`g U`) never kills live agent panes.
 - **First-Class Multi-Agent Harnesses:** Run **Claude Code** (`claude`), **OpenAI Codex** (`codex`), **Antigravity** (`agy`), **Oh My Pi** (`omp`), and interactive shells (`zsh`) side by side with transcript capture, turn summaries, lifecycle hooks, and live PTY passthrough (`ctrl+a d` to detach).
 - **Single-Rail Nested Navigation:** Traverse pages with `j`/`k` to preview without clearing unread badges; press `l`/`enter` to select or drill into live pane lists on **Agents** and **By Pane**, and `h` to step back.
 - **Extensible Zero-Migration SQLite Graph:** Every concept — `noun`, `page`, `task`, `lane`, `pane`, `turn`, `decision`, `question`, `pipeline`, `run`, `mode`, `binding`, `theme`, `setting`, `harness` — is a first-class inspectable, editable record. Define new nouns (`g N`) and arbitrary properties at runtime with zero migrations.
