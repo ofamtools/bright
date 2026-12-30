@@ -33,13 +33,24 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.terms.reset()
 	a.brand.begin()
 	if a.splashActive(start) {
-		a.drawSplash(sw, sh, pal, start)
+		a.brandIcon.Begin(false)
+		useImage := w == os.Stdout && a.splashUsesImage()
+		a.brandIcon.BeginSplash(useImage)
+		if slot, ok := a.drawSplash(sw, sh, pal, start, useImage); ok {
+			a.brandIcon.MarkSplash(slot)
+		}
 		if w == os.Stdout {
 			a.syncTerminalMouseMode(w)
 		}
-		_, _, _ = a.screen.Flush(w)
+		flushed, _, _ := a.screen.Flush(w)
+		if w == os.Stdout {
+			a.brandIcon.SyncSplash(w, a.screen, flushed)
+		}
 		a.ui.countFrame(time.Since(start))
 		return
+	}
+	if w == os.Stdout {
+		a.brandIcon.ClearSplash(w)
 	}
 	a.brandIcon.Begin(w == os.Stdout && brandicon.Wanted(a.ui.settingValue("ui.brand_icon", "auto"), os.Getenv))
 	a.ui.setOverlayRect(render.Rect{})

@@ -27,6 +27,18 @@
       "title": "Startup Splash Duration (ms)",
       "value": 1800,
       "valueType": "int"
+    },
+    "ui.splash_style": {
+      "category": "appearance",
+      "description": "Visual style for the startup lantern splash screen. auto: festive braille light garland with the custom Mabuchii lantern icon on Kitty-graphics terminals (falling back to detailed terminal lantern art elsewhere). art: festive braille light garland with detailed terminal lantern art. classic: centered lantern without the top light garland.",
+      "options": [
+        "auto",
+        "art",
+        "classic"
+      ],
+      "title": "Startup Splash Style",
+      "value": "auto",
+      "valueType": "enum"
     }
   }
 }

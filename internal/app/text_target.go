@@ -119,6 +119,14 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 		return textTarget{}, false
 	}
 
+	// 3b. Launch modal prompt field (insert mode, or normal mode when allowModalNormal is true)
+	if lp, ok := a.over.activeLaunchPage(); ok {
+		if lp.AllowPromptEdit() && (lp.Editing() || allowModalNormal) {
+			return a.launchPageTarget(lp), true
+		}
+		return textTarget{}, false
+	}
+
 	// 4. Dropdown / Picker dialogs (filter bar; slash stays literal)
 	if dd, ok := a.over.activeDropdownPage(); ok {
 		editing := dd.Facts(nil).Editing
@@ -249,6 +257,20 @@ func (a *App) formEditingTarget(fp *form.Page) textTarget {
 		},
 		replace: func(back int, text string) {
 			a.do(fp, page.ReplaceText{Back: back, Text: text})
+		},
+	}
+}
+
+func (a *App) launchPageTarget(lp *form.Launch) textTarget {
+	return textTarget{
+		name:       "launch_prompt",
+		allowSlash: true,
+		inInsert:   lp.Editing(),
+		around: func() (string, string) {
+			return lp.PromptTextAroundCaret()
+		},
+		replace: func(back int, text string) {
+			a.do(lp, page.ReplaceText{Back: back, Text: text})
 		},
 	}
 }

@@ -143,3 +143,42 @@ func TestIconLifecycleUploadPlaceSkipHideAndCleanup(t *testing.T) {
 		t.Fatalf("cleanup should delete image, got %q", got)
 	}
 }
+
+func TestSplashIconLifecycleUploadPlaceAndClear(t *testing.T) {
+	if len(splashPNG) < 1000 || !bytes.HasPrefix(splashPNG, []byte{0x89, 'P', 'N', 'G'}) {
+		t.Fatalf("embedded mabuchii_splash.png is not a valid PNG (%d bytes)", len(splashPNG))
+	}
+	scr := render.NewScreen(80, 28)
+	scr.BeginFrame(vt.ColorDefault)
+
+	var icon Icon
+	var out bytes.Buffer
+	slot := render.Rect{X: 29, Y: 6, W: 22, H: 11}
+
+	icon.BeginSplash(true)
+	icon.MarkSplash(slot)
+	icon.SyncSplash(&out, scr, 80*28)
+	first := out.String()
+	if !strings.Contains(first, "a=t,f=100,i=2,q=2") {
+		t.Fatalf("splash sync missing transmit for image id 2")
+	}
+	if !strings.Contains(first, "\x1b[7;30H\x1b_Ga=p,i=2,p=2,c=22,r=11,C=1,z=1,q=2\x1b\\") {
+		t.Fatalf("splash sync missing placement at row 7 col 30: %q", first[:min(240, len(first))])
+	}
+
+	// Next partial-flush animation frame skips redundant re-placement.
+	out.Reset()
+	icon.BeginSplash(true)
+	icon.MarkSplash(slot)
+	icon.SyncSplash(&out, scr, 40)
+	if out.Len() != 0 {
+		t.Fatalf("unchanged splash slot on partial flush should emit nothing, got %d bytes", out.Len())
+	}
+
+	// Leaving splash frees image id 2 completely.
+	out.Reset()
+	icon.ClearSplash(&out)
+	if got := out.String(); got != "\x1b_Ga=d,d=I,i=2,q=2\x1b\\" {
+		t.Fatalf("ClearSplash should delete image id 2, got %q", got)
+	}
+}

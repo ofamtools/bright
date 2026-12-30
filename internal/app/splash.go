@@ -1,8 +1,10 @@
 package app
 
 import (
+	"os"
 	"time"
 
+	"ofam.dev/mabuchii/internal/brandicon"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page/splash"
 	"ofam.dev/mabuchii/internal/render"
@@ -11,6 +13,7 @@ import (
 const (
 	splashEnabledSetting  = "ui.splash"
 	splashDurationSetting = "ui.splash_duration_ms"
+	splashStyleSetting    = "ui.splash_style"
 	defaultSplashDuration = 1800 * time.Millisecond
 )
 
@@ -109,10 +112,24 @@ func (a *App) startSplash(now time.Time) {
 	a.splash.start(now, time.Duration(ms)*time.Millisecond)
 }
 
+func (a *App) splashStyle() splash.Style {
+	return splash.ParseStyle(a.ui.settingValue(splashStyleSetting, string(splash.StyleAuto)))
+}
+
+func (a *App) splashUsesImage() bool {
+	if a.splashStyle() != splash.StyleAuto {
+		return false
+	}
+	return brandicon.Wanted(a.ui.settingValue("ui.brand_icon", "auto"), os.Getenv)
+}
+
 func (a *App) splashActive(now time.Time) bool { return a.splash.isActive(now) }
 func (a *App) tickSplash(now time.Time) bool   { return a.splash.tick(now) }
 func (a *App) dismissSplash(k keymap.Key) bool { return a.splash.dismiss(k) }
-func (a *App) drawSplash(sw, sh int, pal render.Palette, now time.Time) {
+func (a *App) drawSplash(sw, sh int, pal render.Palette, now time.Time, useImage bool) (render.Rect, bool) {
 	frame, progress := a.splash.snapshot(now)
-	splash.Draw(a.screen, render.Rect{W: sw, H: sh}, pal, frame, progress)
+	return splash.DrawWith(a.screen, render.Rect{W: sw, H: sh}, pal, frame, progress, splash.Options{
+		Style:    a.splashStyle(),
+		UseImage: useImage,
+	})
 }

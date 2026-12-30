@@ -96,6 +96,8 @@ func Summarize(tasks []domain.Record) (string, []string) {
 	return strings.TrimRight(b.String(), "\n"), ids
 }
 
+const defaultTaskStartPrompt = "Work through the current task and all of its subtasks and mark each subtask done via bright/MCP as you finish it. If this repo has a Bright release queue, do not run test suites or release yourself — commit when code is done and hand off via `bright queue add --handoff <file>` so Bright handles final code review, combined testing, and releasing:"
+
 // FormatSpawnPrompt builds the exact initial prompt for fresh or peer-coordinated task dispatch
 // without store I/O, prepending saved project context instructions when projectID is non-empty.
 func FormatSpawnPrompt(taskRec domain.Record, tree []domain.Record, existing mux.PaneInfo, hasActive bool, customPrompt, projectID, projectTitle string) (prompt, newSummary string, newIDs []string) {
@@ -105,9 +107,9 @@ func FormatSpawnPrompt(taskRec domain.Record, tree []domain.Record, existing mux
 	case hasActive:
 		prompt = SpawnCoordPrompt(taskRec, existing.ID, existing.Title, existing.Harness, newSummary, treeBlock, customPrompt)
 	case customPrompt == "":
-		prompt = "Work through the current task and all of its subtasks and mark each subtask done via bright/MCP as you finish it. If this repo has a Bright release queue, do not run test suites or release yourself — commit when code is done and hand off via `bright queue add --handoff <file>` so Bright handles final code review, combined testing, and releasing:\n\n" + treeBlock
+		prompt = defaultTaskStartPrompt + "\n\n" + treeBlock
 	default:
-		prompt = customPrompt + "\n\n" + treeBlock
+		prompt = defaultTaskStartPrompt + "\n\n" + customPrompt + "\n\n" + treeBlock
 	}
 	if projectID != "" {
 		prompt = fmt.Sprintf("Project: %s (`%s`) — run `bright project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",

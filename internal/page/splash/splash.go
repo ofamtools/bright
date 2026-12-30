@@ -1,5 +1,5 @@
-// Package splash renders the animated wind-swayed colored ASCII Mabuchii chōchin lantern
-// shown briefly on interactive terminal startup.
+// Package splash renders the animated Mabuchii chōchin lantern splash screen
+// with a festive braille string-light garland and optional Kitty-graphics hero icon.
 package splash
 
 import (
@@ -13,30 +13,46 @@ import (
 )
 
 const (
-	// FrameCount is the number of frames in one wind-sway cycle.
-	FrameCount = 6
+	// FrameCount is the number of frames in one wind-sway and twinkle cycle.
+	FrameCount = 12
 	// FrameInterval is the pacing between animation frames.
-	FrameInterval = 130 * time.Millisecond
+	FrameInterval = 110 * time.Millisecond
 )
 
+// Style selects the visual preset for the startup splash screen (`ui.splash_style`).
+type Style string
+
+const (
+	StyleAuto    Style = "auto"
+	StyleArt     Style = "art"
+	StyleClassic Style = "classic"
+)
+
+// Options configures optional visual layers for DrawWith.
+type Options struct {
+	Style    Style
+	UseImage bool // when true and Style is auto, reserves a blank centered slot for the Kitty PNG
+}
+
 type swayPose struct {
-	topDx  int
-	bodyDx int
-	tailDx int
-	cord   string
-	tail1  string
-	tail2  string
-	core   rune
-	bright bool
+	topDx, bodyDx, tailDx int
+	cord, tail1, tail2    string
+	bright                bool
 }
 
 var poses = [FrameCount]swayPose{
-	{topDx: 0, bodyDx: 0, tailDx: 0, cord: "│", tail1: "│", tail2: "╵", core: '✦', bright: true},
-	{topDx: 0, bodyDx: 1, tailDx: 2, cord: "╲", tail1: "╲", tail2: "╲", core: '✧', bright: false},
-	{topDx: 1, bodyDx: 2, tailDx: 3, cord: "╲", tail1: "╲", tail2: "╵", core: '✦', bright: true},
-	{topDx: 0, bodyDx: 1, tailDx: 0, cord: "│", tail1: "╱", tail2: "╵", core: '✶', bright: true},
-	{topDx: 0, bodyDx: -1, tailDx: -2, cord: "╱", tail1: "╱", tail2: "╱", core: '✧', bright: false},
-	{topDx: 0, bodyDx: 0, tailDx: -1, cord: "│", tail1: "│", tail2: "╵", core: '✦', bright: true},
+	{0, 0, 0, "││", "│  │", "┃  ┃", true},
+	{0, 0, 1, "││", "│  │", "╲  ╲", true},
+	{0, 1, 2, "╲╲", "╲  ╲", "╲  ╲", false},
+	{1, 1, 2, "╲╲", "╲  ╲", "┃  ┃", false},
+	{0, 1, 1, "││", "╲  ╲", "┃  ┃", true},
+	{0, 0, 0, "││", "│  │", "┃  ┃", true},
+	{0, 0, -1, "││", "│  │", "╱  ╱", true},
+	{0, -1, -2, "╱╱", "╱  ╱", "╱  ╱", false},
+	{-1, -1, -2, "╱╱", "╱  ╱", "┃  ┃", false},
+	{0, -1, -1, "││", "╱  ╱", "┃  ┃", true},
+	{0, 0, 0, "││", "│  │", "┃  ┃", true},
+	{0, 0, 0, "││", "│  │", "┃  ┃", false},
 }
 
 type particle struct {
@@ -46,193 +62,220 @@ type particle struct {
 }
 
 var windParticles = [FrameCount][]particle{
-	{{-13, 3, '~', false}, {-12, 3, '~', false}, {11, 2, '·', true}, {13, 6, '✧', true}, {-10, 8, '˙', true}, {15, 9, '~', false}},
-	{{-10, 3, '~', false}, {-9, 3, '~', false}, {12, 2, '✧', true}, {15, 6, '·', true}, {-8, 8, '·', true}, {17, 9, '~', false}},
-	{{-7, 3, '~', false}, {-6, 3, '～', false}, {14, 2, '·', true}, {17, 6, '˙', true}, {-5, 8, '✧', true}, {-15, 5, '·', false}},
-	{{-14, 6, '~', false}, {-13, 6, '~', false}, {10, 3, '✦', true}, {13, 7, '·', true}, {-9, 4, '˙', true}, {14, 10, '~', false}},
-	{{-11, 6, '~', false}, {-10, 6, '~', false}, {11, 4, '·', true}, {14, 7, '✧', true}, {-7, 4, '·', true}, {16, 10, '~', false}},
-	{{-15, 4, '~', false}, {-14, 4, '~', false}, {10, 2, '˙', true}, {12, 5, '✧', true}, {-11, 7, '·', true}, {13, 8, '·', false}},
+	{{-16, 3, '·', true}, {-14, 7, '✧', true}, {15, 2, '✦', true}, {17, 6, '·', true}, {-17, 10, '~', false}, {16, 11, '˙', true}},
+	{{-15, 2, '✧', true}, {-13, 6, '·', true}, {16, 3, '·', true}, {18, 7, '✧', true}, {-15, 10, '~', false}, {17, 10, '·', true}},
+	{{-14, 2, '·', true}, {-15, 8, '˙', true}, {17, 4, '✧', true}, {15, 8, '✦', true}, {-18, 5, '~', false}, {18, 11, '~', false}},
+	{{-16, 4, '✦', true}, {-14, 9, '·', true}, {15, 3, '˙', true}, {17, 9, '·', true}, {-16, 11, '~', false}, {16, 5, '✧', true}},
+	{{-17, 3, '·', true}, {-13, 5, '✧', true}, {16, 2, '✦', true}, {18, 8, '˙', true}, {-15, 9, '·', true}, {17, 11, '~', false}},
+	{{-15, 4, '✧', true}, {-16, 7, '·', true}, {15, 5, '·', true}, {16, 10, '✧', true}, {-17, 11, '˙', true}, {18, 3, '·', true}},
+	{{-16, 5, '·', true}, {-14, 3, '✦', true}, {17, 4, '✧', true}, {15, 9, '·', true}, {-15, 8, '~', false}, {16, 11, '˙', true}},
+	{{-18, 4, '~', false}, {-15, 6, '✧', true}, {16, 3, '·', true}, {18, 7, '✦', true}, {-16, 10, '·', true}, {15, 10, '✧', true}},
+	{{-15, 3, '˙', true}, {-17, 8, '·', true}, {15, 2, '✧', true}, {17, 6, '·', true}, {-14, 11, '✧', true}, {18, 9, '~', false}},
+	{{-16, 2, '✧', true}, {-14, 7, '✦', true}, {16, 5, '˙', true}, {18, 8, '·', true}, {-17, 9, '~', false}, {16, 11, '·', true}},
+	{{-15, 4, '·', true}, {-16, 6, '˙', true}, {15, 3, '✦', true}, {17, 9, '✧', true}, {-14, 10, '·', true}, {17, 4, '·', true}},
+	{{-17, 5, '✧', true}, {-13, 3, '·', true}, {16, 4, '·', true}, {15, 8, '˙', true}, {-16, 11, '✦', true}, {18, 10, '~', false}},
 }
 
 type seg struct {
 	text  string
 	fg    vt.Color
+	bg    vt.Color
 	attrs vt.Attr
 }
 
-// Draw paints one centered frame of the swaying colored ASCII lantern splash into area.
+// ParseStyle normalizes a ui.splash_style setting string into a Style value.
+func ParseStyle(raw string) Style {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case string(StyleArt):
+		return StyleArt
+	case string(StyleClassic):
+		return StyleClassic
+	default:
+		return StyleAuto
+	}
+}
+
+// Draw paints one centered frame of the Mabuchii lantern splash into area.
 // progress is in [0, 1] and drives the subtle bottom glow indicator.
 func Draw(scr *render.Screen, area render.Rect, pal render.Palette, frame int, progress float64) {
+	DrawWith(scr, area, pal, frame, progress, Options{Style: StyleAuto})
+}
+
+// DrawWith paints one frame of the splash screen using opts. When opts.UseImage is true
+// and the terminal is large enough, it reserves a clean blank rectangle for the custom
+// Kitty-graphics lantern PNG and returns (slot, true).
+func DrawWith(scr *render.Screen, area render.Rect, pal render.Palette, frame int, progress float64, opts Options) (render.Rect, bool) {
 	if scr == nil || area.W <= 0 || area.H <= 0 {
-		return
+		return render.Rect{}, false
 	}
 	scr.FillRect(area, ' ', pal.Text, pal.Bg, 0)
-	if area.W < 20 || area.H < 7 {
-		drawMinimal(scr, area, pal)
-		return
+	if area.W < 22 || area.H < 10 {
+		drawCentered(scr, area, area.Y+area.H/2, pal.Bg, seg{"✦ mabuchii ✦", pal.Gold, pal.Bg, vt.AttrBold})
+		return render.Rect{}, false
 	}
-	p := poses[((frame%FrameCount)+FrameCount)%FrameCount]
-	if area.H < 18 || area.W < 34 {
-		drawCompact(scr, area, pal, p)
-		return
-	}
-
-	cx := area.X + area.W/2
-	const artH = 16
-	topY := area.Y + max(0, (area.H-artH)/2)
-
-	wood := pal.Muted
-	lacquer := pal.Crimson
-	rib := pal.Orange
-	glow := pal.Amber
-	core := pal.Gold
-	if p.bright {
-		glow = pal.Gold
-		core = pal.Text
+	f := ((frame % FrameCount) + FrameCount) % FrameCount
+	p := poses[f]
+	style := ParseStyle(string(opts.Style))
+	showGarland := style != StyleClassic
+	if area.H < 24 || area.W < 42 {
+		drawCompact(scr, area, pal, p, f, showGarland)
+		return render.Rect{}, false
 	}
 
-	// Ambient drifting wind wisps & warm floating embers.
-	for _, pt := range windParticles[((frame%FrameCount)+FrameCount)%FrameCount] {
-		px, py := cx+pt.dx, topY+pt.dy
-		if px >= area.X && px < area.X+area.W && py >= area.Y && py < area.Y+area.H {
-			fg := pal.TextDim
-			if pt.warm {
-				fg = pal.Gold
-				if !p.bright {
-					fg = pal.Amber
-				}
-			}
-			putRune(scr, px, py, pt.ch, fg, pal.Bg, 0)
+	contentTop := area.Y
+	if showGarland {
+		garlandY := area.Y
+		if area.H >= 30 {
+			garlandY = area.Y + min(2, (area.H-24)/4)
 		}
+		drawGarland(scr, area, garlandY, pal, f)
+		contentTop = garlandY + garlandHeight + 1
 	}
 
-	// Eaves bar and hanging cord.
-	drawSegs(scr, area, cx-7, topY, pal.Bg,
-		seg{"───────", wood, 0},
-		seg{"╤", pal.Gold, vt.AttrBold},
-		seg{"───────", wood, 0},
-	)
-	drawSegs(scr, area, cx+p.topDx, topY+1, pal.Bg, seg{p.cord, pal.Amber, vt.AttrBold})
-
-	// Upper lacquer cap.
-	bx := cx - 5 + p.bodyDx
-	drawSegs(scr, area, cx-4+p.topDx, topY+2, pal.Bg,
-		seg{"▄", pal.Border, 0},
-		seg{"███████", lacquer, vt.AttrBold},
-		seg{"▄", pal.Border, 0},
-	)
-
-	// Glowing ribbed paper chōchin lantern body.
-	coreStr := string(p.core)
-	drawSegs(scr, area, bx, topY+3, pal.Bg,
-		seg{"╭", lacquer, vt.AttrBold},
-		seg{"───", rib, 0},
-		seg{"┴", pal.Gold, vt.AttrBold},
-		seg{"───", rib, 0},
-		seg{"╮", lacquer, vt.AttrBold},
-	)
-	drawSegs(scr, area, bx-1, topY+4, pal.Bg,
-		seg{"╱ ", lacquer, vt.AttrBold},
-		seg{"═══════", glow, vt.AttrBold},
-		seg{" ╲", lacquer, vt.AttrBold},
-	)
-	drawSegs(scr, area, bx-1, topY+5, pal.Bg,
-		seg{"│ ", lacquer, vt.AttrBold},
-		seg{"══ ", rib, 0},
-		seg{coreStr, core, vt.AttrBold},
-		seg{" ══", rib, 0},
-		seg{" │", lacquer, vt.AttrBold},
-	)
-	drawSegs(scr, area, bx-1, topY+6, pal.Bg,
-		seg{"│ ", lacquer, vt.AttrBold},
-		seg{"═ ", glow, vt.AttrBold},
-		seg{"灯", pal.Gold, vt.AttrBold},
-		seg{" ═", glow, vt.AttrBold},
-		seg{" │", lacquer, vt.AttrBold},
-	)
-	drawSegs(scr, area, bx-1, topY+7, pal.Bg,
-		seg{"╲ ", lacquer, vt.AttrBold},
-		seg{"═══════", glow, vt.AttrBold},
-		seg{" ╱", lacquer, vt.AttrBold},
-	)
-	drawSegs(scr, area, bx, topY+8, pal.Bg,
-		seg{"╰", lacquer, vt.AttrBold},
-		seg{"───", rib, 0},
-		seg{"┬", pal.Gold, vt.AttrBold},
-		seg{"───", rib, 0},
-		seg{"╯", lacquer, vt.AttrBold},
-	)
-
-	// Lower lacquer cap and wind-lagging silk tassel.
-	drawSegs(scr, area, cx-4+p.bodyDx, topY+9, pal.Bg,
-		seg{"▀", pal.Border, 0},
-		seg{"███████", lacquer, vt.AttrBold},
-		seg{"▀", pal.Border, 0},
-	)
-	drawSegs(scr, area, cx+p.tailDx, topY+10, pal.Bg, seg{p.tail1, pal.Rose, vt.AttrBold})
-	drawSegs(scr, area, cx+p.tailDx, topY+11, pal.Bg, seg{p.tail2, pal.Gold, 0})
-
-	// Centered brand title, subtle progress bar, and dismiss caption.
-	drawCentered(scr, area, topY+13, pal.Bg,
-		seg{"─ ", pal.Muted, 0},
-		seg{"✦", pal.Gold, vt.AttrBold},
-		seg{"  ", pal.Bg, 0},
-		seg{"m a b u c h i i", pal.Gold, vt.AttrBold},
-		seg{"  ", pal.Bg, 0},
-		seg{"✦", pal.Gold, vt.AttrBold},
-		seg{" ─", pal.Muted, 0},
-	)
-
-	barW := min(22, max(8, area.W-12))
-	clamped := max(0.0, min(1.0, progress))
-	lit := int(clamped*float64(barW) + 0.5)
-	drawCentered(scr, area, topY+14, pal.Bg,
-		seg{strings.Repeat("━", lit), pal.Amber, vt.AttrBold},
-		seg{strings.Repeat("─", barW-lit), pal.Border, 0},
-	)
-
-	drawCentered(scr, area, topY+15, pal.Bg,
-		seg{"press any key or click to continue", pal.TextDim, vt.AttrItalic},
-	)
-}
-
-func drawCompact(scr *render.Screen, area render.Rect, pal render.Palette, p swayPose) {
 	cx := area.X + area.W/2
-	topY := area.Y + max(0, (area.H-7)/2)
-	drawSegs(scr, area, cx+p.topDx, topY, pal.Bg, seg{p.cord, pal.Amber, vt.AttrBold})
-	drawSegs(scr, area, cx-3+p.bodyDx, topY+1, pal.Bg, seg{"╭─────╮", pal.Crimson, vt.AttrBold})
-	drawSegs(scr, area, cx-3+p.bodyDx, topY+2, pal.Bg,
-		seg{"│ ", pal.Crimson, vt.AttrBold},
-		seg{"═", pal.Amber, vt.AttrBold},
-		seg{string(p.core), pal.Gold, vt.AttrBold},
-		seg{"═", pal.Amber, vt.AttrBold},
-		seg{" │", pal.Crimson, vt.AttrBold},
+	availH := area.Y + area.H - contentTop
+	if opts.UseImage && style == StyleAuto {
+		imgH := 12
+		if availH >= 24 && area.W >= 64 {
+			imgH = 13
+		}
+		imgW := imgH * 2
+		imgTop := contentTop + max(0, (availH-(imgH+4))/2)
+		slot := render.Rect{X: cx - imgW/2, Y: imgTop, W: imgW, H: imgH}
+		drawLanternAura(scr, area, slot, pal, f, p.bright)
+		drawEmbers(scr, area, cx, imgTop+1, slot, pal, f, p.bright)
+		scr.FillRect(slot, ' ', pal.Text, pal.Bg, 0)
+		drawBrandFooter(scr, area, imgTop+imgH+1, pal, progress)
+		return slot, true
+	}
+
+	topY := contentTop + max(0, (availH-18)/2)
+	lanternBox := render.Rect{X: cx - 10 + p.bodyDx, Y: topY + 2, W: 20, H: 9}
+	drawLanternAura(scr, area, lanternBox, pal, f, p.bright)
+	drawEmbers(scr, area, cx, topY, lanternBox, pal, f, p.bright)
+	drawHeroLantern(scr, area, cx, topY, pal, p)
+	drawBrandFooter(scr, area, topY+15, pal, progress)
+	return render.Rect{}, false
+}
+
+// drawHeroLantern paints the 20-cell wide, 14-row tall glowing chōchin lantern.
+// Every single row has an even display width centered on [cx-1, cx] so the
+// double-width `灯` crest sits at dead center with zero right-side drift.
+func drawHeroLantern(scr *render.Screen, area render.Rect, cx, topY int, pal render.Palette, p swayPose) {
+	lacquer, rib := pal.Crimson, pal.Orange
+	capFill := render.BlendColor(pal.Bg, pal.Crimson, 72, pal.Crimson)
+	glow, core, flame := pal.Amber, pal.Gold, pal.Gold
+	innerPct, heartPct := 48, 56
+	if p.bright {
+		glow, core, flame = pal.Gold, pal.Text, pal.Text
+		innerPct, heartPct = 54, 66
+	}
+	bgEdge := render.BlendColor(pal.Bg, pal.Crimson, 24, pal.Bg)
+	bgMid := render.BlendColor(pal.Bg, pal.Orange, 36, pal.Bg)
+	bgInner := render.BlendColor(pal.Bg, pal.Amber, innerPct, pal.Bg)
+	bgHeart := render.BlendColor(pal.Bg, pal.Gold, heartPct, pal.Bg)
+
+	row := func(x, dy int, parts ...seg) { drawSegs(scr, area, x, topY+dy, pal.Bg, parts...) }
+	left, tx := cx-10+p.bodyDx, cx-2+p.tailDx
+
+	row(cx-10, 0, seg{"━━━", pal.Border, pal.Bg, 0}, seg{"═══", pal.Muted, pal.Bg, 0}, seg{"───", pal.Amber, pal.Bg, 0},
+		seg{"╤╤", pal.Gold, pal.Bg, vt.AttrBold}, seg{"───", pal.Amber, pal.Bg, 0}, seg{"═══", pal.Muted, pal.Bg, 0}, seg{"━━━", pal.Border, pal.Bg, 0})
+	row(cx-1+p.topDx, 1, seg{p.cord, pal.Amber, pal.Bg, vt.AttrBold})
+	row(left+4, 2, seg{"▄", pal.Border, pal.Bg, 0}, seg{"██████████", capFill, pal.Bg, vt.AttrBold}, seg{"▄", pal.Border, pal.Bg, 0})
+	row(left+3, 3, seg{"╭", lacquer, pal.Bg, vt.AttrBold}, seg{"──", rib, bgEdge, 0}, seg{"════════", pal.Gold, bgMid, vt.AttrBold}, seg{"──", rib, bgEdge, 0}, seg{"╮", lacquer, pal.Bg, vt.AttrBold})
+	row(left+1, 4, seg{"╱", lacquer, pal.Bg, vt.AttrBold}, seg{" ", lacquer, bgEdge, 0}, seg{"───", rib, bgMid, 0},
+		seg{"════════", glow, bgInner, vt.AttrBold}, seg{"───", rib, bgMid, 0}, seg{" ", lacquer, bgEdge, 0}, seg{"╲", lacquer, pal.Bg, vt.AttrBold})
+	row(left, 5, seg{"│", lacquer, pal.Bg, vt.AttrBold}, seg{" ", lacquer, bgEdge, 0}, seg{"───", rib, bgMid, 0}, seg{"═══", glow, bgInner, vt.AttrBold},
+		seg{" ", glow, bgHeart, 0}, seg{"◢◣", flame, bgHeart, vt.AttrBold}, seg{" ", glow, bgHeart, 0},
+		seg{"═══", glow, bgInner, vt.AttrBold}, seg{"───", rib, bgMid, 0}, seg{" ", lacquer, bgEdge, 0}, seg{"│", lacquer, pal.Bg, vt.AttrBold})
+	row(left, 6, seg{"│", lacquer, pal.Bg, vt.AttrBold}, seg{" ", lacquer, bgEdge, 0}, seg{"──", rib, bgMid, 0}, seg{"════", glow, bgInner, vt.AttrBold},
+		seg{" ", glow, bgHeart, 0}, seg{"灯", core, bgHeart, vt.AttrBold}, seg{" ", glow, bgHeart, 0},
+		seg{"════", glow, bgInner, vt.AttrBold}, seg{"──", rib, bgMid, 0}, seg{" ", lacquer, bgEdge, 0}, seg{"│", lacquer, pal.Bg, vt.AttrBold})
+	row(left, 7, seg{"│", lacquer, pal.Bg, vt.AttrBold}, seg{" ", lacquer, bgEdge, 0}, seg{"───", rib, bgMid, 0},
+		seg{"══════════", glow, bgInner, vt.AttrBold}, seg{"───", rib, bgMid, 0}, seg{" ", lacquer, bgEdge, 0}, seg{"│", lacquer, pal.Bg, vt.AttrBold})
+	row(left+1, 8, seg{"╲", lacquer, pal.Bg, vt.AttrBold}, seg{" ", lacquer, bgEdge, 0}, seg{"───", rib, bgMid, 0},
+		seg{"════════", glow, bgInner, vt.AttrBold}, seg{"───", rib, bgMid, 0}, seg{" ", lacquer, bgEdge, 0}, seg{"╱", lacquer, pal.Bg, vt.AttrBold})
+	row(left+3, 9, seg{"╰", lacquer, pal.Bg, vt.AttrBold}, seg{"──", rib, bgEdge, 0}, seg{"════════", pal.Gold, bgMid, vt.AttrBold}, seg{"──", rib, bgEdge, 0}, seg{"╯", lacquer, pal.Bg, vt.AttrBold})
+	row(left+4, 10, seg{"▀", pal.Border, pal.Bg, 0}, seg{"██████████", capFill, pal.Bg, vt.AttrBold}, seg{"▀", pal.Border, pal.Bg, 0})
+	row(tx, 11, seg{p.tail1, pal.Crimson, pal.Bg, vt.AttrBold})
+	row(tx, 12, seg{"●  ●", pal.Gold, pal.Bg, vt.AttrBold})
+	row(tx, 13, seg{p.tail2, pal.Rose, pal.Bg, 0})
+}
+
+func drawEmbers(scr *render.Screen, area render.Rect, cx, topY int, avoid render.Rect, pal render.Palette, f int, bright bool) {
+	for _, pt := range windParticles[f] {
+		px, py := cx+pt.dx, topY+pt.dy
+		if px < area.X || px >= area.X+area.W || py < area.Y || py >= area.Y+area.H {
+			continue
+		}
+		if px >= avoid.X && px < avoid.X+avoid.W && py >= avoid.Y && py < avoid.Y+avoid.H {
+			continue
+		}
+		fg := pal.TextDim
+		if pt.warm {
+			fg = pal.Gold
+			if !bright {
+				fg = pal.Amber
+			}
+		}
+		putRune(scr, px, py, pt.ch, fg, pal.Bg, 0)
+	}
+}
+
+func drawBrandFooter(scr *render.Screen, area render.Rect, y int, pal render.Palette, progress float64) {
+	drawCentered(scr, area, y, pal.Bg,
+		seg{"─ ", pal.Muted, pal.Bg, 0}, seg{"✦", pal.Gold, pal.Bg, vt.AttrBold}, seg{"  ", pal.Bg, pal.Bg, 0},
+		seg{"m a b u c h i i", pal.Gold, pal.Bg, vt.AttrBold},
+		seg{"  ", pal.Bg, pal.Bg, 0}, seg{"✦", pal.Gold, pal.Bg, vt.AttrBold}, seg{" ─", pal.Muted, pal.Bg, 0},
 	)
-	drawSegs(scr, area, cx-3+p.bodyDx, topY+3, pal.Bg, seg{"╰─────╯", pal.Crimson, vt.AttrBold})
-	drawSegs(scr, area, cx+p.tailDx, topY+4, pal.Bg, seg{p.tail1, pal.Rose, vt.AttrBold})
-	drawCentered(scr, area, topY+5, pal.Bg, seg{"m a b u c h i i", pal.Gold, vt.AttrBold})
-	drawCentered(scr, area, topY+6, pal.Bg, seg{"press any key to continue", pal.TextDim, vt.AttrItalic})
+	barW := min(24, max(8, area.W-12))
+	lit := int(max(0.0, min(1.0, progress))*float64(barW) + 0.5)
+	drawCentered(scr, area, y+1, pal.Bg,
+		seg{strings.Repeat("━", lit), pal.Amber, pal.Bg, vt.AttrBold},
+		seg{strings.Repeat("─", barW-lit), pal.Border, pal.Bg, 0},
+	)
+	drawCentered(scr, area, y+2, pal.Bg, seg{"press any key or click to continue", pal.TextDim, pal.Bg, vt.AttrItalic})
 }
 
-func drawMinimal(scr *render.Screen, area render.Rect, pal render.Palette) {
-	y := area.Y + area.H/2
-	drawCentered(scr, area, y, pal.Bg, seg{"✦ mabuchii ✦", pal.Gold, vt.AttrBold})
+func drawCompact(scr *render.Screen, area render.Rect, pal render.Palette, p swayPose, f int, showGarland bool) {
+	contentTop := area.Y
+	if showGarland && area.H >= 16 && area.W >= 26 {
+		drawGarland(scr, area, area.Y, pal, f)
+		contentTop = area.Y + garlandHeight + 1
+	}
+	cx := area.X + area.W/2
+	topY := contentTop + max(0, (area.Y+area.H-contentTop-8)/2)
+	bgInner := render.BlendColor(pal.Bg, pal.Amber, 40, pal.Bg)
+	left := cx - 5 + p.bodyDx
+	drawSegs(scr, area, cx-1+p.topDx, topY, pal.Bg, seg{p.cord, pal.Amber, pal.Bg, vt.AttrBold})
+	drawSegs(scr, area, left, topY+1, pal.Bg, seg{"╭────────╮", pal.Crimson, pal.Bg, vt.AttrBold})
+	drawSegs(scr, area, left, topY+2, pal.Bg,
+		seg{"│", pal.Crimson, pal.Bg, vt.AttrBold}, seg{" ══", pal.Amber, bgInner, vt.AttrBold},
+		seg{"灯", pal.Gold, bgInner, vt.AttrBold}, seg{"══ ", pal.Amber, bgInner, vt.AttrBold}, seg{"│", pal.Crimson, pal.Bg, vt.AttrBold})
+	drawSegs(scr, area, left, topY+3, pal.Bg, seg{"╰────────╯", pal.Crimson, pal.Bg, vt.AttrBold})
+	drawSegs(scr, area, cx-2+p.tailDx, topY+4, pal.Bg, seg{p.tail1, pal.Rose, pal.Bg, vt.AttrBold})
+	drawCentered(scr, area, topY+6, pal.Bg, seg{"m a b u c h i i", pal.Gold, pal.Bg, vt.AttrBold})
+	drawCentered(scr, area, topY+7, pal.Bg, seg{"press any key to continue", pal.TextDim, pal.Bg, vt.AttrItalic})
 }
 
-func drawCentered(scr *render.Screen, area render.Rect, y int, bg vt.Color, parts ...seg) {
+func drawCentered(scr *render.Screen, area render.Rect, y int, fallbackBG vt.Color, parts ...seg) {
 	w := 0
 	for _, s := range parts {
 		w += runewidth.StringWidth(s.text)
 	}
-	drawSegs(scr, area, area.X+(area.W-w)/2, y, bg, parts...)
+	drawSegs(scr, area, area.X+(area.W-w)/2, y, fallbackBG, parts...)
 }
 
-func drawSegs(scr *render.Screen, area render.Rect, x, y int, bg vt.Color, parts ...seg) {
+func drawSegs(scr *render.Screen, area render.Rect, x, y int, fallbackBG vt.Color, parts ...seg) {
 	if y < area.Y || y >= area.Y+area.H {
 		return
 	}
 	right := area.X + area.W
 	for _, part := range parts {
+		bg := part.bg
+		if bg.IsDefault() {
+			bg = fallbackBG
+		}
 		for _, r := range part.text {
 			rw := runewidth.RuneWidth(r)
 			if rw <= 0 {

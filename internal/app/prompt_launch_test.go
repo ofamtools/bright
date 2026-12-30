@@ -568,13 +568,15 @@ func TestPromptLaunchPreviewMatchesDispatchedFinalPrompt(t *testing.T) {
 			t.Fatalf("task dispatch preview missing %q:\n%s", want, autoPreview)
 		}
 	}
-	// Type custom prompt instructions -> preview switches to custom + task tree and matches spawned prompt.
+	// Type custom prompt instructions -> keeps the auto-generated top instructions AND appends custom + task tree.
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
 	typeText(a, "Check edge cases first")
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	wantFinal := lp.FinalPrompt(newPageSnapshot(a))
-	if !strings.Contains(wantFinal, "Check edge cases first") || !strings.Contains(wantFinal, "Task [tk-prev-root]") {
-		t.Fatalf("expected combined custom + task preview, got:\n%s", wantFinal)
+	for _, want := range []string{"Project: PreviewProj (`proj-prev`)", "Work through the current task", "Check edge cases first", "Task [tk-prev-root]"} {
+		if !strings.Contains(wantFinal, want) {
+			t.Fatalf("expected combined auto + custom + task preview containing %q, got:\n%s", want, wantFinal)
+		}
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
 	if len(m.spawned) != 1 {
@@ -618,5 +620,54 @@ func TestPromptLaunchPreviewMatchesDispatchedFinalPrompt(t *testing.T) {
 	}
 	if m.spawned[2].InitialPrompt != wantLink {
 		t.Fatalf("link.summarize prompt mismatch:\ngot:  %q\nwant: %q", m.spawned[2].InitialPrompt, wantLink)
+	}
+}
+
+func TestPromptLaunchCtrlVPasteTextAndImage(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+	tk, _ := st.Create(ctx, "task", "tk-paste", map[string]any{
+		"title": "Paste task", "status": "todo",
+	})
+	a.reloadCache()
+
+	a.executeActionForTarget("task.dispatch_agent", nil, tk, true)
+	lp, ok := a.over.activeLaunchPage()
+	if !ok {
+		t.Fatalf("expected Launch modal open")
+	}
+
+	// Enter Prompt insert mode and paste plain text via ctrl+v.
+	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
+	restore := SetClipboardReader(func() (ClipboardPayload, error) {
+		return ClipboardPayload{Kind: ClipboardText, Text: "Look at this bug", Source: "clipboard_text"}, nil
+	})
+	defer restore()
+
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+v"})
+	if got := lp.PromptText(); got != "Look at this bug" {
+		t.Fatalf("Launch prompt after insert ctrl+v = %q, want %q", got, "Look at this bug")
+	}
+
+	// Paste an image via ctrl+v in insert mode -> saves attachment and inserts @<path>.
+	SetClipboardReader(func() (ClipboardPayload, error) {
+		return ClipboardPayload{Kind: ClipboardImage, Data: samplePNGBytes(), Filename: "shot.png", MimeType: "image/png", Source: "clipboard_image"}, nil
+	})
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+v"})
+	if !strings.Contains(lp.PromptText(), "Look at this bug @") || !strings.Contains(lp.PromptText(), ".png") {
+		t.Fatalf("Launch prompt after image ctrl+v = %q, want @...png appended", lp.PromptText())
+	}
+
+	// Leaving insert mode and pressing ctrl+v in Launch normal mode still pastes into Prompt.
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	SetClipboardReader(func() (ClipboardPayload, error) {
+		return ClipboardPayload{Kind: ClipboardText, Text: "extra note", Source: "clipboard_text"}, nil
+	})
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+v"})
+	if !strings.Contains(lp.PromptText(), "extra note") {
+		t.Fatalf("Launch prompt after normal-mode ctrl+v = %q, want extra note appended", lp.PromptText())
+	}
+	if !strings.Contains(lp.FinalPrompt(newPageSnapshot(a)), "Work through the current task") {
+		t.Fatalf("FinalPrompt lost auto-generated instructions:\n%s", lp.FinalPrompt(newPageSnapshot(a)))
 	}
 }

@@ -22,7 +22,7 @@ func TestStartupSplashLifecycleAndDismiss(t *testing.T) {
 	if !u.a.splashActive(now) {
 		t.Fatal("startSplash should activate splash when ui.splash is enabled")
 	}
-	u.a.drawSplash(100, 28, u.a.ui.currentPalette(), now)
+	u.a.drawSplash(100, 28, u.a.ui.currentPalette(), now, false)
 	var out strings.Builder
 	for y := range 28 {
 		for x := range 100 {
@@ -36,6 +36,15 @@ func TestStartupSplashLifecycleAndDismiss(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "m a b u c h i i") {
 		t.Fatalf("splash screen missing brand title:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "●") {
+		t.Fatalf("splash screen missing festive garland bulbs:\n%s", out.String())
+	}
+
+	// Custom image slot is reserved when useImage=true under ui.splash_style=auto.
+	slot, ok := u.a.drawSplash(100, 28, u.a.ui.currentPalette(), now, true)
+	if !ok || slot.W == 0 || slot.H == 0 {
+		t.Fatalf("expected custom splash image slot in auto mode, got ok=%v slot=%+v", ok, slot)
 	}
 
 	// Advancing a frame triggers redraw; exceeding ui.splash_duration_ms auto-dismisses.
