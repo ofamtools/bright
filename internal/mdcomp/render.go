@@ -260,7 +260,18 @@ func wrapStyled(spans []Span, w int, firstPfx, contPfx, pfxTone, tone string, bo
 		if i > 0 {
 			pfx = contPfx
 		}
-		l := Line{Text: pfx + text, Tone: tone, Bold: bold, Italic: italic, Raised: raised, LinkURL: linkURL, CheckAt: -1, More: i > 0}
+		lineLink := ""
+		if i < len(spread) {
+			for _, sp := range spread[i] {
+				if sp.Look == "link" && sp.URI != "" {
+					lineLink = sp.URI
+					break
+				}
+			}
+		} else if i == 0 {
+			lineLink = linkURL
+		}
+		l := Line{Text: pfx + text, Tone: tone, Bold: bold, Italic: italic, Raised: raised, LinkURL: lineLink, CheckAt: -1, More: i > 0}
 		if i < len(spread) {
 			if pfx != "" {
 				l.Spans = append([]Span{{Text: pfx, Look: pfxTone}}, spread[i]...)

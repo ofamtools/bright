@@ -16,6 +16,10 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
+// SidebarUnreadPanesSetting controls whether finished panes with unread turns are surfaced
+// in an UNREAD section at the top of the left sidebar panes list.
+const SidebarUnreadPanesSetting = "ui.sidebar_unread_panes"
+
 // State describes a pane's live attention state.
 type State int
 
@@ -35,6 +39,7 @@ const (
 	SecPanes
 	SecClosed
 	SecPages
+	SecUnread
 )
 
 // Item is one selectable row in the nested left rail: either a pane or an EVERYWHERE page jump.
@@ -46,6 +51,7 @@ type Item struct {
 	Assigned, Open               bool
 	State                        State
 	Section                      Section
+	Unread                       int
 	At                           time.Time
 }
 
@@ -98,6 +104,8 @@ func (l List) PaneItem(paneID string) (Item, bool) {
 // SectionName returns the display heading for a rail section.
 func SectionName(sec Section, stablePanes bool) string {
 	switch sec {
+	case SecUnread:
+		return "UNREAD"
 	case SecNeedsYou:
 		return "NEEDS YOU"
 	case SecWorking:
@@ -181,6 +189,8 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 			}
 		}
 	}
+	unreadByPane := UnreadFinishedPanes(s)
+	showUnread := s.Flag(SidebarUnreadPanesSetting, true)
 	activeOnly := page.NewActivePanes(s)
 	_, scoped := page.ActiveScope(s)
 	searchText := strings.TrimSpace(s.Search())
@@ -222,7 +232,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 		if !open && !opts.IncludeClosed {
 			continue
 		}
-		it := makePaneItem(s, rec, wp, asksByPane[rec.ID], pal)
+		it := makePaneItem(s, rec, wp, asksByPane[rec.ID], unreadByPane[rec.ID], pal)
 		if !open {
 			if matcher.IsEmpty() || matchesSearch(it, matcher) {
 				closedItems = append(closedItems, it)
@@ -242,7 +252,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 			if seen[rec.ID] || live[rec.ID] || isHidden(rec) || !onTask(s, rec, opts.TaskFilter) {
 				continue
 			}
-			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], pal)
+			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], unreadByPane[rec.ID], pal)
 			it.Open, it.State = false, StateClosed
 			if matcher.IsEmpty() || matchesSearch(it, matcher) {
 				closedItems = append(closedItems, it)
@@ -253,17 +263,23 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 	}
 	out.OpenCount = len(openItems)
 
-	var needs, working, stable, idle []Item
+	var unread, needs, working, stable, idle []Item
 	add := func(dst *[]Item, it Item, sec Section, prefix string) {
 		it.Section, it.Key = sec, prefix+it.PaneID
 		*dst = append(*dst, it)
 	}
 	for _, it := range openItems {
-		switch it.State {
-		case StateNeedsYou:
+		switch {
+		case it.State == StateNeedsYou:
 			add(&needs, it, SecNeedsYou, "needs:")
-		case StateWorking:
+		case it.State == StateWorking:
 			add(&working, it, SecWorking, "working:")
+		case showUnread && it.State == StateIdle && it.Unread > 0:
+			u := it
+			if u.Need == "" {
+				u.Need = fmt.Sprintf("%d new", u.Unread)
+			}
+			add(&unread, u, SecUnread, "unread:")
 		default:
 			add(&idle, it, SecPanes, "panes:")
 		}
@@ -271,7 +287,10 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 			add(&stable, it, SecPanes, "panes:")
 		}
 	}
-	newest := func(a, b Item) int { return b.At.Compare(a.At) }
+	newest := func(a, b Item) int {
+		return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.PaneID, b.PaneID))
+	}
+	slices.SortStableFunc(unread, newest)
 	slices.SortStableFunc(needs, newest)
 	slices.SortStableFunc(working, newest)
 	if opts.StablePanes {
@@ -293,8 +312,8 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 	for i := range closedItems {
 		closedItems[i].Section, closedItems[i].Key = SecClosed, "closed:"+closedItems[i].PaneID
 	}
-	out.Items = slices.Concat(needs, working, panesSec, closedItems)
-	out.SectionCounts[SecNeedsYou], out.SectionCounts[SecWorking], out.SectionCounts[SecPanes], out.SectionCounts[SecClosed] = len(needs), len(working), len(panesSec), len(closedItems)
+	out.Items = slices.Concat(unread, needs, working, panesSec, closedItems)
+	out.SectionCounts[SecUnread], out.SectionCounts[SecNeedsYou], out.SectionCounts[SecWorking], out.SectionCounts[SecPanes], out.SectionCounts[SecClosed] = len(unread), len(needs), len(working), len(panesSec), len(closedItems)
 	if opts.IncludePages {
 		pages := buildPageItems(s, opts.CurrentPageID, pal)
 		out.Items = append(out.Items, pages...)
@@ -308,7 +327,37 @@ func onTask(s page.Snapshot, rec domain.Record, taskID string) bool {
 	return taskID == "" || rec.StringProp("taskId") == taskID || slices.Contains(s.LinkedTasks(rec.Ref()), taskID)
 }
 
-func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int, pal render.Palette) Item {
+// IsFinishedUnreadTurn reports whether a turn record is a completed non-shell agent turn
+// that the owner has not read yet.
+func IsFinishedUnreadTurn(tr domain.Record) bool {
+	if !tr.BoolProp("unread") || domain.IsShellHarness(tr.StringProp("harness")) {
+		return false
+	}
+	st := strings.ToLower(strings.TrimSpace(tr.StringProp("status")))
+	if st == "working" || st == "running" {
+		return false
+	}
+	return st == "done" || strings.TrimSpace(domain.TurnAnswer(tr)) != ""
+}
+
+// UnreadFinishedPanes counts unread completed non-shell turns per pane ID.
+func UnreadFinishedPanes(s page.Snapshot) map[string]int {
+	counts := map[string]int{}
+	if s == nil {
+		return counts
+	}
+	for tr := range s.Records("turn") {
+		if !IsFinishedUnreadTurn(tr) {
+			continue
+		}
+		if pid := strings.TrimSpace(tr.StringProp("paneId")); pid != "" {
+			counts[pid]++
+		}
+	}
+	return counts
+}
+
+func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount, unreadCount int, pal render.Palette) Item {
 	mark := s.ProjectMark(rec)
 	col := pal.NoProject
 	if mark.Assigned {
@@ -330,6 +379,9 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int
 	} else if open && waiting > 0 {
 		st, need = StateNeedsYou, fmt.Sprintf("%d msg", waiting)
 	}
+	if open && st == StateIdle && unreadCount == 0 && rec.BoolProp("unread") {
+		unreadCount = 1
+	}
 	at := rec.UpdatedAt
 	if lt := page.PaneLatestTurn(s, rec.ID); lt.After(at) {
 		at = lt
@@ -339,7 +391,7 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int
 	}
 	return Item{
 		PaneID: rec.ID, Record: rec, Title: cmp.Or(strings.TrimSpace(rec.Title()), strings.TrimSpace(rec.StringProp("harness")), rec.ID),
-		Project: mark.Title, Color: col, Assigned: mark.Assigned, State: st, Open: open, Need: need, At: at,
+		Project: mark.Title, Color: col, Assigned: mark.Assigned, State: st, Open: open, Need: need, Unread: unreadCount, At: at,
 	}
 }
 

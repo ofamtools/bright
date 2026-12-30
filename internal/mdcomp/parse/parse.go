@@ -13,7 +13,7 @@ var (
 	inlineMark = regexp.MustCompile(
 		`\*\*([^*\n]+)\*\*` +
 			"|`([^`\n]+)`" +
-			`|\[([^\]\n]+)\]\(((?:https?|file)://[^\s)]+)\)` +
+			`|\[([^\]\n]+)\]\(([^\s)]+)\)` +
 			`|((?:https?|file)://[^\s<>()\[\]"'` + "`" + `|]+)` +
 			`|\*([^\s*](?:[^*\n]*[^\s*])?)\*`,
 	)
@@ -75,8 +75,14 @@ func PlainText(spans []Span) string {
 // Unmarked strips inline Markdown syntax from text.
 func Unmarked(text string) string { return PlainText(Inline(text)) }
 
-// FirstURL returns the first http(s) URL in text, trimming trailing punctuation.
+// FirstURL returns the first link target (Markdown [label](target) or bare http(s)/file URL)
+// in text, trimming trailing punctuation on bare URLs.
 func FirstURL(text string) string {
+	for _, sp := range Inline(text) {
+		if sp.Look == "link" && sp.URI != "" {
+			return sp.URI
+		}
+	}
 	return strings.TrimRight(webAddr.FindString(text), ".,;:!?*_")
 }
 

@@ -20,6 +20,8 @@ const (
 	today    section = "DONE TODAY"
 	canStart section = "YOU CAN START"
 	earlier  section = "EARLIER"
+
+	stableAtWorkSetting = "ui.runs_stable_pane_order"
 )
 
 var sections = []section{needsYou, atWork, today, canStart, earlier}
@@ -330,12 +332,21 @@ func (b *board) sort(s page.Snapshot, open map[string]bool) {
 			in[l.section()] = append(in[l.section()], l)
 		}
 	}
+	stableAtWork := s.Flag(stableAtWorkSetting, true)
 	sorted := []section{today}
 	if b.grouped() {
 		sorted = sections
 	}
 	for _, where := range sorted {
-		slices.SortStableFunc(in[where], func(x, y line) int { return y.last().Compare(x.last()) })
+		if where == atWork && stableAtWork {
+			continue
+		}
+		slices.SortStableFunc(in[where], func(x, y line) int {
+			return cmp.Or(y.last().Compare(x.last()), cmp.Compare(x.id(), y.id()))
+		})
+	}
+	if stableAtWork {
+		slices.SortStableFunc(in[atWork], compareStableAtWork)
 	}
 	for i := range b.found {
 		in[canStart] = append(in[canStart], line{in: canStart, pipe: &b.pipes[i]})
@@ -412,6 +423,31 @@ func (l line) last() time.Time {
 		return l.run.last()
 	}
 	return time.Time{}
+}
+
+func (l line) createdAt() time.Time {
+	switch {
+	case l.bundle != nil:
+		return l.bundle.createdAt()
+	case l.run != nil:
+		return l.run.record().CreatedAt
+	}
+	return time.Time{}
+}
+
+func compareStableAtWork(x, y line) int {
+	xt, yt := x.createdAt(), y.createdAt()
+	switch {
+	case !xt.IsZero() && !yt.IsZero():
+		if d := xt.Compare(yt); d != 0 {
+			return d
+		}
+	case !xt.IsZero():
+		return -1
+	case !yt.IsZero():
+		return 1
+	}
+	return cmp.Compare(x.id(), y.id())
 }
 
 func doneSection(at, now time.Time) section {

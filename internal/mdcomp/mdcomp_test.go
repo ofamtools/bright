@@ -159,3 +159,25 @@ func TestRenderHeadingLevelsCalloutsCodeHighlighterAndSimpleMode(t *testing.T) {
 		t.Fatal("simple mode returned no lines")
 	}
 }
+
+func TestInlineLinksAndPerLineLinkURL(t *testing.T) {
+	spans := ParseInline("See [Docs](https://example.com) and [Guide](docs/guide.md) and [Top](#top)")
+	var uris []string
+	for _, sp := range spans {
+		if sp.Look == "link" {
+			uris = append(uris, sp.URI)
+		}
+	}
+	want := []string{"https://example.com", "docs/guide.md", "#top"}
+	if len(uris) != len(want) {
+		t.Fatalf("got links %v, want %v", uris, want)
+	}
+	for i := range want {
+		if uris[i] != want[i] {
+			t.Errorf("link %d = %q, want %q", i, uris[i], want[i])
+		}
+	}
+	if got := FirstURL("Open [Guide](docs/guide.md)"); got != "docs/guide.md" {
+		t.Errorf("FirstURL = %q, want docs/guide.md", got)
+	}
+}

@@ -139,7 +139,7 @@ func buildRailReading(list List, cfg RailConfig, pal render.Palette) declarative
 	}}
 	for _, it := range list.Items {
 		secName := SectionName(it.Section, cfg.StablePanes)
-		secTone := map[Section]string{SecNeedsYou: "orange", SecWorking: "emerald", SecPanes: "cyan"}[it.Section]
+		secTone := map[Section]string{SecUnread: "gold", SecNeedsYou: "orange", SecWorking: "emerald", SecPanes: "cyan"}[it.Section]
 		if secTone == "" {
 			secTone = "muted"
 		}
@@ -158,6 +158,9 @@ func buildRailReading(list List, cfg RailConfig, pal render.Palette) declarative
 					}
 				}
 				mark, markTone := StateTone(it.State)
+				if it.Section == SecUnread {
+					mark, markTone = "●", "gold"
+				}
 				titleTone := "text"
 				if it.State == StateClosed {
 					titleTone = "muted"

@@ -331,3 +331,54 @@ func TestUnifiedLeftRailMotionsNeverSwitchMajorMode(t *testing.T) {
 		}
 	}
 }
+
+func TestUnifiedLeftRailUnreadFinishedPanesSectionAndMarkRead(t *testing.T) {
+	u := newSideTabsUI(t, 180, 44)
+	u.mux.add("p-done", "Worker A", "", "idle")
+	u.mux.add("p-work", "Worker B", "", "running")
+	u.add("turn", "tr-done", map[string]any{
+		"paneId": "p-done", "prompt": "Ship it", "response": "Done.", "status": "done", "harness": "claude", "unread": true,
+	})
+	u.add("turn", "tr-work", map[string]any{
+		"paneId": "p-work", "prompt": "Running", "status": "working", "harness": "claude", "unread": true,
+	})
+	u.a.refreshCacheIfNeeded()
+
+	u.a.switchPage(pageByPane)
+	u.a.togglePagesAccordion()
+	side := u.side(22)
+	if !strings.Contains(side, "UNREAD") || !strings.Contains(side, "Worker A") {
+		t.Fatalf("sidebar missing UNREAD section for finished unread pane:\n%s", side)
+	}
+	nav := u.a.activeSideNav()
+	if len(nav.Sections) == 0 || nav.Sections[0].Title != "UNREAD" || len(nav.Sections[0].Items) != 1 {
+		t.Fatalf("expected UNREAD section at top with 1 item, got %+v", nav.Sections)
+	}
+
+	// Previewing must NOT clear unread status.
+	u.a.activateSideNavItem(unreadPanePrefix+"p-done", true)
+	if !u.get("turn", "tr-done").BoolProp("unread") {
+		t.Fatal("previewing unread pane must not clear unread turn status")
+	}
+
+	// Selecting/clicking the unread pane opens it and marks finished turns read so it leaves UNREAD.
+	u.screen()
+	clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, sideNavTarget(unreadPanePrefix+"p-done"), -1))
+	u.screen()
+	if u.get("turn", "tr-done").BoolProp("unread") {
+		t.Fatal("selecting unread pane must mark finished turn read")
+	}
+	navAfter := u.a.activeSideNav()
+	if len(navAfter.Sections) > 0 && navAfter.Sections[0].Title == "UNREAD" {
+		t.Fatalf("UNREAD section should disappear once pane is read: %+v", navAfter.Sections)
+	}
+
+	// Opt-out via ui.sidebar_unread_panes=false hides the UNREAD section.
+	u.set("turn", "tr-done", "unread", true)
+	u.set("setting", "ui.sidebar_unread_panes", "value", false)
+	u.a.refreshCacheIfNeeded()
+	navOptOut := u.a.activeSideNav()
+	if len(navOptOut.Sections) > 0 && navOptOut.Sections[0].Title == "UNREAD" {
+		t.Fatalf("UNREAD section must be hidden when ui.sidebar_unread_panes is false: %+v", navOptOut.Sections)
+	}
+}

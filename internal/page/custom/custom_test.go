@@ -353,3 +353,58 @@ func TestTheTextInASectionIsIndented(t *testing.T) {
 		t.Errorf("the text in the section begins at %d, the one outside at %d", in, out)
 	}
 }
+
+func TestMarkdownInteractiveLinksAndCheckboxesTabFocusAndClick(t *testing.T) {
+	body := strings.Join([]string{
+		"# Overview",
+		"- [ ] Review [PR 42](https://example.com/pr/42)",
+		"Read [Guide](docs/guide.md) and [Top](#overview)",
+	}, "\n")
+	rec := doc("md", map[string]any{"body": body})
+	s := data{pages: map[string]domain.Record{"md": rec}}
+	p := newPage()
+	p.Do(page.Show{Record: rec}, s)
+	p.Do(page.Settle{W: 80, H: 40}, s)
+
+	// Tab advances across checkbox -> inline link on same line -> first link on next line -> anchor link.
+	press(t, p, s, "next_tab") // checkbox on line 1
+	e := press(t, p, s, "tick")
+	if ch, ok := e[0].(page.Change); !ok {
+		t.Fatalf("space on focused checkbox gave %v, want page.Change", e)
+	} else if props, err := ch.Make(rec); err != nil || !strings.Contains(props["body"].(string), "- [x] Review [PR 42](https://example.com/pr/42)") {
+		t.Fatalf("checkbox toggle saved %v, %v", props, err)
+	}
+
+	press(t, p, s, "next_tab") // link on the same checkbox line
+	e = press(t, p, s, "open")
+	if run, ok := e[0].(page.Run); len(e) != 1 || !ok || run.Action != "prs.open_link" || run.Args["url"] != "https://example.com/pr/42" {
+		t.Fatalf("enter on tabbed link gave %v", e)
+	}
+
+	press(t, p, s, "next_tab") // local file link [Guide](docs/guide.md)
+	e = press(t, p, s, "open")
+	if run, ok := e[0].(page.Run); len(e) != 1 || !ok || run.Action != "file.open_bright" || run.Args["path"] != "docs/guide.md" {
+		t.Fatalf("enter on local file link gave %v", e)
+	}
+
+	press(t, p, s, "next_tab") // in-page anchor [Top](#overview)
+	e = press(t, p, s, "open")
+	if st, ok := e[0].(page.Status); !ok || !strings.Contains(st.Text, "Overview") {
+		t.Fatalf("enter on heading anchor gave %v", e)
+	}
+
+	// Direct mouse click on checkbox toggles it; clicking the inline link on the same row opens it.
+	scr := render.NewScreen(80, 40)
+	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 80, H: 40}, Palette: render.DefaultPalette(), Live: true}, s)
+	clickEff := p.Do(page.Click{Kind: "row", ID: "1", X: 4, Y: 4}, s)
+	if len(clickEff) != 1 {
+		t.Fatalf("click on checkbox row gave %v", clickEff)
+	}
+	if _, ok := clickEff[0].(page.Change); !ok {
+		t.Fatalf("click on checkbox row gave %T, want page.Change", clickEff[0])
+	}
+	linkClickEff := p.Do(page.Click{Kind: "row", ID: "1", X: 14, Y: 4}, s)
+	if run, ok := linkClickEff[0].(page.Run); len(linkClickEff) != 1 || !ok || run.Args["url"] != "https://example.com/pr/42" {
+		t.Fatalf("click on inline link in checkbox row gave %v", linkClickEff)
+	}
+}
