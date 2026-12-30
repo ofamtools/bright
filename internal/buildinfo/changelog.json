@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.271",
+  "date": "2026-12-30",
+  "summary": "Commit 2026-12-29 OFAM library extraction session report",
+  "changes": [
+    {
+      "text": "Commit 2026-12-29 OFAM library extraction session report",
+      "look": "Tracks docs/reports/2026-12-29-ofam-library-extraction-report.md in git so saved project context docu-5e6436bb stays valid"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.270",
   "date": "2026-12-30",
   "summary": "Web auth login form, LAN/TLS, token copy, file upload & share tunnel",
