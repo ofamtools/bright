@@ -36,7 +36,22 @@ func (s *Server) messageRPC(req rpcReq) (sent bool, err error) {
 	if req.Method == "mux.attend" {
 		return true, s.mux.Attend(p.ID)
 	}
+	if req.Method == "mux.clear_and_deliver" {
+		return s.mux.ClearAndDeliver(p.ID, p.Text, p.Submit)
+	}
 	return s.mux.Deliver(p.ID, p.Text, p.Submit, p.Force)
+}
+
+// ClearAndDeliver atomically clears any unsent text in paneID's input box and delivers text.
+func (c *Client) ClearAndDeliver(paneID, text string, submit bool) (bool, error) {
+	var out struct {
+		Sent bool `json:"sent"`
+	}
+	err := c.call("mux.clear_and_deliver", map[string]any{"id": paneID, "text": text, "submit": submit}, &out)
+	if err != nil && strings.Contains(err.Error(), "unknown daemon method") {
+		return c.Deliver(paneID, text, submit, true)
+	}
+	return out.Sent, err
 }
 
 // Deliver types a text into a pane, or returns false if its input box may hold unsent text.

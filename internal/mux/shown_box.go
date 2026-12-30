@@ -40,12 +40,27 @@ func readBox(snap vt.Snapshot) (box boxOnScreen, found bool) {
 			continue
 		}
 		if y+1 == bottom {
+			bottom = y
+			continue
+		}
+		if hasPickRowBetween(row, y, bottom) {
 			return boxOnScreen{}, false
 		}
 		var b strings.Builder
 		first := typedCells(row(y+1), true)
-		if isRule(row(y)) != isRule(row(bottom)) || len(first) == 0 || !strings.ContainsRune("❯›>", first[0].Rune) || pickRow.MatchString(cellText(row(y+1))) {
-			return boxOnScreen{}, false
+		if isRule(row(y)) != isRule(row(bottom)) || len(first) == 0 || !strings.ContainsRune("❯›>", first[0].Rune) {
+			// A ruled strip below the input box (e.g. Antigravity's background task drawer)
+			// is not the input box itself: treat it as below-box chrome and keep scanning up.
+			for i := y + 1; i < bottom; i++ {
+				if len(typedCells(row(i), true)) > 0 {
+					below++
+				}
+			}
+			if below > belowBox {
+				return boxOnScreen{}, false
+			}
+			bottom = y
+			continue
 		}
 		if !isRule(row(y)) && (first[0].Attrs&vt.AttrDim != 0 || row(y + 1)[0].BG != row(y)[0].BG) {
 			return boxOnScreen{}, false // Codex shades sent prompts as well, with a dim sign
@@ -68,6 +83,15 @@ func readBox(snap vt.Snapshot) (box boxOnScreen, found bool) {
 		return box, true
 	}
 	return boxOnScreen{}, false
+}
+
+func hasPickRowBetween(row func(int) []vt.Cell, top, bottom int) bool {
+	for i := top + 1; i < bottom; i++ {
+		if pickRow.MatchString(cellText(row(i))) {
+			return true
+		}
+	}
+	return false
 }
 
 func isRule(cells []vt.Cell) bool {

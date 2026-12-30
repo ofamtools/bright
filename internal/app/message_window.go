@@ -74,6 +74,9 @@ func (a *App) answerMessages(paneID, back string, answer any) {
 	}
 	switch answer := answer.(type) {
 	case messages.Send:
+		if !answer.Now && a.resolveUnsentTextMessages(answer.Messages, back) {
+			return
+		}
 		for _, rec := range answer.Messages {
 			args := map[string]any{"id": rec.ID, "text": rec.StringProp("text"), "now": answer.Now}
 			if !a.windowAction("message.approve", args) {
@@ -106,6 +109,12 @@ func (a *App) answerMessages(paneID, back string, answer any) {
 			}
 			again()
 		}, again)
+	case messages.ResolveBox:
+		if a.paneInLiveMode(answer.Message.StringProp("paneId")) {
+			a.returnToTerminal(back)
+			return
+		}
+		a.openUnsentTextResolver([]domain.Record{answer.Message}, back)
 	}
 }
 

@@ -76,6 +76,102 @@ type deliverer interface {
 	Deliver(paneID, text string, submit, force bool) (bool, error)
 }
 
+// boxReplacer atomically clears a pane's input box before delivering replacement text.
+type boxReplacer interface {
+	ClearAndDeliver(paneID, text string, submit bool) (bool, error)
+}
+
+// ResolveUnsentBox resolves a message blocked by unsent text in a pane's input box.
+// When sendNow is true, it clears the pane's box, delivers finalText (updating the message
+// text when changed), and marks the message sent. When sendNow is false, it replaces the
+// pane's input box with finalText without submitting and holds the message as waiting.
+func (d *Dispatcher) ResolveUnsentBox(ctx context.Context, msgID, finalText string, sendNow bool) (domain.Record, error) {
+	if !d.byOwner(ctx) {
+		return domain.Record{}, errOwnerOnly
+	}
+	rec, err := d.store.Get(ctx, domain.Ref{Kind: "message", ID: msgID})
+	if err != nil {
+		return domain.Record{}, err
+	}
+	if rec.StringProp("state") == domain.MessageSent {
+		return rec, nil
+	}
+	paneID := rec.StringProp("paneId")
+	if err := d.canTake(ctx, paneID); err != nil {
+		return domain.Record{}, err
+	}
+	cleaned := cleanText(finalText)
+	if !sendNow {
+		if repl, ok := d.mux.(boxReplacer); ok {
+			if _, err := repl.ClearAndDeliver(paneID, cleaned, false); err != nil {
+				return domain.Record{}, err
+			}
+		} else if post, ok := d.mux.(deliverer); ok && cleaned != "" {
+			if _, err := post.Deliver(paneID, cleaned, false, true); err != nil {
+				return domain.Record{}, err
+			}
+		}
+		res, err := d.holdMessage(ctx, rec, "message.wait", domain.MessageWaiting, map[string]any{
+			"note": "Draft kept in input box",
+		}, "Held: ")
+		if err != nil {
+			return domain.Record{}, err
+		}
+		if updated, ok := res.Done.(domain.Record); ok {
+			return updated, nil
+		}
+		return rec, nil
+	}
+
+	if strings.TrimSpace(cleaned) == "" {
+		return domain.Record{}, errors.New("the message text is empty")
+	}
+	if cleaned != rec.StringProp("text") {
+		updated, err := d.store.Patch(ctx, rec.Ref(), map[string]any{
+			"text":  cleaned,
+			"title": domain.FirstLine(cleaned),
+		})
+		if err != nil {
+			return domain.Record{}, err
+		}
+		rec = updated
+	}
+	if err := d.store.OkayMessage(ctx, rec.ID, store.MessageOkay{Text: cleaned, PaneID: paneID, Urgent: true, Force: true}); err != nil {
+		return domain.Record{}, err
+	}
+	if claimed, err := d.store.ClaimMessage(ctx, rec.ID, cleaned, paneID); err != nil || !claimed {
+		if err != nil {
+			return domain.Record{}, err
+		}
+		return domain.Record{}, errors.New("message could not be claimed right now")
+	}
+	submit := rec.BoolProp("submit")
+	var sent bool
+	if repl, ok := d.mux.(boxReplacer); ok {
+		sent, err = repl.ClearAndDeliver(paneID, cleaned, submit)
+	} else if post, ok := d.mux.(deliverer); ok {
+		sent, err = post.Deliver(paneID, cleaned, submit, true)
+	} else if d.mux != nil {
+		err = d.mux.SendLine(paneID, cleaned, submit)
+		sent = err == nil
+	}
+	if err != nil || !sent {
+		_ = d.store.ReleaseMessage(ctx, rec.ID)
+		if err != nil {
+			return domain.Record{}, err
+		}
+		return domain.Record{}, errors.New("could not deliver message to pane")
+	}
+	if err := d.messageSent(ctx, rec); err != nil {
+		return rec, err
+	}
+	updated, err := d.store.Get(ctx, rec.Ref())
+	if err != nil {
+		return rec, nil
+	}
+	return updated, nil
+}
+
 // SetOwner tells the dispatcher how to know that the user is behind an action now. Without it,
 // nobody is: the CLI, MCP and the web page look the same for a user and an agent.
 func (d *Dispatcher) SetOwner(fn func() bool) {

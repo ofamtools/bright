@@ -300,8 +300,19 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			return nil, true
 		case "open":
 			if p.side == sidePanes {
-				if it, ok := p.shell.SelectedItem(p.navList(s)); ok && it.IsPage() {
-					return []page.Effect{page.GoTo{Page: it.PageID}}, true
+				if it, ok := p.shell.SelectedItem(p.navList(s)); ok {
+					if it.IsPage() {
+						return []page.Effect{page.GoTo{Page: it.PageID}}, true
+					}
+					if it.Section == panenav.SecNeedsYou {
+						if effs := panenav.NeedJumpEffects(s, it); len(effs) > 0 {
+							if it.Record.StringProp("runStatus") == "needs_input" {
+								p.shell.SetTab(tabLive)
+								p.side = sideTerminal
+							}
+							return effs, true
+						}
+					}
 				}
 			}
 			if p.side == sidePanes || p.side == sideTabBar {

@@ -659,8 +659,9 @@ func (a *App) openSideTab(target string) {
 	}
 	if id, ok := strings.CutPrefix(target, sideNavItemPrefix); ok {
 		a.cancelSideTabs()
-		a.activateSideNavItem(id, false)
-		a.focusMainStage()
+		if !a.activateSideNavItem(id, false) {
+			a.focusMainStage()
+		}
 		return
 	}
 	if strings.HasPrefix(target, groupTarget) {

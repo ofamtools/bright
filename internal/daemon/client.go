@@ -155,7 +155,7 @@ func rpcCallTimeout(method string) time.Duration {
 	switch method {
 	case "daemon.upgrade", "daemon.move_data", "daemon.stop", "pipeline.start", "pipeline.run":
 		return 0
-	case "mux.deliver", "mux.send_line", "mux.attend":
+	case "mux.deliver", "mux.send_line", "mux.attend", "mux.clear_and_deliver":
 		return 15 * time.Second
 	case "mux.spawn", "mux.stop", "mux.close":
 		return 5 * time.Second

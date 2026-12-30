@@ -443,6 +443,30 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount, un
 	}
 }
 
+// NeedJumpEffects returns direct-navigation effects for a NEEDS YOU pane item so pressing Enter
+// jumps straight to what needs the owner (open decision/question -> Follow; live needs_input -> Attach).
+func NeedJumpEffects(s page.Snapshot, it Item) []page.Effect {
+	if s == nil || it.PaneID == "" || it.Section != SecNeedsYou {
+		return nil
+	}
+	var openAsk domain.Record
+	for rec := range page.Asks(s) {
+		if rec.StringProp("paneId") != it.PaneID || !domain.NeedsAnswer(rec) {
+			continue
+		}
+		if openAsk.ID == "" || rec.UpdatedAt.After(openAsk.UpdatedAt) {
+			openAsk = rec
+		}
+	}
+	if openAsk.ID != "" {
+		return []page.Effect{page.Follow{Record: openAsk}}
+	}
+	if it.Open && it.Record.StringProp("runStatus") == "needs_input" && !domain.IsShellHarness(it.Record.StringProp("harness")) {
+		return []page.Effect{page.Attach{Pane: it.PaneID, OnAgents: false}}
+	}
+	return nil
+}
+
 // matchesSearch asks once, about the record together with what its row shows beside it. A second
 // look at the plain text would let in what !key:val or key:val has just ruled out.
 func matchesSearch(it Item, matcher domain.FilterMatcher) bool {
