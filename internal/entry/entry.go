@@ -204,6 +204,13 @@ func run(args []string) error {
 		if ownPanes != nil {
 			defer disp.StartCourier(ownPanes).Stop()
 		}
+		if recNotice := takeRecoveryNotice(); recNotice != "" {
+			if notice != "" {
+				notice = recNotice + " · " + notice
+			} else {
+				notice = recNotice
+			}
+		}
 		ui := app.New(app.Options{
 			Store:      st,
 			Catalog:    cat,
@@ -215,11 +222,25 @@ func run(args []string) error {
 			Resume:     resume,
 			Notice:     notice,
 		})
-		err = ui.Run(ctx)
+		started := time.Now()
+		err, panicVal, panicStack := runCatchingPanic(func() error { return ui.Run(ctx) })
+		if panicVal != nil {
+			if fallback, recEnv, logPath, ok := prepareCrashRecovery(dbPath, started, panicVal, panicStack, os.Environ()); ok {
+				_ = st.Close()
+				fmt.Fprintf(os.Stderr, "mab: auto-recovering to %s after crash (%v); log: %s\n", fallback, panicVal, logPath)
+				if execErr := syscall.Exec(fallback, os.Args, recEnv); execErr != nil {
+					return fmt.Errorf("crash recovery exec %s: %w (original panic: %v)", fallback, execErr, panicVal)
+				}
+				return nil
+			}
+			fmt.Fprintf(os.Stderr, "panic: %v\n\n%s", panicVal, panicStack)
+			os.Exit(2)
+		}
 		var re *app.ErrReloadExec
 		if errors.As(err, &re) && re.ExePath != "" {
 			_ = st.Close()
 			env, drop := re.Environ(os.Environ())
+			env = withReloadFallbackEnv(env, re.ExePath)
 			if execErr := syscall.Exec(re.ExePath, os.Args, env); execErr != nil {
 				drop()
 				return fmt.Errorf("reload exec %s: %w", re.ExePath, execErr)

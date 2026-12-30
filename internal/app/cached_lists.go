@@ -36,6 +36,7 @@ var cachedLists = []cachedList{
 	{kind: "snippet", tagged: true, projected: true},
 	{kind: "question", tagged: true, projected: true},
 	{kind: "decision", tagged: true, projected: true},
+	{kind: "comment", tagged: true, projected: true},
 	{kind: "profile", sortBy: "id"},
 	{kind: "schedule", sortBy: "id"},
 	{kind: "pomodoro", sortBy: "id"},
