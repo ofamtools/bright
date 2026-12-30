@@ -21,7 +21,9 @@ func StatefulStructs() map[string][]string {
 	return map[string][]string{
 		"internal/app/dots.go":                         {"DotStrip"},
 		"internal/store/store.go":                      {"Store"},
-		"internal/store/mirror.go":                     {"Mirror", "storedRow", "storedLink"},
+		"internal/store/mirror.go":                     {"mirror", "storedRow"},
+		"internal/store/link_index.go":                 {"linkIndex", "storedLink"},
+		"internal/store/facade.go":                     {"memory", "Window", "sideRows"},
 		"internal/store/changes.go":                    {"changeLog", "touch"},
 		"internal/catalog/catalog.go":                  {"Catalog"},
 		"internal/keymap/keymap.go":                    {"Resolver"},

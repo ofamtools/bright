@@ -122,7 +122,7 @@ func outsideTouch(ev domain.Event, renamed bool) (t touch, ok bool) {
 	return touch{}, false // record.undone can bring relations back that start elsewhere
 }
 
-// Changes is what a Mirror found when it was refreshed.
+// Changes is what a Window took in when it was refreshed.
 type Changes struct {
 	whole   bool
 	records []domain.Ref
@@ -137,6 +137,21 @@ func (c Changes) Records() []domain.Ref { return c.records }
 
 // Links are the relations that came and those that went. It is empty for Whole.
 func (c Changes) Links() []domain.Relation { return c.links }
+
+// and adds what changed after c. For more than anybody would look through one by one, everything
+// can be another.
+func (c Changes) and(later Changes) Changes {
+	if c.whole || later.whole || len(c.records)+len(later.records)+len(c.links)+len(later.links) > maxLogged {
+		return Changes{whole: true}
+	}
+	records := slices.Clone(c.records)
+	for _, ref := range later.records {
+		if !slices.Contains(records, ref) {
+			records = append(records, ref)
+		}
+	}
+	return Changes{records: records, links: append(slices.Clone(c.links), later.links...)}
+}
 
 // Kind is true when a record of one of these kinds may be another.
 func (c Changes) Kind(kinds ...string) bool {

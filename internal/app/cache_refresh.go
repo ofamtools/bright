@@ -246,11 +246,14 @@ func (c *dataCache) showing(search listSearch, project, themed string) {
 	c.mainSearch, c.projectFilter, c.themeProjectID = search, project, themed
 }
 
+// showFrom is the window that the lists are read from, which the pages read from too.
+func (c *dataCache) showFrom(w *store.Window) { c.stored = w }
+
 // readStore takes in what was written, and the records and relations that dots are made of.
 // Those can be of any noun, whatever the filters of the page.
 func (c *dataCache) readStore(ctx context.Context, st *store.Store) store.Changes {
 	if c.stored == nil {
-		c.stored = st.NewMirror()
+		c.stored = st.NewWindow()
 	}
 	changed, err := c.stored.Refresh(ctx)
 	c.epoch = c.stored.Epoch()

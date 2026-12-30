@@ -41,6 +41,8 @@ type Store struct {
 	outside     outsideWatch
 	changes     changeLog
 	guards      writeGuards
+	memory      memory
+	sideWrites  int64 // moves with each write of execMessage
 }
 
 // Open initializes (or creates) a zero-migration SQLite store at path.
@@ -73,6 +75,7 @@ func Open(path string) (*Store, error) {
 
 // Close closes the underlying database connection.
 func (s *Store) Close() error {
+	defer s.memory.close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -342,13 +345,6 @@ func (s *Store) Upsert(ctx context.Context, kind, id string, props map[string]an
 	return rec, err
 }
 
-// Get retrieves a single record by Ref, also one of a VirtualNoun.
-func (s *Store) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.lookLocked(ctx, ref)
-}
-
 // lookLocked is Get for a caller that holds mu.
 func (s *Store) lookLocked(ctx context.Context, ref domain.Ref) (domain.Record, error) {
 	if v, ok := virtualNoun(ref.Kind); ok {
@@ -440,8 +436,8 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 	return nil
 }
 
-// List queries records matching optional kind, search text, property filters, and sort order.
-func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, error) {
+// queryTables is List without the memory.
+func (s *Store) queryTables(ctx context.Context, q domain.Query) ([]domain.Record, error) {
 	if v, ok := virtualNoun(q.Kind); ok {
 		return v.list(ctx, s, q)
 	}
@@ -503,8 +499,7 @@ func (s *Store) CountByKind(ctx context.Context) (map[string]int, error) {
 	return s.CountByKindOptions(ctx, false)
 }
 
-// CountByKindOptions returns a map of record counts per kind, optionally including archived records.
-func (s *Store) CountByKindOptions(ctx context.Context, includeArchived bool) (map[string]int, error) {
+func (s *Store) countTables(ctx context.Context, includeArchived bool) (map[string]int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	db, err := s.openDBLocked()
@@ -656,59 +651,6 @@ func (s *Store) Unrelate(ctx context.Context, from domain.Ref, edge string, to d
 	return nil
 }
 
-// Related returns all outgoing and incoming relations touching ref (filtered by optional edge).
-func (s *Store) Related(ctx context.Context, ref domain.Ref, edge string) ([]domain.Relation, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	db, err := s.openDBLocked()
-	if err != nil {
-		return nil, err
-	}
-	ref = s.movedLocked(ctx, ref)
-	var rows *sql.Rows
-	if edge != "" {
-		rows, err = db.QueryContext(ctx,
-			`SELECT from_kind, from_id, edge, to_kind, to_id, meta_json, created_at
-			 FROM relations
-			 WHERE ((from_kind=? AND from_id=?) OR (to_kind=? AND to_id=?)) AND edge=?
-			 ORDER BY created_at DESC`,
-			ref.Kind, ref.ID, ref.Kind, ref.ID, edge,
-		)
-	} else {
-		rows, err = db.QueryContext(ctx,
-			`SELECT from_kind, from_id, edge, to_kind, to_id, meta_json, created_at
-			 FROM relations
-			 WHERE (from_kind=? AND from_id=?) OR (to_kind=? AND to_id=?)
-			 ORDER BY created_at DESC`,
-			ref.Kind, ref.ID, ref.Kind, ref.ID,
-		)
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []domain.Relation
-	for rows.Next() {
-		var fk, fi, e, tk, ti, metaRaw, tsStr string
-		if err := rows.Scan(&fk, &fi, &e, &tk, &ti, &metaRaw, &tsStr); err != nil {
-			return nil, err
-		}
-		meta := map[string]any{}
-		_ = json.Unmarshal([]byte(metaRaw), &meta)
-		ts, _ := time.Parse(time.RFC3339Nano, tsStr)
-		out = append(out, domain.Relation{
-			From:      domain.Ref{Kind: fk, ID: fi},
-			Edge:      e,
-			To:        domain.Ref{Kind: tk, ID: ti},
-			Meta:      meta,
-			CreatedAt: ts,
-		})
-	}
-	return out, rows.Err()
-}
-
 // Events returns recent audit ledger events in reverse chronological order.
 func (s *Store) Events(ctx context.Context, limit int) ([]domain.Event, error) {
 	if limit <= 0 {
@@ -774,7 +716,10 @@ func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref 
 	return ev, nil
 }
 
+// notify follows every write of this process, after its lock is free again. The memory takes the
+// write in before anybody hears of it.
 func (s *Store) notify(ev domain.Event) {
+	s.memory.took(context.Background())
 	s.subMu.RLock()
 	subs := make([]func(domain.Event), 0, len(s.subscribers))
 	for _, fn := range s.subscribers {

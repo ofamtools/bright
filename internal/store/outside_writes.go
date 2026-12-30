@@ -65,6 +65,12 @@ func (s *Store) commitLocked(tx *sql.Tx) error {
 func (w *outsideWatch) peek(version int64) (primed, same bool, evOwn, sigOwn int64) {
 	return w.primed, w.primed && w.version == version, w.events.maxOwn(), w.signals.maxOwn()
 }
+
+// sawAll is true when no other connection committed after the last look.
+func (w *outsideWatch) sawAll(version int64) bool { return w.looked() && w.version == version }
+func (w *outsideWatch) looked() bool              { return w.primed }
+func (w *outsideWatch) seen() int64               { return w.version }
+
 func (w *outsideWatch) passOwnUpTo(evLimit, sigLimit int64) {
 	w.events.advance(evLimit)
 	w.signals.advance(sigLimit)

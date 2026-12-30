@@ -160,7 +160,7 @@ func benchmarkFrames(b *testing.B, source string, id pageID, load, action string
 	}
 }
 
-func (a *App) prepareFramePage(b *testing.B, id pageID) {
+func (a *App) prepareFramePage(b testing.TB, id pageID) {
 	a.refreshCacheIfNeeded()
 	// Go directly to the named host even if navigation replaces Agents by Panes.
 	a.ui.standOn(id)
@@ -174,7 +174,7 @@ func (a *App) prepareFramePage(b *testing.B, id pageID) {
 // Register the SQLite trace only while opening this scratch store. The
 // resulting callback dies with the connection. Match the measured call site
 // on the stack to exclude concurrent lists and other background helpers.
-func frameStore(b *testing.B, source string) *store.Store {
+func frameStore(b testing.TB, source string) *store.Store {
 	path := filepath.Join(b.TempDir(), "frame.db")
 	abs, err := filepath.Abs(source)
 	if err != nil {
@@ -247,7 +247,7 @@ func countFrameCalls(calls *atomic.Int64, run func()) (int64, int64) {
 // Use the real client and its caches against a private socket. Count requests
 // received on the wire, including any concurrent client activity during the
 // frame. Cached lookups and subscription traffic do not count as calls.
-func frameClient(b *testing.B, busy bool) (*daemon.Client, *atomic.Int64) {
+func frameClient(b testing.TB, busy bool) (*daemon.Client, *atomic.Int64) {
 	dir, err := os.MkdirTemp("/tmp", "frame-")
 	if err != nil {
 		b.Fatal(err)

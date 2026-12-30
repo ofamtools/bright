@@ -220,7 +220,7 @@ func BenchmarkTelemetryWindowAfterWrite(b *testing.B) {
 	eachLayout(b, func(b *testing.B, folded bool) {
 		l := telemetryLoads()[0]
 		s := telemetryStore(b, folded, l)
-		m := s.NewMirror()
+		m := newMirror(s)
 		if _, err := m.Refresh(b.Context()); err != nil {
 			b.Fatal(err)
 		}

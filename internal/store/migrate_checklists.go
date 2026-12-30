@@ -224,6 +224,9 @@ func (s *Store) preserveMigratedTimestamps(ctx context.Context, ref domain.Ref, 
 	if updatedAt.IsZero() {
 		uStr = cStr
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.moveEpochLocked(wrote(ref)) // or the memory keeps the old times
 	_, _ = s.db.ExecContext(ctx, `UPDATE records SET created_at = ?, updated_at = ? WHERE kind = ? AND id = ?`, cStr, uStr, ref.Kind, ref.ID)
 }
 

@@ -204,6 +204,7 @@ func New(opts Options) *App {
 		remoteKeyCh: make(chan []keymap.Key, 64),
 	}
 	a.ui = newUIState(appstate.New(storeport.New(opts.Store), a.sessionFrame))
+	a.ui.lists().showFrom(a.reads.shown())
 	a.share()
 	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
 	a.hosted.drawInstead(a.standIn)

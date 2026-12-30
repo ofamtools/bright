@@ -49,7 +49,7 @@ func (a *App) savedBy(ctx context.Context) string {
 	if a.store == nil {
 		return ""
 	}
-	return a.about.savedKeys().version(a.ui.countRecords("change"), a.ui.countRecords("data_version") > 0, func() (string, error) { return a.store.SavedBy(ctx) })
+	return a.about.savedKeys().version(a.ui.countRecords("change"), a.ui.countRecords("data_version") > 0, func() (string, error) { return a.reads.shown().SavedBy(ctx) })
 }
 
 func (a *App) keysForThisVersion(ctx context.Context, saved []domain.Record) []domain.Record {

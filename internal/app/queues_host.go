@@ -56,7 +56,7 @@ func (a *App) feedQueues(now time.Time) {
 		return
 	}
 	f, _ := a.factsOf(pageQueues)
-	entry, _ := a.recordFor(domain.Ref{Kind: "queue_entry", ID: f.Extra["queue_entry"]})
+	entry, _ := a.shownRecordFor(domain.Ref{Kind: "queue_entry", ID: f.Extra["queue_entry"]})
 	pane := entry.StringProp("paneId")
 	if !a.hosted.queueReads().due(a.store.Epoch(), pane, now) {
 		return

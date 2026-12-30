@@ -56,7 +56,7 @@ func refEdgesForRecord(schema domain.NounSchema, rec domain.Record) []refEdge {
 
 // syncRefRelationsTx makes the automatic relations of a record those that its properties name. It
 // writes only the ones that came, went or have other data, so that the others keep their time and
-// a Mirror has nothing to do for them. It never takes away a relation that somebody made by hand.
+// the memory has nothing to do for them. It never takes away a relation that somebody made by hand.
 func syncRefRelationsTx(ctx context.Context, tx *sql.Tx, rec domain.Record, schema domain.NounSchema, now time.Time) error {
 	if rec.Kind == "noun" {
 		return nil
@@ -257,16 +257,11 @@ func (s *Store) linkStepTx(ctx context.Context, tx *sql.Tx, before, after domain
 	return []domain.Event{ev}, err
 }
 
-// ConnectedGraph returns the hydrated 1-hop direct and optional 2-hop indirect
-// relation graph around ref across all noun kinds.
-func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int) (ConnectedGraph, error) {
+func connectedGraph(from surroundings, ref domain.Ref, maxDepth int) (ConnectedGraph, error) {
 	if maxDepth < 1 {
 		maxDepth = 1
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	root, err := s.lookLocked(ctx, ref)
+	root, err := from.look(ref)
 	if err != nil {
 		return ConnectedGraph{}, err
 	}
@@ -280,7 +275,7 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 		if missing[target] {
 			return domain.Record{}, false
 		}
-		rec, err := s.lookLocked(ctx, target)
+		rec, err := from.look(target)
 		if err != nil {
 			missing[target] = true
 			return domain.Record{}, false
@@ -289,7 +284,7 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 		return rec, true
 	}
 
-	directRels, err := s.relatedLocked(ctx, ref)
+	directRels, err := from.related(ref)
 	if err != nil {
 		return ConnectedGraph{}, err
 	}
@@ -353,7 +348,7 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 				continue
 			}
 			seenNeighbor[nbRef] = true
-			nbRels, err := s.relatedLocked(ctx, nbRef)
+			nbRels, err := from.related(nbRef)
 			if err != nil {
 				continue
 			}
@@ -391,6 +386,17 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 	}
 
 	return g, nil
+}
+
+// own is the graph with records that share nothing with those that it was made of.
+func (g ConnectedGraph) own() ConnectedGraph {
+	g.Root = ownRecord(g.Root)
+	for _, nodes := range [][]ConnectedNode{g.Direct, g.Indirect} {
+		for i := range nodes {
+			nodes[i].Record = ownRecord(nodes[i].Record)
+		}
+	}
+	return g
 }
 
 func (s *Store) relatedLocked(ctx context.Context, ref domain.Ref) ([]domain.Relation, error) {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -19,12 +20,15 @@ type graphEntry struct {
 func (e graphEntry) value() page.Graph          { return e.graph }
 func (e graphEntry) freshFS(now time.Time) bool { return now.Sub(e.at) < fsGraphTTL }
 
-// pageReads caches store reads keyed by store.Epoch() (and live pane signature for graphs).
+// pageReads is where a frame reads what the lists of the window do not have. The window answers
+// from memory; what it found, and what is not there, is kept until something is written (graphs
+// also until the live panes change).
 type pageReads struct {
 	store      *store.Store
+	window     *store.Window
 	epoch      int64
 	panesSig   string
-	records    map[domain.Ref]domain.Record
+	records    map[domain.Ref]foundRecord
 	lists      map[latestQuery][]domain.Record
 	graphs     map[graphQuery]graphEntry
 	paneLatest map[string]time.Time
@@ -33,6 +37,14 @@ type pageReads struct {
 	childPanes map[string][]domain.Record
 	childVer   int64
 }
+
+// foundRecord is the answer to one question for a record. That it is not there is an answer too.
+type foundRecord struct {
+	rec   domain.Record
+	there bool
+}
+
+func (f foundRecord) answer() (domain.Record, bool) { return f.rec, f.there }
 
 type latestQuery struct {
 	kind  string
@@ -44,7 +56,16 @@ type graphQuery struct {
 	depth int
 }
 
-func newPageReads(st *store.Store) *pageReads { return &pageReads{store: st, epoch: -1} }
+func newPageReads(st *store.Store) *pageReads {
+	r := &pageReads{store: st, epoch: -1}
+	if st != nil {
+		r.window = st.NewWindow()
+	}
+	return r
+}
+
+func (r *pageReads) shown() *store.Window { return r.window }
+
 func (r *pageReads) forget() {
 	r.epoch = -1
 	r.panesSig = ""
@@ -65,7 +86,7 @@ func (r *pageReads) fresh() bool {
 	}
 	if ep := r.store.Epoch(); ep != r.epoch {
 		r.epoch = ep
-		r.records = map[domain.Ref]domain.Record{}
+		r.records = map[domain.Ref]foundRecord{}
 		r.lists = map[latestQuery][]domain.Record{}
 		r.graphs = map[graphQuery]graphEntry{}
 		r.paneLatest, r.paneUnread, r.childPanes = nil, nil, nil
@@ -133,15 +154,31 @@ func (r *pageReads) record(ref domain.Ref) (domain.Record, bool) {
 	if !r.fresh() {
 		return domain.Record{}, false
 	}
-	if rec, ok := r.records[ref]; ok {
-		return rec, true
+	if got, ok := r.records[ref]; ok {
+		return got.answer()
 	}
-	rec, err := r.store.Get(context.Background(), ref)
-	if err != nil {
-		return domain.Record{}, false
+	rec, err := r.window.Get(context.Background(), ref)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return domain.Record{}, false // it could not be read: the next one may be luckier
 	}
-	r.records[ref] = rec
-	return rec, true
+	r.records[ref] = foundRecord{rec: rec, there: err == nil}
+	return r.records[ref].answer()
+}
+
+// query lists records like Store.List. Who asks in every frame keeps the answer itself.
+func (r *pageReads) query(q domain.Query) ([]domain.Record, error) {
+	if r.window == nil {
+		return nil, nil
+	}
+	return r.window.Query(context.Background(), q)
+}
+
+// links are the relations of one record, the newest first.
+func (r *pageReads) links(ref domain.Ref) []domain.Relation {
+	if r.window == nil {
+		return nil
+	}
+	return r.window.Links(ref)
 }
 
 func (r *pageReads) latest(kind string, limit int) []domain.Record {
@@ -152,7 +189,7 @@ func (r *pageReads) latest(kind string, limit int) []domain.Record {
 	if recs, ok := r.lists[q]; ok {
 		return recs
 	}
-	recs, err := r.store.List(context.Background(), domain.Query{Kind: kind, Limit: limit})
+	recs, err := r.query(domain.Query{Kind: kind, Limit: limit})
 	if err != nil {
 		return nil
 	}

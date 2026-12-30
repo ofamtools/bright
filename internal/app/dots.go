@@ -193,12 +193,8 @@ func (d *DotStrip) Summary() string {
 }
 
 func (u *uiState) dotSetting(id string) string {
-	for _, s := range u.listOf(settingsKey) {
-		if s.ID == id {
-			return s.StringProp("value")
-		}
-	}
-	return ""
+	s, _ := u.setting(id)
+	return s.StringProp("value")
 }
 func (u *uiState) dotStyle() domain.DotStyle {
 	return domain.ParseDotStyle(u.dotSetting("ui.dot_style"))
@@ -319,7 +315,7 @@ func (a *App) livePanesSig() string {
 }
 
 func (a *App) rawLinks(rec domain.Record) []view.Link {
-	rels := slices.Clip(a.ui.relations(""))
+	rels := slices.Clip(a.reads.links(rec.Ref()))
 	// A newly spawned pane may not have been persisted yet.
 	if a.mux != nil && rec.Kind == "task" {
 		for _, p := range a.mux.List() {

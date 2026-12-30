@@ -21,7 +21,7 @@ type recordFinder struct {
 }
 
 // find lists a noun's records. Nouns that set bright up come in ID order.
-func (f *recordFinder) find(st *store.Store, kind, search string, mode domain.FilterModeSpec, archived bool) []domain.Record {
+func (f *recordFinder) find(from *store.Window, kind, search string, mode domain.FilterModeSpec, archived bool) []domain.Record {
 	if mode.KeepsRows() {
 		search = ""
 	}
@@ -29,7 +29,7 @@ func (f *recordFinder) find(st *store.Store, kind, search string, mode domain.Fi
 	if rows, ok := f.cache[key]; ok {
 		return rows
 	}
-	if st == nil {
+	if from == nil {
 		return nil
 	}
 	q := domain.Query{Kind: kind, Search: search, Mode: mode, IncludeArchived: archived}
@@ -39,7 +39,7 @@ func (f *recordFinder) find(st *store.Store, kind, search string, mode domain.Fi
 			q.SortBy = "id"
 		}
 	}
-	rows, _ := st.List(context.Background(), q)
+	rows, _ := from.Query(context.Background(), q)
 	if kind == "binding" && search == "" {
 		sortBindings(rows)
 	}
@@ -54,5 +54,5 @@ func (f *recordFinder) find(st *store.Store, kind, search string, mode domain.Fi
 func (f *recordFinder) forget() { f.cache = nil }
 
 func (q *searching) findRecords(kind, search string) []domain.Record {
-	return q.found.find(q.store, kind, search, q.filterModeFor(kind), q.ui.settingBool("ui.show_archived", false))
+	return q.found.find(q.lib.shown(), kind, search, q.filterModeFor(kind), q.ui.settingBool("ui.show_archived", false))
 }

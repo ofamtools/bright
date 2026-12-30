@@ -218,7 +218,7 @@ func withSideNouns(have []domain.NounSchema) []domain.NounSchema {
 	return have
 }
 
-// Kinds returns every noun that has a record or a saved schema. It is what a Mirror has too.
+// Kinds returns every noun that has a record or a saved schema. It is what the memory has too.
 func (s *Store) Kinds(ctx context.Context) ([]string, error) {
 	return s.recordIDs(ctx, `SELECT kind FROM records WHERE kind<>'' UNION SELECT id FROM records WHERE kind='noun' AND id<>'' ORDER BY 1`)
 }

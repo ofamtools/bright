@@ -83,8 +83,8 @@ func (a *App) feedPulls() {
 	if !a.pulls.due(on, a.store.Epoch(), now) {
 		return
 	}
-	reads, err := a.store.SourceReads(a.ctxBG(), domain.PullsSource, 200)
-	all, _ := a.store.List(a.ctxBG(), domain.Query{Kind: "pr", IncludeArchived: true})
+	reads, err := a.reads.shown().SourceReads(a.ctxBG(), domain.PullsSource, 200)
+	all, _ := a.reads.query(domain.Query{Kind: "pr", IncludeArchived: true})
 	archived := slices.DeleteFunc(all, func(rec domain.Record) bool { return !rec.BoolProp("archived") })
 	a.tell(on, page.ShowReads{Reads: reads, Err: err, Archived: archived})
 	if err == nil && opening && a.ui.settingInt(domain.PullsReadEverySetting, 5) > 0 && a.pulls.stale(reads, now) {

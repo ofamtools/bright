@@ -12,7 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-func openMirrored(t *testing.T) (mine, other *Store, m *Mirror) {
+func openMirrored(t *testing.T) (mine, other *Store, m *mirror) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "bright.db")
 	open := func() *Store {
@@ -32,7 +32,7 @@ func openMirrored(t *testing.T) (mine, other *Store, m *Mirror) {
 	if _, err := mine.CheckOutside(t.Context()); err != nil { // starts the watch
 		t.Fatal(err)
 	}
-	m = mine.NewMirror()
+	m = newMirror(mine)
 	if _, err := m.Refresh(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestMirrorReadsOnlyWhatAWriteTouched(t *testing.T) {
 }
 
 // sameAsStore compares a mirror with what the store lists.
-func sameAsStore(t *testing.T, s *Store, m *Mirror) {
+func sameAsStore(t *testing.T, s *Store, m *mirror) {
 	t.Helper()
 	kinds, err := s.Kinds(t.Context())
 	if err != nil {
@@ -218,7 +218,7 @@ func TestMirrorSeesOutsideWritesThatGotTheNumbersOfARollback(t *testing.T) {
 				if _, err := mine.CheckOutside(t.Context()); err != nil { // starts the watch
 					t.Fatal(err)
 				}
-				m := mine.NewMirror()
+				m := newMirror(mine)
 				if _, err := m.Refresh(t.Context()); err != nil {
 					t.Fatal(err)
 				}

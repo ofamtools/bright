@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"maps"
 	"slices"
 	"sort"
@@ -54,13 +53,10 @@ func (l *library) openAgentQuestionCount() int {
 }
 
 func (u *uiState) settingInt(id string, fallback int) int {
-	for _, s := range u.listOf(settingsKey) {
-		if s.ID == id {
-			if v, ok := s.Prop("value"); ok && v != nil {
-				n := formFieldInt(v)
-				if n > 0 || domain.FormatValue(v) == "0" {
-					return n
-				}
+	if s, ok := u.setting(id); ok {
+		if v, ok := s.Prop("value"); ok && v != nil {
+			if n := formFieldInt(v); n > 0 || domain.FormatValue(v) == "0" {
+				return n
 			}
 		}
 	}
@@ -68,11 +64,9 @@ func (u *uiState) settingInt(id string, fallback int) int {
 }
 
 func (u *uiState) settingBool(id string, fallback bool) bool {
-	for _, s := range u.listOf(settingsKey) {
-		if s.ID == id {
-			if v, ok := s.Prop("value"); ok && v != nil {
-				return domain.Truthy(v)
-			}
+	if s, ok := u.setting(id); ok {
+		if v, ok := s.Prop("value"); ok && v != nil {
+			return domain.Truthy(v)
 		}
 	}
 	return fallback
@@ -116,14 +110,7 @@ func (a *App) nounStyle(kind string, pal render.Palette) (string, vt.Color, stri
 }
 
 func (u *uiState) defaultHarness() string {
-	for _, s := range u.listOf(settingsKey) {
-		if s.ID == "agent.default_harness" {
-			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
-				return v
-			}
-		}
-	}
-	return "claude"
+	return u.settingString("agent.default_harness", "claude")
 }
 
 func (a *App) activeProfile() domain.Record {
@@ -221,10 +208,8 @@ func (a *App) inspectorRecord() (domain.Record, bool, bool) {
 				return a.mail.livePaneRecord(p), true, true
 			}
 		}
-		if a.store != nil {
-			if rec, err := a.store.Get(context.Background(), pin); err == nil {
-				return rec, true, true
-			}
+		if rec, ok := a.reads.record(pin); ok {
+			return rec, true, true
 		}
 		if vrec, ok := a.virtualFSRecord(pin); ok {
 			return vrec, true, true

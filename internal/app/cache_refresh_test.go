@@ -197,7 +197,22 @@ func TestRefreshAfterWritesEqualsAFullLoad(t *testing.T) {
 		if a.lib.dataVersion() != before && a.ui.listedAt("nothing") != a.lib.dataVersion() {
 			partial++
 		}
-		b := New(Options{Store: mine, Catalog: cat})
+		cold, err := store.Open(mine.Path()) // it has nothing in memory, so that its lists come from the tables
+		if err != nil {
+			t.Fatal(err)
+		}
+		inTables := map[string][]domain.Record{}
+		for _, kind := range []string{"task", "document", "turn", "lane", "noun", ""} {
+			q := domain.Query{Kind: kind, Search: search, Mode: a.search.filterModeFor("*"), Tag: tag, IncludeArchived: a.ui.settingBool("ui.show_archived", false)}
+			if inTables[kind], err = cold.List(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rels, err := cold.AllRelations(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := New(Options{Store: cold, Catalog: cat})
 		look(b, tag, project, search)
 		b.refreshCacheIfNeeded()
 		got, want := shownOf(a), shownOf(b)
@@ -209,11 +224,12 @@ func TestRefreshAfterWritesEqualsAFullLoad(t *testing.T) {
 		archived := a.ui.settingBool("ui.show_archived", false)
 		for _, kind := range []string{"task", "document", "turn", "lane", "noun", ""} {
 			q := domain.Query{Kind: kind, Search: search, Mode: a.search.filterModeFor("*"), Tag: tag, IncludeArchived: archived}
-			if want, err := mine.List(ctx, q); err != nil || !reflect.DeepEqual(a.ui.cache.stored.List(q), want) {
-				t.Errorf("step %d: the list of %q is not the one of the store (%v)", step, kind, err)
+			if !reflect.DeepEqual(a.ui.cache.stored.List(q), inTables[kind]) {
+				t.Errorf("step %d: the list of %q is not the one of the tables", step, kind)
 			}
 		}
-		if rels, _ := mine.AllRelations(ctx); len(rels)+len(a.ui.cache.dotRels) > 0 && !reflect.DeepEqual(a.ui.cache.dotRels, rels) {
+		_ = cold.Close()
+		if len(rels)+len(a.ui.cache.dotRels) > 0 && !reflect.DeepEqual(a.ui.cache.dotRels, rels) {
 			t.Errorf("step %d: the relations are not those of the store", step)
 		}
 		if t.Failed() {

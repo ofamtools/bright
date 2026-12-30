@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -10,23 +11,35 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// Mirror has all records and relations in memory, for a window that asks at every frame. After
-// a write it reads only what the write touched; when that is not known, it reads everything.
-// Its lists are those of Store.List and Store.AllRelations, in the same order.
+// mirror has all records and relations in memory. After a write it reads only what the write
+// touched, and changes only the entries of its indexes that this is about; when the touched
+// records are not known, it reads everything. Its lists have the order of the tables.
 //
-// One goroutine uses it. The records are shared by all who got them, so nobody may write to
-// their properties.
-type Mirror struct {
-	store     *Store
-	epoch     int64
-	sound     bool // the last reading had no mistake, so the next one can go on from it
-	rows      map[string][]storedRow
-	relations []domain.Relation
-	made      []string // when each relation was made, as it stands in the table
+// It belongs to memory, which locks it. The records are shared by all who got them, so nobody may
+// write to their properties.
+type mirror struct {
+	store    *Store
+	epoch    int64
+	sound    bool // the last reading had no mistake, so the next one can go on from it
+	rows     rowLists
+	byRef    map[domain.Ref]storedRow
+	settings map[string]domain.Record // by ID, without the archived ones; never changed in place
+	links    *linkIndex
+	written  map[domain.Ref]int64 // the epoch at which a write last named the record, after loaded
+	loaded   int64                // the epoch of the last time that everything was read
 }
 
-// NewMirror makes one that has read nothing yet.
-func (s *Store) NewMirror() *Mirror { return &Mirror{store: s, rows: map[string][]storedRow{}} }
+func newMirror(s *Store) *mirror {
+	m := &mirror{store: s}
+	m.forget()
+	return m
+}
+
+func (m *mirror) forget() {
+	m.rows, m.byRef, m.settings = rowLists{}, map[domain.Ref]storedRow{}, map[string]domain.Record{}
+	m.links = newLinkIndex(nil)
+	m.written, m.loaded = map[domain.Ref]int64{}, m.epoch
+}
 
 // storedRow is a record with what decides its place in a list.
 type storedRow struct {
@@ -49,230 +62,209 @@ func (r storedRow) same(other storedRow) bool {
 		reflect.DeepEqual(r.rec.Props, other.rec.Props)
 }
 
-// storedLink is a relation with what decides its place: the newest first.
-type storedLink struct {
-	made string
-	rel  domain.Relation
-}
-
-func (l storedLink) madeAt() string            { return l.made }
-func (l storedLink) relation() domain.Relation { return l.rel }
-
-func (l storedLink) compare(other storedLink) int {
-	return cmp.Or(strings.Compare(other.made, l.made), l.key().compare(other.key()))
-}
-
-func (l storedLink) key() linkKey { return linkKey{l.rel.From, l.rel.Edge, l.rel.To} }
-
-func (l storedLink) same(other storedLink) bool {
-	return l.made == other.made && reflect.DeepEqual(l.rel.Meta, other.rel.Meta)
-}
-
-// linkKey is what there can be only one relation of.
-type linkKey struct {
-	from domain.Ref
-	edge string
-	to   domain.Ref
-}
-
-func (k linkKey) compare(other linkKey) int {
-	return cmp.Or(compareRefs(k.from, other.from), strings.Compare(k.edge, other.edge), compareRefs(k.to, other.to))
-}
-
-func compareRefs(a, b domain.Ref) int {
-	return cmp.Or(strings.Compare(a.Kind, b.Kind), strings.Compare(a.ID, b.ID))
-}
-
 // Epoch is the epoch of the store that the mirror shows.
-func (m *Mirror) Epoch() int64 { return m.epoch }
+func (m *mirror) Epoch() int64 { return m.epoch }
+
+// current is true when nothing is missing and nothing was written since.
+func (m *mirror) current() bool { return m.sound && m.epoch == m.store.Epoch() }
 
 // Refresh takes in what was written since the last call. With an error the mirror has what
 // could be read, and the next call reads everything again.
-func (m *Mirror) Refresh(ctx context.Context) (Changes, error) {
+func (m *mirror) Refresh(ctx context.Context) (Changes, error) {
 	got, err := m.store.readSince(ctx, m.epoch, m.sound)
-	m.epoch, m.sound = got.upTo(), err == nil
-	if touched, some := got.touchedOnly(); some {
-		records := m.takeRows(touched, got.newRows())
-		return Changes{records: records, links: m.takeLinks(touched, got.newLinks())}, nil
+	return m.take(got, err == nil), err
+}
+
+// catchUp is Refresh when that is quick. It is false, and leaves the mirror as it is, when only
+// reading everything would help.
+func (m *mirror) catchUp(ctx context.Context) (Changes, bool) {
+	if !m.sound {
+		return Changes{}, false
 	}
-	m.rows = map[string][]storedRow{}
+	got, ok := m.store.readTouchedSince(ctx, m.epoch)
+	if !ok {
+		return Changes{}, false
+	}
+	return m.take(got, true), true
+}
+
+func (m *mirror) take(got reading, sound bool) Changes {
+	m.epoch, m.sound = got.upTo(), sound
+	if touched, some := got.touchedOnly(); some {
+		return Changes{records: m.takeRows(touched, got.newRows()), links: m.links.take(touched, got.newLinks())}
+	}
+	m.forget()
 	for _, row := range got.newRows() {
-		kind := row.ref().Kind
-		m.rows[kind] = append(m.rows[kind], row)
+		m.rows[row.ref().Kind] = append(m.rows[row.ref().Kind], row)
+		m.byRef[row.ref()] = row
+		noteSetting(m.settings, row.ref(), row.record(), true)
 	}
 	for _, rows := range m.rows {
 		slices.SortFunc(rows, storedRow.compare)
 	}
-	links := got.newLinks()
-	m.relations, m.made = make([]domain.Relation, len(links)), make([]string, len(links))
-	for i, link := range links {
-		m.relations[i], m.made[i] = link.relation(), link.madeAt()
+	m.links = newLinkIndex(got.newLinks())
+	return Changes{whole: true}
+}
+
+// noteSetting keeps the index of settings true to one record.
+func noteSetting(settings map[string]domain.Record, ref domain.Ref, rec domain.Record, has bool) {
+	if ref.Kind != "setting" {
+		return
 	}
-	return Changes{whole: true}, err
+	if has && !rec.BoolProp("archived") {
+		settings[ref.ID] = rec
+	} else {
+		delete(settings, ref.ID)
+	}
 }
 
 // takeRows puts the records that were read in place of the touched ones. The lists that others
 // got before stay as they are.
-func (m *Mirror) takeRows(touched map[domain.Ref]touch, read []storedRow) (changed []domain.Ref) {
+func (m *mirror) takeRows(touched map[domain.Ref]touch, read []storedRow) (changed []domain.Ref) {
 	fresh := make(map[domain.Ref]storedRow, len(read))
 	for _, row := range read {
 		fresh[row.ref()] = row
 	}
-	kinds := map[string]bool{}
+	own := map[string]bool{} // the kinds whose list is a copy already
 	for _, t := range sortedTouches(touched) {
 		if !t.hasRecord() {
 			continue
 		}
-		old, had := m.find(t.on())
-		now, has := fresh[t.on()]
-		if had != has || had && !old.same(now) {
-			changed = append(changed, t.on())
-			kinds[t.on().Kind] = true
+		ref := t.on()
+		m.written[ref] = m.epoch
+		old, had := m.byRef[ref]
+		now, has := fresh[ref]
+		if had == has && (!had || old.same(now)) {
+			continue
 		}
-	}
-	for kind := range kinds {
-		rows := slices.DeleteFunc(slices.Clone(m.rows[kind]), func(row storedRow) bool { return slices.Contains(changed, row.ref()) })
-		for _, ref := range changed {
-			if row, has := fresh[ref]; has && ref.Kind == kind {
-				at, _ := slices.BinarySearchFunc(rows, row, storedRow.compare)
-				rows = slices.Insert(rows, at, row)
+		changed = append(changed, ref)
+		if !own[ref.Kind] {
+			own[ref.Kind], m.rows[ref.Kind] = true, slices.Clone(m.rows[ref.Kind])
+			if ref.Kind == "setting" {
+				m.settings = maps.Clone(m.settings)
 			}
 		}
-		if m.rows[kind] = rows; len(rows) == 0 {
-			delete(m.rows, kind)
+		if had {
+			m.rows.drop(old)
+			delete(m.byRef, ref)
 		}
+		if has {
+			m.rows.add(now)
+			m.byRef[ref] = now
+		}
+		noteSetting(m.settings, ref, now.record(), has)
 	}
 	return changed
-}
-
-// takeLinks puts the relations that were read in place of those of the touched records.
-func (m *Mirror) takeLinks(touched map[domain.Ref]touch, read []storedLink) (changed []domain.Relation) {
-	fresh := make(map[linkKey]storedLink, len(read))
-	for _, link := range read {
-		fresh[link.key()] = link
-	}
-	around := false
-	for _, t := range touched {
-		around = around || t.hasAround()
-	}
-	var gone []int
-	for i, rel := range m.relations {
-		_, hit := touched[rel.From]
-		if !hit && around {
-			hit = touched[rel.To].hasAround()
-		}
-		if !hit {
-			continue
-		}
-		old := storedLink{made: m.made[i], rel: rel}
-		if now, still := fresh[old.key()]; still && old.same(now) {
-			delete(fresh, old.key())
-			continue
-		}
-		gone = append(gone, i)
-		changed = append(changed, rel)
-	}
-	if len(gone) == 0 && len(fresh) == 0 {
-		return nil
-	}
-	came := make([]storedLink, 0, len(fresh))
-	for _, link := range fresh {
-		came = append(came, link)
-	}
-	slices.SortFunc(came, storedLink.compare)
-	room := len(m.relations) - len(gone) + len(came)
-	relations, made := make([]domain.Relation, 0, room), make([]string, 0, room)
-	from := 0
-	keep := func(to int) {
-		relations, made = append(relations, m.relations[from:to]...), append(made, m.made[from:to]...)
-	}
-	for len(gone)+len(came) > 0 {
-		at := len(m.relations)
-		if len(came) > 0 {
-			at = m.placeOf(came[0])
-		}
-		if len(gone) > 0 && gone[0] < at {
-			keep(gone[0])
-			from, gone = gone[0]+1, gone[1:]
-			continue
-		}
-		keep(at)
-		from = at
-		relations, made = append(relations, came[0].relation()), append(made, came[0].madeAt())
-		changed = append(changed, came[0].relation())
-		came = came[1:]
-	}
-	keep(len(m.relations))
-	m.relations, m.made = relations, made
-	return changed
-}
-
-// placeOf is where a relation goes among those that the mirror has.
-func (m *Mirror) placeOf(link storedLink) int {
-	lo, hi := 0, len(m.relations)
-	for lo < hi {
-		mid := (lo + hi) / 2
-		if (storedLink{made: m.made[mid], rel: m.relations[mid]}).compare(link) < 0 {
-			lo = mid + 1
-		} else {
-			hi = mid
-		}
-	}
-	return lo
-}
-
-func (m *Mirror) find(ref domain.Ref) (storedRow, bool) {
-	rows := m.rows[ref.Kind]
-	i := slices.IndexFunc(rows, func(row storedRow) bool { return row.ref().ID == ref.ID })
-	if i < 0 {
-		return storedRow{}, false
-	}
-	return rows[i], true
 }
 
 // Record is a record, archived or not.
-func (m *Mirror) Record(ref domain.Ref) (domain.Record, bool) {
-	row, ok := m.find(ref)
+func (m *mirror) Record(ref domain.Ref) (domain.Record, bool) {
+	row, ok := m.byRef[ref]
 	return row.record(), ok
 }
 
-// Relations are all relations, the newest first. The next Refresh gives another slice when they
-// change, and leaves this one as it is.
-func (m *Mirror) Relations() []domain.Relation { return m.relations }
+// writtenAt moves when a write names the record, also one that leaves it as it was.
+func (m *mirror) writtenAt(ref domain.Ref) int64 { return max(m.loaded, m.written[ref]) }
+
+// look is what Store.Get gives for a record of the table, or for the noun of a side table. A
+// current mirror has every record, so what it does not have is not there: nobody has to ask again.
+func (m *mirror) look(ref domain.Ref) (domain.Record, error) {
+	if rec, ok := m.Record(m.moved(ref)); ok {
+		return rec, nil
+	}
+	if ref.Kind == "noun" {
+		return sideNounRecord(ref.ID)
+	}
+	return domain.Record{}, ErrNotFound
+}
+
+// moved is what Store.movedLocked gives.
+func (m *mirror) moved(ref domain.Ref) domain.Ref {
+	if ref.Kind != "question" {
+		return ref
+	}
+	if _, ok := m.byRef[ref]; ok {
+		return ref
+	}
+	if decision := (domain.Ref{Kind: "decision", ID: ref.ID}); m.has(decision) {
+		return decision
+	}
+	return ref
+}
+
+func (m *mirror) has(ref domain.Ref) bool { _, ok := m.byRef[ref]; return ok }
+
+// Links are the relations that start or end at a record, the newest first. The slice is the
+// caller's own.
+func (m *mirror) Links(ref domain.Ref) []domain.Relation { return m.links.of(ref) }
+
+// Relations are all relations, the newest first. When they change, the next call gives another
+// slice and leaves this one as it is.
+func (m *mirror) Relations() []domain.Relation { return m.links.all() }
 
 // List is what Store.List gives. The slice is the caller's own.
-func (m *Mirror) List(q domain.Query) []domain.Record {
+func (m *mirror) List(q domain.Query) []domain.Record { return m.rows.list(q) }
+
+// lists and settingsByID stay as they are when the mirror goes on.
+func (m *mirror) lists() rowLists                        { return maps.Clone(m.rows) }
+func (m *mirror) settingsByID() map[string]domain.Record { return m.settings }
+
+// rowLists has the records of each noun in the order of the table. A list is never changed in
+// place once somebody else has it.
+type rowLists map[string][]storedRow
+
+func (l rowLists) add(row storedRow) {
+	kind := row.ref().Kind
+	at, _ := slices.BinarySearchFunc(l[kind], row, storedRow.compare)
+	l[kind] = slices.Insert(l[kind], at, row)
+}
+
+func (l rowLists) drop(row storedRow) {
+	kind := row.ref().Kind
+	if at, ok := slices.BinarySearchFunc(l[kind], row, storedRow.compare); ok {
+		l[kind] = slices.Delete(l[kind], at, at+1)
+	}
+	if len(l[kind]) == 0 {
+		delete(l, kind)
+	}
+}
+
+func (l rowLists) list(q domain.Query) []domain.Record {
 	kinds := []string{q.Kind}
 	if q.Kind == "" {
-		kinds = m.kinds()
+		kinds = slices.Sorted(maps.Keys(l))
 	}
-	var out []domain.Record
+	return arrange(q, l.matching(q, kinds), l.labelProp)
+}
+
+// matching are the records that pass the filters of q, or as many of the first as are enough.
+func (l rowLists) matching(q domain.Query, kinds []string) (out []domain.Record) {
+	enough := firstOnes(q)
 	for _, kind := range kinds {
-		for _, row := range m.rows[kind] {
+		for _, row := range l[kind] {
 			if rec := row.record(); q.MatchesFilters(rec) {
-				out = append(out, rec)
+				if out = append(out, rec); len(out) == enough {
+					return out
+				}
 			}
 		}
 	}
-	return arrange(q, out, func(kind string) string {
-		noun, _ := m.Record(domain.Ref{Kind: "noun", ID: kind})
-		return noun.NounSchema().EffectiveLabelProp()
-	})
-}
-
-func (m *Mirror) kinds() []string {
-	out := make([]string, 0, len(m.rows))
-	for kind := range m.rows {
-		out = append(out, kind)
-	}
-	slices.Sort(out)
 	return out
 }
 
-// Counts is what Store.CountByKindOptions gives.
-func (m *Mirror) Counts(includeArchived bool) map[string]int {
+// labelProp is the property that names a record of a kind.
+func (l rowLists) labelProp(kind string) string {
+	nouns := l["noun"]
+	if i := slices.IndexFunc(nouns, func(row storedRow) bool { return row.ref().ID == kind }); i >= 0 {
+		return nouns[i].record().NounSchema().EffectiveLabelProp()
+	}
+	return domain.Record{}.NounSchema().EffectiveLabelProp()
+}
+
+// counts is what Store.CountByKindOptions gives.
+func (l rowLists) counts(includeArchived bool) map[string]int {
 	counts := map[string]int{}
-	for kind, rows := range m.rows {
+	for kind, rows := range l {
 		for _, row := range rows {
 			if includeArchived || !row.record().BoolProp("archived") {
 				counts[kind]++
@@ -312,11 +304,8 @@ func (s *Store) readSince(ctx context.Context, epoch int64, sound bool) (reading
 	defer s.mu.RUnlock()
 	now := s.epoch.Load()
 	if sound {
-		if touched, ok := s.changes.since(epoch, now); ok && len(touched) <= mostTouched {
-			rows, links, err := s.readTouchedLocked(ctx, touched)
-			if err == nil {
-				return reading{epoch: now, some: true, touched: touched, rows: rows, links: links}, nil
-			}
+		if some, ok := s.readTouchedSinceLocked(ctx, epoch, now); ok {
+			return some, nil
 		}
 	}
 	all := reading{epoch: now}
@@ -337,6 +326,22 @@ func (s *Store) readSince(ctx context.Context, epoch int64, sound bool) (reading
 		all.dropLinks()
 	}
 	return all, err
+}
+
+// readTouchedSince is readSince when it is known what was written, and little enough.
+func (s *Store) readTouchedSince(ctx context.Context, epoch int64) (reading, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.readTouchedSinceLocked(ctx, epoch, s.epoch.Load())
+}
+
+func (s *Store) readTouchedSinceLocked(ctx context.Context, epoch, now int64) (reading, bool) {
+	touched, ok := s.changes.since(epoch, now)
+	if !ok || len(touched) > mostTouched {
+		return reading{}, false
+	}
+	rows, links, err := s.readTouchedLocked(ctx, touched)
+	return reading{epoch: now, some: true, touched: touched, rows: rows, links: links}, err == nil
 }
 
 func (s *Store) readTouchedLocked(ctx context.Context, touched map[domain.Ref]touch) (rows []storedRow, links []storedLink, err error) {

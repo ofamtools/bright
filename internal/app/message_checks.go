@@ -49,7 +49,7 @@ func (c *messageChecks) flag(rec domain.Record, why string) {
 
 func (l *library) loadMessageChecks(open []domain.Record) messageChecks {
 	out := newMessageChecks()
-	found, err := l.store.OpenChecks(context.Background())
+	found, err := l.shown().OpenChecks(context.Background())
 	if err != nil {
 		return out
 	}
@@ -64,7 +64,7 @@ func (l *library) loadMessageChecks(open []domain.Record) messageChecks {
 			}
 			continue
 		}
-		if rec, err := l.store.Get(context.Background(), domain.Ref{Kind: "message", ID: c.MessageID}); err == nil {
+		if rec, ok := l.reads.record(domain.Ref{Kind: "message", ID: c.MessageID}); ok {
 			out.flag(rec, c.Reason)
 		}
 	}

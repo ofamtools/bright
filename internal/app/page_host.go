@@ -273,7 +273,7 @@ func (d pageSnapshot) ProjectMark(rec domain.Record) page.ProjectMark {
 	return d.lib.projectMark(rec)
 }
 
-func (d pageSnapshot) Current(ref domain.Ref) (domain.Record, bool) { return d.app.recordFor(ref) }
+func (d pageSnapshot) Current(ref domain.Ref) (domain.Record, bool) { return d.app.shownRecordFor(ref) }
 
 func (d pageSnapshot) Dots(rec domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return d.app.dotStrip(rec, true)
@@ -913,8 +913,21 @@ func (l *library) cachedRecords(kind string) iter.Seq[domain.Record] {
 	return slices.Values(list)
 }
 
-// recordFor finds one record, in memory first.
+// recordFor finds one record for an action, in memory first. What another process has just saved
+// counts too, so a frame asks shownRecordFor instead.
 func (a *App) recordFor(ref domain.Ref) (domain.Record, bool) {
+	return a.recordOr(ref, func() (domain.Record, bool) {
+		rec, err := a.store.Get(a.ctxBG(), ref)
+		return rec, err == nil
+	})
+}
+
+// shownRecordFor finds one record for a frame, only in memory.
+func (a *App) shownRecordFor(ref domain.Ref) (domain.Record, bool) {
+	return a.recordOr(ref, func() (domain.Record, bool) { return a.reads.record(ref) })
+}
+
+func (a *App) recordOr(ref domain.Ref, saved func() (domain.Record, bool)) (domain.Record, bool) {
 	if ref.Kind == "pane" {
 		if p, ok := a.livePane(ref.ID); ok {
 			return a.mail.livePaneRecord(p), true
@@ -923,7 +936,7 @@ func (a *App) recordFor(ref domain.Ref) (domain.Record, bool) {
 	if rec, ok := a.ui.loaded(ref); ok {
 		return rec, true
 	}
-	if rec, err := a.store.Get(a.ctxBG(), ref); err == nil {
+	if rec, ok := saved(); ok {
 		return rec, true
 	}
 	return a.virtualFSRecord(ref)

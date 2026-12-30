@@ -19,6 +19,9 @@ type library struct {
 	projectIdx *projectIndex
 }
 
+// shown is the window that the frames read from.
+func (l *library) shown() *store.Window { return l.reads.shown() }
+
 // searching finds records and lines, in the way that the owner chose.
 type searching struct {
 	store       *store.Store

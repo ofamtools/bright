@@ -184,9 +184,21 @@ func (s *Store) execMessage(ctx context.Context, query string, args ...any) (int
 	if err != nil {
 		return 0, err
 	}
+	s.sideWrites++
 	res, err := db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// sideState names a state of the tables that execMessage writes: our own writes, and what
+// CheckOutside saw of others.
+type sideState struct{ own, outside int64 }
+
+// sideNow is false when nobody looks for the writes of other processes.
+func (s *Store) sideNow() (sideState, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return sideState{own: s.sideWrites, outside: s.outside.seen()}, s.outside.looked()
 }

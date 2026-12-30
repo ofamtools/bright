@@ -252,7 +252,7 @@ func TestAWriteLeavesUnchangedAutomaticRelationsAlone(t *testing.T) {
 	if _, err := st.Relate(ctx, task, "references", hand, nil); err != nil {
 		t.Fatal(err)
 	}
-	m := st.NewMirror()
+	m := newMirror(st)
 	if _, err := m.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -68,8 +68,10 @@ func lockedOut(err error) error {
 	return nil
 }
 
-func (s *Store) notedVersion(ctx context.Context) (string, error) {
-	rec, err := s.Get(ctx, dataVersionRef())
+func (s *Store) notedVersion(ctx context.Context) (string, error) { return notedVersion(ctx, s.Get) }
+
+func notedVersion(ctx context.Context, get getter) (string, error) {
+	rec, err := get(ctx, dataVersionRef())
 	if errors.Is(err, ErrNotFound) {
 		return "", nil
 	}
@@ -78,11 +80,18 @@ func (s *Store) notedVersion(ctx context.Context) (string, error) {
 
 // SavedBy is the release that moved the saved data on. Data from before Bright noted that have
 // only the changes of each release. It is empty when there are none either, and for new data.
-func (s *Store) SavedBy(ctx context.Context) (string, error) {
-	if v, err := s.notedVersion(ctx); err != nil || buildinfo.Newer(v, "v0.0.0") {
+func (s *Store) SavedBy(ctx context.Context) (string, error) { return savedBy(ctx, s.Get, s.List) }
+
+type (
+	getter func(context.Context, domain.Ref) (domain.Record, error)
+	lister func(context.Context, domain.Query) ([]domain.Record, error)
+)
+
+func savedBy(ctx context.Context, get getter, list lister) (string, error) {
+	if v, err := notedVersion(ctx, get); err != nil || buildinfo.Newer(v, "v0.0.0") {
 		return v, err
 	}
-	recs, err := s.List(ctx, domain.Query{Kind: "change", IncludeArchived: true})
+	recs, err := list(ctx, domain.Query{Kind: "change", IncludeArchived: true})
 	if err != nil {
 		return "", err
 	}

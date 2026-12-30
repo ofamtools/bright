@@ -1,0 +1,6 @@
+{
+  "note": "Ways around the Store that were there before TestStoreFacadeBoundary, by file and kind. Lower a number when one is gone; never raise one. internal/actionhistory reads the rows that the Store hands it.",
+  "uses": {
+    "internal/actionhistory/store.go": {"database": 1}
+  }
+}

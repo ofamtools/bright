@@ -44,7 +44,7 @@ func (l *library) referenceLabel(kind, id string) string {
 		return label
 	}
 	label := id
-	if target, err := l.store.Get(context.Background(), ref); err == nil {
+	if target, ok := l.reads.record(ref); ok {
 		label = recordLabel(target, l.ui.schemaFor(kind).EffectiveLabelProp())
 	}
 	l.ui.setLabel(ref, label)
@@ -79,7 +79,7 @@ func (l *library) formRefLabel(targetKind, id string) string {
 	if strings.TrimSpace(id) == "" {
 		return "(none)"
 	}
-	if rec, err := l.store.Get(context.Background(), domain.Ref{Kind: targetKind, ID: id}); err == nil {
+	if rec, ok := l.reads.record(domain.Ref{Kind: targetKind, ID: id}); ok {
 		return rec.Title()
 	}
 	return id

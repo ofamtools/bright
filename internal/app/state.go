@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -84,7 +85,7 @@ const (
 type dataCache struct {
 	lists              *cache.EpochCache // every list of records that pages show: see cachedLists
 	lazyKinds          map[string]bool   // nouns lazily cached on demand in lists
-	stored             *store.Mirror
+	stored             *store.Window
 	from               listInputs       // what the lists were made with, besides the records
 	listed             map[string]int64 // the load that last made the list of a noun, "" for all
 	keys               []domain.Record  // what the keymap has
@@ -190,10 +191,8 @@ func (c *dataCache) projectMembers(id string) map[domain.Ref]bool {
 
 // settingValue is like settingString, but an empty value is a choice of the user.
 func (c *dataCache) settingValue(id, missing string) string {
-	for _, s := range c.list(settingsKey) {
-		if s.ID == id {
-			return strings.TrimSpace(s.StringProp("value"))
-		}
+	if s, ok := c.setting(id); ok {
+		return strings.TrimSpace(s.StringProp("value"))
 	}
 	return missing
 }
@@ -206,8 +205,15 @@ func (c *dataCache) find(key cache.CacheKey, id string) (domain.Record, bool) {
 	return domain.Record{}, false
 }
 
-func (c *dataCache) setting(id string) (domain.Record, bool) { return c.find(settingsKey, id) }
-func (c *dataCache) theme(id string) (domain.Record, bool)   { return c.find("theme", id) }
+// setting is one of the list of settings, without looking through the list.
+func (c *dataCache) setting(id string) (domain.Record, bool) {
+	if c.stored == nil {
+		return domain.Record{}, false
+	}
+	return c.stored.Setting(id)
+}
+
+func (c *dataCache) theme(id string) (domain.Record, bool) { return c.find("theme", id) }
 
 func (c *dataCache) loadedEpoch() int64 { return c.epoch }
 func (c *dataCache) markedRecords() int { return c.marked }
@@ -231,14 +237,7 @@ func (c *dataCache) storedList(kind string) []domain.Record {
 }
 
 func (c *dataCache) settingString(id, fallback string) string {
-	for _, s := range c.list(settingsKey) {
-		if s.ID == id {
-			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
-				return v
-			}
-		}
-	}
-	return fallback
+	return cmp.Or(c.settingValue(id, ""), fallback)
 }
 
 // label is the name of a record that was looked up since the last load.

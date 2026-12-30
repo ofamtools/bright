@@ -165,14 +165,14 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 		}
 	}
 	ctx := context.Background()
-	g, err := a.store.ConnectedGraph(ctx, ref, depth)
+	g, err := a.reads.shown().ConnectedGraph(ctx, ref, depth)
 	if err != nil {
 		// Fallback for ephemeral live mux panes or in-memory file/dir records not yet persisted in SQLite.
 		if ref.Kind == "pane" {
 			if p, ok := a.livePane(ref.ID); ok {
 				g = store.ConnectedGraph{Root: paneToRecord(p)}
 				if p.TaskID != "" {
-					if tk, err := a.store.Get(ctx, domain.Ref{Kind: "task", ID: p.TaskID}); err == nil {
+					if tk, ok := a.reads.record(domain.Ref{Kind: "task", ID: p.TaskID}); ok {
 						g.Direct = append(g.Direct, store.ConnectedNode{
 							Record: tk, Direction: "out", Edge: "taskId", Auto: true, Depth: 1,
 						})
@@ -203,7 +203,7 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 
 	g.Root = enrichFSShowRoot(g.Root, a.ui.settingString("ui.file_reader", "rich") == "plain")
 
-	hist, _ := a.store.RecordHistory(ctx, ref, 30)
+	hist, _ := a.reads.shown().RecordHistory(ctx, ref, 30)
 	out := page.Graph{
 		Root:     g.Root,
 		Direct:   toPageNeighbors(g.Direct),
@@ -237,7 +237,7 @@ func (a *App) labelForRef(ref domain.Ref) string {
 	if lbl, ok := a.ui.label(ref); ok && lbl != "" {
 		return lbl
 	}
-	if rec, err := a.store.Get(context.Background(), ref); err == nil {
+	if rec, ok := a.reads.record(ref); ok {
 		lbl := rec.Title()
 		a.ui.setLabel(ref, lbl)
 		return lbl
@@ -258,15 +258,7 @@ func showRecordSummary(rec domain.Record) string {
 }
 
 func (u *uiState) relateTopNouns() []string {
-	raw := "task,project,pane,lane,document,pr,question,command"
-	for _, s := range u.listOf(settingsKey) {
-		if s.ID == "ui.relate_top_nouns" {
-			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
-				raw = v
-			}
-			break
-		}
-	}
+	raw := u.settingString("ui.relate_top_nouns", "task,project,pane,lane,document,pr,question,command")
 	var out []string
 	seen := map[string]bool{}
 	for _, tok := range strings.Split(raw, ",") {
