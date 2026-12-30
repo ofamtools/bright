@@ -11,8 +11,8 @@ import (
 )
 
 const turnsUsage = `Usage:
-  bright turns texts ID   the prompt and all that the agent wrote for a turn, read from the
-                          file of the agent; nothing is stored`
+  mab turns texts ID   the prompt and all that the agent wrote for a turn, read from the
+                       file of the agent; nothing is stored`
 
 func RunTurnsCommand(ctx context.Context, dbPath string, args []string) error {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {

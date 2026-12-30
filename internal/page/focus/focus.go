@@ -37,19 +37,23 @@ type cursorTop int
 func (t cursorTop) Top() int { return int(t) }
 
 type Page struct {
-	host         *declarative.Host
-	filter       filter
-	cursor       cursorTop
-	filterBar    bool // outer container focus on the filter chip bar
-	filterInside bool // inside the filter chip bar selecting a chip
-	filterCursor filter
-	reports      domain.ReportTurns // the turn that each report on screen is about
-	all          []item
-	width        int
-	height       int
-	inset        page.Inset
-	ruler        *render.Screen
+	host           *declarative.Host
+	filter         filter
+	cursor         cursorTop
+	filterBar      bool // outer container focus on the filter chip bar
+	filterInside   bool // inside the filter chip bar selecting a chip
+	filterCursor   filter
+	welcomeCard    int  // selected quick-start card (0..3) when workspace is empty
+	workspaceEmpty bool // true when the workspace has no Focus items to show
+	reports        domain.ReportTurns
+	all            []item
+	width          int
+	height         int
+	inset          page.Inset
+	ruler          *render.Screen
 }
+
+var welcomeCardIDs = []string{"project", "agent", "task", "demo"}
 
 // Specs returns the page and its preview modal, which falls back to the page's focused item.
 func Specs() (full, preview page.Spec) {
@@ -63,6 +67,10 @@ func Specs() (full, preview page.Spec) {
 		key("j", "inFilterBar", "leave_filter_bar", 0), key("down", "inFilterBar", "leave_filter_bar", 0),
 		key("h", "filterInside", "filter_step", -1), key("left", "filterInside", "filter_step", -1),
 		key("l", "filterInside", "filter_step", 1), key("right", "filterInside", "filter_step", 1),
+		key("h", "welcome", "welcome_step", -1), key("left", "welcome", "welcome_step", -1),
+		key("l", "welcome", "welcome_step", 1), key("right", "welcome", "welcome_step", 1),
+		key("j", "welcome", "welcome_row", 1), key("down", "welcome", "welcome_row", 1),
+		key("k", "welcome && welcomeBottom", "welcome_row", -1), key("up", "welcome && welcomeBottom", "welcome_row", -1),
 		key("esc", "inFilterBar", "esc", 0),
 	}}
 	return full, page.Spec{New: func() page.Page { return &Preview{page: p} }, Keys: previewKeys()}
@@ -113,7 +121,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			extra["filterBar"] = "true"
 		}
 	} else {
-		if f.Cursor.At == 0 {
+		if p.workspaceEmpty {
+			extra["welcome"] = "true"
+			if p.welcomeCard >= 2 {
+				extra["welcomeBottom"] = "true"
+			} else {
+				extra["atTop"] = "true"
+			}
+		} else if f.Cursor.At == 0 {
 			extra["atTop"] = "true"
 		}
 		if settingBool(s, "ui.dot_container_focus", true) {
@@ -122,6 +137,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if len(extra) > 0 {
 		f.Extra = extra
+	}
+	if p.workspaceEmpty && !p.inFilterBar() {
+		f.SetAcross(p.welcomeCard % 2)
 	}
 	return f
 }
@@ -186,6 +204,18 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 				p.filterCursor = p.filter
 			}
 			return nil, true
+		case "action":
+			p.filterBar, p.filterInside = false, false
+			if in.ID == "show_all" {
+				p.filter, p.filterCursor = showAll, showAll
+				p.host.Reset()
+				return []page.Effect{page.Status{Text: "Focus filter -> " + p.filter.name()}}, true
+			}
+			if idx := slices.Index(welcomeCardIDs, in.ID); idx >= 0 {
+				p.welcomeCard = idx
+				return p.activateWelcome(idx), true
+			}
+			return nil, true
 		case "row", "section":
 			p.filterBar, p.filterInside = false, false
 			if in.Double {
@@ -227,6 +257,26 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		n := len(filterNames)
 		p.filterCursor = filter((int(p.filterCursor) + in.N%n + n) % n)
 		return say("Filter chip -> " + p.filterCursor.name() + " (enter apply · esc back)")
+	case "welcome_step":
+		if !p.workspaceEmpty || p.inFilterBar() {
+			return nil
+		}
+		if col := p.welcomeCard % 2; in.N < 0 && col > 0 {
+			p.welcomeCard--
+		} else if in.N > 0 && col < 1 {
+			p.welcomeCard++
+		}
+		return nil
+	case "welcome_row":
+		if !p.workspaceEmpty || p.inFilterBar() {
+			return nil
+		}
+		if in.N > 0 && p.welcomeCard < 2 {
+			p.welcomeCard += 2
+		} else if in.N < 0 && p.welcomeCard >= 2 {
+			p.welcomeCard -= 2
+		}
+		return nil
 	case "esc":
 		if p.filterInside {
 			p.filterInside, p.filterBar = false, true
@@ -250,7 +300,24 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			p.host.Reset()
 			return say("Focus filter -> " + p.filter.name())
 		}
+		if p.workspaceEmpty {
+			return p.activateWelcome(p.welcomeCard)
+		}
 		return []page.Effect{page.Follow{Record: p.Facts(s).Focused}}
+	}
+	return nil
+}
+
+func (p *Page) activateWelcome(idx int) []page.Effect {
+	switch idx {
+	case 0:
+		return []page.Effect{page.Bound{Action: "project.create"}}
+	case 1:
+		return []page.Effect{page.Bound{Action: "pane.spawn"}}
+	case 2:
+		return []page.Effect{page.Bound{Action: "task.create"}}
+	case 3:
+		return []page.Effect{page.Status{Text: "Run `mab --demo` for a populated demo workspace, or `mab setup sync` to opt in to agent skills and hooks"}}
 	}
 	return nil
 }
@@ -300,6 +367,7 @@ func rowKindOf(section string) string {
 func (p *Page) read(s page.Snapshot) declarative.Reading {
 	p.all = items(p.filter, s)
 	all := p.all
+	p.workspaceEmpty = len(all) == 0 && (p.filter == showAll || p.filter == showUnread || len(items(showAll, s)) == 0)
 	insetRoom := max(1, p.height-listTop-listBottom-headings)
 	out := declarative.Reading{Values: func() []value.Field { return p.pageValues(all, s) }}
 	for idx, it := range all {
@@ -347,8 +415,10 @@ func (p *Page) pageValues(all []item, s page.Snapshot) []value.Field {
 	}
 	return []value.Field{
 		declarative.Text("greeting", greeting(now.Hour())+" · Status Updates"),
-		declarative.Text("subtitle", fmt.Sprintf("bright · %s · %d unread reports · %d running services · %d Today tasks · %d decisions",
+		declarative.Text("subtitle", fmt.Sprintf("Mabuchii · %s · %d unread reports · %d running services · %d Today tasks · %d decisions",
 			now.Format("Monday, 2 January"), repCount, runCount, today, open)),
+		declarative.Flag("welcome", p.workspaceEmpty),
+		declarative.Text("welcomeCard", welcomeCardIDs[p.welcomeCard]),
 		declarative.Flag("inFilterBar", p.inFilterBar()), declarative.Flag("filterInside", p.filterInside),
 		declarative.Text("activeFilter", p.filter.name()), declarative.Text("fcur", p.filterCursor.name()),
 		declarative.Text("tabAll", " All "), declarative.Text("tabUnread", fmt.Sprintf(" Unread (%d) ", repCount)),

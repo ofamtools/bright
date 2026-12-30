@@ -72,7 +72,7 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		return r.runMCP(ctx, args[1:], stdin, stdout)
 	}
 
-	// Explicit `bright action run <id> [--k v | k=v | k:=json ...]`
+	// Explicit `mab action run <id> [--k v | k=v | k:=json ...]`
 	if args[0] == "action" && len(args) >= 3 && args[1] == "run" {
 		actionID := args[2]
 		spec, _ := r.dispatcher.ResolveActionSpec(ctx, actionID)
@@ -90,7 +90,7 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		return writeResult(stdout, res, asJSON)
 	}
 
-	// Catalog-driven `bright <noun> <verb> [--flag value | key=val | key:=json ...]`
+	// Catalog-driven `mab <noun> <verb> [--flag value | key=val | key:=json ...]`
 	noun := args[0]
 	if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {
 		r.printHelp(stdout, noun)
@@ -103,7 +103,7 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 	}
 	spec, ok := r.dispatcher.FindActionByNounVerb(ctx, noun, verb)
 	if !ok {
-		return fmt.Errorf("unknown command %q %q (run `bright help` to inspect catalog)", noun, verb)
+		return fmt.Errorf("unknown command %q %q (run `mab help` to inspect catalog)", noun, verb)
 	}
 
 	parsed, extraProps, asJSON, err := parseFlagsWithExtras(spec, args[2:])
@@ -214,7 +214,7 @@ func (r *Runner) runMCP(ctx context.Context, args []string, stdin io.Reader, std
 		return err
 	case "call":
 		if len(args) < 2 {
-			return fmt.Errorf("usage: bright mcp call <tool-name> [json | --param value | key=val | key:=json ...]")
+			return fmt.Errorf("usage: mab mcp call <tool-name> [json | --param value | key=val | key:=json ...]")
 		}
 		toolName := args[1]
 		spec, _ := r.dispatcher.ResolveActionSpec(ctx, toolName)
@@ -248,19 +248,19 @@ func (r *Runner) runMCP(ctx context.Context, args []string, stdin io.Reader, std
 }
 
 func (r *Runner) printHelp(w io.Writer, nounFilter string) {
-	fmt.Fprintln(w, "bright — zero-lag multi-agent TUI, terminal multiplexer, extensible data admin & MCP server")
+	fmt.Fprintln(w, "mab — zero-lag multi-agent TUI, terminal multiplexer, extensible data admin & MCP server")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Usage:")
-	fmt.Fprintln(w, "  bright [--demo] [--db path]          Launch interactive TUI dashboard")
-	fmt.Fprintln(w, "  bright version | --version | -v      Show version, commit, and build info")
-	fmt.Fprintln(w, "  bright about [--json]                Show architecture, DB, and harness status")
-	fmt.Fprintln(w, "  bright <noun> <verb> [--param val]   Execute any catalog action via CLI")
-	fmt.Fprintln(w, "  bright action run <id> [--param val] Execute any action by full catalog ID")
-	fmt.Fprintln(w, "  bright mcp serve|list|call           JSON-RPC 2.0 MCP gateway (100% catalog parity)")
-	fmt.Fprintln(w, "  bright web [PATH|open|url|serve|actions] Open a file/dir or the live local Web UI")
-	fmt.Fprintln(w, "  bright setup [sync|status|purge]     Install/sync the bright agent skill & guidance")
-	fmt.Fprintln(w, "  bright turns texts ID                All that the agent wrote for a turn, from its own file")
-	fmt.Fprintln(w, "  bright skill | bright prime          Print agent playbook or live pane/task context")
+	fmt.Fprintln(w, "  mab [--demo] [--db path]          Launch interactive TUI dashboard")
+	fmt.Fprintln(w, "  mab version | --version | -v      Show version, commit, and build info")
+	fmt.Fprintln(w, "  mab about [--json]                Show architecture, DB, and harness status")
+	fmt.Fprintln(w, "  mab <noun> <verb> [--param val]   Execute any catalog action via CLI")
+	fmt.Fprintln(w, "  mab action run <id> [--param val] Execute any action by full catalog ID")
+	fmt.Fprintln(w, "  mab mcp serve|list|call           JSON-RPC 2.0 MCP gateway (100% catalog parity)")
+	fmt.Fprintln(w, "  mab web [PATH|open|url|serve|actions] Open a file/dir or the live local Web UI")
+	fmt.Fprintln(w, "  mab setup [sync|status|purge]     Install/sync the Mabuchii agent skill & guidance")
+	fmt.Fprintln(w, "  mab turns texts ID                All that the agent wrote for a turn, from its own file")
+	fmt.Fprintln(w, "  mab skill | mab prime             Print agent playbook or live pane/task context")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Catalog Actions:")
 	for _, spec := range r.dispatcher.AllActionSpecs(context.Background()) {

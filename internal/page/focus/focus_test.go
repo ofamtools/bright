@@ -505,3 +505,72 @@ func TestClickFilterChipAndListRow(t *testing.T) {
 		t.Fatalf("after clicking services chip: size=%d focused=%q", f.Cursor.Size, f.Focused.ID)
 	}
 }
+
+func TestEmptyWorkspaceWelcomeQuickStartCards(t *testing.T) {
+	empty := data{}
+	full, _ := Specs()
+	p := full.New()
+	sc := render.NewScreen(110, 26)
+	pal := render.DefaultPalette()
+	p.Do(page.Settle{W: 110, H: 26}, empty)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 110, H: 26}, Palette: pal, Live: true}, empty)
+
+	// Facts reports welcome mode at top-left card (col 0, top row).
+	f := p.Facts(empty)
+	if f.Extra["welcome"] != "true" || f.Extra["atTop"] != "true" || f.Extra["welcomeBottom"] == "true" || f.Extra["across"] != "0" {
+		t.Fatalf("empty workspace Facts = %v", f.Extra)
+	}
+
+	// All four quick-start cards expose clickable action hit zones.
+	hits := map[string]render.HitZone{}
+	for y := range 26 {
+		for x := range 110 {
+			hz, ok := sc.HitAt(x, y)
+			if ok && hz.Kind == "action" {
+				hits[hz.ID] = hz
+			}
+		}
+	}
+	for _, id := range []string{"project", "agent", "task", "demo"} {
+		if _, ok := hits[id]; !ok {
+			t.Fatalf("missing welcome card hit zone %q; got %v", id, hits)
+		}
+	}
+
+	// Keyboard navigation across the 2x2 grid + Enter activation.
+	expect(t, do(p, empty, "open"), page.Bound{Action: "project.create"})
+	p.Do(page.Command{Name: "welcome_step", N: 1}, empty)
+	if got := p.Facts(empty).Extra["across"]; got != "1" {
+		t.Fatalf("after right step across=%q, want 1", got)
+	}
+	expect(t, do(p, empty, "open"), page.Bound{Action: "pane.spawn"})
+	p.Do(page.Command{Name: "welcome_row", N: 1}, empty)
+	if f := p.Facts(empty); f.Extra["welcomeBottom"] != "true" || f.Extra["atTop"] == "true" {
+		t.Fatalf("bottom row Facts = %v", f.Extra)
+	}
+	p.Do(page.Command{Name: "welcome_step", N: -1}, empty)
+	expect(t, do(p, empty, "open"), page.Bound{Action: "task.create"})
+
+	// Click on the demo card focuses it and returns the CLI quick-start status hint.
+	eff := p.Do(page.Click{Kind: "action", ID: "demo"}, empty)
+	if len(eff) != 1 {
+		t.Fatalf("demo card click effects = %+v", eff)
+	}
+	st, ok := eff[0].(page.Status)
+	if !ok || st.Text == "" {
+		t.Fatalf("demo card click expected page.Status, got %+v", eff[0])
+	}
+
+	// Filtered-empty state on a populated workspace offers a clickable Show All pill.
+	populated := data{records: []domain.Record{rec("task", "t1", nil)}}
+	p2 := full.New()
+	p2.Do(page.Click{Kind: "tab", ID: "services"}, populated)
+	if f := p2.Facts(populated); f.Extra["welcome"] == "true" {
+		t.Fatalf("populated workspace with empty Services filter must not show welcome: %v", f.Extra)
+	}
+	p2.Do(page.Click{Kind: "action", ID: "show_all"}, populated)
+	if f := p2.Facts(populated); f.Cursor.Size != 1 || f.Focused.ID != "t1" {
+		t.Fatalf("after show_all click: size=%d focused=%q", f.Cursor.Size, f.Focused.ID)
+	}
+}
