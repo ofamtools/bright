@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,5 +85,58 @@ func TestSerialQueueLimitsEnforceMaxReadyMaxBatchAndMaxRetries(t *testing.T) {
 	rec2, _ := l.st.Get(ctx, e2.Ref())
 	if rec2.StringProp("state") != domain.EntryWaitsForYou {
 		t.Fatalf("after 2nd clash with clashLimit=1: state=%q, want waits_for_you", rec2.StringProp("state"))
+	}
+}
+
+func TestSerialQueueStringTypedLimitsAndForwardMovingGiveBackMessage(t *testing.T) {
+	// String-typed limits (as written by CLI `record set`) must still enforce serial limits.
+	l := newLaundry(t, map[string]any{
+		"maxReady": "1", "maxBatch": "1", "maxRetries": "1", "clashLimit": "1",
+	})
+	ctx := context.Background()
+	for _, b := range []string{"a", "b"} {
+		l.add(b, b+"1")
+	}
+	entries, err := entriesOf(ctx, l.st, "basket", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if _, err := l.st.Patch(ctx, e.Ref(), map[string]any{
+			"state": domain.EntryReady, "readyAt": stamp(l.now), "readyCommit": e.StringProp("commit"),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run, err := l.st.Create(ctx, "run", "run-serial-str", map[string]any{"pipelineId": "Dry", "status": "running"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	taken, err := Take(ctx, l.st, "basket", run.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(taken.EntryIDs) != 1 {
+		t.Fatalf("Take with string maxBatch=\"1\" returned %d entries, want 1", len(taken.EntryIDs))
+	}
+
+	// Give-back notification must instruct the agent to move forward, not repair previous work.
+	var told string
+	l.k.Use(func(_ context.Context, _ string, text string) (string, error) {
+		told = text
+		return "Told", nil
+	}, nil, nil)
+	if _, err := l.st.Patch(ctx, entries[0].Ref(), map[string]any{"paneId": "pane-agent-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := GiveBack(ctx, l.st, entries[0].ID, "Merge conflict with origin/main"); err != nil {
+		t.Fatal(err)
+	}
+	l.look(time.Second)
+	if !strings.Contains(told, "move this branch forward") {
+		t.Fatalf("give-back message should instruct moving forward, got:\n%s", told)
+	}
+	if strings.Contains(told, "When it is repaired") {
+		t.Fatalf("give-back message must not tell agent to repair previous work, got:\n%s", told)
 	}
 }

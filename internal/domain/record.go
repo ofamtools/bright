@@ -3,6 +3,7 @@ package domain
 import (
 	"maps"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -112,7 +113,8 @@ func (r Record) BoolProp(name string) bool {
 	}
 }
 
-// IntProp returns an int property value or 0.
+// IntProp returns an int property value or 0. Numeric strings (such as values
+// saved via CLI `record set`) are parsed just like BoolProp parses string bools.
 func (r Record) IntProp(name string) int {
 	v, ok := r.Prop(name)
 	if !ok || v == nil {
@@ -125,6 +127,15 @@ func (r Record) IntProp(name string) int {
 		return int(t)
 	case float64:
 		return int(t)
+	case string:
+		s := strings.TrimSpace(t)
+		if s == "" {
+			return 0
+		}
+		if n, err := strconv.Atoi(s); err == nil {
+			return n
+		}
+		return 0
 	default:
 		return 0
 	}

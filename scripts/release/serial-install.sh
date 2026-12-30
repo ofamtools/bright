@@ -14,7 +14,7 @@ bin=$(command -v mab || command -v bright)
 "$HERE/link-aliases.sh" "$HOME/bin" >/dev/null
 
 ver_json=$("$HERE/upgrade-running.sh")
-ver=$(printf '%s\n' "$ver_json" | tail -n 1 | jq -r '.version // ""')
+ver=$(printf '%s\n' "$ver_json" | jq -rs 'last | .version // ""')
 [ -n "$ver" ] || ver="$tag"
 
 "$bin" page create \
@@ -29,4 +29,4 @@ The daemon runs it already. Your windows still have the version they began with.
 - What is new stands on the What's new page.
 - The program from before is beside the new one: \`~/bin/mab.old\`." >&2 || true
 
-jq -n --arg version "$ver" '{version: $version}'
+jq -cn --arg version "$ver" '{version: $version}'
