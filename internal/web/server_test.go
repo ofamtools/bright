@@ -3,17 +3,24 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/store"
@@ -75,8 +82,8 @@ func TestWebServerEndpointsAndActions(t *testing.T) {
 	if bootResp.StatusCode != http.StatusSeeOther || bootResp.Header.Get("Location") != "/" {
 		t.Fatalf("GET /?token= expected 303 -> /, got %d -> %q", bootResp.StatusCode, bootResp.Header.Get("Location"))
 	}
-	if sc := bootResp.Header.Get("Set-Cookie"); !strings.Contains(sc, authCookieName+"=") || !strings.Contains(sc, "HttpOnly") || !strings.Contains(sc, "SameSite=Strict") {
-		t.Fatalf("expected HttpOnly SameSite=Strict auth cookie, got %q", sc)
+	if sc := bootResp.Header.Get("Set-Cookie"); !strings.Contains(sc, authCookieName+"=") || !strings.Contains(sc, "HttpOnly") || !strings.Contains(sc, "SameSite=Lax") {
+		t.Fatalf("expected HttpOnly SameSite=Lax auth cookie, got %q", sc)
 	}
 
 	// Unauthenticated API requests must be rejected with 401.
@@ -392,5 +399,368 @@ func TestWebServerFileStoreIndexPath(t *testing.T) {
 	}
 	if _, err := os.Stat(tokPath); !os.IsNotExist(err) {
 		t.Fatalf("expected token file removed on Stop, err=%v", err)
+	}
+}
+
+func TestWebAuthLoginFormAndPasswordSession(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "1")
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: SettingWebPassword}, "value", "lan-secret-42"); err != nil {
+		t.Fatalf("set web.password: %v", err)
+	}
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	disp := dispatch.New(st, cat, m, pipeline.NewEngine(st, m, nil))
+	srv := NewServer(st, cat, m, disp, "127.0.0.1:0")
+	baseURL, err := srv.Start()
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	defer srv.Stop(context.Background())
+
+	// Browser Accept: text/html hitting /md/... gets styled Mabu Web Login HTML preserving next.
+	req, _ := http.NewRequest(http.MethodGet, baseURL+"/md/files/tmp/demo.md?sort=name", nil)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET /md as browser: %v", err)
+	}
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	body := string(bodyBytes)
+	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("expected 401 HTML login page, got status=%d ct=%q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	if !strings.Contains(body, "Mabu Web Login") || !strings.Contains(body, "/md/files/tmp/demo.md?sort=name") {
+		t.Fatalf("login HTML missing title or preserved next path: %s", body)
+	}
+
+	// POST /api/auth/session with configured web.password sets cookie and unlocks /api/overview.
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	badRes, err := client.Post(baseURL+"/api/auth/session", "application/json", strings.NewReader(`{"password":"wrong"}`))
+	if err != nil {
+		t.Fatalf("bad password post: %v", err)
+	}
+	_ = badRes.Body.Close()
+	if badRes.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for wrong password, got %d", badRes.StatusCode)
+	}
+
+	okRes, err := client.Post(baseURL+"/api/auth/session", "application/json", strings.NewReader(`{"password":"lan-secret-42"}`))
+	if err != nil {
+		t.Fatalf("password session post: %v", err)
+	}
+	_ = okRes.Body.Close()
+	if okRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for valid web.password, got %d", okRes.StatusCode)
+	}
+
+	ovRes, err := client.Get(baseURL + "/api/overview")
+	if err != nil {
+		t.Fatalf("cookie GET /api/overview: %v", err)
+	}
+	_ = ovRes.Body.Close()
+	if ovRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 with session cookie, got %d", ovRes.StatusCode)
+	}
+}
+
+func TestWebAllowedLocalRootsIncludesSavedDocumentsAndAttachments(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "1")
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	disp := dispatch.New(st, cat, m, pipeline.NewEngine(st, m, nil))
+	srv := NewServer(st, cat, m, disp, "127.0.0.1:0")
+	baseURL, err := srv.Start()
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	defer srv.Stop(context.Background())
+
+	galleryDir := t.TempDir()
+	nestedDir := filepath.Join(galleryDir, "astra", "web")
+	if err := os.MkdirAll(nestedDir, 0o755); err != nil {
+		t.Fatalf("mkdir nested: %v", err)
+	}
+	indexHTML := filepath.Join(galleryDir, "index.html")
+	siblingHTML := filepath.Join(galleryDir, "mockup-2.html")
+	nestedHTML := filepath.Join(nestedDir, "mockup-1.html")
+	_ = os.WriteFile(indexHTML, []byte("<h1>Gallery Index</h1>"), 0o644)
+	_ = os.WriteFile(siblingHTML, []byte("<h1>Mockup 2</h1>"), 0o644)
+	_ = os.WriteFile(nestedHTML, []byte("<h1>Nested Mockup 1</h1>"), 0o644)
+
+	authGet := func(absFile string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, baseURL+"/md/files"+filepath.ToSlash(absFile), nil)
+		req.Header.Set("Authorization", "Bearer "+srv.AuthToken())
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET %s: %v", absFile, err)
+		}
+		b, _ := io.ReadAll(r.Body)
+		_ = r.Body.Close()
+		return r.StatusCode, string(b)
+	}
+
+	// Before registering the document, access outside project roots is 403.
+	if code, _ := authGet(indexHTML); code != http.StatusForbidden {
+		t.Fatalf("expected 403 before document record exists, got %d", code)
+	}
+
+	// Register saved document record pointing to index.html.
+	if _, err := st.Create(ctx, "document", "doc-gallery", map[string]any{"title": "Dashboard Gallery", "path": indexHTML}); err != nil {
+		t.Fatalf("create document: %v", err)
+	}
+
+	for _, tc := range []struct {
+		file string
+		want string
+	}{
+		{indexHTML, "Gallery Index"},
+		{siblingHTML, "Mockup 2"},
+		{nestedHTML, "Nested Mockup 1"},
+	} {
+		code, body := authGet(tc.file)
+		if code != http.StatusOK || !strings.Contains(body, tc.want) {
+			t.Fatalf("GET %s: status=%d body=%q (want %q)", tc.file, code, body, tc.want)
+		}
+	}
+}
+
+func TestWebUploadAndBidirectionalDownloadShelf(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "1")
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: SettingWebUploadPassword}, "value", "drop-pass-99"); err != nil {
+		t.Fatalf("set upload password: %v", err)
+	}
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	disp := dispatch.New(st, cat, m, pipeline.NewEngine(st, m, nil))
+	srv := NewServer(st, cat, m, disp, "127.0.0.1:0")
+	attDir := t.TempDir()
+	srv.SetAttachmentsDir(attDir)
+	baseURL, err := srv.Start()
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	defer srv.Stop(context.Background())
+
+	// GET /upload with upload password configured renders the unlockable file drop HTML page.
+	pageRes, err := http.Get(baseURL + "/upload")
+	if err != nil {
+		t.Fatalf("GET /upload: %v", err)
+	}
+	pageBody, _ := io.ReadAll(pageRes.Body)
+	_ = pageRes.Body.Close()
+	if pageRes.StatusCode != http.StatusOK || !strings.Contains(string(pageBody), "Mabu File Transfer") {
+		t.Fatalf("unexpected GET /upload: status=%d", pageRes.StatusCode)
+	}
+
+	uploadFile := func(password, headerPW, name, content string) *http.Response {
+		t.Helper()
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		if password != "" {
+			_ = mw.WriteField("password", password)
+		}
+		fw, _ := mw.CreateFormFile("file", name)
+		_, _ = io.WriteString(fw, content)
+		_ = mw.Close()
+		req, _ := http.NewRequest(http.MethodPost, baseURL+"/api/upload", &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		if headerPW != "" {
+			req.Header.Set("X-Upload-Password", headerPW)
+		}
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("POST /api/upload: %v", err)
+		}
+		return r
+	}
+
+	// Unauthenticated upload rejected with 401.
+	unauth := uploadFile("", "", "secret.txt", "nope")
+	_ = unauth.Body.Close()
+	if unauth.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated upload, got %d", unauth.StatusCode)
+	}
+
+	// Authenticated upload via X-Upload-Password sanitizes traversal name and creates attachment record.
+	okUp := uploadFile("", "drop-pass-99", "../../hello world.txt", "hello from phone!")
+	var upJSON map[string]any
+	_ = json.NewDecoder(okUp.Body).Decode(&upJSON)
+	_ = okUp.Body.Close()
+	if okUp.StatusCode != http.StatusOK || upJSON["ok"] != true {
+		t.Fatalf("upload failed (%d): %+v", okUp.StatusCode, upJSON)
+	}
+	savedPath, _ := upJSON["path"].(string)
+	if !strings.HasPrefix(savedPath, attDir) || strings.Contains(filepath.Base(savedPath), "..") {
+		t.Fatalf("unsafe saved path %q (want inside %q)", savedPath, attDir)
+	}
+	dlURL, _ := upJSON["url"].(string)
+	if !strings.HasPrefix(dlURL, "/api/upload/download/") {
+		t.Fatalf("unexpected download url %q", dlURL)
+	}
+
+	// GET /api/upload/files lists the uploaded file and GET /api/upload/download/<id> streams exact bytes.
+	listReq, _ := http.NewRequest(http.MethodGet, baseURL+"/api/upload/files", nil)
+	listReq.Header.Set("X-Upload-Password", "drop-pass-99")
+	listRes, err := http.DefaultClient.Do(listReq)
+	if err != nil {
+		t.Fatalf("GET /api/upload/files: %v", err)
+	}
+	listRaw, _ := io.ReadAll(listRes.Body)
+	_ = listRes.Body.Close()
+	if listRes.StatusCode != http.StatusOK || !strings.Contains(string(listRaw), "hello-world.txt") {
+		t.Fatalf("unexpected files list (%d): %s", listRes.StatusCode, string(listRaw))
+	}
+
+	dlReq, _ := http.NewRequest(http.MethodGet, baseURL+dlURL, nil)
+	dlReq.Header.Set("X-Upload-Password", "drop-pass-99")
+	dlRes, err := http.DefaultClient.Do(dlReq)
+	if err != nil {
+		t.Fatalf("GET %s: %v", dlURL, err)
+	}
+	dlBytes, _ := io.ReadAll(dlRes.Body)
+	_ = dlRes.Body.Close()
+	if dlRes.StatusCode != http.StatusOK || string(dlBytes) != "hello from phone!" {
+		t.Fatalf("download mismatch (%d): %q", dlRes.StatusCode, string(dlBytes))
+	}
+
+	// Ephemeral share session also unlocks uploads/downloads with its transfer password, and revokes on stop.
+	shareSt, err := srv.StartShare(ctx, 5, "", "lan")
+	if err != nil || !shareSt.Active || shareSt.Password == "" {
+		t.Fatalf("StartShare failed: st=%+v err=%v", shareSt, err)
+	}
+	shareUp := uploadFile(shareSt.Password, "", "from-share.txt", "ephemeral transfer")
+	_ = shareUp.Body.Close()
+	if shareUp.StatusCode != http.StatusOK {
+		t.Fatalf("upload with share password failed: %d", shareUp.StatusCode)
+	}
+	srv.StopShare()
+	afterStop := uploadFile(shareSt.Password, "", "after-stop.txt", "blocked")
+	_ = afterStop.Body.Close()
+	if afterStop.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 after StopShare, got %d", afterStop.StatusCode)
+	}
+}
+
+func TestWebSelfSignedTLSAndLANHostOrigin(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "1")
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bright.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("open file store: %v", err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: SettingWebTLSEnabled}, "value", true); err != nil {
+		t.Fatalf("enable web.tls_enabled: %v", err)
+	}
+
+	srv := NewServer(st, nil, nil, nil, "0.0.0.0:0")
+	baseURL, err := srv.Start()
+	if err != nil {
+		t.Fatalf("start tls web server: %v", err)
+	}
+	defer srv.Stop(context.Background())
+
+	if !strings.HasPrefix(baseURL, "https://") || !srv.TLSEnabled() {
+		t.Fatalf("expected https URL and TLSEnabled=true, got %q (tls=%v)", baseURL, srv.TLSEnabled())
+	}
+	certPath := filepath.Join(dir, "web-tls.crt")
+	keyPath := filepath.Join(dir, "web-tls.key")
+	for _, p := range []string{certPath, keyPath} {
+		fi, err := os.Stat(p)
+		if err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("%s perms=%v err=%v, want 0600", p, fi, err)
+		}
+	}
+	certRaw, _ := os.ReadFile(certPath)
+	blk, _ := pem.Decode(certRaw)
+	cert, err := x509.ParseCertificate(blk.Bytes)
+	if err != nil {
+		t.Fatalf("parse cert: %v", err)
+	}
+	if !slices.Contains(cert.DNSNames, "localhost") {
+		t.Fatalf("cert missing localhost SAN: %v", cert.DNSNames)
+	}
+
+	tlsClient := &http.Client{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	bootResp, err := tlsClient.Get(baseURL + "/?token=" + srv.AuthToken())
+	if err != nil {
+		t.Fatalf("HTTPS GET /?token=: %v", err)
+	}
+	_ = bootResp.Body.Close()
+	if sc := bootResp.Header.Get("Set-Cookie"); !strings.Contains(sc, "Secure") || !strings.Contains(sc, "SameSite=Lax") {
+		t.Fatalf("expected Secure + SameSite=Lax cookie over TLS, got %q", sc)
+	}
+
+	// Bound to 0.0.0.0: same-origin LAN Host+Origin allowed; cross-origin Origin rejected with 403.
+	sameOriginReq, _ := http.NewRequest(http.MethodGet, baseURL+"/api/nouns", nil)
+	sameOriginReq.Host = "192.168.1.42:7420"
+	sameOriginReq.Header.Set("Origin", "https://192.168.1.42:7420")
+	sameOriginReq.Header.Set("Authorization", "Bearer "+srv.AuthToken())
+	okLAN, err := tlsClient.Do(sameOriginReq)
+	if err != nil {
+		t.Fatalf("LAN same-origin request: %v", err)
+	}
+	_ = okLAN.Body.Close()
+	if okLAN.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for same-origin LAN request, got %d", okLAN.StatusCode)
+	}
+
+	crossOriginReq, _ := http.NewRequest(http.MethodGet, baseURL+"/api/nouns", nil)
+	crossOriginReq.Host = "192.168.1.42:7420"
+	crossOriginReq.Header.Set("Origin", "https://evil.example")
+	crossOriginReq.Header.Set("Authorization", "Bearer "+srv.AuthToken())
+	badLAN, err := tlsClient.Do(crossOriginReq)
+	if err != nil {
+		t.Fatalf("LAN cross-origin request: %v", err)
+	}
+	_ = badLAN.Body.Close()
+	if badLAN.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-origin LAN request, got %d", badLAN.StatusCode)
 	}
 }

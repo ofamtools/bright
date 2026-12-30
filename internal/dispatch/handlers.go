@@ -21,6 +21,8 @@ import (
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/pickerhub"
+	"ofam.dev/mabuchii/internal/web/webauth"
+	"ofam.dev/mabuchii/internal/web/webshare"
 	"ofam.dev/mabuchii/internal/workers"
 )
 
@@ -278,11 +280,24 @@ func openExternalAsync(target string) {
 // or Linux wl-copy/xclip/xsel), skipping execution under noExec().
 func CopyClipboard(text string) { copyClipboardAsync(text) }
 
-func copyClipboardAsync(text string) {
+// CopyClipboardSync writes text synchronously to the OS clipboard (for short-lived CLI commands).
+func CopyClipboardSync(text string) error {
 	if text == "" || noExec() {
+		return nil
+	}
+	ch := make(chan error, 1)
+	copyClipboardAsync(text, ch)
+	return <-ch
+}
+
+func copyClipboardAsync(text string, done ...chan error) {
+	if text == "" || noExec() {
+		if len(done) > 0 {
+			done[0] <- nil
+		}
 		return
 	}
-	go func() {
+	run := func() error {
 		for _, argv := range [][]string{
 			{"pbcopy"},
 			{"wl-copy"},
@@ -295,10 +310,88 @@ func copyClipboardAsync(text string) {
 			cmd := exec.Command(argv[0], argv[1:]...)
 			cmd.Stdin = strings.NewReader(text)
 			if cmd.Run() == nil {
-				return
+				return nil
 			}
 		}
-	}()
+		return errors.New("no clipboard tool found (tried pbcopy, wl-copy, xclip, xsel)")
+	}
+	if len(done) > 0 {
+		done[0] <- run()
+		return
+	}
+	go func() { _ = run() }()
+}
+
+func (d *Dispatcher) activeWebURL() string {
+	if d.mux != nil {
+		if wp, ok := d.mux.(interface{ WebURL() string }); ok {
+			if u := strings.TrimSpace(wp.WebURL()); u != "" {
+				return u
+			}
+		}
+	}
+	return ""
+}
+
+func (d *Dispatcher) activeWebToken() string {
+	if d.store != nil {
+		if tok := webauth.ReadAuthToken(d.store.Path()); tok != "" {
+			return tok
+		}
+	}
+	if d.mux != nil {
+		if tp, ok := d.mux.(interface{ WebToken() string }); ok {
+			if tok := strings.TrimSpace(tp.WebToken()); tok != "" {
+				return tok
+			}
+		}
+	}
+	return ""
+}
+
+func (d *Dispatcher) authLocalWebURL(target string) string {
+	return webauth.AuthenticateLocalURL(target, d.activeWebURL(), d.activeWebToken())
+}
+
+func (d *Dispatcher) resolveWebAuthInfo(ctx context.Context) map[string]any {
+	webURL := d.activeWebURL()
+	lanURL := ""
+	shareURL := ""
+	if d.mux != nil {
+		if lp, ok := d.mux.(interface{ WebLANURL() string }); ok {
+			lanURL = strings.TrimSpace(lp.WebLANURL())
+		}
+		if sp, ok := d.mux.(interface {
+			WebShareStatus() (webshare.Status, error)
+		}); ok {
+			if st, err := sp.WebShareStatus(); err == nil && st.Active {
+				shareURL = st.PublicURL
+			}
+		}
+	}
+	tok := d.activeWebToken()
+	uploadURL := ""
+	if base := cmp.Or(lanURL, webURL); base != "" {
+		uploadURL = strings.TrimRight(base, "/") + "/upload"
+	}
+	settingOn := func(id string) bool {
+		if d.store == nil {
+			return false
+		}
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
+		return err == nil && rec.BoolProp("value")
+	}
+	return map[string]any{
+		"token":             tok,
+		"webUrl":            webURL,
+		"lanUrl":            lanURL,
+		"uploadUrl":         uploadURL,
+		"shareUrl":          shareURL,
+		"lanEnabled":        settingOn("web.listen_lan"),
+		"tlsEnabled":        settingOn("web.tls_enabled"),
+		"passwordSet":       strings.TrimSpace(d.settingText(ctx, "web.password")) != "",
+		"uploadPasswordSet": strings.TrimSpace(d.settingText(ctx, "web.upload_password")) != "",
+	}
 }
 
 // ReadClipboard reads plain text from the OS clipboard (macOS pbpaste, or Linux

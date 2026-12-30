@@ -470,25 +470,32 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		ws := s.webSrv
 		refused := s.notUpgraded
 		s.mu.RUnlock()
-		webURL := ""
+		webURL, webLANURL, webShareURL := "", "", ""
+		webTLS := false
 		if ws != nil {
 			webURL = ws.URL()
+			webLANURL = ws.LANURL()
+			webTLS = ws.TLSEnabled()
+			webShareURL = ws.ShareStatus().PublicURL
 		}
 		release, _ := s.releaseAtWork(context.Background())
 		return okResp(Status{
-			PID:        os.Getpid(),
-			Version:    info.Version,
-			Commit:     info.Commit,
-			Generation: gen,
-			StartedAt:  startedAt,
-			UptimeSec:  int64(time.Since(startedAt).Seconds()),
-			SocketPath: s.sockPath,
-			DBPath:     s.dbPath,
-			WebURL:     webURL,
-			PaneCount:  len(panes),
-			Panes:      panes,
-			ActiveRuns: active,
-			LeftBehind: leftBehind,
+			PID:           os.Getpid(),
+			Version:       info.Version,
+			Commit:        info.Commit,
+			Generation:    gen,
+			StartedAt:     startedAt,
+			UptimeSec:     int64(time.Since(startedAt).Seconds()),
+			SocketPath:    s.sockPath,
+			DBPath:        s.dbPath,
+			WebURL:        webURL,
+			WebLANURL:     webLANURL,
+			WebTLSEnabled: webTLS,
+			WebShareURL:   webShareURL,
+			PaneCount:     len(panes),
+			Panes:         panes,
+			ActiveRuns:    active,
+			LeftBehind:    leftBehind,
 
 			NotUpgraded:  refused,
 			DataNotReady: s.data.text(),
@@ -504,6 +511,43 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 	case "daemon.stop":
 		s.flushPanesToStore()
 		return okResp(map[string]any{"stopping": true})
+
+	case "web.share_start":
+		s.mu.RLock()
+		ws := s.webSrv
+		s.mu.RUnlock()
+		if ws == nil {
+			return errResp(errors.New("web server is not running"))
+		}
+		var p struct {
+			TTLMinutes int    `json:"ttlMinutes"`
+			Password   string `json:"password"`
+			Provider   string `json:"provider"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		st, err := ws.StartShare(context.Background(), p.TTLMinutes, p.Password, p.Provider)
+		if err != nil {
+			return errResp(err)
+		}
+		return okResp(st)
+
+	case "web.share_stop":
+		s.mu.RLock()
+		ws := s.webSrv
+		s.mu.RUnlock()
+		if ws == nil {
+			return errResp(errors.New("web server is not running"))
+		}
+		return okResp(ws.StopShare())
+
+	case "web.share_status":
+		s.mu.RLock()
+		ws := s.webSrv
+		s.mu.RUnlock()
+		if ws == nil {
+			return okResp(map[string]any{"active": false})
+		}
+		return okResp(ws.ShareStatus())
 
 	case "mux.list":
 		return okResp(s.mux.List())

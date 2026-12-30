@@ -17,6 +17,8 @@ import (
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/signals"
+	"ofam.dev/mabuchii/internal/web/webauth"
+	"ofam.dev/mabuchii/internal/web/webshare"
 	"ofam.dev/o-hostkit/rpcpipe"
 	"ofam.dev/o-term/vt"
 )
@@ -155,8 +157,8 @@ func rpcCallTimeout(method string) time.Duration {
 	switch method {
 	case "daemon.upgrade", "daemon.move_data", "daemon.stop", "pipeline.start", "pipeline.run":
 		return 0
-	case "mux.deliver", "mux.send_line", "mux.attend", "mux.clear_and_deliver":
-		return 15 * time.Second
+	case "mux.deliver", "mux.send_line", "mux.attend", "mux.clear_and_deliver", "web.share_start":
+		return 20 * time.Second
 	case "mux.spawn", "mux.stop", "mux.close":
 		return 5 * time.Second
 	default:
@@ -210,6 +212,48 @@ func (c *Client) WebURL() string {
 		return ""
 	}
 	return st.WebURL
+}
+
+// WebLANURL returns the daemon's active LAN Web UI URL when web.listen_lan is enabled.
+func (c *Client) WebLANURL() string {
+	st, err := c.Status()
+	if err != nil {
+		return ""
+	}
+	return st.WebLANURL
+}
+
+// WebToken returns the daemon's active Web UI auth token from beside the DB or socket.
+func (c *Client) WebToken() string {
+	if st, err := c.Status(); err == nil {
+		if tok := webauth.ReadAuthToken(st.DBPath); tok != "" {
+			return tok
+		}
+	}
+	return webauth.ReadAuthToken(c.sockPath)
+}
+
+// StartWebShare starts an ephemeral share tunnel on the daemon's Web server.
+func (c *Client) StartWebShare(ttlMinutes int, password, provider string) (webshare.Status, error) {
+	var st webshare.Status
+	err := c.call("web.share_start", map[string]any{
+		"ttlMinutes": ttlMinutes, "password": password, "provider": provider,
+	}, &st)
+	return st, err
+}
+
+// StopWebShare stops the daemon's active ephemeral share tunnel.
+func (c *Client) StopWebShare() (webshare.Status, error) {
+	var st webshare.Status
+	err := c.call("web.share_stop", nil, &st)
+	return st, err
+}
+
+// WebShareStatus returns the daemon's active ephemeral share tunnel status.
+func (c *Client) WebShareStatus() (webshare.Status, error) {
+	var st webshare.Status
+	err := c.call("web.share_status", nil, &st)
+	return st, err
 }
 
 // UpgradeDaemon requests an in-place zero-loss exec upgrade of the running

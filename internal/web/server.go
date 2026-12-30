@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,9 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/web/webauth"
+	"ofam.dev/mabuchii/internal/web/webshare"
+	"ofam.dev/mabuchii/internal/web/webtls"
 
 	mdweb "github.com/ofamtools/o-mdweb"
 )
@@ -36,25 +40,33 @@ var uiHTML []byte
 // DefaultAddr is the preferred loopback address for the bright local web UI.
 const DefaultAddr = "127.0.0.1:7420"
 
+// DefaultLANAddr is the default wildcard bind address when web.listen_lan is enabled.
+const DefaultLANAddr = "0.0.0.0:7420"
+
 // Server hosts the live local bright Web UI and JSON/SSE API over the shared
 // SQLite store, live multiplexer, and universal catalog dispatcher.
 // Strictly encapsulated: zero exported fields.
 type Server struct {
-	mu         sync.RWMutex
-	store      *store.Store
-	catalog    *catalog.Catalog
-	mux        mux.Backend
-	dispatcher *dispatch.Dispatcher
-	wantAddr   string
-	url        string
-	token      string
-	tokenPath  string
-	listener   net.Listener
-	httpSrv    *http.Server
-	mdWeb      *mdweb.Handler
-	subs       map[chan domain.Event]struct{}
-	stopCh     chan struct{}
-	stopOnce   sync.Once
+	mu             sync.RWMutex
+	store          *store.Store
+	catalog        *catalog.Catalog
+	mux            mux.Backend
+	dispatcher     *dispatch.Dispatcher
+	wantAddr       string
+	url            string
+	lanURL         string
+	tlsActive      bool
+	tlsOverride    *bool
+	token          string
+	tokenPath      string
+	attachmentsDir string
+	listener       net.Listener
+	httpSrv        *http.Server
+	mdWeb          *mdweb.Handler
+	share          *webshare.Manager
+	subs           map[chan domain.Event]struct{}
+	stopCh         chan struct{}
+	stopOnce       sync.Once
 }
 
 // DocumentIndexPath returns where the index of viewed documents is kept for the
@@ -68,9 +80,6 @@ func DocumentIndexPath(dbPath string) string {
 
 // NewServer constructs a local Web UI server backed by st, cat, m, and disp.
 func NewServer(st *store.Store, cat *catalog.Catalog, m mux.Backend, disp *dispatch.Dispatcher, addr string) *Server {
-	if strings.TrimSpace(addr) == "" {
-		addr = DefaultAddr
-	}
 	dbPath := ""
 	if st != nil {
 		dbPath = st.Path()
@@ -82,16 +91,17 @@ func NewServer(st *store.Store, cat *catalog.Catalog, m mux.Backend, disp *dispa
 		IndexRefreshInterval: mdweb.DefaultIndexRefreshInterval,
 		CLIOpenHint:          "bright web open <file>",
 	})
-	tok, _ := generateAuthToken()
+	tok, _ := webauth.GenerateAuthToken()
 	s := &Server{
 		store:      st,
 		catalog:    cat,
 		mux:        m,
 		dispatcher: disp,
-		wantAddr:   addr,
+		wantAddr:   strings.TrimSpace(addr),
 		token:      tok,
-		tokenPath:  AuthTokenPath(dbPath),
+		tokenPath:  webauth.AuthTokenPath(dbPath),
 		mdWeb:      md,
+		share:      webshare.NewManager(),
 		subs:       make(map[chan domain.Event]struct{}),
 		stopCh:     make(chan struct{}),
 	}
@@ -103,8 +113,15 @@ func NewServer(st *store.Store, cat *catalog.Catalog, m mux.Backend, disp *dispa
 	return s
 }
 
-// Start binds the loopback TCP listener and starts serving HTTP in the background.
-// If wantAddr is DefaultAddr and already in use, it falls back to 127.0.0.1:0.
+// SetTLSEnabled explicitly overrides web.tls_enabled for this Server before Start.
+func (s *Server) SetTLSEnabled(on bool) {
+	s.mu.Lock()
+	s.tlsOverride = &on
+	s.mu.Unlock()
+}
+
+// Start binds the TCP listener (loopback or LAN when web.listen_lan is enabled,
+// with optional self-signed TLS when web.tls_enabled is enabled) and serves HTTP(S).
 func (s *Server) Start() (string, error) {
 	s.mu.Lock()
 	if s.listener != nil {
@@ -115,25 +132,61 @@ func (s *Server) Start() (string, error) {
 	addr := s.wantAddr
 	tok := s.token
 	tokenPath := s.tokenPath
+	tlsOverride := s.tlsOverride
 	s.mu.Unlock()
 
+	if addr == "" {
+		if s.settingBool(context.Background(), SettingWebListenLAN, false) {
+			addr = DefaultLANAddr
+		} else {
+			addr = DefaultAddr
+		}
+	}
 	if tok == "" {
 		var terr error
-		tok, terr = generateAuthToken()
+		tok, terr = webauth.GenerateAuthToken()
 		if terr != nil {
 			return "", terr
 		}
 	}
 
 	ln, err := net.Listen("tcp", addr)
-	if err != nil && addr == DefaultAddr {
-		ln, err = net.Listen("tcp", "127.0.0.1:0")
+	if err != nil && (addr == DefaultAddr || addr == DefaultLANAddr) {
+		fallback := "127.0.0.1:0"
+		if addr == DefaultLANAddr {
+			fallback = "0.0.0.0:0"
+		}
+		ln, err = net.Listen("tcp", fallback)
 	}
 	if err != nil {
 		return "", fmt.Errorf("web listen %s: %w", addr, err)
 	}
+
+	useTLS := s.settingBool(context.Background(), SettingWebTLSEnabled, false)
+	if tlsOverride != nil {
+		useTLS = *tlsOverride
+	}
+	scheme := "http"
+	if useTLS {
+		dataDir := ""
+		if tokenPath != "" {
+			dataDir = filepath.Dir(tokenPath)
+		} else if s.store != nil {
+			if p := strings.TrimSpace(s.store.Path()); p != "" && p != ":memory:" && !strings.HasPrefix(p, "file:") {
+				dataDir = filepath.Dir(p)
+			}
+		}
+		tlsCfg, terr := webtls.LoadTLSConfig(dataDir)
+		if terr != nil {
+			_ = ln.Close()
+			return "", fmt.Errorf("web tls: %w", terr)
+		}
+		ln = tls.NewListener(ln, tlsCfg)
+		scheme = "https"
+	}
+
 	if tokenPath != "" {
-		if err := writeTokenFile(tokenPath, tok); err != nil {
+		if err := webauth.WriteTokenFile(tokenPath, tok); err != nil {
 			_ = ln.Close()
 			return "", fmt.Errorf("write web auth token: %w", err)
 		}
@@ -147,13 +200,17 @@ func (s *Server) Start() (string, error) {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	u := "http://" + ln.Addr().String()
+	rawURL := scheme + "://" + ln.Addr().String()
+	u := webtls.LoopbackURL(rawURL)
+	lanURL := webtls.LANURL(rawURL)
 
 	s.mu.Lock()
 	s.token = tok
 	s.listener = ln
 	s.httpSrv = httpSrv
 	s.url = u
+	s.lanURL = lanURL
+	s.tlsActive = useTLS
 	s.mu.Unlock()
 
 	go func() {
@@ -162,11 +219,14 @@ func (s *Server) Start() (string, error) {
 	return u, nil
 }
 
-// Stop gracefully closes the HTTP listener and notifies all SSE subscribers.
+// Stop gracefully closes the HTTP listener, stops any active share tunnel, and notifies SSE subscribers.
 func (s *Server) Stop(ctx context.Context) error {
 	var err error
 	s.stopOnce.Do(func() {
 		close(s.stopCh)
+		if s.share != nil {
+			s.share.Stop()
+		}
 		s.mu.Lock()
 		srv := s.httpSrv
 		ln := s.listener
@@ -176,12 +236,14 @@ func (s *Server) Stop(ctx context.Context) error {
 		s.httpSrv = nil
 		s.listener = nil
 		s.url = ""
+		s.lanURL = ""
+		s.tlsActive = false
 		for ch := range s.subs {
 			close(ch)
 			delete(s.subs, ch)
 		}
 		s.mu.Unlock()
-		removeTokenFileIfMatch(tokenPath, tok)
+		webauth.RemoveTokenFileIfMatch(tokenPath, tok)
 		if md != nil {
 			md.Close()
 		}
@@ -201,6 +263,43 @@ func (s *Server) URL() string {
 	s.mu.RUnlock()
 	return u
 }
+
+// LANURL returns the active LAN URL (e.g. "http://192.168.1.42:7420") when bound to LAN, or "".
+func (s *Server) LANURL() string {
+	s.mu.RLock()
+	u := s.lanURL
+	s.mu.RUnlock()
+	return u
+}
+
+// TLSEnabled reports whether this server is serving HTTPS.
+func (s *Server) TLSEnabled() bool {
+	s.mu.RLock()
+	on := s.tlsActive
+	s.mu.RUnlock()
+	return on
+}
+
+// StartShare starts an ephemeral HTTPS share tunnel / transfer session targeting this server.
+func (s *Server) StartShare(ctx context.Context, ttlMin int, password, provider string) (webshare.Status, error) {
+	if ttlMin <= 0 {
+		ttlMin = s.settingInt(ctx, SettingWebShareTTLMin, webshare.DefaultTTLMinutes)
+	}
+	return s.share.Start(ctx, webshare.StartOptions{
+		LocalURL: s.URL(),
+		LANURL:   s.LANURL(),
+		TTL:      time.Duration(ttlMin) * time.Minute,
+		Password: password,
+		Provider: provider,
+		Store:    s.store,
+	})
+}
+
+// StopShare stops the active share tunnel session.
+func (s *Server) StopShare() webshare.Status { return s.share.Stop() }
+
+// ShareStatus returns the current share tunnel status.
+func (s *Server) ShareStatus() webshare.Status { return s.share.Status() }
 
 var execAllowed atomic.Bool
 
@@ -258,7 +357,14 @@ func (s *Server) routes() http.Handler {
 		muxHTTP.Handle("/files", filesAlias)
 		muxHTTP.Handle("/files/", filesAlias)
 	}
+	upload := s.newUploadHandler()
 	muxHTTP.HandleFunc("/", s.handleIndex)
+	muxHTTP.HandleFunc("/login", s.handleLogin)
+	muxHTTP.HandleFunc("/upload", upload.ServePage)
+	muxHTTP.HandleFunc("/api/upload", upload.ServeUpload)
+	muxHTTP.HandleFunc("/api/upload/auth", upload.ServeAuth)
+	muxHTTP.HandleFunc("/api/upload/files", upload.ServeFiles)
+	muxHTTP.HandleFunc("/api/upload/download/", upload.ServeDownload)
 	muxHTTP.HandleFunc("/api/overview", s.handleOverview)
 	muxHTTP.HandleFunc("/api/live", s.handleEvents)
 	// A tab from before v0.3.89 kept its connection here for good. This answer makes it stop.
@@ -332,6 +438,9 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"version":         info.Version,
 		"commit":          info.Commit,
 		"webUrl":          s.URL(),
+		"lanUrl":          s.LANURL(),
+		"tlsEnabled":      s.TLSEnabled(),
+		"shareUrl":        s.ShareStatus().PublicURL,
 		"today":           today,
 		"livePaneCount":   len(livePanes),
 		"openTaskCount":   openTasks,

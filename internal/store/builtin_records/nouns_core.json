@@ -1331,7 +1331,8 @@
             "clipboard_image",
             "clipboard_file",
             "clipboard_path",
-            "clipboard_text"
+            "clipboard_text",
+            "web_upload"
           ],
           "default": "clipboard_image"
         },

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page/agents"
 	"ofam.dev/mabuchii/internal/page/data"
@@ -14,6 +15,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/web"
+	"ofam.dev/mabuchii/internal/web/webshare"
 )
 
 func (a *App) openSpawnDialog() {
@@ -89,15 +91,58 @@ func (a *App) stayOnTasksOnSpawn() bool {
 	return (a.baseFacts().Page == string(pageTasks) || a.ui.tasksModalOpen()) && a.ui.settingBool("ui.tasks_stay_on_spawn", true)
 }
 
-func (a *App) openWebUI() {
-	url := ""
+func (a *App) activeWebInfo() (webURL, lanURL, shareURL, token string, tlsOn, hasWebPW, hasUploadPW bool) {
 	if a.mux != nil {
-		type webURLProvider interface{ WebURL() string }
-		if wp, ok := a.mux.(webURLProvider); ok {
-			url = strings.TrimSpace(wp.WebURL())
+		if wp, ok := a.mux.(interface{ WebURL() string }); ok {
+			webURL = strings.TrimSpace(wp.WebURL())
+		}
+		if lp, ok := a.mux.(interface{ WebLANURL() string }); ok {
+			lanURL = strings.TrimSpace(lp.WebLANURL())
+		}
+		if tp, ok := a.mux.(interface{ WebToken() string }); ok {
+			token = strings.TrimSpace(tp.WebToken())
+		}
+		if sp, ok := a.mux.(interface {
+			WebShareStatus() (webshare.Status, error)
+		}); ok {
+			if st, err := sp.WebShareStatus(); err == nil && st.Active {
+				shareURL = st.PublicURL
+			}
 		}
 	}
-	if url == "" {
+	if a.localWebSrv != nil {
+		if webURL == "" {
+			webURL = a.localWebSrv.URL()
+		}
+		if lanURL == "" {
+			lanURL = a.localWebSrv.LANURL()
+		}
+		if token == "" {
+			token = a.localWebSrv.AuthToken()
+		}
+		tlsOn = a.localWebSrv.TLSEnabled()
+	}
+	if token == "" && a.store != nil {
+		token = web.ReadAuthToken(a.store.Path())
+	}
+	ctx := context.Background()
+	if a.store != nil {
+		if rec, err := a.store.Get(ctx, domain.Ref{Kind: "setting", ID: web.SettingWebTLSEnabled}); err == nil && rec.BoolProp("value") {
+			tlsOn = true
+		}
+		if rec, err := a.store.Get(ctx, domain.Ref{Kind: "setting", ID: web.SettingWebPassword}); err == nil && strings.TrimSpace(rec.StringProp("value")) != "" {
+			hasWebPW = true
+		}
+		if rec, err := a.store.Get(ctx, domain.Ref{Kind: "setting", ID: web.SettingWebUploadPassword}); err == nil && strings.TrimSpace(rec.StringProp("value")) != "" {
+			hasUploadPW = true
+		}
+	}
+	return webURL, lanURL, shareURL, token, tlsOn, hasWebPW, hasUploadPW
+}
+
+func (a *App) openWebUI() {
+	webURL, _, _, tok, _, _, _ := a.activeWebInfo()
+	if webURL == "" {
 		if a.localWebSrv == nil {
 			ws := web.NewServer(a.store, a.catalog, a.mux, a.dispatcher, domain.Env("WEB_ADDR"))
 			u, err := ws.Start()
@@ -106,16 +151,105 @@ func (a *App) openWebUI() {
 				return
 			}
 			a.localWebSrv = ws
-			url = u
+			webURL = u
+			tok = ws.AuthToken()
 		} else {
-			url = a.localWebSrv.URL()
+			webURL = a.localWebSrv.URL()
+			tok = a.localWebSrv.AuthToken()
 		}
 	}
-	if err := web.OpenBrowser(url); err != nil {
-		a.ui.setStatus("Web UI at "+url+" (open browser failed: "+err.Error()+")", true)
+	openURL := web.AuthenticateLocalURL(webURL, webURL, tok)
+	if err := web.OpenBrowser(openURL); err != nil {
+		a.ui.setStatus("Web UI at "+webURL+" (open browser failed: "+err.Error()+")", true)
 		return
 	}
-	a.ui.setStatus("Opened Web UI -> "+url, false)
+	a.ui.setStatus("Opened Web UI -> "+webURL, false)
+}
+
+func (a *App) copyWebToken() {
+	webURL, lanURL, _, tok, _, _, _ := a.activeWebInfo()
+	if tok == "" {
+		a.ui.setStatus("Web auth token unavailable (start Bright Web UI first)", true)
+		return
+	}
+	dispatch.CopyClipboard(tok)
+	msg := "Copied Web auth token"
+	if webURL != "" {
+		msg += " · " + webURL
+	}
+	if lanURL != "" {
+		msg += " · LAN " + lanURL
+	}
+	a.ui.setStatus(msg, false)
+}
+
+func (a *App) openWebTokenDialog(autoCopy bool) {
+	webURL, lanURL, shareURL, tok, tlsOn, hasWebPW, hasUploadPW := a.activeWebInfo()
+	if autoCopy && tok != "" {
+		dispatch.CopyClipboard(tok)
+	}
+	var items []picker.Item
+	if tok != "" {
+		items = append(items, picker.Item{ID: "token", Label: "Auth Token", Detail: tok, Badge: "copy", Color: "emerald"})
+	} else {
+		items = append(items, picker.Item{ID: "token", Label: "Auth Token", Detail: "(not running)", Badge: "off", Dim: true})
+	}
+	if webURL != "" {
+		items = append(items, picker.Item{ID: "web_url", Label: "Web URL", Detail: webURL, Badge: "local", Color: "cyan"})
+		items = append(items, picker.Item{ID: "auth_url", Label: "Authenticated Web URL", Detail: web.WithAuthToken(webURL, tok), Badge: "auto-login", Color: "violet"})
+	}
+	if lanURL != "" {
+		items = append(items, picker.Item{ID: "lan_url", Label: "LAN URL", Detail: lanURL, Badge: "lan", Color: "amber"})
+		items = append(items, picker.Item{ID: "upload_url", Label: "Upload / Drop URL", Detail: strings.TrimRight(lanURL, "/") + "/upload", Badge: "upload", Color: "cyan"})
+	} else if webURL != "" {
+		items = append(items, picker.Item{ID: "upload_url", Label: "Upload / Drop URL", Detail: strings.TrimRight(webURL, "/") + "/upload", Badge: "upload", Color: "cyan"})
+	}
+	if shareURL != "" {
+		items = append(items, picker.Item{ID: "share_url", Label: "Share Tunnel URL", Detail: strings.TrimRight(shareURL, "/") + "/upload", Badge: "tunnel", Color: "emerald"})
+	}
+	pwState := "off (token only)"
+	if hasWebPW {
+		pwState = "configured (web.password)"
+	}
+	items = append(items, picker.Item{ID: "web_pw", Label: "Web Password", Detail: pwState, Badge: "setting", Dim: !hasWebPW})
+	upwState := "inherits web.password / session"
+	if hasUploadPW {
+		upwState = "configured (web.upload_password)"
+	}
+	items = append(items, picker.Item{ID: "upload_pw", Label: "Upload Password", Detail: upwState, Badge: "setting", Dim: !hasUploadPW})
+	tlsState := "off (HTTP)"
+	if tlsOn {
+		tlsState = "on (self-signed HTTPS)"
+	}
+	items = append(items, picker.Item{ID: "tls", Label: "Local HTTPS (TLS)", Detail: tlsState, Badge: "setting", Dim: !tlsOn})
+
+	ask := picker.Ask{
+		Title:      "Mabu Web Auth & Access",
+		Hint:       "Select any row to copy its value to the clipboard",
+		Items:      items,
+		EnterLabel: "copy",
+		KeepOpen:   true,
+		RowKeys: []picker.RowKey{
+			{Key: "y", Label: "copy token", Name: "copy_token", Empty: true},
+			{Key: "o", Label: "open web", Name: "open_web", Empty: true},
+		},
+	}
+	a.openKeyedPicker(ask, false, false, func(it picker.Item) {
+		switch it.ID {
+		case "token", "web_url", "auth_url", "lan_url", "upload_url", "share_url":
+			if it.Detail != "" && !strings.HasPrefix(it.Detail, "(") {
+				dispatch.CopyClipboard(it.Detail)
+				a.ui.setStatus("Copied "+it.Label+" to clipboard", false)
+			}
+		}
+	}, func(_ picker.Item, name string) {
+		switch name {
+		case "copy_token":
+			a.copyWebToken()
+		case "open_web":
+			a.openWebUI()
+		}
+	})
 }
 
 func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, statusLabel string) {

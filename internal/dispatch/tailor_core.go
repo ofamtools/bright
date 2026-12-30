@@ -68,7 +68,7 @@ func (d *Dispatcher) tailorEnv() tailorkit.Env {
 				reg.Store(domain.RegUnnamed, domain.RegisterEntry{Kind: domain.RegisterText, Text: text, Label: label})
 			}
 		},
-		OpenExternal: openExternalAsync,
+		OpenExternal: func(target string) { openExternalAsync(d.authLocalWebURL(target)) },
 		WebBaseURL: func(ctx context.Context) string {
 			if d.mux != nil {
 				if wp, ok := d.mux.(interface{ WebURL() string }); ok {

@@ -12,6 +12,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/scheduler/dailyat"
+	"ofam.dev/mabuchii/internal/web/webshare"
 )
 
 func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
@@ -230,16 +231,85 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 
 	case "web.open":
 		u := strings.TrimSpace(strArg(args, "url"))
-		if u == "" && d.mux != nil {
-			if wp, ok := d.mux.(interface{ WebURL() string }); ok {
-				u = strings.TrimSpace(wp.WebURL())
-			}
+		if u == "" {
+			u = d.activeWebURL()
 		}
 		if u != "" {
-			openExternalAsync(u)
+			openExternalAsync(d.authLocalWebURL(u))
 			return Result{ActionID: actionID, Message: "Opened Web UI -> " + u, Done: map[string]any{"url": u}, UIEffect: "web.open"}, true, nil
 		}
 		return Result{ActionID: actionID, Message: "Web UI not running (run `bright web open` or `bright web serve`)", UIEffect: "web.open"}, true, nil
+
+	case "web.copy_token":
+		info := d.resolveWebAuthInfo(ctx)
+		tok, _ := info["token"].(string)
+		if tok == "" {
+			return Result{}, true, errors.New("web auth token not found (is the Bright Web UI running?)")
+		}
+		copyClipboardAsync(tok)
+		webURL, _ := info["webUrl"].(string)
+		lanURL, _ := info["lanUrl"].(string)
+		msg := "Copied Web auth token"
+		if webURL != "" {
+			msg += " · " + webURL
+		}
+		if lanURL != "" {
+			msg += " · LAN " + lanURL
+		}
+		return Result{ActionID: actionID, Message: msg, Data: info, Done: info}, true, nil
+
+	case "web.show_token":
+		info := d.resolveWebAuthInfo(ctx)
+		tok, _ := info["token"].(string)
+		if boolArg(args, "copy", false) && tok != "" {
+			copyClipboardAsync(tok)
+		}
+		webURL, _ := info["webUrl"].(string)
+		lanURL, _ := info["lanUrl"].(string)
+		msg := "Web UI token"
+		if webURL != "" {
+			msg += " · " + webURL
+		}
+		if lanURL != "" {
+			msg += " · LAN " + lanURL
+		}
+		return Result{ActionID: actionID, Message: msg, Data: info, Done: info, UIEffect: "web.show_token"}, true, nil
+
+	case "web.share_start":
+		if d.mux == nil {
+			return Result{}, true, errors.New("daemon connection required to start web share tunnel")
+		}
+		starter, ok := d.mux.(interface {
+			StartWebShare(ttlMinutes int, password, provider string) (webshare.Status, error)
+		})
+		if !ok {
+			return Result{}, true, errors.New("web share tunnel requires the Bright daemon")
+		}
+		st, err := starter.StartWebShare(intArg(args, "ttlMinutes"), strArg(args, "password"), strArg(args, "provider"))
+		if err != nil {
+			return Result{}, true, err
+		}
+		if boolArg(args, "copy", false) {
+			copyClipboardAsync(fmt.Sprintf("%s\nPassword: %s", st.UploadURL, st.Password))
+		}
+		msg := fmt.Sprintf("Web share active (%s) -> %s · password: %s", st.Provider, st.UploadURL, st.Password)
+		return Result{ActionID: actionID, Message: msg, Data: st, Done: st}, true, nil
+
+	case "web.share_stop":
+		if d.mux == nil {
+			return Result{}, true, errors.New("daemon connection required to stop web share tunnel")
+		}
+		stopper, ok := d.mux.(interface {
+			StopWebShare() (webshare.Status, error)
+		})
+		if !ok {
+			return Result{}, true, errors.New("web share tunnel requires the Bright daemon")
+		}
+		st, err := stopper.StopWebShare()
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: "Stopped ephemeral web share tunnel", Data: st, Done: st}, true, nil
 
 	case "schedule.create":
 		title := strArg(args, "title")

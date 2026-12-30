@@ -23,6 +23,7 @@ import (
 	"ofam.dev/mabuchii/internal/daemon"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/entry/launch"
+	"ofam.dev/mabuchii/internal/entry/webcmd/sharecmd"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/web"
@@ -36,22 +37,34 @@ const (
 )
 
 const webUsage = `Usage:
-  bright web [<PATH>] [--no-open] [--json]
-  bright web open [<PATH>] [--no-open] [--json]
-  bright web url [<PATH>] [--json]
+  bright web [<PATH|URL>] [--no-open] [--json]
+  bright web open [<PATH|URL>] [--no-open] [--json]
+  bright web url [<PATH>] [--auth] [--json]
+  bright web token [--copy] [--json]
+  bright web share [--ttl 30m] [--password PW] [--provider auto|cloudflared|tailscale|lan] [--copy] [--detach] [--stop] [--status] [--json]
   bright web serve [<PATH>] [--addr ADDR] [--host HOST] [--port PORT] [--open] [--sort ORDER] [--index PATH]
   bright web actions [--file PATH]
 
 Subcommands:
-  open [<PATH>]     Open the Bright Web UI or a local file/directory in the browser (default)
-  url [<PATH>]      Print the daemon Web UI URL or local file/directory URL without opening
+  open [<PATH|URL>] Open the Bright Web UI, a local Web URL, or a file/dir authenticated in the browser
+  url [<PATH>]      Print the daemon Web UI URL or local file/directory URL (use --auth to append ?token=)
+  token             Show the active Web auth token, Web URL, and LAN URL (--copy copies token to clipboard)
+  share             Start/stop an ephemeral HTTPS share tunnel for bidirectional file upload/download
   serve [<PATH>]    Run a standalone Bright Web UI server, or a standalone mdweb server for PATH
   actions           Stream live mdweb user action events from the running daemon as JSON lines
   help              Show this help
 
 Flags:
   --no-open         Print URL without launching the browser (open)
-  --json            Output JSON (open, url)
+  --auth            Append ?token=<active-token> for ready-to-open browser auth (url)
+  --copy            Copy auth token (token) or share URL + password (share) to clipboard
+  --json            Output JSON (open, url, token, share)
+  --ttl DUR         Share tunnel lifetime, e.g. 30m or 1h (share; defaults to web.share_ttl_min)
+  --password PW     Explicit transfer password (share; generates short-lived code if omitted)
+  --provider NAME   Share provider: auto, cloudflared, tailscale, lan (share)
+  --detach          Keep share tunnel running in the daemon after printing info (share)
+  --stop            Stop the active share tunnel (share)
+  --status          Show current share tunnel status (share)
   --addr, -a ADDR   Listen address for serve (cannot be combined with --host/--port)
   --host HOST       Bind host for serve (default: 127.0.0.1)
   --port PORT       TCP port for serve (default: 4173 with PATH, 7420 for dashboard; 0 picks a free port)
@@ -65,7 +78,15 @@ type webCmdSpec struct {
 	path         string
 	noOpen       bool
 	open         bool
+	auth         bool
+	copyClip     bool
 	jsonOut      bool
+	detach       bool
+	stopShare    bool
+	statusShare  bool
+	ttlMinutes   int
+	password     string
+	provider     string
 	addr         string
 	host         string
 	hostExplicit bool
@@ -86,7 +107,7 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 	switch args[0] {
 	case "help", "--help", "-h":
 		return webCmdSpec{sub: "help"}, nil
-	case "open", "url", "serve", "actions":
+	case "open", "url", "token", "share", "serve", "actions":
 		spec.sub = args[0]
 		rest = args[1:]
 	default:
@@ -158,6 +179,12 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 
 		case "url":
 			switch name {
+			case "--auth":
+				v, err := parseBool()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.auth = v
 			case "--json":
 				v, err := parseBool()
 				if err != nil {
@@ -166,6 +193,82 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 				spec.jsonOut = v
 			default:
 				return webCmdSpec{}, fmt.Errorf("unknown flag %q for bright web url", name)
+			}
+
+		case "token":
+			switch name {
+			case "--copy":
+				v, err := parseBool()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.copyClip = v
+			case "--json":
+				v, err := parseBool()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.jsonOut = v
+			default:
+				return webCmdSpec{}, fmt.Errorf("unknown flag %q for bright web token", name)
+			}
+
+		case "share":
+			switch name {
+			case "--ttl":
+				v, err := nextVal()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				mins, err := parseTTLMinutes(v)
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.ttlMinutes = mins
+			case "--password":
+				v, err := nextVal()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.password = v
+			case "--provider":
+				v, err := nextVal()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.provider = v
+			case "--copy":
+				v, err := parseBool()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.copyClip = v
+			case "--detach":
+				v, err := parseBool()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.detach = v
+			case "--stop":
+				v, err := parseBool()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.stopShare = v
+			case "--status":
+				v, err := parseBool()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.statusShare = v
+			case "--json":
+				v, err := parseBool()
+				if err != nil {
+					return webCmdSpec{}, err
+				}
+				spec.jsonOut = v
+			default:
+				return webCmdSpec{}, fmt.Errorf("unknown flag %q for bright web share", name)
 			}
 
 		case "serve":
@@ -235,9 +338,9 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 	}
 
 	switch spec.sub {
-	case "actions":
+	case "actions", "token", "share":
 		if len(positionals) > 0 {
-			return webCmdSpec{}, fmt.Errorf("unexpected argument %q for bright web actions", positionals[0])
+			return webCmdSpec{}, fmt.Errorf("unexpected argument %q for bright web %s", positionals[0], spec.sub)
 		}
 	case "open", "url", "serve":
 		if len(positionals) > 1 {
@@ -304,6 +407,14 @@ func Run(ctx context.Context, dbPath, sockPath string, args []string) error {
 		return nil
 	case "open", "url":
 		return runWebOpenOrURL(dbPath, sockPath, spec, os.Stdout)
+	case "token":
+		return sharecmd.RunToken(dbPath, sockPath, sharecmd.TokenOptions{CopyClip: spec.copyClip, JSONOut: spec.jsonOut}, os.Stdout)
+	case "share":
+		return sharecmd.RunShare(ctx, dbPath, sockPath, sharecmd.ShareOptions{
+			TTLMinutes: spec.ttlMinutes, Password: spec.password, Provider: spec.provider,
+			CopyClip: spec.copyClip, Detach: spec.detach, Stop: spec.stopShare,
+			Status: spec.statusShare, JSONOut: spec.jsonOut,
+		}, os.Stdout)
 	case "serve":
 		if spec.path != "" {
 			return runWebServePath(ctx, dbPath, spec, os.Stdout)
@@ -316,10 +427,28 @@ func Run(ctx context.Context, dbPath, sockPath string, args []string) error {
 	}
 }
 
+func isHTTPURL(s string) bool {
+	u, err := url.Parse(strings.TrimSpace(s))
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+func parseTTLMinutes(raw string) (int, error) {
+	raw = strings.TrimSpace(raw)
+	if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+		return n, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("invalid --ttl %q (expected duration like 30m or 1h)", raw)
+	}
+	return max(1, int(d.Round(time.Minute)/time.Minute)), nil
+}
+
 func runWebOpenOrURL(dbPath, sockPath string, spec webCmdSpec, stdout io.Writer) error {
 	var absPath string
 	var isDir bool
-	if spec.path != "" {
+	rawURLArg := spec.sub == "open" && isHTTPURL(spec.path)
+	if spec.path != "" && !rawURLArg {
 		var err error
 		absPath, isDir, err = statWebPath(spec.path)
 		if err != nil {
@@ -340,20 +469,34 @@ func runWebOpenOrURL(dbPath, sockPath string, spec webCmdSpec, stdout io.Writer)
 		return errors.New("daemon is running without Web UI (run `bright daemon upgrade` first, or `bright web serve --open`)")
 	}
 
+	tok := cmp.Or(web.ReadAuthToken(st.DBPath), web.ReadAuthToken(dbPath), web.ReadAuthToken(st.SocketPath), web.ReadAuthToken(sockPath))
 	targetURL := buildWebTargetURL(st.WebURL, absPath, isDir)
+	if rawURLArg {
+		targetURL = strings.TrimSpace(spec.path)
+	}
+	outURL := targetURL
+	if spec.sub == "url" && spec.auth {
+		outURL = web.WithAuthToken(targetURL, tok)
+	}
 	opened := false
 	if spec.sub == "open" && !spec.noOpen {
-		tok := cmp.Or(web.ReadAuthToken(dbPath), web.ReadAuthToken(sockPath))
-		if err := web.OpenBrowser(web.WithAuthToken(targetURL, tok)); err != nil {
+		openTarget := web.AuthenticateLocalURL(targetURL, st.WebURL, tok)
+		if !rawURLArg {
+			openTarget = web.WithAuthToken(targetURL, tok)
+		}
+		if err := web.OpenBrowser(openTarget); err != nil {
 			return fmt.Errorf("open browser for %s: %w", targetURL, err)
 		}
 		opened = true
 	}
 
 	if spec.jsonOut {
-		payload := map[string]any{"url": targetURL}
+		payload := map[string]any{"url": outURL}
 		if absPath != "" {
 			payload["file"] = absPath
+		}
+		if spec.sub == "url" && spec.auth {
+			payload["authenticated"] = true
 		}
 		if spec.sub == "open" {
 			payload["opened"] = opened
@@ -362,7 +505,7 @@ func runWebOpenOrURL(dbPath, sockPath string, spec webCmdSpec, stdout io.Writer)
 		_, err = fmt.Fprintln(stdout, string(b))
 		return err
 	}
-	_, err = fmt.Fprintln(stdout, targetURL)
+	_, err = fmt.Fprintln(stdout, outURL)
 	return err
 }
 

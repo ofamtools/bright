@@ -544,6 +544,15 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openWebUI()
 		return
 
+	case "web.copy_token":
+		a.copyWebToken()
+		return
+
+	case "web.show_token":
+		copyNow, _ := args["copy"].(bool)
+		a.openWebTokenDialog(copyNow)
+		return
+
 	case "app.send":
 		if hasAppSendInput(args) {
 			a.runAction("app.send", args)

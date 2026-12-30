@@ -198,6 +198,7 @@
       <input type="search" id="searchBox" placeholder="Filter records…" style="width:240px">
     </div>
     <div class="topbar-actions">
+      <a class="btn sm" href="/upload" style="text-decoration:none;">↑ Upload</a>
       <button class="btn sm emerald" id="btnNewTask">+ Task</button>
       <button class="btn sm" id="btnNewPage">+ Page</button>
       <button class="btn sm amber" id="btnRunShell">! Shell</button>
@@ -209,6 +210,20 @@
 
 <div id="toast" class="toast"></div>
 <dialog id="modal"></dialog>
+<dialog id="authModal">
+  <form id="authForm">
+    <h2 style="margin:0 0 6px;font-size:18px;">Mabu Web Login</h2>
+    <p style="margin:0 0 14px;color:var(--dim);font-size:13px;">Enter your active session token (<code>bright web token</code>) or configured web password.</p>
+    <div class="field">
+      <label for="authCredInput">Auth Token or Web Password</label>
+      <input id="authCredInput" type="password" autocomplete="current-password" placeholder="Paste token or password" required style="width:100%;font-family:var(--mono);padding:9px 11px;">
+    </div>
+    <div id="authErr" style="display:none;margin:8px 0;color:var(--rose);font-size:13px;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+      <button type="submit" class="btn primary" id="authSubmitBtn">Sign In</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 const PAGE_SPLIT_KEY = 'bright.web.pages.split';
@@ -264,12 +279,66 @@ async function ensureAuthSession() {
   }).catch(() => {});
 }
 
+let authModalOpen = false;
+function showAuthModal(msg) {
+  const dlg = document.getElementById('authModal');
+  const errEl = document.getElementById('authErr');
+  if (msg) {
+    errEl.textContent = msg;
+    errEl.style.display = 'block';
+  } else {
+    errEl.style.display = 'none';
+  }
+  if (!dlg.open) {
+    authModalOpen = true;
+    dlg.showModal();
+    setTimeout(() => document.getElementById('authCredInput')?.focus(), 20);
+  }
+}
+
+document.getElementById('authForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const inp = document.getElementById('authCredInput');
+  const errEl = document.getElementById('authErr');
+  const btn = document.getElementById('authSubmitBtn');
+  const val = (inp.value || '').trim();
+  if (!val) return;
+  errEl.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'Signing in…';
+  try {
+    const res = await fetch('/api/auth/session', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({token: val, password: val}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Invalid token or password');
+    inp.value = '';
+    authModalOpen = false;
+    document.getElementById('authModal').close();
+    connectSSE();
+    await refreshAll();
+  } catch (err) {
+    errEl.textContent = err.message || 'Sign-in failed';
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign In';
+  }
+});
+
 async function api(path, opts={}) {
   const headers = Object.assign({}, opts.headers || {});
   if (authToken && !headers['Authorization']) {
     headers['Authorization'] = 'Bearer ' + authToken;
   }
   const res = await fetch(path, Object.assign({credentials: 'same-origin'}, opts, {headers}));
+  if (res.status === 401) {
+    showAuthModal('');
+    throw new Error('Authentication required');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
@@ -1301,7 +1370,7 @@ ensureAuthSession().then(() => {
   applyRouteFromLocation();
   updateNavChrome();
   connectSSE();
-  refreshAll();
+  refreshAll().catch(() => {});
 });
 </script>
 </body>

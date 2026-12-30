@@ -1,0 +1,46 @@
+{
+  "settings": {
+    "web.listen_lan": {
+      "category": "system",
+      "description": "Bind the local Web UI server to 0.0.0.0:<port> (default 7420) instead of 127.0.0.1:<port> so phones, tablets, and other devices on the same Wi-Fi/LAN can connect. Authentication (token or password) is still required.",
+      "title": "Web UI Listen on Local Network (LAN)",
+      "value": false,
+      "valueType": "bool"
+    },
+    "web.password": {
+      "category": "system",
+      "description": "Optional human-friendly password for logging into the Web UI from browsers and LAN devices, in addition to the per-boot auth token. Leave blank to require the per-boot token.",
+      "title": "Web UI Login Password",
+      "value": "",
+      "valueType": "string"
+    },
+    "web.share_ttl_min": {
+      "category": "system",
+      "description": "Default lifetime in minutes before an ephemeral `bright web share` tunnel automatically shuts down and invalidates its transfer password.",
+      "title": "Web Share Tunnel Default TTL (Minutes)",
+      "value": 30,
+      "valueType": "int"
+    },
+    "web.tls_enabled": {
+      "category": "system",
+      "description": "Serve the local Web UI over HTTPS using an auto-generated self-signed ECDSA P-256 certificate (web-tls.crt / web-tls.key, mode 0600) with SANs for localhost, 127.0.0.1, ::1, and current LAN IPv4 addresses.",
+      "title": "Web UI Enable Local HTTPS (Self-Signed TLS)",
+      "value": false,
+      "valueType": "bool"
+    },
+    "web.upload_max_mb": {
+      "category": "system",
+      "description": "Maximum upload file size in MiB accepted by the /upload file-drop page and POST /api/upload endpoint (default 100 MiB).",
+      "title": "Web Upload Max File Size (MiB)",
+      "value": 100,
+      "valueType": "int"
+    },
+    "web.upload_password": {
+      "category": "system",
+      "description": "Optional dedicated password for the /upload file-drop & download shelf and POST /api/upload. Falls back to web.password or an authenticated Web session when blank.",
+      "title": "Web Upload Password",
+      "value": "",
+      "valueType": "string"
+    }
+  }
+}

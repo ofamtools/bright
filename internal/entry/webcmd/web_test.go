@@ -76,6 +76,41 @@ func TestParseWebArgs(t *testing.T) {
 			want: webCmdSpec{sub: "url", jsonOut: true},
 		},
 		{
+			name: "url with --auth and path",
+			args: []string{"url", "--auth", "README.md"},
+			want: webCmdSpec{sub: "url", path: "README.md", auth: true},
+		},
+		{
+			name: "token with --copy and --json",
+			args: []string{"token", "--copy", "--json"},
+			want: webCmdSpec{sub: "token", copyClip: true, jsonOut: true},
+		},
+		{
+			name: "share with ttl, password, provider, copy, detach",
+			args: []string{"share", "--ttl", "45m", "--password", "pw-123", "--provider", "lan", "--copy", "--detach"},
+			want: webCmdSpec{sub: "share", ttlMinutes: 45, password: "pw-123", provider: "lan", copyClip: true, detach: true},
+		},
+		{
+			name: "share --stop",
+			args: []string{"share", "--stop"},
+			want: webCmdSpec{sub: "share", stopShare: true},
+		},
+		{
+			name: "share --status --json",
+			args: []string{"share", "--status", "--json"},
+			want: webCmdSpec{sub: "share", statusShare: true, jsonOut: true},
+		},
+		{
+			name:    "share invalid ttl",
+			args:    []string{"share", "--ttl", "bogus"},
+			wantErr: `invalid --ttl "bogus"`,
+		},
+		{
+			name:    "token unexpected positional arg",
+			args:    []string{"token", "extra"},
+			wantErr: `unexpected argument "extra" for bright web token`,
+		},
+		{
 			name: "serve with path, port, sort, index, open",
 			args: []string{"serve", "README.md", "--port", "0", "--sort", "modified-desc", "--index", "/tmp/idx.json", "--open"},
 			want: webCmdSpec{

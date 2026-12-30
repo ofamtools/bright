@@ -2,17 +2,11 @@ package web
 
 import (
 	"bytes"
-	"cmp"
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"mime"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,128 +14,46 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/web/webauth"
 )
 
-// Setting IDs controlling local Web UI security policy (backed by builtin_records/hardening.json).
+// Setting IDs controlling local Web UI security, LAN, TLS, upload, and share policy.
 const (
 	SettingWebAllowAnyLocalFile = "web.allow_any_local_file"
 	SettingWebAllowExecActions  = "web.allow_exec_actions"
 	SettingWebMaxBodyBytes      = "web.max_body_bytes"
+	SettingWebListenLAN         = "web.listen_lan"
+	SettingWebPassword          = "web.password"
+	SettingWebUploadPassword    = "web.upload_password"
+	SettingWebUploadMaxMB       = "web.upload_max_mb"
+	SettingWebTLSEnabled        = "web.tls_enabled"
+	SettingWebShareTTLMin       = "web.share_ttl_min"
 )
 
 const (
 	defaultMaxBodyBytes int64 = 1 << 20
-	authCookieName            = "mab_web_token"
-	authHeaderName            = "X-Mab-Token"
-	tokenFileName             = "web-auth.token"
+	authCookieName            = webauth.AuthCookieName
 )
 
-var execActions = map[string]bool{
-	"shell.output": true, "shell.run": true,
-	"command.run": true, "cli_action.run": true,
-	"extension.run": true, "verb.run": true, "verb.create": true,
-	"pipeline.run": true, "schedule.create": true,
-	"file.write": true, "file.replace": true, "file.set_value": true, "file.add_texts": true, "file.edit": true,
-	"pane.spawn": true, "pane.spawn_shell": true, "pane.spawn_editor": true, "pane.run_shell": true,
-	"pane.send": true, "pane.send_prompt": true, "pane.broadcast": true, "pane.restart": true,
-	"pane.resume_new": true, "pane.interrupt": true,
-	"turn.reply": true, "turn.compare_agent": true,
-	"prompt.send": true, "prompt.send_many": true, "prompt.send_running": true, "prompt.fill_and_send": true,
-	"message.send":        true,
-	"task.dispatch_agent": true, "task.send_prompt": true, "task.run_pipeline": true,
-	"task.split_subtasks": true, "task.create_worktree": true,
-	"checklist.dispatch_agent": true,
-	"lane.start_agent":         true, "lane.ask_progress": true,
-	"question.ask_back":    true,
-	"document.open_editor": true, "document.ask_agent": true,
-	"page.export_markdown": true, "page.comment_and_send": true, "page.ask_update": true,
-	"branch.push": true, "branch.merge_set": true, "branch.bring_in": true,
-	"system.stop": true, "system.free": true, "system.trim": true,
-}
-
-var execActionPrefixes = []string{"shell.", "command.", "worktree.", "release.", "queue."}
-
-func isWebSecuritySettingMutation(action string, args map[string]any) bool {
-	a := strings.TrimSpace(action)
-	if a != "record.set" && a != "record.create" && a != "record.delete" && a != "record.patch" && a != "setting.set" {
-		return false
-	}
-	kind, _ := args["kind"].(string)
-	id, _ := args["id"].(string)
-	if a == "setting.set" {
-		kind = "setting"
-	}
-	return strings.TrimSpace(kind) == "setting" && strings.HasPrefix(strings.TrimSpace(id), "web.")
-}
-
 // AuthTokenPath returns the 0600 token file path beside a file-backed DB or socket, or "".
-func AuthTokenPath(dbOrSockPath string) string {
-	p := strings.TrimSpace(dbOrSockPath)
-	if p == "" || p == ":memory:" || strings.HasPrefix(p, "file:") {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(p), tokenFileName)
-}
+func AuthTokenPath(dbOrSockPath string) string { return webauth.AuthTokenPath(dbOrSockPath) }
 
 // ReadAuthToken reads the per-boot local Web API auth token from beside dbOrSockPath.
-func ReadAuthToken(dbOrSockPath string) string {
-	if p := AuthTokenPath(dbOrSockPath); p != "" {
-		if raw, err := os.ReadFile(p); err == nil {
-			return strings.TrimSpace(string(raw))
-		}
-	}
-	return ""
-}
+func ReadAuthToken(dbOrSockPath string) string { return webauth.ReadAuthToken(dbOrSockPath) }
 
 // WithAuthToken appends the local auth token as ?token=... for browser handoff.
-func WithAuthToken(targetURL, token string) string {
-	token = strings.TrimSpace(token)
-	u, err := url.Parse(targetURL)
-	if targetURL == "" || token == "" || err != nil {
-		return targetURL
-	}
-	q := u.Query()
-	q.Set("token", token)
-	u.RawQuery = q.Encode()
-	return u.String()
+func WithAuthToken(targetURL, token string) string { return webauth.WithAuthToken(targetURL, token) }
+
+// AuthenticateLocalURL appends ?token=<token> only when targetURL targets the running local Bright Web server.
+func AuthenticateLocalURL(targetURL, activeWebURL, token string) string {
+	return webauth.AuthenticateLocalURL(targetURL, activeWebURL, token)
 }
 
-func generateAuthToken() (string, error) {
-	var raw [32]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return "", fmt.Errorf("generate web auth token: %w", err)
-	}
-	return hex.EncodeToString(raw[:]), nil
+func isWebSecuritySettingMutation(action string, args map[string]any) bool {
+	return webauth.IsWebSecuritySettingMutation(action, args)
 }
 
-func writeTokenFile(path, token string) error {
-	if path == "" || token == "" {
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp := fmt.Sprintf("%s.tmp-%d", path, os.Getpid())
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	_, werr := f.WriteString(token + "\n")
-	if err := cmp.Or(werr, f.Chmod(0o600), f.Close()); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
-func removeTokenFileIfMatch(path, token string) {
-	if path == "" || token == "" {
-		return
-	}
-	if raw, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(raw)) == token {
-		_ = os.Remove(path)
-	}
-}
+func isExecAction(action string) bool { return webauth.IsExecAction(action) }
 
 // SetTokenPath overrides where Start writes the 0600 auth token file.
 func (s *Server) SetTokenPath(path string) {
@@ -158,10 +70,7 @@ func (s *Server) AuthToken() string {
 	return tok
 }
 
-func (s *Server) validToken(got string) bool {
-	want := s.AuthToken()
-	return want != "" && got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
-}
+func (s *Server) validToken(got string) bool { return webauth.ConstantTimeEqual(got, s.AuthToken()) }
 
 func (s *Server) settingBool(ctx context.Context, id string, fallback bool) bool {
 	if s.store != nil {
@@ -187,19 +96,6 @@ func (s *Server) allowExecActions(ctx context.Context) bool {
 	return s.settingBool(ctx, SettingWebAllowExecActions, false)
 }
 
-func isExecAction(action string) bool {
-	a := strings.TrimSpace(action)
-	if execActions[a] {
-		return true
-	}
-	for _, p := range execActionPrefixes {
-		if strings.HasPrefix(a, p) {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *Server) listenHostPort() (host, port string) {
 	s.mu.RLock()
 	ln, addr := s.listener, s.wantAddr
@@ -207,31 +103,23 @@ func (s *Server) listenHostPort() (host, port string) {
 	if ln != nil {
 		addr = ln.Addr().String()
 	}
-	return hostWithoutPort(addr)
+	return webauth.HostWithoutPort(addr)
 }
 
 func (s *Server) isLoopbackBound() bool {
 	host, _ := s.listenHostPort()
-	return host == "" || isLoopbackHost(host)
+	return host != "" && webauth.IsLoopbackHost(host)
 }
 
-func isLoopbackHost(host string) bool {
-	h := strings.ToLower(strings.Trim(strings.TrimSpace(host), "[]"))
-	ip := net.ParseIP(h)
-	return h == "localhost" || strings.HasSuffix(h, ".localhost") || (ip != nil && ip.IsLoopback())
-}
-
-func hostWithoutPort(hostport string) (host, port string) {
-	if h, p, err := net.SplitHostPort(hostport); err == nil {
-		return h, p
-	}
-	return strings.Trim(hostport, "[]"), ""
+func (s *Server) isActiveShareHost(hostport string) bool {
+	return s.share != nil && s.share.MatchesHost(hostport)
 }
 
 func (s *Server) checkHostAndOrigin(r *http.Request) error {
+	shareHost := s.isActiveShareHost(r.Host)
 	loopback := s.isLoopbackBound()
-	if loopback {
-		if h, _ := hostWithoutPort(r.Host); !isLoopbackHost(h) {
+	if loopback && !shareHost {
+		if h, _ := webauth.HostWithoutPort(r.Host); !webauth.IsLoopbackHost(h) {
 			return fmt.Errorf("rejected non-loopback Host header %q", r.Host)
 		}
 	}
@@ -243,18 +131,18 @@ func (s *Server) checkHostAndOrigin(r *http.Request) error {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("rejected invalid Origin %q", origin)
 	}
-	if !loopback {
+	if !loopback || shareHost {
 		if !strings.EqualFold(u.Host, r.Host) {
 			return fmt.Errorf("rejected cross-origin Origin %q", origin)
 		}
 		return nil
 	}
-	if !isLoopbackHost(u.Hostname()) {
+	if !webauth.IsLoopbackHost(u.Hostname()) {
 		return fmt.Errorf("rejected non-loopback Origin %q", origin)
 	}
 	_, listenPort := s.listenHostPort()
 	if listenPort == "" || listenPort == "0" {
-		_, listenPort = hostWithoutPort(r.Host)
+		_, listenPort = webauth.HostWithoutPort(r.Host)
 	}
 	if listenPort != "" && u.Port() != listenPort {
 		return fmt.Errorf("rejected Origin %q with mismatched port", origin)
@@ -262,52 +150,11 @@ func (s *Server) checkHostAndOrigin(r *http.Request) error {
 	return nil
 }
 
-func extractRequestToken(r *http.Request) (tok string, fromQuery bool) {
-	if auth := strings.TrimSpace(r.Header.Get("Authorization")); len(auth) > 7 && strings.EqualFold(auth[:7], "Bearer ") {
-		if v := strings.TrimSpace(auth[7:]); v != "" {
-			return v, false
-		}
-	}
-	if v := strings.TrimSpace(r.Header.Get(authHeaderName)); v != "" {
-		return v, false
-	}
-	if c, err := r.Cookie(authCookieName); err == nil && strings.TrimSpace(c.Value) != "" {
-		return strings.TrimSpace(c.Value), false
-	}
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		if v := strings.TrimSpace(r.URL.Query().Get("token")); v != "" {
-			return v, true
-		}
-	}
-	return "", false
-}
-
-func setAuthCookie(w http.ResponseWriter, token string) {
+func (s *Server) setAuthCookie(w http.ResponseWriter, token string) {
 	http.SetCookie(w, &http.Cookie{
 		Name: authCookieName, Value: token, Path: "/",
-		HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.TLSEnabled(),
 	})
-}
-
-func stripTokenQuery(u *url.URL) string {
-	clone := *u
-	q := clone.Query()
-	q.Del("token")
-	clone.RawQuery = q.Encode()
-	return clone.RequestURI()
-}
-
-func hasJSONContentType(r *http.Request) bool {
-	mt, _, err := mime.ParseMediaType(strings.TrimSpace(r.Header.Get("Content-Type")))
-	return err == nil && strings.EqualFold(mt, "application/json")
-}
-
-func isMDPath(path string) bool {
-	return path == "/md" || strings.HasPrefix(path, "/md/") || path == "/files" || strings.HasPrefix(path, "/files/")
-}
-
-func isMutatingMethod(m string) bool {
-	return m == http.MethodPost || m == http.MethodPut || m == http.MethodPatch || m == http.MethodDelete
 }
 
 func (s *Server) withSecurity(next http.Handler) http.Handler {
@@ -317,7 +164,7 @@ func (s *Server) withSecurity(next http.Handler) http.Handler {
 			return
 		}
 		path := r.URL.Path
-		if path == "/api/events" {
+		if path == "/api/events" || webauth.IsUploadRoute(path) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -325,40 +172,52 @@ func (s *Server) withSecurity(next http.Handler) http.Handler {
 			s.handleAuthSession(w, r)
 			return
 		}
+		if path == "/login" {
+			s.handleLogin(w, r)
+			return
+		}
 		if (path == "/" || strings.HasPrefix(path, "/page/")) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			if qtok := strings.TrimSpace(r.URL.Query().Get("token")); qtok != "" {
 				if !s.validToken(qtok) {
+					if webauth.WantsHTML(r) {
+						s.serveLoginPage(w, r, http.StatusUnauthorized, webauth.StripTokenQuery(r.URL), "Invalid authentication token")
+						return
+					}
 					writeErr(w, http.StatusUnauthorized, errors.New("invalid authentication token"))
 					return
 				}
-				setAuthCookie(w, qtok)
-				http.Redirect(w, r, stripTokenQuery(r.URL), http.StatusSeeOther)
+				s.setAuthCookie(w, qtok)
+				http.Redirect(w, r, webauth.StripTokenQuery(r.URL), http.StatusSeeOther)
 				return
 			}
 			next.ServeHTTP(w, r)
 			return
 		}
-		if strings.HasPrefix(path, "/api/") || isMDPath(path) {
-			tok, fromQuery := extractRequestToken(r)
+		if strings.HasPrefix(path, "/api/") || webauth.IsMDPath(path) {
+			tok, fromQuery := webauth.ExtractRequestToken(r)
 			if !s.validToken(tok) {
+				if webauth.IsMDPath(path) && webauth.WantsHTML(r) {
+					s.serveLoginPage(w, r, http.StatusUnauthorized, r.URL.RequestURI(), "")
+					return
+				}
 				writeErr(w, http.StatusUnauthorized, errors.New("authentication required"))
 				return
 			}
 			if fromQuery {
-				setAuthCookie(w, tok)
-				if r.Header.Get("Sec-Fetch-Mode") == "navigate" {
-					http.Redirect(w, r, stripTokenQuery(r.URL), http.StatusSeeOther)
+				s.setAuthCookie(w, tok)
+				if r.Header.Get("Sec-Fetch-Mode") == "navigate" || webauth.WantsHTML(r) {
+					http.Redirect(w, r, webauth.StripTokenQuery(r.URL), http.StatusSeeOther)
 					return
 				}
 			}
-			if isMutatingMethod(r.Method) {
-				if strings.HasPrefix(path, "/api/") && !hasJSONContentType(r) {
+			if webauth.IsMutatingMethod(r.Method) {
+				if strings.HasPrefix(path, "/api/") && !webauth.HasJSONContentType(r) {
 					writeErr(w, http.StatusUnsupportedMediaType, errors.New("Content-Type must be application/json"))
 					return
 				}
 				r.Body = http.MaxBytesReader(w, r.Body, s.maxBodyBytes(r.Context()))
 			}
-			if isMDPath(path) {
+			if webauth.IsMDPath(path) {
 				if code, err := s.checkMDPathScope(r); err != nil {
 					writeErr(w, code, err)
 					return
@@ -367,24 +226,6 @@ func (s *Server) withSecurity(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-func (s *Server) handleAuthSession(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeErr(w, http.StatusMethodNotAllowed, errors.New("POST required"))
-		return
-	}
-	if !hasJSONContentType(r) {
-		writeErr(w, http.StatusUnsupportedMediaType, errors.New("Content-Type must be application/json"))
-		return
-	}
-	tok, _ := extractRequestToken(r)
-	if !s.validToken(tok) {
-		writeErr(w, http.StatusUnauthorized, errors.New("authentication required"))
-		return
-	}
-	setAuthCookie(w, tok)
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (s *Server) checkMDPathScope(r *http.Request) (int, error) {
@@ -398,9 +239,9 @@ func (s *Server) checkMDPathScope(r *http.Request) (int, error) {
 	if !hasTarget {
 		return 0, nil
 	}
-	resolved := resolvePathForScope(target)
+	resolved := webauth.ResolvePathForScope(target)
 	for _, root := range s.allowedLocalRoots(r.Context()) {
-		if pathWithinRoot(resolved, root) {
+		if webauth.PathWithinRoot(resolved, root) {
 			return 0, nil
 		}
 	}
@@ -422,7 +263,7 @@ func extractMDTargetPath(r *http.Request) (string, bool, error) {
 			return absOrRaw(raw), true, nil
 		}
 	}
-	if isMutatingMethod(r.Method) && (p == "/md/api/mutate" || p == "/md/api/mermaid/flip") {
+	if webauth.IsMutatingMethod(r.Method) && (p == "/md/api/mutate" || p == "/md/api/mermaid/flip") {
 		raw, err := io.ReadAll(r.Body)
 		if err != nil {
 			return "", false, err
@@ -448,23 +289,24 @@ func absOrRaw(p string) string {
 func (s *Server) allowedLocalRoots(ctx context.Context) []string {
 	var roots []string
 	home, _ := os.UserHomeDir()
-	add := func(dir string) {
-		dir = strings.TrimSpace(dir)
-		if dir == "" {
-			return
+	expand := func(raw string) (string, bool) {
+		p := strings.TrimSpace(raw)
+		if p == "" || strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://") {
+			return "", false
 		}
-		if strings.HasPrefix(dir, "~/") && home != "" {
-			dir = filepath.Join(home, dir[2:])
+		if strings.HasPrefix(p, "~/") && home != "" {
+			p = filepath.Join(home, p[2:])
 		}
-		if abs, err := filepath.Abs(dir); err == nil {
-			roots = append(roots, resolvePathForScope(abs))
-		}
+		abs, err := filepath.Abs(p)
+		return abs, err == nil
 	}
 	if s.store == nil {
 		return roots
 	}
 	if p := s.store.Path(); p != "" && p != ":memory:" && !strings.HasPrefix(p, "file:") {
-		add(filepath.Dir(p))
+		if abs, ok := expand(filepath.Dir(p)); ok {
+			roots = append(roots, webauth.ResolvePathForScope(abs))
+		}
 	}
 	for _, spec := range []struct {
 		kind  string
@@ -477,37 +319,29 @@ func (s *Server) allowedLocalRoots(ctx context.Context) []string {
 		for _, rec := range recs {
 			if !rec.BoolProp("archived") {
 				for _, prop := range spec.props {
-					add(rec.StringProp(prop))
+					if abs, ok := expand(rec.StringProp(prop)); ok {
+						roots = append(roots, webauth.ResolvePathForScope(abs))
+					}
+				}
+			}
+		}
+	}
+	for _, kind := range []string{"document", "attachment"} {
+		recs, _ := s.store.List(ctx, domain.Query{Kind: kind, Limit: 500})
+		for _, rec := range recs {
+			if rec.BoolProp("archived") {
+				continue
+			}
+			if abs, ok := expand(rec.StringProp("path")); ok {
+				if fi, serr := os.Stat(abs); serr == nil && fi.IsDir() {
+					roots = append(roots, webauth.ResolvePathForScope(abs))
+				} else {
+					roots = append(roots, webauth.ResolvePathForScope(filepath.Dir(abs)))
 				}
 			}
 		}
 	}
 	return roots
-}
-
-func resolvePathForScope(p string) string {
-	clean := filepath.Clean(p)
-	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
-		return resolved
-	}
-	cur, tail := clean, []string(nil)
-	for parent := filepath.Dir(cur); parent != cur; cur, parent = parent, filepath.Dir(parent) {
-		tail = append(tail, filepath.Base(cur))
-		if resolved, err := filepath.EvalSymlinks(parent); err == nil {
-			for i := len(tail) - 1; i >= 0; i-- {
-				resolved = filepath.Join(resolved, tail[i])
-			}
-			return resolved
-		}
-	}
-	return clean
-}
-
-func pathWithinRoot(target, root string) bool {
-	if target == "" || root == "" {
-		return false
-	}
-	return target == root || strings.HasPrefix(target, strings.TrimRight(root, string(os.PathSeparator))+string(os.PathSeparator))
 }
 
 func decodeErrorStatus(err error) int {

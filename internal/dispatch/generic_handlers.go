@@ -317,7 +317,7 @@ func (d *Dispatcher) execOpenCopyAction(ctx context.Context, actionID string, sp
 	if spec.copyClip {
 		copyClipboardAsync(val)
 	} else if val != "" {
-		openExternalAsync(val)
+		openExternalAsync(d.authLocalWebURL(val))
 	}
 	var done any = val
 	if spec.doneIsRec {

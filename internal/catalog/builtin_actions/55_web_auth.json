@@ -1,0 +1,73 @@
+{
+  "actions": [
+    {
+      "id": "web.copy_token",
+      "noun": "web",
+      "verb": "copy_token",
+      "title": "Copy Web UI auth token",
+      "description": "Copy the active Bright Web authentication token to the system clipboard and display the active Web URL (and LAN URL if enabled).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "copy web token",
+      "surface": "window_or_backend"
+    },
+    {
+      "id": "web.show_token",
+      "noun": "web",
+      "verb": "show_token",
+      "title": "Show Web UI auth token",
+      "description": "Show the active Web URL, LAN URL (if enabled), upload URL, auth token, and password status in an inspectable dialog with 1-key clipboard copy.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "show web token",
+      "surface": "window_or_backend",
+      "params": [
+        {
+          "name": "copy",
+          "type": "bool",
+          "default": false,
+          "description": "Also copy the active auth token to the clipboard immediately"
+        }
+      ]
+    },
+    {
+      "id": "web.share_start",
+      "noun": "web",
+      "verb": "share_start",
+      "title": "Start ephemeral web share tunnel",
+      "description": "Start an ephemeral HTTPS file-transfer share session (via cloudflared or tailscale funnel, with LAN fallback) protected by a short-lived password that auto-expires after its TTL.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "start web share",
+      "slow": true,
+      "params": [
+        {
+          "name": "ttlMinutes",
+          "type": "int",
+          "description": "Lifetime in minutes before auto-shutdown (defaults to web.share_ttl_min setting)"
+        },
+        {
+          "name": "password",
+          "type": "string",
+          "description": "Optional transfer password (generates a short-lived code if omitted)"
+        },
+        {
+          "name": "copy",
+          "type": "bool",
+          "default": false,
+          "description": "Copy the share upload URL and password to the clipboard"
+        }
+      ]
+    },
+    {
+      "id": "web.share_stop",
+      "noun": "web",
+      "verb": "share_stop",
+      "title": "Stop ephemeral web share tunnel",
+      "description": "Stop the active ephemeral web share tunnel and invalidate its transfer password.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "stop web share"
+    }
+  ]
+}

@@ -38,19 +38,22 @@ func LogPath(sockPath string) string {
 
 // Status is the immutable snapshot returned by `daemon.status`.
 type Status struct {
-	PID        int            `json:"pid"`
-	Version    string         `json:"version"`
-	Commit     string         `json:"commit"`
-	Generation int            `json:"generation,omitempty"`
-	StartedAt  time.Time      `json:"startedAt"`
-	UptimeSec  int64          `json:"uptimeSec"`
-	SocketPath string         `json:"socketPath"`
-	DBPath     string         `json:"dbPath"`
-	WebURL     string         `json:"webUrl,omitempty"`
-	PaneCount  int            `json:"paneCount"`
-	Panes      []mux.PaneInfo `json:"panes,omitempty"`
-	ActiveRuns int            `json:"activeRuns"`     // that the engine is busy with
-	LeftBehind int            `json:"leftBehindRuns"` // that say so, but have no engine any more
+	PID           int            `json:"pid"`
+	Version       string         `json:"version"`
+	Commit        string         `json:"commit"`
+	Generation    int            `json:"generation,omitempty"`
+	StartedAt     time.Time      `json:"startedAt"`
+	UptimeSec     int64          `json:"uptimeSec"`
+	SocketPath    string         `json:"socketPath"`
+	DBPath        string         `json:"dbPath"`
+	WebURL        string         `json:"webUrl,omitempty"`
+	WebLANURL     string         `json:"webLanUrl,omitempty"`
+	WebTLSEnabled bool           `json:"webTlsEnabled,omitempty"`
+	WebShareURL   string         `json:"webShareUrl,omitempty"`
+	PaneCount     int            `json:"paneCount"`
+	Panes         []mux.PaneInfo `json:"panes,omitempty"`
+	ActiveRuns    int            `json:"activeRuns"`     // that the engine is busy with
+	LeftBehind    int            `json:"leftBehindRuns"` // that say so, but have no engine any more
 
 	NotUpgraded  string `json:"notUpgraded,omitempty"`  // why the last upgrade did not happen
 	DataNotReady string `json:"dataNotReady,omitempty"` // why the data are not open, or not of this version
