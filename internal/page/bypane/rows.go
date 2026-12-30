@@ -6,10 +6,13 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/bypane/worklinks"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/talk"
 )
 
 const noTopic, moreTasks, moreLanes, moreDocs, leastRead = "+none", sections.MoreTasks, sections.MoreLanes, sections.MoreDocs, 5
+
+const headingH = declarative.DefaultHeadingHeight
 
 // place is something on the right side that can have the focus.
 type place struct{ stop, id string }
@@ -94,7 +97,7 @@ func (p *Page) topicRows(most sections.Caps) ([]string, int) {
 func (p *Page) workHeight(most sections.Caps) int {
 	tasks, _ := p.taskRows(most)
 	lanes, _ := p.laneRows(most)
-	return 1 + max(1, len(tasks)+len(lanes)+len(p.det.facts(most.Facts))) + 1
+	return headingH + max(1, len(tasks)+len(lanes)+len(p.det.facts(most.Facts)))
 }
 
 func (p *Page) docsHeight(most sections.Caps) int {
@@ -102,7 +105,7 @@ func (p *Page) docsHeight(most sections.Caps) int {
 		return 0
 	}
 	rows, _ := p.docRows(most)
-	return 1 + len(rows) + 1
+	return headingH + len(rows)
 }
 
 func (p *Page) topicsHeight(most sections.Caps) int {
@@ -110,10 +113,10 @@ func (p *Page) topicsHeight(most sections.Caps) int {
 	case !p.showTopicsSection():
 		return 0
 	case !p.asRows():
-		return 2
+		return headingH
 	}
 	rows, _ := p.topicRows(most)
-	return 1 + len(rows) + 1
+	return headingH + len(rows)
 }
 
 // share gives each list its rows, so that a good part of the page is left for reading. The
@@ -129,7 +132,7 @@ func (p *Page) share(lay layout) (sections.Caps, int) {
 		badges = lines + 1
 	}
 	left := func(most sections.Caps) int {
-		return room - badges - p.workHeight(most) - p.docsHeight(most) - p.topicsHeight(most) - 1 // the heading of the conversation
+		return room - badges - p.workHeight(most) - p.docsHeight(most) - p.topicsHeight(most) - headingH
 	}
 	most := sections.Roomy
 	for _, less := range sections.ShrinkLadder {

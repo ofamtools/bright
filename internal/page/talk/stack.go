@@ -107,6 +107,16 @@ func (st *Stack) Shown(list []Exchange, body func(Exchange) []Line) []Placed {
 	return st.lines(list, st.rows, body)
 }
 
+// HasAbove reports whether there are conversation lines scrolled above the current window.
+func (st *Stack) HasAbove(list []Exchange) bool {
+	return len(list) > 0 && (st.down > 0 || st.At(list) < len(list)-1)
+}
+
+// HasBelow reports whether more conversation lines continue below the current window.
+func (st *Stack) HasBelow(list []Exchange, body func(Exchange) []Line) bool {
+	return st.rows > 0 && len(st.lines(list, st.rows+1, body)) > st.rows
+}
+
 // Scroll goes down n lines, or up. It is false when nothing moved.
 func (st *Stack) Scroll(list []Exchange, n int, body func(Exchange) []Line) bool {
 	if len(list) == 0 {

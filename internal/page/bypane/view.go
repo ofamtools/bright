@@ -16,10 +16,15 @@ import (
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/talk"
 	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/value"
 )
 
-const badgeGap, ageW, turnsW, storyIn = 2, 4, 9, 2
+const (
+	badgeGap, ageW, turnsW, storyIn = 2, 4, 9, 2
+	scrollMoreAbove                 = "^^^ ...more text... ^^^"
+	scrollMoreBelow                 = "vvv ...more text... vvv"
+)
 
 var text, flag, toned, words = declarative.Text, declarative.Flag, declarative.Toned, declarative.Words
 
@@ -64,7 +69,7 @@ func (p *Page) arrange() layout {
 	if p.nestedOn {
 		lay = nestedColumns(w, p.hideRail)
 	}
-	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY, lay.most = true, 3, h-5, 3, h-1, sections.Roomy
+	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY, lay.most = true, 3, h-5, 2, h-1, sections.Roomy
 	p.placeDrawer(&lay)
 	if lay.termFull {
 		return lay
@@ -72,7 +77,7 @@ func (p *Page) arrange() layout {
 	lay.most, lay.talkRows = p.share(lay)
 	y := lay.workY + p.workHeight(lay.most)
 	if lines := sections.BadgeLineCount(p.badges(), lay.w, badgeGap); lines > 0 {
-		lay.badgeY, lay.badgeLines = y, lines
+		lay.badgeY, lay.badgeLines = y+1, lines
 		y += lines + 1
 	}
 	if dh := p.docsHeight(lay.most); dh > 0 {
@@ -243,28 +248,31 @@ func (p *Page) drawOverview(c page.Canvas, s page.Snapshot, baseY, rectX, rectW,
 	if lay.termOpen {
 		limit = lay.termY - 1
 	}
-	drawSub(p.workHost, lay.workY, min(p.workHeight(lay.most)-1, limit-lay.workY))
+	drawSub(p.workHost, lay.workY, min(p.workHeight(lay.most), limit-lay.workY))
 	if lay.badgeY > 0 && lay.badgeY < limit {
 		drawSub(p.badgesHost, lay.badgeY, min(lay.badgeLines, limit-lay.badgeY))
 	}
 	if lay.docY > 0 && lay.docY < limit {
-		drawSub(p.docsHost, lay.docY, min(p.docsHeight(lay.most)-1, limit-lay.docY))
+		drawSub(p.docsHost, lay.docY, min(p.docsHeight(lay.most), limit-lay.docY))
 	}
 	if lay.topicY < limit && p.showTopicsSection() && (p.asRows() || len(p.chips()) > 0) {
-		th := p.topicsHeight(lay.most) - 1
+		th := p.topicsHeight(lay.most)
 		if p.stacked() {
 			th = limit - lay.topicY
 			rows, _ := p.topicRows(lay.most)
-			p.storyLines, p.storyFrom = p.story.Shown(p.shown(), p.bodyIn(lay.w-storyIn)), slices.Index(rows, p.topic)+1
+			body := p.bodyIn(lay.w - storyIn)
+			shown := p.shown()
+			p.storyLines, p.storyFrom = p.story.Shown(shown, body), slices.Index(rows, p.topic)+1
+			p.storyAbove, p.storyBelow = p.story.HasAbove(shown), p.story.HasBelow(shown, body)
 		}
 		drawSub(p.topicsHost, lay.topicY, min(th, limit-lay.topicY))
 	}
 	if !p.stacked() && lay.talkY < limit && lay.talkRows > 0 {
-		h := min(2, limit-lay.talkY)
+		h := min(headingH+1, limit-lay.talkY)
 		p.talkLines = nil
 		if ex, ok := p.read.Current(p.shown()); ok {
 			p.talkLines = p.bodyIn(lay.w)(ex)
-			h = min(min(lay.talkRows, max(0, len(p.talkLines)-p.read.Scroll()))+1, limit-lay.talkY)
+			h = min(min(lay.talkRows, max(0, len(p.talkLines)-p.read.Scroll()))+headingH, limit-lay.talkY)
 		}
 		drawSub(p.talkHost, lay.talkY, h)
 	}
@@ -468,7 +476,16 @@ func (p *Page) drawStoryLine(at declarative.Place) {
 	if idx < 0 || idx >= len(p.storyLines) {
 		return
 	}
-	p.storyLines[idx].Line().Draw(at.Canvas.Screen, at.Rect.X+storyIn, at.Rect.Y, max(0, at.Rect.W-storyIn), p.det.about().Color(p.topic, at.Canvas.Palette), at.Canvas.Palette)
+	x, w := at.Rect.X+storyIn, max(0, at.Rect.W-storyIn)
+	if idx == 0 && p.storyAbove {
+		drawScrollMoreMarker(at.Canvas.Screen, x, at.Rect.Y, w, scrollMoreAbove, at.Canvas.Palette)
+		return
+	}
+	if idx == len(p.storyLines)-1 && p.storyBelow && (len(p.storyLines) > 1 || !p.storyAbove) {
+		drawScrollMoreMarker(at.Canvas.Screen, x, at.Rect.Y, w, scrollMoreBelow, at.Canvas.Palette)
+		return
+	}
+	p.storyLines[idx].Line().Draw(at.Canvas.Screen, x, at.Rect.Y, w, p.det.about().Color(p.topic, at.Canvas.Palette), at.Canvas.Palette)
 }
 
 func (p *Page) readTalk(page.Snapshot) declarative.Reading {
@@ -511,11 +528,38 @@ func (p *Page) drawTalkScroll(at declarative.Place) {
 }
 
 func (p *Page) drawTalkBody(at declarative.Place) {
-	if len(p.talkLines) == 0 {
+	if len(p.talkLines) == 0 || at.Rect.H <= 0 {
 		return
 	}
 	mark, scroll := p.det.about().Color(p.topic, at.Canvas.Palette), p.read.Scroll()
-	for i := range min(at.Rect.H, max(0, len(p.talkLines)-scroll)) {
+	rows := min(at.Rect.H, max(0, len(p.talkLines)-scroll))
+	if rows <= 0 {
+		return
+	}
+	hasAbove := scroll > 0
+	hasBelow := scroll+at.Rect.H < len(p.talkLines)
+	for i := range rows {
+		if i == 0 && hasAbove {
+			drawScrollMoreMarker(at.Canvas.Screen, at.Rect.X, at.Rect.Y+i, at.Rect.W, scrollMoreAbove, at.Canvas.Palette)
+			continue
+		}
+		if i == rows-1 && hasBelow && (rows > 1 || !hasAbove) {
+			drawScrollMoreMarker(at.Canvas.Screen, at.Rect.X, at.Rect.Y+i, at.Rect.W, scrollMoreBelow, at.Canvas.Palette)
+			continue
+		}
 		p.talkLines[scroll+i].Draw(at.Canvas.Screen, at.Rect.X, at.Rect.Y+i, at.Rect.W, mark, at.Canvas.Palette)
 	}
+}
+
+func drawScrollMoreMarker(scr *render.Screen, x, y, w int, label string, pal render.Palette) {
+	if w <= 0 {
+		return
+	}
+	lw := runewidth.StringWidth(label)
+	if w > lw {
+		pad := (w - lw) / 2
+		scr.DrawTruncated(x+pad, y, w-pad, label, pal.Cyan, pal.Bg, vt.AttrItalic)
+		return
+	}
+	scr.DrawTruncated(x, y, w, label, pal.Cyan, pal.Bg, vt.AttrItalic)
 }

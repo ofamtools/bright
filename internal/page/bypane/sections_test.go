@@ -169,8 +169,11 @@ func TestDocumentsAndLinksRowsNavigationExpandAndOptOut(t *testing.T) {
 			return slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, sub) })
 		}
 		docY, topY, talkY := lineOf("DOCUMENTS & LINKS"), lineOf("TOPICS"), lineOf("CONVERSATION")
-		if docY < 0 || topY < 0 || talkY < 0 || !(docY < topY && topY < talkY) {
-			t.Fatalf("%dx%d: expected DOCUMENTS & LINKS (%d) < TOPICS (%d) < CONVERSATION (%d):\n%s", w, h, docY, topY, talkY, scr)
+		if docY < 0 || topY < 0 || !(docY < topY) {
+			t.Fatalf("%dx%d: expected DOCUMENTS & LINKS (%d) < TOPICS (%d):\n%s", w, h, docY, topY, scr)
+		}
+		if h >= 30 && (talkY < 0 || !(topY < talkY)) {
+			t.Fatalf("%dx%d: expected TOPICS (%d) < CONVERSATION (%d):\n%s", w, h, topY, talkY, scr)
 		}
 		if !strings.Contains(scr, "◫") || !strings.Contains(scr, "Rollout Plan") {
 			t.Fatalf("%dx%d: expected page glyph and title in Documents & Links:\n%s", w, h, scr)
@@ -181,8 +184,10 @@ func TestDocumentsAndLinksRowsNavigationExpandAndOptOut(t *testing.T) {
 		if !strings.Contains(scr, " more") {
 			t.Fatalf("%dx%d: expected collapsed + N more row in Documents & Links:\n%s", w, h, scr)
 		}
-		if h >= 30 && !strings.Contains(scr, "The button is too small") {
+		if h >= 36 && !strings.Contains(scr, "The button is too small") {
 			t.Fatalf("%dx%d: Conversation content missing at bottom:\n%s", w, h, scr)
+		} else if h >= 30 && !strings.Contains(scr, "You") {
+			t.Fatalf("%dx%d: Conversation header missing at bottom:\n%s", w, h, scr)
 		}
 	}
 

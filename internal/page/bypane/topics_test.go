@@ -70,7 +70,7 @@ func TestTheRestIsDim(t *testing.T) {
 	pal, screen := render.DefaultPalette(), render.NewScreen(132, 40)
 	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: 132, H: 40}, Palette: pal, Live: true}, d)
 	lay := p.layout()
-	y := lay.talkY + 4 // below who said it, its topics and a blank line
+	y := lay.talkY + headingH + 3 // below heading spacing, who said it, its topics and a blank line
 	if a, b := screen.CellAt(lay.x+2, y), screen.CellAt(lay.x+2+len("The button is too small and "), y); a.FG != pal.Text || b.FG != pal.Muted || b.Rune != 'p' {
 		t.Fatalf("got %+v and %+v", a, b)
 	}
@@ -145,5 +145,77 @@ func TestAConversationScrollsPastItsEnd(t *testing.T) {
 		if got := left(); got < p.layout().talkRows-1 {
 			t.Errorf("topic %q: with the setting off %d lines are in sight of %d", topic, got, p.layout().talkRows)
 		}
+	}
+}
+
+func TestByPaneHeadingsHaveSpaceBeforeAndAfter(t *testing.T) {
+	d := talkShop()
+	d.disable(domain.NestedPaneNavSetting)
+	p := open(d, 140, 46)
+	lines := frame(p, d, 140, 46)
+	lay := p.layout()
+	rightSlice := func(y int) string {
+		if y < 0 || y >= len(lines) {
+			return ""
+		}
+		r := []rune(lines[y])
+		if lay.x >= len(r) {
+			return ""
+		}
+		return strings.TrimSpace(string(r[lay.x:]))
+	}
+	for _, want := range []string{"WORKING ON", "TOPICS", "CONVERSATION"} {
+		idx := -1
+		for y := range lines {
+			if strings.Contains(rightSlice(y), want) {
+				idx = y
+				break
+			}
+		}
+		if idx <= 0 || idx >= len(lines)-1 {
+			t.Fatalf("heading %q not found in interior rows:\n%s", want, strings.Join(lines, "\n"))
+		}
+		if before := rightSlice(idx - 1); before != "" {
+			t.Errorf("heading %q (row %d) should have blank space before it, got %q", want, idx, before)
+		}
+		if after := rightSlice(idx + 1); after != "" {
+			t.Errorf("heading %q (row %d) should have blank space after it, got %q", want, idx, after)
+		}
+	}
+}
+
+func TestConversationScrollMarkersAboveAndBelow(t *testing.T) {
+	d := shop()
+	d.disable(domain.NestedPaneNavSetting)
+	p := open(d, 132, 36)
+	press(p, d, "open", "h", "h") // select turn-1 (60+ bullet lines)
+
+	// At top of long conversation: bottom marker visible, top marker absent.
+	top := strings.Join(frame(p, d, 132, 36), "\n")
+	if strings.Contains(top, scrollMoreAbove) {
+		t.Errorf("at scroll=0 should not show top marker:\n%s", top)
+	}
+	if !strings.Contains(top, scrollMoreBelow) {
+		t.Errorf("at scroll=0 of long conversation should show bottom marker %q:\n%s", scrollMoreBelow, top)
+	}
+
+	// Scroll down into the middle: both top and bottom markers visible.
+	press(p, d, "j", "j")
+	mid := strings.Join(frame(p, d, 132, 36), "\n")
+	if !strings.Contains(mid, scrollMoreAbove) || !strings.Contains(mid, scrollMoreBelow) {
+		t.Errorf("mid-scroll should show both markers (%q and %q):\n%s", scrollMoreAbove, scrollMoreBelow, mid)
+	}
+
+	// Scroll all the way to the bottom (with scroll-past-end disabled): top marker visible, bottom absent.
+	d.disable(domain.ScrollPastEndSetting)
+	for range 40 {
+		press(p, d, "j")
+	}
+	bot := strings.Join(frame(p, d, 132, 36), "\n")
+	if !strings.Contains(bot, scrollMoreAbove) {
+		t.Errorf("at bottom should show top marker %q:\n%s", scrollMoreAbove, bot)
+	}
+	if strings.Contains(bot, scrollMoreBelow) {
+		t.Errorf("at bottom should not show bottom marker %q:\n%s", scrollMoreBelow, bot)
 	}
 }
