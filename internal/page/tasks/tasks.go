@@ -677,8 +677,8 @@ func (p *Page) editOp(op string, s page.Snapshot) []page.Effect {
 		if op == "previous" || op == "next" {
 			return nil
 		}
-		if op == "backspace" && p.b.emptyEdit() {
-			return p.b.mergeBlank(p.visible(s))
+		if op == "backspace" && p.b.atStart() {
+			return p.b.mergeIntoAbove(p.visible(s))
 		}
 		p.b.setEditVisualLines(readlineVisualLines(s))
 		p.b.applyReadline(op)
@@ -695,21 +695,22 @@ func (p *Page) startEdit(trigger string, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
-	visible := p.visible(s)
+	fv := p.foldView(s)
+	visible := fv.rows()
 	parentID := ""
 	level := 1
 	anchorID := ""
 	if opened := p.openedTask(s); opened != "" && len(visible) > 0 && visible[p.at(len(visible))].ID == opened {
 		// From the heading a new task goes in as the first one of the opened task.
-		parentID, level, above = opened, max(1, visible[0].IntProp("level"))+1, true
+		parentID, level, above = opened, len(fv.ancestors(opened))+2, true
 		if len(visible) > 1 {
 			anchorID = visible[1].ID
 		}
 	} else if len(visible) > 0 {
 		cur := visible[p.at(len(visible))]
 		anchorID = cur.ID
-		parentID = cur.StringProp("parentId")
-		level = max(1, cur.IntProp("level"))
+		parentID = fv.parent(cur.ID)
+		level = len(fv.ancestors(cur.ID)) + 1
 	}
 	td := ""
 	if !p.modal && p.todayOnly && p.activeTodayView(s) == domain.TodayViewAssigned {

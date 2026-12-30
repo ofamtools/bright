@@ -331,6 +331,7 @@ func (r *contractRig) seedRichTask() richTask {
 		"title": "Slice A", "status": "done", "priority": "p1", "level": 3, "order": 1, "parentId": richTaskID,
 		"notes": "A first line\nA second line", "tags": []string{"api"}, "owner": "bob",
 	})
+	_ = r.st.SaveChecklistItemOrder(r.ctx, domain.DefaultTasksChecklistID, []string{richParentID, richTaskID, "sub-a", "sub-a1", "sub-b", "sub-c"})
 	// IDs chosen to sort ahead of the stage-output documents the engine registers itself.
 	r.add("document", "a-design", map[string]any{"title": "Design doc", "path": "/docs/design.md", "status": "captured", "taskId": richTaskID})
 	r.add("link", "link-api", map[string]any{"title": "API reference", "url": "https://example.test/api", "status": "saved"})

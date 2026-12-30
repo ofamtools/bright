@@ -131,10 +131,16 @@ func TestUpdateComesBackToTheSameRecord(t *testing.T) {
 	a.openRecordShow(on.Ref())
 	a.RenderFrame(io.Discard)
 	env := handedOver(t, a)
+	var frontIDs []string
 	for i := range 3 {
-		if _, err := a.store.Create(context.Background(), "task", "", map[string]any{"title": "New " + string(rune('a'+i)), "status": "doing", "order": -10 - i}); err != nil {
+		created, err := a.store.Create(context.Background(), "task", "", map[string]any{"title": "New " + string(rune('a'+i)), "status": "doing"})
+		if err != nil {
 			t.Fatal(err)
 		}
+		frontIDs = append(frontIDs, created.ID)
+	}
+	if err := a.store.SaveChecklistItemOrder(context.Background(), domain.DefaultTasksChecklistID, frontIDs); err != nil {
+		t.Fatal(err)
 	}
 	b := startedWith(t, a, env)
 	if got := b.showRef(); b.ui.currentPage() != pageShow || got != on.Ref() {

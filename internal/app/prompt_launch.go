@@ -424,6 +424,50 @@ func (a *App) launchDialogForTaskDispatch(rec domain.Record, args map[string]any
 	})
 }
 
+func (a *App) handleChecklistDispatchUI(rec domain.Record, args map[string]any) bool {
+	if strings.TrimSpace(domain.FormatValue(args["paneId"])) != "" {
+		return false
+	}
+	if a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+		a.launchDialogForChecklistDispatch(rec, args)
+		return true
+	}
+	return false
+}
+
+func (a *App) launchDialogForChecklistDispatch(rec domain.Record, args map[string]any) {
+	base := maps.Clone(args)
+	if base == nil {
+		base = map[string]any{}
+	}
+	base["id"] = rec.ID
+	harnessHint := cmp.Or(domain.FormatValue(base["harness"]), rec.StringProp("harness"), a.ui.defaultHarness())
+	profID := a.defaultLaunchProfileID(domain.FormatValue(base["profileId"]), harnessHint)
+	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
+	cwd := cmp.Or(domain.FormatValue(base["cwd"]), rec.StringProp("cwd"))
+	instructions := domain.FormatValue(base["instructions"])
+	offLimitsNote := a.launchOffLimitsNote()
+	title := cmp.Or(strings.TrimSpace(rec.Title()), "Checklist")
+	a.openPromptLaunchDialog(form.LaunchAsk{
+		Title:    "Dispatch · " + truncateTitle(title, 30),
+		Subtitle: "Checklist: " + truncateTitle(title, 52),
+		Prompt:   instructions,
+		PromptPreview: func(in form.LaunchPreviewInput) string {
+			prompt := dispatch.ChecklistDispatchPrompt(a.ctxBG(), a.store, rec, strings.TrimSpace(in.Prompt))
+			return appendLaunchOffLimitsNote(prompt, cmp.Or(in.Harness, harnessHint), "", offLimitsNote)
+		},
+		AllowPromptEdit: true,
+		ProfileID:       profID,
+		ProjectID:       projID,
+		Cwd:             cwd,
+	}, func(chosen form.LaunchConfirmed) {
+		callArgs := maps.Clone(base)
+		a.lib.applyChosenLaunchArgs(callArgs, chosen)
+		callArgs["instructions"] = chosen.Prompt
+		a.confirmOrRunAction("checklist.dispatch_agent", callArgs)
+	})
+}
+
 func (a *App) taskSendPromptWillSpawn(args map[string]any) bool {
 	if domain.Truthy(args["spawnNew"]) {
 		return true

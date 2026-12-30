@@ -120,15 +120,20 @@ func placeBeforeDoneSection(all []domain.Record, byID map[string]domain.Record, 
 	return append(append(active, cur), done...)
 }
 
-func (d *Dispatcher) reindexTaskSiblings(ctx context.Context, siblings []domain.Record) error {
-	for i, sib := range siblings {
-		if ord := (i + 1) * 10; sib.IntProp("order") != ord {
-			if _, err := d.store.SetProperty(ctx, sib.Ref(), "order", ord); err != nil {
-				return err
-			}
+func (d *Dispatcher) saveTaskSiblingOrder(ctx context.Context, listID, parentID string, siblings []domain.Record) error {
+	all, _, err := d.loadActiveTasks(ctx)
+	if err != nil {
+		return err
+	}
+	var listTasks []domain.Record
+	for _, t := range all {
+		if domain.TaskChecklistID(t) == listID {
+			listTasks = append(listTasks, t)
 		}
 	}
-	return nil
+	existing := d.store.ChecklistItemOrder(ctx, listID)
+	nextOrder := domain.ApplyTaskSiblingOrder(listTasks, existing, parentID, siblings)
+	return d.store.SaveChecklistItemOrder(ctx, listID, nextOrder)
 }
 
 // syncTaskChildOf leaves newParentID as the only task that taskRef is a child_of.
@@ -155,7 +160,9 @@ func (d *Dispatcher) moveTaskStep(ctx context.Context, actionID string, args map
 	if !ok {
 		return Result{}, store.ErrNotFound
 	}
-	sibs := orderedTaskChildren(all, byID, normalizedParentID(cur, byID))
+	parentID := normalizedParentID(cur, byID)
+	listID := domain.TaskChecklistID(cur)
+	sibs := orderedTaskChildren(all, byID, parentID, listID, d.store.TaskOrderRanks(ctx))
 	if slices.IndexFunc(sibs, func(r domain.Record) bool { return r.ID == cur.ID }) < 0 {
 		return Result{}, store.ErrNotFound
 	}
@@ -194,7 +201,7 @@ func (d *Dispatcher) moveTaskStep(ctx context.Context, actionID string, args map
 		}
 		reordered = insertSiblingRelative(sibs, cur, sibs[sectionPos[nextPos]].ID, delta < 0)
 	}
-	if err := d.reindexTaskSiblings(ctx, reordered); err != nil {
+	if err := d.saveTaskSiblingOrder(ctx, listID, parentID, reordered); err != nil {
 		return Result{}, err
 	}
 	fresh, _ := d.store.Get(ctx, cur.Ref())
@@ -214,7 +221,9 @@ func (d *Dispatcher) moveTaskEdge(ctx context.Context, actionID string, args map
 	if !ok {
 		return Result{}, store.ErrNotFound
 	}
-	sibs := orderedTaskChildren(all, byID, normalizedParentID(cur, byID))
+	parentID := normalizedParentID(cur, byID)
+	listID := domain.TaskChecklistID(cur)
+	sibs := orderedTaskChildren(all, byID, parentID, listID, d.store.TaskOrderRanks(ctx))
 	var reordered []domain.Record
 	where := "to bottom (before done)"
 	if toTop {
@@ -229,7 +238,7 @@ func (d *Dispatcher) moveTaskEdge(ctx context.Context, actionID string, args map
 	} else {
 		reordered = placeBeforeDoneSection(all, byID, sibs, cur)
 	}
-	if err := d.reindexTaskSiblings(ctx, reordered); err != nil {
+	if err := d.saveTaskSiblingOrder(ctx, listID, parentID, reordered); err != nil {
 		return Result{}, err
 	}
 	fresh, _ := d.store.Get(ctx, cur.Ref())
@@ -252,8 +261,10 @@ func (d *Dispatcher) moveTaskToDone(ctx context.Context, actionID string, args m
 	}
 	if all, byID, lerr := d.loadActiveTasks(ctx); lerr == nil {
 		if freshCur, ok := byID[id]; ok {
-			sibs := orderedTaskChildren(all, byID, normalizedParentID(freshCur, byID))
-			_ = d.reindexTaskSiblings(ctx, placeBeforeDoneSection(all, byID, sibs, freshCur))
+			parentID := normalizedParentID(freshCur, byID)
+			listID := domain.TaskChecklistID(freshCur)
+			sibs := orderedTaskChildren(all, byID, parentID, listID, d.store.TaskOrderRanks(ctx))
+			_ = d.saveTaskSiblingOrder(ctx, listID, parentID, placeBeforeDoneSection(all, byID, sibs, freshCur))
 			if f, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 				updated = f
 			}
@@ -331,24 +342,19 @@ func (d *Dispatcher) moveTaskInTree(ctx context.Context, actionID string, args m
 	}
 	deltaLevel := newLevel - max(1, cur.IntProp("level"))
 
-	destKids := orderedTaskChildren(all, byID, targetParent)
+	listID := domain.TaskChecklistID(cur)
+	destKids := orderedTaskChildren(all, byID, targetParent, listID, d.store.TaskOrderRanks(ctx))
+	updated, err := d.store.Patch(ctx, cur.Ref(), map[string]any{"parentId": targetParent, "level": newLevel})
+	if err != nil {
+		return Result{}, err
+	}
 	var reordered []domain.Record
 	if anchorID != "" {
-		reordered = insertSiblingRelative(destKids, cur, anchorID, insertBefore)
+		reordered = insertSiblingRelative(destKids, updated, anchorID, insertBefore)
 	} else {
-		reordered = placeBeforeDoneSection(all, byID, destKids, cur)
+		reordered = placeBeforeDoneSection(all, byID, destKids, updated)
 	}
-	curOrder := 10
-	for i, k := range reordered {
-		ord := (i + 1) * 10
-		if k.ID == cur.ID {
-			curOrder = ord
-		} else if k.IntProp("order") != ord {
-			_, _ = d.store.SetProperty(ctx, k.Ref(), "order", ord)
-		}
-	}
-	updated, err := d.store.Patch(ctx, cur.Ref(), map[string]any{"parentId": targetParent, "level": newLevel, "order": curOrder})
-	if err != nil {
+	if err := d.saveTaskSiblingOrder(ctx, listID, targetParent, reordered); err != nil {
 		return Result{}, err
 	}
 	d.syncTaskChildOf(ctx, cur.Ref(), targetParent)

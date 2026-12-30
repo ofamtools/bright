@@ -127,8 +127,8 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 	ensureNounProp("task", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
-	ensureNounProp("task", map[string]any{"name": "order", "type": string(domain.PropInt), "default": 0})
 	ensureNounProp("task", map[string]any{"name": "spacer", "type": string(domain.PropBool), "default": false})
+	ensureNounProp("checklist", map[string]any{"name": "itemOrder", "type": string(domain.PropJSON), "description": "Optional explicit item ordering (task IDs); items not listed append by creation time"})
 	ensureNounProp("pane", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
 	ensureNounProp("pane", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})
 	ensureNounProp("turn", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})
@@ -275,7 +275,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}); err != nil {
 		return err
 	}
-	if err := errors.Join(seedLateDefaults(ctx, s), migrateChecklistItems(ctx, s)); err != nil {
+	if err := errors.Join(seedLateDefaults(ctx, s), migrateChecklistItems(ctx, s), migrateTaskOrderOutOfProps(ctx, s)); err != nil {
 		return err
 	}
 	if err := s.BackfillRefRelations(ctx); err != nil {

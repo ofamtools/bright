@@ -20,7 +20,7 @@ type cachedList struct {
 }
 
 var cachedLists = []cachedList{
-	{kind: "task", searched: true, tagged: true, projected: true, order: orderTaskTree},
+	{kind: "task", searched: true, tagged: true, projected: true},
 	{kind: "pipeline", searched: true},
 	{kind: "step"},
 	{kind: "run", projected: true},
@@ -156,6 +156,9 @@ func (c *dataCache) expire(kinds ...string) {
 	c.artifacts = nil
 	for _, kind := range kinds {
 		c.lists.Invalidate(cache.Scope(kind))
+		if kind == "checklist" {
+			c.lists.Invalidate(cache.Scope("task"))
+		}
 	}
 }
 
@@ -203,14 +206,21 @@ func (c *dataCache) loadLists(stale staleLists, belongs func(domain.Record) bool
 	if stale.turnCopies() {
 		c.expire("turn")
 	}
+	taskRanks := func() map[string]int {
+		return domain.TaskOrderRanks(c.stored.List(domain.Query{Kind: "checklist"}))
+	}
 	for _, l := range cachedLists {
 		c.load(l.key(), l.noun(), func() []domain.Record {
-			return l.arranged(c.stored.List(c.from.query(l)), belongs, func(kind string) []domain.Record { return c.list(cache.CacheKey(kind)) })
+			recs := l.arranged(c.stored.List(c.from.query(l)), belongs, func(kind string) []domain.Record { return c.list(cache.CacheKey(kind)) })
+			if l.kind == "task" {
+				return orderTaskTreeWith(recs, taskRanks())
+			}
+			return recs
 		})
 	}
 	c.load(taskTreeKey, "task", func() []domain.Record {
 		if c.from.filtered() {
-			return orderTaskTree(c.stored.List(domain.Query{Kind: "task"}))
+			return orderTaskTreeWith(c.stored.List(domain.Query{Kind: "task"}), taskRanks())
 		}
 		return c.list("task")
 	})

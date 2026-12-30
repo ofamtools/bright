@@ -34,7 +34,7 @@
     { "name": "body", "show": "section", "when": "body && body!={title}", "parts": [
       { "name": "text", "show": "markdown", "value": "body" }
     ]},
-    { "name": "subtasks", "show": "section", "text": "SUBTASKS ({@count})", "style": { "color": "blue" }, "each": { "kind": "task", "filters": { "parentId": "$id" }, "sortBy": "order" }, "parts": [
+    { "name": "subtasks", "show": "section", "text": "SUBTASKS ({@count})", "style": { "color": "blue" }, "each": { "kind": "task", "filters": { "parentId": "$id" }, "sortBy": "createdAt" }, "parts": [
       { "name": "row", "show": "line", "parts": [
         { "name": "icon", "show": "glyph" },
         { "name": "status", "show": "text", "value": "status", "style": { "color": "status", "width": 12 } },

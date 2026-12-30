@@ -435,48 +435,9 @@ func paneToRecord(p mux.PaneInfo) domain.Record {
 }
 
 func orderTaskTree(tasks []domain.Record) []domain.Record {
-	children := map[string][]domain.Record{}
-	var roots []domain.Record
-	byID := map[string]domain.Record{}
-	for _, t := range tasks {
-		byID[t.ID] = t
-	}
-	for _, t := range tasks {
-		pid := t.StringProp("parentId")
-		if pid != "" {
-			if _, ok := byID[pid]; ok {
-				children[pid] = append(children[pid], t)
-				continue
-			}
-		}
-		roots = append(roots, t)
-	}
-	lessTask := func(a, b domain.Record) bool {
-		oa, ob := a.IntProp("order"), b.IntProp("order")
-		if oa != ob {
-			if oa == 0 {
-				return false
-			}
-			if ob == 0 {
-				return true
-			}
-			return oa < ob
-		}
-		return a.CreatedAt.Before(b.CreatedAt)
-	}
-	sort.SliceStable(roots, func(i, j int) bool { return lessTask(roots[i], roots[j]) })
-	var out []domain.Record
-	var walk func(rec domain.Record)
-	walk = func(rec domain.Record) {
-		out = append(out, rec)
-		kids := children[rec.ID]
-		sort.SliceStable(kids, func(i, j int) bool { return lessTask(kids[i], kids[j]) })
-		for _, k := range kids {
-			walk(k)
-		}
-	}
-	for _, r := range roots {
-		walk(r)
-	}
-	return out
+	return orderTaskTreeWith(tasks, nil)
+}
+
+func orderTaskTreeWith(tasks []domain.Record, ranks map[string]int) []domain.Record {
+	return domain.BuildTaskTree(tasks, ranks).Records()
 }

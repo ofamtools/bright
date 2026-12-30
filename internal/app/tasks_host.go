@@ -237,20 +237,70 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	if af.BindScopeID != "" {
 		a.lib.bindTaskToScopeRecord(ctx, af.BindScopeID, newRec.Ref())
 	}
-	sibPool := a.ui.taskTreeRecords()
-	if activeListID != "" && activeListID != domain.DefaultTasksChecklistID {
-		sibPool = a.search.findRecords("task", "")
-	} else if len(sibPool) == 0 {
-		sibPool = a.ui.cachedTasks()
-	}
 	wantList := domain.TaskChecklistID(newRec)
-	siblings := slices.DeleteFunc(slices.Clone(sibPool), func(t domain.Record) bool {
-		return t.StringProp("parentId") != e.ParentID || domain.TaskChecklistID(t) != wantList
-	})
-	a.ui.renumber(ctx, placeBeside(siblings, newRec, e.AnchorID, e.Above))
+	allTasks, _ := a.store.List(ctx, domain.Query{Kind: "task", Limit: 5000})
+	listTasks := make([]domain.Record, 0, len(allTasks))
+	for _, t := range allTasks {
+		if !t.BoolProp("archived") && domain.TaskChecklistID(t) == wantList {
+			listTasks = append(listTasks, t)
+		}
+	}
+	existingOrder := a.store.ChecklistItemOrder(ctx, wantList)
+	var ranks map[string]int
+	if len(existingOrder) > 0 {
+		ranks = make(map[string]int, len(existingOrder))
+		for i, id := range existingOrder {
+			ranks[id] = i
+		}
+	}
+	withoutNew := slices.DeleteFunc(slices.Clone(listTasks), func(t domain.Record) bool { return t.ID == newRec.ID })
+	tree := domain.BuildTaskTree(withoutNew, ranks)
+	parentID := strings.TrimSpace(e.ParentID)
+	if parentID != "" && tree.IndexOf(parentID) < 0 {
+		parentID = ""
+	}
+	placed := placeBeside(tree.Siblings(parentID), newRec, e.AnchorID, e.Above)
+	nextOrder := domain.ApplyTaskSiblingOrder(listTasks, existingOrder, parentID, placed)
+	_ = a.store.SaveChecklistItemOrder(ctx, wantList, nextOrder)
 	a.refreshCacheIfNeeded()
 	if msg := af.StatusText(); msg != "" {
 		a.ui.setStatus(msg, false)
 	}
 	a.do(p, page.Created{Record: newRec})
+}
+
+func (a *App) deleteRecordForPage(ref domain.Ref) {
+	ctx := context.Background()
+	if ref.Kind == "task" && ref.ID != "" {
+		if delRec, err := a.store.Get(ctx, ref); err == nil {
+			newParent := strings.TrimSpace(delRec.StringProp("parentId"))
+			if newParent == ref.ID {
+				newParent = ""
+			}
+			newLevel := 1
+			if newParent != "" {
+				if pRec, perr := a.store.Get(ctx, domain.Ref{Kind: "task", ID: newParent}); perr == nil && !pRec.BoolProp("archived") {
+					newLevel = max(1, pRec.IntProp("level")) + 1
+				} else {
+					newParent = ""
+				}
+			}
+			if all, lerr := a.store.List(ctx, domain.Query{Kind: "task", Limit: 5000}); lerr == nil {
+				for _, child := range all {
+					if child.ID == ref.ID || child.BoolProp("archived") {
+						continue
+					}
+					if strings.TrimSpace(child.StringProp("parentId")) == ref.ID {
+						_, _ = a.store.Patch(ctx, child.Ref(), map[string]any{"parentId": newParent, "level": newLevel})
+						_ = a.store.Unrelate(ctx, child.Ref(), "child_of", ref)
+						if newParent != "" {
+							_, _ = a.store.Relate(ctx, child.Ref(), "child_of", domain.Ref{Kind: "task", ID: newParent}, nil)
+						}
+					}
+				}
+			}
+		}
+	}
+	_ = a.store.Delete(ctx, ref)
+	a.refreshCacheIfNeeded()
 }

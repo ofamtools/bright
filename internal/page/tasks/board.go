@@ -65,6 +65,7 @@ func (b *board) setEditWrap(w int, visualLines bool) {
 func (b *board) setEditVisualLines(visualLines bool) { b.editBuf.setVisualLines(visualLines) }
 func (b *board) editWrapWidth() int                  { return b.editBuf.wrapWidth() }
 func (b *board) emptyEdit() bool                     { return b.editBuf.size() == 0 }
+func (b *board) atStart() bool                       { return b.editBuf.caret() == 0 }
 func (b *board) isEmptyCreated() bool {
 	return b.editing && b.editCreated && strings.TrimSpace(b.editBuf.text()) == ""
 }
@@ -292,20 +293,47 @@ func (b *board) selectCreated(tasks []domain.Record, id string) {
 	}
 }
 
-func (b *board) mergeBlank(visible []domain.Record) []page.Effect {
-	if b.editBuf.size() != 0 {
+// mergeIntoAbove handles backspace at caret 0 of an edited task/checklist item:
+// appends the current item's text onto the item immediately above it in visible order,
+// deletes the merged item, and keeps the caret at the exact join point (the same spot
+// relative to the moved text where the user was).
+func (b *board) mergeIntoAbove(visible []domain.Record) []page.Effect {
+	if !b.editing || b.editBuf.caret() != 0 {
 		return nil
 	}
-	idx := clamp(b.taskIdx, len(visible))
-	if idx <= 0 {
+	idx := -1
+	if b.editID != "" {
+		for i, tk := range visible {
+			if tk.ID == b.editID {
+				idx = i
+				break
+			}
+		}
+	}
+	if idx < 0 {
+		idx = clamp(b.taskIdx, len(visible))
+	}
+	if idx <= 0 || idx >= len(visible) {
 		return nil
 	}
 	delID := b.editID
+	movedText := b.editBuf.text()
 	prev := visible[idx-1]
+	prevText := prev.TaskBody()
+	joinCaret := len([]rune(prevText))
+
 	b.taskIdx = idx - 1
 	b.openEditor(prev)
 	var effects []page.Effect
+	if movedText != "" {
+		b.editBuf.set(prevText + movedText)
+		b.editBuf.moveTo(joinCaret)
+		effects = append(effects, b.saveText()...)
+	} else {
+		b.editBuf.moveTo(joinCaret)
+	}
 	if delID != "" {
+		b.unholdForScope(delID)
 		effects = append(effects, page.Delete{Ref: domain.Ref{Kind: "task", ID: delID}})
 	}
 	return append(effects, page.Mode{Insert: true})

@@ -122,16 +122,36 @@ func migrateChecklistItems(ctx context.Context, s *Store) error {
 	}
 
 	// Pass 3: re-point all incoming and outgoing relations onto the new task refs.
+	byList := map[string][]string{}
 	for _, it := range newlyMigrated {
 		taskID := itemToTask[it.ID]
 		if taskID == "" {
 			continue
+		}
+		if cid := strings.TrimSpace(it.StringProp("checklistId")); cid != "" {
+			byList[cid] = append(byList[cid], taskID)
 		}
 		if rerr := migrateChecklistItemRelations(autoCtx, s, it, domain.Ref{Kind: "task", ID: taskID}, itemToTask); rerr != nil {
 			if lockedOut(rerr) != nil {
 				return rerr
 			}
 			failed = errors.Join(failed, rerr)
+		}
+	}
+	// Pass 4: preserve legacy item ordering on each checklist's `itemOrder` list (no `order` prop on tasks).
+	for cid, ids := range byList {
+		if len(ids) == 0 {
+			continue
+		}
+		existing := s.ChecklistItemOrder(autoCtx, cid)
+		combined := slices.Clone(existing)
+		for _, id := range ids {
+			if !slices.Contains(combined, id) {
+				combined = append(combined, id)
+			}
+		}
+		if err := s.SaveChecklistItemOrder(autoCtx, cid, combined); err != nil && lockedOut(err) != nil {
+			return err
 		}
 	}
 
@@ -147,7 +167,6 @@ func migratedTaskProps(it domain.Record) map[string]any {
 		"body":                        body,
 		"status":                      state,
 		"level":                       max(1, it.IntProp("level")),
-		"order":                       it.IntProp("order"),
 		"starred":                     it.BoolProp("starred"),
 		propMigratedFromChecklistItem: it.ID,
 	}

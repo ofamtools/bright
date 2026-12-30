@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -155,7 +154,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			prevSib = target
 		} else {
 			// Fallback when invoked without UI visible context (CLI/MCP): pick immediately preceding sibling.
-			sibs := orderedTaskChildren(all, byID, curParent)
+			sibs := orderedTaskChildren(all, byID, curParent, domain.TaskChecklistID(cur), d.store.TaskOrderRanks(ctx))
 			curPos := -1
 			for i, s := range sibs {
 				if s.ID == cur.ID {
@@ -179,25 +178,24 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		}
 		deltaLevel := newLevel - oldLevel
 
-		// Normalize prevSib's existing children orders (fixing order==0 sorting after order>0)
-		// and append cur as the LAST child of prevSib so cur stays on the same visual row.
-		prevKids := orderedTaskChildren(all, byID, prevSib.ID)
-		existing := make([]domain.Record, 0, len(prevKids))
+		// Append cur as the LAST child of prevSib so cur stays on the same visual row.
+		listID := domain.TaskChecklistID(cur)
+		prevKids := orderedTaskChildren(all, byID, prevSib.ID, listID, d.store.TaskOrderRanks(ctx))
+		newSibs := make([]domain.Record, 0, len(prevKids)+1)
 		for _, k := range prevKids {
 			if k.ID != cur.ID {
-				existing = append(existing, k)
+				newSibs = append(newSibs, k)
 			}
 		}
-		if err := d.reindexTaskSiblings(ctx, existing); err != nil {
-			return Result{}, true, err
-		}
-		newOrder := (len(existing) + 1) * 10
 		updated, err := d.store.Patch(ctx, cur.Ref(), map[string]any{
 			"parentId": prevSib.ID,
 			"level":    newLevel,
-			"order":    newOrder,
 		})
 		if err != nil {
+			return Result{}, true, err
+		}
+		newSibs = append(newSibs, updated)
+		if err := d.saveTaskSiblingOrder(ctx, listID, prevSib.ID, newSibs); err != nil {
 			return Result{}, true, err
 		}
 		d.syncTaskChildOf(ctx, cur.Ref(), prevSib.ID)
@@ -232,6 +230,8 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		}
 		deltaLevel := newLevel - oldLevel
 
+		listID := domain.TaskChecklistID(cur)
+		ranks := d.store.TaskOrderRanks(ctx)
 		// Capture siblings that currently sit visually AFTER cur under parent.
 		// When the UI supplies explicit visible following siblings, adopt ONLY those so
 		// filtered/Today/scoped views never silently reparent hidden siblings.
@@ -243,7 +243,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 				}
 			}
 		} else {
-			parentKids := orderedTaskChildren(all, byID, parent.ID)
+			parentKids := orderedTaskChildren(all, byID, parent.ID, listID, ranks)
 			seenCur := false
 			for _, k := range parentKids {
 				if k.ID == cur.ID {
@@ -261,8 +261,15 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			shiftDescendantLevels(ctx, d.store, cur.ID, deltaLevel)
 		}
 
-		// Reindex grandparent's children with cur inserted IMMEDIATELY AFTER parent so cur stays in place!
-		gpKids := orderedTaskChildren(all, byID, grandparentID)
+		// Place cur IMMEDIATELY AFTER parent under grandparent in the list's itemOrder so cur stays in place.
+		gpKids := orderedTaskChildren(all, byID, grandparentID, listID, ranks)
+		updated, err := d.store.Patch(ctx, cur.Ref(), map[string]any{
+			"parentId": grandparentID,
+			"level":    newLevel,
+		})
+		if err != nil {
+			return Result{}, true, err
+		}
 		newGPOrder := make([]domain.Record, 0, len(gpKids)+1)
 		inserted := false
 		for _, k := range gpKids {
@@ -271,46 +278,35 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			}
 			newGPOrder = append(newGPOrder, k)
 			if k.ID == parent.ID {
-				newGPOrder = append(newGPOrder, cur)
+				newGPOrder = append(newGPOrder, updated)
 				inserted = true
 			}
 		}
 		if !inserted {
-			newGPOrder = append(newGPOrder, cur)
+			newGPOrder = append(newGPOrder, updated)
 		}
-
-		var updated domain.Record
-		for i, k := range newGPOrder {
-			ord := (i + 1) * 10
-			if k.ID == cur.ID {
-				updated, err = d.store.Patch(ctx, cur.Ref(), map[string]any{
-					"parentId": grandparentID,
-					"level":    newLevel,
-					"order":    ord,
-				})
-				if err != nil {
-					return Result{}, true, err
-				}
-			} else if k.IntProp("order") != ord {
-				_, _ = d.store.SetProperty(ctx, k.Ref(), "order", ord)
-			}
+		if err := d.saveTaskSiblingOrder(ctx, listID, grandparentID, newGPOrder); err != nil {
+			return Result{}, true, err
 		}
 		d.syncTaskChildOf(ctx, cur.Ref(), grandparentID)
 
 		// Attach any following siblings as trailing children of cur (same row, same level!).
 		if len(afterSibs) > 0 {
-			curKids := orderedTaskChildren(all, byID, cur.ID)
-			_ = d.reindexTaskSiblings(ctx, curKids)
-			nextOrd := (len(curKids) + 1) * 10
+			curKids := orderedTaskChildren(all, byID, cur.ID, listID, ranks)
+			adopted := slices.Clone(curKids)
 			for _, sib := range afterSibs {
-				_, _ = d.store.Patch(ctx, sib.Ref(), map[string]any{
+				patched, perr := d.store.Patch(ctx, sib.Ref(), map[string]any{
 					"parentId": cur.ID,
 					"level":    newLevel + 1,
-					"order":    nextOrd,
 				})
+				if perr == nil {
+					adopted = append(adopted, patched)
+				} else {
+					adopted = append(adopted, sib)
+				}
 				d.syncTaskChildOf(ctx, sib.Ref(), cur.ID)
-				nextOrd += 10
 			}
+			_ = d.saveTaskSiblingOrder(ctx, listID, cur.ID, adopted)
 		}
 		// If outdenting in Today mode detached a task that was only on Today through its old
 		// parent, stamp todayDate on it directly so it never vanishes from Today mode.
@@ -471,33 +467,15 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 	return Result{}, false, nil
 }
 
-func orderedTaskChildren(all []domain.Record, byID map[string]domain.Record, parentID string) []domain.Record {
-	var kids []domain.Record
+func orderedTaskChildren(all []domain.Record, _ map[string]domain.Record, parentID, listID string, ranks map[string]int) []domain.Record {
+	var scoped []domain.Record
 	for _, t := range all {
-		pid := t.StringProp("parentId")
-		if pid != "" {
-			if _, ok := byID[pid]; !ok {
-				pid = ""
-			}
+		if listID != "" && domain.TaskChecklistID(t) != listID {
+			continue
 		}
-		if pid == parentID {
-			kids = append(kids, t)
-		}
+		scoped = append(scoped, t)
 	}
-	sort.SliceStable(kids, func(i, j int) bool {
-		oi, oj := kids[i].IntProp("order"), kids[j].IntProp("order")
-		if oi != oj {
-			if oi == 0 {
-				return false
-			}
-			if oj == 0 {
-				return true
-			}
-			return oi < oj
-		}
-		return kids[i].CreatedAt.Before(kids[j].CreatedAt)
-	})
-	return kids
+	return domain.BuildTaskTree(scoped, ranks).Siblings(parentID)
 }
 
 func shiftDescendantLevels(ctx context.Context, st *store.Store, rootID string, delta int) {

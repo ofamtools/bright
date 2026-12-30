@@ -66,11 +66,15 @@ func ConsolidateTaskWhitespace(ctx context.Context, st *store.Store, args map[st
 	slices.Sort(groupOrder)
 	doneBottom := workers.SettingBool(ctx, st, "ui.tasks_done_bottom", true)
 	unfinished := unfinishedTrees(active, byID)
+	tree := domain.BuildTaskTree(active, st.TaskOrderRanks(ctx))
 
 	var toArchive []domain.Ref
 	for _, pid := range groupOrder {
-		sibs := groups[pid]
-		slices.SortStableFunc(sibs, byTaskOrder)
+		sibs := tree.Siblings(pid)
+		if len(sibs) == 0 {
+			sibs = groups[pid]
+			slices.SortStableFunc(sibs, byTaskOrder)
+		}
 		for _, section := range taskSections(sibs, pid == "" && doneBottom, unfinished) {
 			for _, r := range selectRedundantSpacers(section, isBlankSpacer, hasChildren, removeAll) {
 				toArchive = append(toArchive, r.Ref())
@@ -200,16 +204,13 @@ func isTaskDone(t domain.Record) bool {
 	return strings.EqualFold(strings.TrimSpace(t.StringProp("status")), "done")
 }
 
-// byTaskOrder is the order of the task tree: tasks without an order come after those that have one.
+// byTaskOrder is the canonical sibling order when no container rank overrides it:
+// CreatedAt ascending, then ID ascending (no persisted `order` prop on tasks).
 func byTaskOrder(a, b domain.Record) int {
-	oa, ob := a.IntProp("order"), b.IntProp("order")
-	if (oa == 0) != (ob == 0) {
-		if oa == 0 {
-			return 1
-		}
-		return -1
+	if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
+		return c
 	}
-	return byRecordOrder(a, b)
+	return cmp.Compare(a.ID, b.ID)
 }
 
 func byRecordOrder(a, b domain.Record) int {

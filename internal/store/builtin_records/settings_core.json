@@ -972,6 +972,16 @@
       "value": 42,
       "valueType": "int"
     },
+    "ui.tasks_expand_focused": {
+      "category": "tasks",
+      "description": "Expand the focused task or checklist item inline when the task drawer is closed.",
+      "pages": [
+        "tasks"
+      ],
+      "title": "Expand Focused Task (Drawer Closed)",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.tasks_expand_max_lines": {
       "category": "tasks",
       "description": "Maximum lines an inline-focused task expands to in the Tasks outliner and modal. 0 removes the cap.",

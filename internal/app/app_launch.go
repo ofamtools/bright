@@ -17,6 +17,10 @@ import (
 )
 
 func (a *App) openSpawnDialog() {
+	a.openSpawnDialogWith(nil)
+}
+
+func (a *App) openSpawnDialogWith(initial map[string]any) {
 	var preset map[string]any
 	setPreset := func(k, v string) {
 		if v == "" {
@@ -27,19 +31,26 @@ func (a *App) openSpawnDialog() {
 		}
 		preset[k] = v
 	}
+	for k, v := range initial {
+		if s := strings.TrimSpace(domain.FormatValue(v)); s != "" {
+			setPreset(k, s)
+		}
+	}
 	if rec, ok := a.focusedRecord(); ok {
 		if rec.Kind == "pane" || rec.Kind == "turn" {
-			if tid := rec.StringProp("taskId"); tid != "" {
+			if tid := rec.StringProp("taskId"); tid != "" && preset["taskId"] == nil {
 				setPreset("taskId", tid)
 			}
 		}
-		if rec.Kind == "project" {
-			setPreset("projectId", rec.ID)
-		} else if projs := a.lib.projectsForRecord(rec.Ref()); len(projs) > 0 {
-			setPreset("projectId", projs[0].ID)
-		} else if tid := rec.StringProp("taskId"); tid != "" {
-			if projs := a.lib.projectsForRecord(domain.Ref{Kind: "task", ID: tid}); len(projs) > 0 {
+		if preset["projectId"] == nil {
+			if rec.Kind == "project" {
+				setPreset("projectId", rec.ID)
+			} else if projs := a.lib.projectsForRecord(rec.Ref()); len(projs) > 0 {
 				setPreset("projectId", projs[0].ID)
+			} else if tid := rec.StringProp("taskId"); tid != "" {
+				if projs := a.lib.projectsForRecord(domain.Ref{Kind: "task", ID: tid}); len(projs) > 0 {
+					setPreset("projectId", projs[0].ID)
+				}
 			}
 		}
 	}

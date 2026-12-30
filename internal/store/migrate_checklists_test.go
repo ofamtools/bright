@@ -100,12 +100,15 @@ func TestMigrateChecklistItemsLosslessAndIdempotent(t *testing.T) {
 		rootTask.StringProp("body") != "Full release prep details" ||
 		rootTask.StringProp("checklistId") != cl.ID ||
 		rootTask.StringProp("status") != "doing" ||
-		rootTask.IntProp("order") != 10 ||
+		rootTask.Props["order"] != nil ||
 		rootTask.IntProp("level") != 1 ||
 		!rootTask.BoolProp("starred") ||
 		!slices.Contains(rootTask.Tags(), "release") ||
 		rootTask.StringProp(propMigratedFromChecklistItem) != parentItem.ID {
 		t.Fatalf("migrated root task mismatch: %+v", rootTask)
+	}
+	if gotOrder := st.ChecklistItemOrder(ctx, cl.ID); !slices.Equal(gotOrder, []string{rootTaskID, childTaskID}) {
+		t.Fatalf("checklist itemOrder = %v, want [%s %s]", gotOrder, rootTaskID, childTaskID)
 	}
 	if rootTask.CreatedAt.UTC().Format(time.RFC3339Nano) != createdAt {
 		t.Fatalf("rootTask createdAt = %s, want %s", rootTask.CreatedAt.UTC().Format(time.RFC3339Nano), createdAt)

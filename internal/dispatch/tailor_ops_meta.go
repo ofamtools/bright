@@ -13,7 +13,24 @@ import (
 	"ofam.dev/mabuchii/internal/dispatch/tailorsched"
 	"ofam.dev/mabuchii/internal/dispatch/tailorweb"
 	"ofam.dev/mabuchii/internal/dispatch/tailorwork"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
+
+// ChecklistDispatchPrompt builds the canonical agent dispatch prompt for a checklist
+// using tree-ordered open items. Single source of truth for both TUI preview and dispatch.
+func ChecklistDispatchPrompt(ctx context.Context, st *store.Store, cl domain.Record, instructions string) string {
+	if st == nil {
+		prompt, _ := tailorwork.FormatChecklistDispatchPrompt(cl, nil, domain.ChecklistStates(cl, true), nil, instructions)
+		return prompt
+	}
+	prompt, _, err := tailorwork.LoadChecklistDispatchPrompt(ctx, tailorkit.Env{Store: st}, cl, instructions)
+	if err != nil {
+		fallback, _ := tailorwork.FormatChecklistDispatchPrompt(cl, nil, domain.ChecklistStates(cl, true), nil, instructions)
+		return fallback
+	}
+	return prompt
+}
 
 func init() {
 	wire := func(ids []string, run func(context.Context, tailorkit.Env, string, map[string]any) (tailorkit.Outcome, error)) {
