@@ -62,7 +62,7 @@ func TestTheNameShowsAnUpdateInEveryLayout(t *testing.T) {
 			}
 			return u
 		}, " 🏮 mabuchii "},
-		{"side", func() *pageTabsUI { return newSideTabsUI(t, 160, 40) }, " 🏮 mabuchii "},
+		{"side", func() *pageTabsUI { return newSideTabsUI(t, 160, 40) }, " 🏮 mabuchii       « "},
 		{"side, folded", func() *pageTabsUI {
 			u := newSideTabsUI(t, 160, 40)
 			if err := u.a.runAction("ui.tabs.fold", nil); err != nil {

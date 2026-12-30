@@ -29,6 +29,13 @@
       "value": false,
       "valueType": "bool"
     },
+    "ui.side_tabs_actions": {
+      "category": "navigation",
+      "description": "Show quick-action buttons (such as New Pane) below the brand bar in the left navigation rail.",
+      "title": "Side Tabs Quick Actions",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.side_tabs_badges": {
       "category": "navigation",
       "description": "Show working, waiting, and new-decision count badges on side-tab rows.",

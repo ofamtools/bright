@@ -83,7 +83,8 @@ func (a *App) brandLook(w int, pal render.Palette, now time.Time) (look render.E
 	default:
 		moves, turn = true, float64(now.UnixMilli()%brandLoop.Milliseconds())/float64(brandLoop.Milliseconds())
 	}
-	return render.NewLoop(colors, brandCell*float64(w), turn), moves
+	part := min(brandCell*float64(w), 0.95)
+	return render.NewLoop(colors, part, turn), moves
 }
 
 // drawBrand draws the name, and returns the column after it. A click on it opens About.
@@ -96,6 +97,27 @@ func (a *App) drawBrand(x, y, end int, pal render.Palette) int {
 	a.dressBrand(r, pal, time.Now())
 	a.screen.AddHit(render.HitZone{Rect: r, Scope: "shell", Kind: "badge", ID: "about"})
 	return next
+}
+
+// drawBrandBar draws the brand across a full-width header bar r (such as the expanded left nav)
+// with an optional right-aligned trailing glyph (such as the fold icon "«"). The update gradient
+// paints the entire bar, and clicking anywhere left of trailW opens About.
+func (a *App) drawBrandBar(r render.Rect, trail string, trailW int, pal render.Palette) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	a.screen.FillRect(r, ' ', pal.Bg, pal.Accent, vt.AttrBold)
+	if labelMax := r.W - trailW - 1; labelMax > 0 {
+		a.screen.DrawTruncated(r.X+1, r.Y, labelMax, a.brandIcon.Label(brandLabel), pal.Bg, pal.Accent, vt.AttrBold)
+		a.brandIcon.Mark(r.X+1, r.Y)
+	}
+	if trail != "" && r.W >= 3 {
+		a.screen.DrawText(r.X+r.W-2, r.Y, 1, trail, pal.Bg, pal.Accent, vt.AttrBold)
+	}
+	a.dressBrand(r, pal, time.Now())
+	if aboutW := r.W - trailW; aboutW > 0 {
+		a.screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: r.Y, W: aboutW, H: r.H}, Scope: "shell", Kind: "badge", ID: "about"})
+	}
 }
 
 // dressBrand gives the name that is on the screen at r the look of an update, if there is one.

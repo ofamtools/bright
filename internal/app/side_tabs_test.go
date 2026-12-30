@@ -157,8 +157,8 @@ func TestSideTabsKeys(t *testing.T) {
 	if !u.get("page", "audit").BoolProp("pinned") {
 		t.Fatalf("p did not pin the page:\n%s", u.screen())
 	}
-	u.press("G", "k", "k", "x") // past the head of the pinned pages
-	u.press("g", "g", "enter")
+	u.press("G", "k", "k", "x")     // past the head of the pinned pages
+	u.press("g", "g", "j", "enter") // g g lands on + New Pane; j moves to 1 Focus
 	if u.a.ui.page != pageFocus || strings.Contains(u.side(22), "Notes") {
 		t.Fatalf("x did not close the tab, or enter did not open Focus:\n%s", u.screen())
 	}
@@ -449,5 +449,152 @@ func TestSideTabsStayCheap(t *testing.T) {
 	}
 	if each := time.Since(start) / 50; each > 2*time.Millisecond {
 		t.Errorf("the list takes %v of every frame", each)
+	}
+}
+
+func TestSideTabsBrandBarSpacingAndNewPaneAction(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	pal := u.a.ui.currentPalette()
+	w := u.a.sideTabsWidth(180)
+	u.screen()
+
+	// 1. Expanded mabuchii header bar spans full left-nav width X=0..w-2 up to border │.
+	for x := range w - 1 {
+		if got := u.a.screen.CellAt(x, 0).BG; got != pal.Accent {
+			t.Fatalf("brand bar cell (%d, 0) BG = %v, want Accent %v", x, got, pal.Accent)
+		}
+	}
+	if got := u.a.screen.CellAt(w-3, 0).Rune; got != '«' {
+		t.Fatalf("fold icon at (%d, 0) = %q, want '«'", w-3, got)
+	}
+	if got := u.a.screen.CellAt(w-1, 0).Rune; got != '│' {
+		t.Fatalf("right border at (%d, 0) = %q, want '│'", w-1, got)
+	}
+	if r := u.a.brand.place(); r.X != 0 || r.Y != 0 || r.W != w-1 {
+		t.Fatalf("brand.place() = %+v, want X=0 Y=0 W=%d", r, w-1)
+	}
+	// Update gradient also spans the full bar X=0..w-2 with zero trailing gap.
+	u.outdated(true, false)
+	u.screen()
+	if r := u.a.brand.place(); r.X != 0 || r.W != w-1 {
+		t.Fatalf("outdated brand.place() = %+v, want X=0 W=%d", r, w-1)
+	}
+	if got := u.cells(u.a.brand.place()); backgrounds(got) != w-1 {
+		t.Fatalf("outdated full-width brand bar has %d distinct backgrounds, want %d", backgrounds(got), w-1)
+	}
+	u.outdated(false, false)
+	u.screen()
+
+	rowText := func(y int) string {
+		var b strings.Builder
+		for x := range w - 1 {
+			r := u.a.screen.CellAt(x, y).Rune
+			if r == 0 {
+				r = ' '
+			}
+			b.WriteRune(r)
+		}
+		return b.String()
+	}
+
+	// 2. Always 1 blank line below mabuchii (Y=1), + New Pane button at Y=2,
+	//    1 blank line below it (Y=3), ▾ PAGES at Y=4, 1 Focus at Y=5.
+	if got := strings.TrimSpace(rowText(1)); got != "" {
+		t.Fatalf("Y=1 below mabuchii must be blank, got %q", got)
+	}
+	if got := rowText(2); !strings.Contains(got, "+ New Pane") {
+		t.Fatalf("Y=2 should show + New Pane button, got %q", got)
+	}
+	if bg := u.a.screen.CellAt(1, 2).BG; bg != pal.SurfaceHi {
+		t.Fatalf("unfocused + New Pane pill BG = %v, want SurfaceHi %v", bg, pal.SurfaceHi)
+	}
+	if got := strings.TrimSpace(rowText(3)); got != "" {
+		t.Fatalf("Y=3 below + New Pane must be blank, got %q", got)
+	}
+	if got := rowText(4); !strings.Contains(got, "▾ PAGES") {
+		t.Fatalf("Y=4 should show ▾ PAGES accordion header, got %q", got)
+	}
+	if got := rowText(5); !strings.Contains(got, "1 Focus") {
+		t.Fatalf("Y=5 should start page list with 1 Focus, got %q", got)
+	}
+
+	// 3. Keyboard focus & activation (enter and space) on + New Pane.
+	u.press("g", "\\", "g", "g")
+	u.screen()
+	if got := u.a.sideTabs.Row(); got != sideActionTarget("new_pane") {
+		t.Fatalf("g g in left rail landed on %q, want %q", got, sideActionTarget("new_pane"))
+	}
+	if c := u.a.screen.CellAt(0, 2); c.Rune != '▌' || c.FG != pal.Focus || c.BG != pal.FocusBg {
+		t.Fatalf("focused + New Pane cell (0,2) = %+v, want ▌ Focus on FocusBg", c)
+	}
+	// l motion crosses back to main stage without opening dialog or switching major mode.
+	u.press("l")
+	if u.a.sideTabsFocused() || u.a.ui.hasOverlay() || u.a.inputMode() != "normal" {
+		t.Fatalf("l on + New Pane should return to stage cleanly: focused=%t overlay=%v mode=%q", u.a.sideTabsFocused(), u.a.ui.currentOverlay(), u.a.inputMode())
+	}
+	wantSpawnDialog := func(how string) {
+		t.Helper()
+		scr := u.screen()
+		if u.a.ui.currentOverlay() != overlayForm || !strings.Contains(scr, "Spawn Agent Pane") {
+			t.Fatalf("%s did not open Spawn Agent Pane dialog: overlay=%v\n%s", how, u.a.ui.currentOverlay(), scr)
+		}
+		u.press("esc")
+		if u.a.ui.hasOverlay() {
+			u.press("esc")
+		}
+	}
+	// enter opens pane.spawn dialog.
+	u.press("g", "\\", "g", "g", "enter")
+	wantSpawnDialog("enter on + New Pane")
+	// space also opens pane.spawn dialog.
+	u.press("g", "\\", "g", "g", "space")
+	wantSpawnDialog("space on + New Pane")
+
+	// 4. Mouse click on + New Pane opens pane.spawn dialog (expanded and folded).
+	u.screen()
+	clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, sideActionTarget("new_pane"), -1))
+	wantSpawnDialog("clicking + New Pane")
+	// Click on brand bar opens About; click on fold icon folds rail.
+	u.screen()
+	clickHitCenter(u.a, findHitZone(t, u.a, "shell", "badge", "about", -1))
+	if u.a.ui.currentOverlay() != overlayAbout {
+		t.Fatalf("clicking brand bar opened overlay=%v, want overlayAbout", u.a.ui.currentOverlay())
+	}
+	u.press("esc")
+	u.screen()
+	clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, "fold", -1))
+	u.wantWidth(foldedTabs)
+	clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, sideActionTarget("new_pane"), -1))
+	wantSpawnDialog("clicking folded + button")
+	u.press("g", "|") // unfold
+
+	// 5. Non-unified mode still keeps Y=1 blank, + New Pane at Y=2, Y=3 blank, 1 Focus at Y=4.
+	u.set("setting", domain.SideNavPagesAccordionSetting, "value", false)
+	u.screen()
+	if got := strings.TrimSpace(rowText(1)); got != "" {
+		t.Fatalf("non-unified Y=1 must be blank, got %q", got)
+	}
+	if got := rowText(2); !strings.Contains(got, "+ New Pane") {
+		t.Fatalf("non-unified Y=2 should show + New Pane, got %q", got)
+	}
+	if got := strings.TrimSpace(rowText(3)); got != "" {
+		t.Fatalf("non-unified Y=3 must be blank, got %q", got)
+	}
+	if got := rowText(4); !strings.Contains(got, "1 Focus") {
+		t.Fatalf("non-unified Y=4 should show 1 Focus, got %q", got)
+	}
+
+	// 6. Opt-out ui.side_tabs_actions=false hides + New Pane while keeping Y=1 blank.
+	u.set("setting", domain.SideNavPagesAccordionSetting, "value", true)
+	u.set("setting", sideTabsActionsSetting, "value", false)
+	u.screen()
+	if got := strings.TrimSpace(rowText(1)); got != "" {
+		t.Fatalf("opt-out Y=1 must remain blank, got %q", got)
+	}
+	if got := rowText(2); !strings.Contains(got, "▾ PAGES") {
+		t.Fatalf("opt-out Y=2 should show ▾ PAGES, got %q", got)
+	}
+	if strings.Contains(u.side(w), "+ New Pane") {
+		t.Fatalf("ui.side_tabs_actions=false should hide + New Pane:\n%s", u.side(w))
 	}
 }
