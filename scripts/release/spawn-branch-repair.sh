@@ -1,0 +1,178 @@
+#!/bin/bash
+# spawn-branch-repair.sh ENTRY_ID BRANCH KIND REASON [DIR]:
+# Spawn a fresh repair agent on BRANCH when a release hits a rebase conflict, dirty worktree,
+# or serious failure (build, vet, fmt, crash, critical data), so the branch moves forward and
+# gets released instead of sitting orphaned in Given back.
+# KIND is one of: conflict | dirty | failure.
+# Controlled by setting queue.auto_spawn_branch_repair (default true).
+# Deduplicates against any active repair lane/pane for the same branch.
+# Prints JSON {"lane", "pane", "kind", "branch", "skipped"}.
+set -euo pipefail
+[ $# -ge 4 ] || { sed -n '2,8s/^# //p' "$0" >&2; exit 2; }
+entry_id=$1
+branch=$2
+kind=$3
+reason=$4
+hint_dir=${5:-}
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+bin=$(command -v mabu || command -v mab || command -v bright || true)
+[ -n "$bin" ] || { jq -cn --arg b "$branch" --arg k "$kind" '{lane: "", pane: "", kind: $k, branch: $b, skipped: "no_cli"}'; exit 0; }
+
+if [ "$("$HERE/release-setting.sh" queue.auto_spawn_branch_repair true)" != "true" ]; then
+	jq -cn --arg b "$branch" --arg k "$kind" '{lane: "", pane: "", kind: $k, branch: $b, skipped: "disabled"}'; exit 0
+fi
+
+entry='{}'
+if [ -n "$entry_id" ]; then
+	entry=$("$bin" record list --kind queue_entry --json 2>/dev/null |
+		jq -c --arg id "$entry_id" '[.data[]? | select(.id == $id) | .props][0] // {}') || entry='{}'
+fi
+prop() { jq -r --arg key "$1" '.[$key] // ""' <<<"$entry"; }
+
+# Check if a live repair pane is already working on this entry or branch.
+live_panes=$("$bin" record list --kind pane --json 2>/dev/null |
+	jq -c '[.data[]? | select((.props.alive // false) == true or (.props.runStatus // "" | IN("running", "working", "needs_input"))) | .id]') || live_panes='[]'
+
+existing_pane=$(prop repairPaneId)
+if [ -n "$existing_pane" ] && jq -e --arg p "$existing_pane" 'index($p) != null' <<<"$live_panes" >/dev/null 2>&1; then
+	jq -cn --arg l "$(prop repairLaneId)" --arg p "$existing_pane" --arg b "$branch" --arg k "$kind" \
+		'{lane: $l, pane: $p, kind: $k, branch: $b, skipped: "already_running"}'
+	exit 0
+fi
+
+open_lane=$("$bin" record list --kind lane --json 2>/dev/null |
+	jq -r --arg b "$branch" --argjson live "$live_panes" '
+		[.data[]? | select(.props.laneStatus | IN("planned", "running", "review"))
+			| select((.props.branch // "") == $b)
+			| select((.props.title // "") | test("^(Repair|Resolve dirty)"))
+			| select((.props.paneId // "") as $p | $p != "" and ($live | index($p) != null))
+			| .id][0] // ""') || open_lane=""
+if [ -n "$open_lane" ]; then
+	jq -cn --arg l "$open_lane" --arg b "$branch" --arg k "$kind" \
+		'{lane: $l, pane: "", kind: $k, branch: $b, skipped: "open_repair_lane"}'
+	exit 0
+fi
+
+main_wt=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+find_branch_wt() {
+	git worktree list --porcelain | awk -v ref="refs/heads/$1" '
+		/^worktree / { wt = substr($0, 10) }
+		$1 == "branch" && $2 == ref { print wt; exit }
+	'
+}
+
+folder=""
+if [ -n "$hint_dir" ] && [ -d "$hint_dir" ]; then
+	folder=$hint_dir
+else
+	folder=$(find_branch_wt "$branch" || true)
+fi
+if [ -z "$folder" ] && [ -n "$branch" ]; then
+	safe=$(printf '%s' "$branch" | tr '/: ' '---' | tr -cd 'A-Za-z0-9._-')
+	folder="$(dirname "$main_wt")/.wt-repair-${safe}"
+	if [ ! -d "$folder" ] && git show-ref --verify --quiet "refs/heads/$branch"; then
+		git worktree add --quiet "$folder" "$branch" >&2 || true
+	fi
+fi
+[ -d "$folder" ] || folder="$main_wt"
+
+entry_title=$(prop title)
+entry_text=$(prop text)
+orig_title=${entry_title:-$branch}
+
+case "$kind" in
+dirty)
+	lane_title="Resolve dirty tree blocking release of ${branch:-main}"
+	lane_summary="Review uncommitted/untracked files in $folder blocking release of $branch; auto-resolve if clear, or ask the owner via decision ask."
+	prompt="Release of \`$branch\` ($orig_title) paused because a git checkout is dirty and cannot be rebased safely.
+
+## Details
+- **Dirty folder:** $folder
+- **Branch queued for release:** $branch
+- **Why it paused:**
+$reason
+
+## Instructions
+1. Read \`AGENTS.md\` first.
+2. Inspect \`git -C "$folder" status --short\` and \`git -C "$folder" diff\` to see every modified and untracked file.
+3. Check \`mab coordination check\` and \`mab pane list\` to determine who created those files (an active agent pane, an abandoned session, or the owner).
+4. **If you can clearly and safely auto-resolve** (for example: stray build/temp artifacts, or work that unambiguously belongs on \`$branch\` with no active conflicting agent):
+   - Clean up or commit the files cleanly.
+   - Rebase \`main\` onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
+   - Verify \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages.
+   - Hand \`$branch\` back into the release queue:
+     \`mab queue add --title "$orig_title" --text "${entry_text:-$orig_title}" --handoff /tmp/handoff-repair.md\`
+5. **If you are NOT sure** (unknown author, owner-edited files, or ambiguous uncommitted work):
+   - **DO NOT discard, stash, or overwrite the files.**
+   - Reach out to the owner immediately via \`mab decision ask\` with the list of dirty files, a brief diff summary, and concrete choices (commit to branch / move to a new WIP branch / stash / keep untouched and pause release).
+6. Never merge into main, push main, tag, sign, or install yourself — Bright handles that."
+	;;
+conflict)
+	lane_title="Repair rebase conflict & release $branch"
+	lane_summary="Rebase main onto origin/main, rebase $branch onto main, resolve conflicts, and re-queue for release."
+	prompt="Branch \`$branch\` ($orig_title) hit a rebase conflict while moving through the release queue. You have been spawned to repair it and move it forward to release.
+
+## Conflict Details
+$reason
+
+## Instructions
+1. Work in \`$folder\` on branch \`$branch\`. Read \`AGENTS.md\` first.
+2. Fetch \`origin\`, ensure \`main\` is clean and rebased onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
+   - If \`main\` or \`$branch\` has unexpected dirty files whose owner is unclear, do NOT discard them — investigate and ask the owner via \`mab decision ask\`.
+3. Resolve every conflict cleanly, preserving upstream changes from \`main\` and the intent of \`$branch\`.
+4. Verify \`gofmt\`, \`go build ./...\`, \`go vet\`, and targeted tests for touched packages + \`./internal/archtest\`.
+5. Commit cleanly (zero untracked files in the worktree), write a short handoff file outside the repo (e.g. \`/tmp/handoff-repair-${entry_id:-branch}.md\`), and immediately hand \`$branch\` back into the queue so Bright releases it:
+   \`mab queue add --title "$orig_title" --text "${entry_text:-$orig_title}" --handoff /tmp/handoff-repair-${entry_id:-branch}.md\`
+6. Do not merge into main, push main, tag, sign, or install yourself — Bright does that."
+	;;
+*)
+	lane_title="Repair release blocker & release $branch"
+	lane_summary="Fix serious release failure on $branch, rebase onto main, and re-queue for release."
+	prompt="Branch \`$branch\` ($orig_title) hit a serious release failure and could not ship. You have been spawned to repair it and move it forward to release.
+
+## Failure Details
+$reason
+
+## Instructions
+1. Work in \`$folder\` on branch \`$branch\`. Read \`AGENTS.md\` first.
+2. Fetch \`origin\`, ensure \`main\` is clean and rebased onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
+3. Find and fix the root cause of the failure (build, vet, fmt, crash, or data-integrity issue). Never raise limits or add tests to \`known-failures.txt\`.
+4. Verify \`gofmt\`, \`go build ./...\`, \`go vet\`, and targeted tests for touched packages + \`./internal/archtest\`.
+5. Commit cleanly (zero untracked files in the worktree), write a short handoff file outside the repo (e.g. \`/tmp/handoff-repair-${entry_id:-branch}.md\`), and immediately hand \`$branch\` back into the queue so Bright releases it:
+   \`mab queue add --title "$orig_title" --text "${entry_text:-$orig_title}" --handoff /tmp/handoff-repair-${entry_id:-branch}.md\`
+6. Do not merge into main, push main, tag, sign, or install yourself — Bright does that."
+	;;
+esac
+
+links=()
+for pair in laneId:parentId taskId:taskId; do
+	value=$(prop "${pair%%:*}")
+	[ -z "$value" ] || links+=("--${pair##*:}" "$value")
+done
+
+lane=""
+for with in ${links[@]+links} none; do
+	[ -z "$lane" ] || break
+	more=()
+	[ "$with" = none ] || more=("${links[@]}")
+	lane=$("$bin" lane create --title "${lane_title:0:200}" --summary "$lane_summary" --laneStatus planned ${more[@]+"${more[@]}"} --json 2>/dev/null | jq -r '.data.id // ""') || lane=""
+done
+[ -z "$lane" ] || "$bin" record set --kind lane --id "$lane" --key branch --value "$branch" >/dev/null 2>&1 || true
+
+pane=""
+if [ -n "$lane" ] && [ -d "$folder" ]; then
+	pane=$("$bin" lane start_agent --id "$lane" --cwd "$folder" --prompt "$prompt" --json 2>/dev/null | jq -r '.data.pane.id // ""') || pane=""
+fi
+
+if [ -n "$entry_id" ]; then
+	[ -z "$lane" ] || "$bin" record set --kind queue_entry --id "$entry_id" --key repairLaneId --value "$lane" >/dev/null 2>&1 || true
+	if [ -n "$pane" ]; then
+		"$bin" record set --kind queue_entry --id "$entry_id" --key repairPaneId --value "$pane" >/dev/null 2>&1 || true
+		"$bin" record set --kind queue_entry --id "$entry_id" --key paneId --value "$pane" >/dev/null 2>&1 || true
+		"$bin" record set --kind queue_entry --id "$entry_id" --key told --value "Spawned repair agent $pane on lane $lane" >/dev/null 2>&1 || true
+	fi
+fi
+
+jq -cn --arg l "$lane" --arg p "$pane" --arg k "$kind" --arg b "$branch" \
+	'{lane: $l, pane: $p, kind: $k, branch: $b, skipped: ""}'

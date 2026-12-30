@@ -1,0 +1,36 @@
+{
+  "settings": {
+    "queue.auto_spawn_branch_repair": {
+      "category": "pipelines",
+      "description": "Automatically spawn a fresh repair agent on a branch when a release hits a rebase conflict, dirty worktree, or serious failure, instead of leaving it waiting in Given back. Off: only notify the original pane.",
+      "title": "Auto-Spawn Branch Repair Agent",
+      "value": true,
+      "valueType": "bool"
+    },
+    "queue.auto_close_merged_entries": {
+      "category": "pipelines",
+      "description": "Automatically close Given back or Stopped queue entries whose branch or commit is already merged into origin/main.",
+      "title": "Auto-Close Already-Merged Queue Entries",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "fields": {
+    "queue_entry": [
+      {
+        "description": "The repair lane spawned automatically to resolve a conflict, dirty worktree, or serious failure on this branch",
+        "label": "Repair Lane",
+        "name": "repairLaneId",
+        "targetKind": "lane",
+        "type": "ref"
+      },
+      {
+        "description": "The repair agent pane spawned automatically for this entry",
+        "label": "Repair Agent",
+        "name": "repairPaneId",
+        "targetKind": "pane",
+        "type": "ref"
+      }
+    ]
+  }
+}

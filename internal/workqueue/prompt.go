@@ -227,10 +227,11 @@ func BuildStallDrainPrompt(ctx context.Context, st *store.Store, q domain.Record
 	b.WriteString(`
 ## Your Mission: Unblock and Drain the Release Queue
 
-1. Inspect each stalled entry, its branch, latest run/logs (` + "`bright record show --kind queue_entry --id <id> --json`" + `), and any clash/test failure or stuck run.
-2. Fix any merge clash, failing targeted test, or broken hand-in on its branch, commit, and re-queue/retry (` + "`bright queue put_back --id <id>`" + ` or ` + "`bright queue add --handoff ...`" + `).
-3. If an entry is genuinely waiting on an owner decision or already obsolete/merged, close or document it clearly and move the rest of the queue forward (` + "`bright queue start --id " + q.ID + "`" + `).
-4. Stop once the queue is actively draining or completely drained.
+1. Inspect each stalled or orphaned entry, its branch, latest run/logs (` + "`bright record show --kind queue_entry --id <id> --json`" + `), and any clash/test failure or dead agent.
+2. Check whether ` + "`main`" + ` or the feature branch worktree is dirty FIRST. Never discard or overwrite unexpected dirty files: investigate who created them (` + "`bright coordination check`" + `, ` + "`bright pane list`" + `) and reach out to the owner via ` + "`bright decision ask`" + ` if unsure how to auto-resolve.
+3. For any entry whose branch/commit is already merged into ` + "`origin/main`" + `, close it cleanly (` + "`bright queue close --id <id>`" + `).
+4. For any unmerged entry: fetch ` + "`origin`" + `, rebase ` + "`main`" + ` onto ` + "`origin/main`" + `, then rebase the feature branch onto ` + "`main`" + `, resolve any conflict or serious failure, verify ` + "`go build ./...`" + ` and ` + "`go vet`" + `, commit, and hand it back in (` + "`bright queue add --handoff <file>`" + `) so Bright releases it.
+5. Stop once the queue is actively draining or completely drained.
 `)
 	return strings.TrimSpace(b.String()), cwd, projectID
 }

@@ -45,5 +45,8 @@ for tmpbase in /tmp "${TMPDIR%/}"; do
 done
 git worktree prune 2>/dev/null || true
 
-[ "$(git symbolic-ref --short -q HEAD)" != main ] || git merge --quiet --ff-only origin/main 2>&1 | tail -2
+if [ "$(git symbolic-ref --short -q HEAD)" = main ] && [ -z "$(git status --porcelain 2>/dev/null)" ]; then
+	git fetch --quiet origin 2>/dev/null || true
+	git rebase --quiet origin/main 2>&1 | tail -2 || git rebase --abort >/dev/null 2>&1 || true
+fi
 exit 0
