@@ -10,7 +10,7 @@ import (
 // nounHomes is where enter takes the records of the nouns that come with Bright.
 func nounHomes() map[string]string {
 	return map[string]string{
-		"pane": "feed", "turn": "feed", "question": "my_questions decisions", "decision": "decisions", "task": "tasks",
+		"pane": "by_pane", "turn": "by_pane", "question": "my_questions decisions", "decision": "decisions", "task": "tasks",
 		"page": domain.HomeSelf, "summary_report": domain.HomeSource,
 		"lane": "tasks pipelines", "message": "by_pane", "service": "schedules",
 		"worktree": "worktrees", "repo": "repos", "change": "whatsnew",
@@ -78,6 +78,31 @@ func seedNounHomes(ctx context.Context, s *Store) error {
 			return 0, err
 		}
 		return 1, nil
+	})
+	if err != nil {
+		return err
+	}
+	_, err = ApplySeedBatchOnce(ctx, s, "pane-turn-opens-on-bypane-v1", "Open panes and turns in By Pane", "v1", func() (int, error) {
+		changed := 0
+		homes := nounHomes()
+		for _, kind := range []string{"pane", "turn"} {
+			ref := domain.Ref{Kind: "noun", ID: kind}
+			rec, err := s.Get(ctx, ref)
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return changed, err
+			}
+			if rec.StringProp(domain.OpensOnProp) != "feed" {
+				continue
+			}
+			if _, err := s.SetProperty(ctx, ref, domain.OpensOnProp, homes[kind]); err != nil {
+				return changed, err
+			}
+			changed++
+		}
+		return changed, nil
 	})
 	return err
 }

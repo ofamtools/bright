@@ -269,3 +269,39 @@ func TestEverywhereRowFocusesNoPane(t *testing.T) {
 		t.Fatalf("on the row Tasks: focused=%v %v about=%+v", f.HasFocused, f.Focused.Ref(), f.About)
 	}
 }
+
+func TestShowAndRevealFocusPaneAndExchange(t *testing.T) {
+	for _, mode := range []string{"standard", "nested"} {
+		t.Run(mode, func(t *testing.T) {
+			d := nestedShop()
+			if mode == "standard" {
+				d.disable(domain.NestedPaneNavSetting)
+			}
+			p := open(d, 132, 36)
+			pane := domain.Record{Kind: "pane", ID: "pane-work"}
+			// The target arrives inside the normal sort delay and is not the newest exchange.
+			d.add("turn", "turn-late", time.Minute+time.Second, map[string]any{"paneId": "pane-ask", "prompt": "One more question."})
+			turn, _ := d.Record(domain.Ref{Kind: "turn", ID: "turn-late"})
+			message := domain.Record{Kind: "message", ID: "msg-2", Props: map[string]any{"paneId": "pane-ask", "turnId": "turn-2"}}
+			for _, intent := range []func(domain.Record) page.Intent{
+				func(rec domain.Record) page.Intent { return page.Show{Record: rec} },
+				func(rec domain.Record) page.Intent { return page.Reveal{Record: rec} },
+			} {
+				p.Do(intent(pane), d)
+				if f := p.Facts(d); !f.HasFocused || f.Focused.Ref() != pane.Ref() || f.Extra["message"] != "" {
+					t.Fatalf("%T pane focused %v, facts %v", intent(pane), f.Focused.Ref(), f.Extra)
+				}
+				press(p, d, "terminals")
+				p.Do(intent(turn), d)
+				if f := p.Facts(d); !f.HasFocused || f.Focused.Ref() != turn.Ref() || f.Extra["pane"] != "pane-ask" || mode == "nested" && f.Extra["stageTab"] != tabOverview {
+					t.Fatalf("%T turn focused %v, facts %v", intent(turn), f.Focused.Ref(), f.Extra)
+				}
+				press(p, d, "mine")
+				p.Do(intent(message), d)
+				if f := p.Facts(d); f.Extra["message"] != message.ID || f.Focused.ID != message.StringProp("turnId") {
+					t.Fatalf("%T message focused %v, facts %v", intent(message), f.Focused.Ref(), f.Extra)
+				}
+			}
+		})
+	}
+}

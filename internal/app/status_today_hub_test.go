@@ -137,7 +137,7 @@ func TestOneUnreadSummaryPerPaneFreezeOnReadServicesAndDontCare(t *testing.T) {
 		t.Fatalf("new report r2 should cover only 1 new turn + still show 1 running service, got turns=%d svcs=%d", r2.IntProp("turnCount"), r2.IntProp("serviceCount"))
 	}
 
-	// Verify Focus page shows Project -> Task grouping, opens Summary Modal on `space`, deep-links to Feed on `enter`,
+	// Verify Focus page shows Project -> Task grouping, opens Summary Modal on `space`, deep-links to By Pane on `enter`,
 	// and `ctrl+o` returns to Focus via navigation history!
 	a.ui.page = pageFocus
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // all -> unread
@@ -159,10 +159,10 @@ func TestOneUnreadSummaryPerPaneFreezeOnReadServicesAndDontCare(t *testing.T) {
 		t.Fatalf("second space must close overlaySummary, got %q", a.ui.overlay)
 	}
 
-	// `enter` on pane summary deep-links to Feed focused on that pane's card, `ctrl+o` goes back to Focus!
+	// `enter` on pane summary opens its pane in By Pane, `ctrl+o` goes back to Focus!
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.page != pageFeed {
-		t.Fatalf("enter on pane summary report must deep-link to pageFeed, got %s", a.ui.page)
+	if f, _ := a.hostedFacts(); a.ui.page != pageByPane || f.Extra["pane"] != p.ID {
+		t.Fatalf("enter on pane summary report opened %s with pane %q, want By Pane with %q", a.ui.page, f.Extra["pane"], p.ID)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+o"})
 	if a.ui.page != pageFocus {

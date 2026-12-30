@@ -235,11 +235,6 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		if !in.Vertical && (p.side == sidePanes || p.side == sideTabBar && in.Step < 0) {
 			return p.nestedDo(page.Column{Step: in.Step}, s)
 		}
-	case page.Show:
-		if nav := p.navList(s); p.shell.SelectPane(in.Record.ID, nav) {
-			p.applySelected(nav, s)
-		}
-		return nil, true
 	case page.Wheel:
 		if in.Kind == "nav_pane" || in.Kind == "nav_page" {
 			nav := p.navList(s)

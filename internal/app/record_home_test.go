@@ -53,8 +53,8 @@ func TestEnterOpensARecordWhereItIsWorkedOn(t *testing.T) {
 		page pageID
 	}{
 		{domain.Ref{Kind: "task", ID: "task-kid"}, pageTasks},
-		{domain.Ref{Kind: "turn", ID: "turn-1"}, pageFeed},
-		{domain.Ref{Kind: "pane", ID: "pane-a"}, pageFeed},
+		{domain.Ref{Kind: "turn", ID: "turn-1"}, pageByPane},
+		{domain.Ref{Kind: "pane", ID: "pane-a"}, pageByPane},
 		{domain.Ref{Kind: "question", ID: "ques-1"}, pageQuestions},
 		{domain.Ref{Kind: "decision", ID: "dec-1"}, pageQuestions},
 		{domain.Ref{Kind: "question", ID: "ques-2"}, pageMyQuestions},

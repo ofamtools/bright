@@ -294,7 +294,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.now = s.Now()
 	}
 	if !p.loaded && s != nil {
-		p.refresh(s)
+		p.refresh(s, false)
 	}
 	before := p.side
 	out := p.host.Do(in, s)
@@ -313,7 +313,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
 		p.scrolloff, p.pastEnd = in.Scrolloff, page.ScrollsPastEnd(s)
-		p.refresh(s)
+		p.refresh(s, false)
 		return nil, false
 	case page.Reveal:
 		p.reveal(in.Record, s)
@@ -333,9 +333,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		p.window(in)
 		return nil, true
 	case page.Show:
-		if i := p.data.rowOf(in.Record.ID); i >= 0 {
-			p.choose(i, s)
-		}
+		p.reveal(in.Record, s)
 		return nil, true
 	case page.Click:
 		return p.click(in, s), true
@@ -405,7 +403,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	p.shell.SetNavKey(k.NavKey)
 	p.shell.SetPaneID(k.Pane)
 	p.shell.SetTab(k.StageTab)
-	p.refresh(s)
+	p.refresh(s, false)
 	p.host.Resume(raw, s)
 	p.focusSaved(k.RowKey, k.Pane)
 	if i, ok := p.host.Current(); ok {
@@ -449,7 +447,7 @@ func (p *Page) focusSaved(key, paneID string) {
 	}
 }
 
-func (p *Page) refresh(s page.Snapshot) {
+func (p *Page) refresh(s page.Snapshot, immediate bool) {
 	if s == nil {
 		return
 	}
@@ -479,7 +477,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	case stamp == p.stamp:
 		p.wake = time.Time{}
 		return
-	case p.loaded && now.Sub(p.builtAt) < sortEvery:
+	case !immediate && p.loaded && now.Sub(p.builtAt) < sortEvery:
 		p.wake = p.builtAt.Add(sortEvery)
 		return
 	}
