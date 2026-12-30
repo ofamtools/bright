@@ -44,7 +44,7 @@ func Current() Info {
 		GoVersion: runtime.Version(),
 		Platform:  runtime.GOOS + "/" + runtime.GOARCH,
 		RepoURL:   "https://github.com/ofamtools/mabuchii",
-		Summary:   "Zero-lag multi-agent TUI, terminal multiplexer, extensible schema-free admin dashboard & MCP server",
+		Summary:   "Multi-agent TUI, terminal multiplexer, extensible schema-free admin dashboard & MCP server",
 	}
 }
 

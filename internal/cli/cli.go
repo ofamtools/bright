@@ -248,7 +248,7 @@ func (r *Runner) runMCP(ctx context.Context, args []string, stdin io.Reader, std
 }
 
 func (r *Runner) printHelp(w io.Writer, nounFilter string) {
-	fmt.Fprintln(w, "mab — zero-lag multi-agent TUI, terminal multiplexer, extensible data admin & MCP server")
+	fmt.Fprintln(w, "mab — multi-agent TUI, terminal multiplexer, extensible data admin & MCP server")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  mab [--demo] [--db path]          Launch interactive TUI dashboard")

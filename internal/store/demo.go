@@ -22,7 +22,7 @@ func SeedDemo(ctx context.Context, s *Store) error {
 		id    string
 		props map[string]any
 	}{
-		{"task-01", map[string]any{"title": "Ship Bright v1 Zero-Lag Multiplexer", "status": "in_progress", "priority": "p0", "level": 1, "order": 100, "harness": "claude", "cwd": cwd, "starred": true}},
+		{"task-01", map[string]any{"title": "Ship Bright v1 Multiplexer", "status": "in_progress", "priority": "p0", "level": 1, "order": 100, "harness": "claude", "cwd": cwd, "starred": true}},
 		{"task-02", map[string]any{"title": "Wire Mode-2026 cell-diff renderer", "status": "done", "priority": "p0", "level": 2, "order": 110, "parentId": "task-01", "harness": "claude", "cwd": cwd}},
 		{"task-03", map[string]any{"title": "Verify 4 agent harnesses (claude, codex, agy, omp)", "status": "in_progress", "priority": "p0", "level": 2, "order": 120, "parentId": "task-01", "harness": "codex", "cwd": cwd}},
 		{"task-04", map[string]any{"title": "Add Emacs minor-mode bindings for PR / Slack / Video / Link", "status": "review", "priority": "p1", "level": 2, "order": 130, "parentId": "task-01", "harness": "antigravity", "cwd": cwd}},
