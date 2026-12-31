@@ -317,8 +317,8 @@ func TestSpecKeysAndFormattingHelpers(t *testing.T) {
 	if spec.KeysFirst {
 		t.Fatalf("expected Spec().KeysFirst == false (browse keys live in minor.page.sandbox)")
 	}
-	if len(spec.Keys) != 1 || spec.Keys[0].Name != "b" || spec.Keys[0].When != "!capturing" {
-		t.Fatalf("expected only b in Spec().Keys, got %+v", spec.Keys)
+	if len(spec.Keys) != 0 {
+		t.Fatalf("expected empty Spec().Keys (all browse keys live in minor.page.sandbox), got %+v", spec.Keys)
 	}
 	p := New()
 	if got := p.Facts(fakeSnap{}).Guards["sandboxMode"]; got != "capture" {

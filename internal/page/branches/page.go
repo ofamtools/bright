@@ -25,20 +25,15 @@ const (
 	CopyFiles   = "ui.branches.copy_files"
 )
 
-// Spec registers the page. Dot-jump letters while waiting, word motions (w/b), and x (claimed by
-// minor.worktree) stay in Go; all other keys are in minor.page.branches.
+// Spec registers the page. Dot-jump letters while waiting and x (claimed by minor.worktree) stay
+// in Go; all other keys (including w/b) are in minor.page.branches.
 func Spec() page.Spec {
-	key := func(name, when string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
-	}
 	var keys []page.Key
 	for _, letter := range strings.Split("abcdefghijklmnopqrstuvwxyz", "") {
-		keys = append(keys, key(letter, "waiting", page.Command{Name: "letter", Arg: letter}))
+		keys = append(keys, page.Key{Name: letter, Mode: "normal", When: "waiting", EndsCount: true, Intent: page.Command{Name: "letter", Arg: letter}})
 	}
 	return page.Spec{New: func() page.Page { return newPage() }, Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "tab")), Keys: append(keys,
-		key("w", "graph", page.Command{Name: "next large"}),
-		key("b", "graph", page.Command{Name: "last large"}),
-		key("x", "", page.Command{Name: "only reads"}),
+		page.Key{Name: "x", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "only reads"}},
 	)}
 }
 

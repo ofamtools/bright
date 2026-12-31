@@ -435,3 +435,72 @@ func TestTraitMinorModesSeedActivateAndYieldCleanly(t *testing.T) {
 		t.Errorf("disabled minor.trait.tree still active: %v", f.MinorModes)
 	}
 }
+
+func TestWave2CAgentsAndSmallPagesMinorBindings(t *testing.T) {
+	a, _, _ := newFeedTestRig(t)
+
+	check := func(name, page, key string, extra map[string]string, focusedKind, wantMode, wantCmd string) {
+		t.Helper()
+		f := domain.Facts{
+			Page:        page,
+			MajorMode:   "normal",
+			FocusedKind: focusedKind,
+			HasFocus:    focusedKind != "",
+			Extra:       extra,
+		}
+		f.MinorModes = a.ui.minorModesForFacts(f)
+		a.keymap.Reset()
+		m := a.keymap.Feed(key, f)
+		if !m.Matched || m.Binding.Mode != wantMode || m.Binding.Action != pageCommandAction {
+			t.Fatalf("%s (%s %q): got matched=%v mode=%q action=%q, want mode=%q action=%q",
+				name, page, key, m.Matched, m.Binding.Mode, m.Binding.Action, wantMode, pageCommandAction)
+		}
+		if got := domain.FormatValue(m.Binding.Args["command"]); got != wantCmd {
+			t.Fatalf("%s (%s %q): command=%q, want %q", name, page, key, got, wantCmd)
+		}
+	}
+
+	// Agents classic + nested nav bindings.
+	check("agents empty enter", "agents", "enter", map[string]string{"focus": "terminals", "emptySlot": "true"}, "", "minor.page.agents", "spawn_terminal")
+	check("agents pane swap", "agents", "<", map[string]string{"focus": "terminals"}, "pane", "minor.page.agents", "pane_swap_prev")
+	check("agents pipeline stage", "agents", "<", map[string]string{"focus": "terminals", "pipelineSlot": "true"}, "pane", "minor.page.agents", "stage_prev")
+	check("agents swap alt+l", "agents", "alt+l", map[string]string{"focus": "terminals"}, "pane", "minor.page.agents", "pane_swap_next")
+	check("agents side dock", "agents", "D", map[string]string{"focus": "terminals"}, "pane", "minor.page.agents", "toggle_side_dock")
+	check("agents dock scope", "agents", "alt+d", map[string]string{"focus": "terminals"}, "pane", "minor.page.agents", "toggle_side_dock_scope")
+	check("agents noise free", "agents", "N", map[string]string{"focus": "terminals"}, "pane", "minor.page.agents", "toggle_noise_free")
+	check("agents noise scroll", "agents", "J", map[string]string{"focus": "terminals", "noiseFree": "true"}, "pane", "minor.page.agents", "noise_free_scroll_down")
+	check("agents nested tab", "agents", "tab", map[string]string{"nestedNav": "true"}, "pane", "minor.page.agents", "stage_tab_next")
+	check("agents nested left", "agents", "h", map[string]string{"nestedNav": "true", "canLeft": "true"}, "pane", "minor.page.agents", "nested_left")
+	check("agents nested right", "agents", "l", map[string]string{"nestedNav": "true", "nestedFocus": "nav"}, "pane", "minor.page.agents", "nested_right")
+	check("agents nested down", "agents", "j", map[string]string{"nestedNav": "true", "nestedFocus": "tabbar"}, "pane", "minor.page.agents", "nested_down")
+	check("agents nested up", "agents", "k", map[string]string{"nestedNav": "true", "nestedFocus": "stage", "stageAtTop": "true"}, "pane", "minor.page.agents", "nested_up")
+	check("agents overview scroll", "agents", "K", map[string]string{"nestedNav": "true", "nestedFocus": "stage", "stageTab": "overview"}, "pane", "minor.page.agents", "overview_up")
+
+	// Small pages migrated to minor.page.* (including w/b and normal-shadowing keys).
+	check("sandbox b rebind", "sandbox", "b", map[string]string{"sandboxMode": "browse"}, "", "minor.page.sandbox", "rebind")
+	check("qareview edit", "qa_review", "e", nil, "qa_item", "minor.page.qa_review", "edit")
+	check("qareview create", "qa_review", "n", nil, "qa_item", "minor.page.qa_review", "create")
+	check("qareview delete", "qa_review", "d", nil, "qa_item", "minor.page.qa_review", "delete")
+	check("prompts new", "prompts", "n", nil, "prompt", "minor.page.prompts", "create")
+	check("prompts edit", "prompts", "e", nil, "prompt", "minor.page.prompts", "edit")
+	check("pages pin", "pages", "p", nil, "page", "minor.page.pages", "pin")
+	check("pages down", "pages", "j", nil, "page", "minor.page.pages", "down")
+	check("whatsnew works", "whatsnew", "w", nil, "change", "minor.page.whatsnew", "works")
+	check("whatsnew broken", "whatsnew", "b", nil, "change", "minor.page.whatsnew", "broken")
+	check("whatsnew new", "whatsnew", "u", nil, "change", "minor.page.whatsnew", "new")
+	check("branches w", "branches", "w", map[string]string{"graph": "true"}, "worktree", "minor.page.branches", "next large")
+	check("branches b", "branches", "b", map[string]string{"graph": "true"}, "worktree", "minor.page.branches", "last large")
+	check("flat_branches L", "flat_branches", "L", nil, "worktree", "minor.page.flat_branches", "set_filter")
+	check("flat_branches d", "flat_branches", "d", nil, "worktree", "minor.page.flat_branches", "only_reads")
+	check("worktrees d", "worktrees", "d", nil, "worktree", "minor.page.worktrees", "only_reads")
+	check("repos d", "repos", "d", nil, "repo", "minor.page.repos", "only_reads")
+	check("nouns w", "nouns", "w", nil, "noun", "minor.page.nouns", "add_wish")
+	check("nouns b", "nouns", "b", map[string]string{"side": "content", "stop": "actions"}, "binding", "minor.page.nouns", "rebind")
+	check("release w", "release", "w", map[string]string{"on": "change"}, "change", "minor.page.release", "works")
+	check("release b give_back", "release", "b", map[string]string{"on": "branch", "back": "true"}, "", "minor.page.release", "give_back")
+	check("queues b", "queues", "b", map[string]string{"on": "queue_entry"}, "queue_entry", "minor.page.queues", "give_back")
+	check("audio b", "audio", "b", map[string]string{"part": "media"}, "", "minor.page.audio", "media_prev")
+	check("undo_tree b", "undo_tree", "b", map[string]string{"graph": "true"}, "task", "minor.page.undo_tree", "last large")
+	check("project b", "project_review", "b", map[string]string{"focusedDir": "true"}, "dir", "minor.page.project_review", "toggle_dir")
+	check("project C", "project_review", "C", map[string]string{"focusedDir": "true"}, "dir", "minor.page.project_review", "set_cwd")
+}

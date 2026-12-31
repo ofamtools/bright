@@ -48,7 +48,6 @@
   "internal/page/asks/mine.go": 3,
   "internal/page/audio/dictation.go": 4,
   "internal/page/audio/values.go": 7,
-  "internal/page/branches/page.go": 4,
   "internal/page/branches/view.go": 1,
   "internal/page/bypane/bypane.go": 1,
   "internal/page/bypane/drawer.go": 4,

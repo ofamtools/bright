@@ -51,7 +51,7 @@ func Spec() page.Spec {
 		name, cmd string
 		n         int
 	}{
-		{"w", "next large", 0}, {"b", "last large", 0},
+		{"w", "next large", 0},
 		{"space", "pin", 0}, {"z", "fold", 0}, {"Z", "all", 0},
 		{"x", "undo_node", 0}, {"a", "redo_node", 0}, {"o", "open_record", 0},
 		{"f", "filter", 1}, {"F", "filter", -1},

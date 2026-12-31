@@ -35,9 +35,9 @@ type Page struct {
 	reloadSeq int
 }
 
-// Spec registers the Project Show & Review page. Triage/dir keys claimed by focused noun minor
-// modes or word motion (b) stay in Go; navigation, tab, enter, pin, ignore, and new-rule keys
-// are in minor.page.project_review.
+// Spec registers the Project Show & Review page. Triage keys claimed by focused noun minor modes
+// stay in Go; navigation, tab, enter, pin, ignore, new-rule, and dir keys (b/C) are in
+// minor.page.project_review.
 func Spec() page.Spec {
 	key := func(name, when string, in page.Intent) page.Key {
 		sides := strings.Split(when, " || ")
@@ -56,8 +56,6 @@ func Spec() page.Spec {
 			key("O", "focusedContext", page.Command{Name: "promote_official"}),
 			key("x", tri+" || focusedContext", page.Command{Name: "triage_dismiss"}),
 			key("r", "tab==overview || focusedDismissed", page.Command{Name: "triage_restore"}),
-			key("b", "focusedDir", page.Command{Name: "toggle_dir"}),
-			key("C", "focusedDir", page.Command{Name: "set_cwd"}),
 			key("space", "inStrip || inPager || focusedDir || tab==rules", page.Command{Name: "space"}),
 			key("<", "", page.Command{Name: "page_prev"}), key(">", "", page.Command{Name: "page_next"}),
 		},
@@ -97,6 +95,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Extra["nestedNav"] = "true"
 	}
 	p.board.ApplyFacts(&f, p.snap)
+	if f.Extra["focusedDir"] == "true" {
+		f.Guards["focusedDir"] = "true"
+	}
 	if s != nil {
 		if strings.TrimSpace(s.Search()) != "" {
 			f.Extra["searching"] = "true"

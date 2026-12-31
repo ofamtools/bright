@@ -53,19 +53,11 @@ type Page struct {
 	focusSide    bool
 }
 
-// Spec registers the QA Review page and its normal-mode actions.
+// Spec registers the QA Review page; all normal-mode keys live in minor.page.qa_review.
 func Spec() page.Spec {
-	key := func(name string, cmd string) page.Key {
-		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: page.Command{Name: cmd}}
-	}
 	return page.Spec{
 		New:    func() page.Page { return &Page{} },
 		Cycles: cycles.All(cycles.Stepping(cycles.View, "cycle_filter")),
-		Keys: []page.Key{
-			key("e", "edit"),
-			key("n", "create"),
-			key("d", "delete"),
-		},
 	}
 }
 

@@ -141,19 +141,9 @@ func TestSideDockRendersChildrenToggleAndOptOut(t *testing.T) {
 		}
 	}
 
-	// Verify page-local keys `D` (visibility) and `alt+d` (scope) exist.
-	spec := Spec()
-	foundD, foundAltD := false, false
-	for _, k := range spec.Keys {
-		if k.Name == "D" && k.Mode == "normal" && k.When == "focus!=sidebar" {
-			foundD = true
-		}
-		if k.Name == "alt+d" && k.Mode == "normal" && k.When == "focus!=sidebar" {
-			foundAltD = true
-		}
-	}
-	if !foundD || !foundAltD {
-		t.Fatalf("expected page-local keys D (%v) and alt+d (%v) in Spec().Keys", foundD, foundAltD)
+	// D (visibility) and alt+d (scope) live in minor.page.agents; verify Facts.Guards exposes focus.
+	if f := p.Facts(s); f.Guards["focus"] != "terminals" {
+		t.Fatalf("expected focus=terminals in Facts.Guards for minor.page.agents D/alt+d, got %v", f.Guards)
 	}
 
 	effs := p.Do(ToggleSideDock(), s)
