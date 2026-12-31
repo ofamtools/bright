@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
+	"maps"
 	"slices"
 	"strings"
 
@@ -114,17 +115,13 @@ func sharedKeys() []page.Key {
 	}
 }
 
+// pageKeys are the keys that the Checklists page has in Go: those that the modal shares, and those
+// that a global binding has as well. The others are in minor.page.checklists.
 func pageKeys() []page.Key {
 	return append([]page.Key{
 		{Name: "N", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "new_list"}},
-		{Name: "tab", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "switch_panel"}},
 		{Name: "n", Mode: "normal", When: "listsFocus", EndsCount: true, Intent: page.Command{Name: "new_list"}},
-		{Name: "r", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "rename_list", Arg: "A"}},
-		{Name: "i", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "rename_list", Arg: "i"}},
-		{Name: "A", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "rename_list", Arg: "A"}},
-		{Name: "enter", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "focus_items"}},
 		{Name: "d", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "delete_focused"}},
-		{Name: "tab", Mode: "normal", When: "!listsFocus && hasList && !hasItem", EndsCount: true, Intent: page.Command{Name: "switch_panel"}},
 	}, sharedKeys()...)
 }
 
@@ -164,6 +161,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if len(p.visibleItems(s)) > 0 {
 		f.Extra["hasItem"] = "true"
 	}
+	f.Guards = maps.Clone(f.Extra)
+	delete(f.Guards, "checklistId")
 	shown := of.Facts(s)
 	if f.Cursor = shown.Cursor; shown.HasFocused && panel == "checklist_item" {
 		f.Focused = shown.Focused

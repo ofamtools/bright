@@ -64,20 +64,9 @@ func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
 
 // Spec registers the page. The shell sends h and l as page.Column.
 func Spec() page.Spec {
-	key := func(name, command string) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: "takesKeys==true", EndsCount: true, Intent: page.Command{Name: command}}
-	}
 	return page.Spec{
 		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Pair(cycles.Subtab, "takesKeys==true", "next_tab", "previous_tab")),
-		Keys: []page.Key{
-			key("enter", "open"),
-			key("space", "tick"),
-			key("tab", "next_tab"),
-			key("backtab", "previous_tab"),
-			key("J", "next_place"),
-			key("K", "previous_place"),
-		},
 	}
 }
 
@@ -96,7 +85,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	n := max(1, len(lines))
 	f := page.Facts{Focused: rec, HasFocused: true, Cursor: page.Cursor{At: p.scroll.At(n), Size: n, Chrome: 4, RowHeight: 1}, Extra: map[string]string{}}
 	if takesKeys(s) {
-		f.Extra["takesKeys"] = "true"
+		f.Extra["takesKeys"], f.Guards = "true", map[string]string{"takesKeys": "true"}
 		f.Cursor.InHistory, f.Cursor.HasViewport = true, true
 		f.Cursor.ViewTop, f.Cursor.ViewBottom = p.scroll.ViewRange(n)
 		p.navFacts(&f, lines)

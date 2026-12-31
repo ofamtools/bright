@@ -163,6 +163,10 @@ func (p *Trees) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		}
 		return nil, in.Kind != "row"
 	case page.Command:
+		if in.Name == "view" {
+			p.choose(p.view + in.N)
+			return nil, true
+		}
 		return p.command(in.Name, s), true
 	}
 	return nil, false

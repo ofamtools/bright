@@ -92,19 +92,11 @@ type Page struct {
 }
 
 func Spec() page.Spec {
-	const inList, inCall = "side == list", "side == call"
-	key := func(name, command, when string) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: page.Command{Name: command}}
-	}
 	return page.Spec{
 		New:    func() page.Page { return makePage() },
 		Cycles: cycles.All(cycles.Pair(cycles.View, "side == list", "show", "show_back")),
 		Keys: []page.Key{
-			key("enter", "open", inList), key("l", "open", inList), key("right", "open", inList),
-			key("space", "fold", inList), key("f", "show", inList),
-			key("esc", "back", inCall), key("h", "back", inCall), key("left", "back", inCall),
-			key("o", "whole", inCall), key("enter", "whole", inCall),
-			key("x", "stop", ""), key("a", "about", ""),
+			{Name: "esc", Mode: "normal", When: "side == call", EndsCount: true, Intent: page.Command{Name: "back"}},
 		},
 		KeysFirst: true,
 	}
@@ -172,7 +164,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			extra["waits"] = "true"
 		}
 	}
-	f := page.Facts{Extra: extra, Badge: page.Badge{Text: "Helpers", Color: "violet"}, About: p.about(s.Now())}
+	f := page.Facts{Extra: extra, Guards: map[string]string{"side": extra["side"]}, Badge: page.Badge{Text: "Helpers", Color: "violet"}, About: p.about(s.Now())}
 	if p.open > 0 {
 		f.Cursor = page.Cursor{At: p.scroll, Size: p.lastScroll() + 1, RowHeight: 1, Chrome: headLines + 2}
 		return f

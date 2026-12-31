@@ -63,26 +63,13 @@ func Spec() page.Spec {
 		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Pair(cycles.View, "hasTree==true", "cycle_view", "cycle_view")),
 		Keys: []page.Key{
-			{Name: "tab", Mode: "normal", When: "focus==nouns", EndsCount: true, Intent: page.Command{Name: "table"}},
-			{Name: "tab", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "nouns"}},
 			{Name: "enter", Mode: "normal", When: "focus==nouns", EndsCount: true, Intent: page.Command{Name: "table"}},
 			{Name: "enter", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "open"}},
 			{Name: "f", Mode: "normal", When: "hasTree==true", EndsCount: true, Intent: page.Command{Name: "cycle_view"}},
 			{Name: "space", Mode: "normal", When: "focus==table && view==tree", EndsCount: true, Intent: page.Command{Name: "toggle_fold"}},
-			{Name: "m", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "cycle_scope"}},
 			{Name: "O", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "edit_cell"}},
-			{Name: "ctrl+e", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "edit_cell"}},
-			{Name: "E", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "toggle_expand_col"}},
 			{Name: "K", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "toggle_peek"}},
-			{Name: "W", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "toggle_all_cols"}},
-			{Name: "+", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "widen_col"}},
-			{Name: "-", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "narrow_col"}},
-			{Name: "=", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "reset_col"}},
-			{Name: "~", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "cycle_sort"}},
-			{Name: "alt+s", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "cycle_sort"}},
-			{Name: "q", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_menu"}},
 			{Name: "F", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_add_filter"}},
-			{Name: "Q", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_load_saved"}},
 		},
 	}
 }
@@ -268,7 +255,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		}
 		extra["focus"] = "table"
 	}
-	f.Extra = extra
+	f.Extra, f.Guards = extra, map[string]string{"focus": extra["focus"]}
 	return f
 }
 

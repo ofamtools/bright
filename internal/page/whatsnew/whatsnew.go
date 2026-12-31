@@ -131,7 +131,8 @@ func changesIn(s page.Snapshot, search string) []domain.Record {
 	return s.Find("change", search)
 }
 
-// Spec registers the page.
+// Spec registers the page. Its other keys are in minor.page.whatsnew: the shell has u, w and b
+// for itself, and t opens its chords.
 func Spec() page.Spec {
 	key := func(name string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
@@ -144,18 +145,10 @@ func Spec() page.Spec {
 		},
 		Cycles: cycles.All(cycles.Stepping(cycles.View, "filter")),
 		Keys: []page.Key{
-			key("enter", page.Command{Name: "open"}),
-			key("t y", page.Command{Name: "try"}),
 			{Name: "t", Mode: "normal", When: "inside", EndsCount: true, Intent: page.Command{Name: "try"}},
 			key("w", page.Command{Name: "works"}),
 			key("b", page.Command{Name: "broken"}),
 			key("u", page.Command{Name: "new"}),
-			key("S", page.Command{Name: "setting"}),
-			key("tab", page.Command{Name: "filter"}),
-			key("J", page.Command{Name: "down"}),
-			key("K", page.Command{Name: "up"}),
-			{Name: "space", Mode: "normal", When: "release", EndsCount: true, Intent: page.Command{Name: "toggle"}},
-			{Name: "r", Mode: "normal", When: "release", EndsCount: true, Intent: page.Command{Name: "run"}},
 		},
 	}
 }

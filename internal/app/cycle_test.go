@@ -109,3 +109,14 @@ func TestPageBindingsRunTheCommandsOfThePage(t *testing.T) {
 		t.Error("a page that is not there took a command")
 	}
 }
+
+// The guards of the page bindings read Facts.Guards: without them W is dead on Data.
+func TestPageBindingsSeeTheGuardsOfThePage(t *testing.T) {
+	u := newHub(t, 200, 60)
+	u.a.switchPage(pageData)
+	u.a.tell(pageData, page.Command{Name: "table"})
+	u.press("W")
+	if f, _ := u.a.hostedFacts(); f.Extra["allCols"] != "true" {
+		t.Fatalf("W does not show all columns: %v", f.Extra)
+	}
+}

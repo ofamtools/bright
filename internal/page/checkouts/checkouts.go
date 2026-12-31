@@ -43,15 +43,8 @@ const (
 
 // Specs registers the Worktrees page and the Repos page.
 func Specs() (trees, repos page.Spec) {
-	trees = page.Spec{New: func() page.Page { return &Trees{} }, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: keys(
-		key("tab", page.Column{Step: 1}),
-		key("backtab", page.Column{Step: -1}),
-	)}
-	repos = page.Spec{New: func() page.Page { return &Repos{folded: map[string]bool{}} }, Keys: keys(
-		key("tab", page.Command{Name: "repo", N: 1}),
-		key("backtab", page.Command{Name: "repo", N: -1}),
-		key("space", page.Command{Name: "fold"}),
-	)}
+	trees = page.Spec{New: func() page.Page { return &Trees{} }, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: keys()}
+	repos = page.Spec{New: func() page.Page { return &Repos{folded: map[string]bool{}} }, Keys: keys()}
 	return trees, repos
 }
 
@@ -59,16 +52,13 @@ func key(name string, in page.Intent) page.Key {
 	return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
 }
 
-func keys(more ...page.Key) []page.Key {
-	return append(more,
-		key("a", page.Command{Name: "agent"}),
-		key("t k", page.Command{Name: "task"}),
-		key("v", page.Command{Name: "lane"}),
-		key("o", page.Command{Name: "all_removed"}),
-		key("r", page.Command{Name: "refresh"}),
+// keys are x and d, which change a worktree elsewhere. The others are in minor.page.worktrees
+// and minor.page.repos.
+func keys() []page.Key {
+	return []page.Key{
 		key("x", page.Command{Name: "only_reads"}),
 		key("d", page.Command{Name: "only_reads"}),
-	)
+	}
 }
 
 // source is what the shell read last.

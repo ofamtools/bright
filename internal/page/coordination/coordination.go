@@ -47,15 +47,10 @@ type Page struct {
 	ruler                   *render.Screen
 }
 
-// Spec registers the page.
+// Spec registers the page. Its other keys are in minor.page.coordination: x stays here while it
+// has another meaning on a worktree elsewhere.
 func Spec() page.Spec {
-	key := func(name string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
-	}
 	return page.Spec{New: func() page.Page { return newPage() }, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: []page.Key{
-		key("a", page.Command{Name: "agent"}),
-		key("t k", page.Command{Name: "task"}), key("r", page.Command{Name: "refresh"}),
-		key("o", page.Command{Name: "all_done"}), key("tab", page.Column{Step: 1}), key("backtab", page.Column{Step: -1}),
 		{Name: "x", Mode: "normal", When: "noLane", EndsCount: true, Intent: page.Command{Name: "only_reads"}},
 	}}
 }
@@ -148,9 +143,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			}
 		}
 	case page.Column:
-		if _, at := p.board(); len(p.boards) > 0 {
-			p.choose(p.boards[(at+in.Step+len(p.boards))%len(p.boards)].RepoID, s.Now())
-		}
+		p.step(in.Step, s.Now())
 	case page.Click:
 		if in.Kind == "tab" {
 			p.choose(in.ID, s.Now())
@@ -158,11 +151,20 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		}
 		return nil, in.Kind != "row"
 	case page.Command:
+		if in.Name == "step_repo" {
+			p.step(in.N, s.Now())
+			return nil, true
+		}
 		return p.command(in.Name, s), true
 	default:
 		return nil, false
 	}
 	return nil, true
+}
+func (p *Page) step(by int, now time.Time) {
+	if _, at := p.board(); len(p.boards) > 0 {
+		p.choose(p.boards[(at+by+len(p.boards))%len(p.boards)].RepoID, now)
+	}
 }
 func (p *Page) choose(repoID string, now time.Time) {
 	if repoID != p.repoID {

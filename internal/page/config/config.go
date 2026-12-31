@@ -69,19 +69,6 @@ func Spec() page.Spec {
 	return page.Spec{
 		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Columns(cycles.Subtab)),
-		Keys: []page.Key{
-			{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Column{Step: 1}},
-			{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},
-			{Name: "m", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "cycle_scope"}},
-			{Name: "<", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "cell_left"}},
-			{Name: ">", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "cell_right"}},
-			{Name: "O", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit_cell"}},
-			{Name: "ctrl+e", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit_cell"}},
-			{Name: "E", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_expand_col"}},
-			{Name: "+", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "widen_col"}},
-			{Name: "-", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "narrow_col"}},
-			{Name: "=", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "reset_col"}},
-		},
 	}
 }
 
@@ -170,6 +157,8 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			return nil, true
 		case "tab":
 			p.show(in.N)
+		case "step_tab":
+			p.show(p.tab + in.N)
 		case "activate":
 			if f := p.host.Facts(s); f.HasFocused {
 				return activate(f.Focused), true

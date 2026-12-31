@@ -111,6 +111,7 @@ func (p *Page) relFacts(s page.Snapshot) page.Facts {
 	f := p.relHost.Facts(s)
 	f.Badge = page.Badge{Text: "✦ " + p.relVersion, Color: "sky"}
 	f.Extra = map[string]string{"drawer": "open", "release": "open"}
+	f.Guards = map[string]string{"release": "open"}
 	f.SetAcross(p.relShelf.Marked())
 	if row, ok := p.relFocused(); ok && row.has {
 		f.Focused, f.HasFocused = row.rec, true
