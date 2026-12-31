@@ -128,10 +128,26 @@ func (e *AgentTaskExtractor) waiting(ctx context.Context, since, now time.Time, 
 	if err != nil {
 		return nil, err
 	}
+	ownerOnly := e.store.SettingBool(ctx, domain.AgentTasksOwnerTurnsOnlySetting, true)
 	quiet := TurnQuiet(ctx, e.store)
+	panes := map[string]domain.Record{}
+	paneOf := func(id string) domain.Record {
+		if id == "" {
+			return domain.Record{}
+		}
+		if rec, ok := panes[id]; ok {
+			return rec
+		}
+		rec, _ := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: id})
+		panes[id] = rec
+		return rec
+	}
 	var ready []domain.Record
 	for _, turn := range rows {
 		if turn.CreatedAt.Before(since) || domain.IsShellHarness(turn.StringProp("harness")) || domain.CompletedCommand(turn) != "" || !domain.TurnIsOver(turn, now, quiet) {
+			continue
+		}
+		if ownerOnly && !isOwnerInitiatedTurn(turn, paneOf(turn.StringProp("paneId"))) {
 			continue
 		}
 		ready = append(ready, turn)
@@ -151,6 +167,13 @@ func (e *AgentTaskExtractor) waiting(ctx context.Context, since, now time.Time, 
 		out = append(out, turn)
 	}
 	return out, nil
+}
+
+func isOwnerInitiatedTurn(turn, pane domain.Record) bool {
+	if by := strings.TrimSpace(turn.StringProp("initiatedBy")); by != "" {
+		return by == domain.TurnInitiatedByOwner
+	}
+	return !domain.IsLegacyAutomatedTurn(turn, pane)
 }
 
 // Claim at the point of invocation, after the start gate and stagger wait.

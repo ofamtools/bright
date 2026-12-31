@@ -263,6 +263,9 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 		if typed.StringProp("harness") == "" { // without it nobody can read the file
 			props["harness"] = ev.Harness
 		}
+		if strings.TrimSpace(typed.StringProp("initiatedBy")) == "" {
+			props["initiatedBy"] = domain.TurnInitiatedByForPane(pane)
+		}
 		if typed.StringProp("prompt") != text {
 			if _, titled := typed.Props["title"]; titled {
 				props["title"] = promptTitle(text)
@@ -282,6 +285,7 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 	props["role"] = "user"
 	props["unread"] = true
 	props["paneId"] = pane.ID
+	props["initiatedBy"] = domain.TurnInitiatedByForPane(pane)
 	if harness := strings.TrimSpace(pane.StringProp("harness")); harness != "" && harness != "shell" {
 		props["harness"] = harness
 	} else {

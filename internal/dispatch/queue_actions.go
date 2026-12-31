@@ -15,6 +15,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/queue"
+	"ofam.dev/mabuchii/internal/release"
 	"ofam.dev/mabuchii/internal/workqueue"
 )
 
@@ -164,6 +165,15 @@ func (d *Dispatcher) queueLeave(ctx context.Context, actionID string, args map[s
 		d.book.Left(ctx, runID, left, domain.PartLeftOut, reason)
 	default:
 		d.book.Done(ctx, runID, left)
+		if len(left) > 0 && !d.book.HasRelease(ctx, runID) {
+			var entries []domain.Record
+			for _, id := range left {
+				if e, gerr := d.store.Get(ctx, domain.Ref{Kind: "queue_entry", ID: id}); gerr == nil {
+					entries = append(entries, e)
+				}
+			}
+			_ = release.CompleteAgentTasksForEntries(ctx, d.store, "", "", entries, domain.Ref{}, time.Now())
+		}
 	}
 	if err := errors.Join(failed...); err != nil {
 		return Result{}, err

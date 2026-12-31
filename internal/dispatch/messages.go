@@ -28,6 +28,7 @@ type PaneText struct {
 	ReplyToTurnID  string
 	BatchID        string // questionnaire that it answers
 	IdempotencyKey string // optional deduplication key scoped per pane
+	InitiatedBy    string // optional override for turn.initiatedBy (e.g. queued message delivery)
 	Feed           bool   // make a turn in the Feed once it is sent
 	AlsoAtWork     bool   // it does not wait for a free agent, if its program keeps what is typed
 	// QuestionPaneID is where a question was seen, if its answer goes to another pane.
@@ -195,6 +196,40 @@ func (d *Dispatcher) byOwner(ctx context.Context) bool {
 // owner's name, but what is made or read there is made or read by the owner.
 func (d *Dispatcher) ownersHand(ctx context.Context) bool {
 	return d.byOwner(ctx) || domain.Origin(ctx) == domain.OriginWebPage
+}
+
+// turnInitiatedBy classifies who initiated a turn created from ctx on pane.
+func (d *Dispatcher) turnInitiatedBy(ctx context.Context, pane domain.Record) string {
+	if d.ownersHand(ctx) && !store.IsByAgent(ctx) {
+		return domain.TurnInitiatedByOwner
+	}
+	origin := domain.Origin(ctx)
+	if by := domain.TurnInitiatedByFromOrigin(origin); by == domain.TurnInitiatedByPipeline {
+		return domain.TurnInitiatedByPipeline
+	}
+	if pane.StringProp("runId") != "" || pane.StringProp("pipelineId") != "" || pane.StringProp("stepId") != "" {
+		return domain.TurnInitiatedByPipeline
+	}
+	if by := domain.TurnInitiatedByFromOrigin(origin); by != "" && by != domain.TurnInitiatedByOwner {
+		return by
+	}
+	if d.currentStorePaneID(ctx) != "" || store.IsByAgent(ctx) {
+		return domain.TurnInitiatedByAgent
+	}
+	return domain.TurnInitiatedBySystem
+}
+
+func initiatedByForMessage(rec, pane domain.Record) string {
+	if rec.StringProp("fromPaneId") != "" {
+		return domain.TurnInitiatedByAgent
+	}
+	if by := domain.TurnInitiatedByFromOrigin(rec.StringProp("from")); by != "" {
+		return by
+	}
+	if pane.StringProp("runId") != "" || pane.StringProp("pipelineId") != "" || pane.StringProp("stepId") != "" {
+		return domain.TurnInitiatedByPipeline
+	}
+	return domain.TurnInitiatedBySystem
 }
 
 func (d *Dispatcher) queueMode(ctx context.Context, paneID string) string {
@@ -588,7 +623,7 @@ func (d *Dispatcher) recordTurn(ctx context.Context, t PaneText) (domain.Record,
 	turn, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
 		Role: "user", Status: "working", Prompt: t.Text, Unread: true,
 		Harness: pane.StringProp("harness"), PaneID: t.PaneID, TaskID: cmp.Or(t.TaskID, pane.StringProp("taskId")),
-		Title: t.Title, LaneID: t.LaneID, Extra: extra,
+		Title: t.Title, LaneID: t.LaneID, InitiatedBy: cmp.Or(t.InitiatedBy, d.turnInitiatedBy(ctx, pane)), Extra: extra,
 	})
 	if err != nil {
 		return turn, fmt.Errorf("record feed turn: %w", err)
@@ -622,6 +657,7 @@ func (d *Dispatcher) messageSent(ctx context.Context, rec domain.Record) error {
 			PaneID: rec.StringProp("paneId"), Text: rec.StringProp("text"), TaskID: rec.StringProp("taskId"),
 			LaneID: rec.StringProp("laneId"), ReplyToTurnID: rec.StringProp("replyToTurnId"), BatchID: rec.StringProp("batchId"),
 			IdempotencyKey: rec.StringProp("idempotencyKey"),
+			InitiatedBy:    initiatedByForMessage(rec, d.paneRecord(ctx, rec.StringProp("paneId"))),
 		}
 		if t.BatchID != "" {
 			t.Title = rec.Title()

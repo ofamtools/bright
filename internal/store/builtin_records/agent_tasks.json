@@ -42,6 +42,13 @@
         "type": "datetime",
         "description": "When the helper checked this exchange for work you requested.",
         "history": "latest"
+      },
+      {
+        "name": "initiatedBy",
+        "label": "Initiated By",
+        "type": "enum",
+        "options": ["owner", "agent", "pipeline", "system"],
+        "description": "Who initiated this turn: owner, agent, pipeline, or system."
       }
     ]
   },
@@ -95,6 +102,20 @@
       "min": 1,
       "value": 8,
       "valueType": "int"
+    },
+    "agent_tasks.owner_turns_only": {
+      "category": "agents",
+      "title": "Only Owner-Initiated Turns",
+      "description": "Only extract agent tasks from exchanges initiated by you, skipping automated pipeline, agent, and system turns. Off: extract from all non-shell exchanges.",
+      "value": true,
+      "valueType": "bool"
+    },
+    "agent_tasks.auto_done_on_release": {
+      "category": "agents",
+      "title": "Mark Agent Tasks Done on Release",
+      "description": "Automatically mark linked handed-in or in-review agent tasks as done when their branch goes out in a release. Off: leave agent task status unchanged on release.",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

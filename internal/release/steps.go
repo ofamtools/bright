@@ -305,14 +305,21 @@ func (b *Book) settleParts(ctx context.Context, rel domain.Record, say func(doma
 		return err
 	}
 	var failed []error
+	var wentOut []domain.Record
 	for _, p := range parts {
 		if p.StringProp("outcome") != domain.PartTaken {
 			continue
 		}
 		if outcome, reason := say(p); outcome != "" {
-			_, err := b.patch(ctx, p, map[string]any{"outcome": outcome, "reason": reason})
+			updated, err := b.patch(ctx, p, map[string]any{"outcome": outcome, "reason": reason})
 			failed = append(failed, err)
+			if err == nil && outcome == domain.PartWentOut {
+				wentOut = append(wentOut, updated)
+			}
 		}
+	}
+	if len(wentOut) > 0 && rel.StringProp("state") == domain.ReleaseOut {
+		failed = append(failed, CompleteAgentTasksForRelease(ctx, b.store, rel, wentOut, time.Now()))
 	}
 	return errors.Join(failed...)
 }
@@ -413,6 +420,17 @@ func (b *Book) isOut(ctx context.Context, rel domain.Record, tag, commit, messag
 		return "", ""
 	}); err != nil {
 		return err
+	}
+	if parts, perr := b.partsOf(ctx, rel, rel.IntProp("tries")); perr == nil {
+		var outParts []domain.Record
+		for _, p := range parts {
+			if p.StringProp("outcome") == domain.PartWentOut {
+				outParts = append(outParts, p)
+			}
+		}
+		if len(outParts) > 0 {
+			_ = CompleteAgentTasksForRelease(ctx, b.store, rel, outParts, at)
+		}
 	}
 	return b.countRetries(ctx, rel)
 }

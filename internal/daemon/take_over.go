@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-term/vt"
@@ -184,7 +185,8 @@ func (s *Server) tellTakeOver(ctx context.Context, notes []string) {
 	}
 	_, err := s.store.Create(store.Automatic(ctx), "turn", "", map[string]any{
 		"title": "The update of the daemon did not take over everything", "role": "system", "status": "done", "source": "daemon",
-		"response": "All other panes live on.\n\n- " + strings.Join(notes, "\n- "), "unread": true,
+		"initiatedBy": domain.TurnInitiatedBySystem,
+		"response":    "All other panes live on.\n\n- " + strings.Join(notes, "\n- "), "unread": true,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "mabuchii daemon: put that in the feed: %v\n", err)

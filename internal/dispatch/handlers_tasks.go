@@ -868,6 +868,7 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 			Role: "user", Status: "working", Prompt: text, Unread: false,
 			Harness: cmp.Or(harness, task.StringProp("harness"), d.store.DefaultHarness(ctx)),
 			PaneID:  paneID, TaskID: id,
+			InitiatedBy: d.turnInitiatedBy(ctx, pane),
 		})
 		if err != nil {
 			return Result{}, err

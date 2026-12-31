@@ -259,16 +259,17 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 				})
 			}
 			if tr, terr := turns.For(d.store).Begin(ctx, turns.BeginInput{
-				Title:   fmt.Sprintf("Questionnaire Answered: %s", batchTitle),
-				Role:    "user",
-				Status:  "working",
-				Prompt:  markdown,
-				Unread:  false,
-				Harness: cmp.Or(pInfo.Harness, d.store.DefaultHarness(ctx)),
-				PaneID:  paneID,
-				TaskID:  taskID,
-				LaneID:  laneID,
-				Extra:   map[string]any{"batchId": batchID, "deliveredAt": deliveredAt},
+				Title:       fmt.Sprintf("Questionnaire Answered: %s", batchTitle),
+				Role:        "user",
+				Status:      "working",
+				Prompt:      markdown,
+				Unread:      false,
+				Harness:     cmp.Or(pInfo.Harness, d.store.DefaultHarness(ctx)),
+				PaneID:      paneID,
+				TaskID:      taskID,
+				LaneID:      laneID,
+				InitiatedBy: d.turnInitiatedBy(ctx, d.paneRecord(ctx, paneID)),
+				Extra:       map[string]any{"batchId": batchID, "deliveredAt": deliveredAt},
 			}); terr == nil {
 				turnID = tr.ID
 				var turnParents []domain.Ref

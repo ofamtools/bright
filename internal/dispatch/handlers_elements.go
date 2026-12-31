@@ -68,7 +68,8 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			return Result{ActionID: actionID, Message: fmt.Sprintf("Launched %s review pane for %s", harness, rec.ID), Done: spRes.Data, UIEffect: "focus_agents"}, true, nil
 		}
 		turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
-			Role: "user", Status: "queued", Harness: harness, Prompt: prompt, TaskID: rec.StringProp("taskId"), Unread: true,
+			Role: "user", Status: "queued", Harness: harness, Prompt: prompt, TaskID: rec.StringProp("taskId"),
+			InitiatedBy: d.turnInitiatedBy(ctx, domain.Record{}), Unread: true,
 		})
 		if err != nil {
 			return Result{}, true, err

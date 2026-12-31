@@ -79,7 +79,7 @@ func (d *Dispatcher) notifyExistingTaskAgent(ctx context.Context, actionID strin
 		return Result{}, err
 	}
 	if sending.Sent {
-		if turn, ok := redispatch.RecordNotifyTurn(ctx, d.store, taskRec, existing, msg); ok {
+		if turn, ok := redispatch.RecordNotifyTurn(ctx, d.store, taskRec, existing, msg, d.turnInitiatedBy(ctx, d.paneRecord(ctx, existing.ID))); ok {
 			d.applyInheritedProjects(ctx, turn, nil, taskRec.Ref(), domain.Ref{Kind: "pane", ID: existing.ID})
 			d.scanUserPrompt(ctx, existing.ID, taskRec.ID, msg)
 			workers.AutoTagAndSummarizeOutgoing(ctx, d.store, turn.ID, taskRec.ID, existing.ID)

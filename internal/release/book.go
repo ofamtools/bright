@@ -112,7 +112,7 @@ func (b *Book) tell(ctx context.Context, runID, what string, problem error) {
 	ctx, cancel := context.WithTimeout(store.Automatic(context.WithoutCancel(ctx)), writeLimit)
 	defer cancel()
 	props := map[string]any{
-		"title": "The record of a release is not complete", "role": "system", "status": "done", "source": "daemon", "unread": true,
+		"title": "The record of a release is not complete", "role": "system", "status": "done", "source": "daemon", "initiatedBy": domain.TurnInitiatedBySystem, "unread": true,
 		"response": fmt.Sprintf("The release itself goes on.\n\nMabuchii could not write down %s:\n\n%v\n\nIt tries again when its daemon starts, and with the action \"Take over old releases\".", what, problem),
 	}
 	id := idOf("turn", runID, what)

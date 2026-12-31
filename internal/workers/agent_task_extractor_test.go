@@ -139,3 +139,64 @@ func TestAgentTaskExtractorInheritsTurnUnread(t *testing.T) {
 		t.Errorf("agent_task from unread turn should have unread=true, got ok=%v props=%+v", ok, rec.Props)
 	}
 }
+
+func TestAgentTaskExtractorOwnerTurnsOnlyFilter(t *testing.T) {
+	st := openSummaryTestStore(t)
+	ctx := t.Context()
+
+	_, _ = st.Create(ctx, "pane", "p-owner", map[string]any{"title": "My pane", "harness": "claude"})
+	_, _ = st.Create(ctx, "pane", "p-pipe", map[string]any{"title": "Repair v0.3.420", "harness": "claude", "runId": "run-99"})
+
+	makeTurn := func(paneID, prompt, answer, initiatedBy string) domain.Record {
+		t.Helper()
+		props := map[string]any{
+			"harness": "claude", "prompt": prompt, "response": answer, "title": prompt,
+			"status": "answered", domain.OverByProp: domain.OverByAgent, "paneId": paneID,
+		}
+		if initiatedBy != "" {
+			props["initiatedBy"] = initiatedBy
+		}
+		rec, err := st.Create(ctx, "turn", "", agentTurn(props))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec
+	}
+
+	ownerTurn := makeTurn("p-owner", "Add keyboard shortcut", "Added it", domain.TurnInitiatedByOwner)
+	pipeTurn := makeTurn("p-owner", "Automated pipeline review", "Reviewed", domain.TurnInitiatedByPipeline)
+	agentTurnRec := makeTurn("p-owner", "Peer agent ping", "Ack", domain.TurnInitiatedByAgent)
+	sysTurn := makeTurn("p-owner", "System digest", "OK", domain.TurnInitiatedBySystem)
+	legacyAutoTurn := makeTurn("p-pipe", "Legacy automated repair", "Repaired", "")
+
+	// Default: agent_tasks.owner_turns_only = true -> only ownerTurn is sent to the helper.
+	e := NewAgentTaskExtractor(st)
+	var seenPrompts []string
+	e.SetAsker(func(_ context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
+		seenPrompts = append(seenPrompts, req.Prompt)
+		return AgentSummaryResponse{Stdout: `{"tasks":[]}`}, nil
+	})
+	if got, err := e.Round(ctx, time.Now()); err != nil || got != 1 {
+		t.Fatalf("owner_turns_only=true handled %d turns, want 1: %v", got, err)
+	}
+	if len(seenPrompts) != 1 || !strings.Contains(seenPrompts[0], "Add keyboard shortcut") {
+		t.Fatalf("expected only owner turn prompt, got %+v", seenPrompts)
+	}
+	for _, forbidden := range []string{"Automated pipeline review", "Peer agent ping", "System digest", "Legacy automated repair"} {
+		if strings.Contains(seenPrompts[0], forbidden) {
+			t.Errorf("non-owner turn %q leaked into extraction prompt", forbidden)
+		}
+	}
+	// Skipped turns remain inspectable in the store.
+	for _, id := range []string{ownerTurn.ID, pipeTurn.ID, agentTurnRec.ID, sysTurn.ID, legacyAutoTurn.ID} {
+		if _, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: id}); err != nil {
+			t.Errorf("turn %s should remain inspectable: %v", id, err)
+		}
+	}
+
+	// Opt-out: agent_tasks.owner_turns_only = false -> remaining 4 non-owner turns are extracted.
+	setSummarySetting(t, st, domain.AgentTasksOwnerTurnsOnlySetting, false)
+	if got, err := e.Round(ctx, time.Now()); err != nil || got != 4 {
+		t.Fatalf("owner_turns_only=false handled %d turns, want 4: %v", got, err)
+	}
+}

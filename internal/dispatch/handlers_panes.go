@@ -116,7 +116,8 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if prompt != "" {
 			turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
 				Role: "user", Status: "working", Harness: harness, Prompt: prompt,
-				PaneID: paneRec.ID, TaskID: taskID, LaneID: strings.TrimSpace(paneRec.StringProp("laneId")), Unread: true,
+				PaneID: paneRec.ID, TaskID: taskID, LaneID: strings.TrimSpace(paneRec.StringProp("laneId")),
+				InitiatedBy: d.turnInitiatedBy(ctx, paneRec), Unread: true,
 			})
 			if err != nil {
 				return Result{}, true, fmt.Errorf("record feed turn for %s: %w", paneRec.ID, err)
@@ -212,7 +213,8 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		}
 		turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
 			Role: "user", Status: "working", Harness: paneRec.StringProp("harness"),
-			Prompt: text, PaneID: id, TaskID: paneRec.StringProp("taskId"), Unread: true, Extra: extra,
+			Prompt: text, PaneID: id, TaskID: paneRec.StringProp("taskId"),
+			InitiatedBy: d.turnInitiatedBy(ctx, paneRec), Unread: true, Extra: extra,
 		})
 		if err != nil {
 			return Result{}, true, fmt.Errorf("record feed turn for %s: %w", id, err)
@@ -275,7 +277,8 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		rec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
 			Role: strArg(args, "role"), Status: strArg(args, "status"),
 			Harness: cmp.Or(strArg(args, "harness"), d.store.DefaultHarness(ctx)),
-			Prompt:  strArg(args, "prompt"), PaneID: strArg(args, "paneId"), TaskID: strArg(args, "taskId"), Unread: true,
+			Prompt:  strArg(args, "prompt"), PaneID: strArg(args, "paneId"), TaskID: strArg(args, "taskId"),
+			InitiatedBy: cmp.Or(strArg(args, "initiatedBy"), d.turnInitiatedBy(ctx, d.paneRecord(ctx, strArg(args, "paneId")))), Unread: true,
 		})
 		if err != nil {
 			return Result{}, true, err
@@ -329,7 +332,8 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if replyRec.ID == "" {
 			replyRec, err = turns.For(d.store).Begin(ctx, turns.BeginInput{
 				Role: "user", Status: "working", Harness: harness, Prompt: text,
-				PaneID: paneID, TaskID: orig.StringProp("taskId"), Unread: true,
+				PaneID: paneID, TaskID: orig.StringProp("taskId"),
+				InitiatedBy: d.turnInitiatedBy(ctx, d.paneRecord(ctx, paneID)), Unread: true,
 			})
 			if err != nil {
 				return Result{}, true, err

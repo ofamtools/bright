@@ -37,6 +37,12 @@
           "targetKind": "task",
           "name": "taskId",
           "type": "ref"
+        },
+        {
+          "name": "initiatedBy",
+          "type": "string",
+          "enum": ["owner", "agent", "pipeline", "system"],
+          "description": "Who initiated this turn (derived automatically when omitted)"
         }
       ]
     },

@@ -86,7 +86,8 @@ func (e *Engine) tellStep(ctx context.Context, place commitPlace, news string) e
 	if err != nil || i < 0 {
 		_, err = e.store.Upsert(ctx, "turn", "commit-of-"+slugify(place.Run), map[string]any{
 			"title": "A commit that Mabuchii did not see the end of", "role": "system", "status": "done", "source": "pipeline",
-			"response": strings.ReplaceAll(note, "of this step", "of a step of the run "+place.Run), "unread": true,
+			"initiatedBy": domain.TurnInitiatedByPipeline,
+			"response":    strings.ReplaceAll(note, "of this step", "of a step of the run "+place.Run), "unread": true,
 		})
 		return err
 	}

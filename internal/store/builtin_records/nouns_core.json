@@ -675,6 +675,18 @@
           "type": "string"
         },
         {
+          "name": "initiatedBy",
+          "label": "Initiated By",
+          "type": "enum",
+          "options": [
+            "owner",
+            "agent",
+            "pipeline",
+            "system"
+          ],
+          "description": "Who initiated this turn: owner, agent, pipeline, or system."
+        },
+        {
           "name": "idempotencyKey",
           "type": "string",
           "description": "Optional caller-supplied key used to deduplicate repeated sends to the same pane"

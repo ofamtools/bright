@@ -18,16 +18,17 @@ var ErrNoStore = errors.New("turns: store is nil")
 // Extra holds optional caller-specific properties (e.g. hook/batch metadata)
 // merged before typed fields so typed fields remain authoritative.
 type BeginInput struct {
-	PaneID  string
-	TaskID  string
-	LaneID  string
-	Harness string
-	Role    string
-	Status  string
-	Title   string
-	Prompt  string
-	Unread  bool
-	Extra   map[string]any
+	PaneID      string
+	TaskID      string
+	LaneID      string
+	Harness     string
+	Role        string
+	Status      string
+	Title       string
+	Prompt      string
+	InitiatedBy string
+	Unread      bool
+	Extra       map[string]any
 }
 
 // Turns is the single per-pane serialized owner for turn lifecycle mutations
@@ -109,6 +110,9 @@ func (t *Turns) Begin(ctx context.Context, in BeginInput) (domain.Record, error)
 	}
 	if in.Title != "" {
 		props["title"] = in.Title
+	}
+	if in.InitiatedBy != "" {
+		props["initiatedBy"] = in.InitiatedBy
 	}
 	defer t.LockPane(in.PaneID)()
 	return t.store.Create(ctx, "turn", "", props)

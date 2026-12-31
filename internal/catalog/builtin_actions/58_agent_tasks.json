@@ -10,6 +10,158 @@
       "mode": "normal",
       "shortLabel": "agent tasks",
       "surface": "window"
+    },
+    {
+      "id": "agent_task.create",
+      "noun": "agent_task",
+      "verb": "create",
+      "title": "Create agent task",
+      "description": "Create an agent task tracking work requested from an agent, with optional status and linked pane, task, lane, and project.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "create agent task",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Short title for the agent task"
+        },
+        {
+          "name": "request",
+          "type": "string",
+          "description": "What you asked the agent for"
+        },
+        {
+          "name": "agentStatus",
+          "type": "string",
+          "enum": ["requested", "working", "blocked", "needs_you", "in_review", "handed_in", "done", "failed", "cancelled"],
+          "default": "requested",
+          "description": "Initial agent task status"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional linked pane ID"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task",
+          "description": "Optional linked owner task ID"
+        },
+        {
+          "name": "laneId",
+          "type": "ref",
+          "targetKind": "lane",
+          "description": "Optional linked lane ID"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project",
+          "description": "Optional linked project ID"
+        }
+      ]
+    },
+    {
+      "id": "agent_task.set_status",
+      "noun": "agent_task",
+      "verb": "set_status",
+      "title": "Set agent task status",
+      "description": "Update an agent task's agentStatus, optionally appending a timestamped progress update and evidence excerpt.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "set status",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "agent_task",
+          "required": true,
+          "description": "Agent task ID"
+        },
+        {
+          "name": "agentStatus",
+          "type": "string",
+          "required": true,
+          "enum": ["requested", "working", "blocked", "needs_you", "in_review", "handed_in", "done", "failed", "cancelled"],
+          "description": "New agent task status"
+        },
+        {
+          "name": "update",
+          "type": "string",
+          "description": "Optional progress update note to append"
+        },
+        {
+          "name": "evidence",
+          "type": "string",
+          "description": "Optional evidence excerpt or quote to attach"
+        },
+        {
+          "name": "turnId",
+          "type": "ref",
+          "targetKind": "turn",
+          "description": "Optional turn ID associated with this status change"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional pane ID associated with this status change"
+        }
+      ]
+    },
+    {
+      "id": "agent_task.add_update",
+      "noun": "agent_task",
+      "verb": "add_update",
+      "title": "Add update to agent task",
+      "description": "Append a timestamped progress update to an agent task, with optional evidence excerpt and status transition.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "add update",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "agent_task",
+          "required": true,
+          "description": "Agent task ID"
+        },
+        {
+          "name": "update",
+          "type": "string",
+          "required": true,
+          "description": "Progress update note to append"
+        },
+        {
+          "name": "agentStatus",
+          "type": "string",
+          "enum": ["requested", "working", "blocked", "needs_you", "in_review", "handed_in", "done", "failed", "cancelled"],
+          "description": "Optional updated agent task status"
+        },
+        {
+          "name": "evidence",
+          "type": "string",
+          "description": "Optional evidence excerpt or quote to attach"
+        },
+        {
+          "name": "turnId",
+          "type": "ref",
+          "targetKind": "turn",
+          "description": "Optional turn ID associated with this update"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional pane ID associated with this update"
+        }
+      ]
     }
   ]
 }

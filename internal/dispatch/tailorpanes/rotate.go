@@ -99,7 +99,7 @@ func runPaneRotate(ctx context.Context, env tailorkit.Env, args map[string]any) 
 	} else if turnRec, terr := turns.For(env.Store).Begin(ctx, turns.BeginInput{
 		PaneID: id, TaskID: pane.StringProp("taskId"), LaneID: pane.StringProp("laneId"),
 		Harness: pane.StringProp("harness"), Role: "system", Status: "done",
-		Title: fmt.Sprintf("Rotate context (%s)", cmd), Prompt: cmd, Unread: false,
+		Title: fmt.Sprintf("Rotate context (%s)", cmd), Prompt: cmd, InitiatedBy: domain.TurnInitiatedBySystem, Unread: false,
 		Extra: map[string]any{"rotateMode": mode, "summary": fmt.Sprintf("Rotated pane context in place via %s", cmd)},
 	}); terr == nil && turnRec.ID != "" {
 		done["turn"] = turnRec

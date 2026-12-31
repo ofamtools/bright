@@ -173,11 +173,12 @@ func MarkDispatched(ctx context.Context, st *store.Store, taskRec domain.Record,
 }
 
 // RecordNotifyTurn records a user turn linked to taskRec when a notify message was sent.
-func RecordNotifyTurn(ctx context.Context, st *store.Store, taskRec domain.Record, existing mux.PaneInfo, msg string) (domain.Record, bool) {
+func RecordNotifyTurn(ctx context.Context, st *store.Store, taskRec domain.Record, existing mux.PaneInfo, msg, initiatedBy string) (domain.Record, bool) {
 	turn, err := turns.For(st).Begin(ctx, turns.BeginInput{
 		Role: "user", Status: "working", Prompt: msg,
 		Harness: cmp.Or(existing.Harness, taskRec.StringProp("harness"), st.DefaultHarness(ctx)),
 		PaneID:  existing.ID, TaskID: taskRec.ID,
+		InitiatedBy: cmp.Or(initiatedBy, domain.TurnInitiatedBySystem),
 	})
 	if err != nil {
 		return domain.Record{}, false

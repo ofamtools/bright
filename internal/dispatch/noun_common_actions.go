@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 
+	"ofam.dev/mabuchii/internal/dispatch/agenttasks"
 	"ofam.dev/mabuchii/internal/dispatch/nounactions"
 	"ofam.dev/mabuchii/internal/dispatch/nouncontent"
 	"ofam.dev/mabuchii/internal/dispatch/tailorkit"
@@ -18,6 +19,7 @@ func init() {
 			routedActions[id] = fn
 		}
 	}
+	wire(agenttasks.ActionIDs(), agenttasks.Run)
 	wire(nounactions.ActionIDs(), nounactions.Run)
 	wire(nouncontent.ActionIDs(), nouncontent.Run)
 }
