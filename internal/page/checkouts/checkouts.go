@@ -61,7 +61,6 @@ func key(name string, in page.Intent) page.Key {
 
 func keys(more ...page.Key) []page.Key {
 	return append(more,
-		key("enter", page.Command{Name: "open"}),
 		key("a", page.Command{Name: "agent"}),
 		key("t k", page.Command{Name: "task"}),
 		key("v", page.Command{Name: "lane"}),
