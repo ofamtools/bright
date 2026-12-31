@@ -80,6 +80,7 @@
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "clear registers",
+      "destructive": true,
       "params": [
         {
           "name": "register",

@@ -375,6 +375,7 @@
       "mode": "minor.service",
       "defaultKey": "x",
       "shortLabel": "stop svc",
+      "destructive": true,
       "params": [
         {
           "targetKind": "service",

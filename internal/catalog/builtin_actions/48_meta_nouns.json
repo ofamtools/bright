@@ -28,6 +28,7 @@
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "reset setting",
+      "destructive": true,
       "params": [
         {
           "name": "id",
@@ -47,6 +48,7 @@
       "tier": "mid",
       "mode": "normal",
       "shortLabel": "reset all settings",
+      "destructive": true,
       "params": [
         {
           "name": "category",
@@ -157,6 +159,7 @@
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "unbind key",
+      "destructive": true,
       "params": [
         {
           "name": "id",
@@ -186,6 +189,7 @@
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "reset binding",
+      "destructive": true,
       "params": [
         {
           "name": "id",
@@ -387,6 +391,7 @@
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "remove field",
+      "destructive": true,
       "params": [
         {
           "name": "kind",

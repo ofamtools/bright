@@ -42,13 +42,23 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 			return
 		}
 	}
-	if ok && sp.ID == "pane.stop_idle" && domain.Truthy(args["dryRun"]) {
+	if ok && sp.Destructive && domain.Truthy(args["dryRun"]) {
 		a.runAction(actionID, args)
 		return
 	}
 	if ok && sp.ID == "pane.stop_idle" {
 		if msg, nothing := stopidle.NothingIdle(context.Background(), a.store, a.mux, args); nothing {
 			a.ui.setStatus(msg, false)
+			return
+		}
+	}
+	if ok && isUndoConfirmAction(sp.ID) {
+		if sp.ID == "record.undo" && a.HasPendingPaneArchive() {
+			a.runAction(actionID, args)
+			return
+		}
+		if _, hasTarget := a.peekUndoTarget(sp.ID, args); !hasTarget {
+			a.runAction(actionID, args)
 			return
 		}
 	}
@@ -194,6 +204,8 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		title, badge, confirmLabel, targetIcon, targetColor = "Stop Idle Panes", "STOP", "Stop idle", "▸", "cyan"
 		sel, _ := stopidle.SelectIdlePanes(context.Background(), a.store, a.mux, args)
 		targetLabel, targetMeta, body = stopidle.StopIdleConfirmSummary(sel)
+	case "record.undo", "record.undo_other", "record.undo_node", "record.undo_goto":
+		title, badge, confirmLabel, targetLabel, targetMeta, targetIcon, targetColor, body = a.undoConfirmSummary(sp.ID, args)
 	}
 
 	return confirm.Options{
@@ -257,6 +269,246 @@ func pluralConfirmWord(n int, singular, plural string) string {
 		return singular
 	}
 	return plural
+}
+
+type undoPreview struct {
+	node      domain.UndoNode
+	isRoot    bool
+	up, down  int
+	hasTarget bool
+}
+
+func isUndoConfirmAction(actionID string) bool {
+	switch actionID {
+	case "record.undo", "record.undo_other", "record.undo_node", "record.undo_goto":
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *App) loadUndoTreeForConfirm(ctx context.Context) (domain.UndoTreeSnapshot, map[string]domain.UndoNode, bool) {
+	if a.store == nil {
+		return domain.UndoTreeSnapshot{}, nil, false
+	}
+	tree, err := a.store.UndoTree(ctx, 200)
+	if err != nil {
+		return domain.UndoTreeSnapshot{}, nil, false
+	}
+	if tree.Total > len(tree.Nodes) {
+		if full, ferr := a.store.UndoTree(ctx, tree.Total); ferr == nil {
+			tree = full
+		}
+	}
+	byID := make(map[string]domain.UndoNode, len(tree.Nodes))
+	for _, n := range tree.Nodes {
+		byID[n.ID] = n
+	}
+	return tree, byID, true
+}
+
+func (a *App) peekUndoTarget(actionID string, args map[string]any) (undoPreview, bool) {
+	ctx := context.Background()
+	tree, byID, ok := a.loadUndoTreeForConfirm(ctx)
+	if !ok {
+		return undoPreview{}, false
+	}
+	switch actionID {
+	case "record.undo":
+		userOnly := a.store.SettingBool(ctx, domain.UndoUserOnlySetting, true)
+		seen := map[string]bool{}
+		for id := tree.CurrentID; id != "" && !seen[id]; {
+			seen[id] = true
+			n, exists := byID[id]
+			if !exists {
+				break
+			}
+			if !userOnly || n.IsUserTriggered() {
+				return undoPreview{node: n, hasTarget: true}, true
+			}
+			id = n.ParentID
+		}
+		return undoPreview{}, false
+
+	case "record.undo_other":
+		want := strings.ToLower(strings.TrimSpace(domain.FormatValue(args["origin"])))
+		if want != "" {
+			norm := domain.NormalizeMutationOrigin(want)
+			if norm == "" || norm == domain.MutationOriginUser {
+				return undoPreview{}, false
+			}
+			want = norm
+		}
+		seen := map[string]bool{}
+		for id := tree.CurrentID; id != "" && !seen[id]; {
+			seen[id] = true
+			n, exists := byID[id]
+			if !exists {
+				break
+			}
+			if !n.IsUserTriggered() && (want == "" || strings.EqualFold(strings.TrimSpace(n.Origin), want)) {
+				return undoPreview{node: n, hasTarget: true}, true
+			}
+			id = n.ParentID
+		}
+		return undoPreview{}, false
+
+	case "record.undo_node":
+		nodeID := strings.TrimSpace(domain.FormatValue(args["nodeId"]))
+		if nodeID == "" || nodeID == "root" {
+			return undoPreview{}, false
+		}
+		n, exists := byID[nodeID]
+		if !exists {
+			return undoPreview{}, false
+		}
+		return undoPreview{node: n, hasTarget: true}, true
+
+	case "record.undo_goto":
+		targetID := strings.TrimSpace(domain.FormatValue(args["nodeId"]))
+		if targetID == "root" {
+			targetID = ""
+		}
+		if targetID == tree.CurrentID {
+			return undoPreview{}, false
+		}
+		parentOf := make(map[string]string, len(tree.Nodes))
+		for _, n := range tree.Nodes {
+			parentOf[n.ID] = n.ParentID
+		}
+		if targetID == "" {
+			up, down := domain.UndoPath(parentOf, tree.CurrentID, "")
+			return undoPreview{isRoot: true, up: len(up), down: len(down), hasTarget: true}, true
+		}
+		n, exists := byID[targetID]
+		if !exists {
+			return undoPreview{}, false
+		}
+		up, down := domain.UndoPath(parentOf, tree.CurrentID, targetID)
+		return undoPreview{node: n, up: len(up), down: len(down), hasTarget: true}, true
+	}
+	return undoPreview{}, false
+}
+
+func (a *App) undoConfirmSummary(actionID string, args map[string]any) (title, badge, confirmLabel, targetLabel, targetMeta, targetIcon, targetColor, body string) {
+	targetIcon = "⎇"
+	targetColor = "amber"
+	pv, ok := a.peekUndoTarget(actionID, args)
+	if !ok {
+		return "Confirm Undo", "UNDO", "Undo", "Last change", "", targetIcon, targetColor, "Revert this change along the undo tree?"
+	}
+	if !pv.isRoot && pv.node.Ref.Kind != "" {
+		for _, sc := range a.ui.cachedSchemas() {
+			if sc.Kind == pv.node.Ref.Kind {
+				if sc.Icon != "" {
+					targetIcon = sc.Icon
+				}
+				if sc.Color != "" {
+					targetColor = sc.Color
+				}
+				break
+			}
+		}
+	}
+
+	summary := cmp.Or(strings.TrimSpace(pv.node.Summary), pv.node.Kind, "Last change")
+	targetDesc := a.undoNodeTargetDesc(pv.node)
+	originMeta := undoNodeOriginMeta(pv.node, time.Now())
+	whatLine := "What: " + summary
+	if targetDesc != "" {
+		whatLine = fmt.Sprintf("What: %s on %s", summary, targetDesc)
+	}
+
+	switch actionID {
+	case "record.undo":
+		title, badge, confirmLabel = "Confirm Undo", "UNDO", "Undo"
+		targetLabel = summary
+		targetMeta = joinConfirmMeta(targetDesc, originMeta)
+		body = whatLine + "\n" + originMeta + "\n\nRevert this change along the undo tree?"
+	case "record.undo_other":
+		title, badge, confirmLabel = "Confirm Undo Other", "UNDO OTHER", "Undo Other"
+		targetLabel = summary
+		targetMeta = joinConfirmMeta(targetDesc, originMeta)
+		body = whatLine + "\n" + originMeta + "\n\nRevert this non-user change without disturbing user edits?"
+	case "record.undo_node":
+		title, badge, confirmLabel = "Confirm Undo Single Node", "UNDO NODE", "Undo Node"
+		targetLabel = summary
+		targetMeta = joinConfirmMeta(targetDesc, originMeta)
+		body = whatLine + "\n" + originMeta + "\n\nApply only this node's reverse delta on top of the current state?"
+	case "record.undo_goto":
+		title, badge, confirmLabel = "Confirm Walk Undo Tree", "UNDO WALK", "Walk Here"
+		steps := undoWalkStepSummary(pv.up, pv.down)
+		if pv.isRoot {
+			targetLabel = "Origin (initial state)"
+			targetMeta = steps
+			body = fmt.Sprintf("Walk back to the initial root state (%s)?", steps)
+		} else {
+			targetLabel = summary
+			targetMeta = joinConfirmMeta(targetDesc, originMeta, steps)
+			body = fmt.Sprintf("%s\n%s\n\nWalk here (%s)?", whatLine, originMeta, steps)
+		}
+	}
+	return title, badge, confirmLabel, targetLabel, targetMeta, targetIcon, targetColor, body
+}
+
+func (a *App) undoNodeTargetDesc(n domain.UndoNode) string {
+	recTitle := strings.TrimSpace(n.RecordTitle)
+	if (recTitle == "" || recTitle == n.Ref.ID) && !n.Ref.IsZero() && a.store != nil {
+		if rec, err := a.stored(context.Background(), n.Ref); err == nil {
+			if lbl := strings.TrimSpace(recordLabel(rec, a.ui.schemaFor(n.Ref.Kind).EffectiveLabelProp())); lbl != "" {
+				recTitle = lbl
+			}
+		}
+	}
+	if recTitle == "" {
+		recTitle = strings.TrimSpace(n.Ref.ID)
+	}
+	switch {
+	case n.Ref.Kind != "" && recTitle != "":
+		return n.Ref.Kind + ":" + recTitle
+	case n.Ref.Kind != "":
+		return n.Ref.Kind
+	default:
+		return recTitle
+	}
+}
+
+func undoNodeOriginMeta(n domain.UndoNode, now time.Time) string {
+	origin := strings.ToLower(strings.TrimSpace(n.Origin))
+	if origin == "" {
+		origin = domain.MutationOriginUser
+	}
+	originPart := "origin: " + origin
+	if detail := strings.TrimSpace(n.OriginDetail); detail != "" && !strings.EqualFold(detail, origin) {
+		originPart += " (" + detail + ")"
+	}
+	if !n.CreatedAt.IsZero() {
+		return originPart + " · " + domain.Ago(n.CreatedAt, now)
+	}
+	return originPart
+}
+
+func undoWalkStepSummary(up, down int) string {
+	switch {
+	case up > 0 && down == 0:
+		return fmt.Sprintf("%d %s back", up, pluralConfirmWord(up, "undo", "undos"))
+	case up == 0 && down > 0:
+		return fmt.Sprintf("%d %s forward", down, pluralConfirmWord(down, "redo", "redos"))
+	case up > 0 && down > 0:
+		return fmt.Sprintf("%d %s + %d %s across branch", up, pluralConfirmWord(up, "undo", "undos"), down, pluralConfirmWord(down, "redo", "redos"))
+	default:
+		return "0 steps"
+	}
+}
+
+func joinConfirmMeta(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, " · ")
 }
 
 // worktreeCleanupQuestion says what goes with a worktree. By force that can be work that is

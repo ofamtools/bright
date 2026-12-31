@@ -190,6 +190,7 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "X",
       "shortLabel": "cancel",
+      "destructive": true,
       "surface": "window"
     },
     {

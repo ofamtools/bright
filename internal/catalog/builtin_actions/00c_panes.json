@@ -623,6 +623,7 @@
       "description": "Safely shut down and archive panes that are done working, stamping session metadata and reusing summaries, then optionally generate the Daily Sessions report.",
       "tier": "high",
       "mode": "minor.pane",
+      "destructive": true,
       "params": [
         {
           "name": "idleMinutes",

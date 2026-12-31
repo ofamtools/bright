@@ -1000,6 +1000,7 @@
       "tier": "atomic",
       "mode": "minor.pipeline",
       "shortLabel": "remove step",
+      "destructive": true,
       "params": [
         {
           "targetKind": "pipeline",

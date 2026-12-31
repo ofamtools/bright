@@ -262,6 +262,7 @@
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "close",
+      "destructive": true,
       "params": [
         {
           "targetKind": "queue_entry",

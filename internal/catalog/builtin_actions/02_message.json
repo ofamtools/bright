@@ -148,6 +148,7 @@
       "mode": "minor.message",
       "defaultKey": "x",
       "shortLabel": "drop",
+      "destructive": true,
       "params": [
         {
           "targetKind": "message",

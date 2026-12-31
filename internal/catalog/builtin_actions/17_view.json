@@ -252,6 +252,7 @@
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "remove slot",
+      "destructive": true,
       "params": [
         {
           "targetKind": "view",
@@ -276,6 +277,7 @@
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "reset view",
+      "destructive": true,
       "params": [
         {
           "targetKind": "view",

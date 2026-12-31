@@ -745,7 +745,7 @@ func (a *App) runPageAction(p page.Page, e page.Run) {
 			return
 		}
 	}
-	if e.Action == "lane.archive_finished" {
+	if e.Action == "lane.archive_finished" || isUndoConfirmAction(e.Action) {
 		a.confirmOrRunAction(e.Action, e.Args)
 		return
 	}

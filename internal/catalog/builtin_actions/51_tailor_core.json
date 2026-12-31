@@ -49,6 +49,7 @@
       "tier": "mid",
       "mode": "minor.task",
       "shortLabel": "archive untitled",
+      "destructive": true,
       "params": [
         {
           "name": "dryRun",
@@ -339,6 +340,7 @@
       "tier": "mid",
       "mode": "minor.pane",
       "shortLabel": "archive ended",
+      "destructive": true,
       "params": [
         {
           "name": "keepPinned",
@@ -1088,6 +1090,7 @@
       "tier": "mid",
       "mode": "minor.document",
       "shortLabel": "archive missing",
+      "destructive": true,
       "params": [
         {
           "name": "dryRun",

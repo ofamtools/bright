@@ -132,12 +132,16 @@ func TestDeleteOpensConfirmDialogArchivesAndSupportsUndoAndRestore(t *testing.T)
 		}
 	}
 
-	// 6. Pressing `u` immediately unarchives the task!
+	// 6. Pressing `u` opens confirm dialog with undo preview; pressing `y` unarchives the task!
 	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	if a.ui.overlay != overlayConfirm {
+		t.Fatalf("expected overlayConfirm on `u`, got overlay=%q", a.ui.overlay)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
 	a.refreshCacheIfNeeded()
 	restored, _ := st.Get(ctx, tk.Ref())
 	if restored.BoolProp("archived") {
-		t.Fatalf("expected `u` undo to unarchive task")
+		t.Fatalf("expected `u` + `y` undo to unarchive task")
 	}
 
 	// 7. Pressing `d` -> `l` (move to Confirm) -> `enter` archives via keyboard selection.
@@ -322,8 +326,12 @@ func TestLaneArchiveFinishedConfirmSkipsWhenZeroReadyAndShowsHumanPreview(t *tes
 		}
 	}
 
-	// Pressing `u` once restores ALL 6 lanes!
+	// Pressing `u` + `y` once restores ALL 6 lanes!
 	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	if a.ui.overlay != overlayConfirm {
+		t.Fatalf("expected overlayConfirm on `u`, got %q", a.ui.overlay)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
 	for _, id := range []string{"lane-m-a", "lane-m-a-kid", "lane-m-b", "lane-m-c", "lane-m-d", "lane-m-e"} {
 		rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: id})
 		if err != nil || rec.BoolProp("archived") {
@@ -387,8 +395,12 @@ func TestArchiveMergedKeyOnLanesAndFromPalette(t *testing.T) {
 		}
 	}
 
-	// Undo with `u` so all 4 merged lanes are active again for the Palette test.
+	// Undo with `u` + `y` so all 4 merged lanes are active again for the Palette test.
 	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	if a.ui.overlay != overlayConfirm {
+		t.Fatalf("expected overlayConfirm on `u`, got %q", a.ui.overlay)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
 	a.reloadCache()
 
 	// 2. Command Palette execution while focused on a SINGLE merged lane must NOT inject that lane's id:
@@ -458,6 +470,228 @@ func TestPageConfirmationOnlyDispatchesOnAcceptance(t *testing.T) {
 		a.HandleKeyForTest(key)
 		if confirmPage(a) != nil || (key.Name != "y" && count != 0) || (key.Name == "y" && count != 1) {
 			t.Fatalf("%s: dispatch count %d", key.Name, count)
+		}
+	}
+}
+
+func TestUndoConfirmDialogPreviewsChangeAndRespectsCancelConfirmAndOptOut(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newConfirmTestApp(t)
+
+	tk, err := st.Create(ctx, "task", "task-undo-preview-1", map[string]any{
+		"title":  "Ship undo confirmation",
+		"status": "todo",
+	})
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	if _, err := st.SetProperty(ctx, tk.Ref(), "status", "in_progress"); err != nil {
+		t.Fatalf("update status: %v", err)
+	}
+
+	a.ui.page = pageTasks
+	a.refreshCacheIfNeeded()
+
+	// 1. Pressing `u` opens overlayConfirm showing change summary, record, and user origin.
+	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	c := confirmPage(a)
+	if a.ui.overlay != overlayConfirm || c == nil {
+		t.Fatalf("expected overlayConfirm on `u`, got overlay=%q", a.ui.overlay)
+	}
+	if c.Choice() != 0 {
+		t.Fatalf("expected Cancel (0) focused by default, got %d", c.Choice())
+	}
+	var out bytes.Buffer
+	a.RenderFrame(&out)
+	frame := screenText(a)
+	for _, want := range []string{"Confirm Undo", "Updated status", "task:Ship undo confirmation", "origin: user"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("undo confirm dialog missing %q\n%s", want, frame)
+		}
+	}
+
+	// 2. Pressing `n` cancels without undoing.
+	a.HandleKeyForTest(keymap.Key{Name: "n", Rune: 'n'})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected `n` to close confirm dialog, got %q", a.ui.overlay)
+	}
+	still, err := st.Get(ctx, tk.Ref())
+	if err != nil || still.StringProp("status") != "in_progress" {
+		t.Fatalf("expected edit preserved after cancel `n`, got status=%q err=%v", still.StringProp("status"), err)
+	}
+
+	// 3. Pressing `u` then `esc` also cancels without undoing.
+	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected `esc` to close confirm dialog, got %q", a.ui.overlay)
+	}
+	still, _ = st.Get(ctx, tk.Ref())
+	if still.StringProp("status") != "in_progress" {
+		t.Fatalf("expected edit preserved after `esc`, got status=%q", still.StringProp("status"))
+	}
+
+	// 4. Pressing `u` then `y` executes the undo.
+	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected `y` to close confirm dialog, got %q", a.ui.overlay)
+	}
+	reverted, _ := st.Get(ctx, tk.Ref())
+	if reverted.StringProp("status") != "todo" {
+		t.Fatalf("expected status reverted to todo after `u` + `y`, got %q", reverted.StringProp("status"))
+	}
+
+	// 5. Pipeline-originated change -> record.undo_other previews origin: pipeline and reverts on confirm.
+	pipeCtx := domain.WithOrigin(ctx, "pipeline")
+	if _, err := st.SetProperty(pipeCtx, tk.Ref(), "priority", "p0"); err != nil {
+		t.Fatalf("pipeline update: %v", err)
+	}
+	a.executeBoundAction("record.undo_other", nil)
+	if a.ui.overlay != overlayConfirm {
+		t.Fatalf("expected overlayConfirm for record.undo_other, got %q", a.ui.overlay)
+	}
+	out.Reset()
+	a.RenderFrame(&out)
+	otherFrame := screenText(a)
+	for _, want := range []string{"Confirm Undo Other", "task:Ship undo confirmation", "origin: pipeline"} {
+		if !strings.Contains(otherFrame, want) {
+			t.Errorf("undo_other confirm dialog missing %q\n%s", want, otherFrame)
+		}
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	reverted, _ = st.Get(ctx, tk.Ref())
+	if reverted.StringProp("priority") == "p0" {
+		t.Fatalf("expected pipeline priority change reverted on confirm, still %q", reverted.StringProp("priority"))
+	}
+
+	// 6. record.undo_node and record.undo_goto open overlayConfirm with node/walk preview.
+	tree, err := st.UndoTree(ctx, 50)
+	if err != nil || tree.CurrentID == "" {
+		t.Fatalf("expected non-empty undo tree, got err=%v current=%q", err, tree.CurrentID)
+	}
+	a.confirmOrRunAction("record.undo_node", map[string]any{"nodeId": tree.CurrentID})
+	if a.ui.overlay != overlayConfirm {
+		t.Fatalf("expected overlayConfirm for record.undo_node, got %q", a.ui.overlay)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	a.confirmOrRunAction("record.undo_goto", map[string]any{"nodeId": "root"})
+	if a.ui.overlay != overlayConfirm {
+		t.Fatalf("expected overlayConfirm for record.undo_goto, got %q", a.ui.overlay)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	// 7. With ui.confirm_destructive=false, `u` executes immediately without opening overlayConfirm.
+	if _, err := st.SetProperty(ctx, tk.Ref(), "status", "done"); err != nil {
+		t.Fatalf("update status to done: %v", err)
+	}
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.confirm_destructive"}, "value", false); err != nil {
+		t.Fatalf("disable confirm_destructive: %v", err)
+	}
+	// Make sure the latest user edit is the task change (setting update above is also a user edit).
+	if _, err := st.SetProperty(ctx, tk.Ref(), "status", "blocked"); err != nil {
+		t.Fatalf("update status to blocked: %v", err)
+	}
+	a.refreshCacheIfNeeded()
+
+	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected no confirm dialog when ui.confirm_destructive=false, got %q", a.ui.overlay)
+	}
+	got, _ := st.Get(ctx, tk.Ref())
+	if got.StringProp("status") != "done" {
+		t.Fatalf("expected immediate undo to status=done when confirm_destructive=false, got %q", got.StringProp("status"))
+	}
+}
+
+func TestUndoConfirmSkipsDialogWhenNothingUndoable(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newConfirmTestApp(t)
+	a.ui.page = pageTasks
+	a.refreshCacheIfNeeded()
+
+	// Fresh store: no undoable mutations -> pressing `u` must NOT open overlayConfirm.
+	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected no confirm dialog when nothing to undo, got %q", a.ui.overlay)
+	}
+	if !strings.Contains(strings.ToLower(a.ui.statusMsg), "nothing to undo") {
+		t.Fatalf("expected 'nothing to undo' status message, got %q", a.ui.statusMsg)
+	}
+
+	// Only a non-user mutation exists -> `u` (record.undo) must skip confirm dialog and show guidance.
+	pipeCtx := domain.WithOrigin(ctx, "pipeline")
+	if _, err := st.Create(pipeCtx, "task", "task-pipe-only", map[string]any{"title": "Pipeline task"}); err != nil {
+		t.Fatalf("create pipeline task: %v", err)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected no confirm dialog when only non-user changes exist, got %q", a.ui.overlay)
+	}
+	if !strings.Contains(a.ui.statusMsg, "record.undo_other") {
+		t.Fatalf("expected status guidance mentioning record.undo_other, got %q", a.ui.statusMsg)
+	}
+}
+
+func TestDestructiveCatalogActionsOpenConfirmDialog(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newConfirmTestApp(t)
+
+	expectedDestructive := []string{
+		"record.undo", "record.undo_other", "record.undo_goto", "record.undo_node", "relation.remove",
+		"ui.dashboard.cancel",
+		"service.stop", "web.share_stop", "queue.close",
+		"setting.reset", "setting.reset_all", "setting.reset_default",
+		"binding.unbind", "binding.reset", "binding.reset_default",
+		"view.reset", "view.remove_slot", "noun.remove_field", "pipeline.remove_step",
+		"pane.archive_done", "pane.archive_ended", "task.archive_untitled",
+		"document.archive_missing", "link.archive_broken", "message.drop", "register.clear",
+	}
+	for _, id := range expectedDestructive {
+		sp, ok := a.catalog.Get(id)
+		if !ok {
+			t.Errorf("catalog missing action %q", id)
+			continue
+		}
+		if !sp.Destructive {
+			t.Errorf("action %q should have Destructive=true", id)
+		}
+	}
+
+	expectedNonDestructive := []string{
+		"dot.clear", "record.clear_marks", "feed.filter_reset",
+		"page.close_tab", "ui.tabs.close", "ui.change.steps_close",
+	}
+	for _, id := range expectedNonDestructive {
+		if sp, ok := a.catalog.Get(id); ok && sp.Destructive {
+			t.Errorf("pure UI action %q must remain non-destructive", id)
+		}
+	}
+
+	if _, err := st.Create(ctx, "queue_entry", "qe-confirm-1", map[string]any{"title": "Test entry", "status": "waiting"}); err != nil {
+		t.Fatalf("create queue_entry: %v", err)
+	}
+	a.refreshCacheIfNeeded()
+
+	cases := []struct {
+		action string
+		args   map[string]any
+	}{
+		{"ui.dashboard.cancel", nil},
+		{"setting.reset_all", nil},
+		{"binding.unbind", map[string]any{"id": "bind.page.g4"}},
+		{"queue.close", map[string]any{"id": "qe-confirm-1"}},
+	}
+	for _, tc := range cases {
+		a.confirmOrRunAction(tc.action, tc.args)
+		if a.ui.overlay != overlayConfirm {
+			t.Fatalf("%s: expected overlayConfirm with ui.confirm_destructive=true, got %q", tc.action, a.ui.overlay)
+		}
+		a.HandleKeyForTest(keymap.Key{Name: "esc"})
+		if a.ui.overlay != overlayNone {
+			t.Fatalf("%s: expected esc to close confirm dialog, got %q", tc.action, a.ui.overlay)
 		}
 	}
 }

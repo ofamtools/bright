@@ -1139,6 +1139,7 @@
       "mode": "minor.link",
       "shortLabel": "archive broken",
       "slow": true,
+      "destructive": true,
       "params": [
         {
           "name": "id",
@@ -1625,6 +1626,7 @@
       "mode": "normal",
       "shortLabel": "reset default",
       "when": "focusedKind==setting",
+      "destructive": true,
       "single": true,
       "params": [
         {
@@ -1646,6 +1648,7 @@
       "mode": "normal",
       "shortLabel": "reset default",
       "when": "focusedKind==binding",
+      "destructive": true,
       "single": true,
       "params": [
         {
