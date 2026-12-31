@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.415",
+  "date": "2026-12-31",
+  "summary": "Web UI: Fix browser auth errors & port consistency (chec-e1670bff)",
+  "changes": [
+    {
+      "text": "Web UI: Fix browser auth errors & port consistency (chec-e1670bff)",
+      "look": "Valid ?token= handoffs now supersede stale browser cookies, daemon/TUI/CLI share the live WebURL & token without clobbering web-auth.token or spawning competing random-port servers, and opening saved "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.414",
   "date": "2026-12-31",
   "summary": "Infra: Inject MABUCHII_DB/MABUCHII_SOCKET into spawned panes + pane.rotate",

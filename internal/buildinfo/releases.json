@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.415","since":"v0.3.414"},
 {"version":"v0.3.414","since":"v0.3.413",
 "settings":[
 {"what":"new","now":{"id":"pane.rotate_poll_ms","title":"Pane Rotate Idle Poll Interval (ms)","value":200}}
