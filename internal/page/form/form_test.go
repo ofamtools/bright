@@ -63,20 +63,34 @@ func TestLiveFieldCommitsAndDraftValidation(t *testing.T) {
 		t.Fatal("enter on string field should start editing")
 	}
 	p.Do(page.Type{Rune: '!'}, nil)
-	got := press("insert", "enter")
-	want := []page.Effect{page.Result{Value: CommitField{Index: 0, Name: "title", Value: "Old!"}}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("save edit gave %+v", got)
+	if got := press("insert", "enter"); len(got) != 0 {
+		t.Fatalf("staged edit form save_edit should not commit prematurely, got %+v", got)
 	}
-	press("normal", "tab")
-	got = press("normal", "space")
-	want = []page.Effect{page.Result{Value: CommitField{Index: 1, Name: "done", Value: true}}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("bool toggle gave %+v", got)
+	if got := p.Fields()[0].Value; got != "Old!" {
+		t.Fatalf("staged title = %v, want Old!", got)
+	}
+	p.Do(page.Command{Name: "form_next"}, nil)
+	if got := press("normal", "space"); len(got) != 0 {
+		t.Fatalf("staged bool toggle should not commit prematurely, got %+v", got)
+	}
+	if got := p.Fields()[1].Value; got != true {
+		t.Fatalf("staged done = %v, want true", got)
+	}
+	eff := p.Do(page.Command{Name: "form_write_force"}, nil)
+	if len(eff) != 2 {
+		t.Fatalf("force write gave %+v", eff)
+	}
+	upd, ok := eff[1].(page.Result)
+	if !ok {
+		t.Fatalf("expected page.Result, got %T", eff[1])
+	}
+	req, ok := upd.Value.(UpdateRequested)
+	if !ok || req.NeedsConfirm || req.Changed["title"] != "Old!" || req.Changed["done"] != true {
+		t.Fatalf("force write UpdateRequested = %+v", upd.Value)
 	}
 
 	// Draft form validates required fields and integer types, and clears dependent refs.
-	d, dpress := openForm(Ask{
+	d, _ := openForm(Ask{
 		Draft: true,
 		Fields: []Field{
 			{Name: "kind", Label: "kind", Type: domain.PropRef, TargetKind: "noun", Value: "task"},
@@ -90,11 +104,11 @@ func TestLiveFieldCommitsAndDraftValidation(t *testing.T) {
 	if fs := d.Fields(); fs[1].TargetKind != "project" || fs[1].Value != nil {
 		t.Fatalf("changing kind did not clear dependent id: %+v", fs[1])
 	}
-	if eff := dpress("normal", "ctrl+s"); len(eff) != 1 || eff[0] != (page.Status{Text: "id is required", IsErr: true}) {
+	if eff := d.Do(page.Command{Name: "form_submit"}, nil); len(eff) != 1 || eff[0] != (page.Status{Text: "id is required", IsErr: true}) {
 		t.Fatalf("missing required gave %+v", eff)
 	}
 	d.Do(SetField(1, "p1"), nil)
-	if eff := dpress("normal", "ctrl+s"); len(eff) != 1 || eff[0] != (page.Status{Text: "count must be an integer", IsErr: true}) {
+	if eff := d.Do(page.Command{Name: "form_submit"}, nil); len(eff) != 1 || eff[0] != (page.Status{Text: "count must be an integer", IsErr: true}) {
 		t.Fatalf("invalid int gave %+v", eff)
 	}
 }
@@ -252,10 +266,9 @@ func TestFormMultilineDefaultCompactAndExpandModes(t *testing.T) {
 	if h := p.FieldRowHeight(0, 40, s); h != 2 {
 		t.Fatalf("2-line insert height = %d, want 2", h)
 	}
-	eff := press("insert", "enter")
-	want := []page.Effect{page.Result{Value: CommitField{Index: 0, Name: "empty", Value: "A\nB"}}}
-	if !reflect.DeepEqual(eff, want) {
-		t.Fatalf("save multi-line edit gave %+v, want %+v", eff, want)
+	press("insert", "enter")
+	if got := p.Fields()[0].Value; got != "A\nB" {
+		t.Fatalf("save multi-line edit gave %q, want %q", got, "A\nB")
 	}
 	// After leaving insert mode, default ExpandInsert collapses back to 1 compact line.
 	if h := p.FieldRowHeight(0, 40, s); h != 1 {
@@ -370,10 +383,9 @@ func TestFormAttachmentPillsAndOptOut(t *testing.T) {
 	if editRow := screenRow(scEdit, 5, 90); !strings.Contains(editRow, "[📎 wireframe.png]") {
 		t.Fatalf("expected compact pill while editing form field, got %q", editRow)
 	}
-	eff := press("insert", "enter")
-	want := []page.Effect{page.Result{Value: CommitField{Index: 0, Name: "notes", Value: raw}}}
-	if !reflect.DeepEqual(eff, want) {
-		t.Fatalf("form commit gave %+v, want %+v", eff, want)
+	press("insert", "enter")
+	if got := p.Fields()[0].Value; got != raw {
+		t.Fatalf("form field value = %q, want %q", got, raw)
 	}
 
 	// Opt-out ui.attachment_pills=false renders raw @path text.
@@ -476,10 +488,9 @@ func TestFormNewlineEditPreservesMultilineAndShowsShiftEnterHint(t *testing.T) {
 	if foot := screenRow(sc, 16, 96); !strings.Contains(foot, "shift+enter newline") {
 		t.Fatalf("form footer = %q, want shift+enter newline hint", foot)
 	}
-	eff := press("insert", "enter")
-	want := []page.Effect{page.Result{Value: CommitField{Index: 0, Name: "body", Value: "first\n2"}}}
-	if !reflect.DeepEqual(eff, want) {
-		t.Fatalf("commit = %+v, want %+v", eff, want)
+	press("insert", "enter")
+	if got := p.Fields()[0].Value; got != "first\n2" {
+		t.Fatalf("saved field = %q, want %q", got, "first\n2")
 	}
 }
 

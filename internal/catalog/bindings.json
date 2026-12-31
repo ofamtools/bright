@@ -869,5 +869,9 @@
   {"id":"bind.pages.pin","key":"p","mode":"minor.page.pages","action":"ui.page.command","label":"pin","args":{"command":"pin"},"priority":50},
   {"id":"bind.pages.hide","key":"d","mode":"minor.page.pages","action":"ui.page.command","label":"hide","args":{"command":"hide"},"priority":50},
   {"id":"bind.sandbox.rebind","key":"b","mode":"minor.page.sandbox","action":"ui.page.command","label":"rebind","when":"sandboxMode==browse","args":{"command":"rebind"},"priority":50},
-  {"id":"bind.trait.filter_bar.focus","key":"/","mode":"minor.trait.filter_bar","action":"ui.page.command","label":"focus search","when":"filterField==true","args":{"command":"filter"},"priority":40}
+  {"id":"bind.trait.filter_bar.focus","key":"/","mode":"minor.trait.filter_bar","action":"ui.page.command","label":"focus search","when":"filterField==true","args":{"command":"filter"},"priority":40},
+  {"id":"bind.trait.form.next","key":"tab","mode":"minor.trait.form","action":"ui.page.command","label":"next field","when":"formActive==true","args":{"command":"form_next"},"priority":40},
+  {"id":"bind.trait.form.prev","key":"backtab","mode":"minor.trait.form","action":"ui.page.command","label":"previous field","when":"formActive==true","args":{"command":"form_prev"},"priority":40},
+  {"id":"bind.trait.form.submit","key":"ctrl+s","mode":"minor.trait.form","action":"ui.page.command","label":"submit form","when":"formActive==true","args":{"command":"form_submit"},"priority":40},
+  {"id":"bind.trait.form.submit_shift_enter","key":"shift+enter","mode":"minor.trait.form","action":"ui.page.command","label":"submit form","when":"formActive==true","args":{"command":"form_submit"},"priority":40}
 ]

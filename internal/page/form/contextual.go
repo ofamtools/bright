@@ -80,5 +80,9 @@ func (p *Page) labelText(row seen, w int) string {
 }
 
 func clickable(at declarative.Place, kind, id string, idx int) {
-	at.Canvas.Screen.AddHit(render.HitZone{Rect: at.Rect, Scope: "modal", Kind: kind, ID: id, Index: idx})
+	clickableRect(at, at.Rect, kind, id, idx)
+}
+
+func clickableRect(at declarative.Place, rect render.Rect, kind, id string, idx int) {
+	at.Canvas.Screen.AddHit(render.HitZone{Rect: rect, Scope: "modal", Kind: kind, ID: id, Index: idx})
 }

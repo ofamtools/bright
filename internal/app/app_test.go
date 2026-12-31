@@ -478,8 +478,11 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	if got := fp.Fields()[fp.FieldIndex()].Name; got != "value" {
 		t.Fatalf("expected setting form to focus value field, got %q", got)
 	}
-	// Press `l` in radio mode -> cycles grid -> columns live!
+	// Press `l` in radio mode -> cycles grid -> columns, then `:w!` saves in place!
 	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
+	for _, k := range []keymap.Key{{Name: ":", Rune: ':'}, {Name: "w", Rune: 'w'}, {Name: "!", Rune: '!'}, {Name: "enter"}} {
+		a.HandleKeyForTest(k)
+	}
 	updatedLayout, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "mux.layout"})
 	if updatedLayout.StringProp("value") != "columns" {
 		t.Fatalf("expected radio l to cycle grid -> columns, got %q", updatedLayout.StringProp("value"))
@@ -488,6 +491,7 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	// 2. Switch ui.enum_widget to "dropdown" and open fuzzy autocomplete dropdown on mux.layout!
 	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.enum_widget"}, "value", "dropdown")
 	a.refreshCacheIfNeeded()
+	a.openRecordForm(updatedLayout)
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	if dd, ok := dropdownPage(a); !ok || dd.MultiSelect() {
 		t.Fatalf("expected single-select fuzzy dropdown open")
@@ -497,6 +501,9 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	pickFocused(a)
+	for _, k := range []keymap.Key{{Name: ":", Rune: ':'}, {Name: "w", Rune: 'w'}, {Name: "!", Rune: '!'}, {Name: "enter"}} {
+		a.HandleKeyForTest(k)
+	}
 	updatedLayout, _ = st.Get(ctx, domain.Ref{Kind: "setting", ID: "mux.layout"})
 	if updatedLayout.StringProp("value") != "focus" {
 		t.Fatalf("expected dropdown autocomplete to select focus, got %q", updatedLayout.StringProp("value"))
@@ -506,6 +513,9 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	inspRec, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.inspector"})
 	a.openRecordForm(inspRec)
 	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
+	for _, k := range []keymap.Key{{Name: ":", Rune: ':'}, {Name: "w", Rune: 'w'}, {Name: "!", Rune: '!'}, {Name: "enter"}} {
+		a.HandleKeyForTest(k)
+	}
 	updatedInsp, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.inspector"})
 	if updatedInsp.BoolProp("value") {
 		t.Fatalf("expected bool toggle to flip ui.inspector to false")
@@ -523,6 +533,9 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	pickFocused(a)
+	for _, k := range []keymap.Key{{Name: ":", Rune: ':'}, {Name: "w", Rune: 'w'}, {Name: "!", Rune: '!'}, {Name: "enter"}} {
+		a.HandleKeyForTest(k)
+	}
 	updatedH, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "agent.default_harness"})
 	if updatedH.StringProp("value") != "codex" {
 		t.Fatalf("expected ref picker to set default_harness=codex, got %q", updatedH.StringProp("value"))

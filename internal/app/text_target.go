@@ -324,7 +324,7 @@ func (a *App) formFieldNormalTarget(fp *form.Page) (textTarget, bool) {
 			}
 			next := string(runes) + text
 			a.do(fp, form.SetField(idx, next))
-			if !fp.IsDraft() {
+			if !fp.IsDraft() && !fp.IsEditing() {
 				a.commitFormFieldValueFor(fp, idx, cur[idx].Name, next)
 			}
 		},

@@ -223,6 +223,13 @@
     }
   },
   "settings": {
+    "form.save_as_new_guard": {
+      "category": "input",
+      "description": "Confirm before overwriting an existing record with Update, dynamically show + Save as New when the title changes, and reject :w when only non-title fields changed (use :w! to force overwrite). Off: restores immediate direct save without confirmation or same-title rejection.",
+      "title": "Form Update Confirm & Save-as-New Guard",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.contextual_form_fields": {
       "category": "appearance",
       "description": "A form shows a property with conditions (fieldVisibility in its noun) only when they fit the other values, such as no thinking level for a plain shell. The form says how many are left out, and alt+a brings all of them back. Off: a form always shows every property.",

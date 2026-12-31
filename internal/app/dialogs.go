@@ -19,12 +19,13 @@ import (
 // uses the shell's bindings, counts and text input, and it can open on top of another one.
 // Its page owns the state. The shell keeps what happens with the answer.
 type dialog struct {
-	overlay  overlayKind
-	body     page.Page
-	keyRows  []page.Key
-	first    bool // its keys win over the shell's counts and motions
-	onResult func(any)
-	saved    func() // what follows once this form has saved
+	overlay    overlayKind
+	body       page.Page
+	keyRows    []page.Key
+	first      bool // its keys win over the shell's counts and motions
+	onResult   func(any)
+	saved      func()              // what follows once this form has saved
+	savedAsNew func(domain.Record) // what follows when an edit form saves as a new record
 }
 
 func (d dialog) kind() overlayKind { return d.overlay }
@@ -45,16 +46,38 @@ func (d dialog) runSaved() {
 	}
 }
 
+func (d dialog) withSavedAsNew(after func(domain.Record)) dialog {
+	d.savedAsNew = after
+	return d
+}
+
+func (d dialog) runSavedAsNew(rec domain.Record) bool {
+	if d.savedAsNew != nil {
+		d.savedAsNew(rec)
+		return true
+	}
+	return false
+}
+
 // dialogStack is the open dialogs. ui.overlay says whether the last one shows: a stack left
 // behind by another overlay is dropped when the next dialog opens.
 type dialogStack struct {
-	open  []dialog
-	under overlayKind // what shows again after the last one: About, or nothing
-	next  flow.Pending
+	open          []dialog
+	under         overlayKind // what shows again after the last one: About, or nothing
+	next          flow.Pending
+	nextSaveAsNew func(domain.Record)
 }
 
-func (s *dialogStack) pending() *flow.Pending { return &s.next }
-func (h *pageHost) nextForm() *flow.Pending   { return h.dialogs.pending() }
+func (s *dialogStack) pending() *flow.Pending                { return &s.next }
+func (h *pageHost) nextForm() *flow.Pending                  { return h.dialogs.pending() }
+func (s *dialogStack) armSavedAsNew(fn func(domain.Record))  { s.nextSaveAsNew = fn }
+func (h *pageHost) armFormSavedAsNew(fn func(domain.Record)) { h.dialogs.armSavedAsNew(fn) }
+func (s *dialogStack) takeSavedAsNew() func(domain.Record) {
+	fn := s.nextSaveAsNew
+	s.nextSaveAsNew = nil
+	return fn
+}
+func (h *pageHost) takeFormSavedAsNew() func(domain.Record) { return h.dialogs.takeSavedAsNew() }
 
 func (s *dialogStack) top(shown overlayKind) (dialog, bool) {
 	if n := len(s.open); n > 0 && s.open[n-1].kind() == shown {
@@ -158,6 +181,9 @@ func (a *App) showDialog(d dialog, nest bool) {
 	if d.kind() == overlayForm {
 		if saved := a.hosted.nextForm().Take(); saved != nil {
 			d, nest = d.withSaved(saved), true
+		}
+		if onNew := a.hosted.takeFormSavedAsNew(); onNew != nil {
+			d = d.withSavedAsNew(onNew)
 		}
 	}
 	if nest {
@@ -363,7 +389,13 @@ func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(p
 	}
 	open(overlayPicker, picker.Spec(ask), func(answer any) {
 		switch answer := answer.(type) {
-		case picker.CreateRecord, picker.EditRecord:
+		case picker.CreateRecord:
+			inline.Answer(answer, chosen)
+		case picker.EditRecord:
+			a.hosted.armFormSavedAsNew(func(rec domain.Record) {
+				a.reloadCache()
+				chosen(a.ui.createdPickerItem(rec, false))
+			})
 			inline.Answer(answer, chosen)
 		case picker.Closed:
 			pop()
@@ -408,6 +440,10 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 		switch answer := answer.(type) {
 		case form.CommitField:
 			a.commitFormFieldValue(answer.Index, answer.Name, answer.Value)
+		case form.UpdateRequested:
+			a.handleFormUpdate(answer)
+		case form.SaveAsNewRequested:
+			a.handleFormSaveAsNew(answer)
 		case form.Submitted:
 			popped, next := a.hosted.popDialogEntry()
 			a.ui.setOverlay(next)

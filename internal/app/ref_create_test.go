@@ -193,6 +193,9 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
 	typeKeys(a, "Form Created Task")
 	a.HandleKeyForTest(keymap.Key{Name: "alt+n"})
+	for _, k := range []keymap.Key{{Name: ":", Rune: ':'}, {Name: "w", Rune: 'w'}, {Name: "!", Rune: '!'}, {Name: "enter"}} {
+		a.HandleKeyForTest(k)
+	}
 	reloadedDoc, _ := st.Get(ctx, docRec.Ref())
 	if reloadedDoc.StringProp("taskId") == "" {
 		t.Fatalf("expected document.taskId committed after alt+n create in form dropdown")

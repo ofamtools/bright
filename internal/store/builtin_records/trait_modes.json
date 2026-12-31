@@ -8,6 +8,14 @@
       "title": "Filter Bar Trait Mode",
       "when": "filtering || inFilterBar==true || filterInside==true || filterField==true"
     },
+    "minor.trait.form": {
+      "description": "Reusable component minor mode active whenever an inline or modal form is open (tab/backtab cycling across fields and action buttons, ctrl+s and shift+enter submit).",
+      "enabled": true,
+      "priority": 40,
+      "targetKind": "",
+      "title": "Form Container Trait Mode",
+      "when": "formActive==true"
+    },
     "minor.trait.grid": {
       "description": "Reusable component minor mode active on 2D card, board, and keybox pill grids (Binding Sandbox keyboxes, Project Review board, Focus welcome cards).",
       "enabled": true,

@@ -90,17 +90,14 @@ func TestFolderFieldIsFilledFromThePicker(t *testing.T) {
 	if _, ok := a.over.activeFormPage(); !ok {
 		t.Fatalf("the form is not back: %s", a.ui.overlay)
 	}
-	if got := stored(t, a, st, ref, "cwd"); got != filepath.Join(root, "beta") {
-		t.Errorf("cwd is %q", got)
-	}
 
 	pressAll(a, "f", "l") // into beta, where there is no folder
 	if picker := a.hosted.dialogs.open[1].page().(*files.Page); picker.FocusedPath() != "" {
 		t.Errorf("a file is offered as a folder: %s", picker.FocusedPath())
 	}
-	pressAll(a, "esc")
+	pressAll(a, "esc", ":", "w", "!", "enter")
 	if got := stored(t, a, st, ref, "cwd"); got != filepath.Join(root, "beta") {
-		t.Errorf("esc changed cwd to %q", got)
+		t.Errorf("cwd is %q", got)
 	}
 }
 
@@ -130,7 +127,7 @@ func TestFileFieldTakesAFileAndTheSettingSaysHow(t *testing.T) {
 	if a.ui.overlay != overlayFiles {
 		t.Fatalf("enter opened %s", a.ui.overlay)
 	}
-	pressAll(a, "enter")
+	pressAll(a, "enter", ":", "w", "!", "enter")
 	if got := stored(t, a, st, ref, "path"); got != filepath.Join(root, "alpha", "data.json") {
 		t.Errorf("path is %q", got)
 	}
@@ -146,7 +143,7 @@ func TestFolderListGetsAPickedFolder(t *testing.T) {
 	if !ok || !fp.IsDraft() || fp.Fields()[0].Type != domain.PropDir {
 		t.Fatalf("no form for a folder: %s %+v", a.ui.overlay, fp)
 	}
-	pressAll(a, "f", "j", "enter", "ctrl+s")
+	pressAll(a, "f", "j", "enter", "ctrl+s", "esc", ":", "w", "!", "enter")
 	rec, _ := st.Get(a.ctxBG(), ref)
 	if got := domain.Strings(rec.Props["dirs"]); len(got) != 1 || got[0] != filepath.Join(root, "beta") {
 		t.Errorf("dirs are %v", got)

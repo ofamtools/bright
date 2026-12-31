@@ -92,7 +92,7 @@ func TestTagsPageFillsInTheFieldsOfANoun(t *testing.T) {
 		t.Fatalf("no form at the priority:\n%s", form)
 	}
 	u.press("G") // the last row, below what fits
-	if form := u.screen(); !strings.Contains(form, "✓ Submit") {
+	if form := u.screen(); !strings.Contains(form, "[ Create ]") {
 		t.Fatalf("no way to submit the form:\n%s", form)
 	}
 	u.press("esc")

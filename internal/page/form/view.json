@@ -15,7 +15,7 @@
            {"use": "box", "when": "!editing", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "canvas", "args": {"name": "value"}}]}]}]}]}]},
    {"use": "box", "when": "!flip", "args": {"fill": "surface"}, "children": [
      {"use": "box", "args": {"border": "rounded", "tone": "focus"}},
-     {"use": "box", "args": {"pad": [1, 1, 1, 1]}, "children": [{"use": "rows", "args": {"tracks": [1, 1, "auto", 1, "*", "auto", 1]}, "children": [
+     {"use": "box", "args": {"pad": [1, 1, 1, 1]}, "children": [{"use": "rows", "args": {"tracks": [1, 1, "auto", 1, "*", "auto", "auto", 1]}, "children": [
        {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
          {"use": "grid", "args": {"tracks": ["auto", "*"], "gap": 1}, "children": [
            {"use": "text", "args": {"prop": "heading", "tone": "accent", "weight": "bold"}},
@@ -62,6 +62,8 @@
                {"use": "text", "args": {"prop": "barTitle", "tone": "emerald", "weight": "bold"}},
                {"use": "grid", "args": {"tracks": ["*", "auto"]}, "children": [{"use": "box"}, {"use": "text", "args": {"prop": "count", "tone": "muted"}}]}]}]},
            {"use": "box", "args": {"minH": "barInputH", "fill": "bg"}, "children": [{"use": "canvas", "args": {"name": "editor"}}]}]}]},
+       {"use": "box", "args": {"minH": "actionH", "pad": [0, 1, 0, 1]}, "children": [
+         {"use": "canvas", "when": "hasActions", "args": {"name": "actions"}}]},
        {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "line", "args": {"gap": 1}, "children": [
          {"use": "box", "when": "hasContextual", "args": {"fill": "surfaceHi"}, "children": [
            {"use": "text", "args": {"prop": "contextual", "tone": "amber"}},

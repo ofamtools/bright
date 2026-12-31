@@ -137,7 +137,10 @@ func traitEligible(f domain.Facts) bool {
 		return false
 	}
 	if f.OverlayOpen {
-		return f.MajorMode == "picker" && f.Extra != nil && f.Extra["filterField"] == "true"
+		if f.MajorMode != "picker" || f.Extra == nil {
+			return false
+		}
+		return f.Extra["filterField"] == "true" || f.Extra["formActive"] == "true"
 	}
 	return f.MajorMode == "" || f.MajorMode == "normal"
 }

@@ -2,6 +2,7 @@
 package form
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/notice"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-tui/formnav"
 )
 
 // ExpandMode controls when a multi-line text field expands beyond 1 compact line.
@@ -48,6 +50,7 @@ type Ask struct {
 	Fields             []Field
 	StartIdx           int
 	Draft              bool
+	LabelProp          string // schema label property name (defaults to "title")
 	Required           map[string]bool
 	Depends            map[string]string
 	ExpandMode         string // default ExpandMode for text fields when Field.ExpandMode is empty
@@ -123,8 +126,14 @@ type Page struct {
 	lastW              int
 	lastH              int
 	flip               bool
+	editing            bool
+	labelProp          string
+	origValues         map[string]any
+	nav                *formnav.Nav
 	editingText        bool
 	editBuf            *textedit.Buffer
+	exMode             bool
+	exBuf              *textedit.Buffer
 	draft              bool
 	required           map[string]bool
 	depends            map[string]string
@@ -143,27 +152,41 @@ func Spec(ask Ask) page.Spec {
 			for i := range fields {
 				fields[i].Options = slices.Clone(fields[i].Options)
 			}
+			editing := !ask.Draft && !ask.Flip && !ask.Record.Ref().IsZero()
 			p := (&Page{
-				rec:      ask.Record.Clone(),
-				fields:   fields,
-				fieldIdx: clamp(ask.StartIdx, len(fields)),
-				editBuf:  textedit.New(""),
-				draft:    ask.Draft,
-				required: maps.Clone(ask.Required),
-				depends:  maps.Clone(ask.Depends),
-				notice:   ask.Notice, noticeTone: ask.NoticeTone,
+				rec:        ask.Record.Clone(),
+				fields:     fields,
+				fieldIdx:   0,
+				editing:    editing,
+				labelProp:  cmp.Or(strings.TrimSpace(ask.LabelProp), "title"),
+				origValues: snapshotFieldValues(fields),
+				nav:        formnav.New(0, nil),
+				editBuf:    textedit.New(""),
+				exBuf:      textedit.New(""),
+				draft:      ask.Draft,
+				required:   maps.Clone(ask.Required),
+				depends:    maps.Clone(ask.Depends),
+				notice:     ask.Notice, noticeTone: ask.NoticeTone,
 				expandMode: ask.ExpandMode,
 				flip:       ask.Flip,
 			}).withHost()
 			p.readRules(nil)
-			if ask.StartIdx > 0 {
-				p.goTo(clamp(ask.StartIdx, len(fields))) // the field that was asked for is in sight
-			}
-			p.settle(nil)
+			p.initFocus(ask.StartIdx)
 			return p
 		},
 		Keys: keys(),
 	}
+}
+
+func (p *Page) initFocus(startIdx int) {
+	p.syncNav()
+	p.nav.FocusFirst()
+	p.applyNavFocus(nil)
+	if startIdx > 0 {
+		p.goTo(clamp(startIdx, len(p.fields))) // the field that was asked for is in sight
+		p.focusFieldInNav(p.fieldIdx)
+	}
+	p.settle(nil)
 }
 
 func keys() []page.Key {
@@ -172,12 +195,12 @@ func keys() []page.Key {
 		{Name: "esc", Mode: "insert", Intent: cmd("stop_edit")},
 		{Name: "enter", Mode: "insert", When: "pasting", Intent: cmd("newline")},
 		{Name: "enter", Mode: "insert", When: "!pasting", Intent: cmd("save_edit")},
-		{Name: "ctrl+s", Mode: "insert", When: "draft", Intent: cmd("save_and_submit")},
+		{Name: "tab", Mode: "insert", When: "!exMode", Intent: cmd("save_and_next")},
+		{Name: "backtab", Mode: "insert", When: "!exMode", Intent: cmd("save_and_prev")},
+		{Name: "ctrl+s", Mode: "insert", When: "!exMode", Intent: cmd("save_and_submit")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
 		{Name: "q", Mode: "normal", Intent: cmd("close")},
-		{Name: "ctrl+s", Mode: "normal", When: "draft", Intent: cmd("submit")},
-		{Name: "tab", Mode: "normal", Intent: cmd("next")},
-		{Name: "backtab", Mode: "normal", Intent: cmd("prev")},
+		{Name: ":", Mode: "normal", Intent: cmd("ex_open")},
 		{Name: "g", Mode: "normal", Intent: cmd("first")},
 		{Name: "G", Mode: "normal", Intent: cmd("last")},
 		{Name: "-", Mode: "normal", Intent: cmd("dec")},
@@ -233,29 +256,52 @@ func (p *Page) fieldExpandMode(fld Field) string {
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	p.readRules(s)
+	p.syncNav()
 	extra := map[string]string{"form": "true"}
+	var guards map[string]string
+	var minorModes []string
+	if !p.flip {
+		extra["formActive"] = "true"
+		guards = map[string]string{"formActive": "true"}
+		minorModes = []string{"minor.trait.form"}
+	}
 	if p.draft {
 		extra["draft"] = "true"
 	}
-	if p.editingText {
+	if p.exMode {
+		extra["exMode"] = "true"
+	} else if p.editingText {
 		extra["editing"] = "true"
-	} else if _, ok := p.placeField(s); ok {
-		extra["placeField"] = "true"
+	} else if _, onAction := p.nav.AtAction(); !onAction {
+		if _, ok := p.placeField(s); ok {
+			extra["placeField"] = "true"
+		}
+	}
+	editing := p.editingText || p.exMode
+	caret, textLen, editText := p.editBuf.Cursor(), p.editBuf.Len(), p.editBuf.String()
+	if p.exMode {
+		caret, textLen, editText = p.exBuf.Cursor(), p.exBuf.Len(), p.exBuf.String()
 	}
 	f := page.Facts{
-		Editing:  p.editingText,
-		Caret:    p.editBuf.Cursor(),
-		TextLen:  p.editBuf.Len(),
-		EditText: p.editBuf.String(),
-		Extra:    extra,
+		Editing:    editing,
+		Caret:      caret,
+		TextLen:    textLen,
+		EditText:   editText,
+		MinorModes: minorModes,
+		Guards:     guards,
+		Extra:      extra,
 	}
-	if !p.editingText {
+	if !editing {
 		n := p.shown.Count()
-		top, bottom, rowH, chrome := 0, max(0, n-1), 1, 6+notice.Height(p.notice)
+		actionH := 0
+		if p.hasActions() {
+			actionH = 1
+		}
+		top, bottom, rowH, chrome := 0, max(0, n-1), 1, 6+actionH+notice.Height(p.notice)
 		if p.lastH > 0 && n > 0 {
 			pl := p.plan(render.Rect{W: p.lastW, H: p.lastH}, s)
 			first := clamp(p.scroll, len(p.fields))
-			top, bottom, chrome = clamp(p.shown.At(first), n), p.shown.At(p.lastField(first, pl, s)), 6+pl.bar+notice.Height(p.notice)
+			top, bottom, chrome = clamp(p.shown.At(first), n), p.shown.At(p.lastField(first, pl, s)), 6+pl.bar+pl.actionH+notice.Height(p.notice)
 			if pl.layout == LayoutScaffold {
 				rowH = 2 + pl.gap
 			}
@@ -279,44 +325,68 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if p.readRules(s) {
 		p.settle(s)
 	}
+	p.syncNav()
 	return out
 }
 
 func (p *Page) do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Type:
-		if p.editingText {
+		if p.exMode {
+			p.exBuf.TypeRune(in.Rune)
+		} else if p.editingText {
 			p.editBuf.TypeRune(in.Rune)
+			p.syncNav()
 		}
 	case page.Edit:
-		if p.editingText {
+		if p.exMode {
+			p.exBuf.ApplyReadline(in.Op)
+		} else if p.editingText {
 			p.editBuf.ApplyReadline(in.Op)
+			p.syncNav()
 		}
 	case page.ReplaceText:
-		if p.editingText {
+		if p.exMode {
+			p.exBuf.ReplaceBeforeCaret(in.Back, in.Text)
+		} else if p.editingText {
 			p.editBuf.ReplaceBeforeCaret(in.Back, in.Text)
+			p.syncNav()
 		}
 	case page.Select:
-		if !p.editingText {
+		if !p.editingText && !p.exMode {
 			p.fieldIdx = p.shown.Index(in.Index)
+			p.focusFieldInNav(p.fieldIdx)
 			p.settle(s)
 		}
 	case page.Click:
 		if in.Kind == "all_fields" {
-			return p.command(in.Kind, s)
+			return p.command(in.Kind, "", s)
+		}
+		if in.Kind == "action" && in.ID != "" {
+			p.exMode = false
+			p.commitActiveEditLocal()
+			p.syncNav()
+			p.nav.FocusAction(in.ID)
+			return p.activateAction(in.ID, s)
 		}
 		if in.Kind == "field" && in.Index >= 0 && in.Index < len(p.fields) {
+			p.exMode = false
 			if p.editingText && in.Index != p.fieldIdx {
 				p.editingText = false
 			}
 			p.fieldIdx = clamp(in.Index, len(p.fields))
+			p.focusFieldInNav(p.fieldIdx)
 			p.settle(s)
 		}
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
 		p.settle(s)
 	case page.Column:
-		if !p.editingText {
+		if !p.editingText && !p.exMode {
+			if _, onAction := p.nav.AtAction(); onAction {
+				p.stepNav(in.Step, s)
+				return nil
+			}
 			return p.adjust(in.Step, s)
 		}
 	case page.Show:
@@ -332,12 +402,13 @@ func (p *Page) do(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 			if idx >= 0 && idx < len(p.fields) {
 				p.setLocalValue(idx, cmd.Value)
+				p.syncNav()
 			}
 		case FormErr:
 			p.errMsg = cmd.Msg
 		}
 	case page.Command:
-		return p.command(in.Name, s)
+		return p.command(in.Name, in.Arg, s)
 	}
 	return nil
 }
@@ -356,7 +427,7 @@ func (p *Page) setLocalValue(idx int, v any) {
 	}
 }
 
-func (p *Page) command(name string, s page.Snapshot) []page.Effect {
+func (p *Page) command(name, arg string, s page.Snapshot) []page.Effect {
 	if key, ok := strings.CutPrefix(name, "act:"); ok {
 		return p.activate(key, s)
 	}
@@ -364,47 +435,87 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	case "pick_place":
 		return p.pickPlace(s)
 	case "all_fields":
-		if !p.editingText {
+		if !p.editingText && !p.exMode {
 			p.shown.Toggle()
+			p.syncNav()
 			p.settle(s)
 		}
 	case "layout":
 		return nextLayout(s)
+	case "ex_open":
+		if !p.flip && !p.editingText {
+			p.exMode = true
+			p.exBuf.Set("")
+		}
+	case "ex_run":
+		if p.exMode {
+			raw := p.exBuf.String()
+			p.exMode = false
+			p.exBuf.Set("")
+			return p.runExCommand(raw, s)
+		}
+	case "ex":
+		return p.runExCommand(arg, s)
+	case "form_write":
+		return p.writeForm(false, s)
+	case "form_write_force":
+		return p.writeForm(true, s)
 	case "stop_edit":
+		if p.exMode {
+			p.exMode = false
+			p.exBuf.Set("")
+			return nil
+		}
 		p.editingText = false
+		p.syncNav()
 		if p.flip {
 			return []page.Effect{page.Close{}}
 		}
 	case "newline":
 		p.editBuf.InsertText("\n")
-	case "save_edit", "save_and_submit":
-		return p.saveEdit(name == "save_and_submit")
+		p.syncNav()
+	case "save_edit":
+		return p.saveEdit(false, s)
+	case "save_and_submit":
+		return p.saveEdit(true, s)
+	case "save_and_next":
+		eff := p.saveEdit(false, s)
+		p.stepNav(1, s)
+		return eff
+	case "save_and_prev":
+		eff := p.saveEdit(false, s)
+		p.stepNav(-1, s)
+		return eff
 	case "close":
 		if p.draft {
 			return []page.Effect{page.Close{}, page.Status{Text: "", IsErr: false}}
 		}
 		return []page.Effect{page.Close{}}
-	case "submit":
-		if p.draft {
-			return p.submitDraft()
-		}
-	case "next":
-		p.fieldIdx = p.shown.Index(p.shown.At(p.fieldIdx) + 1)
-		p.settle(s)
-	case "prev":
-		p.fieldIdx = p.shown.Index(p.shown.At(p.fieldIdx) - 1)
-		p.settle(s)
+	case "submit", "form_submit":
+		return p.submitForm(s)
+	case "next", "form_next":
+		p.stepNav(1, s)
+	case "prev", "form_prev":
+		p.stepNav(-1, s)
 	case "first":
 		p.fieldIdx = p.shown.Index(0)
+		p.focusFieldInNav(p.fieldIdx)
 		p.settle(s)
 	case "last":
 		p.fieldIdx = p.shown.Index(p.shown.Count() - 1)
+		p.focusFieldInNav(p.fieldIdx)
 		p.settle(s)
 	case "dec":
+		if _, onAction := p.nav.AtAction(); onAction {
+			return nil
+		}
 		if p.draft || (len(p.fields) > 0 && p.fields[clamp(p.fieldIdx, len(p.fields))].Type == domain.PropInt) {
 			return p.adjust(-1, s)
 		}
 	case "inc":
+		if _, onAction := p.nav.AtAction(); onAction {
+			return nil
+		}
 		if p.draft || (len(p.fields) > 0 && p.fields[clamp(p.fieldIdx, len(p.fields))].Type == domain.PropInt) {
 			return p.adjust(1, s)
 		}
@@ -412,7 +523,13 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-func (p *Page) saveEdit(andSubmit bool) []page.Effect {
+func (p *Page) saveEdit(andSubmit bool, s page.Snapshot) []page.Effect {
+	if p.exMode {
+		raw := p.exBuf.String()
+		p.exMode = false
+		p.exBuf.Set("")
+		return p.runExCommand(raw, s)
+	}
 	if len(p.fields) == 0 {
 		p.editingText = false
 		return nil
@@ -424,7 +541,7 @@ func (p *Page) saveEdit(andSubmit bool) []page.Effect {
 	if p.draft {
 		p.setLocalValue(idx, raw)
 		if andSubmit {
-			return p.submitDraft()
+			return p.submitForm(s)
 		}
 		return nil
 	}
@@ -435,10 +552,23 @@ func (p *Page) saveEdit(andSubmit bool) []page.Effect {
 		}
 	}
 	p.fields[idx].Value = val
+	p.syncNav()
+	if p.editing {
+		if andSubmit {
+			return p.submitForm(s)
+		}
+		return nil
+	}
 	return []page.Effect{page.Result{Value: CommitField{Index: idx, Name: fld.Name, Value: val}}}
 }
 
 func (p *Page) activate(key string, s page.Snapshot) []page.Effect {
+	if actionID, onAction := p.nav.AtAction(); onAction {
+		if key == "enter" || key == "space" {
+			return p.activateAction(actionID, s)
+		}
+		return nil
+	}
 	if len(p.fields) == 0 {
 		return nil
 	}
@@ -492,6 +622,10 @@ func (p *Page) activate(key string, s page.Snapshot) []page.Effect {
 		if key == "space" || key == "enter" {
 			next := !domain.Truthy(fld.Value)
 			p.fields[idx].Value = next
+			p.syncNav()
+			if p.editing {
+				return nil
+			}
 			return []page.Effect{page.Result{Value: CommitField{Index: idx, Name: fld.Name, Value: next}}}
 		}
 	case domain.PropInt:
@@ -569,6 +703,10 @@ func (p *Page) adjust(delta int, s page.Snapshot) []page.Effect {
 	case domain.PropBool:
 		next := !domain.Truthy(fld.Value)
 		p.fields[idx].Value = next
+		p.syncNav()
+		if p.editing {
+			return nil
+		}
 		return []page.Effect{page.Result{Value: CommitField{Index: idx, Name: fld.Name, Value: next}}}
 	case domain.PropInt:
 		step := 1
@@ -579,6 +717,10 @@ func (p *Page) adjust(delta int, s page.Snapshot) []page.Effect {
 		}
 		next := max(0, IntValue(fld.Value)+delta*step)
 		p.fields[idx].Value = next
+		p.syncNav()
+		if p.editing {
+			return nil
+		}
 		return []page.Effect{page.Result{Value: CommitField{Index: idx, Name: fld.Name, Value: next}}}
 	case domain.PropEnum:
 		if enumWidgetMode(s) != "radio" || len(fld.Options) == 0 || len(fld.Options) > 6 {
@@ -594,6 +736,10 @@ func (p *Page) adjust(delta int, s page.Snapshot) []page.Effect {
 		}
 		next := fld.Options[((pos+delta)%len(fld.Options)+len(fld.Options))%len(fld.Options)]
 		p.fields[idx].Value = next
+		p.syncNav()
+		if p.editing {
+			return nil
+		}
 		return []page.Effect{page.Result{Value: CommitField{Index: idx, Name: fld.Name, Value: next}}}
 	}
 	return nil

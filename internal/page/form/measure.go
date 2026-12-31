@@ -68,6 +68,7 @@ type plan struct {
 	x, y, w    int // the fields
 	rows       int // for the fields
 	bar        int // below the fields, or 0
+	actionH    int // action buttons row below the bar, or 0
 	labelW     int
 	typeW      int
 	valX, valW int
@@ -97,7 +98,10 @@ func (p *Page) plan(box render.Rect, s page.Snapshot) plan {
 			pl.bar = 1 + max(4, min(len(lines), (box.H-6)/2))
 		}
 	}
-	pl.rows = max(1, box.H-6-pl.bar-notice.Height(p.notice))
+	if p.hasActions() {
+		pl.actionH = 1
+	}
+	pl.rows = max(1, box.H-6-pl.bar-pl.actionH-notice.Height(p.notice))
 	return pl
 }
 

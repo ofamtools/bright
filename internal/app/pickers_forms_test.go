@@ -352,6 +352,7 @@ func TestEditPropertyNeverAsksForSyntax(t *testing.T) {
 	h.pick("outliner", "outliner editing", "parentId")
 	h.toField("starred")
 	h.press("space")
+	h.press(":", "w", "!", "enter")
 	task := h.get("task", "task-01")
 	if task.StringProp("status") != "review" || task.StringProp("parentId") != "task-08" || task.BoolProp("starred") {
 		t.Errorf("status=%q parentId=%q starred=%v", task.StringProp("status"), task.StringProp("parentId"), task.BoolProp("starred"))
@@ -390,6 +391,7 @@ func TestEditJSONObjectIsStructured(t *testing.T) {
 	h.fill("count", "key")
 	h.fill("5", "value")
 	h.press("ctrl+s")
+	h.press("esc", ":", "w", "!", "enter")
 	args, ok := h.get("binding", id).Props["args"].(map[string]any)
 	if !ok {
 		t.Fatalf("args is no longer an object: %#v", h.get("binding", id).Props["args"])
@@ -397,8 +399,11 @@ func TestEditJSONObjectIsStructured(t *testing.T) {
 	if args["unit"] != "row" || domain.FormatValue(args["delta"]) != "1" || args["count"] != float64(5) {
 		t.Errorf("args = %#v, want unit and delta kept and count=5 as a number", args)
 	}
-	// Delete the focused entry directly with `d`.
-	h.press("d")
+	// Delete the focused entry directly with `d` and save.
+	h.focus("binding", id)
+	h.press("e")
+	h.toField("args")
+	h.press("enter", "d", "esc", ":", "w", "!", "enter")
 	argsAfter, _ := h.get("binding", id).Props["args"].(map[string]any)
 	if len(argsAfter) != len(args)-1 {
 		t.Errorf("d should remove 1 entry directly, before=%d after=%d (%#v)", len(args), len(argsAfter), argsAfter)
@@ -418,11 +423,15 @@ func TestEditJSONListIsStructured(t *testing.T) {
 	h.press("n")
 	h.fill("Defer to tomorrow", "value")
 	h.press("ctrl+s")
+	h.press("esc", ":", "w", "!", "enter")
 	got, _ := h.get("question", "qst-agent-01").Props["choices"].([]any)
 	if len(got) != 3 || got[0] != "Run immediately via gh CLI" || got[2] != "Defer to tomorrow" {
 		t.Errorf("choices = %#v, want the new entry appended", got)
 	}
-	h.press("d")
+	h.focus("question", "qst-agent-01")
+	h.press("e")
+	h.toField("choices")
+	h.press("enter", "d", "esc", ":", "w", "!", "enter")
 	afterDel, _ := h.get("question", "qst-agent-01").Props["choices"].([]any)
 	if len(afterDel) != 2 {
 		t.Errorf("d should delete focused list entry, got %#v", afterDel)

@@ -89,6 +89,7 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 		})
 	}
 	cur := clamp(p.fieldIdx, len(p.fields))
+	_, onAction := p.FocusedAction()
 	for i, left := see.top, see.pl.rows; i < len(p.fields) && left > 0; i++ {
 		if p.shown.Out(i) {
 			continue
@@ -98,7 +99,7 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 		if rows > left && len(see.rows) > 0 && i != cur {
 			break
 		}
-		add(seen{idx: i, fld: p.displayField(p.fields[i], s), focused: i == cur, h: min(rows, left), prose: p.prose(i, see.pl, s)})
+		add(seen{idx: i, fld: p.displayField(p.fields[i], s), focused: i == cur && !onAction, h: min(rows, left), prose: p.prose(i, see.pl, s)})
 		if left -= rows; space > 0 && left > 0 {
 			add(seen{blank: true, h: min(space, left)})
 			left -= space
@@ -129,22 +130,26 @@ func (p *Page) frameValues(see *sight, s page.Snapshot) []value.Field {
 	if !p.draft {
 		heading = "Edit " + heading
 	}
-	if p.editingText {
+	if p.exMode {
+		mode = " COMMAND "
+		foot = ":" + p.exBuf.String() + "▌"
+	} else if p.editingText {
 		mode = " INSERT "
 		hint = "enter save field · shift+enter newline · esc done editing · Readline (ctrl+a/e/w/u/k/y, ctrl+_ undo)"
 		foot = "INSERT · enter save · shift+enter newline · esc back to fields · ctrl+_ undo"
 	}
-	failed := p.draft && p.errMsg != ""
+	failed := !p.exMode && p.errMsg != ""
 	if failed {
 		foot = p.errMsg
-	} else if p.draft {
+	} else if !p.exMode && p.draft {
 		foot = p.placeHint(s) + "ctrl+s submit · enter edit/pick · esc back"
 	}
 	out := []value.Field{
 		text("heading", fit(heading, p.area.W-24)), text("mode", mode), text("hint", hint), text("foot", foot),
-		flag("editing", p.editingText), flag("failed", failed), number("barH", see.pl.bar), number("barInputH", see.pl.bar-1),
+		flag("editing", p.editingText || p.exMode), flag("failed", failed), number("barH", see.pl.bar), number("barInputH", see.pl.bar-1),
+		number("actionH", see.pl.actionH), flag("hasActions", see.pl.actionH > 0),
 		text("notice", notice.Text(p.notice, p.noticeTone)), number("noticeH", notice.Height(p.notice)), flag("hasNotice", notice.Height(p.notice) > 0), flag("noticeRose", p.noticeTone == notice.ToneRose), flag("noticeCyan", p.noticeTone == notice.ToneCyan),
-		text("contextual", p.contextLine()), flag("hasContextual", !p.editingText && p.contextLine() != ""),
+		text("contextual", p.contextLine()), flag("hasContextual", !p.editingText && !p.exMode && p.contextLine() != ""),
 	}
 	if see.pl.bar > 0 {
 		if fld := p.displayField(p.fields[clamp(p.fieldIdx, len(p.fields))], s); !fld.IsAddRow {
@@ -223,6 +228,7 @@ func (p *Page) painters(see *sight) map[string]declarative.Painter {
 			at.Canvas.Screen.DrawScrollBadge(at.Rect.X+at.Rect.W, at.Rect.Y, p.shown.At(see.top), shown, p.shown.Count(), pal, pal.Surface)
 		},
 		"preview": p.drawPreview,
+		"actions": p.drawActions,
 	}
 }
 

@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"sort"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/confirm"
 	"ofam.dev/mabuchii/internal/page/data"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/form/entries"
@@ -218,7 +220,8 @@ func (a *App) openRecordFormDialog(rec domain.Record, nest bool) {
 		}
 	}
 	noticeMsg, noticeTone := a.emptyNotice(rec)
-	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: startIdx, Notice: noticeMsg, NoticeTone: noticeTone}, nest, nil)
+	labelProp := a.ui.schemaFor(rec.Kind).EffectiveLabelProp()
+	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: startIdx, LabelProp: labelProp, Notice: noticeMsg, NoticeTone: noticeTone}, nest, nil)
 }
 
 func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
@@ -317,12 +320,103 @@ func (a *App) applyFieldToForm(fp *form.Page, idx int, v any) {
 		idx = fp.FieldIndex()
 	}
 	a.do(fp, form.SetField(idx, v))
-	if !fp.IsDraft() {
+	if !fp.IsDraft() && !fp.IsEditing() {
 		fields := fp.Fields()
 		if idx >= 0 && idx < len(fields) {
 			a.commitFormFieldValueFor(fp, idx, fields[idx].Name, v)
 		}
 	}
+}
+
+func (a *App) handleFormUpdate(req form.UpdateRequested) {
+	apply := func() {
+		popped, next := a.hosted.popDialogEntry()
+		a.ui.setOverlay(next)
+		a.syncDialogInsert()
+		rec := req.Record
+		if rec.Kind == "file" || rec.Kind == "dir" {
+			rec = a.ensureFocusedFSRecord(rec)
+		}
+		if len(req.Changed) == 0 {
+			a.refreshRevealedPicker()
+			popped.runSaved()
+			a.ui.setStatus("No changes", false)
+			return
+		}
+		keys := make([]string, 0, len(req.Changed))
+		for k := range req.Changed {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var lastMsg string
+		for _, k := range keys {
+			updated, did, err := a.setProperty(rec.Ref(), k, req.Changed[k])
+			if err != nil {
+				a.showDialog(popped, true)
+				a.tellOpenModal(form.SetError(err.Error()))
+				a.ui.setStatus(err.Error(), true)
+				return
+			}
+			if !updated.Ref().IsZero() {
+				rec = updated
+			}
+			lastMsg = did
+		}
+		a.refreshCacheIfNeeded()
+		a.refreshRevealedPicker()
+		popped.runSaved()
+		a.ui.setStatus(cmp.Or(lastMsg, fmt.Sprintf("Updated %s %q", rec.Kind, cmp.Or(req.Title, rec.Title()))), false)
+	}
+	if !req.NeedsConfirm {
+		apply()
+		return
+	}
+	sc := a.ui.schemaFor(req.Record.Kind)
+	title := cmp.Or(req.Title, req.Record.Title())
+	opts := confirm.Options{
+		Title:        fmt.Sprintf("Update existing %s %q?", req.Record.Kind, title),
+		Badge:        "UPDATE",
+		TargetLabel:  title,
+		TargetMeta:   req.Record.Ref().String(),
+		TargetIcon:   cmp.Or(sc.Icon, "◆"),
+		TargetColor:  cmp.Or(sc.Color, "cyan"),
+		Body:         fmt.Sprintf("Overwrite existing %s %q in place with your edits? Cancel returns to the form without losing edits.", req.Record.Kind, title),
+		ConfirmLabel: "Update",
+		CancelLabel:  "Cancel",
+	}
+	a.pushDialog(overlayConfirm, confirm.Spec(opts), func(answer any) {
+		switch answer.(type) {
+		case confirm.Accepted:
+			apply()
+		case confirm.Cancelled:
+			a.ui.setStatus("Cancelled", false)
+		}
+	})
+}
+
+func (a *App) handleFormSaveAsNew(req form.SaveAsNewRequested) {
+	popped, next := a.hosted.popDialogEntry()
+	a.ui.setOverlay(next)
+	a.syncDialogInsert()
+	res, err := a.execute(context.Background(), "record.create", map[string]any{
+		"kind":  req.Kind,
+		"props": form.SaveAsNewProps(req.Values),
+	})
+	if err != nil {
+		a.showDialog(popped, true)
+		a.tellOpenModal(form.SetError(err.Error()))
+		a.ui.setStatus(err.Error(), true)
+		return
+	}
+	a.refreshCacheIfNeeded()
+	a.ui.setStatus(res.Message, false)
+	if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+		if popped.runSavedAsNew(rec) {
+			return
+		}
+	}
+	a.refreshRevealedPicker()
+	popped.runSaved()
 }
 
 func (a *App) allRecordTargetPickerItems() []picker.Item {
@@ -474,7 +568,6 @@ func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field,
 }
 
 func (a *App) beginDraftNotice(rec domain.Record, startIdx int, fields []form.Field, required map[string]bool, depends map[string]string, noticeMsg, noticeTone string, submit func(map[string]any)) {
-	fields = append(fields, form.Field{IsAddRow: true, Label: "✓ Submit"})
 	a.ui.setStatus("", false)
 	a.openFormDialog(form.Ask{
 		Record: rec, Fields: fields, StartIdx: startIdx, Draft: true, Required: required, Depends: depends, Notice: noticeMsg, NoticeTone: noticeTone,
@@ -742,10 +835,9 @@ func (a *App) editEntries(fieldIdx int, field form.Field) {
 		if isAdd {
 			title = "Add Entry"
 		}
-		draftFields := append(fields, form.Field{IsAddRow: true, Label: "✓ Submit"})
 		a.ui.setStatus("", false)
 		a.openFormDialog(form.Ask{
-			Record: domain.Record{Props: map[string]any{"title": title}}, Fields: draftFields, StartIdx: 0, Draft: true, Required: req,
+			Record: domain.Record{Props: map[string]any{"title": title}}, Fields: fields, StartIdx: 0, Draft: true, Required: req,
 		}, true, func(v map[string]any) {
 			next := v["value"]
 			if s, ok := next.(string); ok && !val.Type.IsPlace() && val.Type != domain.PropRef {

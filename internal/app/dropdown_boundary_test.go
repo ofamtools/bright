@@ -154,6 +154,7 @@ func TestDropdownOpensReady(t *testing.T) {
 		t.Error("the current value must be marked and focused")
 	}
 	pickFocused(h.a)
+	h.press(":", "w", "!", "enter")
 	if got := h.get("task", "task-01").StringProp("parentId"); got != "task-08" {
 		t.Errorf("parentId = %q after confirming the current value", got)
 	}
@@ -198,6 +199,7 @@ func TestDropdownUsesTheTargetLabel(t *testing.T) {
 	h.press("enter")
 	h.wantChoice("SN-ALPHA")
 	h.choose("sn-al", "SN-ALPHA")
+	h.press(":", "w", "!", "enter")
 	if got := h.get("holder", "holder-1").StringProp("gadget"); got != "gadget-1" {
 		t.Errorf("gadget = %q", got)
 	}
@@ -254,10 +256,14 @@ func TestDropdownCursorKeys(t *testing.T) {
 				t.Fatal("enter must close a single-select dropdown")
 			}
 			h.wantForm()
-			if got := h.get("task", "task-01").StringProp("parentId"); got != items[tc.want].ID {
+			if got := h.value("parentId"); got != items[tc.want].ID {
 				t.Errorf("committed %q, want %q", got, items[tc.want].ID)
 			}
 		})
+	}
+	h.press(":", "w", "!", "enter")
+	if got := h.get("task", "task-01").StringProp("parentId"); got != "task-01" {
+		t.Errorf("persisted parentId = %q, want task-01", got)
 	}
 }
 
@@ -420,12 +426,13 @@ func TestDropdownReportsAFailedCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.press("esc", "G", "enter")
+	if !h.closed() {
+		t.Error("the dropdown must close after picking")
+	}
+	h.press(":", "w", "!", "enter")
 	h.screen()
 	if !h.a.ui.statusIsErr || h.a.ui.statusMsg == "" {
 		t.Errorf("a failed commit must show an error, status=%q", h.a.ui.statusMsg)
-	}
-	if !h.closed() {
-		t.Error("the dropdown must close after a failed commit")
 	}
 }
 
