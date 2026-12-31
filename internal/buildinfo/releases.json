@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.400","since":"v0.3.399",
+"settings":[
+{"what":"new","now":{"id":"extensions.async_rpc","title":"Extension Pages: Calls in the Background","value":true}}
+,{"what":"new","now":{"id":"extensions.idle_ttl_sec","title":"Extension Pages: Keep the Program Running","value":300}}
+,{"what":"new","now":{"id":"extensions.search_debounce_ms","title":"Extension Pages: Search Wait","value":30}}
+]},
 {"version":"v0.3.399","since":"v0.3.398",
 "keys":[
 {"what":"new","now":{"id":"bind.trait.split.next","title":"switch panel","action":"ui.split.cycle","key":"tab","mode":"minor.trait.split","when":"hasSplit==true && !hasSubtabs && !formActive"}}

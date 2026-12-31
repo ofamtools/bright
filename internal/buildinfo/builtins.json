@@ -1,4 +1,4 @@
-{"version":"v0.3.399",
+{"version":"v0.3.400",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1093,7 +1093,10 @@
 ,{"id":"editor.structure_first","title":"Open Files by Their Structure","value":true}
 ,{"id":"editor.vim_keys","title":"Vim's : ; and , in the Editor","value":false}
 ,{"id":"editor.wrap","title":"Wrap Long Lines in the Editor","value":true}
+,{"id":"extensions.async_rpc","title":"Extension Pages: Calls in the Background","value":true}
 ,{"id":"extensions.enabled","title":"Enable CLI Extensions & Actions","value":true}
+,{"id":"extensions.idle_ttl_sec","title":"Extension Pages: Keep the Program Running","value":300}
+,{"id":"extensions.search_debounce_ms","title":"Extension Pages: Search Wait","value":30}
 ,{"id":"feed.hide_exited_panes","title":"Hide Exited Panes in Feed","value":false}
 ,{"id":"feed.summary_debounce_sec","title":"Feed Summary Debounce (sec)","value":30}
 ,{"id":"files.track_marks","title":"Track Marked Files & Directories","value":false}
