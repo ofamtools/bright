@@ -293,6 +293,10 @@ func (a *App) moveColumn(step int) {
 		a.tellOpenModal(page.Column{Step: step})
 		return
 	}
+	if ov := a.ui.currentOverlay(); ov == overlayTasks || ov == overlayChecklist {
+		a.tellModal(ov, page.Column{Step: step})
+		return
+	}
 	if a.ui.hasOverlay() {
 		return
 	}

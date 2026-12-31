@@ -318,8 +318,12 @@ func (a *App) inlineSlashCandidates(targetName, query string) []prefixItem {
 				a.executeBoundAction(act, nil)
 			}
 		}
+		statusAct := "task.pick_status"
+		if rec, ok := a.focusedRecord(); ok && rec.Kind == "checklist_item" {
+			statusAct = "checklist_item.pick_state"
+		}
 		specs = []cmdSpec{
-			{"/status", "", "status", "Pick task status", "emerald", commit("task.pick_status")},
+			{"/status", "/state", "status", "Pick item status", "emerald", commit(statusAct)},
 			{"/priority", "", "priority", "Pick task priority", "amber", commit("task.pick_priority")},
 			{"/today", "", "today", "Toggle task for Today", "cyan", commit("task.mark_today")},
 			{"/tags", "", "tags", "Set tags on task", "emerald", commit("tag.set")},

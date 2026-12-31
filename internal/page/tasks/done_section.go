@@ -45,7 +45,7 @@ func readDoneTrees(tasks []domain.Record, s page.Snapshot) doneTrees {
 		if !cfg.doneAtBottom {
 			d.noDoneBottom[t.ID] = true
 		}
-		done := domain.IsTerminalState(cfg.states, t.StringProp("status"))
+		done := domain.IsTerminalState(cfg.states, itemStatus(t))
 		d.done[t.ID] = done
 		for up := t.ID; !done && !isBlankSpacerTask(t) && !d.unfinished[up]; up = parents[up] {
 			if _, ok := parents[up]; !ok {

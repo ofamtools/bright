@@ -119,6 +119,45 @@ func (a *App) openTaskStatusPicker(rec domain.Record) {
 	})
 }
 
+func (a *App) openChecklistItemStatePicker(rec domain.Record) {
+	cur := strings.TrimSpace(rec.StringProp("state"))
+	var listRec domain.Record
+	if cid := strings.TrimSpace(rec.StringProp("checklistId")); cid != "" {
+		if got, err := a.stored(context.Background(), domain.Ref{Kind: "checklist", ID: cid}); err == nil {
+			listRec = got
+		}
+	}
+	states := domain.ParseListStates([]string{"open", "done"})
+	if listRec.Props != nil && listRec.Props["states"] != nil {
+		states = domain.ParseListStates(listRec.Props["states"])
+	}
+	if cur == "" && len(states) > 0 {
+		cur = states[0].Name
+	}
+	items := make([]picker.Item, 0, len(states))
+	for _, st := range states {
+		badge := st.Name
+		if strings.EqualFold(st.Name, cur) {
+			badge = "current"
+		}
+		desc := "Checklist state"
+		if st.Terminal {
+			desc = "Completed state"
+		}
+		items = append(items, picker.Item{
+			ID:     st.Name,
+			Label:  st.Name,
+			Badge:  badge,
+			Detail: desc,
+			Color:  st.Color,
+		})
+	}
+	noticeMsg, noticeTone := a.emptyNotice(rec)
+	a.openPickerWith(picker.Ask{Title: "Set State · " + rec.Title(), Hint: "Choose a checklist state", Notice: noticeMsg, NoticeTone: noticeTone, Items: items, Insert: true}, false, false, func(it picker.Item) {
+		a.runAction("checklist_item.pick_state", map[string]any{"id": rec.ID, "state": it.ID})
+	})
+}
+
 func (a *App) openTaskPriorityPicker(rec domain.Record) {
 	cur := rec.StringProp("priority")
 	prios := []struct {

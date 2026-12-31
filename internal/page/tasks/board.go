@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"cmp"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -12,6 +13,7 @@ type board struct {
 	changed        uint64
 	taskIdx        int
 	editing        bool
+	editKind       string
 	editID         string
 	editCreated    bool // true when the active edit began on a newly created blank task
 	editBuf        *inlineText
@@ -53,6 +55,7 @@ func (b *board) takeBack() bool {
 func (b *board) stoodOn() string                       { return b.pageTask }
 func (b *board) isEditing() bool                       { return b.editing }
 func (b *board) editingID() string                     { return b.editID }
+func (b *board) editRefKind() string                   { return cmp.Or(b.editKind, "task") }
 func (b *board) editingTask(id string) bool            { return b.editing && b.editID == id }
 func (b *board) editText() string                      { return b.editBuf.text() }
 func (b *board) editCaret() (int, int)                 { return b.editBuf.caret(), b.editBuf.size() }
@@ -84,6 +87,7 @@ func (b *board) selectByID(tasks []domain.Record, id string) bool {
 // openEditor loads the full text of tk, never only its shortened title.
 func (b *board) openEditor(tk domain.Record) {
 	title, body := tk.StringProp("title"), tk.StringProp("body")
+	b.editKind = cmp.Or(tk.Kind, "task")
 	b.editID = tk.ID
 	b.editCreated = false
 	b.editSaved = tk.TaskBody()
@@ -133,11 +137,12 @@ func (b *board) commitEditWithTrim(visible []domain.Record, trimEmptyCreated boo
 			b.taskIdx--
 		}
 		b.unholdForScope(delID)
-		effects = append(effects, page.Delete{Ref: domain.Ref{Kind: "task", ID: delID}})
+		effects = append(effects, page.Delete{Ref: domain.Ref{Kind: b.editRefKind(), ID: delID}})
 	} else {
 		effects = append(effects, b.saveText()...)
 	}
 	b.editing = false
+	b.editKind = ""
 	b.editID = ""
 	b.editCreated = false
 	return effects
@@ -149,14 +154,15 @@ func (b *board) commitSpacer() []page.Effect {
 	if !b.editing {
 		return nil
 	}
-	id := b.editID
+	kind, id := b.editRefKind(), b.editID
 	b.editing = false
+	b.editKind = ""
 	b.editID = ""
 	b.editCreated = false
 	effects := []page.Effect{page.Mode{Insert: false}}
 	if id != "" {
 		effects = append(effects, page.Patch{
-			Ref:   domain.Ref{Kind: "task", ID: id},
+			Ref:   domain.Ref{Kind: kind, ID: id},
 			Props: map[string]any{"spacer": true},
 		})
 	}
@@ -212,7 +218,7 @@ func (b *board) saveText() []page.Effect {
 	default:
 		patch = map[string]any{"title": text, "body": "", "spacer": false}
 	}
-	return []page.Effect{page.Patch{Ref: domain.Ref{Kind: "task", ID: b.editID}, Props: patch}}
+	return []page.Effect{page.Patch{Ref: domain.Ref{Kind: b.editRefKind(), ID: b.editID}, Props: patch}}
 }
 
 func (b *board) setPendingFocus(id string) { b.pendingFocusID = id }
@@ -321,7 +327,7 @@ func (b *board) mergeIntoAbove(visible []domain.Record) []page.Effect {
 	if idx <= 0 || idx >= len(visible) {
 		return nil
 	}
-	delID := b.editID
+	delKind, delID := b.editRefKind(), b.editID
 	movedText := b.editBuf.text()
 	prev := visible[idx-1]
 	prevText := prev.TaskBody()
@@ -339,7 +345,7 @@ func (b *board) mergeIntoAbove(visible []domain.Record) []page.Effect {
 	}
 	if delID != "" {
 		b.unholdForScope(delID)
-		effects = append(effects, page.Delete{Ref: domain.Ref{Kind: "task", ID: delID}})
+		effects = append(effects, page.Delete{Ref: domain.Ref{Kind: delKind, ID: delID}})
 	}
 	return append(effects, page.Mode{Insert: true})
 }

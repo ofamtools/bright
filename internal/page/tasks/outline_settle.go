@@ -65,6 +65,8 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 }
 
 func (p *Page) settleModal(w, h int, s page.Snapshot) {
+	p.area = render.Rect{W: w, H: h}
+	p.settleLists(s)
 	p.index.of(s)
 	fv := p.foldView(s)
 	tasks := fv.rows()
@@ -75,7 +77,7 @@ func (p *Page) settleModal(w, h int, s page.Snapshot) {
 		p.oScroll.reset()
 		return
 	}
-	size := modalList(render.Rect{W: w, H: h})
+	_, size := p.modalBodyRects(render.Rect{W: w, H: h}, s)
 	ol := p.layOut(value.Size{W: size.W, H: size.H}, fv, cur, false, render.Palette{}, s)
 	p.oScroll.settle(heightsOf(ol), ol.size, ol.pins)
 }

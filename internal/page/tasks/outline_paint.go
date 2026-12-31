@@ -142,7 +142,7 @@ func rowValues(ol outline, r shownRow) []value.Field {
 	if ol.cols != nil {
 		cells = ol.size.W - 1 - ol.cols.textEnd
 	}
-	status, priority := r.task.StringProp("status"), r.task.StringProp("priority")
+	status, priority := itemStatus(r.task), r.task.StringProp("priority")
 	statusTone := status
 	if st, ok := domain.FindListState(r.laid.cfg.states, status); ok && st.Color != "" {
 		statusTone = st.Color
@@ -309,7 +309,7 @@ func (p *Page) paintStrip(ol outline, row shownRow, owner render.Rect, at declar
 
 // styleRow gives a task its colors.
 func (p *Page) styleRow(ol outline, row *shownRow, pal render.Palette, s page.Snapshot) {
-	t, status := row.task, row.task.StringProp("status")
+	t, status := row.task, itemStatus(row.task)
 	cfg := row.laid.cfg
 	if len(cfg.states) == 0 {
 		cfg = checklistConfigFor(t, s)
@@ -321,7 +321,7 @@ func (p *Page) styleRow(ol outline, row *shownRow, pal render.Palette, s page.Sn
 	row.running = !row.laid.editing && written && (ol.modal || !row.blank) && tasksRunningGradientEnabled(s) && p.index.hasRunningPane(t.ID)
 	row.back = pal.Bg
 	if row.on = row.laid.selected && !p.hubFocus && !p.dockFocus && !p.listsFocus && !ol.away; ol.modal {
-		row.on, row.back = row.laid.selected || row.laid.editing, pal.Surface
+		row.on, row.back = (row.laid.selected && !p.listsFocus) || row.laid.editing, pal.Surface
 	}
 	if row.on {
 		row.back = pal.FocusBg
@@ -376,7 +376,7 @@ func (p *Page) styleRow(ol outline, row *shownRow, pal render.Palette, s page.Sn
 // pinStyle gives a task that is pinned above the list quieter colors, never those of the focus.
 func pinStyle(kind outlineNodeKind, t domain.Record, s page.Snapshot, pal render.Palette) (marker, title styled) {
 	icon, color := s.Style("task")
-	starred, status := t.BoolProp("starred"), t.StringProp("status")
+	starred, status := t.BoolProp("starred"), itemStatus(t)
 	done := isTaskTerminal(t, s)
 	nodeStatus := status
 	if done {

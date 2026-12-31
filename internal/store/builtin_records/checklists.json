@@ -367,6 +367,17 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.tasks_modal_checklist_mode": {
+      "category": "tasks",
+      "description": "Make the quick Tasks modal checklist-based with a switchable Lists sidebar and checklist_item support (off restores the legacy flat all-tasks modal).",
+      "pages": [
+        "tasks",
+        "checklists"
+      ],
+      "title": "Checklist-Based Quick Task Modal",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.tasks_unified_checklists": {
       "category": "tasks",
       "description": "Route Checklists navigation and quick checklist modals into the unified Tasks Lists experience (off keeps the legacy Checklists page).",

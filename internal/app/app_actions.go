@@ -398,11 +398,22 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		a.openPageJumpPicker()
 		return
-	case "task.cycle_status", "task.mark_today":
+	case "task.cycle_status", "task.mark_today", "checklist_item.cycle_state":
 		if ok && strings.TrimSpace(domain.FormatValue(staticArgs["id"])) == "" && a.ui.settingBool(autofill.EmptyRecordNoticeSetting, true) && autofill.IsEmptyTarget(a.lib.storedOf(rec)) {
 			a.ui.setStatus(autofill.EmptyRecordSkipStatus, true)
 			return
 		}
+	case "checklist_item.pick_state":
+		if !ok || rec.Kind != "checklist_item" {
+			a.ui.setStatus("Focus a checklist item to pick its state", true)
+			return
+		}
+		if st := domain.FormatValue(args["state"]); st != "" {
+			a.runAction("checklist_item.pick_state", map[string]any{"id": rec.ID, "state": st})
+			return
+		}
+		a.openChecklistItemStatePicker(rec)
+		return
 	case "task.pick_status":
 		if !ok || rec.Kind != "task" {
 			a.ui.setStatus("Focus a task to pick its status", true)

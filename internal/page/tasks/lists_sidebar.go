@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -69,9 +70,25 @@ func OpenChecklist(listID, taskID string) page.Intent {
 	return page.Command{Name: "open_checklist", Arg: listID + "|" + taskID}
 }
 
+const settingModalChecklistMode = "ui.tasks_modal_checklist_mode"
+
+func modalChecklistMode(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag(settingModalChecklistMode, true)
+}
+
+func allChecklistItems(s page.Snapshot) []domain.Record {
+	if s == nil {
+		return nil
+	}
+	return slices.Collect(s.Records("checklist_item"))
+}
+
 // ActiveChecklistID returns the active checklist ID for new task creation.
 func (p *Page) ActiveChecklistID() string {
-	if p.modal && !p.modalScoped {
+	if p.modal && !p.modalScoped && strings.TrimSpace(p.activeListID) == "" {
 		return ""
 	}
 	return p.selectedListID()
@@ -92,18 +109,35 @@ func (p *Page) activeChecklistConfig(s page.Snapshot) taskChecklistConfig {
 	return checklistConfigFor(domain.Record{Kind: "task", Props: map[string]any{"checklistId": p.selectedListID()}}, s)
 }
 
+func (p *Page) listsSidebarVisibleFor(innerW int, s page.Snapshot) bool {
+	if !lists.SidebarEnabled(s) || len(p.listsEntries(s)) == 0 {
+		return false
+	}
+	if p.modal {
+		if !modalChecklistMode(s) || p.modalScoped {
+			return false
+		}
+		return lists.RailWidth(innerW) > 0
+	}
+	return lists.RailWidth(innerW) > 0
+}
+
 func (p *Page) listsSidebarVisible(s page.Snapshot) bool {
-	return !p.modal && lists.SidebarEnabled(s) && len(p.listsEntries(s)) > 0 && lists.RailWidth(p.mainBody(s).W) > 0
+	if p.modal {
+		w := max(0, p.area.W-2)
+		if p.area.W == 0 {
+			w = 70
+		}
+		return p.listsSidebarVisibleFor(w, s)
+	}
+	return p.listsSidebarVisibleFor(p.mainBody(s).W, s)
 }
 
 func (p *Page) listsFocused(s page.Snapshot) bool {
-	return !p.modal && p.listsFocus && p.listsSidebarVisible(s)
+	return p.listsFocus && p.listsSidebarVisible(s)
 }
 
 func (p *Page) stepListsHorizontal(step int, s page.Snapshot) ([]page.Effect, bool) {
-	if p.modal {
-		return nil, false
-	}
 	if p.listsFocused(s) {
 		if step > 0 {
 			p.listsFocus = false
@@ -118,18 +152,104 @@ func (p *Page) stepListsHorizontal(step int, s page.Snapshot) ([]page.Effect, bo
 	return nil, false
 }
 
+func (p *Page) defaultModalListID(s page.Snapshot) string {
+	if s == nil {
+		return domain.DefaultTasksChecklistID
+	}
+	if id := p.b.stoodOn(); id != "" {
+		if tk, ok := s.Record(domain.Ref{Kind: "task", ID: id}); ok && !tk.BoolProp("archived") {
+			return domain.TaskChecklistID(tk)
+		}
+	}
+	entries := p.listsEntries(s)
+	if proj := strings.TrimSpace(settingText(s, "project.active")); proj != "" {
+		for _, e := range entries {
+			if !e.IsDefault && e.Pinned && strings.TrimSpace(e.Record.StringProp("projectId")) == proj {
+				return e.ID
+			}
+		}
+		if len(lists.FilterTasks(allTasks(s), domain.DefaultTasksChecklistID)) == 0 {
+			for _, e := range entries {
+				if !e.IsDefault && strings.TrimSpace(e.Record.StringProp("projectId")) == proj {
+					return e.ID
+				}
+			}
+		}
+	}
+	for _, e := range entries {
+		if e.ID == domain.DefaultTasksChecklistID {
+			return e.ID
+		}
+	}
+	if len(entries) > 0 {
+		return entries[0].ID
+	}
+	return domain.DefaultTasksChecklistID
+}
+
+func (p *Page) usesChecklistItems(listID string, s page.Snapshot) bool {
+	if !p.modal || !modalChecklistMode(s) || strings.TrimSpace(listID) == "" {
+		return false
+	}
+	if len(lists.FilterChecklistItems(allChecklistItems(s), listID)) > 0 {
+		return true
+	}
+	return !s.Flag("ui.tasks_unified_checklists", true) && listID != domain.DefaultTasksChecklistID
+}
+
+func (p *Page) insertChecklistItem(listID, parentID, anchorID string, level int, above bool, s page.Snapshot) []page.Effect {
+	initialState := "open"
+	if cl, ok := s.Record(domain.Ref{Kind: "checklist", ID: listID}); ok && cl.Props != nil && cl.Props["states"] != nil {
+		if states := domain.ParseListStates(cl.Props["states"]); len(states) > 0 {
+			initialState = states[0].Name
+		}
+	}
+	props := map[string]any{
+		"title":       "",
+		"body":        "",
+		"checklistId": listID,
+		"parentId":    parentID,
+		"level":       max(1, level),
+		"state":       initialState,
+	}
+	if cl, ok := s.Record(domain.Ref{Kind: "checklist", ID: listID}); ok {
+		if pid := strings.TrimSpace(cl.StringProp("projectId")); pid != "" {
+			props["projectId"] = pid
+		}
+	}
+	return []page.Effect{page.Create{
+		Kind:      "checklist_item",
+		Props:     props,
+		ParentID:  parentID,
+		AnchorID:  anchorID,
+		GroupProp: "checklistId",
+		Above:     above,
+	}}
+}
+
 func (p *Page) listScopedAllTasks(s page.Snapshot) []domain.Record {
 	if p.modal && p.modalScoped && p.activeListID != "" {
 		base := s.TaskTree()
 		if len(base) == 0 {
 			base = s.Find("task", "")
 		}
-		return lists.FilterTasks(base, p.activeListID)
+		tasks := lists.FilterTasks(base, p.activeListID)
+		items := lists.FilterChecklistItems(allChecklistItems(s), p.activeListID)
+		if len(items) == 0 {
+			return tasks
+		}
+		return append(tasks, items...)
 	}
-	if p.modal {
+	if p.modal && !modalChecklistMode(s) {
 		return allTasks(s)
 	}
-	return lists.FilterTasks(allTasks(s), p.selectedListID())
+	listID := p.selectedListID()
+	tasks := lists.FilterTasks(allTasks(s), listID)
+	items := lists.FilterChecklistItems(allChecklistItems(s), listID)
+	if len(items) == 0 {
+		return tasks
+	}
+	return append(tasks, items...)
 }
 
 func (p *Page) selectListID(id string) {
