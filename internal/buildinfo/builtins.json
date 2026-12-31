@@ -1,4 +1,4 @@
-{"version":"v0.3.466",
+{"version":"v0.3.467",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1377,6 +1377,7 @@
 ,{"id":"setup.links_tag","title":"Shortcuts: Tag","value":"hub-ai"}
 ,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
 ,{"id":"signals.auto_answer_spawned_questions","title":"Auto-Answer Spawned #ask Questions","value":true}
+,{"id":"signals.auto_update_spawned_agent_tasks","title":"Auto-Update Spawned Agent Tasks","value":true}
 ,{"id":"signals.capture_code_files","title":"Capture Source Code Files","value":false}
 ,{"id":"signals.coalesce_continuations","title":"Coalesce Rapid Signal Continuations","value":true}
 ,{"id":"signals.coalesce_seconds","title":"Seconds in Which an Edit Updates a Capture","value":15}

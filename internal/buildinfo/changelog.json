@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.467",
+  "date": "2026-12-31",
+  "summary": "Stop spurious agen-tag creation and sync spawned agent_task status on turn end",
+  "changes": [
+    {
+      "text": "Stop spurious agen-tag creation and sync spawned agent_task status on turn end",
+      "look": "AI topic tagging and release/pipeline bookkeeping records no longer create spurious agen-tag-* records, and spawned agent_task records deterministically update status (needs_you/done/failed/working) o"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.466",
   "date": "2026-12-31",
   "repairOf": "v0.3.465",

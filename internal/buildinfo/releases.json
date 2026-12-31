@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.467","since":"v0.3.466",
+"settings":[
+{"what":"new","now":{"id":"signals.auto_update_spawned_agent_tasks","title":"Auto-Update Spawned Agent Tasks","value":true}}
+]},
 {"version":"v0.3.466","since":"v0.3.465"},
 {"version":"v0.3.465","since":"v0.3.464"},
 {"version":"v0.3.464","since":"v0.3.463"},
