@@ -170,7 +170,7 @@ $reason
 1. Work in \`$folder\` on branch \`$branch\`. Read \`AGENTS.md\` first.
 2. Fetch \`origin\`, ensure \`main\` is clean and rebased onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
    - If \`main\` or \`$branch\` has unexpected dirty files whose owner is unclear, do NOT discard them — investigate and ask the owner via \`mab decision ask\`.
-3. Resolve every conflict cleanly, preserving upstream changes from \`main\` and the intent of \`$branch\`.
+3. Resolve every conflict cleanly, preserving upstream changes from \`main\`, the intent of \`$branch\`, and all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (\`ofam.dev/*\` / \`~/proj/o-*\` — never duplicate \`o-*\` library code in \`mabuchii/internal/\`).
 4. Check **only critical gates** (Mabuchii forward-moving release policy):
    - Run \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages.
    - If Conflict Details names a specific critical failure, verify ONLY that exact test/gate.
@@ -191,7 +191,7 @@ $reason
 ## Instructions
 1. Work in \`$folder\` on branch \`$branch\`. Read \`AGENTS.md\` first.
 2. Fetch \`origin\`, ensure \`main\` is clean and rebased onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
-3. Find and fix the root cause of the critical failure reported in Failure Details (build, vet, fmt, crash, race/lock/data-integrity, or Store/mux/frame gate). Never raise limits or add tests to \`known-failures.txt\`.
+3. Find and fix the root cause of the critical failure reported in Failure Details (build, vet, fmt, crash, race/lock/data-integrity, or Store/mux/frame gate). Never raise limits or add tests to \`known-failures.txt\`, and preserve all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (\`ofam.dev/*\` / \`~/proj/o-*\`).
 4. Check **only critical gates** (Mabuchii forward-moving release policy):
    - Run \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages, plus ONLY the specific critical failure reported in Failure Details.
    - **Never** run huge unrelated package test suites such as \`./internal/app\` or \`./internal/dispatch\`.

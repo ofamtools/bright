@@ -61,7 +61,7 @@ What failed:
 $list
 
 You are in $folder, on the branch $branch, which begins at $tag. Read AGENTS.md first.
-- Find the cause and repair that. Do not raise a limit, and do not add a test to known-failures.txt, to get it through.
+- Find the cause and repair that. Do not raise a limit, and do not add a test to known-failures.txt, to get it through. Preserve all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (ofam.dev/* / ~/proj/o-*).
 - This is repair attempt $attempt for $root.$([ "$attempt" -lt 2 ] || printf '%s' " An earlier repair did not do it: read what it changed (git log $root..$tag) before you begin.")
 - The message of your last commit needs this line of its own, and the changelog gets it from the hand-in: Repairs $tag
 - Commit, write a handoff that begins with the line \"Repairs $tag\" and says what failed, why, and what you did. Then hand it in:

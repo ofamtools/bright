@@ -183,7 +183,16 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 
 // PRReviewPrompt returns the auto-generated prompt used by pr.review.
 func PRReviewPrompt(rec domain.Record) string {
-	return fmt.Sprintf("Review PR #%s (%s): %s [%s]", rec.StringProp("number"), rec.StringProp("repo"), rec.Title(), rec.StringProp("url"))
+	return fmt.Sprintf(
+		"Review PR #%s (%s): %s [%s]\n\n"+
+			"Audit the diff read-only and emit ACCEPT or REVISE with file:line evidence. "+
+			"Emit REVISE on any violation of:\n"+
+			"1. Constitutional Laws (no hidden/omitted props, no artificial read-only/CRUD limits, instances as data with no Go special cases, stop-and-document on perceived limits).\n"+
+			"2. Single-System, Data-From-Behavior & 3-Bucket Rule (one Property pipeline, one reusable modal, one renderer per surface, no magic policy numbers lacking a setting/noun property, no hardcoded UI key hints, opt-out settings for UI/layout changes).\n"+
+			"3. Strict encapsulation & dependency boundaries (internal/archtest).\n"+
+			"4. o-family package ownership (flag reusable logic added/duplicated in mabuchii/internal/ when an owning ofam.dev/* / ~/proj/o-* library should own it first).",
+		rec.StringProp("number"), rec.StringProp("repo"), rec.Title(), rec.StringProp("url"),
+	)
 }
 
 // LinkSummarizePrompt returns the auto-generated prompt used by link.summarize.

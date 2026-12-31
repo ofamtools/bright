@@ -293,3 +293,18 @@ func TestSkillAndPrimeIncludeLaneTrackingGuidance(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillIncludesOfamOwnershipConstitutionalLawsAndReviewGate(t *testing.T) {
+	for _, want := range []string{
+		"~/proj/o-*",
+		"o-tui",
+		"o-agentkit",
+		"Constitutional Laws",
+		"3-Bucket Rule",
+		"REVISE",
+	} {
+		if !strings.Contains(SkillMarkdown, want) {
+			t.Errorf("SkillMarkdown missing %q", want)
+		}
+	}
+}

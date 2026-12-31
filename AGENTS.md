@@ -4,6 +4,26 @@
 
 **Mabuchii keeps track of everything, so that it is easy to find things out later and easy to act on them.** Read `docs/purpose.md` before designing a feature: record it, link it, make it findable without knowing an ID, make it actionable where it is shown, let Mabuchii do by itself what it can see, and keep the history.
 
+## Where Work Belongs — The o-family Package Ecosystem (`ofam.dev/*`)
+
+**Do NOT default to putting every change into `~/proj/mabuchii/`.** Mabuchii is a thin application built on a vast set of reusable `ofam.dev/*` and `ofamtools/*` modules (~52 local `~/proj/o-*` modules). Before adding or modifying reusable code in `mabuchii/internal/`, check which o-family library owns that capability:
+
+| Module | Local Repo | Owns |
+|---|---|---|
+| `ofam.dev/o-tui` | `~/proj/o-tui` | Screen, framebuffer, keyboard, keymap, presenter, declarative views, reusable TUI widgets (`pill`, `notice`, `confirm`, `searchbox`, `composer`, `input`, `reader`, `grid`, `editor`, `colorpick`, `themepick`, `value`) |
+| `ofam.dev/o-term` | `~/proj/o-term` | VT100/TrueColor terminal emulator, PTY mux, Kitty graphics, hyperlinks |
+| `ofam.dev/o-edit` | `~/proj/o-edit` | Modal text editor, structural editing, Readline buffers |
+| `ofam.dev/o-agentkit` | `~/proj/o-agentkit` | Agent harnesses, transcripts, provider usage, GitHub helpers, secret scanning, bisect, runlayer |
+| `ofam.dev/o-hostkit` | `~/proj/o-hostkit` | Audio/STT (`phonon`/`whisper.cpp`), system stats & process monitor (`sysmon`, `sysstats`), dedup, rpcpipe, shortcuts |
+| `github.com/ofamtools/o-gitkit` | `~/proj/o-gitkit` | Git operations & worktree management |
+| `github.com/ofamtools/o-mdweb` | `~/proj/o-mdweb` | Local Markdown/Mermaid web viewer, webauth, webtls |
+| `ofam.dev/o-archtest` | `~/proj/o-archtest` | Static architecture, encapsulation, and boundary contract tests |
+| Broader o-family | `~/proj/o-*` | ~44 additional `ofam.dev/*` shared CLIs and libraries |
+
+- **Library first, app bump second:** When a feature, widget, protocol, or fix belongs in an `o-*` library, implement, test, and tag it in that `~/proj/o-*` repo FIRST, then bump the dependency in `mabuchii/go.mod`.
+- **Never duplicate `o-*` capabilities in `mabuchii/internal/`:** Do not fork, shadow, or re-implement logic that already belongs in an o-family library.
+- **Zero principle exemptions for libraries:** Every Constitutional Law and architectural principle below applies with equal force across **ALL** o-family repositories—never treat an extracted `o-*` library as exempt from transparency, data-from-behavior, encapsulation, or the 3-Bucket Rule.
+
 ## Web-Page Visual Standard & Complete Functionality Mandate (NON-NEGOTIABLE)
 
 **Read this before building or modifying ANY page, view, or noun. Violations will be rejected.**
@@ -117,15 +137,28 @@ $R/check-program.sh $TAG && mabu file replace --path ~/bin/mabu --with ~/.cache/
 
 ## Constitutional Laws & Single-System Model
 
-- **Complete Transparency:** Zero hidden concepts, zero hidden fields, zero hidden behavior. Every concept (`noun`, `page`, `verb`, `binding`, `setting`, `mode`, `field`) is a first-class inspectable record. Never introduce hiding or omission props (`FormHidden`, `Hidden`, `OmitFrom*`, `HideIn*`, `SkipIn*`, `InternalOnly`).
-- **Enabling Principle:** Expose and enable possibilities; never impose arbitrary restrictions, read gates, or artificial read-only/immutable flags out of CRUD priors. If you hit an apparent limitation, stop and document it for the owner instead of inventing a workaround.
-- **Separate Data from Behavior:** Keep Go code focused on generic engines, renderers, and atomic actions. Express noun schemas, pages, views, bindings, themes, and settings as data loaded through one universal pipeline—built-in and user/MCP instances must follow the exact same path.
-- **Universal `Property` Pipeline:** Every value on a record (including `id`, `kind`, timestamps, status flags, declared fields, extra fields, and relations) is an ordinary editable `Property` presented through one shared pipeline across Show, Edit forms, Index tables, and Settings.
+**Top priority across ALL o-family repositories (`mabuchii` and every `~/proj/o-*` / `ofam.dev/*` module). Breaking these laws or principles is never acceptable.**
+
+1. **Complete Transparency:** Zero hidden concepts, zero hidden fields, zero hidden behavior. Every concept (`noun`, `page`, `verb`, `binding`, `setting`, `mode`, `field`) is a first-class inspectable record. Never introduce hiding or omission props (`FormHidden`, `Hidden`, `OmitFrom*`, `HideIn*`, `SkipIn*`, `InternalOnly`).
+2. **The Enabling Principle:** Expose and enable possibilities; never impose arbitrary restrictions, read gates, or artificial read-only/immutable flags out of CRUD priors.
+3. **Instances Are Data, Code Is Only the System (No Special Cases):** Keep Go code focused on generic engines, renderers, traits, and atomic actions. Express noun schemas, pages, views, bindings, themes, and settings as data loaded through one universal pipeline—built-in and user/MCP instances must follow the exact same path.
+4. **Stop Looking for Limitations (Stop-and-Document Protocol):** If you think you hit a limitation, impossibility, or reason for a read-only/special-case exception, stop and document it for the owner instead of inventing a workaround or parallel bridge.
+- **Single-System Mental Model & Universal `Property` Pipeline:** Every value on a record (including `id`, `kind`, timestamps, status flags, declared fields, extra fields, and relations) is an ordinary editable `Property` presented through one shared pipeline across Show, Edit forms, Index tables, and Settings. Never keep a frozen legacy renderer beside a new one.
 - **Zero Special-Case Modal Wrappers:** Compose modals and overlays through the single reusable modal/view container rather than adding bespoke per-feature `*_modal.go` wrappers.
+- **Opt-Out Settings for UI/Layout Changes:** Every UI or layout change must provide an opt-out setting in configuration (changing layout geometry or styling inside one shared renderer) rather than hardcoded branches.
 - **No Magic Policy Numbers or Magic UI Strings (3-Bucket Rule, 2026-12-29):**
   1. **Policy numbers & behavioral knobs -> Settings or owning Noun Properties:** Never hardcode retry limits, concurrency caps, batch sizes, timeouts, polling intervals, or thresholds as Go constants without backing them by a `setting` or owning noun property (e.g., `queue.maxReady`, `queue.maxBatch`, `queue.maxRetries`, `queue.clashLimit`); Go holds only the fallback default.
   2. **Key hints, noun labels, icons, statuses -> Live Keymap / Catalog / Schema lookups:** Never hardcode key strings (`^r`, `ctrl+m`, `g ;`) or noun labels in UI rendering (`TestNoNewHardcodedUIKeyHints` enforces this statically).
   3. **Human UI copy & labels -> Data-driven Copy / Translations table (not Settings):** Keep `Settings` strictly for behavioral knobs; route user-facing prose/labels into data files rather than bloating Settings.
+
+## Reviewer Mandate — Constitutional Laws, Principles & Package Ownership
+
+Every reviewer—**release queue, PR review, arch review, bug-fix verdict, feature spec review, and multi-model review arena**—MUST actively audit every diff or spec for the violations below and emit **`REVISE`** (blocking) whenever any violation is found:
+
+1. **Constitutional Laws (all 4):** Flag any hidden/omitted props (`Hidden`, `OmitFrom*`, `HideIn*`, `SkipIn*`, `InternalOnly`), artificial read-only/immutable CRUD restrictions, Go special cases for built-in instances that belong in data, or silent workarounds around perceived limitations instead of stopping to document them.
+2. **Single-System, Data-From-Behavior & 3-Bucket Rule:** Flag parallel renderers, bespoke `*_modal.go` wrappers, behavioral policy hardcoded in Go instead of data/bindings/schemas, magic policy numbers lacking a backing `setting`/noun property, hardcoded UI key hints or noun labels, and UI/layout changes missing an opt-out setting.
+3. **Strict Encapsulation & Dependency Boundaries:** Flag exported fields or struct embedding on stateful structs, cross-receiver private field access, raised `access_debt.json` counts, `pal.Focus` misuse, or boundary violations (`internal/archtest`).
+4. **o-family Package Ownership:** Flag reusable TUI widgets, terminal/PTY, editor, agentkit, hostkit, gitkit, mdweb, or archtest logic dumped or duplicated inside `mabuchii/internal/` when an `ofam.dev/*` / `~/proj/o-*` library owns it. Require implementing in the owning `o-*` repo first (following all Constitutional Laws & principles) and bumping the dependency in `mabuchii`.
 
 ## UI & Data Hygiene
 

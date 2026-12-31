@@ -50,6 +50,32 @@ func TestWhatTheOwnerTookOutStaysOut(t *testing.T) {
 	}
 }
 
+func TestSeedReviewerPromptsEnforceConstitutionalLawsAndOwnership(t *testing.T) {
+	ctx := context.Background()
+	s := startMabuchii(t, filepath.Join(t.TempDir(), "reviewer-prompts.db"))
+	reviewSteps := []string{
+		"step-tdd-s6-review",
+		"step-bug-fix-verdict",
+		"step-pr-review-findings",
+		"step-pr-review-feedback",
+		"step-feature-spec-review",
+		"step-arena-reviewers",
+		"step-arena-synthesis",
+	}
+	for _, id := range reviewSteps {
+		rec, err := s.Get(ctx, domain.Ref{Kind: "step", ID: id})
+		if err != nil {
+			t.Fatalf("get %s: %v", id, err)
+		}
+		prompt := rec.StringProp("prompt")
+		for _, want := range []string{"Constitutional Law", "3-Bucket", "o-family", "REVISE"} {
+			if !strings.Contains(prompt, want) {
+				t.Errorf("step %s prompt missing %q:\n%s", id, want, prompt)
+			}
+		}
+	}
+}
+
 // A database of v0.3.122, made with that program. Its owner changed a prompt, moved a step up, took
 // one out, deleted a pipeline and a loose step for good, and did not start Mabuchii again. Of the
 // own pipeline "mine" the step "two" was linked and taken out, and "three" only names it in pipelineId.

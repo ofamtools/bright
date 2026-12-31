@@ -45,7 +45,7 @@
           "name": "Arch Review",
           "stepKind": "agent",
           "harness": "antigravity",
-          "prompt": "Strictly read-only 8-point architecture & encapsulation review of {{taskTitle}} ({{taskId}}) diff. Emit ACCEPT or REVISE with Before/After fixes."
+          "prompt": "Strictly read-only architecture, principles & encapsulation review of {{taskTitle}} ({{taskId}}) diff. Audit ALL 4 Constitutional Laws (no hidden/omitted props, no artificial read-only/CRUD limits, instances as data with no Go special cases, stop-and-document on perceived limits), Single-System & Data-From-Behavior principles (one Property pipeline, one reusable modal, one renderer per surface), 3-Bucket Rule (no magic policy numbers or hardcoded UI key hints), opt-out settings for UI/layout changes, strict encapsulation, and o-family package ownership (flag reusable logic dumped/duplicated in mabuchii/internal/ instead of owning ofam.dev/* / ~/proj/o-* libraries). Emit ACCEPT or REVISE with file:line evidence and Before/After fixes; emit REVISE on any Constitutional Law, principle, or package-ownership violation."
         },
         {
           "id": "step-tdd-s7-land",
@@ -125,7 +125,7 @@
           "id": "step-bug-fix-verdict",
           "name": "Review the patch",
           "stepKind": "agent",
-          "prompt": "Read {{manifestPath}} and the prior artifacts. Review fix.patch against the worktree diff, repro.md, cause.md and tests.md. Check new files, regressions, edge cases and scope. Leave the repository and task unchanged. Save and report {{artifactsDir}}/verdict.md with ACCEPT or REVISE, evidence and precise next actions. Report failed on REVISE."
+          "prompt": "Read {{manifestPath}} and the prior artifacts. Review fix.patch against the worktree diff, repro.md, cause.md and tests.md. Check new files, regressions, edge cases, scope, AND audit against ALL 4 Constitutional Laws (no hidden/omitted props, no artificial read-only limits, instances as data / no special cases, stop-and-document), Single-System & Data-From-Behavior principles, 3-Bucket Rule (no magic policy numbers or hardcoded UI key hints), opt-out settings for UI/layout changes, strict encapsulation, and o-family package ownership (flag reusable fixes or widgets placed in mabuchii/internal/ when an ofam.dev/* / ~/proj/o-* library owns them). Leave the repository and task unchanged. Save and report {{artifactsDir}}/verdict.md with ACCEPT or REVISE, evidence and precise next actions. Emit REVISE and report failed on any defect, Constitutional Law, principle, or package-ownership violation."
         }
       ]
     },
@@ -151,13 +151,13 @@
           "id": "step-pr-review-findings",
           "name": "Trace regressions",
           "stepKind": "agent",
-          "prompt": "Read {{manifestPath}} and the prior artifacts. Inspect the exact diff from scope.md and its callers without editing or posting. Trace failure paths, data loss, compatibility and test gaps. Save and report {{artifactsDir}}/findings.md with severity, changed file and line, trigger, impact, proposed fix and test for each issue. Separate uncertainties from verified findings."
+          "prompt": "Read {{manifestPath}} and the prior artifacts. Inspect the exact diff from scope.md and its callers without editing or posting. Trace failure paths, data loss, compatibility, test gaps, AND audit ALL 4 Constitutional Laws (no hidden/omitted props, no artificial read-only limits, instances as data / no Go special cases, stop-and-document), Single-System & Data-From-Behavior principles (one Property pipeline, one reusable modal, one renderer per surface), 3-Bucket Rule (no magic policy numbers or hardcoded UI key hints), opt-out settings for UI/layout changes, strict encapsulation, and o-family package ownership (flag reusable logic added/duplicated in mabuchii/internal/ when an ofam.dev/* / ~/proj/o-* library owns it). Save and report {{artifactsDir}}/findings.md with severity (mark Constitutional Law, principle, and package-ownership violations as blocking/REVISE), changed file and line, trigger, impact, proposed fix and test for each issue. Separate uncertainties from verified findings."
         },
         {
           "id": "step-pr-review-feedback",
           "name": "Draft review comments",
           "stepKind": "agent",
-          "prompt": "Read {{manifestPath}} and the prior artifacts. Recheck findings.md at the pinned revisions in scope.md. Remove duplicates and unsupported claims. Save and report {{artifactsDir}}/feedback.md with a verdict, blocking comments, optional improvements and unverified areas. State explicitly if no defects remain. Do not post, approve, edit or close anything."
+          "prompt": "Read {{manifestPath}} and the prior artifacts. Recheck findings.md at the pinned revisions in scope.md. Remove duplicates and unsupported claims, and verify every Constitutional Law, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principle, and o-family package-ownership check was applied. Save and report {{artifactsDir}}/feedback.md with an explicit ACCEPT or REVISE verdict (emit REVISE whenever any Constitutional Law, principle, or o-family ownership violation remains), blocking comments, optional improvements and unverified areas. State explicitly if no defects remain. Do not post, approve, edit or close anything."
         }
       ]
     },
@@ -189,7 +189,7 @@
           "id": "step-feature-spec-review",
           "name": "Review the design",
           "stepKind": "agent",
-          "prompt": "Read {{manifestPath}} and the prior artifacts. Compare spec.md with research.md, the request and every subtask. Challenge assumptions and check whether each criterion is testable. Save and report {{artifactsDir}}/review.md with a readiness verdict, gaps by section, concrete revisions and decisions still needed. Leave source, tasks and the original spec unchanged."
+          "prompt": "Read {{manifestPath}} and the prior artifacts. Compare spec.md with research.md, the request and every subtask. Challenge assumptions, check whether each criterion is testable, AND audit spec.md against ALL 4 Constitutional Laws (no hidden/omitted props, no artificial read-only limits, instances as data / no Go special cases, stop-and-document), Single-System & Data-From-Behavior principles (one Property pipeline, one reusable modal, one renderer per surface), 3-Bucket Rule (no magic policy numbers or hardcoded UI key hints), opt-out settings for UI/layout changes, strict encapsulation, and o-family package ownership (flag reusable components scoped into mabuchii/internal/ instead of the owning ofam.dev/* / ~/proj/o-* library). Save and report {{artifactsDir}}/review.md with an ACCEPT or REVISE readiness verdict (emit REVISE on any Constitutional Law, principle, or package-ownership violation), gaps by section, concrete revisions and decisions still needed. Leave source, tasks and the original spec unchanged."
         }
       ]
     },
@@ -215,7 +215,7 @@
           "id": "step-hygiene-violations",
           "name": "Verify boundary violations",
           "stepKind": "agent",
-          "prompt": "Read {{manifestPath}} and the prior artifacts. Use inventory.md to trace direct state access, mutable aliases, dependency violations, duplicated logic and oversized files. Distinguish data snapshots from mutable state. Save and report {{artifactsDir}}/violations.md with file and line evidence, affected callers, applicable rules and impact. Record clean areas and uncertainty. Do not edit source."
+          "prompt": "Read {{manifestPath}} and the prior artifacts. Use inventory.md to trace direct state access, mutable aliases, dependency violations, duplicated logic, oversized files, AND violations of the 4 Constitutional Laws, Single-System / Data-From-Behavior principles, 3-Bucket Rule (magic policy numbers or hardcoded UI key hints), missing UI opt-out settings, and o-family package ownership (reusable code duplicated in mabuchii/internal/ instead of ofam.dev/* / ~/proj/o-*). Distinguish data snapshots from mutable state. Save and report {{artifactsDir}}/violations.md with file and line evidence, affected callers, applicable rules and impact. Record clean areas and uncertainty. Do not edit source."
         },
         {
           "id": "step-hygiene-remediation",
@@ -241,13 +241,13 @@
           "id": "step-arena-reviewers",
           "name": "Dispatch parallel reviewers",
           "stepKind": "agent",
-          "prompt": "Read {{manifestPath}} for the task “{{taskTitle}}”, its subtasks and linked context. Ask for any missing target or scope before proceeding. Pin the target revisions. Use two distinct available models to review that same diff independently in parallel. Ask one to trace correctness and edge cases, the other compatibility and test coverage. Both must work read-only, avoid posting, and return model, revisions, file and line evidence, impact and checks to you alone. Do not share stage credentials. Wait for both, save and report {{artifactsDir}}/reviewer-a.md and {{artifactsDir}}/reviewer-b.md. Report failed if either independent review is unavailable."
+          "prompt": "Read {{manifestPath}} for the task “{{taskTitle}}”, its subtasks and linked context. Ask for any missing target or scope before proceeding. Pin the target revisions. Use two distinct available models to review that same diff independently in parallel. Ask one to trace correctness, edge cases, and Constitutional Laws / Single-System / Data-From-Behavior / 3-Bucket / opt-out compliance; ask the other to trace compatibility, test coverage, strict encapsulation, and o-family package ownership (flagging reusable logic placed/duplicated in mabuchii/internal/ instead of owning ofam.dev/* / ~/proj/o-* libraries). Both must audit ALL 4 Constitutional Laws and principles, emit ACCEPT or REVISE (blocking on any law, principle, or package-ownership violation), work read-only, avoid posting, and return model, revisions, file and line evidence, impact and checks to you alone. Do not share stage credentials. Wait for both, save and report {{artifactsDir}}/reviewer-a.md and {{artifactsDir}}/reviewer-b.md. Report failed if either independent review is unavailable."
         },
         {
           "id": "step-arena-synthesis",
           "name": "Reconcile the reviews",
           "stepKind": "agent",
-          "prompt": "Read {{manifestPath}} and the prior artifacts. Read reviewer-a.md and reviewer-b.md. Verify distinct models and matching revisions or report failed. Test competing claims against the diff without edits or posting. Save and report {{artifactsDir}}/synthesis.md with side-by-side agreement and disagreement, cited evidence, unresolved questions and a ranked verdict with actionable fixes."
+          "prompt": "Read {{manifestPath}} and the prior artifacts. Read reviewer-a.md and reviewer-b.md. Verify distinct models and matching revisions or report failed. Test competing claims against the diff without edits or posting, explicitly reconciling every Constitutional Law, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principle, and o-family package-ownership finding. Save and report {{artifactsDir}}/synthesis.md with side-by-side agreement and disagreement, cited evidence, unresolved questions and a ranked ACCEPT or REVISE verdict (emit REVISE whenever any confirmed Constitutional Law, principle, or package-ownership violation exists) with actionable fixes."
         }
       ]
     },

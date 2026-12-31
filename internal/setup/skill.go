@@ -19,6 +19,11 @@ Run ` + "`mabu prime`" + ` at session start to inspect your live pane, current p
 - **Let another agent carry on:** when you stop with work unfinished, write down the state, what was agreed and the next step, linked to the task and lane.
 - **When you design a feature, for any project:** ask what is already recorded that would save the user or the next agent a step, and offer the action where the information is shown.
 
+## o-family Package Ownership, Constitutional Laws & Review Gate
+- **Not all changes belong in ` + "`~/proj/mabuchii/`" + `:** Check the owning ` + "`ofam.dev/*`" + ` / ` + "`ofamtools`" + ` module under ` + "`~/proj/o-*`" + ` first (` + "`o-tui`" + `, ` + "`o-term`" + `, ` + "`o-edit`" + `, ` + "`o-agentkit`" + `, ` + "`o-hostkit`" + `, ` + "`o-gitkit`" + `, ` + "`o-mdweb`" + `, ` + "`o-archtest`" + `, plus ~44 other o-family modules). Build, test, and tag reusable capabilities in the owning ` + "`o-*`" + ` repo first, then bump the dependency in ` + "`mabuchii`" + `—never duplicate ` + "`o-*`" + ` logic inside ` + "`mabuchii/internal/`" + `.
+- **Constitutional Laws & principles are non-negotiable across ALL o-family repos:** Complete Transparency (zero hidden/omitted props), Enabling Principle (no artificial read-only/CRUD limits), Instances Are Data / No Special Cases, Stop Looking for Limitations (stop-and-document), Single-System Mental Model (one ` + "`Property`" + ` pipeline, one reusable modal, one renderer per surface), Data-From-Behavior, 3-Bucket Rule (no magic policy numbers or hardcoded UI key hints), opt-out settings for UI/layout changes, and strict encapsulation.
+- **Reviewer enforcement:** Every reviewer (release queue, PR, arch, bug-fix, spec, multi-model arena) MUST actively audit for Constitutional Law, principle, and o-family package-ownership violations and emit ` + "`REVISE`" + ` on any breach.
+
 ## Environment Variables Injected Into Panes
 - ` + "`$MABUCHII_PANE_ID`" + ` — this pane's ID (auto-used as ` + "`paneId`" + ` on created pages/artifacts)
 - ` + "`$MABUCHII_TASK_ID`" + ` — active task ID (auto-used as ` + "`taskId`" + ` when set)
