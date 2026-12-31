@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.396",
+  "date": "2026-12-31",
+  "summary": "Fix release repair prompts, give_back race, and idle/dead pane dedup",
+  "changes": [
+    {
+      "text": "Fix release repair prompts, give_back race, and idle/dead pane dedup",
+      "look": "All release repair & recovery prompts now enforce forward-moving critical-only gates + post-release kick-off-repair.sh; fixes serial-test give_back/tellOf race and idle/dead pane dedup bugs."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.395",
   "date": "2026-12-31",
   "summary": "Switch tag work queues & prompts from tasks to checklists + checklist_items",
