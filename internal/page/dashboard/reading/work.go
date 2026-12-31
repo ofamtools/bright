@@ -7,6 +7,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
+	"ofam.dev/mabuchii/internal/page/panenav"
 )
 
 // agents are the jobs of the agents: the newest turn of each, with where its lane stands.
@@ -19,7 +20,7 @@ func (x *reader) agents() list {
 			continue
 		}
 		e := entry{rec: turn, at: turn.CreatedAt, status: turn.StringProp("status"), rank: 3,
-			unread: len(x.paneNews[turn.StringProp("paneId")]) > 0 || turn.BoolProp("unread") && !busy(turn.StringProp("status"))}
+			unread: len(x.paneNews[turn.StringProp("paneId")]) > 0 || panenav.IsFinishedUnreadTurn(turn)}
 		switch {
 		case has && paneStatus(pane) == "needs_input":
 			e.status, e.rank, e.in = "needs_input", 0, append(e.in, board.NeedsYou)
