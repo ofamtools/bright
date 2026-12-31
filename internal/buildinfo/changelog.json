@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.466",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.465",
+  "summary": "Repairs v0.3.465: Fix CI (a2683c40)",
+  "changes": [
+    {
+      "text": "Fix CI (a2683c40)",
+      "look": "Update TestDefinitionsParity default binding count from 957 to 959 to match bind.picker.facet_next and bind.picker.facet_prev added to internal/catalog/bindings.json."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.465",
   "date": "2026-12-31",
   "repairOf": "v0.3.464",
