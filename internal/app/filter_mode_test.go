@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,12 +67,17 @@ func TestAFormDoesNotOfferAFilterMode(t *testing.T) {
 	u.press("g", "8", "l", "l", "l", "/")
 	u.typed("theme")
 	u.press("enter")
-	if !strings.Contains(u.bottom(), "ctrl+m filter mode") {
-		t.Fatalf("the filtered page does not offer ctrl+m: %q", u.bottom())
+	hasFilterCycle := func() bool {
+		return slices.ContainsFunc(u.a.hintBindings(u.a.currentFacts()), func(b keymap.Binding) bool {
+			return b.Action == "ui.filter_mode.cycle"
+		})
+	}
+	if bot := u.bottom(); !strings.Contains(bot, "FUZZY") || !strings.Contains(bot, "^m") || !hasFilterCycle() {
+		t.Fatalf("the filtered page does not offer filter mode cycling: %q", bot)
 	}
 	u.press("enter")
-	if u.a.ui.overlay != overlayForm || strings.Contains(u.bottom(), "filter mode") {
-		t.Fatalf("overlay %q: %q", u.a.ui.overlay, u.bottom())
+	if bot := u.bottom(); u.a.ui.overlay != overlayForm || strings.Contains(bot, "filter mode") || strings.Contains(bot, "FUZZY") || hasFilterCycle() {
+		t.Fatalf("overlay %q: %q", u.a.ui.overlay, bot)
 	}
 }
 

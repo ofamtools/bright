@@ -243,8 +243,8 @@ func (c *chrome) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, fa
 	if len(facts.MinorModes) > 0 {
 		minorTxt := "λ " + strings.Join(facts.MinorModes, ",")
 		mw := runewidth.StringWidth(minorTxt)
-		rx -= mw + 1
-		if rx > x {
+		if rx-(mw+1) > x {
+			rx -= mw + 1
 			c.screen.DrawText(rx, 0, mw, minorTxt, pal.Emerald, pal.Surface, 0)
 		}
 	}

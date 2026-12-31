@@ -690,7 +690,7 @@ func (a *App) pageKey(name, mode string) bool {
 		return false
 	}
 	if mode == "normal" {
-		switch a.pageMinorOverride(a.ui.currentPage(), name, a.baseFacts) {
+		switch a.pageMinorOverride(a.ui.standIn(a.ui.currentPage()), name, a.baseFacts) {
 		case pageMinorEnabled:
 			return false // yield to minor.page.<id> store binding in keymap resolver
 		case pageMinorDisabled:

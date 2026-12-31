@@ -157,9 +157,31 @@ func TestLeavingAPaneAsksAboutItsMessages(t *testing.T) {
 	r.asks(true)
 	r.ready()
 	r.keys("s")
+	// Pressing `s` on a non-LIVE pane with unsent box text opens the interactive resolver
+	// prefilled with the draft instead of mixing the waiting message into the box.
+	if r.a.ui.overlay != overlayInput {
+		t.Fatalf("expected unsent-text resolver overlayInput, got %q", r.a.ui.overlay)
+	}
+	if got := r.screen(); !strings.Contains(got, "Unsent text in Worker") || !strings.Contains(got, "half") {
+		t.Fatalf("unsent-text resolver missing draft:\n%s", got)
+	}
+	if text, _ := r.panes.SnapshotText("worker"); strings.Contains(text, "Ready") {
+		t.Fatalf("mixed with the unsent text:\n%s", text)
+	}
+	r.keys("esc", "esc")
+	r.state(id, domain.MessageWaiting)
+
+	// Approving the message directly while unsent text remains holds it as approved until the box clears.
+	if _, err := r.a.dispatcher.Execute(t.Context(), "message.approve", map[string]any{"id": id}); err != nil {
+		t.Fatal(err)
+	}
+	r.a.refreshCacheIfNeeded()
 	time.Sleep(3 * time.Second) // its output makes the pane look busy at first
 	r.state(id, domain.MessageApproved)
 	r.a.tickPaneQueue(time.Now())
+	if err := r.a.runAction("ui.message.review", nil); err != nil {
+		t.Fatal(err)
+	}
 	r.asks(true) // it is not sent, so the window stays and says why
 	if got := r.screen(); !strings.Contains(got, "Not sent yet. It has your okay for Worker. Unsent text is in that") {
 		t.Fatalf("no reason:\n%s", got)

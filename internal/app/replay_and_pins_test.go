@@ -72,6 +72,9 @@ func TestReplayPageEndToEndSetupStepAndChecklist(t *testing.T) {
 func TestPinnedPagesStayInTopBarAndNavHistory(t *testing.T) {
 	a, _, _ := newFeedTestRig(t)
 	a.SetSize(140, 36)
+	if _, err := a.store.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.SideNavCustomPagesSetting}, "value", "pinned_only"); err != nil {
+		t.Fatal(err)
+	}
 
 	// Pin Replay page to top bar.
 	pinned, _, err := a.togglePinPage("replay")
@@ -134,6 +137,9 @@ func TestPinnedPagesStayInTopBarAndNavHistory(t *testing.T) {
 
 func TestPagePinsListKeys(t *testing.T) {
 	a, _, _ := newFeedTestRig(t)
+	if _, err := a.store.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.SideNavCustomPagesSetting}, "value", "pinned_only"); err != nil {
+		t.Fatal(err)
+	}
 	for _, id := range []string{"notes-a", "notes-b", "notes-c"} {
 		if _, err := a.store.Upsert(context.Background(), "page", id, map[string]any{"title": id, "body": "# Hello"}); err != nil {
 			t.Fatal(err)

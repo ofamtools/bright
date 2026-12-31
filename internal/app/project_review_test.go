@@ -78,11 +78,11 @@ func TestProjectReviewClosesTheChecklistModal(t *testing.T) {
 	u, ref := openReviewPage(t)
 	u.a.switchPage(pageTasks)
 	u.a.executeBoundAction("checklist.new_modal", nil)
-	if !u.a.ui.checklistModalOpen() {
+	if !u.a.ui.inlineModalOpen() {
 		t.Fatal("the checklist modal opens")
 	}
 	u.a.openRecordShow(ref)
-	if u.a.ui.checklistModalOpen() || !u.a.ui.onPage(pageProject) {
+	if u.a.ui.inlineModalOpen() || !u.a.ui.onPage(pageProject) {
 		t.Fatalf("the project shows without the modal over it:\n%s", u.screen())
 	}
 }

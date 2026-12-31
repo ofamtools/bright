@@ -8,6 +8,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/page/searchbox"
@@ -121,15 +122,44 @@ func filterActionEntriesInPlace(entries []overlayActionItem, mode domain.FilterM
 			hits = append(hits, scored{item: e, score: sc})
 		}
 	}
-	// Preserve scope grouping order, but rank by match score within each contiguous scope run
-	// so Title/ID matches always appear above description-only matches.
+	// Preserve scope grouping and keep each action prefix contiguous within a scope,
+	// ranking prefix groups by their best match score and entries within each prefix
+	// by match score so Title/ID matches always outrank description-only matches.
 	for start := 0; start < len(hits); {
 		end := start + 1
 		for end < len(hits) && hits[end].item.scope == hits[start].item.scope {
 			end++
 		}
 		seg := hits[start:end]
-		sort.SliceStable(seg, func(i, j int) bool { return seg[i].score > seg[j].score })
+		type prefixGroup struct {
+			prefix   string
+			maxScore int
+			items    []scored
+		}
+		var groups []prefixGroup
+		idxByPrefix := map[string]int{}
+		for _, h := range seg {
+			pfx := keymap.ActionPrefix(h.item.spec.ID)
+			idx, ok := idxByPrefix[pfx]
+			if !ok {
+				idx = len(groups)
+				idxByPrefix[pfx] = idx
+				groups = append(groups, prefixGroup{prefix: pfx, maxScore: h.score})
+			}
+			if h.score > groups[idx].maxScore {
+				groups[idx].maxScore = h.score
+			}
+			groups[idx].items = append(groups[idx].items, h)
+		}
+		sort.SliceStable(groups, func(i, j int) bool { return groups[i].maxScore > groups[j].maxScore })
+		pos := 0
+		for _, g := range groups {
+			sort.SliceStable(g.items, func(i, j int) bool { return g.items[i].score > g.items[j].score })
+			for _, h := range g.items {
+				seg[pos] = h
+				pos++
+			}
+		}
 		start = end
 	}
 	out := make([]overlayActionItem, len(hits))

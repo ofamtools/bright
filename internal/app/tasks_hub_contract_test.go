@@ -896,7 +896,6 @@ func TestEnterOpensHubRows(t *testing.T) {
 	}
 	for _, tc := range []struct{ tab, kind, id string }{
 		{"artifacts", "document", "doc-3"},
-		{"panes", "pane", "pane-gone"},
 		{"lanes", "lane", "lane-2"},
 		{"lanes", "run", "run-x"},
 	} {
@@ -908,6 +907,14 @@ func TestEnterOpensHubRows(t *testing.T) {
 			}
 		})
 	}
+	t.Run("exited pane opens on Panes", func(t *testing.T) {
+		u := setup(t, "panes", "pane", "pane-gone")
+		u.press("enter")
+		if u.a.ui.page != pageByPane || u.a.ui.majorMode != "normal" {
+			t.Fatalf("page=%q mode=%q (status %q)", u.a.ui.page, u.a.ui.majorMode, u.a.ui.statusMsg)
+		}
+		u.wantFocused("pane", "pane-gone")
+	})
 	t.Run("live pane attaches", func(t *testing.T) {
 		u := setup(t, "panes", "pane", "pane-3")
 		u.press("enter")

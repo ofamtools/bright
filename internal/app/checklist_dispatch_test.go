@@ -65,8 +65,8 @@ func TestNewChecklistItemAppendsToBottomWithoutOrderProp(t *testing.T) {
 	second, _ := st.Create(ctx, "task", "t-second", map[string]any{"title": "Second", "checklistId": cl.ID, "status": "open"})
 
 	a.switchPage(pageTasks)
-	a.tell(pageTasks, tasks.OpenChecklist(cl.ID, second.ID))
 	a.reloadCache()
+	a.tell(pageTasks, tasks.OpenChecklist(cl.ID, second.ID))
 
 	// Pressing `o` on the last item appends below it (bottom of its level), never to the top.
 	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})

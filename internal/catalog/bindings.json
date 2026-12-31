@@ -798,7 +798,6 @@
   {"id":"bind.prs.archive","key":"d","mode":"minor.page.prs","action":"ui.page.command","label":"archive in Bright","args":{"command":"archive"},"priority":50},
   {"id":"bind.prs.snooze","key":"z","mode":"minor.page.prs","action":"ui.page.command","label":"snooze","when":"focusedKind==pr","args":{"command":"snooze"},"priority":50},
   {"id":"bind.data.nouns.enter","key":"enter","mode":"minor.page.data.nouns","action":"ui.page.command","label":"to the table","args":{"command":"table"},"priority":55},
-  {"id":"bind.data.table.open","key":"enter","mode":"minor.page.data.table","action":"ui.page.command","label":"open record","args":{"command":"open"},"priority":55},
   {"id":"bind.extension_page.restart","key":"r","mode":"minor.page.extension_page","action":"ui.page.command","label":"restart tool","args":{"command":"restart"},"priority":50},
   {"id":"bind.extension_page.remap_clash","key":"R","mode":"minor.page.extension_page","action":"ui.page.command","label":"remap clash","args":{"command":"remap_clash"},"priority":50},
   {"id":"bind.extension_page.ext.open","key":"enter","mode":"minor.page.extension_page.extension","action":"ui.page.command","label":"open row","args":{"command":"open"},"priority":55},

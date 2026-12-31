@@ -295,7 +295,7 @@ func TestShiftEnterMatchesAltEnterAcrossTextBoxes(t *testing.T) {
 	})
 
 	t.Run("tasks hub composer", func(t *testing.T) {
-		a, _, m := newReplyRig(t, 140, 42)
+		a, _, m := newReplyRig(t, 180, 42)
 		tabsAtTop(t, a)
 		a.ui.page = pageTasks
 		a.refreshCacheIfNeeded()

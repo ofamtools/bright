@@ -144,13 +144,12 @@ func newTasksModalTestApp(t *testing.T, w, h int, titles ...string) *App {
 	if err := store.SeedDefaults(ctx, st); err != nil {
 		t.Fatal(err)
 	}
-	for i, title := range titles {
+	for _, title := range titles {
 		_, err := st.Create(ctx, "task", "", map[string]any{
 			"title":    title,
 			"status":   "todo",
 			"priority": "p1",
 			"level":    1,
-			"order":    (i + 1) * 10,
 		})
 		if err != nil {
 			t.Fatal(err)

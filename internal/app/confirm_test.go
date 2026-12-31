@@ -305,6 +305,7 @@ func TestLaneArchiveFinishedConfirmSkipsWhenZeroReadyAndShowsHumanPreview(t *tes
 
 	// Confirm with `y` -> archives all 6 merged lanes in one batch while keeping running & done lanes active!
 	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
+	waitAway(t, a)
 	if a.ui.overlay != overlayNone {
 		t.Fatalf("expected confirm modal closed after y, got %q", a.ui.overlay)
 	}

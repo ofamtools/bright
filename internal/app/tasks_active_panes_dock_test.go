@@ -52,10 +52,10 @@ func TestTasksActivePanesDockCtrlWNavigationAndJump(t *testing.T) {
 		t.Fatalf("enter in dock focused = %s, want turn:tr-1", ref)
 	}
 
-	// ctrl+w j -> v jumps straight to live pane p-run on Agents in live terminal mode.
+	// ctrl+w j -> v jumps straight to live pane p-run on Panes in live terminal mode.
 	u.press("ctrl+w", "j", "v")
-	if u.a.ui.page != pageAgents || u.a.ui.majorMode != "terminal" || u.a.ui.activeTermPaneID != "p-run" {
-		t.Fatalf("v in dock got page=%s mode=%s activePane=%q, want agents/terminal/p-run", u.a.ui.page, u.a.ui.majorMode, u.a.ui.activeTermPaneID)
+	if u.a.ui.page != pageByPane || u.a.ui.majorMode != "terminal" || u.a.ui.activeTermPaneID != "p-run" {
+		t.Fatalf("v in dock got page=%s mode=%s activePane=%q, want by_pane/terminal/p-run", u.a.ui.page, u.a.ui.majorMode, u.a.ui.activeTermPaneID)
 	}
 
 	// Detach, return to Tasks, and toggle dock off with g h d.

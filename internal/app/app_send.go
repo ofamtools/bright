@@ -35,7 +35,11 @@ func (a *App) hearPages() {
 // window stays as it is, and only says which page it is about. The page may be younger than the last
 // frame, so the window first reads what others wrote.
 func (a *App) goFromOutside(name string) {
-	_, _ = a.store.CheckOutside(context.Background())
+	ctx := context.Background()
+	_, _ = a.store.CheckOutside(ctx)
+	if w := a.reads.shown(); w != nil {
+		_ = w.Sync(ctx)
+	}
 	a.refreshCacheIfNeeded()
 	if !a.takesPage() {
 		if title, ok := a.pageTitle(name); ok {

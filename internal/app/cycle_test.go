@@ -88,6 +88,15 @@ func TestNothingIsLeftOnAPlainT(t *testing.T) {
 			found = found || k.Name == name && in.Name == does
 		}
 		if !found {
+			mode := "minor.page." + string(id)
+			for _, b := range u.a.keymap.AllBindings() {
+				if b.Mode == mode && b.Key == name && b.Action == pageCommandAction && b.Args["command"] == does {
+					found = true
+					break
+				}
+			}
+		}
+		if !found {
 			t.Errorf("%s has no %s", id, command)
 		}
 	}

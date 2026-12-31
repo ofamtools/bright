@@ -327,7 +327,9 @@ func (p *Page) listsCommand(c page.Command, s page.Snapshot) ([]page.Effect, boo
 		}
 		if taskID != "" {
 			p.expandAncestors(taskID, p.listScopedAllTasks(s))
-			p.b.selectByID(p.visible(s), taskID)
+			if !p.b.selectByID(p.visible(s), taskID) {
+				p.b.setPendingFocus(taskID)
+			}
 		} else {
 			p.b.selectAt(0, len(p.visible(s)))
 		}

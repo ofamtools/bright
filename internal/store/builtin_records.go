@@ -156,13 +156,15 @@ func BuiltinSystemSource(id string) (domain.SystemSource, bool) {
 func ensureRecordsInFiles(ctx context.Context, s *Store) error {
 	now := time.Now()
 	for kind, recs := range readBuiltinRecords().EnsureRecords {
+		items := make([]seedItem, 0, len(recs))
 		for id, props := range recs {
 			if err := fillTimes(props, now); err != nil {
 				return fmt.Errorf("%s:%s: %w", kind, id, err)
 			}
-			if err := ensure(ctx, s, kind, id, props); err != nil {
-				return err
-			}
+			items = append(items, seedItem{id: id, props: props})
+		}
+		if err := s.ensureBulk(ctx, kind, items); err != nil {
+			return err
 		}
 	}
 	return nil

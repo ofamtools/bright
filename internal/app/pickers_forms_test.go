@@ -624,11 +624,15 @@ func TestPaletteCreateRecordPicksNounFirst(t *testing.T) {
 // Every action that lacks a required argument must open a picker or form, never fail.
 func TestPalettePromptsForEveryMissingArgument(t *testing.T) {
 	h := newUI(t)
+	focused, err := h.st.Get(context.Background(), domain.Ref{Kind: "harness", ID: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, spec := range h.a.catalog.All() {
+		autoArgs := h.a.ui.commandArgsFor(spec, focused, true)
 		missing := false
 		for _, p := range spec.Params {
-			// The focused record supplies kind and id to record.*, relation.* and dot.list.
-			supplied := (spec.Noun == "record" || spec.Noun == "relation" || spec.ID == "dot.list") && (p.Name == "kind" || p.Name == "id")
+			_, supplied := autoArgs[p.Name]
 			missing = missing || (p.Required && !supplied)
 		}
 		// Motions and Readline operations are key-driven and have no prompt.

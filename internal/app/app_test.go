@@ -776,7 +776,7 @@ func TestAllActionBindingsSeededUnfilteredInDataAndRebindable(t *testing.T) {
 		t.Fatalf("expected Config -> Bindings tab to display binding status/mode details")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
-	for _, r := range "pane" {
+	for _, r := range "pane.zoom" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
@@ -784,7 +784,7 @@ func TestAllActionBindingsSeededUnfilteredInDataAndRebindable(t *testing.T) {
 	a.RenderFrame(&sink)
 	txt := screenText(a)
 	if !strings.Contains(txt, "minor.pane") || !strings.Contains(txt, "pane.zoom") {
-		t.Fatalf("expected Config -> Bindings `/pane` filter to show minor.pane + pane.zoom bindings")
+		t.Fatalf("expected Config -> Bindings `/pane.zoom` filter to show minor.pane + pane.zoom bindings")
 	}
 }
 

@@ -40,10 +40,10 @@ func (m *mirror) current() bool { return m.last.has(m.store.Epoch()) }
 func (m *mirror) Refresh(ctx context.Context) (Changes, error) {
 	got, err := m.store.readSince(ctx, m.last.Epoch(), m.last.whole(), m.keep.after(m.last))
 	if got.failed() {
-		m.last = m.last.doubted()
+		m.last = m.last.doubted(err)
 		return Changes{}, err
 	}
-	m.last = m.last.next(got.asking(m.ask), err == nil)
+	m.last = m.last.next(got.asking(m.ask), err)
 	return m.last.Changed(), err
 }
 
@@ -59,9 +59,9 @@ func (m *mirror) catchUp(ctx context.Context, came *warmed) bool {
 	// Demands are read beside the writes, so what was written since then is read once more.
 	got, ok := m.store.readTouchedSince(ctx, came.since(m.last.Epoch()))
 	if ok {
-		m.last = m.last.next(got.with(came), true)
+		m.last = m.last.next(got.with(came), nil)
 	} else if !came.none() {
-		m.last = m.last.doubted()
+		m.last = m.last.doubted(nil)
 	}
 	return ok
 }

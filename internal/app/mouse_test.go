@@ -194,10 +194,11 @@ func TestMousePickerRowClickAndOutsideDismiss(t *testing.T) {
 	if rect.W <= 0 || rect.H <= 0 {
 		t.Fatalf("expected non-empty overlayRect, got %+v", rect)
 	}
-	outX := 0
-	outY := 2
-	if rect.Contains(outX, outY) {
-		outX = rect.X + rect.W + 1
+	outX := rect.X + rect.W + 1
+	outY := rect.Y
+	if outX >= 140 {
+		outX = 139
+		outY = 2
 	}
 	a.HandleKeyForTest(keymap.MouseClick(outX, outY))
 	if a.ui.hasOverlay() {

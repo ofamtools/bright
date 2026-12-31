@@ -17,6 +17,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/input"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/o-term/vt"
 )
 
 type spyMuxBackend struct {
@@ -48,6 +49,10 @@ func (s *spyMuxBackend) Write(id string, data []byte) error {
 }
 func (s *spyMuxBackend) SendLine(id, text string, _ bool) error {
 	return s.Write(id, []byte(text))
+}
+func (s *spyMuxBackend) Resize(string, int, int) error { return nil }
+func (s *spyMuxBackend) SnapshotCells(string, []vt.Cell) (vt.Snapshot, error) {
+	return vt.Snapshot{}, nil
 }
 
 func newClipboardTestApp(t *testing.T, mb mux.Backend) (*App, *store.Store) {

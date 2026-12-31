@@ -77,6 +77,7 @@ func TestExtensionPageHasAnIdentityItsToolKeysAndEndsItsProcess(t *testing.T) {
 		pid, _ := strconv.Atoi(pids[n-1])
 		return syscall.Kill(pid, 0) == nil
 	}
+	u.save("setting", domain.SideNavCustomPagesSetting, map[string]any{"value": "pinned_only"})
 	u.save("page", "pg-fake", map[string]any{"title": "Fake", "pageKind": "extension", "binary": bin, "extensionId": "ext-o-fake", "pinned": true})
 	u.save("binding", "ext.o-fake.flat", map[string]any{"key": "alt+y", "mode": "minor.tool.o-fake", "action": "json.flatten", "enabled": true})
 

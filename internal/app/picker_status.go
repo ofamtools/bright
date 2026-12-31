@@ -245,7 +245,7 @@ func (a *App) buildAllRecordTargetPickerItems() []picker.Item {
 	if a.store == nil {
 		return nil
 	}
-	rows, err := a.store.List(a.ctxBG(), domain.Query{IncludeArchived: false, Limit: 500})
+	rows, err := a.store.List(a.ctxBG(), domain.Query{IncludeArchived: false})
 	if err != nil {
 		return nil
 	}

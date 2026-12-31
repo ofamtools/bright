@@ -32,6 +32,7 @@ type cardLayout struct {
 	turn                   string
 	width, limit, height   int
 	columns                bool
+	lastResp               string
 	tail, prompt, response []string
 
 	conversationWidth int
@@ -43,7 +44,7 @@ type cardLayout struct {
 // A zero limit means the configured summary view. Expanded cards depend
 // on the space below the composer. Dot focus and loading are live, so
 // the caller always measures those rows outside the cached box.
-func (l *cardLayout) measure(tr domain.Record, innerW int, columns bool, maxRespLines int, s page.Snapshot) (promptLines, respLines []string, height int) {
+func (l *cardLayout) measure(tr domain.Record, innerW int, columns bool, maxRespLines int, lastResp string, s page.Snapshot) (promptLines, respLines []string, height int) {
 	var tail []string
 	if pid := tr.StringProp("paneId"); pid != "" {
 		n := unflippedRespMaxLines
@@ -52,11 +53,16 @@ func (l *cardLayout) measure(tr domain.Record, innerW int, columns bool, maxResp
 		}
 		tail = s.RecentLines(pid, n)
 	}
-	if l.turn == tr.ID && l.width == innerW && l.columns == columns && l.limit == maxRespLines && slices.Equal(l.tail, tail) {
+	if l.turn == tr.ID && l.width == innerW && l.columns == columns && l.limit == maxRespLines && l.lastResp == lastResp && slices.Equal(l.tail, tail) {
 		return l.prompt, l.response, l.height
 	}
 	if maxRespLines == 0 {
-		promptLines, respLines = previewWithTail(tr, innerW, s, view.Tail("feed", tail))
+		facts := view.Tail("feed", tail)
+		if facts.Extra == nil {
+			facts.Extra = map[string]string{}
+		}
+		facts.Extra["@lastResponse"] = lastResp
+		promptLines, respLines = previewWithTail(tr, innerW, s, facts)
 	} else {
 		prompt := tr.StringProp("prompt")
 		promptLines = wrapText(prompt, innerW)
@@ -87,7 +93,7 @@ func (l *cardLayout) measure(tr domain.Record, innerW int, columns bool, maxResp
 	} else {
 		height = max(5, height)
 	}
-	l.turn, l.width, l.columns, l.limit = tr.ID, innerW, columns, maxRespLines
+	l.turn, l.width, l.columns, l.limit, l.lastResp = tr.ID, innerW, columns, maxRespLines, lastResp
 	l.tail, l.prompt, l.response, l.height = slices.Clone(tail), promptLines, respLines, height
 	return promptLines, respLines, height
 }
@@ -125,13 +131,17 @@ func tailEpoch(s page.Snapshot, tr domain.Record) uint64 {
 }
 
 func (p *Page) preview(tr domain.Record, width int, columns bool, limit int, s page.Snapshot) ([]string, []string, int) {
-	if _, ok := page.Background(s); !ok {
-		return p.layout(tr, s).measure(tr, width, columns, limit, s)
+	lastResp := ""
+	if pid := cardPaneID(tr); pid != "" {
+		lastResp = domain.LastAgentResponse(p.turnGroups(s).of(pid))
 	}
-	key := previewKey{ref: tr.Ref(), width: width, columns: columns, limit: limit}
+	if _, ok := page.Background(s); !ok {
+		return p.layout(tr, s).measure(tr, width, columns, limit, lastResp, s)
+	}
+	key := previewKey{ref: tr.Ref(), width: width, limit: limit, columns: columns}
 	l, ok := p.previews.Read(s, key, p.request.snapshotVersion(), tailEpoch(s, tr), func(frozen page.Snapshot) *cardLayout {
 		layout := &cardLayout{}
-		layout.measure(tr, width, columns, limit, frozen)
+		layout.measure(tr, width, columns, limit, lastResp, frozen)
 		return layout
 	})
 	if !ok {

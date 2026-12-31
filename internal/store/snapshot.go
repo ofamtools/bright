@@ -16,6 +16,7 @@ import (
 type Snapshot struct {
 	epoch    int64
 	sound    bool // the reading had no mistake, so the next one can go on from it
+	err      error
 	rows     rowLists
 	byRef    shards[domain.Ref, storedRow]
 	settings map[string]domain.Record // by ID, without the archived ones
@@ -38,13 +39,14 @@ type Snapshot struct {
 var noSnapshot = &Snapshot{links: newLinkIndex(nil)}
 
 // next is the snapshot after a reading.
-func (s *Snapshot) next(got reading, sound bool) *Snapshot {
+func (s *Snapshot) next(got reading, err error) *Snapshot {
+	sound := err == nil
 	touched, some := got.touchedOnly()
 	if !some {
-		return s.anew(got, sound)
+		return s.anew(got, err)
 	}
 	n := *s
-	n.epoch, n.sound, n.number = got.upTo(), sound, s.number+1
+	n.epoch, n.sound, n.err, n.number = got.upTo(), sound, err, s.number+1
 	came, linked := n.warm(got.demanded())
 	records := n.takeRows(touched, got.newRows())
 	links, related := n.links.take(touched, got.newLinks())
@@ -68,9 +70,9 @@ func (s *Snapshot) note(records []domain.Ref, related []domain.Relation) {
 }
 
 // anew is a snapshot of all that there is. Everything in it can be another than before.
-func (s *Snapshot) anew(got reading, sound bool) *Snapshot {
+func (s *Snapshot) anew(got reading, err error) *Snapshot {
 	n := &Snapshot{
-		epoch: got.upTo(), sound: sound, rows: rowLists{}, settings: map[string]domain.Record{}, links: newLinkIndex(got.newLinks()), cold: got.left(),
+		epoch: got.upTo(), sound: err == nil, err: err, rows: rowLists{}, settings: map[string]domain.Record{}, links: newLinkIndex(got.newLinks()), cold: got.left(),
 		number: s.number + 1, loaded: s.number + 1, moved: s.number + 1, versions: map[string]int64{}, steps: startSteps(s.number + 1),
 	}
 	byRef := n.byRef.edit()
@@ -87,11 +89,18 @@ func (s *Snapshot) anew(got reading, sound bool) *Snapshot {
 }
 
 // doubted is the same snapshot, for when nothing could be read after it.
-func (s *Snapshot) doubted() *Snapshot {
+func (s *Snapshot) doubted(err error) *Snapshot {
 	n := *s
 	n.sound = false
+	n.err = err
+	if err != nil {
+		n.number = s.number + 1
+	}
 	return &n
 }
+
+// Err is the refresh failure carried by this snapshot, if any.
+func (s *Snapshot) Err() error { return s.err }
 
 // takeRows puts the records that were read in place of the touched ones. What the snapshot before
 // has stays as it is.

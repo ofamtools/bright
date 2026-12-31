@@ -433,7 +433,7 @@ func TestDotsRenderInlineAndInInspector(t *testing.T) {
 			want := h.blocks(-1, tc.dots...)
 			h.wantByTypeStrip(insp, want)
 			h.wantByTypeStrip(main, want)
-			if strings.Contains(main.text(), "↳") {
+			if strings.Contains(main.text(), "enter open · ; actions · esc clear") {
 				t.Error("the detail line must wait for a focused Dot")
 			}
 			if f := h.dotFacts(); f.Focused || f.Count != len(tc.dots) {
@@ -543,6 +543,19 @@ func TestDotsOpenLinkedRecords(t *testing.T) {
 					h.on(tc.page, tc.owner)
 					h.focusDot(ref)
 					h.press(keys...)
+					if ref == dotsPeer {
+						if rec, _ := h.a.focusedRecord(); h.a.ui.page != pageTasks || rec.Ref() != ref || h.a.ui.statusIsErr {
+							t.Fatalf("%v: on %s focused %s (status %q), want %s on Tasks", keys, h.a.ui.page, rec.Ref(), h.a.ui.statusMsg, ref)
+						}
+						h.wantNoDot()
+						if tc.page != pageTasks {
+							h.press("ctrl+o")
+							if rec, _ := h.a.focusedRecord(); h.a.ui.page != tc.page || rec.Ref() != tc.owner {
+								t.Errorf("ctrl+o returned to %s on %s, want %s on %s", h.a.ui.page, rec.Ref(), tc.page, tc.owner)
+							}
+						}
+						continue
+					}
 					if h.a.ui.page != pageShow || h.a.showRef() != ref || h.a.ui.statusIsErr {
 						t.Fatalf("%v: on %s showing %s (status %q), want the Show page of %s", keys, h.a.ui.page, h.a.showRef(), h.a.ui.statusMsg, ref)
 					}
@@ -978,6 +991,9 @@ func TestDotsReportAStoreFailureAndRecover(t *testing.T) {
 		}
 		if err := wroteEverything(ctx, raw, st); err != nil {
 			t.Fatal(err)
+		}
+		if w := h.a.reads.shown(); w != nil {
+			_ = w.Sync(ctx)
 		}
 	}
 

@@ -11,7 +11,6 @@ import (
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
-	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/render"
@@ -49,7 +48,7 @@ func TestFeedFourColumnLayoutSideShellAndExtraPaneDots(t *testing.T) {
 		"title": "Claude Worker", "harness": "claude", "runStatus": "running", "taskId": tk.ID,
 	})
 	_, _ = st.Create(ctx, "pane", "pane-sh2", map[string]any{
-		"title": "Build Watcher", "harness": "claude", "runStatus": "running", "parentId": agentPane.ID, "taskId": tk.ID,
+		"title": "Build Watcher", "harness": "shell", "runStatus": "running", "parentId": agentPane.ID, "taskId": tk.ID,
 	})
 	_, _ = st.Create(ctx, "pane", "pane-sh1", map[string]any{
 		"title": "Test Shell", "harness": "shell", "runStatus": "idle", "parentId": agentPane.ID, "taskId": tk.ID,
@@ -67,8 +66,10 @@ func TestFeedFourColumnLayoutSideShellAndExtraPaneDots(t *testing.T) {
 	})
 
 	cat := catalog.NewDefault()
-	m := mux.New(nil)
-	defer m.StopAll()
+	m := &hubMux{recent: map[string][]string{}}
+	m.add("pane-agent", "Claude Worker", tk.ID, "running")
+	m.add("pane-sh1", "Test Shell", tk.ID, "idle")
+	m.add("pane-sh2", "Build Watcher", tk.ID, "running")
 	pipe := pipeline.NewEngine(st, m, nil)
 	disp := dispatch.New(st, cat, m, pipe)
 	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})

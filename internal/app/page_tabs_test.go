@@ -161,7 +161,10 @@ func TestPageTabsNeverPushOthersAway(t *testing.T) {
 					before = bar
 					return
 				}
-				core, _, _ := strings.Cut(before, "Prototypes")
+				core, _, ok := strings.Cut(before, "Decisions")
+				if ok {
+					core += "Decisions"
+				}
 				if w < 180 {
 					core, _, _ = strings.Cut(before, " 9 ")
 				}

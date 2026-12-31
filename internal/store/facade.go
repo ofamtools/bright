@@ -245,7 +245,20 @@ func (w *Window) Show(ctx context.Context) (Changes, error) {
 	if w.shown == noSnapshot {
 		return w.Refresh(ctx)
 	}
-	return w.take(w.store.Latest()), nil
+	return w.take(w.store.Latest()), w.shown.Err()
+}
+
+// Sync waits until the published Snapshot reflects every write up to the current store epoch,
+// without advancing this Window's shown cursor.
+func (w *Window) Sync(ctx context.Context) error {
+	work, err := w.store.refresher()
+	if err != nil {
+		return err
+	}
+	if !w.store.Latest().has(w.store.Epoch()) {
+		return work.ask(ctx, true)
+	}
+	return nil
 }
 
 // Open waits until there is a snapshot at all, and shows nothing new by itself.

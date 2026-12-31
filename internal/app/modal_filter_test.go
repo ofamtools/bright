@@ -98,7 +98,7 @@ func TestModalFilterModeCyclesBindingsSearchBoxAndCustomStoreRecords(t *testing.
 	a.openHostedPage(pageConfig, config.Tab(1))
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
-	for _, r := range "pane" {
+	for _, r := range "pane.zoom" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
@@ -106,7 +106,7 @@ func TestModalFilterModeCyclesBindingsSearchBoxAndCustomStoreRecords(t *testing.
 	a.RenderFrame(&sink)
 	txt := screenText(a)
 	if !strings.Contains(txt, "minor.pane") || !strings.Contains(txt, "pane.zoom") {
-		t.Fatalf("expected Config -> Bindings /pane screen to show minor.pane + pane.zoom:\n%s", txt)
+		t.Fatalf("expected Config -> Bindings /pane.zoom screen to show minor.pane + pane.zoom:\n%s", txt)
 	}
 	pal := a.ui.cache.palette
 	hlCount := 0

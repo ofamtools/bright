@@ -23,6 +23,9 @@ func TestSwitchWorkspaceKeyOpensThePicker(t *testing.T) {
 
 func TestOpenPaneFromTurnFindsItInTheWorkspace(t *testing.T) {
 	a, st, m := newFeedTestRig(t)
+	if _, err := st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.PanesReplacesAgentsSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
 	m.add("other", "Other", "", "idle")
 	m.add("mine-1", "Mine 1", "task-a", "idle")
 	m.add("mine-2", "Mine 2", "task-a", "idle")
@@ -59,12 +62,11 @@ func TestEscOpensNothingOnAnyPage(t *testing.T) {
 	}
 	a.refreshCacheIfNeeded()
 	for id := range a.hosted.pages {
-		if a.hosted.keysFirst(id) {
-			continue // Diff goes back on esc
-		}
 		a.ui.page = id
+		f, _ := a.hostedFacts()
+		leavesOnEsc := f.Extra["nestedNav"] == "true"
 		a.HandleKeyForTest(keymap.Key{Name: "esc"})
-		if a.ui.overlay != overlayNone || a.ui.page != id {
+		if a.ui.overlay != overlayNone || (!leavesOnEsc && a.ui.page != id) {
 			t.Errorf("esc on %s opened %q on %s", id, a.ui.overlay, a.ui.page)
 		}
 		a.ui.overlay = overlayNone

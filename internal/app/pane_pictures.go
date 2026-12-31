@@ -14,6 +14,9 @@ type pictureRequest struct {
 }
 
 func (r pictureRequest) read(b mux.Backend, id string) (vt.Snapshot, error) {
+	if b == nil {
+		return vt.Snapshot{}, nil
+	}
 	if r.cols > 0 && r.rows > 0 {
 		_ = b.Resize(id, r.cols, r.rows)
 	}

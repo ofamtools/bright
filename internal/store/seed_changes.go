@@ -25,23 +25,26 @@ func seedChangesFrom(ctx context.Context, s *Store, log []buildinfo.ChangelogEnt
 	if rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: domain.WhatsNewVersionsSetting}); err == nil {
 		fresh = rec.IntProp("value")
 	}
+	settings, err := s.existingIDs(ctx, "setting")
+	if err != nil {
+		return err
+	}
+	items := make([]seedItem, 0, len(log)*2)
 	for at, entry := range log {
 		state := domain.ChangeSeen
 		if at < fresh {
 			state = domain.ChangeNew
 		}
 		for i, c := range entry.Details {
-			props := changeProps(ctx, s, entry, i, c)
+			props := changePropsWithSettings(entry, i, c, settings)
 			props["state"] = state
-			if _, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: props["setting"].(string)}); err != nil {
+			if !settings[props["setting"].(string)] {
 				props["setting"] = "" // a link needs something at its end
 			}
-			if err := ensure(ctx, s, "change", domain.ChangeID(entry.Version, i), props); err != nil {
-				return err
-			}
+			items = append(items, seedItem{id: domain.ChangeID(entry.Version, i), props: props})
 		}
 	}
-	return nil
+	return s.ensureBulk(ctx, "change", items)
 }
 
 // ChangeRecords are the change records of log as Bright would store them. It stores nothing.
@@ -59,6 +62,10 @@ func (s *Store) ChangeRecords(ctx context.Context, log []buildinfo.ChangelogEntr
 
 // changeProps is line i of a release as a record, without its state.
 func changeProps(ctx context.Context, s *Store, entry buildinfo.ChangelogEntry, i int, c buildinfo.Change) map[string]any {
+	return changePropsResolved(entry, i, c, changeSetting(ctx, s, c))
+}
+
+func changePropsResolved(entry buildinfo.ChangelogEntry, i int, c buildinfo.Change, setting string) map[string]any {
 	steps := make([]domain.ChangeStep, len(c.Steps))
 	for j, st := range c.Steps {
 		steps[j] = domain.ChangeStep{Key: st.Key, Does: st.Does}
@@ -66,7 +73,7 @@ func changeProps(ctx context.Context, s *Store, entry buildinfo.ChangelogEntry, 
 	return map[string]any{
 		"title": buildinfo.PlainText(c.Text), "version": entry.Version, "releasedAt": entry.Date, "release": entry.Summary,
 		"changed": c.Text, "where": c.Where, "open": c.Open, "steps": domain.ChangeStepsText(steps),
-		"look": c.Look, "expect": c.Expect, "setting": changeSetting(ctx, s, c), "feature": entry.FeatureOf(i),
+		"look": c.Look, "expect": c.Expect, "setting": setting, "feature": entry.FeatureOf(i),
 	}
 }
 

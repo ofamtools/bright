@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/o-agentkit/harnesses"
 )
@@ -16,6 +15,7 @@ import (
 // theme, and setting exists in the store as inspectable, editable data.
 // Existing records are preserved so user edits are never overwritten.
 func SeedDefaults(ctx context.Context, s *Store) error {
+	ctx = Automatic(ctx)
 	for _, n := range slices.Concat(nounsInFiles(), []domain.NounSchema{checkInNoun(), dataVersionNoun()}) {
 		if n.Kind == "decision" {
 			continue
@@ -184,39 +184,24 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	for _, b := range catalog.BuiltinBindings() {
-		if err := ensure(ctx, s, "binding", b.ID, map[string]any{
-			"key": b.Key, "mode": b.Mode, "action": b.Action, "when": b.When,
-			"label": b.Label, "args": b.Args, "priority": b.Priority, "enabled": true, "builtin": true,
-		}); err != nil {
-			return err
-		}
+	if err := s.ensureBuiltinBindings(ctx); err != nil {
+		return err
+	}
+	if err := s.ensureMap(ctx, "harness", defaultHarnesses()); err != nil {
+		return err
 	}
 
-	// Seed every catalog action default binding as a real inspectable/rebindable `binding` record
-	// using the exact `"spec." + spec.ID` key that keymap.Resolver deduplicates on.
-	for _, spec := range catalog.BuiltinActions() {
-		b, ok := spec.Binding()
-		if !ok {
+	modesMap := modesInFiles()
+	existingModes, err := s.existingIDs(ctx, "mode")
+	if err != nil {
+		return err
+	}
+	if err := s.ensureMap(ctx, "mode", modesMap); err != nil {
+		return err
+	}
+	for id, props := range modesMap {
+		if !existingModes[id] {
 			continue
-		}
-		if err := ensure(ctx, s, "binding", b.ID, map[string]any{
-			"key": b.Key, "mode": b.Mode, "action": b.Action, "when": b.When,
-			"label": b.Label, "priority": b.Priority, "enabled": true, "builtin": true,
-		}); err != nil {
-			return err
-		}
-	}
-
-	for id, props := range defaultHarnesses() {
-		if err := ensure(ctx, s, "harness", id, props); err != nil {
-			return err
-		}
-	}
-
-	for id, props := range modesInFiles() {
-		if err := ensure(ctx, s, "mode", id, props); err != nil {
-			return err
 		}
 		if wantWhen, ok := props["when"].(string); ok && wantWhen != "" {
 			if cur, err := s.Get(ctx, domain.Ref{Kind: "mode", ID: id}); err == nil && cur.StringProp("when") == "" {
@@ -227,15 +212,21 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	for id, props := range themesInFiles() {
-		if err := ensure(ctx, s, "theme", id, props); err != nil {
-			return err
-		}
+	if err := s.ensureMap(ctx, "theme", themesInFiles()); err != nil {
+		return err
 	}
 
-	for id, props := range allSettings() {
-		if err := ensure(ctx, s, "setting", id, props); err != nil {
-			return err
+	settingsMap := allSettings()
+	existingSettings, err := s.existingIDs(ctx, "setting")
+	if err != nil {
+		return err
+	}
+	if err := s.ensureMap(ctx, "setting", settingsMap); err != nil {
+		return err
+	}
+	for id, props := range settingsMap {
+		if !existingSettings[id] {
+			continue
 		}
 		// Non-destructively attach missing UI widget/type metadata and pages to existing settings
 		// without ever overwriting the user's saved `value`.
@@ -256,10 +247,8 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	for _, fm := range domain.DefaultFilterModeRecords() {
-		if err := ensure(ctx, s, "filter_mode", fm.ID, fm.Props); err != nil {
-			return err
-		}
+	if err := s.ensureFilterModes(ctx); err != nil {
+		return err
 	}
 
 	if err := seedPipelines(ctx, s); err != nil {

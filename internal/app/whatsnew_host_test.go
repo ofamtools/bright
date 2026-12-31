@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -11,14 +12,23 @@ import (
 func TestTakeMeThereKeepsTheStepsInAStripThatOnlyWatches(t *testing.T) {
 	u := newHub(t, 132, 40)
 	u.set("setting", "ui.tasks_unified_checklists", "value", false)
-	for _, rec := range u.a.search.findRecords("change", "") { // the seeded ones are not this test's
-		u.set("change", rec.ID, "state", domain.ChangeSeen)
+	seededChanges, err := u.st.List(context.Background(), domain.Query{Kind: "change"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rec := range seededChanges { // the seeded ones are not this test's
+		if rec.StringProp("state") == domain.ChangeNew {
+			u.set("change", rec.ID, "state", domain.ChangeSeen)
+		}
 	}
 	u.add("change", "v9.9.9-1", map[string]any{
 		"title": "Lists of your own", "version": "v9.9.9", "state": domain.ChangeNew, "open": "checklists",
 		"steps": "N => asks for a name\n => type a name and press enter\ng j => opens the page picker",
 	})
 	topBar := func() string {
+		if w := u.a.reads.shown(); w != nil {
+			_ = w.Sync(context.Background())
+		}
 		u.a.refreshCacheIfNeeded()
 		return strings.SplitN(u.screen(), "\n", 2)[0]
 	}
