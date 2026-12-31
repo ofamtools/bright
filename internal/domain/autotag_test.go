@@ -92,7 +92,24 @@ func TestReadTagsFromPropsAndKinds(t *testing.T) {
 			t.Errorf("SupportsInlineAutoTags(%q) = false, want true", kind)
 		}
 	}
-	for _, kind := range []string{"", "setting", "noun", "binding", "mode", "theme", "tag", "draft", "view", "scope"} {
+	for _, kind := range []string{"", "setting", "noun", "binding", "mode", "theme", "tag", "draft", "view", "scope", "queue_entry", "release", "release_part", "run"} {
+		if SupportsInlineAutoTags(kind) {
+			t.Errorf("SupportsInlineAutoTags(%q) = true, want false", kind)
+		}
+	}
+}
+
+func TestSupportsInlineAutoTags(t *testing.T) {
+	for _, kind := range []string{"task", "document", "pane", "turn", "question", "lane", "bookmark", "agent_task"} {
+		if !SupportsInlineAutoTags(kind) {
+			t.Errorf("SupportsInlineAutoTags(%q) = false, want true", kind)
+		}
+	}
+	for _, kind := range []string{
+		"", "noun", "binding", "mode", "theme", "setting", "harness", "profile",
+		"tag", "draft", "step_signal", "view", "scope", "change", "seed",
+		"data_version", "system_source", "queue_entry", "release", "release_part", "run",
+	} {
 		if SupportsInlineAutoTags(kind) {
 			t.Errorf("SupportsInlineAutoTags(%q) = true, want false", kind)
 		}

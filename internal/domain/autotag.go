@@ -18,7 +18,8 @@ func SupportsInlineAutoTags(kind string) bool {
 	k := strings.ToLower(strings.TrimSpace(kind))
 	switch k {
 	case "", "noun", "binding", "mode", "theme", "setting", "harness", "profile", "tag", "draft", "step_signal", "view", "scope",
-		"change", "seed", "data_version", "system_source":
+		"change", "seed", "data_version", "system_source",
+		"queue_entry", "release", "release_part", "run":
 		return false
 	default:
 		return true

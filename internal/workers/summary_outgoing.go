@@ -152,7 +152,7 @@ func mergeTagsIntoRecord(ctx context.Context, st *store.Store, ref domain.Ref, t
 			_, _ = st.Relate(ctx, ref, "tagged", tgRec.Ref(), nil)
 		}
 	}
-	if _, err := st.SetProperty(ctx, ref, "tags", merged); err != nil {
+	if _, err := st.SetProperty(store.WithoutTagPrograms(ctx), ref, "tags", merged); err != nil {
 		return existing, false
 	}
 	return merged, true
@@ -168,7 +168,7 @@ func removeTagsFromRecord(ctx context.Context, st *store.Store, ref domain.Ref, 
 			return strings.EqualFold(domain.NormalizeTagName(gone), domain.NormalizeTagName(tag))
 		})
 	}
-	if _, err := st.SetProperty(ctx, ref, "tags", slices.DeleteFunc(slices.Clone(rec.Tags()), goes)); err != nil {
+	if _, err := st.SetProperty(store.WithoutTagPrograms(ctx), ref, "tags", slices.DeleteFunc(slices.Clone(rec.Tags()), goes)); err != nil {
 		return
 	}
 	edges, _ := st.Related(ctx, ref, "tagged")

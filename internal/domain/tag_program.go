@@ -14,6 +14,10 @@ const (
 	// AutoAnswerSpawnedQuestionsSetting toggles automatically populating my_question.answer
 	// when an agent pane spawned for an #ask tag finishes a turn with a response.
 	AutoAnswerSpawnedQuestionsSetting = "signals.auto_answer_spawned_questions"
+	// AutoUpdateSpawnedAgentTasksSetting toggles deterministically syncing status and progress
+	// updates on linked agent_task records when their pane finishes a turn, needs input, fails,
+	// or receives a follow-up prompt.
+	AutoUpdateSpawnedAgentTasksSetting = "signals.auto_update_spawned_agent_tasks"
 
 	// Properties of a tag record that say what the tag does.
 	TagStrip      = "strip"

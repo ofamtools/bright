@@ -161,10 +161,28 @@ func (s *Store) TagBook(ctx context.Context) domain.TagBook {
 	return domain.NewTagBook(tags)
 }
 
+type skipTagProgramsKey struct{}
+
+// WithoutTagPrograms returns a context that attaches tags purely as classification metadata
+// without running tag programs (fillsIn, strip, or makeByTags).
+func WithoutTagPrograms(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, skipTagProgramsKey{}, true)
+}
+
+func skipTagPrograms(ctx context.Context) bool {
+	return ctx != nil && ctx.Value(skipTagProgramsKey{}) != nil
+}
+
 // readTags finds the tags of a write to a record of a noun, in its texts and among its tags.
 // With no tag in it this reads nothing.
 func (s *Store) readTags(ctx context.Context, kind string, props map[string]any) *taggedWrite {
 	w := &taggedWrite{given: props, props: props}
+	if skipTagPrograms(ctx) {
+		return w
+	}
 	picked := domain.Record{Props: props}.Tags()
 	if !domain.SupportsInlineAutoTags(kind) || len(picked) == 0 && !mentionsTag(props, slices.Sorted(maps.Keys(props))) {
 		return w
@@ -214,7 +232,7 @@ type madeByTagKey struct{}
 // for #ask. Each tag does so once for a record, and what a tag made makes nothing more. The
 // record itself is saved by now, so a failure here does not take it back.
 func (s *Store) makeByTags(ctx context.Context, w *taggedWrite, from domain.Record) {
-	if ctx.Value(madeByTagKey{}) != nil {
+	if ctx.Value(madeByTagKey{}) != nil || skipTagPrograms(ctx) {
 		return
 	}
 	for _, p := range w.makers() {

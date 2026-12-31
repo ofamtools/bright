@@ -233,3 +233,73 @@ func TestATagFillsInWhatEveryRecordHas(t *testing.T) {
 		t.Fatal("nothing is made with a wrong value")
 	}
 }
+
+func TestWithoutTagProgramsSkipsMakersAndFillsIn(t *testing.T) {
+	ctx, st := seededStore(t)
+	mustCreate(t, st, "tag", "tag-hot", map[string]any{
+		"name": "hot", "strip": true,
+		"fillsIn": map[string]any{
+			"task": map[string]any{"priority": "p0"},
+		},
+	})
+
+	// 1. Patching "tags": ["turn", "agent"] with WithoutTagPrograms attaches the tag without firing tag-agent's makes: agent_task.
+	tr := mustCreate(t, st, "turn", "turn-no-prog", map[string]any{
+		"title":  "Investigate agent latency",
+		"prompt": "Why is the agent slow?",
+		"status": "done",
+	})
+	updated, err := st.SetProperty(WithoutTagPrograms(ctx), tr.Ref(), "tags", []string{"turn", "agent", "ai"})
+	if err != nil {
+		t.Fatalf("SetProperty with WithoutTagPrograms: %v", err)
+	}
+	if !updated.HasTag("agent") || !updated.HasTag("ai") {
+		t.Fatalf("expected classification tags attached, got %v", updated.Tags())
+	}
+	agentTasks, err := st.List(ctx, domain.Query{Kind: "agent_task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(agentTasks) != 0 {
+		t.Fatalf("WithoutTagPrograms must not fire makeByTags, got %d agent_task records: %+v", len(agentTasks), agentTasks)
+	}
+
+	// 2. Creating with WithoutTagPrograms skips strip and fillsIn.
+	noProgTask, err := st.Create(WithoutTagPrograms(ctx), "task", "", map[string]any{
+		"title":    "Keep #hot literal",
+		"priority": "p2",
+		"tags":     []string{"hot"},
+	})
+	if err != nil {
+		t.Fatalf("Create with WithoutTagPrograms: %v", err)
+	}
+	if noProgTask.Title() != "Keep #hot literal" || noProgTask.StringProp("priority") != "p2" || !noProgTask.HasTag("hot") {
+		t.Fatalf("WithoutTagPrograms should preserve text and skip fillsIn, got %+v", noProgTask.Props)
+	}
+
+	// 3. Release/pipeline bookkeeping kinds never fire tag programs for inline #agent or #ask mentions.
+	for _, kind := range []string{"queue_entry", "release", "release_part", "run"} {
+		mustCreate(t, st, kind, "", map[string]any{
+			"title": "Ship fix for #agent and #ask tagging",
+		})
+	}
+	if got, err := st.List(ctx, domain.Query{Kind: "agent_task"}); err != nil || len(got) != 0 {
+		t.Fatalf("bookkeeping kinds must not spawn agent_tasks, got %d (err=%v)", len(got), err)
+	}
+	if got, err := st.List(ctx, domain.Query{Kind: "question", Tag: "ask"}); err != nil || len(got) != 0 {
+		t.Fatalf("bookkeeping kinds must not spawn #ask questions, got %d (err=%v)", len(got), err)
+	}
+
+	// 4. Normal tag writes without WithoutTagPrograms still run tag programs as expected.
+	tr2 := mustCreate(t, st, "turn", "turn-with-prog", map[string]any{
+		"title":  "Fix flaky CI test",
+		"prompt": "Fix flaky CI test",
+		"status": "done",
+	})
+	if _, err := st.SetProperty(ctx, tr2.Ref(), "tags", []string{"turn", "agent"}); err != nil {
+		t.Fatalf("normal SetProperty: %v", err)
+	}
+	if got, err := st.List(ctx, domain.Query{Kind: "agent_task"}); err != nil || len(got) != 1 {
+		t.Fatalf("normal tag write should still fire makeByTags, got %d agent_tasks (err=%v)", len(got), err)
+	}
+}

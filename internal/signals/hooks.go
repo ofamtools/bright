@@ -158,9 +158,15 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			if summary != "" {
 				patch["summary"] = summary
 			}
-			if bestResp := cmp.Or(response, summary); bestResp != "" {
+			bestResp := cmp.Or(response, summary)
+			if bestResp != "" {
 				patch["response"] = bestResp
 				defer e.autoAnswerSpawnedQuestions(ctx, domain.Record{Kind: "pane", ID: paneID}, bestResp, tr.ID)
+			}
+			if bestResp != "" || isAgentTaskTransitionState(ev.State) {
+				defer e.autoUpdateSpawnedAgentTasks(ctx, domain.Record{Kind: "pane", ID: paneID}, ev.State, bestResp, tr.ID)
+			} else if ev.State == "running" && strings.TrimSpace(ev.Prompt) != "" {
+				defer e.autoResumeSpawnedAgentTasks(ctx, domain.Record{Kind: "pane", ID: paneID}, tr.ID)
 			}
 			if len(ev.TouchedFiles) > 0 {
 				patch["touchedFiles"] = ev.TouchedFiles
@@ -172,6 +178,11 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 				patch["laneId"] = laneID
 			}
 			_, _ = e.store.Patch(ctx, tr.Ref(), patch)
+		} else if isAgentTaskTransitionState(ev.State) {
+			bestResp := cmp.Or(strings.TrimSpace(ev.Response), strings.TrimSpace(ev.Summary))
+			defer e.autoUpdateSpawnedAgentTasks(ctx, domain.Record{Kind: "pane", ID: paneID}, ev.State, bestResp, "")
+		} else if ev.State == "running" && strings.TrimSpace(ev.Prompt) != "" {
+			defer e.autoResumeSpawnedAgentTasks(ctx, domain.Record{Kind: "pane", ID: paneID}, "")
 		}
 	}
 

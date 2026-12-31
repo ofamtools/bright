@@ -591,6 +591,45 @@ func TestSummaryOutgoingAutoTagAndSummarize(t *testing.T) {
 	}
 }
 
+func TestMergeTagsIntoRecordSkipsTagPrograms(t *testing.T) {
+	ctx := context.Background()
+	st := openSummaryTestStore(t)
+
+	tr, err := st.Create(ctx, "turn", "turn-topic-agent", agentTurn(map[string]any{
+		"title":    "Explain how agents work",
+		"prompt":   "How do agents coordinate?",
+		"response": "Agents coordinate via the store.",
+		"status":   "done",
+	}))
+	if err != nil {
+		t.Fatalf("create turn: %v", err)
+	}
+
+	merged, changed := mergeTagsIntoRecord(ctx, st, tr.Ref(), []string{"agent", "ai", "tooling"})
+	if !changed {
+		t.Fatalf("expected tags changed, got merged=%v", merged)
+	}
+	gotTurn, err := st.Get(ctx, tr.Ref())
+	if err != nil {
+		t.Fatalf("get turn: %v", err)
+	}
+	for _, want := range []string{"agent", "ai", "tooling"} {
+		if !gotTurn.HasTag(want) {
+			t.Fatalf("turn missing topic tag %q (got %v)", want, gotTurn.Tags())
+		}
+	}
+	if agentTasks := ListKind(ctx, st, "agent_task"); len(agentTasks) != 0 {
+		t.Fatalf("mergeTagsIntoRecord must not fire tag-agent makes: agent_task; got %+v", agentTasks)
+	}
+
+	// applySummaryAutoTags propagating "agent" onto turn/task/lane must also create zero agent_tasks.
+	tk, _ := st.Create(ctx, "task", "task-topic-agent", map[string]any{"title": "Review agent logs"})
+	applySummaryAutoTags(ctx, st, domain.Ref{}, scopeData{targetRef: tr.Ref(), taskID: tk.ID}, []string{"agent", "tooling"})
+	if agentTasks := ListKind(ctx, st, "agent_task"); len(agentTasks) != 0 {
+		t.Fatalf("applySummaryAutoTags must not create spurious agent_tasks; got %+v", agentTasks)
+	}
+}
+
 func TestPaneSummaryKeepsTheReportOfTheModelAndTriesAgainAfterAFailure(t *testing.T) {
 	ctx := context.Background()
 	st := openSummaryTestStore(t)

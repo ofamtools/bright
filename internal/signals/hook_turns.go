@@ -80,7 +80,11 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 	busy := slices.ContainsFunc(turns, func(tr domain.Record) bool { return tr.BoolProp(domain.HookOpenProp) })
 
 	if ev.step == stepPrompt {
-		return e.recordToolPrompt(ctx, pane, ev, otherSession, busy)
+		tid, ok := e.recordToolPrompt(ctx, pane, ev, otherSession, busy)
+		if ok && tid != "" {
+			e.autoResumeSpawnedAgentTasks(ctx, pane, tid)
+		}
+		return tid, ok
 	}
 	if otherSession {
 		return "", !busy && ev.step == ""
@@ -104,6 +108,9 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		target, known = ended.work()
 	}
 	if !ok {
+		if isAgentTaskTransitionState(ev.State) {
+			e.autoUpdateSpawnedAgentTasks(ctx, pane, ev.State, strings.TrimSpace(ev.Response), "")
+		}
 		return "", true
 	}
 	patch := map[string]any{"hookEvent": ev.Event}
@@ -133,9 +140,16 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		}
 		ev.Response = clipHookText(ev.Response)
 		fullResponse := strings.TrimSpace(ev.Response)
+		syncedTurnID := target.ID
 		if ev.step == stepAnswer && fullResponse != "" {
 			defer e.consumePendingSingleUseHandoff(ctx, pane)
 			defer e.autoAnswerSpawnedQuestions(ctx, pane, fullResponse, target.ID)
+		}
+		if fullResponse != "" || isAgentTaskTransitionState(ev.State) {
+			evState := ev.State
+			defer func() {
+				e.autoUpdateSpawnedAgentTasks(ctx, pane, evState, fullResponse, syncedTurnID)
+			}()
 		}
 		if ev.step == stepFailure && before != "" {
 			ev.Response = ""
@@ -157,7 +171,8 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 					extra:         patch,
 				})
 				e.settleOtherHookTurns(ctx, turns, target, owners, ended, ev.Response)
-				return cmp.Or(childID, target.ID), true
+				syncedTurnID = cmp.Or(childID, target.ID)
+				return syncedTurnID, true
 			}
 			// Duplicate continuation text: update lifecycle state only without duplicating response.
 			ev.Response = ""
@@ -206,12 +221,22 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 				last:          last,
 				extra:         patch,
 			})
-			return cmp.Or(childID, target.ID), true
+			syncedTurnID = cmp.Or(childID, target.ID)
+			return syncedTurnID, true
 		}
 	case stepInterrupt, stepEnd:
 		patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByAgent
 		if ev.State == "done" || target.StringProp(domain.TextStateProp) == domain.TextOpen && !transcript.Saves(ev.Harness) {
 			e.markWhole(patch) // else the saved conversation has what it wrote until then
+		}
+		if isAgentTaskTransitionState(ev.State) {
+			evState, resp := ev.State, strings.TrimSpace(ev.Response)
+			defer e.autoUpdateSpawnedAgentTasks(ctx, pane, evState, resp, target.ID)
+		}
+	default:
+		if isAgentTaskTransitionState(ev.State) {
+			evState, resp := ev.State, strings.TrimSpace(ev.Response)
+			defer e.autoUpdateSpawnedAgentTasks(ctx, pane, evState, resp, target.ID)
 		}
 	}
 	_, _ = e.patchTurn(ctx, target, patch)

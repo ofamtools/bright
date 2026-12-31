@@ -182,6 +182,13 @@
       "title": "Auto-Answer Spawned #ask Questions",
       "value": true,
       "valueType": "bool"
+    },
+    "signals.auto_update_spawned_agent_tasks": {
+      "category": "automation",
+      "description": "Automatically update status and progress history on linked active agent tasks when their pane finishes a turn, needs input, fails, or resumes with a follow-up prompt. Off: leave agent task status unchanged on hook events.",
+      "title": "Auto-Update Spawned Agent Tasks",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }
