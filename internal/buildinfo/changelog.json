@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.442",
+  "date": "2026-12-31",
+  "summary": "Policy & Setup: enforce ofam.dev/* module ownership & reviewer REVISE checklist",
+  "changes": [
+    {
+      "text": "Policy & Setup: enforce ofam.dev/* module ownership & reviewer REVISE checklist",
+      "look": "Documents concrete ofam.dev/* module boundaries (o-tui, o-term, o-edit, o-agentkit, o-hostkit, o-gitkit, o-mdweb, o-archtest) and explicit Do-Not-Put-In-Mabuchii tripwires + mandatory Reviewer REVISE "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.441",
   "date": "2026-12-31",
   "repairOf": "v0.3.438",
