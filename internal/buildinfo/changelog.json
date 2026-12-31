@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.435",
+  "date": "2026-12-31",
+  "summary": "Undo: mark mutation origin, user-only default undo & record.undo_other",
+  "changes": [
+    {
+      "text": "Undo: mark mutation origin, user-only default undo & record.undo_other",
+      "look": "Tags every undoable mutation with its origin (user/agent/cli/mcp/pipeline/system), shows User vs Other badges and filters in Undo Tree, restricts default u (record.undo) to user-triggered edits (opt-o"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.434",
   "date": "2026-12-31",
   "summary": "Dashboard Inspector: show previous prompt & answer while waiting",
