@@ -214,7 +214,7 @@ func (a *App) saveNow(change optimistic.Change, save func(context.Context) error
 }
 
 func (a *App) writeOriginCtx() context.Context {
-	if a.queue.byUser() {
+	if a.queue == nil || a.queue.byUser() {
 		return store.ByUser(actionhistory.WithSurface(a.ctxBG(), "tui"))
 	}
 	return domain.WithOrigin(a.ctxBG(), "app.send")

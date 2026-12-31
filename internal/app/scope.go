@@ -197,7 +197,7 @@ func (a *App) openCreateScopePrompt() {
 		if title == "" || a.store == nil {
 			return
 		}
-		rec, err := a.store.Create(context.Background(), "scope", "", map[string]any{
+		rec, err := a.store.Create(a.writeOriginCtx(), "scope", "", map[string]any{
 			"title":       title,
 			"icon":        domain.DefaultScopeIcon,
 			"color":       domain.DefaultScopeColor,
@@ -231,7 +231,7 @@ func (a *App) switchScope(id string) {
 		return
 	}
 
-	ctx := context.Background()
+	ctx := a.writeOriginCtx()
 	curPage := scopeSnapshotPage(a.ui.currentPage())
 	curLayout := strings.TrimSpace(a.ui.paneLayout())
 	curFilter := strings.TrimSpace(a.searchBox().Text)

@@ -50,11 +50,10 @@ func Origin(ctx context.Context) string {
 	return name
 }
 
-// IsUserMutationOrigin reports whether an undo/event origin represents a user-triggered mutation.
-// Empty defaults to user only for legacy rows persisted before origin marking was added.
+// IsUserMutationOrigin reports whether an undo/event origin represents an explicit
+// user-triggered mutation. Bare or empty origins are never treated as user-triggered.
 func IsUserMutationOrigin(origin string) bool {
-	o := strings.ToLower(strings.TrimSpace(origin))
-	return o == "" || o == MutationOriginUser
+	return strings.ToLower(strings.TrimSpace(origin)) == MutationOriginUser
 }
 
 // NormalizeMutationOrigin validates and normalizes a canonical mutation origin value.
@@ -86,7 +85,7 @@ func ResolveMutationOrigin(originName string, byUser, byAgent bool, surface, cal
 	callerPane = strings.TrimSpace(callerPane)
 
 	if originName != "" {
-		if originName == OriginWebPage {
+		if originName == OriginWebPage && !byAgent {
 			return MutationOriginUser, cmp.Or(surface, "web")
 		}
 		lower := strings.ToLower(originName)
@@ -129,5 +128,9 @@ func ResolveMutationOrigin(originName string, byUser, byAgent bool, surface, cal
 	if byAgent {
 		return MutationOriginAgent, surface
 	}
-	return MutationOriginUser, surface
+	switch surface {
+	case "tui", "picker", "web":
+		return MutationOriginUser, surface
+	}
+	return MutationOriginSystem, surface
 }

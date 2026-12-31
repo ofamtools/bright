@@ -536,7 +536,7 @@ func (a *App) noteLaterPage() {
 	for _, p := range a.pageLayout().Rows() {
 		if p.Later && p.Kind == "builtin" && a.ui.onPage(pageID(p.ID)) && !slices.Contains(view.Opened, domain.RowName(p)) {
 			text := strings.Join(append(view.Opened, domain.RowName(p)), "\n")
-			if err := a.store.KeepChosen(context.Background(), domain.PagesOpenedSetting, text); err != nil {
+			if err := a.store.KeepChosen(domain.WithBackgroundOrigin(context.Background(), "Mabuchii"), domain.PagesOpenedSetting, text); err != nil {
 				a.ui.setStatus(err.Error(), true)
 			}
 		}

@@ -11,7 +11,7 @@ import (
 )
 
 func TestUndoTreeBranchingPreservesPriorRedoBranch(t *testing.T) {
-	ctx := context.Background()
+	ctx := ByUser(context.Background())
 	st, err := Open(":memory:")
 	if err != nil {
 		t.Fatalf("open: %v", err)
@@ -160,7 +160,7 @@ func TestUndoGotoWalksBackwardForwardAndAcrossBranchesViaLCA(t *testing.T) {
 }
 
 func TestUndoRevertNodeAndApplyNodeSingleNodeCherryPick(t *testing.T) {
-	ctx := context.Background()
+	ctx := ByUser(context.Background())
 	st, err := Open(":memory:")
 	if err != nil {
 		t.Fatalf("open: %v", err)
@@ -213,7 +213,7 @@ func TestUndoRevertNodeAndApplyNodeSingleNodeCherryPick(t *testing.T) {
 }
 
 func TestUndoTreeBatchIsSingleNodeAndRedoesAtomically(t *testing.T) {
-	ctx := context.Background()
+	ctx := ByUser(context.Background())
 	st, err := Open(":memory:")
 	if err != nil {
 		t.Fatalf("open: %v", err)
@@ -258,7 +258,7 @@ func TestUndoTreeBatchIsSingleNodeAndRedoesAtomically(t *testing.T) {
 }
 
 func TestUndoTreePersistsAcrossReopenAndLazyBootstraps(t *testing.T) {
-	ctx := context.Background()
+	ctx := ByUser(context.Background())
 	dbPath := filepath.Join(t.TempDir(), "undo_tree.db")
 
 	st, err := Open(dbPath)
@@ -348,12 +348,13 @@ func openWithTitles(t *testing.T, titles ...string) (*Store, domain.Ref) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	task, err := st.Create(t.Context(), "task", "t1", map[string]any{"title": titles[0]})
+	ctx := ByUser(t.Context())
+	task, err := st.Create(ctx, "task", "t1", map[string]any{"title": titles[0]})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, title := range titles[1:] {
-		if _, err := st.SetProperty(t.Context(), task.Ref(), "title", title); err != nil {
+		if _, err := st.SetProperty(ctx, task.Ref(), "title", title); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -373,7 +374,7 @@ func lastSeq(t *testing.T, st *Store, ref domain.Ref) int64 {
 func TestUndoTreeOfAnOldHistoryLeavesOutWhatWasUndone(t *testing.T) {
 	st, ref := openWithTitles(t, "Origin", "V1", "V2")
 	wantUndo(t, st, ref, "V1", "Origin")
-	if _, err := st.SetProperty(t.Context(), ref, "title", "B1"); err != nil {
+	if _, err := st.SetProperty(ByUser(t.Context()), ref, "title", "B1"); err != nil {
 		t.Fatal(err)
 	}
 	dropUndoTree(t, st)
@@ -390,7 +391,7 @@ func TestUndoTreeOfAnOldHistoryLeavesOutWhatWasUndone(t *testing.T) {
 func TestUndoDoesNotComeToWhatWasTakenBack(t *testing.T) {
 	for _, rebuilt := range []bool{false, true} { // the tree as it is kept, and made from the history
 		t.Run(fmt.Sprintf("rebuilt=%v", rebuilt), func(t *testing.T) {
-			ctx := t.Context()
+			ctx := ByUser(t.Context())
 			st, ref := openWithTitles(t, "Origin", "V1", "V2")
 			if err := st.TakeBack(ctx, ref, lastSeq(t, st, ref), map[string]any{"title": "V1"}); err != nil {
 				t.Fatal(err)
@@ -426,7 +427,7 @@ func TestUndoDoesNotComeToWhatWasTakenBack(t *testing.T) {
 }
 
 func TestUndoStepsOverADeleteThatWasTakenBack(t *testing.T) {
-	ctx := t.Context()
+	ctx := ByUser(t.Context())
 	st, ref := openWithTitles(t, "Origin", "V1")
 	if err := st.Delete(ctx, ref); err != nil {
 		t.Fatal(err)
@@ -524,7 +525,7 @@ func TestUndoTreeWindowDetachesMissingParentsAndIncludesOlderCurrent(t *testing.
 }
 
 func TestUndoRetentionTracksSettingAndRepairsRoot(t *testing.T) {
-	ctx := t.Context()
+	ctx := ByUser(t.Context())
 	st, ref := openWithTitles(t, "a")
 	if st.UndoMaxNodes(ctx) != 500 {
 		t.Fatal("missing default retention")

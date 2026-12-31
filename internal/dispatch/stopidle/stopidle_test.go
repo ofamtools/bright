@@ -27,7 +27,7 @@ func openTestStore(t *testing.T) *store.Store {
 }
 
 func TestStopIdlePanesFilteringDryRunAndSingleUndo(t *testing.T) {
-	ctx := context.Background()
+	ctx := store.ByUser(context.Background())
 	st := openTestStore(t)
 	old := time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339)
 	fresh := time.Now().Add(-2 * time.Minute).UTC().Format(time.RFC3339)

@@ -22,7 +22,7 @@ func (e *Engine) Pause(runID string) bool {
 	e.mu.Unlock()
 	e.turns.pause(runID, true)
 	if e.store != nil {
-		_, _ = e.store.Patch(store.Automatic(context.Background()), domain.Ref{Kind: "run", ID: runID}, map[string]any{
+		_, _ = e.store.Patch(store.Automatic(domain.WithBackgroundOrigin(context.Background(), "Pipeline")), domain.Ref{Kind: "run", ID: runID}, map[string]any{
 			"status":  "paused",
 			"summary": "Paused — will hold before next step (press P or run pipeline.resume to continue)",
 		})
@@ -44,7 +44,7 @@ func (e *Engine) Resume(runID string) bool {
 	}
 	e.mu.Unlock()
 	if e.store != nil {
-		_, _ = e.store.Patch(store.Automatic(context.Background()), domain.Ref{Kind: "run", ID: runID}, map[string]any{
+		_, _ = e.store.Patch(store.Automatic(domain.WithBackgroundOrigin(context.Background(), "Pipeline")), domain.Ref{Kind: "run", ID: runID}, map[string]any{
 			"status":  "running",
 			"summary": "Resumed pipeline run...",
 		})

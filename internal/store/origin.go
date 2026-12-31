@@ -31,7 +31,7 @@ func IsByUser(ctx context.Context) bool {
 
 func resolveOrigin(ctx context.Context) (origin, detail string) {
 	if ctx == nil {
-		return domain.MutationOriginUser, ""
+		return domain.MutationOriginSystem, ""
 	}
 	paneID, _ := callerpane.Of(ctx)
 	return domain.ResolveMutationOrigin(

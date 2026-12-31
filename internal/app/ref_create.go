@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -43,7 +42,7 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 		return domain.Record{}, errors.New("title is required")
 	}
 
-	ctx := context.Background()
+	ctx := a.writeOriginCtx()
 	execCreate := func(actionID string, args map[string]any) (domain.Record, error) {
 		res, err := a.execute(ctx, actionID, args)
 		if err != nil {

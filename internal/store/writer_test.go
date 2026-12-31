@@ -58,7 +58,7 @@ func (b *writeBench) create(kind, id string, props map[string]any) {
 
 func (b *writeBench) write(id string, set map[string]any, save func(context.Context) error) {
 	b.Helper()
-	if _, err := b.st.Write(context.Background(), taskNamed(id), set, save, func(r optimistic.Receipt) { b.got <- r }); err != nil {
+	if _, err := b.st.Write(ByUser(context.Background()), taskNamed(id), set, save, func(r optimistic.Receipt) { b.got <- r }); err != nil {
 		b.Fatal(err)
 	}
 }

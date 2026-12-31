@@ -55,7 +55,7 @@ func (m *storeMachine) init(t *rapid.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	m.st = st
-	m.ctx = context.Background()
+	m.ctx = ByUser(context.Background())
 	m.recs = make(map[domain.Ref]modelRec)
 	m.edges = make(map[modelEdge]bool)
 }

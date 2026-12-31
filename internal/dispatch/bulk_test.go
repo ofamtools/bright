@@ -299,6 +299,7 @@ func TestBulkCompanionPaneSpawnActions(t *testing.T) {
 func TestBulkArchiveIsOneBatch(t *testing.T) {
 	ctx := context.Background()
 	st, disp := newBulkTestDispatcher(t)
+	disp.SetOwner(func() bool { return true })
 	for _, l := range []struct{ kind, id, parent string }{
 		{"lane", "root", ""}, {"lane", "kid", "root"}, {"lane", "other", ""}, {"task", "top", ""}, {"task", "sub", "top"},
 	} {

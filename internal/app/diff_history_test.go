@@ -47,7 +47,7 @@ func newDiffTestApp(t *testing.T) (*App, *store.Store) {
 }
 
 func TestRecordHistoryPerFieldDiffsAndUndoneFlag(t *testing.T) {
-	ctx := context.Background()
+	ctx := store.ByUser(context.Background())
 	_, st := newDiffTestApp(t)
 
 	rec, err := st.Create(ctx, "task", "task-hist-1", map[string]any{

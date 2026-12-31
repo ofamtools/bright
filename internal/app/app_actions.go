@@ -772,9 +772,9 @@ func (a *App) runActionWithSurface(actionID string, args map[string]any, surface
 	res, err := a.execute(actionhistory.WithSurface(context.Background(), surface), actionID, args)
 	if err == nil && (actionID == "task.create" || actionID == "task.add_subtask" || actionID == "record.create") {
 		if created, ok := res.Done.(domain.Record); ok && created.Kind == "task" {
-			a.applyActiveScopeToTaskRecord(context.Background(), created, domain.Truthy(args["withoutProject"]))
+			a.applyActiveScopeToTaskRecord(a.writeOriginCtx(), created, domain.Truthy(args["withoutProject"]))
 		} else if created, ok := res.Data.(domain.Record); ok && created.Kind == "task" {
-			a.applyActiveScopeToTaskRecord(context.Background(), created, domain.Truthy(args["withoutProject"]))
+			a.applyActiveScopeToTaskRecord(a.writeOriginCtx(), created, domain.Truthy(args["withoutProject"]))
 		}
 	}
 	return a.finished(actionID, args, res, err)

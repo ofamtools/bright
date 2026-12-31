@@ -359,7 +359,7 @@ func (a *App) ArchivePaneSafe(paneID string) (bool, error) {
 
 	if a.store != nil {
 		now := time.Now().UTC()
-		_, _ = a.store.Upsert(context.Background(), "pane", paneID, map[string]any{
+		_, _ = a.store.Upsert(a.writeOriginCtx(), "pane", paneID, map[string]any{
 			"title":               title,
 			"harness":             info.Harness,
 			"model":               info.Model,
@@ -406,7 +406,7 @@ func (a *App) UndoPendingPaneArchive() (bool, error) {
 	}
 
 	if a.store != nil {
-		_, err := a.store.Upsert(context.Background(), "pane", paneID, map[string]any{
+		_, err := a.store.Upsert(a.writeOriginCtx(), "pane", paneID, map[string]any{
 			"archived":            false,
 			"archivedAt":          "",
 			"pendingArchive":      false,
@@ -436,7 +436,7 @@ func (a *App) finalizePendingPaneArchive(paneID string, gen uint64) {
 		_ = a.mux.Stop(paneID)
 	}
 	if a.store != nil {
-		_, _ = a.store.Upsert(context.Background(), "pane", paneID, map[string]any{
+		_, _ = a.store.Upsert(domain.WithBackgroundOrigin(context.Background(), "Mabuchii"), "pane", paneID, map[string]any{
 			"archived":            true,
 			"archivedAt":          time.Now().UTC().Format(time.RFC3339),
 			"pendingArchive":      false,

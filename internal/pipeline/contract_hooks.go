@@ -310,7 +310,7 @@ func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec doma
 		}
 		cg.pipeContractSHA = computed
 		if st != nil {
-			_, _ = st.Patch(ctx, runRec.Ref(), map[string]any{"contractSHA": cg.pipeContractSHA})
+			_, _ = st.Patch(domain.WithBackgroundOrigin(ctx, "Pipeline"), runRec.Ref(), map[string]any{"contractSHA": cg.pipeContractSHA})
 		}
 		return cg, nil
 	}

@@ -69,7 +69,7 @@ func (a *App) applyPagePatch(p page.Page, e page.Patch) {
 		return
 	}
 	a.savedFirst()
-	err := a.patchNow(a.ctxBG(), e)
+	err := a.patchNow(a.writeOriginCtx(), e)
 	if err != nil && e.Status {
 		a.ui.setStatus(a.store.NotSaved(context.Background(), e.Ref, err).Error(), true)
 	}
@@ -115,7 +115,7 @@ func (a *App) ensureFocusedFSRecord(rec domain.Record) domain.Record {
 	if rawPath == "" {
 		return rec
 	}
-	ctx := context.Background()
+	ctx := a.writeOriginCtx()
 	if existing, err := a.stored(ctx, rec.Ref()); err == nil {
 		return existing
 	}

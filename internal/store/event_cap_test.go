@@ -77,7 +77,7 @@ func TestTheHistoryKeepsAllEventsWhenAsked(t *testing.T) {
 func TestTheCapLeavesTheWholeStepThatUndoStandsOn(t *testing.T) {
 	st := cappedStore(t)
 	refs := []domain.Ref{{Kind: "task", ID: "new-1"}, {Kind: "task", ID: "new-2"}, {Kind: "task", ID: "new-3"}}
-	if _, err := st.ArchiveBatch(t.Context(), refs); err != nil {
+	if _, err := st.ArchiveBatch(ByUser(t.Context()), refs); err != nil {
 		t.Fatal(err)
 	}
 	const current = `SELECT u.event_seq FROM undo_state s JOIN undo_nodes u ON u.id=s.current_node_id WHERE s.id=1`

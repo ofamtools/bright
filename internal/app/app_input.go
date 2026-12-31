@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -458,7 +457,7 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 		if pane.TaskID != "" {
 			props["taskId"] = pane.TaskID
 		}
-		if tr, err := a.store.Create(context.Background(), "turn", "", props); err == nil {
+		if tr, err := a.store.Create(a.writeOriginCtx(), "turn", "", props); err == nil {
 			a.tell(pageFeed, feed.ResetPaneTurn(pane.ID))
 			if a.ui.showsOverlay(overlayCard) {
 				a.tellModal(overlayCard, feed.UpdateModalTurn(tr.ID))

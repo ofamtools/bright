@@ -58,6 +58,20 @@ func TestUndoOriginStampingCoversAllSurfaces(t *testing.T) {
 	if _, err := st.Create(appSendCtx, "task", "t-appsend", map[string]any{"title": "app.send task"}); err != nil {
 		t.Fatalf("create app.send: %v", err)
 	}
+	// 8. Bare untagged context (must resolve to system, never user!)
+	if _, err := st.Create(ctx, "run", "r-bare", map[string]any{"title": "Bare run"}); err != nil {
+		t.Fatalf("create bare: %v", err)
+	}
+	// 9. Explicit TUI surface without ByAgent or background origin
+	tuiSurfaceCtx := actionhistory.WithSurface(ctx, "tui")
+	if _, err := st.Create(tuiSurfaceCtx, "task", "t-surface-tui", map[string]any{"title": "Surface TUI"}); err != nil {
+		t.Fatalf("create surface tui: %v", err)
+	}
+	// 10. TUI surface overridden by ByAgent must NOT be user
+	agentOnTUICtx := ByAgent(actionhistory.WithSurface(ctx, "tui"))
+	if _, err := st.Create(agentOnTUICtx, "task", "t-agent-tui", map[string]any{"title": "Agent on TUI"}); err != nil {
+		t.Fatalf("create agent on tui: %v", err)
+	}
 
 	tree, err := st.UndoTree(ctx, 50)
 	if err != nil {
@@ -82,6 +96,9 @@ func TestUndoOriginStampingCoversAllSurfaces(t *testing.T) {
 		{"t-pipe", domain.MutationOriginPipeline, "Pipeline", false},
 		{"t-sys", domain.MutationOriginSystem, "Daemon", false},
 		{"t-appsend", domain.MutationOriginSystem, "app.send", false},
+		{"r-bare", domain.MutationOriginSystem, "", false},
+		{"t-surface-tui", domain.MutationOriginUser, "tui", true},
+		{"t-agent-tui", domain.MutationOriginAgent, "tui", false},
 	}
 	for _, tc := range cases {
 		n, ok := got[tc.id]
@@ -315,5 +332,135 @@ func TestUndoTreeRebuildPreservesOriginAndOriginDetail(t *testing.T) {
 	}
 	if got := byRef["t-3"]; got.Origin != domain.MutationOriginPipeline || got.OriginDetail != "Pipeline" {
 		t.Errorf("rebuilt t-3 = (%q, %q), want (pipeline, Pipeline)", got.Origin, got.OriginDetail)
+	}
+}
+
+func TestUntaggedBackgroundAndPipelineWritesNeverUndoAsUser(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	if err := SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	if domain.IsUserMutationOrigin("") {
+		t.Fatal("IsUserMutationOrigin(\"\") = true, want false")
+	}
+
+	userCtx := ByUser(actionhistory.WithSurface(ctx, "tui"))
+	pipeCtx := domain.WithOrigin(ctx, "Pipeline")
+
+	// User creates and edits a task.
+	task, err := st.Create(userCtx, "task", "task-u-1", map[string]any{"title": "Original"})
+	if err != nil {
+		t.Fatalf("create user task: %v", err)
+	}
+	if _, err := st.SetProperty(userCtx, task.Ref(), "title", "User Edit"); err != nil {
+		t.Fatalf("edit user task: %v", err)
+	}
+
+	// Bare untagged background context creates and patches a run record (reproducing the live bright.db bug).
+	bareRun, err := st.Create(ctx, "run", "run-bare-1", map[string]any{"title": "Bare Run", "status": "running"})
+	if err != nil {
+		t.Fatalf("create bare run: %v", err)
+	}
+	if _, err := st.Patch(ctx, bareRun.Ref(), map[string]any{"artifacts": []string{"/tmp/bare.md"}}); err != nil {
+		t.Fatalf("patch bare run: %v", err)
+	}
+
+	// Explicit Pipeline-origin context creates and patches a run record.
+	pipeRun, err := st.Create(pipeCtx, "run", "run-pipe-1", map[string]any{"title": "Pipe Run", "status": "running"})
+	if err != nil {
+		t.Fatalf("create pipe run: %v", err)
+	}
+	if _, err := st.Patch(pipeCtx, pipeRun.Ref(), map[string]any{"artifacts": []string{"/tmp/pipe.md"}, "status": "passed"}); err != nil {
+		t.Fatalf("patch pipe run: %v", err)
+	}
+
+	// Verify origins persisted in the undo tree.
+	tree, err := st.UndoTree(ctx, 50)
+	if err != nil {
+		t.Fatalf("UndoTree: %v", err)
+	}
+	for _, n := range tree.Nodes {
+		switch n.Ref.ID {
+		case "run-bare-1":
+			if n.Origin != domain.MutationOriginSystem || n.IsUserTriggered() {
+				t.Fatalf("run-bare-1 node = (%q, isUser=%v), want (system, false)", n.Origin, n.IsUserTriggered())
+			}
+		case "run-pipe-1":
+			if n.Origin != domain.MutationOriginPipeline || n.IsUserTriggered() {
+				t.Fatalf("run-pipe-1 node = (%q, isUser=%v), want (pipeline, false)", n.Origin, n.IsUserTriggered())
+			}
+		}
+	}
+
+	artifactCount := func(rec domain.Record) int {
+		switch v := rec.Props["artifacts"].(type) {
+		case []any:
+			return len(v)
+		case []string:
+			return len(v)
+		default:
+			return 0
+		}
+	}
+
+	// Default Undo #1 reverts the user edit ONLY; both bare and pipeline runs stay 100% intact.
+	if _, err := st.Undo(ctx); err != nil {
+		t.Fatalf("Undo #1: %v", err)
+	}
+	gotTask, err := st.Get(ctx, task.Ref())
+	if err != nil || gotTask.Title() != "Original" {
+		t.Fatalf("after Undo #1 task = %q (%v), want Original", gotTask.Title(), err)
+	}
+	if gotBare, err := st.Get(ctx, bareRun.Ref()); err != nil || artifactCount(gotBare) != 1 {
+		t.Fatalf("bare run disturbed after user Undo #1: %+v err=%v", gotBare.Props, err)
+	}
+	if gotPipe, err := st.Get(ctx, pipeRun.Ref()); err != nil || gotPipe.StringProp("status") != "passed" || artifactCount(gotPipe) != 1 {
+		t.Fatalf("pipeline run disturbed after user Undo #1: %+v err=%v", gotPipe.Props, err)
+	}
+
+	// Default Undo #2 reverts user task creation ONLY; runs remain untouched.
+	if _, err := st.Undo(ctx); err != nil {
+		t.Fatalf("Undo #2: %v", err)
+	}
+	if _, err := st.Get(ctx, task.Ref()); err == nil {
+		t.Fatal("expected user task removed after Undo #2")
+	}
+	if _, err := st.Get(ctx, bareRun.Ref()); err != nil {
+		t.Fatalf("bare run removed by user Undo #2: %v", err)
+	}
+	if _, err := st.Get(ctx, pipeRun.Ref()); err != nil {
+		t.Fatalf("pipeline run removed by user Undo #2: %v", err)
+	}
+
+	// Default Undo #3 refuses to touch the remaining non-user run records.
+	if _, err := st.Undo(ctx); err == nil || !strings.Contains(err.Error(), "record.undo_other") {
+		t.Fatalf("Undo #3 err = %v, want guidance mentioning record.undo_other", err)
+	}
+
+	// UndoOther DOES revert the pipeline patch (artifacts cleared; run.status is latest-only).
+	if _, err := st.UndoOther(ctx, ""); err != nil {
+		t.Fatalf("UndoOther #1: %v", err)
+	}
+	if gotPipe, err := st.Get(ctx, pipeRun.Ref()); err != nil || artifactCount(gotPipe) != 0 {
+		t.Fatalf("after UndoOther #1 pipeRun artifacts = %v (%v), want empty", gotPipe.Props["artifacts"], err)
+	}
+	// UndoOther #2 removes pipeRun creation; UndoOther #3 reverts bareRun artifacts patch.
+	if _, err := st.UndoOther(ctx, ""); err != nil {
+		t.Fatalf("UndoOther #2: %v", err)
+	}
+	if _, err := st.Get(ctx, pipeRun.Ref()); err == nil {
+		t.Fatal("expected pipeRun removed after UndoOther #2")
+	}
+	if _, err := st.UndoOther(ctx, ""); err != nil {
+		t.Fatalf("UndoOther #3: %v", err)
+	}
+	if gotBare, err := st.Get(ctx, bareRun.Ref()); err != nil || artifactCount(gotBare) != 0 {
+		t.Fatalf("after UndoOther #3 bareRun artifacts = %v (%v), want empty", gotBare.Props["artifacts"], err)
 	}
 }

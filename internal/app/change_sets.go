@@ -27,12 +27,13 @@ func (a *App) openDiffPage(cs domain.ChangeSet) {
 // undoChange carries out a page's Undo.
 func (a *App) undoChange(u page.Undo) page.Undone {
 	a.savedFirst()
+	ctx := a.writeOriginCtx()
 	var rec domain.Record
 	var err error
 	if u.All {
-		rec, err = a.store.UndoChangeSet(context.Background(), u.Ref, u.Seq)
+		rec, err = a.store.UndoChangeSet(ctx, u.Ref, u.Seq)
 	} else {
-		rec, err = a.store.UndoFieldChange(context.Background(), u.Ref, u.Seq, u.Field)
+		rec, err = a.store.UndoFieldChange(ctx, u.Ref, u.Seq, u.Field)
 	}
 	if err == nil {
 		a.refreshCacheIfNeeded()
@@ -206,7 +207,8 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 			a.ui.setStatus("No changes to apply", false)
 			return
 		}
-		updated, err := a.store.Patch(context.Background(), origRef, patch)
+		ctx := a.writeOriginCtx()
+		updated, err := a.store.Patch(ctx, origRef, patch)
 		if err != nil && errors.Is(err, store.ErrNotFound) {
 			merged := preview.Clone()
 			for pk, pv := range patch {
@@ -219,7 +221,7 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 					merged.Props[pk] = pv
 				}
 			}
-			updated, err = a.store.Create(context.Background(), origRef.Kind, origRef.ID, merged.Props)
+			updated, err = a.store.Create(ctx, origRef.Kind, origRef.ID, merged.Props)
 		}
 		if err != nil {
 			a.ui.setStatus(err.Error(), true)

@@ -551,10 +551,11 @@ func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool)
 				patch["taskId"] = tid
 			}
 		}
+		ctx := a.writeOriginCtx()
 		if len(patch) > 0 {
-			_, _ = a.store.Patch(a.ctxBG(), entry.Record.Ref(), patch)
+			_, _ = a.store.Patch(ctx, entry.Record.Ref(), patch)
 		}
-		_, _ = a.store.Relate(a.ctxBG(), entry.Record.Ref(), "attached_to", rec.Ref(), nil)
+		_, _ = a.store.Relate(ctx, entry.Record.Ref(), "attached_to", rec.Ref(), nil)
 		a.reloadCache()
 		a.ui.setStatus(fmt.Sprintf("Attached %s to %s: %s", entry.Preview(), rec.Kind, rec.Title()), false)
 		return
@@ -611,14 +612,15 @@ func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool)
 }
 
 func (a *App) finishPastedTask(pasted domain.Record) {
+	ctx := a.writeOriginCtx()
 	if td := a.activeTodayFilterDate(); a.markNeeded(td, pasted.StringProp("parentId")) {
-		_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
+		_, _ = a.store.Patch(ctx, pasted.Ref(), map[string]any{
 			"todayDate":    td,
 			"todayHistory": []string{td},
 		})
 		a.reloadCache()
 	}
-	a.applyActiveScopeToTaskRecord(context.Background(), pasted, false)
+	a.applyActiveScopeToTaskRecord(ctx, pasted, false)
 	a.tellTasks(page.Show{Record: pasted})
 }
 

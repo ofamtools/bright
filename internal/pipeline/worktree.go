@@ -216,6 +216,7 @@ type AutoWorktreeOutcome struct {
 }
 
 func prepareAutoWorktree(ctx context.Context, st *store.Store, pipeRec, runRec domain.Record, taskID, taskTitle, rawCwd string, creator WorktreeCreator) AutoWorktreeOutcome {
+	ctx = domain.WithBackgroundOrigin(ctx, "Pipeline")
 	if existing := strings.TrimSpace(runRec.StringProp("worktreePath")); existing != "" {
 		return AutoWorktreeOutcome{
 			WorktreePath: existing,

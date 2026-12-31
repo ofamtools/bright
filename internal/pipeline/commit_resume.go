@@ -77,7 +77,7 @@ func (e *Engine) FinishCommits() {
 // tellStep puts a note where that on a commit stands: with the output of the step. It takes the
 // place of an earlier one. When the run is gone, the feed gets it.
 func (e *Engine) tellStep(ctx context.Context, place commitPlace, news string) error {
-	ctx = store.Automatic(ctx)
+	ctx = store.Automatic(domain.WithBackgroundOrigin(ctx, "Pipeline"))
 	begun := "Mabuchii was stopped during the commit of this step in " + place.Top + ". "
 	note := begun + strings.ReplaceAll(news, "\n", " ")
 	run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: place.Run})

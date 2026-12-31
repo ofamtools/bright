@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS undo_nodes (
 	id TEXT PRIMARY KEY, parent_id TEXT NOT NULL DEFAULT '', active_child_id TEXT NOT NULL DEFAULT '',
 	event_seq INTEGER NOT NULL DEFAULT 0, batch_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL,
 	ref_kind TEXT NOT NULL DEFAULT '', ref_id TEXT NOT NULL DEFAULT '',
-	summary TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'user',
+	summary TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'system',
 	origin_detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_undo_nodes_seq ON undo_nodes(event_seq);
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS undo_state (
 
 func addUndoOriginColumns(db *sql.DB) error {
 	return errors.Join(
-		addColumn(db, "undo_nodes", "origin", `TEXT NOT NULL DEFAULT 'user'`),
+		addColumn(db, "undo_nodes", "origin", `TEXT NOT NULL DEFAULT 'system'`),
 		addColumn(db, "undo_nodes", "origin_detail", `TEXT NOT NULL DEFAULT ''`),
 	)
 }
@@ -152,7 +152,7 @@ func undoNodeID(seq int64) string { return fmt.Sprintf("un-%d", seq) }
 func undoRowOf(ev domain.Event) domain.UndoNode {
 	origin, _ := ev.Payload["origin"].(string)
 	if strings.TrimSpace(origin) == "" {
-		origin = domain.MutationOriginUser
+		origin = domain.MutationOriginSystem
 	}
 	originDetail, _ := ev.Payload["originDetail"].(string)
 	r := domain.UndoNode{
@@ -174,7 +174,7 @@ func undoRowOf(ev domain.Event) domain.UndoNode {
 func insertUndoRowTx(ctx context.Context, tx *sql.Tx, r domain.UndoNode) error {
 	origin := strings.TrimSpace(r.Origin)
 	if origin == "" {
-		origin = domain.MutationOriginUser
+		origin = domain.MutationOriginSystem
 	}
 	_, err := tx.ExecContext(ctx,
 		`INSERT OR IGNORE INTO undo_nodes(id, parent_id, active_child_id, event_seq, batch_id, kind, ref_kind, ref_id, summary, origin, origin_detail, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,

@@ -69,7 +69,7 @@ func TestOldQuestionsAreFiledOnce(t *testing.T) {
 	}
 
 	// Undo goes to the last thing the user did, and does not bring a second record back.
-	if _, err := s.SetProperty(ctx, asked.Ref(), "status", "answered"); err != nil {
+	if _, err := s.SetProperty(ByUser(ctx), asked.Ref(), "status", "answered"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Undo(ctx); err != nil {

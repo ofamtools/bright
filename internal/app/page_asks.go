@@ -54,7 +54,7 @@ func (a *App) makeChange(e page.Change) error {
 	if err != nil {
 		return err
 	}
-	_, err = a.store.PatchIf(a.ctxBG(), e.Ref, patch, func(now domain.Record) error {
+	_, err = a.store.PatchIf(a.writeOriginCtx(), e.Ref, patch, func(now domain.Record) error {
 		for prop := range patch {
 			if !reflect.DeepEqual(now.Props[prop], was.Props[prop]) {
 				return errMoved

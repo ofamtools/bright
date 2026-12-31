@@ -40,7 +40,7 @@ func number(t *testing.T, st *Store, query string) (n int) {
 
 func save(t *testing.T, st *Store, ref domain.Ref, props map[string]any) domain.Record {
 	t.Helper()
-	rec, err := st.Upsert(t.Context(), ref.Kind, ref.ID, props)
+	rec, err := st.Upsert(ByUser(t.Context()), ref.Kind, ref.ID, props)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestTheWriteAheadFileHasALimit(t *testing.T) {
 // A question that became a decision is one record under two names.
 func TestAMovedQuestionFollowsTheRulesOfADecision(t *testing.T) {
 	st, _ := ledgerStore(t)
-	ctx := t.Context()
+	ctx := ByUser(t.Context())
 	noun, old, now := domain.Ref{Kind: "noun", ID: "decision"}, domain.Ref{Kind: "question", ID: "ques-1"}, domain.Ref{Kind: "decision", ID: "ques-1"}
 	pane := domain.Ref{Kind: "pane", ID: "pane-1"}
 	rec, err := st.Get(ctx, noun)

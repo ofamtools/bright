@@ -76,7 +76,7 @@ func (e *Engine) RunAsync(pipelineID string) {
 // RunAsyncForTask launches a reusable pipeline against a specific task off the UI thread.
 func (e *Engine) RunAsyncForTask(pipelineID, taskID string) {
 	go func() {
-		_, _ = e.RunForTask(context.Background(), pipelineID, taskID)
+		_, _ = e.RunForTask(domain.WithBackgroundOrigin(context.Background(), "Pipeline"), pipelineID, taskID)
 	}()
 }
 
@@ -161,6 +161,7 @@ func (e *Engine) prepareOnce(ctx context.Context, req RunRequest) (*preparedRun,
 // askedAgain is the run that waits already and does for this start too. It belongs from now on to
 // the run that asked last, when the one that started it is over: people look for it there.
 func (e *Engine) askedAgain(ctx context.Context, req RunRequest, runID string) (domain.Record, error) {
+	ctx = domain.WithBackgroundOrigin(ctx, "Pipeline")
 	run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
 	if err == nil && len(req.After) > 0 {
 		if run, err = e.store.Patch(store.Automatic(ctx), run.Ref(), map[string]any{"after": req.After}); err == nil {

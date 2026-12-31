@@ -143,7 +143,7 @@ func TestConnectedGraphCachesRepeatedLookupsAndEdges(t *testing.T) {
 }
 
 func TestRecordHistoryLimitBatchingAndUndoneScoping(t *testing.T) {
-	ctx := context.Background()
+	ctx := ByUser(context.Background())
 	dbPath := filepath.Join(t.TempDir(), "history_perf.db")
 	st, err := Open(dbPath)
 	if err != nil {

@@ -524,7 +524,7 @@ func (a *App) ensureReplayPane(target string) (paneID, harness string, err error
 		return "", "", serr
 	}
 	if a.store != nil {
-		_, _ = a.store.Upsert(context.Background(), "pane", info.ID, map[string]any{
+		_, _ = a.store.Upsert(a.writeOriginCtx(), "pane", info.ID, map[string]any{
 			"title":     info.Title,
 			"harness":   info.Harness,
 			"model":     info.Model,

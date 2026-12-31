@@ -70,8 +70,18 @@ func TestPageOrderMovesAreOneChangeAndGoBack(t *testing.T) {
 	if got := u.titles(); got != before {
 		t.Fatalf("after the reset:\n%s\nwant\n%s", got, before)
 	}
-	// Nothing of yours is left: u takes back the last change of anything.
+	// Nothing of yours is left: u falls through to record.undo, which skips the agent's reset
+	// under undo.user_only=true; record.undo_other reverts the agent's reset cleanly.
 	u.press("u")
+	if !strings.Contains(u.a.ui.statusMsg, "record.undo_other") {
+		t.Fatalf("status: %s", u.a.ui.statusMsg)
+	}
+	if got := u.titles(); got != before {
+		t.Fatalf("u undid agent reset:\n%s\nwant\n%s", got, before)
+	}
+	if err := u.a.runAction("record.undo_other", nil); err != nil {
+		t.Fatal(err)
+	}
 	u.wantTitles("1 Focus, 2 Data")
 }
 

@@ -11,7 +11,7 @@ import (
 // A write moves the version of its own noun only, and nobody's snapshot changes under them.
 func TestAWriteMovesOnlyTheVersionOfItsNoun(t *testing.T) {
 	s := openStore(t, filepath.Join(t.TempDir(), "bright.db"))
-	ctx, task, turn := t.Context(), domain.Ref{Kind: "task", ID: "t1"}, domain.Ref{Kind: "turn", ID: "u1"}
+	ctx, task, turn := ByUser(t.Context()), domain.Ref{Kind: "task", ID: "t1"}, domain.Ref{Kind: "turn", ID: "u1"}
 	save(t, s, task, map[string]any{"title": "old"})
 	save(t, s, turn, map[string]any{"title": "old"})
 	if _, err := s.NewWindow().Refresh(ctx); err != nil { // from now on there are snapshots

@@ -16,6 +16,7 @@ import (
 
 // execute runs the steps and answers when the run has ended.
 func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, error) {
+	ctx = domain.WithBackgroundOrigin(ctx, "Pipeline")
 	defer e.leave(p)
 	if err := e.waitForTurn(ctx, p); err != nil {
 		return e.neverBegan(ctx, p, err)

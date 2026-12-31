@@ -213,7 +213,7 @@ func (a *App) openFromPageTracked(e page.Open) {
 	}
 	if e.Missing != nil {
 		if _, err := a.stored(a.ctxBG(), e.Ref); err != nil {
-			_, _ = a.store.Upsert(a.ctxBG(), e.Ref.Kind, e.Ref.ID, e.Missing)
+			_, _ = a.store.Upsert(domain.WithBackgroundOrigin(a.ctxBG(), "Mabuchii"), e.Ref.Kind, e.Ref.ID, e.Missing)
 		}
 	}
 	done := a.beginRecordingAction()

@@ -635,7 +635,7 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 		a.ui.setStatus(res.Message, false)
 		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
 			if rec.Kind == "task" {
-				a.applyActiveScopeToTaskRecord(context.Background(), rec, withoutProject)
+				a.applyActiveScopeToTaskRecord(a.writeOriginCtx(), rec, withoutProject)
 			}
 			onCreated(rec)
 		}

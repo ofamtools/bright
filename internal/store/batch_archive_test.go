@@ -9,7 +9,7 @@ import (
 )
 
 func TestArchiveBatchPreservesOrderAndSingleUndoRestoresAll(t *testing.T) {
-	ctx := context.Background()
+	ctx := ByUser(context.Background())
 	st, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestArchiveBatchPreservesOrderAndSingleUndoRestoresAll(t *testing.T) {
 }
 
 func TestArchiveBatchClearsTheMarkInTheSameStep(t *testing.T) {
-	ctx := context.Background()
+	ctx := ByUser(context.Background())
 	st, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)

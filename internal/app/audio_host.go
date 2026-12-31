@@ -525,10 +525,11 @@ func (a *App) completeDictationSubmit(ans audio.DictationSubmit) {
 			props["transcript"], props["title"] = txt, domain.DictationTitle(txt)
 		}
 		if ans.RecordID != "" && a.store != nil {
-			if patched, err := a.store.Patch(a.ctxBG(), domain.Ref{Kind: domain.DictationKind, ID: ans.RecordID}, props); err == nil {
+			ctx := a.writeOriginCtx()
+			if patched, err := a.store.Patch(ctx, domain.Ref{Kind: domain.DictationKind, ID: ans.RecordID}, props); err == nil {
 				kept = true
 				if pid := strings.TrimSpace(patched.StringProp("promptId")); pid != "" && !ans.FromBank {
-					_, _ = a.store.Patch(a.ctxBG(), domain.Ref{Kind: "prompt", ID: pid}, map[string]any{"title": props["title"], "body": txt})
+					_, _ = a.store.Patch(ctx, domain.Ref{Kind: "prompt", ID: pid}, map[string]any{"title": props["title"], "body": txt})
 				}
 			}
 		}

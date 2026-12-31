@@ -25,7 +25,7 @@ func openMirrored(t *testing.T) (mine, other *Store, m *mirror) {
 	}
 	mine, other = open(), open()
 	for i := range 30 {
-		if _, err := mine.Create(t.Context(), "document", fmt.Sprintf("doc-%02d", i), map[string]any{"title": "Doc", "projectId": "p1"}); err != nil {
+		if _, err := mine.Create(ByUser(t.Context()), "document", fmt.Sprintf("doc-%02d", i), map[string]any{"title": "Doc", "projectId": "p1"}); err != nil {
 			t.Fatal(err)
 		}
 	}

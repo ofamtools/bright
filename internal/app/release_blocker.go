@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -313,7 +312,7 @@ func (a *App) clearReleaseBlockerProps(queueID string) {
 	if a.store == nil || queueID == "" {
 		return
 	}
-	_, _ = a.store.Patch(context.Background(), domain.Ref{Kind: "queue", ID: queueID}, map[string]any{
+	_, _ = a.store.Patch(a.writeOriginCtx(), domain.Ref{Kind: "queue", ID: queueID}, map[string]any{
 		"blockReason":    "",
 		"blockedTag":     "",
 		"blockedProgram": "",

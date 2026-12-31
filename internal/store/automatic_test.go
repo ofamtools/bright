@@ -7,7 +7,7 @@ import (
 )
 
 func TestUndoStepsOverAutomaticWrites(t *testing.T) {
-	ctx := t.Context()
+	ctx := ByUser(t.Context())
 	st, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)

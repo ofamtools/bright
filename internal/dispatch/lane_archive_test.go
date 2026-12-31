@@ -39,6 +39,7 @@ func createTestLane(t *testing.T, st *store.Store, id, title, parentID, status s
 func TestLaneArchiveFinishedAllTreesAndSingleUndo(t *testing.T) {
 	ctx := context.Background()
 	d, st := newLaneArchiveDispatcher(t)
+	d.SetOwner(func() bool { return true })
 
 	// Tree 1: fully merged (root + 2 sublanes) -> MUST be archived bottom-up.
 	createTestLane(t, st, "m1-root", "Auth Migration", "", "merged")

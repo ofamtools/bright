@@ -270,7 +270,7 @@ func (a *App) upsertSandboxBinding(capturedKey, chosenMode, chosenAction string)
 		"priority": 100,
 		"archived": false,
 	}
-	rec, err := a.store.Upsert(context.Background(), "binding", id, props)
+	rec, err := a.store.Upsert(a.writeOriginCtx(), "binding", id, props)
 	if err != nil {
 		a.ui.setStatus("Bind failed: "+err.Error(), true)
 		return domain.Record{}, nil, err

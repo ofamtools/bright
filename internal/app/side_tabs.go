@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"strings"
 
@@ -629,7 +628,7 @@ func (a *App) shownPageKey() string { return string(a.ui.currentPage()) + ":" + 
 func (a *App) keepSideTabs(i int, value string) {
 	a.sideTabs.Keep(i, value)
 	if rec, ok := a.ui.setting(sideTabsKept[i]); ok {
-		if err := a.store.KeepChosen(context.Background(), rec.ID, value); err != nil {
+		if err := a.store.KeepChosen(a.writeOriginCtx(), rec.ID, value); err != nil {
 			a.ui.setStatus(err.Error(), true)
 		}
 	}
@@ -805,7 +804,7 @@ func (a *App) toggleSideGroup(target string) dispatch.Result {
 	} else {
 		closed = append(closed, key)
 	}
-	if err := a.store.KeepChosen(context.Background(), domain.PageGroupsClosedSetting, strings.Join(closed, "\n")); err != nil {
+	if err := a.store.KeepChosen(a.writeOriginCtx(), domain.PageGroupsClosedSetting, strings.Join(closed, "\n")); err != nil {
 		a.ui.setStatus(err.Error(), true)
 		return dispatch.Result{}
 	}

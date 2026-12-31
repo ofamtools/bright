@@ -299,7 +299,7 @@ func withTaskOrder(change optimistic.Change, newRec domain.Record, tasks []domai
 
 func (a *App) deleteRecordForPage(ref domain.Ref) {
 	a.savedFirst()
-	ctx := context.Background()
+	ctx := a.writeOriginCtx()
 	if (ref.Kind == "task" || ref.Kind == "checklist_item") && ref.ID != "" {
 		if delRec, err := a.stored(ctx, ref); err == nil {
 			newParent := strings.TrimSpace(delRec.StringProp("parentId"))

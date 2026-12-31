@@ -8,7 +8,7 @@ import (
 )
 
 func TestMultiStepUndoNoPingPongAndRestoresRelations(t *testing.T) {
-	ctx := context.Background()
+	ctx := ByUser(context.Background())
 	st, err := Open(":memory:")
 	if err != nil {
 		t.Fatalf("open: %v", err)

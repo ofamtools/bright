@@ -241,6 +241,7 @@ func RegisterArtifacts(ctx context.Context, st *store.Store, runID, taskID, pane
 	if st == nil || len(paths) == 0 {
 		return nil
 	}
+	ctx = domain.WithBackgroundOrigin(ctx, "Pipeline")
 	var worktreeID, repoID, pipelineID string
 	var existingRunArts []string
 	var runRec domain.Record

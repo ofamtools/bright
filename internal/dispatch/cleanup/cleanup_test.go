@@ -24,7 +24,7 @@ func openTestStore(t *testing.T) *store.Store {
 }
 
 func TestConsolidateTaskWhitespacePreservesParentsAndSingleUndo(t *testing.T) {
-	ctx := context.Background()
+	ctx := store.ByUser(context.Background())
 	st := openTestStore(t)
 
 	mk := func(id, title, parentID string, order int) {
@@ -83,7 +83,7 @@ func TestConsolidateTaskWhitespacePreservesParentsAndSingleUndo(t *testing.T) {
 }
 
 func TestConsolidateChecklistWhitespaceScopedAndUndo(t *testing.T) {
-	ctx := context.Background()
+	ctx := store.ByUser(context.Background())
 	st := openTestStore(t)
 
 	if _, err := st.Create(ctx, "checklist", "cl-1", map[string]any{"title": "List 1"}); err != nil {
