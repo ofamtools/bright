@@ -1,5 +1,5 @@
 {"ID": "tags_fields", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
- "Root": {"use": "rows", "args": {"tracks": [1, 1, 1, 1, "*", 1, 1]}, "children": [
+ "Root": {"use": "rows", "args": {"tracks": [1, 1, 1, 1, "*", 1, 1], "hit": "region", "hitID": "fields"}, "children": [
    {"use": "box", "children": [
      {"use": "line", "args": {"gap": 2}, "children": [
        {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"prop": "tagTitle", "weight": "bold"}}]},

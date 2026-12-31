@@ -137,6 +137,13 @@ func classifyOverlaps(all []keymap.Binding, modeFilter string) (clashes, safe []
 					e.Reason = "disjoint modes"
 				case !keymap.CanMeet(a, b):
 					e.Reason = "disjoint guards"
+				case keymap.ShadowsCleanly(a, b):
+					if keymap.IsPageMinorMode(a.Mode) && keymap.IsPageMinorMode(b.Mode) &&
+						keymap.IsSubPageMinorMode(a.Mode) != keymap.IsSubPageMinorMode(b.Mode) {
+						e.Reason = "sub-mode precedence"
+					} else {
+						e.Reason = "ring precedence"
+					}
 				default:
 					e.Reason = "overlapping key in co-occurring modes"
 					clashes = append(clashes, e)

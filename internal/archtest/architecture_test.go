@@ -148,7 +148,7 @@ func TestNoBindingClashes(t *testing.T) {
 				FocusedKind: kind,
 				HasFocus:    kind != "",
 			}
-			seen := map[string]string{}
+			seen := map[string][]keymap.Binding{}
 			for _, b := range all {
 				if b.Mode != "normal" && b.Mode != "global" && b.Mode != "minor."+kind {
 					continue
@@ -156,10 +156,12 @@ func TestNoBindingClashes(t *testing.T) {
 				if !keymap.EvalWhen(b.When, facts) {
 					continue
 				}
-				if prev, dup := seen[b.Key]; dup && prev != b.Action {
-					t.Errorf("BINDING CLASH on page=%s kind=%s key=%q: %s vs %s", page, kind, b.Key, prev, b.Action)
+				for _, prev := range seen[b.Key] {
+					if prev.Action != b.Action && !keymap.ShadowsCleanly(prev, b) {
+						t.Errorf("BINDING CLASH on page=%s kind=%s key=%q: %s (%s) vs %s (%s)", page, kind, b.Key, prev.Action, prev.Mode, b.Action, b.Mode)
+					}
 				}
-				seen[b.Key] = b.Action
+				seen[b.Key] = append(seen[b.Key], b)
 			}
 		}
 	}

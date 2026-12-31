@@ -5,7 +5,7 @@
     "Sources": [{"Name": "rows", "From": "rows"}],
     "Root": {
       "use": "box",
-      "args": {"fill": "bg"},
+      "args": {"fill": "bg", "hit": "region", "hitID": "list"},
       "children": [
         {
           "use": "box",
@@ -144,7 +144,7 @@
     "Sources": [{"Name": "rows", "From": "rows"}],
     "Root": {
       "use": "box",
-      "args": {"fill": "bg"},
+      "args": {"fill": "bg", "hit": "region", "hitID": "call"},
       "children": [
         {
           "use": "box",

@@ -7,7 +7,7 @@
      {"use": "box"},
      {"use": "box", "args": {"pad": [0, 2, 0, 2]}, "children": [
        {"use": "grid", "when": "width>=76", "args": {"tracks": ["24@72/38@96/52@146", 3, "*"]}, "children": [
-         {"use": "rows", "args": {"tracks": [1, 1, "*", 1]}, "children": [
+         {"use": "rows", "args": {"tracks": [1, 1, "*", 1], "hit": "region", "hitID": "tags"}, "children": [
            {"use": "box", "children": [
              {"use": "line", "args": {"gap": 2}, "children": [
                {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"text": "Tags", "weight": "bold", "cut": true}}]},
@@ -28,7 +28,7 @@
          {"use": "box"},
          {"use": "canvas", "args": {"name": "right"}}]},
        {"use": "box", "when": "width<76", "children": [
-         {"use": "rows", "when": "onTags", "args": {"tracks": [1, 1, "*", 1]}, "children": [
+         {"use": "rows", "when": "onTags", "args": {"tracks": [1, 1, "*", 1], "hit": "region", "hitID": "tags"}, "children": [
            {"use": "box", "children": [
              {"use": "line", "args": {"gap": 2}, "children": [
                {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"text": "Tags", "weight": "bold", "cut": true}}]},

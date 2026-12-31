@@ -198,30 +198,48 @@ func TestAllPagesBindingClashes(t *testing.T) {
 	t.Logf("%d pages, %d nouns, %d bindings", len(pages), len(kinds)-1, len(bindings))
 }
 
-// bindingClashes maps each pair of actions that claim one key to the first place where they do.
+// bindingClashes maps each pair of actions that claim one key on the same ContextChain ring
+// to the first place where they do. Cross-ring shadowing (ShadowsCleanly) is intentional
+// ContextChain fallback, not a clash.
 func bindingClashes(bindings []keymap.Binding, pages, kinds []string) map[string]string {
+	subModesByPage := map[string][]string{}
+	for _, b := range bindings {
+		if owner, ok := keymap.PageMinorModeOwner(b.Mode); ok && keymap.IsSubPageMinorMode(b.Mode) {
+			if !slices.Contains(subModesByPage[owner], b.Mode) {
+				subModesByPage[owner] = append(subModesByPage[owner], b.Mode)
+			}
+		}
+	}
 	found := map[string]string{}
 	for _, pg := range pages {
-		for _, kind := range kinds {
-			for _, tab := range []string{"", "true"} { // a page can be a tab of Work
-				pageMode := "minor.page." + pg
-				facts := domain.Facts{
-					Page: pg, MajorMode: "normal", MinorModes: []string{"minor." + kind, pageMode},
-					FocusedKind: kind, HasFocus: kind != "", Extra: map[string]string{"workTab": tab},
-				}
-				seen := map[string]string{}
-				for _, b := range bindings {
-					if b.Mode != "normal" && b.Mode != "global" && b.Mode != "minor."+kind && b.Mode != pageMode || !keymap.EvalWhen(b.When, facts) {
-						continue
+		pageMode := "minor.page." + pg
+		subCases := append([]string{""}, subModesByPage[pg]...)
+		for _, subMode := range subCases {
+			for _, kind := range kinds {
+				for _, tab := range []string{"", "true"} { // a page can be a tab of Work
+					minors := []string{"minor." + kind, pageMode}
+					if subMode != "" {
+						minors = append(minors, subMode)
 					}
-					if other, taken := seen[b.Key]; taken && other != b.Action {
-						name := b.Key + ": " + min(other, b.Action) + " | " + max(other, b.Action)
-						if _, known := found[name]; !known {
-							found[name] = fmt.Sprintf("first on the page %s with the noun %q", pg, kind)
+					facts := domain.Facts{
+						Page: pg, MajorMode: "normal", MinorModes: minors,
+						FocusedKind: kind, HasFocus: kind != "", Extra: map[string]string{"workTab": tab},
+					}
+					seen := map[string][]keymap.Binding{}
+					for _, b := range bindings {
+						if b.Mode != "normal" && b.Mode != "global" && b.Mode != "minor."+kind && b.Mode != pageMode && (subMode == "" || b.Mode != subMode) || !keymap.EvalWhen(b.When, facts) {
+							continue
 						}
-						continue
+						for _, prev := range seen[b.Key] {
+							if prev.Action != b.Action && !keymap.ShadowsCleanly(prev, b) {
+								name := b.Key + ": " + min(prev.Action, b.Action) + " | " + max(prev.Action, b.Action)
+								if _, known := found[name]; !known {
+									found[name] = fmt.Sprintf("first on the page %s with the noun %q", pg, kind)
+								}
+							}
+						}
+						seen[b.Key] = append(seen[b.Key], b)
 					}
-					seen[b.Key] = b.Action
 				}
 			}
 		}
@@ -230,12 +248,18 @@ func bindingClashes(bindings []keymap.Binding, pages, kinds []string) map[string
 }
 
 func TestANewClashIsFoundOnAnyPage(t *testing.T) {
+	// Same-ring clash (two bindings in minor.page.queues, or page-scoped normal vs minor.page.queues) must fail,
+	// while cross-ring shadowing (minor.task rank 2 over minor.page.queues rank 4, or sub-page rank 3 over page rank 4) is clean.
 	got := bindingClashes([]keymap.Binding{
 		{Key: "x", Mode: "normal", Action: "b.do", When: "page==queues"},
-		{Key: "x", Mode: "minor.task", Action: "a.do"},
+		{Key: "x", Mode: "minor.page.queues", Action: "a.do"},
 		{Key: "x", Mode: "normal", Action: "c.do", When: "page==tasks"},
+		{Key: "r", Mode: "minor.task", Action: "task.run"},
+		{Key: "r", Mode: "minor.page.queues", Action: "queue.refresh"},
+		{Key: "tab", Mode: "minor.page.queues.detail", Action: "queue.detail_tab"},
+		{Key: "tab", Mode: "minor.page.queues", Action: "queue.next"},
 	}, []string{"queues", "releases"}, []string{"", "task"})
-	if len(got) != 1 || got["x: a.do | b.do"] != `first on the page queues with the noun "task"` {
+	if len(got) != 1 || got["x: a.do | b.do"] != `first on the page queues with the noun ""` {
 		t.Errorf("got %v", got)
 	}
 }

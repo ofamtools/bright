@@ -209,8 +209,12 @@ func BuildSections(s page.Snapshot, all []audit.Binding) []Section {
 			scope += fmt.Sprintf(" · %d safe", modeSafe[m])
 		}
 		defaultComp := "Standalone (disjoint)"
-		if pageID, isPage := strings.CutPrefix(m, "minor.page."); isPage {
-			defaultComp = "Page " + pageID + " (page-scoped)"
+		if rest, isPage := strings.CutPrefix(m, "minor.page."); isPage {
+			if pageID, region, isSub := strings.Cut(rest, "."); isSub {
+				defaultComp = "Page " + pageID + " · " + region + " (sub-page)"
+			} else {
+				defaultComp = "Page " + rest + " (page-scoped)"
+			}
 		}
 		row := Row{
 			Kind: "mode", Mode: m, Key: m, Scope: scope,

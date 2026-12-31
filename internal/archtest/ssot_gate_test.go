@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/keymap"
 )
 
 type ssotDebt struct {
@@ -53,8 +54,10 @@ func TestNoRedundantModeGuards(t *testing.T) {
 	check := func(id, mode, when string) {
 		kind, minor := strings.CutPrefix(mode, "minor.")
 		guard := "focusedKind==" + kind
-		if page, ok := strings.CutPrefix(mode, "minor.page."); ok {
+		if page, ok := keymap.PageMinorModeOwner(mode); ok {
 			guard = "page==" + page
+		} else if mode == "minor.pane.live" {
+			guard = "liveAttach"
 		}
 		for _, clause := range strings.FieldsFunc(when, func(r rune) bool { return r == '|' || r == '&' }) {
 			if minor && strings.TrimSpace(clause) == guard {

@@ -35,7 +35,7 @@ func TestPageMinorModesActivatePerPageWithoutLeaking(t *testing.T) {
 			t.Errorf("page %s: expected active minor mode %q, got %v", pg, want, f.MinorModes)
 		}
 		for _, mm := range f.MinorModes {
-			if keymap.IsPageMinorMode(mm) && mm != want {
+			if owner, ok := keymap.PageMinorModeOwner(mm); ok && owner != string(pg) {
 				t.Errorf("page %s: leaked foreign page minor mode %q (got %v)", pg, mm, f.MinorModes)
 			}
 		}
@@ -280,5 +280,48 @@ func TestMotionKeysInPageMinorModesAndPageHostNeverSwitchMajorMode(t *testing.T)
 		if strings.Contains(act, "attach") || strings.Contains(act, "edit") || strings.Contains(act, "insert") || strings.Contains(act, "terminal") || strings.Contains(act, "compose") {
 			t.Errorf("minor.page binding %s (%s) maps motion key %q to major-mode-switching action %q", b.ID, b.Mode, b.Key, b.Action)
 		}
+	}
+}
+
+func TestSubPageMinorModesActivateByRegionAndShadowParent(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SideNavPagesAccordionSetting}, "value", false); err != nil {
+		t.Fatalf("disable unified side nav: %v", err)
+	}
+	a.reloadCache()
+
+	// Data page: starts on nouns sidebar -> minor.page.data.nouns active; tab switches to table -> minor.page.data.table active.
+	a.switchPage(pageData)
+	f := a.currentFacts()
+	if !f.HasMinorMode("minor.page.data") || !f.HasMinorMode("minor.page.data.nouns") || f.HasMinorMode("minor.page.data.table") {
+		t.Fatalf("data nouns facts minor modes = %v, want minor.page.data + minor.page.data.nouns only", f.MinorModes)
+	}
+	if m := a.keymap.Feed("tab", f); !m.Matched || m.Binding.Mode != "minor.page.data.nouns" || m.Binding.ID != "bind.data.to_table" {
+		t.Fatalf("tab on data nouns = %+v, want bind.data.to_table in minor.page.data.nouns", m)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "tab"})
+	f = a.currentFacts()
+	if !f.HasMinorMode("minor.page.data") || !f.HasMinorMode("minor.page.data.table") || f.HasMinorMode("minor.page.data.nouns") {
+		t.Fatalf("data table facts minor modes = %v, want minor.page.data + minor.page.data.table only", f.MinorModes)
+	}
+	if m := a.keymap.Feed("W", f); !m.Matched || m.Binding.Mode != "minor.page.data.table" || m.Binding.ID != "bind.data.all_columns" {
+		t.Fatalf("W on data table = %+v, want bind.data.all_columns in minor.page.data.table", m)
+	}
+	if m := a.keymap.Feed("tab", f); !m.Matched || m.Binding.Mode != "minor.page.data.table" || m.Binding.ID != "bind.data.to_nouns" {
+		t.Fatalf("tab on data table = %+v, want bind.data.to_nouns in minor.page.data.table", m)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "tab"})
+	if f := a.currentFacts(); !f.HasMinorMode("minor.page.data.nouns") || f.HasMinorMode("minor.page.data.table") {
+		t.Fatalf("after tab from table, minor modes = %v, want minor.page.data.nouns", f.MinorModes)
+	}
+
+	// Disabling parent minor.page.data also suppresses its sub-page modes.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "mode", ID: "minor.page.data"}, "enabled", false); err != nil {
+		t.Fatalf("disable minor.page.data: %v", err)
+	}
+	a.reloadCache()
+	if f := a.currentFacts(); f.HasMinorMode("minor.page.data.nouns") || f.HasMinorMode("minor.page.data.table") {
+		t.Fatalf("disabled parent minor.page.data must suppress sub-modes: %v", f.MinorModes)
 	}
 }

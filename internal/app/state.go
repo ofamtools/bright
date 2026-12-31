@@ -711,6 +711,9 @@ func (u *uiState) minorModesForFacts(f domain.Facts) []string {
 			if !pageModesOn || f.LiveAttach || f.OverlayOpen || (f.MajorMode != "" && f.MajorMode != "normal") {
 				continue
 			}
+			if owner, ok := keymap.PageMinorModeOwner(m.ID); ok && keymap.IsSubPageMinorMode(m.ID) && u.isPageMinorModeDisabled("minor.page."+owner) {
+				continue
+			}
 		}
 		if strings.TrimSpace(m.StringProp("targetKind")) != "" {
 			continue

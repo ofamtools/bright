@@ -423,6 +423,86 @@
       "targetKind": "",
       "title": "Pending Writes Page Mode",
       "when": "page==writes"
+    },
+    "minor.page.checklists.items": {
+      "description": "Sub-page mode active when the items panel has focus on Checklists.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Checklists Items Mode",
+      "when": "page==checklists && !listsFocus"
+    },
+    "minor.page.checklists.lists": {
+      "description": "Sub-page mode active when the lists panel has focus on Checklists.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Checklists Lists Mode",
+      "when": "page==checklists && listsFocus==true"
+    },
+    "minor.page.data.nouns": {
+      "description": "Sub-page mode active when the nouns sidebar has focus on Data Explorer.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Data Nouns Mode",
+      "when": "page==data && focus==nouns"
+    },
+    "minor.page.data.table": {
+      "description": "Sub-page mode active when the table has focus on Data Explorer.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Data Table Mode",
+      "when": "page==data && focus==table"
+    },
+    "minor.page.focus.filter": {
+      "description": "Sub-page mode active while navigating inside the filter bar on Focus.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Focus Filter Bar Mode",
+      "when": "page==focus && filterInside==true"
+    },
+    "minor.page.focus.welcome": {
+      "description": "Sub-page mode active when the empty-workspace welcome cards have focus on Focus.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Focus Welcome Mode",
+      "when": "page==focus && welcome==true"
+    },
+    "minor.page.helpers.call": {
+      "description": "Sub-page mode active while inspecting a helper call on Helpers.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Helpers Call Detail Mode",
+      "when": "page==helpers && side==call"
+    },
+    "minor.page.helpers.list": {
+      "description": "Sub-page mode active on the helper calls list on Helpers.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Helpers List Mode",
+      "when": "page==helpers && side==list"
+    },
+    "minor.page.tags.fields": {
+      "description": "Sub-page mode active when the tag fields panel has focus on Tags.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Tags Fields Mode",
+      "when": "page==tags && side==fields"
+    },
+    "minor.page.whatsnew.open": {
+      "description": "Sub-page mode active when a release drawer is open on What's New.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "What's New Open Release Mode",
+      "when": "page==whatsnew && release==open"
     }
   },
   "settings": {

@@ -87,8 +87,8 @@ func TestHasCustomMatchAndAnalyzeGaps(t *testing.T) {
 	}
 
 	report := AnalyzeGaps(NewResolver(cat, nil).AllBindings())
-	if !slices.Contains(report.OpenLower, "q") {
-		t.Fatalf("expected q in OpenLower, got %v", report.OpenLower)
+	if !slices.Contains(report.MinorOnlyLower, "q") {
+		t.Fatalf("expected q in MinorOnlyLower, got open=%v minorOnly=%v", report.OpenLower, report.MinorOnlyLower)
 	}
 	if !slices.Contains(report.OpenCtrl, "ctrl+x") {
 		t.Fatalf("expected ctrl+x in OpenCtrl, got %v", report.OpenCtrl)

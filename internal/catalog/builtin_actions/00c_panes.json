@@ -480,7 +480,6 @@
       "tier": "atomic",
       "mode": "minor.pane.live",
       "shortLabel": "detach",
-      "when": "liveAttach",
       "surface": "window"
     },
     {
@@ -553,7 +552,6 @@
       "mode": "minor.page.agents",
       "defaultKey": "W",
       "shortLabel": "task panes",
-      "when": "page==agents",
       "surface": "window"
     },
     {
@@ -566,7 +564,6 @@
       "mode": "minor.page.agents",
       "defaultKey": "alt+a",
       "shortLabel": "stop idle",
-      "when": "page==agents",
       "destructive": true,
       "params": [
         {

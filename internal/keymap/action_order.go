@@ -43,8 +43,8 @@ func (c ActionContext) onAnyRecord(sp catalog.ActionSpec) bool {
 }
 
 func (c ActionContext) place(sp catalog.ActionSpec) (Scope, int, bool) {
-	if pageID, ok := strings.CutPrefix(sp.Mode, "minor.page."); ok {
-		if (slices.Contains(c.OwnModes, sp.Mode) || c.Facts.Page == pageID) && EvalWhen(sp.When, c.Facts) {
+	if pageID, ok := PageMinorModeOwner(sp.Mode); ok {
+		if (slices.Contains(c.OwnModes, sp.Mode) || (!IsSubPageMinorMode(sp.Mode) && c.Facts.Page == pageID)) && EvalWhen(sp.When, c.Facts) {
 			return ScopePage, 0, true
 		}
 		return ScopeOther, 0, c.Others

@@ -97,22 +97,23 @@ type composedModeGroup struct {
 	facts domain.Facts
 }
 
-// composedMinorModeClashes finds keys claimed by two different actions across minor modes
-// active simultaneously under group.facts (without mutually exclusive when/kind guards).
+// composedMinorModeClashes finds keys claimed by two different actions on the same
+// ContextChain ring across minor modes active simultaneously under group.facts.
 func composedMinorModeClashes(bindings []keymap.Binding, groups []composedModeGroup) []string {
 	var clashes []string
 	for _, g := range groups {
-		seen := map[string]keymap.Binding{}
+		seen := map[string][]keymap.Binding{}
 		for _, b := range bindings {
 			if !slices.Contains(g.modes, b.Mode) || !keymap.EvalWhen(b.When, g.facts) {
 				continue
 			}
-			if prev, ok := seen[b.Key]; ok && prev.Mode != b.Mode && prev.Action != b.Action {
-				clashes = append(clashes, fmt.Sprintf("%s: key %q collides between %s (%s) and %s (%s)",
-					g.name, b.Key, prev.Mode, prev.Action, b.Mode, b.Action))
-				continue
+			for _, prev := range seen[b.Key] {
+				if prev.Mode != b.Mode && prev.Action != b.Action && !keymap.ShadowsCleanly(prev, b) {
+					clashes = append(clashes, fmt.Sprintf("%s: key %q collides between %s (%s) and %s (%s)",
+						g.name, b.Key, prev.Mode, prev.Action, b.Mode, b.Action))
+				}
 			}
-			seen[b.Key] = b
+			seen[b.Key] = append(seen[b.Key], b)
 		}
 	}
 	return clashes

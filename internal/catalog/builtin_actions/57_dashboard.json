@@ -33,7 +33,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "O",
       "shortLabel": "open",
-      "when": "focusedKind!=dir && focusedKind!=file",
       "surface": "window"
     },
     {
@@ -190,7 +189,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "X",
       "shortLabel": "cancel",
-      "when": "focusedKind!=service",
       "surface": "window"
     },
     {

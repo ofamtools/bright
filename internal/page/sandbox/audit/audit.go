@@ -223,10 +223,11 @@ func modeMatches(mode string, f domain.Facts) bool {
 	if mode == "" || mode == "global" || mode == f.MajorMode {
 		return true
 	}
-	if pageID, ok := strings.CutPrefix(mode, "minor.page."); ok {
+	if rest, ok := strings.CutPrefix(mode, "minor.page."); ok {
 		if f.MajorMode != "normal" {
 			return false
 		}
+		pageID, _, _ := strings.Cut(rest, ".")
 		return f.Page == "" || f.Page == pageID || f.HasMinorMode(mode)
 	}
 	if strings.HasPrefix(mode, "minor.") {

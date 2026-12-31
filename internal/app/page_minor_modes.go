@@ -47,12 +47,23 @@ func (a *App) pageMinorOverride(id pageID, keyName string, factsNow func() domai
 		if rec.BoolProp("archived") {
 			continue
 		}
-		if strings.TrimSpace(rec.StringProp("mode")) != wantMode {
+		recMode := strings.TrimSpace(rec.StringProp("mode"))
+		owner, ok := keymap.PageMinorModeOwner(recMode)
+		if !ok || owner != string(id) || a.ui.isPageMinorModeDisabled(recMode) {
 			continue
 		}
 		recKey := strings.Join(strings.Fields(strings.TrimSpace(rec.StringProp("key"))), " ")
 		if recKey != normKey {
 			continue
+		}
+		if keymap.IsSubPageMinorMode(recMode) {
+			if !factsLoaded {
+				facts = factsNow()
+				factsLoaded = true
+			}
+			if !facts.HasMinorMode(recMode) {
+				continue
+			}
 		}
 		if when := strings.TrimSpace(rec.StringProp("when")); when != "" {
 			if !factsLoaded {
@@ -119,11 +130,10 @@ func (a *App) pageCommand(args map[string]any) (dispatch.Result, error) {
 	return dispatch.Result{}, nil
 }
 
-// pageMinorCommand finds an active minor.page.<id> binding for keyName that sends a page.Command.
+// pageMinorCommand finds an active minor.page.<id> (or sub-mode) binding for keyName that sends a page.Command.
 func (a *App) pageMinorCommand(id pageID, keyName string, facts domain.Facts) (page.Command, bool) {
-	wantMode := "minor.page." + string(id)
 	for _, b := range a.keymap.ActiveBindings(facts) {
-		if b.Mode == wantMode && b.Key == keyName && b.Action == pageCommandAction {
+		if owner, ok := keymap.PageMinorModeOwner(b.Mode); ok && owner == string(id) && b.Key == keyName && b.Action == pageCommandAction {
 			return pageCommandIntent(b.Args)
 		}
 	}

@@ -358,6 +358,11 @@ func (a *App) aboutListFacts(f page.Facts) domain.Facts {
 			facts.Extra["pageModeOff"] = modeID
 		} else {
 			facts.MinorModes = []string{modeID}
+			for _, mm := range a.ui.minorModesForFacts(facts) {
+				if owner, ok := keymap.PageMinorModeOwner(mm); ok && owner == facts.Page {
+					facts.AddMinorModes(mm)
+				}
+			}
 		}
 	}
 	return facts

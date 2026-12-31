@@ -202,6 +202,30 @@ func TestModeMetaActions(t *testing.T) {
 	}
 }
 
+func TestClassifyOverlapsRespectsRingAndSubModePrecedence(t *testing.T) {
+	clashes, safe := classifyOverlaps([]keymap.Binding{
+		{Key: "r", Mode: "minor.task", Action: "task.run"},
+		{Key: "r", Mode: "minor.page.releases", Action: "releases.refresh"},
+		{Key: "tab", Mode: "minor.page.data.table", Action: "data.to_nouns"},
+		{Key: "tab", Mode: "minor.page.data", Action: "data.next"},
+		{Key: "x", Mode: "minor.page.data", Action: "data.one"},
+		{Key: "x", Mode: "minor.page.data", Action: "data.two"},
+	}, "")
+	if len(clashes) != 1 || clashes[0].Key != "x" {
+		t.Fatalf("expected exactly 1 same-ring clash on 'x', got clashes=%+v", clashes)
+	}
+	reasons := map[string]string{}
+	for _, s := range safe {
+		reasons[s.Key] = s.Reason
+	}
+	if reasons["r"] != "ring precedence" {
+		t.Errorf("expected 'r' to be safe with reason 'ring precedence', got %q", reasons["r"])
+	}
+	if reasons["tab"] != "sub-mode precedence" {
+		t.Errorf("expected 'tab' to be safe with reason 'sub-mode precedence', got %q", reasons["tab"])
+	}
+}
+
 func TestNounMetaActions(t *testing.T) {
 	ctx := context.Background()
 	st, cat := setupStore(t)

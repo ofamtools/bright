@@ -35,11 +35,16 @@ const (
 	ScopeOther   = okeymap.ScopeOther
 )
 
-func ScopeLabel(s Scope) string                 { return okeymap.ScopeLabel(s) }
-func IsPageScopedWhen(expr string) bool         { return okeymap.IsPageScopedWhen(expr) }
-func IsPageMinorMode(mode string) bool          { return okeymap.IsPageMinorMode(mode) }
-func BindingScope(b Binding) Scope              { return okeymap.BindingScope(toLibBinding(b)) }
-func CanMeet(a, b Binding) bool                 { return okeymap.CanMeet(toLibBinding(a), toLibBinding(b)) }
+func ScopeLabel(s Scope) string                     { return okeymap.ScopeLabel(s) }
+func IsPageScopedWhen(expr string) bool             { return okeymap.IsPageScopedWhen(expr) }
+func IsPageMinorMode(mode string) bool              { return okeymap.IsPageMinorMode(mode) }
+func IsSubPageMinorMode(mode string) bool           { return okeymap.IsSubPageMinorMode(mode) }
+func PageMinorModeOwner(mode string) (string, bool) { return okeymap.PageMinorModeOwner(mode) }
+func BindingScope(b Binding) Scope                  { return okeymap.BindingScope(toLibBinding(b)) }
+func CanMeet(a, b Binding) bool                     { return okeymap.CanMeet(toLibBinding(a), toLibBinding(b)) }
+func ShadowsCleanly(a, b Binding) bool {
+	return okeymap.ShadowsCleanly(toLibBinding(a), toLibBinding(b))
+}
 func CompactKey(key string) string              { return okeymap.CompactKey(key) }
 func EvalWhen(expr string, f domain.Facts) bool { return domain.EvalWhen(expr, f) }
 
