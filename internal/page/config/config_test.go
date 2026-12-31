@@ -262,3 +262,58 @@ func TestSearchHighlightsInsideTheValueOfASetting(t *testing.T) {
 		}
 	}
 }
+
+type keyWorld struct {
+	world
+	keyHintsOff bool
+	modeKeys    map[string]string
+}
+
+func (k keyWorld) Flag(setting string, fallback bool) bool {
+	if setting == domain.ChromeKeyHintsSetting && k.keyHintsOff {
+		return false
+	}
+	return k.world.Flag(setting, fallback)
+}
+func (k keyWorld) KeyFor(action string) string           { return k.modeKeys["normal:"+action] }
+func (k keyWorld) KeyForMode(action, mode string) string { return k.modeKeys[mode+":"+action] }
+func (k keyWorld) PageKey(string) string                 { return "" }
+func (k keyWorld) MuxLeader() string                     { return "" }
+
+func TestConfigTabStripShowsLiveSubtabKeycapAndHonorsOptOut(t *testing.T) {
+	s := keyWorld{modeKeys: map[string]string{"minor.trait.tabs:ui.subtab.cycle": "tab"}}
+	p := Spec().New()
+	sc, pal := render.NewScreen(160, 20), render.DefaultPalette()
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 20}, Palette: pal, Live: true}, s)
+	tabRow := ""
+	for x := range 160 {
+		cell := sc.CellAt(x, 1)
+		if cell.FG == pal.Focus || cell.BG == pal.Focus || cell.BG == pal.FocusBg {
+			t.Errorf("config tab strip cell (%d,1) must not use exclusive Focus color", x)
+		}
+		if cell.Rune == 0 {
+			tabRow += " "
+		} else {
+			tabRow += string(cell.Rune)
+		}
+	}
+	if !strings.Contains(tabRow, " tab ") {
+		t.Errorf("expected live 'tab' keycap hint in Config tab strip, got:\n%s", tabRow)
+	}
+
+	s.keyHintsOff = true
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 20}, Palette: pal, Live: true}, s)
+	offTabRow := ""
+	for x := range 160 {
+		r := sc.CellAt(x, 1).Rune
+		if r == 0 {
+			offTabRow += " "
+		} else {
+			offTabRow += string(r)
+		}
+	}
+	if strings.Contains(offTabRow, " tab ") {
+		t.Errorf("ui.chrome_key_hints=false must hide 'tab' keycap from Config tab strip, got:\n%s", offTabRow)
+	}
+}

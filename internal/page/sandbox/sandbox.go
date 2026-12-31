@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/sandbox/audit"
 	"ofam.dev/mabuchii/internal/page/sandbox/basekeys"
@@ -96,10 +97,16 @@ func New() *Page {
 func (p *Page) Keep(page.Snapshot) any                      { return p.capturing }
 func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) { page.ReadKept(raw, &p.capturing) }
 
-// Spec registers the Binding Sandbox page with the app shell; all browse keys live in
-// minor.page.sandbox.
+// Spec registers the Binding Sandbox page with the app shell; browse keys live in
+// minor.page.sandbox and Level 1/2 cycling runs via minor.trait.tabs & minor.trait.views.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return New() }}
+	return page.Spec{
+		New: func() page.Page { return New() },
+		Cycles: cycles.All(
+			cycles.Pair(cycles.Subtab, "sandboxMode==browse", "view_next", "view_prev"),
+			cycles.Pair(cycles.View, "sandboxMode==browse", "filter_cycle", "filter_prev"),
+		),
+	}
 }
 
 // RecordKey creates an intent that feeds a decoded terminal KeyEvent into the Sandbox page.
@@ -312,13 +319,15 @@ func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 		if p.inKeyboxGrid(s) {
 			return p.moveGridPill(s, 0, -1)
 		}
-	case "filter_cycle":
+	case "filter_cycle", "filter_prev":
+		delta := stepDelta(cmd.Name, "filter_prev")
 		if p.inKeyboxGrid(s) {
-			p.gridFilter = (p.gridFilter + 1) % keyboxes.FilterCount
+			n := int(keyboxes.FilterCount)
+			p.gridFilter = keyboxes.Filter((int(p.gridFilter) + delta + n) % n)
 			p.gridPillIdx, p.gridScrollY = 0, 0
 			return []page.Effect{page.Status{Text: "Key Boxes filter -> " + keyboxes.FilterLabel(p.gridFilter)}}
 		}
-		p.filter = (p.filter + 1) % 4
+		p.filter = (p.filter + delta + 4) % 4
 		p.host.Reset()
 		return []page.Effect{page.Status{Text: "Filter -> " + []string{"All", "Free / Safe", "Claimed / Bound", "Custom / Clashes"}[p.filter]}}
 	case "sim_page":

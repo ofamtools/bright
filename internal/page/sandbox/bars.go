@@ -14,13 +14,8 @@ import (
 	"ofam.dev/o-tui/value"
 )
 
-type tabSpec struct {
-	id, label, short string
-	idx, count       int
-}
-
-var listFilters = []struct{ id, label string }{
-	{"all", "All"}, {"free", "Free / Safe"}, {"used", "Used / Bound"}, {"issues", "Issues"},
+var listFilters = []keyboxes.ListFilterItem{
+	{ID: "all", Label: "All"}, {ID: "free", Label: "Free / Safe"}, {ID: "used", Label: "Used / Bound"}, {ID: "issues", Label: "Issues"},
 }
 
 func (p *Page) inKeyboxGrid(s page.Snapshot) bool {
@@ -64,6 +59,18 @@ func (p *Page) handleClick(in page.Click, s page.Snapshot) ([]page.Effect, bool)
 		return nil, true
 	case "sandbox_filter":
 		return p.selectFilterChip(in.ID, in.Index, s), true
+	case "sandbox_cycle":
+		return p.handleCommand(page.Command{Name: in.ID}, s), true
+	case "sandbox_sim":
+		switch in.ID {
+		case "mode":
+			return p.handleCommand(page.Command{Name: "sim_mode"}, s), true
+		case "page":
+			return p.handleCommand(page.Command{Name: "sim_page"}, s), true
+		case "noun":
+			return p.handleCommand(page.Command{Name: "sim_noun"}, s), true
+		}
+		return nil, true
 	case "keybox_pill":
 		if !p.inKeyboxGrid(s) {
 			return nil, true
@@ -115,8 +122,8 @@ func (p *Page) handleClick(in page.Click, s page.Snapshot) ([]page.Effect, bool)
 func (p *Page) selectTab(id string, idx int, s page.Snapshot) []page.Effect {
 	target := -1
 	for _, tb := range p.tabSpecs(s) {
-		if (id != "" && tb.id == id) || (id == "" && tb.idx == idx) {
-			target = tb.idx
+		if (id != "" && tb.ID == id) || (id == "" && tb.Idx == idx) {
+			target = tb.Idx
 			break
 		}
 	}
@@ -145,10 +152,10 @@ func (p *Page) selectFilterChip(id string, idx int, s page.Snapshot) []page.Effe
 		return []page.Effect{page.Status{Text: "Key Boxes filter -> " + keyboxes.FilterLabel(p.gridFilter)}}
 	}
 	for i, sp := range listFilters {
-		if sp.id == id || (id == "" && i == idx) {
+		if sp.ID == id || (id == "" && i == idx) {
 			p.filter = i
 			p.host.Reset()
-			return []page.Effect{page.Status{Text: "Filter -> " + sp.label}}
+			return []page.Effect{page.Status{Text: "Filter -> " + sp.Label}}
 		}
 	}
 	return nil
@@ -192,12 +199,12 @@ func (p *Page) jumpGridCard(s page.Snapshot, delta int) []page.Effect {
 	return nil
 }
 
-func (p *Page) tabSpecs(s page.Snapshot) []tabSpec {
+func (p *Page) tabSpecs(s page.Snapshot) []keyboxes.TabItem {
 	all := audit.LoadBindings(s)
-	tabs := []tabSpec{
-		{id: "capture", label: "Capture", short: "Cap", idx: 0, count: len(p.history)},
-		{id: "boxes", label: "Key Boxes", short: "Boxes", idx: 1, count: keyboxes.OpenCount(all, p.simContext())},
-		{id: "actions", label: "Actions", short: "Acts", idx: 2, count: len(audit.BuildActionRows(s, all))},
+	tabs := []keyboxes.TabItem{
+		{ID: "capture", Label: "Capture", Short: "Cap", Idx: 0, Count: len(p.history)},
+		{ID: "boxes", Label: "Key Boxes", Short: "Boxes", Idx: 1, Count: keyboxes.OpenCount(all, p.simContext())},
+		{ID: "actions", Label: "Actions", Short: "Acts", Idx: 2, Count: len(audit.BuildActionRows(s, all))},
 	}
 	if p.viewCount(s) >= 5 {
 		baseCnt, minorCnt := 0, 0
@@ -212,121 +219,42 @@ func (p *Page) tabSpecs(s page.Snapshot) []tabSpec {
 			}
 		}
 		tabs = append(tabs,
-			tabSpec{id: "base", label: "Base Bindings", short: "Base", idx: 3, count: baseCnt},
-			tabSpec{id: "minor", label: "Minor Modes", short: "Minor", idx: 4, count: minorCnt},
+			keyboxes.TabItem{ID: "base", Label: "Base Bindings", Short: "Base", Idx: 3, Count: baseCnt},
+			keyboxes.TabItem{ID: "minor", Label: "Minor Modes", Short: "Minor", Idx: 4, Count: minorCnt},
 		)
 	}
 	return tabs
 }
 
 func (p *Page) paintTabs(at declarative.Place) {
-	sc, pal, r := at.Canvas.Screen, at.Canvas.Palette, at.Rect
-	if sc == nil || r.W < 8 || r.H < 1 {
-		return
-	}
-	x, y, maxX := r.X, r.Y, r.X+r.W
+	pal := at.Canvas.Palette
 	modeLabel, modeBg := "◆ BROWSE", pal.Accent
+	active := p.activeView(at.Snapshot)
 	if p.capturing {
-		modeLabel, modeBg = "● CAPTURE", pal.Emerald
+		active, modeLabel, modeBg = 0, "● CAPTURE", pal.Emerald
 		if p.escPending {
 			modeLabel, modeBg = "● CAPTURE · esc/ctrl+g", pal.Amber
 		}
 	}
-	x = sc.DrawBadge(x, y, maxX, modeLabel, pal.Bg, modeBg, true) + 2
-
-	active := p.activeView(at.Snapshot)
-	if p.capturing {
-		active = 0
-	}
-	compact := r.W < 96
-	for _, tb := range p.tabSpecs(at.Snapshot) {
-		if x >= maxX-2 {
-			break
-		}
-		lbl := tb.label
-		if compact {
-			lbl = tb.short
-		}
-		text := fmt.Sprintf("%s (%d)", lbl, tb.count)
-		fg, bg, bold := pal.TextDim, pal.Surface, false
-		if tb.idx == active {
-			fg, bg, bold = pal.Bg, pal.Cyan, true
-			if p.capturing && tb.idx == 0 {
-				bg = pal.Emerald
-			}
-		}
-		x = sc.DrawBadgeHitZone(x, y, maxX, text, fg, bg, bold, "page", "sandbox_tab", tb.id, tb.idx) + 1
-	}
+	keyboxes.DrawTabs(at.Canvas.Screen, at.Rect, pal, at.Snapshot, p.tabSpecs(at.Snapshot), active, p.capturing, modeLabel, modeBg)
 }
 
 func (p *Page) paintFilters(at declarative.Place) {
-	sc, pal, r := at.Canvas.Screen, at.Canvas.Palette, at.Rect
-	if sc == nil || r.W < 8 || r.H < 1 {
-		return
-	}
-	s, x, y, maxX := at.Snapshot, r.X, r.Y, r.X+r.W
-	if p.capturing {
-		x = sc.DrawTruncated(x, y, maxX-x, fmt.Sprintf("%d/%d keys", len(p.history), maxHistory), pal.Muted, pal.Bg, 0) + 2
-		if sim := p.simLabel(); sim != "" && x < maxX-4 {
-			x = sc.DrawBadge(x, y, maxX, sim, pal.Violet, pal.SurfaceHi, false) + 1
-		}
-		if x < maxX-4 {
-			sc.DrawTruncated(x, y, maxX-x, "Press ANY key to inspect · esc esc or ctrl+g to browse", pal.Muted, pal.Bg, 0)
-		}
-		return
-	}
-	if p.inKeyboxGrid(s) {
-		x = sc.DrawTruncated(x, y, maxX-x, "Mod:", pal.Muted, pal.Bg, 0) + 1
-		for i, ms := range keyboxes.ModSpecs() {
-			if x >= maxX-2 {
-				break
-			}
-			active := p.gridMods&ms.Bit != 0
-			fg, bg, bold := pal.TextDim, pal.Surface, false
-			if active {
-				fg, bg, bold = pal.Bg, pal.Amber, true
-			}
-			x = sc.DrawBadgeHitZone(x, y, maxX, ms.Label, fg, bg, bold, "page", "sandbox_mod", ms.ID, i) + 1
-		}
-		if x < maxX-4 {
-			x = sc.DrawTruncated(x, y, maxX-x, "│", pal.Border, pal.Bg, 0) + 1
-		}
-		for i, sp := range keyboxes.Filters() {
-			if x >= maxX-2 {
-				break
-			}
-			x = sc.DrawFilterChipHitZone(x, y, maxX, sp.Label, p.gridFilter == sp.Filter, pal, "page", "sandbox_filter", sp.ID, i) + 1
-		}
-	} else if p.activeView(s) > 0 {
-		for i, sp := range listFilters {
-			if x >= maxX-2 {
-				break
-			}
-			x = sc.DrawFilterChipHitZone(x, y, maxX, sp.label, p.filter == i, pal, "page", "sandbox_filter", sp.id, i) + 1
-		}
-	}
-	if q := queryOf(s); q != "" && x < maxX-4 {
-		x = sc.DrawBadge(x, y, maxX, "/ "+q, pal.Amber, pal.SurfaceHi, true) + 1
-	}
-	if sim := p.simLabel(); sim != "" && x < maxX-4 {
-		x = sc.DrawBadge(x, y, maxX, sim, pal.Violet, pal.SurfaceHi, false) + 1
-	}
-	if p.inKeyboxGrid(s) {
+	s := at.Snapshot
+	inGrid := p.inKeyboxGrid(s)
+	top, vh, totalH := 0, 0, 0
+	if inGrid {
 		lay := p.gridLayout(s)
-		_, vh := p.gridViewportSize()
-		if lay.TotalH > vh {
-			top := lay.ClampScroll(p.gridScrollY, vh)
-			sc.DrawScrollBadge(maxX, y, top, min(vh, lay.TotalH-top), lay.TotalH, pal, pal.Bg)
-			return
-		}
-		if x < maxX-8 {
-			sc.DrawTruncated(x+1, y, maxX-x-1, "h/j/k/l move · {/} card · enter/b bind · f filter · / search", pal.Muted, pal.Bg, 0)
-		}
-		return
+		_, vh = p.gridViewportSize()
+		top, totalH = lay.ClampScroll(p.gridScrollY, vh), lay.TotalH
 	}
-	if x < maxX-8 {
-		sc.DrawTruncated(x+1, y, maxX-x-1, "tab view · f filter · / search · enter/b bind · u toggle · x unbind · R reset", pal.Muted, pal.Bg, 0)
-	}
+	keyboxes.DrawFilters(at.Canvas.Screen, at.Rect, at.Canvas.Palette, keyboxes.FilterBar{
+		Snapshot: s, Capturing: p.capturing, CaptureCount: len(p.history), CaptureMax: maxHistory,
+		CapturePrompt: "Press ANY key to inspect · esc esc or ctrl+g to browse",
+		InGrid:        inGrid, ActiveView: p.activeView(s), GridMods: p.gridMods, GridFilter: p.gridFilter,
+		ListFilter: p.filter, ListFilters: listFilters, Query: queryOf(s),
+		Sim: p.simContext(), SimLabel: p.simLabel(), ScrollTop: top, ScrollViewH: vh, ScrollTotalH: totalH,
+	})
 }
 
 func (p *Page) paintLegend(at declarative.Place) {

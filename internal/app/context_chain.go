@@ -76,6 +76,11 @@ func (a *App) factsWithoutOverlay(facts domain.Facts) domain.Facts {
 	place := facts
 	if place.Page == sideTabsPage { // the list has only its own mode, as in baseFacts
 		place.HasFocus, place.FocusedKind, place.FocusedID, place.FocusedProps = false, "", "", nil
+	} else if place.MajorMode == "normal" && !place.LiveAttach {
+		if here, ok := a.hostedFacts(); ok {
+			place.Extra = a.withCycleFacts(place.Extra, here)
+			facts.Extra = place.Extra
+		}
 	}
 	facts.MinorModes = a.ui.minorModesForFacts(place)
 	facts.AddMinorModes(had...)

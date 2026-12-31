@@ -35,6 +35,14 @@ func (p *Page) paintTabs(at declarative.Place) {
 			c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: startX, Y: y, W: endX - startX, H: 1}, Scope: "page", Kind: "tab", ID: tb.kind, Index: i})
 		}
 	}
+	if at.Snapshot != nil && at.Snapshot.Flag(domain.ChromeKeyHintsSetting, true) {
+		if tabKey := page.CompactKey(cmp.Or(
+			page.KeyForMode(at.Snapshot, "ui.subtab.cycle", "minor.trait.tabs"),
+			page.KeyFor(at.Snapshot, "ui.subtab.cycle"),
+		)); tabKey != "" && tx+utf8.RuneCountInString(tabKey)+2 < right {
+			tx = c.Screen.DrawBadge(tx, y, right, tabKey, pal.Muted, pal.SurfaceHi, false) + 1
+		}
+	}
 	if t.kind == "setting" && p.categoryFilter != "" {
 		tx = c.Screen.DrawBadge(tx+1, y, right, domain.SettingCategoryLabel(p.categoryFilter), pal.Bg, pal.Violet, true) + 1
 	}

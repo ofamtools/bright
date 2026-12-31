@@ -595,6 +595,9 @@ func (a *App) baseFacts() domain.Facts {
 			f.Extra["pageModeOff"] = modeID
 		}
 	}
+	if f.MajorMode == "normal" && !f.OverlayOpen && !f.LiveAttach {
+		f.Extra = a.withCycleFacts(f.Extra, here)
+	}
 	f.TermVisible = a.focusedTerminalVisible(rec, here)
 	f.MinorModes = a.ui.minorModesForFacts(f)
 	f.AddMinorModes(here.MinorModes...)

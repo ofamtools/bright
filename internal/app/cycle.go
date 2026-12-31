@@ -7,8 +7,44 @@ import (
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/cycles"
 )
+
+func (a *App) cycleHolds(f page.Facts) func(string) bool {
+	guards := a.ui.keyGuards()
+	maps.Copy(guards, f.Extra)
+	maps.Copy(guards, f.Guards)
+	return func(when string) bool { return keymap.EvalWhen(when, domain.Facts{Extra: guards}) }
+}
+
+func (a *App) hasCycle(of string, f page.Facts) bool {
+	spec := a.hosted.spec(a.ui.currentPage())
+	if spec.Cycles == nil {
+		return false
+	}
+	next, back := spec.Cycles(of, a.cycleHolds(f))
+	return next != nil || back != nil
+}
+
+func (a *App) withCycleFacts(extra map[string]string, f page.Facts) map[string]string {
+	subtabs := a.hasCycle(cycles.Subtab, f)
+	views := a.hasCycle(cycles.View, f)
+	if !subtabs && !views {
+		return extra
+	}
+	out := maps.Clone(extra)
+	if out == nil {
+		out = map[string]string{}
+	}
+	if subtabs {
+		out["hasSubtabs"] = "true"
+	}
+	if views {
+		out["hasViews"] = "true"
+	}
+	return out
+}
 
 // cycleAction runs the action behind a key of the t menu. For subtabs, the row of tabs that the
 // page stands in, such as Work, counts before the tabs of the page itself.
@@ -24,10 +60,7 @@ func (a *App) cycleAction(id string, step int) (dispatch.Result, bool, error) {
 		return a.stepWorkTab(cmp.Or(step, 1)), true, nil
 	}
 	f, _ := a.hostedFacts()
-	guards := a.ui.keyGuards()
-	maps.Copy(guards, f.Extra)
-	holds := func(when string) bool { return keymap.EvalWhen(when, domain.Facts{Extra: guards}) }
-	in := cycles.Next(a.hosted.spec(a.ui.currentPage()), of, step, holds)
+	in := cycles.Next(a.hosted.spec(a.ui.currentPage()), of, step, a.cycleHolds(f))
 	if in == nil {
 		return dispatch.Result{Message: none}, true, nil
 	}

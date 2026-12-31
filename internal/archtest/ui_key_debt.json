@@ -118,7 +118,7 @@
   "internal/page/runs/detail_values.go": 12,
   "internal/page/runs/list_values.go": 13,
   "internal/page/sandbox/audit/views.go": 5,
-  "internal/page/sandbox/bars.go": 5,
+  "internal/page/sandbox/bars.go": 3,
   "internal/page/sandbox/minormodes/minormodes.go": 1,
   "internal/page/sandbox/sandbox.go": 9,
   "internal/page/schedules/schedules.go": 2,

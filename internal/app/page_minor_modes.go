@@ -149,9 +149,9 @@ func (a *App) pageMinorCommand(id pageID, keyName string, facts domain.Facts) (p
 	return page.Command{}, false
 }
 
-// pageBinds reports whether the page on the screen has a binding of its own for a key now.
+// pageBinds reports whether the page on the screen has a page or trait minor mode binding for a key now.
 func (a *App) pageBinds(key string) bool {
 	return slices.ContainsFunc(a.keymap.ActiveBindings(a.currentFacts()), func(b keymap.Binding) bool {
-		return b.Key == key && keymap.IsPageMinorMode(b.Mode)
+		return b.Key == key && (keymap.IsPageMinorMode(b.Mode) || keymap.IsTraitMinorMode(b.Mode))
 	})
 }

@@ -32,6 +32,14 @@
       "title": "Split Layout Trait Mode",
       "when": "side || focus==nouns || focus==table || page==checklists || page==usage"
     },
+    "minor.trait.tabs": {
+      "description": "Reusable component minor mode active on pages with Level 1 tabs or subtabs (tab/backtab cycling via ui.subtab.cycle).",
+      "enabled": true,
+      "priority": 40,
+      "targetKind": "",
+      "title": "Tabs Trait Mode",
+      "when": "hasSubtabs==true"
+    },
     "minor.trait.tree": {
       "description": "Reusable component minor mode active on hierarchical tree views and foldable outline records (tasks, checklists, lanes).",
       "enabled": true,
@@ -39,6 +47,14 @@
       "targetKind": "",
       "title": "Tree View Trait Mode",
       "when": "focusedKind==task || focusedKind==checklist_item || page==tasks || page==checklists || page==lanes"
+    },
+    "minor.trait.views": {
+      "description": "Reusable component minor mode active on pages with Level 2 views or filter strips ([/] cycling via ui.view.cycle).",
+      "enabled": true,
+      "priority": 40,
+      "targetKind": "",
+      "title": "Views Trait Mode",
+      "when": "hasViews==true"
     }
   }
 }

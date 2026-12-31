@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/sandbox/audit"
 	"ofam.dev/mabuchii/internal/page/sandbox/minormodes"
 	"ofam.dev/mabuchii/internal/render"
@@ -784,5 +785,131 @@ func TestMinorModesViewShowsPageMinorModesSectionAndBadges(t *testing.T) {
 		if !strings.HasPrefix(r.Mode, "minor.page.") || !strings.Contains(r.Composed, "page-scoped") {
 			t.Errorf("unexpected page minor mode row: %+v", r)
 		}
+	}
+}
+
+func TestFilterPrevClickableSimPillsAndLiveKeycapHints(t *testing.T) {
+	baseBindings := []domain.Record{
+		{Kind: "binding", ID: "bind.trait.tabs.next", Props: map[string]any{"key": "tab", "mode": "minor.trait.tabs", "action": "ui.subtab.cycle", "args": map[string]any{"delta": 1}, "enabled": true, "builtin": true, "priority": 40}},
+		{Kind: "binding", ID: "bind.trait.tabs.prev", Props: map[string]any{"key": "backtab", "mode": "minor.trait.tabs", "action": "ui.subtab.cycle", "args": map[string]any{"delta": -1}, "enabled": true, "builtin": true, "priority": 40}},
+		{Kind: "binding", ID: "bind.trait.views.next", Props: map[string]any{"key": "]", "mode": "minor.trait.views", "action": "ui.view.cycle", "args": map[string]any{"delta": 1}, "enabled": true, "builtin": true, "priority": 40}},
+		{Kind: "binding", ID: "bind.trait.views.prev", Props: map[string]any{"key": "[", "mode": "minor.trait.views", "action": "ui.view.cycle", "args": map[string]any{"delta": -1}, "enabled": true, "builtin": true, "priority": 40}},
+		{Kind: "binding", ID: "bind.sandbox.filter", Props: map[string]any{"key": "f", "mode": "minor.page.sandbox", "action": "ui.page.command", "args": map[string]any{"command": "filter_cycle"}, "enabled": true, "builtin": true, "priority": 50}},
+		{Kind: "binding", ID: "bind.sandbox.sim_mode", Props: map[string]any{"key": "m", "mode": "minor.page.sandbox", "action": "ui.page.command", "args": map[string]any{"command": "sim_mode"}, "enabled": true, "builtin": true, "priority": 50}},
+		{Kind: "binding", ID: "bind.sandbox.sim_page", Props: map[string]any{"key": "p", "mode": "minor.page.sandbox", "action": "ui.page.command", "args": map[string]any{"command": "sim_page"}, "enabled": true, "builtin": true, "priority": 50}},
+		{Kind: "binding", ID: "bind.sandbox.sim_noun", Props: map[string]any{"key": "n", "mode": "minor.page.sandbox", "action": "ui.page.command", "args": map[string]any{"command": "sim_noun"}, "enabled": true, "builtin": true, "priority": 50}},
+	}
+	s := fakeSnap{bindings: baseBindings}
+
+	// 1. Spec().Cycles exposes both Subtab and View under sandboxMode==browse and stays off during capture.
+	spec := Spec()
+	browseHolds := func(w string) bool { return w == "" || w == "sandboxMode==browse" }
+	captureHolds := func(w string) bool { return w == "" }
+	if next := cycles.Next(spec, cycles.Subtab, 1, browseHolds); next != (page.Command{Name: "view_next"}) {
+		t.Fatalf("Subtab +1 = %+v, want view_next", next)
+	}
+	if prev := cycles.Next(spec, cycles.Subtab, -1, browseHolds); prev != (page.Command{Name: "view_prev"}) {
+		t.Fatalf("Subtab -1 = %+v, want view_prev", prev)
+	}
+	if next := cycles.Next(spec, cycles.View, 1, browseHolds); next != (page.Command{Name: "filter_cycle"}) {
+		t.Fatalf("View +1 = %+v, want filter_cycle", next)
+	}
+	if prev := cycles.Next(spec, cycles.View, -1, browseHolds); prev != (page.Command{Name: "filter_prev"}) {
+		t.Fatalf("View -1 = %+v, want filter_prev", prev)
+	}
+	if got := cycles.Next(spec, cycles.Subtab, 1, captureHolds); got != nil {
+		t.Fatalf("Subtab during capture must be nil, got %+v", got)
+	}
+	if got := cycles.Next(spec, cycles.View, 1, captureHolds); got != nil {
+		t.Fatalf("View during capture must be nil, got %+v", got)
+	}
+
+	// 2. filter_cycle and filter_prev cycle forward and backward cleanly.
+	p := New()
+	p.Do(page.Settle{W: 160, H: 36, Scrolloff: 2}, s)
+	eff := p.Do(page.Command{Name: "filter_cycle"}, s)
+	if st, ok := eff[0].(page.Status); !ok || !strings.Contains(st.Text, "Open") {
+		t.Fatalf("filter_cycle status = %+v, want Open", eff)
+	}
+	eff = p.Do(page.Command{Name: "filter_prev"}, s)
+	if st, ok := eff[0].(page.Status); !ok || !strings.Contains(st.Text, "All Keys") {
+		t.Fatalf("filter_prev status = %+v, want All Keys", eff)
+	}
+	eff = p.Do(page.Command{Name: "filter_prev"}, s)
+	if st, ok := eff[0].(page.Status); !ok || !strings.Contains(st.Text, "Clashes") {
+		t.Fatalf("filter_prev wrap status = %+v, want Clashes", eff)
+	}
+	p.Do(page.Command{Name: "filter_cycle"}, s) // back to All Keys
+
+	// 3. Render shows live keycap hints on Tabs, Filters, and always-visible clickable Simulate pills.
+	sc := render.NewScreen(160, 36)
+	pal := render.DefaultPalette()
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 36}, Palette: pal, Live: true}, s)
+	txt := screenText(sc)
+	for _, want := range []string{"⇧tab", "tab", "[m] Mode: all", "[p] Page", "[n] Noun"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("expected Key Boxes toolbars to render %q, got:\n%s", want, txt)
+		}
+	}
+	modeHit, ok := sc.FindHit("page", "sandbox_sim", "mode", 0)
+	if !ok {
+		t.Fatalf("expected clickable sandbox_sim mode HitZone")
+	}
+	if _, ok := sc.FindHit("page", "sandbox_cycle", "view_next", 1); !ok {
+		t.Errorf("expected clickable sandbox_cycle view_next keycap HitZone")
+	}
+	if _, ok := sc.FindHit("page", "sandbox_cycle", "filter_prev", -1); !ok {
+		t.Errorf("expected clickable sandbox_cycle filter_prev keycap HitZone")
+	}
+
+	// Toolbar rows (y=1 tabs, y=2 filters) must never use exclusive pal.Focus.
+	for y := 1; y <= 2; y++ {
+		for x := range 160 {
+			c := sc.CellAt(x, y)
+			if c.FG == pal.Focus || c.BG == pal.Focus || c.BG == pal.FocusBg {
+				t.Errorf("toolbar cell (%d,%d) must not use exclusive Focus color", x, y)
+			}
+		}
+	}
+
+	// 4. Clicking Mode pill cycles sim_mode (all -> normal) and updates the pill label.
+	eff = p.Do(page.Click{Kind: modeHit.Kind, ID: modeHit.ID, Index: modeHit.Index}, s)
+	if st, ok := eff[0].(page.Status); !ok || !strings.Contains(st.Text, "normal") {
+		t.Fatalf("clicking mode pill status = %+v, want normal", eff)
+	}
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 36}, Palette: pal, Live: true}, s)
+	if !strings.Contains(screenText(sc), "[m] Mode: normal") {
+		t.Errorf("expected updated pill '[m] Mode: normal' after click")
+	}
+
+	// 5. Rebinding sim_mode to M updates the rendered keycap live.
+	rebound := fakeSnap{bindings: append(slices.Clone(baseBindings), domain.Record{
+		Kind: "binding", ID: "user.sandbox.sim_mode",
+		Props: map[string]any{"key": "M", "mode": "minor.page.sandbox", "action": "ui.page.command", "args": map[string]any{"command": "sim_mode"}, "enabled": true, "builtin": false, "priority": 100},
+	})}
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 36}, Palette: pal, Live: true}, rebound)
+	if !strings.Contains(screenText(sc), "[M] Mode: normal") {
+		t.Errorf("expected rebound live keycap '[M] Mode: normal'")
+	}
+
+	// 6. Opt-out ui.chrome_key_hints=false hides keycap hints while keeping clickable Mode pill visible.
+	off := s
+	off.flags = map[string]bool{domain.ChromeKeyHintsSetting: false}
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 36}, Palette: pal, Live: true}, off)
+	offTxt := screenText(sc)
+	for _, hidden := range []string{"⇧tab", "[m] Mode:", "[p] Page", "[n] Noun"} {
+		if strings.Contains(offTxt, hidden) {
+			t.Errorf("ui.chrome_key_hints=false must hide %q, got:\n%s", hidden, offTxt)
+		}
+	}
+	if !strings.Contains(offTxt, "Mode: normal") {
+		t.Errorf("ui.chrome_key_hints=false must keep clickable 'Mode: normal' pill visible")
+	}
+	if _, ok := sc.FindHit("page", "sandbox_sim", "mode", 0); !ok {
+		t.Errorf("ui.chrome_key_hints=false must keep mode pill clickable")
 	}
 }
