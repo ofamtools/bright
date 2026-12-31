@@ -1,0 +1,34 @@
+{"ID": "indicators", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "when": "!small", "args": {"border": "rounded", "tone": "focus", "fill": "surface", "pad": [0, 1, 0, 1]}, "children": [
+   {"use": "rows", "args": {"tracks": [1, 1, 1, "*", "auto", "auto"]}, "children": [
+     {"use": "box", "children": [
+       {"use": "line", "args": {"gap": 2}, "children": [
+         {"use": "text", "args": {"text": "◉ Rendered Indicators Help (g ?)", "tone": "accent", "weight": "bold"}},
+         {"use": "box", "when": "width>=64", "args": {"fill": "surfaceHi"}, "children": [{"use": "text", "args": {"prop": "summary"}}]}]},
+       {"use": "canvas", "args": {"name": "scroll"}}]},
+     {"use": "box", "children": [
+       {"use": "text", "when": "!lit", "args": {"text": "Only indicators rendered on this frame (including items covered by overlays)", "tone": "dim"}},
+       {"use": "line", "when": "lit", "args": {"gap": 2}, "children": [
+         {"use": "box", "args": {"fill": "bg"}, "children": [{"use": "text", "args": {"prop": "lit", "weight": "bold reverse"}}]},
+         {"use": "text", "args": {"prop": "litHint", "tone": "dim"}}]}]},
+     {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+     {"use": "box", "children": [
+       {"use": "box", "when": "rows.empty", "args": {"pad": [1, 0, 0, 0]}, "children": [
+         {"use": "text", "args": {"text": "No status, priority, badge, or dot indicators are rendered on this screen.", "tone": "muted", "weight": "italic"}}]},
+       {"use": "list", "args": {"of": "rows"}, "children": [
+         {"use": "box", "each": "rows", "args": {"hit": "row", "fill": {"focused": "focusBg", "": "surface"}}, "children": [
+           {"use": "grid", "args": {"tracks": [2, "auto", 6, 11, "auto", "*"]}, "children": [
+             {"use": "text", "args": {"text": {"focused": "▌"}, "tone": "focus", "cut": true}},
+             {"use": "text", "args": {"prop": "name", "weight": "bold", "minW": "nameW"}},
+             {"use": "text", "args": {"prop": "count", "weight": "bold", "cut": true}},
+             {"use": "text", "args": {"prop": "category", "tone": "muted", "cut": true}},
+             {"use": "text", "args": {"prop": "mark", "weight": "bold", "cut": true}},
+             {"use": "text", "args": {"prop": "meaning", "tone": "dim"}}]}]}]}]},
+     {"use": "rows", "when": "previewH", "args": {"tracks": [1, 1, "auto"], "minH": "previewH"}, "children": [
+       {"use": "grid", "args": {"tracks": [1, "auto", "*"]}, "children": [
+         {"use": "text", "args": {"text": "─", "tone": "border"}},
+         {"use": "text", "args": {"prop": "heading", "tone": "blue", "weight": "bold"}},
+         {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}]},
+       {"use": "text", "args": {"prop": "first", "weight": "bold"}},
+       {"use": "text", "args": {"prop": "rest", "tone": "dim", "wrap": true}}]},
+     {"use": "text", "args": {"prop": "footer", "tone": "muted"}}]}]}}

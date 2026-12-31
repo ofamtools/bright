@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-term/vt"
@@ -193,5 +194,26 @@ func TestIndicatorsModalRespectsOptOutSetting(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(msg), "disabled") {
 		t.Fatalf("expected disabled status message, got %q", msg)
+	}
+}
+
+func TestIndicatorsModalDoubleClickHighlightsTheRow(t *testing.T) {
+	a := newIndicatorsTestApp(t)
+	pal := render.DefaultPalette()
+	a.screen.Clear(pal.Bg)
+	a.screen.DrawStatusChip(2, 2, 40, "review", pal)
+	a.screen.DrawStatusChip(2, 4, 40, "review", pal)
+	a.screen.DrawStatusChip(2, 6, 40, "running", pal)
+	a.captureRenderedIndicators()
+	if _, err := a.openIndicatorsModal(); err != nil {
+		t.Fatalf("openIndicatorsModal: %v", err)
+	}
+	a.tellOpenModal(page.Click{Kind: "row", Index: 1})
+	if got := a.screen.HighlightIndicatorKey(); got != "" {
+		t.Fatalf("one click only selects, but it highlights %q", got)
+	}
+	a.tellOpenModal(page.Click{Kind: "row", Index: 1, Double: true})
+	if got := a.screen.HighlightIndicatorKey(); got != "status:running" {
+		t.Fatalf("HighlightIndicatorKey after a double click = %q, want %q", got, "status:running")
 	}
 }
