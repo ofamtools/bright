@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.364",
+  "date": "2026-12-31",
+  "summary": "Wave 3B5: migrate dashboard & picker to view.json",
+  "changes": [
+    {
+      "text": "Wave 3B5: migrate dashboard & picker to view.json",
+      "look": "Moves Dashboard header, responsive inspector layouts, card chrome, and Picker modal frame/rows/preview/badges into embedded declarative view.json templates."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.363",
   "date": "2026-12-31",
   "summary": "Wave 3B4: migrate themepick/colorpick/glyphs to view.json",
