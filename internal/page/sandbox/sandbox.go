@@ -94,28 +94,16 @@ func New() *Page {
 func (p *Page) Keep(page.Snapshot) any                      { return p.capturing }
 func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) { page.ReadKept(raw, &p.capturing) }
 
-// Spec registers the Binding Sandbox page with the app shell.
+// Spec registers the Binding Sandbox page with the app shell. Only b stays here (the shell handles
+// b as a word jump before the keymap); all other browse keys are in minor.page.sandbox.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return New() }, Keys: keys(), KeysFirst: true}
+	return page.Spec{New: func() page.Page { return New() }, Keys: keys()}
 }
 
 func keys() []page.Key {
-	var out []page.Key
-	for _, k := range []struct{ name, cmd, when string }{
-		{"i", "capture_start", "!capturing"}, {"c", "capture_start", "!capturing"},
-		{"enter", "bind", "!capturing"}, {"b", "rebind", "!capturing"},
-		{"x", "clear", "!capturing"}, {"C", "clear", "!capturing"}, {"R", "reset", "!capturing"},
-		{"tab", "view_next", "!capturing"}, {"backtab", "view_prev", "!capturing"},
-		{"l", "group_next", "!capturing"}, {"h", "group_prev", "!capturing"},
-		{"f", "filter_cycle", "!capturing"}, {"p", "sim_page", "!capturing"},
-		{"n", "sim_noun", "!capturing"}, {"m", "sim_mode", "!capturing"}, {"u", "unset_toggle", "!capturing"},
-		{"left", "group_prev", "!capturing && keyboxGrid"}, {"right", "group_next", "!capturing && keyboxGrid"},
-		{"j", "grid_down", "!capturing && keyboxGrid"}, {"down", "grid_down", "!capturing && keyboxGrid"},
-		{"k", "grid_up", "!capturing && keyboxGrid"}, {"up", "grid_up", "!capturing && keyboxGrid"},
-	} {
-		out = append(out, page.Key{Name: k.name, Mode: "normal", When: k.when, EndsCount: true, Intent: page.Command{Name: k.cmd}})
+	return []page.Key{
+		{Name: "b", Mode: "normal", When: "!capturing", EndsCount: true, Intent: page.Command{Name: "rebind"}},
 	}
-	return out
 }
 
 // RecordKey creates an intent that feeds a decoded terminal KeyEvent into the Sandbox page.
@@ -188,8 +176,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["escPending"] = "true"
 	}
 	extra["mode"] = mode
+	guards := map[string]string{"sandboxMode": mode}
 	if p.inKeyboxGrid(s) {
 		extra["keyboxGrid"], extra["wheel"] = "true", "text"
+		guards["keyboxGrid"] = "true"
 		lay := p.gridLayout(s)
 		_, vh := p.gridViewportSize()
 		at, top := lay.ClampFocus(p.gridPillIdx), lay.ClampScroll(p.gridScrollY, vh)
@@ -197,7 +187,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			extra["selectedKey"] = pp.Pill.Key
 		}
 		f := page.Facts{
-			Badge: badge, ModeFor: modeFor, Extra: extra,
+			Badge: badge, ModeFor: modeFor, Extra: extra, Guards: guards,
 			Cursor: page.Cursor{At: at, Size: len(lay.Pills), Chrome: 11, RowHeight: 1, ViewTop: top, ViewBottom: min(max(0, lay.TotalH-1), top+vh-1), HasViewport: true},
 		}
 		f.SetAcross(at)
@@ -209,7 +199,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	_, h := p.host.Size()
 	hf.Cursor.Chrome = chromeHeight(h)
 	hf.Cursor.InHistory = false
-	return page.Facts{Badge: badge, Cursor: hf.Cursor, ModeFor: modeFor, Extra: extra}
+	return page.Facts{Badge: badge, Cursor: hf.Cursor, ModeFor: modeFor, Extra: extra, Guards: guards}
 }
 
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {

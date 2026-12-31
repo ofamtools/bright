@@ -61,29 +61,18 @@ type Page struct {
 	lastW, lastH int
 }
 
-// Spec registers the page. No key here is one that acts on a record elsewhere.
+// Spec registers the page. Keys that a focused noun or a chord prefix also claims stay here; the
+// others are in minor.page.result.
 func Spec() page.Spec {
-	key := func(name, when, command string, n int) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: n == 0, Intent: page.Command{Name: command, N: n}}
+	var keys []page.Key
+	for _, k := range [][3]string{
+		{"space", "reading == false", "select"},
+		{"N", "", "again"}, {"O", "", "home"}, {"J", "", "text"},
+		{"y", "reading == true", "copy"},
+	} {
+		keys = append(keys, page.Key{Name: k[0], Mode: "normal", When: k[1], EndsCount: true, Intent: page.Command{Name: k[2]}})
 	}
-	keys := []page.Key{
-		key("enter", "acting == true", "act", 0), key("tab", "reading == false", "strip", 0),
-		key("space", "reading == false", "select", 0), key("+", "reading == false", "select-all", 0),
-		key("-", "reading == false", "select-none", 0), key("enter", "", "open", 0),
-		key("esc", "!counting", "back", 0), key("N", "", "again", 0), key("O", "", "home", 0),
-		key("V", "", "values", 0), key("J", "", "text", 0),
-		key("y", "reading == true", "copy", 0), key("G", "reading == true", "end", 0),
-	}
-	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
-		keys = append(keys, key(name, "reading == true && !counting", "scroll", step))
-	}
-	for name, step := range map[string]int{"ctrl+d": 1, "pgdn": 1, "ctrl+u": -1, "pgup": -1} {
-		keys = append(keys, key(name, "reading == true", "page", step))
-	}
-	for name, step := range map[string]int{"l": 1, "right": 1, "h": -1, "left": -1} {
-		keys = append(keys, key(name, "acting == true", "strip-step", step))
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, KeysFirst: true}
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys}
 }
 
 func newPage() *Page {
@@ -119,7 +108,9 @@ func (p *Page) current() (row, bool) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Badge = page.Badge{Text: "≡ Result", Color: "cyan"}
-	f.Extra = map[string]string{"reading": fmt.Sprint(p.reading()), "acting": fmt.Sprint(p.acting())}
+	reading, acting := fmt.Sprint(p.reading()), fmt.Sprint(p.acting())
+	f.Extra = map[string]string{"reading": reading, "acting": acting, "nestedNav": "true"}
+	f.Guards = map[string]string{"resultActive": "true", "resultReading": reading, "resultActing": acting}
 	f.Search, f.ModeFor, f.MarksMatches = p.search.Facts(), "*", true
 	if p.body.size() > 0 {
 		f.ModeFor = cmp.Or(p.body.kind(), "*")
@@ -340,7 +331,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.strip.step(in.N)
 	case "act":
 		return p.act(cmp.Or(in.Arg, p.strip.current()))
-	case "back":
+	case "back", "esc":
 		switch {
 		case p.choice.running() && !p.choice.stopping():
 			return []page.Effect{page.StopEach{}}

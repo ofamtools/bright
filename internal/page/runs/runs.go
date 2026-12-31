@@ -46,29 +46,19 @@ type Page struct {
 	wake                                                        time.Time
 }
 
-// Spec registers the page. Its keys go first so that esc can leave a run.
+// Spec registers the page. Keys that a focused noun also binds stay here; the others are in
+// minor.page.pipelines.
 func Spec() page.Spec {
 	var keys []page.Key
-	for _, k := range []struct {
-		name, when, cmd string
-		n               int
-	}{
-		{"enter", "!dotFocused", "enter", 0}, {"space", "view!=output", "space", 0},
-		{"esc", "view!=list && !dotFocused", "back", 0}, {"tab", "view!=output", "focus", 0},
-		{"a", "view!=change", "yes", 0}, {"r", "on!=step", "again", 0}, {"x", "on!=step", "stop", 0},
-		{"v", "on!=step", "agent", 0}, {"P", "on!=step", "pause", 0}, {"R", "on!=step", "resume", 0},
-		{"e", "view!=change", "change", 0}, {"o", "view==run", "output", 0},
-		{"a", "view==change", "add-guided", 0}, {"o", "view==change", "add", 0},
-		{"d", "focus==steps && on==step", "take-out", 0}, {"u", "view==change", "undo", 0},
-		{"J", "focus==steps && on==step", "move", 1}, {"K", "focus==steps && on==step", "move", -1},
+	for _, k := range []struct{ name, when, cmd string }{
+		{"space", "view!=output", "space"},
+		{"a", "view!=change", "yes"}, {"r", "on!=step", "again"}, {"x", "on!=step", "stop"},
+		{"v", "on!=step", "agent"}, {"P", "on!=step", "pause"}, {"R", "on!=step", "resume"},
+		{"a", "view==change", "add-guided"},
 	} {
-		when := "!counting"
-		if k.when != "" {
-			when = k.when + " && !counting"
-		}
-		keys = append(keys, page.Key{Name: k.name, Mode: "normal", When: when, EndsCount: true, Intent: page.Command{Name: k.cmd, N: k.n}})
+		keys = append(keys, page.Key{Name: k.name, Mode: "normal", When: k.when + " && !counting", EndsCount: true, Intent: page.Command{Name: k.cmd}})
 	}
-	return page.Spec{New: func() page.Page { return newRunsPage() }, Keys: keys, KeysFirst: true}
+	return page.Spec{New: func() page.Page { return newRunsPage() }, Keys: keys}
 }
 
 func newRunsPage() *Page {
@@ -205,6 +195,19 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.side == sideRight || p.view == viewChange && p.edit.onRight() {
 		f.Extra["side"] = "right"
 	}
+	if p.view != viewList {
+		f.Extra["nestedNav"] = "true"
+	}
+	setGuards := func() {
+		f.Guards = map[string]string{
+			"runsActive": "true",
+			"runsView":   p.view,
+			"runsFocus":  f.Extra["focus"],
+		}
+		if on := f.Extra["on"]; on != "" {
+			f.Guards["runsOn"] = on
+		}
+	}
 	switch p.view {
 	case viewChange:
 		f.Focused, f.HasFocused = target.record(), hasPipe
@@ -215,6 +218,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.SetAcross(p.edit.marked())
 		at, n := p.edit.cursor()
 		f.Cursor = page.Cursor{At: at, Size: n, Chrome: 10, RowHeight: 1}
+		setGuards()
 		return f
 	case viewOutput:
 		f.Focused, f.HasFocused = r.record(), hasRun
@@ -238,6 +242,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		}
 	}
 	f.NewKind = "pipeline"
+	setGuards()
 	return f
 }
 

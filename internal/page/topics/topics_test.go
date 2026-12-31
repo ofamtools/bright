@@ -184,3 +184,35 @@ func TestLongConversationStaysAboveTheEmptyLine(t *testing.T) {
 		}
 	}
 }
+
+func TestMinorModeGuardsEscAndColumnCommand(t *testing.T) {
+	if Spec().KeysFirst {
+		t.Fatal("topics Spec must not set KeysFirst")
+	}
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	s := snap{
+		now:     now,
+		records: []domain.Record{{Kind: "topic", ID: "top-1", Props: map[string]any{"title": "Architecture"}}},
+	}
+	p := Spec().New().(*Page)
+	p.Do(page.Settle{W: 120, H: 30}, s)
+
+	f := p.Facts(s)
+	if f.Guards["side"] != sideTopics || f.Extra["nestedNav"] != "" {
+		t.Fatalf("topics side facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "inside"}, s)
+	f = p.Facts(s)
+	if f.Guards["side"] != sideContent || f.Extra["nestedNav"] != "true" {
+		t.Fatalf("content side facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "column", N: -1}, s)
+	if got := p.Facts(s).Guards["side"]; got != sideTopics {
+		t.Fatalf("column -1 returned to %q, want %q", got, sideTopics)
+	}
+	p.Do(page.Command{Name: "inside"}, s)
+	p.Do(page.Command{Name: "esc"}, s)
+	if got := p.Facts(s).Guards["side"]; got != sideTopics {
+		t.Fatalf("esc returned to %q, want %q", got, sideTopics)
+	}
+}

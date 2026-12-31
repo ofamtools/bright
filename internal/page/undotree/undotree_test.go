@@ -186,3 +186,14 @@ func TestRetentionClicksUseCatalogFormAndConfirmation(t *testing.T) {
 		t.Fatalf("clear: %#v", clear)
 	}
 }
+
+func TestMinorModeGuardsAndNoKeysFirst(t *testing.T) {
+	if Spec().KeysFirst {
+		t.Fatal("undotree Spec must not set KeysFirst")
+	}
+	p := Spec().New()
+	s := fakeSnap{tree: sampleBranchingTree()}
+	if got := p.Facts(s).Guards["graph"]; got != "true" {
+		t.Fatalf("Guards[graph] = %q, want true", got)
+	}
+}

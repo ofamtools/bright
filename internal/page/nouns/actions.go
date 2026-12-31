@@ -19,11 +19,14 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
 	case "open":
 		return p.open(s)
-	case "inside", "nouns":
+	case "inside", "nouns", "esc":
 		p.toSide(in.Name == "inside")
 		return nil
 	case "move":
 		p.move(in.N, s)
+		return nil
+	case "column":
+		p.column(in.N)
 		return nil
 	case "toggle_sort":
 		without := p.sortMode == sortWithKeysFirst

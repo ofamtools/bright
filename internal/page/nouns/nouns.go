@@ -54,31 +54,18 @@ type Page struct {
 	now                                                  time.Time
 }
 
-// Spec registers the Nouns page. KeysFirst lets esc return from the right side to the nouns list
-// and gives the page clean single-key in-place controls.
+// Spec registers the Nouns page. Keys that conflict with focused task rows or shell word-jumps
+// stay here; the others are in minor.page.nouns.
 func Spec() page.Spec {
-	inside := "side==content && !counting"
 	var keys []page.Key
 	for _, k := range [][3]string{
-		{"enter", "", "open"}, {"esc", "side==content", "nouns"},
-		{"l", "side==nouns", "inside"}, {"right", "side==nouns", "inside"},
-		{"i", "", "edit_icon"}, {"c", "", "edit_color"}, {"o", "", "edit_opens_on"},
-		{"s", "", "toggle_sort"}, {"m", "", "cycle_mode"}, {"tab", "side==content", "cycle_mode"},
+		{"c", "", "edit_color"}, {"s", "", "toggle_sort"},
 		{"w", "", "add_wish"}, {"a", "", "add_binding"},
 		{"b", "side==content && stop==actions", "rebind"},
-		{"space", "side==content && stop==actions", "toggle_binding"},
-		{"x", "side==content && stop==actions", "remove_binding"},
-		{"r", "side==content && stop==actions", "run_action"},
 	} {
 		keys = append(keys, page.Key{Name: k[0], Mode: "normal", When: k[1], EndsCount: true, Intent: page.Command{Name: k[2]}})
 	}
-	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Command{Name: "move", N: step}})
-	}
-	for name, step := range map[string]int{"l": 1, "right": 1, "h": -1, "left": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Column{Step: step}})
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, KeysFirst: true}
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys}
 }
 
 func newPage() *Page {
@@ -129,12 +116,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Badge, f.Search, f.ModeFor = page.Badge{Text: "◈ Nouns", Color: "cyan"}, p.search.Facts(), "*"
 	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "sortMode": p.sortMode, "modeFilter": p.modeFilter}
+	f.Guards = map[string]string{"side": p.side, "stop": p.stop}
 	if p.det.known() {
 		f.Focused, f.HasFocused = p.det.noun().rec, true
 	}
 	if p.side == sideNouns {
 		return f
 	}
+	f.Extra["nestedNav"] = "true" // esc goes back to the nouns list
 	f.Cursor = page.Cursor{}
 	switch p.stop {
 	case stopPages:

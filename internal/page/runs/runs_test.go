@@ -509,3 +509,26 @@ func TestDirectStartsConfirmButTaskPickerAlreadyAsks(t *testing.T) {
 		}
 	}
 }
+
+func TestMinorModeGuardsAndEscReturnFromSubViews(t *testing.T) {
+	if Spec().KeysFirst {
+		t.Fatal("runs Spec must not set KeysFirst")
+	}
+	d := newStore()
+	d.run("door", "passed", time.Minute, "", page.StepResult{Name: "Check", Status: "passed"})
+	p, do := newPage(t, d)
+
+	f := p.Facts(d)
+	if f.Guards["runsActive"] != "true" || f.Guards["runsView"] != viewList || f.Extra["nestedNav"] != "" {
+		t.Fatalf("list facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	do(page.Command{Name: "change"})
+	f = p.Facts(d)
+	if f.Guards["runsView"] != viewChange || f.Guards["runsFocus"] != "steps" || f.Extra["nestedNav"] != "true" {
+		t.Fatalf("change facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	do(page.Command{Name: "esc"})
+	if got := p.Facts(d).Guards["runsView"]; got != viewList {
+		t.Fatalf("after esc from change view, runsView = %q, want %q", got, viewList)
+	}
+}
