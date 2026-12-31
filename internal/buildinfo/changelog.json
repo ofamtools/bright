@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.349",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave 5C: migrate final 6 hosted KeysFirst pages (0 hosted KeysFirst left!)",
+  "changes": [
+    {
+      "text": "SSOT Wave 5C: migrate final 6 hosted KeysFirst pages (0 hosted KeysFirst left!)",
+      "look": "Migrates asks, audio, branches, bypane, and project off KeysFirst into minor.page.* bindings (-6 KeysFirst, -125 pageKeys, -10 enter)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.348",
   "date": "2026-12-31",
   "summary": "SSOT kindOpen cleanup: eliminate 21 per-kind open switches (-115 net Go LOC)",
