@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.328","since":"v0.3.327",
+"keys":[
+{"what":"changed","now":{"id":"spec.pane.attach","title":"attach","action":"pane.attach","key":"enter","mode":"minor.pane","when":"termVisible && !dotFocused"},"was":{"id":"spec.pane.attach","title":"attach","action":"pane.attach","key":"enter","mode":"minor.pane","when":"!dotFocused"}}
+]},
 {"version":"v0.3.327","since":"v0.3.326"},
 {"version":"v0.3.326","since":"v0.3.325"},
 {"version":"v0.3.325","since":"v0.3.324"},

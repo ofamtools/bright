@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.328",
+  "date": "2026-12-30",
+  "summary": "Never attach to a hidden pane (termVisible guard + runtime invariant)",
+  "changes": [
+    {
+      "text": "Never attach to a hidden pane (termVisible guard + runtime invariant)",
+      "look": "Guards minor.pane enter attach with termVisible so Dashboard Panes opens Panes in normal mode, refuses attaching hidden terminals, registers termVisible in view/check.go, and auto-detaches if an attac"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.327",
   "date": "2026-12-30",
   "summary": "Compare: show commit first-line subject when walking git tree",

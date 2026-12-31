@@ -1,4 +1,4 @@
-{"version":"v0.3.327",
+{"version":"v0.3.328",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -397,7 +397,7 @@
 ,{"id":"spec.noun.define","title":"new noun","action":"noun.define","key":"g N","mode":"normal"}
 ,{"id":"spec.page.open","title":"custom pages","action":"page.open","key":"g v","mode":"normal"}
 ,{"id":"spec.pane.assign_task","title":"assign task","action":"pane.assign_task","key":"A","mode":"minor.pane"}
-,{"id":"spec.pane.attach","title":"attach","action":"pane.attach","key":"enter","mode":"minor.pane","when":"!dotFocused"}
+,{"id":"spec.pane.attach","title":"attach","action":"pane.attach","key":"enter","mode":"minor.pane","when":"termVisible && !dotFocused"}
 ,{"id":"spec.pane.copy_mode","title":"copy mode","action":"pane.copy_mode","key":"ctrl+a [","mode":"normal"}
 ,{"id":"spec.pane.cycle_layout","title":"layout","action":"pane.cycle_layout","key":"g L","mode":"normal"}
 ,{"id":"spec.pane.cycle_view","title":"cycle view","action":"pane.cycle_view","key":"f","mode":"minor.pane"}
