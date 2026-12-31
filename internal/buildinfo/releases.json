@@ -1,4 +1,15 @@
 [
+{"version":"v0.3.456","since":"v0.3.455",
+"keys":[
+{"what":"new","now":{"id":"bind.dashboard.composer_insert","title":"compose","action":"ui.page.command","key":"i","mode":"minor.page.dashboard","when":"dashComposer==true && !dotFocused"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_omni_composer","title":"Dashboard One-Prompt Omni-Composer","value":true}}
+,{"what":"new","now":{"id":"ui.dashboard_omni_focus_on_open","title":"Dashboard Omni-Composer Auto-Focus on Open","value":false}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.dashboard.omni_submit","title":"Submit Dashboard Omni-Composer"}}
+]},
 {"version":"v0.3.455","since":"v0.3.454",
 "keys":[
 {"what":"new","now":{"id":"bind.config.atlas_modified","title":"modified only","action":"ui.page.command","key":"f","mode":"minor.page.config","when":"atlas==true"}}

@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.456",
+  "date": "2026-12-31",
+  "summary": "Dashboard: One-Prompt Omni-Composer (#tag programs, /slash modals & /new any-noun)",
+  "changes": [
+    {
+      "text": "Dashboard: One-Prompt Omni-Composer (#tag programs, /slash modals & /new any-noun)",
+      "look": "Adds the centered One-Prompt Omni-Composer directly under Active Releases & above the split cards with live deterministic routing blueprint, #tag inline creation (no modal: #ask[:small|medium|large], "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.455",
   "date": "2026-12-31",
   "summary": "Config UI: Spatial Atlas left nav rail & adaptive tactile control cards",

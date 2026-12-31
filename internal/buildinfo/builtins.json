@@ -1,4 +1,4 @@
-{"version":"v0.3.455",
+{"version":"v0.3.456",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -202,6 +202,7 @@
 ,{"id":"bind.dashboard.checklist_open","title":"open checklist","action":"ui.dashboard.focus_list","key":"l","mode":"minor.page.dashboard","when":"dashList==checklists && !dotFocused"}
 ,{"id":"bind.dashboard.checklist_open_arrow","title":"open checklist","action":"ui.dashboard.focus_list","key":"right","mode":"minor.page.dashboard","when":"dashList==checklists && !dotFocused"}
 ,{"id":"bind.dashboard.checklist_open_space","title":"open checklist","action":"ui.dashboard.focus_list","key":"space","mode":"minor.page.dashboard","when":"dashList==checklists && !dotFocused"}
+,{"id":"bind.dashboard.composer_insert","title":"compose","action":"ui.page.command","key":"i","mode":"minor.page.dashboard","when":"dashComposer==true && !dotFocused"}
 ,{"id":"bind.dashboard.enter","title":"open or filter","action":"ui.page.command","key":"enter","mode":"minor.page.dashboard"}
 ,{"id":"bind.dashboard.insert.save","title":"save quick add","action":"ui.page.command","key":"enter","mode":"insert","when":"page==dashboard && pageEditing && !pasting"}
 ,{"id":"bind.dashboard.paste.space","title":"paste space","action":"ui.page.command","key":"enter","mode":"paste","when":"page==dashboard && pageEditing"}
@@ -1507,6 +1508,8 @@
 ,{"id":"ui.dashboard_helpers_page_size","title":"Dashboard Helpers Per Page","value":3}
 ,{"id":"ui.dashboard_inspector_prev_turn_while_waiting","title":"Dashboard Inspector Previous Turn While Waiting","value":true}
 ,{"id":"ui.dashboard_links_include_documents","title":"Documents in Dashboard Links","value":false}
+,{"id":"ui.dashboard_omni_composer","title":"Dashboard One-Prompt Omni-Composer","value":true}
+,{"id":"ui.dashboard_omni_focus_on_open","title":"Dashboard Omni-Composer Auto-Focus on Open","value":false}
 ,{"id":"ui.dashboard_page","title":"Dashboard Page","value":true}
 ,{"id":"ui.dashboard_page_size","title":"Dashboard Rows Per List","value":6}
 ,{"id":"ui.dashboard_pane_response_lines","title":"Dashboard Pane Response Lines","value":3}
@@ -2416,6 +2419,7 @@
 ,{"id":"ui.dashboard.inspector_down","title":"Scroll the inspector down","key":"ctrl+e"}
 ,{"id":"ui.dashboard.inspector_up","title":"Scroll the inspector up","key":"ctrl+y"}
 ,{"id":"ui.dashboard.next_page","title":"Next page of the list","key":"="}
+,{"id":"ui.dashboard.omni_submit","title":"Submit Dashboard Omni-Composer"}
 ,{"id":"ui.dashboard.open","title":"Open the row","key":"O"}
 ,{"id":"ui.dashboard.prev_page","title":"Previous page of the list","key":"-"}
 ,{"id":"ui.dashboard.prompt_pane","title":"Prompt the pane of the row","key":"Q"}
