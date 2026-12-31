@@ -233,8 +233,13 @@ func (u *uiState) currentTab(tabs []topTab, open string) int {
 func (a *App) openPagePinsEditor() {
 	items := a.lib.pagePinItems()
 	a.openKeyedPicker(picker.Ask{
-		Title:      "Page Pins & Tailored Editors (g e)",
-		Hint:       "enter open · p pin/unpin · e edit · / filter",
+		Title: "Page Pins & Tailored Editors (g e)",
+		Hint: page.JoinHints(
+			page.Hint("open", "enter"),
+			page.Hint("pin/unpin", "p"),
+			page.Hint("edit", "e"),
+			page.Hint("filter", a.actionKey("ui.search.open", "/")),
+		),
 		Items:      items,
 		Reload:     a.lib.pagePinItems,
 		EnterLabel: "open",
@@ -373,7 +378,7 @@ func (a *App) openNounTailoredPicker() {
 				Color:  a.ui.nounColorName(r.Kind),
 			})
 		}
-		a.pushPicker("Edit "+nounIt.Label, "Enter opens tailored editor · h back to nouns", recItems, false, false, func(recIt picker.Item) {
+		a.pushPicker("Edit "+nounIt.Label, page.JoinHints(page.Hint("opens tailored editor", "Enter"), page.Hint("back to nouns", "h")), recItems, false, false, func(recIt picker.Item) {
 			if rec, err := a.stored(context.Background(), domain.Ref{Kind: kind, ID: recIt.ID}); err == nil {
 				a.openTailoredRecordEditor(rec)
 			}

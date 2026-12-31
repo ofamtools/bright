@@ -11,6 +11,7 @@ import (
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/page/sandbox"
 	"ofam.dev/mabuchii/internal/render"
@@ -28,7 +29,7 @@ func (a *App) sandboxStartView() string {
 func (a *App) sandboxOpenStatus(startView string) string {
 	switch startView {
 	case "capture":
-		return "Page -> Binding Sandbox (press ANY key · esc esc / ctrl+g browse)"
+		return "Page -> Binding Sandbox (" + page.JoinHints("press ANY key", page.HintWith(" / ", "browse", "esc esc", defaultLiveEscapeKey)) + ")"
 	case "actions":
 		return "Page -> Action View"
 	case "base":
@@ -113,7 +114,10 @@ func (a *App) handleSandboxAction(actionID string, args map[string]any) (dispatc
 			chosenMode := cmp.Or(mode, "normal")
 			a.openInputDialog(
 				fmt.Sprintf("Bind %s (%s)", action, chosenMode),
-				"Type key or chord (e.g. ctrl+w s, g K, alt+j) · enter saves",
+				page.JoinHints(
+					"Type key or chord (e.g. "+page.JoinKeys(", ", page.WinKey("s"), a.pageKeyBadge(pageSandbox), defaultAltExampleKey)+")",
+					page.Hint("saves", "enter"),
+				),
 				"",
 				func(val string) {
 					if k := strings.TrimSpace(val); k != "" {

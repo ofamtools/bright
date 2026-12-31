@@ -64,11 +64,11 @@ func (r *registerState) hasPending() bool {
 func (r *registerState) badgeText() string {
 	switch {
 	case r.insertRegPrompt:
-		return `REG-INSERT " _ (@ attach · 0-9 · a-z · + clip · ? picker · esc cancel)`
+		return `REG-INSERT " _ (` + page.JoinHints(page.Hint("attach", "@"), "0-9", "a-z", page.Hint("clip", "+"), page.Hint("picker", "?"), page.Hint("cancel", "esc")) + ")"
 	case r.awaitingReg:
-		return `REG " _ (a-z 0-9 @ attach + clip · ? picker · esc cancel)`
+		return `REG " _ (` + page.JoinHints("a-z 0-9 @ attach + clip", page.Hint("picker", "?"), page.Hint("cancel", "esc")) + ")"
 	case r.selectedReg != "":
-		return fmt.Sprintf("REG %s … (yy copy · p paste)", domain.FormatRegisterName(r.selectedReg))
+		return fmt.Sprintf("REG %s … (%s)", domain.FormatRegisterName(r.selectedReg), page.JoinHints(page.Hint("copy", "yy"), page.Hint("paste", "p")))
 	default:
 		return ""
 	}
@@ -640,7 +640,8 @@ func (a *App) openRegisterPicker(insertOnly bool) {
 		entries = append(entries, clip)
 	}
 	if len(entries) == 0 {
-		a.ui.setStatus("All registers are empty — yank with yy or paste an attachment with ctrl+v", false)
+		yankKey := strings.ReplaceAll(cmp.Or(a.actionKey("record.yank", "y y"), "y y"), " ", "")
+		a.ui.setStatus("All registers are empty — yank with "+yankKey+" or paste an attachment with "+defaultAttachPasteKey, false)
 		return
 	}
 

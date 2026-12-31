@@ -41,9 +41,18 @@ func (p *Page) toggleDrawer(s page.Snapshot) []page.Effect {
 	}
 	p.drawerOpen = true
 	p.side = sideTerminal
-	status := "Terminal drawer open · enter/i attach · z zoom · v close · esc panes"
+	zoomKey := page.CommandKey(s, "by_pane", "drawer_zoom", 0, "z")
+	closeKey := page.CommandKey(s, "by_pane", "toggle_drawer", 0, "v")
+	attachKey := page.CommandKey(s, "by_pane", "drawer_attach", 0, "i")
+	status := page.JoinHints(
+		"Terminal drawer open",
+		page.Hint("attach", "enter", attachKey),
+		page.Hint("zoom", zoomKey),
+		page.Hint("close", closeKey),
+		page.Hint("panes", "esc"),
+	)
 	if !p.det.pane().open {
-		status = "Terminal drawer open (this pane is closed · v closes)"
+		status = "Terminal drawer open (" + page.JoinHints("this pane is closed", page.Hint("closes", closeKey)) + ")"
 	}
 	effs := []page.Effect{page.Status{Text: status}}
 	if s != nil && s.Flag(domain.LivePaneAutoReadSetting, true) {
@@ -52,16 +61,18 @@ func (p *Page) toggleDrawer(s page.Snapshot) []page.Effect {
 	return effs
 }
 
-func (p *Page) toggleDrawerZoom() []page.Effect {
+func (p *Page) toggleDrawerZoom(s page.Snapshot) []page.Effect {
 	if !p.drawerVisible() {
 		return nil
 	}
 	p.drawerZoom = !p.drawerZoom
+	zoomKey := page.CommandKey(s, "by_pane", "drawer_zoom", 0, "z")
+	closeKey := page.CommandKey(s, "by_pane", "toggle_drawer", 0, "v")
 	if p.drawerZoom {
 		p.side = sideTerminal
-		return []page.Effect{page.Status{Text: "Terminal drawer zoomed (z split · v close)"}}
+		return []page.Effect{page.Status{Text: "Terminal drawer zoomed (" + page.JoinHints(page.Hint("split", zoomKey), page.Hint("close", closeKey)) + ")"}}
 	}
-	return []page.Effect{page.Status{Text: "Terminal drawer split (z zoom · v close)"}}
+	return []page.Effect{page.Status{Text: "Terminal drawer split (" + page.JoinHints(page.Hint("zoom", zoomKey), page.Hint("close", closeKey)) + ")"}}
 }
 
 func (p *Page) attachDrawer() []page.Effect {

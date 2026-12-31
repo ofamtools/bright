@@ -458,9 +458,9 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	p.syncStageTabs(s)
 	arts := p.artifacts(s)
 	_, tabs := p.stageTabDefs(s, len(arts))
-	rightHint := "tab · h rail"
+	rightHint := page.JoinHints(page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab"), page.Hint("rail", "h"))
 	if len(tabs) <= 1 {
-		rightHint = strings.TrimPrefix(rightHint, "tab · ")
+		rightHint = page.Hint("rail", "h")
 	}
 	hdr := panenav.StageHeader{
 		State:     panenav.StateIdle,

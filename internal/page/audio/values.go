@@ -16,7 +16,7 @@ import (
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {
 	p.recs = p.bankRecords(s)
-	return declarative.Reading{Lines: p.lines(s), Values: func() []value.Field { return p.values() }}
+	return declarative.Reading{Lines: p.lines(s), Values: func() []value.Field { return p.values(s) }}
 }
 
 func (p *Page) lines(s page.Snapshot) []declarative.Line {
@@ -85,7 +85,7 @@ func deviceSpec(d domain.AudioDevice) string {
 	return strings.Join(bits, " · ")
 }
 
-func (p *Page) values() []value.Field {
+func (p *Page) values(s page.Snapshot) []value.Field {
 	w, _ := p.host.Size()
 	layW := w - 4
 	if w >= 104 {
@@ -109,7 +109,7 @@ func (p *Page) values() []value.Field {
 		declarative.Flag("tabbed", p.tabbed), declarative.Toned("note", note, noteTone),
 		declarative.Text("side", p.side), declarative.Text("part", part),
 		declarative.Flag("isDevice", part == domain.AudioPartOutput || part == domain.AudioPartInput),
-		declarative.Flag("bankWide", layW >= 56), declarative.Text("emptyMsg", p.emptyMsg()), declarative.Text("hints", p.hints()),
+		declarative.Flag("bankWide", layW >= 56), declarative.Text("emptyMsg", p.emptyMsg()), declarative.Text("hints", p.hints(s)),
 		declarative.Text("bankHead", fmt.Sprintf("DICTATION HISTORY BANK (%d)", len(p.recs))), declarative.Toned("bankCap", capTxt, capTone),
 	}
 	out = append(out, p.partFields()...)
@@ -300,24 +300,80 @@ func (p *Page) emptyMsg() string {
 	return ""
 }
 
-func (p *Page) hints() string {
+func (p *Page) hints(s page.Snapshot) string {
+	ak := func(cmd, fb string) string { return page.CommandKey(s, "audio", cmd, 0, fb) }
+	jKey, kKey := page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")
+	inKey, outKey := ak("in", "l"), ak("out", "h")
+	dictKey, refKey := ak("dictate", "d"), ak("refresh", "r")
 	if p.side == sideParts {
-		return "j/k section · l/enter list · d dictate · r refresh"
+		return page.JoinHints(
+			page.Hint("section", jKey, kKey),
+			page.Hint("list", inKey, "enter"),
+			page.Hint("dictate", dictKey),
+			page.Hint("refresh", refKey),
+		)
 	}
 	switch parts[p.part] {
 	case domain.AudioPartMedia:
-		return "j/k app · space/p play-pause · n next · N/b prev · s stop · d dictate · h sections · r refresh"
+		playKey, playAlt := ak("play_pause", "p"), page.OtherCommandKey(s, "audio", "play_pause", 0, "space")
+		if playAlt == playKey {
+			playAlt = ""
+		}
+		return page.JoinHints(
+			page.Hint("app", jKey, kKey),
+			page.Hint("play-pause", playAlt, playKey),
+			page.Hint("next", ak("media_next", "n")),
+			page.Hint("prev", ak("media_prev", "N"), "b"),
+			page.Hint("stop", ak("media_stop", "s")),
+			page.Hint("dictate", dictKey),
+			page.Hint("sections", outKey),
+			page.Hint("refresh", refKey),
+		)
 	case domain.AudioPartOutput:
-		return "j/k device · enter set active · +/- volume · m mute · d dictate · h sections · r refresh"
+		return page.JoinHints(
+			page.Hint("device", jKey, kKey),
+			page.Hint("set active", ak("activate_device", "enter")),
+			page.Hint("volume", ak("vol_up", "+"), ak("vol_down", "-")),
+			page.Hint("mute", ak("toggle_mute", "m")),
+			page.Hint("dictate", dictKey),
+			page.Hint("sections", outKey),
+			page.Hint("refresh", refKey),
+		)
 	case domain.AudioPartInput:
-		return "j/k mic · enter set active · +/- gain · m mute · d dictate with mic · h sections · r refresh"
+		return page.JoinHints(
+			page.Hint("mic", jKey, kKey),
+			page.Hint("set active", ak("activate_device", "enter")),
+			page.Hint("gain", ak("vol_up", "+"), ak("vol_down", "-")),
+			page.Hint("mute", ak("toggle_mute", "m")),
+			page.Hint("dictate with mic", dictKey),
+			page.Hint("sections", outKey),
+			page.Hint("refresh", refKey),
+		)
 	case domain.AudioPartBank:
 		if _, ok := p.selectedDictation(); ok {
-			return "d new dictation · enter show · i insert focused · P send pane · y copy · e edit · x archive · h sections"
+			return page.JoinHints(
+				page.Hint("new dictation", dictKey),
+				page.Hint("show", ak("open_dictation", "enter")),
+				page.Hint("insert focused", ak("route_focused", "i")),
+				page.Hint("send pane", ak("route_pane", "P")),
+				page.Hint("copy", ak("copy_dictation", "y")),
+				page.Hint("edit", ak("edit_dictation", "e")),
+				page.Hint("archive", ak("archive_dictation", "x")),
+				page.Hint("sections", outKey),
+			)
 		}
-		return "d new dictation · h sections · r refresh"
+		return page.JoinHints(
+			page.Hint("new dictation", dictKey),
+			page.Hint("sections", outKey),
+			page.Hint("refresh", refKey),
+		)
 	}
-	return "j/k move · h sections · d dictate · r refresh"
+	return page.JoinHints(
+		page.Hint("move", jKey, kKey),
+		page.Hint("sections", outKey),
+		page.Hint("dictate", dictKey),
+		page.Hint("refresh", refKey),
+	)
 }
 
 func mediaStateTone(state string) (string, string) {

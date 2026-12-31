@@ -58,7 +58,7 @@ func (p *Page) placeHint(s page.Snapshot) string {
 		what = "folder"
 	}
 	if pathPicker(s) == pickerOnEnter {
-		return "f/enter pick a " + what + " · i type · "
+		return page.JoinHints(page.Hint("pick a "+what, "f", "enter"), page.Hint("type", "i")) + " · "
 	}
-	return "f pick a " + what + " · "
+	return page.Hint("pick a "+what, "f") + " · "
 }

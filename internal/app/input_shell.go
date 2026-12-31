@@ -19,7 +19,7 @@ func (a *App) askInputCommand() {
 	from := a.textPlace()
 	_, _, _, cwd, _ := a.shellRunnerContext()
 	a.openInput(input.Prompt{
-		Title: "Insert the output of a command (ctrl+x !)",
+		Title: "Insert the output of a command (" + a.inputSubmodeKey() + " !)",
 		Hint:  "Runs in " + domain.ShortCwd(cwd) + " · its output goes in at the cursor",
 	}, a.ui.hasOverlay(), func(command string) {
 		a.insertCommandOutput(command, from)
@@ -79,7 +79,7 @@ func (a *App) takeCommandOutput(command string, from textPlace, res dispatch.Res
 	}
 	kept := ""
 	if text != "" {
-		kept = " · its output is in the register (ctrl+x r)"
+		kept = " · its output is in the register (" + a.inputSubmodeKey() + " r)"
 	}
 	if err != nil {
 		a.ui.setStatus(err.Error()+kept, true)

@@ -96,17 +96,47 @@ func (p *Page) values(see *sight, width int, s page.Snapshot) []value.Field {
 	}
 }
 
+const (
+	defaultHalfUpKey   = "ctrl+u"
+	defaultNavBackKey  = "ctrl+o"
+	defaultRelateKey   = "g r"
+	defaultPagesKey    = "g v"
+	defaultSectionEdit = "e"
+)
+
 // footer names the keys that work now.
 func (p *Page) footer(see *sight, s page.Snapshot) string {
-	foot := "j/k/ctrl+u/d scroll · gg/G top/bottom · e edit · g r relate · g v pages · ctrl+o back"
+	editKey := page.ActionKey(s, "record.set", defaultSectionEdit)
+	pagesKey := page.ActionKey(s, "page.open", defaultPagesKey)
+	backKey := page.ActionKey(s, "ui.nav.back", defaultNavBackKey)
+	relateKey := page.ActionKey(s, "relation.add", defaultRelateKey)
+	jKey, kKey := page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")
+	topKey, botKey := page.MotionKey(s, "first", 1, "gg"), page.MotionKey(s, "last", 1, "G")
+	tail := []string{
+		page.Hint("edit", editKey),
+		page.Hint("pages", pagesKey),
+		page.Hint("back", backKey),
+	}
+	foot := page.JoinHints(
+		page.Hint("scroll", jKey, kKey, defaultHalfUpKey, "d"),
+		page.Hint("top/bottom", topKey, botKey),
+		page.Hint("edit", editKey),
+		page.Hint("relate", relateKey),
+		page.Hint("pages", pagesKey),
+		page.Hint("back", backKey),
+	)
 	if takesKeys(s) && len(see.lines) > 0 {
-		foot = hint(see.lines[see.at], p.itemIdx) + " · J/K next place · e edit · g v pages · ctrl+o back"
+		nextK := page.CommandKey(s, "custom_page", "next_place", 0, "J")
+		prevK := page.CommandKey(s, "custom_page", "previous_place", 0, "K")
+		parts := append([]string{hint(see.lines[see.at], p.itemIdx), page.Hint("next place", nextK, prevK)}, tail...)
+		foot = page.JoinHints(parts...)
 	}
 	switch {
 	case p.rail.Focused():
-		return "j/k section · enter or l goes in · e edit · g v pages · ctrl+o back"
+		parts := append([]string{page.Hint("section", jKey, kKey), page.HintWith(" or ", "goes in", "enter", "l")}, tail...)
+		return page.JoinHints(parts...)
 	case p.rail.Shown():
-		return "esc sections · " + foot
+		return page.JoinHints(page.Hint("sections", "esc"), foot)
 	}
 	return foot
 }

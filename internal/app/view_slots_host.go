@@ -21,7 +21,7 @@ func (a *App) viewAction(actionID string, args map[string]any) (dispatch.Result,
 	switch actionID {
 	case "ui.view.try_on":
 		a.openRecordShowWithView(domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}, id)
-		return dispatch.Result{Message: "Drawn with " + id + " · backspace goes back"}, true, nil
+		return dispatch.Result{Message: page.JoinHints("Drawn with "+id, page.Hint("goes back", "backspace"))}, true, nil
 	case "view.edit":
 		return dispatch.Result{}, true, a.editViewInPane(id)
 	case "view.open":
@@ -63,7 +63,7 @@ func (a *App) openViewInFront(args map[string]any) (dispatch.Result, bool, error
 
 func (a *App) openViewPage(id string) string {
 	a.openRecordShow(domain.Ref{Kind: "view", ID: id})
-	return "View " + id + " · enter on a slot changes it · backspace goes back"
+	return page.JoinHints("View "+id, page.Hint("on a slot changes it", "enter"), page.Hint("goes back", "backspace"))
 }
 
 // openSlotMenu lists what can be done with one slot of a view.

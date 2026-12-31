@@ -168,7 +168,7 @@ func (p *Page) steer(what string, r run, s page.Snapshot) []page.Effect {
 		}
 		return say("Nothing waits for your word here")
 	case "note":
-		return []page.Effect{page.Prompt{Title: "Go on, with a note", Body: r.name(), Hint: "enter goes on · esc leaves it waiting", Action: "pipeline.advance", Arg: "note", Args: args}}
+		return []page.Effect{page.Prompt{Title: "Go on, with a note", Body: r.name(), Hint: page.JoinHints(page.Hint("goes on", "enter"), page.Hint("leaves it waiting", "esc")), Action: "pipeline.advance", Arg: "note", Args: args}}
 	case "stop":
 		if r.live() {
 			return confirm("pipeline.cancel")
@@ -261,7 +261,7 @@ func (p *Page) finished(in page.Finished) []page.Effect {
 		return say("It goes on")
 	case "patch":
 		if in.Err == nil {
-			return say("Saved “" + p.saved + "” · u takes it back")
+			return say(page.JoinHints("Saved “"+p.saved+"”", page.Hint("takes it back", "u")))
 		}
 	case "pipeline.pause":
 		if in.Err == nil {

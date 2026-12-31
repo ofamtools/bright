@@ -499,9 +499,31 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	nested := p.nestedEnabled(s)
 	q := strings.TrimSpace(p.search.Text())
-	hint := "l/space/enter drill · h/bksp back · enter open · n/a new · e edit · r run · / filter"
+	pk := func(cmd, fb string) string { return page.CommandKey(s, "prompts", cmd, 0, fb) }
+	newKey, altNew := pk("create", "n"), page.OtherCommandKey(s, "prompts", "create", 0, "a")
+	if altNew == newKey {
+		altNew = ""
+	}
+	editKey, runKey := pk("edit", "e"), pk("run", "r")
+	searchKey := page.ActionKey(s, "ui.search.open", "/")
+	hint := page.JoinHints(
+		page.Hint("drill", "l", pk("drill", "space"), pk("activate", "enter")),
+		page.Hint("back", "h", pk("back", "bksp")),
+		page.Hint("open", "enter"),
+		page.Hint("new", newKey, altNew),
+		page.Hint("edit", editKey),
+		page.Hint("run", runKey),
+		page.Hint("filter", searchKey),
+	)
 	if !nested {
-		hint = "enter open · n/a new · e edit · r run · * star · / filter (ui.prompts_page=false)"
+		hint = page.JoinHints(
+			page.Hint("open", "enter"),
+			page.Hint("new", newKey, altNew),
+			page.Hint("edit", editKey),
+			page.Hint("run", runKey),
+			page.Hint("star", page.ActionKey(s, "record.toggle_star", "*")),
+			page.Hint("filter (ui.prompts_page=false)", searchKey),
+		)
 	}
 	emptyMsg := "No saved prompts match. Press n to create one."
 	if q != "" {
@@ -644,7 +666,10 @@ func (p *Page) promptPreviewFields(rec domain.Record, pw int, s page.Snapshot) [
 	scroll := min(p.previewScroll, max(0, len(lines)-1))
 	heading := "PROMPT TEMPLATE"
 	if scroll > 0 {
-		heading = fmt.Sprintf("PROMPT TEMPLATE (line %d/%d · J/K scroll)", scroll+1, len(lines))
+		heading = fmt.Sprintf("PROMPT TEMPLATE (%s)", page.JoinHints(
+			fmt.Sprintf("line %d/%d", scroll+1, len(lines)),
+			page.Hint("scroll", page.CommandKey(s, "prompts", "preview_down", 0, "J"), page.CommandKey(s, "prompts", "preview_up", 0, "K")),
+		))
 	}
 	fields := []value.Field{
 		declarative.Text("rawTitle", rec.Title()),

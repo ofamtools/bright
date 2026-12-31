@@ -170,7 +170,14 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 		returnToCard,
 	)
 	a.copyMode.setLinks(hist.Links)
-	a.ui.setStatus("COPY MODE · hjkl move · v/V select · /? search · y/enter yank · q/esc exit", false)
+	a.ui.setStatus(page.JoinHints(
+		"COPY MODE",
+		page.Hint("move", "hjkl"),
+		page.Hint("select", "v", "V"),
+		page.Hint("search", "/?"),
+		page.Hint("yank", "y", "enter"),
+		page.Hint("exit", "q", "esc"),
+	), false)
 }
 
 func (a *App) closeCopyMode() {
@@ -508,7 +515,14 @@ func (cm *copyModeState) renderModal(screen *render.Screen, box render.Rect, pal
 		cm.renderSearchPrompt(screen, x+1, footerY, maxX, pal)
 		return
 	}
-	screen.DrawTruncated(x+1, footerY, iw-2, "hjkl/w/b/0/$/gg/G move · ctrl+u/d/b/f scroll · v/V select · /? search n/N · y/enter copy · q/esc exit", pal.Muted, pal.Surface, 0)
+	screen.DrawTruncated(x+1, footerY, iw-2, page.JoinHints(
+		page.Hint("move", "hjkl", "w", "b", "0", "$", "gg", "G"),
+		page.Hint("scroll", defaultHalfUpKey, "d", "b", "f"),
+		page.Hint("select", "v", "V"),
+		page.Hint("search n/N", "/?"),
+		page.Hint("copy", "y", "enter"),
+		page.Hint("exit", "q", "esc"),
+	), pal.Muted, pal.Surface, 0)
 	if hasCur {
 		screen.SetCursor(curX, curY, true)
 	}

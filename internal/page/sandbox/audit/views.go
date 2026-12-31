@@ -76,7 +76,7 @@ func FilterActions(s page.Snapshot, filter int, query string) []ActionRow {
 func SlotPresentation(sl Slot) (statusLabel, statusTone, bindText, bindTone string) {
 	switch sl.Status {
 	case SlotAvailable:
-		return "✦ FREE", "emerald", "AVAILABLE · enter/b to bind", "emerald"
+		return "✦ FREE", "emerald", page.JoinHints("AVAILABLE", page.Hint("to bind", "enter", "b")), "emerald"
 	case SlotClash:
 		return "CLASH", "rose", sl.Summary, "rose"
 	case SlotWarn:
@@ -116,7 +116,7 @@ func SlotLineValues(sl Slot) []value.Field {
 func ActionLineValues(r ActionRow) []value.Field {
 	st, tone, keyStr := "BOUND", "muted", strings.Join(r.Keys, ", ")
 	if !r.Bound {
-		st, tone, keyStr = "✦ FREE", "emerald", "UNBOUND · enter/b to bind"
+		st, tone, keyStr = "✦ FREE", "emerald", page.JoinHints("UNBOUND", page.Hint("to bind", "enter", "b"))
 	}
 	return []value.Field{
 		declarative.Flag("latest", false),
@@ -128,12 +128,22 @@ func ActionLineValues(r ActionRow) []value.Field {
 }
 
 // BoxHeaderValues builds inspector header fields for Key Boxes view.
-func BoxHeaderValues(g Group, sim string) []value.Field {
+func BoxHeaderValues(s page.Snapshot, g Group, sim string) []value.Field {
+	sk := func(cmd, fb string) string { return page.CommandKey(s, "sandbox", cmd, 0, fb) }
+	hint := page.JoinHints(
+		page.Hint("box", sk("group_prev", "h"), sk("group_next", "l")),
+		page.Hint("filter", sk("filter_cycle", "f")),
+		page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+		page.Hint("bind", sk("bind", "enter"), sk("rebind", "b")),
+		page.Hint("unbind", sk("clear", "x")),
+		page.Hint("reset", sk("reset", "R")),
+		page.Hint("view", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")),
+	)
 	return []value.Field{
 		declarative.Flag("capturing", false), declarative.Flag("escPending", false),
 		declarative.Text("modeBadge", fmt.Sprintf(" ⊞ BOXES · %s ", g.Label)),
 		declarative.Text("countLabel", fmt.Sprintf("%d free · %d used %s", g.Free, g.Used, sim)),
-		declarative.Text("hint", "h/l box · f filter · / search · enter/b bind · x unbind · R reset · tab view"),
+		declarative.Text("hint", hint),
 		declarative.Text("inspTitle", fmt.Sprintf(" %s (%d free / %d used) ", g.Label, g.Free, g.Used)),
 		declarative.Text("col0", "STATUS"), declarative.Text("col1", "KEY"),
 		declarative.Text("col2", "MODE"), declarative.Text("col3", "BINDING"),
@@ -144,12 +154,22 @@ func BoxHeaderValues(g Group, sim string) []value.Field {
 }
 
 // ActionHeaderValues builds inspector fields for Action View.
-func ActionHeaderValues(count int, act ActionRow, ok bool) []value.Field {
+func ActionHeaderValues(s page.Snapshot, count int, act ActionRow, ok bool) []value.Field {
+	sk := func(cmd, fb string) string { return page.CommandKey(s, "sandbox", cmd, 0, fb) }
+	bindHint := page.Hint("bind", sk("bind", "enter"), sk("rebind", "b"))
+	unbindHint := page.Hint("unbind", sk("clear", "x"))
+	resetHint := page.Hint("reset", sk("reset", "R"))
+	hint := page.JoinHints(
+		page.Hint("filter", sk("filter_cycle", "f")),
+		page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+		bindHint, unbindHint, resetHint,
+		page.Hint("view", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")),
+	)
 	out := []value.Field{
 		declarative.Flag("capturing", false), declarative.Flag("escPending", false),
 		declarative.Text("modeBadge", " ⚡ ACTIONS "),
 		declarative.Text("countLabel", fmt.Sprintf("%d actions", count)),
-		declarative.Text("hint", "f filter · / search · enter/b bind · x unbind · R reset · tab view"),
+		declarative.Text("hint", hint),
 		declarative.Text("inspTitle", " Action Inspector "),
 		declarative.Text("col0", "STATUS"), declarative.Text("col1", "ACTION"),
 		declarative.Text("col2", "MODE"), declarative.Text("col3", "KEYS"),
@@ -165,6 +185,6 @@ func ActionHeaderValues(count int, act ActionRow, ok bool) []value.Field {
 		declarative.Toned("inspRaw", fmt.Sprintf("mode=%s · keys=%s", act.Mode, cmp.Or(strings.Join(act.Keys, ", "), "UNBOUND")), "cyan"),
 		declarative.Toned("inspDetails", cmp.Or(act.Description, act.Title), "dim"),
 		declarative.Flag("hasB0", true),
-		declarative.Toned("bind0", fmt.Sprintf("when: %s · enter/b bind · x unbind · R reset", cmp.Or(act.When, "(always)")), "muted"),
+		declarative.Toned("bind0", page.JoinHints("when: "+cmp.Or(act.When, "(always)"), bindHint, unbindHint, resetHint), "muted"),
 	)
 }

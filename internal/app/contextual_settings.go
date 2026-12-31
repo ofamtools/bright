@@ -9,6 +9,7 @@ import (
 	"ofam.dev/mabuchii/internal/app/pickergroup"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/config"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/settings"
@@ -129,8 +130,12 @@ func (a *App) openContextualSettingsModalWithInsert(pageOverride string, showAll
 		title = fmt.Sprintf("Settings · All (%s first)", cmp.Or(pageName, "global"))
 	}
 	a.openPickerWith(picker.Ask{
-		Title:    title,
-		Hint:     "enter toggle bool / pick enum / edit setting or noun schema · / filter · esc close",
+		Title: title,
+		Hint: page.JoinHints(
+			page.Hint("toggle bool / pick enum / edit setting or noun schema", "enter"),
+			page.Hint("filter", a.actionKey("ui.search.open", "/")),
+			page.Hint("close", "esc"),
+		),
 		Items:    buildItems(),
 		Insert:   startInsert,
 		KeepOpen: true,
@@ -197,7 +202,7 @@ func (a *App) openContextualSettingChoices(rec domain.Record, view domain.ValueV
 	items = append(items, picker.Item{ID: contextualEditRecordChoiceID, Label: "Edit full setting record…", Badge: "form", Detail: "Open universal form with all setting properties", Color: "cyan"})
 	a.openPickerWith(picker.Ask{
 		Title:  fmt.Sprintf("Set %s", cmp.Or(rec.Title(), rec.ID)),
-		Hint:   "enter pick value · esc back",
+		Hint:   page.JoinHints(page.Hint("pick value", "enter"), page.Hint("back", "esc")),
 		Items:  items,
 		Insert: true,
 	}, true, true, func(it picker.Item) {

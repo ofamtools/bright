@@ -234,7 +234,7 @@ func (p *Page) paintTabs(at declarative.Place) {
 	if p.capturing {
 		active, modeLabel, modeBg = 0, "● CAPTURE", pal.Emerald
 		if p.escPending {
-			modeLabel, modeBg = "● CAPTURE · esc/ctrl+g", pal.Amber
+			modeLabel, modeBg = page.JoinHints("● CAPTURE", page.JoinKeys("/", "esc", defaultCaptureExitKey)), pal.Amber
 		}
 	}
 	keyboxes.DrawTabs(at.Canvas.Screen, at.Rect, pal, at.Snapshot, p.tabSpecs(at.Snapshot), active, p.capturing, modeLabel, modeBg)
@@ -251,7 +251,7 @@ func (p *Page) paintFilters(at declarative.Place) {
 	}
 	keyboxes.DrawFilters(at.Canvas.Screen, at.Rect, at.Canvas.Palette, keyboxes.FilterBar{
 		Snapshot: s, Capturing: p.capturing, CaptureCount: len(p.history), CaptureMax: maxHistory,
-		CapturePrompt: "Press ANY key to inspect · esc esc or ctrl+g to browse",
+		CapturePrompt: page.JoinHints("Press ANY key to inspect", page.HintWith(" or ", "to browse", "esc esc", defaultCaptureExitKey)),
 		InGrid:        inGrid, ActiveView: p.activeView(s), GridMods: p.gridMods, GridFilter: p.gridFilter,
 		ListFilter: p.filter, ListFilters: listFilters, Query: queryOf(s),
 		Sim: p.simContext(), SimLabel: p.simLabel(), ScrollTop: top, ScrollViewH: vh, ScrollTotalH: totalH,
@@ -313,7 +313,15 @@ func (p *Page) readKeyboxGrid(s page.Snapshot) declarative.Reading {
 			declarative.Flag("hasGridPill", true), declarative.Text("inspKey", pp.Pill.Key),
 			declarative.Text("inspTs", cardLabel+" · "+pp.Pill.Summary),
 			inspRaw,
-			declarative.Toned("inspDetails", fmt.Sprintf("Context %s · h/j/k/l move · {/} card · enter/b bind · u toggle · x unbind · R reset", cmp.Or(p.simLabel(), "all")), "dim"),
+			declarative.Toned("inspDetails", page.JoinHints(
+				"Context "+cmp.Or(p.simLabel(), "all"),
+				page.Hint("move", page.CommandKey(s, "sandbox", "group_prev", 0, "h"), page.CommandKey(s, "sandbox", "grid_down", 0, "j"), page.CommandKey(s, "sandbox", "grid_up", 0, "k"), page.CommandKey(s, "sandbox", "group_next", 0, "l")),
+				page.Hint("card", page.MotionKey(s, "root", -1, "{"), page.MotionKey(s, "root", 1, "}")),
+				page.Hint("bind", page.CommandKey(s, "sandbox", "bind", 0, "enter"), page.CommandKey(s, "sandbox", "rebind", 0, "b")),
+				page.Hint("toggle", page.CommandKey(s, "sandbox", "unset_toggle", 0, "u")),
+				page.Hint("unbind", page.CommandKey(s, "sandbox", "clear", 0, "x")),
+				page.Hint("reset", page.CommandKey(s, "sandbox", "reset", 0, "R")),
+			), "dim"),
 		)
 		matches := keyfmt.MatchBindings(s, pp.Pill.Key)
 		if len(matches) == 0 {

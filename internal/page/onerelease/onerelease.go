@@ -224,7 +224,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "give_back":
 		if e, ok := entryOf(r, p.book); ok {
 			return []page.Effect{page.Prompt{
-				Title: "Give it back", Body: e.Title(), Hint: "Why? Its agent gets these words · esc leaves it",
+				Title: "Give it back", Body: e.Title(), Hint: page.JoinHints("Why? Its agent gets these words", page.Hint("leaves it", "esc")),
 				Action: "queue.give_back", Arg: "reason", Args: map[string]any{"id": e.ID},
 			}}
 		}

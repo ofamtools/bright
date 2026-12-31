@@ -677,7 +677,17 @@ func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Resu
 		}
 		a.focusSideTabs()
 		if !a.ui.sideTabsOn() {
-			return dispatch.Result{Message: "h l go · H L move · N group · e name · - hide · + hidden · u take back · enter open · esc back"}
+			return dispatch.Result{Message: page.JoinHints(
+				page.HintWith(" ", "go", "h", "l"),
+				page.HintWith(" ", "move", "H", "L"),
+				page.Hint("group", a.actionKeyIn("ui.tabs.new_group", "minor.side_tabs", "N")),
+				page.Hint("name", a.actionKeyIn("ui.tabs.rename", "minor.side_tabs", "e")),
+				page.Hint("hide", a.actionKeyIn("ui.tabs.hide", "minor.side_tabs", "-")),
+				page.Hint("hidden", a.actionKeyIn("ui.tabs.hidden", "minor.side_tabs", "+")),
+				page.Hint("take back", a.actionKeyIn("ui.tabs.take_back", "minor.side_tabs", "u")),
+				page.Hint("open", a.actionKeyIn("ui.tabs.open", "minor.side_tabs", "enter")),
+				page.Hint("back", "esc"),
+			)}
 		}
 		return dispatch.Result{Message: "The keys are in the list of pages"}
 	case "ui.tabs.fold":

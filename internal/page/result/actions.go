@@ -43,7 +43,7 @@ func (p *Page) pick(command string) []page.Effect {
 	case "select":
 		r, ok := p.current()
 		if !ok || !r.isRecord() {
-			return []page.Effect{page.Status{Text: "This row is no record · enter shows all of it"}}
+			return []page.Effect{page.Status{Text: page.JoinHints("This row is no record", page.Hint("shows all of it", "enter"))}}
 		}
 		p.choice.toggle(r.ref())
 		if i, ok := p.host.Current(); ok && i+1 < len(p.shown) {
@@ -113,7 +113,7 @@ func (p *Page) act(id string) []page.Effect {
 	case !ok:
 		return []page.Effect{p.everyAction(len(recs))}
 	case f.Single && len(recs) > 1:
-		return []page.Effect{page.Status{Text: f.Title + " works on one at a time · esc clears the selection", IsErr: true}}
+		return []page.Effect{page.Status{Text: page.JoinHints(f.Title+" works on one at a time", page.Hint("clears the selection", "esc")), IsErr: true}}
 	}
 	return []page.Effect{page.Each{Action: id, Records: recs}}
 }

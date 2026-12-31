@@ -141,7 +141,7 @@ func pickAction(arg, hint string) []page.Effect {
 
 // ask opens the text of a setting. A text of several lines keeps them only in the form.
 func ask(key string, step domain.Record) []page.Effect {
-	out := page.Prompt{Body: recordName(step), Hint: "enter saves · esc leaves it as it was", Arg: "set-" + key}
+	out := page.Prompt{Body: recordName(step), Hint: page.JoinHints(page.Hint("saves", "enter"), page.Hint("leaves it as it was", "esc")), Arg: "set-" + key}
 	switch key {
 	case "name":
 		out.Title, out.Initial = "Name of the step", recordName(step)
@@ -274,14 +274,14 @@ func (p *Page) addStep(c page.Command, target pipe) []page.Effect {
 		}}}
 	case "add-kind":
 		p.edit.begin(c.Arg)
-		return []page.Effect{page.Prompt{Title: "Name of the new step", Body: target.name(), Hint: "enter goes on · esc adds nothing", Arg: "add-name"}}
+		return []page.Effect{page.Prompt{Title: "Name of the new step", Body: target.name(), Hint: page.JoinHints(page.Hint("goes on", "enter"), page.Hint("adds nothing", "esc")), Arg: "add-name"}}
 	case "add-name":
 		name = strings.TrimSpace(c.Arg)
 		if name == "" {
 			return sorry("A step needs a name")
 		}
 		p.edit.named(name)
-		out := page.Prompt{Body: name, Hint: "enter adds the step · esc adds nothing", Arg: "add-text"}
+		out := page.Prompt{Body: name, Hint: page.JoinHints(page.Hint("adds the step", "enter"), page.Hint("adds nothing", "esc")), Arg: "add-text"}
 		switch kind {
 		case kindMabuchii:
 			return pickAction("add-does", name)

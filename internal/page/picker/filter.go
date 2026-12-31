@@ -169,6 +169,11 @@ func createKindLabel(kinds []string) string {
 	return strings.Join(kinds, "/")
 }
 
+const (
+	defaultCreateKey    = "ctrl+s"
+	defaultCreateAltKey = "alt+n"
+)
+
 // CreateFooterSuffix formats the create-and-assign shortcut hint for a modal footer.
 func CreateFooterSuffix(kinds []string, insertMode bool) string {
 	lbl := createKindLabel(kinds)
@@ -176,9 +181,9 @@ func CreateFooterSuffix(kinds []string, insertMode bool) string {
 		return ""
 	}
 	if insertMode {
-		return " · ctrl+s/alt+n new " + lbl
+		return " · " + page.Hint("new "+lbl, defaultCreateKey, defaultCreateAltKey)
 	}
-	return " · n new " + lbl
+	return " · " + page.Hint("new "+lbl, "n")
 }
 
 // CreateEmptyHint appends a create-and-assign prompt to an empty-list message.
@@ -187,9 +192,10 @@ func CreateEmptyHint(baseMsg string, kinds []string, query string) string {
 	if lbl == "" {
 		return baseMsg
 	}
+	keys := page.JoinKeys(" / ", defaultCreateKey, defaultCreateAltKey)
 	q := strings.TrimSpace(query)
 	if q != "" {
-		return fmt.Sprintf("%s  ·  ctrl+s / alt+n (or esc n) to create %s %q", baseMsg, lbl, render.Truncate(q, 28))
+		return fmt.Sprintf("%s  ·  %s (or esc n) to create %s %q", baseMsg, keys, lbl, render.Truncate(q, 28))
 	}
-	return fmt.Sprintf("%s  ·  ctrl+s / alt+n (or esc n) to create new %s", baseMsg, lbl)
+	return fmt.Sprintf("%s  ·  %s (or esc n) to create new %s", baseMsg, keys, lbl)
 }

@@ -140,7 +140,7 @@ func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Eff
 			return say("It is not in the queue any more")
 		}
 		return []page.Effect{page.Prompt{
-			Title: "Give it back", Body: e.Title(), Hint: "Why? Its agent gets these words · esc leaves it",
+			Title: "Give it back", Body: e.Title(), Hint: page.JoinHints("Why? Its agent gets these words", page.Hint("leaves it", "esc")),
 			Action: "queue.give_back", Arg: "reason", Args: map[string]any{"id": e.ID},
 		}}
 	case "close_entry":

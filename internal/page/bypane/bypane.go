@@ -644,7 +644,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	case "drawer_toggle":
 		return p.toggleDrawer(s)
 	case "drawer_zoom":
-		return p.toggleDrawerZoom()
+		return p.toggleDrawerZoom(s)
 	case "drawer_close":
 		p.closeDrawer()
 	case "talk_zoom":
@@ -666,7 +666,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		}
 		return p.toggleDrawer(s)
 	case "drawer_zoom":
-		return p.toggleDrawerZoom()
+		return p.toggleDrawerZoom(s)
 	case "talk_zoom":
 		return p.toggleTalkZoom()
 	case "drawer_attach":
@@ -720,7 +720,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if !p.mine {
 			return []page.Effect{page.Status{Text: "Showing every text again"}}
 		}
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Hid %s that you did not send · f shows them", sections.Plural(others, "text"))}}
+		return []page.Effect{page.Status{Text: page.JoinHints(
+			fmt.Sprintf("Hid %s that you did not send", sections.Plural(others, "text")),
+			page.Hint("shows them", page.CommandKey(s, "by_pane", "mine", 0, "f")),
+		)}}
 	case "question":
 		kind, id, _ := strings.Cut(in.Arg, ":")
 		if rec, ok := s.Record(domain.Ref{Kind: kind, ID: id}); ok {

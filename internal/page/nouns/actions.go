@@ -187,7 +187,7 @@ func (p *Page) pickColor() []page.Effect {
 	for i, c := range semanticColorList {
 		choices[i] = page.Choice{ID: c, Label: "● " + c, Badge: pick(c == row.colorName, "current", "color"), Detail: "Apply " + c + " to " + row.plural, Color: c}
 	}
-	return []page.Effect{page.Pick{Title: "Color for " + row.plural, Hint: "Enter applies semantic color · / filter", Choices: choices, Arg: "set_color"}}
+	return []page.Effect{page.Pick{Title: "Color for " + row.plural, Hint: page.JoinHints(page.Hint("applies semantic color", "Enter"), page.Hint("filter", "/")), Choices: choices, Arg: "set_color"}}
 }
 
 func mergeOpensOnChoice(existing, raw string) string {
@@ -241,6 +241,8 @@ func (p *Page) selectedAction() (actionEntry, bool) {
 	return acts[min(i, len(acts)-1)], true
 }
 
+const defaultRebindExampleKey = "ctrl+r"
+
 func (p *Page) rebindSelected() []page.Effect {
 	e, ok := p.selectedAction()
 	if !ok {
@@ -248,7 +250,7 @@ func (p *Page) rebindSelected() []page.Effect {
 	}
 	return []page.Effect{page.Prompt{
 		Title: "Key for " + e.title + " (" + e.actionID + ")", Initial: e.key, Arg: "apply_rebind",
-		Hint: fmt.Sprintf("Mode: %s · e.g. s, g t, ctrl+r · empty disables · Enter saves", p.targetModeForEntry(e)),
+		Hint: page.JoinHints("Mode: "+p.targetModeForEntry(e), "e.g. s, g t, "+defaultRebindExampleKey, "empty disables", page.Hint("saves", "Enter")),
 	}}
 }
 

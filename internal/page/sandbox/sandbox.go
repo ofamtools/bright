@@ -37,6 +37,7 @@ const (
 	settingKeyboxGrid         = "ui.sandbox_keybox_grid"
 	settingColorLegend        = "ui.sandbox_color_legend"
 	settingConfirmDestructive = "ui.sandbox_confirm_destructive"
+	defaultCaptureExitKey     = "ctrl+g"
 	maxHistory                = 100
 )
 
@@ -268,7 +269,7 @@ func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 	switch cmd.Name {
 	case "capture_start":
 		p.capturing, p.escPending, p.view = true, false, 0
-		return []page.Effect{page.Status{Text: "Capture mode · press ANY key to inspect · esc esc (or ctrl+g) to browse"}}
+		return []page.Effect{page.Status{Text: page.JoinHints("Capture mode", "press ANY key to inspect", "esc esc (or "+defaultCaptureExitKey+") to browse")}}
 	case "open_view":
 		names := []string{"Capture / History", "Key Boxes", "Action View", "Base Bindings (0 Minor)", "Minor Modes & Overlaps"}
 		target := 1
@@ -291,7 +292,15 @@ func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Status{Text: "Sandbox view -> " + names[target]}}
 	case "capture_stop":
 		p.capturing, p.escPending = false, false
-		return []page.Effect{page.Status{Text: "Browse mode · tab switch view · enter/b bind · x unbind · R reset · / search"}}
+		sk := func(cmd, fb string) string { return page.CommandKey(s, "sandbox", cmd, 0, fb) }
+		return []page.Effect{page.Status{Text: page.JoinHints(
+			"Browse mode",
+			page.Hint("switch view", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")),
+			page.Hint("bind", sk("bind", "enter"), sk("rebind", "b")),
+			page.Hint("unbind", sk("clear", "x")),
+			page.Hint("reset", sk("reset", "R")),
+			page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+		)}}
 	case "clear":
 		if view == 0 {
 			p.history, p.escPending = nil, false
@@ -417,9 +426,20 @@ func (p *Page) recordEvent(ev KeyEvent, s page.Snapshot) []page.Effect {
 	if len(ev.Raw) > 0 {
 		ev.Raw = append([]byte(nil), ev.Raw...)
 	}
-	if p.capturing && (ev.Name == "ctrl+g" || (ev.Name == "esc" && p.escPending)) {
+	if p.capturing && (ev.Name == defaultCaptureExitKey || (ev.Name == "esc" && p.escPending)) {
 		p.capturing, p.escPending = false, false
-		return []page.Effect{page.Status{Text: "Browse mode · j/k/gg/G navigate · enter/b bind · tab views · i/c capture"}}
+		sk := func(cmd, fb string) string { return page.CommandKey(s, "sandbox", cmd, 0, fb) }
+		capKey, capAlt := sk("capture_start", "i"), page.OtherCommandKey(s, "sandbox", "capture_start", 0, "c")
+		if capAlt == capKey {
+			capAlt = ""
+		}
+		return []page.Effect{page.Status{Text: page.JoinHints(
+			"Browse mode",
+			page.Hint("navigate", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k"), page.MotionKey(s, "first", 1, "gg"), page.MotionKey(s, "last", 1, "G")),
+			page.Hint("bind", sk("bind", "enter"), sk("rebind", "b")),
+			page.Hint("views", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")),
+			page.Hint("capture", capKey, capAlt),
+		)}}
 	}
 	now := time.Now()
 	if s != nil {
@@ -435,13 +455,14 @@ func (p *Page) recordEvent(ev KeyEvent, s page.Snapshot) []page.Effect {
 	p.host.Reset()
 	if p.capturing && ev.Name == "esc" {
 		p.escPending = true
-		return []page.Effect{page.Status{Text: "Captured esc · press esc again (or ctrl+g) to exit Capture mode"}}
+		return []page.Effect{page.Status{Text: page.JoinHints("Captured esc", "press esc again (or "+defaultCaptureExitKey+") to exit Capture mode")}}
 	}
 	p.escPending = false
+	browseHint := page.HintWith(" or ", "to browse", "esc esc", defaultCaptureExitKey)
 	if hexStr := FormatHex(ev.Raw); hexStr != "" {
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Captured %s (%s) · esc esc or ctrl+g to browse", ev.Name, hexStr)}}
+		return []page.Effect{page.Status{Text: page.JoinHints(fmt.Sprintf("Captured %s (%s)", ev.Name, hexStr), browseHint)}}
 	}
-	return []page.Effect{page.Status{Text: fmt.Sprintf("Captured %s · esc esc or ctrl+g to browse", ev.Name)}}
+	return []page.Effect{page.Status{Text: page.JoinHints(fmt.Sprintf("Captured %s", ev.Name), browseHint)}}
 }
 
 func stepDelta(name, back string) int {
@@ -495,7 +516,14 @@ func (p *Page) bindSelected(s page.Snapshot, allowDrill bool) []page.Effect {
 					if sec.Mode == r.Mode {
 						p.minorSecIdx = i
 						p.host.Reset()
-						return []page.Effect{page.Status{Text: fmt.Sprintf("Inspecting %s · enter/b bind · x unbind · R reset · h back", r.Mode)}}
+						sk := func(cmd, fb string) string { return page.CommandKey(s, "sandbox", cmd, 0, fb) }
+						return []page.Effect{page.Status{Text: page.JoinHints(
+							"Inspecting "+r.Mode,
+							page.Hint("bind", sk("bind", "enter"), sk("rebind", "b")),
+							page.Hint("unbind", sk("clear", "x")),
+							page.Hint("reset", sk("reset", "R")),
+							page.Hint("back", sk("group_prev", "h")),
+						)}}
 					}
 				}
 			}
@@ -688,16 +716,22 @@ func (p *Page) readBoxes(s page.Snapshot) declarative.Reading {
 	return declarative.Reading{
 		Lines: lines,
 		Values: func() []value.Field {
-			out := append([]value.Field{declarative.Flag("keyboxGrid", false)}, audit.BoxHeaderValues(g, p.simLabel())...)
+			out := append([]value.Field{declarative.Flag("keyboxGrid", false)}, audit.BoxHeaderValues(s, g, p.simLabel())...)
 			sl, ok := p.selectedSlot(s)
 			if !ok {
 				return out
 			}
 			ev := audit.Simulate(audit.LoadBindings(s), sl.Key, p.simContext())
+			sk := func(cmd, fb string) string { return page.CommandKey(s, "sandbox", cmd, 0, fb) }
 			out = append(out,
 				declarative.Text("inspKey", sl.Key), declarative.Flag("hasTs", false),
 				declarative.Toned("inspRaw", ev.StatusText, audit.EvalTone(ev)),
-				declarative.Toned("inspDetails", fmt.Sprintf("Context %s · enter/b bind · x unbind · R reset", cmp.Or(p.simLabel(), "all")), "dim"),
+				declarative.Toned("inspDetails", page.JoinHints(
+					"Context "+cmp.Or(p.simLabel(), "all"),
+					page.Hint("bind", sk("bind", "enter"), sk("rebind", "b")),
+					page.Hint("unbind", sk("clear", "x")),
+					page.Hint("reset", sk("reset", "R")),
+				), "dim"),
 			)
 			res, hasTermRes := keymap.CheckTermKey(sl.Key, reservedTermKeys(s))
 			slotIdx := 0
@@ -729,7 +763,7 @@ func (p *Page) readActions(s page.Snapshot) declarative.Reading {
 		Lines: lines,
 		Values: func() []value.Field {
 			act, ok := p.selectedAction(s)
-			return append([]value.Field{declarative.Flag("keyboxGrid", false)}, audit.ActionHeaderValues(len(rows), act, ok)...)
+			return append([]value.Field{declarative.Flag("keyboxGrid", false)}, audit.ActionHeaderValues(s, len(rows), act, ok)...)
 		},
 	}
 }
@@ -761,7 +795,7 @@ func (p *Page) readMinor(s page.Snapshot) declarative.Reading {
 		Lines: lines,
 		Values: func() []value.Field {
 			row, ok := p.selectedMinor(s)
-			return append([]value.Field{declarative.Flag("keyboxGrid", false)}, minormodes.HeaderValues(sec, row, ok, q)...)
+			return append([]value.Field{declarative.Flag("keyboxGrid", false)}, minormodes.HeaderValues(s, sec, row, ok, q)...)
 		},
 	}
 }
@@ -803,7 +837,7 @@ func (p *Page) values(s page.Snapshot, getMatches func(string) []keyfmt.Match) [
 	availRows := max(0, inspectorHeight(h)-5)
 	if len(matches) == 0 {
 		out = append(out, declarative.Flag("hasB0", true),
-			declarative.Toned("bind0", fmt.Sprintf("None match %q · press esc esc (or ctrl+g) then Enter to bind", ev.Name), "muted"))
+			declarative.Toned("bind0", page.JoinHints(fmt.Sprintf("None match %q", ev.Name), "press esc esc (or "+defaultCaptureExitKey+") then Enter to bind"), "muted"))
 		if hasTermRes && availRows > 1 {
 			out = append(out, declarative.Flag("hasB1", true),
 				declarative.Toned("bind1", "⚠ "+keymap.TermKeyWarningFor(ev.Name, termRes), "amber"))

@@ -782,6 +782,11 @@ func (a *App) drawInputPrefixPopup(sw, sh int, pal render.Palette) {
 		}
 	}
 
-	foot := "↑↓/ctrl+n/p move · enter insert · tab insert or open · esc dismiss"
+	foot := page.JoinHints(
+		page.Hint("move", "↑↓", defaultNextItemKey, "p"),
+		page.Hint("insert", "enter"),
+		page.Hint("insert or open", "tab"),
+		page.Hint("dismiss", "esc"),
+	)
 	a.screen.DrawTruncated(ix, box.Y+box.H-2, iw, foot, pal.Muted, pal.Surface, 0)
 }

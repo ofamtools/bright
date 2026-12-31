@@ -617,7 +617,7 @@ func (a *App) openCwdPickerForFeed() {
 }
 
 func (a *App) openWorkspacePicker() {
-	a.openPicker("Show panes of a task", "Type to find a task · enter shows only its panes", a.taskPickerItems(true), func(it picker.Item) {
+	a.openPicker("Show panes of a task", page.JoinHints("Type to find a task", page.Hint("shows only its panes", "enter")), a.taskPickerItems(true), func(it picker.Item) {
 		a.tell(pageAgents, agents.Workspace(it.ID))
 		if it.ID == "" {
 			a.ui.setStatus("Showing all panes", false)

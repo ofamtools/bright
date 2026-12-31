@@ -494,16 +494,26 @@ func LineValues(r Row) []value.Field {
 }
 
 // HeaderValues renders the top bar and inspector fields for Minor Modes & Overlaps view.
-func HeaderValues(sec Section, row Row, ok bool, query string) []value.Field {
+func HeaderValues(s page.Snapshot, sec Section, row Row, ok bool, query string) []value.Field {
 	count := fmt.Sprintf("%d rows · %d safe · %d clash", len(sec.Rows), sec.Safe, sec.Clashes)
 	if q := strings.TrimSpace(query); q != "" {
 		count += " · /" + q
 	}
+	sk := func(cmd, fb string) string { return page.CommandKey(s, "sandbox", cmd, 0, fb) }
+	hint := page.JoinHints(
+		page.Hint("section", sk("group_prev", "h"), sk("group_next", "l")),
+		page.Hint("filter", sk("filter_cycle", "f")),
+		page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+		page.Hint("bind", sk("bind", "enter"), sk("rebind", "b")),
+		page.Hint("unbind", sk("clear", "x")),
+		page.Hint("reset", sk("reset", "R")),
+		page.Hint("view", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")),
+	)
 	out := []value.Field{
 		declarative.Flag("capturing", false), declarative.Flag("escPending", false),
 		declarative.Text("modeBadge", fmt.Sprintf(" λ MINOR · %s ", sec.Label)),
 		declarative.Text("countLabel", count),
-		declarative.Text("hint", "h/l section · f filter · / search · enter/b bind · x unbind · R reset · tab view"),
+		declarative.Text("hint", hint),
 		declarative.Text("inspTitle", fmt.Sprintf(" Minor Modes & Composed Overlaps · %s ", sec.Label)),
 		declarative.Text("col0", "STATUS"), declarative.Text("col1", "MODE / KEY"),
 		declarative.Text("col2", "SCOPE"), declarative.Text("col3", "BINDINGS / OVERLAPS"),

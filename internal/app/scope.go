@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/agents"
 	"ofam.dev/mabuchii/internal/page/input"
 	"ofam.dev/mabuchii/internal/page/picker"
@@ -165,7 +166,10 @@ func (a *App) openScopePicker() {
 
 	a.openPicker(
 		"Switch Workspace Scope (g w)",
-		"Fuzzy search scopes (Enter switch · ctrl+s/alt+n create)",
+		"Fuzzy search scopes ("+page.JoinHints(
+			page.Hint("switch", "Enter"),
+			page.Hint("create", defaultPickerCreateKey, defaultPickerCreateAltKey),
+		)+")",
 		items,
 		func(it picker.Item) {
 			if it.ID == "__new_scope__" {

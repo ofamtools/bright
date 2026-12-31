@@ -122,7 +122,10 @@ func (a *App) openCustomPagesPicker() {
 		Detail: "Create a Markdown or JSON blocks page",
 		Color:  "emerald",
 	})
-	hint := "Choose a custom page (Enter open · ctrl+s/alt+n quick create)"
+	hint := "Choose a custom page (" + page.JoinHints(
+		page.Hint("open", "Enter"),
+		page.Hint("quick create", defaultPickerCreateKey, defaultPickerCreateAltKey),
+	) + ")"
 	title := "Custom Pages (g v)"
 	if unread > 0 {
 		title += fmt.Sprintf(" · %d not opened yet", unread)

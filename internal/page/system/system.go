@@ -293,9 +293,9 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 	}
 	add(p.view.Of(part), 0, 0, "")
 	p.rows = rows
-	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(part, disk) }}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(s, part, disk) }}
 }
-func (p *Page) pageValues(part string, disk bool) []value.Field {
+func (p *Page) pageValues(s page.Snapshot, part string, disk bool) []value.Field {
 	note, noteTone := pick(!p.loaded, "Measuring…", "what uses the computer, the biggest first"+pick(p.view.Sizing, " · measuring the disk…", "")), "muted"
 	if p.err != "" {
 		note, noteTone = "It could not be read: "+p.err, "rose"
@@ -309,7 +309,7 @@ func (p *Page) pageValues(part string, disk bool) []value.Field {
 		text("colFirst", pick(disk, "PLACE", "PROGRAM")), text("colBelongs", pick(disk, "KNOWN BY", "BELONGS TO")),
 		text("colNum", fmt.Sprintf("%6s", pick(part == domain.PartCPU, "SHARE", "SIZE"))), text("colAge", pick(disk, "USED", "RUNS")),
 		text("emptyMsg", pick(p.canOnly, "Nothing here can go. f shows everything.", "Nothing to show here.")),
-		text("problems", problems), text("hints", p.hints()),
+		text("problems", problems), text("hints", p.hints(s)),
 	}
 	names := [3]string{"CPU", "Memory", "Disk"}
 	for i, pt := range parts {
@@ -353,25 +353,40 @@ func meterBar(field string, m domain.SystemMeter, w int, lvl string) value.Field
 	full := pick(m.Known, int(math.Round(max(0, min(100, m.Percent))/100*float64(w))), 0)
 	return declarative.Words(field, declarative.Word{Text: strings.Repeat("█", full), Tone: lvl, Cut: true}, declarative.Word{Text: strings.Repeat("░", w-full), Tone: "border", Cut: true})
 }
-func (p *Page) hints() string {
+func (p *Page) hints(s page.Snapshot) string {
+	sk := func(cmd, fb string) string { return page.CommandKey(s, "system", cmd, 0, fb) }
+	jKey, kKey := page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")
 	filter := pick(p.canOnly, "show all", "only what can go")
+	filterKey, measureKey := sk("filter", "f"), sk("measure", "r")
 	if p.side == sideParts {
-		return "j/k part · l list · r measure again · f " + filter
+		return page.JoinHints(
+			page.Hint("part", jKey, kKey),
+			page.Hint("list", sk("in", "l")),
+			page.Hint("measure again", measureKey),
+			page.Hint(filter, filterKey),
+		)
 	}
 	cur, ok := p.current()
 	row, actHint := cur.row, ""
-	for _, v := range [][2]string{{domain.SystemKill, "x end by force"}, {domain.SystemStop, "x stop"}, {domain.SystemAllow, "x look and allow"}, {domain.SystemFree, "x free"}} {
+	actKey := sk("act", "x")
+	for _, v := range [][2]string{{domain.SystemKill, "end by force"}, {domain.SystemStop, "stop"}, {domain.SystemAllow, "look and allow"}, {domain.SystemFree, "free"}} {
 		if row.Offers(v[0]) {
-			actHint = v[1]
+			actHint = page.Hint(v[1], actKey)
 			break
 		}
 	}
-	out := slices.DeleteFunc([]string{
-		"j/k row", pick(ok && len(row.Children) > 0, "enter open, close", ""), actHint,
-		pick(row.Offers(domain.SystemRevoke), "t r take back your yes", ""), pick(row.Offers(domain.SystemTrim), "t r trim", ""),
-		pick(row.PaneID != "", "a pane", ""), "f " + filter, "h parts", "r measure again",
-	}, func(v string) bool { return v == "" })
-	return strings.Join(out, " · ")
+	trimKey := sk("trim", "t r")
+	return page.JoinHints(
+		page.Hint("row", jKey, kKey),
+		pick(ok && len(row.Children) > 0, page.Hint("open, close", sk("fold", "enter")), ""),
+		actHint,
+		pick(row.Offers(domain.SystemRevoke), page.Hint("take back your yes", trimKey), ""),
+		pick(row.Offers(domain.SystemTrim), page.Hint("trim", trimKey), ""),
+		pick(row.PaneID != "", page.Hint("pane", sk("pane", "a")), ""),
+		page.Hint(filter, filterKey),
+		page.Hint("parts", sk("out", "h")),
+		page.Hint("measure again", measureKey),
+	)
 }
 func canGo(r domain.SystemRow) bool {
 	return len(r.Verbs) > 0 || slices.ContainsFunc(r.Children, canGo)

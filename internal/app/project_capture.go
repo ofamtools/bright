@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/render"
@@ -112,7 +113,7 @@ func (a *App) commitProjectCapture(rootRef domain.Ref, chosen []string) {
 	}
 	a.openPicker(
 		fmt.Sprintf("Choose Project for %d Selected Item(s)", len(chosen)),
-		"Pick target project (or press ctrl+s / n to create a new project)",
+		"Pick target project (or press "+page.JoinKeys(" / ", defaultPickerCreateKey, a.actionKey("record.create", "n"))+" to create a new project)",
 		items,
 		func(it picker.Item) {
 			runInto(it.ID)

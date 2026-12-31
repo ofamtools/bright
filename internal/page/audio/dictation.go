@@ -274,14 +274,23 @@ func (d *DictationPage) values(s page.Snapshot) []value.Field {
 	} else if !d.session.Capability.Available && d.session.Capability.SetupHint != "" {
 		banner, bannerTone = "Setup: "+d.session.Capability.SetupHint, "amber"
 	}
-	boxTitle := "Transcript (press i to edit · space to record)"
-	hints := "space/r rec · 1/2/3 route · p pick pane · b history bank · i edit · y copy · enter send/save · esc close"
+	boxTitle := "Transcript (" + page.JoinHints("press i to edit", page.Hint("to record", "space")) + ")"
+	hints := page.JoinHints(
+		page.Hint("rec", "space", "r"),
+		page.Hint("route", "1", "2", "3"),
+		page.Hint("pick pane", "p"),
+		page.Hint("history bank", "b"),
+		page.Hint("edit", "i"),
+		page.Hint("copy", "y"),
+		page.Hint("send/save", "enter"),
+		page.Hint("close", "esc"),
+	)
 	if d.editing {
-		boxTitle = "Transcript [INSERT — esc done · alt+enter route]"
-		hints = "Type or paste transcript · esc back to modal controls · alt+enter route now"
+		boxTitle = "Transcript [INSERT — " + page.JoinHints(page.Hint("done", "esc"), page.Hint("route", "alt+enter")) + "]"
+		hints = page.JoinHints("Type or paste transcript", page.Hint("back to modal controls", "esc"), page.Hint("route now", "alt+enter"))
 	} else if d.session.State == domain.DictationRecording {
 		boxTitle = "Recording… press space or r to stop & transcribe"
-		hints = "● RECORDING — press space, r, or enter to stop and transcribe · esc cancel"
+		hints = page.JoinHints("● RECORDING — press space, r, or enter to stop and transcribe", page.Hint("cancel", "esc"))
 	}
 	bankCount := 0
 	if s != nil {

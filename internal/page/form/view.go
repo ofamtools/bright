@@ -109,9 +109,9 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 }
 
 func (p *Page) flipValues(see *sight, s page.Snapshot) []value.Field {
-	hint, area := p.placeHint(s)+"enter edit · esc back", p.area
+	hint, area := p.placeHint(s)+page.JoinHints(page.Hint("edit", "enter"), page.Hint("back", "esc")), p.area
 	if p.editingText {
-		hint = "enter save · shift+enter newline · esc back"
+		hint = page.JoinHints(page.Hint("save", "enter"), page.Hint("newline", "shift+enter"), page.Hint("back", "esc"))
 	}
 	if p.errMsg != "" {
 		hint = p.errMsg
@@ -125,8 +125,19 @@ func (p *Page) flipValues(see *sight, s page.Snapshot) []value.Field {
 // frameValues are what stands around the fields.
 func (p *Page) frameValues(see *sight, s page.Snapshot) []value.Field {
 	heading, mode := p.rec.Title(), " FORM NAV "
-	hint := "alt+v layout: " + see.pl.layout + " · e edit · j/k/tab field · space/h/l adjust · esc close"
-	foot := p.placeHint(s) + "j/k or tab move · space/h/l toggle/cycle/step · enter pick/edit · esc close"
+	hint := page.JoinHints(
+		page.Hint("layout: "+see.pl.layout, defaultLayoutKey),
+		page.Hint("edit", "e"),
+		page.Hint("field", "j", "k", "tab"),
+		page.Hint("adjust", "space", "h", "l"),
+		page.Hint("close", "esc"),
+	)
+	foot := p.placeHint(s) + page.JoinHints(
+		page.HintWith(" or ", "move", "j/k", "tab"),
+		page.Hint("toggle/cycle/step", "space", "h", "l"),
+		page.Hint("pick/edit", "enter"),
+		page.Hint("close", "esc"),
+	)
 	if !p.draft {
 		heading = "Edit " + heading
 	}
@@ -135,14 +146,29 @@ func (p *Page) frameValues(see *sight, s page.Snapshot) []value.Field {
 		foot = ":" + p.exBuf.String() + "▌"
 	} else if p.editingText {
 		mode = " INSERT "
-		hint = "enter save field · shift+enter newline · esc done editing · Readline (ctrl+a/e/w/u/k/y, ctrl+_ undo)"
-		foot = "INSERT · enter save · shift+enter newline · esc back to fields · ctrl+_ undo"
+		hint = page.JoinHints(
+			page.Hint("save field", "enter"),
+			page.Hint("newline", "shift+enter"),
+			page.Hint("done editing", "esc"),
+			"Readline ("+defaultReadlineHome+"/e/w/u/k/y, ctrl+_ undo)",
+		)
+		foot = page.JoinHints(
+			"INSERT",
+			page.Hint("save", "enter"),
+			page.Hint("newline", "shift+enter"),
+			page.Hint("back to fields", "esc"),
+			page.Hint("undo", "ctrl+_"),
+		)
 	}
 	failed := !p.exMode && p.errMsg != ""
 	if failed {
 		foot = p.errMsg
 	} else if !p.exMode && p.draft {
-		foot = p.placeHint(s) + "ctrl+s submit · enter edit/pick · esc back"
+		foot = p.placeHint(s) + page.JoinHints(
+			page.Hint("submit", defaultSubmitKey),
+			page.Hint("edit/pick", "enter"),
+			page.Hint("back", "esc"),
+		)
 	}
 	out := []value.Field{
 		text("heading", fit(heading, p.area.W-24)), text("mode", mode), text("hint", hint), text("foot", foot),

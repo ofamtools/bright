@@ -390,12 +390,32 @@ func (p *Page) readTags(s page.Snapshot) declarative.Reading {
 		lines[i] = r.line(nameW, showDoes)
 	}
 	return declarative.Reading{Lines: lines, Values: func() []value.Field {
-		emptyMsg, hint := "No tags yet. n makes one, or type #word in a task.", "j/k tag · enter what it does · tab part · s fill in for a noun · n new tag · / search"
+		tk := func(cmd, fb string) string { return page.CommandKey(s, "tags", cmd, 0, fb) }
+		jKey, kKey := page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")
+		tabKey := page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")
+		nounKey, openKey := tk("pick_noun", "s"), tk("open", "enter")
+		emptyMsg := "No tags yet. n makes one, or type #word in a task."
+		hint := page.JoinHints(
+			page.Hint("tag", jKey, kKey),
+			page.Hint("what it does", openKey),
+			page.Hint("part", tabKey),
+			page.Hint("fill in for a noun", nounKey),
+			page.Hint("new tag", page.ActionKey(s, "record.create", "n")),
+			page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+		)
 		if strings.TrimSpace(p.search.Text()) != "" {
 			emptyMsg = "No tag matches your search."
 		}
 		if p.side == sideFields {
-			hint = "j/k field · enter change · space on/off · x clear · tab part · s another noun · esc tags"
+			hint = page.JoinHints(
+				page.Hint("field", jKey, kKey),
+				page.Hint("change", openKey),
+				page.Hint("on/off", tk("toggle", "space")),
+				page.Hint("clear", tk("clear", "x")),
+				page.Hint("part", tabKey),
+				page.Hint("another noun", nounKey),
+				page.Hint("tags", "esc"),
+			)
 		}
 		return []value.Field{
 			declarative.Flag("onTags", p.side == sideTags), declarative.Text("emptyMsg", emptyMsg),

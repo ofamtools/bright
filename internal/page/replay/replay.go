@@ -390,7 +390,17 @@ func (p *Page) toggleEditor(s page.Snapshot) []page.Effect {
 		p.mode = modeEditor
 		p.editorList.Select(p.dots.focusIdx(), n)
 		p.editorList.Settle(n, p.editorVisibleRows())
-		return status("Checklist Editor · space toggle · enter edit · n add · d del · J/K reorder · w save · e back")
+		rk := func(cmd, fb string) string { return page.CommandKey(s, "replay", cmd, 0, fb) }
+		return status(page.JoinHints(
+			"Checklist Editor",
+			page.Hint("toggle", rk("toggle_enabled", "space")),
+			page.Hint("edit", rk("edit_step", "enter")),
+			page.Hint("add", rk("add_step", "n")),
+			page.Hint("del", rk("delete_step", "d")),
+			page.Hint("reorder", rk("move_down", "J"), rk("move_up", "K")),
+			page.Hint("save", rk("save", "w")),
+			page.Hint("back", rk("toggle_editor", "e")),
+		))
 	}
 	p.mode = modePlayer
 	p.dots.jump(p.editorList.At(n), n, p.dotVisibleCount(), p.marginFor(s))

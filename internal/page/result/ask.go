@@ -71,7 +71,7 @@ func (p *Page) again() []page.Effect {
 	case !p.ran || p.answer.Action == "":
 		return nil
 	case !p.answer.Asks:
-		return []page.Effect{page.Status{Text: p.answer.Title + " takes no values · N runs it again"}}
+		return []page.Effect{page.Status{Text: page.JoinHints(p.answer.Title+" takes no values", page.Hint("runs it again", "N"))}}
 	}
 	return []page.Effect{page.Ask{Action: p.answer.Action, Args: p.answer.Args}}
 }

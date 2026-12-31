@@ -13,7 +13,10 @@ import (
 )
 
 // ownText is the choice of a picker that asks for a text instead.
-const ownText = "(own text)"
+const (
+	ownText            = "(own text)"
+	defaultExampleCtrl = "ctrl+r"
+)
 
 // releaseRow is one line of a release: a change, or something that the release added, changed
 // or removed, together with its record as it is now.
@@ -234,7 +237,7 @@ func askForKey(row releaseRow) []page.Effect {
 	}
 	return []page.Effect{page.Prompt{
 		Title:   "Key for " + cmp.Or(title, id) + " (" + id + ")",
-		Hint:    "Mode: " + cmp.Or(mode, "normal") + " · e.g. s, g t, ctrl+r · empty disables · Enter saves",
+		Hint:    page.JoinHints("Mode: "+cmp.Or(mode, "normal"), "e.g. s, g t, "+defaultExampleCtrl, "empty disables", page.Hint("saves", "Enter")),
 		Initial: key,
 		Arg:     "apply_key",
 	}}

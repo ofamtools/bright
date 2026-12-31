@@ -111,7 +111,7 @@ func tick(rec domain.Record, a action) page.Change {
 	if a.done {
 		said = "Not done · "
 	}
-	return page.Change{Ref: rec.Ref(), Said: said + a.label + " · u undoes it", Make: func(now domain.Record) (map[string]any, error) {
+	return page.Change{Ref: rec.Ref(), Said: page.JoinHints(said+a.label, page.Hint("undoes it", "u")), Make: func(now domain.Record) (map[string]any, error) {
 		all, props := checksIn(now)
 		var same []check
 		for _, c := range all {

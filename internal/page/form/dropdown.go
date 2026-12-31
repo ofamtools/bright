@@ -663,9 +663,21 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 		page.KeyHint{Key: "enter/esc", Label: "normal, then enter select"},
 	)
 	if d.canDrill {
-		foot = "type filter · tab toggle/walk rel · enter/esc normal, then enter add"
+		foot = page.FormatKeyHint(s, " · ",
+			page.KeyHint{Label: "type filter"},
+			page.KeyHint{Key: "tab", Label: "toggle/walk rel"},
+			page.KeyHint{Key: "enter/esc", Label: "normal, then enter add"},
+		)
 		if !d.insertMode {
-			foot = "NORMAL · j/k move · space toggle/walk · l/→ rel · h/← back · enter add · esc cancel"
+			foot = page.FormatKeyHint(s, " · ",
+				page.KeyHint{Label: "NORMAL"},
+				page.KeyHint{Key: "j/k", Label: "move"},
+				page.KeyHint{Key: "space", Label: "toggle/walk"},
+				page.KeyHint{Key: "l/→", Label: "rel"},
+				page.KeyHint{Key: "h/←", Label: "back"},
+				page.KeyHint{Key: "enter", Label: "add"},
+				page.KeyHint{Key: "esc", Label: "cancel"},
+			)
 		}
 	} else if d.multiSelect {
 		foot = page.FormatKeyHint(s, " · ",

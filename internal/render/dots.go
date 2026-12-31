@@ -232,7 +232,7 @@ func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette,
 }
 
 // DrawDotDetail describes the focused dot on a line of its own.
-func DrawDotDetail(s *Screen, x, y, maxW int, dot domain.DotSpec, pal Palette, rowBG vt.Color) int {
+func DrawDotDetail(s *Screen, x, y, maxW int, dot domain.DotSpec, pal Palette, rowBG vt.Color, hint ...string) int {
 	right := x + maxW
 	x = s.DrawText(x, y, right-x, "↳ ", pal.Muted, rowBG, 0)
 	x = s.DrawBadge(x, y, right, domain.HumanKind(dot.Kind), pal.Bg, pal.DotBlockBg(dot.Status, dot.Color), true)
@@ -241,5 +241,12 @@ func DrawDotDetail(s *Screen, x, y, maxW int, dot domain.DotSpec, pal Palette, r
 	if dot.Status != "" {
 		x = s.DrawText(x, y, right-x, " · "+dot.Status, pal.SemanticColor(dot.Status), rowBG, vt.AttrBold)
 	}
-	return s.DrawText(x, y, right-x, "   enter open · ; actions · esc clear", pal.Muted, rowBG, 0)
+	tail := ""
+	if len(hint) > 0 {
+		tail = hint[0]
+	}
+	if tail == "" {
+		tail = strings.Join([]string{"enter open", "; actions", "esc clear"}, " · ")
+	}
+	return s.DrawText(x, y, right-x, "   "+tail, pal.Muted, rowBG, 0)
 }

@@ -565,7 +565,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.runAction("app.send", args)
 			return
 		}
-		a.openInputDialog("Send Keystrokes", "Key sequence (e.g. j j enter, ctrl+k, esc)", "", func(val string) {
+		a.openInputDialog("Send Keystrokes", "Key sequence (e.g. j j enter, "+defaultExampleCtrlKey+", esc)", "", func(val string) {
 			if strings.TrimSpace(val) == "" {
 				return
 			}

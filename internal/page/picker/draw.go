@@ -409,12 +409,14 @@ func (p *Page) newButtonSpec() (label, kind, id string) {
 	return "", "", ""
 }
 
+const defaultStartModeKey = "alt+s"
+
 // StartLabel is the part of a footer that names the starting mode and the key that changes it.
 func StartLabel(mode string, insert bool) string {
 	if mode == "" {
 		return ""
 	}
-	return map[bool]string{true: "alt+s", false: "S"}[insert] + " start:" + mode + " · "
+	return map[bool]string{true: defaultStartModeKey, false: "S"}[insert] + " start:" + mode + " · "
 }
 
 func (p *Page) footer(s page.Snapshot) string {

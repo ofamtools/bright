@@ -360,7 +360,7 @@ func (a *App) drawActiveFilterBar(x, y, sw int, pal render.Palette) int {
 // drawSearchLine is the bottom line while a search is typed: the text, the clickable mode pill,
 // active facet chips, live match count, and keys. The mode stays in view beside a long text.
 func (a *App) drawSearchLine(y, w int, pal render.Palette) {
-	box, keys := a.searchBox(), "(enter apply · esc clear · Readline)"
+	box, keys := a.searchBox(), "("+page.JoinHints(page.Hint("apply", "enter"), page.Hint("clear", "esc"), "Readline")+")"
 	unified := a.ui.unifiedFilterModesEnabled()
 	badge, color, countLbl := "", "", ""
 	var pills []domain.FacetPill

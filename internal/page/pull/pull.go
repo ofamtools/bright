@@ -375,7 +375,12 @@ func (p *Page) headValues(s page.Snapshot, rec domain.Record, diffHint string) [
 	case in.Asked:
 		readText = "Reading it from GitHub…"
 	case in.Known:
-		readText = strings.Replace("Read "+domain.Since(in.At, now)+" ago · only read, nothing is sent · R reads again · a approve asks first", "Read now ago", "Read just now", 1)
+		readText = strings.Replace(page.JoinHints(
+			"Read "+domain.Since(in.At, now)+" ago",
+			"only read, nothing is sent",
+			page.Hint("reads again", page.CommandKey(s, "pull", "read", 0, "R")),
+			page.Hint("approve asks first", page.ActionKeyIn(s, "pr.approve", "minor.pr", "a")),
+		), "Read now ago", "Read just now", 1)
 	}
 	end := page.DrawRightDots(p.ruler, 20, max(24, p.width-4), -1, rec, 0, render.Palette{}, s)
 	return []value.Field{

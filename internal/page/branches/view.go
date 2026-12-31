@@ -27,9 +27,11 @@ import (
 var viewRaw []byte
 
 const (
-	bold        = vt.AttrBold
-	leastWidth  = 56
-	leastHeight = 18
+	bold                  = vt.AttrBold
+	leastWidth            = 56
+	leastHeight           = 18
+	defaultScreenRightKey = "ctrl+f"
+	defaultScreenLeftKey  = "ctrl+b"
 )
 
 // plan is where the parts of the page go. It has no methods: it is worked out for each frame.
@@ -128,7 +130,7 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 		info = "could not read it again: " + p.in.Problem
 	}
 	state, pinHint := p.stateWords(s.Now())
-	foot1, foot2 := p.footWords(at.w)
+	foot1, foot2 := p.footWords(at.w, s)
 	return []value.Field{
 		declarative.Flag("hasGraph", true), declarative.Flag("hasInfo", wordsWidth(head)+runewidth.StringWidth(info)+2 < at.w),
 		declarative.Flag("pinHint", pinHint), declarative.Words("head", head...), declarative.Text("info", info),
@@ -185,7 +187,7 @@ func (p *Page) stateWords(now time.Time) ([]word, bool) {
 	return words, false
 }
 
-func (p *Page) footWords(w int) (row1, row2 []word) {
+func (p *Page) footWords(w int, s page.Snapshot) (row1, row2 []word) {
 	if p.locked() {
 		row1 = keyWords(w, "j k", "in the list", "tab", "other list", "enter", "diff", "%", "other pin", "space", "take this pin up", "esc", "back", "r", "turn", "c", "next comparison", "'v", "last range")
 	} else {
@@ -196,7 +198,11 @@ func (p *Page) footWords(w int) (row1, row2 []word) {
 	} else if len(p.walk.Pins()) > 0 {
 		row2 = []word{wd("$ "+p.walk.Command(), "violet"), dimW("   y g copies it, y f the files")}
 	} else {
-		row2 = keyWords(w, "%", "pin and cursor change places", "z", "open or close a fold", "~", "newest left or right", "Z", "all branches", "ctrl+f ctrl+b", "a screen", "y g", "copy as a git command")
+		screenKeys := page.JoinKeys(" ",
+			cmp.Or(page.OtherCommandKey(s, "branches", "screen right", 0, defaultScreenRightKey), defaultScreenRightKey),
+			cmp.Or(page.OtherCommandKey(s, "branches", "screen left", 0, defaultScreenLeftKey), defaultScreenLeftKey),
+		)
+		row2 = keyWords(w, "%", "pin and cursor change places", "z", "open or close a fold", "~", "newest left or right", "Z", "all branches", screenKeys, "a screen", "y g", "copy as a git command")
 	}
 	return row1, row2
 }

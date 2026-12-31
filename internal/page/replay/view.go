@@ -1,10 +1,12 @@
 package replay
 
 import (
+	"cmp"
 	_ "embed"
 	"fmt"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/render"
@@ -100,13 +102,39 @@ func (p *Page) viewValues(s page.Snapshot) []value.Field {
 	if editorName == "" {
 		editorName = "Unsaved checklist"
 	}
+	rk := func(cmd, fb string) string { return page.CommandKey(s, "replay", cmd, 0, fb) }
+	addKey, saveKey, edKey := rk("add_step", "n"), rk("save", "w"), rk("toggle_editor", "e")
 	editorMeta := p.session.sourceFile()
 	if editorMeta == "" {
-		editorMeta = "Press n to add a prompt · w to save snapshot · e to return to Replay Player"
+		editorMeta = page.JoinHints("Press "+addKey+" to add a prompt", page.Hint("to save snapshot", saveKey), page.Hint("to return to Replay Player", edKey))
 	}
-	footerHint := "h/l step · s/enter submit · i attach (ctrl+a d detach) · A auto · e checklist · o setup · v output · w save · P pin"
+	subKey, subAlt := rk("submit", "s"), page.OtherCommandKey(s, "replay", "submit", 0, "enter")
+	if subAlt == subKey {
+		subAlt = ""
+	}
+	leader := cmp.Or(page.MuxLeader(s), domain.DefaultMuxLeader)
+	footerHint := page.JoinHints(
+		page.Hint("step", rk("step_prev", "h"), rk("step_next", "l")),
+		page.Hint("submit", subKey, subAlt),
+		page.Hint("attach ("+leader+" d detach)", rk("attach", "i")),
+		page.Hint("auto", rk("toggle_auto", "A")),
+		page.Hint("checklist", edKey),
+		page.Hint("setup", rk("open_setup", "o")),
+		page.Hint("output", rk("toggle_view", "v")),
+		page.Hint("save", saveKey),
+		page.Hint("pin", rk("pin", "P")),
+	)
 	if mode == modeEditor {
-		footerHint = "j/k move · space toggle · enter tweak prompt · n add · d del · J/K reorder · w save · e back to player"
+		footerHint = page.JoinHints(
+			page.Hint("move", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+			page.Hint("toggle", rk("toggle_enabled", "space")),
+			page.Hint("tweak prompt", rk("edit_step", "enter")),
+			page.Hint("add", addKey),
+			page.Hint("del", rk("delete_step", "d")),
+			page.Hint("reorder", rk("move_down", "J"), rk("move_up", "K")),
+			page.Hint("save", saveKey),
+			page.Hint("back to player", edKey),
+		)
 	}
 
 	tmplDisp := strings.ReplaceAll(strings.ReplaceAll(p.session.template(), "\n", "\\n"), "\r", "\\r")

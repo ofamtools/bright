@@ -49,6 +49,13 @@ func (p *Page) goTo(idx int) {
 	p.shown.Reveal(idx)
 }
 
+const (
+	defaultAllFieldsKey = "alt+a"
+	defaultLayoutKey    = "alt+v"
+	defaultSubmitKey    = "ctrl+s"
+	defaultReadlineHome = "ctrl+a"
+)
+
 // contextLine says how many fields the rules leave out and how to change that, or "".
 func (p *Page) contextLine() string {
 	n := p.shown.Contextual()
@@ -56,9 +63,9 @@ func (p *Page) contextLine() string {
 	case n == 0:
 		return ""
 	case p.shown.All():
-		return fmt.Sprintf(" all fields, %d contextual · alt+a hide ", n)
+		return fmt.Sprintf(" all fields, %d contextual · %s hide ", n, defaultAllFieldsKey)
 	}
-	return fmt.Sprintf(" %d contextual hidden · alt+a all ", n)
+	return fmt.Sprintf(" %d contextual hidden · %s all ", n, defaultAllFieldsKey)
 }
 
 // labelText is the label of a field, marked when it is only in sight because all fields are. It is

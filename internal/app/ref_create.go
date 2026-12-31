@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/confirm"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/input"
@@ -239,7 +240,7 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill bool, onSelect func
 	}
 	a.openPickerWith(picker.Ask{
 		Title:     "Create & Assign",
-		Hint:      "Choose record kind to create (Enter confirm · h back)",
+		Hint:      "Choose record kind to create (" + page.JoinHints(page.Hint("confirm", "Enter"), page.Hint("back", "h")) + ")",
 		Items:     choices,
 		HasParent: true,
 	}, true, true, func(chosen picker.Item) {

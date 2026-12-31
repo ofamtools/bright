@@ -393,8 +393,8 @@ var canonicalIndicatorSpecs = []IndicatorSpec{
 		Glyph:      "▣",
 		Category:   "badge",
 		ColorToken: "amber",
-		Meaning:    "Keyboard input is attached directly to a live terminal (ctrl+a d to detach).",
-		Aliases:    []string{"live pty", "live pty (ctrl+a d)"},
+		Meaning:    "Keyboard input is attached directly to a live terminal (" + DefaultMuxLeader + " d to detach).",
+		Aliases:    []string{"live pty", "live pty (" + DefaultMuxLeader + " d)"},
 	},
 }
 

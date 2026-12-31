@@ -120,6 +120,7 @@ func stands(rel releasebook.Release, now time.Time) value.Field {
 
 // foot is what the row in focus is about, and the keys that work on it.
 func (p *Page) foot(s page.Snapshot) (about, keys string) {
+	rk := func(cmd, fb string) string { return page.CommandKey(s, "release", cmd, 0, fb) }
 	r, _ := p.current()
 	about = r.about
 	switch r.is {
@@ -128,20 +129,23 @@ func (p *Page) foot(s page.Snapshot) (about, keys string) {
 	case onChange:
 		_, keys = whatsnew.AboutChange(s, r.rec)
 	case onMore:
-		keys = "enter show or fold them"
+		keys = page.Hint("show or fold them", rk("open", "enter"))
 	case onStep:
-		keys = "enter open the run · v its agent"
+		keys = page.JoinHints(page.Hint("open the run", rk("open", "enter")), page.Hint("its agent", rk("agent", "v")))
 	case onBranch:
-		if keys = "enter open the branch"; goesBack(r, p.book) {
-			keys += " · b give it back"
+		keys = page.Hint("open the branch", rk("open", "enter"))
+		if goesBack(r, p.book) {
+			keys = page.JoinHints(keys, page.Hint("give it back", rk("give_back", "b")))
 		}
 	case onTry, onSource:
-		keys = "enter open"
+		keys = page.Hint("open", rk("open", "enter"))
 	}
-	if keys != "" {
-		keys += " · "
-	}
-	return about, keys + "{ } sections · J K older and newer · esc all releases"
+	return about, page.JoinHints(
+		keys,
+		page.HintWith(" ", "sections", page.MotionKey(s, "root", -1, "{"), page.MotionKey(s, "root", 1, "}")),
+		page.HintWith(" ", "older and newer", rk("older", "J"), rk("newer", "K")),
+		page.Hint("all releases", rk("esc", "esc")),
+	)
 }
 
 func (p *Page) line(r row, s page.Snapshot) declarative.Line {
