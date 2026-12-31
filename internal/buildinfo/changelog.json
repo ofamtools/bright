@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.356",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave 2A: checklists/files/replay/focus/questions (-62 pageKeys, -5 enter)",
+  "changes": [
+    {
+      "text": "SSOT Wave 2A: checklists/files/replay/focus/questions (-62 pageKeys, -5 enter)",
+      "look": "Migrates normal-mode pageKeys & enter handlers across checklists, files, replay, focus, and questions into minor.page.* & 5 new sub-page modes in JSON."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.355",
   "date": "2026-12-31",
   "summary": "Checklist-based quick task modal with checklist_item support",
