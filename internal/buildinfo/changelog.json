@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.397",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave D1: eliminate all 12 kindOpen debt sites (12 -> 0)",
+  "changes": [
+    {
+      "text": "SSOT Wave D1: eliminate all 12 kindOpen debt sites (12 -> 0)",
+      "look": "Routes project Show/Open through noun.opensOn/showPage, removes hardcoded kind branches in app_actions/queues/tasks hub, separates pure relation-assign picker plans, and clears ssot_debt.kindOpen to 0"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.396",
   "date": "2026-12-31",
   "summary": "Fix release repair prompts, give_back race, and idle/dead pane dedup",
