@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.343",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.342",
+  "summary": "Repairs v0.3.342: repair-agent forward-moving prompt, UI key hints, and tightened ratchets",
+  "changes": [
+    {
+      "text": "Repairs v0.3.342: repair-agent forward-moving prompt, UI key hints, and tightened ratchets",
+      "look": "Updates spawn-branch-repair.sh to ship forward when nothing critical fails (deferring minor/limit repairs post-release), fixes TestNoNewHardcodedUIKeyHints in custom.go + ui_key_debt.json, and locks i"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.342",
   "date": "2026-12-31",
   "summary": "Extract Wave 5B1 libraries (sysmon, page/list, page/declarative)",
