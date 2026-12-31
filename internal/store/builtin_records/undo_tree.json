@@ -1,7 +1,7 @@
 {
   "settings": {
     "store.undo_max_nodes": {
-      "category": "storage",
+      "category": "system",
       "description": "Keep this many undo entries including the current step. Older entries are removed when a new step is recorded. Set to 0 for unlimited history. The event log is unchanged.",
       "pages": ["undo_tree"],
       "title": "Maximum undo entries",

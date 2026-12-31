@@ -97,6 +97,8 @@ func (w nestedWorld) PaneLayout() string {
 }
 
 func (w nestedWorld) LinkedTasks(ref domain.Ref) []string { return w.linked[ref.ID] }
+func (w nestedWorld) Version() int64                      { return 0 }
+func (w nestedWorld) Epoch() int64                        { return 0 }
 func (w nestedWorld) Search() string                      { return "" }
 func (w nestedWorld) TaskTitle(id string) string          { return "Task " + id }
 func (w nestedWorld) Starred(domain.Record) bool          { return false }

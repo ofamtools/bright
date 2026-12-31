@@ -17,7 +17,7 @@ func TestDashboardEnterOpensAPaneWithoutAttaching(t *testing.T) {
 	if err := u.a.runAction("ui.page.dashboard", nil); err != nil {
 		t.Fatal(err)
 	}
-	u.waitFor("Alpha")
+	u.waitFor("in 2 panes")
 	for range 20 {
 		if f, _ := u.a.factsOf(pageDashboard); f.Extra["section"] == board.Panes {
 			break
@@ -25,6 +25,7 @@ func TestDashboardEnterOpensAPaneWithoutAttaching(t *testing.T) {
 		u.press("tab")
 		u.screen()
 	}
+	u.waitFor("Alpha")
 	pane := u.focused()
 	if pane.Kind != "pane" {
 		t.Fatalf("the focus is on %s:\n%s", pane, u.screen())
@@ -89,6 +90,7 @@ func TestDashboardStepsDownInsideItsColumn(t *testing.T) {
 // Answers without a pane belong to nobody else: marking one leaves the others unread.
 func TestDashboardMarksOneAnswerRead(t *testing.T) {
 	u := newHub(t, 200, 50)
+	u.set("setting", domain.DashboardAgentTasksSourceSetting, "value", domain.DashboardTurns)
 	for i := range 2 {
 		if _, err := u.st.Create(t.Context(), "turn", "", map[string]any{"prompt": fmt.Sprintf("Job %d", i), "status": "done", "harness": "claude", "unread": true}); err != nil {
 			t.Fatal(err)

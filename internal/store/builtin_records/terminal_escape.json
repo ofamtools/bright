@@ -1,7 +1,7 @@
 {
   "settings": {
     "terminal.guard_agent_escape": {
-      "category": "terminal",
+      "category": "input",
       "title": "Guard Escape in live agent panes",
       "description": "Ask before sending Escape to a live agent. Turn this off to send it immediately. Shell panes pass it through either way.",
       "valueType": "bool",

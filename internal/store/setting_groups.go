@@ -11,6 +11,7 @@ import (
 var oldSettingGroups = []string{
 	"", "ui", "display", "layout", "behavior", "summary", "signals", "editor", "projects",
 	"workspace", "files", "config", "data", "performance", "multiplexer", "safety",
+	"terminal", "storage",
 }
 
 // regroupedSettings went from one of the ten groups to another: the group they came with before.

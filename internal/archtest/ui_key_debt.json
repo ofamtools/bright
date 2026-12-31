@@ -120,7 +120,7 @@
   "internal/page/reply/reply.go": 1,
   "internal/page/result/actions.go": 2,
   "internal/page/result/ask.go": 1,
-  "internal/page/result/result.go": 15,
+  "internal/page/result/result.go": 13,
   "internal/page/runs/change_do.go": 3,
   "internal/page/runs/commands.go": 2,
   "internal/page/runs/detail_values.go": 12,

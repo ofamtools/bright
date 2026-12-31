@@ -203,7 +203,7 @@ func (p *Page) readInspector(s page.Snapshot) declarative.Reading {
 func (p *Page) inspectorValues(row board.Row, titleLines []string, dotsH, w int, s page.Snapshot) []value.Field {
 	hasRead := false
 	switch row.Record.Kind {
-	case "turn", "question", "link", "pr", "document", "page":
+	case "turn", "question", "link", "pr", "document", "page", "agent_task":
 		hasRead = true
 	}
 	readLabel := "Mark unread"
