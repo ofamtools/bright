@@ -3,7 +3,6 @@ package reading
 import (
 	"cmp"
 	"fmt"
-	"slices"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -141,11 +140,23 @@ func (x *reader) questions() list {
 func (x *reader) panes() list {
 	l := list{id: board.Panes, title: "Panes", tone: "blue", newKind: "pane", add: "+ New pane", empty: "No terminal is open",
 		chips: []board.Filter{{ID: board.Running, Label: "Running"}, {ID: board.NeedsYou, Label: "Needs you"}, {ID: board.Unread, Label: "Unread"}, {ID: board.Idle, Label: "Idle"}}}
+	turnByPane := make(map[string]int, len(x.turns))
+	for i, turn := range x.turns {
+		if pane := turn.StringProp("paneId"); pane != "" {
+			if prev, ok := turnByPane[pane]; !ok || turn.CreatedAt.After(x.turns[prev].CreatedAt) {
+				turnByPane[pane] = i
+			}
+		}
+	}
 	for _, rec := range x.live {
 		if !x.found(rec.Title(), rec.StringProp("harness"), rec.StringProp("model"), x.snap.TaskTitle(rec.StringProp("taskId"))) {
 			continue
 		}
-		e := entry{rec: rec, at: rec.CreatedAt, status: cmp.Or(paneStatus(rec), "idle"), unread: len(x.paneNews[rec.ID]) > 0}
+		at := rec.CreatedAt
+		if i, ok := turnByPane[rec.ID]; ok && !x.turns[i].CreatedAt.IsZero() {
+			at = x.turns[i].CreatedAt
+		}
+		e := entry{rec: rec, at: at, status: cmp.Or(paneStatus(rec), "idle"), unread: len(x.paneNews[rec.ID]) > 0}
 		switch e.status {
 		case "needs_input":
 			e.in = append(e.in, board.NeedsYou)
@@ -171,7 +182,7 @@ func (x *reader) panes() list {
 			row.Pills = append(row.Pills, board.Pill{Text: fmt.Sprintf("%d unread", n), Tone: "gold"})
 		}
 		row.Body = append(row.Body, body("Task", "emerald", x.snap.TaskTitle(e.rec.StringProp("taskId")))...)
-		if i := slices.IndexFunc(x.turns, func(t domain.Record) bool { return t.StringProp("paneId") == e.rec.ID }); i >= 0 {
+		if i, ok := turnByPane[e.rec.ID]; ok {
 			row.Prompt = x.turns[i].StringProp("prompt")
 			row.Body = append(row.Body, body("Last prompt", "violet", row.Prompt)...)
 			row.Body = append(row.Body, body("Last answer", "teal", x.turns[i].StringProp("response"))...)
