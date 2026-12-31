@@ -1,4 +1,4 @@
-{"version":"v0.3.469",
+{"version":"v0.3.470",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1486,6 +1486,8 @@
 ,{"id":"ui.chord_hints","title":"Live Pending-Chord Subkey Hints","value":true}
 ,{"id":"ui.chrome_key_hints","title":"Container & Chrome Key Hints","value":true}
 ,{"id":"ui.code_files_in_artifacts","title":"Show Code Files in Artifact/Document Lists","value":false}
+,{"id":"ui.coded_forms_auto_infer","title":"Coded Forms Auto-Infer Parent Facet","value":true}
+,{"id":"ui.coded_forms_match_margin","title":"Coded Forms Inline Match Unambiguity Margin","value":50}
 ,{"id":"ui.collapse_dispatched_subtasks","title":"Collapse Dispatched Subtasks Behind Accordions","value":true}
 ,{"id":"ui.command_keys_first","title":"Command List Shows Keys First","value":true}
 ,{"id":"ui.command_target","title":"Command List Shows Its Target","value":true}
@@ -1515,6 +1517,7 @@
 ,{"id":"ui.dashboard_inspector_prev_turn_while_waiting","title":"Dashboard Inspector Previous Turn While Waiting","value":true}
 ,{"id":"ui.dashboard_links_include_documents","title":"Documents in Dashboard Links","value":false}
 ,{"id":"ui.dashboard_needs_you_include_agent_tasks","title":"Dashboard Need You Includes Agent Tasks","value":true}
+,{"id":"ui.dashboard_omni_coded_forms","title":"Dashboard Omni-Composer Coded Forms","value":true}
 ,{"id":"ui.dashboard_omni_composer","title":"Dashboard One-Prompt Omni-Composer","value":true}
 ,{"id":"ui.dashboard_omni_composer_lines","title":"Dashboard Omni-Composer Textarea Lines","value":4}
 ,{"id":"ui.dashboard_omni_focus_on_open","title":"Dashboard Omni-Composer Auto-Focus on Open","value":false}
@@ -2630,6 +2633,7 @@
 ,{"id":"cli_action","title":"CLI Actions"}
 ,{"id":"clipboard","title":"Clipboard"}
 ,{"id":"code_file","title":"Code Files"}
+,{"id":"coded_form","title":"Coded Forms"}
 ,{"id":"command","title":"CLI Commands"}
 ,{"id":"comment","title":"Comments"}
 ,{"id":"connector","title":"Connectors"}

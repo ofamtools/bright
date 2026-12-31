@@ -1,4 +1,13 @@
 [
+{"version":"v0.3.470","since":"v0.3.469",
+"settings":[
+{"what":"new","now":{"id":"ui.coded_forms_auto_infer","title":"Coded Forms Auto-Infer Parent Facet","value":true}}
+,{"what":"new","now":{"id":"ui.coded_forms_match_margin","title":"Coded Forms Inline Match Unambiguity Margin","value":50}}
+,{"what":"new","now":{"id":"ui.dashboard_omni_coded_forms","title":"Dashboard Omni-Composer Coded Forms","value":true}}
+],
+"nouns":[
+{"what":"new","now":{"id":"coded_form","title":"Coded Forms"}}
+]},
 {"version":"v0.3.469","since":"v0.3.468"},
 {"version":"v0.3.468","since":"v0.3.467",
 "settings":[

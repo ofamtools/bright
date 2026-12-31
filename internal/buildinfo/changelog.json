@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.470",
+  "date": "2026-12-31",
+  "summary": "Configurable coded forms (#config/#edit, #form:codes) and pane-title #re: filtering",
+  "changes": [
+    {
+      "text": "Configurable coded forms (#config/#edit, #form:codes) and pane-title #re: filtering",
+      "look": "Type #config or #edit in the Dashboard Omni-Composer for a single-line coded form with a live clickable keycap card grid (Tab toggles USE/EDIT to rebind letters), use unambiguous inline #c:hna shortha"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.469",
   "date": "2026-12-31",
   "repairOf": "v0.3.466",
