@@ -575,13 +575,17 @@ func (a *App) drawSideAction(r render.Rect, act sideAction, folded, on bool, pal
 		return
 	}
 	icon := cmp.Or(act.icon, "+")
+	keyHint := ""
+	if !folded && !act.alert && act.actionID != "" && a.chrome.chromeKeyHintsOn() {
+		keyHint = a.chrome.chromeKey(act.actionID)
+	}
 	if on {
 		a.screen.FillRect(r, ' ', pal.Text, pal.FocusBg, vt.AttrBold)
 		a.screen.DrawText(r.X, r.Y, 1, "▌", pal.Focus, pal.FocusBg, 0)
 		if folded {
 			a.screen.DrawText(r.X+2, r.Y, 1, icon, pal.Focus, pal.FocusBg, vt.AttrBold)
 		} else {
-			a.drawSideActionLabel(render.Rect{X: r.X + 1, Y: r.Y, W: max(1, r.W-2), H: 1}, icon, act.label, pal.Focus, pal.Text, pal.FocusBg)
+			a.drawSideActionLabel(render.Rect{X: r.X + 1, Y: r.Y, W: max(1, r.W-2), H: 1}, icon, act.label, keyHint, pal.Focus, pal.Text, pal.FocusBg, pal.SurfaceHi, pal)
 		}
 	} else if act.alert {
 		pill := render.Rect{X: r.X + 1, Y: r.Y, W: max(1, r.W-2), H: 1}
@@ -589,7 +593,7 @@ func (a *App) drawSideAction(r render.Rect, act sideAction, folded, on bool, pal
 		if folded {
 			a.screen.DrawText(pill.X+pill.W/2, r.Y, 1, icon, pal.Text, pal.Crimson, vt.AttrBold)
 		} else {
-			a.drawSideActionLabel(pill, icon, act.label, pal.Text, pal.Text, pal.Crimson)
+			a.drawSideActionLabel(pill, icon, act.label, "", pal.Text, pal.Text, pal.Crimson, pal.Crimson, pal)
 		}
 		if edge, _ := a.redGradientEdge(pill.W, pal, time.Now()); edge.Shown() {
 			a.screen.FillEdge(pill, edge, pal.Bg, pal.Text)
@@ -600,19 +604,34 @@ func (a *App) drawSideAction(r render.Rect, act sideAction, folded, on bool, pal
 		if folded {
 			a.screen.DrawText(pill.X+pill.W/2, r.Y, 1, icon, pal.Accent, pal.SurfaceHi, vt.AttrBold)
 		} else {
-			a.drawSideActionLabel(pill, icon, act.label, pal.Accent, pal.Text, pal.SurfaceHi)
+			a.drawSideActionLabel(pill, icon, act.label, keyHint, pal.Accent, pal.Text, pal.SurfaceHi, pal.Surface, pal)
 		}
 	}
 	a.chrome.sideHit(r, sideActionTarget(act.id))
 }
 
-func (a *App) drawSideActionLabel(pill render.Rect, icon, label string, iconFG, labelFG, bg vt.Color) {
+func (a *App) drawSideActionLabel(pill render.Rect, icon, label, keyHint string, iconFG, labelFG, bg, keyBG vt.Color, pal render.Palette) {
 	iconW := runewidth.StringWidth(icon)
 	textW := iconW + 1 + runewidth.StringWidth(label)
+	keyW := 0
+	if keyHint != "" {
+		if kw := runewidth.StringWidth(keyHint) + 2; pill.W >= textW+2+kw+1 {
+			keyW = kw
+		}
+	}
 	startX := pill.X + max(1, (pill.W-textW)/2)
+	labelEnd := pill.X + pill.W
+	if keyW > 0 {
+		startX = pill.X + 1
+		labelEnd = pill.X + pill.W - keyW - 1
+	}
 	x := a.screen.DrawText(startX, pill.Y, iconW, icon, iconFG, bg, vt.AttrBold)
-	if avail := pill.X + pill.W - (x + 1); avail > 0 {
+	if avail := labelEnd - (x + 1); avail > 0 {
 		a.screen.DrawTruncated(x+1, pill.Y, avail, label, labelFG, bg, vt.AttrBold)
+	}
+	if keyW > 0 {
+		kx := pill.X + pill.W - keyW
+		a.screen.DrawBadge(kx, pill.Y, pill.X+pill.W, keyHint, pal.Muted, keyBG, false)
 	}
 }
 
@@ -654,7 +673,28 @@ func (a *App) drawPagesAccordionHeader(r render.Rect, layout domain.PageLayout, 
 		rightFG = pal.Amber
 	}
 	rw := runewidth.StringWidth(right)
-	a.screen.DrawTruncated(r.X+1, r.Y, max(1, r.W-rw-2), label, fg, bg, vt.AttrBold)
+	labelW := runewidth.StringWidth(label)
+	keyHint := ""
+	if a.chrome.chromeKeyHintsOn() {
+		keyHint = cmp.Or(a.chrome.chromeKey("ui.tabs.focus"), a.chrome.chromeKey("ui.side_nav.focus"))
+	}
+	keyW := 0
+	if keyHint != "" {
+		if kw := runewidth.StringWidth(keyHint) + 2; r.X+r.W-rw-1-kw-1 >= r.X+1+labelW+1 {
+			keyW = kw
+		}
+	}
+	if keyW > 0 {
+		kx := r.X + r.W - rw - 1 - keyW - 1
+		a.screen.DrawTruncated(r.X+1, r.Y, max(1, kx-r.X-2), label, fg, bg, vt.AttrBold)
+		keyBG := pal.SurfaceHi
+		if on {
+			keyBG = pal.Surface
+		}
+		a.screen.DrawBadge(kx, r.Y, kx+keyW, keyHint, pal.Muted, keyBG, false)
+	} else {
+		a.screen.DrawTruncated(r.X+1, r.Y, max(1, r.W-rw-2), label, fg, bg, vt.AttrBold)
+	}
 	a.screen.DrawTruncated(r.X+r.W-rw-1, r.Y, rw, right, rightFG, bg, vt.AttrBold)
 	a.chrome.sideHit(r, pagesAccordionTarget)
 }

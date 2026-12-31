@@ -3,6 +3,7 @@ package app
 import (
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/store"
 )
@@ -49,6 +50,16 @@ type actionGuide struct {
 	lib        *library
 }
 
+func (g *actionGuide) actionMode(id string) string {
+	if g == nil || g.catalog == nil || id == "" {
+		return ""
+	}
+	if sp, ok := g.catalog.Get(id); ok {
+		return sp.Mode
+	}
+	return ""
+}
+
 // chrome draws what stands around the pages: bars, badges, the list at the side, and the frames of modals.
 type chrome struct {
 	screen *render.Screen
@@ -57,6 +68,7 @@ type chrome struct {
 	guide  *actionGuide
 	search *searching
 	brand  *brandBadge
+	keymap *keymap.Resolver
 }
 
 // overlays finds the page that is open over the page.
@@ -72,6 +84,6 @@ func (a *App) share() {
 	a.search = &searching{store: a.store, ui: a.ui, lib: a.lib, chosenMode: &a.chosenMode, chosenStyle: &a.chosenStyle, found: &a.found}
 	a.mail = &mail{store: a.store, ui: a.ui, lib: a.lib, queue: a.queue}
 	a.guide = &actionGuide{catalog: a.catalog, dispatcher: a.dispatcher, store: a.store, ui: a.ui, lib: a.lib}
-	a.chrome = &chrome{screen: a.screen, ui: a.ui, lib: a.lib, guide: a.guide, search: a.search, brand: &a.brand}
+	a.chrome = &chrome{screen: a.screen, ui: a.ui, lib: a.lib, guide: a.guide, search: a.search, brand: &a.brand, keymap: a.keymap}
 	a.over = &overlays{hosted: a.hosted, ui: a.ui, lib: a.lib}
 }

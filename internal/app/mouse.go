@@ -291,6 +291,16 @@ func (a *App) clickTopBarBadge(z render.HitZone) {
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.openAboutModal()
+	case "palette":
+		a.over.dismissOverlayOnMouse()
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		a.executeBoundAction("ui.palette.open", nil)
+	case "help":
+		a.over.dismissOverlayOnMouse()
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		a.executeBoundAction("ui.help.open", nil)
 	case "release_blocker":
 		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()

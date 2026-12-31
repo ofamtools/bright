@@ -177,6 +177,35 @@ func (d painter) pill(x, y, right int, pill board.Pill) int {
 	return x
 }
 
+func (d painter) keyHints() bool {
+	return d.snap != nil && d.snap.Flag(domain.ChromeKeyHintsSetting, true)
+}
+
+func (d painter) modeKey(action string) string {
+	if !d.keyHints() {
+		return ""
+	}
+	return page.CompactKey(page.KeyForMode(d.snap, action, Mode))
+}
+
+func (d painter) keycap(x, y, right int, key string, enabled bool, zone *render.HitZone) int {
+	if key == "" {
+		return x
+	}
+	at, ok := d.at(y)
+	if !ok {
+		return x
+	}
+	fg, bg := d.pal.Muted, d.pal.SurfaceHi
+	if !enabled {
+		fg, bg = d.pal.Border, d.pal.Surface
+	}
+	if zone != nil && enabled {
+		return d.scr.DrawBadgeHitZone(x, at, right, key, fg, bg, false, "page", zone.Kind, zone.ID, zone.Index)
+	}
+	return d.scr.DrawBadge(x, at, right, key, fg, bg, false)
+}
+
 func (d painter) bar(x, y, w, share int, tone vt.Color) {
 	if at, ok := d.at(y); ok {
 		d.scr.DrawSlantedBar(x, at, w, share, tone, d.pal.Muted, d.bg)
@@ -244,19 +273,31 @@ func (d painter) drawCard(v View, c Card) {
 	tone := d.color(sec.Tone)
 
 	add := sec.Add
+	addKey := ""
+	if here && add != "" {
+		addKey = d.modeKey("ui.dashboard.quick_add")
+	}
+	addW := textWidth(add)
 	end := left
 	if sec.Back != "" {
 		end = d.link(left, y+1, w-8, sec.Back, d.pal.Accent, 0, render.HitZone{Kind: ZoneBack, ID: sec.ID})
 		end = d.text(end, y+1, right-end, " · ", d.pal.Muted, 0)
 	}
-	end = d.text(end, y+1, right-end-textWidth(add)-2, sec.Title, tone, vt.AttrBold)
+	end = d.text(end, y+1, right-end-addW-2, sec.Title, tone, vt.AttrBold)
 	meta := fmt.Sprintf("%d shown", len(sec.Rows))
 	if sec.Unread > 0 {
 		meta += fmt.Sprintf(" · %d unread", sec.Unread)
 	}
-	end = d.text(end+2, y+1, right-end-4-textWidth(add), meta, d.pal.Muted, 0)
-	if at := right - textWidth(add); add != "" && at > end+1 {
-		d.link(at, y+1, right-at, add, tone, 0, render.HitZone{Kind: ZoneAdd, ID: sec.ID})
+	end = d.text(end+2, y+1, right-end-4-addW, meta, d.pal.Muted, 0)
+	if add != "" {
+		addZone := render.HitZone{Kind: ZoneAdd, ID: sec.ID}
+		if keyW := textWidth(addKey) + 2; addKey != "" && right-(addW+1+keyW) > end+1 {
+			at := right - (addW + 1 + keyW)
+			nextX := d.link(at, y+1, addW, add, tone, 0, addZone)
+			d.keycap(nextX+1, y+1, right, addKey, true, &addZone)
+		} else if at := right - addW; at > end+1 {
+			d.link(at, y+1, right-at, add, tone, 0, addZone)
+		}
 	}
 	if at, ok := d.at(y + 2); ok {
 		chip := left
@@ -290,7 +331,7 @@ func (d painter) drawCard(v View, c Card) {
 		}
 	}
 	if sec.Pages > 1 {
-		d.pager(sec, v.Places[sec.ID].Page, left, y+c.H-2, right)
+		d.pager(sec, v.Places[sec.ID].Page, here, left, y+c.H-2, right)
 	}
 }
 
@@ -500,16 +541,39 @@ func (d painter) share(x, y int, row board.Row) {
 	d.text(x+shareCols-5, y, 5, fmt.Sprintf("%5s", row.Count), d.pal.TextDim, 0)
 }
 
-func (d painter) pager(sec board.Section, now, x, y, right int) {
-	step := func(x int, label string, by int, on bool) int {
-		if !on {
-			return d.text(x, y, right-x, label, d.pal.Border, 0)
+func (d painter) pager(sec board.Section, now int, focused bool, x, y, right int) {
+	summary := fmt.Sprintf("Page %d/%d · %d items", now+1, sec.Pages, sec.Total)
+	prevKey, nextKey := "", ""
+	if focused {
+		prevKey = d.modeKey("ui.dashboard.prev_page")
+		nextKey = d.modeKey("ui.dashboard.next_page")
+		baseW := textWidth("‹ Prev") + 2 + textWidth(summary) + 2 + textWidth("Next ›")
+		extraW := 0
+		if prevKey != "" {
+			extraW += 1 + textWidth(prevKey) + 2
 		}
-		return d.link(x, y, right-x, label, d.color(sec.Tone), 0, render.HitZone{Kind: ZonePage, ID: sec.ID, Index: by})
+		if nextKey != "" {
+			extraW += 1 + textWidth(nextKey) + 2
+		}
+		if x+baseW+extraW > right {
+			prevKey, nextKey = "", ""
+		}
 	}
-	x = step(x, "‹ Prev", -1, now > 0)
-	x = d.text(x+2, y, right-x-2, fmt.Sprintf("Page %d/%d · %d items", now+1, sec.Pages, sec.Total), d.pal.Muted, 0)
-	step(x+2, "Next ›", 1, now < sec.Pages-1)
+	step := func(x int, label, key string, by int, on bool) int {
+		zone := render.HitZone{Kind: ZonePage, ID: sec.ID, Index: by}
+		if !on {
+			x = d.text(x, y, right-x, label, d.pal.Border, 0)
+		} else {
+			x = d.link(x, y, right-x, label, d.color(sec.Tone), 0, zone)
+		}
+		if key != "" && x+1+textWidth(key)+2 <= right {
+			x = d.keycap(x+1, y, right, key, on, &zone)
+		}
+		return x
+	}
+	x = step(x, "‹ Prev", prevKey, -1, now > 0)
+	x = d.text(x+2, y, right-x-2, summary, d.pal.Muted, 0)
+	step(x+2, "Next ›", nextKey, 1, now < sec.Pages-1)
 }
 
 // stripOf hands the dots that the worker made to the strip that all pages share.

@@ -26,6 +26,7 @@ var viewRaw []byte
 const (
 	maxHeaderSections = 9
 	maxInspectLinks   = 12
+	headerHintMinW    = 80
 )
 
 func (p *Page) withHosts() *Page {
@@ -90,12 +91,38 @@ func (p *Page) pageValues(v sheet.View, s page.Snapshot) []value.Field {
 			layout = "below"
 		}
 	}
-	noiseLabel := " " + labelled(s, "ui.dashboard.toggle_noise", noiseText) + " "
-	inspLabel := " " + labelled(s, "ui.dashboard.toggle_inspector", inspText) + " "
-	searchPill := ""
-	if v.Search != "" {
+	showHints := chromeKeyHints(s) && v.W >= headerHintMinW
+	noiseKey := ""
+	if showHints {
+		if k := page.CompactKey(page.KeyForMode(s, "ui.dashboard.toggle_noise", sheet.Mode)); k != "" {
+			noiseKey = " " + k + " "
+		}
+	}
+	inspKey := ""
+	if showHints {
+		k := cmp.Or(
+			page.KeyForMode(s, "ui.dashboard.toggle_inspector", sheet.Mode),
+			page.KeyFor(s, "ui.inspector.toggle"),
+		)
+		if k = page.CompactKey(k); k != "" {
+			inspKey = " " + k + " "
+		}
+	}
+	searchActive := v.Search != ""
+	searchPill, searchKey := "", ""
+	if searchActive {
 		searchPill = " /" + v.Search + " "
 	}
+	if showHints {
+		if sk := page.CompactKey(page.KeyFor(s, "ui.search.open")); sk != "" {
+			searchKey = " " + sk + " "
+			if !searchActive {
+				searchPill = " Search "
+			}
+		}
+	}
+	noiseLabel := " " + noiseText + " "
+	inspLabel := " " + inspText + " "
 	out := []value.Field{
 		declarative.Flag("loading", v.Board == nil),
 		declarative.Text("layout", layout),
@@ -106,7 +133,17 @@ func (p *Page) pageValues(v sheet.View, s page.Snapshot) []value.Field {
 		declarative.Flag("inspectorOn", inspOn),
 		declarative.Text("inspectorLabel", inspLabel),
 		declarative.Flag("hasSearch", searchPill != ""),
+		declarative.Flag("searchActive", searchActive),
 		declarative.Text("searchPill", searchPill),
+	}
+	if noiseKey != "" {
+		out = append(out, declarative.Text("noiseKey", noiseKey))
+	}
+	if inspKey != "" {
+		out = append(out, declarative.Text("inspectorKey", inspKey))
+	}
+	if searchKey != "" {
+		out = append(out, declarative.Text("searchKey", searchKey))
 	}
 
 	scrollW := 0
@@ -120,7 +157,10 @@ func (p *Page) pageValues(v sheet.View, s page.Snapshot) []value.Field {
 		scrollW = 16
 	}
 
-	availW := max(0, v.W-2-runewidth.StringWidth("◈ Dashboard")-2-runewidth.StringWidth(noiseLabel)-1-runewidth.StringWidth(inspLabel)-1-runewidth.StringWidth(searchPill)-2-scrollW)
+	availW := max(0, v.W-2-runewidth.StringWidth("◈ Dashboard")-2-
+		runewidth.StringWidth(noiseLabel)-runewidth.StringWidth(noiseKey)-1-
+		runewidth.StringWidth(inspLabel)-runewidth.StringWidth(inspKey)-1-
+		runewidth.StringWidth(searchPill)-runewidth.StringWidth(searchKey)-2-scrollW)
 	used := 0
 	for i, sec := range v.Sections() {
 		if i >= maxHeaderSections {
@@ -304,8 +344,12 @@ func (p *Page) drawInspectDots(at declarative.Place) {
 	}
 }
 
+func chromeKeyHints(s page.Snapshot) bool {
+	return s != nil && s.Flag(domain.ChromeKeyHintsSetting, true)
+}
+
 func labelled(s page.Snapshot, action, label string) string {
-	if s == nil || action == "" {
+	if s == nil || action == "" || !chromeKeyHints(s) {
 		return label
 	}
 	return strings.TrimSpace(page.KeyForMode(s, action, sheet.Mode) + " " + label)

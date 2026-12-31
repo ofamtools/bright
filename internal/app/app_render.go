@@ -221,6 +221,26 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	a.chrome.drawBarEnd(bar.badges, x, sw, pal, facts)
 }
 
+func (c *chrome) chromeKeyHintsOn() bool {
+	return c != nil && c.ui != nil && c.ui.settingBool(domain.ChromeKeyHintsSetting, true)
+}
+
+func (c *chrome) chromeKey(action string) string {
+	if c == nil || c.keymap == nil || action == "" {
+		return ""
+	}
+	raw := c.keymap.KeyFor(action, "normal", domain.Facts{})
+	if raw == "" && c.guide != nil {
+		if mode := c.guide.actionMode(action); mode != "" && mode != "normal" {
+			raw = c.keymap.KeyFor(action, mode, domain.Facts{})
+		}
+	}
+	if raw == "" {
+		return ""
+	}
+	return c.keymap.CompactKey(raw)
+}
+
 // drawBarEnd draws the badges at the right of the top bar. x is where the rest of the bar ends.
 func (c *chrome) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, facts domain.Facts) {
 	// Right-aligned live status (laid out right-to-left so fluctuating ms width on the
@@ -240,16 +260,49 @@ func (c *chrome) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, fa
 	if c.ui.settingValue("ui.topbar_right_stats", "full") != "full" {
 		return
 	}
+	frameTxt := fmt.Sprintf("%.1fms", c.ui.frameMillis())
+	fw := runewidth.StringWidth(frameTxt)
+	minorTxt, mw := "", 0
 	if len(facts.MinorModes) > 0 {
-		minorTxt := "λ " + strings.Join(facts.MinorModes, ",")
-		mw := runewidth.StringWidth(minorTxt)
+		minorTxt = "λ " + strings.Join(facts.MinorModes, ",")
+		mw = runewidth.StringWidth(minorTxt)
+	}
+	if c.chromeKeyHintsOn() {
+		type chromeKeyPill struct {
+			id, key string
+		}
+		pills := make([]chromeKeyPill, 0, 2)
+		if helpKey := c.chromeKey("ui.help.open"); helpKey != "" {
+			pills = append(pills, chromeKeyPill{id: "help", key: helpKey})
+		}
+		if palKey := c.chromeKey("ui.palette.open"); palKey != "" {
+			pills = append(pills, chromeKeyPill{id: "palette", key: palKey})
+		}
+		pillsW := 0
+		for _, p := range pills {
+			pillsW += runewidth.StringWidth(p.key) + 3
+		}
+		minorReserve := 0
+		if mw > 0 && rx-(mw+1)-max(fw, 8)-2 > x {
+			minorReserve = mw + 1
+		}
+		// Reserve fixed slack for minor modes + frame timing (min 8 cols so fluctuating ms
+		// width never flickers or shifts stationary keycaps) plus breathing room after x.
+		const topBarKeyHintSlack = 3
+		if pillsW > 0 && rx-pillsW-minorReserve-max(fw, 8)-2-topBarKeyHintSlack > x {
+			for _, p := range pills {
+				pw := runewidth.StringWidth(p.key) + 2
+				rx -= pw + 1
+				c.screen.DrawBadgeHitZone(rx, 0, rx+pw, p.key, pal.Muted, pal.SurfaceHi, false, "shell", "badge", p.id, -1)
+			}
+		}
+	}
+	if mw > 0 {
 		if rx-(mw+1) > x {
 			rx -= mw + 1
 			c.screen.DrawText(rx, 0, mw, minorTxt, pal.Emerald, pal.Surface, 0)
 		}
 	}
-	frameTxt := fmt.Sprintf("%.1fms", c.ui.frameMillis())
-	fw := runewidth.StringWidth(frameTxt)
 	rx -= fw + 2
 	if rx > x {
 		c.screen.DrawText(rx, 0, fw, frameTxt, pal.Muted, pal.Surface, 0)

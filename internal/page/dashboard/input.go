@@ -242,6 +242,8 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "noise":
 		on := !s.Flag(domain.DashboardShowNoiseSetting, false)
 		return []page.Effect{page.Patch{Ref: domain.Ref{Kind: "setting", ID: domain.DashboardShowNoiseSetting}, Props: map[string]any{"value": on}, Status: true}}
+	case "search":
+		return []page.Effect{page.Bound{Action: "ui.search.open"}}
 	case "read":
 		return p.toggleRead(row, s)
 	case "prompt":

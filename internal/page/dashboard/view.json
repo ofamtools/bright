@@ -26,7 +26,21 @@
                       "use": "box",
                       "args": {"fill": "surfaceHi", "hit": "dash_do", "hitID": "noise"},
                       "children": [
-                        {"use": "text", "args": {"prop": "noiseLabel", "tone": {"noiseOn": "gold", "": "slate"}, "cut": true}}
+                        {
+                          "use": "line",
+                          "args": {"gap": 0},
+                          "children": [
+                            {"use": "text", "args": {"prop": "noiseLabel", "tone": {"noiseOn": "gold", "": "slate"}, "cut": true}},
+                            {
+                              "use": "box",
+                              "when": "noiseKey",
+                              "args": {"fill": "surface"},
+                              "children": [
+                                {"use": "text", "args": {"prop": "noiseKey", "tone": "muted", "cut": true}}
+                              ]
+                            }
+                          ]
+                        }
                       ]
                     },
                     {"use": "box"},
@@ -34,7 +48,21 @@
                       "use": "box",
                       "args": {"fill": "surfaceHi", "hit": "dash_do", "hitID": "inspector"},
                       "children": [
-                        {"use": "text", "args": {"prop": "inspectorLabel", "tone": {"inspectorOn": "sky", "": "slate"}, "cut": true}}
+                        {
+                          "use": "line",
+                          "args": {"gap": 0},
+                          "children": [
+                            {"use": "text", "args": {"prop": "inspectorLabel", "tone": {"inspectorOn": "sky", "": "slate"}, "cut": true}},
+                            {
+                              "use": "box",
+                              "when": "inspectorKey",
+                              "args": {"fill": "surface"},
+                              "children": [
+                                {"use": "text", "args": {"prop": "inspectorKey", "tone": "muted", "cut": true}}
+                              ]
+                            }
+                          ]
+                        }
                       ]
                     },
                     {"use": "box"},
@@ -44,9 +72,23 @@
                         {
                           "use": "box",
                           "when": "hasSearch",
-                          "args": {"fill": "surfaceHi"},
+                          "args": {"fill": "surfaceHi", "hit": "dash_do", "hitID": "search"},
                           "children": [
-                            {"use": "text", "args": {"prop": "searchPill", "tone": "gold", "cut": true}}
+                            {
+                              "use": "line",
+                              "args": {"gap": 0},
+                              "children": [
+                                {"use": "text", "args": {"prop": "searchPill", "tone": {"searchActive": "gold", "": "muted"}, "cut": true}},
+                                {
+                                  "use": "box",
+                                  "when": "searchKey",
+                                  "args": {"fill": "surface"},
+                                  "children": [
+                                    {"use": "text", "args": {"prop": "searchKey", "tone": "muted", "cut": true}}
+                                  ]
+                                }
+                              ]
+                            }
                           ]
                         }
                       ]

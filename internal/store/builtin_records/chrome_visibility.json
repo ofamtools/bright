@@ -19,6 +19,19 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.chrome_key_hints": {
+      "category": "appearance",
+      "description": "Show subtle live keycap hints on focused container headers (cards, pagers, drawers) and window chrome controls — never on individual list rows. Off: hide container/chrome keycap hints.",
+      "pages": [
+        "dashboard",
+        "tasks",
+        "by_pane",
+        "settings"
+      ],
+      "title": "Container & Chrome Key Hints",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.show_hide_empty_props": {
       "category": "appearance",
       "description": "Hide empty or unset property rows on record Show pages (off by default so every property stays visible).",
