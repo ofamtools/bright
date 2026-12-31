@@ -319,8 +319,29 @@ func TestSectionEntriesGroupedByActionPrefix(t *testing.T) {
 	assertContiguousPrefixes("`:` OTHER", otherIDs)
 	h.press("esc", "esc")
 
-	// Verify `?` GLOBAL section keeps every prefix (record.*, ui.*, etc.) contiguous.
+	// Verify `?` keeps every action prefix contiguous within each mode group (and across
+	// flat GLOBAL when ui.help_group_by_mode is off).
 	h.press("?")
+	byModeGlobal := map[string][]string{}
+	var normalCount int
+	for _, e := range h.a.helpEntries(h.a.currentFacts()) {
+		if e.scope == keymap.ScopeGlobal {
+			byModeGlobal[e.mode] = append(byModeGlobal[e.mode], e.binding.Action)
+			if e.mode == "normal" {
+				normalCount++
+			}
+		}
+	}
+	if normalCount < 10 {
+		t.Fatalf("expected normal-mode bindings in `?`, got %d", normalCount)
+	}
+	for mode, ids := range byModeGlobal {
+		assertContiguousPrefixes("`?` "+mode, ids)
+	}
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.HelpGroupByModeSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
 	var helpGlobalIDs []string
 	for _, e := range h.a.helpEntries(h.a.currentFacts()) {
 		if e.scope == keymap.ScopeGlobal {
@@ -328,7 +349,7 @@ func TestSectionEntriesGroupedByActionPrefix(t *testing.T) {
 		}
 	}
 	if len(helpGlobalIDs) < 10 {
-		t.Fatalf("expected global bindings in `?`, got %d", len(helpGlobalIDs))
+		t.Fatalf("expected global bindings in `?` (coarse mode), got %d", len(helpGlobalIDs))
 	}
 	assertContiguousPrefixes("`?` GLOBAL", helpGlobalIDs)
 }

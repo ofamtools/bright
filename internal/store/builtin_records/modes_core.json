@@ -271,5 +271,18 @@
       "targetKind": "worktree",
       "title": "Git Worktree Mode"
     }
+  },
+  "settings": {
+    "ui.help_group_by_mode": {
+      "category": "appearance",
+      "description": "In the ? Binding Help overlay, group bindings by each active mode in exact ContextChain precedence order (noun minor modes, sub-page modes, page mode, trait modes, active major mode, global, other modes). Turn off to use the 4 coarse scope buckets.",
+      "pages": [
+        "config",
+        "sandbox"
+      ],
+      "title": "Help: Group Bindings by Mode (Context Chain)",
+      "value": true,
+      "valueType": "bool"
+    }
   }
 }

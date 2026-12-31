@@ -403,16 +403,14 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		maxRows := frame.bodyRows(previewH)
 		showScopes := iw >= 56
 		recHdr := a.focusedRecordScopeHeader(pal)
-		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.ui.scrolloff())
-		frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, recHdr, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
-			b := entries[i].binding
-			keyW := 10
-			actW := min(24, max(16, rowW/3))
-			lblW := max(rowW-keyW-actW-2, 8)
-			a.screen.DrawTruncated(rowX, y, keyW-1, b.Key, pal.Amber, bg, vt.AttrBold)
-			a.screen.DrawTruncated(rowX+keyW, y, actW, b.Action, pal.Cyan, bg, 0)
-			a.screen.DrawTruncated(rowX+keyW+actW+1, y, lblW, fmt.Sprintf("[%s] %s", b.Mode, a.bindingLabel(b)), pal.TextDim, bg, 0)
-		})
+		if a.ui.settingBool(domain.HelpGroupByModeSetting, true) {
+			a.drawHelpByModeRows(frame, entries, cur, maxRows, recHdr, pal)
+		} else {
+			start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.ui.scrolloff())
+			frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, recHdr, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
+				a.drawHelpBindingRow(entries[i].binding, rowX, rowW, y, bg, true, pal)
+			})
+		}
 		if previewH > 0 {
 			entry := entries[cur]
 			b := entry.binding

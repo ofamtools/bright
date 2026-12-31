@@ -54,10 +54,13 @@ type overlayActionItem struct {
 	key   string
 }
 
-// helpBindingItem pairs a live keybinding (from keymap or the active page) with its ContextChain scope.
+// helpBindingItem pairs a live keybinding (from keymap or the active page) with its
+// ContextChain scope and resolved mode group identifier.
 type helpBindingItem struct {
 	binding keymap.Binding
 	scope   keymap.Scope
+	mode    string
+	ring    helpModeRing
 }
 
 // factsWithoutOverlay returns facts as they are in normal mode once the overlay is closed.
@@ -204,10 +207,14 @@ func (a *App) activePageHelpBindings(facts domain.Facts) []keymap.Binding {
 		if label == "" {
 			continue
 		}
+		pageMode := "minor.page." + pageName
+		if pageName == "" {
+			pageMode = "normal"
+		}
 		out = append(out, keymap.Binding{
 			ID:     "page." + pageName + "." + k.Name,
 			Key:    k.Name,
-			Mode:   "page." + pageName,
+			Mode:   pageMode,
 			Action: action,
 			Label:  label,
 			When:   k.When,
@@ -237,11 +244,13 @@ func describePageKey(k page.Key) (action, label string) {
 }
 
 // helpEntries returns every binding for the `?` Help overlay ordered by ContextChain:
-// THIS NOUN -> THIS PAGE (keymap page bindings + page-local keys) -> GLOBAL -> OTHER (other modes).
+// when ui.help_group_by_mode is on (default), grouped by exact Mode in ContextChain order
+// (focused/noun minor modes -> sub-page -> page -> trait -> major -> global -> other modes);
+// when off, grouped into the 4 coarse scope buckets (THIS RECORD -> THIS PAGE -> GLOBAL -> OTHER).
 func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 	baseFacts := a.factsWithoutOverlay(facts)
 
-	var nounRows, pageRows, globalRows, otherRows []helpBindingItem
+	var items []helpBindingItem
 	seenPageKey := map[string]bool{}
 	pageKeys := a.activePageHelpBindings(baseFacts)
 	pageTaken := map[string]bool{}
@@ -255,18 +264,11 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 		if pageTaken[b.Key] && !a.keymap.HasCustomMatch(b.Key, baseFacts) {
 			continue
 		}
-		sc := keymap.BindingScope(b)
-		switch sc {
-		case keymap.ScopeNoun:
-			nounRows = append(nounRows, helpBindingItem{binding: b, scope: keymap.ScopeNoun})
-		case keymap.ScopePage:
+		ring, modeID, sc := classifyHelpBinding(b, baseFacts, false)
+		if sc == keymap.ScopePage {
 			seenPageKey[b.Key] = true
-			pageRows = append(pageRows, helpBindingItem{binding: b, scope: keymap.ScopePage})
-		case keymap.ScopeGlobal:
-			globalRows = append(globalRows, helpBindingItem{binding: b, scope: keymap.ScopeGlobal})
-		default:
-			otherRows = append(otherRows, helpBindingItem{binding: b, scope: keymap.ScopeOther})
 		}
+		items = append(items, helpBindingItem{binding: b, scope: sc, mode: modeID, ring: ring})
 	}
 
 	for _, pb := range pageKeys {
@@ -274,7 +276,8 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 			continue
 		}
 		seenPageKey[pb.Key] = true
-		pageRows = append(pageRows, helpBindingItem{binding: pb, scope: keymap.ScopePage})
+		ring, modeID, sc := classifyHelpBinding(pb, baseFacts, false)
+		items = append(items, helpBindingItem{binding: pb, scope: sc, mode: modeID, ring: ring})
 	}
 
 	// Include other editing/picker/overlay modes under OTHER for completeness.
@@ -290,17 +293,35 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 		otherFacts.MajorMode = b.Mode
 		for _, row := range a.keymap.ActiveBindings(otherFacts) {
 			if row.Mode == b.Mode {
-				otherRows = append(otherRows, helpBindingItem{binding: row, scope: keymap.ScopeOther})
+				ring, modeID, sc := classifyHelpBinding(row, baseFacts, true)
+				items = append(items, helpBindingItem{binding: row, scope: sc, mode: modeID, ring: ring})
 			}
 		}
 	}
 
+	if a.ui.settingBool(domain.HelpGroupByModeSetting, true) {
+		return groupHelpEntriesByMode(items, baseFacts.MinorModes, a.modePriorities())
+	}
+
+	var nounRows, pageRows, globalRows, otherRows []helpBindingItem
+	for _, it := range items {
+		switch it.scope {
+		case keymap.ScopeNoun:
+			nounRows = append(nounRows, it)
+		case keymap.ScopePage:
+			pageRows = append(pageRows, it)
+		case keymap.ScopeGlobal:
+			globalRows = append(globalRows, it)
+		default:
+			otherRows = append(otherRows, it)
+		}
+	}
 	sortHelpGroup(nounRows, false)
 	sortHelpGroup(pageRows, false)
 	sortHelpGroup(globalRows, false)
 	sortHelpGroup(otherRows, true)
 
-	out := make([]helpBindingItem, 0, len(nounRows)+len(pageRows)+len(globalRows)+len(otherRows))
+	out := make([]helpBindingItem, 0, len(items))
 	out = append(out, nounRows...)
 	out = append(out, pageRows...)
 	out = append(out, globalRows...)
