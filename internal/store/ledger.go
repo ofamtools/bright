@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -23,12 +24,21 @@ const EventRetentionDaysSetting = "history.event_retention_days"
 // RedactSecretsSetting redacts likely secrets before persisting turn/pane text.
 const RedactSecretsSetting = "privacy.redact_persisted_secrets"
 
-// EventPruneBatchLimit is the maximum number of expired event rows removed in a single tidy pass.
-const EventPruneBatchLimit = 500
+// MaxEventsSetting is how many events the history keeps at most (0 is no limit).
+const MaxEventsSetting = "history.max_events"
+
+// EventPruneBatchSetting is how many events one write removes.
+const EventPruneBatchSetting = "history.prune_batch_limit"
+
+// EventPruneBatchLimit is how many events one tidy pass removes before it leaves the rest to the
+// next one, and the default of EventPruneBatchSetting.
+const EventPruneBatchLimit = 2000
 
 const (
 	defaultEventRetentionDays = 30
-	incrementalVacuumPages    = 200
+	defaultMaxEvents          = 50000
+	incrementalVacuumPages    = 1000 // of one piece
+	vacuumPieces              = 5    // of one pass, so that the file keeps up with what goes
 )
 
 // journalLimit is the size that SQLite cuts the write-ahead file back to when it starts it anew.
@@ -215,62 +225,142 @@ func (s *Store) redactPropsLocked(ctx context.Context, kind string, props map[st
 	}
 }
 
-// TidyEvents prunes expired history events older than history.event_retention_days
-// (default 30; 0 keeps forever) in a bounded batch and runs bounded incremental vacuum.
+// TidyEvents removes the events that are older than history.event_retention_days or beyond
+// history.max_events, and gives free pages back to the disk. history.keep_all keeps every event.
+// It removes about EventPruneBatchLimit events and says how many: at least that many means that
+// there can be more. Other writes get their turn between the batches.
 func (s *Store) TidyEvents(ctx context.Context, now time.Time) (int64, error) {
-	days := defaultEventRetentionDays
-	keepAll := false
-	if rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: KeepAllHistorySetting}); err == nil {
-		keepAll = rec.BoolProp("value")
+	upTo, err := s.expiredUpTo(ctx, now)
+	if err != nil {
+		return 0, err
 	}
-	if rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: EventRetentionDaysSetting}); err == nil && rec.Props["value"] != nil {
-		days = rec.IntProp("value")
+	batch, err := s.numberSetting(ctx, EventPruneBatchSetting, EventPruneBatchLimit)
+	if err != nil {
+		return 0, err
 	}
-
+	if batch < 1 {
+		batch = EventPruneBatchLimit
+	}
 	var pruned int64
-	if !keepAll && days > 0 {
-		upTo, err := s.lastEntryBefore(ctx, now.UTC().AddDate(0, 0, -days))
+	for upTo > 0 && pruned < EventPruneBatchLimit {
+		n, err := s.pruneEvents(ctx, upTo, batch)
+		pruned += n
 		if err != nil {
+			return pruned, err
+		}
+		if n < int64(batch) {
+			break
+		}
+	}
+	return pruned, s.releasePages(ctx)
+}
+
+// expiredUpTo is the newest event that may go, or 0. A setting that cannot be read removes nothing.
+func (s *Store) expiredUpTo(ctx context.Context, now time.Time) (int64, error) {
+	keepAll, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: KeepAllHistorySetting})
+	if err != nil && !errors.Is(err, ErrNotFound) || keepAll.BoolProp("value") {
+		return 0, err
+	}
+	days, err := s.numberSetting(ctx, EventRetentionDaysSetting, defaultEventRetentionDays)
+	if err != nil {
+		return 0, err
+	}
+	most, err := s.numberSetting(ctx, MaxEventsSetting, defaultMaxEvents)
+	if err != nil {
+		return 0, err
+	}
+	var tooOld, tooMany int64
+	if days > 0 {
+		if tooOld, err = s.lastEntryBefore(ctx, now.UTC().AddDate(0, 0, -days)); err != nil {
 			return 0, err
 		}
-		if upTo > 0 {
-			s.mu.Lock()
-			db, err := s.openDBLocked()
-			if err != nil {
-				s.mu.Unlock()
-				return 0, err
-			}
-			res, derr := db.ExecContext(ctx, `
-DELETE FROM events WHERE seq IN (
-	SELECT seq FROM events
-	WHERE seq <= ?
-	  AND seq NOT IN (
-		SELECT u.event_seq FROM undo_nodes u
-		JOIN undo_state st ON st.id = 1 AND st.current_node_id = u.id
-	  )
-	ORDER BY seq ASC
-	LIMIT ?
-)`, upTo, EventPruneBatchLimit)
-			s.mu.Unlock()
-			if derr != nil {
-				return 0, derr
-			}
-			pruned, _ = res.RowsAffected()
+	}
+	if most > 0 {
+		if tooMany, err = s.lastEntryBeyond(ctx, most); err != nil {
+			return 0, err
 		}
 	}
+	return max(tooOld, tooMany), nil
+}
 
+func (s *Store) numberSetting(ctx context.Context, id string, fallback int) (int, error) {
+	rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id})
+	if errors.Is(err, ErrNotFound) || err == nil && rec.Props["value"] == nil {
+		return fallback, nil
+	}
+	return rec.IntProp("value"), err
+}
+
+// lastEntryBeyond is the newest event that is not among the newest ones, or 0 when there are no
+// more than that. It walks over as many as are kept, however many there are.
+func (s *Store) lastEntryBeyond(ctx context.Context, newest int) (int64, error) {
+	db, done, err := s.beginRead(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer done()
+	var seq int64
+	err = db.QueryRowContext(ctx, `SELECT seq FROM events ORDER BY seq DESC LIMIT 1 OFFSET ?`, newest).Scan(&seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return seq, err
+}
+
+// pruneEvents removes one batch of the oldest events. All events of the step that undo stands on
+// stay, also when that step is a batch of many.
+func (s *Store) pruneEvents(ctx context.Context, upTo int64, limit int) (int64, error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	db, err := s.openDBLocked()
 	if err != nil {
-		s.mu.Unlock()
-		return pruned, err
+		return 0, err
 	}
-	_, verr := db.ExecContext(ctx, fmt.Sprintf(`PRAGMA incremental_vacuum(%d);`, incrementalVacuumPages))
-	s.mu.Unlock()
-	if verr != nil {
-		return pruned, verr
+	res, err := db.ExecContext(ctx, `
+DELETE FROM events WHERE seq IN (
+	SELECT e.seq FROM events e
+	WHERE e.seq <= ?
+	  AND NOT EXISTS (
+		SELECT 1 FROM undo_state st JOIN undo_nodes u ON u.id = st.current_node_id
+		WHERE st.id = 1 AND (u.event_seq = e.seq
+			OR u.batch_id <> '' AND json_extract(e.payload_json, '$.batchId') = u.batch_id)
+	  )
+	ORDER BY e.seq ASC
+	LIMIT ?
+)`, upTo, limit)
+	if err != nil {
+		return 0, err
 	}
-	return pruned, nil
+	return res.RowsAffected()
+}
+
+// releasePages gives free pages back to the disk, in small pieces. A database that was made
+// without auto_vacuum=INCREMENTAL keeps its pages and fills them again.
+func (s *Store) releasePages(ctx context.Context) error {
+	last := -1
+	for range vacuumPieces {
+		free, err := s.releasePiece(ctx)
+		if err != nil || free == 0 || free == last {
+			return err
+		}
+		last = free
+	}
+	return nil
+}
+
+// releasePiece gives one piece back and says how many free pages are left.
+func (s *Store) releasePiece(ctx context.Context) (free int, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	db, err := s.openDBLocked()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := db.ExecContext(ctx, fmt.Sprintf(`PRAGMA incremental_vacuum(%d);`, incrementalVacuumPages)); err != nil {
+		return 0, err
+	}
+	err = db.QueryRowContext(ctx, `PRAGMA freelist_count`).Scan(&free)
+	return free, err
 }
 
 // logUpdateTx writes the history row of an update or, when there is nothing to keep, the

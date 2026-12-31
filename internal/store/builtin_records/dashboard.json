@@ -10,6 +10,16 @@
       "value": 3,
       "valueType": "int"
     },
+    "ui.dashboard_links_include_documents": {
+      "category": "layout",
+      "description": "Also list saved documents in the Links of the Dashboard. Code, images, logs and other captured files stay out either way. Off: Links has web links, pull requests and pages only, and the documents are not read.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Documents in Dashboard Links",
+      "value": false,
+      "valueType": "bool"
+    },
     "ui.dashboard_page": {
       "category": "navigation",
       "description": "Show the Dashboard (gauges, agent tasks, questions, tasks, panes, pipelines, links, helpers and prompts on one page) in the list of pages, the page picker and the page pins. Off: the page is hidden.",

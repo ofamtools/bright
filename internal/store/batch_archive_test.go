@@ -54,3 +54,37 @@ func TestArchiveBatchPreservesOrderAndSingleUndoRestoresAll(t *testing.T) {
 		}
 	}
 }
+
+func TestArchiveBatchClearsTheMarkInTheSameStep(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	marked, _ := st.Create(ctx, "task", "marked", map[string]any{"title": "Marked", "marked": true})
+	plain, _ := st.Create(ctx, "task", "plain", map[string]any{"title": "Plain"})
+	before := number(t, st, `SELECT COUNT(*) FROM events`)
+
+	archived, err := st.ArchiveBatch(ctx, []domain.Ref{marked.Ref(), plain.Ref()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := number(t, st, `SELECT COUNT(*) FROM events`) - before; n != 2 {
+		t.Errorf("%d events for two records", n)
+	}
+	saved, err := st.Get(ctx, marked.Ref())
+	if err != nil || !saved.BoolProp("archived") || saved.BoolProp("marked") || archived[0].BoolProp("marked") {
+		t.Errorf("saved %v, returned %v, %v", saved.Props, archived[0].Props, err)
+	}
+	if _, there := archived[1].Props["marked"]; there {
+		t.Error("a record without a mark got the property")
+	}
+
+	if _, err := st.Undo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if back, err := st.Get(ctx, marked.Ref()); err != nil || back.BoolProp("archived") || !back.BoolProp("marked") {
+		t.Errorf("after one undo: %v, %v", back.Props, err)
+	}
+}

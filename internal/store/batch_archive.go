@@ -12,7 +12,8 @@ import (
 // ArchiveBatch soft-archives all refs in the exact caller-supplied order (e.g. bottom-up
 // post-order from leaves to parent) inside one SQLite transaction. Every emitted
 // record.updated event carries a shared batchId so Store.Undo reverts the entire batch
-// atomically in a single keypress while keeping per-record history intact.
+// atomically in a single keypress while keeping per-record history intact. A marked record
+// loses its mark in the same transaction.
 func (s *Store) ArchiveBatch(ctx context.Context, refs []domain.Ref) ([]domain.Record, error) {
 	if len(refs) == 0 {
 		return nil, nil
@@ -76,6 +77,11 @@ func (s *Store) ArchiveBatch(ctx context.Context, refs []domain.Ref) ([]domain.R
 		after.Epoch = s.moveEpochLocked(wrote(after.Ref()))
 		after.Props["archived"] = true
 		after.Props["archivedAt"] = archivedAt
+		changed := []string{"archived", "archivedAt"}
+		if before.BoolProp("marked") { // what is archived is no longer picked; undo picks it again
+			after.Props["marked"] = false
+			changed = append(changed, "marked")
+		}
 
 		raw, err := json.Marshal(after.Props)
 		if err != nil {
@@ -91,7 +97,7 @@ func (s *Store) ArchiveBatch(ctx context.Context, refs []domain.Ref) ([]domain.R
 			s.mu.Unlock()
 			return nil, err
 		}
-		entry := rules[after.Kind].entry(before, after, []string{"archived", "archivedAt"})
+		entry := rules[after.Kind].entry(before, after, changed)
 		if entry != nil {
 			entry["batchId"] = batchID
 		}

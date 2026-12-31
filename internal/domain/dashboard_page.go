@@ -22,6 +22,8 @@ const (
 	// DashboardTasksModeSetting is what the Tasks box of the Dashboard lists: DashboardChecklists or
 	// DashboardTasks.
 	DashboardTasksModeSetting = "ui.dashboard_tasks_mode"
+	// DashboardLinksDocumentsSetting adds the saved documents to the links of the Dashboard.
+	DashboardLinksDocumentsSetting = "ui.dashboard_links_include_documents"
 )
 
 const (

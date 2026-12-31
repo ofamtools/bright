@@ -3,6 +3,7 @@ package reading
 import (
 	"cmp"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -159,13 +160,36 @@ func (x *reader) waiting(queue string) (n int, lines []board.Line) {
 	return n, lines
 }
 
-// links are links, pull requests, documents and pages together.
+// capturedExts are files that were seen in a pane and that nobody reads as a document. What counts
+// as code comes from the domain.
+var capturedExts = []string{".json", ".jsonl", ".ndjson", ".yaml", ".yml", ".toml", ".log", ".out", ".lock", ".db", ".zip", ".gz", ".tar",
+	".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".mp4", ".mov", ".mp3", ".wav"}
+
+// capturedFolders hold what programs write or run.
+var capturedFolders = []string{"/runs/", "/attachments/", "/tmp/", "/tool-results/", "/bin/"}
+
+// capturedFile reports whether a document is only a file that was seen: code, a program, an
+// attachment, or the output of a run.
+func capturedFile(rec domain.Record) bool {
+	path := strings.ToLower(strings.TrimSpace(rec.StringProp("path")))
+	name := cmp.Or(path, strings.ToLower(strings.TrimSpace(rec.Title())))
+	return domain.ShouldFileAsCodeFile(rec) || domain.IsCodeFilePath(rec.StringProp("path")) || domain.IsCodeFilePath(name) ||
+		slices.Contains(capturedExts, filepath.Ext(name)) ||
+		slices.ContainsFunc(capturedFolders, func(folder string) bool { return strings.Contains(path, folder) })
+}
+
+// links are links, pull requests and pages together, and the documents if the owner wants them.
+// There can be many thousand documents, so they are not even asked for otherwise.
 func (x *reader) links() list {
 	l := list{id: board.Links, title: "Links", tone: "gold", newKind: "link", add: "+ New link", empty: "No link was saved yet",
 		chips: []board.Filter{{ID: board.Unread, Label: "Unread"}, {ID: board.PRs, Label: "PRs"}, {ID: board.Docs, Label: "Docs"}, {ID: board.Pinned, Label: "Pinned"}}}
-	for _, kind := range []string{"link", "pr", "document", "page"} {
+	kinds := []string{"link", "pr", "page"}
+	if x.snap.Flag(domain.DashboardLinksDocumentsSetting, false) {
+		kinds = append(kinds, "document")
+	}
+	for _, kind := range kinds {
 		for rec := range x.snap.Records(kind) {
-			if rec.BoolProp("archived") || !x.found(rec.Title(), rec.StringProp("url"), rec.StringProp("repo")) {
+			if rec.BoolProp("archived") || kind == "document" && capturedFile(rec) || !x.found(rec.Title(), rec.StringProp("url"), rec.StringProp("repo")) {
 				continue
 			}
 			e := entry{rec: rec, at: rec.UpdatedAt, rank: 1, status: kind, unread: rec.BoolProp("unread") || rec.StringProp("reviewStatus") == "unreviewed"}

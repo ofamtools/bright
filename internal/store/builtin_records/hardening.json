@@ -7,6 +7,20 @@
       "value": 30,
       "valueType": "int"
     },
+    "history.max_events": {
+      "category": "system",
+      "description": "How many events the history keeps at most. The oldest ones beyond this number are removed in small batches during background tidy, whatever their age; the step that undo stands on stays. 0: no limit. Keep Every Change in the History turns this off too.",
+      "title": "Most Events Kept in the History",
+      "value": 50000,
+      "valueType": "int"
+    },
+    "history.prune_batch_limit": {
+      "category": "system",
+      "description": "How many old events background tidy removes in one write. A smaller number lets other writes in more often. Below 1: the default of 2000.",
+      "title": "Events Removed at Once",
+      "value": 2000,
+      "valueType": "int"
+    },
     "privacy.redact_persisted_secrets": {
       "category": "system",
       "description": "Automatically redact likely API keys, tokens, and credentials before persisting turn.prompt, turn.response, and pane.lastOutput to SQLite. Off: persist raw text.",
