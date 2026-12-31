@@ -426,21 +426,49 @@ func TestSideGroupStartsFollowSelectableHeadsAndSections(t *testing.T) {
 	}
 }
 
-func TestReturningToRailPrefersActivePaneOverItsUnreadShortcut(t *testing.T) {
-	u := newSideTabsUI(t, 180, 44)
-	u.mux.add("p-done", "Worker", "", "idle")
-	u.add("turn", "tr-done", map[string]any{
-		"paneId": "p-done", "prompt": "Ship it", "response": "Done.", "status": "done", "harness": "claude", "unread": true,
-	})
-	u.a.refreshCacheIfNeeded()
-	u.a.switchPage(pageByPane)
-	u.screen()
-	if it, ok := u.a.sideNavItemByID(unreadPanePrefix + "p-done"); !ok || !it.Active {
-		t.Fatal("expected active pane to appear in UNREAD")
-	}
-	u.a.focusSideTabsFromStage()
-	if !u.a.sideTabsFocused() || u.a.sideTabs.Row() != sideNavTarget("panes:p-done") {
-		t.Fatalf("return to rail selected %q, want the active PANES row", u.a.sideTabs.Row())
+func TestReturningToRailFocusesCurrentPageWithUnreadTurns(t *testing.T) {
+	for _, pid := range []pageID{pageByPane, pageAgents, pageReleases, pageFocus} {
+		t.Run(string(pid), func(t *testing.T) {
+			u := newSideTabsUI(t, 180, 44)
+			if pid == pageAgents {
+				u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+			}
+			u.mux.add("p-done", "Worker", "", "idle")
+			u.add("turn", "tr-done", map[string]any{
+				"paneId": "p-done", "prompt": "Ship it", "response": "Done.", "status": "done", "harness": "claude", "unread": true,
+			})
+			u.a.refreshCacheIfNeeded()
+			u.a.switchPage(pid)
+			u.screen()
+			if pid == pageFocus {
+				nav := u.a.activeSideNav()
+				if len(nav.Sections) != 1 || nav.Sections[0].ID != "unread" || len(nav.Sections[0].Items) == 0 {
+					t.Fatalf("expected only UNREAD in the page nav, got %+v", nav.Sections)
+				}
+			}
+			want := u.a.currentSideRow(u.a.pageRows())
+			if want == "" || !u.a.pagesAccordionOpen() || u.a.ui.currentPage() != pid {
+				t.Fatalf("expected %s in expanded PAGES, got page %s, row %q", pid, u.a.ui.currentPage(), want)
+			}
+			if pid == pageByPane {
+				u.press("h")
+			} else {
+				u.press("ctrl+w", "h")
+			}
+			if !u.a.sideTabsFocused() || u.a.sideTabs.Row() != want {
+				t.Fatalf("return to rail selected %q, want %q", u.a.sideTabs.Row(), want)
+			}
+
+			u.press("esc")
+			u.a.togglePagesAccordion()
+			u.press("ctrl+w", "h")
+			if !u.a.sideTabsFocused() || u.a.sideTabs.Row() != pagesAccordionTarget || u.a.pagesAccordionOpen() {
+				t.Fatalf("return to collapsed PAGES selected %q, want its header", u.a.sideTabs.Row())
+			}
+			if !u.get("turn", "tr-done").BoolProp("unread") {
+				t.Fatal("entering the rail marked the turn read")
+			}
+		})
 	}
 }
 

@@ -397,27 +397,6 @@ func unreadSideItem(section, id string) bool {
 	return section == "unread" || strings.HasPrefix(id, unreadPanePrefix) || strings.HasPrefix(id, "unread:")
 }
 
-func (a *App) activeSideNavTarget() string {
-	var previous, first, unread string
-	for _, sec := range a.activeSideNav().Sections {
-		for _, item := range sec.Items {
-			target := sideNavTarget(item.ID)
-			if unreadSideItem(sec.ID, item.ID) {
-				unread = cmp.Or(unread, target)
-				continue
-			}
-			if item.Active {
-				return target
-			}
-			if target == a.sideTabs.Row() {
-				previous = target
-			}
-			first = cmp.Or(first, target)
-		}
-	}
-	return cmp.Or(previous, first, unread)
-}
-
 //go:embed nav_unread_empty.txt
 var navUnreadEmpty string
 
@@ -454,19 +433,8 @@ func (a *App) jumpUnread() string {
 	return ""
 }
 
-// focusSideTabsFromStage puts focus into the unified left rail from the main stage,
-// landing on the active page's SideNav item when one exists, otherwise on the current page.
+// Stage entry follows the open page. Only an explicit jump should seek UNREAD.
 func (a *App) focusSideTabsFromStage() {
-	if a.unifiedSideNavActive() {
-		if target := a.activeSideNavTarget(); target != "" {
-			a.sideTabs.Enter(target)
-			return
-		}
-		if !a.pagesAccordionOpen() {
-			a.sideTabs.Enter(pagesAccordionTarget)
-			return
-		}
-	}
 	a.focusSideTabs()
 }
 
