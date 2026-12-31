@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.441",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.438",
+  "summary": "Repairs v0.3.438: sort pending release changes by changelog order",
+  "changes": [
+    {
+      "text": "Repairs v0.3.438: sort pending release changes by changelog order",
+      "look": "Pending update release breakdowns no longer reverse changes returned by store.List (updated_at DESC); each pending version's changes now sort stably by changelog place and ID."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.440",
   "date": "2026-12-31",
   "summary": "Turns: split continuations into parentId/turnPhase sub-turns & accordion thread view",
