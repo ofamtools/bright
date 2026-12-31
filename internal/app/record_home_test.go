@@ -79,7 +79,7 @@ func TestEnterOpensARecordWhereItIsWorkedOn(t *testing.T) {
 		{first("profile").Ref(), pageConfig},
 	} {
 		u.a.refreshCacheIfNeeded()
-		u.press("g", "6") // from the Data page each time
+		u.press("g", "7") // from the Data page each time
 		rec, ok := u.a.recordFor(c.ref)
 		if !ok {
 			t.Fatalf("no record %s", c.ref)

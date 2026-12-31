@@ -69,7 +69,7 @@ func TestSideTabsFollowTheSizeOfTheWindow(t *testing.T) {
 	u.make("Audit", "Roadmap")
 	u.set("setting", domain.SideNavCustomPagesSetting, "value", "pinned_only")
 	u.set("page", "roadmap", "pinned", true)
-	u.wantSide(22, "1 Focus", "2 Panes", "8 Decisions", "Today", "NEW FROM AGENTS", "● Audit", "CUSTOM PAGES", "Roadmap")
+	u.wantSide(22, "1 Focus", "2 Panes", "4 Agents", "9 Decisions", "Today", "NEW FROM AGENTS", "● Audit", "CUSTOM PAGES", "Roadmap")
 	u.want(" Tasks", "Focus", "Audit")
 
 	u.resize(132, 40)

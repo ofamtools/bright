@@ -245,11 +245,10 @@ func TestPanesReplacesAgentsAndOptOut(t *testing.T) {
 	u.mux.add("pane-a", "Alpha", "", "running")
 	u.a.refreshCacheIfNeeded()
 
-	// By default, Panes replaces Agents and sits at g 2 with label "Panes".
-	for _, p := range u.a.ui.standardMainPages() {
-		if p.id == pageAgents {
-			t.Fatalf("Agents should not appear in standardMainPages by default: %+v", u.a.ui.standardMainPages())
-		}
+	// By default (ui.always_show_agents_in_nav=true), BOTH Panes (g 2) and Agents (g 4) appear in standardMainPages.
+	std := u.a.ui.standardMainPages()
+	if len(std) != 9 || std[1].id != pageByPane || std[1].num != "2" || std[3].id != pageAgents || std[3].num != "4" {
+		t.Fatalf("expected Panes at g 2 and Agents at g 4 in standardMainPages, got %+v", std)
 	}
 	u.press("g", "2")
 	if u.a.ui.page != pageByPane {
@@ -258,9 +257,20 @@ func TestPanesReplacesAgentsAndOptOut(t *testing.T) {
 	if got := u.screen(); !strings.Contains(got, "Panes") {
 		t.Fatalf("expected renamed 'Panes' title on screen:\n%s", got)
 	}
+	u.press("g", "4")
+	if u.a.ui.page != pageAgents {
+		t.Fatalf("g 4 opened %q, want %q", u.a.ui.page, pageAgents)
+	}
 
-	// Jumping to "agents" or "panes" via ui.page.goto lands on Panes (pageByPane).
-	for _, target := range []string{"agents", "panes", "by_pane"} {
+	// Default: ui.page.goto("agents") opens pageAgents, while "panes"/"by_pane" open pageByPane.
+	u.a.switchPage(pageFocus)
+	if err := u.a.runAction("ui.page.goto", map[string]any{"page": "agents"}); err != nil {
+		t.Fatalf("ui.page.goto(agents): %v", err)
+	}
+	if u.a.ui.page != pageAgents {
+		t.Fatalf("ui.page.goto(agents) opened %q, want %q", u.a.ui.page, pageAgents)
+	}
+	for _, target := range []string{"panes", "by_pane"} {
 		u.a.switchPage(pageFocus)
 		if err := u.a.runAction("ui.page.goto", map[string]any{"page": target}); err != nil {
 			t.Fatalf("ui.page.goto(%q): %v", target, err)
@@ -270,13 +280,29 @@ func TestPanesReplacesAgentsAndOptOut(t *testing.T) {
 		}
 	}
 
-	// Opt-out (ui.panes_replaces_agents=false) restores Agents as its own page.
-	u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+	// Opt-out (ui.always_show_agents_in_nav=false with ui.panes_replaces_agents=true) hides Agents and redirects goto("agents") to Panes.
+	u.set("setting", domain.AlwaysShowAgentsInNavSetting, "value", false)
 	u.a.refreshCacheIfNeeded()
+	for _, p := range u.a.ui.standardMainPages() {
+		if p.id == pageAgents {
+			t.Fatalf("Agents should be hidden when ui.always_show_agents_in_nav=false: %+v", u.a.ui.standardMainPages())
+		}
+	}
+	u.a.switchPage(pageFocus)
 	if err := u.a.runAction("ui.page.goto", map[string]any{"page": "agents"}); err != nil {
 		t.Fatalf("opt-out ui.page.goto(agents): %v", err)
 	}
+	if u.a.ui.page != pageByPane {
+		t.Fatalf("opt-out ui.page.goto(agents) opened %q, want %q", u.a.ui.page, pageByPane)
+	}
+
+	// Opting out of ui.panes_replaces_agents=false restores Agents even when ui.always_show_agents_in_nav=false.
+	u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
+	if err := u.a.runAction("ui.page.goto", map[string]any{"page": "agents"}); err != nil {
+		t.Fatalf("panes_replaces_agents=false ui.page.goto(agents): %v", err)
+	}
 	if u.a.ui.page != pageAgents {
-		t.Fatalf("opt-out ui.page.goto(agents) opened %q, want %q", u.a.ui.page, pageAgents)
+		t.Fatalf("panes_replaces_agents=false ui.page.goto(agents) opened %q, want %q", u.a.ui.page, pageAgents)
 	}
 }

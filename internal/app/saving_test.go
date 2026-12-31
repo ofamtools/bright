@@ -16,7 +16,7 @@ func TestStarIsShownBeforeItIsSaved(t *testing.T) {
 	for _, first := range []bool{true, false} {
 		h := newUI(t)
 		h.a.savesLater = true
-		h.press("g", "4")
+		h.press("g", "5")
 		if _, err := h.st.Upsert(context.Background(), "setting", optimisticWritesSetting, map[string]any{"value": first}); err != nil {
 			t.Fatal(err)
 		}
@@ -58,7 +58,7 @@ func TestStarIsShownBeforeItIsSaved(t *testing.T) {
 func TestStarThatIsNotSavedGoesBackAndAsks(t *testing.T) {
 	h := newUI(t)
 	h.a.savesLater = true
-	h.press("g", "4")
+	h.press("g", "5")
 	h.screen()
 	rec, _ := h.a.focusedRecord()
 	hold := make(chan struct{})
@@ -126,7 +126,7 @@ func TestFailedWriteIsOnItsPageAndTheBannerCanBeOff(t *testing.T) {
 		if _, err := h.st.Upsert(context.Background(), "setting", failedBannerSetting, map[string]any{"value": on}); err != nil {
 			t.Fatal(err)
 		}
-		h.press("g", "4")
+		h.press("g", "5")
 		h.screen()
 		rec, _ := h.a.focusedRecord()
 		fails := errors.New("no room on the disk")

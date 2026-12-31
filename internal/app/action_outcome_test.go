@@ -17,7 +17,7 @@ func (h *uiHarness) invent(id, step string, args map[string]any) {
 // What an action gives back decides whether it opens a page. Nothing about the action says it.
 func TestAnswerOpensAndChangeDoesNot(t *testing.T) {
 	h := newUI(t)
-	h.press("g", "4")
+	h.press("g", "5")
 	tasks := h.list("task")
 	h.invent("mine.change", "bulk.apply", map[string]any{"operation": "star", "refs": tasks[0].Ref().String() + "," + tasks[1].Ref().String()})
 	if err := h.a.runAction("mine.change", nil); err != nil {

@@ -80,7 +80,7 @@ func TestTasksPageWithManyLanesStaysInsideTheFrameBudget(t *testing.T) {
 
 	u.a.SetSize(200, 56)
 	u.term = vt.New(200, 56)
-	u.press("g", "4")
+	u.press("g", "5")
 	u.screen()
 
 	var out bytes.Buffer

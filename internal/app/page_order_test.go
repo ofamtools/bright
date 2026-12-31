@@ -32,22 +32,22 @@ func (u *pageTabsUI) wantTitles(want string) {
 	}
 }
 
-const firstPages = "1 Focus, 2 Panes, 3 Feed, 4 Tasks, 5 Pipelines, 6 Data, 7 Config, 8 Decisions, 9 Prototypes"
+const firstPages = "1 Focus, 2 Panes, 3 Feed, 4 Agents, 5 Tasks, 6 Pipelines, 7 Data, 8 Config, 9 Decisions"
 
 func TestPageOrderMovesAreOneChangeAndGoBack(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.wantTitles(firstPages)
 	before := u.titles()
 
-	u.press("g", "4", "g", "\\", "2", "K", "K")
-	if !strings.Contains(u.a.ui.statusMsg, "Tasks is at the top, 3 places up, now g 1") {
+	u.press("g", "5", "g", "\\", "3", "K", "K")
+	if !strings.Contains(u.a.ui.statusMsg, "Tasks is at the top, 4 places up, now g 1") {
 		t.Fatalf("status: %s", u.a.ui.statusMsg)
 	}
 	if text := u.get("setting", domain.PageOrderSetting).StringProp("value"); text != "" {
 		t.Fatalf("saved before the presses ended: %q", text)
 	}
 	u.a.tickPageOrder(time.Now().Add(time.Second))
-	u.wantTitles("1 Tasks, 2 Focus, 3 Panes, 4 Feed, 5 Pipelines")
+	u.wantTitles("1 Tasks, 2 Focus, 3 Panes, 4 Feed, 5 Agents")
 	u.wantSide(22, "▌1 Tasks", "2 Focus", "J K move", "- hide")
 
 	// Somebody else moves a page in between: only yours goes back.
@@ -59,8 +59,8 @@ func TestPageOrderMovesAreOneChangeAndGoBack(t *testing.T) {
 		t.Fatalf("nobody said who moved Data: %s", u.a.ui.statusMsg)
 	}
 	u.press("u")
-	u.wantTitles("1 Focus, 2 Data, 3 Panes, 4 Feed, 5 Tasks")
-	if msg := u.a.ui.statusMsg; msg != "Tasks is back under Feed" {
+	u.wantTitles("1 Focus, 2 Data, 3 Panes, 4 Feed, 5 Agents, 6 Tasks")
+	if msg := u.a.ui.statusMsg; msg != "Tasks is back under Agents" {
 		t.Fatalf("status: %s", msg)
 	}
 
@@ -76,8 +76,8 @@ func TestPageOrderMovesAreOneChangeAndGoBack(t *testing.T) {
 
 func TestTakenBackPagesAreDoneAgainAndTakenBackAgain(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
-	u.press("g", "4", "g", "\\", "-")
-	const hidden = "1 Focus, 2 Panes, 3 Feed, 4 Pipelines"
+	u.press("g", "5", "g", "\\", "-")
+	const hidden = "1 Focus, 2 Panes, 3 Feed, 4 Agents, 5 Pipelines"
 	u.wantTitles(hidden)
 	for range 2 {
 		u.press("u")
@@ -125,7 +125,7 @@ func TestPageGroupsAndHiddenPages(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.press("g", "1", "g", "\\", "j", "j", "N")
 	u.press("D", "a", "i", "l", "y", "enter")
-	u.wantTitles("1 Focus, 2 Panes, (Daily), 3 Feed, 4 Tasks")
+	u.wantTitles("1 Focus, 2 Panes, (Daily), 3 Feed, 4 Agents")
 	if u.a.sideTabs.Row() != groupTarget+"=Daily" {
 		t.Fatalf("the keys are on %s", u.a.sideTabs.Row())
 	}
@@ -150,7 +150,7 @@ func TestFixedPageOrderStays(t *testing.T) {
 	u.set("setting", domain.PageOwnOrderSetting, "value", false)
 	u.a.refreshCacheIfNeeded()
 	u.wantTitles(firstPages)
-	u.press("g", "4", "g", "\\", "K")
+	u.press("g", "5", "g", "\\", "K")
 	u.wantTitles(firstPages)
 	u.press("esc", "g", "1")
 	if !u.a.ui.onPage(pageFocus) {
@@ -163,9 +163,9 @@ func TestFixedPageOrderStays(t *testing.T) {
 
 func TestPageOrderInTheLineAtTheTop(t *testing.T) {
 	u := newPageTabsUI(t, 180)
-	u.press("g", "4")
+	u.press("g", "5")
 	u.want("[1] Focus")
-	u.press("g", "\\", "2", "H")
+	u.press("g", "\\", "3", "H")
 	u.press("esc")
 	u.want("[2] Tasks")
 	u.press("g", "2")

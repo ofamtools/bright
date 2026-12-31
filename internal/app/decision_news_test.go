@@ -51,7 +51,7 @@ func TestADecisionIsNewUntilItWasOnTheScreen(t *testing.T) {
 	}
 	before := history()
 
-	u.press("g", "8")
+	u.press("g", "9")
 	u.screen() // the frame in which it was seen
 	u.want("? 1Q", "new decision")
 	if s := u.screen(); !strings.Contains(s, "◆ 1 new · N next") || !strings.Contains(s, "◆ Which one, ask1") {
@@ -60,9 +60,9 @@ func TestADecisionIsNewUntilItWasOnTheScreen(t *testing.T) {
 	if now := history(); now != before {
 		t.Errorf("looking wrote %d history rows", now-before)
 	}
-	u.press("g", "4")
+	u.press("g", "5")
 	u.screen()
-	u.press("g", "8")
+	u.press("g", "9")
 	if s := u.screen(); strings.Contains(s, "◆ Which one") {
 		t.Errorf("it is still new after coming back:\n%s", s)
 	}
@@ -79,9 +79,9 @@ func TestADecisionIsNewUntilItWasOnTheScreen(t *testing.T) {
 func TestTheSignOpensTheFirstNewDecision(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.ask("old", "p-1")
-	u.press("g", "8")
+	u.press("g", "9")
 	u.screen()
-	u.press("g", "4")
+	u.press("g", "5")
 	u.ask("first", "p-2")
 	u.ask("second", "p-3")
 	u.want("◆ 2 new decisions")
@@ -168,7 +168,7 @@ func TestTheRowRunsAfterANewDecisionAndEnds(t *testing.T) {
 		u := newSideTabsUI(t, 180, 40)
 		u.set("setting", domain.TabsPlaceSetting, "value", place)
 		u.set("setting", domain.DecisionBorderSetting, "value", domain.BorderOff)
-		u.press("g", "4")
+		u.press("g", "5")
 		colors := func() int {
 			u.screen()
 			r, seen := findHitZone(t, u.a, "shell", "tab", string(pageQuestions), -1).Rect, map[vt.Color]bool{}

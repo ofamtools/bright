@@ -1,5 +1,16 @@
 {
   "settings": {
+    "ui.always_show_agents_in_nav": {
+      "category": "navigation",
+      "description": "Always keep the Agents page visible in the main navigation alongside Panes. Off: hide Agents when Panes replaces Agents.",
+      "pages": [
+        "agents",
+        "by_pane"
+      ],
+      "title": "Always Show Agents in Nav",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.by_pane_all_lanes": {
       "category": "feed",
       "description": "List every lane and task that a pane worked on or leads on the Panes page, the current one first. Off: only the current lane and task.",

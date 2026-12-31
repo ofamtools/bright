@@ -30,6 +30,11 @@ func (u *uiState) panesReplacesAgents() bool {
 	return u.byPaneInNavigation() && u.settingBool(domain.PanesReplacesAgentsSetting, true)
 }
 
+// alwaysShowAgentsInNav keeps Agents visible and openable in navigation alongside Panes.
+func (u *uiState) alwaysShowAgentsInNav() bool {
+	return u.settingBool(domain.AlwaysShowAgentsInNavSetting, true)
+}
+
 // panesPage returns the active panes workspace page (Panes by default, or legacy Agents on opt-out).
 func (u *uiState) panesPage() pageID {
 	if u.panesReplacesAgents() {

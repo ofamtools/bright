@@ -140,8 +140,9 @@ func WhatsNewInWork(on func(setting string) bool) bool {
 }
 
 // StandardMainPages returns the standard core navigation pages for the current settings.
-// When PanesReplacesAgentsSetting is on (default), Panes (by_pane) replaces Agents in the core
-// navigation — at position 2 when ByPaneStandardPageSetting is on, or in Agents' slot otherwise.
+// When AlwaysShowAgentsInNavSetting is on (default), Agents stays visible in the core navigation
+// alongside Panes (by_pane). When opted out, PanesReplacesAgentsSetting replaces Agents in the
+// core navigation — at position 2 when ByPaneStandardPageSetting is on, or in Agents' slot otherwise.
 func StandardMainPages(on func(setting string) bool) []BuiltinPage {
 	main := MainPages()
 	if on == nil || !on(ByPanePageSetting) {
@@ -155,16 +156,21 @@ func StandardMainPages(on func(setting string) bool) []BuiltinPage {
 		}
 	}
 	replacesAgents := on(PanesReplacesAgentsSetting)
+	keepAgents := on(AlwaysShowAgentsInNavSetting)
 	switch {
-	case replacesAgents && on(ByPaneStandardPageSetting):
-		main = slices.DeleteFunc(main, func(p BuiltinPage) bool { return p.ID == "agents" })
+	case on(ByPaneStandardPageSetting):
+		if replacesAgents && !keepAgents {
+			main = slices.DeleteFunc(main, func(p BuiltinPage) bool { return p.ID == "agents" })
+		}
 		main = slices.Insert(main, 1, panes)
+	case replacesAgents && keepAgents:
+		if i := slices.IndexFunc(main, func(p BuiltinPage) bool { return p.ID == "agents" }); i >= 0 {
+			main = slices.Insert(main, i, panes)
+		}
 	case replacesAgents:
 		if i := slices.IndexFunc(main, func(p BuiltinPage) bool { return p.ID == "agents" }); i >= 0 {
 			main[i] = panes
 		}
-	case on(ByPaneStandardPageSetting):
-		main = slices.Insert(main, 1, panes)
 	default:
 		return main
 	}

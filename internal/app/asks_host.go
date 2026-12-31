@@ -20,7 +20,7 @@ func (u *uiState) decisionsPageOn() bool {
 // shownPage is the page to open for a name. Decisions has the place and the ID that the
 // Questions page had, so that keys, pins and links to it still work.
 func (u *uiState) shownPage(id pageID) pageID {
-	if id == "panes" || id == pageAgents && u.panesReplacesAgents() {
+	if id == "panes" || id == pageAgents && u.panesReplacesAgents() && !u.alwaysShowAgentsInNav() {
 		return pageByPane
 	}
 	if id == "decisions" || id == pageMyQuestions && !u.decisionsPageOn() {

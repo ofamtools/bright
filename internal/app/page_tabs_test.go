@@ -91,7 +91,7 @@ func TestAgentPageHasASignUntilYouLookAtIt(t *testing.T) {
 
 	clickHitCenter(u.a, findHitZone(t, u.a, "shell", "tab", "custom:audit", -1))
 	u.want("▤ Audit", "●")
-	u.press("g", "4")
+	u.press("g", "5")
 	u.want("▤ Audit", "●")
 
 	u.write("page.update", map[string]any{"id": "audit", "body": "# Audit"}) // the same text
@@ -101,7 +101,7 @@ func TestAgentPageHasASignUntilYouLookAtIt(t *testing.T) {
 	u.want("↻ Audit", "▤ Audit", "+")
 
 	u.a.openCustomPage("audit")
-	u.press("g", "4")
+	u.press("g", "5")
 	if err := u.a.runAction("page.update", map[string]any{"id": "audit", "body": "# By me"}); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestPageTabGoesByItselfOrWhenClosed(t *testing.T) {
 	u := newPageTabsUI(t, 200)
 	u.make("Audit")
 	u.a.openCustomPage("audit")
-	u.press("g", "4")
+	u.press("g", "5")
 	u.later("audit", 59*time.Minute)
 	u.want("▤ Audit")
 	u.later("audit", 2*time.Minute)
@@ -129,10 +129,10 @@ func TestPageTabGoesByItselfOrWhenClosed(t *testing.T) {
 	u.a.openCustomPage("audit")
 	u.press("g", "b")
 	u.later("audit", 48*time.Hour)
-	u.press("g", "4")
+	u.press("g", "5")
 	u.want("📌 Audit")
 	u.a.openCustomPage("audit")
-	u.press("g", "b", "g", "4") // the pin key once more takes the tab off
+	u.press("g", "b", "g", "5") // the pin key once more takes the tab off
 	u.want("Tasks", "Audit")
 
 	u.write("page.update", map[string]any{"id": "audit", "body": "# Three"})
@@ -299,9 +299,9 @@ func TestWhatWaitsIsAlwaysInTheTopBar(t *testing.T) {
 						t.Errorf("%s: %d pinned pages are not told:\n%s", where, hidden, bar)
 					}
 				}
-				check("Tasks", "[4] Tasks", "NORMAL")
-				u.press("g", "8")
-				check("the widest main tab", "[8] Decisions", "NORMAL")
+				check("Tasks", "[5] Tasks", "NORMAL")
+				u.press("g", "9")
+				check("the widest main tab", "[9] Decisions", "NORMAL")
 				if pins > 0 {
 					u.a.openCustomPage(fmt.Sprintf("pin%d", pins))
 					check("the last pin", "📌 Pinn", "NORMAL")
