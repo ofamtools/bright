@@ -460,6 +460,9 @@ func TestMinorModeGuardsEscAndColumnCommand(t *testing.T) {
 	if got := p.Facts(s).Guards["side"]; got != sideNouns {
 		t.Fatalf("esc returned to %q, want %q", got, sideNouns)
 	}
+	if got := p.Facts(s).NewKind; got != "noun" {
+		t.Fatalf("nouns NewKind = %q, want noun", got)
+	}
 }
 
 func TestFactsExposeFocusedPageAndUnboundAction(t *testing.T) {

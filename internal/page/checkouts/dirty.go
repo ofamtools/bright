@@ -237,7 +237,7 @@ func (p *Dirty) here(s page.Snapshot) (domain.DirtyTree, bool) {
 func (p *Dirty) Facts(s page.Snapshot) page.Facts {
 	p.init()
 	f := p.activeHost().Facts(s)
-	f.ModeFor = "*"
+	f.ModeFor, f.NewKind = "*", "worktree"
 	f.Badge = page.Badge{Text: "~ Dirty", Color: "orange"}
 	f.Extra = map[string]string{}
 	f.SetAcross(p.view)

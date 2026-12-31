@@ -17,6 +17,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/navstage"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 )
 
@@ -73,18 +74,54 @@ func Spec() page.Spec {
 func takesKeys(s page.Snapshot) bool { return s.Flag(KeysSetting, true) }
 
 func (p *Page) lines(rec domain.Record, width int, s page.Snapshot) []line {
-	return pageLines(rec, width, s, folds{closed: p.folded, tab: p.tab, all: !takesKeys(s)})
+	all := pageLines(rec, width, s, folds{closed: p.folded, tab: p.tab, all: !takesKeys(s)})
+	if s == nil {
+		return all
+	}
+	query := strings.TrimSpace(s.Search())
+	if query == "" {
+		return all
+	}
+	match := domain.CompileFilterMode(searchbox.Mode(s, "*"), query)
+	if match.IsEmpty() {
+		return all
+	}
+	out := make([]line, 0, len(all))
+	for _, l := range all {
+		if searchbox.Matches(match, query, wholeText(l), l.after, l.nav) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	rec, ok := p.open(s)
+	if !ok {
+		return nil, false
+	}
+	query := ""
+	if s != nil {
+		query = strings.TrimSpace(s.Search())
+	}
+	var found []int
+	for i, l := range p.lines(rec, p.width, s) {
+		if searchbox.Matches(match, query, wholeText(l), l.after, l.nav) {
+			found = append(found, i)
+		}
+	}
+	return found, true
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	rec, ok := p.open(s)
 	if !ok {
-		return page.Facts{}
+		return page.Facts{ModeFor: "*", NewKind: "page"}
 	}
 	lines := p.lines(rec, p.width, s)
 	n := max(1, len(lines))
 	at := p.scroll.At(n)
-	f := page.Facts{Focused: rec, HasFocused: true, Cursor: page.Cursor{At: at, Size: n, Chrome: 4, RowHeight: 1}, Extra: map[string]string{"page": rec.ID}}
+	f := page.Facts{Focused: rec, HasFocused: true, ModeFor: "*", NewKind: "page", Cursor: page.Cursor{At: at, Size: n, Chrome: 4, RowHeight: 1}, Extra: map[string]string{"page": rec.ID}}
 	if takesKeys(s) {
 		f.Extra["takesKeys"], f.Guards = "true", map[string]string{"takesKeys": "true"}
 		f.Cursor.InHistory, f.Cursor.HasViewport = true, true

@@ -228,7 +228,7 @@ func (p *Page) nestedFacts(s page.Snapshot) page.Facts {
 		}
 		return f
 	}
-	f := page.Facts{Pane: max(0, paneIdx), TerminalUnfocused: focus != panestage.FocusStage, Extra: map[string]string{"nestedNav": "true", "nestedFocus": focus, "stageTab": tab, "workspace": p.task, "focus": focus, "canLeft": "true"}}
+	f := page.Facts{Pane: max(0, paneIdx), ModeFor: "pane", NewKind: "pane", TerminalUnfocused: focus != panestage.FocusStage, Extra: map[string]string{"nestedNav": "true", "nestedFocus": focus, "stageTab": tab, "workspace": p.task, "focus": focus, "canLeft": "true"}}
 	if p.zoomed {
 		f.Extra["zoomed"] = "true"
 	}

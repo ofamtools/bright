@@ -179,6 +179,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{
 		Badge:      page.Badge{Text: "☑ QA Review", Color: "emerald"},
 		ModeFor:    recordKind,
+		NewKind:    recordKind,
 		Focused:    rec,
 		HasFocused: ok,
 		Cursor:     page.Cursor{At: max(0, idx), Size: len(recs), ViewTop: p.rows.Top(), ViewBottom: min(max(0, len(recs)-1), p.rows.Top()+max(1, p.h-8))},

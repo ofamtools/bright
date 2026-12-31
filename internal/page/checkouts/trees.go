@@ -83,7 +83,7 @@ func (p *Trees) rows(s page.Snapshot) []domain.WorkTree {
 func (p *Trees) Facts(s page.Snapshot) page.Facts {
 	p.init()
 	f := p.host.Facts(s)
-	f.ModeFor = "*"
+	f.ModeFor, f.NewKind = "*", "worktree"
 	f.Badge = page.Badge{Text: "⑂ Worktrees", Color: "cyan"}
 	f.Extra = wanted(p.src.extra(), domain.Ref{Kind: "worktree", ID: p.want})
 	f.SetAcross(p.view)

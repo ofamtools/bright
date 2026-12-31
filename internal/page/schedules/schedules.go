@@ -13,6 +13,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
@@ -45,7 +46,12 @@ func newPage() *Page {
 	return p
 }
 
-func (p *Page) Facts(s page.Snapshot) page.Facts                 { return p.host.Facts(s) }
+func (p *Page) Facts(s page.Snapshot) page.Facts {
+	f := p.host.Facts(s)
+	f.NewKind = "schedule"
+	f.ModeFor = "*"
+	return f
+}
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { return p.host.Do(in, s) }
 func (p *Page) Keep(s page.Snapshot) any                         { return p.host.Keep(s) }
 func (p *Page) Resume(raw json.RawMessage, s page.Snapshot)      { p.host.Resume(raw, s) }
@@ -98,9 +104,62 @@ func records(s page.Snapshot) []domain.Record {
 	return out
 }
 
+func visibleRecords(s page.Snapshot) []domain.Record {
+	all := records(s)
+	query := ""
+	if s != nil {
+		query = strings.TrimSpace(s.Search())
+	}
+	if query == "" {
+		return all
+	}
+	match := domain.CompileFilterMode(searchbox.Mode(s, "*"), query)
+	if match.IsEmpty() {
+		return all
+	}
+	return slices.DeleteFunc(all, func(rec domain.Record) bool {
+		return !matchesRecord(s, rec, match, query)
+	})
+}
+
+func matchesRecord(s page.Snapshot, rec domain.Record, match domain.FilterMatcher, query string) bool {
+	return searchbox.Matches(match, query,
+		rec.Title(), rec.ID, rec.Kind, detail(rec, s),
+		rec.StringProp("action"), rec.StringProp("atTime"),
+		rec.StringProp("status"), rec.StringProp("lastStatus"),
+		rec.StringProp("url"), rec.StringProp("command"),
+		s.PaneTitle(rec.StringProp("paneId")),
+		rec.StringProp("currentStep"), rec.StringProp("summary"), rec.StringProp("state"),
+	)
+}
+
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	query := ""
+	if s != nil {
+		query = strings.TrimSpace(s.Search())
+	}
+	var rows []int
+	for i, rec := range visibleRecords(s) {
+		if matchesRecord(s, rec, match, query) {
+			rows = append(rows, i)
+		}
+	}
+	return rows, true
+}
+
 func (p *Page) read(s page.Snapshot) declarative.Reading {
-	out := declarative.Reading{Values: func() []value.Field { return []value.Field{declarative.Text("counts", counts(s))} }}
-	for _, rec := range records(s) {
+	query := ""
+	if s != nil {
+		query = strings.TrimSpace(s.Search())
+	}
+	out := declarative.Reading{Values: func() []value.Field {
+		return []value.Field{
+			declarative.Text("counts", counts(s)),
+			declarative.Flag("searching", query != ""),
+			declarative.Text("emptySearch", fmt.Sprintf("No schedules or background jobs match %q.", query)),
+		}
+	}}
+	for _, rec := range visibleRecords(s) {
 		out.Lines = append(out.Lines, declarative.Line{
 			Key: rec.Ref().String(), Section: rec.Kind, Heading: true, Record: rec,
 			Values: func() []value.Field { return p.values(rec, s) },

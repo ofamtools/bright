@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 )
 
@@ -72,7 +73,20 @@ func isBackgroundNoise(n domain.UndoNode) bool {
 	return false
 }
 
+func matchesUndoNode(n domain.UndoNode, match domain.FilterMatcher, query string) bool {
+	fields := make([]string, 0, 4+len(n.Changes))
+	fields = append(fields, n.Kind, n.Ref.Kind, n.Ref.ID, n.ID)
+	for _, fc := range n.Changes {
+		fields = append(fields, fc.Field)
+	}
+	return searchbox.Matches(match, query, n.Summary, fields...)
+}
+
 func buildUndoGraph(tree domain.UndoTreeSnapshot, filter int) undoIndex {
+	return buildUndoGraphSearch(tree, filter, domain.FilterMatcher{}, "")
+}
+
+func buildUndoGraphSearch(tree domain.UndoTreeSnapshot, filter int, match domain.FilterMatcher, query string) undoIndex {
 	idx := undoIndex{
 		byHash:     map[string]domain.UndoNode{},
 		parentOf:   map[string]string{},
@@ -98,8 +112,12 @@ func buildUndoGraph(tree domain.UndoTreeSnapshot, filter int) undoIndex {
 
 	// Keep nodes matching the active filter, always preserving CurrentID and fork points
 	// so the branching topology stays connected.
+	searching := !match.IsEmpty()
 	keep := make(map[string]bool, len(tree.Nodes))
 	for _, n := range tree.Nodes {
+		if searching && n.ID != tree.CurrentID && !matchesUndoNode(n, match, query) {
+			continue
+		}
 		switch filter {
 		case filterManual:
 			if n.ID == tree.CurrentID || len(n.Children) > 1 || !isBackgroundNoise(n) {
@@ -113,10 +131,13 @@ func buildUndoGraph(tree domain.UndoTreeSnapshot, filter int) undoIndex {
 			keep[n.ID] = true
 		}
 	}
-	if len(keep) == 0 {
+	if len(keep) == 0 && !searching {
 		for _, n := range tree.Nodes {
 			keep[n.ID] = true
 		}
+	}
+	if len(keep) == 0 {
+		return idx
 	}
 
 	// Nearest kept ancestor compresses filtered-out intermediate steps cleanly.

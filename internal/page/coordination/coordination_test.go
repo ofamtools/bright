@@ -13,8 +13,12 @@ import (
 
 type data struct {
 	page.Snapshot
-	now time.Time
+	now    time.Time
+	search string
 }
+
+func (d data) Search() string                        { return d.search }
+func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
 
 func (data) Flag(_ string, fallback bool) bool { return fallback }
 
@@ -170,5 +174,27 @@ func TestDotInFocusHidesNoLine(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
 		}
+	}
+}
+
+func TestCoordinationLiveSearchFiltersItems(t *testing.T) {
+	s := data{now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}
+	p := &Page{}
+	p.Do(page.ShowBoards{Boards: []domain.WorkBoard{{RepoID: "r", Repo: "shop", Items: []domain.WorkItem{
+		{Group: domain.WorkNow, LaneID: "l1", Title: "Checkout flow", Branch: "feat/checkout"},
+		{Group: domain.WorkNow, LaneID: "l2", Title: "Billing webhook", Branch: "fix/stripe"},
+	}}}}, s)
+	f := p.Facts(s)
+	if f.ModeFor != "*" || f.NewKind != "lane" || f.Cursor.Size != 2 {
+		t.Fatalf("initial facts: modeFor=%q newKind=%q size=%d", f.ModeFor, f.NewKind, f.Cursor.Size)
+	}
+	s.search = "stripe"
+	if f = p.Facts(s); f.Cursor.Size != 1 || f.Focused.ID != "l2" {
+		t.Fatalf("filtered facts: size=%d focused=%q, want 1 and l2", f.Cursor.Size, f.Focused.ID)
+	}
+	s.search = ""
+	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "substring"), "checkout")
+	if rows, ok := p.Found(s, matcher); !ok || len(rows) != 1 || rows[0] != 0 {
+		t.Fatalf("Found(checkout) = %v, %v; want [0], true", rows, ok)
 	}
 }

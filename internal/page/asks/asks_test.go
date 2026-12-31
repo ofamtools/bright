@@ -355,4 +355,10 @@ func TestAsksExposeGuardsAndHandleEsc(t *testing.T) {
 	if f := m.Facts(s); f.Guards["side"] != "list" || f.Extra["nestedNav"] != "" {
 		t.Fatalf("mine after esc = guards:%v extra:%v", f.Guards, f.Extra)
 	}
+	if got := settled(newDecisions(), s, 100, 24).Facts(s).NewKind; got != domain.AskDecision {
+		t.Fatalf("decisions NewKind = %q, want %q", got, domain.AskDecision)
+	}
+	if got := m.Facts(s).NewKind; got != domain.AskQuestion {
+		t.Fatalf("mine NewKind = %q, want %q", got, domain.AskQuestion)
+	}
 }

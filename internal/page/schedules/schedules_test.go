@@ -14,7 +14,11 @@ type data struct {
 	page.Snapshot // the methods that these tests do not reach
 	records       []domain.Record
 	showServices  bool
+	search        string
 }
+
+func (d data) Search() string                        { return d.search }
+func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
 
 func (d data) Flag(id string, fallback bool) bool {
 	if id == domain.SchedulesShowServicesSetting {
@@ -157,5 +161,42 @@ func TestClickSectionAndRowMovesCursor(t *testing.T) {
 	p.Do(page.Click{Kind: secHit.Kind, ID: secHit.ID, Index: secHit.Index}, s)
 	if got := p.Facts(s).Focused.ID; got != "sv1" {
 		t.Fatalf("after clicking service section: got %q, want sv1", got)
+	}
+}
+
+func TestSchedulesFactsNewKindAndLiveSearch(t *testing.T) {
+	s := data{showServices: true, records: []domain.Record{
+		{Kind: "schedule", ID: "sc-1", Props: map[string]any{"title": "Nightly backup", "action": "backup.run", "enabled": true}},
+		{Kind: "schedule", ID: "sc-2", Props: map[string]any{"title": "PR poll", "action": "pr.sync", "enabled": false}},
+		{Kind: "service", ID: "sv-1", Props: map[string]any{"title": "Vite dev", "status": "running", "url": "http://localhost:5173"}},
+		{Kind: "run", ID: "rn-1", Props: map[string]any{"title": "Release check", "status": "running", "currentStep": "verify"}},
+	}}
+	p := Spec().New().(*Page)
+	f := p.Facts(s)
+	if f.NewKind != "schedule" || f.ModeFor != "*" {
+		t.Fatalf("Facts = NewKind:%q ModeFor:%q, want schedule and *", f.NewKind, f.ModeFor)
+	}
+	if f.Cursor.Size != 4 {
+		t.Fatalf("unfiltered size = %d, want 4", f.Cursor.Size)
+	}
+
+	s.search = "backup"
+	if f = p.Facts(s); f.Cursor.Size != 1 || f.Focused.ID != "sc-1" {
+		t.Fatalf("search %q => size=%d focused=%q, want 1 and sc-1", s.search, f.Cursor.Size, f.Focused.ID)
+	}
+
+	s.search = "5173"
+	if f = p.Facts(s); f.Cursor.Size != 1 || f.Focused.ID != "sv-1" {
+		t.Fatalf("search %q => size=%d focused=%q, want 1 and sv-1", s.search, f.Cursor.Size, f.Focused.ID)
+	}
+
+	s.search = ""
+	if got := p.Facts(s).Cursor.Size; got != 4 {
+		t.Fatalf("cleared search size = %d, want 4", got)
+	}
+	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "substring"), "verify")
+	found, ok := p.Found(s, matcher)
+	if !ok || len(found) != 1 || found[0] != 3 {
+		t.Fatalf("Found(verify) = %v, %v; want [3], true", found, ok)
 	}
 }

@@ -93,6 +93,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot)              { p.host.Draw(c
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Badge = page.Badge{Text: "⎇ Branches", Color: "cyan"}
+	f.ModeFor = "*"
 	f.Extra = map[string]string{
 		"filter": filterNames[p.filter],
 		"repo":   p.in.RepoID,

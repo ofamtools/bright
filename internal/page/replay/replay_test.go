@@ -23,6 +23,12 @@ type stubSnapshot struct {
 	panes     map[string]domain.Record
 	paneAlive map[string]bool
 	now       time.Time
+	search    string
+}
+
+func (s stubSnapshot) Search() string { return s.search }
+func (stubSnapshot) FilterMode(string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(nil, "")
 }
 
 func (stubSnapshot) Flag(_ string, fallback bool) bool { return fallback }
@@ -766,4 +772,28 @@ func screenContains(scr *render.Screen, needle string) bool {
 		}
 	}
 	return false
+}
+
+func TestReplayEditorLiveSearchFiltersSteps(t *testing.T) {
+	p, _ := newTestPage(t)
+	s := stubSnapshot{}
+	path := filepath.Join(t.TempDir(), "steps.json")
+	raw := `{"schema":"ConversationReplay/1","title":"Demo","turnCount":2,"turns":[{"index":1,"topic":"Setup DB","user":"migrate postgres"},{"index":2,"topic":"Run lint","user":"golangci-lint"}]}`
+	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p.Do(LoadFile(path), s)
+	p.Do(ToggleEditor(), s)
+	if f := p.Facts(s); f.ModeFor != "*" || f.Cursor.Size != 2 {
+		t.Fatalf("editor facts = modeFor:%q size:%d, want * and 2", f.ModeFor, f.Cursor.Size)
+	}
+	s.search = "postgres"
+	if f := p.Facts(s); f.Cursor.Size != 1 {
+		t.Fatalf("filtered editor size = %d, want 1", f.Cursor.Size)
+	}
+	s.search = ""
+	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "substring"), "lint")
+	if rows, ok := p.Found(s, matcher); !ok || len(rows) != 1 || rows[0] != 1 {
+		t.Fatalf("Found(lint) = %v, %v; want [1], true", rows, ok)
+	}
 }

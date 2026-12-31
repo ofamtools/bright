@@ -14,6 +14,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/branches"
 	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
@@ -98,6 +99,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	f := p.host.Facts(s)
 	f.Badge = page.Badge{Text: "⎇ Undo tree", Color: "violet"}
+	f.ModeFor = "*"
 	f.Extra = map[string]string{"filter": filterKeys[p.filter], "graph": "true"}
 	f.Guards = map[string]string{"graph": "true"}
 	if node, isRoot, ok := p.focusedNode(); ok {
@@ -123,14 +125,16 @@ func (p *Page) syncGraph(s page.Snapshot) {
 		p.noFold = noFold
 		p.builtKey = ""
 	}
-	key := buildSyncKey(tree, p.filter)
+	query := strings.TrimSpace(s.Search())
+	mode := searchbox.Mode(s, "*")
+	key := buildSyncKey(tree, p.filter, query, mode.ID)
 	if key == p.builtKey && (p.walk != nil || len(tree.Nodes) == 0) {
 		return
 	}
 	p.tree = tree
 	p.builtKey = key
 	prevHash := p.focusedHash()
-	p.idx = buildUndoGraph(tree, p.filter)
+	p.idx = buildUndoGraphSearch(tree, p.filter, domain.CompileFilterMode(mode, query), query)
 	graph := p.idx.commits()
 	if graph == nil {
 		p.walk = nil
@@ -158,12 +162,12 @@ func (p *Page) syncGraph(s page.Snapshot) {
 	}
 }
 
-func buildSyncKey(tree domain.UndoTreeSnapshot, filter int) string {
+func buildSyncKey(tree domain.UndoTreeSnapshot, filter int, query, modeID string) string {
 	lastID := ""
 	if n := len(tree.Nodes); n > 0 {
 		lastID = tree.Nodes[n-1].ID
 	}
-	return tree.CurrentID + "|" + lastID + "|" + strconv.Itoa(filter) + "|" + strconv.Itoa(tree.Total) + "|" + strconv.Itoa(len(tree.Nodes))
+	return tree.CurrentID + "|" + lastID + "|" + strconv.Itoa(filter) + "|" + strconv.Itoa(tree.Total) + "|" + strconv.Itoa(len(tree.Nodes)) + "|" + modeID + "|" + query
 }
 
 func (p *Page) resizeWalker(r render.Rect) {

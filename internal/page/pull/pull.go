@@ -17,6 +17,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/commitlist"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/filelist"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
@@ -108,7 +109,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot)              { p.width = c.A
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Cursor.InHistory = false // a Select on the way back would drop the place that is held until the detail is read
-	f.Badge, f.Extra = page.Badge{Text: "⑂ Pull request", Color: "pink"}, map[string]string{"pull": p.oneKey, "fresh": strconv.Itoa(p.fresh), "nestedNav": "true"}
+	f.Badge, f.ModeFor, f.NewKind, f.Extra = page.Badge{Text: "⑂ Pull request", Color: "pink"}, "*", "pr", map[string]string{"pull": p.oneKey, "fresh": strconv.Itoa(p.fresh), "nestedNav": "true"}
 	if p.want != "" {
 		f.Extra["commit"] = p.oneKey + "#" + p.want
 	}
@@ -276,6 +277,35 @@ func (p *Page) bottom() (string, []domain.ChangedFile, map[string]*filelist.Diff
 	}
 	return "", nil, nil
 }
+func matchesPullRow(r row, match domain.FilterMatcher, query string) bool {
+	switch r.kind {
+	case "file", "diffhead":
+		return searchbox.Matches(match, query, r.file.Path)
+	case "commit":
+		return searchbox.Matches(match, query, r.commit.Subject, r.commit.Short(), r.commit.Hash, r.commit.Author)
+	case "check":
+		return searchbox.Matches(match, query, r.check.Name, r.check.State, r.check.Note)
+	case "comment":
+		return searchbox.Matches(match, query, r.comment.Who, r.comment.Path, r.comment.State, r.comment.Kind, r.comment.Text)
+	default:
+		return true
+	}
+}
+
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	query := ""
+	if s != nil {
+		query = strings.TrimSpace(s.Search())
+	}
+	var found []int
+	for i, r := range p.rows {
+		if matchesPullRow(r, match, query) {
+			found = append(found, i)
+		}
+	}
+	return found, true
+}
+
 func (p *Page) read(s page.Snapshot) declarative.Reading {
 	rec, ok := s.Record(p.ref)
 	if !ok {
@@ -283,6 +313,12 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 		return declarative.Reading{Values: func() []value.Field { return []value.Field{flag("missing", true)} }}
 	}
 	d, now, diffHint := p.one.Detail, s.Now(), ""
+	query := ""
+	if s != nil {
+		query = strings.TrimSpace(s.Search())
+	}
+	match := domain.CompileFilterMode(searchbox.Mode(s, "*"), query)
+	filtering := !match.IsEmpty()
 	var rows []row
 	var lines []declarative.Line
 	if p.one.Known {
@@ -296,13 +332,23 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 		leftOut := func(xs []string) string { return pick(len(xs) > 0, "   shown: "+strings.Join(xs, " · "), "") }
 		fHead := "FILES  " + strconv.Itoa(d.Files.Count) + "  " + d.Files.LinesText() + leftOut(d.Files.LeftOut)
 		for i, f := range d.Files.Files {
-			add(row{key: fmt.Sprintf("file:%d:%s", i, f.Path), kind: "file", file: f}, "files", fHead, "", "", false, false, 1, nil)
+			r := row{key: fmt.Sprintf("file:%d:%s", i, f.Path), kind: "file", file: f}
+			if filtering && !matchesPullRow(r, match, query) {
+				continue
+			}
+			add(r, "files", fHead, "", "", false, false, 1, nil)
 		}
 		commits, fresh := p.commits()
 		cHead := pick(p.onlyNew && fresh > 0, fmt.Sprintf("COMMITS  %d new since you looked   N shows all %d", fresh, d.Commits.Count),
 			"COMMITS  "+strconv.Itoa(commits.Count)+pick(fresh > 0, fmt.Sprintf("   ● %d new since you looked   N shows only those", fresh), "")) + leftOut(commits.LeftOut)
-		for i, c := range commits.Commits {
-			add(row{key: "commit:" + c.Hash, kind: "commit", commit: c}, "commits", cHead, "", "", i == 0, false, pick(i == 0, 2, 1), nil)
+		shownCommits := 0
+		for _, c := range commits.Commits {
+			r := row{key: "commit:" + c.Hash, kind: "commit", commit: c}
+			if filtering && !matchesPullRow(r, match, query) {
+				continue
+			}
+			add(r, "commits", cHead, "", "", shownCommits == 0, false, pick(shownCommits == 0, 2, 1), nil)
+			shownCommits++
 		}
 		failed, running := 0, 0
 		for _, c := range d.Checks {
@@ -313,7 +359,11 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 		for _, wantFail := range []bool{true, false} {
 			for i, c := range d.Checks {
 				if (c.State == domain.CheckFailed) == wantFail {
-					add(row{key: fmt.Sprintf("check:%d:%s", i, c.Name), kind: "check", check: c}, "checks", kHead, "", "", false, false, 1, checkWords(c))
+					r := row{key: fmt.Sprintf("check:%d:%s", i, c.Name), kind: "check", check: c}
+					if filtering && !matchesPullRow(r, match, query) {
+						continue
+					}
+					add(r, "checks", kHead, "", "", false, false, 1, checkWords(c))
 				}
 			}
 		}
@@ -323,13 +373,17 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 		}
 		mHead := "COMMENTS  " + strconv.Itoa(len(d.Comments)) + pick(open > 0, fmt.Sprintf("   %d on lines are open", open), "")
 		for i, c := range d.Comments {
+			r := row{key: fmt.Sprintf("comment:%d", i), kind: "comment", comment: c, line: i}
+			if filtering && !matchesPullRow(r, match, query) {
+				continue
+			}
 			note, nTone, h := domain.OthersText(c.Text), "dim", pick(domain.OthersText(c.Text) != "", 2, 1)
 			if i == p.whole {
 				w, _ := p.host.Size()
 				wrapped := wholeText(c.Text, cmp.Or(w, p.width)-10) // narrower than its box, which breaks no line again
 				note, nTone, h = strings.Join(wrapped, "\n"), "text", 1+len(wrapped)
 			}
-			add(row{key: fmt.Sprintf("comment:%d", i), kind: "comment", comment: c, line: i}, "comments", mHead, note, nTone, false, i == p.whole, h, commentWords(c, now))
+			add(r, "comments", mHead, note, nTone, false, i == p.whole, h, commentWords(c, now))
 		}
 		what, changed, diffs := p.bottom()
 		if diffs == nil {

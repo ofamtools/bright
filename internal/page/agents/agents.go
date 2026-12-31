@@ -320,9 +320,11 @@ func (p *Page) classicFacts(s page.Snapshot) page.Facts {
 	slots := p.slotCount(n, layout)
 	empty := p.onEmptySlot(n, layout) && !p.sidebar
 	f := page.Facts{
-		Pane:   p.pane,
-		Cursor: p.paneCursor(n, slots, layout),
-		Extra:  map[string]string{"focus": "terminals", "workspace": p.task},
+		Pane:    p.pane,
+		ModeFor: "pane",
+		NewKind: "pane",
+		Cursor:  p.paneCursor(n, slots, layout),
+		Extra:   map[string]string{"focus": "terminals", "workspace": p.task},
 	}
 	if p.sidebar {
 		f.Extra["focus"] = "sidebar"

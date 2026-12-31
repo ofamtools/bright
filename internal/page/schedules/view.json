@@ -7,8 +7,10 @@
    {"use": "box", "args": {"pad": [0, 3, 0, 3]}, "children": [{"use": "text", "args": {"prop": "counts", "tone": "muted"}}]},
    {"use": "box"},
    {"use": "box", "args": {"hit": "region", "hitID": "list", "pad": [0, 2, 2, 2]}, "children": [
-     {"use": "box", "when": "rows.empty", "args": {"pad": [1, 1, 0, 1]}, "children": [
+     {"use": "box", "when": "rows.empty && !searching", "args": {"pad": [1, 1, 0, 1]}, "children": [
        {"use": "text", "args": {"text": "No schedules or background jobs running. Press n to create a schedule.", "tone": "muted", "weight": "italic", "cut": true}}]},
+     {"use": "box", "when": "rows.empty && searching", "args": {"pad": [1, 1, 0, 1]}, "children": [
+       {"use": "text", "args": {"prop": "emptySearch", "tone": "muted", "weight": "italic", "cut": true}}]},
      {"use": "list", "args": {"of": "rows"}, "children": [
        {"use": "stack", "each": "rows", "when": "!partial", "children": [
          {"use": "box", "when": "begins && !first", "args": {"minH": 1}},

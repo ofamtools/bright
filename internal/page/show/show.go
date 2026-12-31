@@ -465,6 +465,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		View:    b.View(),
 		Search:  p.search.Facts(),
 		ModeFor: cmp.Or(p.ref.Kind, "*"),
+		NewKind: p.ref.Kind,
 		Extra: map[string]string{
 			"refKind": p.ref.Kind,
 			"refId":   p.ref.ID,

@@ -14,7 +14,11 @@ import (
 type data struct {
 	page.Snapshot
 	records map[domain.Ref]domain.Record
+	search  string
 }
+
+func (d data) Search() string                        { return d.search }
+func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
 
 func (d data) Record(ref domain.Ref) (domain.Record, bool) {
 	rec, ok := d.records[ref]
@@ -158,5 +162,21 @@ func TestReadlineCommandsMoveCursor(t *testing.T) {
 	p.Do(page.Command{Name: "previous"}, s)
 	if got := p.Facts(s).Cursor.At; got != 0 {
 		t.Fatalf("previous command moved cursor to %d, want 0", got)
+	}
+}
+
+func TestDiffLiveSearchFiltersFieldChanges(t *testing.T) {
+	s := data{}
+	p := opened(s)
+	if f := p.Facts(s); f.ModeFor != "*" || f.Cursor.Size != 2 {
+		t.Fatalf("initial diff facts: modeFor=%q size=%d", f.ModeFor, f.Cursor.Size)
+	}
+	s.search = "due"
+	if f := p.Facts(s); f.Cursor.Size != 1 {
+		t.Fatalf("filtered diff size = %d, want 1", f.Cursor.Size)
+	}
+	eff := only(t, p.Do(page.Command{Name: "undo"}, s))
+	if u, ok := eff.(page.Undo); !ok || u.Field != "due" {
+		t.Fatalf("undo on filtered diff = %#v, want Undo{Field: due}", eff)
 	}
 }

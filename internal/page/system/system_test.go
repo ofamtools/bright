@@ -4,10 +4,21 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 )
+
+type searchSnap struct {
+	page.Snapshot
+	search string
+}
+
+func (s searchSnap) Search() string                        { return s.search }
+func (searchSnap) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
+func (searchSnap) Flag(_ string, fallback bool) bool       { return fallback }
+func (searchSnap) Now() time.Time                          { return time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC) }
 
 // The order changes with every measurement. The cursor stays on the program, not on the line, so
 // x never means another program than the one that was chosen.
@@ -100,5 +111,29 @@ func TestLeftLeavesARowWhoseChildrenAreGone(t *testing.T) {
 	p.Do(page.Command{Name: "esc"}, nil)
 	if side := p.Facts(nil).Extra["side"]; side != "parts" {
 		t.Errorf("esc goes to %q, want parts", side)
+	}
+}
+
+func TestSystemLiveSearchFiltersTree(t *testing.T) {
+	p := Spec().New().(*Page)
+	s := searchSnap{}
+	p.Do(page.Settle{W: 120, H: 40}, s)
+	p.Do(page.ShowSystem{View: domain.SystemView{Rows: []domain.SystemRow{
+		{ID: "parent-go", Name: "gopls", Purpose: "language server", PID: 1001, Children: []domain.SystemRow{
+			{ID: "child-worker", Name: "analyzer", Purpose: "static checks", PID: 1002},
+		}},
+		{ID: "node-dev", Name: "node", Purpose: "dev server", PID: 2001},
+	}}}, s)
+	if f := p.Facts(s); f.ModeFor != "*" {
+		t.Fatalf("ModeFor = %q, want *", f.ModeFor)
+	}
+	s.search = "analyzer"
+	f := p.Facts(s)
+	if f.Cursor.Size != 2 {
+		t.Fatalf("search for child should show parent + child (2 rows), got %d", f.Cursor.Size)
+	}
+	s.search = "dev server"
+	if f = p.Facts(s); f.Cursor.Size != 1 || f.Extra["row"] != "node-dev" {
+		t.Fatalf("search for dev server => size=%d row=%q, want 1 and node-dev", f.Cursor.Size, f.Extra["row"])
 	}
 }

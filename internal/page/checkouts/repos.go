@@ -105,7 +105,7 @@ func (p *Repos) rows(s page.Snapshot) []line {
 func (p *Repos) Facts(s page.Snapshot) page.Facts {
 	p.init()
 	f := p.host.Facts(s)
-	f.ModeFor = "*"
+	f.ModeFor, f.NewKind = "*", "repo"
 	f.Badge = page.Badge{Text: "⑂ Repos", Color: "cyan"}
 	f.Extra = wanted(p.src.extra(), p.want)
 	return f

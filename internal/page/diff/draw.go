@@ -49,8 +49,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {
 	cs, recTitle := p.change, title(p.change, s)
+	changes := p.visibleChanges(s)
 	crumb := fmt.Sprintf("← esc / backspace back  ·  show › %s › change set #%d", recTitle, cs.Seq)
-	head := fmt.Sprintf("DIFF · Change Set #%d · %s (%s) · %s · %d field change(s)", cs.Seq, cs.Ref.String(), recTitle, render.Clock(cs.Timestamp), len(cs.Changes))
+	head := fmt.Sprintf("DIFF · Change Set #%d · %s (%s) · %s · %d field change(s)", cs.Seq, cs.Ref.String(), recTitle, render.Clock(cs.Timestamp), len(changes))
 	dk := func(cmd, fb string) string { return page.CommandKey(s, "diff", cmd, 0, fb) }
 	undoKey, undoEnter := dk("undo", "u"), page.OtherCommandKey(s, "diff", "undo", 0, "enter")
 	editKey, editAllKey := dk("edit", "e"), dk("edit all", "E")
@@ -70,8 +71,8 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 		page.Hint("undo set", undoAllKey),
 		page.Hint("back", "esc", backKey),
 	)
-	lines := make([]declarative.Line, len(cs.Changes))
-	for i, fc := range cs.Changes {
+	lines := make([]declarative.Line, len(changes))
+	for i, fc := range changes {
 		fc, badge := fc, " CHANGED "
 		if fc.Added {
 			badge = " ADDED "

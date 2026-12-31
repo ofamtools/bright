@@ -232,3 +232,19 @@ func TestLanesProgressBarsSlantedAndOptOut(t *testing.T) {
 		t.Fatalf("unexpected slanted bar characters when opted out:\n%s", outClassic)
 	}
 }
+
+func TestLanesFactsModeForAndFound(t *testing.T) {
+	s := &fakeSnap{lanes: []domain.Record{
+		{Kind: "lane", ID: "ln-1", Props: map[string]any{"title": "Auth refactor", "laneStatus": "running"}},
+		{Kind: "lane", ID: "ln-2", Props: map[string]any{"title": "Search polish", "laneStatus": "planned"}},
+	}}
+	p := Spec().New().(*Page)
+	f := p.Facts(s)
+	if f.NewKind != "lane" || f.ModeFor != "*" {
+		t.Fatalf("lanes facts = newKind:%q modeFor:%q, want lane and *", f.NewKind, f.ModeFor)
+	}
+	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "substring"), "polish")
+	if rows, ok := p.Found(s, matcher); !ok || len(rows) != 1 || rows[0] != 1 {
+		t.Fatalf("Found(polish) = %v, %v; want [1], true", rows, ok)
+	}
+}

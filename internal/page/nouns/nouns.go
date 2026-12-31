@@ -108,7 +108,7 @@ func (p *Page) subHost() (*declarative.Host, int) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	p.sync(s)
 	f := p.host.Facts(s)
-	f.Badge, f.Search, f.ModeFor = page.Badge{Text: "◈ Nouns", Color: "cyan"}, p.search.Facts(), "*"
+	f.Badge, f.Search, f.ModeFor, f.NewKind = page.Badge{Text: "◈ Nouns", Color: "cyan"}, p.search.Facts(), "*", "noun"
 	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "sortMode": p.sortMode, "modeFilter": p.modeFilter}
 	f.Guards = map[string]string{"side": p.side, "stop": p.stop}
 	if p.det.known() {

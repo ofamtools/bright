@@ -16,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
 
@@ -93,13 +94,13 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.side == sideParts {
 		return page.Facts{
-			Extra: extra, Guards: guards, Badge: page.Badge{Text: "System", Color: "sky"},
+			ModeFor: "*", Extra: extra, Guards: guards, Badge: page.Badge{Text: "System", Color: "sky"},
 			Cursor: page.Cursor{At: p.part, Size: len(parts), RowHeight: 1, Chrome: 1, InHistory: true},
 			About:  p.aboutPart(s),
 		}
 	}
 	f := p.host.Facts(s)
-	f.Extra, f.Guards, f.Badge, f.Cursor.HasViewport = extra, guards, page.Badge{Text: "System", Color: "sky"}, f.Cursor.Size > 0
+	f.ModeFor, f.Extra, f.Guards, f.Badge, f.Cursor.HasViewport = "*", extra, guards, page.Badge{Text: "System", Color: "sky"}, f.Cursor.Size > 0
 	if r, ok := p.current(); ok {
 		if rec, found := sourceRecord(r.row, s); found {
 			f.Focused, f.HasFocused = rec, true
@@ -273,29 +274,77 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-func (p *Page) read(s page.Snapshot) declarative.Reading {
-	now, part, disk := time.Time{}, parts[p.part], parts[p.part] == domain.PartDisk
-	if s != nil {
-		now = s.Now()
+func matchesSystemRow(r domain.SystemRow, match domain.FilterMatcher, query string) bool {
+	pid := ""
+	if r.PID > 0 {
+		pid = fmt.Sprintf("%d", r.PID)
 	}
+	return searchbox.Matches(match, query,
+		r.Name, r.Purpose, r.Belongs, r.Safety, r.Reason, r.Loses, r.Group,
+		strings.Join(r.Paths, " "), pid,
+	)
+}
+
+func anySystemRowMatches(r domain.SystemRow, match domain.FilterMatcher, query string) bool {
+	if matchesSystemRow(r, match, query) {
+		return true
+	}
+	return slices.ContainsFunc(r.Children, func(c domain.SystemRow) bool {
+		return anySystemRowMatches(c, match, query)
+	})
+}
+
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	if p.side == sideParts {
+		return nil, false
+	}
+	query := ""
+	if s != nil {
+		query = strings.TrimSpace(s.Search())
+	}
+	var found []int
+	for i, fr := range p.rows {
+		if matchesSystemRow(fr.row, match, query) {
+			found = append(found, i)
+		}
+	}
+	return found, true
+}
+
+func (p *Page) read(s page.Snapshot) declarative.Reading {
+	now, part, disk, query := time.Time{}, parts[p.part], parts[p.part] == domain.PartDisk, ""
+	if s != nil {
+		now, query = s.Now(), strings.TrimSpace(s.Search())
+	}
+	match := domain.CompileFilterMode(searchbox.Mode(s, "*"), query)
+	filtering := !match.IsEmpty()
 	var rows []flatRow
 	var lines []declarative.Line
 	var add func([]domain.SystemRow, int, int, string)
 	add = func(list []domain.SystemRow, depth, under int, parentID string) {
 		for _, r := range list {
-			if !p.canOnly || canGo(r) {
-				rows = append(rows, flatRow{row: r, depth: depth, parentID: parentID})
-				idx, open := len(rows), p.host.Open(r.ID) && len(r.Children) > 0
-				lines = append(lines, declarative.Line{Key: r.ID, Under: under, Values: func() []value.Field { return rowValues(r, depth, open, part, disk, now) }})
-				add(r.Children, depth+1, idx, r.ID)
+			if (p.canOnly && !canGo(r)) || (filtering && !anySystemRowMatches(r, match, query)) {
+				continue
 			}
+			rows = append(rows, flatRow{row: r, depth: depth, parentID: parentID})
+			idx := len(rows)
+			childUnder := idx
+			open := p.host.Open(r.ID) && len(r.Children) > 0
+			if filtering {
+				childUnder = 0
+				open = len(r.Children) > 0 && slices.ContainsFunc(r.Children, func(c domain.SystemRow) bool {
+					return anySystemRowMatches(c, match, query)
+				})
+			}
+			lines = append(lines, declarative.Line{Key: r.ID, Under: under, Values: func() []value.Field { return rowValues(r, depth, open, part, disk, now) }})
+			add(r.Children, depth+1, childUnder, r.ID)
 		}
 	}
 	add(p.view.Of(part), 0, 0, "")
 	p.rows = rows
-	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(s, part, disk) }}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(s, part, disk, query) }}
 }
-func (p *Page) pageValues(s page.Snapshot, part string, disk bool) []value.Field {
+func (p *Page) pageValues(s page.Snapshot, part string, disk bool, query string) []value.Field {
 	note, noteTone := pick(!p.loaded, "Measuring…", "what uses the computer, the biggest first"+pick(p.view.Sizing, " · measuring the disk…", "")), "muted"
 	if p.err != "" {
 		note, noteTone = "It could not be read: "+p.err, "rose"
@@ -304,11 +353,15 @@ func (p *Page) pageValues(s page.Snapshot, part string, disk bool) []value.Field
 	if w, _ := p.host.Size(); runewidth.StringWidth(problems) > max(20, w-40) && len(p.view.Problems) > 1 {
 		problems = fmt.Sprintf("%s · and %d more", p.view.Problems[0], len(p.view.Problems)-1)
 	}
+	emptyMsg := pick(p.canOnly, "Nothing here can go. f shows everything.", "Nothing to show here.")
+	if query != "" {
+		emptyMsg = fmt.Sprintf("Nothing matches %q.", query)
+	}
 	out := []value.Field{
 		flag("tabbed", p.tabbed), flag("loaded", p.loaded), flag("inRows", p.side == sideRows), toned("headNote", note, noteTone),
 		text("colFirst", pick(disk, "PLACE", "PROGRAM")), text("colBelongs", pick(disk, "KNOWN BY", "BELONGS TO")),
 		text("colNum", fmt.Sprintf("%6s", pick(part == domain.PartCPU, "SHARE", "SIZE"))), text("colAge", pick(disk, "USED", "RUNS")),
-		text("emptyMsg", pick(p.canOnly, "Nothing here can go. f shows everything.", "Nothing to show here.")),
+		text("emptyMsg", emptyMsg),
 		text("problems", problems), text("hints", p.hints(s)),
 	}
 	names := [3]string{"CPU", "Memory", "Disk"}

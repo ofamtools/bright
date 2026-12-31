@@ -59,9 +59,10 @@ func (p *Page) readView(s page.Snapshot) declarative.Reading {
 	curIdx := p.dots.focusIdx()
 	var lines []declarative.Line
 	if p.activeMode() == modeEditor {
-		lines = make([]declarative.Line, len(steps))
-		for i, st := range steps {
-			idx, step := i, st
+		vis := p.visibleSteps(s)
+		lines = make([]declarative.Line, len(vis))
+		for i, stepIdx := range vis {
+			idx, step := stepIdx, steps[stepIdx]
 			lines[i] = declarative.Line{
 				Key: stepKey(idx),
 				Values: func() []value.Field {

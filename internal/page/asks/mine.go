@@ -69,6 +69,7 @@ func dayName(at, now time.Time) string {
 
 func (p *Mine) Facts(s page.Snapshot) page.Facts {
 	f := p.side.facts(s)
+	f.NewKind = domain.AskQuestion
 	f.Badge = page.Badge{Text: "? My questions", Color: "cyan"}
 	return f
 }

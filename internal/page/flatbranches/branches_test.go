@@ -254,4 +254,7 @@ func TestKeepAndResumeFilter(t *testing.T) {
 	if got := p2.Facts(snap).Extra["filter"]; got != "remote" {
 		t.Fatalf("resumed filter = %q, want remote", got)
 	}
+	if got := p2.Facts(snap).ModeFor; got != "*" {
+		t.Fatalf("ModeFor = %q, want *", got)
+	}
 }

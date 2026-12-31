@@ -11,7 +11,13 @@ import (
 	"ofam.dev/mabuchii/internal/render"
 )
 
-type data struct{ page.Snapshot }
+type data struct {
+	page.Snapshot
+	search string
+}
+
+func (d data) Search() string                        { return d.search }
+func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
 
 func (data) Flag(_ string, fallback bool) bool { return fallback }
 
@@ -122,5 +128,29 @@ func TestPullFileRowFactsExposeFileRecord(t *testing.T) {
 	do(page.Select{Index: 1})
 	if f = p.Facts(data{}); !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "pr", ID: "1"}) || f.Extra["file"] != "" {
 		t.Fatalf("check row focused = %v extra=%v, want pr:1", f.Focused.Ref(), f.Extra)
+	}
+}
+
+func TestPullLiveSearchFiltersSections(t *testing.T) {
+	p := Spec().New().(*Page)
+	s := data{}
+	p.Do(page.OpenRecord{Ref: domain.Ref{Kind: "pr", ID: "pr1"}}, s)
+	p.Do(page.ShowPull{Key: "u", Known: true, Detail: domain.PullDetail{
+		Files: domain.FileList{Count: 2, Files: []domain.ChangedFile{
+			{Path: "internal/app/search.go"},
+			{Path: "README.md"},
+		}},
+		Checks: []domain.PullCheck{
+			{Name: "unit-tests", State: domain.CheckPassed},
+			{Name: "lint-check", State: domain.CheckFailed},
+		},
+	}}, s)
+	f := p.Facts(s)
+	if f.ModeFor != "*" || f.NewKind != "pr" || f.Cursor.Size != 4 {
+		t.Fatalf("initial pull facts: modeFor=%q newKind=%q size=%d", f.ModeFor, f.NewKind, f.Cursor.Size)
+	}
+	s.search = "lint-check"
+	if f = p.Facts(s); f.Cursor.Size != 1 {
+		t.Fatalf("filtered pull size = %d, want 1", f.Cursor.Size)
 	}
 }

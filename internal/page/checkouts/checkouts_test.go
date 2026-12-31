@@ -360,3 +360,17 @@ func TestDirtyFactsExposeFocusedFileRecord(t *testing.T) {
 		t.Fatalf("oneTree file row focused = %v props=%v extra=%v", f.Focused.Ref(), f.Focused.Props, f.Extra)
 	}
 }
+
+func TestCheckoutsFactsNewKind(t *testing.T) {
+	treesSpec, reposSpec := Specs()
+	s := data{}
+	if got := treesSpec.New().Facts(s).NewKind; got != "worktree" {
+		t.Fatalf("worktrees NewKind = %q, want worktree", got)
+	}
+	if got := reposSpec.New().Facts(s).NewKind; got != "repo" {
+		t.Fatalf("repos NewKind = %q, want repo", got)
+	}
+	if got := DirtySpec().New().Facts(s).NewKind; got != "worktree" {
+		t.Fatalf("dirty NewKind = %q, want worktree", got)
+	}
+}

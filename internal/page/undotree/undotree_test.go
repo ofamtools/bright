@@ -12,16 +12,18 @@ import (
 
 type fakeSnap struct {
 	page.Snapshot
-	tree domain.UndoTreeSnapshot
-	recs map[domain.Ref]domain.Record
-	now  time.Time
+	tree   domain.UndoTreeSnapshot
+	recs   map[domain.Ref]domain.Record
+	now    time.Time
+	search string
 }
 
 func (f fakeSnap) UndoTree() domain.UndoTreeSnapshot           { return f.tree }
 func (f fakeSnap) Record(ref domain.Ref) (domain.Record, bool) { r, ok := f.recs[ref]; return r, ok }
 func (f fakeSnap) Label(ref domain.Ref) string                 { return ref.ID }
 func (f fakeSnap) Now() time.Time                              { return f.now }
-func (f fakeSnap) Search() string                              { return "" }
+func (f fakeSnap) Search() string                              { return f.search }
+func (fakeSnap) FilterMode(string) domain.FilterModeSpec       { return domain.ResolveFilterMode(nil, "") }
 func (f fakeSnap) Flag(key string, fallback bool) bool         { return fallback }
 func (f fakeSnap) KeyForMode(action, mode string) string       { return "" }
 func (f fakeSnap) ShowHints() bool                             { return true }
@@ -195,5 +197,23 @@ func TestMinorModeGuardsAndNoKeysFirst(t *testing.T) {
 	s := fakeSnap{tree: sampleBranchingTree()}
 	if got := p.Facts(s).Guards["graph"]; got != "true" {
 		t.Fatalf("Guards[graph] = %q, want true", got)
+	}
+}
+
+func TestUndoTreeLiveSearchFiltersGraph(t *testing.T) {
+	p := Spec().New().(*Page)
+	s := fakeSnap{tree: sampleBranchingTree()}
+	f := p.Facts(s)
+	if f.ModeFor != "*" {
+		t.Fatalf("ModeFor = %q, want *", f.ModeFor)
+	}
+	unfiltered := len(p.idx.byHash)
+	s.search = "Ship Compare"
+	p.Facts(s)
+	if len(p.idx.byHash) >= unfiltered {
+		t.Fatalf("search should narrow graph nodes: got %d, unfiltered %d", len(p.idx.byHash), unfiltered)
+	}
+	if _, ok := p.idx.byHash["n1"]; !ok {
+		t.Fatalf("matching node n1 missing after search: %+v", p.idx.byHash)
 	}
 }

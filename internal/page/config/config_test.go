@@ -317,3 +317,14 @@ func TestConfigTabStripShowsLiveSubtabKeycapAndHonorsOptOut(t *testing.T) {
 		t.Errorf("ui.chrome_key_hints=false must hide 'tab' keycap from Config tab strip, got:\n%s", offTabRow)
 	}
 }
+
+func TestConfigFactsNewKindMatchesActiveTab(t *testing.T) {
+	p := Spec().New()
+	s := world{}
+	for i, tb := range tabs() {
+		p.Do(Tab(i), s)
+		if got := p.Facts(s).NewKind; got != tb.kind {
+			t.Fatalf("tab %d (%s): NewKind = %q, want %q", i, tb.label, got, tb.kind)
+		}
+	}
+}

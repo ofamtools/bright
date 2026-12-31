@@ -7,6 +7,7 @@ package replay
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 )
 
 const (
@@ -100,6 +102,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	mode := p.activeMode()
 	f := page.Facts{
 		Badge:             page.Badge{Text: badgeText, Color: "emerald"},
+		ModeFor:           "*",
 		TerminalUnfocused: true,
 		Extra: map[string]string{
 			"mode":     mode,
@@ -113,10 +116,15 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if mode == modeEditor {
 		f.Extra["nestedNav"] = "true"
-		n := p.session.stepCount()
+		vis := p.visibleSteps(s)
+		n := len(vis)
+		at := max(0, slices.Index(vis, p.dots.focusIdx()))
+		if n == 0 {
+			at = 0
+		}
 		vt, vb := p.editorList.ViewRange(n)
 		f.Cursor = page.Cursor{
-			At: p.dots.focusIdx(), Size: n, Chrome: 4, RowHeight: 1,
+			At: at, Size: n, Chrome: 4, RowHeight: 1,
 			ViewTop: vt, ViewBottom: vb, HasViewport: true,
 		}
 		f.About = p.aboutEditor(s)
@@ -174,12 +182,69 @@ func (p *Page) activeMode() string {
 	return modePlayer
 }
 
+func matchesReplayStep(st replayStep, match domain.FilterMatcher, query string) bool {
+	return searchbox.Matches(match, query, st.Title(), st.Prompt(), st.Output(), st.effectiveStatus())
+}
+
+func (p *Page) visibleSteps(s page.Snapshot) []int {
+	steps := p.session.stepsSnapshot()
+	query := ""
+	if s != nil {
+		query = strings.TrimSpace(s.Search())
+	}
+	var match domain.FilterMatcher
+	if query != "" {
+		match = domain.CompileFilterMode(searchbox.Mode(s, "*"), query)
+	}
+	filtering := !match.IsEmpty()
+	out := make([]int, 0, len(steps))
+	for i, st := range steps {
+		if filtering && !matchesReplayStep(st, match, query) {
+			continue
+		}
+		out = append(out, i)
+	}
+	return out
+}
+
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	if p.activeMode() != modeEditor {
+		return nil, false
+	}
+	steps := p.session.stepsSnapshot()
+	vis := p.visibleSteps(s)
+	query := ""
+	if s != nil {
+		query = strings.TrimSpace(s.Search())
+	}
+	var found []int
+	for rowIdx, stepIdx := range vis {
+		if matchesReplayStep(steps[stepIdx], match, query) {
+			found = append(found, rowIdx)
+		}
+	}
+	return found, true
+}
+
 func (p *Page) selectStep(idx int, s page.Snapshot) {
 	p.termFocused = false
 	n := p.session.stepCount()
 	if n == 0 {
 		p.dots.reset()
 		p.editorList.Reset()
+		return
+	}
+	if p.activeMode() == modeEditor {
+		vis := p.visibleSteps(s)
+		if len(vis) == 0 {
+			p.editorList.Reset()
+			return
+		}
+		p.editorList.Select(idx, len(vis))
+		visIdx := p.editorList.At(len(vis))
+		p.dots.jump(vis[visIdx], n, p.dotVisibleCount(), p.marginFor(s))
+		p.editorList.Settle(len(vis), p.editorVisibleRows())
+		p.previewScroll = 0
 		return
 	}
 	p.editorList.Select(idx, n)

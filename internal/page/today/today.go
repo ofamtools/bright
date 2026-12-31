@@ -148,7 +148,7 @@ func (p *Page) sync() {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	p.sync()
 	f := p.host.Facts(s)
-	f.ModeFor, f.Extra = "*", map[string]string{"date": p.day(s), "todayView": p.activeView(s)}
+	f.ModeFor, f.NewKind, f.Extra = "*", "task", map[string]string{"date": p.day(s), "todayView": p.activeView(s)}
 	if p.modal {
 		f.Guards = map[string]string{"todayModal": "true"}
 	}

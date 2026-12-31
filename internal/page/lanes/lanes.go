@@ -80,6 +80,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	rows := p.buildRows(s)
 	f := p.host.Facts(s)
 	f.NewKind = "lane"
+	f.ModeFor = "*"
 	f.Extra = map[string]string{"focus": "lanes"}
 	f.Cursor.Chrome = chromeRows
 	if len(rows) == 0 {
@@ -96,6 +97,16 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Guards["laneHasChildren"] = "true" // the binding of enter reads it
 	}
 	return f
+}
+
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	var found []int
+	for i, r := range p.buildRows(s) {
+		if _, ok := match.MatchRecord(r.lane, "title"); ok {
+			found = append(found, i)
+		}
+	}
+	return found, true
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {

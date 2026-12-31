@@ -16,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
@@ -108,18 +109,66 @@ func (p *Page) board() (domain.WorkBoard, int) {
 	}
 	return domain.WorkBoard{}, 0
 }
-func (p *Page) focused() (domain.WorkItem, bool) {
-	if b, _ := p.board(); len(b.Items) > 0 {
-		if i, ok := p.ensure().Current(); ok && i < len(b.Items) {
-			return b.Items[i], true
+func (p *Page) visibleItems(s page.Snapshot) (domain.WorkBoard, int, []domain.WorkItem) {
+	b, at := p.board()
+	if s == nil {
+		return b, at, b.Items
+	}
+	query := strings.TrimSpace(s.Search())
+	if query == "" {
+		return b, at, b.Items
+	}
+	match := domain.CompileFilterMode(searchbox.Mode(s, "*"), query)
+	if match.IsEmpty() {
+		return b, at, b.Items
+	}
+	items := make([]domain.WorkItem, 0, len(b.Items))
+	for _, it := range b.Items {
+		if matchesWorkItem(s, it, match, query) {
+			items = append(items, it)
+		}
+	}
+	return b, at, items
+}
+
+func matchesWorkItem(s page.Snapshot, it domain.WorkItem, match domain.FilterMatcher, query string) bool {
+	taskTitle := ""
+	if s != nil && it.TaskID != "" {
+		taskTitle = s.TaskTitle(it.TaskID)
+	}
+	return searchbox.Matches(match, query,
+		it.Name(), it.Who(), it.Branch, it.State(), it.Parent,
+		it.Note, it.WaitingFor, it.Path, it.FilesText(), taskTitle,
+	)
+}
+
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	_, _, items := p.visibleItems(s)
+	query := ""
+	if s != nil {
+		query = strings.TrimSpace(s.Search())
+	}
+	var found []int
+	for i, it := range items {
+		if matchesWorkItem(s, it, match, query) {
+			found = append(found, i)
+		}
+	}
+	return found, true
+}
+
+func (p *Page) focused(s page.Snapshot) (domain.WorkItem, bool) {
+	if _, _, items := p.visibleItems(s); len(items) > 0 {
+		if i, ok := p.ensure().Current(); ok && i < len(items) {
+			return items[i], true
 		}
 	}
 	return domain.WorkItem{}, false
 }
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.ensure().Facts(s)
-	f.Badge, f.NewKind, f.Extra = page.Badge{Text: "⇄ Coordination", Color: "cyan"}, "lane", map[string]string{"repo": p.repoID}
-	if it, ok := p.focused(); ok {
+	f.Badge, f.ModeFor, f.NewKind, f.Extra = page.Badge{Text: "⇄ Coordination", Color: "cyan"}, "*", "lane", map[string]string{"repo": p.repoID}
+	if it, ok := p.focused(s); ok {
 		if it.LaneID == "" && it.StageLogID == "" {
 			f.Extra["noLane"] = "true"
 		}
@@ -181,7 +230,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		p.wake = s.Now()
 		return []page.Effect{page.Status{Text: "Reading the repos again"}}
 	}
-	it, ok := p.focused()
+	it, ok := p.focused(s)
 	if !ok {
 		return nil
 	}
@@ -206,18 +255,19 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {
-	b, at := p.board()
+	b, at, items := p.visibleItems(s)
 	now := s.Now()
+	query := strings.TrimSpace(s.Search())
 	doneHint := pick(b.DoneMore > 0, "o shows all", pick(p.allDone && b.ShortDone().DoneMore > 0, "o shows fewer", ""))
-	lines := make([]declarative.Line, len(b.Items))
-	for i, it := range b.Items {
+	lines := make([]declarative.Line, len(items))
+	for i, it := range items {
 		rec, found := s.Record(it.Ref())
 		lines[i] = declarative.Line{Key: it.Ref().String(), Section: string(it.Group), Heading: true, Record: rec,
 			Values: func() []value.Field { return p.itemValues(b, it, rec, found, doneHint, s, now) }}
 	}
-	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(b, at, now) }}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(b, at, now, query) }}
 }
-func (p *Page) pageValues(b domain.WorkBoard, at int, now time.Time) []value.Field {
+func (p *Page) pageValues(b domain.WorkBoard, at int, now time.Time, query string) []value.Field {
 	out := []value.Field{flag("tabbed", p.tabbed)}
 	first := pick(len(p.boards) > 8 || len(p.boards)*24 > max(1, p.width-6), at, 0)
 	for i := range min(8, len(p.boards)) {
@@ -238,6 +288,8 @@ func (p *Page) pageValues(b domain.WorkBoard, at int, now time.Time) []value.Fie
 		empty = []string{"Could not read the repos: " + p.problem}
 	} else if !p.loaded {
 		empty = []string{"Reading the repos…"}
+	} else if query != "" {
+		empty = []string{fmt.Sprintf("No coordination item matches %q.", query)}
 	}
 	for i, l := range empty {
 		out = append(out, text(fmt.Sprintf("empty%d", i), l))

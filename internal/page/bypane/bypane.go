@@ -207,7 +207,7 @@ func (p *Page) selectBadge(kind string) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Badge = page.Badge{Text: "◫ Panes", Color: "cyan"}
-	f.ModeFor = "*"
+	f.ModeFor, f.NewKind = "*", "pane"
 	f.TerminalUnfocused = p.side != sideTerminal
 	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic, "stageTab": p.activeStageTab(), "pane": p.paneID}
 	f.Guards = map[string]string{"side": p.side, "stop": p.stop}

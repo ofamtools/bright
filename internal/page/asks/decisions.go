@@ -159,6 +159,7 @@ func optionAt(stop string) int {
 
 func (p *Decisions) Facts(s page.Snapshot) page.Facts {
 	f := p.side.facts(s)
+	f.NewKind = domain.AskDecision
 	f.Editing, f.Caret, f.TextLen, f.EditText = p.editing, p.editor.Cursor(), p.editor.Len(), p.editor.String()
 	if e, ok := p.side.current(); ok {
 		f.Extra["stop"] = p.stop

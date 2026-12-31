@@ -94,7 +94,7 @@ func Tab(index int) page.Command { return page.Command{Name: "tab", N: index} }
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	t := tabs()[p.tab]
 	f := p.host.Facts(s)
-	f.Search, f.ModeFor, f.MarksMatches = p.search.Facts(), t.kind, true
+	f.Search, f.ModeFor, f.NewKind, f.MarksMatches = p.search.Facts(), t.kind, t.kind, true
 	f.Cursor.InHistory = false
 	mode := searchbox.Mode(s, t.kind)
 	extra := map[string]string{

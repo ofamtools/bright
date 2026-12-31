@@ -16,11 +16,15 @@ import (
 
 type data struct {
 	page.Snapshot
-	pages map[string]domain.Record
-	tasks []domain.Record
-	runs  []domain.Record
-	off   bool // the setting for the keys
+	pages  map[string]domain.Record
+	tasks  []domain.Record
+	runs   []domain.Record
+	off    bool // the setting for the keys
+	search string
 }
+
+func (d data) Search() string                        { return d.search }
+func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
 
 func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
@@ -431,5 +435,24 @@ func TestFactsExposeEmbeddedRecordAndFallbackToPage(t *testing.T) {
 	press(t, p, s, "next_place")
 	if f := p.Facts(s); !f.HasFocused || f.Focused.Ref() != task.Ref() || f.Extra["page"] != "board" {
 		t.Fatalf("embedded record row focused = %v (has=%v) extra=%v, want task:tk-1", f.Focused.Ref(), f.HasFocused, f.Extra)
+	}
+}
+
+func TestCustomPageLiveSearchAndNewKind(t *testing.T) {
+	rec := domain.Record{Kind: "page", ID: "pg-1", Props: map[string]any{
+		"title": "Notes",
+		"body":  "Alpha launch checklist\nBeta metrics review\nGamma follow-up",
+	}}
+	s := data{pages: map[string]domain.Record{"pg-1": rec}}
+	p := Spec().New().(*Page)
+	p.Do(page.Show{Record: rec}, s)
+	p.Do(page.Settle{W: 80, H: 20}, s)
+	f := p.Facts(s)
+	if f.ModeFor != "*" || f.NewKind != "page" || f.Cursor.Size < 3 {
+		t.Fatalf("custom facts = modeFor:%q newKind:%q size:%d", f.ModeFor, f.NewKind, f.Cursor.Size)
+	}
+	s.search = "metrics"
+	if f = p.Facts(s); f.Cursor.Size != 1 {
+		t.Fatalf("filtered custom page lines = %d, want 1", f.Cursor.Size)
 	}
 }

@@ -205,7 +205,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			extra["selectedKey"] = pp.Pill.Key
 		}
 		f := page.Facts{
-			Badge: badge, ModeFor: modeFor, Extra: extra, Guards: guards,
+			Badge: badge, ModeFor: modeFor, NewKind: modeFor, Extra: extra, Guards: guards,
 			Cursor: page.Cursor{At: at, Size: len(lay.Pills), Chrome: 11, RowHeight: 1, ViewTop: top, ViewBottom: min(max(0, lay.TotalH-1), top+vh-1), HasViewport: true},
 		}
 		f.SetAcross(at)
@@ -218,7 +218,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	_, h := p.host.Size()
 	hf.Cursor.Chrome = chromeHeight(h)
 	hf.Cursor.InHistory = false
-	f := page.Facts{Badge: badge, Cursor: hf.Cursor, ModeFor: modeFor, Extra: extra, Guards: guards}
+	f := page.Facts{Badge: badge, Cursor: hf.Cursor, ModeFor: modeFor, NewKind: modeFor, Extra: extra, Guards: guards}
 	p.attachListInspector(s, &f)
 	return f
 }
