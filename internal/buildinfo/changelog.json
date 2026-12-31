@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.430",
+  "date": "2026-12-31",
+  "summary": "UX/Bindings: Fix n on Schedules (+12 pages) & complete 52/52 live / search",
+  "changes": [
+    {
+      "text": "UX/Bindings: Fix n on Schedules (+12 pages) & complete 52/52 live / search",
+      "look": "Pressing n now opens the right create form across Schedules, Config, Decisions, Questions, Nouns, Checkouts, PRs, QA Review, Panes, Agents, Custom, Sandbox, and Show; live / search now works across al"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.429",
   "date": "2026-12-31",
   "summary": "Agent Tasks: turn.initiatedBy, owner_turns_only, release->done hook & 5-surface verbs",
