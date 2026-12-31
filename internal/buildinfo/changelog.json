@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.459",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.456",
+  "summary": "Repairs v0.3.456: Fix CI (819a4959)",
+  "changes": [
+    {
+      "text": "Fix CI (819a4959)",
+      "look": "Fixes undo confirm and page-order tests, adds initial loading state to Undo tree so ctrl+w h edge tests wait cleanly, and restores internal/page AddHit uses below the 63 ratchet."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.458",
   "date": "2026-12-31",
   "summary": "Dashboard: configurable visible sections, Turns/New-from-agents/Topics boxes & Checklists 2nd-ph…",

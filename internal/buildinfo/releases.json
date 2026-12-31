@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.459","since":"v0.3.458"},
 {"version":"v0.3.458","since":"v0.3.457",
 "settings":[
 {"what":"new","now":{"id":"ui.dashboard_visible_sections","title":"Dashboard Visible Sections","value":""}}
