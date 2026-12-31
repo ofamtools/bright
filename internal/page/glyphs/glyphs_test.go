@@ -1,9 +1,14 @@
 package glyphs
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
+	"github.com/mattn/go-runewidth"
+
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 )
@@ -196,5 +201,217 @@ findFirst:
 	eff := pg.Do(page.Click{Kind: "glyph", ID: first.ID, Index: first.Index, Double: true}, nil)
 	if len(eff) != 2 || eff[1].(page.Result).Value != (Picked{Glyph: first.ID}) {
 		t.Fatalf("expected double-click on glyph %q to confirm it, got %#v", first.ID, eff)
+	}
+}
+
+type flagSnap struct {
+	page.Snapshot
+	flags map[string]bool
+}
+
+func (f flagSnap) Flag(setting string, fallback bool) bool {
+	if v, ok := f.flags[setting]; ok {
+		return v
+	}
+	return fallback
+}
+
+func (f flagSnap) FilterMode(string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(nil, "")
+}
+
+func TestGlyphCatalogLargeAndTerminalSafe(t *testing.T) {
+	if len(Known) < 400 {
+		t.Fatalf("expected >=400 curated glyphs+emojis, got %d", len(Known))
+	}
+	validCats := map[string]bool{}
+	for _, c := range Categories {
+		if c != "All" {
+			validCats[c] = true
+		}
+	}
+	seen := map[string]bool{}
+	emojiCount, glyphCount := 0, 0
+	for _, g := range Known {
+		if g.Symbol == "" || g.Name == "" || g.Keywords == "" {
+			t.Errorf("incomplete glyph entry: %+v", g)
+		}
+		if !validCats[g.Category] {
+			t.Errorf("glyph %q has unknown category %q", g.Name, g.Category)
+		}
+		if seen[g.Symbol] {
+			t.Errorf("duplicate symbol %q (%s)", g.Symbol, g.Name)
+		}
+		seen[g.Symbol] = true
+		if rc := utf8.RuneCountInString(g.Symbol); rc != 1 {
+			t.Errorf("glyph %q (%s) must be single-rune for terminal safety, got %d runes", g.Symbol, g.Name, rc)
+		}
+		w := runewidth.StringWidth(g.Symbol)
+		if w < 1 || w > 2 {
+			t.Errorf("glyph %q (%s) has unsafe terminal width %d", g.Symbol, g.Name, w)
+		}
+		r, _ := utf8.DecodeRuneInString(g.Symbol)
+		if strings.HasPrefix(g.Category, "Emoji") || r >= 0x1F300 {
+			emojiCount++
+		} else {
+			glyphCount++
+		}
+	}
+	if emojiCount < 250 {
+		t.Fatalf("expected >=250 emojis, got %d", emojiCount)
+	}
+	if glyphCount < 150 {
+		t.Fatalf("expected >=150 Unicode glyphs, got %d", glyphCount)
+	}
+
+	// Verify global Google-style search finds emojis and glyphs even when starting on another category.
+	for _, tc := range []struct {
+		query, want string
+	}{
+		{"rocket", "🚀"},
+		{"lantern", "🏮"},
+		{"mabuchii", "🏮"},
+		{"branch", "⎇"},
+	} {
+		pg := Spec(Ask{Title: "Icon"}).New().(*Page)
+		pg.Do(page.Settle{W: 96, H: 24}, nil)
+		pg.Do(page.Click{Kind: "cat", ID: "1"}, nil) // start on Shapes
+		pg.Do(page.Command{Name: "filter"}, nil)
+		for _, r := range tc.query {
+			pg.Do(page.Type{Rune: r}, nil)
+		}
+		matches := pg.filtered(nil)
+		if !slices.ContainsFunc(matches, func(g Glyph) bool { return g.Symbol == tc.want }) {
+			t.Errorf("query %q did not find %q (matches=%d)", tc.query, tc.want, len(matches))
+		}
+	}
+}
+
+func TestCenteredGoogleStyleSearchBarInteractionsAndOptOut(t *testing.T) {
+	pg := Spec(Ask{Title: "Icon"}).New().(*Page)
+	pg.Do(page.Settle{W: 100, H: 26}, nil)
+
+	// 1. Default: centered Google-style rounded search box renders horizontally centered.
+	sc := render.NewScreen(100, 26)
+	pg.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 26}, Palette: render.DefaultPalette(), Live: true}, nil)
+	searchZone, ok := sc.FindHit("modal", "search", "focus", 0)
+	if !ok {
+		t.Fatal("expected centered search box hit zone")
+	}
+	if searchZone.Rect.H != 3 {
+		t.Fatalf("centered search box height = %d, want 3", searchZone.Rect.H)
+	}
+	if searchZone.Rect.X <= 8 || searchZone.Rect.X+searchZone.Rect.W >= 92 {
+		t.Fatalf("expected search box centered horizontally, got rect %+v in W=100", searchZone.Rect)
+	}
+	if got := sc.CellAt(searchZone.Rect.X, searchZone.Rect.Y).Rune; got != '╭' {
+		t.Fatalf("search box top-left corner = %q, want '╭'", got)
+	}
+
+	// 2. Click inside centered search box -> focuses it; typing filters live & shows clickable `×`.
+	pg.Do(page.Click{Kind: "search", ID: "focus"}, nil)
+	if !pg.Facts(nil).Editing {
+		t.Fatal("clicking search box must focus it (Editing=true)")
+	}
+	for _, r := range "lantern" {
+		pg.Do(page.Type{Rune: r}, nil)
+	}
+	sc2 := render.NewScreen(100, 26)
+	pg.Draw(page.Canvas{Screen: sc2, Area: render.Rect{W: 100, H: 26}, Palette: render.DefaultPalette(), Live: true}, nil)
+	if _, hasClear := sc2.FindHit("modal", "search_clear", "clear", 0); !hasClear {
+		t.Fatal("expected clickable search_clear (×) hit zone when query is non-empty")
+	}
+	if got := pg.filtered(nil); len(got) == 0 || got[0].Symbol != "🏮" {
+		t.Fatalf("expected lantern 🏮 after live typing, got %+v", got)
+	}
+
+	// 3. Clicking outside the search box (`bg`) exits search focus while keeping filter active.
+	pg.Do(page.Click{Kind: "bg"}, nil)
+	if pg.Facts(nil).Editing {
+		t.Fatal("clicking outside search box must exit search focus")
+	}
+	eff := pg.Do(page.Command{Name: "confirm"}, nil)
+	if len(eff) != 2 || eff[1].(page.Result).Value != (Picked{Glyph: "🏮"}) {
+		t.Fatalf("expected confirm to pick filtered lantern 🏮, got %#v", eff)
+	}
+
+	// 4. Clicking `×` clears query and restores full catalog.
+	pg.Do(page.Click{Kind: "search_clear", ID: "clear"}, nil)
+	if pg.buf.Len() != 0 || len(pg.filtered(nil)) != len(Known) {
+		t.Fatalf("after clicking clear, buf=%q len=%d want empty and %d", pg.buf.String(), len(pg.filtered(nil)), len(Known))
+	}
+
+	// 5. Opt-out ui.glyphs_centered_search=false restores compact classic filter bar.
+	optOut := flagSnap{flags: map[string]bool{domain.GlyphsCenteredSearchSetting: false}}
+	sc3 := render.NewScreen(100, 26)
+	pg.Draw(page.Canvas{Screen: sc3, Area: render.Rect{W: 100, H: 26}, Palette: render.DefaultPalette(), Live: true}, optOut)
+	if _, hasCentered := sc3.FindHit("modal", "search", "focus", 0); hasCentered {
+		t.Fatal("centered search box must be disabled when ui.glyphs_centered_search=false")
+	}
+}
+
+func TestWideEmojiRendersInsideGridCellBounds(t *testing.T) {
+	pg := Spec(Ask{Title: "Icon"}).New().(*Page)
+	pg.Do(page.Settle{W: 96, H: 24}, nil)
+	pg.Do(page.Command{Name: "filter"}, nil)
+	for _, r := range "rocket" {
+		pg.Do(page.Type{Rune: r}, nil)
+	}
+	pg.Do(page.Command{Name: "normal"}, nil)
+
+	sc := render.NewScreen(96, 24)
+	pg.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 96, H: 24}, Palette: render.DefaultPalette(), Live: true}, nil)
+
+	var rocketZone render.HitZone
+	for y := range 24 {
+		for x := range 96 {
+			for _, z := range sc.HitsAt(x, y) {
+				if z.Scope == "modal" && z.Kind == "glyph" && z.ID == "🚀" {
+					rocketZone = z
+					break
+				}
+			}
+		}
+	}
+	if rocketZone.ID == "" {
+		t.Fatal("expected hit zone for wide emoji 🚀")
+	}
+	symCell := sc.CellAt(rocketZone.Rect.X+2, rocketZone.Rect.Y)
+	if symCell.Rune != '🚀' || symCell.Width != 2 {
+		t.Fatalf("expected 2-cell wide 🚀 at cell+2, got rune=%q width=%d", symCell.Rune, symCell.Width)
+	}
+	gapCell := sc.CellAt(rocketZone.Rect.X+4, rocketZone.Rect.Y)
+	if gapCell.Rune != ' ' {
+		t.Fatalf("expected clean 1-cell gap after wide emoji at cell+4, got %q", gapCell.Rune)
+	}
+	lblCell := sc.CellAt(rocketZone.Rect.X+5, rocketZone.Rect.Y)
+	if lblCell.Rune != 'r' {
+		t.Fatalf("expected label 'rocket' to start cleanly at cell+5, got %q", lblCell.Rune)
+	}
+	// Cell right after hit box must not carry the focused background.
+	afterX := rocketZone.Rect.X + rocketZone.Rect.W
+	if afterX < 94 {
+		pal := render.DefaultPalette()
+		if sc.CellAt(afterX, rocketZone.Rect.Y).BG == pal.FocusBg {
+			t.Fatalf("wide emoji cell overflowed focus background into column %d", afterX)
+		}
+	}
+}
+
+func TestSlashRoutesViaFilterBarTraitMinorMode(t *testing.T) {
+	// `/` must NOT be a hardcoded Go page key on glyphs.
+	for _, k := range Spec(Ask{}).Keys {
+		if k.Name == "/" {
+			t.Fatalf("expected / to route via minor.trait.filter_bar, not hardcoded Spec.Keys: %+v", k)
+		}
+	}
+
+	pg := Spec(Ask{Title: "Icon"}).New().(*Page)
+	f := pg.Facts(nil)
+	if f.Guards["filterField"] != "true" {
+		t.Fatalf("expected glyphs Facts.Guards[filterField]=true, got %v", f.Guards)
+	}
+	if !slices.Contains(f.MinorModes, "minor.trait.filter_bar") {
+		t.Fatalf("expected glyphs Facts.MinorModes to include minor.trait.filter_bar, got %v", f.MinorModes)
 	}
 }

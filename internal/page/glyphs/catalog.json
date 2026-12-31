@@ -1,0 +1,3038 @@
+{
+  "categories": [
+    {
+      "name": "All",
+      "label": "All"
+    },
+    {
+      "name": "Shapes",
+      "label": "Shapes"
+    },
+    {
+      "name": "Status",
+      "label": "Status"
+    },
+    {
+      "name": "Navigation",
+      "label": "Navigation"
+    },
+    {
+      "name": "Code & Dev",
+      "label": "Code & Dev"
+    },
+    {
+      "name": "Objects",
+      "label": "Objects"
+    },
+    {
+      "name": "Math & Misc",
+      "label": "Math & Misc"
+    },
+    {
+      "name": "Box & Lines",
+      "label": "Box & Lines"
+    },
+    {
+      "name": "Emoji · Faces & Hands",
+      "label": "😀 Faces & Hands"
+    },
+    {
+      "name": "Emoji · Dev & Tech",
+      "label": "💻 Dev & Tech"
+    },
+    {
+      "name": "Emoji · Objects & Files",
+      "label": "📦 Objects"
+    },
+    {
+      "name": "Emoji · Status & Alerts",
+      "label": "🚦 Alerts"
+    },
+    {
+      "name": "Emoji · Nature & Food",
+      "label": "🌿 Nature"
+    },
+    {
+      "name": "Emoji · Travel & Places",
+      "label": "🌍 Travel"
+    }
+  ],
+  "glyphs": [
+    {
+      "symbol": "◈",
+      "name": "diamond-dot",
+      "category": "Shapes",
+      "keywords": "project noun topic core geometric marker"
+    },
+    {
+      "symbol": "◆",
+      "name": "diamond",
+      "category": "Shapes",
+      "keywords": "task record gem solid rhombus"
+    },
+    {
+      "symbol": "◇",
+      "name": "diamond-open",
+      "category": "Shapes",
+      "keywords": "show milestone hollow outline rhombus"
+    },
+    {
+      "symbol": "❖",
+      "name": "four-diamonds",
+      "category": "Shapes",
+      "keywords": "lane cluster group mosaic"
+    },
+    {
+      "symbol": "●",
+      "name": "circle-solid",
+      "category": "Shapes",
+      "keywords": "dot active status bullet filled"
+    },
+    {
+      "symbol": "○",
+      "name": "circle-open",
+      "category": "Shapes",
+      "keywords": "todo empty ring hollow"
+    },
+    {
+      "symbol": "◉",
+      "name": "fisheye",
+      "category": "Shapes",
+      "keywords": "focus target pomodoro noise bullseye"
+    },
+    {
+      "symbol": "◎",
+      "name": "bullseye",
+      "category": "Shapes",
+      "keywords": "scope goal ring concentric"
+    },
+    {
+      "symbol": "◐",
+      "name": "half-circle",
+      "category": "Shapes",
+      "keywords": "theme contrast mode split"
+    },
+    {
+      "symbol": "◔",
+      "name": "quarter-circle",
+      "category": "Shapes",
+      "keywords": "progress timer pie chart"
+    },
+    {
+      "symbol": "▪",
+      "name": "square-small",
+      "category": "Shapes",
+      "keywords": "queue item spot tiny box"
+    },
+    {
+      "symbol": "▫",
+      "name": "square-open",
+      "category": "Shapes",
+      "keywords": "slot empty box small"
+    },
+    {
+      "symbol": "■",
+      "name": "square-solid",
+      "category": "Shapes",
+      "keywords": "block stop solid filled"
+    },
+    {
+      "symbol": "□",
+      "name": "square-box",
+      "category": "Shapes",
+      "keywords": "frame outline empty"
+    },
+    {
+      "symbol": "⬢",
+      "name": "hexagon-solid",
+      "category": "Shapes",
+      "keywords": "release package build hex"
+    },
+    {
+      "symbol": "⬡",
+      "name": "hexagon-open",
+      "category": "Shapes",
+      "keywords": "release-part node hex hollow"
+    },
+    {
+      "symbol": "▲",
+      "name": "triangle-up",
+      "category": "Shapes",
+      "keywords": "high alert peak delta up"
+    },
+    {
+      "symbol": "▼",
+      "name": "triangle-down",
+      "category": "Shapes",
+      "keywords": "dropdown expand down caret"
+    },
+    {
+      "symbol": "▸",
+      "name": "triangle-right",
+      "category": "Shapes",
+      "keywords": "pane play next chevron"
+    },
+    {
+      "symbol": "▶",
+      "name": "play",
+      "category": "Shapes",
+      "keywords": "replay run start media triangle"
+    },
+    {
+      "symbol": "◀",
+      "name": "triangle-left",
+      "category": "Shapes",
+      "keywords": "back reverse prev play"
+    },
+    {
+      "symbol": "◁",
+      "name": "triangle-left-open",
+      "category": "Shapes",
+      "keywords": "back outline hollow left"
+    },
+    {
+      "symbol": "▷",
+      "name": "triangle-right-open",
+      "category": "Shapes",
+      "keywords": "forward outline hollow right"
+    },
+    {
+      "symbol": "△",
+      "name": "triangle-up-open",
+      "category": "Shapes",
+      "keywords": "up outline delta hollow"
+    },
+    {
+      "symbol": "▽",
+      "name": "triangle-down-open",
+      "category": "Shapes",
+      "keywords": "down outline hollow"
+    },
+    {
+      "symbol": "◑",
+      "name": "half-circle-right",
+      "category": "Shapes",
+      "keywords": "contrast moon phase split"
+    },
+    {
+      "symbol": "◕",
+      "name": "three-quarter-circle",
+      "category": "Shapes",
+      "keywords": "progress almost pie chart"
+    },
+    {
+      "symbol": "◍",
+      "name": "circle-shaded",
+      "category": "Shapes",
+      "keywords": "hatch fill pattern dot"
+    },
+    {
+      "symbol": "◌",
+      "name": "circle-dotted",
+      "category": "Shapes",
+      "keywords": "placeholder pending dashed ring"
+    },
+    {
+      "symbol": "⬟",
+      "name": "pentagon-solid",
+      "category": "Shapes",
+      "keywords": "badge shield polygon five"
+    },
+    {
+      "symbol": "⬠",
+      "name": "pentagon-open",
+      "category": "Shapes",
+      "keywords": "outline polygon five"
+    },
+    {
+      "symbol": "◢",
+      "name": "corner-br",
+      "category": "Shapes",
+      "keywords": "wedge corner triangle slant"
+    },
+    {
+      "symbol": "◣",
+      "name": "corner-bl",
+      "category": "Shapes",
+      "keywords": "wedge corner triangle slant"
+    },
+    {
+      "symbol": "▰",
+      "name": "parallelogram-solid",
+      "category": "Shapes",
+      "keywords": "progress bar neon slant filled"
+    },
+    {
+      "symbol": "▱",
+      "name": "parallelogram-open",
+      "category": "Shapes",
+      "keywords": "progress bar neon slant empty"
+    },
+    {
+      "symbol": "★",
+      "name": "star-solid",
+      "category": "Status",
+      "keywords": "starred favorite important bookmark"
+    },
+    {
+      "symbol": "☆",
+      "name": "star-open",
+      "category": "Status",
+      "keywords": "unstarred outline favorite"
+    },
+    {
+      "symbol": "✦",
+      "name": "sparkle",
+      "category": "Status",
+      "keywords": "prompt change highlight ai magic"
+    },
+    {
+      "symbol": "✧",
+      "name": "sparkle-open",
+      "category": "Status",
+      "keywords": "idea gleam shine"
+    },
+    {
+      "symbol": "✓",
+      "name": "check",
+      "category": "Status",
+      "keywords": "done pass ok success"
+    },
+    {
+      "symbol": "✕",
+      "name": "cross",
+      "category": "Status",
+      "keywords": "fail close error cancel x"
+    },
+    {
+      "symbol": "☑",
+      "name": "ballot-check",
+      "category": "Status",
+      "keywords": "checklist complete checked task"
+    },
+    {
+      "symbol": "☐",
+      "name": "ballot-open",
+      "category": "Status",
+      "keywords": "checklist item todo unchecked"
+    },
+    {
+      "symbol": "⚡",
+      "name": "bolt",
+      "category": "Status",
+      "keywords": "signal trigger fast event lightning zap"
+    },
+    {
+      "symbol": "⏱",
+      "name": "timer",
+      "category": "Status",
+      "keywords": "schedule clock duration stopwatch"
+    },
+    {
+      "symbol": "?",
+      "name": "question",
+      "category": "Status",
+      "keywords": "decision ask help query"
+    },
+    {
+      "symbol": "!",
+      "name": "bang",
+      "category": "Status",
+      "keywords": "warning urgent alert exclamation"
+    },
+    {
+      "symbol": "⊘",
+      "name": "slashed-circle",
+      "category": "Status",
+      "keywords": "ignore blocked muted forbidden"
+    },
+    {
+      "symbol": "⊕",
+      "name": "circled-plus",
+      "category": "Status",
+      "keywords": "add create new plus"
+    },
+    {
+      "symbol": "✔",
+      "name": "check-heavy",
+      "category": "Status",
+      "keywords": "done verified pass bold"
+    },
+    {
+      "symbol": "✘",
+      "name": "cross-heavy",
+      "category": "Status",
+      "keywords": "fail rejected bold error"
+    },
+    {
+      "symbol": "☒",
+      "name": "ballot-x",
+      "category": "Status",
+      "keywords": "cancelled skipped box"
+    },
+    {
+      "symbol": "⊖",
+      "name": "circled-minus",
+      "category": "Status",
+      "keywords": "remove subtract mute"
+    },
+    {
+      "symbol": "⊗",
+      "name": "circled-times",
+      "category": "Status",
+      "keywords": "blocked error multiply cancel"
+    },
+    {
+      "symbol": "⊙",
+      "name": "circled-dot",
+      "category": "Status",
+      "keywords": "target active selected"
+    },
+    {
+      "symbol": "☉",
+      "name": "sun-dot",
+      "category": "Status",
+      "keywords": "daylight bright active beacon"
+    },
+    {
+      "symbol": "⚑",
+      "name": "flag-solid",
+      "category": "Status",
+      "keywords": "marked milestone pinned flag"
+    },
+    {
+      "symbol": "⚐",
+      "name": "flag-open",
+      "category": "Status",
+      "keywords": "unmarked draft flag"
+    },
+    {
+      "symbol": "⚠",
+      "name": "warning-sign",
+      "category": "Status",
+      "keywords": "caution alert danger hazard"
+    },
+    {
+      "symbol": "ℹ",
+      "name": "info-glyph",
+      "category": "Status",
+      "keywords": "information details help about"
+    },
+    {
+      "symbol": "✱",
+      "name": "asterisk-heavy",
+      "category": "Status",
+      "keywords": "wildcard required note star"
+    },
+    {
+      "symbol": "✳",
+      "name": "eight-spoked",
+      "category": "Status",
+      "keywords": "burst active spinning star"
+    },
+    {
+      "symbol": "✴",
+      "name": "eight-pointed",
+      "category": "Status",
+      "keywords": "highlight nova badge star"
+    },
+    {
+      "symbol": "✩",
+      "name": "star-stress",
+      "category": "Status",
+      "keywords": "rating review outline star"
+    },
+    {
+      "symbol": "✪",
+      "name": "circled-star",
+      "category": "Status",
+      "keywords": "featured award vip star"
+    },
+    {
+      "symbol": "→",
+      "name": "arrow-right",
+      "category": "Navigation",
+      "keywords": "step flow next forward"
+    },
+    {
+      "symbol": "←",
+      "name": "arrow-left",
+      "category": "Navigation",
+      "keywords": "back prev return"
+    },
+    {
+      "symbol": "↑",
+      "name": "arrow-up",
+      "category": "Navigation",
+      "keywords": "up push top ascend"
+    },
+    {
+      "symbol": "↓",
+      "name": "arrow-down",
+      "category": "Navigation",
+      "keywords": "down pull bottom descend"
+    },
+    {
+      "symbol": "↗",
+      "name": "arrow-ne",
+      "category": "Navigation",
+      "keywords": "link external open jump"
+    },
+    {
+      "symbol": "⇄",
+      "name": "arrows-lr",
+      "category": "Navigation",
+      "keywords": "sync bridge swap exchange"
+    },
+    {
+      "symbol": "⇆",
+      "name": "arrows-rl",
+      "category": "Navigation",
+      "keywords": "connector exchange bidirectional"
+    },
+    {
+      "symbol": "⟳",
+      "name": "cycle",
+      "category": "Navigation",
+      "keywords": "loop refresh run pipeline reload"
+    },
+    {
+      "symbol": "⊞",
+      "name": "grid-plus",
+      "category": "Navigation",
+      "keywords": "directory folder workspace expand"
+    },
+    {
+      "symbol": "▦",
+      "name": "grid-fill",
+      "category": "Navigation",
+      "keywords": "table view data matrix"
+    },
+    {
+      "symbol": "▤",
+      "name": "card-lines",
+      "category": "Navigation",
+      "keywords": "page document file form"
+    },
+    {
+      "symbol": "◫",
+      "name": "split-pane",
+      "category": "Navigation",
+      "keywords": "bypane layout window columns"
+    },
+    {
+      "symbol": "∥",
+      "name": "parallel",
+      "category": "Navigation",
+      "keywords": "lanes concurrent threads bars"
+    },
+    {
+      "symbol": "≡",
+      "name": "menu-lines",
+      "category": "Navigation",
+      "keywords": "activity list log hamburger"
+    },
+    {
+      "symbol": "≣",
+      "name": "strict-lines",
+      "category": "Navigation",
+      "keywords": "queue stack rows"
+    },
+    {
+      "symbol": "↖",
+      "name": "arrow-nw",
+      "category": "Navigation",
+      "keywords": "home origin corner up-left"
+    },
+    {
+      "symbol": "↘",
+      "name": "arrow-se",
+      "category": "Navigation",
+      "keywords": "corner expand down-right"
+    },
+    {
+      "symbol": "↙",
+      "name": "arrow-sw",
+      "category": "Navigation",
+      "keywords": "incoming corner down-left"
+    },
+    {
+      "symbol": "↔",
+      "name": "arrow-both-h",
+      "category": "Navigation",
+      "keywords": "resize horizontal width range"
+    },
+    {
+      "symbol": "↕",
+      "name": "arrow-both-v",
+      "category": "Navigation",
+      "keywords": "resize vertical height scroll"
+    },
+    {
+      "symbol": "↺",
+      "name": "undo-arrow",
+      "category": "Navigation",
+      "keywords": "undo revert counter-clockwise"
+    },
+    {
+      "symbol": "↻",
+      "name": "redo-arrow",
+      "category": "Navigation",
+      "keywords": "redo repeat clockwise refresh"
+    },
+    {
+      "symbol": "↵",
+      "name": "return-arrow",
+      "category": "Navigation",
+      "keywords": "enter submit newline carriage"
+    },
+    {
+      "symbol": "↩",
+      "name": "hook-left",
+      "category": "Navigation",
+      "keywords": "reply back return undo"
+    },
+    {
+      "symbol": "↪",
+      "name": "hook-right",
+      "category": "Navigation",
+      "keywords": "forward indent redirect"
+    },
+    {
+      "symbol": "⇒",
+      "name": "double-right",
+      "category": "Navigation",
+      "keywords": "implies transform pipeline result"
+    },
+    {
+      "symbol": "⇐",
+      "name": "double-left",
+      "category": "Navigation",
+      "keywords": "back implies reverse"
+    },
+    {
+      "symbol": "⇔",
+      "name": "double-both",
+      "category": "Navigation",
+      "keywords": "iff sync equivalent"
+    },
+    {
+      "symbol": "⇥",
+      "name": "tab-right",
+      "category": "Navigation",
+      "keywords": "indent tab jump next"
+    },
+    {
+      "symbol": "⇤",
+      "name": "tab-left",
+      "category": "Navigation",
+      "keywords": "outdent backtab prev"
+    },
+    {
+      "symbol": "⇪",
+      "name": "caps-arrow",
+      "category": "Navigation",
+      "keywords": "shift upgrade upload"
+    },
+    {
+      "symbol": "⊟",
+      "name": "grid-minus",
+      "category": "Navigation",
+      "keywords": "collapse fold minimize"
+    },
+    {
+      "symbol": "⎇",
+      "name": "branch",
+      "category": "Code & Dev",
+      "keywords": "git worktree repo helm checkout"
+    },
+    {
+      "symbol": "⑂",
+      "name": "fork",
+      "category": "Code & Dev",
+      "keywords": "pr pull-request git split"
+    },
+    {
+      "symbol": "λ",
+      "name": "lambda",
+      "category": "Code & Dev",
+      "keywords": "function verb harness minor mode"
+    },
+    {
+      "symbol": "⌘",
+      "name": "command",
+      "category": "Code & Dev",
+      "keywords": "keybinding action shortcut mac"
+    },
+    {
+      "symbol": "⌥",
+      "name": "option",
+      "category": "Code & Dev",
+      "keywords": "mode alt key mac"
+    },
+    {
+      "symbol": "⚙",
+      "name": "gear",
+      "category": "Code & Dev",
+      "keywords": "setting config system cog"
+    },
+    {
+      "symbol": "$",
+      "name": "dollar",
+      "category": "Code & Dev",
+      "keywords": "shell command cli prompt bash"
+    },
+    {
+      "symbol": "#",
+      "name": "hash",
+      "category": "Code & Dev",
+      "keywords": "tag channel slack comment number"
+    },
+    {
+      "symbol": "⌗",
+      "name": "code-grid",
+      "category": "Code & Dev",
+      "keywords": "code-file matrix source sharp"
+    },
+    {
+      "symbol": "⌕",
+      "name": "search",
+      "category": "Code & Dev",
+      "keywords": "query filter picker find lens"
+    },
+    {
+      "symbol": "⚿",
+      "name": "key-lock",
+      "category": "Code & Dev",
+      "keywords": "trusted folder security auth"
+    },
+    {
+      "symbol": "⌃",
+      "name": "control-key",
+      "category": "Code & Dev",
+      "keywords": "ctrl modifier caret shortcut"
+    },
+    {
+      "symbol": "⇧",
+      "name": "shift-key",
+      "category": "Code & Dev",
+      "keywords": "shift modifier upper shortcut"
+    },
+    {
+      "symbol": "⏎",
+      "name": "enter-key",
+      "category": "Code & Dev",
+      "keywords": "return submit execute key"
+    },
+    {
+      "symbol": "⌫",
+      "name": "backspace-key",
+      "category": "Code & Dev",
+      "keywords": "delete rubout erase key"
+    },
+    {
+      "symbol": "⌦",
+      "name": "delete-key",
+      "category": "Code & Dev",
+      "keywords": "forward-delete erase key"
+    },
+    {
+      "symbol": "⎋",
+      "name": "escape-key",
+      "category": "Code & Dev",
+      "keywords": "esc cancel normal-mode key"
+    },
+    {
+      "symbol": "⌬",
+      "name": "benzene",
+      "category": "Code & Dev",
+      "keywords": "chemistry module structure hex"
+    },
+    {
+      "symbol": "⌭",
+      "name": "cylinder",
+      "category": "Code & Dev",
+      "keywords": "database storage volume"
+    },
+    {
+      "symbol": "⧖",
+      "name": "hourglass-open",
+      "category": "Code & Dev",
+      "keywords": "waiting pending queue"
+    },
+    {
+      "symbol": "⧗",
+      "name": "hourglass-solid",
+      "category": "Code & Dev",
+      "keywords": "running busy elapsed"
+    },
+    {
+      "symbol": "⏻",
+      "name": "power-symbol",
+      "category": "Code & Dev",
+      "keywords": "daemon server boot toggle"
+    },
+    {
+      "symbol": "⏼",
+      "name": "power-toggle",
+      "category": "Code & Dev",
+      "keywords": "switch state power"
+    },
+    {
+      "symbol": "⏽",
+      "name": "power-on",
+      "category": "Code & Dev",
+      "keywords": "enabled active on"
+    },
+    {
+      "symbol": "❯",
+      "name": "prompt-chevron",
+      "category": "Code & Dev",
+      "keywords": "shell prompt cursor zsh"
+    },
+    {
+      "symbol": "❮",
+      "name": "prompt-back",
+      "category": "Code & Dev",
+      "keywords": "chevron left angle bracket"
+    },
+    {
+      "symbol": "§",
+      "name": "section-sign",
+      "category": "Code & Dev",
+      "keywords": "clause rule heading doc"
+    },
+    {
+      "symbol": "@",
+      "name": "at-sign",
+      "category": "Code & Dev",
+      "keywords": "mention user scope project email"
+    },
+    {
+      "symbol": "✉",
+      "name": "envelope",
+      "category": "Objects",
+      "keywords": "message mail inbox email letter"
+    },
+    {
+      "symbol": "❞",
+      "name": "quote",
+      "category": "Objects",
+      "keywords": "comment note review citation"
+    },
+    {
+      "symbol": "♪",
+      "name": "music-note",
+      "category": "Objects",
+      "keywords": "audio sound voice melody"
+    },
+    {
+      "symbol": "📎",
+      "name": "paperclip",
+      "category": "Objects",
+      "keywords": "attachment context file clip"
+    },
+    {
+      "symbol": "📌",
+      "name": "pushpin",
+      "category": "Objects",
+      "keywords": "pin bookmark sticky tack"
+    },
+    {
+      "symbol": "📋",
+      "name": "clipboard",
+      "category": "Objects",
+      "keywords": "clipboard copy paste list"
+    },
+    {
+      "symbol": "🖼",
+      "name": "frame",
+      "category": "Objects",
+      "keywords": "image picture media photo"
+    },
+    {
+      "symbol": "🚀",
+      "name": "rocket",
+      "category": "Objects",
+      "keywords": "launch ship deploy release fast space startup"
+    },
+    {
+      "symbol": "🔥",
+      "name": "fire",
+      "category": "Objects",
+      "keywords": "hot urgent flame lit burn trending"
+    },
+    {
+      "symbol": "💡",
+      "name": "bulb",
+      "category": "Objects",
+      "keywords": "idea tip insight lightbulb bright"
+    },
+    {
+      "symbol": "✎",
+      "name": "pencil-glyph",
+      "category": "Objects",
+      "keywords": "edit write compose draft"
+    },
+    {
+      "symbol": "✂",
+      "name": "scissors-glyph",
+      "category": "Objects",
+      "keywords": "cut trim clip snippet"
+    },
+    {
+      "symbol": "☎",
+      "name": "phone-glyph",
+      "category": "Objects",
+      "keywords": "call contact support telephone"
+    },
+    {
+      "symbol": "♫",
+      "name": "beamed-notes",
+      "category": "Objects",
+      "keywords": "music song audio playlist"
+    },
+    {
+      "symbol": "☀",
+      "name": "sun-glyph",
+      "category": "Objects",
+      "keywords": "light theme bright day weather"
+    },
+    {
+      "symbol": "☁",
+      "name": "cloud-glyph",
+      "category": "Objects",
+      "keywords": "sync remote cloud weather"
+    },
+    {
+      "symbol": "☂",
+      "name": "umbrella-glyph",
+      "category": "Objects",
+      "keywords": "coverage shield rain guard"
+    },
+    {
+      "symbol": "☃",
+      "name": "snowman-glyph",
+      "category": "Objects",
+      "keywords": "cold freeze winter chill"
+    },
+    {
+      "symbol": "❄",
+      "name": "snowflake-glyph",
+      "category": "Objects",
+      "keywords": "freeze snapshot ice cold"
+    },
+    {
+      "symbol": "♛",
+      "name": "crown-glyph",
+      "category": "Objects",
+      "keywords": "owner admin leader queen"
+    },
+    {
+      "symbol": "♜",
+      "name": "rook-glyph",
+      "category": "Objects",
+      "keywords": "castle fortress tower chess"
+    },
+    {
+      "symbol": "♞",
+      "name": "knight-glyph",
+      "category": "Objects",
+      "keywords": "chess strategy horse move"
+    },
+    {
+      "symbol": "☕",
+      "name": "coffee-cup",
+      "category": "Objects",
+      "keywords": "break cafe espresso java morning"
+    },
+    {
+      "symbol": "⚓",
+      "name": "anchor-glyph",
+      "category": "Objects",
+      "keywords": "pin link permalink dock harbor"
+    },
+    {
+      "symbol": "∞",
+      "name": "infinity",
+      "category": "Math & Misc",
+      "keywords": "forever unlimited loop endless"
+    },
+    {
+      "symbol": "≈",
+      "name": "approx",
+      "category": "Math & Misc",
+      "keywords": "roughly estimate nearly equal"
+    },
+    {
+      "symbol": "≠",
+      "name": "not-equal",
+      "category": "Math & Misc",
+      "keywords": "different mismatch diff"
+    },
+    {
+      "symbol": "≤",
+      "name": "less-equal",
+      "category": "Math & Misc",
+      "keywords": "lte bound limit cap"
+    },
+    {
+      "symbol": "≥",
+      "name": "greater-equal",
+      "category": "Math & Misc",
+      "keywords": "gte minimum threshold"
+    },
+    {
+      "symbol": "±",
+      "name": "plus-minus",
+      "category": "Math & Misc",
+      "keywords": "tolerance delta diff variance"
+    },
+    {
+      "symbol": "×",
+      "name": "multiply",
+      "category": "Math & Misc",
+      "keywords": "times close clear cross"
+    },
+    {
+      "symbol": "÷",
+      "name": "divide",
+      "category": "Math & Misc",
+      "keywords": "ratio split division"
+    },
+    {
+      "symbol": "√",
+      "name": "square-root",
+      "category": "Math & Misc",
+      "keywords": "radical math check"
+    },
+    {
+      "symbol": "∑",
+      "name": "sigma-sum",
+      "category": "Math & Misc",
+      "keywords": "total aggregate sum stats"
+    },
+    {
+      "symbol": "∏",
+      "name": "pi-product",
+      "category": "Math & Misc",
+      "keywords": "product math aggregate"
+    },
+    {
+      "symbol": "∫",
+      "name": "integral",
+      "category": "Math & Misc",
+      "keywords": "calculus area curve"
+    },
+    {
+      "symbol": "∂",
+      "name": "partial",
+      "category": "Math & Misc",
+      "keywords": "derivative diff delta"
+    },
+    {
+      "symbol": "∆",
+      "name": "delta",
+      "category": "Math & Misc",
+      "keywords": "change diff increment"
+    },
+    {
+      "symbol": "∇",
+      "name": "nabla",
+      "category": "Math & Misc",
+      "keywords": "gradient vector math"
+    },
+    {
+      "symbol": "∈",
+      "name": "element-of",
+      "category": "Math & Misc",
+      "keywords": "member contains in set"
+    },
+    {
+      "symbol": "∉",
+      "name": "not-element",
+      "category": "Math & Misc",
+      "keywords": "absent excluded outside"
+    },
+    {
+      "symbol": "∪",
+      "name": "union",
+      "category": "Math & Misc",
+      "keywords": "merge combine join set"
+    },
+    {
+      "symbol": "∩",
+      "name": "intersection",
+      "category": "Math & Misc",
+      "keywords": "overlap common shared set"
+    },
+    {
+      "symbol": "⊂",
+      "name": "subset",
+      "category": "Math & Misc",
+      "keywords": "child belongs inside set"
+    },
+    {
+      "symbol": "∀",
+      "name": "for-all",
+      "category": "Math & Misc",
+      "keywords": "every universal logic"
+    },
+    {
+      "symbol": "∃",
+      "name": "exists",
+      "category": "Math & Misc",
+      "keywords": "some present logic"
+    },
+    {
+      "symbol": "¬",
+      "name": "logical-not",
+      "category": "Math & Misc",
+      "keywords": "negate invert false"
+    },
+    {
+      "symbol": "∧",
+      "name": "logical-and",
+      "category": "Math & Misc",
+      "keywords": "conjunction both and"
+    },
+    {
+      "symbol": "∨",
+      "name": "logical-or",
+      "category": "Math & Misc",
+      "keywords": "disjunction either or"
+    },
+    {
+      "symbol": "•",
+      "name": "bullet",
+      "category": "Math & Misc",
+      "keywords": "item dot list point"
+    },
+    {
+      "symbol": "◦",
+      "name": "bullet-open",
+      "category": "Math & Misc",
+      "keywords": "subitem hollow list dot"
+    },
+    {
+      "symbol": "…",
+      "name": "ellipsis",
+      "category": "Math & Misc",
+      "keywords": "more truncated loading continue"
+    },
+    {
+      "symbol": "─",
+      "name": "line-h",
+      "category": "Box & Lines",
+      "keywords": "divider separator rule horizontal"
+    },
+    {
+      "symbol": "│",
+      "name": "line-v",
+      "category": "Box & Lines",
+      "keywords": "pipe column divider vertical"
+    },
+    {
+      "symbol": "┌",
+      "name": "corner-tl",
+      "category": "Box & Lines",
+      "keywords": "box top-left sharp corner"
+    },
+    {
+      "symbol": "┐",
+      "name": "corner-tr",
+      "category": "Box & Lines",
+      "keywords": "box top-right sharp corner"
+    },
+    {
+      "symbol": "└",
+      "name": "corner-bl-box",
+      "category": "Box & Lines",
+      "keywords": "box bottom-left tree branch"
+    },
+    {
+      "symbol": "┘",
+      "name": "corner-br-box",
+      "category": "Box & Lines",
+      "keywords": "box bottom-right sharp corner"
+    },
+    {
+      "symbol": "├",
+      "name": "tee-right",
+      "category": "Box & Lines",
+      "keywords": "tree branch junction left"
+    },
+    {
+      "symbol": "┤",
+      "name": "tee-left",
+      "category": "Box & Lines",
+      "keywords": "tree junction right"
+    },
+    {
+      "symbol": "┬",
+      "name": "tee-down",
+      "category": "Box & Lines",
+      "keywords": "header junction top"
+    },
+    {
+      "symbol": "┴",
+      "name": "tee-up",
+      "category": "Box & Lines",
+      "keywords": "footer junction bottom"
+    },
+    {
+      "symbol": "┼",
+      "name": "cross-junction",
+      "category": "Box & Lines",
+      "keywords": "table grid intersection"
+    },
+    {
+      "symbol": "═",
+      "name": "double-h",
+      "category": "Box & Lines",
+      "keywords": "double divider rule header"
+    },
+    {
+      "symbol": "║",
+      "name": "double-v",
+      "category": "Box & Lines",
+      "keywords": "double pipe column divider"
+    },
+    {
+      "symbol": "╭",
+      "name": "round-tl",
+      "category": "Box & Lines",
+      "keywords": "rounded card corner top-left"
+    },
+    {
+      "symbol": "╮",
+      "name": "round-tr",
+      "category": "Box & Lines",
+      "keywords": "rounded card corner top-right"
+    },
+    {
+      "symbol": "╰",
+      "name": "round-bl",
+      "category": "Box & Lines",
+      "keywords": "rounded card corner bottom-left"
+    },
+    {
+      "symbol": "╯",
+      "name": "round-br",
+      "category": "Box & Lines",
+      "keywords": "rounded card corner bottom-right"
+    },
+    {
+      "symbol": "▌",
+      "name": "focus-bar",
+      "category": "Box & Lines",
+      "keywords": "focus gutter indicator left half"
+    },
+    {
+      "symbol": "▀",
+      "name": "half-top",
+      "category": "Box & Lines",
+      "keywords": "block upper pixel bar"
+    },
+    {
+      "symbol": "▄",
+      "name": "half-bottom",
+      "category": "Box & Lines",
+      "keywords": "block lower pixel bar"
+    },
+    {
+      "symbol": "█",
+      "name": "full-block",
+      "category": "Box & Lines",
+      "keywords": "solid bar meter filled"
+    },
+    {
+      "symbol": "▓",
+      "name": "shade-dark",
+      "category": "Box & Lines",
+      "keywords": "texture dense fill"
+    },
+    {
+      "symbol": "▒",
+      "name": "shade-medium",
+      "category": "Box & Lines",
+      "keywords": "texture medium fill"
+    },
+    {
+      "symbol": "░",
+      "name": "shade-light",
+      "category": "Box & Lines",
+      "keywords": "texture light track empty"
+    },
+    {
+      "symbol": "😀",
+      "name": "grinning",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "smile happy face joy cheerful"
+    },
+    {
+      "symbol": "😃",
+      "name": "smiley",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "happy grin eyes joy"
+    },
+    {
+      "symbol": "😄",
+      "name": "smile",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "laugh happy grin"
+    },
+    {
+      "symbol": "😁",
+      "name": "beaming",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "grin teeth happy"
+    },
+    {
+      "symbol": "😅",
+      "name": "sweat-smile",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "phew relief nervous laugh"
+    },
+    {
+      "symbol": "😂",
+      "name": "joy",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "laugh tears funny lol"
+    },
+    {
+      "symbol": "🤣",
+      "name": "rofl",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "rolling laugh hilarious"
+    },
+    {
+      "symbol": "😊",
+      "name": "blush",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "warm smile friendly kind"
+    },
+    {
+      "symbol": "😇",
+      "name": "innocent",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "angel halo good clean"
+    },
+    {
+      "symbol": "🙂",
+      "name": "slightly-smiling",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "calm pleasant ok"
+    },
+    {
+      "symbol": "🙃",
+      "name": "upside-down",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "silly sarcasm flipped"
+    },
+    {
+      "symbol": "😉",
+      "name": "wink",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "playful hint cheeky"
+    },
+    {
+      "symbol": "😌",
+      "name": "relieved",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "calm peaceful zen"
+    },
+    {
+      "symbol": "😍",
+      "name": "heart-eyes",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "love adore favorite"
+    },
+    {
+      "symbol": "🥰",
+      "name": "smiling-hearts",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "affection warm love"
+    },
+    {
+      "symbol": "🤩",
+      "name": "star-struck",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "wow amazed excited awesome"
+    },
+    {
+      "symbol": "🥳",
+      "name": "partying",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "celebrate launch ship party"
+    },
+    {
+      "symbol": "😎",
+      "name": "sunglasses",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "cool smooth confident"
+    },
+    {
+      "symbol": "🤓",
+      "name": "nerd",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "geek glasses dev study smart"
+    },
+    {
+      "symbol": "🧐",
+      "name": "monocle",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "inspect review audit investigate"
+    },
+    {
+      "symbol": "🤔",
+      "name": "thinking",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "hmm ponder question consider"
+    },
+    {
+      "symbol": "🤨",
+      "name": "raised-eyebrow",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "skeptical curious doubt"
+    },
+    {
+      "symbol": "😐",
+      "name": "neutral",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "meh blank flat"
+    },
+    {
+      "symbol": "🙄",
+      "name": "rolling-eyes",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "sigh annoyed whatever"
+    },
+    {
+      "symbol": "😬",
+      "name": "grimacing",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "awkward yikes tense"
+    },
+    {
+      "symbol": "😮",
+      "name": "open-mouth",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "surprised oh wow"
+    },
+    {
+      "symbol": "🤯",
+      "name": "exploding-head",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "mindblown shocked genius"
+    },
+    {
+      "symbol": "😳",
+      "name": "flushed",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "embarrassed surprised wide-eyes"
+    },
+    {
+      "symbol": "🥺",
+      "name": "pleading",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "please puppy eyes ask"
+    },
+    {
+      "symbol": "😢",
+      "name": "crying",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "sad tear broken"
+    },
+    {
+      "symbol": "😤",
+      "name": "triumph",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "determined steam focus hustle"
+    },
+    {
+      "symbol": "😠",
+      "name": "angry",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "mad frustrated bug"
+    },
+    {
+      "symbol": "😱",
+      "name": "scream",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "panic outage horror alert"
+    },
+    {
+      "symbol": "😴",
+      "name": "sleeping",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "zzz snooze idle rest"
+    },
+    {
+      "symbol": "🤗",
+      "name": "hugging",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "welcome friendly hug"
+    },
+    {
+      "symbol": "🤫",
+      "name": "shushing",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "quiet secret silent mute"
+    },
+    {
+      "symbol": "👻",
+      "name": "ghost",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "spooky invisible orphan phantom"
+    },
+    {
+      "symbol": "💀",
+      "name": "skull",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "dead crash fatal killed"
+    },
+    {
+      "symbol": "👽",
+      "name": "alien",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "extraterrestrial unknown external"
+    },
+    {
+      "symbol": "👾",
+      "name": "space-invader",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "retro game arcade pixel"
+    },
+    {
+      "symbol": "🤖",
+      "name": "robot",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "agent ai bot automation"
+    },
+    {
+      "symbol": "👋",
+      "name": "wave",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "hello hi welcome greeting bye"
+    },
+    {
+      "symbol": "✋",
+      "name": "raised-hand",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "stop wait hold pause"
+    },
+    {
+      "symbol": "👌",
+      "name": "ok-hand",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "perfect good approved fine"
+    },
+    {
+      "symbol": "🤞",
+      "name": "crossed-fingers",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "hope luck deploy wish"
+    },
+    {
+      "symbol": "👍",
+      "name": "thumbs-up",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "approve lgtm yes good like"
+    },
+    {
+      "symbol": "👎",
+      "name": "thumbs-down",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "reject no dislike bad"
+    },
+    {
+      "symbol": "👏",
+      "name": "clap",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "bravo congrats applause ship"
+    },
+    {
+      "symbol": "🙌",
+      "name": "raised-hands",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "hooray celebrate success yay"
+    },
+    {
+      "symbol": "🤝",
+      "name": "handshake",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "deal merge agree sync partner"
+    },
+    {
+      "symbol": "🙏",
+      "name": "folded-hands",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "thanks please appreciate"
+    },
+    {
+      "symbol": "💪",
+      "name": "flexed-biceps",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "strong power build grind"
+    },
+    {
+      "symbol": "👀",
+      "name": "eyes",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "look watch review inspect monitor"
+    },
+    {
+      "symbol": "🧠",
+      "name": "brain",
+      "category": "Emoji · Faces & Hands",
+      "keywords": "think smart ai memory reasoning"
+    },
+    {
+      "symbol": "🐛",
+      "name": "bug",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "insect error fix debug issue defect"
+    },
+    {
+      "symbol": "🪲",
+      "name": "beetle",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "bug insect debug"
+    },
+    {
+      "symbol": "🐞",
+      "name": "lady-beetle",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "bug issue qa test"
+    },
+    {
+      "symbol": "💻",
+      "name": "laptop",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "computer code dev machine workspace"
+    },
+    {
+      "symbol": "💾",
+      "name": "floppy-disk",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "save persist storage backup"
+    },
+    {
+      "symbol": "💿",
+      "name": "optical-disc",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "cd media build image"
+    },
+    {
+      "symbol": "📀",
+      "name": "dvd",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "disc media archive"
+    },
+    {
+      "symbol": "📱",
+      "name": "mobile-phone",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "phone app ios android device"
+    },
+    {
+      "symbol": "📲",
+      "name": "phone-arrow",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "push notify sync send"
+    },
+    {
+      "symbol": "📞",
+      "name": "telephone-receiver",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "call support hotline"
+    },
+    {
+      "symbol": "📟",
+      "name": "pager",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "oncall alert incident page"
+    },
+    {
+      "symbol": "🔋",
+      "name": "battery",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "power energy charge status"
+    },
+    {
+      "symbol": "🔌",
+      "name": "electric-plug",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "plugin connector mcp bridge"
+    },
+    {
+      "symbol": "🔦",
+      "name": "flashlight",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "search inspect trace debug"
+    },
+    {
+      "symbol": "📡",
+      "name": "satellite-antenna",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "signal broadcast webhook stream"
+    },
+    {
+      "symbol": "🔬",
+      "name": "microscope",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "inspect analyze profile deep"
+    },
+    {
+      "symbol": "🔭",
+      "name": "telescope",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "explore search overview vision"
+    },
+    {
+      "symbol": "🧬",
+      "name": "dna",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "core schema architecture blueprint"
+    },
+    {
+      "symbol": "🧪",
+      "name": "test-tube",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "test experiment qa lab spec"
+    },
+    {
+      "symbol": "🧫",
+      "name": "petri-dish",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "sandbox culture experiment"
+    },
+    {
+      "symbol": "🧰",
+      "name": "toolbox",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "tools utilities sdk kit"
+    },
+    {
+      "symbol": "🧲",
+      "name": "magnet",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "attract capture hook bind"
+    },
+    {
+      "symbol": "🪜",
+      "name": "ladder",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "steps climb pipeline progress"
+    },
+    {
+      "symbol": "🧱",
+      "name": "brick",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "build foundation block module"
+    },
+    {
+      "symbol": "🔧",
+      "name": "wrench",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "fix tool configure settings repair"
+    },
+    {
+      "symbol": "🔨",
+      "name": "hammer",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "build compile forge refactor"
+    },
+    {
+      "symbol": "🔩",
+      "name": "nut-and-bolt",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "hardware internals plumbing"
+    },
+    {
+      "symbol": "🔗",
+      "name": "link",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "url relation chain connect ref"
+    },
+    {
+      "symbol": "🪝",
+      "name": "hook",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "webhook callback trigger event"
+    },
+    {
+      "symbol": "🧭",
+      "name": "compass",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "navigate explore direction guide"
+    },
+    {
+      "symbol": "⏰",
+      "name": "alarm-clock",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "schedule cron reminder timeout"
+    },
+    {
+      "symbol": "⏳",
+      "name": "hourglass-flowing",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "loading wait pending timer"
+    },
+    {
+      "symbol": "⌛",
+      "name": "hourglass-done",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "timeout elapsed done deadline"
+    },
+    {
+      "symbol": "📻",
+      "name": "radio",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "broadcast stream signal channel"
+    },
+    {
+      "symbol": "📺",
+      "name": "television",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "monitor screen display demo"
+    },
+    {
+      "symbol": "📷",
+      "name": "camera",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "screenshot capture snapshot photo"
+    },
+    {
+      "symbol": "📸",
+      "name": "camera-flash",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "screenshot capture flash"
+    },
+    {
+      "symbol": "📹",
+      "name": "video-camera",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "record video demo replay"
+    },
+    {
+      "symbol": "🎥",
+      "name": "movie-camera",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "film video recording"
+    },
+    {
+      "symbol": "🎬",
+      "name": "clapper-board",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "action scene video demo"
+    },
+    {
+      "symbol": "🎤",
+      "name": "microphone",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "voice dictation audio record"
+    },
+    {
+      "symbol": "🎧",
+      "name": "headphone",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "audio listen focus music"
+    },
+    {
+      "symbol": "🧮",
+      "name": "abacus",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "calculate count metrics usage"
+    },
+    {
+      "symbol": "🛸",
+      "name": "flying-saucer",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "ufo alien experimental"
+    },
+    {
+      "symbol": "🪄",
+      "name": "magic-wand",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "autofix generate ai wizard"
+    },
+    {
+      "symbol": "🔮",
+      "name": "crystal-ball",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "predict forecast oracle future"
+    },
+    {
+      "symbol": "🧩",
+      "name": "puzzle-piece",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "plugin extension module component"
+    },
+    {
+      "symbol": "🎯",
+      "name": "direct-hit",
+      "category": "Emoji · Dev & Tech",
+      "keywords": "target goal focus milestone"
+    },
+    {
+      "symbol": "🏮",
+      "name": "lantern",
+      "category": "Emoji · Objects & Files",
+      "keywords": "mabuchii light lamp glow japanese festival"
+    },
+    {
+      "symbol": "📁",
+      "name": "file-folder",
+      "category": "Emoji · Objects & Files",
+      "keywords": "directory folder path workspace"
+    },
+    {
+      "symbol": "📂",
+      "name": "open-folder",
+      "category": "Emoji · Objects & Files",
+      "keywords": "open directory browse files"
+    },
+    {
+      "symbol": "📅",
+      "name": "calendar",
+      "category": "Emoji · Objects & Files",
+      "keywords": "date schedule event today"
+    },
+    {
+      "symbol": "📆",
+      "name": "tear-off-calendar",
+      "category": "Emoji · Objects & Files",
+      "keywords": "day schedule sprint"
+    },
+    {
+      "symbol": "📇",
+      "name": "card-index",
+      "category": "Emoji · Objects & Files",
+      "keywords": "contacts directory catalog"
+    },
+    {
+      "symbol": "📈",
+      "name": "chart-up",
+      "category": "Emoji · Objects & Files",
+      "keywords": "growth metrics analytics stats"
+    },
+    {
+      "symbol": "📉",
+      "name": "chart-down",
+      "category": "Emoji · Objects & Files",
+      "keywords": "drop regression metrics stats"
+    },
+    {
+      "symbol": "📊",
+      "name": "bar-chart",
+      "category": "Emoji · Objects & Files",
+      "keywords": "usage dashboard report graph"
+    },
+    {
+      "symbol": "📏",
+      "name": "ruler",
+      "category": "Emoji · Objects & Files",
+      "keywords": "measure size layout width"
+    },
+    {
+      "symbol": "📐",
+      "name": "triangular-ruler",
+      "category": "Emoji · Objects & Files",
+      "keywords": "design geometry architecture"
+    },
+    {
+      "symbol": "🔒",
+      "name": "locked",
+      "category": "Emoji · Objects & Files",
+      "keywords": "private secure auth closed"
+    },
+    {
+      "symbol": "🔓",
+      "name": "unlocked",
+      "category": "Emoji · Objects & Files",
+      "keywords": "open public access"
+    },
+    {
+      "symbol": "🔐",
+      "name": "locked-with-key",
+      "category": "Emoji · Objects & Files",
+      "keywords": "encrypted secret credential"
+    },
+    {
+      "symbol": "🔑",
+      "name": "key",
+      "category": "Emoji · Objects & Files",
+      "keywords": "token auth password secret access"
+    },
+    {
+      "symbol": "📝",
+      "name": "memo",
+      "category": "Emoji · Objects & Files",
+      "keywords": "note draft doc write edit"
+    },
+    {
+      "symbol": "💼",
+      "name": "briefcase",
+      "category": "Emoji · Objects & Files",
+      "keywords": "work project business job"
+    },
+    {
+      "symbol": "📦",
+      "name": "package",
+      "category": "Emoji · Objects & Files",
+      "keywords": "release bundle archive box ship"
+    },
+    {
+      "symbol": "📫",
+      "name": "mailbox-raised",
+      "category": "Emoji · Objects & Files",
+      "keywords": "inbox unread mail message"
+    },
+    {
+      "symbol": "📬",
+      "name": "mailbox-open",
+      "category": "Emoji · Objects & Files",
+      "keywords": "inbox mail received"
+    },
+    {
+      "symbol": "📭",
+      "name": "mailbox-empty",
+      "category": "Emoji · Objects & Files",
+      "keywords": "inbox zero empty"
+    },
+    {
+      "symbol": "📮",
+      "name": "postbox",
+      "category": "Emoji · Objects & Files",
+      "keywords": "send mail dispatch queue"
+    },
+    {
+      "symbol": "🔖",
+      "name": "bookmark",
+      "category": "Emoji · Objects & Files",
+      "keywords": "save pin tag mark"
+    },
+    {
+      "symbol": "🧾",
+      "name": "receipt",
+      "category": "Emoji · Objects & Files",
+      "keywords": "cost billing log invoice"
+    },
+    {
+      "symbol": "📜",
+      "name": "scroll",
+      "category": "Emoji · Objects & Files",
+      "keywords": "history changelog transcript spec"
+    },
+    {
+      "symbol": "📄",
+      "name": "page-facing-up",
+      "category": "Emoji · Objects & Files",
+      "keywords": "document file text page"
+    },
+    {
+      "symbol": "📃",
+      "name": "page-with-curl",
+      "category": "Emoji · Objects & Files",
+      "keywords": "draft note sheet"
+    },
+    {
+      "symbol": "📑",
+      "name": "bookmark-tabs",
+      "category": "Emoji · Objects & Files",
+      "keywords": "tabs sections index docs"
+    },
+    {
+      "symbol": "📒",
+      "name": "ledger",
+      "category": "Emoji · Objects & Files",
+      "keywords": "journal log accounting"
+    },
+    {
+      "symbol": "📓",
+      "name": "notebook",
+      "category": "Emoji · Objects & Files",
+      "keywords": "notes diary scratchpad"
+    },
+    {
+      "symbol": "📕",
+      "name": "closed-book",
+      "category": "Emoji · Objects & Files",
+      "keywords": "manual book reference"
+    },
+    {
+      "symbol": "📖",
+      "name": "open-book",
+      "category": "Emoji · Objects & Files",
+      "keywords": "read guide docs manual"
+    },
+    {
+      "symbol": "📗",
+      "name": "green-book",
+      "category": "Emoji · Objects & Files",
+      "keywords": "handbook guide docs"
+    },
+    {
+      "symbol": "📘",
+      "name": "blue-book",
+      "category": "Emoji · Objects & Files",
+      "keywords": "reference manual docs"
+    },
+    {
+      "symbol": "📙",
+      "name": "orange-book",
+      "category": "Emoji · Objects & Files",
+      "keywords": "playbook runbook docs"
+    },
+    {
+      "symbol": "📚",
+      "name": "books",
+      "category": "Emoji · Objects & Files",
+      "keywords": "library knowledge docs wiki"
+    },
+    {
+      "symbol": "📰",
+      "name": "newspaper",
+      "category": "Emoji · Objects & Files",
+      "keywords": "news feed release whatsnew"
+    },
+    {
+      "symbol": "💰",
+      "name": "money-bag",
+      "category": "Emoji · Objects & Files",
+      "keywords": "budget cost billing pricing"
+    },
+    {
+      "symbol": "💳",
+      "name": "credit-card",
+      "category": "Emoji · Objects & Files",
+      "keywords": "payment billing plan"
+    },
+    {
+      "symbol": "💎",
+      "name": "gem-stone",
+      "category": "Emoji · Objects & Files",
+      "keywords": "polish quality jewel ruby"
+    },
+    {
+      "symbol": "🎁",
+      "name": "wrapped-gift",
+      "category": "Emoji · Objects & Files",
+      "keywords": "release feature bonus present"
+    },
+    {
+      "symbol": "🎈",
+      "name": "balloon",
+      "category": "Emoji · Objects & Files",
+      "keywords": "celebrate float light"
+    },
+    {
+      "symbol": "🎉",
+      "name": "party-popper",
+      "category": "Emoji · Objects & Files",
+      "keywords": "launch release celebrate yay"
+    },
+    {
+      "symbol": "🎊",
+      "name": "confetti-ball",
+      "category": "Emoji · Objects & Files",
+      "keywords": "celebration milestone ship"
+    },
+    {
+      "symbol": "🏆",
+      "name": "trophy",
+      "category": "Emoji · Objects & Files",
+      "keywords": "winner award milestone goal"
+    },
+    {
+      "symbol": "🥇",
+      "name": "first-place",
+      "category": "Emoji · Objects & Files",
+      "keywords": "gold top best rank"
+    },
+    {
+      "symbol": "🏅",
+      "name": "sports-medal",
+      "category": "Emoji · Objects & Files",
+      "keywords": "badge achievement award"
+    },
+    {
+      "symbol": "🎲",
+      "name": "game-die",
+      "category": "Emoji · Objects & Files",
+      "keywords": "random fuzz test chance"
+    },
+    {
+      "symbol": "🎨",
+      "name": "artist-palette",
+      "category": "Emoji · Objects & Files",
+      "keywords": "theme color design ui style"
+    },
+    {
+      "symbol": "🪔",
+      "name": "diya-lamp",
+      "category": "Emoji · Objects & Files",
+      "keywords": "light warm glow lamp"
+    },
+    {
+      "symbol": "✅",
+      "name": "check-mark-button",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "done pass ok verified green"
+    },
+    {
+      "symbol": "❌",
+      "name": "cross-mark",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "fail error cancel wrong red"
+    },
+    {
+      "symbol": "❓",
+      "name": "red-question",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "ask help decision unknown"
+    },
+    {
+      "symbol": "❔",
+      "name": "white-question",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "query subtle question"
+    },
+    {
+      "symbol": "❕",
+      "name": "white-exclamation",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "notice subtle info"
+    },
+    {
+      "symbol": "❗",
+      "name": "red-exclamation",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "alert urgent important bang"
+    },
+    {
+      "symbol": "⭕",
+      "name": "hollow-red-circle",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "ring target mark"
+    },
+    {
+      "symbol": "🛑",
+      "name": "stop-sign",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "halt blocker stop critical"
+    },
+    {
+      "symbol": "⛔",
+      "name": "no-entry",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "blocked forbidden denied"
+    },
+    {
+      "symbol": "🚫",
+      "name": "prohibited",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "ban disable ignore off"
+    },
+    {
+      "symbol": "💯",
+      "name": "hundred-points",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "perfect complete score 100"
+    },
+    {
+      "symbol": "🔇",
+      "name": "muted-speaker",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "silent quiet mute off"
+    },
+    {
+      "symbol": "🔉",
+      "name": "speaker-medium",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "audio volume sound"
+    },
+    {
+      "symbol": "🔊",
+      "name": "speaker-high",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "loud audio notify announce"
+    },
+    {
+      "symbol": "📢",
+      "name": "loudspeaker",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "announcement broadcast news"
+    },
+    {
+      "symbol": "📣",
+      "name": "megaphone",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "callout alert promo"
+    },
+    {
+      "symbol": "🔔",
+      "name": "bell",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "notification alert unread ping"
+    },
+    {
+      "symbol": "🔕",
+      "name": "bell-with-slash",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "dnd snooze muted quiet"
+    },
+    {
+      "symbol": "🎵",
+      "name": "musical-note",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "sound chime audio"
+    },
+    {
+      "symbol": "🎶",
+      "name": "musical-notes",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "melody sound music"
+    },
+    {
+      "symbol": "🆕",
+      "name": "new-button",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "fresh unread latest badge"
+    },
+    {
+      "symbol": "🆙",
+      "name": "up-button",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "upgrade level bump"
+    },
+    {
+      "symbol": "🆗",
+      "name": "ok-button",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "good ready approved"
+    },
+    {
+      "symbol": "🆘",
+      "name": "sos-button",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "help emergency incident"
+    },
+    {
+      "symbol": "🟢",
+      "name": "green-circle",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "online pass healthy active"
+    },
+    {
+      "symbol": "🟡",
+      "name": "yellow-circle",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "warning pending slow amber"
+    },
+    {
+      "symbol": "🟠",
+      "name": "orange-circle",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "caution queued warm"
+    },
+    {
+      "symbol": "🔴",
+      "name": "red-circle",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "error failing live recording"
+    },
+    {
+      "symbol": "🔵",
+      "name": "blue-circle",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "info running cool"
+    },
+    {
+      "symbol": "🟣",
+      "name": "purple-circle",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "review magic purple violet"
+    },
+    {
+      "symbol": "⚫",
+      "name": "black-circle",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "off inactive dark"
+    },
+    {
+      "symbol": "⚪",
+      "name": "white-circle",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "empty neutral light"
+    },
+    {
+      "symbol": "🟩",
+      "name": "green-square",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "pass ok block"
+    },
+    {
+      "symbol": "🟨",
+      "name": "yellow-square",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "warn pending block"
+    },
+    {
+      "symbol": "🟥",
+      "name": "red-square",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "fail error block"
+    },
+    {
+      "symbol": "🟦",
+      "name": "blue-square",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "info block"
+    },
+    {
+      "symbol": "🔶",
+      "name": "large-orange-diamond",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "highlight accent marker"
+    },
+    {
+      "symbol": "🔷",
+      "name": "large-blue-diamond",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "info marker"
+    },
+    {
+      "symbol": "✨",
+      "name": "sparkles",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "ai magic polish new shiny"
+    },
+    {
+      "symbol": "💥",
+      "name": "collision",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "crash boom conflict clash"
+    },
+    {
+      "symbol": "💫",
+      "name": "dizzy",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "star orbit spinning"
+    },
+    {
+      "symbol": "💤",
+      "name": "zzz",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "sleep idle snooze paused"
+    },
+    {
+      "symbol": "💬",
+      "name": "speech-balloon",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "chat comment message talk"
+    },
+    {
+      "symbol": "💭",
+      "name": "thought-balloon",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "idea think draft note"
+    },
+    {
+      "symbol": "🚩",
+      "name": "triangular-flag",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "red-flag issue report"
+    },
+    {
+      "symbol": "🏁",
+      "name": "chequered-flag",
+      "category": "Emoji · Status & Alerts",
+      "keywords": "finish done race complete"
+    },
+    {
+      "symbol": "🌱",
+      "name": "seedling",
+      "category": "Emoji · Nature & Food",
+      "keywords": "grow new starter seed sprout"
+    },
+    {
+      "symbol": "🌿",
+      "name": "herb",
+      "category": "Emoji · Nature & Food",
+      "keywords": "leaf green fresh nature"
+    },
+    {
+      "symbol": "🍀",
+      "name": "four-leaf-clover",
+      "category": "Emoji · Nature & Food",
+      "keywords": "luck green fortune"
+    },
+    {
+      "symbol": "🎋",
+      "name": "tanabata-tree",
+      "category": "Emoji · Nature & Food",
+      "keywords": "wish bamboo japanese festival"
+    },
+    {
+      "symbol": "🍃",
+      "name": "leaf-fluttering",
+      "category": "Emoji · Nature & Food",
+      "keywords": "wind breeze light green"
+    },
+    {
+      "symbol": "🍂",
+      "name": "fallen-leaf",
+      "category": "Emoji · Nature & Food",
+      "keywords": "autumn fall brown"
+    },
+    {
+      "symbol": "🍁",
+      "name": "maple-leaf",
+      "category": "Emoji · Nature & Food",
+      "keywords": "autumn red canada"
+    },
+    {
+      "symbol": "🍄",
+      "name": "mushroom",
+      "category": "Emoji · Nature & Food",
+      "keywords": "fungi forest grow"
+    },
+    {
+      "symbol": "🌷",
+      "name": "tulip",
+      "category": "Emoji · Nature & Food",
+      "keywords": "flower spring bloom"
+    },
+    {
+      "symbol": "🌹",
+      "name": "rose",
+      "category": "Emoji · Nature & Food",
+      "keywords": "flower red love"
+    },
+    {
+      "symbol": "🌺",
+      "name": "hibiscus",
+      "category": "Emoji · Nature & Food",
+      "keywords": "flower tropical pink"
+    },
+    {
+      "symbol": "🌸",
+      "name": "cherry-blossom",
+      "category": "Emoji · Nature & Food",
+      "keywords": "sakura japanese spring pink"
+    },
+    {
+      "symbol": "🌼",
+      "name": "blossom",
+      "category": "Emoji · Nature & Food",
+      "keywords": "flower daisy yellow"
+    },
+    {
+      "symbol": "🌻",
+      "name": "sunflower",
+      "category": "Emoji · Nature & Food",
+      "keywords": "bright yellow sun flower"
+    },
+    {
+      "symbol": "🌞",
+      "name": "sun-with-face",
+      "category": "Emoji · Nature & Food",
+      "keywords": "morning bright happy"
+    },
+    {
+      "symbol": "🌕",
+      "name": "full-moon",
+      "category": "Emoji · Nature & Food",
+      "keywords": "night lunar bright"
+    },
+    {
+      "symbol": "🌙",
+      "name": "crescent-moon",
+      "category": "Emoji · Nature & Food",
+      "keywords": "night dark mode sleep"
+    },
+    {
+      "symbol": "🪐",
+      "name": "ringed-planet",
+      "category": "Emoji · Nature & Food",
+      "keywords": "saturn space orbit cosmos"
+    },
+    {
+      "symbol": "⭐",
+      "name": "star",
+      "category": "Emoji · Nature & Food",
+      "keywords": "favorite gold rating"
+    },
+    {
+      "symbol": "🌟",
+      "name": "glowing-star",
+      "category": "Emoji · Nature & Food",
+      "keywords": "shine featured highlight"
+    },
+    {
+      "symbol": "🌈",
+      "name": "rainbow",
+      "category": "Emoji · Nature & Food",
+      "keywords": "color spectrum pride palette"
+    },
+    {
+      "symbol": "⛅",
+      "name": "sun-behind-cloud",
+      "category": "Emoji · Nature & Food",
+      "keywords": "weather partly cloudy"
+    },
+    {
+      "symbol": "💧",
+      "name": "droplet",
+      "category": "Emoji · Nature & Food",
+      "keywords": "water rain drop fluid"
+    },
+    {
+      "symbol": "🌊",
+      "name": "water-wave",
+      "category": "Emoji · Nature & Food",
+      "keywords": "wave ocean flow release"
+    },
+    {
+      "symbol": "🐶",
+      "name": "dog-face",
+      "category": "Emoji · Nature & Food",
+      "keywords": "pet puppy loyal"
+    },
+    {
+      "symbol": "🐱",
+      "name": "cat-face",
+      "category": "Emoji · Nature & Food",
+      "keywords": "pet kitty feline"
+    },
+    {
+      "symbol": "🦊",
+      "name": "fox",
+      "category": "Emoji · Nature & Food",
+      "keywords": "clever swift orange"
+    },
+    {
+      "symbol": "🐻",
+      "name": "bear",
+      "category": "Emoji · Nature & Food",
+      "keywords": "strong cozy forest"
+    },
+    {
+      "symbol": "🐼",
+      "name": "panda",
+      "category": "Emoji · Nature & Food",
+      "keywords": "cute bamboo monochrome"
+    },
+    {
+      "symbol": "🦁",
+      "name": "lion",
+      "category": "Emoji · Nature & Food",
+      "keywords": "brave bold king"
+    },
+    {
+      "symbol": "🐸",
+      "name": "frog",
+      "category": "Emoji · Nature & Food",
+      "keywords": "green hop leap"
+    },
+    {
+      "symbol": "🐧",
+      "name": "penguin",
+      "category": "Emoji · Nature & Food",
+      "keywords": "linux tux cold"
+    },
+    {
+      "symbol": "🦉",
+      "name": "owl",
+      "category": "Emoji · Nature & Food",
+      "keywords": "wise night watch"
+    },
+    {
+      "symbol": "🐝",
+      "name": "honeybee",
+      "category": "Emoji · Nature & Food",
+      "keywords": "busy worker swarm hive"
+    },
+    {
+      "symbol": "🦋",
+      "name": "butterfly",
+      "category": "Emoji · Nature & Food",
+      "keywords": "transform light beauty"
+    },
+    {
+      "symbol": "🐢",
+      "name": "turtle",
+      "category": "Emoji · Nature & Food",
+      "keywords": "slow steady shell"
+    },
+    {
+      "symbol": "🐙",
+      "name": "octopus",
+      "category": "Emoji · Nature & Food",
+      "keywords": "multi parallel arms github"
+    },
+    {
+      "symbol": "🐳",
+      "name": "spouting-whale",
+      "category": "Emoji · Nature & Food",
+      "keywords": "docker container ocean"
+    },
+    {
+      "symbol": "🦈",
+      "name": "shark",
+      "category": "Emoji · Nature & Food",
+      "keywords": "fast sharp ocean"
+    },
+    {
+      "symbol": "🦄",
+      "name": "unicorn",
+      "category": "Emoji · Nature & Food",
+      "keywords": "rare magic startup"
+    },
+    {
+      "symbol": "🍎",
+      "name": "red-apple",
+      "category": "Emoji · Nature & Food",
+      "keywords": "fruit mac apple healthy"
+    },
+    {
+      "symbol": "🍊",
+      "name": "tangerine",
+      "category": "Emoji · Nature & Food",
+      "keywords": "orange citrus fruit"
+    },
+    {
+      "symbol": "🍋",
+      "name": "lemon",
+      "category": "Emoji · Nature & Food",
+      "keywords": "yellow sour citrus"
+    },
+    {
+      "symbol": "🍓",
+      "name": "strawberry",
+      "category": "Emoji · Nature & Food",
+      "keywords": "berry sweet red"
+    },
+    {
+      "symbol": "🥑",
+      "name": "avocado",
+      "category": "Emoji · Nature & Food",
+      "keywords": "green healthy food"
+    },
+    {
+      "symbol": "🍕",
+      "name": "pizza",
+      "category": "Emoji · Nature & Food",
+      "keywords": "slice party food dinner"
+    },
+    {
+      "symbol": "🍔",
+      "name": "hamburger",
+      "category": "Emoji · Nature & Food",
+      "keywords": "burger menu food"
+    },
+    {
+      "symbol": "🍜",
+      "name": "steaming-bowl",
+      "category": "Emoji · Nature & Food",
+      "keywords": "ramen noodles hot japanese"
+    },
+    {
+      "symbol": "🍣",
+      "name": "sushi",
+      "category": "Emoji · Nature & Food",
+      "keywords": "japanese food fish"
+    },
+    {
+      "symbol": "🍵",
+      "name": "teacup",
+      "category": "Emoji · Nature & Food",
+      "keywords": "tea matcha ochazuke calm green"
+    },
+    {
+      "symbol": "🌍",
+      "name": "globe-europe",
+      "category": "Emoji · Travel & Places",
+      "keywords": "world earth global web"
+    },
+    {
+      "symbol": "🌎",
+      "name": "globe-americas",
+      "category": "Emoji · Travel & Places",
+      "keywords": "world earth global"
+    },
+    {
+      "symbol": "🌏",
+      "name": "globe-asia",
+      "category": "Emoji · Travel & Places",
+      "keywords": "world earth global"
+    },
+    {
+      "symbol": "🌐",
+      "name": "globe-meridians",
+      "category": "Emoji · Travel & Places",
+      "keywords": "internet web http network"
+    },
+    {
+      "symbol": "🌋",
+      "name": "volcano",
+      "category": "Emoji · Travel & Places",
+      "keywords": "eruption hot peak mountain"
+    },
+    {
+      "symbol": "🗻",
+      "name": "mount-fuji",
+      "category": "Emoji · Travel & Places",
+      "keywords": "mountain japan peak summit"
+    },
+    {
+      "symbol": "🏝",
+      "name": "desert-island",
+      "category": "Emoji · Travel & Places",
+      "keywords": "sandbox isolated vacation"
+    },
+    {
+      "symbol": "🏠",
+      "name": "house",
+      "category": "Emoji · Travel & Places",
+      "keywords": "home root base local"
+    },
+    {
+      "symbol": "🏡",
+      "name": "house-garden",
+      "category": "Emoji · Travel & Places",
+      "keywords": "home cozy yard"
+    },
+    {
+      "symbol": "🏢",
+      "name": "office-building",
+      "category": "Emoji · Travel & Places",
+      "keywords": "work org company"
+    },
+    {
+      "symbol": "🏥",
+      "name": "hospital",
+      "category": "Emoji · Travel & Places",
+      "keywords": "health doctor recovery"
+    },
+    {
+      "symbol": "🏦",
+      "name": "bank",
+      "category": "Emoji · Travel & Places",
+      "keywords": "vault finance store"
+    },
+    {
+      "symbol": "🏪",
+      "name": "convenience-store",
+      "category": "Emoji · Travel & Places",
+      "keywords": "shop 24h market"
+    },
+    {
+      "symbol": "🏫",
+      "name": "school",
+      "category": "Emoji · Travel & Places",
+      "keywords": "learn docs academy"
+    },
+    {
+      "symbol": "🏭",
+      "name": "factory",
+      "category": "Emoji · Travel & Places",
+      "keywords": "build pipeline ci workshop"
+    },
+    {
+      "symbol": "🏯",
+      "name": "japanese-castle",
+      "category": "Emoji · Travel & Places",
+      "keywords": "fortress japan base"
+    },
+    {
+      "symbol": "🏰",
+      "name": "castle",
+      "category": "Emoji · Travel & Places",
+      "keywords": "fortress stronghold defense"
+    },
+    {
+      "symbol": "🗼",
+      "name": "tokyo-tower",
+      "category": "Emoji · Travel & Places",
+      "keywords": "signal landmark japan"
+    },
+    {
+      "symbol": "🗽",
+      "name": "statue-of-liberty",
+      "category": "Emoji · Travel & Places",
+      "keywords": "landmark freedom"
+    },
+    {
+      "symbol": "⛩",
+      "name": "shinto-shrine",
+      "category": "Emoji · Travel & Places",
+      "keywords": "torii gate japan portal"
+    },
+    {
+      "symbol": "⛲",
+      "name": "fountain",
+      "category": "Emoji · Travel & Places",
+      "keywords": "source stream park"
+    },
+    {
+      "symbol": "⛺",
+      "name": "tent",
+      "category": "Emoji · Travel & Places",
+      "keywords": "camp base temporary"
+    },
+    {
+      "symbol": "🌃",
+      "name": "night-with-stars",
+      "category": "Emoji · Travel & Places",
+      "keywords": "city night dark"
+    },
+    {
+      "symbol": "🌅",
+      "name": "sunrise",
+      "category": "Emoji · Travel & Places",
+      "keywords": "morning start dawn"
+    },
+    {
+      "symbol": "🌆",
+      "name": "cityscape-dusk",
+      "category": "Emoji · Travel & Places",
+      "keywords": "evening sunset skyline"
+    },
+    {
+      "symbol": "🌉",
+      "name": "bridge-at-night",
+      "category": "Emoji · Travel & Places",
+      "keywords": "connector link bridge"
+    },
+    {
+      "symbol": "🎡",
+      "name": "ferris-wheel",
+      "category": "Emoji · Travel & Places",
+      "keywords": "cycle loop fun"
+    },
+    {
+      "symbol": "🎢",
+      "name": "roller-coaster",
+      "category": "Emoji · Travel & Places",
+      "keywords": "thrill spike graph"
+    },
+    {
+      "symbol": "🚂",
+      "name": "locomotive",
+      "category": "Emoji · Travel & Places",
+      "keywords": "train engine release"
+    },
+    {
+      "symbol": "🚄",
+      "name": "high-speed-train",
+      "category": "Emoji · Travel & Places",
+      "keywords": "shinkansen fast express"
+    },
+    {
+      "symbol": "🚇",
+      "name": "metro",
+      "category": "Emoji · Travel & Places",
+      "keywords": "subway transit underground"
+    },
+    {
+      "symbol": "🚌",
+      "name": "bus",
+      "category": "Emoji · Travel & Places",
+      "keywords": "event-bus message transit"
+    },
+    {
+      "symbol": "🚑",
+      "name": "ambulance",
+      "category": "Emoji · Travel & Places",
+      "keywords": "emergency hotfix rescue"
+    },
+    {
+      "symbol": "🚒",
+      "name": "fire-engine",
+      "category": "Emoji · Travel & Places",
+      "keywords": "firefight incident rescue"
+    },
+    {
+      "symbol": "🚓",
+      "name": "police-car",
+      "category": "Emoji · Travel & Places",
+      "keywords": "guard lint audit enforce"
+    },
+    {
+      "symbol": "🚗",
+      "name": "automobile",
+      "category": "Emoji · Travel & Places",
+      "keywords": "car drive transport"
+    },
+    {
+      "symbol": "🚚",
+      "name": "delivery-truck",
+      "category": "Emoji · Travel & Places",
+      "keywords": "ship deliver deploy package"
+    },
+    {
+      "symbol": "🚲",
+      "name": "bicycle",
+      "category": "Emoji · Travel & Places",
+      "keywords": "cycle light fast"
+    },
+    {
+      "symbol": "⛽",
+      "name": "fuel-pump",
+      "category": "Emoji · Travel & Places",
+      "keywords": "quota tokens gas energy"
+    },
+    {
+      "symbol": "🚨",
+      "name": "police-light",
+      "category": "Emoji · Travel & Places",
+      "keywords": "siren alert emergency outage"
+    },
+    {
+      "symbol": "🚥",
+      "name": "traffic-light-h",
+      "category": "Emoji · Travel & Places",
+      "keywords": "status signal gate"
+    },
+    {
+      "symbol": "🚦",
+      "name": "traffic-light-v",
+      "category": "Emoji · Travel & Places",
+      "keywords": "status signal queue go"
+    },
+    {
+      "symbol": "🚧",
+      "name": "construction",
+      "category": "Emoji · Travel & Places",
+      "keywords": "wip building work-in-progress"
+    },
+    {
+      "symbol": "⛵",
+      "name": "sailboat",
+      "category": "Emoji · Travel & Places",
+      "keywords": "sail smooth navigate"
+    },
+    {
+      "symbol": "🚢",
+      "name": "ship",
+      "category": "Emoji · Travel & Places",
+      "keywords": "deploy release boat cargo"
+    },
+    {
+      "symbol": "🚁",
+      "name": "helicopter",
+      "category": "Emoji · Travel & Places",
+      "keywords": "overview hover aerial"
+    },
+    {
+      "symbol": "🧳",
+      "name": "luggage",
+      "category": "Emoji · Travel & Places",
+      "keywords": "bundle pack migrate travel"
+    }
+  ]
+}

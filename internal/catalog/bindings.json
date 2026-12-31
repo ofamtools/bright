@@ -868,5 +868,6 @@
   {"id":"bind.pages.edit","key":"e","mode":"minor.page.pages","action":"ui.page.command","label":"edit page","args":{"command":"edit"},"priority":50},
   {"id":"bind.pages.pin","key":"p","mode":"minor.page.pages","action":"ui.page.command","label":"pin","args":{"command":"pin"},"priority":50},
   {"id":"bind.pages.hide","key":"d","mode":"minor.page.pages","action":"ui.page.command","label":"hide","args":{"command":"hide"},"priority":50},
-  {"id":"bind.sandbox.rebind","key":"b","mode":"minor.page.sandbox","action":"ui.page.command","label":"rebind","when":"sandboxMode==browse","args":{"command":"rebind"},"priority":50}
+  {"id":"bind.sandbox.rebind","key":"b","mode":"minor.page.sandbox","action":"ui.page.command","label":"rebind","when":"sandboxMode==browse","args":{"command":"rebind"},"priority":50},
+  {"id":"bind.trait.filter_bar.focus","key":"/","mode":"minor.trait.filter_bar","action":"ui.page.command","label":"focus search","when":"filterField==true","args":{"command":"filter"},"priority":40}
 ]

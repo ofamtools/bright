@@ -133,7 +133,13 @@ func aboveTraitTier(b okeymap.Binding) bool {
 }
 
 func traitEligible(f domain.Facts) bool {
-	return !f.LiveAttach && !f.OverlayOpen && (f.MajorMode == "" || f.MajorMode == "normal")
+	if f.LiveAttach {
+		return false
+	}
+	if f.OverlayOpen {
+		return f.MajorMode == "picker" && f.Extra != nil && f.Extra["filterField"] == "true"
+	}
+	return f.MajorMode == "" || f.MajorMode == "normal"
 }
 
 func toLibBinding(b Binding) okeymap.Binding {
@@ -361,6 +367,14 @@ func (r *Resolver) Feed(keyName string, facts domain.Facts) MatchResult {
 	return MatchResult{}
 }
 
+func traitFactSource(facts domain.Facts) domainFacts {
+	f := facts
+	if f.OverlayOpen && f.MajorMode == "picker" {
+		f.MajorMode = "normal"
+	}
+	return domainFacts{f: f}
+}
+
 func (r *Resolver) HasCustomMatch(keyName string, facts domain.Facts) bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -368,7 +382,7 @@ func (r *Resolver) HasCustomMatch(keyName string, facts domain.Facts) bool {
 	if r.core.HasCustomMatchSource(keyName, df) {
 		return true
 	}
-	return r.hasTraits && traitEligible(facts) && r.traits.HasCustomMatchSource(keyName, df)
+	return r.hasTraits && traitEligible(facts) && r.traits.HasCustomMatchSource(keyName, traitFactSource(facts))
 }
 
 func (r *Resolver) ActiveBindings(facts domain.Facts) []Binding {
@@ -386,7 +400,7 @@ func (r *Resolver) activeMergedLocked(facts domain.Facts) []Binding {
 	if !traitEligible(facts) {
 		return fromLibBindings(coreActive)
 	}
-	traitActive := r.traits.ActiveBindingsSource(df)
+	traitActive := r.traits.ActiveBindingsSource(traitFactSource(facts))
 	if len(traitActive) == 0 {
 		return fromLibBindings(coreActive)
 	}

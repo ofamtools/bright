@@ -598,6 +598,19 @@ func (a *App) baseFacts() domain.Facts {
 	f.TermVisible = a.focusedTerminalVisible(rec, here)
 	f.MinorModes = a.ui.minorModesForFacts(f)
 	f.AddMinorModes(here.MinorModes...)
+	if df, open := a.dialogFacts(); open {
+		if len(df.Guards) > 0 {
+			if f.Extra == nil {
+				f.Extra = map[string]string{}
+			}
+			maps.Copy(f.Extra, df.Guards)
+		}
+		for _, mm := range df.MinorModes {
+			if !a.ui.isModeDisabled(mm) {
+				f.AddMinorModes(mm)
+			}
+		}
+	}
 	return f
 }
 

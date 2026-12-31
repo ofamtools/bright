@@ -82,7 +82,6 @@
   "internal/page/form/dropdown.go": 2,
   "internal/page/form/place.go": 1,
   "internal/page/form/view.go": 8,
-  "internal/page/glyphs/draw.go": 3,
   "internal/page/helpers/call.go": 2,
   "internal/page/helpers/helpers.go": 2,
   "internal/page/lanes/lanes.go": 1,

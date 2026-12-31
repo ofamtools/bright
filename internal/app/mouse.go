@@ -159,6 +159,9 @@ func (a *App) handleLeftClick(x, y int) {
 				a.tellModal(ov, page.Click{
 					Kind: z.Kind, ID: z.ID, Index: z.Index, Sub: z.Sub, X: x, Y: y, Double: dbl,
 				})
+				if a.over.dialogOpen() {
+					a.syncDialogInsert()
+				}
 				return
 			}
 			if z.Scope == "term" && z.Sub == 1 {

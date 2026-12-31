@@ -242,6 +242,13 @@
       "value": "scaffold",
       "valueType": "enum"
     },
+    "ui.glyphs_centered_search": {
+      "category": "appearance",
+      "description": "Show a centered rounded Google-style search field near the top of the Icon & Glyph Picker. Off: uses the compact classic top filter row.",
+      "title": "Glyph Picker Centered Search Bar",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.markdown_text": {
       "category": "appearance",
       "description": "Show details, notes and prompts with their headings, lists and bold words, on pages, cards and in dialogs. Off: the text as it was written. Files and records are pills either way.",

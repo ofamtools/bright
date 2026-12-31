@@ -59,7 +59,7 @@
     "internal/page/form/dropdown.go": 19,
     "internal/page/form/form.go": 23,
     "internal/page/form/launch.go": 20,
-    "internal/page/glyphs/glyphs.go": 25,
+    "internal/page/glyphs/glyphs.go": 24,
     "internal/page/input/input.go": 1,
     "internal/page/messages/messages.go": 11,
     "internal/page/nouns/nouns.go": 3,

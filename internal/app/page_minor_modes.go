@@ -98,6 +98,10 @@ func (u *uiState) isPageMinorModeDisabled(modeID string) bool {
 	if !keymap.IsPageMinorMode(modeID) {
 		return false
 	}
+	return u.isModeDisabled(modeID)
+}
+
+func (u *uiState) isModeDisabled(modeID string) bool {
 	for _, m := range u.listOf("mode") {
 		if m.ID == modeID {
 			return !m.BoolProp("enabled")
@@ -123,7 +127,12 @@ func (a *App) pageCommand(args map[string]any) (dispatch.Result, error) {
 	if !ok {
 		return dispatch.Result{}, fmt.Errorf("%s needs a command", pageCommandAction)
 	}
-	id := cmp.Or(pageID(strings.TrimSpace(domain.Record{Props: args}.StringProp("page"))), a.ui.currentPage())
+	explicitPage := strings.TrimSpace(domain.Record{Props: args}.StringProp("page"))
+	if explicitPage == "" && a.over.dialogOpen() {
+		a.tellOpenModal(in)
+		return dispatch.Result{}, nil
+	}
+	id := cmp.Or(pageID(explicitPage), a.ui.currentPage())
 	if !a.tell(id, in) {
 		return dispatch.Result{}, fmt.Errorf("the page %q takes no commands", id)
 	}
