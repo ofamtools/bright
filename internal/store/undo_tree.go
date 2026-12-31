@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS undo_nodes (
 	ref_kind TEXT NOT NULL DEFAULT '', ref_id TEXT NOT NULL DEFAULT '',
 	summary TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_undo_nodes_seq ON undo_nodes(event_seq);
 CREATE INDEX IF NOT EXISTS idx_undo_nodes_parent ON undo_nodes(parent_id, event_seq);
 CREATE INDEX IF NOT EXISTS idx_undo_nodes_batch ON undo_nodes(batch_id) WHERE batch_id != '';
 CREATE TABLE IF NOT EXISTS undo_state (
@@ -188,7 +189,9 @@ func (s *Store) recordUndoEventTx(ctx context.Context, tx *sql.Tx, ev domain.Eve
 		return err
 	}
 	var curID, rootActive string
-	_ = tx.QueryRowContext(ctx, `SELECT current_node_id, root_active_child_id FROM undo_state WHERE id=1`).Scan(&curID, &rootActive)
+	if err := readUndoState(ctx, tx, &curID, &rootActive); err != nil {
+		return err
+	}
 	batchID, _ := ev.Payload["batchId"].(string)
 	if batchID != "" {
 		var existingID string
@@ -212,65 +215,127 @@ func (s *Store) recordUndoEventTx(ctx context.Context, tx *sql.Tx, ev domain.Eve
 		rootActive = r.ID
 	}
 	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO undo_state(id, current_node_id, root_active_child_id) VALUES(1,?,?)`, r.ID, rootActive)
+	if err != nil {
+		return err
+	}
+	return enforceUndoCapTx(ctx, tx)
+}
+
+const defaultUndoMaxNodes = 500
+
+var undoMaxNodesRef = domain.Ref{Kind: "setting", ID: "store.undo_max_nodes"}
+
+func undoMaxNodes(rec domain.Record) int {
+	if rec.Props["value"] == nil || rec.BoolProp("archived") {
+		return defaultUndoMaxNodes
+	}
+	return max(0, rec.IntProp("value"))
+}
+
+// UndoMaxNodes returns the configured retention limit. Zero means unlimited.
+func (s *Store) UndoMaxNodes(ctx context.Context) int {
+	rec, err := s.readTables(ctx, undoMaxNodesRef)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return 0 // A read failure must never authorize deletion.
+	}
+	return undoMaxNodes(rec)
+}
+
+func enforceUndoCapTx(ctx context.Context, tx *sql.Tx) error {
+	rec, err := (tables{from: tx}).get(ctx, undoMaxNodesRef)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	_, err = trimUndoTreeTx(ctx, tx, undoMaxNodes(rec))
 	return err
 }
 
-func (s *Store) loadUndoStateAndNodes(ctx context.Context) (string, string, map[string]domain.UndoNode, []domain.UndoNode, error) {
-	var curID, rootActive string
-	var ordered []domain.UndoNode
-	saved, done, err := s.beginRead(ctx)
-	if err == nil {
-		curID, rootActive, ordered, err = readUndoTree(ctx, saved)
-		done()
+// Reserve one slot for the current step even when the user walked far back.
+// The cutoff walks at most maxNodes other entries in the sequence index.
+func trimUndoTreeTx(ctx context.Context, tx *sql.Tx, maxNodes int) (int64, error) {
+	if maxNodes <= 0 {
+		return 0, nil
 	}
-	if errors.Is(err, sql.ErrNoRows) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		db, dbErr := s.openDBLocked()
-		if dbErr != nil {
-			return "", "", nil, nil, dbErr
-		}
-		tx, txErr := db.BeginTx(ctx, nil)
-		if txErr != nil {
-			return "", "", nil, nil, txErr
-		}
-		if err = s.ensureUndoTreeTx(ctx, tx, 0); err != nil {
-			_ = tx.Rollback()
-		} else if err = s.commitLocked(tx); err == nil {
-			curID, rootActive, ordered, err = readUndoTree(ctx, db)
-		}
+	var current string
+	if err := tx.QueryRowContext(ctx, `SELECT current_node_id FROM undo_state WHERE id=1`).Scan(&current); err != nil {
+		return 0, err
 	}
+	offset := maxNodes
+	if current != "" {
+		offset--
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM undo_nodes
+        WHERE event_seq <= (SELECT event_seq FROM undo_nodes WHERE id<>?
+            ORDER BY event_seq DESC LIMIT 1 OFFSET ?) AND id<>?`, current, offset, current)
 	if err != nil {
-		return "", "", nil, nil, err
+		return 0, err
 	}
-	byID := make(map[string]domain.UndoNode, len(ordered))
-	for _, r := range ordered {
-		byID[r.ID] = r
+	n, err := result.RowsAffected()
+	if err != nil || n == 0 {
+		return n, err
 	}
-	return curID, rootActive, byID, ordered, nil
+	for _, q := range []string{
+		`UPDATE undo_nodes SET parent_id='' WHERE parent_id<>'' AND parent_id NOT IN (SELECT id FROM undo_nodes)`,
+		`UPDATE undo_nodes SET active_child_id='' WHERE active_child_id<>'' AND active_child_id NOT IN (SELECT id FROM undo_nodes)`,
+		`UPDATE undo_state SET root_active_child_id=COALESCE(
+            (SELECT id FROM undo_nodes WHERE parent_id='' ORDER BY event_seq DESC LIMIT 1),'')
+            WHERE id=1 AND root_active_child_id NOT IN (SELECT id FROM undo_nodes WHERE parent_id='')`,
+	} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return 0, err
+		}
+	}
+	return n, nil
 }
 
-// readUndoTree gives where you are, what a redo does at the root, and all nodes, the oldest
-// first. The error is sql.ErrNoRows when there is no tree yet.
-func readUndoTree(ctx context.Context, db querier) (at, rootNext string, nodes []domain.UndoNode, err error) {
-	if err := db.QueryRowContext(ctx, `SELECT current_node_id, root_active_child_id FROM undo_state WHERE id=1`).Scan(&at, &rootNext); err != nil {
-		return "", "", nil, err
+// PruneUndoTree deletes only undo entries. Clearing leaves the state row in place
+// so that opening the database again cannot replay the audit log into a new tree.
+func (s *Store) PruneUndoTree(ctx context.Context, keep int) (int64, error) {
+	s.mu.Lock()
+	n, err := s.pruneUndoTreeLocked(ctx, keep)
+	if err == nil {
+		s.moveEpochLocked()
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, parent_id, active_child_id, event_seq, batch_id, kind, ref_kind, ref_id, summary, created_at FROM undo_nodes ORDER BY event_seq ASC`)
+	s.mu.Unlock()
+	if err == nil {
+		s.published(ctx)
+	}
+	return n, err
+}
+
+func (s *Store) pruneUndoTreeLocked(ctx context.Context, keep int) (int64, error) {
+	db, err := s.openDBLocked()
 	if err != nil {
-		return "", "", nil, err
+		return 0, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var r domain.UndoNode
-		var ts string
-		if err := rows.Scan(&r.ID, &r.ParentID, &r.ActiveChildID, &r.Seq, &r.BatchID, &r.Kind, &r.Ref.Kind, &r.Ref.ID, &r.Summary, &ts); err != nil {
-			return "", "", nil, err
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var n int64
+	if keep > 0 {
+		if err := s.ensureUndoTreeTx(ctx, tx, 0); err != nil {
+			return 0, err
 		}
-		r.CreatedAt, _ = time.Parse(time.RFC3339Nano, ts)
-		nodes = append(nodes, r)
+		n, err = trimUndoTreeTx(ctx, tx, keep)
+	} else {
+		result, e := tx.ExecContext(ctx, `DELETE FROM undo_nodes`)
+		if e != nil {
+			return 0, e
+		}
+		n, err = result.RowsAffected()
+		if err == nil {
+			_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO undo_state(id,current_node_id,root_active_child_id) VALUES(1,'','')`)
+		}
 	}
-	return at, rootNext, nodes, rows.Err()
+	if err != nil {
+		return 0, err
+	}
+	if err = s.commitLocked(tx); err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 func (s *Store) loadEventsForUndoNode(ctx context.Context, r domain.UndoNode, desc bool) ([]domain.Event, error) {
@@ -372,6 +437,25 @@ func (s *Store) applyTreeStep(ctx context.Context, r domain.UndoNode, undo bool)
 		s.mu.Unlock()
 		return "", false, err
 	}
+	// A concurrent prune, clear, or edit may have changed the step while
+	// its record changes were being prepared. Recheck before touching records.
+	source := r.ParentID
+	if undo {
+		source = r.ID
+	}
+	var valid bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(
+        SELECT 1 FROM undo_nodes n, undo_state s
+        WHERE s.id=1 AND s.current_node_id=? AND n.id=? AND n.parent_id=? AND n.event_seq=?)`,
+		source, r.ID, r.ParentID, r.Seq).Scan(&valid)
+	if err != nil || !valid {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		if err == nil {
+			err = errors.New("undo history changed, retry the step")
+		}
+		return "", false, err
+	}
 	evKind, seqKey := "record.undone", "undoneSeq"
 	if !undo {
 		evKind, seqKey = "record.redone", "redoneSeq"
@@ -440,55 +524,26 @@ func (s *Store) applyTreeStep(ctx context.Context, r domain.UndoNode, undo bool)
 	return verb + " " + r.Summary, true, nil
 }
 
-func (s *Store) undoStep(ctx context.Context) (string, error) {
-	curID, _, byID, _, err := s.loadUndoStateAndNodes(ctx)
-	if err != nil {
-		return "", err
-	}
-	for curID != "" {
-		r, ok := byID[curID]
-		if !ok {
-			break
-		}
-		if msg, applied, err := s.applyTreeStep(ctx, r, true); err != nil || applied {
-			return msg, err
-		}
-		curID = r.ParentID
-	}
-	return "", errors.New("nothing to undo")
-}
+func (s *Store) undoStep(ctx context.Context) (string, error) { return s.walkUndoStep(ctx, true) }
 
 // Redo re-applies the active undone branch step along the branching undo/redo tree.
-func (s *Store) Redo(ctx context.Context) (string, error) {
-	curID, rootActive, byID, ordered, err := s.loadUndoStateAndNodes(ctx)
-	if err != nil {
-		return "", err
-	}
+func (s *Store) Redo(ctx context.Context) (string, error) { return s.walkUndoStep(ctx, false) }
+
+func (s *Store) walkUndoStep(ctx context.Context, undo bool) (string, error) {
 	for {
-		var kids []domain.UndoNode
-		for _, r := range ordered {
-			if r.ParentID == curID {
-				kids = append(kids, r)
-			}
+		r, err := s.nextUndoStep(ctx, undo)
+		if err != nil {
+			return "", err
 		}
-		if len(kids) == 0 {
+		if r.ID == "" {
+			if undo {
+				return "", errors.New("nothing to undo")
+			}
 			return "", errors.New("nothing to redo")
 		}
-		want := rootActive
-		if curID != "" {
-			want = byID[curID].ActiveChildID
-		}
-		chosen := kids[len(kids)-1]
-		for _, k := range kids {
-			if k.ID == want {
-				chosen = k
-				break
-			}
-		}
-		if msg, applied, err := s.applyTreeStep(ctx, chosen, false); err != nil || applied {
+		if msg, applied, err := s.applyTreeStep(ctx, r, undo); err != nil || applied {
 			return msg, err
 		}
-		curID = chosen.ID
 	}
 }
 
@@ -498,7 +553,7 @@ func (s *Store) UndoGoto(ctx context.Context, targetNodeID string) (string, erro
 	if targetNodeID = strings.TrimSpace(targetNodeID); targetNodeID == "root" {
 		targetNodeID = ""
 	}
-	curID, _, byID, _, err := s.loadUndoStateAndNodes(ctx)
+	curID, byID, err := s.loadUndoStateAndNodes(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -543,7 +598,7 @@ func (s *Store) cherryApplyUndoNode(ctx context.Context, nodeID string, revert b
 	if nodeID == "" || nodeID == "root" {
 		return "", errors.New("nodeId is required")
 	}
-	_, _, byID, _, err := s.loadUndoStateAndNodes(ctx)
+	_, byID, err := s.loadUndoStateAndNodes(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -738,11 +793,15 @@ func (s *Store) UndoTree(ctx context.Context, limit int) (domain.UndoTreeSnapsho
 	if limit <= 0 {
 		limit = 200
 	}
-	curID, rootActive, _, ordered, err := s.loadUndoStateAndNodes(ctx)
-	if err != nil || len(ordered) == 0 {
+	var tree domain.UndoTreeSnapshot
+	err := s.withUndoTree(ctx, func(db querier, cur, root string) error {
+		var err error
+		tree, err = readUndoTreeRecent(ctx, db, limit, cur, root)
+		return err
+	})
+	if err != nil || len(tree.Nodes) == 0 {
 		return domain.UndoTreeSnapshot{}, err
 	}
-	tree := domain.FinalizeUndoTree(curID, rootActive, ordered).Window(limit)
 	evBySeq := s.loadEventsBySeqs(ctx, tree.Nodes)
 	for i := range tree.Nodes {
 		n := &tree.Nodes[i]

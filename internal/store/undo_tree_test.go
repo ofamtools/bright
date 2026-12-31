@@ -497,25 +497,102 @@ func TestSingleNodeOfARenameMovesTheRecord(t *testing.T) {
 	}
 }
 
-func TestUndoTreeWindowKeepsTheShapeOfTheWholeTree(t *testing.T) {
+func TestUndoTreeWindowDetachesMissingParentsAndIncludesOlderCurrent(t *testing.T) {
 	ctx := t.Context()
 	st, ref := openWithTitles(t, "0", "1", "2", "3", "4", "5", "6", "7")
 	tree, err := st.UndoTree(ctx, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tree.Nodes) != 3 || tree.Total != 8 || tree.Depth != 8 || tree.Nodes[0].ParentID == "" {
+	if len(tree.Nodes) != 3 || tree.Total != 8 || tree.Depth != 3 || tree.Nodes[0].ParentID != "" {
 		t.Fatalf("window = %d of %d, depth %d, first parent %q", len(tree.Nodes), tree.Total, tree.Depth, tree.Nodes[0].ParentID)
 	}
 	wantUndo(t, st, ref, "6", "5", "4", "3", "2")
 	if tree, err = st.UndoTree(ctx, 3); err != nil {
 		t.Fatal(err)
 	}
-	first, last := tree.Nodes[0], tree.Nodes[2]
-	if len(tree.Nodes) != 3 || first.ID != tree.CurrentID || tree.Depth != 3 || len(first.Changes) == 0 {
+	if len(tree.Nodes) != 4 || tree.Total != 8 {
+		t.Fatalf("expected newest three plus older current, got %+v", tree)
+	}
+	first, last := tree.Nodes[0], tree.Nodes[3]
+	if first.ID != tree.CurrentID || tree.Depth != 1 || len(first.Changes) == 0 || first.ActiveChildID != "" || tree.Nodes[1].ParentID != "" {
 		t.Fatalf("where you are is not in the window: %+v", tree)
 	}
-	if last.StepsUp != 0 || last.StepsDown != 5 || !last.OnActivePath {
-		t.Fatalf("newest = up:%d down:%d active:%v, want 0/5/true", last.StepsUp, last.StepsDown, last.OnActivePath)
+	if last.StepsUp != 1 || last.StepsDown != 3 || last.OnActivePath {
+		t.Fatalf("newest = up:%d down:%d active:%v, want 1/3/false", last.StepsUp, last.StepsDown, last.OnActivePath)
+	}
+}
+
+func TestUndoRetentionTracksSettingAndRepairsRoot(t *testing.T) {
+	ctx := t.Context()
+	st, ref := openWithTitles(t, "a")
+	if st.UndoMaxNodes(ctx) != 500 {
+		t.Fatal("missing default retention")
+	}
+	if _, err := st.Create(ctx, "setting", "store.undo_max_nodes", map[string]any{"value": 2}); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"b", "c", "d"} {
+		if _, err := st.SetProperty(ctx, ref, "title", title); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tree, err := st.UndoTree(ctx, 10)
+	if err != nil || tree.Total != 2 || tree.RootActiveChildID != tree.Nodes[0].ID || tree.Depth != 2 {
+		t.Fatalf("trimmed tree %+v, %v", tree, err)
+	}
+	wantUndo(t, st, ref, "c", "b")
+	if _, err := st.Undo(ctx); err == nil {
+		t.Fatal("walked past retention boundary")
+	}
+	if _, err := st.Redo(ctx); err != nil || titleOf(t, st, ref) != "c" {
+		t.Fatalf("redo from new root: %v", err)
+	}
+	if _, err := st.SetProperty(ctx, undoMaxNodesRef, "value", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetProperty(ctx, ref, "title", "e"); err != nil {
+		t.Fatal(err)
+	}
+	if tree, err := st.UndoTree(ctx, 10); err != nil || tree.Total <= 2 {
+		t.Fatalf("unlimited tree %+v, %v", tree, err)
+	}
+}
+
+func TestPruneProtectsOldCurrentAndClearPreservesAudit(t *testing.T) {
+	ctx := t.Context()
+	st, ref := openWithTitles(t, "a", "b", "c", "d", "e")
+	wantUndo(t, st, ref, "d", "c", "b")
+	before, err := st.Events(ctx, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := st.UndoTree(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := tree.CurrentID
+	if n, err := st.PruneUndoTree(ctx, 2); err != nil || n != 3 {
+		t.Fatalf("prune %d, %v", n, err)
+	}
+	// Read the stored links directly so the display window cannot mask a dangling link.
+	at, nodes, err := st.loadUndoStateAndNodes(ctx)
+	if err != nil || at != current || len(nodes) != 2 || nodes[at].ParentID != "" || nodes[at].ActiveChildID != "" || nodes[tree.Nodes[4].ID].ID == "" {
+		t.Fatalf("survivors at %q: %+v, %v", at, nodes, err)
+	}
+	if n, err := st.PruneUndoTree(ctx, 0); err != nil || n != 2 {
+		t.Fatalf("clear %d, %v", n, err)
+	}
+	if tree, err := st.UndoTree(ctx, 10); err != nil || tree.Total != 0 {
+		t.Fatalf("clear replayed history %+v, %v", tree, err)
+	}
+	if after, err := st.Events(ctx, 100); err != nil || len(before) != len(after) || titleOf(t, st, ref) != "b" {
+		t.Fatalf("changed audit or record: %d events, %v", len(after), err)
+	}
+	if _, err := st.SetProperty(ctx, ref, "title", "new"); err != nil {
+		t.Fatal(err)
+	}
+	if tree, err := st.UndoTree(ctx, 10); err != nil || tree.Total != 1 || tree.RootActiveChildID != tree.CurrentID {
+		t.Fatalf("new history %+v, %v", tree, err)
 	}
 }
