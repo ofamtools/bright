@@ -196,6 +196,17 @@ func tallSheet() (p page.Page, s data, press func(key string) string) {
 	settled()
 	return p, s, func(key string) string {
 		f := p.Facts(s)
+		switch {
+		case key == "j" && f.Guards["cardDown"] == "true":
+			p.Do(page.Command{Name: "scroll_down"}, s)
+			return settled()
+		case key == "k" && f.Guards["cardUp"] == "true":
+			p.Do(page.Command{Name: "scroll_up"}, s)
+			return settled()
+		case key == "i" && f.Guards["focus"] == "question":
+			p.Do(page.Command{Name: "edit"}, s)
+			return settled()
+		}
 		for _, k := range spec.Keys {
 			if k.Name == key && k.Mode == "normal" && holds(k.When, f.Extra) {
 				p.Do(k.Intent, s)
@@ -609,5 +620,22 @@ func TestSubmitKeepsPositionWhenAnsweredQuestionLeavesSheet(t *testing.T) {
 	got := p.Facts(s)
 	if before.ViewTop == 0 || got.Cursor.ViewTop != before.ViewTop || got.Cursor.At != 15 || got.Focused.ID != "q-16" {
 		t.Fatalf("before %+v, after %+v on %s, want q-16 at 15 with same viewport", before, got.Cursor, got.Focused.ID)
+	}
+}
+
+func TestQuestionsExposesGuardsAndScrollCommands(t *testing.T) {
+	p, s, _ := tallSheet()
+	f := p.Facts(s)
+	if f.Guards["focus"] != "question" || f.Guards["choice1"] != "true" || f.Guards["cardDown"] != "true" {
+		t.Fatalf("question guards = %v, want focus=question choice1=true cardDown=true", f.Guards)
+	}
+	p.Do(page.Command{Name: "next_choice"}, s)
+	if f := p.Facts(s); f.Guards["drafted"] != "true" {
+		t.Fatalf("after next_choice guards = %v, want drafted=true", f.Guards)
+	}
+	// Counted scroll_down moves by cards instead of scrolling inside the card.
+	p.Do(page.Command{Name: "scroll_down", N: 1}, s)
+	if got := p.Facts(s).Focused.ID; got != "a2" {
+		t.Fatalf("counted scroll_down landed on %q, want a2", got)
 	}
 }

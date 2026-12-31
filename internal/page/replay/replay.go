@@ -72,35 +72,17 @@ func OpenSetup() page.Intent { return page.Command{Name: "open_setup"} }
 // ToggleEditor returns an intent that toggles between Player and Checklist Editor modes.
 func ToggleEditor() page.Intent { return page.Command{Name: "toggle_editor"} }
 
+// keys holds only the Replay keys claimed by minor.pane (s, enter in player, A, space, i in editor)
+// or intercepted by normal-mode word motion (w). All other Replay keys live in minor.page.replay*.
 func keys() []page.Key {
-	add := func(when string, pairs [][2]string) []page.Key {
-		out := make([]page.Key, 0, len(pairs))
-		for _, kv := range pairs {
-			out = append(out, page.Key{Name: kv[0], Mode: "normal", When: when, EndsCount: true, Intent: page.Command{Name: kv[1]}})
-		}
-		return out
+	return []page.Key{
+		{Name: "s", Mode: "normal", When: "mode==player", EndsCount: true, Intent: page.Command{Name: "submit"}},
+		{Name: "enter", Mode: "normal", When: "mode==player", EndsCount: true, Intent: page.Command{Name: "submit"}},
+		{Name: "A", Mode: "normal", When: "mode==player", EndsCount: true, Intent: page.Command{Name: "toggle_auto"}},
+		{Name: "space", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_enabled"}},
+		{Name: "i", Mode: "normal", When: "mode==editor", EndsCount: true, Intent: page.Command{Name: "edit_step"}},
+		{Name: "w", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "save"}},
 	}
-	rows := add("mode==player", [][2]string{
-		{"h", "step_prev"}, {"left", "step_prev"},
-		{"l", "step_next"}, {"right", "step_next"},
-		{"^", "step_first"}, {"$", "step_last"},
-		{"s", "submit"}, {"enter", "submit"},
-		{"i", "attach"}, {"a", "attach"},
-		{"A", "toggle_auto"}, {"o", "open_setup"}, {"e", "toggle_editor"},
-		{"space", "toggle_enabled"}, {"v", "toggle_view"},
-		{"J", "preview_down"}, {"K", "preview_up"},
-		{"c", "capture"}, {"w", "save"}, {"P", "pin"},
-		{"d", "player_delete_hint"},
-	})
-	rows = append(rows, page.Key{Name: "0", Mode: "normal", When: "mode==player && !counting", EndsCount: true, Intent: page.Command{Name: "step_first"}})
-	rows = append(rows, add("mode==editor", [][2]string{
-		{"space", "toggle_enabled"},
-		{"enter", "edit_step"}, {"i", "edit_step"},
-		{"n", "add_step"}, {"d", "delete_step"},
-		{"J", "move_down"}, {"K", "move_up"},
-		{"w", "save"}, {"e", "toggle_editor"}, {"esc", "toggle_editor"},
-	})...)
-	return rows
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
@@ -116,16 +98,21 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			focusName = "dots"
 		}
 	}
+	mode := p.activeMode()
 	f := page.Facts{
 		Badge: page.Badge{Text: badgeText, Color: "emerald"},
 		Extra: map[string]string{
-			"mode":     p.activeMode(),
+			"mode":     mode,
 			"focus":    focusName,
 			"hasPane":  strconv.FormatBool(p.session.pane() != ""),
 			"autoPlay": strconv.FormatBool(p.autoPlay),
 		},
+		Guards: map[string]string{
+			"mode": mode,
+		},
 	}
-	if p.activeMode() == modeEditor {
+	if mode == modeEditor {
+		f.Extra["nestedNav"] = "true"
 		n := p.session.stepCount()
 		vt, vb := p.editorList.ViewRange(n)
 		f.Cursor = page.Cursor{

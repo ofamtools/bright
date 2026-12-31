@@ -716,6 +716,22 @@ func TestClickDotsTermAndEditorRows(t *testing.T) {
 	}
 }
 
+func TestReplayExposesModeGuardAndHandlesEscInEditor(t *testing.T) {
+	p, _ := newTestPage(t)
+	snap := stubSnapshot{}
+	if f := p.Facts(snap); f.Guards["mode"] != "player" || f.Extra["nestedNav"] != "" {
+		t.Fatalf("player facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "toggle_editor"}, snap)
+	if f := p.Facts(snap); f.Guards["mode"] != "editor" || f.Extra["nestedNav"] != "true" {
+		t.Fatalf("editor facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "esc"}, snap)
+	if f := p.Facts(snap); f.Guards["mode"] != "player" || f.Extra["nestedNav"] != "" {
+		t.Fatalf("after esc facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+}
+
 func findSubmit(effs []page.Effect) (page.ReplaySubmit, bool) {
 	for _, e := range effs {
 		if s, ok := e.(page.ReplaySubmit); ok {

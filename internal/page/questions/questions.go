@@ -67,29 +67,12 @@ func newPage() *Page {
 	return p
 }
 
-// keys lists the page's own keys. They are not catalog bindings because several are only
-// valid for one question's state, and the catalog's rows also show in the help and the
-// bottom bar.
+// keys holds only the keys that cannot live in minor.page.questions_before*:
+// a (claimed by minor.question/minor.decision), 1..9 (intercepted as vim counts),
+// and inline insert-mode editing keys. All other normal-mode keys live in bindings.json.
 func keys() []page.Key {
 	rows := []page.Key{
-		{Name: "f", Mode: "normal", Intent: page.Command{Name: "filter"}},
-		{Name: "B", Mode: "normal", When: "batched", Intent: page.Command{Name: "open_batch"}},
-		{Name: "S", Mode: "normal", Intent: page.Command{Name: "submit"}},
-		{Name: "ctrl+s", Mode: "normal", Intent: page.Command{Name: "submit"}},
-		{Name: "tab", Mode: "normal", Intent: page.Command{Name: "next"}},
-		{Name: "backtab", Mode: "normal", When: "focus!=groups", Intent: page.Command{Name: "previous"}},
-		{Name: "enter", Mode: "normal", When: "focus==groups", Intent: page.Command{Name: "sheet"}},
-		{Name: "l", Mode: "normal", When: "focus==groups", Intent: page.Command{Name: "sheet"}},
-		{Name: "right", Mode: "normal", When: "focus==groups", Intent: page.Command{Name: "sheet"}},
-		{Name: "enter", Mode: "normal", When: "focus==submit", Intent: page.Command{Name: "submit"}},
-		{Name: "space", Mode: "normal", When: "focus==submit", Intent: page.Command{Name: "submit"}},
-		{Name: "enter", Mode: "normal", When: "focus==question", Intent: page.Command{Name: "edit"}},
-		{Name: "i", Mode: "normal", When: "focus==question", Intent: page.Command{Name: "edit"}},
 		{Name: "a", Mode: "normal", When: "focus==question", Intent: page.Command{Name: "edit"}},
-		{Name: "A", Mode: "normal", When: "focus==question", Intent: page.Command{Name: "edit"}},
-		{Name: "space", Mode: "normal", When: "focus==question && !choice1", Intent: page.Command{Name: "edit"}},
-		{Name: "space", Mode: "normal", When: "focus==question && choice1", Intent: page.Column{Step: 1}},
-		{Name: "c", Mode: "normal", When: "focus==question && drafted", Intent: page.Command{Name: "clear"}},
 
 		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
 		{Name: "enter", Mode: "insert", When: "!pasting", Intent: page.Command{Name: "save"}},
@@ -102,7 +85,7 @@ func keys() []page.Key {
 		d := strconv.Itoa(n)
 		rows = append(rows, page.Key{Name: d, Mode: "normal", When: "!counting && choice" + d, Intent: page.Command{Name: "choose", N: n}})
 	}
-	return append(rows, scrollKeys()...)
+	return rows
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
@@ -144,6 +127,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if ok && !p.groupsFocus {
 		p.scrollFacts(f.Extra, grp, at)
+	}
+	f.Guards = map[string]string{}
+	for _, key := range []string{"focus", "batched", "choice1", "drafted", "cardDown", "cardUp"} {
+		if v := f.Extra[key]; v != "" {
+			f.Guards[key] = v
+		}
 	}
 	return f
 }
@@ -315,6 +304,25 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "scroll":
 		p.scrollCard(c.N, s)
 		return nil
+	case "scroll_down", "scroll_up":
+		step := 1
+		if c.Name == "scroll_up" {
+			step = -1
+		}
+		if c.N > 0 {
+			if grp, ok := p.active(groupQuestions(p.filter, s)); ok {
+				p.items.Move(step*c.N, len(grp.questions)+1)
+				p.scroll, p.scrollID = 0, ""
+				if p.lastW > 0 && p.lastH > 0 {
+					p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+				}
+			}
+			return nil
+		}
+		p.scrollCard(step, s)
+		return nil
+	case "next_choice":
+		return p.column(1, s)
 	case "sheet":
 		p.groupsFocus = false
 	case "newline":

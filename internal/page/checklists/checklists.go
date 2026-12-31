@@ -64,8 +64,10 @@ type Page struct {
 func Spec() page.Spec { full, _ := Specs(); return full }
 
 // Specs returns the full Checklists page and the noise-free Checklist modal.
+// All normal-mode keys for the full page live in minor.page.checklists* in bindings.json;
+// only inline insert-mode keys remain on the full page spec, and modalKeys serves overlayChecklist.
 func Specs() (full, modal page.Spec) {
-	return page.Spec{New: func() page.Page { return newPage(false) }, Keys: pageKeys()},
+	return page.Spec{New: func() page.Page { return newPage(false) }, Keys: insertKeys()},
 		page.Spec{New: func() page.Page { return newPage(true) }, Keys: modalKeys()}
 }
 
@@ -92,37 +94,18 @@ func (p *Page) assemble() {
 	})
 }
 
-func sharedKeys() []page.Key {
-	cmd := func(name, mode, when, act, arg string) page.Key {
-		return page.Key{Name: name, Mode: mode, When: when, EndsCount: mode == "normal", Intent: page.Command{Name: act, Arg: arg}}
-	}
+func cmd(name, mode, when, act, arg string) page.Key {
+	return page.Key{Name: name, Mode: mode, When: when, EndsCount: mode == "normal", Intent: page.Command{Name: act, Arg: arg}}
+}
+
+func insertKeys() []page.Key {
 	return []page.Key{
-		cmd("S", "normal", "hasList", "edit_states", ""), cmd("E", "normal", "hasList", "edit_states", ""),
-		cmd("o", "normal", "!listsFocus && hasList", "insert_item_below", ""), cmd("O", "normal", "!listsFocus && hasList", "insert_item_above", ""),
-		cmd("i", "normal", "!listsFocus && hasList", "edit_item", "i"), cmd("A", "normal", "!listsFocus && hasList", "edit_item", "A"),
-		cmd("enter", "normal", "!listsFocus && hasList", "edit_item", "enter"),
-		cmd("tab", "normal", "!listsFocus && hasItem", "indent_item", ""), cmd("backtab", "normal", "!listsFocus && hasItem", "outdent_item", ""),
-		{Name: "space", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
-		{Name: "x", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
-		{Name: "X", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: -1}},
-		cmd("s", "normal", "!listsFocus && hasItem", "pick_state", ""),
-		cmd(">", "normal", "!listsFocus && hasItem", "indent_item", ""), cmd("<", "normal", "!listsFocus && hasItem", "outdent_item", ""),
 		cmd("esc", "insert", "listEditing", "commit_list", ""), cmd("enter", "insert", "listEditing", "commit_list_enter", ""),
 		cmd("esc", "insert", "statesEditing", "cancel_states", ""), cmd("enter", "insert", "statesEditing", "commit_states", ""),
 		cmd("esc", "insert", "itemEditing", "commit_item", ""),
 		cmd("enter", "insert", "itemEditing && pasting", "edit_space", ""), cmd("enter", "insert", "itemEditing && !pasting", "commit_item_and_new", ""),
 		cmd("tab", "insert", "itemEditing", "indent_item", ""), cmd("backtab", "insert", "itemEditing", "outdent_item", ""),
 	}
-}
-
-// pageKeys are the keys that the Checklists page has in Go: those that the modal shares, and those
-// that a global binding has as well. The others are in minor.page.checklists.
-func pageKeys() []page.Key {
-	return append([]page.Key{
-		{Name: "N", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "new_list"}},
-		{Name: "n", Mode: "normal", When: "listsFocus", EndsCount: true, Intent: page.Command{Name: "new_list"}},
-		{Name: "d", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "delete_focused"}},
-	}, sharedKeys()...)
 }
 
 func modalKeys() []page.Key {
@@ -135,7 +118,17 @@ func modalKeys() []page.Key {
 		{Name: "r", Mode: "normal", When: "hasList", EndsCount: true, Intent: page.Command{Name: "rename_list", Arg: "A"}},
 		bound("e", "record.set"), bound("d", "record.delete"), bound("*", "record.toggle_star"),
 		bound(";", "ui.actions.open"), bound(":", "ui.palette.open"), bound("?", "ui.help.open"),
-	}, sharedKeys()...)
+		cmd("S", "normal", "hasList", "edit_states", ""), cmd("E", "normal", "hasList", "edit_states", ""),
+		cmd("o", "normal", "!listsFocus && hasList", "insert_item_below", ""), cmd("O", "normal", "!listsFocus && hasList", "insert_item_above", ""),
+		cmd("i", "normal", "!listsFocus && hasList", "edit_item", "i"), cmd("A", "normal", "!listsFocus && hasList", "edit_item", "A"),
+		cmd("enter", "normal", "!listsFocus && hasList", "edit_item", "enter"),
+		cmd("tab", "normal", "!listsFocus && hasItem", "indent_item", ""), cmd("backtab", "normal", "!listsFocus && hasItem", "outdent_item", ""),
+		{Name: "space", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
+		{Name: "x", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
+		{Name: "X", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: -1}},
+		cmd("s", "normal", "!listsFocus && hasItem", "pick_state", ""),
+		cmd(">", "normal", "!listsFocus && hasItem", "indent_item", ""), cmd("<", "normal", "!listsFocus && hasItem", "outdent_item", ""),
+	}, insertKeys()...)
 }
 
 // Facts describes the Checklists page's live state for the shell.

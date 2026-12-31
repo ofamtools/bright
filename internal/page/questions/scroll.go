@@ -15,20 +15,7 @@ import (
 
 const scrollStep = 3 // lines that one key press scrolls inside a tall card
 
-// scrollKeys take the row keys from the shell while the card under the cursor, or the one
-// that k goes back to, is taller than the sheet. A count still moves by cards.
-func scrollKeys() []page.Key {
-	var rows []page.Key
-	for _, name := range []string{"j", "down"} {
-		rows = append(rows, page.Key{Name: name, Mode: "normal", When: "!counting && cardDown", Intent: page.Command{Name: "scroll", N: 1}})
-	}
-	for _, name := range []string{"k", "up"} {
-		rows = append(rows, page.Key{Name: name, Mode: "normal", When: "!counting && cardUp", Intent: page.Command{Name: "scroll", N: -1}})
-	}
-	return rows
-}
-
-// scrollFacts sets the guards of scrollKeys.
+// scrollFacts sets the guards of minor.page.questions_before scroll bindings.
 func (p *Page) scrollFacts(extra map[string]string, grp group, at int) {
 	offset := p.offset(grp, at)
 	if offset < p.hidden(grp, at) {

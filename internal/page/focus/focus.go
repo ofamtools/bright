@@ -83,15 +83,15 @@ type Page struct {
 var welcomeCardIDs = []string{"project", "agent", "task", "demo"}
 
 // Specs returns the page and its preview modal, which falls back to the page's focused item. The keys
-// here are those that the nouns of its rows have too. The others are in minor.page.focus.
+// here are those that the nouns of its rows have too. The others (including enter) are in minor.page.focus.
 func Specs() (full, preview page.Spec) {
 	p := newPage()
-	key := func(name, when, cmd string, n int) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, Intent: page.Command{Name: cmd, N: n}}
-	}
 	full = page.Spec{New: func() page.Page { return p }, Keys: []page.Key{
-		key("<", "paged", "pager", -1), key(">", "paged", "pager", 1),
-		key("f", "", "filter", 0), key("R", "", "refresh", 0), key("space", "focused", "preview", 0), key("enter", "", "open", 0),
+		{Name: "<", Mode: "normal", When: "paged", Intent: page.Command{Name: "pager", N: -1}},
+		{Name: ">", Mode: "normal", When: "paged", Intent: page.Command{Name: "pager", N: 1}},
+		{Name: "f", Mode: "normal", Intent: page.Command{Name: "filter"}},
+		{Name: "R", Mode: "normal", Intent: page.Command{Name: "refresh"}},
+		{Name: "space", Mode: "normal", When: "focused", Intent: page.Command{Name: "preview"}},
 	}}
 	return full, page.Spec{New: func() page.Page { return &Preview{page: p} }, Keys: previewKeys()}
 }

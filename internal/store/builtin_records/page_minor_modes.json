@@ -488,6 +488,46 @@
       "title": "Helpers List Mode",
       "when": "page==helpers && side==list"
     },
+    "minor.page.questions_before.groups": {
+      "description": "Sub-page mode active when the question groups sidebar has focus on Legacy Questions.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Legacy Questions Groups Mode",
+      "when": "page==questions_before && focus==groups"
+    },
+    "minor.page.questions_before.question": {
+      "description": "Sub-page mode active when a question card has focus on Legacy Questions.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Legacy Questions Card Mode",
+      "when": "page==questions_before && focus==question"
+    },
+    "minor.page.questions_before.submit": {
+      "description": "Sub-page mode active when the submit row has focus on Legacy Questions.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Legacy Questions Submit Mode",
+      "when": "page==questions_before && focus==submit"
+    },
+    "minor.page.replay.editor": {
+      "description": "Sub-page mode active in Checklist Editor mode on Replay.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Replay Editor Mode",
+      "when": "page==replay && mode==editor"
+    },
+    "minor.page.replay.player": {
+      "description": "Sub-page mode active in Player mode on Replay.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Replay Player Mode",
+      "when": "page==replay && mode==player"
+    },
     "minor.page.tags.fields": {
       "description": "Sub-page mode active when the tag fields panel has focus on Tags.",
       "enabled": true,

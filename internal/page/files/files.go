@@ -128,38 +128,18 @@ func Specs() (full, modal page.Spec) {
 	return full, modal
 }
 
+// keys holds only the Files page keys that cannot live in minor.page.files:
+// 1..5 are intercepted as vim counts, and y would occlude normal y-chords.
+// All other normal-mode Files page keys live in minor.page.files in bindings.json.
 func keys() []page.Key {
-	var out []page.Key
-	add := func(names, cmd string) {
-		for _, n := range strings.Fields(names) {
-			out = append(out, page.Key{Name: n, Mode: "normal", Intent: page.Command{Name: cmd}})
-		}
+	return []page.Key{
+		{Name: "1", Mode: "normal", Intent: page.Command{Name: "proto_1"}},
+		{Name: "2", Mode: "normal", Intent: page.Command{Name: "proto_2"}},
+		{Name: "3", Mode: "normal", Intent: page.Command{Name: "proto_3"}},
+		{Name: "4", Mode: "normal", Intent: page.Command{Name: "proto_4"}},
+		{Name: "5", Mode: "normal", Intent: page.Command{Name: "proto_5"}},
+		{Name: "y", Mode: "normal", Intent: page.Command{Name: "yank"}},
 	}
-	// Prototype cycling & direct jump (carries all state over)
-	add("tab v", "proto_next")
-	add("shift+tab V", "proto_prev")
-	add("1", "proto_1")
-	add("2", "proto_2")
-	add("3", "proto_3")
-	add("4", "proto_4")
-	add("5", "proto_5")
-
-	// Navigation & selection
-	add("enter", "enter")
-	add("backspace", "up")
-	add("space", "mark")
-	add("c", "clear_marks")
-	add(".", "toggle_hidden")
-	add("s", "cycle_sort")
-	add("R", "toggle_recursive")
-	add("~", "go_home")
-	add("-", "go_prev")
-	add("J", "preview_down")
-	add("K", "preview_up")
-	add("y", "yank")
-	add("esc", "escape")
-	out = append(out, page.Key{Name: "S", Mode: "normal", When: "hasScopeRoot", Intent: page.Command{Name: "go_scope_root"}})
-	return out
 }
 
 func modalKeys() []page.Key {
@@ -169,18 +149,25 @@ func modalKeys() []page.Key {
 			out = append(out, page.Key{Name: n, Mode: mode, Intent: page.Command{Name: cmd}})
 		}
 	}
+	add("tab v", "normal", "proto_next")
+	add("backtab shift+tab V", "normal", "proto_prev")
+	add("enter", "normal", "enter")
+	add("backspace", "normal", "up")
+	add("space", "normal", "mark")
+	add("c", "normal", "clear_marks")
+	add(".", "normal", "toggle_hidden")
+	add("s", "normal", "cycle_sort")
+	add("R", "normal", "toggle_recursive")
+	add("~", "normal", "go_home")
+	add("-", "normal", "go_prev")
+	add("J", "normal", "preview_down")
+	add("K", "normal", "preview_up")
+	add("esc", "normal", "escape")
+	out = append(out, page.Key{Name: "S", Mode: "normal", When: "hasScopeRoot", Intent: page.Command{Name: "go_scope_root"}})
 	add("q", "normal", "close")
 	add("o", "normal", "open_page")
-	add("j down", "normal", "move_down")
-	add("k up", "normal", "move_up")
-	add("ctrl+n", "normal", "move_down_wrap")
-	add("ctrl+p", "normal", "move_up_wrap")
-	add("h left", "normal", "col_left")
-	add("l right", "normal", "col_right")
-	add("g home", "normal", "top")
-	add("G end", "normal", "bottom")
-	add("ctrl+d pgdn", "normal", "page_down")
-	add("ctrl+u pgup", "normal", "page_up")
+	add("home", "normal", "top")
+	add("end", "normal", "bottom")
 	add("/", "normal", "start_search")
 	add("esc enter", "insert", "exit_search")
 	return out
@@ -264,17 +251,22 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.modal {
 		extra["modal"] = "true"
+	} else {
+		extra["nestedNav"] = "true"
 	}
 	if p.searching {
 		extra["searching"] = "true"
 	}
+	guards := map[string]string{}
 	if sc, roots, ok := resolveScopeRoots(s); ok {
 		extra["scope"] = sc.ID
 		if len(roots) > 0 {
 			extra["hasScopeRoot"] = "true"
+			guards["hasScopeRoot"] = "true"
 		}
 	} else if len(p.st.scopeRootsList()) > 0 {
 		extra["hasScopeRoot"] = "true"
+		guards["hasScopeRoot"] = "true"
 	}
 	focusedRec, hasFocused := p.focusedRecord(s)
 	sb := p.st.searchFacts()
@@ -296,6 +288,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Search:  sb,
 		ModeFor: "*",
 		Extra:   extra,
+		Guards:  guards,
 	}
 	if at := cmp.Or(p.st.focused(), p.st.currentDir()); at != "" {
 		f.Places = []string{at}
@@ -892,7 +885,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
 		p.syncCursor()
 		p.settleCursor(p.lastH)
-	case "escape":
+	case "escape", "esc":
 		if p.modal {
 			if p.searching {
 				p.searching = false

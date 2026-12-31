@@ -322,3 +322,18 @@ func TestClickRowsRegionsAndPrototypeTabs(t *testing.T) {
 		t.Fatalf("after clicking grid card 1: at=%d, want 1", got)
 	}
 }
+
+func TestFilesExposesNestedNavAndHandlesEscCommand(t *testing.T) {
+	root := setupTestTree(t)
+	p := newTestPage(t, root)
+	if f := p.Facts(nil); f.Extra["nestedNav"] != "true" {
+		t.Fatalf("full files page nestedNav = %q, want true", f.Extra["nestedNav"])
+	}
+	effs := p.Do(page.Command{Name: "esc"}, nil)
+	if len(effs) != 1 {
+		t.Fatalf("esc effects = %#v, want [page.Back{}]", effs)
+	}
+	if _, ok := effs[0].(page.Back); !ok {
+		t.Fatalf("esc effect = %T, want page.Back", effs[0])
+	}
+}
