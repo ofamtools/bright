@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.405",
+  "date": "2026-12-31",
+  "summary": "Dashboard: Panes status badge, swap Panes/Checklists & Checklists tree parity",
+  "changes": [
+    {
+      "text": "Dashboard: Panes status badge, swap Panes/Checklists & Checklists tree parity",
+      "look": "Dashboard Panes rows now display clear semantic status badges (keeping gutter indicators), Panes and Checklists are swapped via ui.dashboard_section_order, and opening a checklist on Dashboard renders"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.404",
   "date": "2026-12-31",
   "summary": "Rich y * yank prefix, prop-contract duck-typing traits & live chord hints",

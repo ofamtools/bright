@@ -1,4 +1,4 @@
-{"version":"v0.3.404",
+{"version":"v0.3.405",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1304,13 +1304,16 @@
 ,{"id":"ui.dashboard_agent_tasks_source","title":"Dashboard Agent Tasks Box","value":"agent_tasks"}
 ,{"id":"ui.dashboard_big_digits","title":"Dashboard Scoreboard Big Digits","value":true}
 ,{"id":"ui.dashboard_checklist_bars","title":"Dashboard Checklist Progress Bars","value":true}
+,{"id":"ui.dashboard_checklist_tree_parity","title":"Dashboard Checklist Tree Parity","value":true}
 ,{"id":"ui.dashboard_fit_cards_to_viewport","title":"Dashboard Fit Cards & Pagers to Screen","value":true}
 ,{"id":"ui.dashboard_helpers_page_size","title":"Dashboard Helpers Per Page","value":3}
 ,{"id":"ui.dashboard_links_include_documents","title":"Documents in Dashboard Links","value":false}
 ,{"id":"ui.dashboard_page","title":"Dashboard Page","value":true}
 ,{"id":"ui.dashboard_page_size","title":"Dashboard Rows Per List","value":6}
 ,{"id":"ui.dashboard_pane_response_lines","title":"Dashboard Pane Response Lines","value":3}
+,{"id":"ui.dashboard_pane_status_badge","title":"Dashboard Pane Status Badge","value":true}
 ,{"id":"ui.dashboard_row_gap","title":"Dashboard Space Between Rows","value":1}
+,{"id":"ui.dashboard_section_order","title":"Dashboard Section Order","value":"agents,questions,panes,flows,tasks,links,helpers,prompts"}
 ,{"id":"ui.dashboard_show_noise","title":"Show Urusai (Noise) on Dashboard","value":false}
 ,{"id":"ui.dashboard_smooth_scroll","title":"Dashboard Smooth Scrolling","value":true}
 ,{"id":"ui.dashboard_tasks_mode","title":"Dashboard Tasks Box","value":"checklists"}

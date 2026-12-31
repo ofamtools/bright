@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.405","since":"v0.3.404",
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_checklist_tree_parity","title":"Dashboard Checklist Tree Parity","value":true}}
+,{"what":"new","now":{"id":"ui.dashboard_pane_status_badge","title":"Dashboard Pane Status Badge","value":true}}
+,{"what":"new","now":{"id":"ui.dashboard_section_order","title":"Dashboard Section Order","value":"agents,questions,panes,flows,tasks,links,helpers,prompts"}}
+]},
 {"version":"v0.3.404","since":"v0.3.403",
 "keys":[
 {"what":"new","now":{"id":"spec.branch.copy","title":"branch","action":"branch.copy","key":"y b","mode":"minor.branch"}}
