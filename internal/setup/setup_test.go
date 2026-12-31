@@ -295,16 +295,67 @@ func TestSkillAndPrimeIncludeLaneTrackingGuidance(t *testing.T) {
 }
 
 func TestSkillIncludesOfamOwnershipConstitutionalLawsAndReviewGate(t *testing.T) {
-	for _, want := range []string{
+	sharedTripwires := []string{
 		"~/proj/o-*",
+		"mabuchii/internal/",
+		"mabuchii/go.mod",
 		"o-tui",
+		"o-term",
+		"o-edit",
 		"o-agentkit",
+		"o-hostkit",
+		"o-gitkit",
+		"o-mdweb",
+		"o-archtest",
+		"REVISE",
+	}
+	skillExtras := []string{
 		"Constitutional Laws",
 		"3-Bucket Rule",
-		"REVISE",
-	} {
-		if !strings.Contains(SkillMarkdown, want) {
-			t.Errorf("SkillMarkdown missing %q", want)
+		"Do NOT put reusable `ofam.dev/*` library code in `mabuchii/internal/`",
+		"mode:paste",
+		"dirty-notification coalescing",
+		"Exchange.Finals",
+		"CLI tool hook extension/JSON generators",
+		"termkeys",
+		"webauth",
+		"NoRegexCompileInFunctions",
+		"NoHotPathIOOrJSONInDraw",
+		"Reviewer `REVISE` Ownership Checklist",
+	}
+
+	checkContains := func(surface, body string, wants ...string) {
+		t.Helper()
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing %q", surface, want)
+			}
 		}
 	}
+
+	checkContains("SkillMarkdown", SkillMarkdown, sharedTripwires...)
+	checkContains("SkillMarkdown", SkillMarkdown, skillExtras...)
+
+	checkContains("PrimePointerBlock", PrimePointerBlock, sharedTripwires...)
+	checkContains("PrimePointerBlock", PrimePointerBlock, "Do NOT put reusable library code in `mabuchii/internal/`")
+
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	out := FormatPrime(ctx, st, "pane-ownership", "")
+	checkContains("FormatPrime", out, sharedTripwires...)
+	checkContains("FormatPrime", out,
+		"Do NOT put reusable `ofam.dev/*` library code in `mabuchii/internal/`",
+		"mode:paste",
+		"Exchange.Finals",
+		"termkeys",
+		"webauth",
+		"NoRegexCompileInFunctions",
+		"NoHotPathIOOrJSONInDraw",
+	)
 }

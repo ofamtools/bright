@@ -152,7 +152,7 @@ $reason
    - **Never ask a duplicate decision** if an open decision already exists for these dirty files.
    - Determine who created the dirty files (an active agent pane, an abandoned session, or the owner).
 4. **If you can clearly and safely auto-resolve** (for example: stray build/temp artifacts, or work that unambiguously belongs on \`$branch\` with no active conflicting agent):
-   - Clean up or commit the files cleanly.
+   - Clean up or commit the files cleanly, preserving AGENTS.md Constitutional Laws and o-family package ownership (\`ofam.dev/*\` / \`~/proj/o-*\`: \`o-tui\`, \`o-term\`, \`o-edit\`, \`o-agentkit\`, \`o-hostkit\`, \`o-gitkit\`, \`o-mdweb\`, \`o-archtest\` — never duplicate library capabilities in \`mabuchii/internal/\`).
    - Rebase \`main\` onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
    - Check **only critical gates** (Mabuchii forward-moving release policy): run \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages — **never** run huge package test suites such as \`./internal/app\` or \`./internal/dispatch\`.
    - **If nothing critical is broken, hand in immediately:** even if a minor test or \`limit_crossed\` ratchet/debt failure exists, hand \`$branch\` (and any other unmerged \`given_back\` branches that were blocked solely by this dirty \`main\` checkout) back into the release queue via \`mabu queue add --handoff FILE\`. Mabuchii's post-release \`kick-off-repair.sh\` automatically spawns a follow-up \`repair/<tag>\` agent afterward for any minor test or \`limit_crossed\` failures.
@@ -174,7 +174,7 @@ $reason
 1. Work in \`$folder\` on branch \`$branch\`. Read \`AGENTS.md\` first.
 2. Fetch \`origin\`, ensure \`main\` is clean and rebased onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
    - If \`main\` or \`$branch\` has unexpected dirty files whose owner is unclear, do NOT discard them — investigate and ask the owner via \`mabu decision ask\`.
-3. Resolve every conflict cleanly, preserving upstream changes from \`main\`, the intent of \`$branch\`, and all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (\`ofam.dev/*\` / \`~/proj/o-*\` — never duplicate \`o-*\` library code in \`mabuchii/internal/\`).
+3. Resolve every conflict cleanly, preserving upstream changes from \`main\`, the intent of \`$branch\`, and all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (\`ofam.dev/*\` / \`~/proj/o-*\`: \`o-tui\`, \`o-term\`, \`o-edit\`, \`o-agentkit\`, \`o-hostkit\`, \`o-gitkit\`, \`o-mdweb\`, \`o-archtest\` — never duplicate library widgets/input modes, PTY/mux coalescing, edit buffers, CLI hook generators/parsers, \`termkeys\`, git/worktree helpers, \`webauth\`/TLS, or generic Go AST arch/perf tests inside \`mabuchii/internal/\`; implement/tag in \`~/proj/o-*\` first and bump \`mabuchii/go.mod\`, and flag any ownership leak with \`REVISE\`).
 4. Check **only critical gates** (Mabuchii forward-moving release policy):
    - Run \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages.
    - If Conflict Details names a specific critical failure, verify ONLY that exact test/gate.
@@ -195,7 +195,7 @@ $reason
 ## Instructions
 1. Work in \`$folder\` on branch \`$branch\`. Read \`AGENTS.md\` first.
 2. Fetch \`origin\`, ensure \`main\` is clean and rebased onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
-3. Find and fix the root cause of the critical failure reported in Failure Details (build, vet, fmt, crash, race/lock/data-integrity, or Store/mux/frame gate). Never raise limits or add tests to \`known-failures.txt\`, and preserve all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (\`ofam.dev/*\` / \`~/proj/o-*\`).
+3. Find and fix the root cause of the critical failure reported in Failure Details (build, vet, fmt, crash, race/lock/data-integrity, or Store/mux/frame gate). Never raise limits or add tests to \`known-failures.txt\`, and preserve all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (\`ofam.dev/*\` / \`~/proj/o-*\`: \`o-tui\`, \`o-term\`, \`o-edit\`, \`o-agentkit\`, \`o-hostkit\`, \`o-gitkit\`, \`o-mdweb\`, \`o-archtest\` — never duplicate library widgets/input modes, PTY/mux coalescing, edit buffers, CLI hook generators/parsers, \`termkeys\`, git/worktree helpers, \`webauth\`/TLS, or generic Go AST arch/perf tests inside \`mabuchii/internal/\`; implement/tag in \`~/proj/o-*\` first and bump \`mabuchii/go.mod\`, and flag any ownership leak with \`REVISE\`).
 4. Check **only critical gates** (Mabuchii forward-moving release policy):
    - Run \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages, plus ONLY the specific critical failure reported in Failure Details.
    - **Never** run huge unrelated package test suites such as \`./internal/app\` or \`./internal/dispatch\`.

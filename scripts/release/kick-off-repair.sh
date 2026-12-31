@@ -75,7 +75,7 @@ What failed:
 $list
 
 You are in $folder, on the branch $branch, which begins at $tag. Read AGENTS.md first.
-- Find the cause and repair that. Do not raise a limit, and do not add a test to known-failures.txt, to get it through. Preserve all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (ofam.dev/* / ~/proj/o-*).
+- Find the cause and repair that. Do not raise a limit, and do not add a test to known-failures.txt, to get it through. Preserve all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (ofam.dev/* / ~/proj/o-*: o-tui, o-term, o-edit, o-agentkit, o-hostkit, o-gitkit, o-mdweb, o-archtest — never duplicate library widgets/input modes, PTY/mux coalescing, edit buffers, CLI hook generators/parsers, termkeys, git/worktree helpers, webauth/TLS, or generic Go AST arch/perf tests inside mabuchii/internal/; implement/tag in ~/proj/o-* first and bump mabuchii/go.mod, and reviewers MUST emit REVISE on any ownership leak).
 - Verify only the failing test/limit above plus gofmt, go build ./..., and go vet on touched packages — never run full test suites locally.
 - This is repair attempt $attempt for $root.$([ "$attempt" -lt 2 ] || printf '%s' " An earlier repair did not do it: read what it changed (git log $root..$tag) before you begin.")
 - The message of your last commit needs this line of its own, and the changelog gets it from the hand-in: Repairs $tag

@@ -8,17 +8,17 @@
 
 **Do NOT default to putting every change into `~/proj/mabuchii/`.** Mabuchii is a thin application built on a vast set of reusable `ofam.dev/*` and `ofamtools/*` modules (~52 local `~/proj/o-*` modules). Before adding or modifying reusable code in `mabuchii/internal/`, check which o-family library owns that capability:
 
-| Module | Local Repo | Owns |
-|---|---|---|
-| `ofam.dev/o-tui` | `~/proj/o-tui` | Screen, framebuffer, keyboard, keymap, presenter, declarative views, reusable TUI widgets (`pill`, `notice`, `confirm`, `searchbox`, `composer`, `input`, `reader`, `grid`, `editor`, `colorpick`, `themepick`, `value`) |
-| `ofam.dev/o-term` | `~/proj/o-term` | VT100/TrueColor terminal emulator, PTY mux, Kitty graphics, hyperlinks |
-| `ofam.dev/o-edit` | `~/proj/o-edit` | Modal text editor, structural editing, Readline buffers |
-| `ofam.dev/o-agentkit` | `~/proj/o-agentkit` | Agent harnesses, transcripts, provider usage, GitHub helpers, secret scanning, bisect, runlayer |
-| `ofam.dev/o-hostkit` | `~/proj/o-hostkit` | Audio/STT (`phonon`/`whisper.cpp`), system stats & process monitor (`sysmon`, `sysstats`), dedup, rpcpipe, shortcuts |
-| `github.com/ofamtools/o-gitkit` | `~/proj/o-gitkit` | Git operations & worktree management |
-| `github.com/ofamtools/o-mdweb` | `~/proj/o-mdweb` | Local Markdown/Mermaid web viewer, webauth, webtls |
-| `ofam.dev/o-archtest` | `~/proj/o-archtest` | Static architecture, encapsulation, and boundary contract tests |
-| Broader o-family | `~/proj/o-*` | ~44 additional `ofam.dev/*` shared CLIs and libraries |
+| Module | Local Repo | Owns | Do NOT Put in `mabuchii/internal/` (Belongs Here) |
+|---|---|---|---|
+| `ofam.dev/o-tui` | `~/proj/o-tui` | Screen, framebuffer, keyboard, **input modes (e.g. `mode:paste`)**, keymap (`when` eval, chord continuations), presenter, declarative views, reusable TUI widgets (`pill`, `notice`, `confirm`, `searchbox`, `composer`, `input`, `reader`, `grid`, `editor`, `colorpick`, `themepick`, `value`, reusable tree/accordion widgets) | New reusable TUI widgets (trees, accordions, pills, inputs, modals), generic input modes (`mode:paste`), keymap `when` evaluators, chord continuation engines, framebuffer/presenter primitives |
+| `ofam.dev/o-term` | `~/proj/o-term` | VT100/TrueColor terminal emulator, PTY mux, **dirty-notification coalescing**, Kitty graphics, hyperlinks | PTY lifecycle/muxing, VT escape/graphics/hyperlink parsing, terminal dirty-notification coalescing or render-throttle mechanics |
+| `ofam.dev/o-edit` | `~/proj/o-edit` | Modal text editor, structural editing, Readline buffers, paste/edit buffer mechanics | Modal editing key engines, Readline/text-buffer editing primitives, paste-buffer or structural-edit mechanics |
+| `ofam.dev/o-agentkit` | `~/proj/o-agentkit` | Agent harnesses (`claude`/`codex`/`gemini`/`antigravity`/`omp`/`pi`), transcripts (`Exchange.Finals`), **CLI tool hook extension/JSON generators & raw hook payload parsers**, provider usage, GitHub helpers, secret scanning, bisect, runlayer | Per-harness detection/launch logic, transcript readers (`Exchange.Finals`), CLI tool hook extension/JSON generators, raw hook payload parsers, provider usage/quota fetchers, secret scanners |
+| `ofam.dev/o-hostkit` | `~/proj/o-hostkit` | Audio/STT (`phonon`/`whisper.cpp`), system stats & process monitor (`sysmon`, `sysstats`), **`termkeys` reserved terminal key catalog & live probing**, dedup, rpcpipe, shortcuts | Reserved terminal key catalogs or live key probing (`termkeys`), audio/STT pipelines, host process/CPU/memory monitors, OS shortcut/dedup/RPC pipe helpers |
+| `github.com/ofamtools/o-gitkit` | `~/proj/o-gitkit` | Git operations & worktree management | Reusable git command wrappers, branch/diff/status parsers, worktree lifecycle helpers |
+| `github.com/ofamtools/o-mdweb` | `~/proj/o-mdweb` | Local Markdown/Mermaid web viewer, **`webauth` (browser token/cookie auth & loopback URL retargeting)**, `webtls` | Markdown/Mermaid HTTP viewer code, browser token/cookie auth, loopback URL retargeting (`webauth`), local TLS setup (`webtls`) |
+| `ofam.dev/o-archtest` | `~/proj/o-archtest` | Static architecture, encapsulation, boundary, **AND generic Go AST performance contract tests (`NoRegexCompileInFunctions`, `NoHotPathIOOrJSONInDraw`, etc.)** | Reusable Go AST checks (encapsulation, boundaries, generic perf guards like `NoRegexCompileInFunctions` or `NoHotPathIOOrJSONInDraw`) — `mabuchii/internal/archtest` should only wire config/calls into `o-archtest` |
+| Broader o-family | `~/proj/o-*` | ~44 additional `ofam.dev/*` shared CLIs and libraries | Any shared CLI/library capability already owned by a sibling `~/proj/o-*` module |
 
 - **Library first, app bump second:** When a feature, widget, protocol, or fix belongs in an `o-*` library, implement, test, and tag it in that `~/proj/o-*` repo FIRST, then bump the dependency in `mabuchii/go.mod`.
 - **Never duplicate `o-*` capabilities in `mabuchii/internal/`:** Do not fork, shadow, or re-implement logic that already belongs in an o-family library.
@@ -158,7 +158,17 @@ Every reviewer—**release queue, PR review, arch review, bug-fix verdict, featu
 1. **Constitutional Laws (all 4):** Flag any hidden/omitted props (`Hidden`, `OmitFrom*`, `HideIn*`, `SkipIn*`, `InternalOnly`), artificial read-only/immutable CRUD restrictions, Go special cases for built-in instances that belong in data, or silent workarounds around perceived limitations instead of stopping to document them.
 2. **Single-System, Data-From-Behavior & 3-Bucket Rule:** Flag parallel renderers, bespoke `*_modal.go` wrappers, behavioral policy hardcoded in Go instead of data/bindings/schemas, magic policy numbers lacking a backing `setting`/noun property, hardcoded UI key hints or noun labels, and UI/layout changes missing an opt-out setting.
 3. **Strict Encapsulation & Dependency Boundaries:** Flag exported fields or struct embedding on stateful structs, cross-receiver private field access, raised `access_debt.json` counts, `pal.Focus` misuse, or boundary violations (`internal/archtest`).
-4. **o-family Package Ownership:** Flag reusable TUI widgets, terminal/PTY, editor, agentkit, hostkit, gitkit, mdweb, or archtest logic dumped or duplicated inside `mabuchii/internal/` when an `ofam.dev/*` / `~/proj/o-*` library owns it. Require implementing in the owning `o-*` repo first (following all Constitutional Laws & principles) and bumping the dependency in `mabuchii`.
+4. **o-family Package Ownership — Blocking `REVISE` (Mandatory Pre-Approval Ownership Audit):** Every reviewer (release queue, PR review, arch review, bug-fix verdict, feature spec review, and multi-model review arena) MUST run this ownership check on **every** diff before approving:
+   - Does the diff add or duplicate any of the following inside `mabuchii/internal/`?
+     - Reusable TUI widgets (including tree/accordion), input modes (`mode:paste`), keymap (`when` eval, chord continuations), or presenter primitives -> belongs in **`ofam.dev/o-tui`** (`~/proj/o-tui`)
+     - PTY muxing, VT100/TrueColor rendering, Kitty graphics/hyperlinks, or dirty-notification coalescing -> belongs in **`ofam.dev/o-term`** (`~/proj/o-term`)
+     - Modal editing, Readline buffers, or paste/edit buffer mechanics -> belongs in **`ofam.dev/o-edit`** (`~/proj/o-edit`)
+     - Agent harnesses (`claude`/`codex`/`gemini`/`antigravity`/`omp`/`pi`), transcripts (`Exchange.Finals`), CLI tool hook extension/JSON generators, or raw hook payload parsers -> belongs in **`ofam.dev/o-agentkit`** (`~/proj/o-agentkit`)
+     - `termkeys` reserved terminal key catalog/live probing, audio/STT, sysmon/sysstats, dedup, rpcpipe, or shortcuts -> belongs in **`ofam.dev/o-hostkit`** (`~/proj/o-hostkit`)
+     - Git operations or worktree helpers -> belongs in **`github.com/ofamtools/o-gitkit`** (`~/proj/o-gitkit`)
+     - `webauth` (browser token/cookie auth & loopback URL retargeting), `webtls`, or Markdown/Mermaid web viewer fixes -> belongs in **`github.com/ofamtools/o-mdweb`** (`~/proj/o-mdweb`)
+     - Generic Go AST architecture, encapsulation, boundary, or performance contract tests (`NoRegexCompileInFunctions`, `NoHotPathIOOrJSONInDraw`, etc.) -> belongs in **`ofam.dev/o-archtest`** (`~/proj/o-archtest`)
+   - **If YES -> emit `REVISE` immediately** (blocking) and instruct the author to implement, test, and tag the change in the owning `~/proj/o-*` repo first (following all Constitutional Laws & principles), then bump the dependency in `mabuchii/go.mod`.
 
 ## UI & Data Hygiene
 

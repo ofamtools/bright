@@ -439,6 +439,10 @@ func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projec
 
 	b.WriteString(offLimits(ctx, st))
 	b.WriteString(primeCoordination(ctx, st))
+	b.WriteString("\n## o-family Module Ownership & Reviewer `REVISE` Gate\n")
+	b.WriteString("- **Do NOT put reusable `ofam.dev/*` library code in `mabuchii/internal/`:** Implement, test, and tag in the owning `~/proj/o-*` repo first, then bump `mabuchii/go.mod`.\n")
+	b.WriteString("- **Module map:** `o-tui` (widgets, input modes/`mode:paste`, keymap) · `o-term` (VT/PTY mux, dirty coalescing) · `o-edit` (modal/paste edit buffers) · `o-agentkit` (harnesses, transcripts/`Exchange.Finals`, CLI hook generators/parsers) · `o-hostkit` (`termkeys`, audio/sysmon) · `o-gitkit` (git/worktrees) · `o-mdweb` (`webauth`/cookie/loopback auth, `webtls`, viewer) · `o-archtest` (generic Go AST arch/perf tests like `NoRegexCompileInFunctions`, `NoHotPathIOOrJSONInDraw`).\n")
+	b.WriteString("- **Reviewers (mandatory blocking `REVISE`):** Audit every diff for reusable `o-*` capabilities leaking into `mabuchii/internal/` (plus Constitutional Laws, Single-System, 3-Bucket Rule, encapsulation). If found, emit `REVISE` immediately.\n")
 	b.WriteString("\n## Quick Commands (CLI & MCP)\n")
 	b.WriteString("- **Full playbook:** `mabu skill`\n")
 	b.WriteString("- **Fetch project context:** `mabu project context`\n")
