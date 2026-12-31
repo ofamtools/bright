@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.318",
+  "date": "2026-12-30",
+  "summary": "SSOT Wave 2B: migrate next batch of Go page keys into minor.page.*",
+  "changes": [
+    {
+      "text": "SSOT Wave 2B: migrate next batch of Go page keys into minor.page.*",
+      "look": "Moved hidden Go page.Key definitions on nine more pages into declarative minor.page.* catalog bindings and lowered ssot_debt.json. Stands on Wave 2A."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.317",
   "date": "2026-12-30",
   "summary": "AgentTask Wave 1: agent_task noun schema & background extractor worker",

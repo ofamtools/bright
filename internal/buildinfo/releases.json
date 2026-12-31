@@ -1,4 +1,83 @@
 [
+{"version":"v0.3.318","since":"v0.3.317",
+"keys":[
+{"what":"new","now":{"id":"bind.checklists.open_items","title":"open list","action":"ui.page.command","key":"enter","mode":"minor.page.checklists","when":"page==checklists && listsFocus==true && hasList==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.checklists.rename","title":"rename list","action":"ui.page.command","key":"r","mode":"minor.page.checklists","when":"page==checklists && listsFocus==true && hasList==true"}}
+,{"what":"new","now":{"id":"bind.checklists.rename_end","title":"rename list","action":"ui.page.command","key":"A","mode":"minor.page.checklists","when":"page==checklists && listsFocus==true && hasList==true"}}
+,{"what":"new","now":{"id":"bind.checklists.rename_start","title":"rename from the start","action":"ui.page.command","key":"i","mode":"minor.page.checklists","when":"page==checklists && listsFocus==true && hasList==true"}}
+,{"what":"new","now":{"id":"bind.checklists.to_items","title":"to the items","action":"ui.page.command","key":"tab","mode":"minor.page.checklists","when":"page==checklists && listsFocus==true && hasList==true"}}
+,{"what":"new","now":{"id":"bind.checklists.to_lists","title":"to the lists","action":"ui.page.command","key":"tab","mode":"minor.page.checklists","when":"page==checklists && !listsFocus && hasList==true && !hasItem"}}
+,{"what":"new","now":{"id":"bind.config.activate","title":"open or switch","action":"ui.page.command","key":"enter","mode":"minor.page.config","when":"page==config && focusedKind!=pane && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.config.cell_left","title":"column left","action":"ui.page.command","key":"<","mode":"minor.page.config","when":"page==config && focusedKind!=task"}}
+,{"what":"new","now":{"id":"bind.config.cell_right","title":"column right","action":"ui.page.command","key":">","mode":"minor.page.config","when":"page==config && focusedKind!=task"}}
+,{"what":"new","now":{"id":"bind.config.edit_cell","title":"edit cell","action":"ui.page.command","key":"O","mode":"minor.page.config","when":"page==config && focusedKind!=dir && focusedKind!=file"}}
+,{"what":"new","now":{"id":"bind.config.edit_cell_ctrl","title":"edit cell","action":"ui.page.command","key":"ctrl+e","mode":"minor.page.config","when":"page==config"}}
+,{"what":"new","now":{"id":"bind.config.expand_column","title":"expand column","action":"ui.page.command","key":"E","mode":"minor.page.config","when":"page==config"}}
+,{"what":"new","now":{"id":"bind.config.narrow_column","title":"narrow column","action":"ui.page.command","key":"-","mode":"minor.page.config","when":"page==config"}}
+,{"what":"new","now":{"id":"bind.config.next_tab","title":"next tab","action":"ui.page.command","key":"tab","mode":"minor.page.config","when":"page==config"}}
+,{"what":"new","now":{"id":"bind.config.reset_column","title":"reset column width","action":"ui.page.command","key":"=","mode":"minor.page.config","when":"page==config"}}
+,{"what":"new","now":{"id":"bind.config.scope","title":"next scope","action":"ui.page.command","key":"m","mode":"minor.page.config","when":"page==config"}}
+,{"what":"new","now":{"id":"bind.config.widen_column","title":"widen column","action":"ui.page.command","key":"+","mode":"minor.page.config","when":"page==config"}}
+,{"what":"new","now":{"id":"bind.coordination.agent","title":"open its pane","action":"ui.page.command","key":"a","mode":"minor.page.coordination","when":"page==coordination && focusedKind==lane || page==coordination && focusedKind==stage_log || page==coordination && focusedKind==worktree || page==coordination && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.coordination.all_done","title":"show all finished","action":"ui.page.command","key":"o","mode":"minor.page.coordination","when":"page==coordination && focusedKind==lane || page==coordination && focusedKind==stage_log || page==coordination && focusedKind==worktree || page==coordination && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.coordination.next_repo","title":"next repo","action":"ui.page.command","key":"tab","mode":"minor.page.coordination","when":"page==coordination"}}
+,{"what":"new","now":{"id":"bind.coordination.previous_repo","title":"previous repo","action":"ui.page.command","key":"backtab","mode":"minor.page.coordination","when":"page==coordination"}}
+,{"what":"new","now":{"id":"bind.coordination.refresh","title":"read again","action":"ui.page.command","key":"r","mode":"minor.page.coordination","when":"page==coordination && focusedKind==lane || page==coordination && focusedKind==stage_log || page==coordination && focusedKind==worktree || page==coordination && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.coordination.task","title":"open its task","action":"ui.page.command","key":"t k","mode":"minor.page.coordination","when":"page==coordination"}}
+,{"what":"new","now":{"id":"bind.custom_page.next_place","title":"next place","action":"ui.page.command","key":"J","mode":"minor.page.custom_page","when":"page==custom_page && takesKeys==true"}}
+,{"what":"new","now":{"id":"bind.custom_page.next_tab","title":"next tab","action":"ui.page.command","key":"tab","mode":"minor.page.custom_page","when":"page==custom_page && takesKeys==true"}}
+,{"what":"new","now":{"id":"bind.custom_page.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.custom_page","when":"page==custom_page && takesKeys==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.custom_page.previous_place","title":"previous place","action":"ui.page.command","key":"K","mode":"minor.page.custom_page","when":"page==custom_page && takesKeys==true"}}
+,{"what":"new","now":{"id":"bind.custom_page.previous_tab","title":"previous tab","action":"ui.page.command","key":"backtab","mode":"minor.page.custom_page","when":"page==custom_page && takesKeys==true"}}
+,{"what":"new","now":{"id":"bind.custom_page.tick","title":"tick or fold","action":"ui.page.command","key":"space","mode":"minor.page.custom_page","when":"page==custom_page && takesKeys==true"}}
+,{"what":"new","now":{"id":"bind.data.all_columns","title":"all columns","action":"ui.page.command","key":"W","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.edit_cell","title":"edit cell","action":"ui.page.command","key":"ctrl+e","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.expand_column","title":"expand column","action":"ui.page.command","key":"E","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.narrow_column","title":"narrow column","action":"ui.page.command","key":"-","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.query","title":"query menu","action":"ui.page.command","key":"q","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.reset_column","title":"reset column width","action":"ui.page.command","key":"=","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.saved_queries","title":"saved queries","action":"ui.page.command","key":"Q","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.scope","title":"next scope","action":"ui.page.command","key":"m","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.sort","title":"sort","action":"ui.page.command","key":"~","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.sort_alt","title":"sort","action":"ui.page.command","key":"alt+s","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.to_nouns","title":"to the nouns","action":"ui.page.command","key":"tab","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.data.to_table","title":"to the table","action":"ui.page.command","key":"tab","mode":"minor.page.data","when":"page==data && focus==nouns"}}
+,{"what":"new","now":{"id":"bind.data.widen_column","title":"widen column","action":"ui.page.command","key":"+","mode":"minor.page.data","when":"page==data && focus==table"}}
+,{"what":"new","now":{"id":"bind.helpers.about","title":"about it","action":"ui.page.command","key":"a","mode":"minor.page.helpers","when":"page==helpers && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.helpers.back","title":"back","action":"ui.page.command","key":"h","mode":"minor.page.helpers","when":"page==helpers && side==call"}}
+,{"what":"new","now":{"id":"bind.helpers.back_arrow","title":"back","action":"ui.page.command","key":"left","mode":"minor.page.helpers","when":"page==helpers && side==call"}}
+,{"what":"new","now":{"id":"bind.helpers.filter","title":"filter","action":"ui.page.command","key":"f","mode":"minor.page.helpers","when":"page==helpers && side==list"}}
+,{"what":"new","now":{"id":"bind.helpers.fold","title":"fold","action":"ui.page.command","key":"space","mode":"minor.page.helpers","when":"page==helpers && side==list"}}
+,{"what":"new","now":{"id":"bind.helpers.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.helpers","when":"page==helpers && side==list && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.helpers.open_arrow","title":"open","action":"ui.page.command","key":"right","mode":"minor.page.helpers","when":"page==helpers && side==list"}}
+,{"what":"new","now":{"id":"bind.helpers.open_l","title":"open","action":"ui.page.command","key":"l","mode":"minor.page.helpers","when":"page==helpers && side==list"}}
+,{"what":"new","now":{"id":"bind.helpers.stop","title":"stop","action":"ui.page.command","key":"x","mode":"minor.page.helpers","when":"page==helpers && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.helpers.whole","title":"whole texts","action":"ui.page.command","key":"o","mode":"minor.page.helpers","when":"page==helpers && side==call"}}
+,{"what":"new","now":{"id":"bind.helpers.whole_enter","title":"whole texts","action":"ui.page.command","key":"enter","mode":"minor.page.helpers","when":"page==helpers && side==call && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.repos.agent","title":"open its pane","action":"ui.page.command","key":"a","mode":"minor.page.repos","when":"page==repos && focusedKind==repo || page==repos && focusedKind==worktree || page==repos && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.repos.all_removed","title":"show all removed","action":"ui.page.command","key":"o","mode":"minor.page.repos","when":"page==repos && focusedKind==repo || page==repos && focusedKind==worktree || page==repos && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.repos.fold","title":"fold repo","action":"ui.page.command","key":"space","mode":"minor.page.repos","when":"page==repos && focusedKind==repo || page==repos && focusedKind==worktree || page==repos && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.repos.lane","title":"open its lane","action":"ui.page.command","key":"v","mode":"minor.page.repos","when":"page==repos && focusedKind==repo || page==repos && focusedKind==worktree || page==repos && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.repos.next_repo","title":"next repo","action":"ui.page.command","key":"tab","mode":"minor.page.repos","when":"page==repos"}}
+,{"what":"new","now":{"id":"bind.repos.previous_repo","title":"previous repo","action":"ui.page.command","key":"backtab","mode":"minor.page.repos","when":"page==repos"}}
+,{"what":"new","now":{"id":"bind.repos.refresh","title":"read again","action":"ui.page.command","key":"r","mode":"minor.page.repos","when":"page==repos && focusedKind==repo || page==repos && focusedKind==worktree || page==repos && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.repos.task","title":"open its task","action":"ui.page.command","key":"t k","mode":"minor.page.repos","when":"page==repos"}}
+,{"what":"new","now":{"id":"bind.whatsnew.down","title":"scroll down","action":"ui.page.command","key":"J","mode":"minor.page.whatsnew","when":"page==whatsnew && focusedKind!=task"}}
+,{"what":"new","now":{"id":"bind.whatsnew.filter","title":"filter","action":"ui.page.command","key":"tab","mode":"minor.page.whatsnew","when":"page==whatsnew"}}
+,{"what":"new","now":{"id":"bind.whatsnew.mark","title":"tick","action":"ui.page.command","key":"space","mode":"minor.page.whatsnew","when":"page==whatsnew && release==open"}}
+,{"what":"new","now":{"id":"bind.whatsnew.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.whatsnew","when":"page==whatsnew && focusedKind!=pane && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.whatsnew.run","title":"run","action":"ui.page.command","key":"r","mode":"minor.page.whatsnew","when":"page==whatsnew && release==open"}}
+,{"what":"new","now":{"id":"bind.whatsnew.setting","title":"its setting","action":"ui.page.command","key":"S","mode":"minor.page.whatsnew","when":"page==whatsnew && focusedKind==change || page==whatsnew && focusedKind==binding || page==whatsnew && focusedKind==setting || page==whatsnew && focusedKind==noun || page==whatsnew && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.whatsnew.try","title":"try it","action":"ui.page.command","key":"t y","mode":"minor.page.whatsnew","when":"page==whatsnew"}}
+,{"what":"new","now":{"id":"bind.whatsnew.up","title":"scroll up","action":"ui.page.command","key":"K","mode":"minor.page.whatsnew","when":"page==whatsnew && focusedKind!=task"}}
+,{"what":"new","now":{"id":"bind.worktrees.agent","title":"open its pane","action":"ui.page.command","key":"a","mode":"minor.page.worktrees","when":"page==worktrees && focusedKind==worktree || page==worktrees && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.worktrees.all_removed","title":"show all removed","action":"ui.page.command","key":"o","mode":"minor.page.worktrees","when":"page==worktrees && focusedKind==worktree || page==worktrees && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.worktrees.lane","title":"open its lane","action":"ui.page.command","key":"v","mode":"minor.page.worktrees","when":"page==worktrees && focusedKind==worktree || page==worktrees && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.worktrees.next_view","title":"next view","action":"ui.page.command","key":"tab","mode":"minor.page.worktrees","when":"page==worktrees"}}
+,{"what":"new","now":{"id":"bind.worktrees.previous_view","title":"previous view","action":"ui.page.command","key":"backtab","mode":"minor.page.worktrees","when":"page==worktrees"}}
+,{"what":"new","now":{"id":"bind.worktrees.refresh","title":"read again","action":"ui.page.command","key":"r","mode":"minor.page.worktrees","when":"page==worktrees && focusedKind==worktree || page==worktrees && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.worktrees.task","title":"open its task","action":"ui.page.command","key":"t k","mode":"minor.page.worktrees","when":"page==worktrees"}}
+]},
 {"version":"v0.3.317","since":"v0.3.316",
 "settings":[
 {"what":"new","now":{"id":"agent_tasks.auto_extract","title":"Find Agent Tasks Automatically","value":true}}
