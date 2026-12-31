@@ -10,6 +10,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/checklisttree"
 )
 
 const (
@@ -104,7 +105,7 @@ func BuildEntries(s page.Snapshot) []Entry {
 
 	byID := make(map[string]domain.Record, len(raw))
 	statesByList := make(map[string][]domain.ListState, len(raw))
-	itemStatesByList := make(map[string][]domain.ListState, len(raw))
+	itemStatesByList := make(map[string][]string, len(raw))
 	lists := make([]domain.Record, 0, len(raw))
 	for _, cl := range raw {
 		if cl.ID == "" || cl.BoolProp("archived") {
@@ -115,10 +116,7 @@ func BuildEntries(s page.Snapshot) []Entry {
 		}
 		byID[cl.ID] = cl
 		statesByList[cl.ID] = domain.ChecklistStates(cl, true)
-		itemStatesByList[cl.ID] = domain.ParseListStates([]string{"open", "done"})
-		if cl.Props != nil && cl.Props["states"] != nil {
-			itemStatesByList[cl.ID] = domain.ParseListStates(cl.Props["states"])
-		}
+		itemStatesByList[cl.ID] = checklisttree.ParseStates(cl)
 		lists = append(lists, cl)
 	}
 	if len(lists) == 0 {
@@ -153,10 +151,10 @@ func BuildEntries(s page.Snapshot) []Entry {
 		totalCounts[cid]++
 		states := itemStatesByList[cid]
 		if len(states) == 0 {
-			states = domain.ParseListStates([]string{"open", "done"})
+			states = checklisttree.DefaultStates()
 		}
-		st := cmp.Or(strings.TrimSpace(it.StringProp("state")), states[0].Name)
-		if !domain.IsTerminalState(states, st) {
+		st := checklisttree.EffectiveState(it, states)
+		if !checklisttree.IsFinalState(st, states) {
 			openCounts[cid]++
 		}
 	}
@@ -204,7 +202,7 @@ func compareEntries(a, b Entry) int {
 }
 
 func isSpacer(t domain.Record) bool {
-	return t.BoolProp("spacer") || (strings.TrimSpace(t.StringProp("title")) == "" && strings.TrimSpace(t.StringProp("body")) == "")
+	return t.BoolProp("spacer") || checklisttree.IsBlank(t)
 }
 
 // IndexOf returns the index of listID in entries, or 0 if not found and entries is non-empty (-1 if empty).
@@ -299,35 +297,5 @@ func FilterChecklistItems(items []domain.Record, listID string) []domain.Record 
 	if len(raw) == 0 {
 		return nil
 	}
-	slices.SortStableFunc(raw, func(a, b domain.Record) int {
-		return cmp.Or(cmp.Compare(a.IntProp("order"), b.IntProp("order")), a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
-	})
-	byID, children := make(map[string]bool, len(raw)), make(map[string][]domain.Record, len(raw))
-	for _, it := range raw {
-		byID[it.ID] = true
-	}
-	var roots []domain.Record
-	for _, it := range raw {
-		if pid := strings.TrimSpace(it.StringProp("parentId")); pid != "" && pid != it.ID && byID[pid] {
-			children[pid] = append(children[pid], it)
-		} else {
-			roots = append(roots, it)
-		}
-	}
-	out, seen := make([]domain.Record, 0, len(raw)), make(map[string]bool, len(raw))
-	var visit func(domain.Record)
-	visit = func(rec domain.Record) {
-		if seen[rec.ID] {
-			return
-		}
-		seen[rec.ID] = true
-		out = append(out, rec)
-		for _, ch := range children[rec.ID] {
-			visit(ch)
-		}
-	}
-	for _, r := range append(roots, raw...) {
-		visit(r)
-	}
-	return out
+	return checklisttree.OrderItemTree(raw)
 }

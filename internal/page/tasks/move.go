@@ -60,7 +60,7 @@ func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
 		if targetKind == "checklist_item" {
 			newLevel := len(fv.ancestors(prevSibID)) + 2
 			p.b.setPendingFocus(targetID)
-			return append(effects, page.Patch{Ref: domain.Ref{Kind: "checklist_item", ID: targetID}, Props: map[string]any{"parentId": prevSibID, "level": newLevel}})
+			return append(effects, page.Patch{Ref: domain.Ref{Kind: "checklist_item", ID: targetID}, Props: map[string]any{"parentId": prevSibID, "level": newLevel}, Action: "task.indent"})
 		}
 		runArgs := map[string]any{
 			"id":       targetID,
@@ -76,9 +76,9 @@ func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
 			return append(effects, page.Status{Text: "Already at top level"})
 		}
 		newParent := fv.parent(curParent)
-		newLevel := max(1, len(fv.ancestors(curParent)))
+		newLevel := len(fv.ancestors(curParent)) + 1
 		p.b.setPendingFocus(targetID)
-		return append(effects, page.Patch{Ref: domain.Ref{Kind: "checklist_item", ID: targetID}, Props: map[string]any{"parentId": newParent, "level": newLevel}})
+		return append(effects, page.Patch{Ref: domain.Ref{Kind: "checklist_item", ID: targetID}, Props: map[string]any{"parentId": newParent, "level": newLevel}, Action: "task.outdent"})
 	}
 
 	runArgs := map[string]any{"id": targetID}

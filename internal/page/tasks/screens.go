@@ -104,7 +104,7 @@ func (f *taskForest) of(s page.Snapshot) *taskForest {
 	if f.built && projectionHost(s) != nil {
 		return f
 	}
-	v, at, layout := page.Version(s, "task", "checklist"), page.Version(s, "setting"), f.layout
+	v, at, layout := page.Version(s, "task", "checklist", "checklist_item"), page.Version(s, "setting"), f.layout
 	if !f.built || f.settings != at {
 		layout = settingText(s, settingTasksList)
 	}
@@ -114,7 +114,14 @@ func (f *taskForest) of(s page.Snapshot) *taskForest {
 		if len(tasks) == 0 {
 			tasks = allTasks(s)
 		}
-		f.trees = readDoneTrees(tasks, s)
+		if items := unfilteredChecklistItems(s); len(items) > 0 {
+			combined := make([]domain.Record, 0, len(tasks)+len(items))
+			combined = append(combined, tasks...)
+			combined = append(combined, items...)
+			f.trees = readDoneTrees(combined, s)
+		} else {
+			f.trees = readDoneTrees(tasks, s)
+		}
 		f.built, f.version, f.layout = true, v, layout
 	}
 	f.settings = at

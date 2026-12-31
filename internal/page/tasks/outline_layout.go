@@ -25,6 +25,7 @@ type outline struct {
 	covered  bool // something lies over the page, so that no task is active
 	away     bool // the keys are not in the page, so that the task at the cursor is not lit
 	fv       taskFoldView
+	states   []string
 	tasks    []domain.Record
 	cur      int
 	cols     *lanesColumns // of the lanes layout
@@ -81,7 +82,7 @@ const maxStickyAncestors = 3 // so many of the tasks that hold the one with the 
 
 // layOut lays out the rows of fv. pal is only needed to draw them.
 func (p *Page) layOut(size value.Size, fv taskFoldView, cur int, covered bool, pal render.Palette, s page.Snapshot) outline {
-	ol := outline{groups: p.index.of(s), size: size, modal: p.modal, covered: covered, fv: fv, tasks: fv.rows(), cur: cur, folding: p.foldingEnabled(s), pills: refpill.For(s)}
+	ol := outline{groups: p.index.of(s), size: size, modal: p.modal, covered: covered, fv: fv, states: p.activeChecklistStateNames(s), tasks: fv.rows(), cur: cur, folding: p.foldingEnabled(s), pills: refpill.For(s)}
 	ol.split = !p.modal && p.canSplit(s)
 	if cols, ok := p.lanesColumns(render.Rect{W: size.W, H: size.H}, s); ok {
 		ol.cols = &cols

@@ -3,12 +3,12 @@ package tasks
 import (
 	"cmp"
 	_ "embed"
-	"fmt"
 	"strconv"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/checklisttree"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/refpill"
@@ -125,7 +125,7 @@ func rowValues(ol outline, r shownRow) []value.Field {
 	}
 	out := []value.Field{declarative.Text("is", r.is), number("space", r.space), number("strip", strip), number("edge", strip+1)}
 	if r.is == "divider" {
-		label := fmt.Sprintf("Done (%d)", ol.fv.doneCount())
+		label := checklisttree.DoneDividerLabel(ol.states, ol.fv.doneCount())
 		return append(out, declarative.Text("label", label), declarative.Flag("ruled", ol.size.W-2-strip >= len(label)+7))
 	}
 	top, arrow, cells := atTop(r), "", 0
@@ -142,7 +142,7 @@ func rowValues(ol outline, r shownRow) []value.Field {
 	if ol.cols != nil {
 		cells = ol.size.W - 1 - ol.cols.textEnd
 	}
-	status, priority := itemStatus(r.task), r.task.StringProp("priority")
+	status, priority := effectiveItemStatus(r.task, r.laid.cfg), r.task.StringProp("priority")
 	statusTone := status
 	if st, ok := domain.FindListState(r.laid.cfg.states, status); ok && st.Color != "" {
 		statusTone = st.Color
@@ -309,11 +309,12 @@ func (p *Page) paintStrip(ol outline, row shownRow, owner render.Rect, at declar
 
 // styleRow gives a task its colors.
 func (p *Page) styleRow(ol outline, row *shownRow, pal render.Palette, s page.Snapshot) {
-	t, status := row.task, itemStatus(row.task)
+	t := row.task
 	cfg := row.laid.cfg
 	if len(cfg.states) == 0 {
 		cfg = checklistConfigFor(t, s)
 	}
+	status := effectiveItemStatus(t, cfg)
 	starred, done, written := t.BoolProp("starred"), domain.IsTerminalState(cfg.states, status), !ol.modal || t.TaskBody() != ""
 	icon, color := s.Style("task")
 	styledGutter, strike := tasksGutterStylingEnabled(s), tasksDoneStrikethroughEnabled(s)

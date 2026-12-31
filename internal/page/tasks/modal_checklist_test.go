@@ -113,3 +113,67 @@ func TestTasksModalDefaultsToActiveProjectPinnedChecklist(t *testing.T) {
 		t.Fatalf("expected active project pinned checklist cl-alpha, got focused=%+v extra=%+v", f.Focused, f.Extra)
 	}
 }
+
+func TestTasksModalChecklistDoneSectionAndHeaderProgress(t *testing.T) {
+	_, modalSpec := Specs()
+	modal := modalSpec.New()
+	s := newFakeSnap()
+	s.records["checklist"] = []domain.Record{
+		rec("checklist", domain.DefaultTasksChecklistID, map[string]any{"title": "Tasks", "isDefault": true, "pinned": true, "order": 0}),
+		rec("checklist", "cl-shop", map[string]any{"title": "Groceries", "states": []string{"open", "bought"}, "order": 1}),
+	}
+	s.records["checklist_item"] = []domain.Record{
+		rec("checklist_item", "ci-milk", map[string]any{"title": "Oat milk", "checklistId": "cl-shop", "state": "bought", "level": 1, "order": 10}),
+		rec("checklist_item", "ci-bread", map[string]any{"title": "Sourdough", "checklistId": "cl-shop", "state": "open", "level": 1, "order": 20}),
+	}
+
+	modal.Do(page.Show{Record: s.records["checklist"][1]}, s)
+	scr := renderScreen(modal, s, 100, 26)
+	txt := screenPlain(scr)
+	if !strings.Contains(txt, "Bought (1)") {
+		t.Fatalf("expected custom terminal divider 'Bought (1)' for checklist_item done section:\n%s", txt)
+	}
+	if !strings.Contains(txt, "✓1/2") {
+		t.Fatalf("expected checklist progress '✓1/2' in modal header:\n%s", txt)
+	}
+	// Open item 'Sourdough' must appear above completed 'Oat milk'.
+	if strings.Index(txt, "Sourdough") > strings.Index(txt, "Oat milk") {
+		t.Fatalf("expected open checklist_item above completed section:\n%s", txt)
+	}
+
+	// Completing the second checklist_item invalidates taskForest and updates progress to ✓2/2.
+	s.records["checklist_item"][1].Props["state"] = "bought"
+	s.version++
+	scrAllDone := renderScreen(modal, s, 100, 26)
+	txtAllDone := screenPlain(scrAllDone)
+	if !strings.Contains(txtAllDone, "✓2/2") {
+		t.Fatalf("expected updated checklist progress '✓2/2' after completing item:\n%s", txtAllDone)
+	}
+}
+
+func TestTasksModalChecklistItemIndentOutdentLevels(t *testing.T) {
+	_, modalSpec := Specs()
+	modal := modalSpec.New()
+	s := newFakeSnap()
+	s.records["checklist"] = []domain.Record{
+		rec("checklist", "cl-nest", map[string]any{"title": "Nested", "states": []string{"open", "done"}, "order": 1}),
+	}
+	s.records["checklist_item"] = []domain.Record{
+		rec("checklist_item", "ci1", map[string]any{"title": "Root", "checklistId": "cl-nest", "state": "open", "level": 1, "order": 10}),
+		rec("checklist_item", "ci2", map[string]any{"title": "Child", "checklistId": "cl-nest", "parentId": "ci1", "state": "open", "level": 2, "order": 20}),
+		rec("checklist_item", "ci3", map[string]any{"title": "Grandchild", "checklistId": "cl-nest", "parentId": "ci2", "state": "open", "level": 3, "order": 30}),
+	}
+	modal.Do(page.Show{Record: s.records["checklist"][0]}, s)
+	modal.Do(page.Select{Index: 2}, s)
+	effs := modal.Do(page.Command{Name: "outdent"}, s)
+	var patch page.Patch
+	found := false
+	for _, ef := range effs {
+		if pt, ok := ef.(page.Patch); ok {
+			patch, found = pt, true
+		}
+	}
+	if !found || patch.Ref != (domain.Ref{Kind: "checklist_item", ID: "ci3"}) || patch.Props["parentId"] != "ci1" || patch.Props["level"] != 2 || patch.Action != "task.outdent" {
+		t.Fatalf("expected outdent patch parentId=ci1 level=2 action=task.outdent, got %#v", effs)
+	}
+}

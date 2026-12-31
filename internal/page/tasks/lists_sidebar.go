@@ -7,6 +7,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/checklisttree"
 	"ofam.dev/mabuchii/internal/page/tasks/lists"
 	"ofam.dev/mabuchii/internal/render"
 )
@@ -86,6 +87,35 @@ func allChecklistItems(s page.Snapshot) []domain.Record {
 	return slices.Collect(s.Records("checklist_item"))
 }
 
+func unfilteredChecklistItems(s page.Snapshot) []domain.Record {
+	if s == nil {
+		return nil
+	}
+	if found := s.Find("checklist_item", ""); len(found) > 0 {
+		return found
+	}
+	return allChecklistItems(s)
+}
+
+func (p *Page) activeChecklistStateNames(s page.Snapshot) []string {
+	if !p.modal || modalChecklistMode(s) || p.modalScoped {
+		if cl, ok := p.activeChecklistRecord(s); ok {
+			return checklisttree.ParseStatesFor(cl)
+		}
+	}
+	return domain.ListStateNames(domain.DefaultTaskStates())
+}
+
+func (p *Page) unfilteredListRecords(s page.Snapshot) []domain.Record {
+	listID := p.selectedListID()
+	tree := lists.FilterTasks(s.TaskTree(), listID)
+	items := lists.FilterChecklistItems(unfilteredChecklistItems(s), listID)
+	if len(items) == 0 {
+		return tree
+	}
+	return append(tree, items...)
+}
+
 // ActiveChecklistID returns the active checklist ID for new task creation.
 func (p *Page) ActiveChecklistID() string {
 	if p.modal && !p.modalScoped && strings.TrimSpace(p.activeListID) == "" {
@@ -159,6 +189,11 @@ func (p *Page) defaultModalListID(s page.Snapshot) string {
 	if id := p.b.stoodOn(); id != "" {
 		if tk, ok := s.Record(domain.Ref{Kind: "task", ID: id}); ok && !tk.BoolProp("archived") {
 			return domain.TaskChecklistID(tk)
+		}
+		if ci, ok := s.Record(domain.Ref{Kind: "checklist_item", ID: id}); ok && !ci.BoolProp("archived") {
+			if cid := strings.TrimSpace(ci.StringProp("checklistId")); cid != "" {
+				return cid
+			}
 		}
 	}
 	entries := p.listsEntries(s)
@@ -234,7 +269,7 @@ func (p *Page) listScopedAllTasks(s page.Snapshot) []domain.Record {
 			base = s.Find("task", "")
 		}
 		tasks := lists.FilterTasks(base, p.activeListID)
-		items := lists.FilterChecklistItems(allChecklistItems(s), p.activeListID)
+		items := lists.FilterChecklistItems(unfilteredChecklistItems(s), p.activeListID)
 		if len(items) == 0 {
 			return tasks
 		}

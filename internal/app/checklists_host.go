@@ -103,6 +103,8 @@ func (a *App) openUnifiedChecklistModalAction(args map[string]any) (dispatch.Res
 		}
 		hasItems = slices.ContainsFunc(a.search.findRecords("task", ""), func(t domain.Record) bool {
 			return domain.TaskChecklistID(t) == cl.ID
+		}) || slices.ContainsFunc(a.search.findRecords("checklist_item", ""), func(it domain.Record) bool {
+			return !it.BoolProp("archived") && strings.TrimSpace(it.StringProp("migratedToTaskId")) == "" && strings.TrimSpace(it.StringProp("checklistId")) == cl.ID
 		})
 	} else {
 		props := map[string]any{"title": cmp.Or(strings.TrimSpace(domain.FormatValue(args["title"])), "Quick Checklist"), "states": checklists.DefaultStates()}

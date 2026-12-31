@@ -6,6 +6,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/checklisttree"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/tasks/lists"
 	"ofam.dev/mabuchii/internal/render"
@@ -128,6 +129,15 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 		}
 		if len(tasks) > 0 {
 			head.most(head.room()-14, fmt.Sprintf("%d/%d", cur+1, len(tasks)), "muted", "").skip(1)
+		}
+		if p.modalScoped || modalChecklistMode(s) {
+			if done, total := checklisttree.Progress(p.listScopedAllTasks(s), p.activeChecklistStateNames(s), tasksKeepSpacersEnabled(s)); total > 0 && head.room() > 20 {
+				tone := "muted"
+				if done == total {
+					tone = "emerald"
+				}
+				head.most(head.room()-14, fmt.Sprintf("✓%d/%d", done, total), tone, "").skip(1)
+			}
 		}
 		if label, fill, ok := scopeChip(s, 16); ok && head.room() >= 10+runewidth.StringWidth(label)+2 && head.room() > 14 {
 			head.chip(label, "bg", fill)

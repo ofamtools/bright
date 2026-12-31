@@ -66,6 +66,16 @@ func itemStatus(t domain.Record) string {
 	return t.StringProp("status")
 }
 
+func effectiveItemStatus(t domain.Record, cfg taskChecklistConfig) string {
+	if st := strings.TrimSpace(itemStatus(t)); st != "" {
+		return st
+	}
+	if len(cfg.states) > 0 {
+		return cfg.states[0].Name
+	}
+	return ""
+}
+
 func itemChecklistID(t domain.Record) string {
 	if t.Kind == "checklist_item" {
 		return strings.TrimSpace(t.StringProp("checklistId"))
@@ -111,7 +121,7 @@ func checklistConfigFor(t domain.Record, s page.Snapshot) taskChecklistConfig {
 // isTaskTerminal reports whether t's status is a terminal state in its owning checklist.
 func isTaskTerminal(t domain.Record, s page.Snapshot) bool {
 	cfg := checklistConfigFor(t, s)
-	return domain.IsTerminalState(cfg.states, itemStatus(t))
+	return domain.IsTerminalState(cfg.states, effectiveItemStatus(t, cfg))
 }
 
 // listStateIndex returns the matched ListState and its 0-based index in states, or -1.

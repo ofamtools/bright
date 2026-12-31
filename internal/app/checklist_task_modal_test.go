@@ -150,3 +150,87 @@ func TestQuickTaskModalOperatesOnChecklistsAndChecklistItems(t *testing.T) {
 		t.Fatalf("opt-out should show flat all-tasks modal without Lists sidebar:\n%s", scrOff)
 	}
 }
+
+func TestTasksModalSidebarBindingsAndReopenChecklistItems(t *testing.T) {
+	ctx := context.Background()
+	a := newTasksModalTestApp(t, 120, 32, "Default task")
+	if _, err := a.store.Create(ctx, "checklist", "cl-ops", map[string]any{
+		"title":  "Ops Checklist",
+		"states": []string{"open", "done"},
+		"order":  1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.store.Create(ctx, "checklist_item", "ci-ops-1", map[string]any{
+		"title":       "Check alerts",
+		"checklistId": "cl-ops",
+		"state":       "open",
+		"level":       1,
+		"order":       10,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.reloadCache()
+
+	// Open quick task modal (T), focus Lists sidebar (h), move to Ops Checklist (j).
+	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+	a.HandleKeyForTest(keymap.Key{Name: "h", Rune: 'h'})
+	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+
+	// Pin via `p` in modal Lists sidebar.
+	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	a.refreshCacheIfNeeded()
+	cl, err := a.store.Get(ctx, domain.Ref{Kind: "checklist", ID: "cl-ops"})
+	if err != nil || !cl.BoolProp("pinned") {
+		t.Fatalf("expected p in modal sidebar to pin cl-ops, got pinned=%v err=%v", cl.BoolProp("pinned"), err)
+	}
+
+	// Rename via `r` in modal Lists sidebar.
+	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
+	typeKeysForTest(a, "Ops Runbook")
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	a.refreshCacheIfNeeded()
+	cl, err = a.store.Get(ctx, domain.Ref{Kind: "checklist", ID: "cl-ops"})
+	if err != nil || cl.Title() != "Ops Runbook" {
+		t.Fatalf("expected r in modal sidebar to rename cl-ops, got %q (err=%v)", cl.Title(), err)
+	}
+
+	// Edit states via `S` in modal Lists sidebar.
+	a.HandleKeyForTest(keymap.Key{Name: "S", Rune: 'S'})
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
+	typeKeysForTest(a, "open, verified, shipped")
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	a.refreshCacheIfNeeded()
+	cl, err = a.store.Get(ctx, domain.Ref{Kind: "checklist", ID: "cl-ops"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := domain.ListStateNames(domain.ParseListStates(cl.Props["states"]))
+	if len(states) != 3 || states[2] != "shipped" {
+		t.Fatalf("expected S in modal sidebar to persist custom states, got %v", states)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	// Reopening cl-ops via checklist.new_modal --id must recognize existing checklist_item
+	// records and NOT create a spurious blank task or enter insert mode.
+	beforeTasks, err := a.store.List(ctx, domain.Query{Kind: "task", Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.executeBoundAction("checklist.new_modal", map[string]any{"id": "cl-ops"})
+	if !a.ui.tasksModalOpen() || a.ui.isOverlayInsert() {
+		t.Fatalf("expected checklist.new_modal on checklist_item list to open in normal mode, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	afterTasks, err := a.store.List(ctx, domain.Query{Kind: "task", Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterTasks) != len(beforeTasks) {
+		t.Fatalf("checklist.new_modal created spurious task(s): before=%d after=%d", len(beforeTasks), len(afterTasks))
+	}
+	f, ok := a.modalFacts(overlayTasks)
+	if !ok || f.Extra["checklistId"] != "cl-ops" || f.Focused.Kind != "checklist_item" || f.Focused.ID != "ci-ops-1" {
+		t.Fatalf("expected cl-ops ci-ops-1 focused, got ok=%v focused=%+v extra=%+v", ok, f.Focused, f.Extra)
+	}
+}

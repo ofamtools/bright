@@ -910,7 +910,7 @@ func (p *Page) viewTasks(s page.Snapshot) (all, base []domain.Record) {
 	// Insert-mode filter immunity: while editing/creating a task under an active left-tree
 	// filter, keep the edited task and its entire ancestor chain visible until insert exits.
 	if immuneID != "" && strings.TrimSpace(s.Search()) != "" {
-		tree := lists.FilterTasks(s.TaskTree(), p.selectedListID())
+		tree := p.unfilteredListRecords(s)
 		if len(tree) == 0 {
 			tree = all
 		}
