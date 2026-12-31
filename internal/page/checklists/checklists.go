@@ -106,10 +106,9 @@ func cmd(name, mode, when, act, arg string) page.Key {
 
 func insertKeys() []page.Key {
 	return []page.Key{
-		cmd("esc", "insert", "listEditing", "commit_list", ""), cmd("enter", "insert", "listEditing", "commit_list_enter", ""),
-		cmd("esc", "insert", "statesEditing", "cancel_states", ""), cmd("enter", "insert", "statesEditing", "commit_states", ""),
+		cmd("esc", "insert", "listEditing", "commit_list", ""),
+		cmd("esc", "insert", "statesEditing", "cancel_states", ""),
 		cmd("esc", "insert", "itemEditing", "commit_item", ""),
-		cmd("enter", "insert", "itemEditing && pasting", "edit_space", ""), cmd("enter", "insert", "itemEditing && !pasting", "commit_item_and_new", ""),
 		cmd("tab", "insert", "itemEditing", "indent_item", ""), cmd("backtab", "insert", "itemEditing", "outdent_item", ""),
 	}
 }
@@ -127,7 +126,6 @@ func modalKeys() []page.Key {
 		cmd("S", "normal", "hasList", "edit_states", ""), cmd("E", "normal", "hasList", "edit_states", ""),
 		cmd("o", "normal", "!listsFocus && hasList", "insert_item_below", ""), cmd("O", "normal", "!listsFocus && hasList", "insert_item_above", ""),
 		cmd("i", "normal", "!listsFocus && hasList", "edit_item", "i"), cmd("A", "normal", "!listsFocus && hasList", "edit_item", "A"),
-		cmd("enter", "normal", "!listsFocus && hasList", "edit_item", "enter"),
 		cmd("tab", "normal", "!listsFocus && hasItem", "indent_item", ""), cmd("backtab", "normal", "!listsFocus && hasItem", "outdent_item", ""),
 		{Name: "space", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
 		{Name: "x", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
@@ -162,6 +160,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	f.Guards = maps.Clone(f.Extra)
 	delete(f.Guards, "checklistId")
+	if p.modal {
+		f.Guards["checklistModal"] = "true"
+	}
 	shown := of.Facts(s)
 	if f.Cursor = shown.Cursor; shown.HasFocused && panel == "checklist_item" {
 		f.Focused = shown.Focused
@@ -170,11 +171,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	case editNone:
 		return f
 	case editListTitle:
-		f.Extra["listEditing"] = "true"
+		f.Extra["listEditing"], f.Guards["listEditing"] = "true", "true"
 	case editListStates:
-		f.Extra["statesEditing"] = "true"
+		f.Extra["statesEditing"], f.Guards["statesEditing"] = "true", "true"
 	case editItemText:
-		f.Extra["itemEditing"], f.Extra["editID"] = "true", p.editID
+		f.Extra["itemEditing"], f.Guards["itemEditing"], f.Extra["editID"] = "true", "true", p.editID
 	}
 	f.Caret, f.TextLen, f.EditText = p.editBuf.Cursor(), p.editBuf.Len(), p.editBuf.String()
 	f.Extra["editText"] = f.EditText

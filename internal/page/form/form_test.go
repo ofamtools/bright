@@ -40,6 +40,10 @@ func openForm(ask Ask) (*Page, func(mode string, names ...string) []page.Effect)
 	p := spec.New().(*Page)
 	return p, func(mode string, names ...string) (out []page.Effect) {
 		for _, name := range names {
+			if mode == "insert" && name == "enter" {
+				out = append(out, p.Do(page.Command{Name: "save_edit"}, nil)...)
+				continue
+			}
 			for _, k := range spec.Keys {
 				if k.Name == name && k.Mode == mode && k.When != "pasting" {
 					out = append(out, p.Do(k.Intent, nil)...)
@@ -324,18 +328,13 @@ func TestFormBracketedPasteInsertsNewlineAndNarrowBadgeSurvives(t *testing.T) {
 		},
 	})
 	p := spec.New().(*Page)
-	// Verify bracketed paste keybinding inserts newline rather than saving/closing.
+	// Verify bracketed paste newline command inserts newline rather than saving/closing
+	// (enter in insert mode routes via bindings.json dialog==form && pasting -> newline).
 	p.Do(page.Command{Name: "act:i"}, nil)
-	var pasteIntent page.Intent
-	for _, k := range spec.Keys {
-		if k.Name == "enter" && k.Mode == "insert" && k.When == "pasting" {
-			pasteIntent = k.Intent
-		}
+	if got := p.Facts(nil).Guards["dialog"]; got != "form" {
+		t.Fatalf("form Facts.Guards[dialog] = %q, want form", got)
 	}
-	if pasteIntent == nil {
-		t.Fatal("missing pasting enter binding in form keys")
-	}
-	if eff := p.Do(pasteIntent, nil); eff != nil || !p.EditingText() {
+	if eff := p.Do(page.Command{Name: "newline"}, nil); eff != nil || !p.EditingText() {
 		t.Fatalf("pasting enter should keep editing and insert newline, got eff=%+v editing=%v", eff, p.EditingText())
 	}
 	if !strings.HasSuffix(p.EditText(), "\n") {
@@ -680,6 +679,14 @@ func TestDropdownFilterEnterPutsCaretAtEndForEveryKey(t *testing.T) {
 	items := []picker.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
 	spec := DropdownSpec(DropdownAsk{Title: "Options", Items: items})
 	press := func(dd *Dropdown, mode, key string) {
+		if key == "enter" {
+			if mode == "insert" {
+				dd.Do(page.Command{Name: "normal"}, nil)
+			} else {
+				dd.Do(page.Command{Name: "confirm"}, nil)
+			}
+			return
+		}
 		for _, k := range spec.Keys {
 			if k.Name == key && k.Mode == mode {
 				dd.Do(k.Intent, nil)

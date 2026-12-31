@@ -34,7 +34,7 @@ func TestAStepShowsHowItGoes(t *testing.T) {
 	if want := "Build: Claude is at work, after 31 minutes: folding · held up by: a sock · still to do: two shirts"; !ok || r.sentence() != want {
 		t.Errorf("%q, want %q", r.sentence(), want)
 	}
-	p.Do(page.Command{Name: "enter"}, s)
+	p.Do(page.Command{Name: "activate"}, s)
 	out := screenOf(p, s)
 	last := -1
 	for _, want := range []string{"HOW IT GOES  running for 34 minutes", "Mabuchii asks at 15:06: So long?", "31 minutes", "folding", "30 minutes", "26 minutes", "Mabuchii asked. It is busy, has not read it yet: Stuck?", "Not asked", "It worked without a break", "10 minutes", "Mabuchii asked: Done?"} {
@@ -59,7 +59,7 @@ func TestAStepShowsHowItGoes(t *testing.T) {
 	d.recs["check_in"][1].Props["stuck"], d.recs["check_in"][1].Props["decisionId"] = true, "why"
 	p = Spec().New().(*Page)
 	p.Do(page.Settle{W: 140, H: 40}, s)
-	p.Do(page.Command{Name: "enter"}, s)
+	p.Do(page.Command{Name: "activate"}, s)
 	if out := screenOf(p, s); !strings.Contains(out, "needs a look at step 1 of 1") || !strings.Contains(out, "it needs: a sock") {
 		t.Errorf("a stuck step does not say so:\n%s", out)
 	}

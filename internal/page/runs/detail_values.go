@@ -43,7 +43,7 @@ func (p *Page) readRunView(s page.Snapshot) declarative.Reading {
 		standing += ", " + long(s.Now().Sub(r.last())) + " ago"
 	}
 	dotRows := max(1, dotstrip.RecordRows(r.record(), s))
-	enter := commandKey(s, "enter", "enter")
+	enter := commandKey(s, "activate", "enter")
 	said := page.Hint("all it said", enter)
 	hint := page.JoinHints(said, page.Hint("what now", commandKey(s, "focus", "tab")))
 	if p.side == sideRight {
@@ -449,7 +449,7 @@ func (p *Page) readChangeSide(_ page.Snapshot) declarative.Reading {
 
 func (p *Page) changeHint(s page.Snapshot) string {
 	e := p.edit
-	enter := commandKey(s, "enter", "enter")
+	enter := commandKey(s, "activate", "enter")
 	back := page.Hint("back", "esc")
 	if set, ok := e.focused(); ok {
 		out := page.Hint("changes it", enter)

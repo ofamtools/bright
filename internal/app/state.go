@@ -614,6 +614,12 @@ func (a *App) baseFacts() domain.Facts {
 			f.Extra["finding"] = "true"
 		}
 	}
+	if !f.OverlayOpen && !a.ui.isSearchEditing() && !a.replyFocused() && here.Editing {
+		if f.Extra == nil {
+			f.Extra = map[string]string{}
+		}
+		f.Extra["pageEditing"] = "true"
+	}
 	if a.ui.settingBool(store.PageMinorModesSetting, true) {
 		if modeID := "minor.page." + f.Page; a.ui.isPageMinorModeDisabled(modeID) {
 			if f.Extra == nil {
@@ -651,6 +657,11 @@ func (a *App) baseFacts() domain.Facts {
 				f.AddMinorModes(mm)
 			}
 		}
+	} else if (a.ui.showsOverlay(overlayTasks) || a.ui.showsOverlay(overlayChecklist)) && len(here.Guards) > 0 {
+		if f.Extra == nil {
+			f.Extra = map[string]string{}
+		}
+		maps.Copy(f.Extra, here.Guards)
 	}
 	return f
 }

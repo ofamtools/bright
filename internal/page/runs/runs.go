@@ -518,7 +518,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		p.toRow(in.Index, s)
 		if in.Double {
 			p.refresh(s)
-			return p.command(page.Command{Name: "enter"}, s)
+			return p.command(page.Command{Name: "activate"}, s)
 		}
 	case "part":
 		p.side = sideSteps
@@ -527,7 +527,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		p.toSide(true, s)
 		p.toRow(parseIdx(in.ID, in.Index), s)
 		if in.Double {
-			return p.command(page.Command{Name: "enter"}, s)
+			return p.command(page.Command{Name: "activate"}, s)
 		}
 	case "opt":
 		if parts := strings.Split(in.ID, ":"); len(parts) == 3 {
@@ -537,7 +537,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			p.edit.toRow(rowIdx)
 			if sub > 0 {
 				p.edit.mark(sub - 1)
-				return p.command(page.Command{Name: "enter"}, s)
+				return p.command(page.Command{Name: "activate"}, s)
 			}
 		}
 	case "set_row":
@@ -545,7 +545,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			p.edit.toSide(kind == "setting")
 			p.edit.toRow(parseIdx(idxStr, in.Index))
 			if in.Double {
-				return p.command(page.Command{Name: "enter"}, s)
+				return p.command(page.Command{Name: "activate"}, s)
 			}
 		}
 	case "left", "setting":
@@ -555,7 +555,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			p.edit.mark(in.Sub - 1)
 		}
 		if in.Sub > 0 || in.Double {
-			return p.command(page.Command{Name: "enter"}, s)
+			return p.command(page.Command{Name: "activate"}, s)
 		}
 	}
 	return nil

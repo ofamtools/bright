@@ -35,6 +35,14 @@ func open(ask Ask) (*Page, func(mode string, s page.Snapshot, names ...string) [
 	p := spec.New().(*Page)
 	return p, func(mode string, s page.Snapshot, names ...string) (out []page.Effect) {
 		for _, name := range names {
+			if name == "enter" {
+				if mode == "insert" {
+					out = append(out, p.Do(page.Command{Name: "normal"}, s)...)
+				} else {
+					out = append(out, p.Do(page.Command{Name: "confirm"}, s)...)
+				}
+				continue
+			}
 			for _, k := range spec.Keys {
 				if k.Name == name && k.Mode == mode {
 					out = append(out, p.Do(k.Intent, s)...)

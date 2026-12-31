@@ -219,7 +219,7 @@ func TestModalEnterPickResultDirNavigationAndClose(t *testing.T) {
 	modal.SetDir(root)
 	modal.Do(page.Settle{W: 100, H: 26}, nil)
 
-	// Verify modal keys include esc, q, tab, v, 1-5, enter.
+	// Verify modal keys include esc, q, tab, v, 1-5 (enter routes via dialog==files in bindings.json).
 	hasKey := func(name, mode string) bool {
 		for _, k := range modalSpec.Keys {
 			if k.Name == name && k.Mode == mode {
@@ -228,14 +228,17 @@ func TestModalEnterPickResultDirNavigationAndClose(t *testing.T) {
 		}
 		return false
 	}
-	for _, k := range []string{"esc", "q", "tab", "v", "1", "2", "3", "4", "5", "enter"} {
+	for _, k := range []string{"esc", "q", "tab", "v", "1", "2", "3", "4", "5"} {
 		if !hasKey(k, "normal") {
 			t.Errorf("modalSpec.Keys missing normal key %q", k)
 		}
 	}
+	if got := modal.Facts(nil).Guards["dialog"]; got != "files" {
+		t.Errorf("modal Facts.Guards[dialog] = %q, want files", got)
+	}
 
 	// Focused on alpha/ (dir): enter opens alpha/ without Result or Close.
-	effs := modal.Do(page.Command{Name: "enter"}, nil)
+	effs := modal.Do(page.Command{Name: "open"}, nil)
 	if modal.Dir() != filepath.Join(root, "alpha") {
 		t.Fatalf("enter on dir in modal: dir = %s, want %s", modal.Dir(), filepath.Join(root, "alpha"))
 	}
@@ -252,7 +255,7 @@ func TestModalEnterPickResultDirNavigationAndClose(t *testing.T) {
 	if modal.FocusedPath() != guidePath {
 		t.Fatalf("expected guide.md focused, got %s", modal.FocusedPath())
 	}
-	effs = modal.Do(page.Command{Name: "enter"}, nil)
+	effs = modal.Do(page.Command{Name: "open"}, nil)
 	var picked *Picked
 	var closed bool
 	for _, e := range effs {
@@ -279,7 +282,7 @@ func TestModalEnterPickResultDirNavigationAndClose(t *testing.T) {
 	modal.Do(page.Select{Index: 2}, nil) // main.go
 	modal.Do(page.Command{Name: "mark"}, nil)
 	modal.Do(page.Command{Name: "mark"}, nil) // README.md
-	effs = modal.Do(page.Command{Name: "enter"}, nil)
+	effs = modal.Do(page.Command{Name: "open"}, nil)
 	picked = nil
 	closed = false
 	for _, e := range effs {

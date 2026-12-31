@@ -333,7 +333,7 @@ func TestTheWheelStaysPastTheEnd(t *testing.T) {
 	a.switchPage(pagePipelines)
 	rec, _ := a.lib.storedRecord(domain.Ref{Kind: "run", ID: "run-long"})
 	a.tell(pagePipelines, page.Show{Record: rec})
-	a.tell(pagePipelines, page.Command{Name: "enter"})
+	a.tell(pagePipelines, page.Command{Name: "activate"})
 	a.tell(pagePipelines, page.Command{Name: "output"})
 	renderFrameForMouse(a)
 	if f, _ := a.hostedFacts(); f.Extra["view"] != "output" {

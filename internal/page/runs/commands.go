@@ -19,7 +19,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		}
 	}
 	switch c.Name {
-	case "enter":
+	case "activate":
 		return p.enter(s)
 	case "space":
 		if p.view == viewList {

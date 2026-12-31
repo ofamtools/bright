@@ -248,8 +248,8 @@ func TestARunOffersOnlyWhatCanBeDone(t *testing.T) {
 	d.run("waits", "needs_input", time.Hour, "Waiting", page.StepResult{ID: "look", Name: "Look", Kind: "gate", Status: "needs_input"})
 	d.recs["run"][0].Props["branch"] = "fix/doors"
 	p, do := newPage(t, d)
-	do(page.Command{Name: "enter"})
-	for command, action := range map[string]string{"enter": "pipeline.advance", "stop": "pipeline.cancel"} {
+	do(page.Command{Name: "activate"})
+	for command, action := range map[string]string{"activate": "pipeline.advance", "stop": "pipeline.cancel"} {
 		got := do(page.Command{Name: command})
 		if len(got) != 1 {
 			t.Fatalf("%s: %v", command, got)
@@ -264,7 +264,7 @@ func TestARunOffersOnlyWhatCanBeDone(t *testing.T) {
 		t.Error("note should prompt directly")
 	}
 	d.off = "pipelines.confirm_actions"
-	if got := do(page.Command{Name: "enter"}); fmt.Sprint(got) != fmt.Sprint([]page.Effect{page.Run{Action: "pipeline.advance", Args: map[string]any{"runId": "waits"}}}) {
+	if got := do(page.Command{Name: "activate"}); fmt.Sprint(got) != fmt.Sprint([]page.Effect{page.Run{Action: "pipeline.advance", Args: map[string]any{"runId": "waits"}}}) {
 		t.Errorf("enter on the first choice: %v", got)
 	}
 	d.busy, p.stamp = nil, ""
@@ -285,7 +285,7 @@ func TestARunOffersOnlyWhatCanBeDone(t *testing.T) {
 func TestChangeAPipeline(t *testing.T) {
 	d := newStore()
 	p, do := newPage(t, d)
-	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "activate"})
 	out := screen(p, d)
 	for _, want := range []string{
 		"Claude does “Build it”.", "(back to “Build it” if it fails, at most 5 times).", "Then you check “Look”.",
@@ -301,7 +301,7 @@ func TestChangeAPipeline(t *testing.T) {
 	}
 	do(page.Command{Name: "focus"}) // nothing on the right of the pipeline's own rows
 	do(page.Select{Index: 3})       // the test step
-	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "activate"})
 	at := slices.IndexFunc(p.edit.settings(), func(s setting) bool { return s.id() == "fails" })
 	do(page.Select{Index: at})
 	do(page.Column{Step: -1})

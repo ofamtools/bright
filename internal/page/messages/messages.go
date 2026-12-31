@@ -101,7 +101,7 @@ func live(s page.Snapshot, rec domain.Record) domain.Record {
 func keys() (out []page.Key) {
 	for _, k := range [][2]string{
 		{"space", "check"}, {"s", "send"}, {"n", "now"}, {"f", "resolve_box"}, {"t", "move"}, {"w", "wait"},
-		{"esc", "wait"}, {"q", "wait"}, {"enter", "read"}, {"e", "edit"}, {"x", "drop"},
+		{"esc", "wait"}, {"q", "wait"}, {"e", "edit"}, {"x", "drop"},
 	} {
 		out = append(out, page.Key{Name: k[0], Mode: "normal", Intent: page.Command{Name: k[1]}})
 	}
@@ -118,6 +118,7 @@ func (p *Page) current() (int, row, bool) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Cursor.HasViewport, f.Cursor.InHistory = false, false
+	f.Guards = map[string]string{"dialog": "messages"}
 	if p.reading {
 		f.Cursor = page.Cursor{At: p.top, Size: p.last + 1, RowHeight: 1}
 	}

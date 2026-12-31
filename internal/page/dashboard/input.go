@@ -221,7 +221,7 @@ func (p *Page) wheel(in page.Wheel) {
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	row, _ := p.view.Row()
 	switch in.Name {
-	case "enter":
+	case "activate":
 		if g, ok := p.view.GaugeAt(p.view.Gauge); ok && p.view.OnGauges {
 			p.filterBy(g.Section, g.Filter)
 			return nil
@@ -275,6 +275,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return p.add(s)
 	case "leave":
 		return p.leave()
+	case "paste_space":
+		if p.edit != nil {
+			p.edit.TypeRune(' ')
+		}
 	case "save":
 		return p.save(s)
 	case "noise":

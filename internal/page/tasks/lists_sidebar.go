@@ -300,6 +300,7 @@ func (p *Page) listsFacts(s page.Snapshot, extra map[string]string) page.Facts {
 		f.Focused, f.HasFocused = entries[at].Record, true
 		extra["checklistId"] = entries[at].ID
 	}
+	p.addTasksGuards(&f, extra)
 	return f
 }
 

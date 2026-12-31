@@ -98,7 +98,7 @@ func TestNavigateEnterUpAndDirectJumpPrototypes(t *testing.T) {
 	p := newTestPage(t, root)
 
 	// First entry is alpha/ (dirs sorted first). Enter it.
-	p.Do(page.Command{Name: "enter"}, nil)
+	p.Do(page.Command{Name: "open"}, nil)
 	if p.Dir() != filepath.Join(root, "alpha") {
 		t.Fatalf("expected to enter alpha, got %s", p.Dir())
 	}
@@ -216,9 +216,9 @@ func TestJumpRootInTreePrototype(t *testing.T) {
 	p := newTestPage(t, root)
 	p.Do(page.Command{Name: "proto_3"}, nil) // protoTree
 	// Expand alpha and alpha/nested.
-	p.Do(page.Command{Name: "enter"}, nil) // expands alpha
-	p.Do(page.Select{Index: 1}, nil)       // nested (inside alpha)
-	p.Do(page.Command{Name: "enter"}, nil) // expands nested
+	p.Do(page.Command{Name: "open"}, nil) // expands alpha
+	p.Do(page.Select{Index: 1}, nil)      // nested (inside alpha)
+	p.Do(page.Command{Name: "open"}, nil) // expands nested
 	// Tree items: alpha(0,d0), nested(1,d1), deep.go(2,d2), guide.md(3,d1), beta(4,d0), main.go(5,d0), README.md(6,d0)
 	// Start on deep.go (depth 2).
 	p.Do(page.Select{Index: 2}, nil)

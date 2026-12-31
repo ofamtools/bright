@@ -193,8 +193,6 @@ func keys() []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
 	rows := []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("stop_edit")},
-		{Name: "enter", Mode: "insert", When: "pasting", Intent: cmd("newline")},
-		{Name: "enter", Mode: "insert", When: "!pasting", Intent: cmd("save_edit")},
 		{Name: "tab", Mode: "insert", When: "pasting", Intent: page.Type{Rune: '\t'}},
 		{Name: "tab", Mode: "insert", When: "!exMode && !pasting", Intent: cmd("save_and_next")},
 		{Name: "backtab", Mode: "insert", When: "!exMode", Intent: cmd("save_and_prev")},
@@ -259,11 +257,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	p.readRules(s)
 	p.syncNav()
 	extra := map[string]string{"form": "true"}
-	var guards map[string]string
+	guards := map[string]string{"dialog": "form"}
 	var minorModes []string
 	if !p.flip {
 		extra["formActive"] = "true"
-		guards = map[string]string{"formActive": "true"}
+		guards["formActive"] = "true"
 		minorModes = []string{"minor.trait.form"}
 	}
 	if p.draft {
@@ -279,6 +277,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		}
 	}
 	editing := p.editingText || p.exMode
+	if editing {
+		guards["formEditing"] = "true"
+	}
 	caret, textLen, editText := p.editBuf.Cursor(), p.editBuf.Len(), p.editBuf.String()
 	if p.exMode {
 		caret, textLen, editText = p.exBuf.Cursor(), p.exBuf.Len(), p.exBuf.String()

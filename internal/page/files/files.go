@@ -154,7 +154,6 @@ func modalKeys() []page.Key {
 	}
 	add("tab v", "normal", "proto_next")
 	add("backtab shift+tab V", "normal", "proto_prev")
-	add("enter", "normal", "enter")
 	add("backspace", "normal", "up")
 	add("space", "normal", "mark")
 	add("c", "normal", "clear_marks")
@@ -252,15 +251,16 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		"view":      meta.id,
 		"focus":     focus,
 	}
+	guards := map[string]string{}
 	if p.modal {
 		extra["modal"] = "true"
+		guards["dialog"] = "files"
 	} else {
 		extra["nestedNav"] = "true"
 	}
 	if p.searching {
 		extra["searching"] = "true"
 	}
-	guards := map[string]string{}
 	if sc, roots, ok := resolveScopeRoots(s); ok {
 		extra["scope"] = sc.ID
 		if len(roots) > 0 {
@@ -723,7 +723,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		return p.switchProto(protoCommander)
 	case "proto_5":
 		return p.switchProto(protoGrid)
-	case "enter":
+	case "open":
 		return p.goRight(true, s)
 	case "up":
 		return p.goLeft()

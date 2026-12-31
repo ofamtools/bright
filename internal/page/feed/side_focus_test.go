@@ -178,8 +178,9 @@ func TestFeedSideFocusAttachVsPrimaryExpandAndDrawFocusChrome(t *testing.T) {
 		t.Fatalf("primary enter effects = %+v, want OpenModal card", effs)
 	}
 
-	// Verify key table routes enter/i/a to side_attach when sideFocused, and preserves vim/expand when !sideFocused.
-	for _, name := range []string{"enter", "i", "a"} {
+	// Verify key table routes i/a to side_attach when sideFocused, and preserves vim when !sideFocused
+	// (enter routes via minor.page.feed bindings in bindings.json using Facts.Guards["sideFocused"]).
+	for _, name := range []string{"i", "a"} {
 		hasSide, hasPrimary := false, false
 		for _, k := range fullSpec.Keys {
 			if k.Mode != "normal" || k.Name != name {

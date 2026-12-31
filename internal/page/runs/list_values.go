@@ -491,7 +491,7 @@ func (p *Page) listHint(l line, s page.Snapshot) string {
 	}
 	space := func(label string) string { return hint(label, "space", "space") }
 	if _, ok := l.ofStep(); ok {
-		return page.JoinHints(hint("inspect step", "enter", "enter"), space("close steps"),
+		return page.JoinHints(hint("inspect step", "activate", "enter"), space("close steps"),
 			page.Hint("parent", page.MotionKey(s, "column", -1, "h")), findHint(s))
 	}
 	fold := space("its steps")
@@ -504,7 +504,7 @@ func (p *Page) listHint(l line, s page.Snapshot) string {
 		if !p.open[l.id()] {
 			fold = space("its runs")
 		}
-		out := hint("open it", "enter", "enter")
+		out := hint("open it", "activate", "enter")
 		if l.isSet() {
 			out = ""
 		}
@@ -515,7 +515,7 @@ func (p *Page) listHint(l line, s page.Snapshot) string {
 		return page.JoinHints(out, findHint(s))
 	}
 	if r, ok := l.ofRun(); ok {
-		out := page.JoinHints(hint("open", "enter", "enter"), fold)
+		out := page.JoinHints(hint("open", "activate", "enter"), fold)
 		switch r.state() {
 		case asking:
 			out = page.JoinHints(out, hint("it is good", "yes", "a"))
@@ -538,7 +538,7 @@ func (p *Page) listHint(l line, s page.Snapshot) string {
 		return page.JoinHints(out, hint("change", "change", "e"), create, findHint(s))
 	}
 	if _, ok := l.ofPipe(); ok {
-		return page.JoinHints(hint("change it", "enter", "enter"), fold, hint("start it", "again", "r"), create, away, findHint(s))
+		return page.JoinHints(hint("change it", "activate", "enter"), fold, hint("start it", "again", "r"), create, away, findHint(s))
 	}
-	return hint("show or fold them", "enter", "enter")
+	return hint("show or fold them", "activate", "enter")
 }

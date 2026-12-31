@@ -149,6 +149,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.modal {
 		vis := p.visible(s)
 		at := p.b.at(len(vis))
+		extra["tasksModal"] = "true"
 		extra["taskIdx"] = strconv.Itoa(at)
 		extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
 		if p.modalScoped && p.activeListID != "" {
@@ -180,6 +181,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if len(vis) > 0 {
 			f.Focused, f.HasFocused = vis[at], true
 		}
+		p.addTasksGuards(&f, extra)
 		return f
 	}
 
@@ -266,6 +268,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if len(rows) > 0 {
 			f.Focused, f.HasFocused = rows[at].pane, true
 		}
+		p.addTasksGuards(&f, extra)
 		return f
 	}
 
@@ -330,6 +333,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			extra["hubAtTop"] = "true"
 			f.Cursor = page.Cursor{At: 0, Size: 0, Chrome: 8, RowHeight: 1, HasViewport: true}
 		}
+		p.addTasksGuards(&f, extra)
 		return f
 	}
 
@@ -344,7 +348,19 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.View = p.viewOf(vis[taskAt], s)
 	}
 	f.Guards = p.listGuards(f.Focused, s)
+	p.addTasksGuards(&f, extra)
 	return f
+}
+
+func (p *Page) addTasksGuards(f *page.Facts, extra map[string]string) {
+	for _, k := range []string{"hubFocus", "dockFocus", "listsFocus", "lanesLayout", "jumping", "composing", "taskEditing", "tasksModal"} {
+		if v := extra[k]; v != "" {
+			if f.Guards == nil {
+				f.Guards = map[string]string{}
+			}
+			f.Guards[k] = v
+		}
+	}
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {

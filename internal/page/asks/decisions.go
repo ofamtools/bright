@@ -64,8 +64,6 @@ func decisionKeys() []page.Key {
 		{Name: "a", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "notes"}},
 		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
 		{Name: "tab", Mode: "insert", Intent: page.Command{Name: "leave"}},
-		{Name: "enter", Mode: "insert", When: "!pasting", Intent: page.Command{Name: "leave"}},
-		{Name: "enter", Mode: "insert", When: "pasting", Intent: page.Command{Name: "newline"}},
 		{Name: "shift+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
 		{Name: "alt+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
 		{Name: "ctrl+s", Mode: "insert", Intent: page.Command{Name: "send"}},

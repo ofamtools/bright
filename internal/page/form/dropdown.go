@@ -153,8 +153,6 @@ func dropdownKeys() []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
 	rows := []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("normal")},
-		{Name: "enter", Mode: "insert", Intent: cmd("normal")}, // it never saves while the filter is typed
-		{Name: "enter", Mode: "normal", Intent: cmd("confirm")},
 		{Name: "esc", Mode: "normal", Intent: cmd("cancel")},
 		{Name: "q", Mode: "normal", Intent: cmd("cancel")},
 		{Name: "n", Mode: "normal", When: "canCreate", Intent: cmd("create")},
@@ -252,7 +250,8 @@ func (d *Dropdown) Facts(s page.Snapshot) page.Facts {
 			ViewBottom:  vb,
 			HasViewport: true,
 		},
-		Extra: extra,
+		Guards: map[string]string{"dialog": "dropdown"},
+		Extra:  extra,
 	}
 }
 

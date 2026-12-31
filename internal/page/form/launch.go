@@ -150,12 +150,9 @@ func launchKeys() []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
 	return []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("stop_edit")},
-		{Name: "enter", Mode: "insert", When: "pasting", Intent: cmd("newline")},
-		{Name: "enter", Mode: "insert", When: "!pasting", Intent: cmd("save_edit")},
 		{Name: "ctrl+s", Mode: "insert", Intent: cmd("save_and_confirm")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
 		{Name: "q", Mode: "normal", Intent: cmd("close")},
-		{Name: "enter", Mode: "normal", Intent: cmd("activate")},
 		{Name: "space", Mode: "normal", Intent: cmd("activate")},
 		{Name: "ctrl+s", Mode: "normal", Intent: cmd("confirm")},
 		{Name: "tab", Mode: "normal", Intent: cmd("next_row")},
@@ -236,14 +233,17 @@ func (p *Launch) rowCount() int {
 
 func (p *Launch) Facts(s page.Snapshot) page.Facts {
 	extra := map[string]string{"form": "true", "launch": "true"}
+	guards := map[string]string{"dialog": "launch"}
 	if p.editingPrompt {
 		extra["editing"] = "true"
+		guards["launchEditing"] = "true"
 	}
 	f := page.Facts{
 		Editing:  p.editingPrompt,
 		EditText: p.promptBuf.String(),
 		Caret:    p.promptBuf.Cursor(),
 		TextLen:  p.promptBuf.Len(),
+		Guards:   guards,
 		Extra:    extra,
 	}
 	if !p.editingPrompt {

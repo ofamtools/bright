@@ -129,7 +129,7 @@ func (a *App) pageCommand(args map[string]any) (dispatch.Result, error) {
 		return dispatch.Result{}, fmt.Errorf("%s needs a command", pageCommandAction)
 	}
 	explicitPage := strings.TrimSpace(domain.Record{Props: args}.StringProp("page"))
-	if explicitPage == "" && a.over.dialogOpen() {
+	if explicitPage == "" && (a.over.dialogOpen() || a.ui.showsOverlay(overlayTasks) || a.ui.showsOverlay(overlayChecklist)) {
 		a.tellOpenModal(in)
 		return dispatch.Result{}, nil
 	}

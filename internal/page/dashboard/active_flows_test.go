@@ -126,7 +126,7 @@ func TestDashboardBigDigitsAndLivePipelinesStrip(t *testing.T) {
 		if !p.view.OnActiveFlows || p.view.ActiveFlowIdx != 1 {
 			t.Fatalf("expected focus on active flow idx 1, got OnActiveFlows=%v idx=%d", p.view.OnActiveFlows, p.view.ActiveFlowIdx)
 		}
-		enterEff := p.Do(page.Command{Name: "enter"}, snap)
+		enterEff := p.Do(page.Command{Name: "activate"}, snap)
 		opened = domain.Ref{}
 		for _, eff := range enterEff {
 			if o, ok := eff.(page.Open); ok {

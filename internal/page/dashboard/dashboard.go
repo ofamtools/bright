@@ -54,8 +54,6 @@ func Spec() page.Spec {
 		Keys: []page.Key{
 			{Name: "f", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "next_filter", N: 1}},
 			{Name: "esc", Mode: "insert", Intent: Act("leave", "")},
-			{Name: "enter", Mode: "insert", When: "pasting", Intent: page.Type{Rune: ' '}},
-			{Name: "enter", Mode: "insert", When: "!pasting", Intent: Act("save", "")},
 		},
 	}
 }

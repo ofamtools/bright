@@ -143,6 +143,14 @@ func (a *App) resolvePasteAllowedKey(k keymap.Key) bool {
 		return false
 	}
 	facts := a.currentFacts()
+	pasteFacts := facts
+	pasteFacts.MajorMode = domain.PasteModeID
+	for _, b := range a.keymap.ActiveBindings(pasteFacts) {
+		if b.Key == k.Name && b.Mode == domain.PasteModeID {
+			a.executeBoundAction(b.Action, b.Args)
+			return true
+		}
+	}
 	for _, b := range a.keymap.ActiveBindings(facts) {
 		if b.Key != k.Name {
 			continue

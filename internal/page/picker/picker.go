@@ -160,8 +160,6 @@ func keys(rowKeys []RowKey) []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
 	rows := append(crud.Keys(), []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("normal")},
-		{Name: "enter", Mode: "insert", Intent: cmd("normal")}, // it never picks while the filter is typed
-		{Name: "enter", Mode: "normal", Intent: cmd("confirm")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
 		{Name: "q", Mode: "normal", Intent: cmd("close")},
 		{Name: "n", Mode: "normal", When: "canCreate", Intent: cmd("create")},
@@ -374,10 +372,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		TextLen:  p.buf.Len(),
 		EditText: p.buf.String(),
 		Cursor:   page.Cursor{At: p.rows.At(len(items)), Size: len(items), Chrome: 10, RowHeight: 1, ViewTop: vt, ViewBottom: vb, HasViewport: true},
+		Guards:   map[string]string{"dialog": "picker"},
 		Extra:    extra,
 	}
 	if len(p.rowKeys) > 0 {
-		f.Guards = make(map[string]string, len(p.rowKeys))
 		for _, rk := range p.rowKeys {
 			if rk.Key != "" {
 				f.Guards["rowKey."+rk.Key] = "true"

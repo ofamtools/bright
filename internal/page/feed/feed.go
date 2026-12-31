@@ -155,7 +155,6 @@ func UpdateModalTurn(id string) page.Command {
 func feedKeys() []page.Key {
 	keys := []page.Key{
 		// Side-terminal interactive controls (guarded so primary card & composer keys stay untouched).
-		{Name: "enter", Mode: "normal", When: "sideFocused", EndsCount: true, Intent: page.Command{Name: "side_attach"}},
 		{Name: "i", Mode: "normal", When: "sideFocused", EndsCount: true, Intent: page.Command{Name: "side_attach"}},
 		{Name: "a", Mode: "normal", When: "sideFocused", EndsCount: true, Intent: page.Command{Name: "side_attach"}},
 		{Name: "alt+l", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: 1}},
@@ -185,12 +184,9 @@ func feedKeys() []page.Key {
 		{Name: "^", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim_move:^"}},
 		{Name: "$", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim_move:$"}},
 		{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "pick_task"}},
-		{Name: "enter", Mode: "normal", When: "!sideFocused", EndsCount: true, Intent: page.Command{Name: "expand"}},
 
 		// Insert-mode prompt composer controls.
 		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
-		{Name: "enter", Mode: "insert", When: "pasting", Intent: page.Command{Name: "paste_newline"}},
-		{Name: "enter", Mode: "insert", When: "!pasting", Intent: page.Command{Name: "submit"}},
 		{Name: "ctrl+s", Mode: "insert", Intent: page.Command{Name: "submit"}},
 	}
 	return keys
@@ -269,6 +265,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if sideTarget != nil {
 			f.Focused, f.HasFocused = *sideTarget, true
 			extra["sideFocused"] = "true"
+			f.Guards = map[string]string{"sideFocused": "true"}
 			extra["sidePane"] = sideTarget.ID
 			if effCol == colExtra {
 				extra["sideExtraIdx"] = strconv.Itoa(effExtraIdx)

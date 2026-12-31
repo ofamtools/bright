@@ -28,7 +28,7 @@ func TestTheOutputScrollsByItsFirstLine(t *testing.T) {
 		p, do := newPage(t, d)
 		do(page.Settle{W: 140, H: h})
 		do(page.Show{Record: d.recs["run"][0]})
-		do(page.Command{Name: "enter"})
+		do(page.Command{Name: "activate"})
 		do(page.Command{Name: "output"})
 		if p.view != viewOutput {
 			t.Fatalf("the view is %q", p.view)
@@ -71,7 +71,7 @@ func TestOutputScrollsPastEndUpToScrolloff(t *testing.T) {
 	p, do := newPage(t, d)
 	do(page.Settle{W: 140, H: 24, Scrolloff: 3})
 	do(page.Show{Record: d.recs["run"][0]})
-	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "activate"})
 	do(page.Command{Name: "output"})
 
 	// Wheel down past the last screen stops at last - scrolloff (99 - 3 = 96).
@@ -126,13 +126,13 @@ func TestWhatWasClosedStaysClosedAfterAnUpdate(t *testing.T) {
 func TestTheChoicesOfAPipelineFitAfterAResize(t *testing.T) {
 	d := newStore()
 	p, do := newPage(t, d)
-	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "activate"})
 	for _, size := range [][2]int{{140, 40}, {60, 40}, {140, 23}, {60, 24}} {
 		w, h := size[0], size[1]
 		do(page.Settle{W: w, H: h})
 		fresh, doFresh := newPage(t, d)
 		doFresh(page.Settle{W: w, H: h})
-		doFresh(page.Command{Name: "enter"})
+		doFresh(page.Command{Name: "activate"})
 		if gotW, gotH := p.changeHost.Size(); gotW != w || gotH != h {
 			t.Errorf("the page is %dx%d, want %dx%d", gotW, gotH, w, h)
 		}
@@ -152,7 +152,7 @@ func TestTheMarkedChoiceStaysInSight(t *testing.T) {
 	p, do := newPage(t, d)
 	do(page.Settle{W: 80, H: 16})
 	do(page.Show{Record: d.recs["run"][0]})
-	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "activate"})
 	r, _ := p.onRun()
 	first := screenAt(p, d, 80, 16)
 	for i, ch := range r.choices() {
@@ -212,7 +212,7 @@ func TestExpandedRunStepsAreIndividuallyFocusable(t *testing.T) {
 
 	// Focus the second step ("Test") and press enter: should open run detail focused on step 1.
 	do(page.Select{Index: tryIdx + 2})
-	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "activate"})
 	if p.view != viewRun {
 		t.Fatalf("enter on step row: view = %q, want %q", p.view, viewRun)
 	}
@@ -235,7 +235,7 @@ func TestExpandedRunStepsAreIndividuallyFocusable(t *testing.T) {
 
 	// The first step is not where the run failed: enter still opens that one, and it stays.
 	do(page.Select{Index: tryIdx + 1})
-	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "activate"})
 	do(page.Settle{W: 140, H: 40})
 	if r, ok := p.onRun(); !ok || r.at() != 1 || p.partIdx(r) != 0 {
 		t.Fatalf("enter on step 0: focused step = %d of a run at %d (ok=%v), want 0 of a run at 1", p.partIdx(r), r.at(), ok)
@@ -248,7 +248,7 @@ func TestExpandedPipelineStepsOpenInTheEditor(t *testing.T) {
 	do(page.Command{Name: "space"})
 	for i, rec := range d.recs["step"] {
 		do(page.Select{Index: 1 + i})
-		do(page.Command{Name: "enter"})
+		do(page.Command{Name: "activate"})
 		if got, ok := p.edit.step(); p.view != viewChange || !ok || got.ID != rec.ID {
 			t.Fatalf("enter on step %d: view %q, step %q, want %q", i, p.view, got.ID, rec.ID)
 		}
@@ -315,7 +315,7 @@ func TestStepsInTheOutputGoPastTheEndAndBack(t *testing.T) {
 	p, do := newPage(t, d)
 	do(page.Settle{W: 140, H: 24, Scrolloff: 3})
 	do(page.Show{Record: d.recs["run"][0]})
-	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "activate"})
 	do(page.Command{Name: "output"})
 	at := func(when string, want int) {
 		t.Helper()

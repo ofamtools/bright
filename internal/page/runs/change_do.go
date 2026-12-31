@@ -26,7 +26,7 @@ func (p *Page) changeCommand(c page.Command, s page.Snapshot) ([]page.Effect, bo
 	switch c.Name {
 	case "focus":
 		p.edit.toSide(!p.edit.onRight())
-	case "enter", "space":
+	case "activate", "space":
 		return p.set(s), true
 	case "add":
 		return []page.Effect{page.Ask{Action: "step.create", Args: map[string]any{"pipelineId": target.id()}}}, true
