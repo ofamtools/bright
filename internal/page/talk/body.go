@@ -75,9 +75,11 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 	out = append(out, Line{})
 	status := ex.Turn().StringProp("status")
 	agentMeta := ""
-	switch {
+	switch marker := domain.CompletedCommand(ex.Turn()); {
 	case status == "working" || status == "running":
 		agentMeta = "  ·  still working"
+	case marker != "":
+		agentMeta = "  ·  " + marker
 	case answer == "":
 		agentMeta = "  ·  no answer recorded"
 	}

@@ -18,7 +18,13 @@ const recentHook = 5 * time.Second
 // screen shows is only written when the agent stands still, because every write keeps a copy
 // of the whole turn, and only when the agent itself did not give the answer.
 func (s *Server) updateTurn(ctx context.Context, info mux.PaneInfo, plainText string) {
-	if !s.settler.Due(info.ID, info.Status) {
+	// An instantaneous tool command may never change the agent status.
+	// Look again when its output settles, even inside the repaint throttle.
+	sight := info.Status
+	if info.Status == "idle" && info.TermStatus == "quiet" {
+		sight += "/quiet"
+	}
+	if !s.settler.Due(info.ID, sight) {
 		return
 	}
 	look := false
@@ -27,6 +33,9 @@ func (s *Server) updateTurn(ctx context.Context, info mux.PaneInfo, plainText st
 		tr, ok := newest[info.ID]
 		if !ok {
 			return domain.Record{}, nil, false
+		}
+		if patch, handled := signals.CommandScreenPatch(tr, info); handled {
+			return tr, patch, len(patch) != 0
 		}
 		patch := s.turnPatch(tr, info, plainText)
 		look = s.signals.AwaitText(ctx, tr, info.Harness, info.Status, patch)

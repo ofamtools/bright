@@ -186,3 +186,27 @@ func TestOnlySupersededScreenTurnsAreClosed(t *testing.T) {
 	srv.signals.CloseSupersededOpenScreenTurns(ctx, "sh1", "shell", newest)
 	expect(map[string]string{"old": domain.TextScreen})
 }
+
+func TestLocalCommandSettlesWithoutPromptHook(t *testing.T) {
+	ctx := context.Background()
+	srv, _, st := startTestDaemon(t)
+	tr, err := st.Create(ctx, "turn", "cmd-clear", map[string]any{
+		"paneId": "p", "prompt": "/clear", "status": "working", "harness": "codex",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	show := func(status, term string, at time.Time, want string) {
+		t.Helper()
+		srv.onPaneStateChange(mux.PaneInfo{ID: "p", Harness: "codex", Status: status, TermStatus: term, LastOutput: at, Alive: true}, "terminal chrome")
+		got, err := st.Get(ctx, tr.Ref())
+		if err != nil || got.StringProp("status") != want || got.StringProp("response") != "" {
+			t.Fatalf("pane %s/%s: turn %v, err %v", status, term, got.Props, err)
+		}
+	}
+	show("idle", "quiet", tr.CreatedAt.Add(-time.Second), "working")
+	now := tr.CreatedAt.Add(time.Second)
+	show("idle", "active", now, "working")
+	show("idle", "quiet", now, "done")
+	show("running", "active", now, "done")
+}

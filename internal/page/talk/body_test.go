@@ -75,3 +75,15 @@ func TestBodyRendersPromptAndResponseMarkdownWithDistinctLabelsAndIndent(t *test
 		t.Fatalf("expected agent response rendered as markdown:\n%s", joined)
 	}
 }
+
+func TestCommandReceiptIsLiteralAndOnlyForSuccess(t *testing.T) {
+	for _, status := range []string{"working", "failed", "done"} {
+		turn := domain.Record{Kind: "turn", ID: "clear", Props: map[string]any{"prompt": "/clear", "status": status, "harness": "claude"}}
+		lines := Body(Exchange{turn: turn}, Look{Now: time.Now(), Style: view.WithComponents}, 80, render.DefaultPalette())
+		last := lines[len(lines)-1]
+		if last.md != nil || strings.Contains(last.text, "*screen cleared*") != (status == "done") ||
+			strings.Contains(last.text, "still working") != (status == "working") {
+			t.Fatalf("%s: got %+v", status, last)
+		}
+	}
+}

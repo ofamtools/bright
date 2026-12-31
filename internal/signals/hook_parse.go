@@ -101,6 +101,7 @@ type HookEvent struct {
 	step       string // what it says about the main conversation
 	background bool   // work goes on after this answer, so more may follow
 	final      bool   // the tool said that no work goes on
+	endReason  string // why this session ended, for matching a local command
 	goesOn     bool   // the session ended, but the tool begins another one, as after /clear
 }
 

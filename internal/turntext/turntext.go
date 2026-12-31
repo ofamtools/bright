@@ -40,7 +40,7 @@ func Missing(turn domain.Record) bool {
 	if turn.StringProp(domain.AnsweredWithProp) != "" {
 		return true
 	}
-	if !transcript.Saves(turn.StringProp("harness")) || domain.UnfinishedStatus(turn.StringProp("status")) {
+	if domain.CompletedCommand(turn) != "" || !transcript.Saves(turn.StringProp("harness")) || domain.UnfinishedStatus(turn.StringProp("status")) {
 		return false
 	}
 	cut := func(key string) bool { return strings.HasSuffix(turn.StringProp(key), cutMark) }

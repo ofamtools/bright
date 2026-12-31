@@ -84,6 +84,16 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		return "", !busy && ev.step == ""
 	}
 	target, ok := answeredTurn(turns, *ev)
+	// A local command has no UserPromptSubmit. Its SessionEnd belongs
+	// to the submitted command, not the last prompt the model received.
+	if ev.step == stepEnd && ev.goesOn && len(turns) > 0 {
+		last := turns[len(turns)-1]
+		if domain.LocalCommandMarker(last) != "" && strings.TrimSpace(last.StringProp("prompt")) == "/"+ev.endReason &&
+			last.StringProp("status") != "failed" && !last.BoolProp("archived") {
+			target, ok = last, true
+			ev.State = "done"
+		}
+	}
 	var owners *owners
 	var ended *stopped
 	known := true
@@ -172,7 +182,7 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		}
 	case stepInterrupt, stepEnd:
 		patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByAgent
-		if target.StringProp(domain.TextStateProp) == domain.TextOpen && !transcript.Saves(ev.Harness) {
+		if ev.State == "done" || target.StringProp(domain.TextStateProp) == domain.TextOpen && !transcript.Saves(ev.Harness) {
 			e.markWhole(patch) // else the saved conversation has what it wrote until then
 		}
 	}
@@ -347,7 +357,7 @@ func typedTurn(turns []domain.Record, text string, now time.Time) (domain.Record
 	var open []domain.Record
 	for _, tr := range turns {
 		switch {
-		case domain.PromptFromAgent(tr),
+		case domain.PromptFromAgent(tr), domain.CompletedCommand(tr) != "",
 			domain.AnswerFromAgent(tr) && strings.TrimSpace(tr.StringProp("response")) != "",
 			hasLast && tr.CreatedAt.Before(last.CreatedAt.Add(-2*time.Second)),
 			!hasLast && !domain.UnfinishedStatus(tr.StringProp("status")) && now.Sub(tr.CreatedAt) > 10*time.Minute:

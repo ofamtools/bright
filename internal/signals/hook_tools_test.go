@@ -307,3 +307,21 @@ func TestOnlyAnExitEndsTheSessionOfAPane(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionClearCompletesTheTypedCommand(t *testing.T) {
+	p := newHookPane(t)
+	p.typed("t1", "first")
+	p.prompt("a", "first")
+	p.stop("a", "The answer.")
+	p.typed("t2", "/clear")
+	res := p.event(map[string]any{"hook_event_name": "SessionEnd", "reason": "clear"})
+	turns := p.turns(2)
+	p.check(turns[0], "first", "The answer.", "done")
+	if res.TurnID != "t2" || res.EndedSession || !res.EndedTurn || domain.CompletedCommand(turns[1]) != "*screen cleared*" ||
+		!domain.TurnIsOver(turns[1], time.Now(), time.Hour) {
+		t.Fatalf("session clear: %+v, turn: %v", res, turns[1].Props)
+	}
+	if _, found := typedTurn(turns, "next", time.Now()); found {
+		t.Fatal("the next hook can overwrite the completed command")
+	}
+}

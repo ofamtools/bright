@@ -32,6 +32,7 @@ import (
 	"ofam.dev/mabuchii/internal/scheduler"
 	"ofam.dev/mabuchii/internal/signals"
 	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/turns"
 	"ofam.dev/mabuchii/internal/web"
 
 	"golang.org/x/term"
@@ -305,15 +306,21 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	}
 	_, _ = a.store.Upsert(ctx, "pane", info.ID, props)
 
-	newest, _ := a.store.SettleTurns(ctx, info.ID)
-	if tr, ok := newest[info.ID]; ok {
+	_, _ = turns.For(a.store).Settle(ctx, info.ID, func(newest map[string]domain.Record) (domain.Record, map[string]any, bool) {
+		tr, ok := newest[info.ID]
+		if !ok {
+			return domain.Record{}, nil, false
+		}
+		if patch, handled := signals.CommandScreenPatch(tr, info); handled {
+			return tr, patch, len(patch) != 0
+		}
 		tail := cleanTailLines(plainText, 12)
 		patch := map[string]any{"status": domain.TurnStatus(tr.StringProp("status"), info.Status, info.ExitCode)}
 		if holds, _ := signals.HookHolds(tr); tail != "" && !holds {
 			patch["response"] = tail
 		}
-		_, _ = a.store.Patch(ctx, tr.Ref(), patch)
-	}
+		return tr, patch, true
+	})
 
 	if a.signals != nil && plainText != "" {
 		a.signals.ScanScreen(ctx, info.ID, info.TaskID, plainText, signals.NewTyping(info.Unsent, info.Box == mux.BoxUnsure))
