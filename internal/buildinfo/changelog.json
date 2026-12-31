@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.386",
+  "date": "2026-12-31",
+  "summary": "Default g 0 for Dashboard, Action/Mode Ref Pickers, and Key Boxes default on g ;",
+  "changes": [
+    {
+      "text": "Default g 0 for Dashboard, Action/Mode Ref Pickers, and Key Boxes default on g ;",
+      "look": "Press g 0 to open Dashboard; binding forms and binding.bind now open 2D card-grid Ref Pickers for Action and Mode; g ; (and Key Boxes in Pages) now opens straight into the bordered Key Boxes card grid"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.385",
   "date": "2026-12-31",
   "summary": "Reusable sectionhead headers in ? Help and declarative views",

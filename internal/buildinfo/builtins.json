@@ -1,4 +1,4 @@
-{"version":"v0.3.385",
+{"version":"v0.3.386",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -1092,6 +1092,7 @@
 ,{"id":"spec.ui.page.audio","title":"audio","action":"ui.page.audio","key":"g &","mode":"normal"}
 ,{"id":"spec.ui.page.branches","title":"compare","action":"ui.page.branches","key":"g G","mode":"normal"}
 ,{"id":"spec.ui.page.coordination","title":"work","action":"ui.page.coordination","key":"g u","mode":"normal"}
+,{"id":"spec.ui.page.dashboard","title":"dashboard","action":"ui.page.dashboard","key":"g 0","mode":"normal"}
 ,{"id":"spec.ui.page.dirty","title":"dirty files","action":"ui.page.dirty","key":"g ~","mode":"normal"}
 ,{"id":"spec.ui.page.files","title":"files","action":"ui.page.files","key":"g f","mode":"normal"}
 ,{"id":"spec.ui.page.next","title":"next page","action":"ui.page.next","key":"]","mode":"normal"}
@@ -1509,6 +1510,7 @@
 ,{"id":"ui.runs_stable_pane_order","title":"Pipelines: Stable At Work Order","value":true}
 ,{"id":"ui.sandbox_base_and_overlaps","title":"Base Bindings & Minor Mode Overlaps in Sandbox","value":true}
 ,{"id":"ui.sandbox_keybox_grid","title":"Key Boxes Card Grid in Binding Sandbox","value":true}
+,{"id":"ui.sandbox_start_view","title":"Binding Sandbox Default View","value":"keyboxes"}
 ,{"id":"ui.schedules_show_services","title":"Show Services on Schedules","value":false}
 ,{"id":"ui.scope_enabled","title":"Enable Workspace Scopes","value":true}
 ,{"id":"ui.scope_includes_subtasks","title":"Scope Includes Subtasks","value":true}
@@ -2233,7 +2235,7 @@
 ,{"id":"ui.page.checklists","title":"Open Checklists page"}
 ,{"id":"ui.page.command","title":"Run a command of a page"}
 ,{"id":"ui.page.coordination","title":"Open Work","key":"g u"}
-,{"id":"ui.page.dashboard","title":"Open Dashboard"}
+,{"id":"ui.page.dashboard","title":"Open Dashboard","key":"g 0"}
 ,{"id":"ui.page.dirty","title":"Open dirty files","key":"g ~"}
 ,{"id":"ui.page.files","title":"Open File Picker Prototypes","key":"g f"}
 ,{"id":"ui.page.goto","title":"Jump to page"}
@@ -2377,6 +2379,7 @@
 ,{"id":"branches","title":"Compare"}
 ,{"id":"flat_branches","title":"Branches"}
 ,{"id":"undo_tree","title":"Undo tree"}
+,{"id":"sandbox","title":"Key Boxes"}
 ,{"id":"my_questions","title":"My questions"}
 ,{"id":"queues","title":"Queues"}
 ,{"id":"dirty","title":"Dirty"}

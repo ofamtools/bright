@@ -1,4 +1,14 @@
 [
+{"version":"v0.3.386","since":"v0.3.385",
+"keys":[
+{"what":"new","now":{"id":"spec.ui.page.dashboard","title":"dashboard","action":"ui.page.dashboard","key":"g 0","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.sandbox_start_view","title":"Binding Sandbox Default View","value":"keyboxes"}}
+],
+"pages":[
+{"what":"new","now":{"id":"sandbox","title":"Key Boxes"}}
+]},
 {"version":"v0.3.385","since":"v0.3.384",
 "settings":[
 {"what":"new","now":{"id":"ui.section_header_style","title":"Section Header Style","value":"roomy"}}
