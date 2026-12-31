@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.401","since":"v0.3.400"},
 {"version":"v0.3.400","since":"v0.3.399",
 "settings":[
 {"what":"new","now":{"id":"extensions.async_rpc","title":"Extension Pages: Calls in the Background","value":true}}
