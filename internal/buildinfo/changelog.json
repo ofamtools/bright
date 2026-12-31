@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.357",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave 2B: today/dashboard/show/pipelines/prs/data/extpage/diff (-67 pageKeys, -10 enter)",
+  "changes": [
+    {
+      "text": "SSOT Wave 2B: today/dashboard/show/pipelines/prs/data/extpage/diff (-67 pageKeys, -10 enter)",
+      "look": "Migrates normal-mode hosted page keys & enter handlers across 9 pages into minor.page.* & 9 new sub-page minor modes in JSON."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.356",
   "date": "2026-12-31",
   "summary": "SSOT Wave 2A: checklists/files/replay/focus/questions (-62 pageKeys, -5 enter)",
