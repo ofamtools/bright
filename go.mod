@@ -13,7 +13,7 @@ require (
 	ofam.dev/o-agentkit v0.4.0
 	ofam.dev/o-archtest v0.2.0
 	ofam.dev/o-edit v0.1.1
-	ofam.dev/o-hostkit v0.4.0
+	ofam.dev/o-hostkit v0.5.0
 	ofam.dev/o-term v0.3.1
 	ofam.dev/o-tui v0.10.0
 	pgregory.net/rapid v1.3.0

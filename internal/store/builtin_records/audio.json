@@ -119,6 +119,8 @@
       "description": "Which speech-to-text backend Phase-1 Dictation uses. auto picks the fastest installed local or API backend.",
       "options": [
         "auto",
+        "phonon",
+        "fermion",
         "mlx_whisper",
         "whisper-cli",
         "whisper",
@@ -169,7 +171,7 @@
     },
     "audio.dictation_model": {
       "category": "agents",
-      "description": "Model name (e.g. base.en, tiny.en, large-v3-turbo) or full path to a whisper.cpp ggml .bin file.",
+      "description": "Model name (e.g. phonon-nano, phonon-2.5-en, base.en, tiny.en, large-v3-turbo) or full path to a whisper.cpp ggml .bin file.",
       "pages": [
         "audio"
       ],
