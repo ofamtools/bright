@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.432",
+  "date": "2026-12-31",
+  "summary": "SSOT: Migrate 119 hidden Go page.Key rows into declarative bindings.json (481 -> 362)",
+  "changes": [
+    {
+      "text": "SSOT: Migrate 119 hidden Go page.Key rows into declarative bindings.json (481 -> 362)",
+      "look": "Migrates 119 hidden Go page.Key entries across feed, form, files, dropdown, launch, messages, picker, and decisions into declarative bindings.json (zeroing files/pick.go and picker/crud/crud.go)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.431",
   "date": "2026-12-31",
   "summary": "Dashboard: top-bar Update button badge with pending versions",
