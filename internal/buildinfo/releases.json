@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.354","since":"v0.3.353",
+"settings":[
+{"what":"new","now":{"id":"bypane.simplify_tabs","title":"Simplify Panes Stage Tabs","value":true}}
+]},
 {"version":"v0.3.353","since":"v0.3.352",
 "settings":[
 {"what":"new","now":{"id":"ui.nav_activity_animation","title":"Nav Activity Animation","value":true}}

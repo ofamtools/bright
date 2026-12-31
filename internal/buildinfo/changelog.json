@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.354",
+  "date": "2026-12-31",
+  "summary": "Panes UX: collapse closed card f-cycle & Live/Overview tab simplification",
+  "changes": [
+    {
+      "text": "Panes UX: collapse closed card f-cycle & Live/Overview tab simplification",
+      "look": "Collapses duplicate f views on closed pane cards and simplifies Panes stage tabs (Live-only for shells, Overview-only for agents with dynamic upgrade and bypane.simplify_tabs opt-out)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.353",
   "date": "2026-12-31",
   "summary": "Nav activity shimmer animation & waiting/done status gutter",

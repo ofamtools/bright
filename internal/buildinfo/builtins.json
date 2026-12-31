@@ -1,4 +1,4 @@
-{"version":"v0.3.353",
+{"version":"v0.3.354",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -954,6 +954,7 @@
 ,{"id":"branches.comparisons","title":"Branches: Comparisons","value":"fork point, main, main has more, origin/main, origin/main has more"}
 ,{"id":"branches.direction","title":"Branches: Direction","value":"oldest left"}
 ,{"id":"branches.lines","title":"Branches: Lines","value":8}
+,{"id":"bypane.simplify_tabs","title":"Simplify Panes Stage Tabs","value":true}
 ,{"id":"daemon.post_update_hooks","title":"Auto-Run Versioned Post-Update Hooks & Pipeline Sync","value":true}
 ,{"id":"daemon.update_pipeline","title":"Update: Pipeline After a Release","value":"update-what-runs"}
 ,{"id":"daemon.upgrade_waits_for_all_pipelines","title":"Update: Wait for All Pipelines","value":false}
