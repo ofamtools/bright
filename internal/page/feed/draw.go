@@ -175,7 +175,7 @@ func (p *Page) filterBarValues(s page.Snapshot) []value.Field {
 	}
 	hint, hintGap := "", 0
 	if maxX-(fx+1) > 0 {
-		hintGap, hint = max(0, (fx+1)-lastEnd), "F 0 clear · f cycle view · h/l turns · * star"
+		hintGap, hint = max(0, (fx+1)-lastEnd), feedFilterBarHint(s)
 	}
 	return []value.Field{
 		declarative.Text("scopePill", scopePill), declarative.Text("scopeTone", scopeTone),
@@ -262,7 +262,7 @@ func (p *Page) paintBody(at declarative.Place) {
 	}
 	if openQ := p.questionCount(s); openQ > 0 && y+2 < r.Y+r.H {
 		c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Bg, pal.RunningBg, 0)
-		c.Screen.DrawTruncated(r.X+1, y, r.W-2, fmt.Sprintf("? %d open agent question(s) waiting on you — press g q for Questions (batch answer) · Q signals", openQ), pal.Amber, pal.RunningBg, vt.AttrBold)
+		c.Screen.DrawTruncated(r.X+1, y, r.W-2, feedQuestionBanner(s, openQ), pal.Amber, pal.RunningBg, vt.AttrBold)
 		sub.Area = render.Rect{X: r.X, Y: y + 2, W: r.W, H: max(0, (r.Y+r.H)-(y+2))}
 	}
 	p.turnsHost.Draw(sub, s)
@@ -304,7 +304,7 @@ func (p *Page) readSignals(s page.Snapshot) declarative.Reading {
 	return declarative.Reading{
 		Lines: lines,
 		Values: func() []value.Field {
-			return []value.Field{declarative.Text("sigHead", fmt.Sprintf("CAPTURED SIGNALS, QUESTIONS & ARTIFACTS (%d) — a answer · o open · D diff · c copy · Q back to turns", len(sigs)))}
+			return []value.Field{declarative.Text("sigHead", feedSignalsHeader(s, len(sigs)))}
 		},
 	}
 }
@@ -485,10 +485,7 @@ func (p *Page) paintCards(at declarative.Place) {
 			hx = c.Screen.DrawText(hx, mainBox.Y+1, 20, fmt.Sprintf("▤ %d artifacts (V)", len(arts)), pal.Emerald, bg, vt.AttrBold)
 		}
 
-		hint := "space expand · v pane"
-		if expanded {
-			hint = "space collapse · v pane"
-		}
+		hint := feedCardHeaderHint(s, expanded)
 		if len(hint)+2 < mainBox.W-(hx-mainBox.X) {
 			c.Screen.DrawText(maxX-len(hint), mainBox.Y+1, len(hint), hint, pal.Muted, bg, 0)
 		}
@@ -637,7 +634,7 @@ func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows
 	primaryShell, extraPanes := p.childPanes(tr.StringProp("paneId"), s)
 	if primaryShell != nil && cols.Shell.W >= 18 {
 		shellFocused := selected && effCol == colShell
-		drawSideShellCard(c, cols.Shell, *primaryShell, shellFocused, 1+len(extraPanes))
+		drawSideShellCard(c, cols.Shell, *primaryShell, shellFocused, 1+len(extraPanes), s)
 		c.Screen.MarkRecord(*primaryShell, render.Rect{X: cols.Shell.X + 1, Y: cols.Shell.Y + 1, W: cols.Shell.W - 2, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  cols.Shell,
@@ -653,7 +650,7 @@ func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows
 		if selected && effCol == colExtra {
 			extraFocusIdx = effExtraIdx
 		}
-		drawExtraSidePaneDots(c.Screen, cols.Extra, extraPanes, extraFocusIdx, c.Palette)
+		drawExtraSidePaneDots(c.Screen, cols.Extra, extraPanes, extraFocusIdx, c.Palette, s)
 		c.Screen.AddHit(render.HitZone{
 			Rect:  cols.Extra,
 			Scope: "page",
@@ -840,7 +837,7 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 	return mainBox
 }
 
-func drawSideShellCard(c page.Canvas, box render.Rect, shellRec domain.Record, focused bool, childCount int) {
+func drawSideShellCard(c page.Canvas, box render.Rect, shellRec domain.Record, focused bool, childCount int, s page.Snapshot) {
 	pal := c.Palette
 	st := cmp.Or(shellRec.StringProp("runStatus"), shellRec.StringProp("status"), "idle")
 	bg := pal.Surface
@@ -870,26 +867,22 @@ func drawSideShellCard(c page.Canvas, box render.Rect, shellRec domain.Record, f
 		if cwd := strings.TrimSpace(shellRec.StringProp("cwd")); cwd != "" {
 			c.Screen.DrawTruncated(body.X, body.Y+1, body.W, cwd, pal.TextDim, bg, 0)
 		} else {
-			hint := "space expand · f PTY"
+			hint := page.JoinHints(
+				page.Hint("expand", page.ActionKeyIn(s, "turn.toggle_expand", "minor.turn", "space")),
+				page.Hint("PTY", page.ActionKeyIn(s, "turn.cycle_view", "minor.turn", "f")),
+			)
 			if focused {
-				hint = "enter/i/a attach · h card · s spawn"
-				if childCount > 1 {
-					hint = "enter/i/a attach · >/< cycle · h card"
-				}
+				hint = feedSideShellHint(s, childCount > 1, false)
 			}
 			c.Screen.DrawTruncated(body.X, body.Y+1, body.W, hint, pal.Muted, bg, 0)
 		}
 	}
 	if focused && body.H >= 3 {
-		hint := "enter/i/a attach · h card · s spawn"
-		if childCount > 1 {
-			hint = "enter/i/a attach · >/< cycle · l extra"
-		}
-		c.Screen.DrawTruncated(body.X, body.Y+2, body.W, hint, pal.Muted, bg, 0)
+		c.Screen.DrawTruncated(body.X, body.Y+2, body.W, feedSideShellHint(s, childCount > 1, true), pal.Muted, bg, 0)
 	}
 }
 
-func drawExtraSidePaneDots(scr *render.Screen, box render.Rect, extras []domain.Record, focusIdx int, pal render.Palette) {
+func drawExtraSidePaneDots(scr *render.Screen, box render.Rect, extras []domain.Record, focusIdx int, pal render.Palette, s page.Snapshot) {
 	if box.W < 4 || box.H < 3 {
 		return
 	}
@@ -935,7 +928,7 @@ func drawExtraSidePaneDots(scr *render.Screen, box render.Rect, extras []domain.
 	if focused && box.H >= 4 {
 		scr.DrawTruncated(innerX, box.Y+3, innerW, extras[focusIdx].Title(), pal.Text, bg, vt.AttrBold)
 		if box.H >= 5 {
-			scr.DrawTruncated(innerX, box.Y+4, innerW, "enter attach · P promote", pal.Muted, bg, 0)
+			scr.DrawTruncated(innerX, box.Y+4, innerW, feedExtraDotsHint(s), pal.Muted, bg, 0)
 		}
 	}
 }

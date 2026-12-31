@@ -33,13 +33,6 @@ const (
 	propIcon, propColor, propOpensOn, propMode, propTailor, propCount = 0, 1, 2, 3, 4, 5
 )
 
-var stopHints = map[string]string{
-	stopProps:   "j/k row · enter change · e form · esc nouns · i icon · c color · o opens on · s sort · m modes · w wish",
-	stopPages:   "h/l page · enter open · j/k up, down · esc nouns · i icon · c color · o opens on · s sort · m modes · w wish",
-	stopActions: "j/k action · h/l mode · enter rebind · space on/off · a bind · x unbind · esc nouns",
-	stopMissing: "j/k wish · enter open or add · w add wish · esc nouns",
-}
-
 // Page keeps the indexed noun data, the chosen noun, and where the focus sits.
 type Page struct {
 	host, propsHost, pagesHost, actionsHost, missingHost *declarative.Host
@@ -473,11 +466,50 @@ func (p *Page) modeTabLabel(m string) string {
 	return "noun mode"
 }
 
-func (p *Page) hint() string {
+func nounsKey(s page.Snapshot, cmd string, step int, fb string) string {
+	return page.CommandKey(s, "nouns", cmd, step, fb)
+}
+
+func (p *Page) hint(s page.Snapshot) string {
+	open := nounsKey(s, "open", 0, "enter")
+	tailorTail := page.JoinHints(
+		page.Hint("icon", nounsKey(s, "edit_icon", 0, "i")),
+		page.Hint("color", nounsKey(s, "edit_color", 0, "c")),
+		page.Hint("opens on", nounsKey(s, "edit_opens_on", 0, "o")),
+		page.Hint("sort", nounsKey(s, "toggle_sort", 0, "s")),
+		page.Hint("modes", nounsKey(s, "cycle_mode", 0, "m")),
+		page.Hint("wish", nounsKey(s, "add_wish", 0, "w")),
+	)
 	if p.side == sideNouns {
-		return "j/k noun · / filter · enter tailor · i icon · c color · o opens on · s sort · m modes · w wish"
+		return page.JoinHints(
+			page.Hint("noun", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+			page.Hint("filter", page.ActionKey(s, "ui.search.open", "/")),
+			page.Hint("tailor", open),
+			tailorTail,
+		)
 	}
-	return cmp.Or(stopHints[p.stop], "esc nouns · i icon · c color · o opens on · s sort · m modes · w wish")
+	esc := page.Hint("nouns", "esc")
+	down, up := nounsKey(s, "move", 1, "j"), nounsKey(s, "move", -1, "k")
+	left, right := nounsKey(s, "column", -1, "h"), nounsKey(s, "column", 1, "l")
+	switch p.stop {
+	case stopProps:
+		return page.JoinHints(page.Hint("row", down, up), page.Hint("change", open), page.Hint("form", page.ActionKey(s, "record.set", "e")), esc, tailorTail)
+	case stopPages:
+		return page.JoinHints(page.Hint("page", left, right), page.Hint("open", open), page.Hint("up, down", down, up), esc, tailorTail)
+	case stopActions:
+		return page.JoinHints(
+			page.Hint("action", down, up),
+			page.Hint("mode", left, right),
+			page.Hint("rebind", open),
+			page.Hint("on/off", nounsKey(s, "toggle_binding", 0, "space")),
+			page.Hint("bind", nounsKey(s, "add_binding", 0, "a")),
+			page.Hint("unbind", nounsKey(s, "remove_binding", 0, "x")),
+			esc,
+		)
+	case stopMissing:
+		return page.JoinHints(page.Hint("wish", down, up), page.Hint("open or add", open), page.Hint("add wish", nounsKey(s, "add_wish", 0, "w")), esc)
+	}
+	return page.JoinHints(esc, tailorTail)
 }
 
 // rightWidth is how wide the text of the right side is, by the tracks of view.json. 0 is not known yet.

@@ -278,9 +278,16 @@ func (p *Page) relValues(s page.Snapshot) []value.Field {
 	if newerID != "" {
 		newerText = "K " + newerID
 	}
-	keys, leave := "", " · esc all releases"
+	keys, leave := "", page.Hint("all releases", "esc")
 	if p.relOpen {
-		keys, leave = "j k next and previous · w works · b broken · u new again · S its setting", " · esc release"
+		keys = page.JoinHints(
+			page.HintWith(" ", "next and previous", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+			page.Hint("works", whatsNewKey(s, "works", "w")),
+			page.Hint("broken", whatsNewKey(s, "broken", "b")),
+			page.Hint("new again", whatsNewKey(s, "new", "u")),
+			page.Hint("its setting", whatsNewKey(s, "setting", "S")),
+		)
+		leave = page.Hint("release", "esc")
 	} else if row, ok := p.relFocused(); ok {
 		if row.section == secChanges {
 			_, keys = AboutChange(s, row.rec)
@@ -299,7 +306,7 @@ func (p *Page) relValues(s page.Snapshot) []value.Field {
 		declarative.Text("newerText", newerText),
 		declarative.Text("sinceLine", sinceLine),
 		declarative.Text("notCompared", notCompared),
-		declarative.Text("keysLine", keys+leave),
+		declarative.Text("keysLine", page.JoinHints(keys, leave)),
 	}
 }
 

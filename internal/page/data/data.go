@@ -518,7 +518,11 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.peekExpanded = !p.peekExpanded
 		if p.peekExpanded {
 			p.schemaOpen = false
-			return []page.Effect{page.Status{Text: "Cell inspector open (K to close · O edit)"}}
+			h := page.JoinHints(page.Hint("to close", dataKey(s, "toggle_peek", "K")), page.Hint("edit", dataKey(s, "edit_cell", "O")))
+			if h != "" {
+				return []page.Effect{page.Status{Text: "Cell inspector open (" + h + ")"}}
+			}
+			return []page.Effect{page.Status{Text: "Cell inspector open"}}
 		}
 		return []page.Effect{page.Status{Text: "Cell inspector closed"}}
 	case "toggle_schema":
@@ -747,7 +751,14 @@ func (p *Page) toggleExpandCol(s page.Snapshot) []page.Effect {
 	p.expandedCols[kind][col] = next
 	p.settleColumns(s, rows)
 	if next {
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded column %s (E collapse · +/- resize)", col)}}
+		h := page.JoinHints(
+			page.Hint("collapse", dataKey(s, "toggle_expand_col", "E")),
+			page.Hint("resize", dataKey(s, "widen_col", "+"), dataKey(s, "narrow_col", "-")),
+		)
+		if h != "" {
+			return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded column %s (%s)", col, h)}}
+		}
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded column %s", col)}}
 	}
 	return []page.Effect{page.Status{Text: fmt.Sprintf("Collapsed column %s", col)}}
 }
@@ -772,7 +783,14 @@ func (p *Page) toggleAllCols(s page.Snapshot) []page.Effect {
 	}
 	p.settleColumns(s, rows)
 	if p.allCols[kind] {
-		return []page.Effect{page.Status{Text: fmt.Sprintf("%s: showing all %d columns (h/l scroll · W summary)", kind, len(newCols))}}
+		h := page.JoinHints(
+			page.Hint("scroll", page.MotionKey(s, "column", -1, "h"), page.MotionKey(s, "column", 1, "l")),
+			page.Hint("summary", dataKey(s, "toggle_all_cols", "W")),
+		)
+		if h != "" {
+			return []page.Effect{page.Status{Text: fmt.Sprintf("%s: showing all %d columns (%s)", kind, len(newCols), h)}}
+		}
+		return []page.Effect{page.Status{Text: fmt.Sprintf("%s: showing all %d columns", kind, len(newCols))}}
 	}
 	return []page.Effect{page.Status{Text: fmt.Sprintf("%s: showing %d summary columns (W all)", kind, len(newCols))}}
 }

@@ -333,7 +333,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.mine = !p.mine
 		text := "Showing every text again"
 		if p.mine {
-			text = "Showing only your texts · f shows every text"
+			text = page.JoinHints("Showing only your texts", page.Hint("shows every text", page.CommandKey(s, "topics", "mine", 0, "f")))
 		}
 		return []page.Effect{page.Status{Text: text}}
 	case "record":
@@ -546,7 +546,7 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 		declarative.Text("empty0", e0), declarative.Flag("hasEmptyMore", e2 != ""),
 		declarative.Text("empty2", e2), declarative.Text("empty3", e3),
 		declarative.Flag("hasEmpty4", e4 != ""), declarative.Text("empty4", e4),
-		declarative.Text("treeCount", count), declarative.Text("hint", p.hint()),
+		declarative.Text("treeCount", count), declarative.Text("hint", p.hint(s)),
 	}
 	if p.topicID == "" {
 		return out
@@ -590,22 +590,41 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	)
 }
 
-func (p *Page) hint() string {
-	mine := " · f only my texts"
+func (p *Page) hint(s page.Snapshot) string {
+	key := func(cmd string, step int, fb string) string {
+		return page.CommandKey(s, "topics", cmd, step, fb)
+	}
+	mineLabel := "only my texts"
 	if p.mine {
-		mine = " · f every text"
+		mineLabel = "every text"
 	}
+	mine := page.Hint(mineLabel, key("mine", 0, "f"))
+	open := key("open", 0, "enter")
 	if p.side == sideTopics {
-		return "j/k topic · enter look inside · / find · R rename · m merge · > put below · n new" + mine
+		return page.JoinHints(
+			page.Hint("topic", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+			page.Hint("look inside", open),
+			page.Hint("find", page.ActionKey(s, "ui.search.open", "/")),
+			page.Hint("rename", key("rename", 0, "R")),
+			page.Hint("merge", key("merge", 0, "m")),
+			page.Hint("put below", key("below", 0, ">")),
+			page.Hint("new", page.ActionKey(s, "record.create", "n")),
+			mine,
+		)
 	}
-	rest := " · esc topics · a go to pane" + mine
+	rest := page.JoinHints(page.Hint("topics", "esc"), page.Hint("go to pane", key("pane", 0, "a")), mine)
+	moveDown, moveUp := key("move", 1, "j"), key("move", -1, "k")
+	sideways := func(label string) string {
+		return page.Hint(label, key("column", -1, "h"), key("column", 1, "l"))
+	}
 	switch p.stop {
 	case stopTalk:
-		return "h/l older, newer · j/k scroll · c change topic · enter Feed" + rest
+		return page.JoinHints(sideways("older, newer"), page.Hint("scroll", moveDown, moveUp),
+			page.Hint("change topic", key("fix", 0, "c")), page.Hint("Feed", open), rest)
 	case stopBadges:
-		return "h/l badge · enter open it · j/k up, down" + rest
+		return page.JoinHints(sideways("badge"), page.Hint("open it", open), page.Hint("up, down", moveDown, moveUp), rest)
 	}
-	return "enter edit the topic · j down" + rest
+	return page.JoinHints(page.Hint("edit the topic", open), page.Hint("down", moveDown), rest)
 }
 
 func (p *Page) drawDots(at declarative.Place) {

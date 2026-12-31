@@ -425,10 +425,10 @@ func (d detail) filteredActions(wantMode, sortMode string) []actionEntry {
 	return out
 }
 
-func (d detail) modeLabel() string {
+func (d detail) modeLabel(s page.Snapshot) string {
 	has := !d.modeRec.Ref().IsZero()
 	if d.row.minorMode == "" && !has {
-		return "none · enter adds minor." + d.row.kind
+		return page.JoinHints("none", page.Hint("adds minor."+d.row.kind, nounsKey(s, "open", 0, "enter")))
 	}
 	name := cmp.Or(d.row.minorMode, d.modeRec.ID)
 	if !has {
@@ -510,15 +510,15 @@ func (p *Page) readNouns(s page.Snapshot) declarative.Reading {
 			},
 		}
 	}
-	return declarative.Reading{Lines: lines, Values: p.pageValues}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(s) }}
 }
 
-func (p *Page) pageValues() []value.Field {
+func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	w, _ := p.host.Size()
 	q := strings.TrimSpace(p.search.Text())
 	emptyText := pick(q != "", "No nouns match your filter.", "No nouns found.")
 	meta := pluralWord(len(p.data.nouns()), "noun") + pick(q != "", " · /"+q, "")
-	out := []value.Field{flag("single", w > 0 && w < 60), text("side", p.side), text("emptyText", emptyText), text("listMeta", meta), text("hint", p.hint())}
+	out := []value.Field{flag("single", w > 0 && w < 60), text("side", p.side), text("emptyText", emptyText), text("listMeta", meta), text("hint", p.hint(s))}
 	if !p.det.known() {
 		return out
 	}
@@ -536,18 +536,19 @@ func (p *Page) pageValues() []value.Field {
 	return append(out, flag("hasTailor", hasTailor), declarative.Words("rightHead", words...), toned("tailorBadge", "tailor: "+row.tailorStatus, row.tailorStatus))
 }
 
-func (p *Page) readProps(_ page.Snapshot) declarative.Reading {
+func (p *Page) readProps(s page.Snapshot) declarative.Reading {
 	if !p.det.known() {
 		return declarative.Reading{}
 	}
 	row, onProps := p.det.noun(), p.side == sideContent && p.stop == stopProps
 	m, hasM := p.det.mode()
+	open := nounsKey(s, "open", 0, "enter")
 	specs := [propCount][4]string{
-		{"Icon", row.icon, "i change", row.colorName},
-		{"Color", "● " + row.colorName, "c pick", row.colorName},
-		{"Opens on", p.det.opensOn(), "o pick", pick(row.opensOn == domain.HomeShow, "amber", "emerald")},
-		{"Mode", p.det.modeLabel(), "enter toggle · e edit", pick(hasM && m.BoolProp("enabled"), "emerald", "muted")},
-		{"Tailor", p.det.tailorLabel(), "enter open task", cmp.Or(row.tailorStatus, "dim")},
+		{"Icon", row.icon, page.Hint("change", nounsKey(s, "edit_icon", 0, "i")), row.colorName},
+		{"Color", "● " + row.colorName, page.Hint("pick", nounsKey(s, "edit_color", 0, "c")), row.colorName},
+		{"Opens on", p.det.opensOn(), page.Hint("pick", nounsKey(s, "edit_opens_on", 0, "o")), pick(row.opensOn == domain.HomeShow, "amber", "emerald")},
+		{"Mode", p.det.modeLabel(s), page.JoinHints(page.Hint("toggle", open), page.Hint("edit", page.ActionKey(s, "record.set", "e"))), pick(hasM && m.BoolProp("enabled"), "emerald", "muted")},
+		{"Tailor", p.det.tailorLabel(), page.Hint("open task", open), cmp.Or(row.tailorStatus, "dim")},
 	}
 	lines := make([]declarative.Line, propCount)
 	for i, sp := range specs {
@@ -612,7 +613,7 @@ func (p *Page) readActions(_ page.Snapshot) declarative.Reading {
 	}}
 }
 
-func (p *Page) readMissing(_ page.Snapshot) declarative.Reading {
+func (p *Page) readMissing(s page.Snapshot) declarative.Reading {
 	if !p.det.known() {
 		return declarative.Reading{}
 	}
@@ -629,7 +630,7 @@ func (p *Page) readMissing(_ page.Snapshot) declarative.Reading {
 		return []value.Field{flag("add", true), text("title", "+ Write down a missing action for "+row.plural+"…")}
 	}}
 	return declarative.Reading{Lines: lines, Values: func() []value.Field {
-		note := pluralWord(len(missing), "wish") + " · w add" + pick(row.tailorStatus == "done", " (open even when done)", "")
+		note := page.JoinHints(pluralWord(len(missing), "wish"), page.Hint("add", nounsKey(s, "add_wish", 0, "w"))) + pick(row.tailorStatus == "done", " (open even when done)", "")
 		return []value.Field{flag("active", p.side == sideContent && p.stop == stopMissing), text("stop", stopMissing), text("missNote", note)}
 	}}
 }

@@ -29,8 +29,11 @@ import (
 var viewJSON []byte
 
 const (
-	scrollStep = 3
-	ageW       = 5
+	scrollStep        = 3
+	ageW              = 5
+	defaultScrollUp   = "ctrl+b"
+	defaultScrollDown = "ctrl+f"
+	defaultSendKey    = "ctrl+s"
 )
 
 var (
@@ -118,16 +121,17 @@ type side struct {
 	lay        layout
 	changed    bool
 	smallText  string
+	keysPage   string
 	load       func(page.Snapshot) []entry
 	lookOf     func(entry, page.Snapshot) look
 	pageFields func(page.Snapshot) []value.Field
 	paintBody  func(declarative.Place)
 }
 
-func (d *side) init(smallText string, load func(page.Snapshot) []entry, lookOf func(entry, page.Snapshot) look,
+func (d *side) init(keysPage, smallText string, load func(page.Snapshot) []entry, lookOf func(entry, page.Snapshot) look,
 	pageFields func(page.Snapshot) []value.Field, do func(page.Intent, page.Snapshot) ([]page.Effect, bool),
 	paintBody func(declarative.Place)) {
-	d.ruler, d.smallText = render.NewScreen(1, 1), smallText
+	d.ruler, d.keysPage, d.smallText = render.NewScreen(1, 1), keysPage, smallText
 	d.load, d.lookOf, d.pageFields, d.paintBody = load, lookOf, pageFields, paintBody
 	d.host = declarative.New(declarative.Spec{
 		View: viewJSON, Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
@@ -182,11 +186,14 @@ func (d *side) read(s page.Snapshot) declarative.Reading {
 func (d *side) pageValues(s page.Snapshot) []value.Field {
 	textScroll := ""
 	if above, below := d.scroll, d.height-d.lay.Rows-d.scroll; above > 0 || below > 0 {
-		suffix := "l to read"
+		suffix := page.Hint("to read", page.CommandKey(s, d.keysPage, "text", 0, "l"))
 		if d.inText {
-			suffix = "ctrl+b ctrl+f"
+			suffix = page.JoinKeys(" ",
+				page.CommandKey(s, d.keysPage, "scroll", -1, defaultScrollUp),
+				page.CommandKey(s, d.keysPage, "scroll", 1, defaultScrollDown),
+			)
 		}
-		textScroll = fmt.Sprintf("↑ %d  ↓ %d lines · %s", above, max(0, below), suffix)
+		textScroll = page.JoinHints(fmt.Sprintf("↑ %d  ↓ %d lines", above, max(0, below)), suffix)
 	}
 	return append([]value.Field{
 		text("smallText", d.smallText), text("textScroll", textScroll),

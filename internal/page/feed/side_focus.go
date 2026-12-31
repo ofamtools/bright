@@ -201,20 +201,107 @@ func (p *Page) cycleSideFocus(s page.Snapshot) []page.Effect {
 	return p.sideFocusStatus(tr, s)
 }
 
+const defaultSideFocusNextKey = "alt+l"
+
+func feedKey(s page.Snapshot, cmd string, step int, fb string) string {
+	return page.CommandKey(s, "feed", cmd, step, fb)
+}
+
+func feedAttachHint(s page.Snapshot) string {
+	return page.Hint("attach", feedKey(s, "side_attach", 0, "enter"), page.ActionKeyIn(s, "pane.attach", "minor.pane", "i"))
+}
+
+func feedSideShellHint(s page.Snapshot, multi, toExtra bool) string {
+	attach := feedAttachHint(s)
+	left, right := page.MotionKey(s, "column", -1, "h"), page.MotionKey(s, "column", 1, "l")
+	if multi {
+		cycle := page.Hint("cycle", feedKey(s, "side_cycle_child", 1, ">"), feedKey(s, "side_cycle_child", -1, "<"))
+		if toExtra {
+			return page.JoinHints(attach, cycle, page.Hint("extra", right))
+		}
+		return page.JoinHints(attach, cycle, page.Hint("card", left))
+	}
+	return page.JoinHints(attach, page.Hint("card", left), page.Hint("spawn", feedKey(s, "side_spawn", 0, "s")))
+}
+
+func feedExtraDotsHint(s page.Snapshot) string {
+	return page.JoinHints(
+		page.Hint("attach", feedKey(s, "side_attach", 0, "enter")),
+		page.Hint("promote", feedKey(s, "side_promote", 0, "P")),
+	)
+}
+
+func feedFilterBarHint(s page.Snapshot) string {
+	return page.JoinHints(
+		page.Hint("clear", page.ActionKeyIn(s, "feed.filter_reset", "minor.page.feed", "F 0")),
+		page.Hint("cycle view", page.ActionKeyIn(s, "turn.cycle_view", "minor.turn", "f")),
+		page.Hint("turns", page.MotionKey(s, "column", -1, "h"), page.MotionKey(s, "column", 1, "l")),
+		page.Hint("star", page.ActionKey(s, "record.toggle_star", "*")),
+	)
+}
+
+func feedSignalsHeader(s page.Snapshot, count int) string {
+	hints := page.JoinHints(
+		page.Hint("answer", page.ActionKeyIn(s, "decision.answer", "minor.decision", "a")),
+		page.Hint("open", page.ActionKeyIn(s, "pr.open", "minor.pr", "o")),
+		page.Hint("diff", page.ActionKeyIn(s, "pr.diff", "minor.pr", "D")),
+		page.Hint("copy", page.ActionKeyIn(s, "clipboard.copy_content", "minor.clipboard", "c")),
+		page.Hint("back to turns", page.ActionKeyIn(s, "feed.toggle_signals", "minor.page.feed", "Q")),
+	)
+	head := fmt.Sprintf("CAPTURED SIGNALS, QUESTIONS & ARTIFACTS (%d)", count)
+	if hints == "" {
+		return head
+	}
+	return head + " — " + hints
+}
+
+func feedQuestionBanner(s page.Snapshot, openQ int) string {
+	qKey := page.PageKeyOr(s, "questions", "g q")
+	sigHint := page.Hint("signals", page.ActionKeyIn(s, "feed.toggle_signals", "minor.page.feed", "Q"))
+	lead := fmt.Sprintf("? %d open agent question(s) waiting on you", openQ)
+	if qKey != "" {
+		lead += " — press " + qKey + " for Questions (batch answer)"
+	}
+	return page.JoinHints(lead, sigHint)
+}
+
+func feedCardHeaderHint(s page.Snapshot, expanded bool) string {
+	act := "expand"
+	if expanded {
+		act = "collapse"
+	}
+	return page.JoinHints(
+		page.Hint(act, page.ActionKeyIn(s, "turn.toggle_expand", "minor.turn", "space")),
+		page.Hint("pane", page.ActionKeyIn(s, "turn.open_pane", "minor.turn", "v")),
+	)
+}
+
 func (p *Page) sideFocusStatus(tr domain.Record, s page.Snapshot) []page.Effect {
 	effCol, effExtraIdx, target := p.effectiveSideFocus(tr, s)
+	left, right := page.MotionKey(s, "column", -1, "h"), page.MotionKey(s, "column", 1, "l")
 	switch effCol {
 	case colShell:
 		if target != nil {
-			return []page.Effect{page.Status{Text: fmt.Sprintf("Side Shell: %s (enter/i/a attach · h card · >/< cycle · s spawn)", target.Title())}}
+			h := page.JoinHints(
+				feedAttachHint(s),
+				page.Hint("card", left),
+				page.Hint("cycle", feedKey(s, "side_cycle_child", 1, ">"), feedKey(s, "side_cycle_child", -1, "<")),
+				page.Hint("spawn", feedKey(s, "side_spawn", 0, "s")),
+			)
+			return []page.Effect{page.Status{Text: fmt.Sprintf("Side Shell: %s (%s)", target.Title(), h)}}
 		}
 	case colExtra:
 		if target != nil {
 			_, extras := p.childPanes(cardPaneID(tr), s)
-			return []page.Effect{page.Status{Text: fmt.Sprintf("Side pane %d/%d: %s (enter/i/a attach · P promote · h/l step)", effExtraIdx+1, len(extras), target.Title())}}
+			h := page.JoinHints(feedExtraDotsHint(s), page.Hint("step", left, right))
+			return []page.Effect{page.Status{Text: fmt.Sprintf("Side pane %d/%d: %s (%s)", effExtraIdx+1, len(extras), target.Title(), h)}}
 		}
 	default:
-		return []page.Effect{page.Status{Text: "Focused primary card (h/l turns · alt+l/backtab side shell)"}}
+		h := page.JoinHints(
+			page.Hint("turns", left, right),
+			page.Hint("side shell", feedKey(s, "side_focus", 1, defaultSideFocusNextKey), feedKey(s, "side_focus_cycle", 0, "backtab")),
+		)
+		return []page.Effect{page.Status{Text: "Focused primary card (" + h + ")"}}
 	}
 	return nil
 }

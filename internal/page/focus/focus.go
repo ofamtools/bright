@@ -318,7 +318,9 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		p.filterBar, p.filterInside, p.filterCursor = true, false, p.filter
-		return say("Filter bar · enter browse · j/esc leave")
+		return say(page.JoinHints("Filter bar",
+			page.Hint("browse", page.CommandKey(s, "focus", "open", 0, "enter")),
+			page.Hint("leave", page.CommandKey(s, "focus", "leave_filter_bar", 0, "j"), "esc")))
 	case "leave_filter_bar":
 		p.filterBar, p.filterInside = false, false
 	case "filter_step":
@@ -327,7 +329,9 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		}
 		n := len(filterNames)
 		p.filterCursor = filter((int(p.filterCursor) + in.N%n + n) % n)
-		return say("Filter chip -> " + p.filterCursor.name() + " (enter apply · esc back)")
+		return say("Filter chip -> " + p.filterCursor.name() + parens(page.JoinHints(
+			page.Hint("apply", page.CommandKey(s, "focus", "open", 0, "enter")),
+			page.Hint("back", "esc"))))
 	case "welcome_step":
 		if !p.workspaceEmpty || p.inFilterBar() {
 			return nil
@@ -351,7 +355,9 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "esc":
 		if p.filterInside {
 			p.filterInside, p.filterBar = false, true
-			return say("Filter bar · enter browse · esc leave")
+			return say(page.JoinHints("Filter bar",
+				page.Hint("browse", page.CommandKey(s, "focus", "open", 0, "enter")),
+				page.Hint("leave", "esc")))
 		}
 		if p.filterBar {
 			p.filterBar = false
@@ -364,7 +370,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "open":
 		if p.filterBar && !p.filterInside {
 			p.filterInside, p.filterCursor = true, p.filter
-			return say("Filter bar inside · h/l pick · enter apply · esc back")
+			return say(page.JoinHints("Filter bar inside",
+				page.Hint("pick", page.CommandKey(s, "focus", "filter_step", -1, "h"), page.CommandKey(s, "focus", "filter_step", 1, "l")),
+				page.Hint("apply", page.CommandKey(s, "focus", "open", 0, "enter")),
+				page.Hint("back", "esc")))
 		}
 		if p.filterInside {
 			p.filter, p.filterInside, p.filterBar = p.filterCursor, false, false
@@ -471,11 +480,31 @@ func (p *Page) count(s page.Snapshot) {
 
 func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	now := s.Now()
-	hint := "f filter · space preview · enter open · U read · D don't care · R refresh · g y Today · g s Sched"
+	fkey := func(cmd string, step int, fb string) string {
+		return page.CommandKey(s, "focus", cmd, step, fb)
+	}
+	open := fkey("open", 0, "enter")
+	hint := page.JoinHints(
+		page.Hint("filter", fkey("filter", 0, "f")),
+		page.Hint("preview", fkey("preview", 0, "space")),
+		page.Hint("open", open),
+		page.Hint("read", page.ActionKeyIn(s, "summary.toggle_read", "minor.summary_report", "U")),
+		page.Hint("don't care", page.ActionKeyIn(s, "summary.dont_care", "minor.summary_report", "D")),
+		page.Hint("refresh", fkey("refresh", 0, "R")),
+		page.Hint("Today", page.ActionKey(s, "today.open_page", "g y")),
+		page.Hint("Sched", page.ActionKey(s, "ui.page.schedules", "g s")),
+	)
 	if p.filterInside {
-		hint = "h/l pick · enter apply · esc back"
+		hint = page.JoinHints(
+			page.Hint("pick", fkey("filter_step", -1, "h"), fkey("filter_step", 1, "l")),
+			page.Hint("apply", open),
+			page.Hint("back", "esc"),
+		)
 	} else if p.filterBar {
-		hint = "FILTER BAR · enter browse · j/esc leave"
+		hint = page.JoinHints("FILTER BAR",
+			page.Hint("browse", open),
+			page.Hint("leave", fkey("leave_filter_bar", 0, "j"), "esc"),
+		)
 	}
 	var words []declarative.Word
 	for num, label := range s.Pages() {

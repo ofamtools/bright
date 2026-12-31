@@ -373,7 +373,10 @@ func (p *Page) openList(taskID string, s page.Snapshot) []page.Effect {
 		}
 	}
 	p.b.selectAt(at, len(rows))
-	return []page.Effect{page.Status{Text: foldLabel(f.task(root)) + " · backspace goes back to all tasks"}}
+	return []page.Effect{page.Status{Text: page.JoinHints(
+		foldLabel(f.task(root)),
+		page.Hint("goes back to all tasks", page.ActionKeyIn(s, "task.leave_list", "minor.page.tasks", "backspace")),
+	)}}
 }
 
 // leaveList goes back to the root tasks: to the task that was open, or to the row where it was
@@ -540,7 +543,10 @@ func (p *Page) foldOnScreen(state, taskID string, s page.Snapshot) ([]page.Effec
 	}
 	fv := p.foldView(s)
 	if fv.parent(taskID) == opened && (!fv.hasChildren(taskID) || state == "collapse" && fv.isFolded(taskID)) {
-		return []page.Effect{page.Status{Text: "No subtasks to fold here · h goes back to all tasks"}}, true
+		return []page.Effect{page.Status{Text: page.JoinHints(
+			"No subtasks to fold here",
+			page.Hint("goes back to all tasks", page.ActionKeyIn(s, "task.leave_list", "minor.page.tasks", "h")),
+		)}}, true
 	}
 	return nil, false
 }
@@ -569,16 +575,18 @@ func (p *Page) rootCount(t domain.Record, fv taskFoldView, pal render.Palette) (
 	return doneRatio(p.index.subtasksOf(t.ID), pal)
 }
 
+const defaultTasksViewKey = "alt+v"
+
 // drawEmptyList says, under the heading, why an opened task lists nothing.
 func (p *Page) drawEmptyList(c page.Canvas, list render.Rect, y int, view string, s page.Snapshot) {
-	msg := "No tasks in here yet · o adds the first one"
+	msg := page.JoinHints("No tasks in here yet", page.Hint("adds the first one", page.CommandKey(s, "tasks", "insert_below", 0, "o")))
 	if p.forest.of(s).hasUnder(p.openedTask(s)) {
-		msg = "Nothing in here for the " + view + " view · alt+v switch"
+		msg = page.JoinHints("Nothing in here for the "+view+" view", page.Hint("switch", page.ActionKeyIn(s, "task.hub_cycle_view", "minor.page.tasks", defaultTasksViewKey)))
 		if p.todayOnly {
-			msg = "Nothing in here for this day · Y exit today"
+			msg = page.JoinHints("Nothing in here for this day", page.Hint("exit today", page.CommandKey(s, "tasks", "toggle_today", 0, "Y")))
 		}
 		if strings.TrimSpace(s.Search()) != "" {
-			msg = "Nothing in here for this search · esc clear"
+			msg = page.JoinHints("Nothing in here for this search", page.Hint("clear", "esc"))
 		}
 	}
 	if y < list.Y+list.H {

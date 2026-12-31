@@ -177,13 +177,24 @@ func changedKey(it domain.ReleaseItem) string {
 	return "when was " + it.Was.When
 }
 
+func whatsNewKey(s page.Snapshot, cmd, fb string) string {
+	return page.CommandKey(s, "whatsnew", cmd, 0, fb)
+}
+
 // AboutChange is what a line of news says about itself, and the keys that work on it.
 func AboutChange(s page.Snapshot, rec domain.Record) (about, keys string) {
 	look := cmp.Or(rec.StringProp("expect"), rec.StringProp("look"))
+	open := whatsNewKey(s, "open", "enter")
+	tryK := whatsNewKey(s, "try", "t y")
 	if windowOf(s).newer(rec.StringProp("version")) {
-		return said(s, rec, look), "enter how to try it · t y updates Mabuchii"
+		return said(s, rec, look), page.JoinHints(page.Hint("how to try it", open), page.Hint("updates Mabuchii", tryK))
 	}
-	return said(s, rec, cmp.Or(look, "Where: "+rec.StringProp("where"))), "enter how to try it · t y take me there · w works · b broken"
+	return said(s, rec, cmp.Or(look, "Where: "+rec.StringProp("where"))), page.JoinHints(
+		page.Hint("how to try it", open),
+		page.Hint("take me there", tryK),
+		page.Hint("works", whatsNewKey(s, "works", "w")),
+		page.Hint("broken", whatsNewKey(s, "broken", "b")),
+	)
 }
 
 // missing says why a thing is not here.
@@ -200,24 +211,28 @@ func (v *Shelf) About(s page.Snapshot, t Thing, cols Columns) (about, keys strin
 	row := t.data()
 	id := row.item.Now.ID
 	if gone(row) {
-		return v.missing(row), "j k rows"
+		return v.missing(row), page.HintWith(" ", "rows", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k"))
 	}
+	open := whatsNewKey(s, "open", "enter")
+	toggle := whatsNewKey(s, "toggle", "space")
+	setting := whatsNewKey(s, "setting", "S")
 	switch row.section {
 	case secSettings:
 		about = join(v.name(id), row.rec.StringProp("description"))
 		if row.item.Was != nil {
 			about = "The default was " + cmp.Or(domain.FormatValue(row.item.Was.Value), "empty") + ". " + about
 		}
+		choices := page.HintWith(" ", "choices", page.MotionKey(s, "column", -1, "h"), page.MotionKey(s, "column", 1, "l"))
 		switch {
 		case inPlace(row, cols):
-			keys = "h l choices · space sets · enter Config"
+			keys = page.JoinHints(choices, page.Hint("sets", toggle), page.Hint("Config", open))
 			if v.marked >= 0 && v.marked != row.view.At() {
-				keys = "h l choices · space or enter sets " + row.view.Choices[v.marked]
+				keys = page.JoinHints(choices, page.HintWith(" or ", "sets "+row.view.Choices[v.marked], toggle, open))
 			}
 		case row.view.Kind == domain.ValueFree:
-			keys = "enter changes it · S Config"
+			keys = page.JoinHints(page.Hint("changes it", open), page.Hint("Config", setting))
 		default:
-			keys = "enter picks · S Config"
+			keys = page.JoinHints(page.Hint("picks", open), page.Hint("Config", setting))
 		}
 	case secKeys, secActions:
 		about = v.name(id)
@@ -237,14 +252,16 @@ func (v *Shelf) About(s page.Snapshot, t Thing, cols Columns) (about, keys strin
 		if row.action.Description != "" {
 			about = join(about, row.action.Description)
 		}
-		keys = "b give it a key · r run · enter its noun"
+		bind := whatsNewKey(s, "broken", "b")
+		run := whatsNewKey(s, "run", "r")
+		keys = page.JoinHints(page.Hint("give it a key", bind), page.Hint("run", run), page.Hint("its noun", open))
 		if row.has {
-			keys = "b other key · space on/off · r run · enter Config"
+			keys = page.JoinHints(page.Hint("other key", bind), page.Hint("on/off", toggle), page.Hint("run", run), page.Hint("Config", open))
 		}
 	case secPages:
-		about, keys = "The page "+cmp.Or(row.item.Now.Title, id), "enter goes there"
+		about, keys = "The page "+cmp.Or(row.item.Now.Title, id), page.Hint("goes there", open)
 	case secNouns:
-		about, keys = row.rec.StringProp("description"), "enter opens it on Nouns"
+		about, keys = row.rec.StringProp("description"), page.Hint("opens it on Nouns", open)
 	}
 	return about, keys
 }

@@ -665,7 +665,14 @@ func (p *Page) toggleSchema(s page.Snapshot) []page.Effect {
 	p.schemaOpen = !p.schemaOpen
 	if p.schemaOpen {
 		p.peekExpanded = false
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Schema inspector open for %s (q menu closes it · W all cols)", p.kind(s))}}
+		h := page.JoinHints(
+			page.Hint("menu closes it", dataKey(s, "query_menu", "q")),
+			page.Hint("all cols", dataKey(s, "toggle_all_cols", "W")),
+		)
+		if h != "" {
+			return []page.Effect{page.Status{Text: fmt.Sprintf("Schema inspector open for %s (%s)", p.kind(s), h)}}
+		}
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Schema inspector open for %s", p.kind(s))}}
 	}
 	return []page.Effect{page.Status{Text: "Schema inspector closed"}}
 }

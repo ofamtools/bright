@@ -56,6 +56,24 @@ func ActionKey(s Snapshot, action, fallback string) string {
 	return KeyFor(s, action)
 }
 
+// ActionKeyIn is the live key of action in mode, or "" when unbound. A snapshot without a
+// live keymap gives fallback.
+func ActionKeyIn(s Snapshot, action, mode, fallback string) string {
+	if _, ok := s.(KeyLookup); !ok {
+		return fallback
+	}
+	return KeyForMode(s, action, mode)
+}
+
+// PageKeyOr is the live key sequence that opens pageID, or "" when unbound. A snapshot
+// without a live keymap gives fallback.
+func PageKeyOr(s Snapshot, pageID, fallback string) string {
+	if _, ok := s.(KeyLookup); !ok {
+		return fallback
+	}
+	return PageKey(s, pageID)
+}
+
 // JoinKeys joins the keys that are bound with sep.
 func JoinKeys(sep string, keys ...string) string {
 	bound := make([]string, 0, len(keys))

@@ -24,7 +24,7 @@ type Mine struct {
 
 func openMine() *Mine {
 	p := &Mine{}
-	p.side.init("My questions needs more room", p.load, p.lookOf, p.pageFields, p.do, p.paintDetail)
+	p.side.init("my_questions", "My questions needs more room", p.load, p.lookOf, p.pageFields, p.do, p.paintDetail)
 	return p
 }
 
@@ -202,11 +202,28 @@ func (p *Mine) pageFields(s page.Snapshot) []value.Field {
 			empty = "No question or answer has these words."
 		}
 	} else {
-		hint := "j/k question · l read"
-		if p.side.reading() {
-			hint = "j/k ctrl+f ctrl+b scroll · esc list"
+		key := func(cmd string, step int, fb string) string {
+			return page.CommandKey(s, "my_questions", cmd, step, fb)
 		}
-		footer = hint + " · enter where you asked it · v pane · t k task · f by day, by pane · / search"
+		hint := page.JoinHints(
+			page.Hint("question", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+			page.Hint("read", key("text", 0, "l")),
+		)
+		if p.side.reading() {
+			scrollKeys := page.JoinKeys(" ",
+				page.JoinKeys("/", key("move", 1, "j"), key("move", -1, "k")),
+				key("scroll", 1, defaultScrollDown),
+				key("scroll", -1, defaultScrollUp),
+			)
+			hint = page.JoinHints(page.Hint("scroll", scrollKeys), page.Hint("list", "esc"))
+		}
+		footer = page.JoinHints(hint,
+			page.Hint("where you asked it", key("place", 0, "enter")),
+			page.Hint("pane", key("pane", 0, "v")),
+			page.Hint("task", key("task", 0, "t k")),
+			page.Hint("by day, by pane", key("view", 0, "f")),
+			page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+		)
 	}
 	return []value.Field{
 		flag("isDecisions", false), flag("byPane", p.byPane),

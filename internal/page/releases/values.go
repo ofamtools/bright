@@ -33,7 +33,11 @@ func (p *Page) values(l rows, s page.Snapshot) []value.Field {
 		add(plural(l.branches, "branch is", "branches are")+" not out yet", "orange", true)
 	}
 	add(fmt.Sprintf("%d out today", l.counts[outToday]), "dim", false)
-	name, nothing, hint := "", "There is no release yet. A queue that releases a repo writes them down.", "/ find · f repo"
+	name, nothing := "", "There is no release yet. A queue that releases a repo writes them down."
+	hint := page.JoinHints(
+		page.Hint("find", page.ActionKey(s, "ui.search.open", "/")),
+		page.Hint("repo", page.CommandKey(s, "releases", "repo", 0, "f")),
+	)
 	if p.repo != "" {
 		name = p.repoName(p.repo)
 	}
@@ -41,30 +45,33 @@ func (p *Page) values(l rows, s page.Snapshot) []value.Field {
 		nothing = "No release has “" + s.Search() + "” in it."
 	}
 	if len(l.all) > 0 {
-		hint = p.hint()
+		hint = p.hint(s)
 	}
 	return []value.Field{
 		declarative.Words("head", head...), text("repo", name), text("nothing", nothing), text("hint", hint), flag("searching", s.Search() != ""),
 	}
 }
 
-func (p *Page) hint() string {
+func (p *Page) hint(s page.Snapshot) string {
 	r := p.current()
-	out := "enter open the release · space what is in it"
+	open := page.CommandKey(s, "releases", "open", 0, "enter")
+	fold := page.CommandKey(s, "releases", "fold", 0, "space")
+	out := page.JoinHints(page.Hint("open the release", open), page.Hint("what is in it", fold))
 	switch {
 	case inside(r):
-		out = "enter open the branch · h back to the release"
+		out = page.JoinHints(page.Hint("open the branch", open), page.Hint("back to the release", page.MotionKey(s, "column", -1, "h")))
 	case r.branch != nil:
-		out = "enter open the branch"
+		out = page.Hint("open the branch", open)
 	case r.rel == nil:
-		out = "enter show or fold them"
+		out = page.Hint("show or fold them", open)
 	case p.host.Open(idOf(r)):
-		out = "enter open the release · space close"
+		out = page.JoinHints(page.Hint("open the release", open), page.Hint("close", fold))
 	}
-	if out += " · / find"; len(p.book.Repos()) > 1 {
-		out += " · f other repos"
+	repos := ""
+	if len(p.book.Repos()) > 1 {
+		repos = page.Hint("other repos", page.CommandKey(s, "releases", "repo", 0, "f"))
 	}
-	return out
+	return page.JoinHints(out, page.Hint("find", page.ActionKey(s, "ui.search.open", "/")), repos)
 }
 
 func (p *Page) lines(l rows, s page.Snapshot) []declarative.Line {

@@ -430,6 +430,11 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(s) }}
 }
 
+const (
+	defaultSwitchViewKey = "alt+y"
+	defaultTodayModalKey = "g Y"
+)
+
 func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	date, tabsOn, dates := p.day(s), todayViewsEnabled(s), days(s)
 	isToday, active := date == today(s), p.activeView(s)
@@ -438,15 +443,54 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	if !isToday {
 		badge = " ◌ PAST DAY · " + date + " "
 	}
-	hints := "a add task · t d toggle today · R rollover · S sweep · enter checklist · g Y modal"
-	footer := "j/k move · h/l past days · a add · t toggle · R rollover · S sweep · enter checklist · o full page · esc close"
-	emptyMsg := "No tasks on " + date + ". Press a to add a task or h/l to browse past days."
+	tkey := func(cmd, fb string) string { return page.CommandKey(s, "today", cmd, 0, fb) }
+	addK, sweepK, checkK := tkey("add", "a"), tkey("sweep", "S"), tkey("checklist", "enter")
+	olderK, newerK := tkey("older", "h"), tkey("newer", "l")
+	daysKeys := page.JoinKeys("/", olderK, newerK)
+	rolloverK := page.ActionKeyIn(s, "task.rollover_today", "minor.task", "R")
+	markTodayK := page.ActionKeyIn(s, "task.mark_today", "minor.task", "t d")
+	modalK := page.ActionKey(s, "today.open_modal", defaultTodayModalKey)
+	viewK := tkey("switch_view", defaultSwitchViewKey)
+	viewHint := ""
+	if tabsOn {
+		viewHint = page.Hint("view", viewK)
+	}
+	hints := page.JoinHints(viewHint,
+		page.Hint("add task", addK),
+		page.Hint("toggle today", markTodayK),
+		page.Hint("rollover", rolloverK),
+		page.Hint("sweep", sweepK),
+		page.Hint("checklist", checkK),
+		page.Hint("modal", modalK),
+	)
+	footer := page.JoinHints(viewHint,
+		page.Hint("move", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+		page.Hint("past days", olderK, newerK),
+		page.Hint("add", addK),
+		page.Hint("toggle", "t"),
+		page.Hint("rollover", rolloverK),
+		page.Hint("sweep", sweepK),
+		page.Hint("checklist", checkK),
+		page.Hint("full page", "o"),
+		page.Hint("close", "esc"),
+	)
+	dayCount := fmt.Sprintf("‹ %s %d day(s) ›", cmp.Or(daysKeys, "h/l"), len(dates))
+	modalHints := page.JoinHints(dayCount,
+		page.Hint("add", addK),
+		page.Hint("rollover", rolloverK),
+		page.Hint("sweep", sweepK),
+		page.Hint("page", "o"),
+	)
+	emptyMsg := fmt.Sprintf("No tasks on %s. Press %s to add a task or %s to browse past days.", date, cmp.Or(addK, "a"), cmp.Or(daysKeys, "h/l"))
 	if p.modal {
-		emptyMsg = "No tasks on " + date + ". Press a to add a task to Today, or h/l to view past days."
+		emptyMsg = fmt.Sprintf("No tasks on %s. Press %s to add a task to Today, or %s to view past days.", date, cmp.Or(addK, "a"), cmp.Or(daysKeys, "h/l"))
 	}
 	if tabsOn {
-		hints, footer = "alt+y view · "+hints, "alt+y view · "+footer
-		emptyMsg = fmt.Sprintf("No %s tasks on %s. Press alt+y to switch views or h/l for other days.", todayViewLabel(active), date)
+		if viewK != "" {
+			emptyMsg = fmt.Sprintf("No %s tasks on %s. Press %s to switch views or %s for other days.", todayViewLabel(active), date, viewK, cmp.Or(daysKeys, "h/l"))
+		} else {
+			emptyMsg = fmt.Sprintf("No %s tasks on %s. Use %s for other days.", todayViewLabel(active), date, cmp.Or(daysKeys, "h/l"))
+		}
 	}
 	aCnt, mCnt := len(p.tasksForView(s, domain.TodayViewAssigned)), len(p.tasksForView(s, domain.TodayViewCreatedModified))
 	tabA, tabM := fmt.Sprintf(" [Assigned (%d)] ", aCnt), fmt.Sprintf("Created & Modified (%d)", mCnt)
@@ -455,9 +499,9 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	}
 	out := []value.Field{
 		declarative.Flag("isToday", isToday), declarative.Text("dayBadge", badge),
-		declarative.Flag("multiDay", len(dates) > 1), declarative.Text("dayCount", fmt.Sprintf("‹ h/l %d day(s) ›", len(dates))),
+		declarative.Flag("multiDay", len(dates) > 1), declarative.Text("dayCount", dayCount),
 		declarative.Text("hints", hints), declarative.Text("footer", footer),
-		declarative.Text("modalHints", fmt.Sprintf("‹ h/l %d day(s) › · a add · R rollover · S sweep · o page", len(dates))),
+		declarative.Text("modalHints", modalHints),
 		declarative.Flag("tabsOn", tabsOn), declarative.Flag("viewAssigned", viewAssigned),
 		declarative.Text("tabAssigned", tabA), declarative.Text("tabActivity", tabM),
 		declarative.Text("listTitle", fmt.Sprintf("TODAY LIST (%d)", len(p.tasks))),

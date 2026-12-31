@@ -52,7 +52,7 @@ type Decisions struct {
 
 func openDecisions() *Decisions {
 	p := &Decisions{view: viewOpen, drafts: map[string]draft{}, editor: newEditor()}
-	p.side.init("Decisions needs more room", p.load, p.lookOf, p.pageFields, p.do, p.paintDetail)
+	p.side.init("questions", "Decisions needs more room", p.load, p.lookOf, p.pageFields, p.do, p.paintDetail)
 	return p
 }
 
@@ -525,11 +525,11 @@ func (p *Decisions) pageFields(s page.Snapshot) []value.Field {
 	if newN > 0 {
 		newLabel = fmt.Sprintf("◆ %d new", newN)
 	}
-	empty, footer := strings.TrimSpace(p.nothing(s)+" "+p.collecting(s)), "f next view"
+	empty, footer := strings.TrimSpace(p.nothing(s)+" "+p.collecting(s)), page.Hint("next view", page.CommandKey(s, "questions", "view", 0, "f"))
 	if e, ok := p.side.current(); ok {
-		empty, footer = "", p.hint(e.rec)
+		empty, footer = "", p.hint(e.rec, s)
 		if note := p.collecting(s); note != "" {
-			footer = note + " · " + footer
+			footer = page.JoinHints(note, footer)
 		}
 	}
 	return []value.Field{
@@ -652,7 +652,7 @@ func (p *Decisions) sendLine(rec domain.Record, ready int, s page.Snapshot, pal 
 		l.tail, l.tailFG = rec.StringProp("status")+" "+age, pal.TextDim
 	}
 	if ready > 0 {
-		l.tail, l.tailFG = "ctrl+s", pal.TextDim
+		l.tail, l.tailFG = page.CommandKey(s, "questions", "send", 0, defaultSendKey), pal.TextDim
 	}
 	return l
 }
@@ -695,19 +695,41 @@ func (p *Decisions) nothing(s page.Snapshot) string {
 	return "Nothing here yet."
 }
 
-func (p *Decisions) hint(rec domain.Record) string {
-	rest := " · v pane · t k task · f view"
-	switch {
-	case p.editing:
-		return "enter keep the note · shift+enter new line · ctrl+s send"
-	case !p.side.reading():
-		return "j/k decision · enter answer it · a note" + rest
-	case p.stop == stopText:
-		return "j/k ctrl+f ctrl+b scroll · enter options · esc list" + rest
-	case len(options(rec)) > 0:
-		return fmt.Sprintf("j/k move · enter or 1-%d pick · a note · ctrl+s send · tab next · esc list", min(9, len(options(rec)))) + rest
+func (p *Decisions) hint(rec domain.Record, s page.Snapshot) string {
+	key := func(cmd string, step int, fb string) string {
+		return page.CommandKey(s, "questions", cmd, step, fb)
 	}
-	return "a answer · ctrl+s send · tab next · esc list" + rest
+	send := page.Hint("send", key("send", 0, defaultSendKey))
+	if p.editing {
+		return page.JoinHints(page.Hint("keep the note", "enter"), page.Hint("new line", "shift+enter"), send)
+	}
+	rest := page.JoinHints(
+		page.Hint("pane", key("pane", 0, "v")),
+		page.Hint("task", key("task", 0, "t k")),
+		page.Hint("view", key("view", 0, "f")),
+	)
+	note := key("notes", 0, "a")
+	next := page.Hint("next", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab"))
+	esc := page.Hint("list", "esc")
+	if !p.side.reading() {
+		return page.JoinHints(
+			page.Hint("decision", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+			page.Hint("answer it", key("text", 0, "enter")),
+			page.Hint("note", note),
+			rest,
+		)
+	}
+	down, up := key("move", 1, "j"), key("move", -1, "k")
+	act := key("act", 0, "enter")
+	if p.stop == stopText {
+		scrollKeys := page.JoinKeys(" ", page.JoinKeys("/", down, up), key("scroll", 1, defaultScrollDown), key("scroll", -1, defaultScrollUp))
+		return page.JoinHints(page.Hint("scroll", scrollKeys), page.Hint("options", act), esc, rest)
+	}
+	if n := len(options(rec)); n > 0 {
+		pickKeys := page.JoinKeys(" or ", act, fmt.Sprintf("1-%d", min(9, n)))
+		return page.JoinHints(page.Hint("move", down, up), page.Hint("pick", pickKeys), page.Hint("note", note), send, next, esc, rest)
+	}
+	return page.JoinHints(page.Hint("answer", note), send, next, esc, rest)
 }
 
 func (p *Decisions) Keep(s page.Snapshot) any {

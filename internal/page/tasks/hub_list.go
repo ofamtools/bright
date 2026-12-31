@@ -175,15 +175,29 @@ func (p *Page) buildHubList(taskID string, w, avail int, groups hubGroups, pal r
 		{"≡ ", "AGENT THREAD", pal.Accent},
 		{"! ", "NEEDS YOU", pal.Amber},
 	}
+	composeKey := page.ActionKeyIn(s, "task.hub_compose", "minor.page.tasks", "m")
+	runPipeHint := page.Hint("run pipeline", page.ActionKeyIn(s, "task.run_pipeline", "minor.task", "r"))
+	paneHints := page.JoinHints(
+		page.Hint("dispatch", page.ActionKeyIn(s, "task.dispatch_agent", "minor.task", "a")),
+		page.Hint("prompt", composeKey),
+	)
+	composeHint := page.Hint("compose", composeKey)
+	withDash := func(base, h string) string {
+		if h == "" {
+			return base
+		}
+		return base + " — " + h
+	}
 	emptyHints := []string{
-		"No lanes or runs yet — r run pipeline",
-		"No panes attached — a dispatch · m prompt",
+		withDash("No lanes or runs yet", runPipeHint),
+		withDash("No panes attached", paneHints),
 		"No artifacts captured yet",
-		"No agent messages yet — m compose",
+		withDash("No agent messages yet", composeHint),
 	}
 	if !classic { // the line above the composer has the keys
 		emptyHints = []string{"No lanes or runs yet", "No panes attached", "No artifacts captured yet", "No agent messages yet"}
 	}
+	expandKey := page.CommandKey(s, "tasks", "toggle_expand", 0, "E")
 	sections := p.sections(taskID, groups, s)
 	totalRows := len(sectionRows(sections))
 	focusAt := clamp(p.hubIdx, totalRows)
@@ -218,10 +232,10 @@ func (p *Page) buildHubList(taskID string, w, avail int, groups hubGroups, pal r
 				if shown < sec.total {
 					fold, count = "▸ ", fmt.Sprintf("%d/%d", shown, sec.total)
 					if classic {
-						count += " · E expand"
+						count = page.JoinHints(count, page.Hint("expand", expandKey))
 					}
 				} else if classic && p.hubExpandedKind[sec.kind] && sec.total > 4 {
-					count += " · E collapse"
+					count = page.JoinHints(count, page.Hint("collapse", expandKey))
 				}
 			}
 			add(hubLine{
@@ -234,10 +248,10 @@ func (p *Page) buildHubList(taskID string, w, avail int, groups hubGroups, pal r
 			if shown < sec.total {
 				fold, count = "▸ ", fmt.Sprintf("%d/%d", shown, sec.total)
 				if classic {
-					count += " · E expand"
+					count = page.JoinHints(count, page.Hint("expand", expandKey))
 				}
 			} else if classic && p.hubExpandedSec[sec.group] && sec.total > 4 {
-				count += " · E collapse"
+				count = page.JoinHints(count, page.Hint("collapse", expandKey))
 			}
 			add(hubLine{
 				owner: -1, prefix: fold + h.sym, prefixCol: h.col, prefixB: true,

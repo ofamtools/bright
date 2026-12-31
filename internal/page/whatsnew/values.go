@@ -148,17 +148,39 @@ func (p *Page) listValues(s page.Snapshot, win window, border int, newer Coming)
 			}
 		}
 	}
+	open := whatsNewKey(s, "open", "enter")
+	worksHint := page.Hint("works", whatsNewKey(s, "works", "w"))
+	brokenHint := page.Hint("broken", whatsNewKey(s, "broken", "b"))
+	tryK := p.tryKey()
+	if !p.inside {
+		tryK = whatsNewKey(s, "try", "t y")
+	}
 	release := ""
 	if _, ok := releasesOn(s); ok {
-		release = " · l its release"
+		release = page.Hint("its release", page.MotionKey(s, "column", 1, "l"))
 	}
-	hint := "enter opens an entry" + release + " · " + p.tryKey() + " takes you there · w works · b broken · tab new and broken only"
+	hint := page.JoinHints(
+		page.Hint("opens an entry", open),
+		release,
+		page.Hint("takes you there", tryK),
+		worksHint,
+		brokenHint,
+		page.Hint("new and broken only", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")),
+	)
 	if p.open {
-		again := " · u new again"
-		if p.inside {
-			again = ""
+		again := ""
+		if !p.inside {
+			again = page.Hint("new again", whatsNewKey(s, "new", "u"))
 		}
-		hint = "enter takes you there · j k next and previous · w works · b broken" + again + " · S its setting · esc list"
+		hint = page.JoinHints(
+			page.Hint("takes you there", open),
+			page.HintWith(" ", "next and previous", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+			worksHint,
+			brokenHint,
+			again,
+			page.Hint("its setting", whatsNewKey(s, "setting", "S")),
+			page.Hint("list", "esc"),
+		)
 	}
 	emptyText := "No entries yet. Mabuchii makes them from the changelog when a new version starts."
 	if p.onlyToTry {
@@ -246,7 +268,7 @@ func entryLines(s page.Snapshot, rec domain.Record, width int) []entryLine {
 	section(look, said(s, rec, rec.StringProp("look")), "text")
 	section("EXPECT", said(s, rec, rec.StringProp("expect")), "text")
 	if id := rec.StringProp("setting"); id != "" {
-		section("TURN OFF", "`"+id+"` · S opens it", "dim")
+		section("TURN OFF", page.JoinHints("`"+id+"`", page.Hint("opens it", whatsNewKey(s, "setting", "S"))), "dim")
 	}
 	section("NOTE", rec.StringProp("note"), "amber")
 	if id := rec.StringProp("taskId"); id != "" {

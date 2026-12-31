@@ -193,9 +193,19 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		m.zoom = false
 		m.leader = false
 		m.page.setExpanded(rec.ID, true)
-		msg := "Expanded " + rec.Title() + " (f cycle 3 views · z zoom · * star · space/esc collapse)"
-		if m.viewCount(rec, s) <= 1 {
-			msg = strings.Replace(msg, "f cycle 3 views · ", "", 1)
+		cycleHint := ""
+		if m.viewCount(rec, s) > 1 {
+			cycleHint = page.Hint("cycle 3 views", page.ActionKeyIn(s, "turn.cycle_view", "minor.turn", "f"))
+		}
+		details := page.JoinHints(
+			cycleHint,
+			page.Hint("zoom", page.ActionKeyIn(s, "pane.zoom", "minor.pane", "z")),
+			page.Hint("star", page.ActionKey(s, "record.toggle_star", "*")),
+			page.Hint("collapse", "space", "esc"),
+		)
+		msg := "Expanded " + rec.Title()
+		if details != "" {
+			msg += " (" + details + ")"
 		}
 		return markReadEffects(rec, page.Status{Text: msg})
 	}
@@ -514,27 +524,48 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 	v0Show := fitView("1 Answer")
 	v1Show := count > 1 && fitView("2 Turns")
 	v2Show := count > 2 && fitView("3 PTY")
+	cycleK := page.ActionKeyIn(s, "turn.cycle_view", "minor.turn", "f")
+	starHint := page.Hint("star", page.ActionKey(s, "record.toggle_star", "*"))
+	replyHint := page.Hint("reply", page.ActionKeyIn(s, "turn.reply", "minor.turn", "r"))
 	viewHint := ""
 	if iw-vx-1 > 0 {
-		viewHint = " f cycle view · * star · space collapse · esc close"
-		if count <= 1 {
-			viewHint = strings.Replace(viewHint, " f cycle view ·", "", 1)
+		cyclePart := ""
+		if count > 1 {
+			cyclePart = page.Hint("cycle view", cycleK)
+		}
+		if vh := page.JoinHints(cyclePart, starHint, page.Hint("collapse", "space"), page.Hint("close", "esc")); vh != "" {
+			viewHint = " " + vh
 		}
 	}
-	footer := "r reply · f cycle view (3) · E its view · z zoom · j/k scroll · ,/. focus dots · enter open/attach · * star · space collapse"
-	if count <= 1 {
-		footer = strings.Replace(footer, "f cycle view (3) · ", "", 1)
+	cycleFooter := ""
+	if count > 1 {
+		cycleFooter = page.Hint("cycle view (3)", cycleK)
 	}
+	dotKeys := page.JoinKeys("/", page.ActionKey(s, "dot.prev", ","), page.ActionKey(s, "dot.next", "."))
+	footer := page.JoinHints(
+		replyHint,
+		cycleFooter,
+		page.Hint("its view", "E"),
+		page.Hint("zoom", page.ActionKeyIn(s, "pane.zoom", "minor.pane", "z")),
+		page.Hint("scroll", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+		page.Hint("focus dots", dotKeys),
+		page.Hint("open/attach", "enter"),
+		starHint,
+		page.Hint("collapse", "space"),
+	)
 	if curView == viewPTY {
 		primaryShell, _ := m.page.childPanes(cardPaneID(rec), s)
-		sideHint, leader := "", domain.DefaultMuxLeader
+		sideHint := ""
 		if primaryShell != nil {
-			sideHint = "tab side shell · "
+			sideHint = page.Hint("side shell", "tab")
 		}
+		leader := cmp.Or(page.MuxLeader(s), domain.DefaultMuxLeader)
 		if srec, ok := s.Record(domain.Ref{Kind: "setting", ID: domain.MuxLeaderSetting}); ok {
 			leader = cmp.Or(strings.TrimSpace(srec.StringProp("value")), leader)
 		}
-		footer = "NON-LIVE PTY · " + sideHint + "enter/i/a live attach (" + leader + " z zoom · " + leader + " d detach) · r reply · f cycle view · * star · esc close"
+		muxSub := page.JoinHints(page.Hint("zoom", leader+" z"), page.Hint("detach", leader+" d"))
+		attach := page.Hint("live attach ("+muxSub+")", "enter", "i", "a")
+		footer = page.JoinHints("NON-LIVE PTY", sideHint, attach, replyHint, page.Hint("cycle view", cycleK), starHint, page.Hint("close", "esc"))
 	}
 	return []value.Field{
 		declarative.Text("taskPill", taskPill), declarative.Text("title", titleStr),
@@ -628,7 +659,7 @@ func (m *Card) paintModalBody(at declarative.Place) {
 			c.Screen.DrawTruncated(mainBody.X, rowY, mainBody.W, "SIDE SHELL: ▸ "+primaryShell.Title()+" ("+cmp.Or(primaryShell.StringProp("runStatus"), "idle")+")", pal.Cyan, pal.Surface, vt.AttrBold)
 			if len(extraPanes) > 0 && rowY+1 < mainBody.Y+mainBody.H {
 				rowY++
-				drawExtraSidePaneDots(c.Screen, render.Rect{X: mainBody.X, Y: rowY - 1, W: mainBody.W, H: 3}, extraPanes, -1, pal)
+				drawExtraSidePaneDots(c.Screen, render.Rect{X: mainBody.X, Y: rowY - 1, W: mainBody.W, H: 3}, extraPanes, -1, pal, s)
 			}
 			rowY++
 		}
@@ -665,9 +696,11 @@ func (m *Card) paintModalBody(at declarative.Place) {
 
 	if dotsY > y && dotsY < footerY {
 		c.Screen.DrawHLine(x, dotsY-1, iw, pal.Border, pal.Surface)
-		hdr := "LINKED DOTS / DOCS  (,/. focus · enter open)"
+		dotKeys := page.JoinKeys("/", page.ActionKey(s, "dot.prev", ","), page.ActionKey(s, "dot.next", "."))
+		hdr := "LINKED DOTS / DOCS  (" + page.JoinHints(page.Hint("focus", dotKeys), page.Hint("open", "enter")) + ")"
 		if dotFocused {
-			hdr = "LINKED DOTS · FOCUSED  (h/l or ,/. step · enter open · esc clear)"
+			stepKeys := page.JoinKeys(" or ", page.JoinKeys("/", page.MotionKey(s, "column", -1, "h"), page.MotionKey(s, "column", 1, "l")), dotKeys)
+			hdr = "LINKED DOTS · FOCUSED  (" + page.JoinHints(page.Hint("step", stepKeys), page.Hint("open", "enter"), page.Hint("clear", "esc")) + ")"
 		}
 		c.Screen.DrawTruncated(x, dotsY, iw, hdr, pal.Blue, pal.Surface, vt.AttrBold)
 		dots, opts := s.Dots(rec)

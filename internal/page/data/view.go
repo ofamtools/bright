@@ -177,20 +177,43 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	}
 	filterBadge := ""
 	if filter != "" {
+		clearHint := page.Hint("clear", "esc")
 		if s.Flag(domain.UnifiedFilterModesSetting, true) {
 			ml, _ := p.search.Matcher(s, kind).PillBadge(page.FilterModeKey(s, "normal"))
-			filterBadge = fmt.Sprintf(" %s · /%s (%d/%d) · esc clear ", ml, filter, len(rows), s.Count(kind))
+			sk := cmp.Or(page.ActionKey(s, "ui.search.open", "/"), "/")
+			filterBadge = " " + page.JoinHints(ml, fmt.Sprintf("%s%s (%d/%d)", sk, filter, len(rows), s.Count(kind)), clearHint) + " "
 		} else {
-			filterBadge = fmt.Sprintf(" FILTER: %s · esc clear ", filter)
+			filterBadge = " " + page.JoinHints("FILTER: "+filter, clearHint) + " "
 		}
 	}
 	viewHint := ""
 	if hasTree {
-		viewHint = map[bool]string{true: " · f table · space fold", false: " · f tree"}[mode == "tree"]
+		if mode == "tree" {
+			viewHint = page.JoinHints(
+				page.Hint("table", dataKey(s, "cycle_view", "f")),
+				page.Hint("fold", dataKey(s, "toggle_fold", "space")),
+			)
+		} else {
+			viewHint = page.Hint("tree", dataKey(s, "cycle_view", "f"))
+		}
 	}
-	headerText := hdr + "  (l / enter focus · / filter" + viewHint + ")"
+	focusHint := page.JoinHints(
+		page.HintWith(" / ", "focus", page.MotionKey(s, "column", 1, "l"), dataKey(s, "table", "enter")),
+		page.Hint("filter", page.ActionKey(s, "ui.search.open", "/")),
+		viewHint,
+	)
+	headerText := hdr
+	if focusHint != "" {
+		headerText = hdr + "  (" + focusHint + ")"
+	}
 	if tableFocused {
-		headerText = hdr + viewHint + " · q query · m mode · O edit · E expand · K peek"
+		headerText = page.JoinHints(hdr, viewHint,
+			page.Hint("query", dataKey(s, "query_menu", "q")),
+			page.Hint("mode", dataKey(s, "cycle_scope", "m")),
+			page.Hint("edit", dataKey(s, "edit_cell", "O")),
+			page.Hint("expand", dataKey(s, "toggle_expand_col", "E")),
+			page.Hint("peek", dataKey(s, "toggle_peek", "K")),
+		)
 	}
 	var focusedRec domain.Record
 	hasFocusedRec, dotsW := len(rows) > 0, 0
@@ -202,7 +225,7 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	activeCol, bodyW := p.activeColIndex(cols), max(10, tblW-1-render.StarGutterWidth)
 	widths := p.computeWidths(s, cols, rows, bodyW)
 	view := grid.Visible(widths, bodyW, grid.Offset(widths, bodyW, activeCol, p.colOffset))
-	colLeft, colMeta, colRight := p.columnMetaParts(sc, cols, activeCol, widths, view, focusedRec, hasFocusedRec)
+	colLeft, colMeta, colRight := p.columnMetaParts(s, sc, cols, activeCol, widths, view, focusedRec, hasFocusedRec)
 
 	peekExtra := p.peekExtraLines(p.lastH)
 	showSchema := p.schemaOpen && peekExtra > 0
@@ -227,12 +250,16 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 		fields = append(fields, p.inspectorFields(tblW, sc, focusedRec, cols[activeCol], activeCol, len(cols), scope, s)...)
 	}
 	if showSchema {
-		fields = append(fields, p.schemaFields(tblW, sc, rows)...)
+		fields = append(fields, p.schemaFields(s, tblW, sc, rows)...)
 	}
 	return fields
 }
 
-func (p *Page) columnMetaParts(sc domain.NounSchema, cols []string, activeCol int, widths []int, view grid.View, rec domain.Record, hasRec bool) (left, meta, right string) {
+func dataKey(s page.Snapshot, cmd, fb string) string {
+	return page.CommandKey(s, "data", cmd, 0, fb)
+}
+
+func (p *Page) columnMetaParts(s page.Snapshot, sc domain.NounSchema, cols []string, activeCol int, widths []int, view grid.View, rec domain.Record, hasRec bool) (left, meta, right string) {
 	if len(cols) == 0 {
 		return "", "", ""
 	}
@@ -261,7 +288,13 @@ func (p *Page) columnMetaParts(sc domain.NounSchema, cols []string, activeCol in
 		parts = append(parts, fmt.Sprintf("sort:%s %s", scCol, map[bool]string{true: "▼", false: "▲"}[p.sortDir[kind] < 0]))
 	}
 	if len(p.activeConditions(kind)) == 0 {
-		parts = append(parts, "F +filter · q query · Q saved")
+		if qh := page.JoinHints(
+			page.Hint("+filter", dataKey(s, "query_add_filter", "F")),
+			page.Hint("query", dataKey(s, "query_menu", "q")),
+			page.Hint("saved", dataKey(s, "query_load_saved", "Q")),
+		); qh != "" {
+			parts = append(parts, qh)
+		}
 	}
 	if !hasRec {
 		parts = append(parts, "empty")
@@ -288,7 +321,14 @@ func (p *Page) peekWords(sc domain.NounSchema, rec domain.Record, col string, ac
 
 func (p *Page) inspectorFields(w int, sc domain.NounSchema, rec domain.Record, col string, activeCol, totalCols int, scope string, s page.Snapshot) []value.Field {
 	head := fmt.Sprintf(" INSPECT %s:%s · %s [%s] (%d/%d · %s) ", rec.Kind, rec.ID, col, propertyTypeLabel(sc, rec, col), activeCol+1, totalCols, scope)
-	hint := " O edit · E expand · K close "
+	hint := page.JoinHints(
+		page.Hint("edit", dataKey(s, "edit_cell", "O")),
+		page.Hint("expand", dataKey(s, "toggle_expand_col", "E")),
+		page.Hint("close", dataKey(s, "toggle_peek", "K")),
+	)
+	if hint != "" {
+		hint = " " + hint + " "
+	}
 	hintW := runewidth.StringWidth(hint)
 	if w <= hintW+4 {
 		hint = ""
@@ -316,7 +356,7 @@ func (p *Page) inspectorFields(w int, sc domain.NounSchema, rec domain.Record, c
 	return fields
 }
 
-func (p *Page) schemaFields(w int, sc domain.NounSchema, rows []domain.Record) []value.Field {
+func (p *Page) schemaFields(s page.Snapshot, w int, sc domain.NounSchema, rows []domain.Record) []value.Field {
 	head := fmt.Sprintf(" SCHEMA %s (%d properties · label:%s", sc.Kind, len(sc.Properties), sc.EffectiveLabelProp())
 	if sc.ParentProp != "" {
 		head += " · parent:" + sc.ParentProp
@@ -325,7 +365,14 @@ func (p *Page) schemaFields(w int, sc domain.NounSchema, rows []domain.Record) [
 		head += " · mode:" + sc.MinorMode
 	}
 	head += ") "
-	hint := " q menu closes · F filter · W all cols "
+	hint := page.JoinHints(
+		page.Hint("menu closes", dataKey(s, "query_menu", "q")),
+		page.Hint("filter", dataKey(s, "query_add_filter", "F")),
+		page.Hint("all cols", dataKey(s, "toggle_all_cols", "W")),
+	)
+	if hint != "" {
+		hint = " " + hint + " "
+	}
 	hintW := runewidth.StringWidth(hint)
 	if w <= hintW+4 {
 		hint = ""
@@ -400,7 +447,12 @@ func (p *Page) readQueryBar(s page.Snapshot) declarative.Reading {
 	for i, cond := range conds {
 		add(fmt.Sprintf("c%d", i), " "+domain.FormatQueryCondition(cond)+" ", "amber", false, false)
 	}
-	add("hint", " F +add · q clear, save", "", false, true)
+	if qh := page.JoinHints(
+		page.Hint("+add", dataKey(s, "query_add_filter", "F")),
+		page.Hint("clear, save", dataKey(s, "query_menu", "q")),
+	); qh != "" {
+		add("hint", " "+qh, "", false, true)
+	}
 	return declarative.Reading{Lines: lines}
 }
 
