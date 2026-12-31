@@ -30,10 +30,7 @@ func (p *Page) SideNav(s page.Snapshot) page.SideNav {
 		if sc, ok := schemas[k]; ok {
 			icon, tone = cmp.Or(sc.Icon, icon), cmp.Or(sc.Color, tone)
 		}
-		var rec domain.Record
-		if nRec, ok := s.Record(domain.Ref{Kind: "noun", ID: k}); ok {
-			rec = nRec
-		}
+		rec, _ := lookupNounRecord(s, k)
 		items = append(items, page.SideNavItem{
 			ID:        sideNavNounPrefix + k,
 			Label:     k,
@@ -65,6 +62,24 @@ func (p *Page) selectSideNav(in page.SideNavSelect, s page.Snapshot) {
 	if page.UnifiedSideNav(s) || !in.Preview {
 		p.nounsFocus = false
 	}
+}
+
+// lookupNounRecord resolves the real `noun` domain.Record for kind from the
+// snapshot, checking Record first (which also resolves virtual nouns) and
+// falling back to Records("noun").
+func lookupNounRecord(s page.Snapshot, kind string) (domain.Record, bool) {
+	if s == nil || kind == "" {
+		return domain.Record{}, false
+	}
+	if rec, ok := s.Record(domain.Ref{Kind: "noun", ID: kind}); ok {
+		return rec, true
+	}
+	for rec := range s.Records("noun") {
+		if rec.ID == kind {
+			return rec, true
+		}
+	}
+	return domain.Record{}, false
 }
 
 // splitFor computes the noun-sidebar and table widths, yielding the full width to the table

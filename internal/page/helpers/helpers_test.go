@@ -232,3 +232,87 @@ func TestFoundHasTheKinds(t *testing.T) {
 	}
 	t.Errorf("%q is not among the rows %v", name, at)
 }
+
+func TestFocusedAICallRecord(t *testing.T) {
+	view := calls()
+	view.Calls[0].Harness = "claude"
+	view.Calls[1].Harness = "gemini"
+	view.Kinds = append(view.Kinds, domain.AIKindState{Kind: domain.AIAgentTasks, On: true, Note: "none yet"})
+
+	p := newPage(view)
+	frame(p, data{}, 132, 30)
+
+	// Row 0: running Turn summaries call (ID 9).
+	f := p.Facts(data{})
+	if !f.HasFocused || f.Focused.Kind != "ai_call" || f.Focused.ID != "9" {
+		t.Fatalf("row 0 focused = (%v, %s), want ai_call:9", f.HasFocused, f.Focused.Ref())
+	}
+	if f.Focused.Title() != "Turn summaries" || f.Focused.StringProp("model") != "haiku" ||
+		f.Focused.StringProp("harness") != "claude" || f.Focused.StringProp("state") != domain.AIRunning ||
+		f.Focused.StringProp("duration") != "8s" || f.Focused.StringProp("startedAt") == "" {
+		t.Fatalf("row 0 props = %+v", f.Focused.Props)
+	}
+	refs, _ := f.Focused.Props["refs"].([]string)
+	if len(refs) != 1 || refs[0] != "turn:t9" {
+		t.Fatalf("row 0 refs = %#v, want [turn:t9]", f.Focused.Props["refs"])
+	}
+
+	// Row 5 (Earlier today, Topics ID 8): completed call with tokens, price, onPlan, result, timestamps.
+	idx8 := -1
+	for i, r := range p.rows {
+		if r.kind == "" && r.call.ID == 8 {
+			idx8 = i
+			break
+		}
+	}
+	if idx8 < 0 {
+		t.Fatalf("could not find call 8 row in %+v", p.rows)
+	}
+	p.Do(page.Select{Index: idx8}, data{})
+	f = p.Facts(data{})
+	if !f.HasFocused || f.Focused.Kind != "ai_call" || f.Focused.ID != "8" {
+		t.Fatalf("call 8 focused = (%v, %s), want ai_call:8", f.HasFocused, f.Focused.Ref())
+	}
+	if f.Focused.IntProp("tokensIn") != 3200 || f.Focused.IntProp("tokensOut") != 80 ||
+		f.Focused.StringProp("price") != "0.012" || !f.Focused.BoolProp("onPlan") ||
+		f.Focused.StringProp("harness") != "gemini" || f.Focused.StringProp("result") != "sorted 3 turns" ||
+		f.Focused.StringProp("endedAt") == "" || f.Focused.StringProp("duration") != "5s" {
+		t.Fatalf("call 8 props = %+v", f.Focused.Props)
+	}
+
+	// Kind row with no call yet -> HasFocused is false (falls back to About).
+	idxEmptyKind := -1
+	for i, r := range p.rows {
+		if r.kind == domain.AIAgentTasks {
+			idxEmptyKind = i
+			break
+		}
+	}
+	if idxEmptyKind < 0 {
+		t.Fatalf("could not find empty kind row in %+v", p.rows)
+	}
+	p.Do(page.Select{Index: idxEmptyKind}, data{})
+	if f := p.Facts(data{}); f.HasFocused || f.About == nil {
+		t.Fatalf("empty kind row = hasFocused:%v about:%+v, want false with About fallback", f.HasFocused, f.About)
+	}
+
+	// Hidden/folded group -> HasFocused is false (falls back to About).
+	p.Do(page.Select{Index: 0}, data{})
+	press(p, "fold")
+	frame(p, data{}, 132, 30)
+	if f := p.Facts(data{}); f.HasFocused || f.About == nil || f.About.Line != "hidden" {
+		t.Fatalf("folded group = hasFocused:%v about:%+v, want false with hidden About", f.HasFocused, f.About)
+	}
+
+	// Open call view -> exposes the open ai_call record with full texts.
+	openCall := view.Calls[0]
+	openCall.Rules = "Be brief"
+	openCall.Answer = "Summary ready"
+	pOpen := newPage(view)
+	pOpen.open = openCall.ID
+	pOpen.Do(page.ShowHelpers{View: view, Open: openCall}, data{})
+	if f := pOpen.Facts(data{}); !f.HasFocused || f.Focused.Kind != "ai_call" || f.Focused.ID != "9" ||
+		f.Focused.StringProp("rules") != "Be brief" || f.Focused.StringProp("answer") != "Summary ready" {
+		t.Fatalf("open call focused = (%v, %+v)", f.HasFocused, f.Focused)
+	}
+}

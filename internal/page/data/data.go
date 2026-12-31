@@ -202,12 +202,16 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	scope := p.activeScope(s)
 
 	f := page.Facts{Search: p.search.Facts(), ModeFor: kind, NewKind: kind, Insets: true}
-	if len(rows) > 0 {
-		f.Focused, f.HasFocused = rows[p.rows.At(len(rows))], true
-	} else if s.Count("noun") > 0 {
-		if nRec, ok := s.Record(domain.Ref{Kind: "noun", ID: kind}); ok {
+	if p.nounsFocus {
+		if nRec, ok := lookupNounRecord(s, kind); ok {
 			f.Focused, f.HasFocused = nRec, true
+		} else if len(rows) > 0 {
+			f.Focused, f.HasFocused = rows[p.rows.At(len(rows))], true
 		}
+	} else if len(rows) > 0 {
+		f.Focused, f.HasFocused = rows[p.rows.At(len(rows))], true
+	} else if nRec, ok := lookupNounRecord(s, kind); ok {
+		f.Focused, f.HasFocused = nRec, true
 	}
 	extra := map[string]string{
 		"view":  mode,

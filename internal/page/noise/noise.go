@@ -110,7 +110,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.ModeFor = "*"
 	} else {
 		f.Cursor = page.Cursor{At: p.readingAt, Size: p.log.Len(), Chrome: headLines + 2, RowHeight: 1}
-		f.Focused, f.HasFocused = domain.Record{}, false
+		f.Focused, f.HasFocused = p.log.RecordAt(p.readingAt)
 	}
 	if p.log.Loaded() {
 		f.Extra["loaded"] = "true"

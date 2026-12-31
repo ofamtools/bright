@@ -170,11 +170,19 @@ func TestTreeFoldsAndSearches(t *testing.T) {
 
 type filterModeSnap struct {
 	page.Snapshot
-	mode domain.FilterModeSpec
+	mode   domain.FilterModeSpec
+	stored map[domain.Ref]domain.Record
 }
 
 func (f filterModeSnap) Flag(_ string, fallback bool) bool       { return fallback }
 func (f filterModeSnap) FilterMode(string) domain.FilterModeSpec { return f.mode }
+func (f filterModeSnap) Record(ref domain.Ref) (domain.Record, bool) {
+	if f.stored == nil {
+		return domain.Record{}, false
+	}
+	rec, ok := f.stored[ref]
+	return rec, ok
+}
 
 // alt+/ changes between hiding rows and only marking them, with the same text typed.
 func TestTheRowsFollowTheSearchStyle(t *testing.T) {
@@ -345,5 +353,70 @@ func TestSaveAndQuitLeavesOnlyOnceSaved(t *testing.T) {
 		if d.do(saved); !left(d) {
 			t.Fatalf("%s leaves once it is saved: %#v", line, d.last)
 		}
+	}
+}
+
+func TestFactsExposeFocusedFileAcrossLenses(t *testing.T) {
+	// Closed editor has no focused file.
+	empty := Spec().New().(*Page)
+	if f := empty.Facts(nil); f.HasFocused || f.Extra["open"] != "false" {
+		t.Fatalf("empty editor facts = hasFocused:%v extra:%+v", f.HasFocused, f.Extra)
+	}
+
+	assertFile := func(t *testing.T, f page.Facts, wantPath, wantDir, wantTitle, wantView, wantLang string, wantChanged bool) {
+		t.Helper()
+		if !f.HasFocused || f.Focused.Kind != "file" || f.Focused.ID != domain.FileRecordID(wantPath) {
+			t.Fatalf("focused = (%v, %s), want file:%s", f.HasFocused, f.Focused.Ref(), domain.FileRecordID(wantPath))
+		}
+		if f.Focused.StringProp("path") != wantPath || f.Focused.StringProp("dirname") != wantDir ||
+			f.Focused.Title() != wantTitle || f.Focused.StringProp("view") != wantView ||
+			f.Focused.StringProp("language") != wantLang || f.Focused.BoolProp("changed") != wantChanged {
+			t.Fatalf("file props = %+v (want path=%q dir=%q title=%q view=%q lang=%q changed=%v)",
+				f.Focused.Props, wantPath, wantDir, wantTitle, wantView, wantLang, wantChanged)
+		}
+	}
+
+	// JSON lenses: tree -> table -> text, including dirty state after edit.
+	j := open(t, "orders.json", orders).at("orders[1].state")
+	assertFile(t, j.p.Facts(nil), "/work/orders.json", "/work", "orders.json", string(oeditor.ViewTree), "json", false)
+	j.cmd("next_view").view(oeditor.ViewTable)
+	assertFile(t, j.p.Facts(nil), "/work/orders.json", "/work", "orders.json", string(oeditor.ViewTable), "json", false)
+	j.cmd("edit").answer("sent")
+	assertFile(t, j.p.Facts(nil), "/work/orders.json", "/work", "orders.json", string(oeditor.ViewTable), "json", true)
+	j.cmd("next_view").view(oeditor.ViewText)
+	assertFile(t, j.p.Facts(nil), "/work/orders.json", "/work", "orders.json", string(oeditor.ViewText), "json", true)
+
+	// Markdown lenses: text -> outline -> preview.
+	m := open(t, "notes.md", "# A\n\none\n\n# B\n\ntwo\n").view(oeditor.ViewText)
+	assertFile(t, m.p.Facts(nil), "/work/notes.md", "/work", "notes.md", string(oeditor.ViewText), "markdown", false)
+	m.cmd("next_view").view(oeditor.ViewOutline)
+	assertFile(t, m.p.Facts(nil), "/work/notes.md", "/work", "notes.md", string(oeditor.ViewOutline), "markdown", false)
+	m.cmd("next_view").view(oeditor.ViewPreview)
+	assertFile(t, m.p.Facts(nil), "/work/notes.md", "/work", "notes.md", string(oeditor.ViewPreview), "markdown", false)
+
+	// CSV lenses: table -> text.
+	c := open(t, "people.csv", people).view(oeditor.ViewTable)
+	assertFile(t, c.p.Facts(nil), "/work/people.csv", "/work", "people.csv", string(oeditor.ViewTable), "table", false)
+	c.cmd("next_view").view(oeditor.ViewText)
+	assertFile(t, c.p.Facts(nil), "/work/people.csv", "/work", "people.csv", string(oeditor.ViewText), "table", false)
+
+	// Source code file infers language from extension.
+	g := open(t, "main.go", "package main\n").view(oeditor.ViewText)
+	assertFile(t, g.p.Facts(nil), "/work/main.go", "/work", "main.go", string(oeditor.ViewText), "go", false)
+
+	// Stored file record from Snapshot merges user props (projectId, tracked, custom title) with live metadata.
+	ref := domain.Ref{Kind: "file", ID: domain.FileRecordID("/work/orders.json")}
+	snap := filterModeSnap{
+		stored: map[domain.Ref]domain.Record{
+			ref: {
+				Kind:  "file",
+				ID:    ref.ID,
+				Props: map[string]any{"title": "Shop Orders", "projectId": "proj-1", "tracked": true},
+			},
+		},
+	}
+	f := j.p.Facts(snap)
+	if !f.HasFocused || f.Focused.Title() != "Shop Orders" || f.Focused.StringProp("projectId") != "proj-1" || !f.Focused.BoolProp("tracked") {
+		t.Fatalf("stored merge props = %+v", f.Focused.Props)
 	}
 }

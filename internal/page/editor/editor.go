@@ -5,6 +5,8 @@ package editor
 
 import (
 	"fmt"
+	"os"
+	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
@@ -20,9 +22,10 @@ import (
 
 // Page wraps an ofam.dev/o-tui/editor.Editor as a Mabuchii page.Page.
 type Page struct {
-	core  *oeditor.Editor
-	style markdown.MarkdownStyle
-	scr   *render.Screen
+	core     *oeditor.Editor
+	style    markdown.MarkdownStyle
+	scr      *render.Screen
+	fileInfo map[string]os.FileInfo
 }
 
 type previewContent struct {
@@ -100,7 +103,7 @@ func Spec() page.Spec {
 // Dirty returns the paths of all open files with unsaved modifications.
 func (p *Page) Dirty() []string { return p.core.Dirty() }
 
-func (p *Page) Facts(page.Snapshot) page.Facts {
+func (p *Page) Facts(s page.Snapshot) page.Facts {
 	badge := page.Badge{Text: "EDITOR", Color: "amber"}
 	f := p.core.Facts()
 	if !f.Open {
@@ -115,15 +118,18 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 	if f.Scope != "" {
 		extra["scope"] = f.Scope
 	}
+	focused, hasFocused := p.focusedFileRecord(s, f)
 	out := page.Facts{
-		Badge:     badge,
-		Search:    &page.SearchBox{Text: f.Search.Text, Caret: f.Search.Caret},
-		Places:    []string{f.Path},
-		TakesKeys: f.TakesKeys,
-		Editing:   f.Editing,
-		Caret:     f.Caret,
-		TextLen:   f.TextLen,
-		EditText:  f.EditText,
+		Focused:    focused,
+		HasFocused: hasFocused,
+		Badge:      badge,
+		Search:     &page.SearchBox{Text: f.Search.Text, Caret: f.Search.Caret},
+		Places:     []string{f.Path},
+		TakesKeys:  f.TakesKeys,
+		Editing:    f.Editing,
+		Caret:      f.Caret,
+		TextLen:    f.TextLen,
+		EditText:   f.EditText,
 		Cursor: page.Cursor{
 			At:          f.Cursor.At,
 			Size:        f.Cursor.Size,
@@ -143,6 +149,43 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 		out.SetAcross(f.Across)
 	}
 	return out
+}
+
+func (p *Page) cacheFileInfo(rawPath string) {
+	clean := domain.CleanFSPath(rawPath)
+	if clean == "" {
+		return
+	}
+	info, err := os.Stat(clean)
+	if err != nil {
+		return
+	}
+	if p.fileInfo == nil {
+		p.fileInfo = map[string]os.FileInfo{}
+	}
+	p.fileInfo[clean] = info
+}
+
+func (p *Page) focusedFileRecord(s page.Snapshot, f oeditor.Facts) (domain.Record, bool) {
+	clean := domain.CleanFSPath(f.Path)
+	if clean == "" {
+		return domain.Record{}, false
+	}
+	var existing *domain.Record
+	if s != nil {
+		if stored, found := s.Record(domain.Ref{Kind: "file", ID: domain.FileRecordID(clean)}); found {
+			existing = &stored
+		}
+	}
+	rec := domain.BuildFSRecord(clean, false, p.fileInfo[clean], existing)
+	if lang := domain.CodeLanguage(clean, string(f.Form)); lang != "" {
+		rec.Props["language"] = lang
+	}
+	if view := strings.TrimSpace(string(f.View)); view != "" {
+		rec.Props["view"] = view
+	}
+	rec.Props["changed"] = f.Changed
+	return rec, true
 }
 
 func (p *Page) applySettings(s page.Snapshot) {
@@ -178,6 +221,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	var events []oeditor.Event
 	switch in := in.(type) {
 	case page.FileRead:
+		p.cacheFileInfo(in.Path)
 		events = p.core.OpenFile(oeditor.FileRead{
 			Path:     in.Path,
 			Text:     in.Text,
@@ -188,6 +232,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			Err:      in.Err,
 		})
 	case page.FileWritten:
+		p.cacheFileInfo(in.Path)
 		events = p.core.FileWritten(oeditor.FileWritten{
 			Path:    in.Path,
 			Stamp:   in.Stamp,

@@ -41,6 +41,7 @@ func (w world) Find(kind, search string) []domain.Record {
 func (w world) Count(string) int                           { return w.n }
 func (w world) Starred(domain.Record) bool                 { return false }
 func (w world) Flag(_ string, fallback bool) bool          { return fallback }
+func (w world) Record(domain.Ref) (domain.Record, bool)    { return domain.Record{}, false }
 func (w world) Records(string) iter.Seq[domain.Record]     { return slices.Values([]domain.Record(nil)) }
 func (w world) Text(rec domain.Record, prop string) string { return rec.ID }
 
@@ -148,10 +149,11 @@ func (treeWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions)
 }
 func (treeWorld) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
 
-func (w treeWorld) Schemas() []domain.NounSchema        { return w.schemas }
-func (w treeWorld) Find(kind, _ string) []domain.Record { return w.recs[kind] }
-func (w treeWorld) Count(kind string) int               { return len(w.recs[kind]) }
-func (w treeWorld) Starred(domain.Record) bool          { return false }
+func (w treeWorld) Schemas() []domain.NounSchema            { return w.schemas }
+func (w treeWorld) Find(kind, _ string) []domain.Record     { return w.recs[kind] }
+func (w treeWorld) Count(kind string) int                   { return len(w.recs[kind]) }
+func (w treeWorld) Starred(domain.Record) bool              { return false }
+func (w treeWorld) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }
 func (w treeWorld) Records(string) iter.Seq[domain.Record] {
 	return slices.Values([]domain.Record(nil))
 }
@@ -326,5 +328,89 @@ func TestTheWheelScrollsTheTablePastItsEnd(t *testing.T) {
 	p.Do(settle, s)
 	if c := p.Facts(s).Cursor; c.At != 49 || c.ViewTop != 46 {
 		t.Fatalf("past the end: at %d, first %d, want 49 and 46", c.At, c.ViewTop)
+	}
+}
+
+type nounWorld struct {
+	world
+	byRef  map[domain.Ref]domain.Record
+	byList []domain.Record
+}
+
+func (w nounWorld) Record(ref domain.Ref) (domain.Record, bool) {
+	if w.byRef == nil {
+		return domain.Record{}, false
+	}
+	rec, ok := w.byRef[ref]
+	return rec, ok
+}
+
+func (w nounWorld) Records(kind string) iter.Seq[domain.Record] {
+	if kind == "noun" {
+		return slices.Values(w.byList)
+	}
+	return slices.Values([]domain.Record(nil))
+}
+
+func TestLeftRailFocusExposesNounRecord(t *testing.T) {
+	taskNoun := domain.Record{
+		Kind:  "noun",
+		ID:    "task",
+		Props: map[string]any{"title": "Tasks", "plural": "Tasks", "minorMode": "minor.task"},
+	}
+	linkNoun := domain.Record{
+		Kind:  "noun",
+		ID:    "link",
+		Props: map[string]any{"title": "Links", "plural": "Links", "minorMode": "minor.link"},
+	}
+	s := nounWorld{
+		world: world{n: 3},
+		byRef: map[domain.Ref]domain.Record{
+			taskNoun.Ref(): taskNoun,
+			linkNoun.Ref(): linkNoun,
+		},
+	}
+
+	p := Spec().New()
+	// Opens on the left rail ("nouns"): Focused must be the selected noun record, not a table row.
+	f := p.Facts(s)
+	if f.Extra["focus"] != "nouns" || !f.HasFocused || f.Focused.Kind != "noun" || f.Focused.ID != "task" ||
+		f.Focused.StringProp("minorMode") != "minor.task" {
+		t.Fatalf("initial nouns focus = (%v, %+v) focus=%q", f.HasFocused, f.Focused, f.Extra["focus"])
+	}
+
+	// Selecting the second noun on the left rail updates Focused to noun:link.
+	p.Do(page.Select{Index: 1}, s)
+	f = p.Facts(s)
+	if f.Extra["focus"] != "nouns" || !f.HasFocused || f.Focused.Kind != "noun" || f.Focused.ID != "link" {
+		t.Fatalf("second noun focus = (%v, %s) focus=%q", f.HasFocused, f.Focused.Ref(), f.Extra["focus"])
+	}
+
+	// Moving right into the table focuses the table record (link:link-0).
+	p.Do(page.Column{Step: 1}, s)
+	f = p.Facts(s)
+	if f.Extra["focus"] != "table" || !f.HasFocused || f.Focused.Kind != "link" || f.Focused.ID != "link-0" {
+		t.Fatalf("table focus = (%v, %s) focus=%q", f.HasFocused, f.Focused.Ref(), f.Extra["focus"])
+	}
+
+	// Moving back left to the noun rail restores noun:link as Focused.
+	p.Do(page.Column{Step: -1}, s)
+	f = p.Facts(s)
+	if f.Extra["focus"] != "nouns" || !f.HasFocused || f.Focused.Kind != "noun" || f.Focused.ID != "link" {
+		t.Fatalf("back on nouns focus = (%v, %s) focus=%q", f.HasFocused, f.Focused.Ref(), f.Extra["focus"])
+	}
+
+	// Also resolves via Records("noun") when Record() does not have it, and on empty tables.
+	listOnly := nounWorld{
+		world:  world{n: 0},
+		byList: []domain.Record{taskNoun, linkNoun},
+	}
+	p2 := Spec().New()
+	if f2 := p2.Facts(listOnly); !f2.HasFocused || f2.Focused.Kind != "noun" || f2.Focused.ID != "task" {
+		t.Fatalf("Records(noun) fallback on nouns = (%v, %s)", f2.HasFocused, f2.Focused.Ref())
+	}
+	p2.Do(Table(), listOnly)
+	if f2 := p2.Facts(listOnly); f2.Extra["focus"] != "table" || !f2.HasFocused || f2.Focused.Kind != "noun" || f2.Focused.ID != "task" {
+		t.Fatalf("empty table fallback = (%v, %s) focus=%q", f2.HasFocused, f2.Focused.Ref(), f2.Extra["focus"])
 	}
 }

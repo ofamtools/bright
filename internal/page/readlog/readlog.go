@@ -3,6 +3,7 @@
 package readlog
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -253,3 +254,68 @@ func (l Log) Len() int                   { return len(l.reads) }
 func (l Log) Loaded() bool               { return l.loaded }
 func (l Log) Reads() []domain.SourceRead { return l.reads }
 func (l Log) State() State               { return stateOf(l.reads) }
+
+// RecordAt projects the focused SourceRead row into a virtual `source_read`
+// domain.Record matching the store's `source_read` virtual noun schema.
+func (l Log) RecordAt(at int) (domain.Record, bool) {
+	if len(l.reads) == 0 {
+		return domain.Record{}, false
+	}
+	idx := max(0, min(at, len(l.reads)-1))
+	return sourceReadRecord(l.reads[idx], idx), true
+}
+
+func sourceReadRecord(r domain.SourceRead, idx int) domain.Record {
+	id := strconv.FormatInt(r.ID, 10)
+	if r.ID <= 0 {
+		id = fmt.Sprintf("%s-%d", cmp.Or(r.Source, "read"), idx)
+	}
+	status := "ok"
+	switch {
+	case r.Asked:
+		status = "asked"
+	case r.Error != "":
+		status = "error"
+	}
+	props := map[string]any{
+		"title":   cmp.Or(r.Source, "source") + " read",
+		"status":  status,
+		"items":   r.Items,
+		"changed": r.Changed,
+		"asked":   r.Asked,
+	}
+	if r.Source != "" {
+		props["source"] = r.Source
+	}
+	if r.Account != "" {
+		props["account"] = r.Account
+	}
+	if !r.At.IsZero() {
+		props["at"] = r.At.UTC().Format(time.RFC3339)
+	}
+	if r.Took > 0 {
+		props["tookMs"] = r.Took.Milliseconds()
+	}
+	if r.Used > 0 {
+		props["used"] = r.Used
+	}
+	if r.Max > 0 || r.Left > 0 {
+		props["left"] = r.Left
+	}
+	if r.Max > 0 {
+		props["most"] = r.Max
+	}
+	if r.Error != "" {
+		props["error"] = r.Error
+	}
+	if r.Note != "" {
+		props["note"] = r.Note
+	}
+	return domain.Record{
+		Kind:      "source_read",
+		ID:        id,
+		Props:     props,
+		CreatedAt: r.At,
+		UpdatedAt: r.At,
+	}
+}

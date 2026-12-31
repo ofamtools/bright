@@ -154,6 +154,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	now := time.Now()
+	if s != nil {
+		now = s.Now()
+	}
 	extra := map[string]string{"side": "list"}
 	if p.open > 0 {
 		extra["side"], extra["open"], extra["nestedNav"] = "call", strconv.FormatInt(p.open, 10), "true"
@@ -161,7 +165,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			extra["waits"] = "true"
 		}
 	}
-	f := page.Facts{Extra: extra, Guards: map[string]string{"side": extra["side"]}, Badge: page.Badge{Text: "Helpers", Color: "violet"}, About: p.about(s.Now())}
+	f := page.Facts{Extra: extra, Guards: map[string]string{"side": extra["side"]}, Badge: page.Badge{Text: "Helpers", Color: "violet"}, About: p.about(now)}
+	if call, ok := p.focused(); ok {
+		f.Focused, f.HasFocused = aiCallRecord(call, now), true
+	}
 	if p.open > 0 {
 		f.Cursor = page.Cursor{At: p.scroll, Size: p.lastScroll() + 1, RowHeight: 1, Chrome: headLines + 2}
 		return f

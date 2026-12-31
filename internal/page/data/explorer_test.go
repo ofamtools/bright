@@ -26,10 +26,11 @@ func (explorerWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOpti
 }
 func (explorerWorld) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
 
-func (w explorerWorld) Schemas() []domain.NounSchema        { return w.schemas }
-func (w explorerWorld) Find(kind, _ string) []domain.Record { return w.recs[kind] }
-func (w explorerWorld) Count(kind string) int               { return len(w.recs[kind]) }
-func (w explorerWorld) Starred(rec domain.Record) bool      { return rec.BoolProp("starred") }
+func (w explorerWorld) Schemas() []domain.NounSchema            { return w.schemas }
+func (w explorerWorld) Find(kind, _ string) []domain.Record     { return w.recs[kind] }
+func (w explorerWorld) Count(kind string) int                   { return len(w.recs[kind]) }
+func (w explorerWorld) Starred(rec domain.Record) bool          { return rec.BoolProp("starred") }
+func (w explorerWorld) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }
 func (w explorerWorld) Records(string) iter.Seq[domain.Record] {
 	return slices.Values([]domain.Record(nil))
 }
