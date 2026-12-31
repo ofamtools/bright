@@ -7,6 +7,13 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.release_blocker_grace_sec": {
+      "category": "pipelines",
+      "description": "Wait this many seconds before showing a daemon error as a release blocker. Also pause daemon alerts during a release or upgrade and for this long afterward. Zero removes both delays.",
+      "title": "Release Blocker Grace Period (seconds)",
+      "value": 15,
+      "valueType": "int"
+    },
     "ui.runs_stable_pane_order": {
       "category": "pipelines",
       "description": "Keep live runs under Pipelines > At work in stable creation order instead of jumping on every output update. Turn off to sort At work by most recent activity.",

@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"ofam.dev/mabuchii/internal/buildinfo"
 )
@@ -104,34 +105,97 @@ func TestReleaseBlockerIgnoresTransientDaemonOpeningAndFlagsRealErrors(t *testin
 		t.Fatalf("transient daemon DB opening should not be a release blocker, got %+v", b)
 	}
 
-	// An actual DB open failure must raise a daemon release blocker.
+	// A continuous failure becomes visible after the default grace period.
+	start := time.Now()
+	u.a.frame.begin(start)
+	defer u.a.frame.end()
 	u.a.setVersionStatusCache(buildinfo.VersionStatus{
 		DaemonRunning: true,
 		DaemonWaiting: true,
 		DataNotReady:  "The daemon runs and all panes live on, but it can not open its data and tries again every second: permission denied (/tmp/bright.db)",
 	}, nil)
+	if b, blocked := u.a.releaseBlocker(); blocked {
+		t.Fatalf("first daemon error: %+v", b)
+	}
+	u.a.frame.begin(start.Add(14 * time.Second))
+	if b, blocked := u.a.releaseBlocker(); blocked {
+		t.Fatalf("daemon error during grace: %+v", b)
+	}
+	u.a.frame.begin(start.Add(16 * time.Second))
 	if b, blocked := u.a.releaseBlocker(); !blocked || b.kind != "daemon" {
 		t.Fatalf("expected daemon blocker on DB open failure, got blocked=%v %+v", blocked, b)
 	}
 
-	// A refused daemon upgrade must raise a daemon release blocker.
+	// A clean probe resets the timer. A new failure gets its own configured grace.
+	u.a.setVersionStatusCache(buildinfo.VersionStatus{DaemonRunning: true}, nil)
+	if b, blocked := u.a.releaseBlocker(); blocked {
+		t.Fatalf("healthy daemon still blocked: %+v", b)
+	}
+	u.set("setting", releaseBlockerGraceSetting, "value", 2)
+	u.a.refreshCacheIfNeeded()
 	u.a.setVersionStatusCache(buildinfo.VersionStatus{
 		DaemonRunning: true,
 		NotUpgraded:   "The daemon stays on v0.3.5 and all panes live on: exec format error",
 	}, nil)
+	if b, blocked := u.a.releaseBlocker(); blocked {
+		t.Fatalf("new daemon error inherited the previous timer: %+v", b)
+	}
+	u.a.frame.begin(start.Add(19 * time.Second))
 	if b, blocked := u.a.releaseBlocker(); !blocked || b.kind != "daemon" {
 		t.Fatalf("expected daemon blocker on NotUpgraded, got blocked=%v %+v", blocked, b)
 	}
 
-	// Clear daemon error and verify queue_entry state="waits_for_you" triggers waiting_entry.
-	u.a.setVersionStatusCache(buildinfo.VersionStatus{DaemonRunning: true}, nil)
-	u.add("queue_entry", "entry-waits-1", map[string]any{
-		"queueId": releaseQueueID,
-		"state":   "waits_for_you",
-		"title":   "Waiting branch",
-	})
-	u.a.refreshCacheIfNeeded()
-	if b, blocked := u.a.releaseBlocker(); !blocked || b.kind != "waiting_entry" || b.waiting != 1 {
-		t.Fatalf("expected waiting_entry blocker for state=waits_for_you, got blocked=%v %+v", blocked, b)
+}
+
+func TestReleaseBlockerDuringUpgrade(t *testing.T) {
+	for _, tc := range []struct {
+		pipeline, status string
+		version          buildinfo.VersionStatus
+	}{
+		{"release-what-is-ready", "running", buildinfo.VersionStatus{NotUpgraded: "restarting"}},
+		{"update-what-runs", "queued", buildinfo.VersionStatus{DataNotReady: "reconnecting"}},
+	} {
+		t.Run(tc.pipeline, func(t *testing.T) {
+			u := newSideTabsUI(t, 180, 40)
+			u.add("run", "upgrade", map[string]any{"pipelineId": tc.pipeline, "status": "passed"})
+			u.a.refreshCacheIfNeeded()
+			u.a.setVersionStatusCache(tc.version, nil)
+			// The daemon error predates the run so debounce alone cannot mask it.
+			u.a.frame.begin(time.Now().Add(-2 * time.Minute))
+			defer u.a.frame.end()
+			u.a.releaseBlocker()
+			u.a.frame.begin(time.Now())
+			if b, blocked := u.a.releaseBlocker(); blocked {
+				t.Fatalf("just finished upgrade: %+v", b)
+			}
+			u.a.frame.begin(time.Now().Add(time.Minute))
+			if b, blocked := u.a.releaseBlocker(); !blocked || b.kind != "daemon" {
+				t.Fatalf("persistent error after upgrade: %+v", b)
+			}
+			u.set("run", "upgrade", "status", tc.status)
+			u.a.refreshCacheIfNeeded()
+			u.a.frame.begin(time.Now().Add(2 * time.Minute))
+			if b, blocked := u.a.releaseBlocker(); blocked {
+				t.Fatalf("active upgrade: %+v", b)
+			}
+		})
 	}
+}
+
+func TestReleaseBlockerImmediateDuringDaemonGrace(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.a.setVersionStatusCache(buildinfo.VersionStatus{NotUpgraded: "restarting"}, nil)
+	u.add("run", "release", map[string]any{"pipelineId": "release-what-is-ready", "status": "failed"})
+	want := func(kind string) {
+		t.Helper()
+		u.a.refreshCacheIfNeeded()
+		if b, blocked := u.a.releaseBlocker(); !blocked || b.kind != kind || (kind == "waiting_entry" && b.waiting != 1) {
+			t.Fatalf("want immediate %s, got %+v", kind, b)
+		}
+	}
+	want("failed_run")
+	u.add("queue_entry", "entry-waits-1", map[string]any{"queueId": releaseQueueID, "state": "waits_for_you", "title": "Waiting branch"})
+	want("waiting_entry")
+	u.add("queue", releaseQueueID, map[string]any{"title": "Release Mabuchii", "held": true})
+	want("held")
 }

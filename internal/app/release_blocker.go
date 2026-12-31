@@ -19,6 +19,7 @@ import (
 
 const (
 	releaseBlockerAlertSetting = "ui.release_blocker_alert"
+	releaseBlockerGraceSetting = "ui.release_blocker_grace_sec"
 	releaseQueueID             = "bright-goes-out"
 )
 
@@ -72,8 +73,22 @@ func (a *App) redGradientEdge(w int, pal render.Palette, now time.Time) (render.
 // whether anything is blocking Bright/Mabuchii from releasing.
 func (a *App) releaseBlocker() (releaseBlocker, bool) {
 	if !a.ui.settingBool(releaseBlockerAlertSetting, true) {
+		a.daemonBlockerSince = time.Time{}
 		return releaseBlocker{}, false
 	}
+	// Track continuity even while a higher-priority blocker owns the banner.
+	now := a.frameTime()
+	st, _ := a.versionStatusSnapshot()
+	daemonMsg := strings.TrimSpace(st.NotUpgraded)
+	if daemonMsg == "" && !isTransientDaemonOpening(st) {
+		daemonMsg = strings.TrimSpace(st.DataNotReady)
+	}
+	if daemonMsg == "" {
+		a.daemonBlockerSince = time.Time{}
+	} else if a.daemonBlockerSince.IsZero() {
+		a.daemonBlockerSince = now
+	}
+
 	var relQueue domain.Record
 	hasQueue := false
 	for q := range a.lib.cachedRecords("queue") {
@@ -97,7 +112,6 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 			}, true
 		}
 	}
-	st, _ := a.versionStatusSnapshot()
 	cur := buildinfo.Current()
 	if (isLocalBuildVersion(cur.Version) || isLocalBuildVersion(st.Installed.Version)) && (st.ClientOutdated || st.DaemonOutdated) {
 		ver := cmp.Or(st.Installed.Version, cur.Version)
@@ -135,6 +149,8 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 			reason:  fmt.Sprintf("%d release branch(es) waiting for you", waiting),
 		}, true
 	}
+	grace := time.Duration(a.ui.settingInt(releaseBlockerGraceSetting, 15)) * time.Second
+	upgrading := false
 	var latestRun domain.Record
 	hasRun := false
 	for r := range a.lib.cachedRecords("run") {
@@ -144,6 +160,11 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 		pid := r.StringProp("pipelineId")
 		if pid != "release-what-is-ready" && pid != "update-what-runs" {
 			continue
+		}
+		// The pipeline patches status on completion, advancing UpdatedAt.
+		if daemonMsg != "" && !upgrading {
+			status := strings.ToLower(strings.TrimSpace(r.StringProp("status")))
+			upgrading = status == "running" || status == "queued" || (grace > 0 && now.Sub(r.UpdatedAt) < grace)
 		}
 		if !hasRun || r.CreatedAt.After(latestRun.CreatedAt) {
 			latestRun, hasRun = r, true
@@ -160,11 +181,7 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 			}, true
 		}
 	}
-	daemonMsg := strings.TrimSpace(st.NotUpgraded)
-	if daemonMsg == "" && !isTransientDaemonOpening(st) {
-		daemonMsg = strings.TrimSpace(st.DataNotReady)
-	}
-	if daemonMsg != "" {
+	if daemonMsg != "" && !upgrading && now.Sub(a.daemonBlockerSince) >= grace {
 		return releaseBlocker{
 			kind:    "daemon",
 			queueID: qid,

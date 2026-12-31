@@ -46,6 +46,8 @@ type App struct {
 	savesLater     bool    // it also shows what came of a write; without one, whoever writes waits
 	projectionSize *[3]int // main width, height and full width captured for a worker
 
+	daemonBlockerSince time.Time
+
 	frame       frameClock
 	taskIndex   taskIndex
 	projectIdx  projectIndex
