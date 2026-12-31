@@ -40,9 +40,11 @@ func (p *Page) drawWorkspace(at declarative.Place) {
 
 	p.drawHeader(scr, pal, s, pl)
 	if p.walk == nil {
-		scr.DrawTruncated(pl.tree.X, pl.tree.Y+1, pl.tree.W,
-			"No recorded mutations yet. Create, edit, archive, or delete any record to populate the branching undo tree.",
-			pal.Muted, pal.Bg, vt.AttrItalic)
+		msg := "No recorded mutations yet. Create, edit, archive, or delete any record to populate the branching undo tree."
+		if p.tree.Loading {
+			msg = "Reading the undo tree…"
+		}
+		scr.DrawTruncated(pl.tree.X, pl.tree.Y+1, pl.tree.W, msg, pal.Muted, pal.Bg, vt.AttrItalic)
 		p.drawFooter(scr, pal, s, pl)
 		return
 	}

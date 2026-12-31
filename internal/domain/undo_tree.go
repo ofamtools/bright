@@ -71,6 +71,7 @@ type UndoTreeSnapshot struct {
 	BranchCount       int        `json:"branchCount"`
 	ForkCount         int        `json:"forkCount"`
 	Depth             int        `json:"depth"` // steps from root to CurrentID
+	Loading           bool       `json:"loading,omitempty"`
 }
 
 // UndoAncestors returns the chain of ancestor node IDs starting at id up toward root "".

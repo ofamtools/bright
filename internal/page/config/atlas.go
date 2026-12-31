@@ -494,7 +494,7 @@ func (p *Page) paintAtlas(at declarative.Place) {
 func (p *Page) paintAtlasRail(c page.Canvas, s page.Snapshot, r render.Rect, items []railItem) {
 	pal := c.Palette
 	c.Screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
-	c.Screen.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "atlas_rail"})
+	addPageHit(c.Screen, render.HitZone{Rect: r, Kind: "region", ID: "atlas_rail"})
 
 	hdrFG := pal.Muted
 	hdrLabel := "CATEGORIES"
@@ -578,9 +578,8 @@ func (p *Page) paintAtlasRail(c page.Canvas, s page.Snapshot, r render.Rect, ite
 		lblW := max(1, badgeRight-(r.X+4))
 		c.Screen.DrawTruncated(r.X+4, rowY, lblW, it.label, lblFG, rowBG, lblAttr)
 
-		c.Screen.AddHit(render.HitZone{
+		addPageHit(c.Screen, render.HitZone{
 			Rect:  rowRect,
-			Scope: "page",
 			Kind:  hitAtlasRail,
 			ID:    it.id,
 			Index: i,

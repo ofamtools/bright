@@ -167,7 +167,7 @@ func buildSyncKey(tree domain.UndoTreeSnapshot, filter int, query, modeID string
 	if n := len(tree.Nodes); n > 0 {
 		lastID = tree.Nodes[n-1].ID
 	}
-	return tree.CurrentID + "|" + lastID + "|" + strconv.Itoa(filter) + "|" + strconv.Itoa(tree.Total) + "|" + strconv.Itoa(len(tree.Nodes)) + "|" + modeID + "|" + query
+	return tree.CurrentID + "|" + lastID + "|" + strconv.Itoa(filter) + "|" + strconv.Itoa(tree.Total) + "|" + strconv.Itoa(len(tree.Nodes)) + "|" + strconv.FormatBool(tree.Loading) + "|" + modeID + "|" + query
 }
 
 func (p *Page) resizeWalker(r render.Rect) {

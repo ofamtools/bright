@@ -246,3 +246,15 @@ func TestUndoTreeLiveSearchFiltersGraph(t *testing.T) {
 		t.Fatalf("matching node n1 missing after search: %+v", p.idx.byHash)
 	}
 }
+
+func TestUndoTreeShowsLoadingBeforeFirstSnapshotCompletes(t *testing.T) {
+	p := Spec().New()
+	loadingFrame := renderFrame(p, fakeSnap{tree: domain.UndoTreeSnapshot{Loading: true}}, 140, 36)
+	if !strings.Contains(loadingFrame, "Reading the undo tree") {
+		t.Fatalf("expected loading placeholder while initial snapshot is pending:\n%s", loadingFrame)
+	}
+	emptyFrame := renderFrame(p, fakeSnap{tree: domain.UndoTreeSnapshot{Loading: false}}, 140, 36)
+	if !strings.Contains(emptyFrame, "No recorded mutations yet") {
+		t.Fatalf("expected empty-state copy once initial load finishes with 0 nodes:\n%s", emptyFrame)
+	}
+}

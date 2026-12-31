@@ -320,7 +320,7 @@ func (p *Page) paintPrimaryControl(
 			}
 		}
 		searchbox.DrawHighlighted(c.Screen, x+3, y, max(1, pillW-4), word, fg, bg, vt.AttrBold, wordSpans, pal, p.highlight)
-		c.Screen.AddHit(render.HitZone{Rect: pillRect, Scope: "page", Kind: hitAtlasBool, ID: rec.ID, Index: idx})
+		addPageHit(c.Screen, render.HitZone{Rect: pillRect, Kind: hitAtlasBool, ID: rec.ID, Index: idx})
 		return nil, 0
 
 	case view.Kind == domain.ValueChoice && len(view.Choices) > 0:
@@ -362,7 +362,7 @@ func (p *Page) paintPrimaryControl(
 		c.Screen.FillRect(pillRect, ' ', fg, pal.SurfaceHi, 0)
 		spans := p.matcher.SpansForField("value", valTxt)
 		searchbox.DrawHighlighted(c.Screen, x+1, y, pw-2, valTxt, fg, pal.SurfaceHi, 0, spans, pal, p.highlight)
-		c.Screen.AddHit(render.HitZone{Rect: pillRect, Scope: "page", Kind: hitAtlasEdit, ID: rec.ID, Index: idx})
+		addPageHit(c.Screen, render.HitZone{Rect: pillRect, Kind: hitAtlasEdit, ID: rec.ID, Index: idx})
 		return nil, 0
 	}
 }
@@ -393,8 +393,8 @@ func (p *Page) paintEnumPillRow(
 		c.Screen.FillRect(pillRect, ' ', fg, bg, attr)
 		spans := p.matcher.SpansForField("value", opt)
 		searchbox.DrawHighlighted(c.Screen, cx+1, y, pw-2, opt, fg, bg, attr, spans, pal, p.highlight)
-		c.Screen.AddHit(render.HitZone{
-			Rect: pillRect, Scope: "page", Kind: hitAtlasEnum, ID: rec.ID, Index: idx, Sub: baseIdx + i,
+		addPageHit(c.Screen, render.HitZone{
+			Rect: pillRect, Kind: hitAtlasEnum, ID: rec.ID, Index: idx, Sub: baseIdx + i,
 		})
 		cx += pw + 1
 		drawn++
@@ -421,7 +421,7 @@ func (p *Page) paintIntControl(
 	decRect := render.Rect{X: x, Y: y, W: 3, H: 1}
 	c.Screen.FillRect(decRect, ' ', pal.Text, pal.SurfaceHi, vt.AttrBold)
 	c.Screen.DrawTruncated(x+1, y, 1, "−", pal.Text, pal.SurfaceHi, vt.AttrBold)
-	c.Screen.AddHit(render.HitZone{Rect: decRect, Scope: "page", Kind: hitAtlasIntStep, ID: rec.ID, Index: idx, Sub: -step})
+	addPageHit(c.Screen, render.HitZone{Rect: decRect, Kind: hitAtlasIntStep, ID: rec.ID, Index: idx, Sub: -step})
 	cx := x + 4
 
 	valTxt := strconv.Itoa(cur)
@@ -458,7 +458,7 @@ func (p *Page) paintIntControl(
 		incRect := render.Rect{X: cx, Y: y, W: 3, H: 1}
 		c.Screen.FillRect(incRect, ' ', pal.Text, pal.SurfaceHi, vt.AttrBold)
 		c.Screen.DrawTruncated(cx+1, y, 1, "+", pal.Text, pal.SurfaceHi, vt.AttrBold)
-		c.Screen.AddHit(render.HitZone{Rect: incRect, Scope: "page", Kind: hitAtlasIntStep, ID: rec.ID, Index: idx, Sub: step})
+		addPageHit(c.Screen, render.HitZone{Rect: incRect, Kind: hitAtlasIntStep, ID: rec.ID, Index: idx, Sub: step})
 		cx += 4
 	}
 

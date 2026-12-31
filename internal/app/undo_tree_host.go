@@ -47,6 +47,7 @@ func (c *dataCache) cachedUndoTree(epoch int64, start func(chan<- *domain.UndoTr
 	select {
 	case tree := <-c.undoTreePending:
 		c.undoTreePending = nil
+		c.undoTreeLoaded = true
 		if tree != nil {
 			c.undoTree = *tree
 		}
@@ -58,7 +59,11 @@ func (c *dataCache) cachedUndoTree(epoch int64, start func(chan<- *domain.UndoTr
 		c.undoTreePending, c.undoTreeEpoch = result, epoch
 		start(result)
 	}
-	return c.undoTree
+	out := c.undoTree
+	if !c.undoTreeLoaded && c.undoTreePending != nil {
+		out.Loading = true
+	}
+	return out
 }
 
 func (u *uiState) undoTreePickerItems() []picker.Item {

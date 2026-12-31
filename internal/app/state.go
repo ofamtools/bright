@@ -113,6 +113,7 @@ type dataCache struct {
 	undoTreeEpoch      int64
 	undoTreePending    <-chan *domain.UndoTreeSnapshot
 	undoTreeRequested  bool
+	undoTreeLoaded     bool
 	undoTree           domain.UndoTreeSnapshot
 
 	// The lists of the same nouns. Only the locked tests read them here: everything else asks list.

@@ -17,6 +17,11 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
+func addPageHit(sc *render.Screen, z render.HitZone) {
+	z.Scope = "page"
+	sc.AddHit(z)
+}
+
 func (p *Page) colX(bodyX int) [numCols]int {
 	return [numCols]int{bodyX, bodyX + p.widths[colTitle], bodyX + p.widths[colTitle] + p.widths[colID]}
 }
@@ -32,7 +37,7 @@ func (p *Page) paintTabs(at declarative.Place) {
 			tx = c.Screen.DrawTruncated(tx, y, max(12, len(tb.label)+1), tb.label+" ", pal.Muted, pal.Bg, 0) + 1
 		}
 		if endX := min(right, tx-1); endX > startX {
-			c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: startX, Y: y, W: endX - startX, H: 1}, Scope: "page", Kind: "tab", ID: tb.kind, Index: i})
+			addPageHit(c.Screen, render.HitZone{Rect: render.Rect{X: startX, Y: y, W: endX - startX, H: 1}, Kind: "tab", ID: tb.kind, Index: i})
 		}
 	}
 	if at.Snapshot != nil && at.Snapshot.Flag(domain.ChromeKeyHintsSetting, true) {
@@ -184,10 +189,10 @@ func (p *Page) paintCells(at declarative.Place) {
 		searchbox.DrawHighlighted(c.Screen, sumX, y, max(8, right-sumX), sumText, pal.TextDim, detBG, detExtra, sumSpans, pal, p.highlight)
 	}
 	for ci := range numCols {
-		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: colX[ci], Y: y, W: max(1, p.widths[ci]-1), H: 1}, Scope: "page", Kind: "row", ID: rec.ID, Index: at.Line, Sub: ci})
+		addPageHit(c.Screen, render.HitZone{Rect: render.Rect{X: colX[ci], Y: y, W: max(1, p.widths[ci]-1), H: 1}, Kind: "row", ID: rec.ID, Index: at.Line, Sub: ci})
 	}
 	if marksOffLimits(rec.Kind) {
-		c.Screen.AddHit(render.HitZone{Rect: mark, Scope: "page", Kind: offLimitsMark, ID: rec.ID, Index: at.Line})
+		addPageHit(c.Screen, render.HitZone{Rect: mark, Kind: offLimitsMark, ID: rec.ID, Index: at.Line})
 	}
 }
 

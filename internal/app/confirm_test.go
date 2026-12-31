@@ -475,7 +475,7 @@ func TestPageConfirmationOnlyDispatchesOnAcceptance(t *testing.T) {
 }
 
 func TestUndoConfirmDialogPreviewsChangeAndRespectsCancelConfirmAndOptOut(t *testing.T) {
-	ctx := context.Background()
+	ctx := store.ByUser(context.Background())
 	a, st, _ := newConfirmTestApp(t)
 
 	tk, err := st.Create(ctx, "task", "task-undo-preview-1", map[string]any{
@@ -543,7 +543,7 @@ func TestUndoConfirmDialogPreviewsChangeAndRespectsCancelConfirmAndOptOut(t *tes
 	}
 
 	// 5. Pipeline-originated change -> record.undo_other previews origin: pipeline and reverts on confirm.
-	pipeCtx := domain.WithOrigin(ctx, "pipeline")
+	pipeCtx := domain.WithOrigin(context.Background(), "pipeline")
 	if _, err := st.SetProperty(pipeCtx, tk.Ref(), "priority", "p0"); err != nil {
 		t.Fatalf("pipeline update: %v", err)
 	}
