@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.428",
+  "date": "2026-12-31",
+  "summary": "SSOT: Burn final 12 bespoke Enter handlers (ssot_debt.enter 12 -> 0)",
+  "changes": [
+    {
+      "text": "SSOT: Burn final 12 bespoke Enter handlers (ssot_debt.enter 12 -> 0)",
+      "look": "Empties ssot_debt.enter to zero (12 -> 0) and lowers pageKeys by 11 by migrating the last 8 pages/modals (agents, dictation, bypane, feed modal, focus preview, glyphs, replay, today) onto declarative "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.427",
   "date": "2026-12-31",
   "summary": "Housekeeping: Scan & checkbox-fix for 12 data inconsistencies + page.origin",

@@ -1,4 +1,4 @@
-{"version":"v0.3.427",
+{"version":"v0.3.428",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -11,6 +11,7 @@
 ,{"id":"bind.agent_tasks.sort","title":"sort","action":"ui.page.command","key":"s","mode":"minor.page.agent_tasks"}
 ,{"id":"bind.agents.nested_down","title":"enter stage","action":"ui.page.command","key":"j","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==tabbar"}
 ,{"id":"bind.agents.nested_down_arrow","title":"enter stage","action":"ui.page.command","key":"down","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==tabbar"}
+,{"id":"bind.agents.nested_enter","title":"open or attach","action":"ui.page.command","key":"enter","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus!=stage && emptySlot!=true || nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true || nestedNav==true && nestedFocus==stage && stageTab==artifacts"}
 ,{"id":"bind.agents.nested_left","title":"left","action":"ui.page.command","key":"h","mode":"minor.page.agents","when":"nestedNav==true && canLeft==true"}
 ,{"id":"bind.agents.nested_left_arrow","title":"left","action":"ui.page.command","key":"left","mode":"minor.page.agents","when":"nestedNav==true && canLeft==true"}
 ,{"id":"bind.agents.nested_right","title":"right","action":"ui.page.command","key":"l","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus!=stage"}
@@ -121,6 +122,7 @@
 ,{"id":"bind.by_pane.move_down_arrow","title":"down","action":"ui.page.command","key":"down","mode":"minor.page.by_pane","when":"side==content"}
 ,{"id":"bind.by_pane.move_up","title":"up","action":"ui.page.command","key":"k","mode":"minor.page.by_pane","when":"side==content"}
 ,{"id":"bind.by_pane.move_up_arrow","title":"up","action":"ui.page.command","key":"up","mode":"minor.page.by_pane","when":"side==content"}
+,{"id":"bind.by_pane.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.by_pane"}
 ,{"id":"bind.by_pane.scroll_down","title":"scroll down","action":"ui.page.command","key":"ctrl+d","mode":"minor.page.by_pane","when":"side==content && stop==talk"}
 ,{"id":"bind.by_pane.scroll_pgdn","title":"scroll down","action":"ui.page.command","key":"pgdn","mode":"minor.page.by_pane","when":"side==content && stop==talk"}
 ,{"id":"bind.by_pane.scroll_pgup","title":"scroll up","action":"ui.page.command","key":"pgup","mode":"minor.page.by_pane","when":"side==content && stop==talk"}
@@ -210,11 +212,16 @@
 ,{"id":"bind.data.sort","title":"sort","action":"ui.page.command","key":"~","mode":"minor.page.data.table"}
 ,{"id":"bind.data.sort_alt","title":"sort","action":"ui.page.command","key":"alt+s","mode":"minor.page.data.table"}
 ,{"id":"bind.data.widen_column","title":"widen column","action":"ui.page.command","key":"+","mode":"minor.page.data.table"}
+,{"id":"bind.dialog.dictation.insert.normal","title":"finish editing","action":"ui.page.command","key":"enter","mode":"insert","when":"dialog==dictation"}
+,{"id":"bind.dialog.dictation.submit","title":"submit dictation","action":"ui.page.command","key":"enter","mode":"picker","when":"dialog==dictation"}
 ,{"id":"bind.dialog.dropdown.confirm","title":"confirm","action":"ui.page.command","key":"enter","mode":"picker","when":"dialog==dropdown"}
 ,{"id":"bind.dialog.dropdown.insert.normal","title":"finish filter","action":"ui.page.command","key":"enter","mode":"insert","when":"dialog==dropdown"}
 ,{"id":"bind.dialog.files.open","title":"open","action":"ui.page.command","key":"enter","mode":"picker","when":"dialog==files"}
 ,{"id":"bind.dialog.form.insert.save","title":"save field","action":"ui.page.command","key":"enter","mode":"insert","when":"dialog==form && !pasting"}
 ,{"id":"bind.dialog.form.paste.newline","title":"paste newline","action":"ui.page.command","key":"enter","mode":"paste","when":"dialog==form && formEditing==true"}
+,{"id":"bind.dialog.glyphs.confirm","title":"pick glyph","action":"ui.page.command","key":"enter","mode":"picker","when":"dialog==glyphs"}
+,{"id":"bind.dialog.glyphs.insert.confirm_custom","title":"confirm custom glyph","action":"ui.page.command","key":"enter","mode":"insert","when":"dialog==glyphs && customInput==true"}
+,{"id":"bind.dialog.glyphs.insert.normal","title":"finish filter","action":"ui.page.command","key":"enter","mode":"insert","when":"dialog==glyphs && customInput!=true"}
 ,{"id":"bind.dialog.launch.activate","title":"activate","action":"ui.page.command","key":"enter","mode":"picker","when":"dialog==launch"}
 ,{"id":"bind.dialog.launch.insert.save","title":"save prompt","action":"ui.page.command","key":"enter","mode":"insert","when":"dialog==launch && !pasting"}
 ,{"id":"bind.dialog.launch.paste.newline","title":"paste newline","action":"ui.page.command","key":"enter","mode":"paste","when":"dialog==launch && launchEditing==true"}
@@ -243,6 +250,7 @@
 ,{"id":"bind.extension_page.pane.attach","title":"attach terminal","action":"ui.page.command","key":"enter","mode":"minor.page.extension_page.pane","when":"ptyExited!=true"}
 ,{"id":"bind.extension_page.remap_clash","title":"remap clash","action":"ui.page.command","key":"R","mode":"minor.page.extension_page"}
 ,{"id":"bind.extension_page.restart","title":"restart tool","action":"ui.page.command","key":"r","mode":"minor.page.extension_page"}
+,{"id":"bind.feed.card.activate","title":"open or attach","action":"ui.page.command","key":"enter","mode":"picker","when":"cardModal==true"}
 ,{"id":"bind.feed.empty.pick_cwd","title":"pick directory","action":"feed.pick_cwd","key":"t w","mode":"minor.page.feed","when":"!hasFocus"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"minor.page.feed","when":"!hasFocus"}
 ,{"id":"bind.feed.empty.pick_project","title":"pick project","action":"feed.pick_project","key":"t @","mode":"minor.page.feed","when":"!hasFocus"}
@@ -281,6 +289,7 @@
 ,{"id":"bind.focus.next_filter_arrow","title":"next filter","action":"ui.page.command","key":"right","mode":"minor.page.focus.filter"}
 ,{"id":"bind.focus.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.focus"}
 ,{"id":"bind.focus.pick_page","title":"pick page","action":"ui.page.command","key":"=","mode":"minor.page.focus","when":"paged==true"}
+,{"id":"bind.focus.preview.open","title":"open","action":"ui.page.command","key":"enter","mode":"picker","when":"summaryModal==true"}
 ,{"id":"bind.focus.previous_filter","title":"previous filter","action":"ui.page.command","key":"h","mode":"minor.page.focus.filter"}
 ,{"id":"bind.focus.previous_filter_arrow","title":"previous filter","action":"ui.page.command","key":"left","mode":"minor.page.focus.filter"}
 ,{"id":"bind.global.open.enter","title":"open","action":"record.open","key":"enter","mode":"normal","when":"hasFocused && !dotFocused"}
@@ -568,6 +577,7 @@
 ,{"id":"bind.replay.step_next_arrow","title":"next step","action":"ui.page.command","key":"right","mode":"minor.page.replay.player"}
 ,{"id":"bind.replay.step_prev","title":"previous step","action":"ui.page.command","key":"h","mode":"minor.page.replay.player"}
 ,{"id":"bind.replay.step_prev_arrow","title":"previous step","action":"ui.page.command","key":"left","mode":"minor.page.replay.player"}
+,{"id":"bind.replay.submit_enter","title":"submit step","action":"ui.page.command","key":"enter","mode":"minor.page.replay.player"}
 ,{"id":"bind.replay.toggle_editor","title":"toggle editor","action":"ui.page.command","key":"e","mode":"minor.page.replay"}
 ,{"id":"bind.replay.toggle_view","title":"prompt or output","action":"ui.page.command","key":"v","mode":"minor.page.replay.player"}
 ,{"id":"bind.repos.agent","title":"open its pane","action":"ui.page.command","key":"a","mode":"minor.page.repos"}
@@ -725,6 +735,7 @@
 ,{"id":"bind.tasks.paste.edit_space","title":"paste space","action":"ui.page.command","key":"enter","mode":"paste","when":"page==tasks && pageEditing && taskEditing==true || tasksModal==true && taskEditing==true"}
 ,{"id":"bind.tasks.paste.hub_newline","title":"newline","action":"ui.page.command","key":"enter","mode":"paste","when":"page==tasks && pageEditing && composing==true"}
 ,{"id":"bind.today.checklist","title":"today checklist","action":"ui.page.command","key":"enter","mode":"minor.page.today"}
+,{"id":"bind.today.modal.checklist","title":"today checklist","action":"ui.page.command","key":"enter","mode":"picker","when":"todayModal==true"}
 ,{"id":"bind.today.newer","title":"newer day","action":"ui.page.command","key":"l","mode":"minor.page.today"}
 ,{"id":"bind.today.newer_arrow","title":"newer day","action":"ui.page.command","key":"right","mode":"minor.page.today"}
 ,{"id":"bind.today.older","title":"older day","action":"ui.page.command","key":"h","mode":"minor.page.today"}

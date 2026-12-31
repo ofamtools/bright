@@ -1,4 +1,18 @@
 [
+{"version":"v0.3.428","since":"v0.3.427",
+"keys":[
+{"what":"new","now":{"id":"bind.agents.nested_enter","title":"open or attach","action":"ui.page.command","key":"enter","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus!=stage && emptySlot!=true || nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true || nestedNav==true && nestedFocus==stage && stageTab==artifacts"}}
+,{"what":"new","now":{"id":"bind.by_pane.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.by_pane"}}
+,{"what":"new","now":{"id":"bind.dialog.dictation.insert.normal","title":"finish editing","action":"ui.page.command","key":"enter","mode":"insert","when":"dialog==dictation"}}
+,{"what":"new","now":{"id":"bind.dialog.dictation.submit","title":"submit dictation","action":"ui.page.command","key":"enter","mode":"picker","when":"dialog==dictation"}}
+,{"what":"new","now":{"id":"bind.dialog.glyphs.confirm","title":"pick glyph","action":"ui.page.command","key":"enter","mode":"picker","when":"dialog==glyphs"}}
+,{"what":"new","now":{"id":"bind.dialog.glyphs.insert.confirm_custom","title":"confirm custom glyph","action":"ui.page.command","key":"enter","mode":"insert","when":"dialog==glyphs && customInput==true"}}
+,{"what":"new","now":{"id":"bind.dialog.glyphs.insert.normal","title":"finish filter","action":"ui.page.command","key":"enter","mode":"insert","when":"dialog==glyphs && customInput!=true"}}
+,{"what":"new","now":{"id":"bind.feed.card.activate","title":"open or attach","action":"ui.page.command","key":"enter","mode":"picker","when":"cardModal==true"}}
+,{"what":"new","now":{"id":"bind.focus.preview.open","title":"open","action":"ui.page.command","key":"enter","mode":"picker","when":"summaryModal==true"}}
+,{"what":"new","now":{"id":"bind.replay.submit_enter","title":"submit step","action":"ui.page.command","key":"enter","mode":"minor.page.replay.player"}}
+,{"what":"new","now":{"id":"bind.today.modal.checklist","title":"today checklist","action":"ui.page.command","key":"enter","mode":"picker","when":"todayModal==true"}}
+]},
 {"version":"v0.3.427","since":"v0.3.426",
 "settings":[
 {"what":"new","now":{"id":"housekeeping.default_select_safe","title":"Housekeeping Pre-Select Safe Cleanups","value":true}}
