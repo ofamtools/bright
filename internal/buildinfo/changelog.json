@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.333",
+  "date": "2026-12-31",
+  "summary": "Move running services off Schedules onto triggering pane's Panes page",
+  "changes": [
+    {
+      "text": "Move running services off Schedules onto triggering pane's Panes page",
+      "look": "Hides RUNNING BACKGROUND SERVICES from Schedules by default (opt-in ui.schedules_show_services), sets service.opensOn to by_pane, and reveals services directly on their triggering pane in Panes."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.332",
   "date": "2026-12-31",
   "summary": "Custom page tree/graph block & final mabu web/queues rebrand copy",
