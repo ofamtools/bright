@@ -49,7 +49,7 @@ func AskAI(ctx context.Context, st *store.Store, run AgentRunner, req AgentSumma
 	}
 	// Wait before recording the start so queue time doesn't consume the
 	// program timeout. A caller's own deadline (e.g. message delivery) still applies.
-	finish, err := helperStarts.start(ctx, helperSpacing(keep, st), staggerInterval(keep, st, "helpers.stagger_overlap_sec", 45))
+	finish, err := helperStarts.Start(ctx, helperSpacing(keep, st), staggerInterval(keep, st, "helpers.stagger_overlap_sec", 45))
 	if err != nil {
 		return AgentSummaryResponse{}, err
 	}

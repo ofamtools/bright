@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/o-hostkit/sysstats"
 )
 
 //go:embed purposes.json
@@ -29,10 +30,13 @@ var purposes = func() map[string][]string {
 }()
 
 const (
-	brightName = "bright"
 	// idleBelow is the share of one core that a program with nothing to do stays under.
 	idleBelow = 1.0
 )
+
+func isBrightProgramName(name string) bool {
+	return slices.Contains(sysstats.DefaultRootNames(), name)
+}
 
 // tree is every running program, with who started whom.
 type tree struct {
@@ -105,7 +109,7 @@ func (t *tree) isBright(p Program) bool {
 	if p.PID == t.look.Self || p.PID == t.look.Daemon {
 		return true
 	}
-	return t.mine(p) && programName(p) == brightName && inside(executable(p), t.look.TempPaths) == ""
+	return t.mine(p) && isBrightProgramName(programName(p)) && inside(executable(p), t.look.TempPaths) == ""
 }
 
 func (t *tree) mine(p Program) bool { return p.UID == t.look.UID }
@@ -315,7 +319,7 @@ func (t *tree) atWork(p Pane) bool { return p.Working || len(t.children[p.PID]) 
 
 // doubt is why somebody may still need a leftover, or "".
 func (t *tree) doubt(p Program) string {
-	if programName(p) == brightName {
+	if isBrightProgramName(programName(p)) {
 		return "It is a copy of Bright that somebody tries out, and it can have panes"
 	}
 	if age := t.look.Now.Sub(p.Started); age < t.look.LeftoverAge {

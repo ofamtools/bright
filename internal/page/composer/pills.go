@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"
@@ -104,17 +105,6 @@ func (p Pills) Plain(text string) string {
 	return b.String()
 }
 
-func runeCellWidth(r rune) int {
-	if r == '\t' {
-		return 1
-	}
-	rw := runewidth.RuneWidth(r)
-	if rw < 0 {
-		return 0
-	}
-	return rw
-}
-
 // WrapRichInput wraps editable text to width columns, projecting attachment mentions and
 // references as compact pills while keeping the underlying text buffer unchanged. A text
 // without any goes directly to render.WrapInput.
@@ -190,7 +180,7 @@ func WrapRichInput(text string, cursor, width int, pills Pills) ([]RichLine, int
 			curW = 0
 			continue
 		}
-		rw := runeCellWidth(r)
+		rw := textedit.RuneCellWidth(r)
 		if curW > 0 && rw > 0 && curW+rw > width {
 			lines = append(lines, RichLine{})
 			curW = 0

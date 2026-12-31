@@ -3,6 +3,8 @@ package domain
 import (
 	"regexp"
 	"strings"
+
+	"ofam.dev/o-agentkit/transcript"
 )
 
 // answerGoesOn separates the parts of an answer that an agent gave in more than one go,
@@ -10,16 +12,7 @@ import (
 const answerGoesOn = "\n\n---\n*Continued*\n\n"
 
 // JoinAnswers adds a later answer to the turn's earlier one.
-func JoinAnswers(before, more string) string {
-	before, more = strings.TrimSpace(before), strings.TrimSpace(more)
-	switch {
-	case more == "" || before == more || strings.HasSuffix(before, answerGoesOn+more):
-		return before
-	case before == "", strings.HasPrefix(more, before+answerGoesOn): // it holds the earlier one
-		return more
-	}
-	return before + answerGoesOn + more
-}
+func JoinAnswers(before, more string) string { return transcript.JoinAnswers(before, more) }
 
 var (
 	reMDLink  = regexp.MustCompile(`!?\[([^\]\n]+)\]\([^)\n]*\)`)

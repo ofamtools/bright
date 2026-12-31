@@ -9,11 +9,12 @@ require (
 	github.com/ofamtools/o-mdweb v0.1.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/term v0.47.0
+	modernc.org/libc v1.77.1
 	modernc.org/sqlite v1.60.1
-	ofam.dev/o-agentkit v0.2.0
+	ofam.dev/o-agentkit v0.3.0
 	ofam.dev/o-archtest v0.1.0
-	ofam.dev/o-edit v0.1.0
-	ofam.dev/o-hostkit v0.2.1
+	ofam.dev/o-edit v0.1.1
+	ofam.dev/o-hostkit v0.2.2
 	ofam.dev/o-term v0.1.0
 	ofam.dev/o-tui v0.3.2
 	pgregory.net/rapid v1.3.0
@@ -26,7 +27,6 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.0.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	modernc.org/libc v1.77.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )

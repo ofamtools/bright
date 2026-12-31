@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"ofam.dev/mabuchii/internal/agenttasks"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/mabuchii/internal/turntext"
+	"ofam.dev/o-agentkit/agenttasks"
 )
 
 // AgentTaskExtractor records requests and follow-ups in the process holding the panes.
@@ -57,7 +57,7 @@ func (e *AgentTaskExtractor) Stop() { e.end(); <-e.done }
 
 func agentTaskRequest(ctx context.Context, st *store.Store, input string) AgentSummaryRequest {
 	req := TopicRequest(ctx, st, input)
-	req.Scope, req.System, req.Timeout = domain.AIAgentTasks, agenttasks.System, LoadSummaryConfig(ctx, st).Timeout
+	req.Scope, req.System, req.Timeout = domain.AIAgentTasks, agenttasks.SystemPrompt(domain.AgentTaskStatuses()), LoadSummaryConfig(ctx, st).Timeout
 	return req
 }
 
@@ -106,14 +106,14 @@ func (e *AgentTaskExtractor) Round(ctx context.Context, now time.Time) (int, err
 		exchanges = append(exchanges, agenttasks.Exchange{Prompt: domain.HideLikelySecrets(prompt), Answer: domain.HideLikelySecrets(answer)})
 	}
 	// Keep the headless command within the same text budget as its AI log.
-	input := agenttasks.Input(tasks, exchanges)
+	input := agenttasks.Input(tasks, exchanges, domain.TurnSummaryTexts)
 	for len(input) > aiLongest && (len(tasks) > 0 || len(exchanges) > 1) {
 		if len(tasks) > 1 || len(exchanges) == 1 {
 			tasks = tasks[:len(tasks)/2]
 		} else {
 			exchanges = exchanges[:len(exchanges)/2]
 		}
-		input = agenttasks.Input(tasks, exchanges)
+		input = agenttasks.Input(tasks, exchanges, domain.TurnSummaryTexts)
 	}
 	turns = turns[:len(exchanges)]
 	return len(turns), e.extract(ctx, now, input, turns, known[:len(tasks)], exchanges)
@@ -200,7 +200,7 @@ func (e *AgentTaskExtractor) extract(ctx context.Context, now time.Time, input s
 	}
 	var readErr error
 	call.Read = func(resp AgentSummaryResponse) (string, error) {
-		reply, err := agenttasks.ParseReply(resp.Stdout)
+		reply, err := agenttasks.ParseReply(resp.Stdout, domain.AgentTaskStatuses())
 		if err == nil {
 			err = e.apply(ctx, turns, known, exchanges, reply)
 		}

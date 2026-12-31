@@ -5,24 +5,15 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
+
+	"ofam.dev/o-agentkit/ghcli"
 )
 
 // ResolveCwd turns a stored or typed folder into the path handed to a process:
 // surrounding whitespace is trimmed and a leading `~` or `~/` becomes the user's
 // home. Empty stays empty so callers keep their own defaults.
-func ResolveCwd(dir string) string {
-	dir = strings.TrimSpace(dir)
-	if dir != "~" && !strings.HasPrefix(dir, "~/") {
-		return dir
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return dir
-	}
-	return filepath.Join(home, dir[1:])
-}
+func ResolveCwd(dir string) string { return ghcli.ResolveCwd(dir) }
 
 // ShortCwd is the reverse of ResolveCwd, for showing a path: the user's home becomes `~`.
 func ShortCwd(dir string) string {
