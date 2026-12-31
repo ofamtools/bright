@@ -18,18 +18,19 @@ func textWidth(text string) int { return runewidth.StringWidth(text) }
 
 // What a click can hit.
 const (
-	ZoneCard       = "dash_card"
-	ZoneRow        = "dash_row"
-	ZoneTick       = "dash_tick"
-	ZoneFold       = "dash_fold"
-	ZoneGauge      = "dash_gauge"
-	ZoneActiveFlow = "dash_active_flow"
-	ZoneFilter     = "dash_filter"
-	ZonePage       = "dash_page"
-	ZoneAdd        = "dash_add"
-	ZoneDo         = "dash_do"
-	ZoneInspector  = "dash_inspector"
-	ZoneBack       = "dash_back"
+	ZoneCard         = "dash_card"
+	ZoneRow          = "dash_row"
+	ZoneTick         = "dash_tick"
+	ZoneFold         = "dash_fold"
+	ZoneGauge        = "dash_gauge"
+	ZoneUpdateButton = "dash_update_button"
+	ZoneActiveFlow   = "dash_active_flow"
+	ZoneFilter       = "dash_filter"
+	ZonePage         = "dash_page"
+	ZoneAdd          = "dash_add"
+	ZoneDo           = "dash_do"
+	ZoneInspector    = "dash_inspector"
+	ZoneBack         = "dash_back"
 )
 
 const (

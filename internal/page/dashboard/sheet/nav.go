@@ -30,7 +30,7 @@ func (v View) Focused() (board.Section, bool) {
 }
 
 // OnStrip is whether keyboard focus is currently on one of the top strips above the card grid.
-func (v View) OnStrip() bool { return v.OnGauges || v.OnActiveFlows }
+func (v View) OnStrip() bool { return v.OnGauges || v.OnUpdate || v.OnActiveFlows }
 
 // Row is the row with the cursor.
 func (v View) Row() (board.Row, bool) {
@@ -81,23 +81,40 @@ func (v View) Stops(col int) (out []Stop, at int) {
 		return nil, 0
 	}
 	out = append(out, Stop{Section: StopGauge, Bottom: v.gaugeRows()})
-	if shown, _ := v.ShownActiveFlows(); len(shown) > 0 {
+	hasUpdate := v.HasUpdateButton()
+	shown, _ := v.ShownActiveFlows()
+	if hasUpdate || len(shown) > 0 {
 		base := v.gaugeRows()
 		h := v.activeFlowsRows()
-		focused := min(v.ActiveFlowIdx, len(shown)-1)
-		for i := range shown {
-			if v.OnActiveFlows && i == focused {
+		rowOffset := 0
+		if hasUpdate {
+			if v.OnUpdate {
 				at = len(out)
 			}
-			rowY := base + 2 + i
-			next := Stop{Section: StopActiveFlow, Row: i, Top: rowY, Bottom: rowY + 1}
-			if i == 0 {
-				next.Top = base
-			}
-			if i == len(shown)-1 {
+			rowY := base + 2
+			next := Stop{Section: StopUpdate, Row: 0, Top: base, Bottom: rowY + 1}
+			if len(shown) == 0 {
 				next.Bottom = base + h
 			}
 			out = append(out, next)
+			rowOffset = 1
+		}
+		if len(shown) > 0 {
+			focused := min(v.ActiveFlowIdx, len(shown)-1)
+			for i := range shown {
+				if v.OnActiveFlows && i == focused {
+					at = len(out)
+				}
+				rowY := base + 2 + rowOffset + i
+				next := Stop{Section: StopActiveFlow, Row: i, Top: rowY, Bottom: rowY + 1}
+				if !hasUpdate && i == 0 {
+					next.Top = base
+				}
+				if i == len(shown)-1 {
+					next.Bottom = base + h
+				}
+				out = append(out, next)
+			}
 		}
 	}
 	for _, c := range v.Cards {

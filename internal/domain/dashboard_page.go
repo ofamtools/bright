@@ -54,6 +54,9 @@ const (
 	// DashboardActivePipelinesMaxSetting is how many active releases and pipelines the live strip
 	// shows at once, from 1 to 12.
 	DashboardActivePipelinesMaxSetting = "ui.dashboard_active_pipelines_max"
+	// DashboardUpdateBadgeSetting pins a motion-focusable and clickable Update button badge at the
+	// top of the Dashboard's Active Releases & Pipelines strip whenever a newer build is installed.
+	DashboardUpdateBadgeSetting = "ui.dashboard_update_badge"
 )
 
 const (

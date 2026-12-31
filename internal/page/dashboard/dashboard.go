@@ -5,6 +5,7 @@ package dashboard
 import (
 	"encoding/json"
 	"maps"
+	"strings"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -59,7 +60,7 @@ func Spec() page.Spec {
 }
 
 func newPage() *Page {
-	return (&Page{view: sheet.View{BigDigits: true, ShowActiveFlows: true, ActiveFlowsMax: 4, Places: map[string]sheet.Place{}, Section: board.Agents}, unfolded: map[string]bool{}}).withHosts()
+	return (&Page{view: sheet.View{BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, ActiveFlowsMax: 4, Places: map[string]sheet.Place{}, Section: board.Agents}, unfolded: map[string]bool{}}).withHosts()
 }
 
 // WakeAt asks for the next picture while the page scrolls.
@@ -91,6 +92,32 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 		if g, ok := p.view.GaugeAt(p.view.Gauge); ok {
 			f.About = &page.About{Title: g.Figure + " " + g.Label, Line: g.Detail, Color: g.Tone}
 		}
+		return f
+	}
+	if p.view.OnUpdate {
+		u := p.view.Update
+		title := "Update Mabuchii"
+		if u.InstalledVersion != "" {
+			title = "Update to " + u.InstalledVersion
+		}
+		line := u.Summary
+		if line == "" && u.RunningVersion != "" && u.InstalledVersion != "" {
+			line = u.RunningVersion + " → " + u.InstalledVersion
+		}
+		var facts [][2]string
+		if u.RunningVersion != "" {
+			facts = append(facts, [2]string{"Running", u.RunningVersion})
+		}
+		if u.InstalledVersion != "" {
+			facts = append(facts, [2]string{"Installed", u.InstalledVersion})
+		}
+		if len(u.Versions) > 0 {
+			facts = append(facts, [2]string{"Pulls in", strings.Join(u.Versions, ", ")})
+		}
+		if u.DaemonOutdated && u.DaemonVersion != "" {
+			facts = append(facts, [2]string{"Daemon", u.DaemonVersion})
+		}
+		f.About = &page.About{Title: title, Line: line, Color: "emerald", Facts: facts}
 		return f
 	}
 	if p.view.OnActiveFlows {

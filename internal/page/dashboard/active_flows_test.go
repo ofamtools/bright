@@ -9,18 +9,24 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard/sheet"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 type activeRunSnap struct {
 	pagerSnap
-	runs  map[string]page.RunInfo
-	steps map[string][]page.Step
+	runs   map[string]page.RunInfo
+	steps  map[string][]page.Step
+	update page.PendingUpdate
+	keys   map[string]string
 }
 
-func (s activeRunSnap) Run(rec domain.Record) page.RunInfo { return s.runs[rec.ID] }
-func (s activeRunSnap) Steps(rec domain.Record) []page.Step {
-	return s.steps[rec.ID]
-}
+func (s activeRunSnap) Run(rec domain.Record) page.RunInfo  { return s.runs[rec.ID] }
+func (s activeRunSnap) Steps(rec domain.Record) []page.Step { return s.steps[rec.ID] }
+func (s activeRunSnap) PendingUpdate() page.PendingUpdate   { return s.update }
+func (s activeRunSnap) KeyFor(action string) string         { return s.keys[action] }
+func (s activeRunSnap) KeyForMode(action, _ string) string  { return s.keys[action] }
+func (activeRunSnap) PageKey(string) string                 { return "" }
+func (activeRunSnap) MuxLeader() string                     { return "ctrl+a" }
 
 func TestDashboardBigDigitsAndLivePipelinesStrip(t *testing.T) {
 	now := time.Unix(1000, 0)
@@ -216,6 +222,199 @@ func TestDashboardBigDigitsAndLivePipelinesStrip(t *testing.T) {
 		}
 		if card.Y+card.H > p.view.Scroll+viewH {
 			t.Errorf("phone card bottom %d exceeds viewport %d", card.Y+card.H, p.view.Scroll+viewH)
+		}
+	})
+}
+
+func TestDashboardUpdateButtonBadge(t *testing.T) {
+	now := time.Unix(1000, 0)
+	pending := page.PendingUpdate{
+		Available:        true,
+		ClientOutdated:   true,
+		DaemonOutdated:   true,
+		RunningVersion:   "v0.3.428",
+		InstalledVersion: "v0.3.430",
+		DaemonVersion:    "v0.3.428",
+		Versions:         []string{"v0.3.429", "v0.3.430"},
+		Changes:          5,
+		Summary:          "v0.3.429 and v0.3.430: 5 changes",
+	}
+
+	t.Run("pinned at top when idle, motion-focusable and clickable, shows versions and live key", func(t *testing.T) {
+		snap := activeRunSnap{
+			pagerSnap: pagerSnap{
+				flags: map[string]bool{
+					domain.DashboardSmoothSetting:               false,
+					domain.DashboardActivePipelinesStripSetting: true,
+					domain.DashboardUpdateBadgeSetting:          true,
+					domain.ChromeKeyHintsSetting:                true,
+				},
+			},
+			update: pending,
+			keys:   map[string]string{"app.upgrade": "g U"},
+		}
+		p := newPage()
+		p.Do(page.Settle{W: 140, H: 40, Scrolloff: 3}, snap)
+		scr, text := renderFrame(p, snap, 140, 40)
+
+		for _, want := range []string{
+			"ACTIVE RELEASES & PIPELINES",
+			"update ready",
+			"⬆ Update",
+			"v0.3.428 → v0.3.430",
+			"v0.3.429",
+			"v0.3.430",
+			"5 changes",
+			"client + daemon",
+			"g U",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("frame missing %q:\n%s", want, text)
+			}
+		}
+
+		// Locate the rendered Update button row via its clickable ZoneUpdateButton hit zone.
+		updateRowY := -1
+		for y := 0; y < 40 && updateRowY < 0; y++ {
+			for x := 0; x < 140; x++ {
+				if h, ok := scr.HitAt(x, y); ok && h.Kind == sheet.ZoneUpdateButton && h.ID == "upgrade" {
+					updateRowY = y
+					break
+				}
+			}
+		}
+		if updateRowY < 0 {
+			t.Fatalf("missing ZoneUpdateButton hit zone in rendered frame:\n%s", text)
+		}
+
+		// Unfocused Update button must never use pal.Focus.
+		pal := render.DefaultPalette()
+		for x := 0; x < 140; x++ {
+			c := scr.CellAt(x, updateRowY)
+			if c.FG == pal.Focus || c.BG == pal.Focus {
+				t.Fatalf("unfocused update button row used pal.Focus at x=%d y=%d: %+v", x, updateRowY, c)
+			}
+		}
+
+		// Clicking ZoneUpdateButton dispatches app.upgrade.
+		clickEff := p.Do(page.Click{Kind: sheet.ZoneUpdateButton, ID: "upgrade"}, snap)
+		if len(clickEff) != 1 {
+			t.Fatalf("click returned %+v, want 1 Bound effect", clickEff)
+		}
+		if b, ok := clickEff[0].(page.Bound); !ok || b.Action != "app.upgrade" {
+			t.Fatalf("click returned %#v, want page.Bound{Action: app.upgrade}", clickEff[0])
+		}
+
+		// Keyboard motion lands on StopUpdate at index 1 (right after StopGauge) and Enter triggers app.upgrade.
+		stops, _ := p.view.Stops(0)
+		if len(stops) < 2 || stops[0].Section != sheet.StopGauge || stops[1].Section != sheet.StopUpdate {
+			t.Fatalf("unexpected stops with update button: %+v", stops)
+		}
+		p.Do(page.Select{Index: 1}, snap)
+		p.Do(page.Settle{W: 140, H: 40, Scrolloff: 3}, snap)
+		if !p.view.OnUpdate {
+			t.Fatalf("expected OnUpdate=true after selecting stop 1")
+		}
+		facts := p.Facts(snap)
+		if facts.About == nil || !strings.Contains(facts.About.Title, "v0.3.430") {
+			t.Fatalf("expected Inspector About for focused update button, got %+v", facts.About)
+		}
+		focusedScr, _ := renderFrame(p, snap, 140, 40)
+		focusedRowY := -1
+		for y := 0; y < 40 && focusedRowY < 0; y++ {
+			for x := 0; x < 140; x++ {
+				if h, ok := focusedScr.HitAt(x, y); ok && h.Kind == sheet.ZoneUpdateButton && h.ID == "upgrade" {
+					focusedRowY = y
+					break
+				}
+			}
+		}
+		if focusedRowY < 0 {
+			t.Fatalf("focused update button row missing ZoneUpdateButton hit zone")
+		}
+		sawFocus := false
+		for x := 0; x < 140; x++ {
+			c := focusedScr.CellAt(x, focusedRowY)
+			if c.FG == pal.Focus || c.BG == pal.Focus {
+				sawFocus = true
+				break
+			}
+		}
+		if !sawFocus {
+			t.Fatalf("focused update button row y=%d should use pal.Focus chrome", focusedRowY)
+		}
+
+		enterEff := p.Do(page.Command{Name: "activate"}, snap)
+		if len(enterEff) != 1 {
+			t.Fatalf("activate on focused update button returned %+v, want 1 Bound effect", enterEff)
+		}
+		if b, ok := enterEff[0].(page.Bound); !ok || b.Action != "app.upgrade" {
+			t.Fatalf("activate returned %#v, want page.Bound{Action: app.upgrade}", enterEff[0])
+		}
+
+		// Custom rebind updates live keycap dynamically.
+		snap.keys = map[string]string{"app.upgrade": "alt+u"}
+		_, rebText := renderFrame(p, snap, 140, 40)
+		if strings.Contains(rebText, " g U ") {
+			t.Errorf("expected old key g U to disappear after rebind:\n%s", rebText)
+		}
+		if !strings.Contains(rebText, "alt+u") && !strings.Contains(rebText, "⌥u") {
+			t.Errorf("expected rebound keycap for app.upgrade:\n%s", rebText)
+		}
+	})
+
+	t.Run("stays above active flow rows when pipelines are running", func(t *testing.T) {
+		snap := activeRunSnap{
+			pagerSnap: pagerSnap{
+				flags: map[string]bool{
+					domain.DashboardSmoothSetting:               false,
+					domain.DashboardActivePipelinesStripSetting: true,
+					domain.DashboardUpdateBadgeSetting:          true,
+				},
+				recs: []domain.Record{
+					{
+						Kind:      "run",
+						ID:        "run-1",
+						CreatedAt: now.Add(-60 * time.Second),
+						UpdatedAt: now.Add(-5 * time.Second),
+						Props:     map[string]any{"title": "Release Train", "status": "running", "currentStep": "Build"},
+					},
+				},
+			},
+			update: pending,
+			keys:   map[string]string{"app.upgrade": "g U"},
+		}
+		p := newPage()
+		p.Do(page.Settle{W: 140, H: 40, Scrolloff: 3}, snap)
+		stops, _ := p.view.Stops(0)
+		if len(stops) < 3 || stops[0].Section != sheet.StopGauge || stops[1].Section != sheet.StopUpdate || stops[2].Section != sheet.StopActiveFlow {
+			t.Fatalf("expected StopGauge -> StopUpdate -> StopActiveFlow, got %+v", stops)
+		}
+		_, text := renderFrame(p, snap, 140, 40)
+		updIdx := strings.Index(text, "⬆ Update")
+		runIdx := strings.Index(text, "Release Train")
+		if updIdx < 0 || runIdx < 0 || updIdx >= runIdx {
+			t.Fatalf("expected Update button above active flow row (upd=%d run=%d):\n%s", updIdx, runIdx, text)
+		}
+	})
+
+	t.Run("opt-out ui.dashboard_update_badge=false hides update button and collapses idle strip", func(t *testing.T) {
+		snap := activeRunSnap{
+			pagerSnap: pagerSnap{
+				flags: map[string]bool{
+					domain.DashboardSmoothSetting:               false,
+					domain.DashboardActivePipelinesStripSetting: true,
+					domain.DashboardUpdateBadgeSetting:          false,
+				},
+			},
+			update: pending,
+			keys:   map[string]string{"app.upgrade": "g U"},
+		}
+		p := newPage()
+		p.Do(page.Settle{W: 140, H: 40, Scrolloff: 3}, snap)
+		_, text := renderFrame(p, snap, 140, 40)
+		if strings.Contains(text, "⬆ Update") || strings.Contains(text, "ACTIVE RELEASES & PIPELINES") {
+			t.Errorf("expected update button and idle strip hidden when ui.dashboard_update_badge=false:\n%s", text)
 		}
 	})
 }

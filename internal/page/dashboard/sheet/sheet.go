@@ -2,7 +2,10 @@
 // drawn. A View is plain data that the page changes; nothing in here changes it.
 package sheet
 
-import "ofam.dev/mabuchii/internal/page/dashboard/board"
+import (
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dashboard/board"
+)
 
 // Mode is the minor mode in which the keys of this page are bound.
 const Mode = "minor.page.dashboard"
@@ -11,15 +14,18 @@ const Mode = "minor.page.dashboard"
 type View struct {
 	Board           *board.Board
 	W, H            int
-	Gap             int              // the free lines below each row
-	Bars            bool             // a bar beside the count of a task or a checklist
-	BigDigits       bool             // 3-row half-block figures on scoreboard tiles
-	ShowActiveFlows bool             // full-width active releases & pipelines strip below gauges
-	ActiveFlowsMax  int              // maximum rows shown in the active flows strip (fallback 4)
-	Places          map[string]Place // where the owner is in each list
-	Section         string           // the list that has the focus
-	OnGauges        bool             // the gauges have it instead
+	Gap             int                // the free lines below each row
+	Bars            bool               // a bar beside the count of a task or a checklist
+	BigDigits       bool               // 3-row half-block figures on scoreboard tiles
+	ShowActiveFlows bool               // full-width active releases & pipelines strip below gauges
+	ActiveFlowsMax  int                // maximum rows shown in the active flows strip (fallback 4)
+	ShowUpdateBadge bool               // opt-out: ui.dashboard_update_badge
+	Update          page.PendingUpdate // cached pending update snapshot
+	Places          map[string]Place   // where the owner is in each list
+	Section         string             // the list that has the focus
+	OnGauges        bool               // the gauges have it instead
 	Gauge           int
+	OnUpdate        bool // the pinned Update button badge has focus
 	OnActiveFlows   bool // the active releases & pipelines strip has focus
 	ActiveFlowIdx   int
 	Search          string
@@ -57,11 +63,13 @@ type Span struct {
 // Special Stop.Section values for top strips above the card grid.
 const (
 	StopGauge      = -1
-	StopActiveFlow = -2
+	StopUpdate     = -2
+	StopActiveFlow = -3
 )
 
-// Stop is one place where the cursor can stand: a row, a list without rows, an active flow, or the gauges.
+// Stop is one place where the cursor can stand: a row, a list without rows, an update button,
+// an active flow, or the gauges.
 type Stop struct {
-	Section, Row int // StopGauge for gauges, StopActiveFlow for active flows, >= 0 for section cards
+	Section, Row int // StopGauge, StopUpdate, StopActiveFlow, or >= 0 for section cards
 	Top, Bottom  int
 }

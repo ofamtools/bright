@@ -462,3 +462,72 @@ func TestOwnerSeesWhyTheDaemonWasNotUpgraded(t *testing.T) {
 		t.Errorf("About does not say that the daemon follows:\n%s", text)
 	}
 }
+
+func TestAboutPendingUpdateSnapshotCachingAndInvalidation(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cat := catalog.NewDefault()
+	a := New(Options{Store: st, Catalog: cat, Dispatcher: dispatch.New(st, cat, nil, nil)})
+
+	// Seed two pending releases after v0.3.428 in the store.
+	for _, rec := range []struct {
+		id, ver string
+	}{
+		{domain.ChangeID("v0.3.429", 0), "v0.3.429"},
+		{domain.ChangeID("v0.3.429", 1), "v0.3.429"},
+		{domain.ChangeID("v0.3.430", 0), "v0.3.430"},
+	} {
+		if _, err := st.Upsert(ctx, "change", rec.id, map[string]any{"title": "Change " + rec.id, "version": rec.ver}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	status := buildinfo.VersionStatus{
+		Running:        buildinfo.Info{Version: "v0.3.428", Commit: "aaa"},
+		Installed:      buildinfo.Info{Version: "v0.3.430", Commit: "bbb"},
+		DaemonVersion:  "v0.3.428",
+		DaemonCommit:   "aaa",
+		ClientOutdated: true,
+		DaemonOutdated: true,
+	}
+	a.about.finishProbe(status, nil)
+	a.refreshPendingUpdate(status)
+
+	got := newPageSnapshot(a).PendingUpdate()
+	if !got.Available || !got.ClientOutdated || !got.DaemonOutdated {
+		t.Fatalf("unexpected availability flags: %+v", got)
+	}
+	if got.RunningVersion != "v0.3.428" || got.InstalledVersion != "v0.3.430" {
+		t.Fatalf("unexpected versions: %+v", got)
+	}
+	if got.Changes != 3 || strings.Join(got.Versions, ",") != "v0.3.429,v0.3.430" {
+		t.Fatalf("unexpected pending release breakdown: %+v", got)
+	}
+	if !strings.Contains(got.Summary, "v0.3.429") || !strings.Contains(got.Summary, "v0.3.430") {
+		t.Fatalf("unexpected summary: %q", got.Summary)
+	}
+
+	// Changing installed version invalidates stale pending release list immediately.
+	newer := status
+	newer.Installed = buildinfo.Info{Version: "v0.3.431", Commit: "ccc"}
+	a.about.finishProbe(newer, nil)
+	inv := newPageSnapshot(a).PendingUpdate()
+	if !inv.Available || inv.InstalledVersion != "v0.3.431" || len(inv.Versions) != 0 || inv.Changes != 0 {
+		t.Fatalf("expected stale versions invalidated on installed version change, got %+v", inv)
+	}
+
+	// Becoming up to date clears pending update completely.
+	current := buildinfo.VersionStatus{
+		Running:   buildinfo.Info{Version: "v0.3.431", Commit: "ccc"},
+		Installed: buildinfo.Info{Version: "v0.3.431", Commit: "ccc"},
+	}
+	a.about.finishProbe(current, nil)
+	cleared := newPageSnapshot(a).PendingUpdate()
+	if cleared.Available || len(cleared.Versions) != 0 {
+		t.Fatalf("expected cleared pending update when up to date, got %+v", cleared)
+	}
+}

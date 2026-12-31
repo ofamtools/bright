@@ -187,6 +187,16 @@
       "title": "Dashboard Unfolded Task Rows",
       "value": 40,
       "valueType": "int"
+    },
+    "ui.dashboard_update_badge": {
+      "category": "layout",
+      "description": "Pin a motion-focusable and clickable Update button badge at the top of the Dashboard Active Releases & Pipelines strip whenever a newer Mabuchii build is installed, showing which versions will be pulled in. Off: hide the Dashboard update button badge.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Top Update Button Badge",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

@@ -110,9 +110,12 @@ func (p *Page) adopt(done *board.Board, controls, data string, s page.Snapshot) 
 			for _, id := range done.Opened {
 				p.unfolded[id] = true
 			}
-			at.Row, p.view.Section, p.view.OnGauges, p.view.OnActiveFlows, p.wheeling = sec.At, sec.ID, false, false, false
+			at.Row, p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling = sec.At, sec.ID, false, false, false, false
 		}
 		p.view.Places[sec.ID] = at
+	}
+	if p.view.OnUpdate && !p.view.HasUpdateButton() {
+		p.view.OnUpdate = false
 	}
 	if p.view.OnActiveFlows {
 		if shown, _ := p.view.ShownActiveFlows(); len(shown) == 0 {

@@ -72,7 +72,12 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.BigDigits = s.Flag(domain.DashboardBigDigitsSetting, true)
 	p.view.ShowActiveFlows = s.Flag(domain.DashboardActivePipelinesStripSetting, true)
 	p.view.ActiveFlowsMax = number(s, domain.DashboardActivePipelinesMaxSetting, 4, 1, 12)
+	p.view.ShowUpdateBadge = s.Flag(domain.DashboardUpdateBadgeSetting, true)
+	p.view.Update = page.PendingUpdateOf(s)
 	p.prepare(s)
+	if p.view.OnUpdate && !p.view.HasUpdateButton() {
+		p.view.OnUpdate = false
+	}
 	if p.view.OnActiveFlows {
 		if shown, _ := p.view.ShownActiveFlows(); len(shown) == 0 {
 			p.view.OnActiveFlows = false
@@ -135,8 +140,9 @@ func (p *Page) scrollToFocus(scrolloff, view int, fitCards bool) {
 func (p *Page) moveTo(to sheet.Stop) {
 	p.wheeling, p.frameCard, p.view.Inspect, p.show = false, false, 0, domain.Ref{}
 	p.view.OnGauges = to.Section == sheet.StopGauge
+	p.view.OnUpdate = to.Section == sheet.StopUpdate
 	p.view.OnActiveFlows = to.Section == sheet.StopActiveFlow
-	if p.view.OnGauges {
+	if p.view.OnGauges || p.view.OnUpdate {
 		return
 	}
 	if p.view.OnActiveFlows {
@@ -178,7 +184,7 @@ func (p *Page) across(by int) {
 		}
 		return
 	}
-	if p.view.OnActiveFlows {
+	if p.view.OnUpdate || p.view.OnActiveFlows {
 		return
 	}
 	if p.inTasks() && p.openList != "" && by > 0 {
@@ -226,11 +232,17 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			p.filterBy(g.Section, g.Filter)
 			return nil
 		}
+		if p.view.OnUpdate && p.view.HasUpdateButton() {
+			return []page.Effect{page.Bound{Action: "app.upgrade"}}
+		}
 		if p.view.OnActiveFlows {
 			return p.openActiveFlow(p.view.ActiveFlowIdx)
 		}
 		return p.open(row)
 	case "open":
+		if p.view.OnUpdate && p.view.HasUpdateButton() {
+			return []page.Effect{page.Bound{Action: "app.upgrade"}}
+		}
 		if p.view.OnActiveFlows {
 			return p.openActiveFlow(p.view.ActiveFlowIdx)
 		}
@@ -250,7 +262,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if _, ok := p.view.SectionOf(in.Arg); !ok {
 			return refuse("There is no list " + in.Arg + " on the Dashboard now")
 		}
-		p.view.Section, p.view.OnGauges, p.view.OnActiveFlows, p.wheeling, p.view.Inspect = in.Arg, false, false, false, 0
+		p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.view.Inspect = in.Arg, false, false, false, false, 0
 	case "next_filter":
 		p.nextFilter(in.N)
 	case "filter":
@@ -335,7 +347,7 @@ func (p *Page) nextList(by int) {
 	if at, ok := p.view.SectionOf(p.view.Section); ok {
 		p.view.Section = p.view.Board.Sections[((at+by)%n+n)%n].ID
 	}
-	p.view.OnGauges, p.view.OnActiveFlows, p.wheeling, p.view.Inspect = false, false, false, 0
+	p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.view.Inspect = false, false, false, false, 0
 }
 
 func (p *Page) nextFilter(by int) {
@@ -353,7 +365,7 @@ func (p *Page) filterBy(section, filter string) {
 	if section == board.Tasks {
 		p.forgetFolded()
 	}
-	p.view.Section, p.view.OnGauges, p.view.OnActiveFlows, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, true, 0
+	p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, false, true, 0
 }
 
 func (p *Page) turn(section string, by int) {
@@ -364,12 +376,12 @@ func (p *Page) turn(section string, by int) {
 	at := p.view.Places[section]
 	at.Page, at.Row = max(0, min(at.Page+by, p.view.Board.Sections[i].Pages-1)), 0
 	p.view.Places[section] = at
-	p.view.Section, p.view.OnGauges, p.view.OnActiveFlows, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, true, 0
+	p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, false, true, 0
 }
 
 // add starts something new in the list with the focus: a line to type on, or a form.
 func (p *Page) add(s page.Snapshot) []page.Effect {
-	p.view.OnGauges, p.view.OnActiveFlows, p.wheeling = false, false, false
+	p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling = false, false, false, false
 	p.addTo = ""
 	if p.inTasks() {
 		if p.addTo = p.openList; p.addTo == "" {
@@ -514,9 +526,14 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		if g, ok := p.view.GaugeAt(in.Index); ok {
 			p.filterBy(g.Section, g.Filter)
 		}
+	case sheet.ZoneUpdateButton:
+		if p.view.HasUpdateButton() {
+			p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling = false, true, false, false
+			out = append(out, page.Bound{Action: "app.upgrade"})
+		}
 	case sheet.ZoneActiveFlow:
 		if flow, ok := p.view.ActiveFlowAt(in.Index); ok {
-			p.view.OnGauges, p.view.OnActiveFlows, p.view.ActiveFlowIdx, p.wheeling = false, true, in.Index, false
+			p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.ActiveFlowIdx, p.wheeling = false, false, true, in.Index, false
 			if flow.Record.ID != "" {
 				out = append(out, page.Open{Ref: flow.Record.Ref()})
 			}

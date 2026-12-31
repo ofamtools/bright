@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -12,9 +13,12 @@ import (
 	"ofam.dev/mabuchii/internal/daemon"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/whatsnew"
 	"ofam.dev/mabuchii/internal/store"
 )
+
+var _ page.PendingUpdates = pageSnapshot{}
 
 // ErrReloadExec is returned by App.Run when a local instance upgrade requests
 // an in-place binary re-exec via syscall.Exec.
@@ -46,6 +50,8 @@ type aboutState struct {
 	coming          []domain.Record // changes that only the installed program has
 	comingOf        string          // the installed version that was asked for them
 	comingErr       string
+	pending         page.PendingUpdate // cached pending update snapshot, safe for every frame
+	pendingKey      string             // version tuple for which pending versions/changes were resolved
 	saved           savedKeys
 }
 
@@ -82,6 +88,70 @@ func (s *aboutState) snapshot() (buildinfo.VersionStatus, []mux.HarnessSpec) {
 	return st, harnesses
 }
 
+func pendingUpdateKey(st buildinfo.VersionStatus) string {
+	return fmt.Sprintf("%t|%t|%s|%s|%s|%s|%s|%s",
+		st.ClientOutdated, st.DaemonOutdated,
+		st.Running.Version, st.Running.Commit,
+		st.Installed.Version, st.Installed.Commit,
+		st.DaemonVersion, st.DaemonCommit,
+	)
+}
+
+func basePendingUpdate(st buildinfo.VersionStatus) page.PendingUpdate {
+	if !st.ClientOutdated && !st.DaemonOutdated {
+		return page.PendingUpdate{}
+	}
+	return page.PendingUpdate{
+		Available:        true,
+		ClientOutdated:   st.ClientOutdated,
+		DaemonOutdated:   st.DaemonOutdated,
+		RunningVersion:   cmp.Or(st.Running.Version, st.Running.Commit),
+		InstalledVersion: cmp.Or(st.Installed.Version, st.Installed.Commit),
+		DaemonVersion:    cmp.Or(st.DaemonVersion, st.DaemonCommit),
+		Later:            st.Later,
+	}
+}
+
+func (s *aboutState) syncPendingLocked(st buildinfo.VersionStatus) {
+	key := pendingUpdateKey(st)
+	next := basePendingUpdate(st)
+	if next.Available && key == s.pendingKey {
+		next.Versions = slices.Clone(s.pending.Versions)
+		next.Changes = s.pending.Changes
+		next.Summary = s.pending.Summary
+	} else if !next.Available || key != s.pendingKey {
+		s.pendingKey = ""
+	}
+	s.pending = next
+}
+
+func (s *aboutState) setPendingUpdate(key string, p page.PendingUpdate) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if pendingUpdateKey(s.status) != key {
+		return
+	}
+	p.Versions = slices.Clone(p.Versions)
+	s.pending = p
+	s.pendingKey = key
+}
+
+func (s *aboutState) hasResolvedPending(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pendingKey == key && (s.pending.Changes > 0 || len(s.pending.Versions) > 0)
+}
+
+// pendingUpdateSnapshot returns a pure read-only copy of the cached pending update state,
+// safe to read on every render frame with zero I/O or database access.
+func (s *aboutState) pendingUpdateSnapshot() page.PendingUpdate {
+	s.mu.Lock()
+	out := s.pending
+	out.Versions = slices.Clone(s.pending.Versions)
+	s.mu.Unlock()
+	return out
+}
+
 func (s *aboutState) setCache(st buildinfo.VersionStatus, harnesses []mux.HarnessSpec) {
 	s.mu.Lock()
 	s.status = st
@@ -90,6 +160,7 @@ func (s *aboutState) setCache(st buildinfo.VersionStatus, harnesses []mux.Harnes
 	if harnesses != nil {
 		s.harnesses = append([]mux.HarnessSpec(nil), harnesses...)
 	}
+	s.syncPendingLocked(st)
 	s.mu.Unlock()
 }
 
@@ -161,6 +232,7 @@ func (s *aboutState) finishProbe(st buildinfo.VersionStatus, harnesses []mux.Har
 	s.hasStatus = true
 	s.verSeq++
 	s.harnesses = harnesses
+	s.syncPendingLocked(st)
 	s.probing = false
 	s.mu.Unlock()
 }
@@ -199,6 +271,17 @@ func (a *App) versionStatusSnapshot() (buildinfo.VersionStatus, []mux.HarnessSpe
 	return a.about.snapshot()
 }
 
+func (a *App) pendingUpdateSnapshot() page.PendingUpdate {
+	if a == nil || a.about == nil {
+		return page.PendingUpdate{}
+	}
+	return a.about.pendingUpdateSnapshot()
+}
+
+func (d pageSnapshot) PendingUpdate() page.PendingUpdate {
+	return d.app.pendingUpdateSnapshot()
+}
+
 func (a *App) setVersionStatusCache(st buildinfo.VersionStatus, harnesses []mux.HarnessSpec) {
 	a.about.setCache(st, harnesses)
 }
@@ -228,8 +311,95 @@ func (a *App) refreshVersionStatusAsync() bool {
 		a.about.finishProbe(st, harnesses)
 		a.markDirty()
 		a.readComing(st)
+		a.refreshPendingUpdate(st)
 	}()
 	return true
+}
+
+// refreshPendingUpdate asynchronously resolves and caches the pending release versions and
+// change count for an outdated client or daemon so frames never perform disk, subprocess, or
+// SQLite reads.
+func (a *App) refreshPendingUpdate(st buildinfo.VersionStatus) {
+	if !st.ClientOutdated && !st.DaemonOutdated {
+		return
+	}
+	key := pendingUpdateKey(st)
+	if a.about.hasResolvedPending(key) {
+		return
+	}
+	ctx := context.Background()
+	fromVer := ""
+	toVer := st.Installed.BaseRelease()
+	switch {
+	case st.ClientOutdated:
+		fromVer = st.Running.BaseRelease()
+	case st.DaemonOutdated:
+		fromVer = buildinfo.Info{Version: st.DaemonVersion}.BaseRelease()
+		if toVer == "" {
+			toVer = st.Running.BaseRelease()
+		}
+	}
+
+	var coming whatsnew.Coming
+	if fromVer != "" && toVer != "" && buildinfo.Newer(toVer, fromVer) {
+		recs := make([]domain.Record, 0, 16)
+		seenID := map[string]bool{}
+		addRec := func(r domain.Record) {
+			if r.ID != "" {
+				if seenID[r.ID] {
+					return
+				}
+				seenID[r.ID] = true
+			}
+			recs = append(recs, r)
+		}
+		if cachedComing, of, _ := a.about.comingChanges(); len(cachedComing) > 0 && of == toVer {
+			for _, r := range cachedComing {
+				addRec(r)
+			}
+		}
+		if a.store != nil {
+			if stored, err := a.store.List(ctx, domain.Query{Kind: "change"}); err == nil {
+				for _, r := range stored {
+					addRec(r)
+				}
+			}
+		}
+		coming = whatsnew.After(recs, fromVer, toVer)
+		if coming.Changes == 0 && !st.ClientOutdated && st.DaemonOutdated {
+			coming = comingFromEntries(buildinfo.ChangesAfter(fromVer), fromVer, toVer)
+		}
+		if coming.Changes == 0 && st.InstalledPath != "" {
+			if entries, err := buildinfo.InstalledChanges(ctx, st.InstalledPath, fromVer); err == nil {
+				coming = comingFromEntries(entries, fromVer, toVer)
+			}
+		}
+	}
+
+	p := basePendingUpdate(st)
+	if coming.Changes > 0 {
+		p.Versions = coming.Versions
+		p.Changes = coming.Changes
+		p.Summary = coming.Gives()
+	} else if toVer != "" && fromVer != "" && buildinfo.Newer(toVer, fromVer) {
+		p.Versions = []string{toVer}
+	}
+	a.about.setPendingUpdate(key, p)
+	a.markDirty()
+}
+
+func comingFromEntries(entries []buildinfo.ChangelogEntry, fromVer, toVer string) whatsnew.Coming {
+	var recs []domain.Record
+	for _, e := range entries {
+		for i := range max(1, len(e.Details)) {
+			recs = append(recs, domain.Record{
+				Kind:  "change",
+				ID:    domain.ChangeID(e.Version, i),
+				Props: map[string]any{"version": e.Version},
+			})
+		}
+	}
+	return whatsnew.After(recs, fromVer, toVer)
 }
 
 func (a *App) probeVersionStatus(ctx context.Context) (buildinfo.VersionStatus, []mux.HarnessSpec) {
