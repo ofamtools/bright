@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.285",
+  "date": "2026-12-30",
+  "summary": "PR 7B: Background Page Projections: Feed, Agents, Pipelines & Side Tabs",
+  "changes": [
+    {
+      "text": "PR 7B: Background Page Projections: Feed, Agents, Pipelines & Side Tabs",
+      "look": "Feed cards/tails/signals, Agents turns/rail, Pipelines runs/lanes, and Side Tabs row planning compute off the UI goroutine (and side rows are computed at most once per snapshot/layout instead of 3x pe"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.284",
   "date": "2026-12-30",
   "summary": "PR 7A: Background Page Projections: Tasks Hub & Focus",
