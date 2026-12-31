@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.464",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.461",
+  "summary": "Repairs v0.3.461: Fix CI (4b6817ad)",
+  "changes": [
+    {
+      "text": "Fix CI (4b6817ad)",
+      "look": "Resolve v0.3.461 CI panic, timeout, and package test failures (re-queued after clearing omnibox.mp4)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.463",
   "date": "2026-12-31",
   "summary": "Dashboard Agent tasks status badges & need you scoreboard alignment",
