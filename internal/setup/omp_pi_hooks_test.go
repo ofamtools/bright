@@ -190,3 +190,21 @@ func TestOmpAndPiExtensionHooksPreserveUnmanagedFiles(t *testing.T) {
 		t.Fatalf("symlinked pi file altered: %v", err)
 	}
 }
+
+func TestOmpPiSessionStartPrimeInjectionExtension(t *testing.T) {
+	for _, tool := range extHookTools {
+		src := string(tool.render(testBin))
+		for _, want := range []string{
+			"parsePrimeOutput",
+			"hookSpecificOutput?.additionalContext",
+			`report("session_start", ctx, extra, true)`,
+			`customType: "mabuchii-prime"`,
+			"display: false",
+			"pendingPrime = \"\"",
+		} {
+			if !strings.Contains(src, want) {
+				t.Errorf("%s extension missing SessionStart prime injection snippet %q:\n%s", tool.name, want, src)
+			}
+		}
+	}
+}

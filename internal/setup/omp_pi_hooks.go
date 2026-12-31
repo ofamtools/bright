@@ -201,6 +201,20 @@ import { spawn } from "node:child_process";
 const MABU = %s;
 const TOOL = %s;
 const HOOK_TIMEOUT_MS = 1500;
+const MAX_PRIME_STDOUT_BYTES = 65536;
+
+function parsePrimeOutput(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text) return "";
+  try {
+    const parsed = JSON.parse(text);
+    const ctx = parsed?.hookSpecificOutput?.additionalContext;
+    if (typeof ctx === "string" && ctx.trim()) return ctx.trim();
+    return "";
+  } catch {
+    return text;
+  }
+}
 
 function messageText(msg) {
   const content = msg?.content;
@@ -230,7 +244,7 @@ function lastAssistant(messages) {
   return { text: "", terminationReason: "" };
 }
 
-function report(eventName, ctx, extra = {}) {
+function report(eventName, ctx, extra = {}, captureStdout = false) {
   let sessionID = "";
   let sessionFile = "";
   try {
@@ -247,23 +261,70 @@ function report(eventName, ctx, extra = {}) {
     transcript_path: sessionFile,
     ...extra,
   });
-  try {
-    const child = spawn(MABU, ["hook", TOOL], {
-      stdio: ["pipe", "ignore", "ignore"],
-      windowsHide: true,
-    });
-    const timer = setTimeout(() => {
-      try { child.kill(); } catch {}
-    }, HOOK_TIMEOUT_MS);
-    timer.unref?.();
-    child.on("exit", () => clearTimeout(timer));
-    child.on("error", () => clearTimeout(timer));
-    child.stdin.on("error", () => {});
-    child.stdin.end(payload);
-    child.unref?.();
-  } catch {
-    // Reporting must never interrupt the agent.
+  if (!captureStdout) {
+    try {
+      const child = spawn(MABU, ["hook", TOOL], {
+        stdio: ["pipe", "ignore", "ignore"],
+        windowsHide: true,
+      });
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch {}
+      }, HOOK_TIMEOUT_MS);
+      timer.unref?.();
+      child.on("exit", () => clearTimeout(timer));
+      child.on("error", () => clearTimeout(timer));
+      child.stdin.on("error", () => {});
+      child.stdin.end(payload);
+      child.unref?.();
+    } catch {
+      // Reporting must never interrupt the agent.
+    }
+    return null;
   }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    try {
+      const child = spawn(MABU, ["hook", TOOL], {
+        stdio: ["pipe", "pipe", "ignore"],
+        windowsHide: true,
+      });
+      const chunks = [];
+      let total = 0;
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch {}
+        finish("");
+      }, HOOK_TIMEOUT_MS);
+      timer.unref?.();
+      child.stdout?.on("data", (chunk) => {
+        if (total >= MAX_PRIME_STDOUT_BYTES) return;
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        const take = Math.min(buf.length, MAX_PRIME_STDOUT_BYTES - total);
+        if (take > 0) {
+          chunks.push(buf.subarray(0, take));
+          total += take;
+        }
+      });
+      child.stdout?.on("error", () => {});
+      child.on("close", () => {
+        clearTimeout(timer);
+        finish(parsePrimeOutput(Buffer.concat(chunks).toString("utf8")));
+      });
+      child.on("error", () => {
+        clearTimeout(timer);
+        finish("");
+      });
+      child.stdin.on("error", () => {});
+      child.stdin.end(payload);
+      child.unref?.();
+    } catch {
+      finish("");
+    }
+  });
 }
 
 export default function (pi) {
@@ -271,6 +332,8 @@ export default function (pi) {
   if (!env.MABUCHII_PANE_ID && !env.MAB_PANE_ID) {
     return;
   }
+  let pendingPrime = "";
+  let pendingPrimePromise = null;
   const isMainInteractive = (ctx) => {
     if (ctx?.hasUI === false) return false;
     if (typeof ctx?.mode === "string" && ctx.mode !== "tui") return false;
@@ -282,12 +345,40 @@ export default function (pi) {
     if (!isMainInteractive(ctx)) return;
     const extra = { busy: ctx?.isIdle?.() === false };
     if (typeof event?.reason === "string" && event.reason) extra.reason = event.reason;
-    report("session_start", ctx, extra);
+    pendingPrime = "";
+    const req = report("session_start", ctx, extra, true);
+    pendingPrimePromise = req;
+    req?.then((prime) => {
+      if (pendingPrimePromise === req && prime) {
+        pendingPrime = prime;
+      }
+    });
   });
-  pi.on("before_agent_start", (event, ctx) => {
+  pi.on("before_agent_start", async (event, ctx) => {
     if (!isMainInteractive(ctx) || event?.reason === "revive") return;
     const prompt = typeof event?.prompt === "string" ? event.prompt : "";
     report("before_agent_start", ctx, prompt ? { prompt } : {});
+    try {
+      if (pendingPrimePromise) {
+        const req = pendingPrimePromise;
+        const loaded = await req;
+        if (pendingPrimePromise === req) pendingPrimePromise = null;
+        if (loaded && !pendingPrime) pendingPrime = loaded;
+      }
+      if (pendingPrime) {
+        const content = pendingPrime;
+        pendingPrime = "";
+        return {
+          message: {
+            customType: "mabuchii-prime",
+            content,
+            display: false,
+          },
+        };
+      }
+    } catch {
+      // Context injection must never interrupt the agent.
+    }
   });
   pi.on("agent_start", (event, ctx) => {
     if (!isMainInteractive(ctx)) return;
@@ -327,6 +418,8 @@ export default function (pi) {
     if (isMainInteractive(ctx)) report("tool_approval_requested", ctx);
   });
   pi.on("session_shutdown", (event, ctx) => {
+    pendingPrime = "";
+    pendingPrimePromise = null;
     if (!isMainInteractive(ctx)) return;
     const extra = {};
     if (typeof event?.reason === "string" && event.reason) extra.reason = event.reason;

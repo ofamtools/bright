@@ -198,3 +198,37 @@ func TestAutoSyncOfADevelopmentBuildWritesNothing(t *testing.T) {
 		t.Fatal("skills were written")
 	}
 }
+
+func TestSessionStartHookInstalledForStandardTools(t *testing.T) {
+	home, opts := hookHome(t)
+	if _, err := Sync(opts); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"claude", "codex", "gemini"} {
+		var tool hookTool
+		for _, ht := range hookTools {
+			if ht.name == name {
+				tool = ht
+				break
+			}
+		}
+		got, err := os.ReadFile(tool.path(home))
+		if err != nil {
+			t.Fatalf("%s read: %v", name, err)
+		}
+		root, ok := parseJSON(got)
+		if !ok {
+			t.Fatalf("%s invalid json", name)
+		}
+		foundSessionStart := false
+		for _, h := range tool.own(got, root) {
+			if h.event == "SessionStart" {
+				foundSessionStart = true
+				break
+			}
+		}
+		if !foundSessionStart {
+			t.Errorf("%s missing SessionStart hook:\n%s", name, got)
+		}
+	}
+}

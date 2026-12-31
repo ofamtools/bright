@@ -56,7 +56,11 @@ var hookTools = func() []hookTool {
 	var out []hookTool
 	for _, h := range harnesses.All() {
 		if h.Hooks != nil {
-			out = append(out, hookTool{name: h.ID, cli: h.Binary, file: h.Hooks.File, timeout: h.Hooks.Timeout, events: h.Hooks.Events, named: h.Hooks.Named})
+			events := slices.Clone(h.Hooks.Events)
+			if !h.Hooks.Named && !slices.Contains(events, "SessionStart") {
+				events = append(events, "SessionStart")
+			}
+			out = append(out, hookTool{name: h.ID, cli: h.Binary, file: h.Hooks.File, timeout: h.Hooks.Timeout, events: events, named: h.Hooks.Named})
 		}
 	}
 	return out

@@ -1,9 +1,11 @@
 // Package agenthook is the command that agent tools run on their lifecycle events
-// (`mabu hook <tool>`). It passes the event to the running daemon and nothing else.
-// It must never harm the tool: no output, no error, no waiting, no database.
+// (`mabu hook <tool>`). It passes the event to the running daemon and, on SessionStart
+// inside a Mabuchii pane, optionally emits compact `mabu prime` context.
+// It must never harm the tool: no error, no waiting, fail-open on every path.
 package agenthook
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -20,7 +22,7 @@ const (
 	MabSocketEnv = "MAB_HOOK_SOCKET"
 	SocketOff    = "off"
 
-	// Limit is the longest the command may take, whatever happens.
+	// Limit is the longest the command may take for event forwarding, whatever happens.
 	Limit = 400 * time.Millisecond
 
 	maxInput = 16 << 20
@@ -41,33 +43,65 @@ var passed = []string{
 
 // Run handles one event and always returns; the caller then exits with 0.
 func Run(args []string, in io.Reader, getenv func(string) string) {
-	done := make(chan struct{})
+	RunWithOut(args, in, os.Stdout, getenv)
+}
+
+// RunWithOut handles one event, writing optional SessionStart hook output to out.
+func RunWithOut(args []string, in io.Reader, out io.Writer, getenv func(string) string) {
+	if len(args) == 0 {
+		return
+	}
+	type sendResult struct {
+		pane  string
+		event map[string]json.RawMessage
+	}
+	done := make(chan sendResult, 1)
 	go func() {
-		defer close(done)
 		defer func() { _ = recover() }()
-		if len(args) > 0 {
-			send(args[0], in, getenv)
-		}
+		pane, event := send(args[0], in, getenv)
+		done <- sendResult{pane: pane, event: event}
+	}()
+	var res sendResult
+	select {
+	case res = <-done:
+	case <-time.After(Limit):
+		return
+	}
+	if out == nil || res.pane == "" || !isSessionStartEvent(res.event) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sessionStartLimit)
+	defer cancel()
+	payloadCh := make(chan []byte, 1)
+	go func() {
+		defer func() { _ = recover() }()
+		payloadCh <- buildSessionStartPayload(ctx, res.pane, getenv)
 	}()
 	select {
-	case <-done:
-	case <-time.After(Limit):
+	case payload := <-payloadCh:
+		if len(payload) > 0 {
+			_, _ = out.Write(payload)
+		}
+	case <-ctx.Done():
 	}
 }
 
-func send(tool string, in io.Reader, getenv func(string) string) {
+func send(tool string, in io.Reader, getenv func(string) string) (string, map[string]json.RawMessage) {
 	pane := domain.EnvFrom(getenv, "PANE_ID")
-	sock := socketPath(getenv)
-	if pane == "" || sock == "" {
-		return
+	if pane == "" {
+		return "", nil
 	}
 	raw, err := io.ReadAll(io.LimitReader(in, maxInput))
 	if err != nil {
-		return
+		return pane, nil
 	}
 	var event map[string]json.RawMessage
 	if json.Unmarshal(raw, &event) != nil {
-		return
+		return pane, nil
+	}
+	sock := socketPath(getenv)
+	if sock == "" {
+		return pane, event
 	}
 	params := map[string]any{"harness": tool, "paneId": pane}
 	if getenv("CLAUDE_CODE_SESSION_KIND") == "bg" {
@@ -85,16 +119,17 @@ func send(tool string, in io.Reader, getenv func(string) string) {
 	}
 	line, err := json.Marshal(map[string]any{"id": 1, "method": "agent.hook", "params": params})
 	if err != nil {
-		return
+		return pane, event
 	}
 	conn, err := net.DialTimeout("unix", sock, Limit/2)
 	if err != nil {
-		return
+		return pane, event
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(Limit / 2))
 	// The answer of the daemon is not awaited: the tool should not wait for Mabuchii's work.
 	_, _ = conn.Write(append(line, '\n'))
+	return pane, event
 }
 
 // socketPath is the daemon of the pane. Panes that started before the daemon set

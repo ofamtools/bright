@@ -50,6 +50,19 @@
         "options": ["owner", "agent", "pipeline", "system"],
         "description": "Who initiated this turn: owner, agent, pipeline, or system."
       }
+    ],
+    "question": [
+      {
+        "name": "turnId",
+        "type": "ref",
+        "targetKind": "turn",
+        "description": "The exchange turn this question came from."
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "description": "Where this question record originated (for example auto_extractor or hook)."
+      }
     ]
   },
   "modes": {
@@ -114,6 +127,13 @@
       "category": "agents",
       "title": "Mark Agent Tasks Done on Release",
       "description": "Automatically mark linked handed-in or in-review agent tasks as done when their branch goes out in a release. Off: leave agent task status unchanged on release.",
+      "value": true,
+      "valueType": "bool"
+    },
+    "agent_tasks.extract_my_questions": {
+      "category": "automation",
+      "title": "Auto-Log Owner Questions (My Questions)",
+      "description": "In the same helper pass that finds agent tasks, also log informational questions you asked with concise structured answers to My Questions (with deduplication). Off: extract agent tasks only.",
       "value": true,
       "valueType": "bool"
     },

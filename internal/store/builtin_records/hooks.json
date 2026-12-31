@@ -1,0 +1,20 @@
+{
+  "settings": {
+    "hooks.session_start_auto_prime": {
+      "category": "automation",
+      "title": "Auto-Inject Prime on Session Start",
+      "description": "Automatically emit compact mabu prime and active project context from SessionStart hooks when running inside a Mabuchii pane. Off: SessionStart hooks report lifecycle only and emit no context.",
+      "value": true,
+      "valueType": "bool"
+    },
+    "hooks.session_start_prime_max_bytes": {
+      "category": "automation",
+      "title": "Session Start Prime Max Bytes",
+      "description": "Maximum bytes of mabu prime context injected by a SessionStart hook so session startup stays fast and bounded.",
+      "min": 256,
+      "unit": "bytes",
+      "value": 8192,
+      "valueType": "int"
+    }
+  }
+}

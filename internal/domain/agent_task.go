@@ -7,14 +7,15 @@ import (
 )
 
 const (
-	AgentTasksAutoExtractSetting       = "agent_tasks.auto_extract"
-	AgentTasksCallsPerHourSetting      = "agent_tasks.calls_per_hour"
-	AgentTasksIntervalSecSetting       = "agent_tasks.interval_sec"
-	AgentTasksBatchMaxTurnsSetting     = "agent_tasks.batch_max_turns"
-	AgentTasksOwnerTurnsOnlySetting    = "agent_tasks.owner_turns_only"
-	AgentTasksAutoDoneOnReleaseSetting = "agent_tasks.auto_done_on_release"
-	AgentTasksHarnessSetting           = "agent_tasks.harness"
-	AgentTasksModelSetting             = "agent_tasks.model"
+	AgentTasksAutoExtractSetting        = "agent_tasks.auto_extract"
+	AgentTasksCallsPerHourSetting       = "agent_tasks.calls_per_hour"
+	AgentTasksIntervalSecSetting        = "agent_tasks.interval_sec"
+	AgentTasksBatchMaxTurnsSetting      = "agent_tasks.batch_max_turns"
+	AgentTasksOwnerTurnsOnlySetting     = "agent_tasks.owner_turns_only"
+	AgentTasksAutoDoneOnReleaseSetting  = "agent_tasks.auto_done_on_release"
+	AgentTasksExtractMyQuestionsSetting = "agent_tasks.extract_my_questions"
+	AgentTasksHarnessSetting            = "agent_tasks.harness"
+	AgentTasksModelSetting              = "agent_tasks.model"
 
 	// AgentTasksPageSetting shows the Agent tasks page in the list of pages, the picker and the pins.
 	AgentTasksPageSetting = "ui.agent_tasks_page"

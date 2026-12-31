@@ -253,3 +253,197 @@ func TestAgentTaskExtractorHarnessAndModelPrecedence(t *testing.T) {
 		t.Fatalf("auto harness with model override: got harness=%q model=%q, want omp/opus", req.Harness, req.Model)
 	}
 }
+
+func TestAgentTaskExtractorUnifiedMyQuestionsAndTasks(t *testing.T) {
+	st := openSummaryTestStore(t)
+	ctx := t.Context()
+
+	workTurn := agentTaskTurn(t, st, "claude", "Add SessionStart prime hook", "Implemented the hook")
+	qaTurn := agentTaskTurn(t, st, "claude", "How does Mabuchii discover builtin settings?", "It embeds internal/store/builtin_records/*.json.")
+
+	e := NewAgentTaskExtractor(st)
+	calls := 0
+	e.SetAsker(func(_ context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
+		calls++
+		if !strings.Contains(req.System, `"questions"`) {
+			t.Errorf("expected unified system prompt mentioning questions, got:\n%s", req.System)
+		}
+		return AgentSummaryResponse{Stdout: `{
+			"tasks": [
+				{"exchange":1,"n":0,"group":"a","title":"SessionStart prime hook","request":"Add SessionStart prime hook","highlight":"SessionStart prime hook","status":"done","update":"Implemented the hook"}
+			],
+			"questions": [
+				{"exchange":2,"title":"How does Mabuchii discover builtin settings?","answer":"- **Storage**: embeds ` + "`internal/store/builtin_records/*.json`" + `"}
+			]
+		}`}, nil
+	})
+	if got, err := e.Round(ctx, time.Now()); err != nil || got != 2 {
+		t.Fatalf("handled %d turns, want 2: %v", got, err)
+	}
+	if calls != 1 {
+		t.Fatalf("expected 1 single helper pass, got %d calls", calls)
+	}
+
+	tasks := ListKind(ctx, st, "agent_task")
+	if len(tasks) != 1 || tasks[0].StringProp("lastTurnId") != workTurn.ID {
+		t.Fatalf("unexpected agent_tasks: %+v", tasks)
+	}
+	questions := ListKind(ctx, st, "question")
+	if len(questions) != 1 {
+		t.Fatalf("got %d questions, want 1", len(questions))
+	}
+	q := questions[0]
+	for key, want := range map[string]string{
+		"title":        "How does Mabuchii discover builtin settings?",
+		"questionKind": "my_question",
+		"direction":    "from_user",
+		"status":       "answered",
+		"paneId":       "p",
+		"taskId":       "t",
+		"projectId":    "pr",
+		"turnId":       qaTurn.ID,
+		"source":       "auto_extractor",
+	} {
+		if q.StringProp(key) != want {
+			t.Errorf("question.%s = %q, want %q", key, q.StringProp(key), want)
+		}
+	}
+	if q.BoolProp("unread") {
+		t.Errorf("my_question should have unread=false")
+	}
+	if domain.NeedsAnswer(q) {
+		t.Errorf("my_question must never need answer")
+	}
+	if !strings.Contains(q.StringProp("answer"), "builtin_records") {
+		t.Errorf("unexpected answer: %q", q.StringProp("answer"))
+	}
+	if links, err := st.Related(ctx, q.Ref(), "from_turn"); err != nil || len(links) != 1 || links[0].To != qaTurn.Ref() {
+		t.Fatalf("expected from_turn link to %s, got %+v (%v)", qaTurn.ID, links, err)
+	}
+	totals, err := st.AICallTotals(ctx, time.Now().Add(-time.Hour))
+	if err != nil || totals[domain.AIAgentTasks].Today != 1 {
+		t.Fatalf("expected 1 AI call logged, got %+v (%v)", totals, err)
+	}
+}
+
+func TestAgentTaskExtractorMyQuestionsDeduplication(t *testing.T) {
+	st := openSummaryTestStore(t)
+	ctx := t.Context()
+
+	tManual := agentTaskTurn(t, st, "claude", "Why is ratchets.json checked?", "It prevents uncontrolled package growth.")
+	tSameTurn := agentTaskTurn(t, st, "claude", "Where do hook settings live?", "In builtin_records/hooks.json.")
+	tFresh := agentTaskTurn(t, st, "claude", "What timeout does agenthook use?", "400ms for forwarding.")
+
+	// Simulate manual `mabu question ask` (no turnId, different casing/spacing on same paneId).
+	if _, err := st.Create(ctx, "question", "", map[string]any{
+		"title":        "  why is   RATCHETS.JSON checked? ",
+		"answer":       "Manual answer.",
+		"questionKind": "my_question",
+		"direction":    "from_user",
+		"status":       "answered",
+		"unread":       false,
+		"paneId":       "p",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an existing my_question already linked to tSameTurn by turnId.
+	if _, err := st.Create(ctx, "question", "", map[string]any{
+		"title":        "Hook settings location?",
+		"answer":       "Already logged for this turn.",
+		"questionKind": "my_question",
+		"direction":    "from_user",
+		"status":       "answered",
+		"unread":       false,
+		"paneId":       "p",
+		"turnId":       tSameTurn.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	e := NewAgentTaskExtractor(st)
+	e.SetAsker(func(_ context.Context, _ AgentSummaryRequest) (AgentSummaryResponse, error) {
+		return AgentSummaryResponse{Stdout: `{
+			"tasks": [],
+			"questions": [
+				{"exchange":1,"title":"Why is ratchets.json checked?","answer":"Duplicate by normalized title"},
+				{"exchange":2,"title":"Where do hook settings live?","answer":"Duplicate by turnId"},
+				{"exchange":3,"title":"What timeout does agenthook use?","answer":"400ms for forwarding."},
+				{"exchange":3,"title":"  what timeout does agenthook use? ","answer":"In-batch duplicate"}
+			]
+		}`}, nil
+	})
+	_ = tManual
+	if got, err := e.Round(ctx, time.Now()); err != nil || got != 3 {
+		t.Fatalf("handled %d turns, want 3: %v", got, err)
+	}
+
+	questions := ListKind(ctx, st, "question")
+	if len(questions) != 3 {
+		t.Fatalf("got %d total questions (expected 2 pre-existing + 1 fresh = 3): %+v", len(questions), questions)
+	}
+	autoCount := 0
+	for _, q := range questions {
+		if q.StringProp("source") == "auto_extractor" {
+			autoCount++
+			if q.StringProp("turnId") != tFresh.ID {
+				t.Errorf("unexpected auto-extracted turnId %q, want %q", q.StringProp("turnId"), tFresh.ID)
+			}
+		}
+	}
+	if autoCount != 1 {
+		t.Errorf("got %d auto_extractor questions, want 1", autoCount)
+	}
+}
+
+func TestAgentTaskExtractorMyQuestionsOptOutAndLegacyFormats(t *testing.T) {
+	st := openSummaryTestStore(t)
+	ctx := t.Context()
+
+	// 1. Opt-out: agent_tasks.extract_my_questions = false skips question logging and uses task-only prompt.
+	setSummarySetting(t, st, domain.AgentTasksExtractMyQuestionsSetting, false)
+	agentTaskTurn(t, st, "claude", "How does opt-out work?", "Set extract_my_questions to false.")
+	e := NewAgentTaskExtractor(st)
+	e.SetAsker(func(_ context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
+		if strings.Contains(req.System, `"questions"`) {
+			t.Errorf("opt-out system prompt should not request questions:\n%s", req.System)
+		}
+		return AgentSummaryResponse{Stdout: `{
+			"tasks": [],
+			"questions": [{"exchange":1,"title":"How does opt-out work?","answer":"Set extract_my_questions to false."}]
+		}`}, nil
+	})
+	if got, err := e.Round(ctx, time.Now()); err != nil || got != 1 {
+		t.Fatalf("opt-out handled %d, want 1: %v", got, err)
+	}
+	if got := len(ListKind(ctx, st, "question")); got != 0 {
+		t.Fatalf("opt-out created %d questions, want 0", got)
+	}
+
+	// 2. Re-enable and verify legacy bare task array + legacy task-only object + omitted-exchange question.
+	setSummarySetting(t, st, domain.AgentTasksExtractMyQuestionsSetting, true)
+
+	// Legacy bare array response.
+	agentTaskTurn(t, st, "claude", "Fix bare array parsing", "Fixed")
+	e.SetAsker(func(_ context.Context, _ AgentSummaryRequest) (AgentSummaryResponse, error) {
+		return AgentSummaryResponse{Stdout: `[{"exchange":1,"n":0,"group":"a","title":"Bare array","request":"Fix bare array parsing","highlight":"Fix bare array parsing","status":"done","update":"Fixed"}]`}, nil
+	})
+	if got, err := e.Round(ctx, time.Now()); err != nil || got != 1 {
+		t.Fatalf("bare array handled %d, want 1: %v", got, err)
+	}
+	if got := len(ListKind(ctx, st, "agent_task")); got != 1 {
+		t.Fatalf("bare array created %d agent_tasks, want 1", got)
+	}
+
+	// Question item omitting "exchange" defaults cleanly to the single turn.
+	qaTurn := agentTaskTurn(t, st, "claude", "Which JSON file holds hooks settings?", "hooks.json")
+	e.SetAsker(func(_ context.Context, _ AgentSummaryRequest) (AgentSummaryResponse, error) {
+		return AgentSummaryResponse{Stdout: `{"tasks":[],"questions":[{"title":"Which JSON file holds hooks settings?","answer":"` + "`internal/store/builtin_records/hooks.json`" + `"}]}`}, nil
+	})
+	if got, err := e.Round(ctx, time.Now()); err != nil || got != 1 {
+		t.Fatalf("omitted-exchange handled %d, want 1: %v", got, err)
+	}
+	qs := ListKind(ctx, st, "question")
+	if len(qs) != 1 || qs[0].StringProp("turnId") != qaTurn.ID {
+		t.Fatalf("omitted-exchange questions = %+v, want turnId %s", qs, qaTurn.ID)
+	}
+}
