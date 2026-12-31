@@ -93,7 +93,6 @@ func Spec() page.Spec {
 		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.SteppingWhen(cycles.Subtab, "nested==true", "stage_tab")),
 		Keys: []page.Key{
-			key("enter", "", page.Command{Name: "open"}),
 			key("v", "!counting", page.Command{Name: "toggle_drawer"}),
 			key("z", "drawer==open && !counting", page.Command{Name: "drawer_zoom"}),
 			key("i", "side==terminal", page.Command{Name: "drawer_attach"}),
@@ -209,6 +208,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Badge = page.Badge{Text: "◫ Panes", Color: "cyan"}
 	f.ModeFor = "*"
+	f.TerminalUnfocused = p.side != sideTerminal
 	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic, "stageTab": p.activeStageTab(), "pane": p.paneID}
 	f.Guards = map[string]string{"side": p.side, "stop": p.stop}
 	if p.side != sidePanes || p.nestedOn {

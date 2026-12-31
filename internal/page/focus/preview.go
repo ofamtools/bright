@@ -53,7 +53,6 @@ func previewKeys() []page.Key {
 	add(page.Command{Name: "visit"}, "o")
 	add(page.Command{Name: "stop"}, "x")
 	add(page.Command{Name: "ask"}, "X")
-	add(page.Command{Name: "open"}, "enter")
 	add(page.Command{Name: "its_view"}, "E")
 	add(page.Command{Name: "replies"}, domain.RepliesKey)
 	return keys
@@ -61,7 +60,7 @@ func previewKeys() []page.Key {
 
 func (v *Preview) Facts(s page.Snapshot) page.Facts {
 	rec, ok := v.record(s)
-	f := page.Facts{Focused: rec, HasFocused: ok}
+	f := page.Facts{Focused: rec, HasFocused: ok, Guards: map[string]string{"summaryModal": "true"}}
 	if ok {
 		f.Extra = map[string]string{"hasRecord": "true"}
 		if len(talkOf(rec, s)) > 0 {

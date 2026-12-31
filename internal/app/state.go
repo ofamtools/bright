@@ -656,11 +656,13 @@ func (a *App) baseFacts() domain.Facts {
 				f.AddMinorModes(mm)
 			}
 		}
-	} else if (a.ui.showsOverlay(overlayTasks) || a.ui.showsOverlay(overlayChecklist)) && len(here.Guards) > 0 {
-		if f.Extra == nil {
-			f.Extra = map[string]string{}
+	} else if a.ui.hasOverlay() {
+		if mf, ok := a.modalFacts(a.ui.currentOverlay()); ok && len(mf.Guards) > 0 {
+			if f.Extra == nil {
+				f.Extra = map[string]string{}
+			}
+			maps.Copy(f.Extra, mf.Guards)
 		}
-		maps.Copy(f.Extra, here.Guards)
 	}
 	return f
 }

@@ -129,9 +129,11 @@ func (a *App) pageCommand(args map[string]any) (dispatch.Result, error) {
 		return dispatch.Result{}, fmt.Errorf("%s needs a command", pageCommandAction)
 	}
 	explicitPage := strings.TrimSpace(domain.Record{Props: args}.StringProp("page"))
-	if explicitPage == "" && (a.over.dialogOpen() || a.ui.showsOverlay(overlayTasks) || a.ui.showsOverlay(overlayChecklist)) {
-		a.tellOpenModal(in)
-		return dispatch.Result{}, nil
+	if explicitPage == "" && a.ui.hasOverlay() {
+		if _, ok := a.hosted.modal(a.ui.currentOverlay()); ok {
+			a.tellOpenModal(in)
+			return dispatch.Result{}, nil
+		}
 	}
 	id := cmp.Or(pageID(explicitPage), a.ui.currentPage())
 	if !a.tell(id, in) {
@@ -177,4 +179,19 @@ func (a *App) pageBinds(key string) bool {
 	return slices.ContainsFunc(a.keymap.ActiveBindings(a.currentFacts()), func(b keymap.Binding) bool {
 		return b.Key == key && (keymap.IsPageMinorMode(b.Mode) || keymap.IsTraitMinorMode(b.Mode))
 	})
+}
+
+// modalBoundKey dispatches a declarative ui.page.command binding for an open standing modal.
+func (a *App) modalBoundKey(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, b := range a.keymap.ActiveBindings(a.currentFacts()) {
+		if b.Key == name && b.Action == pageCommandAction {
+			a.ui.takeVimCount(0)
+			a.executeBoundAction(b.Action, b.Args)
+			return true
+		}
+	}
+	return false
 }

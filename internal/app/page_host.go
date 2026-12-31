@@ -581,8 +581,13 @@ func (a *App) modalKey(name, mode string) bool {
 	}
 	if k, ok := a.hosted.modalKey(kind, name, mode, guards); ok {
 		a.tellOpenModal(k.Intent)
-	} else if guards["leader"] == "true" {
-		a.do(p, page.Command{Name: "clear_leader"})
+	} else {
+		if guards["leader"] == "true" {
+			a.do(p, page.Command{Name: "clear_leader"})
+		}
+		if !a.over.dialogOpen() && !a.ui.isPasting() {
+			a.modalBoundKey(name)
+		}
 	}
 	return true
 }

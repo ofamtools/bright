@@ -61,6 +61,9 @@ func (b *boundKeys) add(bind keymap.Binding) {
 	switch bind.Action {
 	case pageCommandAction:
 		owner, ok := keymap.PageMinorModeOwner(bind.Mode)
+		if !ok && bind.Mode == "picker" && strings.Contains(bind.When, "summaryModal==true") {
+			owner, ok = previewKeysPage, true
+		}
 		in, named := pageCommandIntent(bind.Args)
 		if !ok || !named {
 			return

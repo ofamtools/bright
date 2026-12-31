@@ -83,7 +83,6 @@ func cardKeys() []page.Key {
 	add("", page.Command{Name: "page_up", N: 16}, "ctrl+b")
 	add("", page.Command{Name: "top"}, "g")
 	add("", page.Command{Name: "bottom"}, "G")
-	add("", page.Command{Name: "enter"}, "enter")
 	add("", page.Command{Name: "attach"}, "i", "a")
 	add("", page.Command{Name: "its_view"}, "E")
 	add("", page.Command{Name: "replies"}, domain.RepliesKey)
@@ -133,7 +132,7 @@ func (m *Card) Facts(s page.Snapshot) page.Facts {
 			extra["pane"] = paneID
 		}
 	}
-	f := page.Facts{Focused: rec, HasFocused: ok, Extra: extra}
+	f := page.Facts{Focused: rec, HasFocused: ok, Guards: map[string]string{"cardModal": "true"}, Extra: extra}
 	if ok && curView == viewSummary {
 		f.View = view.ShapedID(s, rec.Kind, "open", turnOpenView)
 	}
@@ -449,7 +448,7 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 		if curView == viewTurns || curView == viewSummary {
 			m.scroll = 1 << 20
 		}
-	case "enter":
+	case "activate":
 		if dotFocused {
 			m.resetState()
 			return []page.Effect{page.Close{}, page.OpenDot{Ref: dot.Ref, NoHistory: true}}

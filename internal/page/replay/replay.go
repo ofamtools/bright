@@ -72,12 +72,11 @@ func OpenSetup() page.Intent { return page.Command{Name: "open_setup"} }
 // ToggleEditor returns an intent that toggles between Player and Checklist Editor modes.
 func ToggleEditor() page.Intent { return page.Command{Name: "toggle_editor"} }
 
-// keys holds only the Replay keys claimed by minor.pane (s, enter in player, A, space, i in editor)
+// keys holds only the Replay keys claimed by minor.pane (s, A, space, i in editor)
 // or intercepted by normal-mode word motion (w). All other Replay keys live in minor.page.replay*.
 func keys() []page.Key {
 	return []page.Key{
 		{Name: "s", Mode: "normal", When: "mode==player", EndsCount: true, Intent: page.Command{Name: "submit"}},
-		{Name: "enter", Mode: "normal", When: "mode==player", EndsCount: true, Intent: page.Command{Name: "submit"}},
 		{Name: "A", Mode: "normal", When: "mode==player", EndsCount: true, Intent: page.Command{Name: "toggle_auto"}},
 		{Name: "space", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_enabled"}},
 		{Name: "i", Mode: "normal", When: "mode==editor", EndsCount: true, Intent: page.Command{Name: "edit_step"}},
@@ -100,7 +99,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	mode := p.activeMode()
 	f := page.Facts{
-		Badge: page.Badge{Text: badgeText, Color: "emerald"},
+		Badge:             page.Badge{Text: badgeText, Color: "emerald"},
+		TerminalUnfocused: true,
 		Extra: map[string]string{
 			"mode":     mode,
 			"focus":    focusName,

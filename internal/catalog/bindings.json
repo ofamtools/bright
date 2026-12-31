@@ -529,6 +529,7 @@
   {"id":"bind.branches.locked_prev_arrow","key":"left","mode":"minor.page.branches","action":"ui.page.command","label":"other list","when":"locked","args":{"command":"tab","step":-1},"priority":50},
   {"id":"bind.branches.scroll_down","key":"J","mode":"minor.page.branches","action":"ui.page.command","label":"scroll diff down","when":"locked","args":{"command":"scroll"},"priority":50},
   {"id":"bind.branches.scroll_up","key":"K","mode":"minor.page.branches","action":"ui.page.command","label":"scroll diff up","when":"locked","args":{"command":"scroll up"},"priority":50},
+  {"id":"bind.by_pane.open","key":"enter","mode":"minor.page.by_pane","action":"ui.page.command","label":"open","args":{"command":"open"},"priority":50},
   {"id":"bind.by_pane.drawer_copy","key":"[","mode":"minor.page.by_pane","action":"ui.page.command","label":"copy mode","when":"side==terminal","args":{"command":"drawer_copy"},"priority":50},
   {"id":"bind.by_pane.task","key":"t k","mode":"minor.page.by_pane","action":"ui.page.command","label":"open its task","args":{"command":"task"},"priority":50},
   {"id":"bind.by_pane.lane","key":"L","mode":"minor.page.by_pane","action":"ui.page.command","label":"open its lane","when":"side==panes || side==content || side==terminal || side==tabbar","args":{"command":"lane"},"priority":50},
@@ -643,6 +644,7 @@
   {"id":"bind.replay.capture","key":"c","mode":"minor.page.replay.player","action":"ui.page.command","label":"capture output","args":{"command":"capture"},"priority":55},
   {"id":"bind.replay.pin","key":"P","mode":"minor.page.replay.player","action":"ui.page.command","label":"pin page","args":{"command":"pin"},"priority":55},
   {"id":"bind.replay.player_delete_hint","key":"d","mode":"minor.page.replay.player","action":"ui.page.command","label":"edit to delete","args":{"command":"player_delete_hint"},"priority":55},
+  {"id":"bind.replay.submit_enter","key":"enter","mode":"minor.page.replay.player","action":"ui.page.command","label":"submit step","args":{"command":"submit"},"priority":55},
   {"id":"bind.replay.edit_step_enter","key":"enter","mode":"minor.page.replay.editor","action":"ui.page.command","label":"edit step","args":{"command":"edit_step"},"priority":55},
   {"id":"bind.replay.add_step","key":"n","mode":"minor.page.replay.editor","action":"ui.page.command","label":"add step","args":{"command":"add_step"},"priority":55},
   {"id":"bind.replay.delete_step","key":"d","mode":"minor.page.replay.editor","action":"ui.page.command","label":"delete step","args":{"command":"delete_step"},"priority":55},
@@ -698,6 +700,7 @@
   {"id":"bind.diff.undo_enter","key":"enter","mode":"minor.page.diff","action":"ui.page.command","label":"undo field","args":{"command":"undo"},"priority":50},
   {"id":"bind.diff.edit","key":"e","mode":"minor.page.diff","action":"ui.page.command","label":"edit old value","args":{"command":"edit"},"priority":50},
   {"id":"bind.agents.spawn_terminal","key":"enter","mode":"minor.page.agents","action":"ui.page.command","label":"new terminal","when":"emptySlot==true","args":{"command":"spawn_terminal"},"priority":50},
+  {"id":"bind.agents.nested_enter","key":"enter","mode":"minor.page.agents","action":"ui.page.command","label":"open or attach","when":"nestedNav==true && nestedFocus!=stage && emptySlot!=true || nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true || nestedNav==true && nestedFocus==stage && stageTab==artifacts","args":{"command":"nested_enter"},"priority":50},
   {"id":"bind.agents.stage_prev","key":"<","mode":"minor.page.agents","action":"ui.page.command","label":"previous stage","when":"focus==terminals && pipelineSlot==true","args":{"command":"stage_prev"},"priority":50},
   {"id":"bind.agents.stage_next","key":">","mode":"minor.page.agents","action":"ui.page.command","label":"next stage","when":"focus==terminals && pipelineSlot==true","args":{"command":"stage_next"},"priority":50},
   {"id":"bind.agents.pane_swap_prev","key":"<","mode":"minor.page.agents","action":"ui.page.command","label":"move pane left","when":"focus==terminals && emptySlot!=true && pipelineSlot!=true","args":{"command":"pane_swap_prev"},"priority":50},
@@ -819,5 +822,13 @@
   {"id":"bind.dialog.picker.insert.normal","key":"enter","mode":"insert","action":"ui.page.command","label":"finish filter","when":"dialog==picker","args":{"command":"normal"},"priority":50},
   {"id":"bind.dialog.picker.confirm","key":"enter","mode":"picker","action":"ui.page.command","label":"confirm","when":"dialog==picker","args":{"command":"confirm"},"priority":50},
   {"id":"bind.dialog.messages.read","key":"enter","mode":"picker","action":"ui.page.command","label":"read message","when":"dialog==messages","args":{"command":"read"},"priority":50},
-  {"id":"bind.dialog.files.open","key":"enter","mode":"picker","action":"ui.page.command","label":"open","when":"dialog==files","args":{"command":"open"},"priority":50}
+  {"id":"bind.dialog.files.open","key":"enter","mode":"picker","action":"ui.page.command","label":"open","when":"dialog==files","args":{"command":"open"},"priority":50},
+  {"id":"bind.dialog.dictation.insert.normal","key":"enter","mode":"insert","action":"ui.page.command","label":"finish editing","when":"dialog==dictation","args":{"command":"normal"},"priority":50},
+  {"id":"bind.dialog.dictation.submit","key":"enter","mode":"picker","action":"ui.page.command","label":"submit dictation","when":"dialog==dictation","args":{"command":"submit"},"priority":50},
+  {"id":"bind.dialog.glyphs.insert.confirm_custom","key":"enter","mode":"insert","action":"ui.page.command","label":"confirm custom glyph","when":"dialog==glyphs && customInput==true","args":{"command":"confirm_custom"},"priority":50},
+  {"id":"bind.dialog.glyphs.insert.normal","key":"enter","mode":"insert","action":"ui.page.command","label":"finish filter","when":"dialog==glyphs && customInput!=true","args":{"command":"normal"},"priority":50},
+  {"id":"bind.dialog.glyphs.confirm","key":"enter","mode":"picker","action":"ui.page.command","label":"pick glyph","when":"dialog==glyphs","args":{"command":"confirm"},"priority":50},
+  {"id":"bind.feed.card.activate","key":"enter","mode":"picker","action":"ui.page.command","label":"open or attach","when":"cardModal==true","args":{"command":"activate"},"priority":50},
+  {"id":"bind.focus.preview.open","key":"enter","mode":"picker","action":"ui.page.command","label":"open","when":"summaryModal==true","args":{"command":"open"},"priority":50},
+  {"id":"bind.today.modal.checklist","key":"enter","mode":"picker","action":"ui.page.command","label":"today checklist","when":"todayModal==true","args":{"command":"checklist"},"priority":50}
 ]

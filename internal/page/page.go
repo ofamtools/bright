@@ -366,6 +366,9 @@ type Facts struct {
 	TakesKeys bool
 	// CaretMotions means that column motions move the caret when the page is not Editing.
 	CaretMotions bool
+	// TerminalUnfocused means that even when a pane is selected or drawn on screen, the page's
+	// current focus is not on the live terminal surface (so Enter runs page actions, not pane.attach).
+	TerminalUnfocused bool
 	// Places are the full paths on the disk that Show in Finder offers here, the first one
 	// first. Without any it is the place of the Focused record.
 	Places []string

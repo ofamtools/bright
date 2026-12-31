@@ -53,8 +53,8 @@ func DictationSpec(initial domain.DictationSession) page.Spec {
 		{"tab", "normal", "route_next"}, {"backtab", "normal", "route_prev"},
 		{"p", "normal", "pick_pane"}, {"b", "normal", "pick_bank"},
 		{"i", "normal", "edit"}, {"a", "normal", "edit"}, {"y", "normal", "copy"},
-		{"enter", "normal", "submit"}, {"esc", "normal", "cancel"}, {"q", "normal", "cancel"},
-		{"esc", "insert", "normal"}, {"enter", "insert", "normal"},
+		{"esc", "normal", "cancel"}, {"q", "normal", "cancel"},
+		{"esc", "insert", "normal"},
 	} {
 		keys = append(keys, page.Key{Name: k[0], Mode: k[1], Intent: page.Command{Name: k[2]}})
 	}
@@ -91,7 +91,8 @@ func (d *DictationPage) Facts(page.Snapshot) page.Facts {
 	}
 	return page.Facts{
 		Editing: d.editing, Caret: d.buf.Cursor(), TextLen: utf8.RuneCountInString(txt),
-		EditText: txt, Badge: page.Badge{Text: "♪ Dictation", Color: "emerald"}, Extra: extra,
+		EditText: txt, Badge: page.Badge{Text: "♪ Dictation", Color: "emerald"},
+		Guards: map[string]string{"dialog": "dictation"}, Extra: extra,
 	}
 }
 

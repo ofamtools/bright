@@ -18,11 +18,10 @@ func nestedNavEnabled(s page.Snapshot) bool {
 	return s != nil && s.Flag(domain.NestedPaneNavSetting, true)
 }
 
-// nestedKeys keeps only enter, i, and o where minor.pane or artifact nouns claim the same key;
-// tab/backtab/hjkl/arrows/J/K live in minor.page.agents and esc routes via nestedNav.
+// nestedKeys keeps only i and o where minor.pane or artifact nouns claim the same key;
+// enter/tab/backtab/hjkl/arrows/J/K live in minor.page.agents and esc routes via nestedNav.
 func nestedKeys() []page.Key {
 	return []page.Key{
-		{Name: "enter", Mode: "normal", When: "nestedNav==true && nestedFocus!=stage || nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true || nestedNav==true && nestedFocus==stage && stageTab==artifacts", EndsCount: true, Intent: page.Command{Name: "nested_enter"}},
 		{Name: "i", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "stage_attach"}},
 		{Name: "o", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==artifacts", EndsCount: true, Intent: page.Command{Name: "open_artifact"}},
 	}
@@ -229,7 +228,7 @@ func (p *Page) nestedFacts(s page.Snapshot) page.Facts {
 		}
 		return f
 	}
-	f := page.Facts{Pane: max(0, paneIdx), Extra: map[string]string{"nestedNav": "true", "nestedFocus": focus, "stageTab": tab, "workspace": p.task, "focus": focus, "canLeft": "true"}}
+	f := page.Facts{Pane: max(0, paneIdx), TerminalUnfocused: focus != panestage.FocusStage, Extra: map[string]string{"nestedNav": "true", "nestedFocus": focus, "stageTab": tab, "workspace": p.task, "focus": focus, "canLeft": "true"}}
 	if p.zoomed {
 		f.Extra["zoomed"] = "true"
 	}

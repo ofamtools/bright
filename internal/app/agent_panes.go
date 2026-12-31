@@ -274,6 +274,9 @@ func (a *App) pageShowsTerminal(on pageID, f page.Facts, paneID string) bool {
 // focusedTerminalVisible is the fact termVisible: about the focused pane, or on a page that
 // focuses something else, about the terminal that has its focus.
 func (a *App) focusedTerminalVisible(rec domain.Record, here page.Facts) bool {
+	if here.TerminalUnfocused {
+		return false
+	}
 	id := rec.ID
 	if a.ui.showsOverlay(overlayCard) {
 		id = a.cardModalTargetPane()

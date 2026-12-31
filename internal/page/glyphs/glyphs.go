@@ -83,9 +83,6 @@ func keys() []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
 	rows := []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("normal")},
-		{Name: "enter", Mode: "insert", When: "customInput", Intent: cmd("confirm_custom")},
-		{Name: "enter", Mode: "insert", Intent: cmd("normal")},
-		{Name: "enter", Mode: "normal", Intent: cmd("confirm")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
 		{Name: "q", Mode: "normal", Intent: cmd("close")},
 		{Name: "tab", Mode: "normal", Intent: cmd("next_cat")},
@@ -266,9 +263,11 @@ func (p *Page) laidOut(s page.Snapshot, w, h, n int) *Page {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	items := p.filtered(s)
 	extra := map[string]string{}
+	guards := map[string]string{"dialog": "glyphs", "filterField": "true", "grid2d": "true"}
 	modeFor := "*"
 	if p.custom {
 		extra["customInput"] = "true"
+		guards["customInput"] = "true"
 		modeFor = ""
 	}
 	buf := p.activeBuf()
@@ -279,7 +278,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Caret:      buf.Cursor(),
 		TextLen:    buf.Len(),
 		EditText:   buf.String(),
-		Guards:     map[string]string{"filterField": "true", "grid2d": "true"},
+		Guards:     guards,
 		MinorModes: []string{"minor.trait.filter_bar", "minor.trait.grid"},
 		Cursor: page.Cursor{
 			At:        max(0, min(p.cursor, max(0, len(items)-1))),

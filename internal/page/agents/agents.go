@@ -96,7 +96,7 @@ type kept struct {
 }
 
 // Spec registers the page. Normal-mode commands live in minor.page.agents; nestedKeys keeps only
-// enter/i/o where minor.pane or artifact nouns also claim the key.
+// i/o where minor.pane or artifact nouns also claim the key.
 func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page {
