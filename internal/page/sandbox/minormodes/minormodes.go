@@ -30,7 +30,8 @@ const (
 type Surface struct {
 	Name         string
 	Modes        []string
-	Simultaneous bool // true when all listed modes can be active on the exact same focused record
+	Simultaneous bool   // true when all listed modes can be active on the exact same focused record
+	FocusedKind  string // optional owning noun kind when built from NounSchema.Also
 }
 
 // Row represents a row in All Minor Modes, Composed Overlaps, or a Per-Mode drill-down.
@@ -101,7 +102,7 @@ func Surfaces(s page.Snapshot) []Surface {
 		for _, k := range kinds {
 			modes = append(modes, cmp.Or(strings.TrimSpace(byKind[k].MinorMode), "minor."+k))
 		}
-		out = append(out, Surface{Name: fmt.Sprintf("Noun %s (also)", sc.Kind), Modes: modes, Simultaneous: true})
+		out = append(out, Surface{Name: fmt.Sprintf("Noun %s (also)", sc.Kind), Modes: modes, Simultaneous: true, FocusedKind: sc.Kind})
 	}
 	return out
 }
@@ -295,9 +296,13 @@ func classifyOverlap(bs []audit.Binding, surfaces []Surface) (OverlapKind, []str
 	for _, sf := range surfaces {
 		var inSurf []audit.Binding
 		for _, b := range bs {
-			if slices.Contains(sf.Modes, b.Mode) {
-				inSurf = append(inSurf, b)
+			if !slices.Contains(sf.Modes, b.Mode) {
+				continue
 			}
+			if sf.FocusedKind != "" && excludesFocusedKind(b.When, sf.FocusedKind) {
+				continue
+			}
+			inSurf = append(inSurf, b)
 		}
 		if len(distinctModes(inSurf)) < 2 {
 			continue
@@ -334,6 +339,19 @@ func hasSimultaneousConflict(bs []audit.Binding) bool {
 			if bs[i].Mode != bs[j].Mode && bs[i].Action != bs[j].Action && !disjointWhen(bs[i].When, bs[j].When) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+func excludesFocusedKind(when, kind string) bool {
+	if when == "" || kind == "" || strings.Contains(when, "||") {
+		return false
+	}
+	wantNot := "focusedKind!=" + kind
+	for _, clause := range splitClauses(when) {
+		if clause == wantNot {
+			return true
 		}
 	}
 	return false

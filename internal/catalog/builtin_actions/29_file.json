@@ -128,6 +128,7 @@
       "mode": "minor.file",
       "defaultKey": "o",
       "shortLabel": "open in bright",
+      "when": "focusedKind!=document && focusedKind!=video",
       "params": [
         {
           "targetKind": "file",
@@ -312,6 +313,7 @@
       "mode": "minor.dir",
       "defaultKey": "o",
       "shortLabel": "open in bright",
+      "when": "page!=worktrees && page!=repos",
       "params": [
         {
           "targetKind": "dir",
@@ -387,6 +389,7 @@
       "mode": "minor.dir",
       "defaultKey": "r",
       "shortLabel": "reveal in OS",
+      "when": "page!=worktrees && page!=repos && page!=dirty",
       "params": [
         {
           "targetKind": "dir",

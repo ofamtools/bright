@@ -99,6 +99,19 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		directMatch := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
 		composedMatch := hasSpec && !directMatch && a.ui.nounComposes(rec.Kind, spec.Noun)
+		hasRefPair := false
+		if hasSpec && !directMatch && !composedMatch {
+			hasKind, hasID := false, false
+			for _, p := range spec.Params {
+				if p.Name == "kind" && p.Type == "ref" && p.Required {
+					hasKind = true
+				}
+				if p.Name == "id" && p.Type == "ref" && p.TargetKindFrom == "kind" {
+					hasID = true
+				}
+			}
+			hasRefPair = hasKind && hasID
+		}
 		if directMatch && !isBulkNoFocusIDAction(actionID) {
 			if _, has := args["id"]; !has {
 				args["id"] = rec.ID
@@ -106,7 +119,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			if _, has := args["kind"]; !has {
 				args["kind"] = rec.Kind
 			}
-		} else if composedMatch {
+		} else if composedMatch || hasRefPair {
 			for _, p := range spec.Params {
 				if p.Name == "kind" && p.Type == "ref" {
 					if _, has := args["kind"]; !has {

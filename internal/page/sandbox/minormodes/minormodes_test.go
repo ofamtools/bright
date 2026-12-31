@@ -55,4 +55,20 @@ func TestClassifySafeGuardedAndClashedOverlaps(t *testing.T) {
 	if len(rows) < 1 || rows[0].Key != "o" {
 		t.Errorf("expected clash 'o' sorted first, got %+v", rows)
 	}
+
+	// Guarded composed exclusion (focusedKind!=document) keeps document + file disjoint on 'o'.
+	guarded := stubSnap{
+		schemas: []domain.NounSchema{
+			{Kind: "file", MinorMode: "minor.file"},
+			{Kind: "document", MinorMode: "minor.document", Also: []string{"file"}},
+		},
+	}
+	guardedBindings := []audit.Binding{
+		{ID: "f.open", Key: "o", Mode: "minor.file", Action: "file.open_bright", When: "focusedKind!=document && focusedKind!=video", Enabled: true},
+		{ID: "d.open", Key: "o", Mode: "minor.document", Action: "document.open", Enabled: true},
+	}
+	_, gRows := Filter(guarded, guardedBindings, 1, 0, "")
+	if len(gRows) != 1 || gRows[0].Overlap == OverlapClash {
+		t.Errorf("expected focusedKind!=document guard to prevent OverlapClash on 'o', got %+v", gRows)
+	}
 }

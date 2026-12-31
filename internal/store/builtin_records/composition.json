@@ -25,6 +25,15 @@
       "priority": 64,
       "targetKind": "image",
       "title": "Image Mode"
+    },
+    "minor.url": {
+      "description": "URL actions for any record with a url property (link, pr, service, slack_message, context): open URL in browser or copy URL.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 58,
+      "targetKind": "",
+      "title": "URL Mode",
+      "when": "hasProp:url"
     }
   },
   "nouns": [

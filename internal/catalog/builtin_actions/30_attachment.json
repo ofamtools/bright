@@ -239,6 +239,71 @@
           "description": "Pane ID to link"
         }
       ]
+    },
+    {
+      "id": "url.open",
+      "noun": "url",
+      "verb": "open",
+      "title": "Open URL in browser",
+      "description": "Open the focused record's url property (or an explicit URL) in the default browser.",
+      "tier": "atomic",
+      "mode": "minor.url",
+      "shortLabel": "open URL",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "url",
+          "type": "url",
+          "description": "Optional explicit URL"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "url.copy",
+      "noun": "url",
+      "verb": "copy",
+      "title": "Copy URL to clipboard",
+      "description": "Copy the focused record's url property (or an explicit URL) to the system clipboard.",
+      "tier": "atomic",
+      "mode": "minor.url",
+      "defaultKey": "y u",
+      "shortLabel": "copy URL",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "url",
+          "type": "url",
+          "description": "Optional explicit URL"
+        }
+      ],
+      "single": true
     }
   ]
 }

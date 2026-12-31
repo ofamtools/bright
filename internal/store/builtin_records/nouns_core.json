@@ -861,6 +861,9 @@
       ]
     },
     {
+      "also": [
+        "file"
+      ],
       "labelProp": "title",
       "kind": "document",
       "plural": "Documents & Artifacts",
@@ -1457,6 +1460,9 @@
       ]
     },
     {
+      "also": [
+        "dir"
+      ],
       "labelProp": "title",
       "kind": "repo",
       "plural": "Git Repos",
@@ -1499,6 +1505,9 @@
       ]
     },
     {
+      "also": [
+        "dir"
+      ],
       "labelProp": "title",
       "kind": "worktree",
       "plural": "Git Worktrees",
@@ -2335,6 +2344,9 @@
       ]
     },
     {
+      "also": [
+        "file"
+      ],
       "labelProp": "title",
       "kind": "video",
       "plural": "Videos",

@@ -151,6 +151,8 @@ var openCopySpecs = map[string]openCopySpec{
 	"document.open": {kind: "document", prop: "path", doneIsRec: true, msg: func(_ domain.Record, p string) string { return "Opened doc: " + p }},
 	"service.open":  {kind: "service", prop: "url", requireVal: true, doneIsRec: true, msg: func(_ domain.Record, u string) string { return "Opened " + u }},
 	"snippet.copy":  {kind: "snippet", prop: "code", copyClip: true, doneIsRec: true, msg: func(r domain.Record, _ string) string { return "Copied snippet " + r.Title() }},
+	"url.open":      {prop: "url", requireVal: true, msg: func(_ domain.Record, u string) string { return "Opened URL: " + u }},
+	"url.copy":      {prop: "url", copyClip: true, requireVal: true, msg: func(_ domain.Record, u string) string { return "Copied URL: " + u }},
 }
 
 var linkPropSpecs = map[string]linkPropSpec{
@@ -307,13 +309,24 @@ func (d *Dispatcher) execPatchPropAction(ctx context.Context, actionID string, s
 }
 
 func (d *Dispatcher) execOpenCopyAction(ctx context.Context, actionID string, spec openCopySpec, args map[string]any) (Result, error) {
-	rec, err := d.store.Get(ctx, domain.Ref{Kind: spec.kind, ID: strArg(args, "id")})
-	if err != nil {
-		return Result{}, err
+	kind := cmp.Or(spec.kind, strArg(args, "kind"))
+	id := strArg(args, "id")
+	var rec domain.Record
+	val := strArg(args, spec.prop)
+	if id != "" {
+		var err error
+		rec, err = d.store.Get(ctx, domain.Ref{Kind: kind, ID: id})
+		if err != nil {
+			return Result{}, err
+		}
+		if strings.TrimSpace(val) == "" {
+			val = rec.StringProp(spec.prop)
+		}
+	} else if strings.TrimSpace(val) == "" {
+		return Result{}, fmt.Errorf("id or %s is required", spec.prop)
 	}
-	val := rec.StringProp(spec.prop)
 	if spec.requireVal && strings.TrimSpace(val) == "" {
-		return Result{}, fmt.Errorf("%s %s has no %s", spec.kind, rec.Title(), strings.ToUpper(spec.prop))
+		return Result{}, fmt.Errorf("%s %s has no %s", kind, cmp.Or(rec.Title(), id), strings.ToUpper(spec.prop))
 	}
 	if spec.copyClip {
 		copyClipboardAsync(val)

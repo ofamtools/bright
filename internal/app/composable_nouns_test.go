@@ -168,3 +168,263 @@ func TestPropertyModesStayOutOfTheSideTabs(t *testing.T) {
 		t.Errorf("a hasProp mode of the row leaked into the list: %v", f.MinorModes)
 	}
 }
+
+func TestComposableFileAndDirNounsInheritMinorModesAndActions(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "1")
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+
+	doc, err := st.Create(ctx, "document", "doc-comp-1", map[string]any{"title": "Spec", "path": "/tmp/spec.md"})
+	if err != nil {
+		t.Fatalf("create document: %v", err)
+	}
+	cf, err := st.Create(ctx, "code_file", "cf-comp-1", map[string]any{"title": "main.go", "path": "/tmp/main.go"})
+	if err != nil {
+		t.Fatalf("create code_file: %v", err)
+	}
+	vid, err := st.Create(ctx, "video", "vid-comp-1", map[string]any{"title": "Demo", "path": "/tmp/demo.mp4"})
+	if err != nil {
+		t.Fatalf("create video: %v", err)
+	}
+	wt, err := st.Create(ctx, "worktree", "wt-comp-1", map[string]any{"title": "feat-wt", "path": "/tmp/wt-comp"})
+	if err != nil {
+		t.Fatalf("create worktree: %v", err)
+	}
+	repo, err := st.Create(ctx, "repo", "repo-comp-1", map[string]any{"title": "bright", "path": "/tmp/bright"})
+	if err != nil {
+		t.Fatalf("create repo: %v", err)
+	}
+	ambigCtx, err := st.Create(ctx, "context", "ctx-comp-1", map[string]any{"title": "Note", "path": "/tmp/ambiguous"})
+	if err != nil {
+		t.Fatalf("create context: %v", err)
+	}
+
+	cases := []struct {
+		rec         domain.Record
+		wantModes   []string
+		wantActions []string
+		wantKeyO    string
+	}{
+		{
+			rec:         doc,
+			wantModes:   []string{"minor.document", "minor.file"},
+			wantActions: []string{"document.open", "file.open_os", "file.reveal", "file.copy_path", "file.edit"},
+			wantKeyO:    "document.open",
+		},
+		{
+			rec:         cf,
+			wantModes:   []string{"minor.file"},
+			wantActions: []string{"file.open_bright", "file.open_os", "file.reveal", "file.copy_path", "file.edit"},
+			wantKeyO:    "file.open_bright",
+		},
+		{
+			rec:         vid,
+			wantModes:   []string{"minor.video", "minor.file"},
+			wantActions: []string{"video.play", "file.open_os", "file.reveal", "file.copy_path", "file.edit"},
+			wantKeyO:    "video.play",
+		},
+		{
+			rec:         wt,
+			wantModes:   []string{"minor.worktree", "minor.dir"},
+			wantActions: []string{"dir.open_bright", "dir.open_files", "dir.open_os", "dir.reveal", "dir.copy_path"},
+			wantKeyO:    "dir.open_bright",
+		},
+		{
+			rec:         repo,
+			wantModes:   []string{"minor.dir"},
+			wantActions: []string{"dir.open_bright", "dir.open_files", "dir.open_os", "dir.reveal", "dir.copy_path"},
+			wantKeyO:    "dir.open_bright",
+		},
+	}
+
+	for _, tc := range cases {
+		a.openRecordShow(tc.rec.Ref())
+		a.reloadCache()
+		facts := a.currentFacts()
+		for _, wantMode := range tc.wantModes {
+			if !facts.HasMinorMode(wantMode) {
+				t.Errorf("%s missing minor mode %q (got %v)", tc.rec.Kind, wantMode, facts.MinorModes)
+			}
+		}
+
+		// Verify `o` resolves deterministically without clashing with noun-specific open actions.
+		a.keymap.Reset()
+		res := a.keymap.Feed("o", facts)
+		if !res.Matched || res.Binding.Action != tc.wantKeyO {
+			t.Errorf("%s key 'o' resolved to %+v, want action %q", tc.rec.Kind, res, tc.wantKeyO)
+		}
+
+		// Verify `;` Actions places composed actions under THIS RECORD and targets the record itself.
+		a.HandleKeyForTest(keymap.Key{Name: ";", Rune: ';'})
+		var nounIDs []string
+		for _, e := range a.overlayActionItems(facts) {
+			if e.scope == keymap.ScopeNoun {
+				nounIDs = append(nounIDs, e.spec.ID)
+			}
+		}
+		for _, actID := range tc.wantActions {
+			if !slices.Contains(nounIDs, actID) {
+				t.Errorf("%s THIS RECORD missing composed action %q (got %v)", tc.rec.Kind, actID, nounIDs)
+			}
+			sp, ok := a.catalog.Get(actID)
+			if !ok {
+				t.Fatalf("missing catalog action %q", actID)
+			}
+			target, _ := a.commandTarget(sp)
+			if target != tc.rec.Ref() {
+				t.Errorf("%s commandTarget(%s) = %v, want %v", tc.rec.Kind, actID, target, tc.rec.Ref())
+			}
+		}
+		a.HandleKeyForTest(keymap.Key{Name: "esc"})
+		a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	}
+
+	// Verify context (ambiguous path) does NOT compose file or dir.
+	a.openRecordShow(ambigCtx.Ref())
+	a.reloadCache()
+	ctxFacts := a.currentFacts()
+	if ctxFacts.HasMinorMode("minor.file") || ctxFacts.HasMinorMode("minor.dir") {
+		t.Errorf("context must not compose minor.file or minor.dir, got %v", ctxFacts.MinorModes)
+	}
+
+	// Verify dir.open_bright ('o') and dir.reveal ('r') stay out of the way on worktrees/repos/dirty pages.
+	for _, tc := range []struct {
+		page string
+		kind string
+		key  string
+		want string
+	}{
+		{"worktrees", "worktree", "o", "ui.page.command"},
+		{"worktrees", "worktree", "r", "ui.page.command"},
+		{"repos", "repo", "o", "ui.page.command"},
+		{"repos", "repo", "r", "ui.page.command"},
+		{"dirty", "worktree", "r", "ui.page.command"},
+	} {
+		minors := []string{"minor.dir", "minor.page." + tc.page}
+		if tc.kind == "worktree" {
+			minors = append([]string{"minor.worktree"}, minors...)
+		}
+		f := domain.Facts{Page: tc.page, MajorMode: "normal", MinorModes: minors, FocusedKind: tc.kind, HasFocus: true}
+		a.keymap.Reset()
+		res := a.keymap.Feed(tc.key, f)
+		if !res.Matched || res.Binding.Action != tc.want {
+			t.Errorf("page=%s kind=%s key=%q resolved to %+v, want %q", tc.page, tc.kind, tc.key, res, tc.want)
+		}
+	}
+}
+
+func TestComposableURLModeActivatesViaHasPropURL(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "1")
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+
+	withURL := []struct {
+		kind     string
+		id       string
+		url      string
+		wantKeyO string
+	}{
+		{"link", "link-u1", "https://example.com/link", "link.open"},
+		{"pr", "pr-u1", "https://github.com/org/repo/pull/42", "pr.open"},
+		{"service", "svc-u1", "http://127.0.0.1:8080", "service.open"},
+		{"slack_message", "slk-u1", "https://slack.com/archives/C123/p1", ""},
+		{"context", "ctx-u1", "https://docs.example.com/spec", ""},
+	}
+
+	for _, tc := range withURL {
+		rec, err := st.Create(ctx, tc.kind, tc.id, map[string]any{"title": tc.id, "url": tc.url})
+		if err != nil {
+			t.Fatalf("create %s: %v", tc.kind, err)
+		}
+		a.openRecordShow(rec.Ref())
+		a.reloadCache()
+		facts := a.currentFacts()
+		if !facts.HasMinorMode("minor.url") {
+			t.Errorf("%s with url missing minor.url (got %v, props=%v)", tc.kind, facts.MinorModes, facts.FocusedProps)
+		}
+		if tc.wantKeyO != "" {
+			a.keymap.Reset()
+			res := a.keymap.Feed("o", facts)
+			if !res.Matched || res.Binding.Action != tc.wantKeyO {
+				t.Errorf("%s key 'o' = %+v, want %q", tc.kind, res, tc.wantKeyO)
+			}
+		}
+
+		// `;` Actions includes url.copy and url.open under THIS RECORD targeting rec.
+		a.HandleKeyForTest(keymap.Key{Name: ";", Rune: ';'})
+		var nounIDs []string
+		for _, e := range a.overlayActionItems(facts) {
+			if e.scope == keymap.ScopeNoun {
+				nounIDs = append(nounIDs, e.spec.ID)
+			}
+		}
+		for _, actID := range []string{"url.copy", "url.open"} {
+			if !slices.Contains(nounIDs, actID) {
+				t.Errorf("%s THIS RECORD missing %q (got %v)", tc.kind, actID, nounIDs)
+			}
+			sp, _ := a.catalog.Get(actID)
+			if target, _ := a.commandTarget(sp); target != rec.Ref() {
+				t.Errorf("%s commandTarget(%s) = %v, want %v", tc.kind, actID, target, rec.Ref())
+			}
+		}
+		a.HandleKeyForTest(keymap.Key{Name: "esc"})
+		a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+		// Chord `y u` copies the record's URL without clashing with any noun keybinding.
+		a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
+		a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+		if !strings.Contains(a.ui.statusMsg, "Copied URL: "+tc.url) {
+			t.Errorf("%s pressing 'y u' status = %q, want Copied URL: %s", tc.kind, a.ui.statusMsg, tc.url)
+		}
+	}
+
+	// Records without a non-empty url must NOT activate minor.url.
+	withoutURL := []struct {
+		kind  string
+		id    string
+		props map[string]any
+	}{
+		{"task", "task-no-url", map[string]any{"title": "Plain task"}},
+		{"document", "doc-no-url", map[string]any{"title": "Plain doc", "path": "/tmp/a.md"}},
+		{"context", "ctx-empty-url", map[string]any{"title": "Empty URL context", "url": ""}},
+		{"pr", "pr-no-url", map[string]any{"title": "Draft PR without URL"}},
+	}
+	for _, tc := range withoutURL {
+		rec, err := st.Create(ctx, tc.kind, tc.id, tc.props)
+		if err != nil {
+			t.Fatalf("create %s: %v", tc.kind, err)
+		}
+		a.openRecordShow(rec.Ref())
+		a.reloadCache()
+		facts := a.currentFacts()
+		if facts.HasMinorMode("minor.url") {
+			t.Errorf("%s without url must not activate minor.url (got %v, props=%v)", tc.kind, facts.MinorModes, facts.FocusedProps)
+		}
+	}
+}
+
+func TestComposableGuardNoOverloadedHasPropModes(t *testing.T) {
+	ctx := context.Background()
+	_, st, _ := newFeedTestRig(t)
+	modes, err := st.List(ctx, domain.Query{Kind: "mode"})
+	if err != nil {
+		t.Fatalf("list modes: %v", err)
+	}
+	forbidden := map[string]bool{
+		"title":   true,
+		"summary": true,
+		"status":  true,
+		"body":    true,
+		"path":    true,
+	}
+	for _, m := range modes {
+		when := m.StringProp("when")
+		for _, tok := range strings.FieldsFunc(when, func(r rune) bool {
+			return r == ' ' || r == '\t' || r == '&' || r == '|' || r == '!' || r == '(' || r == ')'
+		}) {
+			if prop, ok := strings.CutPrefix(tok, "hasProp:"); ok && forbidden[prop] {
+				t.Errorf("seeded mode %q uses forbidden overloaded hasProp:%s (when=%q)", m.ID, prop, when)
+			}
+		}
+	}
+}

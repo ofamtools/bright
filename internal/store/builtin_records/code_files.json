@@ -1,6 +1,9 @@
 {
   "nouns": [
     {
+      "also": [
+        "file"
+      ],
       "color": "sky",
       "columns": [
         "title",
