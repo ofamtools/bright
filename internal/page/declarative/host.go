@@ -353,8 +353,11 @@ func (h *Host) settle() {
 	}
 	height := h.listHeight(h.size)
 	if now := (fit{height, h.rows.Count()}); now != h.fitted {
+		// Refit on resize or growth. Removing rows alone must not pull a
+		// scrolled viewport back up just to fill space below the last row.
+		refit := now.lines != h.fitted.lines || now.rows > h.fitted.rows
 		h.fitted = now
-		if h.pastEnd { // rows that fit now are not left out of sight above
+		if h.pastEnd && refit {
 			h.pastEnd = false
 			h.arrange()
 			next, _, _ := h.rows.Transition(value.UIMotion{Kind: value.MotionMove, Height: height})
@@ -494,7 +497,10 @@ func (h *Host) Return(to list.Kept, s page.Snapshot) {
 	at := h.state.At
 	h.viewEnd = 0
 	h.arrange()
-	h.state.Top = max(0, max(0, to.Top)+h.state.At-at)
+	h.state.Top = max(0, to.Top)
+	if to.ID != "" && string(h.state.Cursor) == to.ID {
+		h.state.Top = max(0, h.state.Top+h.state.At-at)
+	}
 	h.arrange()
 	h.stay = h.state.At
 }

@@ -183,7 +183,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Extra["focus"] = "runs"
 		f.Cursor.At, f.Cursor.Size, f.Cursor.ViewTop, f.Cursor.ViewBottom = cur.At, len(runs), cur.ViewTop, cur.ViewBottom
 	default:
-		f.Extra["focus"], f.Cursor.At, f.Cursor.Size = "pipelines", p.pipe, len(pipes)
+		f.Extra["focus"], f.Cursor.At, f.Cursor.Size = "pipelines", at(p.pipe, len(pipes)), len(pipes)
 		if len(pipes) > 0 {
 			f.Cursor.ViewBottom = len(pipes) - 1
 		}
@@ -326,28 +326,34 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 		p.revealLane(rec, s)
 		return
 	}
+	// A delayed reveal can refer to a row that has since disappeared.
+	// Only switch pipelines and reset their cursors after finding it.
+	match := func(r domain.Record) bool { return r.ID == rec.ID }
 	for i, pipe := range p.pipelines(s) {
-		p.selectPipeline(i)
-		p.stepsFocus, p.runsFocus = false, true
+		var host *declarative.Host
+		var index int
 		switch rec.Kind {
 		case "pipeline":
-			if pipe.ID == rec.ID {
-				return
+			if !match(pipe) {
+				continue
 			}
 		case "run":
-			if idx := slices.IndexFunc(p.runs(s), func(r domain.Record) bool { return r.ID == rec.ID }); idx >= 0 {
-				p.runsHost.Do(page.Select{Index: idx}, s)
-				return
-			}
+			host, index = p.runsHost, slices.IndexFunc(p.runsFor(pipe, s), match)
 		case "step":
-			if idx := slices.IndexFunc(p.stepRecords(s), func(r domain.Record) bool { return r.ID == rec.ID }); idx >= 0 {
-				p.stepsFocus = true
-				p.stepsHost.Do(page.Select{Index: idx}, s)
-				return
-			}
+			host, index = p.stepsHost, slices.IndexFunc(p.stepsFor(pipe, s), match)
+		default:
+			return
 		}
+		if index < 0 {
+			continue
+		}
+		p.selectPipeline(i)
+		p.stepsFocus, p.runsFocus = rec.Kind == "step", true
+		if host != nil {
+			host.Do(page.Select{Index: index}, s)
+		}
+		return
 	}
-	p.selectPipeline(0)
 }
 
 func (p *Page) toggleLaneAt(lanes []laneRow, idx int) {
@@ -565,6 +571,10 @@ func (p *Page) runs(s page.Snapshot) []domain.Record {
 	if !ok {
 		return nil
 	}
+	return p.runsFor(pipe, s)
+}
+
+func (p *Page) runsFor(pipe domain.Record, s page.Snapshot) []domain.Record {
 	if p.shown != nil {
 		return p.shown.runs(pipe.ID)
 	}
@@ -579,13 +589,19 @@ func (p *Page) runs(s page.Snapshot) []domain.Record {
 }
 
 func (p *Page) stepRecords(s page.Snapshot) []domain.Record {
+	pipe, ok := p.selected(s)
+	if !ok {
+		return nil
+	}
+	return p.stepsFor(pipe, s)
+}
+
+func (p *Page) stepsFor(pipe domain.Record, s page.Snapshot) []domain.Record {
+	if p.shown != nil {
+		return p.shown.stepRecords(pipe.ID)
+	}
 	if from, can := s.(page.StoredSteps); can {
-		if pipe, ok := p.selected(s); ok {
-			if p.shown != nil {
-				return p.shown.stepRecords(pipe.ID)
-			}
-			return from.StepRecords(pipe)
-		}
+		return from.StepRecords(pipe)
 	}
 	return nil
 }

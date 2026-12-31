@@ -2,6 +2,7 @@ package lanes
 
 import (
 	"encoding/json"
+	"fmt"
 	"iter"
 	"slices"
 	"strings"
@@ -124,6 +125,31 @@ func TestJumpRootCountsAndStaysOnARoot(t *testing.T) {
 	for _, c := range []struct{ cur, delta, want int }{{0, 1, 2}, {0, 2, 3}, {3, 1, 3}, {0, 9, 3}, {4, -2, 2}, {0, -1, 0}} {
 		if got := jumpRoot(c.cur, len(roots), c.delta, func(i int) bool { return roots[i] }); got != c.want {
 			t.Errorf("from %d by %d: %d, want %d", c.cur, c.delta, got, c.want)
+		}
+	}
+}
+
+func TestArchiveKeepsLaneIndexAndViewport(t *testing.T) {
+	for _, index := range []int{15, 29} {
+		s := &fakeSnap{}
+		for i := range 30 {
+			id := fmt.Sprintf("lane-%02d", i)
+			s.lanes = append(s.lanes, domain.Record{Kind: "lane", ID: id, Props: map[string]any{"title": id, "laneStatus": "merged"}})
+		}
+		p := Spec().New()
+		room := page.Settle{W: 120, H: 10}
+		p.Do(room, s)
+		p.Do(page.Select{Index: index}, s)
+		before := p.Facts(s)
+		if before.Focused.ID != s.lanes[index].ID || before.Cursor.ViewTop <= 0 {
+			t.Fatalf("expected lane %d in a scrolled view, got %s at %+v", index, before.Focused.ID, before.Cursor)
+		}
+		s.lanes[index] = domain.Record{Kind: "lane", ID: before.Focused.ID, Props: map[string]any{"laneStatus": "merged", "archived": true}}
+		p.Do(room, s)
+		got := p.Facts(s)
+		wantID := s.lanes[min(index+1, 28)].ID
+		if got.Cursor.At != min(index, 28) || got.Cursor.ViewTop != before.Cursor.ViewTop || got.Focused.ID != wantID {
+			t.Errorf("after archiving %d: got %s at %+v, want %s at %d with top %d", index, got.Focused.ID, got.Cursor, wantID, min(index, 28), before.Cursor.ViewTop)
 		}
 	}
 }

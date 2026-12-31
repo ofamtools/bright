@@ -110,7 +110,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		switch e.Kind {
 		case "pages.facet":
 			p.facet = e.Index
-			p.refresh(s, false)
+			p.refresh(s, true)
 		case "pages.card":
 			p.selectAt(e.Index)
 			if e.Double {
@@ -149,7 +149,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 			step = -1
 		}
 		p.facet = (p.facet + step + len(labels.Facets)) % len(labels.Facets)
-		p.refresh(s, false)
+		p.refresh(s, true)
 		return nil
 	case "sort":
 		p.sort = (p.sort + 1) % len(labels.Sorts)

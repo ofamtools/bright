@@ -586,3 +586,28 @@ func TestOffScreenTextsHaveTheirOwnView(t *testing.T) {
 		t.Errorf("a link to the text focused %q", got)
 	}
 }
+
+func TestSubmitKeepsPositionWhenAnsweredQuestionLeavesSheet(t *testing.T) {
+	s := data{}
+	for i := range 30 {
+		s.questions = append(s.questions, domain.Record{Kind: "decision", ID: fmt.Sprintf("q-%02d", i), Props: map[string]any{
+			"groupId": "A", "status": "open", "title": "Choose", "choices": []any{"Red", "Blue"},
+		}})
+	}
+	p := Spec().New()
+	room := page.Settle{W: 100, H: 24}
+	p.Do(room, s)
+	p.Do(page.Select{Index: 15}, s)
+	command(p, s, "choose", 1)
+	if got := answers(command(p, s, "submit", 0)); !slices.Equal(got, []string{"q-15=Red"}) {
+		t.Fatalf("submitted %v, want q-15", got)
+	}
+	before := p.Facts(s).Cursor
+	s.questions[15] = domain.Record{Kind: "decision", ID: "q-15", Props: map[string]any{"groupId": "A", "status": "answered", "choices": []any{"Red", "Blue"}, "answer": "Red"}}
+	p.Do(page.Finished{Action: answerAction}, s)
+	p.Do(room, s)
+	got := p.Facts(s)
+	if before.ViewTop == 0 || got.Cursor.ViewTop != before.ViewTop || got.Cursor.At != 15 || got.Focused.ID != "q-16" {
+		t.Fatalf("before %+v, after %+v on %s, want q-16 at 15 with same viewport", before, got.Cursor, got.Focused.ID)
+	}
+}

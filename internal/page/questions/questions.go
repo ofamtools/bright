@@ -311,8 +311,6 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if p.filter == "" {
 			p.filter = "open"
 		}
-		p.host.Reset()
-		p.items.Reset()
 		return status("Questions filter -> " + filterLabel(p.filter))
 	case "scroll":
 		p.scrollCard(c.N, s)
@@ -522,7 +520,6 @@ func (p *Page) finish(f page.Finished) {
 		for _, id := range p.submitted {
 			delete(p.drafts, id)
 		}
-		p.items.Reset()
 	}
 	p.submitted = nil
 }

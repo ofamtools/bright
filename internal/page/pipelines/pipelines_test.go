@@ -277,3 +277,18 @@ func TestClickTabsRunsAndStepsMovesFocusAndCursor(t *testing.T) {
 		t.Fatalf("after clicking pipeline tab 1: %+v", f)
 	}
 }
+
+func TestDelayedRevealOfRemovedRunKeepsCursor(t *testing.T) {
+	p := Spec().New()
+	s := world{runs: 30}
+	room := page.Settle{W: 100, H: 24}
+	p.Do(room, s)
+	p.Do(page.Select{Index: 29}, s)
+	before := p.Facts(s)
+	s.runs--
+	p.Do(page.Reveal{Record: domain.Record{Kind: "run", ID: before.Extra["run"]}}, s)
+	p.Do(room, s)
+	if got := p.Facts(s); got.Cursor.At != 28 || got.Extra["run"] != "run-28" || got.Cursor.ViewTop != before.Cursor.ViewTop {
+		t.Fatalf("after removing run 29: %+v, want run 28 with top %d", got, before.Cursor.ViewTop)
+	}
+}

@@ -351,7 +351,6 @@ func (p *Page) appendCondition(cond domain.QueryCondition, s page.Snapshot) []pa
 	}
 	p.conditions[kind] = append(p.conditions[kind], norm)
 	delete(p.savedQuery, kind)
-	p.rows.Reset()
 	rows := p.records(s)
 	return []page.Effect{page.Status{Text: fmt.Sprintf("Added filter: %s (%d matching)", domain.FormatQueryCondition(norm), len(rows))}}
 }
@@ -384,7 +383,6 @@ func (p *Page) toggleMatchMode(s page.Snapshot) []page.Effect {
 		next = domain.QueryMatchAll
 	}
 	p.matchMode[kind] = next
-	p.rows.Reset()
 	rows := p.records(s)
 	return []page.Effect{page.Status{Text: fmt.Sprintf("Query match mode: %s (%d matching)", strings.ToUpper(next), len(rows))}}
 }
@@ -437,7 +435,6 @@ func (p *Page) applyRemoveFilterPick(arg string, s page.Snapshot) []page.Effect 
 		p.conditions[kind] = next
 	}
 	delete(p.savedQuery, kind)
-	p.rows.Reset()
 	return []page.Effect{page.Status{Text: fmt.Sprintf("Removed filter: %s (%d matching)", removed, len(p.records(s)))}}
 }
 
@@ -450,7 +447,6 @@ func (p *Page) clearQueryFilters(s page.Snapshot) []page.Effect {
 	delete(p.conditions, kind)
 	delete(p.matchMode, kind)
 	delete(p.savedQuery, kind)
-	p.rows.Reset()
 	return []page.Effect{page.Status{Text: fmt.Sprintf("Cleared %d query filter(s) on %s", n, kind)}}
 }
 
