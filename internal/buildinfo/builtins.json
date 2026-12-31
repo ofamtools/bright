@@ -1,4 +1,4 @@
-{"version":"v0.3.417",
+{"version":"v0.3.418",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -450,6 +450,7 @@
 ,{"id":"bind.pane.live.detach","title":"detach","action":"pane.detach","key":"ctrl+a d","mode":"minor.pane.live"}
 ,{"id":"bind.pane.live.detach_f14","title":"detach","action":"pane.detach","key":"f14","mode":"minor.pane.live"}
 ,{"id":"bind.pane.live.dictate","title":"dictate","action":"dictation.open","key":"ctrl+a '","mode":"minor.pane.live"}
+,{"id":"bind.pane.live.extract_context","title":"extract context","action":"pane.extract_context","key":"ctrl+a x","mode":"minor.pane.live"}
 ,{"id":"bind.pane.live.prompt_send","title":"send prompt/dictation","action":"prompt.send","key":"ctrl+a p","mode":"minor.pane.live"}
 ,{"id":"bind.pane.live.zoom","title":"zoom/unzoom","action":"pane.zoom","key":"ctrl+a z","mode":"minor.pane.live"}
 ,{"id":"bind.picker.facet_next","title":"next facet","action":"ui.page.command","key":"tab","mode":"picker","when":"overlayKind==picker && hasFacets==true"}
@@ -912,6 +913,7 @@
 ,{"id":"spec.pane.copy_mode","title":"copy mode","action":"pane.copy_mode","key":"ctrl+a [","mode":"normal"}
 ,{"id":"spec.pane.cycle_layout","title":"layout","action":"pane.cycle_layout","key":"g L","mode":"normal"}
 ,{"id":"spec.pane.cycle_view","title":"cycle view","action":"pane.cycle_view","key":"f","mode":"minor.pane"}
+,{"id":"spec.pane.extract_context","title":"extract context","action":"pane.extract_context","key":"y x","mode":"minor.pane"}
 ,{"id":"spec.pane.pick","title":"pick pane","action":"pane.pick","key":"g a","mode":"normal"}
 ,{"id":"spec.pane.pick_layout","title":"pick layout","action":"pane.pick_layout","key":"g l","mode":"normal"}
 ,{"id":"spec.pane.run_shell","title":"run shell cmd","action":"pane.run_shell","key":"!","mode":"normal"}
@@ -1021,6 +1023,8 @@
 ,{"id":"spec.today.open_modal","title":"today modal","action":"today.open_modal","key":"g Y","mode":"normal"}
 ,{"id":"spec.today.open_page","title":"today","action":"today.open_page","key":"g y","mode":"normal"}
 ,{"id":"spec.turn.cycle_view","title":"cycle view","action":"turn.cycle_view","key":"f","mode":"minor.turn"}
+,{"id":"spec.turn.extract_context","title":"extract context","action":"turn.extract_context","key":"y x","mode":"minor.turn"}
+,{"id":"spec.turn.extract_pane_context","title":"extract pane ctx","action":"turn.extract_pane_context","key":"y X","mode":"minor.turn"}
 ,{"id":"spec.turn.open_pane","title":"open pane","action":"turn.open_pane","key":"v","mode":"minor.turn"}
 ,{"id":"spec.turn.reply","title":"reply","action":"turn.reply","key":"r","mode":"minor.turn"}
 ,{"id":"spec.turn.summarize","title":"summarize","action":"turn.summarize","key":"S","mode":"minor.turn"}
@@ -1614,6 +1618,8 @@
 ],
 "actions":[
 {"id":"agent.event","title":"Report agent lifecycle event"}
+,{"id":"agent_task.open_turn","title":"Open agent task's latest turn"}
+,{"id":"agent_task.promote_to_task","title":"Promote agent task to owner task"}
 ,{"id":"app.about","title":"About mabuchii","key":"g A"}
 ,{"id":"app.send","title":"Send keystrokes to app"}
 ,{"id":"app.upgrade","title":"Upgrade local Mabuchii instance","key":"g U"}
@@ -1673,6 +1679,7 @@
 ,{"id":"clipboard.copy_content","title":"Copy content to clipboard","key":"c"}
 ,{"id":"cmd.copy","title":"Copy command","key":"y c"}
 ,{"id":"cmd.run_in_pane","title":"Run command in pane"}
+,{"id":"code_file.ask_agent","title":"Ask an agent about code file"}
 ,{"id":"command.create","title":"Save CLI command"}
 ,{"id":"command.edit_and_run","title":"Edit and run command"}
 ,{"id":"command.last_run","title":"Show command last run"}
@@ -1682,14 +1689,18 @@
 ,{"id":"command.run","title":"Run saved CLI command","key":"r"}
 ,{"id":"command.run_save_output","title":"Run command and save output"}
 ,{"id":"comment.add","title":"Add comment to any record"}
+,{"id":"comment.goto_target","title":"Go to comment target"}
 ,{"id":"comment.list","title":"List comments for a record or task"}
 ,{"id":"comment.mark_read","title":"Mark comment read or unread","key":"R"}
 ,{"id":"comment.reply","title":"Reply to a comment","key":"r"}
+,{"id":"comment.to_task","title":"Create task from comment"}
 ,{"id":"commit.compare","title":"Compare a branch"}
 ,{"id":"commit.copy_sha","title":"Copy commit SHA","key":"y s"}
 ,{"id":"commit.list","title":"List the commits of a range"}
 ,{"id":"connector.sync","title":"Sync connectors"}
 ,{"id":"context.attach","title":"Search & attach context","key":"g c"}
+,{"id":"context.goto_source","title":"Go to context source record"}
+,{"id":"context.open","title":"Open context item"}
 ,{"id":"context.send_to_pane","title":"Send saved context to pane"}
 ,{"id":"coordination.check","title":"Check Coordination"}
 ,{"id":"coordination.claim_release","title":"Take the release turn"}
@@ -1705,10 +1716,13 @@
 ,{"id":"coordination.stages","title":"Show process stage board"}
 ,{"id":"coordination.take_turn","title":"Not built yet: Take a turn"}
 ,{"id":"cwd.open_pane","title":"Open pane in directory"}
+,{"id":"decision.accept_recommended","title":"Accept recommended choice"}
 ,{"id":"decision.answer","title":"Answer a decision","key":"a"}
 ,{"id":"decision.ask","title":"Ask the owner to decide"}
 ,{"id":"decision.dismiss","title":"Dismiss a decision","key":"x"}
+,{"id":"decision.goto_source","title":"Go to decision source"}
 ,{"id":"decision.reopen","title":"Open a decision again"}
+,{"id":"decision.to_task","title":"Create task from decision"}
 ,{"id":"dictation.list","title":"List saved dictations"}
 ,{"id":"dictation.open","title":"Open dictation modal","key":"g '"}
 ,{"id":"dictation.route","title":"Route dictation to target"}
@@ -1805,6 +1819,7 @@
 ,{"id":"link.archive_broken","title":"Archive broken links"}
 ,{"id":"link.ask_agent","title":"Ask agent about link"}
 ,{"id":"link.attach_task","title":"Attach link to task","key":"t a"}
+,{"id":"link.copy_markdown","title":"Copy link as Markdown"}
 ,{"id":"link.open","title":"Open link","key":"o"}
 ,{"id":"link.save_text","title":"Save link readable text as document"}
 ,{"id":"link.summarize","title":"Summarize link with agent","key":"s"}
@@ -1864,14 +1879,17 @@
 ,{"id":"pane.broadcast","title":"Broadcast prompt to multiple panes"}
 ,{"id":"pane.copy_last_answer","title":"Copy pane's last answer"}
 ,{"id":"pane.copy_mode","title":"Enter terminal copy mode","key":"ctrl+a ["}
+,{"id":"pane.copy_snapshot","title":"Copy cleaned pane snapshot"}
 ,{"id":"pane.cycle_layout","title":"Cycle mux layout","key":"g L"}
 ,{"id":"pane.cycle_view","title":"Cycle pane card view","key":"f"}
 ,{"id":"pane.detach","title":"Detach live PTY pane"}
+,{"id":"pane.extract_context","title":"Extract context items from pane","key":"y x"}
 ,{"id":"pane.interrupt","title":"Interrupt agent (Ctrl-C)"}
 ,{"id":"pane.jump_turn","title":"Jump to turn in pane"}
 ,{"id":"pane.list","title":"List agent panes"}
 ,{"id":"pane.list_prompts","title":"List prompts sent in pane"}
 ,{"id":"pane.notify_done","title":"Notify when pane finishes turn"}
+,{"id":"pane.open_transcript","title":"Open pane transcript"}
 ,{"id":"pane.pick","title":"Pick live agent pane","key":"g a"}
 ,{"id":"pane.pick_layout","title":"Pick mux layout","key":"g l"}
 ,{"id":"pane.restart","title":"Restart agent pane"}
@@ -1926,6 +1944,7 @@
 ,{"id":"pomodoro.toggle","title":"Toggle Pomodoro focus/pause","key":"g p"}
 ,{"id":"pr.approve","title":"Approve PR","key":"a"}
 ,{"id":"pr.babysit","title":"Babysit PR CI -> ready & reviewers"}
+,{"id":"pr.copy_number","title":"Copy PR number"}
 ,{"id":"pr.create","title":"Create GitHub PR (optional draft)"}
 ,{"id":"pr.diff","title":"Inspect PR diff","key":"D"}
 ,{"id":"pr.fix_checks","title":"Spawn agent to fix PR checks"}
@@ -1936,6 +1955,7 @@
 ,{"id":"pr.review","title":"Review PR with agent","key":"r"}
 ,{"id":"pr.work_reviews","title":"Spawn agent to work PR reviews"}
 ,{"id":"profile.open_pane","title":"Open pane with profile"}
+,{"id":"profile.set_default","title":"Set default model profile"}
 ,{"id":"project.add_context","title":"Save context item to project","key":"c"}
 ,{"id":"project.add_dir","title":"Assign directory to project"}
 ,{"id":"project.assign","title":"Assign to projects","key":"@"}
@@ -1957,6 +1977,8 @@
 ,{"id":"provider_usage.set_alert","title":"Set provider usage alert threshold"}
 ,{"id":"prs.open_link","title":"Open a link of a pull request"}
 ,{"id":"prs.read_now","title":"Read pull requests now"}
+,{"id":"qa_review.approve","title":"Approve QA review"}
+,{"id":"qa_review.reject","title":"Reject QA review"}
 ,{"id":"query.list","title":"List saved queries"}
 ,{"id":"query.open","title":"Open query in Data Explorer","key":"o"}
 ,{"id":"query.run","title":"Run JSON property query","key":"r"}
@@ -1969,6 +1991,8 @@
 ,{"id":"question.dismiss","title":"Dismiss question","key":"x"}
 ,{"id":"question.dismiss_ended","title":"Dismiss questions from ended panes"}
 ,{"id":"question.goto_source","title":"Go to question's source pane/turn"}
+,{"id":"question.reopen","title":"Reopen question"}
+,{"id":"question.save_context","title":"Save question as context"}
 ,{"id":"question.snooze","title":"Snooze question until later"}
 ,{"id":"question.submit_batch","title":"Submit batch questionnaire answers"}
 ,{"id":"question.to_task","title":"Create task from question"}
@@ -1983,6 +2007,8 @@
 ,{"id":"queue.take","title":"Take what is ready"}
 ,{"id":"queue.tick_work","title":"Check tag work queues"}
 ,{"id":"queue.use_commit","title":"Say for which commit an entry is ready"}
+,{"id":"queue_entry.give_back","title":"Give back queue entry"}
+,{"id":"queue_entry.open_run","title":"Open queue entry's run"}
 ,{"id":"record.clear_marks","title":"Clear all marks","key":"g X"}
 ,{"id":"record.copy","title":"Copy (yank) record","key":"y y"}
 ,{"id":"record.copy_id","title":"Copy record ID","key":"y i"}
@@ -2043,7 +2069,9 @@
 ,{"id":"rule.recent_changes","title":"Show rule recent changes"}
 ,{"id":"rule.test","title":"Dry-run transition rule"}
 ,{"id":"rule.toggle","title":"Toggle transition rule"}
+,{"id":"run.cancel","title":"Cancel pipeline run"}
 ,{"id":"run.open_folder","title":"Open run artifacts folder"}
+,{"id":"run.open_manifest","title":"Open run manifest"}
 ,{"id":"run.retry_failed","title":"Retry failed pipeline run"}
 ,{"id":"runlayer.find","title":"Find Runlayer tools"}
 ,{"id":"runlayer.run","title":"Run a Runlayer tool"}
@@ -2082,8 +2110,12 @@
 ,{"id":"slack.resolve","title":"Resolve Slack thread","key":"x"}
 ,{"id":"slack.send_reply","title":"Send a reply to Slack"}
 ,{"id":"slack_message.open_slack","title":"Open message in Slack"}
+,{"id":"snippet.ask_agent","title":"Ask an agent about snippet"}
 ,{"id":"snippet.copy","title":"Copy code snippet","key":"c"}
 ,{"id":"snippet.save_file","title":"Save snippet to file"}
+,{"id":"snippet.send_to_pane","title":"Send snippet to pane"}
+,{"id":"stage_log.resolve","title":"Resolve stage log issue"}
+,{"id":"stage_log.to_task","title":"Create fix task from stage log"}
 ,{"id":"step.create","title":"Create reusable pipeline step"}
 ,{"id":"step.move","title":"Reorder pipeline step"}
 ,{"id":"step.try_alone","title":"Try pipeline step standalone"}
@@ -2093,6 +2125,7 @@
 ,{"id":"summary.refresh","title":"Refresh summary reports"}
 ,{"id":"summary.toggle_read","title":"Toggle summary read status","key":"U"}
 ,{"id":"summary.toggle_replies","title":"Show or hide earlier replies","key":"Z"}
+,{"id":"summary_report.goto_source","title":"Go to summary source"}
 ,{"id":"summary_report.mark_all_read","title":"Mark all summary reports read"}
 ,{"id":"system.allow","title":"Allow the commands of a system source"}
 ,{"id":"system.free","title":"Free a place on the disk"}
@@ -2162,6 +2195,7 @@
 ,{"id":"task.toggle_gradient_speed","title":"Toggle running-agent gradient speed","key":"z g"}
 ,{"id":"task.toggle_notes","title":"Toggle inline task notes & links","key":"z n"}
 ,{"id":"task.tree","title":"Inspect task & subtasks"}
+,{"id":"theme.apply","title":"Apply theme"}
 ,{"id":"today.open_modal","title":"Open Today modal","key":"g Y"}
 ,{"id":"today.open_page","title":"Open Today page","key":"g y"}
 ,{"id":"today.sweep","title":"Run Today progress sweep"}
@@ -2180,9 +2214,13 @@
 ,{"id":"turn.answer","title":"Answer of a turn"}
 ,{"id":"turn.compare_agent","title":"Compare turn with another agent"}
 ,{"id":"turn.copy_prompt","title":"Copy turn prompt"}
+,{"id":"turn.copy_response","title":"Copy turn response"}
 ,{"id":"turn.create","title":"Create feed turn"}
 ,{"id":"turn.cycle_view","title":"Cycle card view","key":"f"}
+,{"id":"turn.extract_context","title":"Extract context items from turn","key":"y x"}
+,{"id":"turn.extract_pane_context","title":"Extract context items from turn's pane","key":"y X"}
 ,{"id":"turn.open_pane","title":"Open turn live pane","key":"v"}
+,{"id":"turn.open_transcript","title":"Open turn transcript"}
 ,{"id":"turn.reply","title":"Reply to turn","key":"r"}
 ,{"id":"turn.save_document","title":"Save turn answer as document"}
 ,{"id":"turn.save_prompt","title":"Save turn prompt as reusable prompt"}

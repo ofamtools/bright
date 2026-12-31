@@ -1,4 +1,47 @@
 [
+{"version":"v0.3.418","since":"v0.3.417",
+"keys":[
+{"what":"new","now":{"id":"bind.pane.live.extract_context","title":"extract context","action":"pane.extract_context","key":"ctrl+a x","mode":"minor.pane.live"}}
+,{"what":"new","now":{"id":"spec.pane.extract_context","title":"extract context","action":"pane.extract_context","key":"y x","mode":"minor.pane"}}
+,{"what":"new","now":{"id":"spec.turn.extract_context","title":"extract context","action":"turn.extract_context","key":"y x","mode":"minor.turn"}}
+,{"what":"new","now":{"id":"spec.turn.extract_pane_context","title":"extract pane ctx","action":"turn.extract_pane_context","key":"y X","mode":"minor.turn"}}
+],
+"actions":[
+{"what":"new","now":{"id":"agent_task.open_turn","title":"Open agent task's latest turn"}}
+,{"what":"new","now":{"id":"agent_task.promote_to_task","title":"Promote agent task to owner task"}}
+,{"what":"new","now":{"id":"code_file.ask_agent","title":"Ask an agent about code file"}}
+,{"what":"new","now":{"id":"comment.goto_target","title":"Go to comment target"}}
+,{"what":"new","now":{"id":"comment.to_task","title":"Create task from comment"}}
+,{"what":"new","now":{"id":"context.goto_source","title":"Go to context source record"}}
+,{"what":"new","now":{"id":"context.open","title":"Open context item"}}
+,{"what":"new","now":{"id":"decision.accept_recommended","title":"Accept recommended choice"}}
+,{"what":"new","now":{"id":"decision.goto_source","title":"Go to decision source"}}
+,{"what":"new","now":{"id":"decision.to_task","title":"Create task from decision"}}
+,{"what":"new","now":{"id":"link.copy_markdown","title":"Copy link as Markdown"}}
+,{"what":"new","now":{"id":"pane.copy_snapshot","title":"Copy cleaned pane snapshot"}}
+,{"what":"new","now":{"id":"pane.extract_context","title":"Extract context items from pane","key":"y x"}}
+,{"what":"new","now":{"id":"pane.open_transcript","title":"Open pane transcript"}}
+,{"what":"new","now":{"id":"pr.copy_number","title":"Copy PR number"}}
+,{"what":"new","now":{"id":"profile.set_default","title":"Set default model profile"}}
+,{"what":"new","now":{"id":"qa_review.approve","title":"Approve QA review"}}
+,{"what":"new","now":{"id":"qa_review.reject","title":"Reject QA review"}}
+,{"what":"new","now":{"id":"question.reopen","title":"Reopen question"}}
+,{"what":"new","now":{"id":"question.save_context","title":"Save question as context"}}
+,{"what":"new","now":{"id":"queue_entry.give_back","title":"Give back queue entry"}}
+,{"what":"new","now":{"id":"queue_entry.open_run","title":"Open queue entry's run"}}
+,{"what":"new","now":{"id":"run.cancel","title":"Cancel pipeline run"}}
+,{"what":"new","now":{"id":"run.open_manifest","title":"Open run manifest"}}
+,{"what":"new","now":{"id":"snippet.ask_agent","title":"Ask an agent about snippet"}}
+,{"what":"new","now":{"id":"snippet.send_to_pane","title":"Send snippet to pane"}}
+,{"what":"new","now":{"id":"stage_log.resolve","title":"Resolve stage log issue"}}
+,{"what":"new","now":{"id":"stage_log.to_task","title":"Create fix task from stage log"}}
+,{"what":"new","now":{"id":"summary_report.goto_source","title":"Go to summary source"}}
+,{"what":"new","now":{"id":"theme.apply","title":"Apply theme"}}
+,{"what":"new","now":{"id":"turn.copy_response","title":"Copy turn response"}}
+,{"what":"new","now":{"id":"turn.extract_context","title":"Extract context items from turn","key":"y x"}}
+,{"what":"new","now":{"id":"turn.extract_pane_context","title":"Extract context items from turn's pane","key":"y X"}}
+,{"what":"new","now":{"id":"turn.open_transcript","title":"Open turn transcript"}}
+]},
 {"version":"v0.3.417","since":"v0.3.416"},
 {"version":"v0.3.416","since":"v0.3.415"},
 {"version":"v0.3.415","since":"v0.3.414"},

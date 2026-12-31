@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.418",
+  "date": "2026-12-31",
+  "summary": "Extract context items (pane, turn, turn->pane) & 31 missing common noun actions",
+  "changes": [
+    {
+      "text": "Extract context items (pane, turn, turn->pane) & 31 missing common noun actions",
+      "look": "Press y x on a pane or turn (ctrl+a x in a live pane) to extract deduplicated context items, y X on a turn to extract from its linked pane, plus 31 high-value common actions across 18 nouns (context, "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.417",
   "date": "2026-12-31",
   "summary": "Inspector Wave 3a+3b: Sub-region focus (ByPane, Nouns, Custom) & file/step records",
