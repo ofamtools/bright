@@ -210,6 +210,9 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	}
 	switch a.ui.currentOverlay() {
 	case overlayPalette, overlayActions:
+		if a.actionsShowScopes(a.ui.currentOverlay()) {
+			return a.actionsMotionTarget(facts, boxH)
+		}
 		n := len(a.overlayActionsList(facts))
 		return list(a.ui.overlayCursor(), n, overlayVisibleRows(boxH, n, 4))
 	case overlayHelp:

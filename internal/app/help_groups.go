@@ -326,24 +326,33 @@ func layoutHelpDisplayRows(rows []helpDisplayRow, variant sectionhead.Variant, p
 	return placed, y
 }
 
+func (a *App) settleOverlaySectionScroll(curLine, hdrTop int, hasHdr bool, totalLines, maxRows int) int {
+	if totalLines <= 0 || maxRows <= 0 {
+		a.ui.scrollOverlay(0)
+		return 0
+	}
+	startLine, _ := a.ui.settleOverlayScroll(curLine, totalLines, maxRows, a.ui.scrolloff())
+	if hasHdr && startLine > hdrTop && curLine-hdrTop+1 <= maxRows {
+		startLine = hdrTop
+		a.ui.scrollOverlay(startLine)
+	}
+	return startLine
+}
+
 func (a *App) settleHelpByModeScroll(placed []helpPlacedRow, curRow, totalLines, maxRows int) int {
 	if len(placed) == 0 || maxRows <= 0 {
 		a.ui.scrollOverlay(0)
 		return 0
 	}
-	curLine := placed[curRow].startY
-	startLine, _ := a.ui.settleOverlayScroll(curLine, totalLines, maxRows, a.ui.scrolloff())
+	hasHdr, hdrTop := false, 0
 	if curRow > 0 && placed[curRow-1].row.isHeader {
-		hdrTop := placed[curRow-1].startY
-		if startLine > hdrTop && curLine-hdrTop+1 <= maxRows {
-			startLine = hdrTop
-			a.ui.scrollOverlay(startLine)
-		}
+		hasHdr = true
+		hdrTop = placed[curRow-1].startY
 	}
-	return startLine
+	return a.settleOverlaySectionScroll(placed[curRow].startY, hdrTop, hasHdr, totalLines, maxRows)
 }
 
-func (a *App) drawHelpHeaderClipped(x, w, y, maxH, skip int, hdr sectionhead.Header, pal render.Palette) int {
+func (a *App) drawSectionHeaderClipped(x, w, y, maxH, skip int, hdr sectionhead.Header, pal render.Palette) int {
 	if maxH <= 0 || w <= 0 {
 		return 0
 	}
@@ -401,7 +410,7 @@ func (a *App) drawHelpByModeRows(frame *ModalFrame, entries []helpBindingItem, c
 		rem := maxRows - rendered
 		if p.row.isHeader {
 			skip := max(0, startLine-p.startY)
-			n := a.drawHelpHeaderClipped(x, iw, y, rem, skip, p.header, pal)
+			n := a.drawSectionHeaderClipped(x, iw, y, rem, skip, p.header, pal)
 			y += n
 			rendered += n
 			continue

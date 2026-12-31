@@ -9,6 +9,8 @@ import (
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/o-tui/sectionhead"
 )
 
 func TestCommandListOrder(t *testing.T) {
@@ -401,5 +403,283 @@ func TestFilteringPreservesScopeAndPrefixOrderInPlace(t *testing.T) {
 			t.Fatalf("filtered `:` broke ContextChain order at %s: scope %d after %d", e.spec.ID, e.scope, lastScope)
 		}
 		lastScope = e.scope
+	}
+}
+
+func TestContextualActionsSectionHeaderVariantsAndWhitespace(t *testing.T) {
+	// Verify exact row heights for first and subsequent scope headers across all variants.
+	sampleRows := []actionDisplayRow{
+		{isHeader: true, header: actionScopeHeader{scope: keymap.ScopeNoun, title: "Dots owner", subtitle: "task", cue: "THIS RECORD", count: 2, tone: "amber"}},
+		{entryIdx: 0},
+		{entryIdx: 1},
+		{isHeader: true, header: actionScopeHeader{scope: keymap.ScopePage, title: "Tasks", subtitle: "tasks", cue: "THIS PAGE", count: 1, tone: "blue"}},
+		{entryIdx: 2},
+	}
+	pal := render.DefaultPalette()
+	for _, tc := range []struct {
+		variant   sectionhead.Variant
+		firstH    int
+		secondH   int
+		totalLine int
+	}{
+		{sectionhead.VariantRoomy, 3, 3, 9},
+		{sectionhead.VariantRule, 2, 2, 7},
+		{sectionhead.VariantCompact, 1, 1, 5},
+	} {
+		placed, total := layoutActionDisplayRows(sampleRows, tc.variant, pal)
+		if placed[0].height != tc.firstH || placed[3].height != tc.secondH || total != tc.totalLine {
+			t.Errorf("variant %q: got firstH=%d secondH=%d total=%d, want %d %d %d",
+				tc.variant, placed[0].height, placed[3].height, total, tc.firstH, tc.secondH, tc.totalLine)
+		}
+	}
+
+	h := newDotsUI(t)
+	ctx := context.Background()
+	h.on(pageTasks, dotsOwner)
+	h.resize(160, 140)
+	h.press(";")
+
+	box := h.a.modalBox(h.a.chrome.modalBounds())
+	innerX, innerW := box.X+2, max(0, box.W-4)
+	_, scrH := h.a.screen.Size()
+	rowText := func(y int) string {
+		var b strings.Builder
+		for x := innerX; x < innerX+innerW; x++ {
+			r := h.a.screen.CellAt(x, y).Rune
+			if r == 0 {
+				r = ' '
+			}
+			b.WriteRune(r)
+		}
+		return b.String()
+	}
+	findHeaderRow := func(needle string) int {
+		for y := box.Y + 1; y < min(scrH, box.Y+box.H-1); y++ {
+			if strings.Contains(rowText(y), needle) {
+				return y
+			}
+		}
+		return -1
+	}
+
+	roomyScr := h.screen()
+	for _, want := range []string{"▸", "Dots owner", "THIS RECORD ·", "▸ Tasks", "THIS PAGE ·"} {
+		if !strings.Contains(roomyScr, want) {
+			t.Errorf("roomy `;` actions screen missing %q:\n%s", want, roomyScr)
+		}
+	}
+
+	// Both the first header (THIS RECORD) and subsequent headers (THIS PAGE) must have
+	// blank whitespace above and below, >=2 cells horizontal whitespace on both edges,
+	// and must never use pal.Focus.
+	activePal := h.a.ui.currentPalette()
+	for _, needle := range []string{"THIS RECORD ·", "▸ Tasks"} {
+		headerY := findHeaderRow(needle)
+		if headerY < box.Y+2 || headerY+1 >= box.Y+box.H-1 {
+			t.Fatalf("roomy `;` screen did not render header %q with room above/below:\n%s", needle, roomyScr)
+		}
+		if strings.TrimSpace(rowText(headerY-1)) != "" {
+			t.Errorf("roomy header %q must have blank whitespace row above it, got %q", needle, rowText(headerY-1))
+		}
+		if strings.TrimSpace(rowText(headerY+1)) != "" {
+			t.Errorf("roomy header %q must have blank whitespace row below it, got %q", needle, rowText(headerY+1))
+		}
+		hdrLine := rowText(headerY)
+		if !strings.HasPrefix(hdrLine, "  ") || !strings.HasSuffix(hdrLine, "  ") {
+			t.Errorf("roomy header %q must have >=2 cells horizontal whitespace on both sides: %q", needle, hdrLine)
+		}
+		for x := innerX; x < innerX+innerW; x++ {
+			c := h.a.screen.CellAt(x, headerY)
+			if c.FG == activePal.Focus || c.BG == activePal.Focus {
+				t.Fatalf("action section header %q cell at (%d,%d) used pal.Focus", needle, x, headerY)
+			}
+		}
+	}
+
+	// Jump to first GLOBAL entry to confirm its section header pulls into view too.
+	allEntries := h.a.overlayActionItems(h.a.currentFacts())
+	globalIdx := slices.IndexFunc(allEntries, func(e overlayActionItem) bool { return e.scope == keymap.ScopeGlobal })
+	if globalIdx < 0 {
+		t.Fatalf("missing global action in `;`")
+	}
+	*h.a.ui.overlayCursor() = globalIdx
+	globalScr := h.screen()
+	for _, want := range []string{"▸ Global", "GLOBAL ·"} {
+		if !strings.Contains(globalScr, want) {
+			t.Errorf("global-scrolled `;` screen missing %q:\n%s", want, globalScr)
+		}
+	}
+	*h.a.ui.overlayCursor() = 0
+
+	// Switch to rule variant: draws subtle horizontal hairline '─'.
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SectionHeaderStyleSetting}, "value", "rule"); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	ruleScr := h.screen()
+	ruleY := findHeaderRow("▸ Tasks")
+	if ruleY < 0 {
+		t.Fatalf("rule `;` screen missing Tasks header:\n%s", ruleScr)
+	}
+	if ruleLine := rowText(ruleY); !strings.Contains(ruleLine, "─") {
+		t.Errorf("rule variant header must include hairline '─', got %q", ruleLine)
+	}
+
+	// Switch to compact variant: single-row header with action immediately below.
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SectionHeaderStyleSetting}, "value", "compact"); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	compactScr := h.screen()
+	cHeaderY := findHeaderRow("▸ Tasks")
+	if cHeaderY < 0 || cHeaderY+1 >= box.Y+box.H-1 {
+		t.Fatalf("compact `;` screen missing Tasks header:\n%s", compactScr)
+	}
+	if strings.TrimSpace(rowText(cHeaderY+1)) == "" {
+		t.Errorf("compact header should be single-row with action immediately below, got blank row")
+	}
+
+	// Narrow modal width (iw < 56) still renders sectionhead headers cleanly.
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SectionHeaderStyleSetting}, "value", "roomy"); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	h.resize(58, 30)
+	narrowScr := h.screen()
+	if !strings.Contains(narrowScr, "▸") || !strings.Contains(narrowScr, "THIS RECORD") {
+		t.Errorf("narrow modal `;` must still render sectionhead headers:\n%s", narrowScr)
+	}
+
+	// Opt-out ui.actions_group_by_scope=false falls back cleanly to flat list without section headers.
+	h.resize(140, 50)
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.actions_group_by_scope"}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	flatScr := h.screen()
+	for _, forbid := range []string{"THIS RECORD ·", "THIS PAGE ·", "GLOBAL ·", "▸ Tasks", "▸ Global"} {
+		if strings.Contains(flatScr, forbid) {
+			t.Errorf("with ui.actions_group_by_scope=false, section header %q must be hidden:\n%s", forbid, flatScr)
+		}
+	}
+}
+
+func TestContextualActionsMultiRowHeaderScrollingInShortViewport(t *testing.T) {
+	h := newDotsUI(t)
+	h.on(pageTasks, dotsOwner)
+	h.resize(100, 22)
+	h.press(";")
+	if h.a.ui.isOverlayInsert() {
+		h.press("esc")
+	}
+
+	entries := h.a.overlayActionItems(h.a.currentFacts())
+	if len(entries) < 10 {
+		t.Fatalf("expected >=10 contextual actions, got %d", len(entries))
+	}
+
+	// Step down through several actions, step back up, jump to bottom (G), and back to top (g g).
+	for range 8 {
+		h.press("j")
+	}
+	_ = h.screen()
+	h.press("k")
+	_ = h.screen()
+
+	h.press("G")
+	bottomScr := h.screen()
+	last := entries[len(entries)-1].spec
+	if !strings.Contains(bottomScr, last.ID) {
+		t.Errorf("bottom-scrolled short viewport missing last action %q:\n%s", last.ID, bottomScr)
+	}
+
+	h.press("g")
+	h.press("g")
+	topScr := h.screen()
+	first := entries[0].spec
+	if !strings.Contains(topScr, "THIS RECORD") || !strings.Contains(topScr, first.ID) {
+		t.Errorf("top-scrolled short viewport missing first header or action %q:\n%s", first.ID, topScr)
+	}
+}
+
+func TestContextualPaletteSectionHeadersVsFlatDefault(t *testing.T) {
+	h := newDotsUI(t)
+	ctx := context.Background()
+	h.on(pageTasks, dotsOwner)
+	h.resize(160, 140)
+
+	// Default flat `:` Command Palette renders zero section headers.
+	h.press(":")
+	flatScr := h.screen()
+	for _, forbid := range []string{"THIS RECORD ·", "THIS PAGE ·", "GLOBAL ·", "OTHER ·"} {
+		if strings.Contains(flatScr, forbid) {
+			t.Errorf("flat `:` palette must not render section header %q:\n%s", forbid, flatScr)
+		}
+	}
+
+	// Opt-in contextual `:` Command Palette (ui.palette_contextual=true) renders sectionhead headers.
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.palette_contextual"}, "value", true); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	if h.a.ui.isOverlayInsert() {
+		h.press("esc")
+	}
+	ctxScr := h.screen()
+	for _, want := range []string{"THIS RECORD ·", "▸ Tasks", "THIS PAGE ·"} {
+		if !strings.Contains(ctxScr, want) {
+			t.Errorf("contextual `:` palette missing section header %q:\n%s", want, ctxScr)
+		}
+	}
+	palEntries := h.a.overlayActionItems(h.a.currentFacts())
+	for _, tc := range []struct {
+		scope keymap.Scope
+		want  []string
+	}{
+		{keymap.ScopeGlobal, []string{"▸ Global", "GLOBAL ·"}},
+		{keymap.ScopeOther, []string{"▸ Other", "OTHER ·"}},
+	} {
+		idx := slices.IndexFunc(palEntries, func(e overlayActionItem) bool { return e.scope == tc.scope })
+		if idx < 0 {
+			t.Fatalf("contextual `:` palette missing scope %v", tc.scope)
+		}
+		*h.a.ui.overlayCursor() = idx
+		scr := h.screen()
+		for _, want := range tc.want {
+			if !strings.Contains(scr, want) {
+				t.Errorf("contextual `:` palette scrolled to %v missing %q:\n%s", tc.scope, want, scr)
+			}
+		}
+	}
+}
+
+func TestContextualActionsRelatedScopeSectionHeader(t *testing.T) {
+	a, _, _ := newReplyRig(t, 140, 100)
+	showAt(t, a, pageFeed, "turn-7")
+	press(a, ";")
+
+	entries := a.overlayActionItems(a.currentFacts())
+	scr := strings.Join(frameRows(a), "\n")
+	if !strings.Contains(scr, "THIS RECORD ·") {
+		t.Errorf("`;` on turn missing THIS RECORD header:\n%s", scr)
+	}
+	for _, tc := range []struct {
+		scope keymap.Scope
+		want  []string
+	}{
+		{keymap.ScopeRelated, []string{"▸ Related", "RELATED ·"}},
+		{keymap.ScopePage, []string{"▸ Feed", "THIS PAGE ·"}},
+	} {
+		idx := slices.IndexFunc(entries, func(e overlayActionItem) bool { return e.scope == tc.scope })
+		if idx < 0 {
+			t.Fatalf("`;` on turn missing scope %v", tc.scope)
+		}
+		*a.ui.overlayCursor() = idx
+		scrolled := strings.Join(frameRows(a), "\n")
+		for _, want := range tc.want {
+			if !strings.Contains(scrolled, want) {
+				t.Errorf("`;` on turn scrolled to %v missing %q:\n%s", tc.scope, want, scrolled)
+			}
+		}
 	}
 }

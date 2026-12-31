@@ -328,28 +328,16 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		maxRows := frame.bodyRows(previewH)
 		keysFirst := a.ui.settingBool("ui.command_keys_first", true)
 		match := a.search.paletteMatcher()
-		showScopes := a.ui.settingBool("ui.actions_group_by_scope", true) && iw >= 56 && (isActions || a.ui.settingBool("ui.palette_contextual", false))
+		showScopes := a.actionsShowScopes(curOverlay)
 		recHdr := a.focusedRecordScopeHeader(pal)
-		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.ui.scrolloff())
-		frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, recHdr, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
-			entry := entries[i]
-			sp := entry.spec
-			idW := min(26, max(16, rowW/4))
-			keyW := 12
-			if showScopes {
-				keyW = 10
-			}
-			titleW := max(rowW-idW-keyW-2, 8)
-			if keysFirst {
-				a.screen.DrawTruncated(rowX, y, keyW-1, entry.key, pal.Amber, bg, vt.AttrBold)
-				a.chrome.drawFound(rowX+keyW, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
-				a.chrome.drawFound(rowX+rowW-idW, y, idW, sp.ID, pal.Muted, bg, 0, match, pal)
-			} else {
-				a.chrome.drawFound(rowX, y, idW, sp.ID, pal.Cyan, bg, vt.AttrBold, match, pal)
-				a.chrome.drawFound(rowX+idW+1, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
-				a.screen.DrawTruncated(rowX+rowW-keyW, y, keyW, entry.key, pal.Amber, bg, 0)
-			}
-		})
+		if showScopes {
+			a.drawActionsGroupedRows(frame, entries, cur, maxRows, facts, recHdr, keysFirst, match, pal)
+		} else {
+			start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.ui.scrolloff())
+			frame.drawRows(start, len(entries), cur, maxRows, func(i, rowX, rowW, y int, bg vt.Color) {
+				a.drawActionRow(entries[i], rowX, rowW, y, bg, keysFirst, false, match, pal)
+			})
+		}
 		if previewH > 0 {
 			entry := entries[cur]
 			sp := entry.spec
