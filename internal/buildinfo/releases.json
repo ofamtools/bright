@@ -1,4 +1,12 @@
 [
+{"version":"v0.3.426","since":"v0.3.425",
+"keys":[
+{"what":"new","now":{"id":"bind.tasks.modal.list_new","title":"new list","action":"ui.page.command","key":"n","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true && !finding"}}
+,{"what":"new","now":{"id":"bind.tasks.modal.list_new_shift","title":"new list","action":"ui.page.command","key":"N","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true && !finding"}}
+,{"what":"new","now":{"id":"bind.tasks.modal.list_pin","title":"toggle pin","action":"ui.page.command","key":"p","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true"}}
+,{"what":"new","now":{"id":"bind.tasks.modal.list_rename","title":"rename list","action":"ui.page.command","key":"r","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true"}}
+,{"what":"new","now":{"id":"bind.tasks.modal.list_states","title":"edit list states","action":"ui.page.command","key":"S","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true"}}
+]},
 {"version":"v0.3.425","since":"v0.3.424"},
 {"version":"v0.3.424","since":"v0.3.423"},
 {"version":"v0.3.423","since":"v0.3.422",

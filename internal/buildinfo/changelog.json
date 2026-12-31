@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.426",
+  "date": "2026-12-31",
+  "summary": "UX/SSOT: Fix task modal so it is checklist-based (chec-3421fd6c)",
+  "changes": [
+    {
+      "text": "UX/SSOT: Fix task modal so it is checklist-based (chec-3421fd6c)",
+      "look": "Adopts shared checklisttree SSOT in Tasks modal, fixes checklist_item done-section partitioning, outdent levels, and spurious blank-task creation, and adds declarative sidebar CRUD bindings (opt-out: "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.425",
   "date": "2026-12-31",
   "summary": "SSOT Wave E4: Burn final 133 hardcoded ui_key_debt hints (134 -> 1!)",

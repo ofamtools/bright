@@ -1,4 +1,4 @@
-{"version":"v0.3.425",
+{"version":"v0.3.426",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -717,6 +717,11 @@
 ,{"id":"bind.tasks.list_unfold_arrow","title":"unfold","action":"task.fold","key":"right","mode":"minor.page.tasks","when":"tasksList==one && !dotFocused"}
 ,{"id":"bind.tasks.lists_enter","title":"open list","action":"ui.page.command","key":"enter","mode":"minor.page.tasks","when":"listsFocus==true"}
 ,{"id":"bind.tasks.modal.edit_enter","title":"edit task","action":"ui.page.command","key":"enter","mode":"picker","when":"tasksModal==true"}
+,{"id":"bind.tasks.modal.list_new","title":"new list","action":"ui.page.command","key":"n","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true && !finding"}
+,{"id":"bind.tasks.modal.list_new_shift","title":"new list","action":"ui.page.command","key":"N","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true && !finding"}
+,{"id":"bind.tasks.modal.list_pin","title":"toggle pin","action":"ui.page.command","key":"p","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true"}
+,{"id":"bind.tasks.modal.list_rename","title":"rename list","action":"ui.page.command","key":"r","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true"}
+,{"id":"bind.tasks.modal.list_states","title":"edit list states","action":"ui.page.command","key":"S","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true"}
 ,{"id":"bind.tasks.paste.edit_space","title":"paste space","action":"ui.page.command","key":"enter","mode":"paste","when":"page==tasks && pageEditing && taskEditing==true || tasksModal==true && taskEditing==true"}
 ,{"id":"bind.tasks.paste.hub_newline","title":"newline","action":"ui.page.command","key":"enter","mode":"paste","when":"page==tasks && pageEditing && composing==true"}
 ,{"id":"bind.today.checklist","title":"today checklist","action":"ui.page.command","key":"enter","mode":"minor.page.today"}
