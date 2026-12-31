@@ -90,6 +90,8 @@ type NounSchema struct {
 	ParentProp  string         `json:"parentProp,omitempty"`
 	Columns     []string       `json:"columns,omitempty"`
 	Properties  []PropertySpec `json:"properties"`
+	// OpensOn names the page for opening records of this noun.
+	OpensOn string `json:"opensOn,omitempty"`
 	// ShowView names the default Show view record for this noun (e.g. "task.show").
 	ShowView string `json:"showView,omitempty"`
 	// Views names the view record that draws this noun in each shape, such as "show" or "show:<origin>".
@@ -179,6 +181,7 @@ func (rec Record) NounSchema() NounSchema {
 		b, _ := json.Marshal(views)
 		_ = json.Unmarshal(b, &ns.Views)
 	}
+	ns.OpensOn = strings.TrimSpace(rec.StringProp(OpensOnProp))
 	ns.ShowInDotBar = strings.TrimSpace(rec.StringProp(ShowInDotBarProp))
 	ns.ShowView = strings.TrimSpace(rec.StringProp("showView"))
 	if ns.Views != nil && strings.TrimSpace(ns.Views["show"]) != "" {

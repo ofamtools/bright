@@ -24,6 +24,9 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 			"title": n.Plural, "labelProp": n.EffectiveLabelProp(), "plural": n.Plural, "icon": n.Icon, "color": n.Color,
 			"description": n.Description, "minorMode": n.MinorMode, "parentProp": n.ParentProp, "columns": n.Columns, "properties": n.Properties,
 		}
+		if n.OpensOn != "" {
+			props[domain.OpensOnProp] = n.OpensOn
+		}
 		if len(n.Also) > 0 {
 			props["also"] = n.Also
 		}

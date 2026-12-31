@@ -195,6 +195,16 @@ func DescribeProgram(ctx context.Context, st *store.Store, k *domain.AIKindState
 		req.WriteMode = cfg.WriteMode
 	case domain.AITopics:
 		req, settings = TopicRequest(ctx, st, ""), []string{domain.TopicsHarnessSetting, domain.TopicsModelSetting}
+	case domain.AIAgentTasks:
+		req = agentTaskRequest(ctx, st, "")
+		if setting, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.AgentTasksAutoExtractSetting}); err == nil {
+			k.On, k.Note = setting.BoolProp("value"), setting.StringProp("description")
+		}
+		settings = []string{
+			domain.AgentTasksAutoExtractSetting, domain.AgentTasksCallsPerHourSetting,
+			domain.AgentTasksIntervalSecSetting, domain.AgentTasksBatchMaxTurnsSetting,
+			domain.TopicsHarnessSetting, domain.TopicsModelSetting, "summary.timeout_sec",
+		}
 	case domain.AIMessageCheck:
 		req, settings = judgeReq, []string{domain.CheckerHarnessSetting, domain.CheckerModelSetting}
 	}

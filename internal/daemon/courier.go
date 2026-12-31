@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 // startCourier runs in the daemon, because it holds the panes when no app is open.
@@ -11,13 +13,20 @@ func (s *Server) startCourier() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.courier = s.dispatcher.StartCourier(s.mux)
+	if !workers.NoExec() {
+		s.agentTasks = workers.NewAgentTaskExtractor(s.store)
+		s.agentTasks.Start()
+	}
 }
 
 func (s *Server) stopCourier() {
 	s.mu.Lock()
-	courier := s.courier
-	s.courier = nil
+	courier, agentTasks := s.courier, s.agentTasks
+	s.courier, s.agentTasks = nil, nil
 	s.mu.Unlock()
+	if agentTasks != nil {
+		agentTasks.Stop()
+	}
 	if courier != nil {
 		courier.Stop()
 	}

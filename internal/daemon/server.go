@@ -29,6 +29,7 @@ import (
 	"ofam.dev/mabuchii/internal/signals"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/mabuchii/internal/web"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 // Server is the detached background multiplexer, pipeline, scheduler, and signal-capture host.
@@ -50,6 +51,7 @@ type Server struct {
 	webSrv      *web.Server
 	git         *gitWatch
 	courier     *dispatch.Courier
+	agentTasks  *workers.AgentTaskExtractor
 	tidy        *historyTidy
 	usage       *usageRefresher
 	sources     *watch.Watcher    // reads the pull requests

@@ -78,8 +78,14 @@ func tellingTurns(turns []Record) (telling []Record, others int) {
 
 // RenderTurnSummaryContext is all that a model gets of a turn: the prompt and the answer.
 func RenderTurnSummaryContext(turn Record) string {
-	return "Prompt:\n" + middleOut(HideLikelySecrets(strings.TrimSpace(WithoutOffLimitsNote(turn.StringProp("prompt")))), summaryPromptLength) +
-		"\n\nResponse:\n" + shortReplies(HideLikelySecrets(strings.TrimSpace(turn.StringProp("response"))), summaryAnswerLength)
+	prompt, answer := TurnSummaryTexts(turn.StringProp("prompt"), turn.StringProp("response"))
+	return "Prompt:\n" + prompt + "\n\nResponse:\n" + answer
+}
+
+// TurnSummaryTexts prepares separate, redacted excerpts for helpers that read an exchange.
+func TurnSummaryTexts(prompt, answer string) (string, string) {
+	return middleOut(HideLikelySecrets(strings.TrimSpace(WithoutOffLimitsNote(prompt))), summaryPromptLength),
+		shortReplies(HideLikelySecrets(strings.TrimSpace(answer)), summaryAnswerLength)
 }
 
 // shortReplies shortens a long response. Of several replies the first one keeps half of the room,

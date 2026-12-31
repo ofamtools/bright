@@ -19,12 +19,15 @@ const (
 	AITurnSummary  = "turn_summary"
 	AISummary      = "summary"
 	AITopics       = "topics"
+	AIAgentTasks   = "agent_tasks"
 	AIMessageCheck = "message_check"
 	AIHelper       = "helper"
 )
 
 // AIKinds are the calls that Bright makes itself, in the order to show them.
-func AIKinds() []string { return []string{AITurnSummary, AISummary, AITopics, AIMessageCheck} }
+func AIKinds() []string {
+	return []string{AITurnSummary, AISummary, AITopics, AIMessageCheck, AIAgentTasks}
+}
 
 // AIKindName is what people call a kind.
 func AIKindName(kind string) string {
@@ -35,6 +38,8 @@ func AIKindName(kind string) string {
 		return "Summaries"
 	case AITopics:
 		return "Topics"
+	case AIAgentTasks:
+		return "Agent tasks"
 	case AIMessageCheck:
 		return "Message check"
 	}

@@ -1,0 +1,82 @@
+{
+  "nouns": [
+    {
+      "kind": "agent_task",
+      "labelProp": "title",
+      "plural": "Agent Tasks",
+      "icon": "◇",
+      "color": "teal",
+      "description": "Work you asked agents to do, with the original prompts and the progress they reported.",
+      "opensOn": "agent_tasks",
+      "columns": ["title", "agentStatus", "request", "projectId", "paneId", "lastTurnId"],
+      "properties": [
+        {"name": "title", "type": "string"},
+        {"name": "request", "type": "markdown", "description": "What you asked for, including follow-ups in your own terms."},
+        {
+          "name": "agentStatus",
+          "type": "enum",
+          "label": "Agent Status",
+          "description": "The last status the agent reported.",
+          "options": ["requested", "working", "blocked", "needs_you", "in_review", "handed_in", "done", "failed", "cancelled"],
+          "default": "requested"
+        },
+        {"name": "evidence", "type": "json", "label": "Context & Evidence", "description": "Original prompts and highlighted excerpts from each exchange."},
+        {"name": "updates", "type": "json", "label": "Agent Status Updates", "description": "What the agent reported, in chronological order."},
+        {"name": "paneId", "type": "ref", "targetKind": "pane"},
+        {"name": "taskId", "type": "ref", "targetKind": "task"},
+        {"name": "projectId", "type": "ref", "targetKind": "project"},
+        {"name": "laneId", "type": "ref", "targetKind": "lane"},
+        {"name": "lastTurnId", "type": "ref", "targetKind": "turn"},
+        {"name": "unread", "type": "bool", "default": true},
+        {"name": "starred", "type": "bool", "default": false},
+        {"name": "pinned", "type": "bool", "default": false},
+        {"name": "tags", "type": "tags"}
+      ]
+    }
+  ],
+  "fields": {
+    "turn": [
+      {
+        "name": "agentTaskCheckedAt",
+        "label": "Checked for Agent Tasks",
+        "type": "datetime",
+        "description": "When the helper checked this exchange for work you requested.",
+        "history": "latest"
+      }
+    ]
+  },
+  "settings": {
+    "agent_tasks.auto_extract": {
+      "category": "agents",
+      "title": "Find Agent Tasks Automatically",
+      "description": "Let a helper read finished exchanges to record your requests and the progress agents report.",
+      "value": true,
+      "valueType": "bool"
+    },
+    "agent_tasks.calls_per_hour": {
+      "category": "agents",
+      "title": "Agent Task Calls per Hour",
+      "description": "Maximum helper calls in an hour to find agent tasks. Zero stops calls.",
+      "min": 0,
+      "value": 60,
+      "valueType": "int"
+    },
+    "agent_tasks.interval_sec": {
+      "category": "agents",
+      "title": "Agent Task Check Interval",
+      "description": "Seconds between checks for finished exchanges.",
+      "min": 1,
+      "unit": "seconds",
+      "value": 60,
+      "valueType": "int"
+    },
+    "agent_tasks.batch_max_turns": {
+      "category": "agents",
+      "title": "Agent Task Turns per Call",
+      "description": "Maximum number of exchanges to check together in one helper call.",
+      "min": 1,
+      "value": 8,
+      "valueType": "int"
+    }
+  }
+}
