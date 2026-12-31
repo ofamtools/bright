@@ -41,7 +41,8 @@ func (f fakeSnap) Find(kind, query string) []domain.Record {
 	return out
 }
 
-func (f fakeSnap) Search() string { return f.search }
+func (f fakeSnap) Search() string                    { return f.search }
+func (f fakeSnap) Flag(_ string, fallback bool) bool { return fallback }
 
 func seedSnap() fakeSnap {
 	return fakeSnap{
@@ -117,9 +118,36 @@ func TestQAReviewSideNavApproveRejectAndOpenScreen(t *testing.T) {
 		b.WriteByte('\n')
 	}
 	out := b.String()
-	for _, want := range []string{"QA Review", "SCREENS TO REVIEW", "WHAT TO TEST", "Open Screen", "Approve", "Reject"} {
+	for _, want := range []string{"QA Review", "SCREENS TO REVIEW", "WHAT TO TEST", "Open Screen", "Approve", "Reject", "1. Open pane.send", "TOTAL", "APPROVED"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("rendered screen missing %q:\n%s", want, out)
+		}
+	}
+
+	// Verify declarative hit zones for filter chips (including empty ID for All), actions, and rail items.
+	wantHit := func(kind, id string) bool {
+		for y := range 40 {
+			for x := range 140 {
+				for _, z := range sc.HitsAt(x, y) {
+					if z.Kind == kind && z.ID == id && z.Rect.W > 0 && z.Rect.H > 0 {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	for _, tc := range [][2]string{
+		{"qa_filter", ""},
+		{"qa_filter", domain.QAReviewPending},
+		{"qa_filter", domain.QAReviewApproved},
+		{"qa_action", "open_screen"},
+		{"qa_action", "approve"},
+		{"qa_item", "qa-1"},
+		{"qa_item", "qa-2"},
+	} {
+		if !wantHit(tc[0], tc[1]) {
+			t.Fatalf("missing hit zone kind=%q id=%q", tc[0], tc[1])
 		}
 	}
 }

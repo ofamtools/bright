@@ -21,6 +21,8 @@ func (d data) Record(ref domain.Ref) (domain.Record, bool) {
 	return rec, ok
 }
 
+func (d data) Flag(_ string, fallback bool) bool { return fallback }
+
 func task(title string, archived bool) domain.Record {
 	return domain.Record{Kind: "task", ID: "t1", Props: map[string]any{"title": title, "archived": archived}}
 }
@@ -119,10 +121,14 @@ func TestDrawChangesNothing(t *testing.T) {
 			text.WriteRune(max(' ', screen.CellAt(x, y).Rune))
 		}
 	}
-	for _, want := range []string{"Change Set #7", "- old: (none)", "+ new: a ↵ b"} {
+	for _, want := range []string{"Change Set #7", "ADDED", "- old: (none)", "+ new: a ↵ b"} {
 		if !strings.Contains(text.String(), want) {
 			t.Errorf("frame lacks %q", want)
 		}
+	}
+	// Clicking crumb back emits Back effect.
+	if got := only(t, p.Do(page.Click{Kind: "crumb", ID: "back"}, s)); got != (page.Back{Else: domain.Ref{Kind: "task", ID: "t1"}}) {
+		t.Errorf("crumb click = %+v, want back", got)
 	}
 }
 

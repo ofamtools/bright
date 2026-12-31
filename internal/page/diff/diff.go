@@ -1,5 +1,5 @@
 // Package diff is the Diff page: one change set of a record, field by field, to undo or to
-// edit and apply again.
+// edit and apply again. How it looks is in view.json.
 package diff
 
 import (
@@ -8,18 +8,21 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
-	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/page/declarative"
 )
 
-// Page holds the open change set and the cursor over its fields.
+// Page holds the open change set and its declarative view host.
 type Page struct {
 	change domain.ChangeSet
-	fields list.List
+	host   *declarative.Host
 }
 
 // Spec registers the page.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return &Page{} }, Keys: keys()}
+	return page.Spec{
+		New:  func() page.Page { p := &Page{}; p.ensureHost(); return p },
+		Keys: keys(),
+	}
 }
 
 // keys keeps only bindings that cannot live in minor.page.diff: g (prefix of normal g-chords),
@@ -33,41 +36,63 @@ func keys() []page.Key {
 	}
 }
 
+func (p *Page) curIdx() int {
+	if p.host != nil {
+		if i, ok := p.host.Current(); ok && i >= 0 && i < len(p.change.Changes) {
+			return i
+		}
+	}
+	return 0
+}
+
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	rec, ok := focused(p.change, s)
+	cur := page.Cursor{At: p.curIdx(), Size: len(p.change.Changes), Chrome: chrome, RowHeight: linesPerItem}
+	if p.host != nil {
+		hf := p.host.Facts(s)
+		cur.ViewTop, cur.ViewBottom, cur.HasViewport = hf.Cursor.ViewTop, hf.Cursor.ViewBottom, hf.Cursor.HasViewport
+	}
 	return page.Facts{
 		Focused: rec, HasFocused: ok,
 		Badge:  page.Badge{Text: fmt.Sprintf("↺ DIFF #%d", p.change.Seq), Color: "amber"},
-		Cursor: page.Cursor{At: p.fields.At(len(p.change.Changes)), Size: len(p.change.Changes), Chrome: chrome, RowHeight: linesPerItem},
+		Cursor: cur,
 		Extra:  map[string]string{"nestedNav": "true"}, // esc leaves the page
 	}
 }
 
-func (p *Page) Do(in page.Intent, _ page.Snapshot) []page.Effect {
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	p.ensureHost()
+	return p.host.Do(in, s)
+}
+
+func (p *Page) do(in page.Intent, _ page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.ShowChange:
 		p.change = in.Change
-		p.fields.Reset()
-		return status(fmt.Sprintf("Diff #%d (%s) · %d change(s) · u undo field · e edit old value · U undo all · esc back", in.Change.Seq, in.Change.Ref, len(in.Change.Changes)))
-	case page.Select:
-		p.fields.Select(in.Index, len(p.change.Changes))
+		p.host.Reset()
+		return status(fmt.Sprintf("Diff #%d (%s) · %d change(s) · u undo field · e edit old value · U undo all · esc back", in.Change.Seq, in.Change.Ref, len(in.Change.Changes))), true
+	case page.Click:
+		if in.Kind == "crumb" && in.ID == "back" {
+			return p.command("back"), true
+		}
+		return nil, in.Kind != "row"
 	case page.Command:
-		return p.command(in.Name)
+		return p.command(in.Name), true
 	case page.Undone:
-		return p.undone(in)
+		return p.undone(in), true
 	}
-	return nil
+	return nil, false
 }
 
 func (p *Page) command(name string) []page.Effect {
 	cs, n := p.change, len(p.change.Changes)
 	switch name {
 	case "next":
-		p.fields.Move(1, n)
+		p.host.Select(min(p.curIdx()+1, max(0, n-1)))
 	case "previous":
-		p.fields.Move(-1, n)
+		p.host.Select(max(0, p.curIdx()-1))
 	case "first":
-		p.fields.Reset()
+		p.host.Select(0)
 	case "undo":
 		if n == 0 {
 			return failed("No field changes to undo")
@@ -94,9 +119,7 @@ func (p *Page) command(name string) []page.Effect {
 }
 
 // field is the change under the cursor. The set must have one.
-func (p *Page) field() domain.FieldChange {
-	return p.change.Changes[p.fields.At(len(p.change.Changes))]
-}
+func (p *Page) field() domain.FieldChange { return p.change.Changes[p.curIdx()] }
 
 func (p *Page) undone(u page.Undone) []page.Effect {
 	if u.Err != nil {

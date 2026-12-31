@@ -1,0 +1,170 @@
+{
+  "ID": "diff",
+  "Shape": "page",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "box",
+    "when": "!small",
+    "args": {"fill": "bg", "pad": [0, 3, 0, 3]},
+    "children": [
+      {
+        "use": "grid",
+        "args": {"tracks": ["0/*@107", "*/106@107", "0/*@107"]},
+        "children": [
+          {"use": "box"},
+          {
+            "use": "rows",
+            "args": {"tracks": [1, 1, 1, 1, 1, "*", 1, 1]},
+            "children": [
+              {"use": "box"},
+              {
+                "use": "box",
+                "args": {"pad": [0, 1, 0, 1]},
+                "children": [
+                  {
+                    "use": "box",
+                    "args": {"hit": "crumb", "hitID": "back"},
+                    "children": [
+                      {"use": "text", "args": {"prop": "crumb", "tone": "muted", "weight": "italic"}}
+                    ]
+                  },
+                  {"use": "canvas", "args": {"name": "scroll"}}
+                ]
+              },
+              {
+                "use": "box",
+                "args": {"pad": [0, 1, 0, 1]},
+                "children": [
+                  {
+                    "use": "line",
+                    "args": {"gap": 1},
+                    "children": [
+                      {"use": "text", "args": {"prop": "head", "tone": "text", "weight": "bold"}},
+                      {
+                        "use": "box",
+                        "when": "undone",
+                        "args": {"fill": "muted"},
+                        "children": [
+                          {"use": "text", "args": {"text": " UNDONE ", "tone": "bg", "weight": "bold", "cut": true}}
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "use": "box",
+                "args": {"pad": [0, 1, 0, 1]},
+                "children": [
+                  {"use": "text", "args": {"prop": "hints", "tone": "cyan"}}
+                ]
+              },
+              {
+                "use": "box",
+                "args": {"pad": [0, 1, 0, 1]},
+                "children": [
+                  {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}
+                ]
+              },
+              {
+                "use": "box",
+                "children": [
+                  {
+                    "use": "box",
+                    "when": "rows.empty",
+                    "args": {"pad": [0, 1, 0, 1]},
+                    "children": [
+                      {"use": "text", "args": {"text": "No property changes recorded in this change set.", "tone": "muted", "weight": "italic"}}
+                    ]
+                  },
+                  {
+                    "use": "list",
+                    "when": "!rows.empty",
+                    "args": {"of": "rows"},
+                    "children": [
+                      {
+                        "use": "stack",
+                        "each": "rows",
+                        "when": "!partial",
+                        "children": [
+                          {
+                            "use": "box",
+                            "args": {"fill": {"focused && live": "focusBg"}, "hit": "row"},
+                            "children": [
+                              {
+                                "use": "grid",
+                                "args": {"tracks": [1, "*"]},
+                                "children": [
+                                  {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus", "repeat": true, "wrap": true}},
+                                  {
+                                    "use": "stack",
+                                    "children": [
+                                      {
+                                        "use": "box",
+                                        "args": {"pad": [0, 1, 0, 1]},
+                                        "children": [
+                                          {
+                                            "use": "line",
+                                            "args": {"gap": 2},
+                                            "children": [
+                                              {"use": "text", "args": {"prop": "field", "tone": "text", "weight": "bold"}},
+                                              {
+                                                "use": "box",
+                                                "args": {"fill": {"isAdded": "emerald", "isRemoved": "rose", "": "amber"}},
+                                                "children": [
+                                                  {"use": "text", "args": {"prop": "badge", "tone": "bg", "weight": "bold", "cut": true}}
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "use": "box",
+                                        "args": {"pad": [0, 1, 0, 2]},
+                                        "children": [
+                                          {"use": "text", "args": {"prop": "oldLine", "tone": "rose"}}
+                                        ]
+                                      },
+                                      {
+                                        "use": "box",
+                                        "args": {"pad": [0, 1, 0, 2]},
+                                        "children": [
+                                          {"use": "text", "args": {"prop": "newLine", "tone": "emerald"}}
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {"use": "box", "args": {"minH": 1}}
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "use": "box",
+                "args": {"pad": [0, 1, 0, 1]},
+                "children": [
+                  {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}
+                ]
+              },
+              {
+                "use": "box",
+                "args": {"pad": [0, 1, 0, 1]},
+                "children": [
+                  {"use": "text", "args": {"prop": "foot", "tone": "muted"}}
+                ]
+              }
+            ]
+          },
+          {"use": "box"}
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "ID": "talk.line",
+  "Shape": "row",
+  "Root": {
+    "use": "box",
+    "args": {"fill": {"bgSurface": "surface", "bgFocus": "focusBg", "bgSurfaceHi": "surfaceHi", "": "bg"}},
+    "children": [
+      {
+        "use": "grid",
+        "when": "indented",
+        "args": {"tracks": ["auto", 1, "*"]},
+        "children": [
+          {"use": "box", "args": {"minW": "leadW"}},
+          {"use": "text", "args": {"prop": "mark", "cut": true}},
+          {
+            "use": "box",
+            "children": [
+              {"use": "canvas", "when": "isMD", "args": {"name": "md"}},
+              {"use": "canvas", "when": "isBright", "args": {"name": "bright"}},
+              {"use": "text", "when": "isPlain", "args": {"prop": "text", "weight": {"bold": "bold", "italic": "italic"}, "cut": true}}
+            ]
+          }
+        ]
+      },
+      {
+        "use": "box",
+        "when": "!indented",
+        "children": [
+          {
+            "use": "line",
+            "when": "hasBadge",
+            "children": [
+              {
+                "use": "box",
+                "args": {"fill": {"pillCyan": "cyan", "pillViolet": "violet", "pillEmerald": "emerald", "": "muted"}},
+                "children": [
+                  {"use": "text", "args": {"prop": "badge", "tone": "bg", "weight": "bold", "cut": true}}
+                ]
+              },
+              {"use": "text", "args": {"prop": "text", "tone": "muted", "cut": true}}
+            ]
+          },
+          {"use": "text", "when": "hasChips", "args": {"prop": "chips", "cut": true}},
+          {"use": "canvas", "when": "isMD", "args": {"name": "md"}},
+          {"use": "canvas", "when": "isBright", "args": {"name": "bright"}},
+          {"use": "text", "when": "isPlain", "args": {"prop": "text", "weight": {"bold": "bold", "italic": "italic"}, "cut": true}}
+        ]
+      }
+    ]
+  }
+}

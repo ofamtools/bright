@@ -1,0 +1,395 @@
+{
+  "main": {
+    "ID": "qareview.main",
+    "Shape": "page",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "args": {"fill": "bg"},
+      "children": [
+        {
+          "use": "box",
+          "when": "small",
+          "args": {"pad": [1, 1, 0, 1]},
+          "children": [
+            {"use": "text", "args": {"text": "QA Review needs more room", "tone": "muted"}}
+          ]
+        },
+        {
+          "use": "grid",
+          "when": "!small",
+          "args": {"tracks": ["auto", "auto", "*"]},
+          "children": [
+            {
+              "use": "box",
+              "when": "showRail",
+              "args": {"minW": "railW"},
+              "children": [
+                {"use": "canvas", "args": {"name": "rail"}}
+              ]
+            },
+            {"use": "box", "when": "!showRail"},
+            {
+              "use": "box",
+              "when": "showRail",
+              "args": {"minW": 1},
+              "children": [
+                {"use": "text", "args": {"text": "│", "tone": "border", "repeat": true, "wrap": true}}
+              ]
+            },
+            {"use": "box", "when": "!showRail"},
+            {
+              "use": "box",
+              "args": {"pad": [1, 2, 1, 2]},
+              "children": [
+                {
+                  "use": "rows",
+                  "args": {"tracks": [1, 1, "auto", 1, 1, "*"]},
+                  "children": [
+                    {
+                      "use": "line",
+                      "args": {"gap": 1},
+                      "children": [
+                        {"use": "text", "args": {"text": "☑ QA Review ", "tone": "text", "weight": "bold", "cut": true}},
+                        {
+                          "use": "box",
+                          "when": "hasTotal",
+                          "args": {"fill": "emerald"},
+                          "children": [
+                            {"use": "text", "args": {"prop": "progress", "tone": "bg", "weight": "bold", "cut": true}}
+                          ]
+                        },
+                        {
+                          "use": "box",
+                          "when": "hasSearch",
+                          "args": {"fill": "sky"},
+                          "children": [
+                            {"use": "text", "args": {"prop": "searchBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                          ]
+                        }
+                      ]
+                    },
+                    {"use": "box"},
+                    {
+                      "use": "box",
+                      "children": [
+                        {
+                          "use": "stack",
+                          "when": "showMetrics",
+                          "children": [
+                            {
+                              "use": "grid",
+                              "args": {"gap": 1, "tracks": ["*", "*", "*", "*"]},
+                              "children": [
+                                {
+                                  "use": "box",
+                                  "args": {"border": "rounded", "tone": "border", "fill": "surface", "minH": 3, "pad": [0, 1, 0, 1]},
+                                  "children": [
+                                    {"use": "text", "args": {"prop": "metricTotal", "tone": "cyan", "weight": "bold"}}
+                                  ]
+                                },
+                                {
+                                  "use": "box",
+                                  "args": {"border": "rounded", "tone": "border", "fill": "surface", "minH": 3, "pad": [0, 1, 0, 1]},
+                                  "children": [
+                                    {"use": "text", "args": {"prop": "metricPending", "tone": "amber", "weight": "bold"}}
+                                  ]
+                                },
+                                {
+                                  "use": "box",
+                                  "args": {"border": "rounded", "tone": "border", "fill": "surface", "minH": 3, "pad": [0, 1, 0, 1]},
+                                  "children": [
+                                    {"use": "text", "args": {"prop": "metricApproved", "tone": "emerald", "weight": "bold"}}
+                                  ]
+                                },
+                                {
+                                  "use": "box",
+                                  "args": {"border": "rounded", "tone": "border", "fill": "surface", "minH": 3, "pad": [0, 1, 0, 1]},
+                                  "children": [
+                                    {"use": "text", "args": {"prop": "metricRejected", "tone": "rose", "weight": "bold"}}
+                                  ]
+                                }
+                              ]
+                            },
+                            {"use": "box", "args": {"minH": 1}}
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "use": "line",
+                      "args": {"gap": 1},
+                      "children": [
+                        {
+                          "use": "box",
+                          "args": {"fill": {"filterAll": "cyan", "": "surface"}, "hit": "qa_filter"},
+                          "children": [
+                            {"use": "text", "args": {"prop": "chipAll", "tone": {"filterAll": "bg", "": "dim"}, "weight": {"filterAll": "bold"}, "cut": true}}
+                          ]
+                        },
+                        {
+                          "use": "box",
+                          "args": {"fill": {"filterPending": "amber", "": "surface"}, "hit": "qa_filter", "hitID": "pending"},
+                          "children": [
+                            {"use": "text", "args": {"prop": "chipPending", "tone": {"filterPending": "bg", "": "dim"}, "weight": {"filterPending": "bold"}, "cut": true}}
+                          ]
+                        },
+                        {
+                          "use": "box",
+                          "args": {"fill": {"filterApproved": "emerald", "": "surface"}, "hit": "qa_filter", "hitID": "approved"},
+                          "children": [
+                            {"use": "text", "args": {"prop": "chipApproved", "tone": {"filterApproved": "bg", "": "dim"}, "weight": {"filterApproved": "bold"}, "cut": true}}
+                          ]
+                        },
+                        {
+                          "use": "box",
+                          "args": {"fill": {"filterRejected": "rose", "": "surface"}, "hit": "qa_filter", "hitID": "rejected"},
+                          "children": [
+                            {"use": "text", "args": {"prop": "chipRejected", "tone": {"filterRejected": "bg", "": "dim"}, "weight": {"filterRejected": "bold"}, "cut": true}}
+                          ]
+                        },
+                        {
+                          "use": "box",
+                          "args": {"fill": {"filterChanges": "orange", "": "surface"}, "hit": "qa_filter", "hitID": "needs_changes"},
+                          "children": [
+                            {"use": "text", "args": {"prop": "chipChanges", "tone": {"filterChanges": "bg", "": "dim"}, "weight": {"filterChanges": "bold"}, "cut": true}}
+                          ]
+                        }
+                      ]
+                    },
+                    {"use": "box"},
+                    {
+                      "use": "box",
+                      "children": [
+                        {
+                          "use": "box",
+                          "when": "!hasCur",
+                          "args": {"pad": [1, 0, 0, 0]},
+                          "children": [
+                            {"use": "text", "args": {"prop": "emptyMsg", "tone": "muted", "weight": "italic"}}
+                          ]
+                        },
+                        {
+                          "use": "rows",
+                          "when": "hasCur",
+                          "args": {"tracks": ["auto", 1, "*"]},
+                          "children": [
+                            {
+                              "use": "box",
+                              "args": {"border": "heavy", "tone": "focus", "fill": "surface", "pad": [0, 1, 0, 1]},
+                              "children": [
+                                {
+                                  "use": "stack",
+                                  "children": [
+                                    {
+                                      "use": "grid",
+                                      "args": {"gap": 2, "tracks": ["auto", "*", "auto"]},
+                                      "children": [
+                                        {
+                                          "use": "box",
+                                          "args": {"fill": {"stApproved": "emerald", "stRejected": "rose", "stChanges": "orange", "": "amber"}},
+                                          "children": [
+                                            {"use": "text", "args": {"prop": "statusBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                                          ]
+                                        },
+                                        {"use": "text", "args": {"prop": "curTitle", "tone": "text", "weight": "bold"}},
+                                        {
+                                          "use": "box",
+                                          "args": {"fill": "surfaceHi"},
+                                          "children": [
+                                            {"use": "text", "args": {"prop": "catBadge", "cut": true}}
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {"use": "text", "args": {"prop": "meta", "tone": "dim"}},
+                                    {"use": "box", "args": {"minH": 1}},
+                                    {
+                                      "use": "line",
+                                      "args": {"gap": 1},
+                                      "children": [
+                                        {
+                                          "use": "box",
+                                          "args": {"fill": "accent", "hit": "qa_action", "hitID": "open_screen"},
+                                          "children": [
+                                            {"use": "text", "args": {"text": " ▶ Open Screen ", "tone": "bg", "weight": "bold", "cut": true}}
+                                          ]
+                                        },
+                                        {
+                                          "use": "box",
+                                          "args": {"fill": "emerald", "hit": "qa_action", "hitID": "approve"},
+                                          "children": [
+                                            {"use": "text", "args": {"text": " ✔ Approve ", "tone": "bg", "weight": "bold", "cut": true}}
+                                          ]
+                                        },
+                                        {
+                                          "use": "box",
+                                          "args": {"fill": "rose", "hit": "qa_action", "hitID": "reject"},
+                                          "children": [
+                                            {"use": "text", "args": {"text": " ✖ Reject ", "tone": "bg", "weight": "bold", "cut": true}}
+                                          ]
+                                        },
+                                        {
+                                          "use": "box",
+                                          "args": {"fill": "amber", "hit": "qa_action", "hitID": "needs_changes"},
+                                          "children": [
+                                            {"use": "text", "args": {"text": " ⚠ Changes ", "tone": "bg", "weight": "bold", "cut": true}}
+                                          ]
+                                        },
+                                        {
+                                          "use": "box",
+                                          "args": {"fill": "surfaceHi", "hit": "qa_action", "hitID": "reset"},
+                                          "children": [
+                                            {"use": "text", "args": {"text": " ↺ Reset ", "tone": "text", "cut": true}}
+                                          ]
+                                        },
+                                        {
+                                          "use": "box",
+                                          "args": {"fill": "surfaceHi", "hit": "qa_action", "hitID": "edit"},
+                                          "children": [
+                                            {"use": "text", "args": {"text": " ✎ Edit ", "tone": "text", "cut": true}}
+                                          ]
+                                        },
+                                        {
+                                          "use": "box",
+                                          "args": {"fill": "surfaceHi", "hit": "qa_action", "hitID": "create"},
+                                          "children": [
+                                            {"use": "text", "args": {"text": " + New ", "tone": "text", "cut": true}}
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {"use": "box"},
+                            {
+                              "use": "list",
+                              "args": {"of": "rows"},
+                              "children": [
+                                {
+                                  "use": "stack",
+                                  "each": "rows",
+                                  "children": [
+                                    {
+                                      "use": "box",
+                                      "args": {"minH": "cardH"},
+                                      "children": [
+                                        {
+                                          "use": "box",
+                                          "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1]},
+                                          "children": [
+                                            {"use": "text", "args": {"prop": "body", "tone": "text", "wrap": true}}
+                                          ]
+                                        },
+                                        {
+                                          "use": "box",
+                                          "args": {"pad": [0, 2, 0, 2]},
+                                          "children": [
+                                            {
+                                              "use": "stack",
+                                              "children": [
+                                                {
+                                                  "use": "line",
+                                                  "children": [
+                                                    {
+                                                      "use": "box",
+                                                      "args": {"fill": "surface"},
+                                                      "children": [
+                                                        {"use": "text", "args": {"prop": "title", "weight": "bold", "cut": true}}
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {"use": "box", "args": {"minH": 1}}
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "rail": {
+    "ID": "qareview.rail",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "args": {"fill": "surface"},
+      "children": [
+        {
+          "use": "rows",
+          "args": {"tracks": [1, 1, 1, "*", 1]},
+          "children": [
+            {"use": "box"},
+            {
+              "use": "box",
+              "args": {"pad": [0, 1, 0, 2]},
+              "children": [
+                {"use": "text", "args": {"text": "SCREENS TO REVIEW", "tone": "muted", "weight": "bold"}}
+              ]
+            },
+            {"use": "box"},
+            {
+              "use": "list",
+              "args": {"of": "rows"},
+              "children": [
+                {
+                  "use": "stack",
+                  "each": "rows",
+                  "when": "!partial",
+                  "children": [
+                    {"use": "box", "when": "begins && !first", "args": {"minH": 1}},
+                    {
+                      "use": "box",
+                      "when": "begins",
+                      "args": {"pad": [0, 1, 0, 2]},
+                      "children": [
+                        {"use": "text", "args": {"prop": "catLabel", "weight": "bold"}}
+                      ]
+                    },
+                    {
+                      "use": "box",
+                      "args": {"fill": {"active": "focusBg", "": "surface"}, "hit": "qa_item", "hitID": "itemID"},
+                      "children": [
+                        {
+                          "use": "grid",
+                          "args": {"tracks": [1, 1, 2, "*", 1]},
+                          "children": [
+                            {"use": "text", "args": {"text": {"active": "▌"}, "tone": "focus", "cut": true}},
+                            {"use": "box"},
+                            {"use": "text", "args": {"prop": "icon", "weight": "bold", "cut": true}},
+                            {"use": "text", "args": {"prop": "title", "tone": {"active": "text", "": "dim"}, "weight": {"active": "bold"}}},
+                            {"use": "box"}
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {"use": "box"}
+          ]
+        }
+      ]
+    }
+  }
+}

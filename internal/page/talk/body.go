@@ -1,40 +1,56 @@
 package talk
 
 import (
+	"cmp"
+	_ "embed"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 
 	"github.com/mattn/go-runewidth"
+)
+
+//go:embed view.json
+var lineViewSpec []byte
+
+var (
+	textField  = declarative.Text
+	flagField  = declarative.Flag
+	tonedField = declarative.Toned
 )
 
 // Line is one line of an exchange. A dim line is not about the chosen topic; bright are the
 // letters of a dim line that are.
 type Line struct {
-	text   string
-	fg     vt.Color
-	attr   vt.Attr
-	badge  string   // distinct speaker pill drawn before text (e.g. " You ", " Agent ")
-	pillBG vt.Color // background fill for speaker badge pill
-	indent int      // left indentation for prompt/response body lines
-	md     *view.MarkdownLine
-	dim    bool
-	marked bool
-	bright []bool
-	chips  []chip
+	text     string
+	fg       vt.Color
+	fgTone   string
+	attr     vt.Attr
+	badge    string // distinct speaker pill drawn before text (e.g. " You ", " Agent ")
+	pillTone string
+	indent   int // left indentation for prompt/response body lines
+	md       *view.MarkdownLine
+	dim      bool
+	marked   bool
+	bright   []bool
+	chips    []chip
 }
 
 type chip struct {
-	text string
-	fg   vt.Color
-	bold bool
+	text, tone string
+	bold       bool
 }
 
 func (l Line) Marked() bool { return l.marked }
@@ -54,16 +70,16 @@ const bodyIndent = 2
 
 // Body lays out one exchange: who said it, its topics, the prompt as Markdown, and the answer as Markdown.
 func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
-	label, col := "You", pal.Cyan
+	label, tone := "You", "cyan"
 	if ex.From() != "" {
-		label, col = "Not you: "+ex.From(), pal.Violet
+		label, tone = "Not you: "+ex.From(), "violet"
 	}
 	meta := agoText(ex.Turn().CreatedAt, look.Now)
 	if look.Where != "" {
 		meta += "  ·  in " + look.Where
 	}
-	out := []Line{{badge: " " + label + " ", pillBG: col, text: meta, fg: pal.Muted}}
-	if chips := look.chips(ex.Turn().ID, w, pal); len(chips) > 0 {
+	out := []Line{{badge: " " + label + " ", pillTone: tone, text: meta, fgTone: "muted"}}
+	if chips := look.chips(ex.Turn().ID, w); len(chips) > 0 {
 		out = append(out, Line{chips: chips})
 	}
 	out = append(out, Line{})
@@ -83,9 +99,9 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 	case answer == "":
 		agentMeta = "  ·  no answer recorded"
 	}
-	out = append(out, Line{badge: " Agent ", pillBG: pal.Emerald, text: agentMeta, fg: pal.Muted})
+	out = append(out, Line{badge: " Agent ", pillTone: "emerald", text: agentMeta, fgTone: "muted"})
 	if earlier := ex.Turn().StringProp(domain.EarlierRepliesProp); earlier != "" {
-		out = append(out, Line{text: earlier, fg: pal.Muted, indent: bodyIndent})
+		out = append(out, Line{text: earlier, fgTone: "muted", indent: bodyIndent})
 	}
 	if answer != "" {
 		out = append(out, Line{})
@@ -94,7 +110,7 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 	if note := ex.Turn().StringProp(domain.TextNoteProp); note != "" {
 		out = append(out, Line{})
 		for _, line := range render.Wrap("("+note+")", bodyW) {
-			out = append(out, Line{text: line, fg: pal.Muted, indent: bodyIndent})
+			out = append(out, Line{text: line, fgTone: "muted", indent: bodyIndent})
 		}
 	}
 	return out
@@ -125,17 +141,17 @@ func (l *Laid) Body(ex Exchange, look Look, load, w int, pal render.Palette) []L
 	return l.lines[key]
 }
 
-func (look Look) chips(turnID string, w int, pal render.Palette) []chip {
+func (look Look) chips(turnID string, w int) []chip {
 	var out []chip
 	for _, link := range look.Topics.Of(turnID) {
 		id := link.TopicID
 		if look.Within && id == look.Chosen {
 			continue
 		}
-		c := chip{text: look.Topics.Mark(id) + " " + runewidth.Truncate(look.Topics.Title(id), 30, "…"), fg: look.Topics.Color(id, pal)}
+		c := chip{text: look.Topics.Mark(id) + " " + runewidth.Truncate(look.Topics.Title(id), 30, "…"), tone: cmp.Or(look.Topics.colorName(id), "teal")}
 		if look.Chosen != "" {
 			if c.bold = look.Topics.Within(id, look.Chosen); !c.bold {
-				c.fg = pal.Muted
+				c.tone = "muted"
 			}
 		}
 		out = append(out, c)
@@ -146,7 +162,7 @@ func (look Look) chips(turnID string, w int, pal render.Palette) []chip {
 			room -= 4 // for the sign that there are more
 		}
 		if used += runewidth.StringWidth(out[i].text) + 3; used-3 > room && i > 0 {
-			return append(out[:i], chip{text: "…", fg: pal.Muted})
+			return append(out[:i], chip{text: "…", tone: "muted"})
 		}
 	}
 	return out
@@ -182,12 +198,10 @@ func lost(text, answer string, parts []domain.TopicPart) bool {
 // topic highlighting. With a chosen topic, only the words about it are bright.
 func (look Look) said(text string, about bool, parts []domain.TopicPart, w int, pal render.Palette) []Line {
 	spans := spansOf(text, "prompt", parts)
-	whole := !about || len(spans) == 0
-	if whole {
+	if !about || len(spans) == 0 {
 		var out []Line
 		for _, line := range view.Written(look.Style, look.Pills, text, w, pal, pal.Text) {
-			marked := about && strings.TrimSpace(line.Text) != ""
-			out = append(out, Line{text: line.Text, md: &line, marked: marked, indent: bodyIndent})
+			out = append(out, Line{text: line.Text, md: &line, marked: about && strings.TrimSpace(line.Text) != "", indent: bodyIndent})
 		}
 		return out
 	}
@@ -200,18 +214,16 @@ func (look Look) said(text string, about bool, parts []domain.TopicPart, w int, 
 	var out []Line
 	at := 0
 	for _, wrapped := range render.Wrap(text, w) {
-		marked := false
+		marked, last := false, false
 		var bright []bool
-		last := false
 		for _, r := range wrapped {
 			if !unicode.IsSpace(r) && at < len(on) {
 				last = on[at]
 				at++
 			}
-			bright = append(bright, last)
-			marked = marked || last
+			bright, marked = append(bright, last), marked || last
 		}
-		out = append(out, Line{text: wrapped, fg: pal.Text, dim: true, bright: bright, marked: marked, indent: bodyIndent})
+		out = append(out, Line{text: wrapped, fg: pal.Text, fgTone: "text", dim: true, bright: bright, marked: marked, indent: bodyIndent})
 	}
 	return out
 }
@@ -279,52 +291,121 @@ func paragraphs(text string, spans []span) []span {
 	return out
 }
 
+type lineRenderer struct {
+	host     *declarative.Host
+	line     Line
+	bg, mark vt.Color
+	pal      render.Palette
+}
+
+var linePool = sync.Pool{New: func() any {
+	r := &lineRenderer{}
+	r.host = declarative.New(declarative.Spec{
+		View: lineViewSpec, Arrange: presenter.NewList, Stamp: func(page.Snapshot) string { return "line" },
+		Read:     func(page.Snapshot) declarative.Reading { return declarative.Reading{Values: r.values} },
+		Painters: map[string]declarative.Painter{"md": r.paintMD, "bright": r.paintBright},
+	})
+	r.host.Refresh(nil)
+	return r
+}}
+
+func (r *lineRenderer) draw(scr *render.Screen, x, y, w int, l Line, bg, mark vt.Color, pal render.Palette) {
+	r.line, r.bg, r.mark, r.pal = l, bg, mark, pal
+	r.host.Draw(page.Canvas{Screen: scr, Area: render.Rect{X: x, Y: y, W: w, H: 1}, Palette: pal, Live: true}, nil)
+	r.line = Line{}
+}
+
+func (r *lineRenderer) values() []value.Field            { return r.line.fields(r.bg, r.mark, r.pal) }
+func (r *lineRenderer) paintMD(at declarative.Place)     { r.line.paintMD(at, r.bg, r.pal) }
+func (r *lineRenderer) paintBright(at declarative.Place) { r.line.paintBright(at, r.bg, r.pal) }
+
 // Draw paints the line at x on pal.Bg. The bar of a marked line stands immediately left of its text.
 func (l Line) Draw(scr *render.Screen, x, y, w int, mark vt.Color, pal render.Palette) {
 	l.DrawOn(scr, x, y, w, pal.Bg, mark, pal)
 }
 
-// DrawOn paints the line at x on an explicit background color (e.g. pal.Surface inside a modal).
+// DrawOn paints the line at x on an explicit background color using talk/view.json
+// with canvas hooks for markdown and per-rune topic highlights.
 func (l Line) DrawOn(scr *render.Screen, x, y, w int, bg, mark vt.Color, pal render.Palette) {
-	drawX := x + l.indent
-	drawW := max(0, w-l.indent)
+	if scr == nil || w <= 0 {
+		return
+	}
+	if l.marked && l.indent <= 0 {
+		scr.SetCell(x-1, y, vt.Cell{Rune: '▎', FG: mark, BG: bg, Width: 1})
+	}
+	r := linePool.Get().(*lineRenderer)
+	r.draw(scr, x, y, w, l, bg, mark, pal)
+	linePool.Put(r)
+}
+
+func (l Line) fields(bg, mark vt.Color, pal render.Palette) []value.Field {
+	hasBadge, hasChips := l.badge != "", l.badge == "" && l.chips != nil
+	isMD := !hasBadge && !hasChips && l.md != nil
+	isBright := !hasBadge && !hasChips && !isMD && l.dim
+	isPlain := !hasBadge && !hasChips && !isMD && !isBright
+
+	markField := textField("mark", " ")
 	if l.marked {
-		scr.SetCell(drawX-1, y, vt.Cell{Rune: '▎', FG: mark, BG: bg, Width: 1})
+		markField = tonedField("mark", "▎", colorTone(mark, "cyan"))
 	}
-	switch {
-	case l.badge != "":
-		end := scr.DrawText(drawX, y, drawW, l.badge, pal.Bg, l.pillBG, vt.AttrBold)
-		if l.text != "" && end < drawX+drawW {
-			scr.DrawText(end, y, drawX+drawW-end, l.text, l.fg, bg, l.attr)
+	var chipWords []declarative.Word
+	for i, c := range l.chips {
+		if i > 0 {
+			chipWords = append(chipWords, declarative.Word{Text: "   ", Cut: true})
 		}
-	case l.chips != nil:
-		at := drawX
-		for _, c := range l.chips {
-			attr := vt.Attr(0)
-			if c.bold {
-				attr = vt.AttrBold
-			}
-			at = scr.DrawText(at, y, drawX+drawW-at, c.text, c.fg, bg, attr) + 3
-		}
-	case l.md != nil:
-		l.md.Draw(scr, drawX, y, drawW, bg, pal)
-		if l.dim {
-			for i := range drawW {
-				cell := scr.CellAt(drawX+i, y)
-				cell.FG = pal.Muted
-				scr.SetCell(drawX+i, y, cell)
-			}
-		}
-	case l.dim:
-		at := drawX
-		for i, r := range []rune(l.text) {
-			fg := pal.Muted
-			if l.bright[i] {
-				fg = l.fg
-			}
-			at = scr.DrawText(at, y, drawX+drawW-at, string(r), fg, bg, l.attr)
-		}
-	default:
-		scr.DrawText(drawX, y, drawW, l.text, l.fg, bg, l.attr)
+		chipWords = append(chipWords, declarative.Word{Text: c.text, Tone: cmp.Or(c.tone, "teal"), Bold: c.bold, Cut: true})
 	}
+	return []value.Field{
+		flagField("bgSurface", bg == pal.Surface && bg != pal.Bg),
+		flagField("bgFocus", bg == pal.FocusBg && bg != pal.Bg),
+		flagField("bgSurfaceHi", bg == pal.SurfaceHi && bg != pal.Bg),
+		flagField("indented", l.indent > 0), {Name: "leadW", Value: value.IntOf(max(0, l.indent-1))}, markField,
+		flagField("hasBadge", hasBadge), flagField("pillCyan", l.pillTone == "cyan"),
+		flagField("pillViolet", l.pillTone == "violet"), flagField("pillEmerald", l.pillTone == "emerald"),
+		textField("badge", l.badge), flagField("hasChips", hasChips), declarative.Words("chips", chipWords...),
+		flagField("isMD", isMD), flagField("isBright", isBright), flagField("isPlain", isPlain),
+		flagField("bold", l.attr&vt.AttrBold != 0), flagField("italic", l.attr&vt.AttrItalic != 0),
+		tonedField("text", l.text, cmp.Or(l.fgTone, colorTone(l.fg, "text"))),
+	}
+}
+
+func (l Line) paintMD(at declarative.Place, bg vt.Color, pal render.Palette) {
+	if l.md == nil || at.Rect.W <= 0 {
+		return
+	}
+	l.md.Draw(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, bg, pal)
+	if l.dim {
+		for i := range at.Rect.W {
+			cell := at.Canvas.Screen.CellAt(at.Rect.X+i, at.Rect.Y)
+			cell.FG = pal.Muted
+			at.Canvas.Screen.SetCell(at.Rect.X+i, at.Rect.Y, cell)
+		}
+	}
+}
+
+func (l Line) paintBright(at declarative.Place, bg vt.Color, pal render.Palette) {
+	if at.Rect.W <= 0 {
+		return
+	}
+	x, end := at.Rect.X, at.Rect.X+at.Rect.W
+	for i, ch := range []rune(l.text) {
+		if x >= end {
+			break
+		}
+		fg := pal.Muted
+		if i < len(l.bright) && l.bright[i] {
+			fg = l.fg
+		}
+		x = at.Canvas.Screen.DrawText(x, at.Rect.Y, end-x, string(ch), fg, bg, l.attr)
+	}
+}
+
+func colorTone(c vt.Color, fallback string) string {
+	if c == 0 {
+		return fallback
+	}
+	if hex := value.FormatColor(value.Color(c)); hex != "" {
+		return hex
+	}
+	return fallback
 }

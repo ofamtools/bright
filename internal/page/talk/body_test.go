@@ -87,3 +87,43 @@ func TestCommandReceiptIsLiteralAndOnlyForSuccess(t *testing.T) {
 		}
 	}
 }
+
+func TestDrawOnRendersMarkedChipsAndBrightHighlights(t *testing.T) {
+	pal := render.DefaultPalette()
+	scr := render.NewScreen(60, 4)
+	scr.BeginFrame(pal.Surface)
+
+	chipsLine := Line{chips: []chip{
+		{text: "◈ Alpha", tone: "cyan", bold: true},
+		{text: "◈ Beta", tone: "muted"},
+	}}
+	chipsLine.DrawOn(scr, 2, 0, 56, pal.Surface, pal.Cyan, pal)
+
+	brightLine := Line{
+		text: "hello world", fg: pal.Text, fgTone: "text", indent: bodyIndent,
+		dim: true, marked: true,
+		bright: []bool{true, true, true, true, true, false, false, false, false, false, false},
+	}
+	brightLine.DrawOn(scr, 2, 1, 56, pal.Surface, pal.Teal, pal)
+
+	if got := scr.CellAt(3, 1); got.Rune != '▎' || got.BG != pal.Surface {
+		t.Fatalf("expected marked bar ▎ on surface at x=3, got %+v", got)
+	}
+	if got := scr.CellAt(4, 1); got.Rune != 'h' || got.FG != pal.Text {
+		t.Fatalf("expected bright 'h' at x=4, got %+v", got)
+	}
+	if got := scr.CellAt(10, 1); got.Rune != 'w' || got.FG != pal.Muted {
+		t.Fatalf("expected muted 'w' at x=10, got %+v", got)
+	}
+	var row0 strings.Builder
+	for x := range 60 {
+		r := scr.CellAt(x, 0).Rune
+		if r == 0 {
+			r = ' '
+		}
+		row0.WriteRune(r)
+	}
+	if s := row0.String(); !strings.Contains(s, "◈ Alpha") || !strings.Contains(s, "◈ Beta") {
+		t.Fatalf("expected topic chips on row 0, got %q", s)
+	}
+}

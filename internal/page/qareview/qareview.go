@@ -51,6 +51,7 @@ type Page struct {
 	detailScroll int
 	w, h         int
 	focusSide    bool
+	views        *viewHosts
 }
 
 // Spec registers the QA Review page; all normal-mode keys live in minor.page.qa_review.
