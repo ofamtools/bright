@@ -26,13 +26,39 @@ func (a *App) undoTreeSnapshot() domain.UndoTreeSnapshot {
 	if a.store == nil {
 		return domain.UndoTreeSnapshot{}
 	}
-	return a.ui.cachedUndoTree(a.store.Epoch(), func() domain.UndoTreeSnapshot {
-		tree, err := a.store.UndoTree(context.Background(), 200)
-		if err != nil {
-			return domain.UndoTreeSnapshot{}
-		}
-		return tree
+	st := a.store
+	return a.ui.lists().cachedUndoTree(st.Epoch(), func(result chan<- *domain.UndoTreeSnapshot) {
+		a.inBackground(func(ctx context.Context) {
+			tree, err := st.UndoTree(ctx, 200)
+			if err != nil {
+				result <- nil
+				return
+			}
+			result <- &tree
+		})
 	})
+}
+
+// Only the UI loop touches the cache. One buffered reply lets the worker finish
+// even after leaving the page. If writes arrive during a load, display its
+// result while requesting the newest epoch. A failed read retains the last
+// snapshot and waits for another epoch instead of spinning on redraw.
+func (c *dataCache) cachedUndoTree(epoch int64, start func(chan<- *domain.UndoTreeSnapshot)) domain.UndoTreeSnapshot {
+	select {
+	case tree := <-c.undoTreePending:
+		c.undoTreePending = nil
+		if tree != nil {
+			c.undoTree = *tree
+		}
+	default:
+	}
+	if c.undoTreePending == nil && (!c.undoTreeRequested || c.undoTreeEpoch != epoch) {
+		c.undoTreeRequested = true
+		result := make(chan *domain.UndoTreeSnapshot, 1)
+		c.undoTreePending, c.undoTreeEpoch = result, epoch
+		start(result)
+	}
+	return c.undoTree
 }
 
 func (u *uiState) undoTreePickerItems() []picker.Item {

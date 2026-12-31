@@ -111,7 +111,8 @@ type dataCache struct {
 	themeProjectID     string
 	palette            render.Palette
 	undoTreeEpoch      int64
-	undoTreeLoaded     bool
+	undoTreePending    <-chan *domain.UndoTreeSnapshot
+	undoTreeRequested  bool
 	undoTree           domain.UndoTreeSnapshot
 
 	// The lists of the same nouns. Only the locked tests read them here: everything else asks list.
@@ -289,18 +290,7 @@ func (u *uiState) typing() bool                    { return u.majorMode == "inse
 func (u *uiState) cachedProjects() []domain.Record { return u.listOf(projectsKey) }
 func (u *uiState) cachedTasks() []domain.Record    { return u.listOf("task") }
 func (u *uiState) cachedTaskTree() []domain.Record { return u.listOf(taskTreeKey) }
-func (c *dataCache) cachedUndoTree(epoch int64, load func() domain.UndoTreeSnapshot) domain.UndoTreeSnapshot {
-	if c.undoTreeLoaded && c.undoTreeEpoch == epoch {
-		return c.undoTree
-	}
-	c.undoTree = load()
-	c.undoTreeEpoch = epoch
-	c.undoTreeLoaded = true
-	return c.undoTree
-}
-func (u *uiState) cachedUndoTree(epoch int64, load func() domain.UndoTreeSnapshot) domain.UndoTreeSnapshot {
-	return u.cache.cachedUndoTree(epoch, load)
-}
+
 func (u *uiState) currentVimCount() int             { return u.vimCount }
 func (u *uiState) setVimCount(n int)                { u.vimCount = n }
 func (u *uiState) isLeaderPending() bool            { return u.leaderPending }

@@ -45,7 +45,7 @@ func TestFramesReadNoTables(t *testing.T) {
 		t.Fatal("the counter does not count")
 	}
 	frame := func() { a.renderFrame(io.Discard, nil) }
-	for _, id := range []pageID{pageFocus, pageFeed, pageTasks, pageAgents, pageByPane, pagePipelines, pageChecklists, pageQueues} {
+	for _, id := range []pageID{pageFocus, pageFeed, pageTasks, pageAgents, pageByPane, pagePipelines, pageChecklists, pageQueues, pageUndoTree} {
 		a.prepareFramePage(t, id)
 		for i, before := range []func(){
 			func() {},
