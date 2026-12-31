@@ -1,4 +1,17 @@
 [
+{"version":"v0.3.449","since":"v0.3.448",
+"settings":[
+{"what":"new","now":{"id":"handoffs.auto_trash_single_use","title":"Auto-Dispose Single-Use Handoffs","value":true}}
+,{"what":"new","now":{"id":"handoffs.single_use_dispose","title":"Single-Use Handoff Disposal Mode","value":"archive"}}
+],
+"actions":[
+{"what":"new","now":{"id":"handoff.consume","title":"Consume handoff"}}
+,{"what":"new","now":{"id":"handoff.create","title":"Create handoff"}}
+,{"what":"new","now":{"id":"handoff.list","title":"List handoffs"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"handoff","title":"Handoffs"}}
+]},
 {"version":"v0.3.448","since":"v0.3.447",
 "settings":[
 {"what":"new","now":{"id":"pages.preserve_checked_boxes","title":"Preserve Checked Boxes on Page Updates","value":true}}

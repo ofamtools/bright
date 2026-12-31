@@ -1,4 +1,4 @@
-{"version":"v0.3.448",
+{"version":"v0.3.449",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1293,6 +1293,8 @@
 ,{"id":"git.ignore_paths","title":"Ignored Git Folders","value":""}
 ,{"id":"git.main_folder_notice","title":"Ask About a Main Folder That Is Stuck","value":true}
 ,{"id":"git.track_repos","title":"Track Git Repos","value":true}
+,{"id":"handoffs.auto_trash_single_use","title":"Auto-Dispose Single-Use Handoffs","value":true}
+,{"id":"handoffs.single_use_dispose","title":"Single-Use Handoff Disposal Mode","value":"archive"}
 ,{"id":"helpers.keep_text_days","title":"Helpers: Keep Texts for Days","value":30}
 ,{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,gemini,antigravity,omp,pi"}
 ,{"id":"helpers.stagger_overlap_sec","title":"Helpers: Seconds Between Overlapping Starts","value":45}
@@ -1938,6 +1940,9 @@
 ,{"id":"file.track","title":"Track file"}
 ,{"id":"file.transcribe","title":"Transcribe audio or video"}
 ,{"id":"file.write","title":"Write a text file"}
+,{"id":"handoff.consume","title":"Consume handoff"}
+,{"id":"handoff.create","title":"Create handoff"}
+,{"id":"handoff.list","title":"List handoffs"}
 ,{"id":"harness.add_custom","title":"Add custom agent harness"}
 ,{"id":"harness.fetch_usage","title":"Fetch harness provider usage"}
 ,{"id":"harness.health_check","title":"Check harness health"}
@@ -2617,6 +2622,7 @@
 ,{"id":"file","title":"Files"}
 ,{"id":"filter_mode","title":"Filter Modes"}
 ,{"id":"form_field","title":"Form Fields"}
+,{"id":"handoff","title":"Handoffs"}
 ,{"id":"harness","title":"Agent Harnesses"}
 ,{"id":"ignore_rule","title":"Ignore Rules"}
 ,{"id":"image","title":"Images"}

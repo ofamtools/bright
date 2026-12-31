@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.449",
+  "date": "2026-12-31",
+  "summary": "Handoffs & Queue: first-class handoff noun (singleUse/multiUse), pane.spawn --handoff-id & queue…",
+  "changes": [
+    {
+      "text": "Handoffs & Queue: first-class handoff noun (singleUse/multiUse), pane.spawn --handoff-id & queue…",
+      "look": "Adds first-class handoff noun (singleUse/multiUse, handoff.create/consume/list), pane.spawn --handoff-id/--handoff with automatic mabu prime delivery and verified singleUse auto-dispose (archive/delet"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.448",
   "date": "2026-12-31",
   "summary": "Deterministic Wave B: auto Markdown links, checkbox-preserving pages & task/lane auto-wiring",
