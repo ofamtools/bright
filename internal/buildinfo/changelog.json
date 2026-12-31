@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.296",
+  "date": "2026-12-30",
+  "summary": "Suppress false RELEASE BLOCKED flash during normal daemon upgrades",
+  "changes": [
+    {
+      "text": "Suppress false RELEASE BLOCKED flash during normal daemon upgrades",
+      "look": "Adds ui.release_blocker_grace_sec (default 15s) and active-upgrade suppression in release_blocker.go so brief daemon restarts/upgrades no longer flash RELEASE BLOCKED across the screen."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.295",
   "date": "2026-12-30",
   "summary": "PR 9: Real Unified Dashboard Page (4-Way Owner Synthesis + Dots + Zero-SQL Render Architecture)",

@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.296","since":"v0.3.295",
+"settings":[
+{"what":"new","now":{"id":"ui.release_blocker_grace_sec","title":"Release Blocker Grace Period (seconds)","value":15}}
+]},
 {"version":"v0.3.295","since":"v0.3.294",
 "keys":[
 {"what":"new","now":{"id":"spec.ui.dashboard.cancel","title":"cancel","action":"ui.dashboard.cancel","key":"X","mode":"minor.page.dashboard","when":"page==dashboard"}}
