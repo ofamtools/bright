@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.451",
+  "date": "2026-12-31",
+  "summary": "Deterministic Wave C: turn_end git/clash tracking, auto-cleanup & Tier 3 archtest gates",
+  "changes": [
+    {
+      "text": "Deterministic Wave C: turn_end git/clash tracking, auto-cleanup & Tier 3 archtest gates",
+      "look": "Tracks worktree changed files on turn_end and auto-mails active file clashes, injects active repo file claims into mabu prime (<1ms SQLite read), auto-updates laneStatus to review/done and auto-archiv"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.450",
   "date": "2026-12-31",
   "summary": "Fix CI Wave 2: fix App tests stack overflow panic & Parts 0-3 regressions",

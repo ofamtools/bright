@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.451","since":"v0.3.450",
+"settings":[
+{"what":"new","now":{"id":"coordination.auto_cleanup_merged_repair_panes","title":"Auto-Archive Merged Repair Panes","value":true}}
+,{"what":"new","now":{"id":"coordination.auto_mail_clashes","title":"Auto-Mail Active File Clashes","value":true}}
+,{"what":"new","now":{"id":"coordination.track_turn_git","title":"Track Worktree Git State on Turn End","value":true}}
+]},
 {"version":"v0.3.450","since":"v0.3.449"},
 {"version":"v0.3.449","since":"v0.3.448",
 "settings":[
