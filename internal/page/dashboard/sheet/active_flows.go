@@ -51,14 +51,76 @@ func (v View) HasUpdateButton() bool {
 	return v.ShowUpdateBadge && v.Update.Available
 }
 
+// updateDetailLine is one rendered line inside the inline expanded Update details card.
+type updateDetailLine struct {
+	version string
+	title   string
+	text    string
+	bullet  bool
+	footer  bool
+}
+
+func (v View) updateDetailLines() []updateDetailLine {
+	if !v.HasUpdateButton() || !v.UpdateExpanded {
+		return nil
+	}
+	u := v.Update
+	var lines []updateDetailLine
+	if len(u.Releases) > 0 {
+		for _, rel := range u.Releases {
+			if len(rel.Changes) == 0 {
+				lines = append(lines, updateDetailLine{version: rel.Version, text: "Release details pending"})
+				continue
+			}
+			for i, ch := range rel.Changes {
+				title := strings.TrimSpace(domain.FirstLine(ch.Title))
+				text := strings.TrimSpace(domain.FirstLine(ch.Text))
+				if i == 0 {
+					lines = append(lines, updateDetailLine{version: rel.Version, title: title})
+				} else {
+					lines = append(lines, updateDetailLine{title: title, bullet: true})
+				}
+				if text != "" && text != title {
+					lines = append(lines, updateDetailLine{text: text})
+				}
+			}
+		}
+	} else if len(u.Versions) > 0 {
+		for i, ver := range u.Versions {
+			desc := ""
+			if i == 0 {
+				desc = cmp.Or(u.Summary, u.Later)
+			}
+			lines = append(lines, updateDetailLine{version: ver, text: desc})
+		}
+	} else {
+		lines = append(lines, updateDetailLine{text: cmp.Or(u.Summary, u.Later, "Newer build installed")})
+	}
+	lines = append(lines, updateDetailLine{footer: true})
+	return lines
+}
+
+// updateStripRows is the number of rows consumed by the Update row and, when expanded,
+// its inline per-release details card (plus a 1-line separator when active flows follow).
+func (v View) updateStripRows(hasFlows bool) int {
+	if !v.HasUpdateButton() {
+		return 0
+	}
+	if !v.UpdateExpanded {
+		return 1
+	}
+	n := 1 + len(v.updateDetailLines())
+	if hasFlows {
+		n++
+	}
+	return n
+}
+
 // activeFlowsRows is the height of the full-width active releases & pipelines strip,
 // or 0 when nothing is active and no update button is shown.
 func (v View) activeFlowsRows() int {
 	shown, _ := v.ShownActiveFlows()
-	rows := len(shown)
-	if v.HasUpdateButton() {
-		rows++
-	}
+	rows := len(shown) + v.updateStripRows(len(shown) > 0)
 	if rows == 0 {
 		return 0
 	}
@@ -73,10 +135,8 @@ func (v View) topStripRows() int {
 func (d painter) drawActiveFlows(v View) {
 	hasUpdate := v.HasUpdateButton()
 	shown, overflow := v.ShownActiveFlows()
-	bodyRows := len(shown)
-	if hasUpdate {
-		bodyRows++
-	}
+	updRows := v.updateStripRows(len(shown) > 0)
+	bodyRows := len(shown) + updRows
 	if bodyRows == 0 {
 		return
 	}
@@ -134,8 +194,11 @@ func (d painter) drawActiveFlows(v View) {
 
 	rowOffset := 0
 	if hasUpdate {
-		d.drawUpdateRow(v.Update, v.OnUpdate && d.live, r.X+1, y+2, r.W-2)
-		rowOffset = 1
+		d.drawUpdateRow(v.Update, v.UpdateExpanded, v.OnUpdate && d.live, r.X+1, y+2, r.W-2)
+		if v.UpdateExpanded {
+			d.drawUpdateDetails(v, v.OnUpdate && d.live, len(shown) > 0, r.X+1, y+3, r.W-2)
+		}
+		rowOffset = updRows
 	}
 
 	if len(shown) > 0 {
@@ -146,7 +209,7 @@ func (d painter) drawActiveFlows(v View) {
 	}
 }
 
-func (d painter) drawUpdateRow(u page.PendingUpdate, focused bool, rx, y, rw int) {
+func (d painter) drawUpdateRow(u page.PendingUpdate, expanded, focused bool, rx, y, rw int) {
 	if rw <= 2 {
 		return
 	}
@@ -154,13 +217,23 @@ func (d painter) drawUpdateRow(u page.PendingUpdate, focused bool, rx, y, rw int
 	if focused {
 		rp.bg = d.pal.FocusBg
 	}
-	zone := render.HitZone{Kind: ZoneUpdateButton, ID: "upgrade"}
-	rp.link(rx, y, rw, strings.Repeat(" ", rw), d.pal.Text, 0, zone)
+	toggleZone := render.HitZone{Kind: ZoneUpdateToggle, ID: "toggle"}
+	upgradeZone := render.HitZone{Kind: ZoneUpdateButton, ID: "upgrade"}
+	rp.link(rx, y, rw, strings.Repeat(" ", rw), d.pal.Text, 0, toggleZone)
 	if focused {
 		rp.text(rx, y, 1, "▌", d.pal.Focus, vt.AttrBold)
 	}
 
 	x, right := rx+1, rx+rw-1
+	chev, chevFG := "▶", d.color("cyan")
+	if expanded {
+		chev, chevFG = "▼", d.color("emerald")
+	}
+	if x+2 <= right {
+		rp.link(x, y, 2, chev+" ", chevFG, vt.AttrBold, toggleZone)
+		x += 2
+	}
+
 	btnFG, btnBG := d.pal.Bg, d.color("emerald")
 	if focused {
 		btnBG = d.pal.Focus
@@ -176,7 +249,7 @@ func (d painter) drawUpdateRow(u page.PendingUpdate, focused bool, rx, y, rw int
 		if key := page.CompactKey(page.KeyFor(d.snap, "app.upgrade")); key != "" {
 			kw := textWidth(key) + 2
 			if right-kw > x+6 {
-				rp.keycap(right-kw, y, right, key, true, &zone)
+				rp.keycap(right-kw, y, right, key, true, &upgradeZone)
 				right -= kw + 1
 			}
 		}
@@ -250,6 +323,79 @@ func (d painter) drawUpdateRow(u page.PendingUpdate, focused bool, rx, y, rw int
 	}
 	if detail != "" && x < right {
 		rp.text(x, y, right-x, detail, d.pal.TextDim, 0)
+	}
+}
+
+func (d painter) drawUpdateDetails(v View, focused, hasFlows bool, rx, y, rw int) {
+	if rw <= 4 {
+		return
+	}
+	lines := v.updateDetailLines()
+	if len(lines) == 0 {
+		return
+	}
+	verColW := 0
+	for _, ln := range lines {
+		if ln.version != "" {
+			verColW = max(verColW, textWidth(ln.version)+3)
+		}
+	}
+	toggleZone := render.HitZone{Kind: ZoneUpdateToggle, ID: "toggle"}
+	barCol := d.color("emerald")
+	if focused {
+		barCol = d.pal.Focus
+	}
+	right := rx + rw - 1
+	curY := y
+	for _, ln := range lines {
+		d.link(rx, curY, rw, strings.Repeat(" ", rw), d.pal.Text, 0, toggleZone)
+		if ln.footer {
+			x := d.text(rx+2, curY, 3, "╰─ ", barCol, 0)
+			x = d.link(x, curY, right-x, "Collapse", d.color("cyan"), 0, toggleZone)
+			if d.keyHints() {
+				hint := page.FormatKeyHint(d.snap, " · ",
+					page.KeyHint{Action: "app.upgrade", Label: "upgrade", Compact: true},
+					page.KeyHint{Action: "ui.dashboard.toggle_inspector", Mode: Mode, Label: "inspector", Compact: true},
+				)
+				if hint != "" && x+3 < right {
+					d.text(x, curY, right-x, " · "+hint, d.pal.Muted, 0)
+				}
+			}
+			curY++
+			continue
+		}
+		d.text(rx+2, curY, 2, "│ ", barCol, 0)
+		colX := rx + 4
+		titleX := colX
+		if verColW > 0 && colX+verColW+8 < right {
+			titleX = colX + verColW
+		}
+		switch {
+		case ln.version != "":
+			end := d.pill(colX, curY, right, board.Pill{Text: ln.version, Tone: "sky"})
+			tx := max(titleX, end)
+			if ln.title != "" && tx < right {
+				d.text(tx, curY, right-tx, ln.title, d.pal.Text, vt.AttrBold)
+			} else if ln.text != "" && tx < right {
+				d.text(tx, curY, right-tx, ln.text, d.pal.TextDim, 0)
+			}
+		case ln.title != "":
+			label := ln.title
+			if ln.bullet {
+				label = "• " + label
+			}
+			if titleX < right {
+				d.text(titleX, curY, right-titleX, label, d.pal.Text, vt.AttrBold)
+			}
+		case ln.text != "":
+			if titleX < right {
+				d.text(titleX, curY, right-titleX, ln.text, d.pal.TextDim, 0)
+			}
+		}
+		curY++
+	}
+	if hasFlows && rw > 2 {
+		d.text(rx+1, curY, rw-2, strings.Repeat("─", rw-2), d.pal.Border, 0)
 	}
 }
 

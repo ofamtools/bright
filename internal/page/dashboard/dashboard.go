@@ -3,6 +3,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"strings"
@@ -71,7 +72,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.pageHost.Draw(c, s)
 }
 
-func (p *Page) Facts(page.Snapshot) page.Facts {
+func (p *Page) Facts(s page.Snapshot) page.Facts {
 	stops, at := p.view.Stops(p.view.Column())
 	f := page.Facts{
 		Cursor: page.Cursor{At: at, Size: len(stops), Chrome: sheet.HeaderRows, RowHeight: 2},
@@ -95,29 +96,10 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 		return f
 	}
 	if p.view.OnUpdate {
-		u := p.view.Update
-		title := "Update Mabuchii"
-		if u.InstalledVersion != "" {
-			title = "Update to " + u.InstalledVersion
+		if p.view.HasUpdateButton() {
+			f.Guards["dashUpdate"] = "true"
 		}
-		line := u.Summary
-		if line == "" && u.RunningVersion != "" && u.InstalledVersion != "" {
-			line = u.RunningVersion + " → " + u.InstalledVersion
-		}
-		var facts [][2]string
-		if u.RunningVersion != "" {
-			facts = append(facts, [2]string{"Running", u.RunningVersion})
-		}
-		if u.InstalledVersion != "" {
-			facts = append(facts, [2]string{"Installed", u.InstalledVersion})
-		}
-		if len(u.Versions) > 0 {
-			facts = append(facts, [2]string{"Pulls in", strings.Join(u.Versions, ", ")})
-		}
-		if u.DaemonOutdated && u.DaemonVersion != "" {
-			facts = append(facts, [2]string{"Daemon", u.DaemonVersion})
-		}
-		f.About = &page.About{Title: title, Line: line, Color: "emerald", Facts: facts}
+		f.About = updateAbout(p.view.Update, s)
 		return f
 	}
 	if p.view.OnActiveFlows {
@@ -224,3 +206,52 @@ func Fold(state, taskID string) page.Intent {
 
 // ScrollInspector moves the text in the inspector.
 func ScrollInspector(lines int) page.Intent { return page.Command{Name: "inspect_scroll", N: lines} }
+
+func updateAbout(u page.PendingUpdate, s page.Snapshot) *page.About {
+	title := "Update Mabuchii"
+	if u.InstalledVersion != "" {
+		title = "Update to " + u.InstalledVersion
+	}
+	line := u.Summary
+	if line == "" && u.RunningVersion != "" && u.InstalledVersion != "" {
+		line = u.RunningVersion + " → " + u.InstalledVersion
+	}
+	var facts [][2]string
+	if u.RunningVersion != "" {
+		facts = append(facts, [2]string{"Running", u.RunningVersion})
+	}
+	if u.InstalledVersion != "" {
+		facts = append(facts, [2]string{"Installed", u.InstalledVersion})
+	}
+	if len(u.Versions) > 0 {
+		facts = append(facts, [2]string{"Pulls in", strings.Join(u.Versions, ", ")})
+	}
+	if u.DaemonOutdated && u.DaemonVersion != "" {
+		facts = append(facts, [2]string{"Daemon", u.DaemonVersion})
+	}
+	for _, rel := range u.Releases {
+		var parts []string
+		for _, ch := range rel.Changes {
+			t := strings.TrimSpace(ch.Title)
+			d := strings.TrimSpace(ch.Text)
+			switch {
+			case t != "" && d != "" && d != t:
+				parts = append(parts, t+" — "+d)
+			default:
+				if v := cmp.Or(t, d); v != "" {
+					parts = append(parts, v)
+				}
+			}
+		}
+		desc := strings.Join(parts, "\n")
+		if desc == "" {
+			desc = "Release details pending"
+		}
+		facts = append(facts, [2]string{rel.Version, desc})
+	}
+	var keys [][2]string
+	if k := page.CompactKey(page.KeyFor(s, "app.upgrade")); k != "" {
+		keys = append(keys, [2]string{k, "upgrade"})
+	}
+	return &page.About{Title: title, Line: line, Color: "emerald", Facts: facts, Keys: keys}
+}

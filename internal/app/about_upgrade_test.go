@@ -473,15 +473,19 @@ func TestAboutPendingUpdateSnapshotCachingAndInvalidation(t *testing.T) {
 	cat := catalog.NewDefault()
 	a := New(Options{Store: st, Catalog: cat, Dispatcher: dispatch.New(st, cat, nil, nil)})
 
-	// Seed two pending releases after v0.3.428 in the store.
+	// Seed two pending releases after v0.3.428 in the store with titles and descriptions.
 	for _, rec := range []struct {
-		id, ver string
+		id, ver, title, look string
 	}{
-		{domain.ChangeID("v0.3.429", 0), "v0.3.429"},
-		{domain.ChangeID("v0.3.429", 1), "v0.3.429"},
-		{domain.ChangeID("v0.3.430", 0), "v0.3.430"},
+		{domain.ChangeID("v0.3.429", 0), "v0.3.429", "Agent Tasks polish", "Filters extractor to owner turns."},
+		{domain.ChangeID("v0.3.429", 1), "v0.3.429", "Release done hook", "Marks linked agent tasks done on release."},
+		{domain.ChangeID("v0.3.430", 0), "v0.3.430", "Live search everywhere", "Wires live search across all pages."},
 	} {
-		if _, err := st.Upsert(ctx, "change", rec.id, map[string]any{"title": "Change " + rec.id, "version": rec.ver}); err != nil {
+		if _, err := st.Upsert(ctx, "change", rec.id, map[string]any{
+			"title":   rec.title,
+			"version": rec.ver,
+			"look":    rec.look,
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -507,8 +511,44 @@ func TestAboutPendingUpdateSnapshotCachingAndInvalidation(t *testing.T) {
 	if got.Changes != 3 || strings.Join(got.Versions, ",") != "v0.3.429,v0.3.430" {
 		t.Fatalf("unexpected pending release breakdown: %+v", got)
 	}
+	if len(got.Releases) != 2 {
+		t.Fatalf("expected 2 per-version PendingRelease entries, got %+v", got.Releases)
+	}
+	if got.Releases[0].Version != "v0.3.429" || len(got.Releases[0].Changes) != 2 {
+		t.Fatalf("unexpected first release: %+v", got.Releases[0])
+	}
+	if got.Releases[0].Changes[0].Title != "Agent Tasks polish" || got.Releases[0].Changes[0].Text != "Filters extractor to owner turns." {
+		t.Fatalf("unexpected first change details: %+v", got.Releases[0].Changes[0])
+	}
+	if got.Releases[1].Version != "v0.3.430" || len(got.Releases[1].Changes) != 1 || got.Releases[1].Changes[0].Title != "Live search everywhere" {
+		t.Fatalf("unexpected second release: %+v", got.Releases[1])
+	}
 	if !strings.Contains(got.Summary, "v0.3.429") || !strings.Contains(got.Summary, "v0.3.430") {
 		t.Fatalf("unexpected summary: %q", got.Summary)
+	}
+
+	// Verify recordsFromEntries + pendingReleasesFromRecords preserve changelog titles and look details.
+	entryRecs := recordsFromEntries([]buildinfo.ChangelogEntry{
+		{
+			Version: "v0.3.433",
+			Summary: "Perf Wave 2",
+			Details: []buildinfo.Change{{Text: "Perf Wave 2: frame memoization", Look: "Evicts dead pane snapshots."}},
+		},
+		{
+			Version: "v0.3.434",
+			Summary: "Inspector waiting context",
+			Details: []buildinfo.Change{{Text: "Dashboard Inspector: previous prompt while waiting", Look: "Shows answered turn underneath waiting prompt."}},
+		},
+	})
+	fromEntries := pendingReleasesFromRecords(entryRecs, []string{"v0.3.433", "v0.3.434"})
+	if len(fromEntries) != 2 || fromEntries[0].Version != "v0.3.433" || fromEntries[1].Version != "v0.3.434" {
+		t.Fatalf("unexpected releases from changelog entries: %+v", fromEntries)
+	}
+	if fromEntries[0].Changes[0].Title != "Perf Wave 2: frame memoization" || fromEntries[0].Changes[0].Text != "Evicts dead pane snapshots." {
+		t.Fatalf("unexpected v0.3.433 change: %+v", fromEntries[0].Changes)
+	}
+	if fromEntries[1].Changes[0].Title != "Dashboard Inspector: previous prompt while waiting" || fromEntries[1].Changes[0].Text != "Shows answered turn underneath waiting prompt." {
+		t.Fatalf("unexpected v0.3.434 change: %+v", fromEntries[1].Changes)
 	}
 
 	// Changing installed version invalidates stale pending release list immediately.
@@ -516,8 +556,8 @@ func TestAboutPendingUpdateSnapshotCachingAndInvalidation(t *testing.T) {
 	newer.Installed = buildinfo.Info{Version: "v0.3.431", Commit: "ccc"}
 	a.about.finishProbe(newer, nil)
 	inv := newPageSnapshot(a).PendingUpdate()
-	if !inv.Available || inv.InstalledVersion != "v0.3.431" || len(inv.Versions) != 0 || inv.Changes != 0 {
-		t.Fatalf("expected stale versions invalidated on installed version change, got %+v", inv)
+	if !inv.Available || inv.InstalledVersion != "v0.3.431" || len(inv.Versions) != 0 || len(inv.Releases) != 0 || inv.Changes != 0 {
+		t.Fatalf("expected stale versions/releases invalidated on installed version change, got %+v", inv)
 	}
 
 	// Becoming up to date clears pending update completely.
@@ -527,7 +567,7 @@ func TestAboutPendingUpdateSnapshotCachingAndInvalidation(t *testing.T) {
 	}
 	a.about.finishProbe(current, nil)
 	cleared := newPageSnapshot(a).PendingUpdate()
-	if cleared.Available || len(cleared.Versions) != 0 {
+	if cleared.Available || len(cleared.Versions) != 0 || len(cleared.Releases) != 0 {
 		t.Fatalf("expected cleared pending update when up to date, got %+v", cleared)
 	}
 }

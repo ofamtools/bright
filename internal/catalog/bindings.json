@@ -658,6 +658,7 @@
   {"id":"bind.today.switch_view","key":"alt+y","mode":"minor.page.today","action":"ui.page.command","label":"switch today view","args":{"command":"switch_view"},"priority":50},
   {"id":"bind.today.checklist","key":"enter","mode":"minor.page.today","action":"ui.page.command","label":"today checklist","args":{"command":"checklist"},"priority":50},
   {"id":"bind.dashboard.enter","key":"enter","mode":"minor.page.dashboard","action":"ui.page.command","label":"open or filter","args":{"command":"activate"},"priority":50},
+  {"id":"bind.dashboard.update_toggle","key":"space","mode":"minor.page.dashboard","action":"ui.page.command","label":"toggle update details","when":"dashUpdate==true && !dotFocused","args":{"command":"fold","arg":"toggle:"},"priority":50},
   {"id":"bind.dashboard.checklist.tick","key":"x","mode":"minor.page.dashboard.checklist","action":"ui.page.command","label":"toggle done","when":"dashTick==true","args":{"command":"tick"},"priority":55},
   {"id":"bind.dashboard.checklist.fold","key":"space","mode":"minor.page.dashboard.checklist","action":"ui.page.command","label":"toggle fold","when":"dashItem==true","args":{"command":"fold","arg":"toggle:"},"priority":55},
   {"id":"bind.show.activate","key":"enter","mode":"minor.page.show","action":"ui.page.command","label":"activate","args":{"command":"activate"},"priority":50},

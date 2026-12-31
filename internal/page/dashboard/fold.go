@@ -11,6 +11,17 @@ import (
 // fold folds or unfolds one task or all of them. The cursor stays on its task, or goes to the one
 // above that now hides it.
 func (p *Page) fold(state, id string) []page.Effect {
+	if p.view.OnUpdate && p.view.HasUpdateButton() && id == "" {
+		switch state {
+		case "expand", "expand_all":
+			p.view.UpdateExpanded = true
+		case "collapse", "collapse_all":
+			p.view.UpdateExpanded = false
+		default:
+			p.view.UpdateExpanded = !p.view.UpdateExpanded
+		}
+		return nil
+	}
 	rows, at := p.taskRows(id)
 	on := state == "expand" || state == "expand_all"
 	if state == "expand_all" || state == "collapse_all" {

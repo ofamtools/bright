@@ -418,3 +418,175 @@ func TestDashboardUpdateButtonBadge(t *testing.T) {
 		}
 	})
 }
+
+func TestDashboardUpdateExpandableDetailsAndInspector(t *testing.T) {
+	now := time.Unix(1000, 0)
+	pending := page.PendingUpdate{
+		Available:        true,
+		ClientOutdated:   true,
+		DaemonOutdated:   true,
+		RunningVersion:   "v0.3.432",
+		InstalledVersion: "v0.3.434",
+		DaemonVersion:    "v0.3.432",
+		Versions:         []string{"v0.3.433", "v0.3.434"},
+		Releases: []page.PendingRelease{
+			{
+				Version: "v0.3.433",
+				Changes: []page.PendingChange{
+					{
+						Title: "Perf Wave 2: TUI frame memoization",
+						Text:  "Evicts dead pane VT snapshots and memoizes frame facts.",
+					},
+				},
+			},
+			{
+				Version: "v0.3.434",
+				Changes: []page.PendingChange{
+					{
+						Title: "Dashboard Inspector: previous prompt while waiting",
+						Text:  "Shows previous answered prompt and response underneath waiting turn.",
+					},
+				},
+			},
+		},
+		Changes: 2,
+		Summary: "v0.3.433 and v0.3.434: 2 changes",
+	}
+
+	snap := activeRunSnap{
+		pagerSnap: pagerSnap{
+			flags: map[string]bool{
+				domain.DashboardSmoothSetting:               false,
+				domain.DashboardActivePipelinesStripSetting: true,
+				domain.DashboardUpdateBadgeSetting:          true,
+				domain.ChromeKeyHintsSetting:                true,
+			},
+			recs: []domain.Record{
+				{
+					Kind:      "run",
+					ID:        "run-live-1",
+					CreatedAt: now.Add(-60 * time.Second),
+					UpdatedAt: now.Add(-5 * time.Second),
+					Props:     map[string]any{"title": "Release Train", "status": "running", "currentStep": "Verify"},
+				},
+			},
+		},
+		update: pending,
+		keys: map[string]string{
+			"app.upgrade":                   "g U",
+			"ui.dashboard.toggle_inspector": "|",
+		},
+	}
+
+	p := newPage()
+	p.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snap)
+
+	// 1. Folded by default: shows ▶ toggle glyph, does not show expanded change titles inline yet.
+	foldedScr, foldedText := renderFrame(p, snap, 160, 44)
+	if !strings.Contains(foldedText, "▶") {
+		t.Fatalf("expected collapsed ▶ indicator on folded Update row:\n%s", foldedText)
+	}
+	if strings.Contains(foldedText, "Perf Wave 2: TUI frame memoization") {
+		t.Fatalf("expected release details hidden while folded and unfocused:\n%s", foldedText)
+	}
+	toggleHits := findHits(foldedScr, 160, 44, sheet.ZoneUpdateToggle)
+	buttonHits := findHits(foldedScr, 160, 44, sheet.ZoneUpdateButton)
+	if !toggleHits["toggle"] || !buttonHits["upgrade"] {
+		t.Fatalf("expected both ZoneUpdateToggle and ZoneUpdateButton hits, got toggle=%v button=%v", toggleHits, buttonHits)
+	}
+	foldedCardY := p.view.Cards[0].Y
+
+	// 2. Focusing Update row while STILL folded immediately populates Dashboard Inspector & Facts.About
+	// with per-version release records (v0.3.433, v0.3.434) and sets dashUpdate guard.
+	p.Do(page.Select{Index: 1}, snap)
+	p.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snap)
+	if !p.view.OnUpdate || p.view.UpdateExpanded {
+		t.Fatalf("expected OnUpdate=true UpdateExpanded=false, got OnUpdate=%v UpdateExpanded=%v", p.view.OnUpdate, p.view.UpdateExpanded)
+	}
+	facts := p.Facts(snap)
+	if facts.Guards["dashUpdate"] != "true" {
+		t.Fatalf("expected dashUpdate guard when OnUpdate=true, got %+v", facts.Guards)
+	}
+	if facts.About == nil {
+		t.Fatalf("expected non-nil About for focused Update row")
+	}
+	var saw433Fact, saw434Fact bool
+	for _, kv := range facts.About.Facts {
+		if kv[0] == "v0.3.433" && strings.Contains(kv[1], "Perf Wave 2") {
+			saw433Fact = true
+		}
+		if kv[0] == "v0.3.434" && strings.Contains(kv[1], "previous prompt while waiting") {
+			saw434Fact = true
+		}
+	}
+	if !saw433Fact || !saw434Fact {
+		t.Fatalf("expected per-version facts in About, got %+v", facts.About.Facts)
+	}
+	_, focusedFoldedText := renderFrame(p, snap, 160, 44)
+	for _, want := range []string{
+		"Update to v0.3.434",
+		"v0.3.433",
+		"Perf Wave 2",
+		"v0.3.434",
+		"previous prompt",
+	} {
+		if !strings.Contains(focusedFoldedText, want) {
+			t.Errorf("right-hand Dashboard Inspector missing %q while Update row is folded:\n%s", want, focusedFoldedText)
+		}
+	}
+
+	// 3. Expanding via fold command (wired to space via bind.dashboard.update_toggle) opens inline card.
+	p.Do(page.Command{Name: "fold", Arg: "toggle:"}, snap)
+	p.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snap)
+	if !p.view.UpdateExpanded {
+		t.Fatalf("expected UpdateExpanded=true after fold toggle command")
+	}
+	if p.view.Cards[0].Y <= foldedCardY {
+		t.Fatalf("expected cards below strip to shift down when expanded: foldedY=%d expandedY=%d", foldedCardY, p.view.Cards[0].Y)
+	}
+	_, expandedText := renderFrame(p, snap, 160, 44)
+	for _, want := range []string{
+		"▼",
+		"v0.3.433",
+		"Perf Wave 2: TUI frame memoization",
+		"Evicts dead pane VT snapshots",
+		"v0.3.434",
+		"Dashboard Inspector: previous prompt while waiting",
+		"Collapse",
+		"g U",
+		"Release Train",
+	} {
+		if !strings.Contains(expandedText, want) {
+			t.Errorf("expanded Update card missing %q:\n%s", want, expandedText)
+		}
+	}
+
+	// 4. Enter (activate) and clicking ZoneUpdateButton still trigger app.upgrade while expanded.
+	actEff := p.Do(page.Command{Name: "activate"}, snap)
+	if len(actEff) != 1 {
+		t.Fatalf("activate while expanded returned %+v, want app.upgrade", actEff)
+	}
+	if b, ok := actEff[0].(page.Bound); !ok || b.Action != "app.upgrade" {
+		t.Fatalf("activate while expanded returned %#v, want page.Bound{Action: app.upgrade}", actEff[0])
+	}
+	btnEff := p.Do(page.Click{Kind: sheet.ZoneUpdateButton, ID: "upgrade"}, snap)
+	if len(btnEff) != 1 {
+		t.Fatalf("clicking ZoneUpdateButton returned %+v, want app.upgrade", btnEff)
+	}
+	if b, ok := btnEff[0].(page.Bound); !ok || b.Action != "app.upgrade" {
+		t.Fatalf("clicking ZoneUpdateButton returned %#v, want page.Bound{Action: app.upgrade}", btnEff[0])
+	}
+
+	// 5. Clicking ZoneUpdateToggle collapses back to 1-line row and restores original card Y.
+	toggleEff := p.Do(page.Click{Kind: sheet.ZoneUpdateToggle, ID: "toggle"}, snap)
+	if len(toggleEff) != 0 {
+		t.Fatalf("clicking ZoneUpdateToggle should not trigger upgrade, got %+v", toggleEff)
+	}
+	p.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snap)
+	if p.view.UpdateExpanded {
+		t.Fatalf("expected UpdateExpanded=false after clicking ZoneUpdateToggle")
+	}
+	if p.view.Cards[0].Y != foldedCardY {
+		t.Fatalf("expected cards to return to foldedY=%d after collapse, got %d", foldedCardY, p.view.Cards[0].Y)
+	}
+}

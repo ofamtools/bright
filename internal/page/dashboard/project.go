@@ -114,8 +114,9 @@ func (p *Page) adopt(done *board.Board, controls, data string, s page.Snapshot) 
 		}
 		p.view.Places[sec.ID] = at
 	}
-	if p.view.OnUpdate && !p.view.HasUpdateButton() {
+	if !p.view.HasUpdateButton() {
 		p.view.OnUpdate = false
+		p.view.UpdateExpanded = false
 	}
 	if p.view.OnActiveFlows {
 		if shown, _ := p.view.ShownActiveFlows(); len(shown) == 0 {

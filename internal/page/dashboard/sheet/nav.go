@@ -91,13 +91,14 @@ func (v View) Stops(col int) (out []Stop, at int) {
 			if v.OnUpdate {
 				at = len(out)
 			}
+			updRows := v.updateStripRows(len(shown) > 0)
 			rowY := base + 2
-			next := Stop{Section: StopUpdate, Row: 0, Top: base, Bottom: rowY + 1}
+			next := Stop{Section: StopUpdate, Row: 0, Top: base, Bottom: rowY + updRows}
 			if len(shown) == 0 {
 				next.Bottom = base + h
 			}
 			out = append(out, next)
-			rowOffset = 1
+			rowOffset = updRows
 		}
 		if len(shown) > 0 {
 			focused := min(v.ActiveFlowIdx, len(shown)-1)

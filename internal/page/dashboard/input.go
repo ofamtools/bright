@@ -75,8 +75,9 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.ShowUpdateBadge = s.Flag(domain.DashboardUpdateBadgeSetting, true)
 	p.view.Update = page.PendingUpdateOf(s)
 	p.prepare(s)
-	if p.view.OnUpdate && !p.view.HasUpdateButton() {
+	if !p.view.HasUpdateButton() {
 		p.view.OnUpdate = false
+		p.view.UpdateExpanded = false
 	}
 	if p.view.OnActiveFlows {
 		if shown, _ := p.view.ShownActiveFlows(); len(shown) == 0 {
@@ -530,6 +531,11 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		if p.view.HasUpdateButton() {
 			p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling = false, true, false, false
 			out = append(out, page.Bound{Action: "app.upgrade"})
+		}
+	case sheet.ZoneUpdateToggle:
+		if p.view.HasUpdateButton() {
+			p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.view.Inspect = false, true, false, false, 0
+			p.view.UpdateExpanded = !p.view.UpdateExpanded
 		}
 	case sheet.ZoneActiveFlow:
 		if flow, ok := p.view.ActiveFlowAt(in.Index); ok {

@@ -24,6 +24,7 @@ const (
 	ZoneFold         = "dash_fold"
 	ZoneGauge        = "dash_gauge"
 	ZoneUpdateButton = "dash_update_button"
+	ZoneUpdateToggle = "dash_update_toggle"
 	ZoneActiveFlow   = "dash_active_flow"
 	ZoneFilter       = "dash_filter"
 	ZonePage         = "dash_page"

@@ -206,7 +206,7 @@ func (p *Page) drawInspector(at declarative.Place) {
 
 func (p *Page) readInspector(s page.Snapshot) declarative.Reading {
 	v := p.drawView()
-	row, ok := v.Row()
+	row, ok := inspectRow(v)
 	if !ok {
 		return declarative.Reading{
 			Values: func() []value.Field { return []value.Field{declarative.Flag("hasRow", false)} },
@@ -236,11 +236,11 @@ func (p *Page) readInspector(s page.Snapshot) declarative.Reading {
 	}
 	return declarative.Reading{
 		Lines:  lines,
-		Values: func() []value.Field { return p.inspectorValues(row, titleLines, dotsH, w, s) },
+		Values: func() []value.Field { return p.inspectorValues(v, row, titleLines, dotsH, w, s) },
 	}
 }
 
-func (p *Page) inspectorValues(row board.Row, titleLines []string, dotsH, w int, s page.Snapshot) []value.Field {
+func (p *Page) inspectorValues(v sheet.View, row board.Row, titleLines []string, dotsH, w int, s page.Snapshot) []value.Field {
 	hasRead := false
 	switch row.Record.Kind {
 	case "turn", "question", "link", "pr", "document", "page", "agent_task":
@@ -250,13 +250,22 @@ func (p *Page) inspectorValues(row board.Row, titleLines []string, dotsH, w int,
 	if row.Unread {
 		readLabel = "Mark read"
 	}
+	openLabel := labelled(s, "", "Open")
+	if v.OnUpdate && v.HasUpdateButton() {
+		openLabel = "⬆ Update"
+		if s != nil && chromeKeyHints(s) {
+			if k := page.CompactKey(page.KeyFor(s, "app.upgrade")); k != "" {
+				openLabel = k + " ⬆ Update"
+			}
+		}
+	}
 	out := []value.Field{
 		declarative.Flag("hasRow", true),
 		declarative.Text("title", strings.Join(titleLines, "\n")),
 		declarative.Flag("hasShare", row.Share >= 0),
 		slantedBar("shareBar", max(1, w-8), row.Share, cmp.Or(row.Tone, "accent")),
 		declarative.Text("shareCount", row.Count),
-		declarative.Text("btnOpen", " "+labelled(s, "", "Open")+" "),
+		declarative.Text("btnOpen", " "+openLabel+" "),
 		declarative.Flag("hasPrompt", row.Pane != ""),
 		declarative.Text("btnPrompt", " "+labelled(s, "ui.dashboard.prompt_pane", "Prompt")+" "),
 		declarative.Flag("hasRead", hasRead),
@@ -273,7 +282,7 @@ func (p *Page) inspectorValues(row board.Row, titleLines []string, dotsH, w int,
 
 func (p *Page) drawInspectPills(at declarative.Place) {
 	v := p.drawView()
-	row, ok := v.Row()
+	row, ok := inspectRow(v)
 	if !ok {
 		return
 	}
@@ -377,4 +386,83 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+func inspectRow(v sheet.View) (board.Row, bool) {
+	if v.OnUpdate && v.HasUpdateButton() {
+		return updateInspectorRow(v.Update), true
+	}
+	return v.Row()
+}
+
+func updateInspectorRow(u page.PendingUpdate) board.Row {
+	title := "Update Mabuchii"
+	if u.InstalledVersion != "" {
+		title = "Update to " + u.InstalledVersion
+	}
+	var pills []board.Pill
+	switch {
+	case u.ClientOutdated && u.DaemonOutdated:
+		pills = append(pills, board.Pill{Text: "client + daemon", Tone: "amber"})
+	case u.DaemonOutdated:
+		pills = append(pills, board.Pill{Text: "daemon", Tone: "amber"})
+	case u.ClientOutdated:
+		pills = append(pills, board.Pill{Text: "client", Tone: "cyan"})
+	}
+	from := u.RunningVersion
+	if !u.ClientOutdated && u.DaemonOutdated {
+		from = u.DaemonVersion
+	}
+	if from != "" && u.InstalledVersion != "" && from != u.InstalledVersion {
+		pills = append(pills, board.Pill{Text: from + " → " + u.InstalledVersion, Tone: "sky"})
+	}
+
+	var body []board.Line
+	if u.RunningVersion != "" && u.InstalledVersion != "" {
+		body = append(body, board.Line{Text: fmt.Sprintf("Running %s → Installed %s", u.RunningVersion, u.InstalledVersion), Tone: "text"})
+	}
+	if u.DaemonOutdated && u.DaemonVersion != "" {
+		body = append(body, board.Line{Text: "Daemon running " + u.DaemonVersion, Tone: "amber"})
+	}
+	if u.Later != "" {
+		body = append(body, board.Line{Text: u.Later, Tone: "amber"})
+	}
+	if len(u.Releases) > 0 {
+		for _, rel := range u.Releases {
+			body = append(body, board.Line{Text: rel.Version, Tone: "sky", Head: true})
+			if len(rel.Changes) == 0 {
+				body = append(body, board.Line{Text: "Release details pending", Tone: "muted"})
+				continue
+			}
+			for _, ch := range rel.Changes {
+				t := strings.TrimSpace(ch.Title)
+				d := strings.TrimSpace(ch.Text)
+				if t != "" {
+					body = append(body, board.Line{Text: "• " + t, Tone: "text"})
+				}
+				if d != "" && d != t {
+					body = append(body, board.Line{Text: "  " + d, Tone: "dim"})
+				}
+			}
+		}
+	} else {
+		if len(u.Versions) > 0 {
+			body = append(body, board.Line{Text: "Pending releases", Tone: "sky", Head: true})
+			for _, ver := range u.Versions {
+				body = append(body, board.Line{Text: "• " + ver, Tone: "text"})
+			}
+		}
+		if u.Summary != "" {
+			body = append(body, board.Line{Text: u.Summary, Tone: "dim"})
+		}
+	}
+	return board.Row{
+		Title:  title,
+		Glyph:  "⬆",
+		Status: "update ready",
+		Tone:   "emerald",
+		Pills:  pills,
+		Share:  -1,
+		Body:   body,
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -112,11 +113,26 @@ func basePendingUpdate(st buildinfo.VersionStatus) page.PendingUpdate {
 	}
 }
 
+func clonePendingReleases(in []page.PendingRelease) []page.PendingRelease {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]page.PendingRelease, len(in))
+	for i, r := range in {
+		out[i] = page.PendingRelease{
+			Version: r.Version,
+			Changes: slices.Clone(r.Changes),
+		}
+	}
+	return out
+}
+
 func (s *aboutState) syncPendingLocked(st buildinfo.VersionStatus) {
 	key := pendingUpdateKey(st)
 	next := basePendingUpdate(st)
 	if next.Available && key == s.pendingKey {
 		next.Versions = slices.Clone(s.pending.Versions)
+		next.Releases = clonePendingReleases(s.pending.Releases)
 		next.Changes = s.pending.Changes
 		next.Summary = s.pending.Summary
 	} else if !next.Available || key != s.pendingKey {
@@ -132,6 +148,7 @@ func (s *aboutState) setPendingUpdate(key string, p page.PendingUpdate) {
 		return
 	}
 	p.Versions = slices.Clone(p.Versions)
+	p.Releases = clonePendingReleases(p.Releases)
 	s.pending = p
 	s.pendingKey = key
 }
@@ -148,6 +165,7 @@ func (s *aboutState) pendingUpdateSnapshot() page.PendingUpdate {
 	s.mu.Lock()
 	out := s.pending
 	out.Versions = slices.Clone(s.pending.Versions)
+	out.Releases = clonePendingReleases(s.pending.Releases)
 	s.mu.Unlock()
 	return out
 }
@@ -341,6 +359,7 @@ func (a *App) refreshPendingUpdate(st buildinfo.VersionStatus) {
 	}
 
 	var coming whatsnew.Coming
+	var resolvedRecs []domain.Record
 	if fromVer != "" && toVer != "" && buildinfo.Newer(toVer, fromVer) {
 		recs := make([]domain.Record, 0, 16)
 		seenID := map[string]bool{}
@@ -366,12 +385,17 @@ func (a *App) refreshPendingUpdate(st buildinfo.VersionStatus) {
 			}
 		}
 		coming = whatsnew.After(recs, fromVer, toVer)
+		resolvedRecs = recs
 		if coming.Changes == 0 && !st.ClientOutdated && st.DaemonOutdated {
-			coming = comingFromEntries(buildinfo.ChangesAfter(fromVer), fromVer, toVer)
+			entryRecs := recordsFromEntries(buildinfo.ChangesAfter(fromVer))
+			coming = whatsnew.After(entryRecs, fromVer, toVer)
+			resolvedRecs = entryRecs
 		}
 		if coming.Changes == 0 && st.InstalledPath != "" {
 			if entries, err := buildinfo.InstalledChanges(ctx, st.InstalledPath, fromVer); err == nil {
-				coming = comingFromEntries(entries, fromVer, toVer)
+				entryRecs := recordsFromEntries(entries)
+				coming = whatsnew.After(entryRecs, fromVer, toVer)
+				resolvedRecs = entryRecs
 			}
 		}
 	}
@@ -379,6 +403,7 @@ func (a *App) refreshPendingUpdate(st buildinfo.VersionStatus) {
 	p := basePendingUpdate(st)
 	if coming.Changes > 0 {
 		p.Versions = coming.Versions
+		p.Releases = pendingReleasesFromRecords(resolvedRecs, coming.Versions)
 		p.Changes = coming.Changes
 		p.Summary = coming.Gives()
 	} else if toVer != "" && fromVer != "" && buildinfo.Newer(toVer, fromVer) {
@@ -388,18 +413,75 @@ func (a *App) refreshPendingUpdate(st buildinfo.VersionStatus) {
 	a.markDirty()
 }
 
-func comingFromEntries(entries []buildinfo.ChangelogEntry, fromVer, toVer string) whatsnew.Coming {
+func recordsFromEntries(entries []buildinfo.ChangelogEntry) []domain.Record {
 	var recs []domain.Record
 	for _, e := range entries {
-		for i := range max(1, len(e.Details)) {
+		if len(e.Details) == 0 {
 			recs = append(recs, domain.Record{
-				Kind:  "change",
-				ID:    domain.ChangeID(e.Version, i),
-				Props: map[string]any{"version": e.Version},
+				Kind: "change",
+				ID:   domain.ChangeID(e.Version, 0),
+				Props: map[string]any{
+					"version": e.Version,
+					"title":   buildinfo.PlainText(e.Summary),
+					"release": e.Summary,
+				},
+			})
+			continue
+		}
+		for i, c := range e.Details {
+			recs = append(recs, domain.Record{
+				Kind: "change",
+				ID:   domain.ChangeID(e.Version, i),
+				Props: map[string]any{
+					"version": e.Version,
+					"title":   buildinfo.PlainText(cmp.Or(c.Text, e.Summary)),
+					"changed": c.Text,
+					"release": e.Summary,
+					"look":    c.Look,
+					"expect":  c.Expect,
+					"where":   c.Where,
+				},
 			})
 		}
 	}
-	return whatsnew.After(recs, fromVer, toVer)
+	return recs
+}
+
+func pendingReleasesFromRecords(recs []domain.Record, versions []string) []page.PendingRelease {
+	if len(versions) == 0 {
+		return nil
+	}
+	byVer := make(map[string][]page.PendingChange, len(versions))
+	for _, r := range recs {
+		ver := strings.TrimSpace(r.StringProp("version"))
+		if ver == "" {
+			continue
+		}
+		title := strings.TrimSpace(cmp.Or(
+			r.StringProp("title"),
+			buildinfo.PlainText(r.StringProp("changed")),
+			r.StringProp("release"),
+		))
+		text := strings.TrimSpace(cmp.Or(
+			r.StringProp("look"),
+			r.StringProp("expect"),
+			r.StringProp("text"),
+			r.StringProp("body"),
+			r.StringProp("where"),
+		))
+		if text == title {
+			text = ""
+		}
+		byVer[ver] = append(byVer[ver], page.PendingChange{Title: title, Text: text})
+	}
+	out := make([]page.PendingRelease, 0, len(versions))
+	for _, ver := range versions {
+		out = append(out, page.PendingRelease{
+			Version: ver,
+			Changes: byVer[ver],
+		})
+	}
+	return out
 }
 
 func (a *App) probeVersionStatus(ctx context.Context) (buildinfo.VersionStatus, []mux.HarnessSpec) {
