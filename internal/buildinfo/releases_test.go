@@ -54,3 +54,27 @@ func TestEveryReleaseSinceQueueIsCompared(t *testing.T) {
 		}
 	}
 }
+
+func TestPageRemovedIn(t *testing.T) {
+	if ver, title, ok := PageRemovedIn("prototypes"); !ok || ver != "v0.3.338" || title != "Prototypes" {
+		t.Fatalf("PageRemovedIn(prototypes) = (%q, %q, %v), want (v0.3.338, Prototypes, true)", ver, title, ok)
+	}
+	if ver, title, ok := PageRemovedIn("tasks"); ok || ver != "" || title != "" {
+		t.Fatalf("PageRemovedIn(tasks) = (%q, %q, %v), want empty/false", ver, title, ok)
+	}
+
+	history := []domain.Release{
+		{Version: "v1.0.2", Pages: []domain.ReleaseItem{{What: domain.ReleaseNew, Now: domain.Builtin{ID: "restored", Title: "Restored"}}}},
+		{Version: "v1.0.1", Pages: []domain.ReleaseItem{
+			{What: domain.ReleaseRemoved, Now: domain.Builtin{ID: "restored", Title: "Restored"}},
+			{What: domain.ReleaseRemoved, Now: domain.Builtin{ID: "retired", Title: "Retired"}},
+		}},
+		{Version: "v1.0.0", Pages: []domain.ReleaseItem{{What: domain.ReleaseNew, Now: domain.Builtin{ID: "retired", Title: "Retired"}}}},
+	}
+	if _, _, ok := pageRemovedIn(history, "restored"); ok {
+		t.Fatal("a page re-added in a newer release must not be reported as removed")
+	}
+	if ver, title, ok := pageRemovedIn(history, "retired"); !ok || ver != "v1.0.1" || title != "Retired" {
+		t.Fatalf("pageRemovedIn(retired) = (%q, %q, %v), want (v1.0.1, Retired, true)", ver, title, ok)
+	}
+}

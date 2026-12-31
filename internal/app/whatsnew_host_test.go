@@ -65,13 +65,17 @@ func TestTakeMeThereKeepsTheStepsInAStripThatOnlyWatches(t *testing.T) {
 	}
 }
 
-// "Take me there" must open something real for every change in the changelog.
+// "Take me there" must open something real for every change in the changelog,
+// unless the target page was removed in a later release.
 func TestEveryChangelogTargetOpens(t *testing.T) {
 	u := newHub(t, 132, 40)
 	seen := map[string]bool{}
 	for _, entry := range buildinfo.Changelog() {
 		for _, c := range entry.Details {
 			if c.Open == "" || seen[c.Open] {
+				continue
+			}
+			if removedIn, _, removed := buildinfo.PageRemovedIn(c.Open); removed && buildinfo.Newer(removedIn, entry.Version) {
 				continue
 			}
 			seen[c.Open] = true
@@ -82,5 +86,19 @@ func TestEveryChangelogTargetOpens(t *testing.T) {
 	}
 	if len(seen) == 0 {
 		t.Fatal("no change in the changelog says what to open")
+	}
+}
+
+func TestTryChangeReportsRemovedPage(t *testing.T) {
+	u := newHub(t, 132, 40)
+	u.add("change", "v0.3.202-removed", map[string]any{
+		"title": "Retired showcase", "version": "v0.3.202", "state": domain.ChangeSeen, "open": "prototypes",
+	})
+	err := u.a.runAction("ui.change.try", map[string]any{"id": "v0.3.202-removed"})
+	if err == nil || !strings.Contains(err.Error(), "Prototypes was removed in v0.3.338") {
+		t.Fatalf("tryChange on retired page = %v, want removal notice", err)
+	}
+	if got := newPageSnapshot(u.a).WithPageKeys("v0.3.202", "Prototypes ({page:prototypes})"); got != "Prototypes (removed in v0.3.338)" {
+		t.Fatalf("WithPageKeys on retired page = %q", got)
 	}
 }

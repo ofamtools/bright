@@ -41,6 +41,30 @@ func Release(version string) (domain.Release, bool) {
 	return releases()[i], true
 }
 
+// PageRemovedIn reports the release that removed page id (and its title), if a release in
+// releases.json removed it and no newer release added it back.
+func PageRemovedIn(id string) (version, title string, ok bool) {
+	return pageRemovedIn(releases(), id)
+}
+
+func pageRemovedIn(all []domain.Release, id string) (version, title string, ok bool) {
+	if id == "" {
+		return "", "", false
+	}
+	for _, r := range all {
+		for _, p := range r.Pages {
+			if p.Now.ID != id {
+				continue
+			}
+			if p.What == domain.ReleaseRemoved {
+				return r.Version, p.Now.Title, true
+			}
+			return "", "", false
+		}
+	}
+	return "", "", false
+}
+
 // StoreRelease compares now with the release before it and writes the result into dir. The
 // second result is false when that release is stored already. Without a release before, it
 // only keeps now for the next one.

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -155,13 +156,18 @@ func (a *App) tryChange(id string) (dispatch.Result, error) {
 		return dispatch.Result{}, fmt.Errorf("%s is not in the app you're running yet: that is %s (%s updates Mabuchii)", rec.StringProp("version"), buildinfo.Version, a.normalKeyOf("app.upgrade"))
 	}
 	target := strings.TrimSpace(rec.StringProp("open"))
-	if target != "" {
-		a.ui.leaveAbout()
-	}
-	var err error
-	switch kind, rest, isRef := strings.Cut(target, ":"); {
-	case target == "":
+	if target == "" {
 		return dispatch.Result{}, fmt.Errorf("this change has no page of its own: see what to look for")
+	}
+	kind, rest, isRef := strings.Cut(target, ":")
+	if !isRef && !strings.Contains(target, ".") {
+		if ver, title, removed := buildinfo.PageRemovedIn(target); removed {
+			return dispatch.Result{}, fmt.Errorf("%s was removed in %s", cmp.Or(title, target), ver)
+		}
+	}
+	a.ui.leaveAbout()
+	var err error
+	switch {
 	case isRef:
 		a.openRecordShow(domain.Ref{Kind: kind, ID: rest})
 	case strings.Contains(target, "."):

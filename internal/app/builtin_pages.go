@@ -38,7 +38,12 @@ func (d pageSnapshot) StepsWithPageKeys(version string, steps []domain.ChangeSte
 	return domain.PageSteps(steps, namesFixedNumbers(version), d.wayTo)
 }
 
-func (d pageSnapshot) wayTo(id string) string { return d.app.wayToPage(pageID(id)) }
+func (d pageSnapshot) wayTo(id string) string {
+	if ver, _, removed := buildinfo.PageRemovedIn(id); removed {
+		return "removed in " + ver
+	}
+	return d.app.wayToPage(pageID(id))
+}
 
 func namesFixedNumbers(version string) bool {
 	return !buildinfo.Newer(version, domain.FixedNumbersUntil)
