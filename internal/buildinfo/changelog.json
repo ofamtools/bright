@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.344",
+  "date": "2026-12-31",
+  "summary": "Unify Lanes, Releases, and Checklists progress bars with Dashboard slanted style",
+  "changes": [
+    {
+      "text": "Unify Lanes, Releases, and Checklists progress bars with Dashboard slanted style",
+      "look": "Lanes, Releases, and Checklists now render slanted ▰/▱ progress bars matching Dashboard, with opt-out setting ui.slanted_progress_bars."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.343",
   "date": "2026-12-31",
   "repairOf": "v0.3.342",

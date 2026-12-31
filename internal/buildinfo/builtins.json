@@ -1,4 +1,4 @@
-{"version":"v0.3.343",
+{"version":"v0.3.344",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -1000,6 +1000,7 @@
 ,{"id":"ui.side_tabs_wide","title":"Tabs at the Side: Wide Window","value":"open"}
 ,{"id":"ui.side_tabs_width","title":"Tabs at the Side: Width","value":22}
 ,{"id":"ui.sidebar_unread_panes","title":"Sidebar: Unread Finished Panes Section","value":true}
+,{"id":"ui.slanted_progress_bars","title":"Slanted Progress Bars","value":true}
 ,{"id":"ui.splash","title":"Startup Lantern Splash","value":true}
 ,{"id":"ui.splash_duration_ms","title":"Startup Splash Duration (ms)","value":0}
 ,{"id":"ui.splash_style","title":"Startup Splash Style","value":"auto"}
