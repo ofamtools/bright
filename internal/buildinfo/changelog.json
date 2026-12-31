@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.424",
+  "date": "2026-12-31",
+  "summary": "Architecture/Security: Data-driven ActionSpec.Effect tags replace hardcoded HTTP exec list",
+  "changes": [
+    {
+      "text": "Architecture/Security: Data-driven ActionSpec.Effect tags replace hardcoded HTTP exec list",
+      "look": "Deletes hardcoded ExecActions/ExecActionPrefixes from internal/web/security.go and derives HTTP exec security policy purely from ActionSpec.Effect capability tags across all catalog JSON actions (with"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.423",
   "date": "2026-12-31",
   "summary": "UX Cleanup: Pane card closed-view opt-out & simplified Agents tabs (chec-26b5305c)",

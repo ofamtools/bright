@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.424","since":"v0.3.423"},
 {"version":"v0.3.423","since":"v0.3.422",
 "settings":[
 {"what":"new","now":{"id":"agents.simplify_tabs","title":"Simplify Agents Stage Tabs","value":true}}
