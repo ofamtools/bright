@@ -1,4 +1,13 @@
 [
+{"version":"v0.3.455","since":"v0.3.454",
+"keys":[
+{"what":"new","now":{"id":"bind.config.atlas_modified","title":"modified only","action":"ui.page.command","key":"f","mode":"minor.page.config","when":"atlas==true"}}
+,{"what":"new","now":{"id":"bind.config.atlas_reset","title":"reset setting","action":"ui.page.command","key":"R","mode":"minor.page.config","when":"atlas==true"}}
+,{"what":"new","now":{"id":"bind.config.atlas_toggle","title":"toggle or cycle setting","action":"ui.page.command","key":"space","mode":"minor.page.config","when":"atlas==true"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.config_spatial_atlas","title":"Config Spatial Atlas Layout","value":true}}
+]},
 {"version":"v0.3.454","since":"v0.3.453"},
 {"version":"v0.3.453","since":"v0.3.452"},
 {"version":"v0.3.452","since":"v0.3.451"},

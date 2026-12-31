@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.455",
+  "date": "2026-12-31",
+  "summary": "Config UI: Spatial Atlas left nav rail & adaptive tactile control cards",
+  "changes": [
+    {
+      "text": "Config UI: Spatial Atlas left nav rail & adaptive tactile control cards",
+      "look": "Upgrades the Config page with a Left Nav Rail (live ≠N modified badges) and responsive tactile control cards adapting by property type (clickable bool switches, inline enum option pills, int sliders/s"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.454",
   "date": "2026-12-31",
   "summary": "Fix Undo Origin: require explicit ByUser (prevent pipeline/system writes undoing on u)",

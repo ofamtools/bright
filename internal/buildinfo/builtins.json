@@ -1,4 +1,4 @@
-{"version":"v0.3.454",
+{"version":"v0.3.455",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -163,6 +163,9 @@
 ,{"id":"bind.checklists.rename_end","title":"rename list","action":"ui.page.command","key":"A","mode":"minor.page.checklists.lists","when":"hasList==true"}
 ,{"id":"bind.checklists.rename_start","title":"rename from the start","action":"ui.page.command","key":"i","mode":"minor.page.checklists.lists","when":"hasList==true"}
 ,{"id":"bind.config.activate","title":"open or switch","action":"ui.page.command","key":"enter","mode":"minor.page.config"}
+,{"id":"bind.config.atlas_modified","title":"modified only","action":"ui.page.command","key":"f","mode":"minor.page.config","when":"atlas==true"}
+,{"id":"bind.config.atlas_reset","title":"reset setting","action":"ui.page.command","key":"R","mode":"minor.page.config","when":"atlas==true"}
+,{"id":"bind.config.atlas_toggle","title":"toggle or cycle setting","action":"ui.page.command","key":"space","mode":"minor.page.config","when":"atlas==true"}
 ,{"id":"bind.config.cell_left","title":"column left","action":"ui.page.command","key":"<","mode":"minor.page.config"}
 ,{"id":"bind.config.cell_right","title":"column right","action":"ui.page.command","key":">","mode":"minor.page.config"}
 ,{"id":"bind.config.edit_cell","title":"edit cell","action":"ui.page.command","key":"O","mode":"minor.page.config"}
@@ -1482,6 +1485,7 @@
 ,{"id":"ui.command_keys_first","title":"Command List Shows Keys First","value":true}
 ,{"id":"ui.command_target","title":"Command List Shows Its Target","value":true}
 ,{"id":"ui.config_cell_focus","title":"Cell-First Focus on Config Tables","value":true}
+,{"id":"ui.config_spatial_atlas","title":"Config Spatial Atlas Layout","value":true}
 ,{"id":"ui.confirm_destructive","title":"Confirm Destructive Actions","value":true}
 ,{"id":"ui.confirm_first_changes","title":"Changes to Save Before Showing","value":"lane.status, lane.new, run.status, run.new, run.archived, pipeline.status, queue.*, queue_entry.*, release.*, release_part.*, message.*, schedule.enabled, schedule.new, service.status, service.new, check_in.*, pane.new, pane.archived, pane.runStatus, worktree.new, worktree.archived"}
 ,{"id":"ui.contextual_form_fields","title":"Fields That Fit","value":true}
