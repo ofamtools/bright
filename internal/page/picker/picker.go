@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/notice"
+	"ofam.dev/mabuchii/internal/page/picker/cards"
 	"ofam.dev/mabuchii/internal/page/picker/crud"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
@@ -105,6 +106,9 @@ type Page struct {
 	crud                crud.Options
 	host                *declarative.Host
 	area                render.Rect
+	facetIdx            int
+	cardTop             int
+	cardCols            int
 }
 
 func rowKeyNames(rowKeys []RowKey) (names []string) {
@@ -177,29 +181,91 @@ func (p *Page) filterMode(s page.Snapshot) domain.FilterModeSpec {
 	return s.FilterMode(p.filterTargetKind())
 }
 
+func (p *Page) cardGridEnabled(s page.Snapshot) bool {
+	return s == nil || s.Flag(domain.RefPickerCardGridSetting, true)
+}
+
+func (p *Page) cardGridActive(s page.Snapshot) bool {
+	return p.targetKind != "" && !p.canDrill && len(p.rowKeys) == 0 && p.cardGridEnabled(s)
+}
+
+func toCardEntries(items []Item) []cards.Entry {
+	out := make([]cards.Entry, len(items))
+	for i, it := range items {
+		out[i] = cards.Entry{ID: it.ID, Label: it.Label, Detail: it.Detail, Badge: it.Badge, Color: it.Color, Link: it.Link, Dim: it.Dim}
+	}
+	return out
+}
+
+func (p *Page) clearItem() (Item, bool) {
+	for _, it := range p.items {
+		if it.ID == "" {
+			return it, true
+		}
+	}
+	return Item{}, false
+}
+
 func (p *Page) filtered(s page.Snapshot) []Item {
-	return FilterItems(p.items, p.filterMode(s), p.buf.String())
+	base := p.items
+	if p.cardGridActive(s) {
+		facets, keys := cards.DeriveFacets(s, p.targetKind, toCardEntries(p.items))
+		if len(facets) > 0 && p.facetIdx > 0 && p.facetIdx < len(facets) {
+			want := facets[p.facetIdx].Key
+			narrowed := make([]Item, 0, len(p.items))
+			for i, it := range p.items {
+				if it.ID != "" && keys[i] == want {
+					narrowed = append(narrowed, it)
+				}
+			}
+			base = narrowed
+		}
+	}
+	return FilterItems(base, p.filterMode(s), p.buf.String())
 }
 
-func (p *Page) visibleRows(boxW, boxH, n int) int {
-	if boxH <= 0 {
-		return max(1, n)
+func (p *Page) layoutHeights(s page.Snapshot, boxW, boxH, n int) (titleH, noticeH, barH, facetH, previewH, bodyH int) {
+	iw := max(1, boxW-4)
+	titleH = min(len(render.Wrap(fmt.Sprintf("%s  (%d / %d)", p.title, n, len(p.items)), max(iw-14, 16))), 2)
+	noticeH = notice.Height(p.notice)
+	if !p.cardGridActive(s) {
+		barH, facetH = 1, 1
+		if boxH >= 15 && n > 0 {
+			previewH = 4
+		}
+		if boxH <= 0 {
+			return titleH, noticeH, barH, facetH, previewH, max(1, n)
+		}
+		return titleH, noticeH, barH, facetH, previewH, max(1, boxH-3-titleH-noticeH-barH-facetH-previewH)
 	}
-	iw := boxW - 4
-	titleH := min(len(render.Wrap(fmt.Sprintf("%s  (%d / %d)", p.title, n, len(p.items)), max(iw-14, 16))), 2)
-	previewH := 0
-	if boxH >= 15 && n > 0 {
-		previewH = 4
-	}
-	return max(1, boxH-5-titleH-previewH-notice.Height(p.notice))
+	facets, _ := cards.DeriveFacets(s, p.targetKind, toCardEntries(p.items))
+	barH, facetH, previewH, bodyH = cards.Heights(boxW, boxH, titleH, noticeH, facets)
+	return
 }
 
-func (p *Page) settleViewport(n int) {
-	if p.lastH > 0 {
-		p.rows.Settle(n, p.visibleRows(p.lastW, p.lastH, n))
-	} else {
-		p.rows.Select(p.rows.At(n), n)
+func (p *Page) settleViewportFor(s page.Snapshot, n int) {
+	if !p.cardGridActive(s) {
+		if p.lastH > 0 {
+			_, _, _, _, _, bodyH := p.layoutHeights(s, p.lastW, p.lastH, n)
+			p.rows.Settle(n, bodyH)
+		} else {
+			p.rows.Select(p.rows.At(n), n)
+		}
+		return
 	}
+	cols := 2
+	if p.lastW > 0 {
+		cols = cards.Cols(max(1, p.lastW-4))
+	}
+	p.cardCols = cols
+	if n <= 0 {
+		p.rows.Reset()
+		p.cardTop = 0
+		return
+	}
+	p.rows.Select(p.rows.At(n), n)
+	_, _, _, _, _, bodyH := p.layoutHeights(s, p.lastW, p.lastH, n)
+	p.cardTop = cards.SettleTop(p.rows.At(n), p.cardTop, n, cols, max(1, bodyH/cards.CardHeight))
 }
 
 func readlineWrap(s page.Snapshot) bool {
@@ -223,23 +289,35 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	p.crud.Facts(extra, p.createKinds, p.currentID(s))
 	vt, vb := p.rows.ViewRange(len(items))
-	return page.Facts{
+	f := page.Facts{
 		Editing:  p.insert,
 		ModeFor:  p.filterTargetKind(),
 		Caret:    p.buf.Cursor(),
 		TextLen:  p.buf.Len(),
 		EditText: p.buf.String(),
-		Cursor: page.Cursor{
-			At:          p.rows.At(len(items)),
-			Size:        len(items),
-			Chrome:      10,
-			RowHeight:   1,
-			ViewTop:     vt,
-			ViewBottom:  vb,
-			HasViewport: true,
-		},
-		Extra: extra,
+		Cursor:   page.Cursor{At: p.rows.At(len(items)), Size: len(items), Chrome: 10, RowHeight: 1, ViewTop: vt, ViewBottom: vb, HasViewport: true},
+		Extra:    extra,
 	}
+	if p.cardGridActive(s) {
+		cols := max(1, p.cardCols)
+		if p.lastW > 0 {
+			cols = cards.Cols(max(1, p.lastW-4))
+		}
+		facets, _ := cards.DeriveFacets(s, p.targetKind, toCardEntries(p.items))
+		f.Guards, f.MinorModes = map[string]string{"filterField": "true"}, []string{"minor.trait.filter_bar"}
+		if len(facets) >= 2 {
+			f.Guards["hasFacets"], extra["hasFacets"] = "true", "true"
+		}
+		titleH, noticeH, barH, facetH, previewH, bodyH := p.layoutHeights(s, p.lastW, p.lastH, len(items))
+		visRows := max(1, bodyH/cards.CardHeight)
+		f.Cursor.Columns, f.Cursor.Chrome, f.Cursor.RowHeight = cols, 3+titleH+noticeH+barH+facetH+previewH, cards.CardHeight
+		if len(items) > 0 {
+			f.Cursor.ViewTop, f.Cursor.ViewBottom = min(len(items)-1, p.cardTop*cols), min(len(items)-1, (p.cardTop+visRows)*cols-1)
+		} else {
+			f.Cursor.ViewTop, f.Cursor.ViewBottom = 0, 0
+		}
+	}
+	return f
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
@@ -249,11 +327,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		p.rows.Reset()
-		p.settleViewport(len(p.filtered(s)))
+		p.settleViewportFor(s, len(p.filtered(s)))
 	case page.ReplaceText:
 		p.buf.ReplaceBeforeCaret(in.Back, in.Text)
 		p.rows.Reset()
-		p.settleViewport(len(p.filtered(s)))
+		p.settleViewportFor(s, len(p.filtered(s)))
 	case page.Edit:
 		n := len(p.filtered(s))
 		switch in.Op {
@@ -263,51 +341,71 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			} else {
 				p.rows.Move(-1, n)
 			}
-			p.settleViewport(n)
+			p.settleViewportFor(s, n)
 		case "next":
 			if readlineWrap(s) {
 				p.rows.WrapMove(1, n)
 			} else {
 				p.rows.Move(1, n)
 			}
-			p.settleViewport(n)
+			p.settleViewportFor(s, n)
 		case "newline":
 			return nil
 		default:
 			if p.buf.ApplyReadline(in.Op) {
 				p.rows.Reset()
-				p.settleViewport(len(p.filtered(s)))
+				p.settleViewportFor(s, len(p.filtered(s)))
 			}
 		}
 	case page.Select:
 		n := len(p.filtered(s))
 		p.rows.Select(in.Index, n)
-		p.settleViewport(n)
+		p.settleViewportFor(s, n)
 	case page.Wheel:
 		n := len(p.filtered(s))
-		p.rows.ScrollPast(in.Delta, n)
-		p.settleViewport(n)
+		if p.cardGridActive(s) {
+			p.rows.Select(p.rows.At(n)+in.Delta*max(1, p.cardCols), n)
+		} else {
+			p.rows.ScrollPast(in.Delta, n)
+		}
+		p.settleViewportFor(s, n)
 	case page.Click:
-		if in.Kind == crud.NewZone || in.Kind == crud.EditZone {
+		switch in.Kind {
+		case crud.NewZone, crud.EditZone:
 			return p.command(in.Kind, s)
-		}
-		if in.Kind == "create_missing" {
-			if q, ok := p.missingCreateQuery(s); ok {
-				return []page.Effect{page.Result{Value: Create{
-					Query:     q,
-					Kinds:     slices.Clone(p.createKinds),
-					RefFormat: p.refFormat,
-					Insert:    p.insert,
-					AskFirst:  true,
-				}}}
+		case "create_action":
+			return p.command("create", s)
+		case "action_ok":
+			return p.command("confirm", s)
+		case "action_clear":
+			if it, ok := p.clearItem(); ok {
+				return []page.Effect{page.Result{Value: Picked{Item: it}}}
 			}
-			return nil
-		}
-		if in.Kind == "item" {
-			n := len(p.filtered(s))
-			if in.Index >= 0 && in.Index < n {
+		case "search":
+			p.buf.ApplyReadline("end")
+			p.insert = true
+		case "search_clear":
+			p.buf.Clear()
+			p.insert = true
+			p.rows.Reset()
+			p.settleViewportFor(s, len(p.filtered(s)))
+		case "bg":
+			p.insert = false
+		case "facet":
+			p.insert, p.facetIdx = false, max(0, in.Index)
+			p.rows.Reset()
+			p.settleViewportFor(s, len(p.filtered(s)))
+		case "create_missing":
+			if q, ok := p.missingCreateQuery(s); ok {
+				return []page.Effect{page.Result{Value: Create{Query: q, Kinds: slices.Clone(p.createKinds), RefFormat: p.refFormat, Insert: p.insert, AskFirst: true}}}
+			}
+		case "item":
+			if p.cardGridActive(s) {
+				p.insert = false
+			}
+			if n := len(p.filtered(s)); in.Index >= 0 && in.Index < n {
 				p.rows.Select(in.Index, n)
-				p.settleViewport(n)
+				p.settleViewportFor(s, n)
 				if in.Double {
 					return p.command("confirm", s)
 				}
@@ -317,9 +415,21 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.lastW, p.lastH = in.W, in.H
 		p.rows.SetScrolloff(in.Scrolloff)
 		p.rows.SetScrollPastEnd(page.ScrollsPastEnd(s))
-		p.settleViewport(len(p.filtered(s)))
+		p.settleViewportFor(s, len(p.filtered(s)))
 	case page.Column:
 		if !p.insert {
+			if p.cardGridActive(s) {
+				n := len(p.filtered(s))
+				if n > 0 {
+					cols := max(1, p.cardCols)
+					cur := p.rows.At(n)
+					rowStart := (cur / cols) * cols
+					rowEnd := min(n-1, rowStart+cols-1)
+					p.rows.Select(max(rowStart, min(rowEnd, cur+in.Step)), n)
+					p.settleViewportFor(s, n)
+				}
+				return nil
+			}
 			if in.Step > 0 && p.canDrill {
 				items := p.filtered(s)
 				if len(items) > 0 {
@@ -415,7 +525,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	if i := slices.IndexFunc(items, func(it Item) bool { return it.ID == cur.ID }); i >= 0 {
 		p.rows.Select(i, len(items))
 	}
-	p.settleViewport(len(items))
+	p.settleViewportFor(s, len(items))
 }
 
 func (p *Page) command(name string, s page.Snapshot) []page.Effect {
@@ -424,13 +534,24 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		return p.crud.Do(name, p.createKinds, p.buf.String(), p.currentID(s))
 	case "normal":
 		p.insert = false
-		p.settleViewport(len(p.filtered(s)))
-	case "insert":
+		p.settleViewportFor(s, len(p.filtered(s)))
+	case "insert", "filter":
 		p.buf.ApplyReadline("end")
 		p.insert = true
+	case "next_facet", "prev_facet":
+		facets, _ := cards.DeriveFacets(s, p.targetKind, toCardEntries(p.items))
+		if len(facets) >= 2 {
+			step := 1
+			if name == "prev_facet" {
+				step = -1
+			}
+			p.facetIdx = (p.facetIdx + step + len(facets)) % len(facets)
+			p.rows.Reset()
+			p.settleViewportFor(s, len(p.filtered(s)))
+		}
 	case "reset":
 		p.rows.Reset()
-		p.settleViewport(len(p.filtered(s)))
+		p.settleViewportFor(s, len(p.filtered(s)))
 	case "refresh":
 		p.refresh(s)
 	case "close":

@@ -4,17 +4,17 @@
   "Sources": [{"Name": "rows", "From": "rows"}],
   "Root": {
     "use": "box",
-    "args": {"fill": "surface"},
+    "args": {"fill": "surface", "hit": "bg"},
     "children": [
       {"use": "box", "args": {"border": "rounded", "tone": "focus"}},
-      {"use": "canvas", "args": {"name": "crud"}},
+      {"use": "canvas", "when": "!cardGrid", "args": {"name": "crud"}},
       {
         "use": "box",
         "args": {"pad": [1, 2, 1, 2]},
         "children": [
           {
             "use": "rows",
-            "args": {"tracks": ["auto", "auto", 1, 1, "*", "auto", 1]},
+            "args": {"tracks": ["auto", "auto", "auto", "auto", "*", "auto", 1]},
             "children": [
               {
                 "use": "box",
@@ -38,8 +38,20 @@
                   }
                 ]
               },
-              {"use": "canvas", "args": {"name": "filter"}},
-              {"use": "box"},
+              {
+                "use": "box",
+                "args": {"minH": "barH", "maxH": 3},
+                "children": [
+                  {"use": "canvas", "args": {"name": "filter"}}
+                ]
+              },
+              {
+                "use": "box",
+                "args": {"minH": "facetH", "maxH": 2},
+                "children": [
+                  {"use": "canvas", "when": "hasFacets", "args": {"name": "facets"}}
+                ]
+              },
               {
                 "use": "box",
                 "children": [
@@ -95,8 +107,13 @@
                     ]
                   },
                   {
+                    "use": "canvas",
+                    "when": "!rows.empty && cardGrid",
+                    "args": {"name": "cards"}
+                  },
+                  {
                     "use": "list",
-                    "when": "!rows.empty",
+                    "when": "!rows.empty && !cardGrid",
                     "args": {"of": "rows"},
                     "children": [
                       {
@@ -150,7 +167,15 @@
                 "children": [
                   {
                     "use": "box",
-                    "when": "previewH",
+                    "when": "previewH && cardGrid",
+                    "args": {"minH": "previewH"},
+                    "children": [
+                      {"use": "canvas", "args": {"name": "card_preview"}}
+                    ]
+                  },
+                  {
+                    "use": "box",
+                    "when": "previewH && !cardGrid",
                     "args": {"minH": "previewH"},
                     "children": [
                       {
@@ -175,7 +200,13 @@
                   }
                 ]
               },
-              {"use": "text", "args": {"prop": "footer", "tone": "muted"}}
+              {
+                "use": "box",
+                "children": [
+                  {"use": "canvas", "when": "cardGrid", "args": {"name": "card_footer"}},
+                  {"use": "text", "when": "!cardGrid", "args": {"prop": "footer", "tone": "muted"}}
+                ]
+              }
             ]
           }
         ]

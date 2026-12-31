@@ -1,4 +1,19 @@
 {
+  "settings": {
+    "ui.ref_picker_card_grid": {
+      "category": "appearance",
+      "description": "Show record and reference pickers as a 2D multi-column bordered card grid with a centered Google-style search bar, schema-derived facet chips, and a column-aligned detail & action strip. Off: uses the classic compact list layout.",
+      "pages": [
+        "tags",
+        "tasks",
+        "nouns",
+        "settings"
+      ],
+      "title": "Ref Picker Visual Card Grid",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
   "nouns": [
     {
       "labelProp": "title",
@@ -133,6 +148,34 @@
     }
   },
   "ensureRecords": {
+    "binding": {
+      "bind.picker.facet_next": {
+        "title": "next facet",
+        "key": "tab",
+        "mode": "picker",
+        "action": "ui.page.command",
+        "label": "next facet",
+        "when": "overlayKind==picker && hasFacets==true",
+        "args": {
+          "command": "next_facet"
+        },
+        "priority": 15,
+        "enabled": true
+      },
+      "bind.picker.facet_prev": {
+        "title": "previous facet",
+        "key": "backtab",
+        "mode": "picker",
+        "action": "ui.page.command",
+        "label": "previous facet",
+        "when": "overlayKind==picker && hasFacets==true",
+        "args": {
+          "command": "prev_facet"
+        },
+        "priority": 15,
+        "enabled": true
+      }
+    },
     "picker": {
       "picker.default": {
         "title": "Default Picker",

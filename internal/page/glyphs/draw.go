@@ -17,6 +17,7 @@ import (
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/presenter"
+	osearch "ofam.dev/o-tui/searchbox"
 	"ofam.dev/o-tui/value"
 )
 
@@ -170,99 +171,42 @@ func (p *Page) drawBar(at declarative.Place) {
 }
 
 func (p *Page) drawCenteredSearchBar(at declarative.Place, v *Page, items []Glyph, unified bool) {
-	sc, pal, x, y, iw := at.Canvas.Screen, at.Canvas.Palette, at.Rect.X, at.Rect.Y, at.Rect.W
-	bw := min(iw, max(30, min(68, (iw*60)/100)))
-	if iw < 54 {
-		bw = min(iw, max(22, iw-2))
-	}
-	bx := x + (iw-bw)/2
-	box := render.Rect{X: bx, Y: y, W: bw, H: 3}
-
-	borderFG := pal.Border
-	if v.editing {
-		borderFG = pal.Focus
-	} else if v.buf.Len() > 0 {
-		borderFG = pal.Cyan
-	}
-	sc.DrawCardBoxHit(box, borderFG, pal.Bg, true, render.HitZone{
-		Scope: "modal", Kind: "search", ID: "focus",
-	})
-
-	cy := y + 1
-	lx := bx + 2
-	rx := bx + bw - 2
-
-	iconFG := pal.Muted
-	if v.editing {
-		iconFG = pal.Focus
-	} else if v.buf.Len() > 0 {
-		iconFG = pal.Cyan
-	}
-	sc.DrawTruncated(lx, cy, 2, "🔍", iconFG, pal.Bg, 0)
-	tx := lx + 3
-
-	// Clickable clear `×` button when query is non-empty.
-	if v.buf.Len() > 0 && rx-tx >= 8 {
-		rx -= 3
-		sc.DrawTextHit(rx, cy, 3, " × ", pal.Rose, pal.Bg, vt.AttrBold, render.HitZone{
-			Scope: "modal", Kind: "search_clear", ID: "clear",
-		})
-		rx--
-	}
-
-	// Subtle live match count pill inside the right edge of the centered search box.
 	q := strings.TrimSpace(v.buf.String())
 	cntLbl := strconv.Itoa(len(items))
-	cntFG := pal.Muted
+	cntTone := ""
 	if q != "" {
 		if len(items) == 1 {
 			cntLbl = "1 match"
 		} else {
 			cntLbl = fmt.Sprintf("%d matches", len(items))
 		}
-		cntFG = pal.TextDim
 		if len(items) == 0 {
-			cntFG = pal.Rose
+			cntTone = "rose"
 		}
 	}
-	cntW := runewidth.StringWidth(cntLbl) + 2
-	if rx-tx >= cntW+8 {
-		rx -= cntW
-		sc.DrawBadge(rx, cy, rx+cntW, cntLbl, cntFG, pal.SurfaceHi, false)
-		rx--
-	}
-
-	// Query text or placeholder inside the centered field.
-	fieldW := max(4, rx-tx)
-	if v.buf.Len() == 0 {
-		sc.DrawTruncated(tx, cy, fieldW, "Search glyphs & emoji…", pal.Muted, pal.Bg, vt.AttrItalic)
-		if v.editing {
-			sc.SetCursor(tx, cy, true)
-		}
-	} else {
-		vis, visCur := render.WindowLine(v.buf.String(), v.buf.Cursor(), fieldW)
-		textFG := pal.Text
-		if v.editing {
-			textFG = pal.Amber
-		}
-		sc.DrawTruncated(tx, cy, fieldW, vis, textFG, pal.Bg, vt.AttrBold)
-		if v.editing {
-			sc.SetCursor(tx+min(visCur, fieldW-1), cy, true)
-		}
-	}
-
-	// Optional clickable filter-mode pill to the right of the centered search box when room permits.
+	var modePill, modeTone string
 	if unified {
 		matcher := domain.CompileFilterMode(v.filterMode(at.Snapshot), v.buf.String())
-		fLabel, fColToken := matcher.PillBadge(picker.FilterModeKey(at.Snapshot, v.editing))
-		fW := runewidth.StringWidth(fLabel) + 2
-		sideX := bx + bw + 2
-		if sideX+fW <= x+iw {
-			sc.DrawBadgeHit(sideX, cy, sideX+fW, fLabel, pal.Bg, pal.SemanticColor(fColToken), true, render.HitZone{
-				Scope: "modal", Kind: "filter_mode", ID: "cycle",
-			})
-		}
+		modePill, modeTone = matcher.PillBadge(picker.FilterModeKey(at.Snapshot, v.editing))
 	}
+	osearch.DrawCentered(at.Canvas.Screen.Core(), at.Canvas.Palette, at.Rect, osearch.CenteredOpts{
+		Query:         v.buf.String(),
+		Caret:         v.buf.Cursor(),
+		HasCaret:      true,
+		Placeholder:   "Search glyphs & emoji…",
+		MatchBadge:    cntLbl,
+		MatchTone:     cntTone,
+		ModePill:      modePill,
+		ModeTone:      modeTone,
+		Focused:       v.editing,
+		Scope:         "modal",
+		SearchHitKind: "search",
+		SearchHitID:   "focus",
+		ClearHitKind:  "search_clear",
+		ClearHitID:    "clear",
+		ModeHitKind:   "filter_mode",
+		ModeHitID:     "cycle",
+	})
 }
 
 func (p *Page) drawCats(at declarative.Place) {

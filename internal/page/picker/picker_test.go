@@ -26,6 +26,9 @@ func (s snap) Flag(setting string, fallback bool) bool {
 	}
 	return fallback
 }
+func (s snap) Schemas() []domain.NounSchema               { return nil }
+func (s snap) Record(domain.Ref) (domain.Record, bool)    { return domain.Record{}, false }
+func (s snap) Text(rec domain.Record, prop string) string { return rec.StringProp(prop) }
 
 func open(ask Ask) (*Page, func(mode string, s page.Snapshot, names ...string) []page.Effect) {
 	spec := Spec(ask)
