@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.465",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.464",
+  "summary": "Repairs v0.3.464: Fix CI (a86509d4)",
+  "changes": [
+    {
+      "text": "Fix CI (a86509d4)",
+      "look": "Migrated tag-agy, tag-neon, and tag-ask seeds from Go into builtin_records/tags.json, fixing the TestRatchets seed*.go ceiling failure on v0.3.464."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.464",
   "date": "2026-12-31",
   "repairOf": "v0.3.461",
