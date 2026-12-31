@@ -59,6 +59,8 @@ func (f fakeSnap) AlivePanes() []string {
 func (f fakeSnap) RecordsVersion(string) int64 { return fakeVersion.Add(1) }
 func (f fakeSnap) Version() int64              { return fakeVersion.Add(1) }
 
+func (f fakeSnap) Epoch() int64 { return 0 }
+
 var fakeVersion atomic.Int64
 
 func (f fakeSnap) PaneLatestTurn(id string) time.Time        { return f.latest[id] }
