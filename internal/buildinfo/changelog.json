@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.420",
+  "date": "2026-12-31",
+  "summary": "Perf: Trim TUI RAM/RES dual store.Window + dataCache copies",
+  "changes": [
+    {
+      "text": "Perf: Trim TUI RAM/RES dual store.Window + dataCache copies",
+      "look": "Eliminates 6 major TUI RAM duplication sites (dotRecords, dead itemProjs, recordVersions retained slices, turnTexts 3x clones + unbounded plainAnswer, recordFinder cache, cold stage_log) with backing "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.419",
   "date": "2026-12-31",
   "summary": "SSOT Wave E3: Burn 135 hardcoded ui_key_debt hints across app & 24 pages (269 -> 134)",

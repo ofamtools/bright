@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.420","since":"v0.3.419",
+"settings":[
+{"what":"new","now":{"id":"cache.find_max_entries","title":"Search Query Cache Entries","value":64}}
+,{"what":"new","now":{"id":"turns.plain_cache_mb","title":"Screen Turn Cleanup Cache (MB)","value":4}}
+,{"what":"new","now":{"id":"turns.text_cache_mb","title":"Turn Transcript Memory Cache (MB)","value":16}}
+,{"what":"changed","now":{"id":"store.window_lazy_kinds","title":"Kinds Read When Needed","value":"document,code_file,answer,step_signal,change,comment,summary_report,stage_log,topic,topic_sort,provider_usage,message,trusted_folder"},"was":{"id":"store.window_lazy_kinds","title":"Kinds Read When Needed","value":"document,code_file,answer,step_signal,change,comment,summary_report,topic,topic_sort,provider_usage,message,trusted_folder"}}
+]},
 {"version":"v0.3.419","since":"v0.3.418"},
 {"version":"v0.3.418","since":"v0.3.417",
 "keys":[
