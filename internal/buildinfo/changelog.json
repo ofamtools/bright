@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.297",
+  "date": "2026-12-30",
+  "summary": "Nav focus: land on current page when entering rail from stage",
+  "changes": [
+    {
+      "text": "Nav focus: land on current page when entering rail from stage",
+      "look": "Moving focus back into the left nav now lands on the page you are currently on instead of jumping down into SideNav or UNREAD; g ] still jumps to UNREAD on demand."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.296",
   "date": "2026-12-30",
   "summary": "Suppress false RELEASE BLOCKED flash during normal daemon upgrades",

@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.297","since":"v0.3.296"},
 {"version":"v0.3.296","since":"v0.3.295",
 "settings":[
 {"what":"new","now":{"id":"ui.release_blocker_grace_sec","title":"Release Blocker Grace Period (seconds)","value":15}}
