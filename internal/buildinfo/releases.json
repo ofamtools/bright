@@ -1,4 +1,14 @@
 [
+{"version":"v0.3.382","since":"v0.3.381",
+"keys":[
+{"what":"new","now":{"id":"bind.trait.form.next","title":"next field","action":"ui.page.command","key":"tab","mode":"minor.trait.form","when":"formActive==true"}}
+,{"what":"new","now":{"id":"bind.trait.form.prev","title":"previous field","action":"ui.page.command","key":"backtab","mode":"minor.trait.form","when":"formActive==true"}}
+,{"what":"new","now":{"id":"bind.trait.form.submit","title":"submit form","action":"ui.page.command","key":"ctrl+s","mode":"minor.trait.form","when":"formActive==true"}}
+,{"what":"new","now":{"id":"bind.trait.form.submit_shift_enter","title":"submit form","action":"ui.page.command","key":"shift+enter","mode":"minor.trait.form","when":"formActive==true"}}
+],
+"settings":[
+{"what":"new","now":{"id":"form.save_as_new_guard","title":"Form Update Confirm & Save-as-New Guard","value":true}}
+]},
 {"version":"v0.3.381","since":"v0.3.380",
 "settings":[
 {"what":"new","now":{"id":"ui.help_group_by_mode","title":"Help: Group Bindings by Mode (Context Chain)","value":true}}

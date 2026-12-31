@@ -1,4 +1,4 @@
-{"version":"v0.3.381",
+{"version":"v0.3.382",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -821,6 +821,10 @@
 ,{"id":"bind.topics.scroll_pgup","title":"scroll up","action":"ui.page.command","key":"pgup","mode":"minor.page.topics","when":"side==content && stop==talk"}
 ,{"id":"bind.topics.scroll_up","title":"scroll up","action":"ui.page.command","key":"ctrl+u","mode":"minor.page.topics","when":"side==content && stop==talk"}
 ,{"id":"bind.trait.filter_bar.focus","title":"focus search","action":"ui.page.command","key":"/","mode":"minor.trait.filter_bar","when":"filterField==true"}
+,{"id":"bind.trait.form.next","title":"next field","action":"ui.page.command","key":"tab","mode":"minor.trait.form","when":"formActive==true"}
+,{"id":"bind.trait.form.prev","title":"previous field","action":"ui.page.command","key":"backtab","mode":"minor.trait.form","when":"formActive==true"}
+,{"id":"bind.trait.form.submit","title":"submit form","action":"ui.page.command","key":"ctrl+s","mode":"minor.trait.form","when":"formActive==true"}
+,{"id":"bind.trait.form.submit_shift_enter","title":"submit form","action":"ui.page.command","key":"shift+enter","mode":"minor.trait.form","when":"formActive==true"}
 ,{"id":"bind.undo_tree.down","title":"down","action":"ui.page.command","key":"j","mode":"minor.page.undo_tree","when":"graph==true"}
 ,{"id":"bind.undo_tree.down_arrow","title":"down","action":"ui.page.command","key":"down","mode":"minor.page.undo_tree","when":"graph==true"}
 ,{"id":"bind.undo_tree.first","title":"first","action":"ui.page.command","key":"0","mode":"minor.page.undo_tree","when":"graph==true"}
@@ -1170,6 +1174,7 @@
 ,{"id":"feed.hide_exited_panes","title":"Hide Exited Panes in Feed","value":false}
 ,{"id":"feed.summary_debounce_sec","title":"Feed Summary Debounce (sec)","value":30}
 ,{"id":"files.track_marks","title":"Track Marked Files & Directories","value":false}
+,{"id":"form.save_as_new_guard","title":"Form Update Confirm & Save-as-New Guard","value":true}
 ,{"id":"gh.bin","title":"GitHub CLI (gh) Path","value":""}
 ,{"id":"gh.config_dir","title":"GitHub CLI Config Folder","value":""}
 ,{"id":"gh.cwd","title":"GitHub CLI Working Folder","value":""}

@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.382",
+  "date": "2026-12-31",
+  "summary": "Add minor.trait.form (Tab/Shift+Tab, ctrl+s/shift+enter), Update confirm, dynamic Save as New & …",
+  "changes": [
+    {
+      "text": "Add minor.trait.form (Tab/Shift+Tab, ctrl+s/shift+enter), Update confirm, dynamic Save as New & …",
+      "look": "Every Edit/Create form now runs under minor.trait.form (Tab/Shift+Tab across fields & buttons, ctrl+s & shift+enter submit, strict Vim esc), shows [Update] with confirm dialog, dynamically reveals [+ "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.381",
   "date": "2026-12-31",
   "summary": "Group ? Binding Help by exact Mode in ContextChain resolution order",
