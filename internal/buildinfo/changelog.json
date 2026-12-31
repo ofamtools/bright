@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.331",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave 4B: replace bespoke indicators_modal renderer with declarative ViewNode modal",
+  "changes": [
+    {
+      "text": "SSOT Wave 4B: replace bespoke indicators_modal renderer with declarative ViewNode modal",
+      "look": "Replaces hand-drawn indicators_modal.go cell rendering with the shared declarative modal host, shrinking internal/app while keeping all indicator counts, meanings, owners, and highlight toggles identi"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.330",
   "date": "2026-12-31",
   "summary": "CI Green Sweep 3 / SSOT: remove all 15 hardcoded pipeline names from Go",

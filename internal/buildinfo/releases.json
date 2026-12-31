@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.331","since":"v0.3.330"},
 {"version":"v0.3.330","since":"v0.3.329",
 "settings":[
 {"what":"new","now":{"id":"releases.queue","title":"Releases: Queue to Watch","value":"bright-goes-out"}}
