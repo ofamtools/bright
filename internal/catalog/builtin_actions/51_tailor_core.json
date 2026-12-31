@@ -453,6 +453,53 @@
       "launch": "pane"
     },
     {
+      "id": "pane.rotate",
+      "noun": "pane",
+      "verb": "rotate",
+      "title": "Rotate pane context in place",
+      "description": "Wait for a live agent pane to become idle, send /clear or /compact in place, wait for context reset, and deliver an optional resume prompt or handoff.",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "shortLabel": "rotate pane",
+      "sends": true,
+      "slow": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Live agent pane to rotate in place"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "enum": [
+            "clear",
+            "compact"
+          ],
+          "default": "clear",
+          "description": "In-place rotation command (/clear or /compact)"
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional resume prompt to deliver after rotation"
+        },
+        {
+          "name": "handoffPath",
+          "type": "string",
+          "description": "Optional handoff file path to reference in the resume prompt"
+        },
+        {
+          "name": "timeoutSec",
+          "type": "int",
+          "description": "Optional idle/reset wait timeout in seconds (defaults to setting pane.rotate_timeout_sec)"
+        }
+      ]
+    },
+    {
       "id": "lane.complete_tree",
       "noun": "lane",
       "verb": "complete_tree",

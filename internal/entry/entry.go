@@ -174,6 +174,9 @@ func run(args []string) error {
 			_ = os.Setenv(agenthook.SocketEnv, agenthook.SocketOff)
 			localMux := mux.New(nil)
 			localMux.SetPaneIDSource(st.NewPaneID)
+			if !demo {
+				mux.SetHostEnv(localMux, dbPath, "")
+			}
 			m, ownPanes = localMux, localMux
 			engine := pipeline.NewEngine(st, localMux, nil)
 			if !demo { // the demo has a database of its own
@@ -189,6 +192,7 @@ func run(args []string) error {
 				// Graceful fallback if daemon socket cannot be bound (e.g. restricted sandbox).
 				localMux := mux.New(nil)
 				localMux.SetPaneIDSource(st.NewPaneID)
+				mux.SetHostEnv(localMux, dbPath, "")
 				m, ownPanes = localMux, localMux
 				pipe = pipeline.NewEngine(st, localMux, nil).WithoutDaemon()
 				sched = scheduler.NewEngine(st, nil)
@@ -308,9 +312,15 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP)
 		sigCtx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 		defer cancel()
-		if abs, err := filepath.Abs(sockPath); err == nil {
-			_ = os.Setenv(agenthook.MabSocketEnv, abs)
-			_ = os.Setenv(agenthook.SocketEnv, abs) // for the hooks of agents in its panes
+		if absDB, ok := absFileDBPath(dbPath); ok {
+			setDualEnv("DB", absDB)
+		}
+		if strings.TrimSpace(sockPath) != "" {
+			if abs, err := filepath.Abs(sockPath); err == nil {
+				setDualEnv("SOCKET", abs)
+				_ = os.Setenv(agenthook.MabSocketEnv, abs)
+				_ = os.Setenv(agenthook.SocketEnv, abs) // for the hooks of agents in its panes
+			}
 		}
 		return daemon.Serve(sigCtx, launch.NewDaemonData(dbPath), sockPath, (*daemon.Server).AllowGitHub, (*daemon.Server).AllowPostUpdateHooks)
 
@@ -444,6 +454,26 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 	default:
 		return fmt.Errorf("unknown daemon subcommand %q (expected: start, stop, status, restart, upgrade, serve)", sub)
 	}
+}
+
+func setDualEnv(suffix, val string) {
+	for _, kv := range domain.DualEnv(suffix, val) {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			_ = os.Setenv(k, v)
+		}
+	}
+}
+
+func absFileDBPath(dbPath string) (string, bool) {
+	p := strings.TrimSpace(dbPath)
+	if p == "" || p == ":memory:" || strings.HasPrefix(p, "file:") {
+		return "", false
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return p, true
+	}
+	return abs, true
 }
 
 // savedOptions is what setup takes from the data. Without a database: hooks on, no shortcuts.

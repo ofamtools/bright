@@ -7,10 +7,67 @@
         "label": "Status Since",
         "description": "When the pane entered its current run status.",
         "history": "latest"
+      },
+      {
+        "name": "lastRotatedAt",
+        "type": "datetime",
+        "label": "Last Rotated",
+        "description": "When pane.rotate last rotated this pane's context in place.",
+        "history": "latest"
+      },
+      {
+        "name": "lastRotateMode",
+        "type": "enum",
+        "options": [
+          "clear",
+          "compact"
+        ],
+        "label": "Last Rotate Mode",
+        "description": "Last in-place context rotation command sent to this pane (clear or compact).",
+        "history": "latest"
       }
     ]
   },
   "settings": {
+    "pane.rotate_poll_ms": {
+      "category": "agents",
+      "description": "Polling interval in milliseconds while pane.rotate waits for a live agent pane to settle to idle.",
+      "min": 10,
+      "pages": [
+        "agents",
+        "by_pane"
+      ],
+      "title": "Pane Rotate Idle Poll Interval (ms)",
+      "unit": "ms",
+      "value": 200,
+      "valueType": "int"
+    },
+    "pane.rotate_reset_wait_ms": {
+      "category": "agents",
+      "description": "Milliseconds pane.rotate pauses after sending /clear or /compact so the agent resets its context before receiving the resume prompt.",
+      "min": 0,
+      "pages": [
+        "agents",
+        "by_pane"
+      ],
+      "title": "Pane Rotate Reset Wait (ms)",
+      "unit": "ms",
+      "value": 1500,
+      "valueType": "int"
+    },
+    "pane.rotate_timeout_sec": {
+      "category": "agents",
+      "description": "Maximum seconds pane.rotate waits for a live agent pane to become idle before sending /clear or /compact and before delivering the resume prompt.",
+      "min": 1,
+      "pages": [
+        "agents",
+        "by_pane"
+      ],
+      "title": "Pane Rotate Idle Timeout (sec)",
+      "unit": "sec",
+      "value": 60,
+      "valueType": "int"
+    },
     "ui.pane_startup_grace_seconds": {
       "category": "navigation",
       "description": "For panes without a status timestamp, use a turn that began up to this many seconds before the last stop recorded during startup.",

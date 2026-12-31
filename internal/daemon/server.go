@@ -88,6 +88,7 @@ func NewServer(st *store.Store, sockPath string) *Server {
 func newServer(st *store.Store, sockPath string, m *mux.Multiplexer) *Server {
 	cat := catalog.NewDefault()
 	m.SetPaneIDSource(st.NewPaneID)
+	mux.SetHostEnv(m, st.Path(), sockPath)
 	pipe := pipeline.NewEngine(st, m, nil)
 	sched := scheduler.NewEngine(st, nil)
 	sigs := signals.NewExtractor(st)

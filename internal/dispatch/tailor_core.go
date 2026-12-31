@@ -27,7 +27,7 @@ func init() {
 		"pane.list_prompts", "pane.jump_turn", "pane.send_prompt",
 		"pane.broadcast", "pane.restart", "pane.archive_ended",
 		"pane.notify_done", "pane.copy_last_answer", "pane.interrupt",
-		"pane.resume_new",
+		"pane.resume_new", "pane.rotate",
 		"prompt.send_many", "prompt.fill_and_send", "prompt.send_running",
 	)
 	register((*Dispatcher).dispatchTailorFlow,

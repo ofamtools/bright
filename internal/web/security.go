@@ -58,7 +58,7 @@ var (
 			"file.write", "file.replace", "file.set_value", "file.add_texts", "file.edit",
 			"pane.spawn", "pane.spawn_shell", "pane.spawn_editor", "pane.run_shell",
 			"pane.send", "pane.send_prompt", "pane.broadcast", "pane.restart",
-			"pane.resume_new", "pane.interrupt",
+			"pane.resume_new", "pane.rotate", "pane.interrupt",
 			"turn.reply", "turn.compare_agent",
 			"prompt.send", "prompt.send_many", "prompt.send_running", "prompt.fill_and_send",
 			"message.send",

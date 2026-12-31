@@ -25,7 +25,7 @@ func Run(ctx context.Context, env tailorkit.Env, actionID string, args map[strin
 		"pane.send_prompt": runPaneSendPrompt, "pane.broadcast": runPaneBroadcast,
 		"pane.restart": runPaneRestart, "pane.archive_ended": runPaneArchiveEnded,
 		"pane.notify_done": runPaneNotifyDone, "pane.copy_last_answer": runPaneCopyLastAnswer,
-		"pane.interrupt": runPaneInterrupt, "pane.resume_new": runPaneResumeNew,
+		"pane.interrupt": runPaneInterrupt, "pane.resume_new": runPaneResumeNew, "pane.rotate": runPaneRotate,
 		"prompt.send_many": runPromptSendMany, "prompt.fill_and_send": runPromptFillAndSend,
 		"prompt.send_running": runPromptSendRunning,
 	}
