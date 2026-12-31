@@ -317,6 +317,10 @@ func (p *Page) press(rec domain.Record, lines []line, at int, space bool, s page
 }
 
 func (p *Page) activate(rec domain.Record, lines []line, a action, space bool, s page.Snapshot) []page.Effect {
+	if space && a.foldID != "" && !(a.kind == actRecord && a.ref.Kind == "task") {
+		p.fold(action{id: a.foldID}, !a.closed)
+		return nil
+	}
 	switch a.kind {
 	case actTick:
 		return []page.Effect{tick(rec, a)}
@@ -412,7 +416,20 @@ func headingSlug(s string) string {
 // column is h and l: they go to the tab on that side, and stop at the last one. On a section, h
 // folds it and l opens it. On any other line, h goes to the list of parts.
 func (p *Page) column(lines []line, at, step int) []page.Effect {
-	switch a := lines[at].act; a.kind {
+	a := lines[at].act
+	if a.foldID != "" {
+		if step < 0 {
+			if !a.closed {
+				p.fold(action{id: a.foldID}, true)
+				return nil
+			}
+			p.rail.Leave()
+			return nil
+		}
+		p.fold(action{id: a.foldID}, false)
+		return nil
+	}
+	switch a.kind {
 	case actTabs:
 		p.setTab(a, max(0, min(a.tab+step, a.tabs-1)))
 	case actSection:
@@ -552,7 +569,16 @@ func scrollStops(lines, visible int) int { return max(0, lines-visible) + 1 }
 
 // hint names the keys for the line under the cursor.
 func hint(l line, itemIdx int) string {
-	switch a := lineActiveAction(l, itemIdx); a.kind {
+	a := lineActiveAction(l, itemIdx)
+	foldSuffix := ""
+	if a.foldID != "" {
+		if a.closed {
+			foldSuffix = " · l unfolds"
+		} else {
+			foldSuffix = " · h folds"
+		}
+	}
+	switch a.kind {
 	case actTick:
 		if a.done {
 			return "space takes the tick away · u undoes"
@@ -560,13 +586,13 @@ func hint(l line, itemIdx int) string {
 		return "space ticks it · u undoes"
 	case actRecord:
 		if a.ref.Kind == "task" {
-			return "enter opens it · space marks it done"
+			return "enter opens it · space marks it done" + foldSuffix
 		}
-		return "enter opens it"
+		return "enter opens it" + foldSuffix
 	case actLink:
-		return "enter opens it in the browser"
+		return "enter opens it in the browser" + foldSuffix
 	case actButton:
-		return "enter shows what it runs, and asks"
+		return "enter shows what it runs, and asks" + foldSuffix
 	case actSection:
 		if a.closed {
 			return "l or enter opens it"

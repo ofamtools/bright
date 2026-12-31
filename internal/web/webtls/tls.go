@@ -260,8 +260,8 @@ func generateSelfSignedPEM(lanIPs []string) (certPEM, keyPEM []byte, err error) 
 	tmpl := &x509.Certificate{
 		SerialNumber: serial,
 		Subject: pkix.Name{
-			CommonName:   "Bright Local Web UI",
-			Organization: []string{"Bright Local"},
+			CommonName:   "Mabuchii Local Web UI",
+			Organization: []string{"Mabuchii Local"},
 		},
 		NotBefore:             now.Add(-5 * time.Minute),
 		NotAfter:              now.Add(365 * 24 * time.Hour),

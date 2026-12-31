@@ -129,7 +129,7 @@ func (v view) entryLines(e domain.Record) []line {
 		}
 	}
 	if tries := triesOf(e); len(tries) > 0 {
-		section("HOW BRIGHT FOUND IT", "cyan")
+		section("HOW MABUCHII FOUND IT", "cyan")
 		out = append(out, tryLines(tries, x, iw)...)
 	}
 	if reason := strings.TrimSpace(e.StringProp("reason")); reason != "" {

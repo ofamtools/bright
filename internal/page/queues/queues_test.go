@@ -226,13 +226,13 @@ func TestTheTriesAreATableAndTheReasonStaysText(t *testing.T) {
 	d.on("queue_entry", "d")
 	d.do(page.Command{Name: "open"})
 	d.wants("given back 3 days ago", "✗ in the  heel")
-	if all := strings.Join(d.screen(), "\n"); strings.Contains(all, "HOW BRIGHT FOUND IT") {
+	if all := strings.Join(d.screen(), "\n"); strings.Contains(all, "HOW MABUCHII FOUND IT") {
 		t.Errorf("a table without tries:\n%s", all)
 	}
 	d.s.found.Entries[3].Props["tries"] = []any{map[string]any{"what": "with the red one", "ok": true, "result": "stays white", "seconds": 61}}
 	d.s.found.Stamp++
 	d.do(page.Settle{W: 100, H: 50})
-	d.wants("HOW BRIGHT FOUND IT", "✓ with the red one", "stays white", "1m 01s")
+	d.wants("HOW MABUCHII FOUND IT", "✓ with the red one", "stays white", "1m 01s")
 }
 
 func TestTheCursorFollowsTheScreenInTwoColumns(t *testing.T) {

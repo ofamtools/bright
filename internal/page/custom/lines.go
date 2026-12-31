@@ -43,7 +43,8 @@ type action struct {
 	action string         // of a button
 	args   map[string]any // of a button
 	fill   bool           // of a button: its form opens before it runs
-	closed bool           // of a section
+	foldID string         // optional fold container ID when a node also has a primary action
+	closed bool           // of a section or foldable tree node
 	tab    int            // of tabs: the open one
 	tabs   int
 	span   actionSpan // optional column span for focus highlighting and click hit-testing
@@ -188,7 +189,7 @@ func pageLines(rec domain.Record, width int, s page.Snapshot, f folds) []line {
 	if summary := strings.TrimSpace(rec.StringProp("summary")); summary != "" {
 		return withoutTicks(markdownLines(s, summary, w, ""))
 	}
-	return []line{{text: "(empty page — press e to edit or update via `bright page update`)", tone: "muted", weight: "italic"}}
+	return []line{{text: "(empty page — press e to edit or update via `mabu page update`)", tone: "muted", weight: "italic"}}
 }
 
 // withoutTicks is for a text that is not the one that a tick would be saved in.
@@ -649,11 +650,15 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 				}
 			}
 
+		case "tree", "graph":
+			treeTitle := cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), "tree")
+			out = append(out, lay.treeLines(blk, width, name(blk, treeTitle), inside)...)
+
 		case "divider":
 			out = append(out, line{rule: true})
 		}
 		switch typeOf(blk) {
-		case "callout", "metrics", "kpi", "progress", "kv", "checklist", "actions", "table", "code", "records", "run", "pipeline":
+		case "callout", "metrics", "kpi", "progress", "kv", "checklist", "actions", "table", "code", "records", "run", "pipeline", "tree", "graph":
 			out = append(out, line{}) // these stand apart from what follows
 		}
 		for i := from; i < len(out); i++ {

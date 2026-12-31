@@ -306,7 +306,7 @@
       "noun": "web",
       "verb": "open",
       "title": "Open Web UI in browser",
-      "description": "Open the live local bright Web UI dashboard in your browser (g W or `bright web open`).",
+      "description": "Open the live local Mabuchii Web UI dashboard in your browser (g W or `mabu web open`).",
       "tier": "mid",
       "mode": "normal",
       "defaultKey": "g W",

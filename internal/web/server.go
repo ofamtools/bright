@@ -89,7 +89,7 @@ func NewServer(st *store.Store, cat *catalog.Catalog, m mux.Backend, disp *dispa
 		AllowAnyLocalFile:    true,
 		IndexPath:            DocumentIndexPath(dbPath),
 		IndexRefreshInterval: mdweb.DefaultIndexRefreshInterval,
-		CLIOpenHint:          "bright web open <file>",
+		CLIOpenHint:          "mabu web open <file>",
 	})
 	tok, _ := webauth.GenerateAuthToken()
 	s := &Server{

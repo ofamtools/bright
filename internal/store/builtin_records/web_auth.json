@@ -23,7 +23,7 @@
     },
     "web.share_ttl_min": {
       "category": "system",
-      "description": "Default lifetime in minutes before an ephemeral `bright web share` tunnel automatically shuts down and invalidates its transfer password.",
+      "description": "Default lifetime in minutes before an ephemeral `mabu web share` tunnel automatically shuts down and invalidates its transfer password.",
       "title": "Web Share Tunnel Default TTL (Minutes)",
       "value": 30,
       "valueType": "int"

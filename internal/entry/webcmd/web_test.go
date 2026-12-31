@@ -108,7 +108,7 @@ func TestParseWebArgs(t *testing.T) {
 		{
 			name:    "token unexpected positional arg",
 			args:    []string{"token", "extra"},
-			wantErr: `unexpected argument "extra" for bright web token`,
+			wantErr: `unexpected argument "extra" for mabu web token`,
 		},
 		{
 			name: "serve with path, port, sort, index, open",

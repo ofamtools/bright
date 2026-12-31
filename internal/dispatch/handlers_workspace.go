@@ -238,13 +238,13 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			openExternalAsync(d.authLocalWebURL(u))
 			return Result{ActionID: actionID, Message: "Opened Web UI -> " + u, Done: map[string]any{"url": u}, UIEffect: "web.open"}, true, nil
 		}
-		return Result{ActionID: actionID, Message: "Web UI not running (run `bright web open` or `bright web serve`)", UIEffect: "web.open"}, true, nil
+		return Result{ActionID: actionID, Message: "Web UI not running (run `mabu web open` or `mabu web serve`)", UIEffect: "web.open"}, true, nil
 
 	case "web.copy_token":
 		info := d.resolveWebAuthInfo(ctx)
 		tok, _ := info["token"].(string)
 		if tok == "" {
-			return Result{}, true, errors.New("web auth token not found (is the Bright Web UI running?)")
+			return Result{}, true, errors.New("web auth token not found (is the Mabuchii Web UI running?)")
 		}
 		copyClipboardAsync(tok)
 		webURL, _ := info["webUrl"].(string)

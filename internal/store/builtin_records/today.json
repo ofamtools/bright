@@ -2,7 +2,7 @@
   "settings": {
     "agent.hooks": {
       "category": "agents",
-      "description": "Let setup add hooks to Claude Code, Codex and Gemini CLI, so that a turn holds the exact prompt and the whole answer. Off: setup adds none; `bright setup purge` removes them.",
+      "description": "Let setup add hooks to Claude Code, Codex and Gemini CLI, so that a turn holds the exact prompt and the whole answer. Off: setup adds none; `mabu setup purge` removes them.",
       "title": "Agent Hooks",
       "value": true,
       "valueType": "bool"

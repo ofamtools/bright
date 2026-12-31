@@ -37,20 +37,20 @@ const (
 )
 
 const webUsage = `Usage:
-  bright web [<PATH|URL>] [--no-open] [--json]
-  bright web open [<PATH|URL>] [--no-open] [--json]
-  bright web url [<PATH>] [--auth] [--json]
-  bright web token [--copy] [--json]
-  bright web share [--ttl 30m] [--password PW] [--provider auto|cloudflared|tailscale|lan] [--copy] [--detach] [--stop] [--status] [--json]
-  bright web serve [<PATH>] [--addr ADDR] [--host HOST] [--port PORT] [--open] [--sort ORDER] [--index PATH]
-  bright web actions [--file PATH]
+  mabu web [<PATH|URL>] [--no-open] [--json]
+  mabu web open [<PATH|URL>] [--no-open] [--json]
+  mabu web url [<PATH>] [--auth] [--json]
+  mabu web token [--copy] [--json]
+  mabu web share [--ttl 30m] [--password PW] [--provider auto|cloudflared|tailscale|lan] [--copy] [--detach] [--stop] [--status] [--json]
+  mabu web serve [<PATH>] [--addr ADDR] [--host HOST] [--port PORT] [--open] [--sort ORDER] [--index PATH]
+  mabu web actions [--file PATH]
 
 Subcommands:
-  open [<PATH|URL>] Open the Bright Web UI, a local Web URL, or a file/dir authenticated in the browser
+  open [<PATH|URL>] Open the Mabuchii Web UI, a local Web URL, or a file/dir authenticated in the browser
   url [<PATH>]      Print the daemon Web UI URL or local file/directory URL (use --auth to append ?token=)
   token             Show the active Web auth token, Web URL, and LAN URL (--copy copies token to clipboard)
   share             Start/stop an ephemeral HTTPS share tunnel for bidirectional file upload/download
-  serve [<PATH>]    Run a standalone Bright Web UI server, or a standalone mdweb server for PATH
+  serve [<PATH>]    Run a standalone Mabuchii Web UI server, or a standalone mdweb server for PATH
   actions           Stream live mdweb user action events from the running daemon as JSON lines
   help              Show this help
 
@@ -174,7 +174,7 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 				}
 				spec.jsonOut = v
 			default:
-				return webCmdSpec{}, fmt.Errorf("unknown flag %q for bright web open", name)
+				return webCmdSpec{}, fmt.Errorf("unknown flag %q for mabu web open", name)
 			}
 
 		case "url":
@@ -192,7 +192,7 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 				}
 				spec.jsonOut = v
 			default:
-				return webCmdSpec{}, fmt.Errorf("unknown flag %q for bright web url", name)
+				return webCmdSpec{}, fmt.Errorf("unknown flag %q for mabu web url", name)
 			}
 
 		case "token":
@@ -210,7 +210,7 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 				}
 				spec.jsonOut = v
 			default:
-				return webCmdSpec{}, fmt.Errorf("unknown flag %q for bright web token", name)
+				return webCmdSpec{}, fmt.Errorf("unknown flag %q for mabu web token", name)
 			}
 
 		case "share":
@@ -268,7 +268,7 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 				}
 				spec.jsonOut = v
 			default:
-				return webCmdSpec{}, fmt.Errorf("unknown flag %q for bright web share", name)
+				return webCmdSpec{}, fmt.Errorf("unknown flag %q for mabu web share", name)
 			}
 
 		case "serve":
@@ -320,7 +320,7 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 				}
 				spec.indexPath = v
 			default:
-				return webCmdSpec{}, fmt.Errorf("unknown flag %q for bright web serve", name)
+				return webCmdSpec{}, fmt.Errorf("unknown flag %q for mabu web serve", name)
 			}
 
 		case "actions":
@@ -332,7 +332,7 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 				}
 				spec.fileFilter = v
 			default:
-				return webCmdSpec{}, fmt.Errorf("unknown flag %q for bright web actions", name)
+				return webCmdSpec{}, fmt.Errorf("unknown flag %q for mabu web actions", name)
 			}
 		}
 	}
@@ -340,11 +340,11 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 	switch spec.sub {
 	case "actions", "token", "share":
 		if len(positionals) > 0 {
-			return webCmdSpec{}, fmt.Errorf("unexpected argument %q for bright web %s", positionals[0], spec.sub)
+			return webCmdSpec{}, fmt.Errorf("unexpected argument %q for mabu web %s", positionals[0], spec.sub)
 		}
 	case "open", "url", "serve":
 		if len(positionals) > 1 {
-			return webCmdSpec{}, fmt.Errorf("unexpected extra argument %q for bright web %s", positionals[1], spec.sub)
+			return webCmdSpec{}, fmt.Errorf("unexpected extra argument %q for mabu web %s", positionals[1], spec.sub)
 		}
 		if len(positionals) == 1 {
 			spec.path = positionals[0]
@@ -458,7 +458,7 @@ func runWebOpenOrURL(dbPath, sockPath string, spec webCmdSpec, stdout io.Writer)
 
 	dc, err := daemon.EnsureRunning(dbPath, sockPath)
 	if err != nil {
-		return fmt.Errorf("connect bright daemon: %w", err)
+		return fmt.Errorf("connect mabu daemon: %w", err)
 	}
 	defer dc.Detach()
 	st, err := dc.Status()
@@ -466,7 +466,7 @@ func runWebOpenOrURL(dbPath, sockPath string, spec webCmdSpec, stdout io.Writer)
 		return err
 	}
 	if st.WebURL == "" {
-		return errors.New("daemon is running without Web UI (run `bright daemon upgrade` first, or `bright web serve --open`)")
+		return errors.New("daemon is running without Web UI (run `mabu daemon upgrade` first, or `mabu web serve --open`)")
 	}
 
 	tok := cmp.Or(web.ReadAuthToken(st.DBPath), web.ReadAuthToken(dbPath), web.ReadAuthToken(st.SocketPath), web.ReadAuthToken(sockPath))
@@ -528,7 +528,7 @@ func runWebServePath(ctx context.Context, dbPath string, spec webCmdSpec, stdout
 		IndexPath:            indexPath,
 		DirSort:              dirSort,
 		IndexRefreshInterval: mdweb.DefaultIndexRefreshInterval,
-		CLIOpenHint:          "bright web open <file>",
+		CLIOpenHint:          "mabu web open <file>",
 	}
 	if !isDir {
 		cfg.RootDir = filepath.Dir(absTarget)
@@ -551,7 +551,7 @@ func runWebServePath(ctx context.Context, dbPath string, spec webCmdSpec, stdout
 		}
 	}
 	viewURL := "http://" + ln.Addr().String() + viewPath
-	_, _ = fmt.Fprintf(stdout, "bright web serving %s at %s (Ctrl-C to stop)\n", absTarget, viewURL)
+	_, _ = fmt.Fprintf(stdout, "mabu web serving %s at %s (Ctrl-C to stop)\n", absTarget, viewURL)
 	if spec.open {
 		browserURL := viewURL
 		if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok && tcpAddr.IP != nil && tcpAddr.IP.IsUnspecified() {
@@ -619,7 +619,7 @@ func runWebServeDashboard(ctx context.Context, dbPath, sockPath string, spec web
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(stdout, "bright web serving at %s (Ctrl-C to stop)\n", u)
+	_, _ = fmt.Fprintf(stdout, "mabu web serving at %s (Ctrl-C to stop)\n", u)
 	if spec.open {
 		_ = web.OpenBrowser(web.WithAuthToken(u, srv.AuthToken()))
 	}
@@ -635,7 +635,7 @@ func runWebServeDashboard(ctx context.Context, dbPath, sockPath string, spec web
 func runWebActions(ctx context.Context, dbPath, sockPath, fileFilter string, stdout io.Writer) error {
 	dc, err := daemon.Dial(sockPath)
 	if err != nil {
-		return fmt.Errorf("bright daemon not running on %s: %w", sockPath, err)
+		return fmt.Errorf("mabu daemon not running on %s: %w", sockPath, err)
 	}
 	defer dc.Detach()
 	st, err := dc.Status()
@@ -643,7 +643,7 @@ func runWebActions(ctx context.Context, dbPath, sockPath, fileFilter string, std
 		return err
 	}
 	if st.WebURL == "" {
-		return errors.New("daemon is running without Web UI (run `bright daemon upgrade` first)")
+		return errors.New("daemon is running without Web UI (run `mabu daemon upgrade` first)")
 	}
 	sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
