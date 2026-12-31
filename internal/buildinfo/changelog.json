@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.381",
+  "date": "2026-12-31",
+  "summary": "Group ? Binding Help by exact Mode in ContextChain resolution order",
+  "changes": [
+    {
+      "text": "Group ? Binding Help by exact Mode in ContextChain resolution order",
+      "look": "? Help now groups bindings by each active mode in exact ContextChain order (noun -> sub-page -> page -> trait -> major -> global -> other) with mode title, ID, ring badge, and count (opt-out: ui.help_"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.380",
   "date": "2026-12-31",
   "summary": "Upgrade Ref Picker to Glyph-style 2D card grid with centered search, facets & aligned detail bar",

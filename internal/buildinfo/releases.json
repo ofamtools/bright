@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.381","since":"v0.3.380",
+"settings":[
+{"what":"new","now":{"id":"ui.help_group_by_mode","title":"Help: Group Bindings by Mode (Context Chain)","value":true}}
+]},
 {"version":"v0.3.380","since":"v0.3.379",
 "keys":[
 {"what":"new","now":{"id":"bind.picker.facet_next","title":"next facet","action":"ui.page.command","key":"tab","mode":"picker","when":"overlayKind==picker && hasFacets==true"}}
