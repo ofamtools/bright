@@ -96,14 +96,28 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.side == sideParts {
 		f.Cursor = page.Cursor{At: p.part, Size: len(parts), RowHeight: 1, Chrome: 2, InHistory: true}
 		f.Focused, f.HasFocused = domain.Record{}, false
+		f.About = p.aboutPart(s)
 		return f
 	}
 	f.Cursor.HasViewport = f.Cursor.Size > 0
-	if part == domain.AudioPartBank {
+	switch part {
+	case domain.AudioPartBank:
 		if rec, ok := p.selectedDictation(); ok {
 			f.Focused, f.HasFocused, f.Extra["hasDictation"] = rec, true, "true"
+		} else {
+			f.Focused, f.HasFocused = domain.Record{}, false
+			f.About = p.aboutBankEmpty(s)
 		}
 		f.NewKind, f.ModeFor = domain.DictationKind, "*"
+	case domain.AudioPartMedia:
+		f.Focused, f.HasFocused = domain.Record{}, false
+		f.About = p.aboutMedia(s)
+	case domain.AudioPartOutput:
+		f.Focused, f.HasFocused = domain.Record{}, false
+		f.About = p.aboutDevice(true, s)
+	case domain.AudioPartInput:
+		f.Focused, f.HasFocused = domain.Record{}, false
+		f.About = p.aboutDevice(false, s)
 	}
 	return f
 }

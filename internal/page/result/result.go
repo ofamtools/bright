@@ -117,6 +117,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.reading() {
 		f.Cursor, f.Focused, f.HasFocused = page.Cursor{}, domain.Record{}, false
+		f.About = p.aboutReader(s)
 		return f
 	}
 	f.NewKind = p.body.kind()
@@ -129,10 +130,15 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 				f.Focused, f.HasFocused = rec, true
 			} else {
 				f.Focused, f.HasFocused = domain.Record{}, false
+				f.About = p.aboutRow(r, s)
 			}
 		} else {
 			f.Focused, f.HasFocused = domain.Record{}, false
+			f.About = p.aboutRow(r, s)
 		}
+	} else {
+		f.Focused, f.HasFocused = domain.Record{}, false
+		f.About = p.aboutEmpty(s)
 	}
 	return f
 }

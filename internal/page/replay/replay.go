@@ -119,11 +119,16 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			At: p.dots.focusIdx(), Size: n, Chrome: 4, RowHeight: 1,
 			ViewTop: vt, ViewBottom: vb, HasViewport: true,
 		}
+		f.About = p.aboutEditor(s)
+		return f
 	}
 	if s != nil && p.session.pane() != "" {
 		if rec, ok := s.Current(domain.Ref{Kind: "pane", ID: p.session.pane()}); ok {
 			f.Focused, f.HasFocused = rec, true
 		}
+	}
+	if !f.HasFocused {
+		f.About = p.aboutPlayer(s)
 	}
 	return f
 }

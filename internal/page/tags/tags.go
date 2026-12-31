@@ -84,10 +84,16 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Extra["nestedNav"] = "true" // esc goes back to the tags
 	}
 	f.Cursor.InHistory = p.side == sideTags
-	if row, ok := p.chosen(); ok && row.saved() {
-		f.Focused, f.HasFocused = row.record(), true
+	if row, ok := p.chosen(); ok {
+		if row.saved() {
+			f.Focused, f.HasFocused = row.record(), true
+		} else {
+			f.Focused, f.HasFocused = domain.Record{}, false
+			f.About = p.aboutAdHoc(row, s)
+		}
 	} else {
 		f.Focused, f.HasFocused = domain.Record{}, false
+		f.About = p.aboutEmpty(s)
 	}
 	return f
 }

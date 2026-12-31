@@ -226,13 +226,17 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		switch cur.kind {
 		case rowBack:
 			extra["rowKind"] = "back"
+			f.About = p.aboutRow(cur, s)
 		case rowFolder:
 			extra["rowKind"] = "folder"
+			f.About = p.aboutRow(cur, s)
 		case rowPrompt:
 			extra["rowKind"] = "prompt"
 			extra["hasPrompt"] = "true"
 			f.Focused, f.HasFocused = cur.rec, true
 		}
+	} else {
+		f.About = p.aboutEmpty(s)
 	}
 	return f
 }

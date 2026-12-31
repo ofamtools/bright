@@ -92,10 +92,25 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["row"], extra["safety"] = r.row.ID, r.row.Safety
 	}
 	if p.side == sideParts {
-		return page.Facts{Extra: extra, Guards: guards, Badge: page.Badge{Text: "System", Color: "sky"}, Cursor: page.Cursor{At: p.part, Size: len(parts), RowHeight: 1, Chrome: 1, InHistory: true}}
+		return page.Facts{
+			Extra: extra, Guards: guards, Badge: page.Badge{Text: "System", Color: "sky"},
+			Cursor: page.Cursor{At: p.part, Size: len(parts), RowHeight: 1, Chrome: 1, InHistory: true},
+			About:  p.aboutPart(s),
+		}
 	}
 	f := p.host.Facts(s)
 	f.Extra, f.Guards, f.Badge, f.Cursor.HasViewport = extra, guards, page.Badge{Text: "System", Color: "sky"}, f.Cursor.Size > 0
+	if r, ok := p.current(); ok {
+		if rec, found := sourceRecord(r.row, s); found {
+			f.Focused, f.HasFocused = rec, true
+		} else {
+			f.Focused, f.HasFocused = domain.Record{}, false
+			f.About = p.aboutRow(r.row, s)
+		}
+	} else {
+		f.Focused, f.HasFocused = domain.Record{}, false
+		f.About = p.aboutEmpty(s)
+	}
 	return f
 }
 func (p *Page) Keep(s page.Snapshot) any {

@@ -109,15 +109,28 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Focused, f.HasFocused = rec, true
 	} else {
 		f.Focused, f.HasFocused = domain.Record{}, false
+		f.About = p.aboutEmpty(s)
 	}
 	if p.side == sideContent {
 		f.Extra["nestedNav"] = "true" // esc goes back to the topics list
 		f.Cursor = page.Cursor{}
-		if list := p.shown(); p.stop == stopTalk {
-			if ex, ok := p.read.Current(list); ok {
-				f.Focused = ex.Turn()
-				f.Cursor = page.Cursor{At: p.read.At(list), Size: len(list), Chrome: 1, RowHeight: 1}
-				f.Extra["wheel"] = "text"
+		switch p.stop {
+		case stopTalk:
+			if list := p.shown(); len(list) > 0 {
+				if ex, ok := p.read.Current(list); ok {
+					f.Focused, f.HasFocused = ex.Turn(), true
+					f.Cursor = page.Cursor{At: p.read.At(list), Size: len(list), Chrome: 1, RowHeight: 1}
+					f.Extra["wheel"] = "text"
+				}
+			}
+		case stopBadges:
+			if b, i := p.focusedBadge(); i >= 0 {
+				if recs := b.records(); len(recs) == 1 {
+					f.Focused, f.HasFocused = recs[0], true
+				} else {
+					f.Focused, f.HasFocused = domain.Record{}, false
+					f.About = p.aboutBadge(b, s)
+				}
 			}
 		}
 	}

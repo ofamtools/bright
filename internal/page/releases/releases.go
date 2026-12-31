@@ -54,6 +54,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot)              { p.host.Draw(c
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.ModeFor, f.NewKind, f.Extra = "*", "release", map[string]string{"view": "releases"}
+	if !f.HasFocused {
+		f.About = p.about(s)
+	}
 	return f
 }
 

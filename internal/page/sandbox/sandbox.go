@@ -208,6 +208,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			Cursor: page.Cursor{At: at, Size: len(lay.Pills), Chrome: 11, RowHeight: 1, ViewTop: top, ViewBottom: min(max(0, lay.TotalH-1), top+vh-1), HasViewport: true},
 		}
 		f.SetAcross(at)
+		p.attachGridInspector(s, &f, lay, at)
 		return f
 	}
 	if ev, ok := p.selectedEvent(); ok {
@@ -216,7 +217,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	_, h := p.host.Size()
 	hf.Cursor.Chrome = chromeHeight(h)
 	hf.Cursor.InHistory = false
-	return page.Facts{Badge: badge, Cursor: hf.Cursor, ModeFor: modeFor, Extra: extra, Guards: guards}
+	f := page.Facts{Badge: badge, Cursor: hf.Cursor, ModeFor: modeFor, Extra: extra, Guards: guards}
+	p.attachListInspector(s, &f)
+	return f
 }
 
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
