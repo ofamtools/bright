@@ -1,4 +1,4 @@
-{"version":"v0.3.288",
+{"version":"v0.3.289",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -546,6 +546,7 @@
 ,{"id":"store.checkpoint_idle_ms","title":"Tidy Database When Idle","value":2000}
 ,{"id":"store.drain_ms","title":"Wait for Saving on Quit","value":5000}
 ,{"id":"store.read_connections","title":"Database Read Connections","value":6}
+,{"id":"store.undo_max_nodes","title":"Maximum undo entries","value":500}
 ,{"id":"store.write_batch_ms","title":"Save Changes Together","value":0}
 ,{"id":"summary.again_per_turn","title":"Summaries Made Again per Turn","value":2}
 ,{"id":"summary.auto_summarize","title":"Auto-Summarize Prompts & Completions","value":true}
@@ -1518,6 +1519,8 @@
 ,{"id":"ui.view.try_on","title":"Show a record with a view"}
 ,{"id":"ui.work.next_tab","title":"Next Work tab","key":")"}
 ,{"id":"ui.work.prev_tab","title":"Previous Work tab","key":"("}
+,{"id":"undo.clear","title":"Clear undo tree"}
+,{"id":"undo.prune","title":"Prune undo tree"}
 ,{"id":"usage.refresh","title":"Refresh provider usage"}
 ,{"id":"usage.summary","title":"Provider usage summary"}
 ,{"id":"verb.create","title":"Create Composed Verb"}

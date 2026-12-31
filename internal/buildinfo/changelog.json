@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.289",
+  "date": "2026-12-30",
+  "summary": "Undo tree: bounded ring cap, undo.prune/clear, and instant non-blocking load",
+  "changes": [
+    {
+      "text": "Undo tree: bounded ring cap, undo.prune/clear, and instant non-blocking load",
+      "look": "Adds store.undo_max_nodes ring cap (default 500), undo.prune & undo.clear (CLI/MCP/UI), SQL-limited UndoTree & O(1) Undo/Redo lookups, and async non-blocking Undo tree loading so nav never freezes."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.288",
   "date": "2026-12-30",
   "summary": "PR 6B: Optimistic Wiring for Tasks, Checklists, Properties, Comments + Failure Banner & Pending …",
