@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.339","since":"v0.3.338"},
 {"version":"v0.3.338","since":"v0.3.337",
 "keys":[
 {"what":"removed","now":{"id":"bind.page.gm","title":"prototypes","action":"ui.page.goto","key":"g m","mode":"normal"}}

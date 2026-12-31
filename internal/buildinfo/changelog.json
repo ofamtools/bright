@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.339",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.338",
+  "summary": "Repairs v0.3.338: recognize retired pages in What's new and changelog target checks",
+  "changes": [
+    {
+      "text": "Repairs v0.3.338: recognize retired pages in What's new and changelog target checks",
+      "look": "Historical changelog entries for Prototypes failed TestEveryChangelogTargetOpens after v0.3.338 retired the page; What's new and the target check now read removed pages from releases.json, reporting '"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.338",
   "date": "2026-12-31",
   "summary": "Retire internal/proto and Prototypes showcase (-53k LOC)",
