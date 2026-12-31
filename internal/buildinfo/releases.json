@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.375","since":"v0.3.374"},
 {"version":"v0.3.374","since":"v0.3.373",
 "keys":[
 {"what":"new","now":{"id":"spec.dir.open_mabuchii","title":"open in mabuchii","action":"dir.open_mabuchii","key":"o","mode":"minor.dir","when":"page!=worktrees && page!=repos"}}

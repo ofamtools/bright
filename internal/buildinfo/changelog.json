@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.375",
+  "date": "2026-12-31",
+  "summary": "Delete obsolete cmd/bright entrypoint and legacy bright binary probes (Wave B2)",
+  "changes": [
+    {
+      "text": "Delete obsolete cmd/bright entrypoint and legacy bright binary probes (Wave B2)",
+      "look": "Removes cmd/bright/main.go and legacy bright PATH/remote/upgrade-hook probes now that release scripts use ./cmd/mabu."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.374",
   "date": "2026-12-31",
   "summary": "Rename runtime paths, env vars, setup, release scripts & DB migration to mabuchii (Wave B1)",
