@@ -570,8 +570,10 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "pick_task":
 		return []page.Effect{page.PickTask{}}
 	case "expand":
-		f := p.Facts(s)
-		if f.HasFocused && (f.Focused.Kind == "turn" || f.Focused.Kind == "pane") {
+		if p.signalsView {
+			return nil
+		}
+		if f := p.Facts(s); f.HasFocused {
 			return []page.Effect{page.OpenModal{Kind: "card", Record: f.Focused}}
 		}
 	case "compose":

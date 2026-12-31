@@ -135,7 +135,7 @@ func (a *App) finishGuidedRuleCreate(targetKind, property, toValue, actionID str
 	}
 	a.reloadCache()
 	a.ui.setStatus(res.Message, false)
-	if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "rule" && rec.ID != "" {
+	if rec, ok := res.Data.(domain.Record); ok && !rec.Ref().IsZero() {
 		a.openRecordForm(rec)
 	}
 }

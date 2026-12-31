@@ -208,7 +208,7 @@ func (a *App) openRecordFormDialog(rec domain.Record, nest bool) {
 	}
 	fields := a.ui.recordFields(rec)
 	startIdx := 0
-	if target := map[string]string{"setting": "value", "binding": "key"}[rec.Kind]; target != "" {
+	if target := map[string]string{"setting": "value", "binding": "key", "page": "pinned"}[rec.Kind]; target != "" {
 		if idx := slices.IndexFunc(fields, func(f form.Field) bool { return f.Name == target }); idx >= 0 {
 			startIdx = idx
 		}
