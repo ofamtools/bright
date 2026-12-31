@@ -34,7 +34,22 @@ func Patched(before domain.Record, patch map[string]any, now time.Time) (after d
 		normalizeTask(before, patch, after.Props)
 		StampCompleted(before.Kind == "task" && before.StringProp("status") == "done", patch, after.Props, now)
 	}
+	if after.Kind == "pane" {
+		StampRunStatusSince(before, after.Props, now)
+	}
 	return after, dated, nil
+}
+
+// StampRunStatusSince dates a transition in the same write as the status.
+// Repeated reports and unrelated edits leave the pane's clock alone.
+func StampRunStatusSince(before domain.Record, props map[string]any, now time.Time) {
+	var previous string
+	if before.Kind == "pane" {
+		previous = before.StringProp("runStatus")
+	}
+	if status, _ := props["runStatus"].(string); status != previous {
+		props[domain.RunStatusSinceProp] = now.UTC().Format(time.RFC3339Nano)
+	}
 }
 
 // SetCore changes what every record has: its id, its noun and its dates.

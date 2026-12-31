@@ -1,5 +1,24 @@
 {
+  "fields": {
+    "pane": [
+      {
+        "name": "runStatusSince",
+        "type": "datetime",
+        "label": "Status Since",
+        "description": "When the pane entered its current run status.",
+        "history": "latest"
+      }
+    ]
+  },
   "settings": {
+    "ui.pane_startup_grace_seconds": {
+      "category": "navigation",
+      "description": "For panes without a status timestamp, use a turn that began up to this many seconds before the last stop recorded during startup.",
+      "pages": ["by_pane", "agents"],
+      "title": "Pane Startup Grace in Seconds",
+      "value": 30,
+      "valueType": "int"
+    },
     "ui.agents_collapse_dispatched_panes": {
       "category": "agents",
       "description": "Collapse non-pipeline child or subtask panes into their parent pane slot as STAGE x/y on Agents. Off (default): keep manually created and child panes visible as their own panes.",

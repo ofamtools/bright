@@ -137,17 +137,21 @@ func TestPaneListingSectionsUseStablePromptTimeAndDoNotFlickerOnUpdatedAt(t *tes
 
 func TestSideNavTimesFollowSnapshotClockAndState(t *testing.T) {
 	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	start := now.Add(-14 * time.Minute)
 	pane := func(id, status string) page.Pane {
 		return page.Pane{Record: domain.Record{
-			Kind: "pane", ID: id, CreatedAt: now.Add(-2 * time.Hour), UpdatedAt: now.Add(-time.Minute),
+			Kind: "pane", ID: id, CreatedAt: now.Add(-2 * time.Hour), UpdatedAt: now,
 			Props: map[string]any{"runStatus": status, "harness": "codex", domain.LastWorkProp: now.Add(-12 * time.Minute).Format(time.RFC3339)},
 		}}
 	}
 	s := stableSortSnap{
 		now: now, flags: map[string]bool{StableSortSetting: false},
 		panes: []page.Pane{pane("work", "running"), pane("idle", "idle"), pane("ask", "needs_input"), pane("closed", "exited")},
-		turns: []domain.Record{{Kind: "turn", ID: "t", CreatedAt: now.Add(-4 * time.Minute), Props: map[string]any{"paneId": "work", "prompt": "Start"}}},
+		turns: []domain.Record{{Kind: "turn", ID: "t", CreatedAt: start, Props: map[string]any{"paneId": "work", "prompt": "Start"}}},
 	}
+	s.panes[0].Record.Props[domain.LastWorkProp] = start.Add(3 * time.Second)
+	s.panes[1].Record.Props[domain.RunStatusSinceProp] = now.Add(-7 * time.Minute).Format(time.RFC3339Nano)
+	s.panes[3].Record.Props["exitedAt"] = now.Add(-time.Minute)
 	pal := render.DefaultPalette()
 	list := Build(s, Options{StablePanes: true, IncludeClosed: true}, pal)
 	check := func(want map[string]string) {
@@ -164,8 +168,34 @@ func TestSideNavTimesFollowSnapshotClockAndState(t *testing.T) {
 			t.Errorf("missing rows %v", want)
 		}
 	}
+	check(map[string]string{"working:work": "14m", "panes:work": "14m/2h", "panes:idle": "7m/2h", "needs:ask": "waits", "panes:ask": "waits", "closed:closed": "1m"})
 	s.now = now.Add(time.Minute)
-	check(map[string]string{"working:work": "5m", "panes:work": "5m/2h", "panes:idle": "13m/2h", "needs:ask": "waits", "panes:ask": "waits", "closed:closed": "2m"})
+	check(map[string]string{"working:work": "15m", "panes:work": "15m/2h", "panes:idle": "8m/2h", "needs:ask": "waits", "panes:ask": "waits", "closed:closed": "2m"})
 	s.flags["ui.pane_list_times"] = false
 	check(map[string]string{"working:work": "", "panes:work": "", "panes:idle": "", "needs:ask": "waits", "panes:ask": "waits", "closed:closed": ""})
+}
+
+func TestPaneStateSinceWakeAndLegacyFallbacks(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	turn := now.Add(-12 * time.Minute)
+	stop := now.Add(-5 * time.Minute)
+	wake := now.Add(-2 * time.Second)
+	rec := domain.Record{Kind: "pane", CreatedAt: now.Add(-time.Hour), UpdatedAt: now, Props: map[string]any{
+		domain.RunStatusSinceProp: wake.Format(time.RFC3339Nano), domain.LastWorkProp: stop,
+	}}
+	check := func(state State, prompt, want time.Time) {
+		t.Helper()
+		if got := paneStateSince(stableSortSnap{}, rec, prompt, state); !got.Equal(want) {
+			t.Errorf("state %v since %v, want %v", state, got, want)
+		}
+	}
+	check(StateWorking, turn, wake)
+	rec.Props[domain.RunStatusSinceProp] = "bad timestamp"
+	check(StateWorking, turn, stop)
+	check(StateClosed, turn, stop)
+	rec.Props["lastHookAt"] = wake
+	check(StateIdle, turn, wake)
+	check(StateNeedsYou, now, now)
+	delete(rec.Props, domain.LastWorkProp)
+	check(StateWorking, time.Time{}, rec.CreatedAt)
 }

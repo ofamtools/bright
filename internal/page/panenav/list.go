@@ -457,19 +457,34 @@ func paneSortTime(rec domain.Record, lt time.Time, stableSort bool) time.Time {
 	return at
 }
 
-// paneStateSince keeps activity independent of the chosen sort order. LastWorkProp
-// records a stop, so a turn from before that stop cannot time new running work.
-func paneStateSince(rec domain.Record, turn time.Time, state State) time.Time {
+// paneStateSince is independent of sort order. Older panes use activity
+// evidence until the next status transition starts their own clock.
+func paneStateSince(s page.Snapshot, rec domain.Record, turn time.Time, state State) time.Time {
+	if since, ok := domain.RecordDateTime(rec, domain.RunStatusSinceProp); ok {
+		return since
+	}
 	stopped, _ := domain.RecordDateTime(rec, domain.LastWorkProp)
 	fallback := cmp.Or(rec.UpdatedAt, rec.CreatedAt)
 	switch state {
 	case StateClosed:
-		return fallback
+		exited, _ := domain.RecordDateTime(rec, "exitedAt")
+		return cmp.Or(exited, stopped, fallback)
 	case StateWorking:
-		if turn.After(stopped) {
-			return turn
+		// A startup stop can arrive just after the prompt. Heartbeats
+		// advance UpdatedAt throughout a turn, so it cannot date work.
+		if !turn.IsZero() {
+			if !turn.Before(stopped) {
+				return turn
+			}
+			grace := 30 * time.Second
+			if setting, ok := s.Record(domain.Ref{Kind: "setting", ID: "ui.pane_startup_grace_seconds"}); ok {
+				grace = time.Duration(setting.IntProp("value")) * time.Second
+			}
+			if stopped.Sub(turn) <= grace {
+				return turn
+			}
 		}
-		return fallback
+		return cmp.Or(stopped, rec.CreatedAt)
 	}
 	hook, _ := domain.RecordDateTime(rec, "lastHookAt")
 	if hook.After(stopped) {
@@ -510,7 +525,7 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int
 	return Item{
 		PaneID: rec.ID, Record: rec, Title: cmp.Or(strings.TrimSpace(rec.Title()), strings.TrimSpace(rec.StringProp("harness")), rec.ID),
 		Project: mark.Title, Color: col, Assigned: mark.Assigned, State: st, Open: open, Need: need, Unread: unreadCount,
-		At: paneSortTime(rec, turn, stableSort), StateSince: paneStateSince(rec, turn, st),
+		At: paneSortTime(rec, turn, stableSort), StateSince: paneStateSince(s, rec, turn, st),
 	}
 }
 

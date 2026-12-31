@@ -255,6 +255,9 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if kind == "task" {
 		optimistic.StampCompleted(false, cleanProps, cleanProps, now)
 	}
+	if kind == "pane" {
+		optimistic.StampRunStatusSince(domain.Record{}, cleanProps, now)
+	}
 	stampSetBy(kind, nil, cleanProps, cleanProps)
 	stampPageNews(ctx, kind, nil, cleanProps, cleanProps, now)
 	s.mu.Lock()

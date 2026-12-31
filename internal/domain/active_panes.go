@@ -14,6 +14,8 @@ const (
 	DefaultActivePanesWindow = "10m"
 	// LastWorkProp is when the program in a pane last stopped working.
 	LastWorkProp = "lastWorkAt"
+	// RunStatusSinceProp records when the current pane status began.
+	RunStatusSinceProp = "runStatusSince"
 
 	activeToday = "today"
 )

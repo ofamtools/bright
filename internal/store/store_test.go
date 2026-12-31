@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 )
@@ -137,5 +138,37 @@ func TestTaskBodyAutoSyncAndBackfill(t *testing.T) {
 	}
 	if shortTk.StringProp("title") != "Short title" || shortTk.StringProp("body") != "" {
 		t.Fatalf("short task should keep title only, got title=%q body=%q", shortTk.StringProp("title"), shortTk.StringProp("body"))
+	}
+}
+
+func TestPaneRunStatusSinceChangesOnlyWithStatus(t *testing.T) {
+	ctx := t.Context()
+	st, _ := ledgerStore(t)
+	noun, err := st.Get(ctx, domain.Ref{Kind: "noun", ID: "pane"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prop, ok := noun.NounSchema().PropertySpec(domain.RunStatusSinceProp); !ok || prop.Type != domain.PropDateTime {
+		t.Fatalf("pane status timestamp schema = %+v", prop)
+	}
+	upsert := func(props map[string]any) domain.Record {
+		t.Helper()
+		rec, err := st.Upsert(ctx, "pane", "pane-clock", props)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec
+	}
+	for _, status := range []string{"idle", "running", "needs_input", "running", "idle", "exited"} {
+		rec := upsert(map[string]any{"runStatus": status})
+		stamp := rec.UpdatedAt.UTC().Format(time.RFC3339Nano)
+		if got := rec.StringProp(domain.RunStatusSinceProp); got != stamp {
+			t.Fatalf("%s started at %q, want %q", status, got, stamp)
+		}
+		for _, patch := range []map[string]any{{"runStatus": status}, {"title": status}, {"runStatus": status, "lastOutput": status}} {
+			if got := upsert(patch).StringProp(domain.RunStatusSinceProp); got != stamp {
+				t.Fatalf("%v changed %s timestamp from %q to %q", patch, status, stamp, got)
+			}
+		}
 	}
 }
