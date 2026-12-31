@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.299","since":"v0.3.298"},
 {"version":"v0.3.298","since":"v0.3.297",
 "keys":[
 {"what":"new","now":{"id":"bind.tabs.hide","title":"hide","action":"ui.tabs.hide","key":"d","mode":"minor.side_tabs","when":"tabsRow==page"}}

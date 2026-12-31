@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.299",
+  "date": "2026-12-30",
+  "summary": "Dashboard: align Tab order with 2-column card reading order",
+  "changes": [
+    {
+      "text": "Dashboard: align Tab order with 2-column card reading order",
+      "look": "Swaps Panes (#4) and Pipelines & lanes (#5) in Dashboard section order so Tab steps 1-2-3-4-5-6-7-(8) left-to-right across rows instead of jumping 3-5-4-6."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.298",
   "date": "2026-12-30",
   "summary": "Pages list page + uniform hide/pin + CUSTOM PAGES nav section (20 max)",
