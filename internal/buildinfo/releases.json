@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.394","since":"v0.3.393",
+"settings":[
+{"what":"new","now":{"id":"store.auto_vacuum_upgrade","title":"Upgrade Legacy SQLite Auto-Vacuum Automatically","value":true}}
+,{"what":"new","now":{"id":"store.vacuum_freelist_mb","title":"Auto-Vacuum Freelist Threshold (MiB)","value":64}}
+,{"what":"new","now":{"id":"ui.about_store_size","title":"Store Size in About","value":true}}
+,{"what":"new","now":{"id":"ui.release_blocker_interval_sec","title":"Release Blocker Check Interval (seconds)","value":5}}
+]},
 {"version":"v0.3.393","since":"v0.3.392",
 "keys":[
 {"what":"removed","now":{"id":"bind.pipelines_before.focus","title":"switch focus","action":"ui.page.command","key":"tab","mode":"minor.page.pipelines_before"}}

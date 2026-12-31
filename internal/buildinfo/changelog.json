@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.394",
+  "date": "2026-12-31",
+  "summary": "Perf: SQL filter pushdown, auto_vacuum upgrade, About store size, off-UI-loop caches",
+  "changes": [
+    {
+      "text": "Perf: SQL filter pushdown, auto_vacuum upgrade, About store size, off-UI-loop caches",
+      "look": "Shows SQLite store size (live, reclaimable freelist, WAL) on About, auto-upgrades legacy auto_vacuum=0 DBs via VACUUM in background tidy, pushes Query.Filters + indexes to SQLite, and moves releaseBlo"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.393",
   "date": "2026-12-31",
   "summary": "Fix live CI panic/archtests, retire legacy questions_before & pipelines_before, cut known-failur…",
