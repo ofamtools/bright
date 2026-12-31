@@ -1,4 +1,4 @@
-{"version":"v0.3.293",
+{"version":"v0.3.294",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -724,6 +724,7 @@
 ,{"id":"ui.pane_on_exit","title":"Pane Exit Behavior","value":"remove"}
 ,{"id":"ui.pane_queue_theme","title":"Theme for a Pane With Messages","value":"waiting-messages"}
 ,{"id":"ui.pane_safe_archive_sec","title":"Pane Safe Archive Delay (sec)","value":10}
+,{"id":"ui.pane_startup_grace_seconds","title":"Pane Startup Grace in Seconds","value":30}
 ,{"id":"ui.pane_tail_clean","title":"Last Lines of a Pane Without the Agent's Own Bars","value":true}
 ,{"id":"ui.panes_active_only","title":"Only Active Panes","value":false}
 ,{"id":"ui.panes_active_window","title":"How Long a Pane Stays Active","value":"10m"}
