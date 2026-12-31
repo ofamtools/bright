@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.425",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave E4: Burn final 133 hardcoded ui_key_debt hints (134 -> 1!)",
+  "changes": [
+    {
+      "text": "SSOT Wave E4: Burn final 133 hardcoded ui_key_debt hints (134 -> 1!)",
+      "look": "Eliminates all remaining real hardcoded UI key hints across app, domain, render, and 17 page packages (ui_key_debt.json 134 -> 1, leaving only the non-key diff legend in whatsnew/release.go)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.424",
   "date": "2026-12-31",
   "summary": "Architecture/Security: Data-driven ActionSpec.Effect tags replace hardcoded HTTP exec list",
