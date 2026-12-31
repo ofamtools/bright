@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/actionbar"
 
 	"github.com/mattn/go-runewidth"
 )
@@ -455,20 +456,32 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	if hintsMode == "off" {
 		return
 	}
+	if a.drawMouseBottomBar(x, y, sw, pal, facts) {
+		return
+	}
+	right := sw - 1
+	if meter := a.activeContextMeter(facts); meter != nil {
+		mw := actionbar.MeasureContextMeter(*meter)
+		if mw > 0 && right-mw > x+12 {
+			right -= mw
+			actionbar.DrawContextMeter(a.screen.Core(), right, y, right+mw, *meter, pal.Surface, pal)
+			right--
+		}
+	}
 	bindings := a.hintBindings(facts)
 	if hintsMode == "compact" && len(bindings) > 4 {
 		bindings = bindings[:4]
 	}
 	for _, b := range bindings {
-		if x >= sw-4 {
+		if x >= right-4 {
 			break
 		}
 		keyFG := pal.Accent
 		if strings.HasPrefix(b.Mode, "minor.") {
 			keyFG = pal.Amber
 		}
-		x = a.screen.DrawText(x, y, sw-x, b.Key, keyFG, pal.Surface, vt.AttrBold)
-		x = a.screen.DrawText(x, y, sw-x, " "+a.bindingLabel(b)+"  ", pal.Muted, pal.Surface, 0)
+		x = a.screen.DrawText(x, y, right-x, b.Key, keyFG, pal.Surface, vt.AttrBold)
+		x = a.screen.DrawText(x, y, right-x, " "+a.bindingLabel(b)+"  ", pal.Muted, pal.Surface, 0)
 	}
 }
 

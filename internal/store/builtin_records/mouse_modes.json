@@ -1,0 +1,98 @@
+{
+  "fields": {
+    "pane": [
+      {
+        "name": "contextUsed",
+        "label": "Context Tokens Used",
+        "type": "int",
+        "description": "Latest observed prompt context window tokens used by this agent session (input + cache)."
+      },
+      {
+        "name": "contextWindow",
+        "label": "Context Window",
+        "type": "int",
+        "description": "Total model context window size in tokens for this agent session."
+      },
+      {
+        "name": "contextPct",
+        "label": "Context Usage %",
+        "type": "int",
+        "unit": "%",
+        "description": "Percentage of the model context window currently filled by this agent session (0–100)."
+      }
+    ]
+  },
+  "settings": {
+    "ui.mouse_mode": {
+      "category": "input",
+      "description": "Mouse-first action bar presentation on the bottom bar: dots (compact ··· vast contextual menu + dense hoverable action dots + designated hover readout area), buttons (expanded clickable action buttons on screen + ··· menu), or off (classic passive key hints and press-only mouse tracking).",
+      "options": ["dots", "buttons", "off"],
+      "title": "Mouse Action Bar Mode",
+      "value": "dots",
+      "valueType": "enum"
+    },
+    "ui.mouse_hover": {
+      "category": "input",
+      "description": "Enable terminal SGR pointer hover tracking (1003h) while Mouse Action Bar Mode is active so hovering over action dots, buttons, tabs, and badges updates the hover readout live. Off: clicks and scroll only.",
+      "title": "Mouse Hover Readout Tracking",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.mouse_bar_max_dots": {
+      "category": "layout",
+      "description": "Maximum number of compact hoverable action dots rendered in the bottom bar when ui.mouse_mode is dots.",
+      "min": 4,
+      "max": 48,
+      "title": "Mouse Action Bar Max Dots",
+      "value": 24,
+      "valueType": "int"
+    },
+    "ui.mouse_bar_max_buttons": {
+      "category": "layout",
+      "description": "Maximum number of expanded clickable action buttons rendered in the bottom bar when ui.mouse_mode is buttons.",
+      "min": 2,
+      "max": 24,
+      "title": "Mouse Action Bar Max Buttons",
+      "value": 10,
+      "valueType": "int"
+    },
+    "ui.agent_context_usage": {
+      "category": "agents",
+      "description": "Show live agent context-window usage meters (tokens & %) on the bottom bar and Dashboard Panes cards. Off: hide context usage meters.",
+      "pages": ["dashboard", "by_pane", "agents"],
+      "title": "Agent Context Usage Meter",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.agent_context_warn_pct": {
+      "category": "agents",
+      "description": "Context-window fill percentage at which the agent context usage meter switches to amber warning tone.",
+      "min": 10,
+      "max": 95,
+      "unit": "%",
+      "title": "Agent Context Warning Threshold",
+      "value": 60,
+      "valueType": "int"
+    },
+    "ui.agent_context_crit_pct": {
+      "category": "agents",
+      "description": "Context-window fill percentage at which the agent context usage meter switches to rose critical tone.",
+      "min": 20,
+      "max": 100,
+      "unit": "%",
+      "title": "Agent Context Critical Threshold",
+      "value": 85,
+      "valueType": "int"
+    },
+    "ui.agent_context_poll_sec": {
+      "category": "agents",
+      "description": "Seconds between background transcript tail scans to refresh live agent context-window usage.",
+      "min": 1,
+      "max": 60,
+      "unit": "seconds",
+      "title": "Agent Context Usage Poll Interval",
+      "value": 5,
+      "valueType": "int"
+    }
+  }
+}

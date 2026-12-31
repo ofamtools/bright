@@ -375,6 +375,7 @@ func (a *App) Run(ctx context.Context) error {
 		a.StopPaneArchiver()
 		a.branches.stop()
 		a.stopSysStats()
+		a.stopAgentContextUsage()
 		a.pictures.stop()
 		a.input.Close()
 		if a.replayReady != nil {

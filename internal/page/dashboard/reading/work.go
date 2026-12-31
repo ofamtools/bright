@@ -6,8 +6,11 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
 	"ofam.dev/mabuchii/internal/page/panenav"
+	"ofam.dev/o-agentkit/transcript"
+	"ofam.dev/o-tui/actionbar"
 )
 
 // agents are the jobs of the agents: the newest turn of each, with where its lane stands.
@@ -206,6 +209,11 @@ func (x *reader) panes() list {
 				row.Pills = append(row.Pills, board.Pill{Text: text, Tone: "violet"})
 			}
 		}
+		if x.snap.Flag(domain.AgentContextUsageSetting, true) {
+			if ctxPill, ok := paneContextPill(e.rec, x.snap); ok {
+				row.Pills = append(row.Pills, ctxPill)
+			}
+		}
 		if n := len(x.paneNews[e.rec.ID]); n > 0 {
 			row.Pills = append(row.Pills, board.Pill{Text: fmt.Sprintf("%d unread", n), Tone: "gold"})
 		}
@@ -251,4 +259,33 @@ func paneStatusBadge(status string) board.Pill {
 		}
 		return board.Pill{Text: strings.ReplaceAll(norm, "_", " "), Tone: tone}
 	}
+}
+
+func paneContextPill(rec domain.Record, s page.Snapshot) (board.Pill, bool) {
+	pct := rec.IntProp("contextPct")
+	used := int64(rec.IntProp("contextUsed"))
+	if pct <= 0 && used <= 0 {
+		return board.Pill{}, false
+	}
+	warnPct, critPct := 60, 85
+	if s != nil {
+		if set, ok := s.Record(domain.Ref{Kind: "setting", ID: domain.AgentContextWarnPctSetting}); ok {
+			if v := set.IntProp("value"); v > 0 {
+				warnPct = v
+			}
+		}
+		if set, ok := s.Record(domain.Ref{Kind: "setting", ID: domain.AgentContextCritPctSetting}); ok {
+			if v := set.IntProp("value"); v > 0 {
+				critPct = v
+			}
+		}
+	}
+	label := fmt.Sprintf("ctx %d%%", pct)
+	if pct <= 0 && used > 0 {
+		label = "ctx " + transcript.FormatContextTokens(used)
+	}
+	return board.Pill{
+		Text: label,
+		Tone: actionbar.ContextMeterTone(pct, warnPct, critPct),
+	}, true
 }

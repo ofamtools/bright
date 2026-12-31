@@ -16,7 +16,12 @@ const (
 )
 
 // followMouse asks the terminal where the pointer is, but only while a row is held.
+// When SGR 1003h hover tracking is already active, motion is already streamed so we leave it intact.
 func (a *App) followMouse(w io.Writer) {
+	if a.mouse.isHoverEnabled() {
+		a.mouse.setFollowed(false)
+		return
+	}
 	switch want := a.mouse.isEnabled() && a.sideTabs.Dragging(); {
 	case want == a.mouse.isFollowed():
 	case want:

@@ -11,17 +11,25 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/o-tui/actionbar"
 )
 
 const (
-	mouseEnableSeq  = "\x1b[?1000h\x1b[?1006h"
-	mouseDisableSeq = "\x1b[?1006l\x1b[?1000l"
-	doubleClickMax  = 400 * time.Millisecond
+	mouseEnableSeq       = "\x1b[?1000h\x1b[?1006h"
+	mouseHoverEnableSeq  = "\x1b[?1003h\x1b[?1006h"
+	mouseHoverDisableSeq = "\x1b[?1003l\x1b[?1000h\x1b[?1006h"
+	mouseDisableSeq      = "\x1b[?1003l\x1b[?1002l\x1b[?1006l\x1b[?1000l"
+	doubleClickMax       = 400 * time.Millisecond
 )
 
 type mouseState struct {
 	terminalEnabled bool
-	followed        bool // the terminal also reports a move of the pointer
+	hoverEnabled    bool // SGR 1003h any-event pointer hover tracking active
+	followed        bool // the terminal also reports a move of the pointer during drags
+	hoverX          int
+	hoverY          int
+	hasHover        bool
+	hoverZone       render.HitZone
 	lastAt          time.Time
 	lastScope       string
 	lastKind        string
@@ -31,10 +39,44 @@ type mouseState struct {
 
 func newMouseState() *mouseState { return &mouseState{} }
 
-func (m *mouseState) isEnabled() bool     { return m != nil && m.terminalEnabled }
-func (m *mouseState) setEnabled(on bool)  { m.terminalEnabled = on }
-func (m *mouseState) isFollowed() bool    { return m.followed }
-func (m *mouseState) setFollowed(on bool) { m.followed = on }
+func (m *mouseState) isEnabled() bool         { return m != nil && m.terminalEnabled }
+func (m *mouseState) setEnabled(on bool)      { m.terminalEnabled = on }
+func (m *mouseState) isHoverEnabled() bool    { return m != nil && m.hoverEnabled }
+func (m *mouseState) setHoverEnabled(on bool) { m.hoverEnabled = on }
+func (m *mouseState) isFollowed() bool        { return m != nil && m.followed }
+func (m *mouseState) setFollowed(on bool)     { m.followed = on }
+func (m *mouseState) hovered() (render.HitZone, bool) {
+	if m == nil || !m.hasHover {
+		return render.HitZone{}, false
+	}
+	return m.hoverZone, true
+}
+func (m *mouseState) clearHover() bool {
+	if m == nil || !m.hasHover {
+		return false
+	}
+	m.hasHover = false
+	m.hoverZone = render.HitZone{}
+	return true
+}
+func (m *mouseState) setHover(x, y int, z render.HitZone, has bool) bool {
+	if m == nil {
+		return false
+	}
+	m.hoverX, m.hoverY = x, y
+	if !has {
+		return m.clearHover()
+	}
+	changed := !m.hasHover ||
+		m.hoverZone.Scope != z.Scope ||
+		m.hoverZone.Kind != z.Kind ||
+		m.hoverZone.ID != z.ID ||
+		m.hoverZone.Index != z.Index ||
+		m.hoverZone.Sub != z.Sub
+	m.hasHover = true
+	m.hoverZone = z
+	return changed
+}
 func (m *mouseState) resetClickTracking() { m.lastAt = time.Time{} }
 func (m *mouseState) recordClick(z render.HitZone, now time.Time) bool {
 	dbl := !m.lastAt.IsZero() &&
@@ -64,16 +106,36 @@ func (a *App) syncTerminalMouseMode(w io.Writer) {
 		return
 	}
 	want := a.ui.mouseSettingEnabled()
+	wantHover := want && a.mouseHoverWanted()
 	defer a.followMouse(w)
-	if want == a.mouse.isEnabled() {
+
+	if !want {
+		if a.mouse.isEnabled() || a.mouse.isHoverEnabled() {
+			_, _ = io.WriteString(w, mouseDisableSeq)
+			a.mouse.setEnabled(false)
+			a.mouse.setHoverEnabled(false)
+			a.mouse.setFollowed(false)
+			a.mouse.clearHover()
+		}
 		return
 	}
-	if want {
-		_, _ = io.WriteString(w, mouseEnableSeq)
-	} else {
-		_, _ = io.WriteString(w, mouseDisableSeq)
+	if wantHover {
+		if !a.mouse.isEnabled() || !a.mouse.isHoverEnabled() {
+			_, _ = io.WriteString(w, mouseHoverEnableSeq)
+			a.mouse.setEnabled(true)
+			a.mouse.setHoverEnabled(true)
+		}
+		return
 	}
-	a.mouse.setEnabled(want)
+	if !a.mouse.isEnabled() {
+		_, _ = io.WriteString(w, mouseEnableSeq)
+		a.mouse.setEnabled(true)
+		a.mouse.setHoverEnabled(false)
+	} else if a.mouse.isHoverEnabled() {
+		_, _ = io.WriteString(w, mouseHoverDisableSeq)
+		a.mouse.setHoverEnabled(false)
+		a.mouse.clearHover()
+	}
 }
 
 func (a *App) handleMouse(k keymap.Key) {
@@ -83,7 +145,12 @@ func (a *App) handleMouse(k keymap.Key) {
 	ev := k.Mouse
 	switch ev.Kind {
 	case keymap.MouseRelease:
-		if k.Name == "mouse:release" {
+		if k.Name == "mouse:motion" {
+			if a.sideTabs.Dragging() {
+				a.pullSideRow(ev.X, ev.Y)
+			}
+			a.handleMouseHover(ev.X, ev.Y)
+		} else if k.Name == "mouse:release" {
 			a.dropSideEdge(ev.X)
 			a.dropSideRow()
 		} else {
@@ -102,6 +169,26 @@ func (a *App) handleMouse(k keymap.Key) {
 		}
 		a.handleLeftClick(ev.X, ev.Y)
 	}
+}
+
+func (a *App) handleMouseHover(x, y int) {
+	if a.mouse == nil || !a.mouseHoverWanted() {
+		return
+	}
+	hits := a.screen.HitsAt(x, y)
+	if len(hits) == 0 {
+		a.mouse.setHover(x, y, render.HitZone{}, false)
+		return
+	}
+	// Prefer topmost shell/actionbar hit when over the bottom bar, otherwise topmost hit.
+	chosen := hits[0]
+	for _, z := range hits {
+		if z.Scope == "shell" && (z.Kind == actionbar.HitKindAction || z.Kind == actionbar.HitKindMenu || z.Kind == actionbar.HitKindModeToggle || z.Kind == actionbar.HitKindContext) {
+			chosen = z
+			break
+		}
+	}
+	a.mouse.setHover(x, y, chosen, true)
 }
 
 func (a *App) handleLeftClick(x, y int) {
@@ -132,6 +219,9 @@ func (a *App) handleLeftClick(x, y int) {
 		}
 		if z.Scope == "shell" && z.Kind == "filter_mode" {
 			a.clickFilterModeHit(z)
+			return
+		}
+		if z.Scope == "shell" && a.clickMouseActionBarHit(z) {
 			return
 		}
 	}
