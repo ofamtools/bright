@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.377","since":"v0.3.376",
+"keys":[
+{"what":"new","now":{"id":"bind.by_pane.talk_zoom","title":"zoom conversation","action":"ui.page.command","key":"z","mode":"minor.page.by_pane","when":"side==content && drawer!=open && !counting || talkZoom==true && !counting"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.by_pane_convo_zoom","title":"Panes Conversation Zoom","value":true}}
+]},
 {"version":"v0.3.376","since":"v0.3.375",
 "settings":[
 {"what":"new","now":{"id":"ui.dashboard_fit_cards_to_viewport","title":"Dashboard Fit Cards & Pagers to Screen","value":true}}

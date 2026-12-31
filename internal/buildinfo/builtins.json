@@ -1,4 +1,4 @@
-{"version":"v0.3.376",
+{"version":"v0.3.377",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -141,6 +141,7 @@
 ,{"id":"bind.by_pane.tabbar_left_arrow","title":"previous tab","action":"ui.page.command","key":"left","mode":"minor.page.by_pane","when":"side==tabbar"}
 ,{"id":"bind.by_pane.tabbar_right","title":"next tab","action":"ui.page.command","key":"l","mode":"minor.page.by_pane","when":"side==tabbar"}
 ,{"id":"bind.by_pane.tabbar_right_arrow","title":"next tab","action":"ui.page.command","key":"right","mode":"minor.page.by_pane","when":"side==tabbar"}
+,{"id":"bind.by_pane.talk_zoom","title":"zoom conversation","action":"ui.page.command","key":"z","mode":"minor.page.by_pane","when":"side==content && drawer!=open && !counting || talkZoom==true && !counting"}
 ,{"id":"bind.by_pane.task","title":"open its task","action":"ui.page.command","key":"t k","mode":"minor.page.by_pane"}
 ,{"id":"bind.by_pane.term_panes","title":"panes","action":"ui.page.command","key":"h","mode":"minor.page.by_pane","when":"side==terminal"}
 ,{"id":"bind.by_pane.term_panes_arrow","title":"panes","action":"ui.page.command","key":"left","mode":"minor.page.by_pane","when":"side==terminal"}
@@ -1312,6 +1313,7 @@
 ,{"id":"ui.by_pane_all_dot_badges","title":"All-Dots Badges in By Pane","value":true}
 ,{"id":"ui.by_pane_all_lanes","title":"All Lanes in Panes","value":true}
 ,{"id":"ui.by_pane_badge_section","title":"Selected Badge Inline Section in By Pane","value":true}
+,{"id":"ui.by_pane_convo_zoom","title":"Panes Conversation Zoom","value":true}
 ,{"id":"ui.by_pane_default_badge","title":"Default Selected Badge in By Pane","value":"topics"}
 ,{"id":"ui.by_pane_doc_rows","title":"Documents & Links Rows in By Pane","value":true}
 ,{"id":"ui.by_pane_full_info","title":"By Pane Full Pane Info","value":true}

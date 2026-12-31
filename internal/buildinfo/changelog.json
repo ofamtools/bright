@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.377",
+  "date": "2026-12-31",
+  "summary": "Detect hidden Conversation on Panes and add tap/keyboard zoom-in and zoom-out",
+  "changes": [
+    {
+      "text": "Detect hidden Conversation on Panes and add tap/keyboard zoom-in and zoom-out",
+      "look": "On Panes (by_pane), when Conversation cannot fit on screen (e.g. phone), a clickable ⤢ Convo (N) pill appears on WORKING ON; tap it (or press z in content) to zoom Conversation to full height, and tap"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.376",
   "date": "2026-12-31",
   "summary": "Keep Dashboard cards and bottom pagers visible on phone/short viewports",
