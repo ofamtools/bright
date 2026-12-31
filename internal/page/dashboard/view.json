@@ -1,0 +1,274 @@
+{
+  "page": {
+    "ID": "dashboard.page",
+    "Shape": "page",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "args": {"fill": "bg"},
+      "children": [
+        {
+          "use": "rows",
+          "when": "!small",
+          "args": {"tracks": [1, 1, "*"]},
+          "children": [
+            {
+              "use": "box",
+              "args": {"pad": [0, 1, 0, 1]},
+              "children": [
+                {
+                  "use": "grid",
+                  "args": {"tracks": ["auto", 2, "auto", 1, "auto", 1, "auto", "*", "auto"]},
+                  "children": [
+                    {"use": "text", "args": {"text": "◈ Dashboard", "tone": "accent", "weight": "bold", "cut": true}},
+                    {"use": "box"},
+                    {
+                      "use": "box",
+                      "args": {"fill": "surfaceHi", "hit": "dash_do", "hitID": "noise"},
+                      "children": [
+                        {"use": "text", "args": {"prop": "noiseLabel", "tone": {"noiseOn": "gold", "": "slate"}, "cut": true}}
+                      ]
+                    },
+                    {"use": "box"},
+                    {
+                      "use": "box",
+                      "args": {"fill": "surfaceHi", "hit": "dash_do", "hitID": "inspector"},
+                      "children": [
+                        {"use": "text", "args": {"prop": "inspectorLabel", "tone": {"inspectorOn": "sky", "": "slate"}, "cut": true}}
+                      ]
+                    },
+                    {"use": "box"},
+                    {
+                      "use": "box",
+                      "children": [
+                        {
+                          "use": "box",
+                          "when": "hasSearch",
+                          "args": {"fill": "surfaceHi"},
+                          "children": [
+                            {"use": "text", "args": {"prop": "searchPill", "tone": "gold", "cut": true}}
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "use": "box",
+                      "args": {"pad": [0, 1, 0, 1]},
+                      "children": [
+                        {
+                          "use": "line",
+                          "args": {"gap": 2},
+                          "children": [
+                            {"use": "box", "when": "s0", "args": {"hit": "dash_card", "hitID": "s0id"}, "children": [{"use": "text", "args": {"prop": "s0", "cut": true}}]},
+                            {"use": "box", "when": "s1", "args": {"hit": "dash_card", "hitID": "s1id"}, "children": [{"use": "text", "args": {"prop": "s1", "cut": true}}]},
+                            {"use": "box", "when": "s2", "args": {"hit": "dash_card", "hitID": "s2id"}, "children": [{"use": "text", "args": {"prop": "s2", "cut": true}}]},
+                            {"use": "box", "when": "s3", "args": {"hit": "dash_card", "hitID": "s3id"}, "children": [{"use": "text", "args": {"prop": "s3", "cut": true}}]},
+                            {"use": "box", "when": "s4", "args": {"hit": "dash_card", "hitID": "s4id"}, "children": [{"use": "text", "args": {"prop": "s4", "cut": true}}]},
+                            {"use": "box", "when": "s5", "args": {"hit": "dash_card", "hitID": "s5id"}, "children": [{"use": "text", "args": {"prop": "s5", "cut": true}}]},
+                            {"use": "box", "when": "s6", "args": {"hit": "dash_card", "hitID": "s6id"}, "children": [{"use": "text", "args": {"prop": "s6", "cut": true}}]},
+                            {"use": "box", "when": "s7", "args": {"hit": "dash_card", "hitID": "s7id"}, "children": [{"use": "text", "args": {"prop": "s7", "cut": true}}]},
+                            {"use": "box", "when": "s8", "args": {"hit": "dash_card", "hitID": "s8id"}, "children": [{"use": "text", "args": {"prop": "s8", "cut": true}}]}
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "use": "box",
+                      "children": [
+                        {
+                          "use": "line",
+                          "when": "hasScroll",
+                          "args": {"gap": 1},
+                          "children": [
+                            {"use": "text", "args": {"prop": "scrollBar", "cut": true}},
+                            {"use": "text", "args": {"prop": "scrollPct", "tone": "muted", "cut": true}}
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {"use": "box"},
+            {
+              "use": "box",
+              "children": [
+                {
+                  "use": "box",
+                  "when": "loading",
+                  "args": {"pad": [1, 2, 0, 2]},
+                  "children": [
+                    {"use": "text", "args": {"text": "Reading what is going on…", "tone": "muted", "weight": "italic"}}
+                  ]
+                },
+                {"use": "canvas", "when": "!loading && layout==full", "args": {"name": "sheet"}},
+                {
+                  "use": "grid",
+                  "when": "!loading && layout==side",
+                  "args": {"tracks": ["*", 1, "auto"]},
+                  "children": [
+                    {"use": "canvas", "args": {"name": "sheet"}},
+                    {"use": "box"},
+                    {
+                      "use": "box",
+                      "args": {"minW": "inspectorW"},
+                      "children": [
+                        {"use": "canvas", "args": {"name": "inspector"}}
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "use": "rows",
+                  "when": "!loading && layout==below",
+                  "args": {"tracks": ["*", "auto"]},
+                  "children": [
+                    {"use": "canvas", "args": {"name": "sheet"}},
+                    {
+                      "use": "box",
+                      "args": {"minH": "inspectorH"},
+                      "children": [
+                        {"use": "canvas", "args": {"name": "inspector"}}
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "use": "box",
+                  "when": "!loading && layout==peek",
+                  "children": [
+                    {"use": "canvas", "args": {"name": "sheet"}},
+                    {
+                      "use": "grid",
+                      "args": {"tracks": ["*", "auto"]},
+                      "children": [
+                        {"use": "box"},
+                        {
+                          "use": "box",
+                          "args": {"minW": "inspectorW"},
+                          "children": [
+                            {"use": "canvas", "args": {"name": "inspector"}}
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "inspector": {
+    "ID": "dashboard.inspector",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "args": {"border": "rounded", "tone": "surface", "fill": "surface", "hit": "dash_inspector", "pad": [0, 1, 0, 1]},
+      "children": [
+        {
+          "use": "text",
+          "when": "!hasRow",
+          "args": {"text": "Move to a row to see all of it", "tone": "muted", "weight": "italic"}
+        },
+        {
+          "use": "rows",
+          "when": "hasRow",
+          "args": {"tracks": ["auto", 1, "auto", 1, "auto", "auto", "*"]},
+          "children": [
+            {"use": "text", "args": {"prop": "title", "tone": "text", "weight": "bold", "wrap": true}},
+            {"use": "canvas", "args": {"name": "inspect_pills"}},
+            {
+              "use": "box",
+              "children": [
+                {
+                  "use": "grid",
+                  "when": "hasShare",
+                  "args": {"tracks": ["*", 1, 7]},
+                  "children": [
+                    {"use": "text", "args": {"prop": "shareBar", "cut": true}},
+                    {"use": "box"},
+                    {"use": "text", "args": {"prop": "shareCount", "tone": "dim", "cut": true}}
+                  ]
+                }
+              ]
+            },
+            {"use": "box"},
+            {
+              "use": "stack",
+              "children": [
+                {
+                  "use": "wrap",
+                  "args": {"gap": 1},
+                  "children": [
+                    {
+                      "use": "box",
+                      "args": {"fill": "surfaceHi", "hit": "dash_do", "hitID": "open"},
+                      "children": [{"use": "text", "args": {"prop": "btnOpen", "tone": "text", "cut": true}}]
+                    },
+                    {
+                      "use": "box",
+                      "when": "hasPrompt",
+                      "args": {"fill": "surfaceHi", "hit": "dash_do", "hitID": "prompt"},
+                      "children": [{"use": "text", "args": {"prop": "btnPrompt", "tone": "text", "cut": true}}]
+                    },
+                    {
+                      "use": "box",
+                      "when": "hasRead",
+                      "args": {"fill": "surfaceHi", "hit": "dash_do", "hitID": "read"},
+                      "children": [{"use": "text", "args": {"prop": "btnRead", "tone": "text", "cut": true}}]
+                    },
+                    {
+                      "use": "box",
+                      "when": "hasRetry",
+                      "args": {"fill": "surfaceHi", "hit": "dash_do", "hitID": "retry"},
+                      "children": [{"use": "text", "args": {"prop": "btnRetry", "tone": "text", "cut": true}}]
+                    },
+                    {
+                      "use": "box",
+                      "when": "hasCancel",
+                      "args": {"fill": "surfaceHi", "hit": "dash_do", "hitID": "cancel"},
+                      "children": [{"use": "text", "args": {"prop": "btnCancel", "tone": "text", "cut": true}}]
+                    }
+                  ]
+                },
+                {"use": "box", "args": {"minH": 1}}
+              ]
+            },
+            {
+              "use": "box",
+              "children": [
+                {
+                  "use": "box",
+                  "when": "hasDots",
+                  "args": {"minH": "dotsH"},
+                  "children": [
+                    {"use": "canvas", "args": {"name": "inspect_dots"}}
+                  ]
+                }
+              ]
+            },
+            {
+              "use": "list",
+              "args": {"of": "rows"},
+              "children": [
+                {
+                  "use": "box",
+                  "each": "rows",
+                  "when": "!partial",
+                  "children": [
+                    {"use": "text", "args": {"prop": "line", "weight": {"head": "bold"}}}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

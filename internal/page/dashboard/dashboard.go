@@ -11,6 +11,8 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
 	"ofam.dev/mabuchii/internal/page/dashboard/sheet"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 )
 
@@ -36,6 +38,9 @@ type Page struct {
 	openList string      // the checklist that is open; "" shows all of them
 	outer    sheet.Place // where the owner was among them
 	openedAt time.Time
+
+	pageHost, inspectHost *declarative.Host
+	inspectArea           render.Rect
 }
 
 // Spec registers the page with the keys that stay in Go (f is claimed by minor.pane/minor.turn;
@@ -54,7 +59,7 @@ func Spec() page.Spec {
 }
 
 func newPage() *Page {
-	return &Page{view: sheet.View{Places: map[string]sheet.Place{}, Section: board.Agents}, unfolded: map[string]bool{}}
+	return (&Page{view: sheet.View{Places: map[string]sheet.Place{}, Section: board.Agents}, unfolded: map[string]bool{}}).withHosts()
 }
 
 // WakeAt asks for the next picture while the page scrolls.
@@ -62,11 +67,7 @@ func (p *Page) WakeAt() time.Time { return p.wake }
 
 // Draw paints the board that is there. It reads nothing.
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	v := p.view
-	if p.edit != nil {
-		v.Draft, v.Caret = p.edit.String(), p.edit.Cursor()
-	}
-	v.Draw(c, s)
+	p.pageHost.Draw(c, s)
 }
 
 func (p *Page) Facts(page.Snapshot) page.Facts {

@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/notice"
 	"ofam.dev/mabuchii/internal/page/picker/crud"
@@ -102,6 +103,8 @@ type Page struct {
 	pickerID, startMode string
 	targetKind          string
 	crud                crud.Options
+	host                *declarative.Host
+	area                render.Rect
 }
 
 func rowKeyNames(rowKeys []RowKey) (names []string) {
@@ -114,7 +117,7 @@ func rowKeyNames(rowKeys []RowKey) (names []string) {
 func Spec(ask Ask) page.Spec {
 	return page.Spec{
 		New: func() page.Page {
-			return &Page{
+			return (&Page{
 				title: ask.Title, hint: ask.Hint, notice: ask.Notice, noticeTone: ask.NoticeTone,
 				items:       slices.Clone(ask.Items),
 				canDrill:    ask.CanDrill,
@@ -129,7 +132,7 @@ func Spec(ask Ask) page.Spec {
 				pickerID:    ask.PickerID, startMode: ask.StartMode,
 				targetKind: strings.TrimSpace(ask.TargetKind),
 				crud:       crud.For(ask.TargetKind, ask.AllowCreate, ask.AllowEdit, rowKeyNames(ask.RowKeys)),
-			}
+			}).withHost()
 		},
 		Keys: keys(ask.RowKeys),
 	}

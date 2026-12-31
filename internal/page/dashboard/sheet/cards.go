@@ -184,37 +184,38 @@ func (d painter) box(r render.Rect, border vt.Color, kind, id string, index int)
 	d.scr.DrawCardBoxHitClipped(r, d.view, border, d.bg, "page", kind, id, index)
 }
 
-// Draw paints one frame from what is there, and asks for nothing.
+// Draw paints the sheet portion of a View at its sheetArea offset (used by standalone sheet tests).
 func (v View) Draw(c page.Canvas, s page.Snapshot) {
 	c.Screen.FillRect(c.Area, ' ', c.Palette.Text, c.Palette.Bg, 0)
 	if c.Area.H < 6 || c.Area.W < 30 {
 		return
 	}
 	at := v.sheetArea()
-	painter{scr: c.Screen, pal: c.Palette, shift: v.Scroll, now: s.Now(), live: c.Live, bars: v.Bars, snap: s, bg: c.Palette.Bg,
-		view: render.Rect{X: c.Area.X, Y: c.Area.Y + at.Y, W: min(at.W, c.Area.W), H: min(at.H, c.Area.H-at.Y)}}.drawAll(v, c.Area)
+	sub := c
+	sub.Area = render.Rect{X: c.Area.X, Y: c.Area.Y + at.Y, W: min(at.W, c.Area.W), H: min(at.H, c.Area.H-at.Y)}
+	v.DrawSheet(sub, s)
 }
 
-func (d painter) drawAll(v View, area render.Rect) {
-	header := d
-	header.view, header.shift = area, 0
-	header.drawHeader(v)
-	if v.Board == nil {
-		d.text(area.X+2, v.Scroll+1, d.view.W-4, "Reading what is going on…", d.pal.Muted, vt.AttrItalic)
+// DrawSheet paints the scrollable gauges and card grid into c.Area.
+func (v View) DrawSheet(c page.Canvas, s page.Snapshot) {
+	if v.Board == nil || c.Area.W <= 0 || c.Area.H <= 0 {
 		return
 	}
+	painter{scr: c.Screen, pal: c.Palette, shift: v.Scroll, now: s.Now(), live: c.Live, bars: v.Bars, snap: s, bg: c.Palette.Bg, view: c.Area}.drawSheet(v)
+}
+
+func (d painter) drawSheet(v View) {
 	d.drawGauges(v)
 	for _, card := range v.Cards {
 		if card.Y+card.H > v.Scroll && card.Y < v.Scroll+d.view.H {
 			d.drawCard(v, card)
 		}
 	}
-	if in := v.Inspector(v.Hidden); in.W > 0 && in.H > 0 && (!v.Small() || v.Peek) {
-		in.X, in.Y = in.X+area.X, in.Y+area.Y
-		side := d.on(d.pal.Surface)
-		side.view, side.shift = in, 0
-		side.drawInspector(v)
-	}
+}
+
+// Strip returns the live or projected dots for row.
+func (v View) Strip(row board.Row, s page.Snapshot) ([]domain.DotSpec, render.DotRenderOptions) {
+	return painter{snap: s}.strip(row)
 }
 
 func (d painter) drawCard(v View, c Card) {
