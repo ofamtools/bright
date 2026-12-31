@@ -197,6 +197,21 @@
           "targetKind": "task"
         },
         {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "turnId",
+          "type": "ref",
+          "targetKind": "turn"
+        },
+        {
+          "name": "laneId",
+          "type": "ref",
+          "targetKind": "lane"
+        },
+        {
           "name": "sourceRef",
           "type": "string"
         },

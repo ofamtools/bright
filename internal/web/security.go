@@ -69,6 +69,8 @@ var (
 			"lane.start_agent", "lane.ask_progress",
 			"question.ask_back",
 			"document.open_editor", "document.ask_agent",
+			"context.open", "snippet.send_to_pane", "snippet.ask_agent", "code_file.ask_agent",
+			"queue_entry.give_back", "run.cancel",
 			"page.export_markdown", "page.comment_and_send", "page.ask_update",
 			"branch.push", "branch.merge_set", "branch.bring_in",
 			"system.stop", "system.free", "system.trim",

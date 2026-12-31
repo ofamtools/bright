@@ -1,0 +1,859 @@
+{
+  "actions": [
+    {
+      "id": "pane.extract_context",
+      "noun": "pane",
+      "verb": "extract_context",
+      "title": "Extract context items from pane",
+      "description": "Scan this pane's live terminal scrollback and hydrated turns for URLs, PRs, services, files, code snippets, commands, and commit references, saving deduplicated context items linked to the pane, task, lane, and project.",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "defaultKey": "y x",
+      "shortLabel": "extract context",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Pane whose scrollback and turns should be scanned for context items"
+        },
+        {
+          "name": "includeScrollback",
+          "type": "bool",
+          "default": true,
+          "description": "Include live terminal scrollback/snapshot text when the pane is running"
+        },
+        {
+          "name": "includeTurns",
+          "type": "bool",
+          "default": true,
+          "description": "Include hydrated stored turns belonging to this pane"
+        }
+      ]
+    },
+    {
+      "id": "turn.extract_context",
+      "noun": "turn",
+      "verb": "extract_context",
+      "title": "Extract context items from turn",
+      "description": "Hydrate this turn's full prompt and response and extract deduplicated URLs, PRs, services, files, code snippets, commands, and commit references into linked context items.",
+      "tier": "mid",
+      "mode": "minor.turn",
+      "defaultKey": "y x",
+      "shortLabel": "extract context",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "turn",
+          "required": true,
+          "description": "Turn whose hydrated prompt and response should be scanned for context items"
+        }
+      ]
+    },
+    {
+      "id": "turn.extract_pane_context",
+      "noun": "turn",
+      "verb": "extract_pane_context",
+      "title": "Extract context items from turn's pane",
+      "description": "Follow this turn's pane link to extract deduplicated context items from the linked pane's scrollback and turns, attributing both the pane and originating turn.",
+      "tier": "mid",
+      "mode": "minor.turn",
+      "defaultKey": "y X",
+      "shortLabel": "extract pane ctx",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "turn",
+          "required": true,
+          "description": "Turn whose linked pane should be scanned for context items"
+        },
+        {
+          "name": "includeScrollback",
+          "type": "bool",
+          "default": true,
+          "description": "Include live terminal scrollback/snapshot text when the linked pane is running"
+        },
+        {
+          "name": "includeTurns",
+          "type": "bool",
+          "default": true,
+          "description": "Include hydrated stored turns belonging to the linked pane"
+        }
+      ]
+    },
+    {
+      "id": "context.open",
+      "noun": "context",
+      "verb": "open",
+      "title": "Open context item",
+      "description": "Open a context item's URL or file path externally, run its command in a shell pane when contextKind is command, or open its Show view.",
+      "tier": "atomic",
+      "mode": "minor.context",
+      "shortLabel": "open context",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "context",
+          "required": true,
+          "description": "Context item to open or run"
+        }
+      ]
+    },
+    {
+      "id": "context.goto_source",
+      "noun": "context",
+      "verb": "goto_source",
+      "title": "Go to context source record",
+      "description": "Jump to the source record (pane, turn, task, document, etc.) referenced by this context item.",
+      "tier": "atomic",
+      "mode": "minor.context",
+      "shortLabel": "go to source",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "context",
+          "required": true,
+          "description": "Context item whose source record should be opened"
+        }
+      ]
+    },
+    {
+      "id": "theme.apply",
+      "noun": "theme",
+      "verb": "apply",
+      "title": "Apply theme",
+      "description": "Set this theme record as the active Mabuchii UI theme (setting:ui.theme).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "apply theme",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "theme",
+          "required": true,
+          "description": "Theme record to activate"
+        }
+      ]
+    },
+    {
+      "id": "decision.accept_recommended",
+      "noun": "decision",
+      "verb": "accept_recommended",
+      "title": "Accept recommended choice",
+      "description": "Answer a pending decision immediately with its recommended (or default) choice and deliver the answer to any waiting pane or pipeline.",
+      "tier": "mid",
+      "mode": "minor.decision",
+      "shortLabel": "accept recommended",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "decision",
+          "required": true,
+          "description": "Pending decision whose recommended choice should be accepted"
+        },
+        {
+          "name": "notes",
+          "type": "string",
+          "description": "Optional notes to attach alongside the accepted choice"
+        }
+      ]
+    },
+    {
+      "id": "decision.goto_source",
+      "noun": "decision",
+      "verb": "goto_source",
+      "title": "Go to decision source",
+      "description": "Jump to the source pane, turn, task, run, or queue entry that raised this decision.",
+      "tier": "atomic",
+      "mode": "minor.decision",
+      "shortLabel": "go to source",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "decision",
+          "required": true,
+          "description": "Decision whose source record should be opened"
+        }
+      ]
+    },
+    {
+      "id": "decision.to_task",
+      "noun": "decision",
+      "verb": "to_task",
+      "title": "Create task from decision",
+      "description": "Create a linked owner task from this decision's title, details, choices, and answer.",
+      "tier": "mid",
+      "mode": "minor.decision",
+      "shortLabel": "to task",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "decision",
+          "required": true,
+          "description": "Decision to convert into a task"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional task title override"
+        },
+        {
+          "name": "priority",
+          "type": "string",
+          "enum": ["p0", "p1", "p2", "p3"],
+          "default": "p2"
+        },
+        {
+          "name": "parentId",
+          "type": "ref",
+          "targetKind": "task",
+          "description": "Optional parent task"
+        }
+      ]
+    },
+    {
+      "id": "question.reopen",
+      "noun": "question",
+      "verb": "reopen",
+      "title": "Reopen question",
+      "description": "Reopen an answered or dismissed question by setting its status back to open.",
+      "tier": "atomic",
+      "mode": "minor.question",
+      "shortLabel": "reopen",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "question",
+          "required": true,
+          "description": "Question to reopen"
+        }
+      ]
+    },
+    {
+      "id": "question.save_context",
+      "noun": "question",
+      "verb": "save_context",
+      "title": "Save question as context",
+      "description": "Save this question and its answer as a deduplicated context note linked to the question, task, pane, and project.",
+      "tier": "mid",
+      "mode": "minor.question",
+      "shortLabel": "save context",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "question",
+          "required": true,
+          "description": "Question whose prompt and answer should be saved as context"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional context item title override"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project",
+          "description": "Optional project to attach the saved context item to"
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "default": false,
+          "description": "Pin the saved context item"
+        }
+      ]
+    },
+    {
+      "id": "snippet.send_to_pane",
+      "noun": "snippet",
+      "verb": "send_to_pane",
+      "title": "Send snippet to pane",
+      "description": "Format this code snippet and send it to the target or linked pane (spawning a new agent pane if none is live).",
+      "tier": "mid",
+      "mode": "minor.snippet",
+      "shortLabel": "send to pane",
+      "sends": true,
+      "single": true,
+      "launch": "agent",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "snippet",
+          "required": true,
+          "description": "Snippet to send to a pane"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional target pane (defaults to snippet's live pane or spawns a new pane)"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "description": "Optional note or instruction to include above the snippet"
+        }
+      ]
+    },
+    {
+      "id": "snippet.ask_agent",
+      "noun": "snippet",
+      "verb": "ask_agent",
+      "title": "Ask an agent about snippet",
+      "description": "Send this code snippet with a question or instruction to an existing or newly spawned agent pane.",
+      "tier": "high",
+      "mode": "minor.snippet",
+      "shortLabel": "ask agent",
+      "sends": true,
+      "single": true,
+      "launch": "agent",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "snippet",
+          "required": true,
+          "description": "Snippet to ask an agent about"
+        },
+        {
+          "name": "question",
+          "type": "string",
+          "required": true,
+          "description": "Question or instruction about this snippet"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional live pane to ask instead of spawning a new agent"
+        }
+      ]
+    },
+    {
+      "id": "code_file.ask_agent",
+      "noun": "code_file",
+      "verb": "ask_agent",
+      "title": "Ask an agent about code file",
+      "description": "Send this code file's path and location with a question or instruction to an existing or newly spawned agent pane.",
+      "tier": "high",
+      "mode": "normal",
+      "shortLabel": "ask agent",
+      "sends": true,
+      "single": true,
+      "launch": "agent",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "code_file",
+          "required": true,
+          "description": "Code file to ask an agent about"
+        },
+        {
+          "name": "question",
+          "type": "string",
+          "required": true,
+          "description": "Question or instruction about this code file"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Optional live pane to ask instead of spawning a new agent"
+        }
+      ]
+    },
+    {
+      "id": "agent_task.open_turn",
+      "noun": "agent_task",
+      "verb": "open_turn",
+      "title": "Open agent task's latest turn",
+      "description": "Jump to the latest turn (lastTurnId) associated with this agent task.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open turn",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "agent_task",
+          "required": true,
+          "description": "Agent task whose latest turn should be opened"
+        }
+      ]
+    },
+    {
+      "id": "agent_task.promote_to_task",
+      "noun": "agent_task",
+      "verb": "promote_to_task",
+      "title": "Promote agent task to owner task",
+      "description": "Create a linked owner task from this agent task's title and request, and wire taskId and relations.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "promote to task",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "agent_task",
+          "required": true,
+          "description": "Agent task to promote into a tracked owner task"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional owner task title override"
+        },
+        {
+          "name": "priority",
+          "type": "string",
+          "enum": ["p0", "p1", "p2", "p3"],
+          "default": "p2"
+        },
+        {
+          "name": "parentId",
+          "type": "ref",
+          "targetKind": "task",
+          "description": "Optional parent task"
+        }
+      ]
+    },
+    {
+      "id": "stage_log.resolve",
+      "noun": "stage_log",
+      "verb": "resolve",
+      "title": "Resolve stage log issue",
+      "description": "Mark this stage log or issue resolved with a completion timestamp and optional resolution note.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "resolve",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "stage_log",
+          "required": true,
+          "description": "Stage log entry to mark resolved"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "description": "Optional resolution note appended to the entry body"
+        }
+      ]
+    },
+    {
+      "id": "stage_log.to_task",
+      "noun": "stage_log",
+      "verb": "to_task",
+      "title": "Create fix task from stage log",
+      "description": "Create a linked owner fix task from this stage log entry, carrying stage, severity, repo, and body details.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "to task",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "stage_log",
+          "required": true,
+          "description": "Stage log entry to turn into a fix task"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional task title override"
+        },
+        {
+          "name": "priority",
+          "type": "string",
+          "enum": ["p0", "p1", "p2", "p3"],
+          "description": "Optional priority override (defaults to p1 for blocker/error, else p2)"
+        },
+        {
+          "name": "parentId",
+          "type": "ref",
+          "targetKind": "task",
+          "description": "Optional parent task"
+        }
+      ]
+    },
+    {
+      "id": "qa_review.approve",
+      "noun": "qa_review",
+      "verb": "approve",
+      "title": "Approve QA review",
+      "description": "Mark this QA review item approved with the current UTC reviewedAt timestamp and optional notes.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "approve",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "qa_review",
+          "required": true,
+          "description": "QA review item to approve"
+        },
+        {
+          "name": "notes",
+          "type": "string",
+          "description": "Optional approval notes"
+        }
+      ]
+    },
+    {
+      "id": "qa_review.reject",
+      "noun": "qa_review",
+      "verb": "reject",
+      "title": "Reject QA review",
+      "description": "Mark this QA review item rejected with the current UTC reviewedAt timestamp and optional notes.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "reject",
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "qa_review",
+          "required": true,
+          "description": "QA review item to reject"
+        },
+        {
+          "name": "notes",
+          "type": "string",
+          "description": "Optional rejection notes"
+        }
+      ]
+    },
+    {
+      "id": "run.cancel",
+      "noun": "run",
+      "verb": "cancel",
+      "title": "Cancel pipeline run",
+      "description": "Cancel an active pipeline run via pipeline.cancel (or transition a stale queued/running run record to cancelled).",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "cancel run",
+      "destructive": true,
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "run",
+          "required": true,
+          "description": "Pipeline run to cancel"
+        }
+      ]
+    },
+    {
+      "id": "run.open_manifest",
+      "noun": "run",
+      "verb": "open_manifest",
+      "title": "Open run manifest",
+      "description": "Open this pipeline run's manifestPath file externally.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open manifest",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "run",
+          "required": true,
+          "description": "Pipeline run whose manifest should be opened"
+        }
+      ]
+    },
+    {
+      "id": "queue_entry.give_back",
+      "noun": "queue_entry",
+      "verb": "give_back",
+      "title": "Give back queue entry",
+      "description": "Give a queued branch entry back to the owner via queue.give_back.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "give back",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "queue_entry",
+          "required": true,
+          "description": "Queue entry to give back"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "description": "Optional reason for giving the entry back"
+        }
+      ]
+    },
+    {
+      "id": "queue_entry.open_run",
+      "noun": "queue_entry",
+      "verb": "open_run",
+      "title": "Open queue entry's run",
+      "description": "Jump to the pipeline run (runId or readyRunId) linked to this queue entry.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open run",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "queue_entry",
+          "required": true,
+          "description": "Queue entry whose linked run should be opened"
+        }
+      ]
+    },
+    {
+      "id": "turn.copy_response",
+      "noun": "turn",
+      "verb": "copy_response",
+      "title": "Copy turn response",
+      "description": "Copy this turn's full hydrated response text to the clipboard and register.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "shortLabel": "copy response",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "turn",
+          "required": true,
+          "description": "Turn whose hydrated response should be copied"
+        }
+      ]
+    },
+    {
+      "id": "turn.open_transcript",
+      "noun": "turn",
+      "verb": "open_transcript",
+      "title": "Open turn transcript",
+      "description": "Open this turn's transcript file (or its linked pane's transcriptPath) externally.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "shortLabel": "open transcript",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "turn",
+          "required": true,
+          "description": "Turn whose transcript file should be opened"
+        }
+      ]
+    },
+    {
+      "id": "pane.open_transcript",
+      "noun": "pane",
+      "verb": "open_transcript",
+      "title": "Open pane transcript",
+      "description": "Open this pane's transcriptPath file externally (falling back to its turns' transcriptPath).",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "shortLabel": "open transcript",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Pane whose transcript file should be opened"
+        }
+      ]
+    },
+    {
+      "id": "pane.copy_snapshot",
+      "noun": "pane",
+      "verb": "copy_snapshot",
+      "title": "Copy cleaned pane snapshot",
+      "description": "Capture this live pane's terminal output, strip ANSI and chrome noise, and copy it to the clipboard.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "shortLabel": "copy snapshot",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pane",
+          "required": true,
+          "description": "Live pane whose cleaned terminal snapshot should be copied"
+        }
+      ]
+    },
+    {
+      "id": "comment.goto_target",
+      "noun": "comment",
+      "verb": "goto_target",
+      "title": "Go to comment target",
+      "description": "Jump to the record (targetKind:targetId) that this comment is attached to.",
+      "tier": "atomic",
+      "mode": "minor.comment",
+      "shortLabel": "go to target",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "comment",
+          "required": true,
+          "description": "Comment whose target record should be opened"
+        }
+      ]
+    },
+    {
+      "id": "comment.to_task",
+      "noun": "comment",
+      "verb": "to_task",
+      "title": "Create task from comment",
+      "description": "Create a linked owner task from this comment's title, body, and target reference.",
+      "tier": "mid",
+      "mode": "minor.comment",
+      "shortLabel": "to task",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "comment",
+          "required": true,
+          "description": "Comment to convert into a task"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional task title override"
+        },
+        {
+          "name": "priority",
+          "type": "string",
+          "enum": ["p0", "p1", "p2", "p3"],
+          "default": "p2"
+        },
+        {
+          "name": "parentId",
+          "type": "ref",
+          "targetKind": "task",
+          "description": "Optional parent task"
+        }
+      ]
+    },
+    {
+      "id": "summary_report.goto_source",
+      "noun": "summary_report",
+      "verb": "goto_source",
+      "title": "Go to summary source",
+      "description": "Jump to the target or source record referenced by this summary report.",
+      "tier": "atomic",
+      "mode": "minor.summary_report",
+      "shortLabel": "go to source",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "summary_report",
+          "required": true,
+          "description": "Summary report whose source record should be opened"
+        }
+      ]
+    },
+    {
+      "id": "profile.set_default",
+      "noun": "profile",
+      "verb": "set_default",
+      "title": "Set default model profile",
+      "description": "Save this model profile as setting:agent.default_profile (and sync setting:agent.default_harness when set on the profile).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "set default",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "profile",
+          "required": true,
+          "description": "Profile record to set as the default"
+        }
+      ]
+    },
+    {
+      "id": "pr.copy_number",
+      "noun": "pr",
+      "verb": "copy_number",
+      "title": "Copy PR number",
+      "description": "Copy this pull request's #<number> reference to the clipboard and register.",
+      "tier": "atomic",
+      "mode": "minor.pr",
+      "shortLabel": "copy #number",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "pr",
+          "required": true,
+          "description": "Pull request whose #<number> should be copied"
+        }
+      ]
+    },
+    {
+      "id": "link.copy_markdown",
+      "noun": "link",
+      "verb": "copy_markdown",
+      "title": "Copy link as Markdown",
+      "description": "Copy this link formatted as [title](url) to the clipboard and register.",
+      "tier": "atomic",
+      "mode": "minor.link",
+      "shortLabel": "copy markdown",
+      "single": true,
+      "params": [
+        {
+          "name": "id",
+          "type": "ref",
+          "targetKind": "link",
+          "required": true,
+          "description": "Link record to copy in Markdown format"
+        }
+      ]
+    }
+  ]
+}
