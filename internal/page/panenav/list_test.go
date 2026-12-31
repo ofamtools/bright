@@ -221,3 +221,23 @@ func TestWorkingPaneKeepsTimeAndFinishedUnreadCount(t *testing.T) {
 		}
 	}
 }
+
+func TestPaneFlagsDoNotInventTurnsAndNeedsKeepTheirCount(t *testing.T) {
+	s := stableSortSnap{
+		panes: []page.Pane{
+			{Record: domain.Record{Kind: "pane", ID: "idle", Props: map[string]any{"unread": true}}},
+			{Record: domain.Record{Kind: "pane", ID: "waiting", Props: map[string]any{"runStatus": "running", "waitingMessages": 2}}},
+		},
+		turns: []domain.Record{
+			{Kind: "turn", ID: "t", Props: map[string]any{"paneId": "waiting", "status": "answered", "unread": true}},
+		},
+	}
+	pal := render.DefaultPalette()
+	list := Build(s, Options{}, pal)
+	if len(list.Items) != 2 || list.Items[1].Section != SecPanes || list.Items[1].Unread != 0 {
+		t.Fatalf("flag without a finished unread turn: %+v", list.Items)
+	}
+	if got := list.SideNav(s, "Panes", "", false, pal).Sections[0].Items[0].Badge; got != "◆1 2 msg" {
+		t.Errorf("waiting pane badge %q", got)
+	}
+}

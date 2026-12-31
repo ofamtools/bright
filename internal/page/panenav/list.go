@@ -16,7 +16,7 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
-// SidebarUnreadPanesSetting controls the UNREAD section and finished-turn markers on working panes.
+// SidebarUnreadPanesSetting controls the UNREAD section and finished-turn markers on active panes.
 const SidebarUnreadPanesSetting = "ui.sidebar_unread_panes"
 
 // StableSortSetting orders pane listing sections (UNREAD, NEEDS YOU, WORKING, IDLE, CLOSED)
@@ -63,7 +63,7 @@ type Item struct {
 func (it Item) IsPage() bool { return it.PageID != "" }
 
 func (it Item) unreadBadge() string {
-	if it.Unread > 0 && (it.Section == SecWorking || it.Section == SecUnread) {
+	if it.Unread > 0 && (it.Section == SecWorking || it.Section == SecNeedsYou || it.Section == SecUnread) {
 		return fmt.Sprintf("◆%d", it.Unread)
 	}
 	return ""
@@ -347,7 +347,7 @@ func onTask(s page.Snapshot, rec domain.Record, taskID string) bool {
 // IsFinishedUnreadTurn reports whether a turn record is a completed non-shell agent turn
 // that the owner has not read yet.
 func IsFinishedUnreadTurn(tr domain.Record) bool {
-	if !tr.BoolProp("unread") || domain.IsShellHarness(tr.StringProp("harness")) {
+	if tr.Kind != "turn" || tr.BoolProp("archived") || !tr.BoolProp("unread") || domain.IsShellHarness(tr.StringProp("harness")) {
 		return false
 	}
 	st := strings.ToLower(strings.TrimSpace(tr.StringProp("status")))
@@ -377,13 +377,12 @@ func UnreadFinishedPanes(s page.Snapshot) map[string]int {
 	return counts
 }
 
-// Idle items already carry a pane-level unread fallback. Working items
-// only show completed unread turns, never a flag for the current run.
+// Count only finished turns, even if a pane record still has its own unread flag.
 func attachUnreadCounts(s page.Snapshot, openItems []Item) {
 	cached, ok := s.(page.PaneUnreadTurns)
 	var counts map[string]int
 	for i, it := range openItems {
-		if !it.Open || (it.State != StateIdle && it.State != StateWorking) {
+		if !it.Open {
 			continue
 		}
 		var n int
@@ -395,7 +394,7 @@ func attachUnreadCounts(s page.Snapshot, openItems []Item) {
 			}
 			n = counts[it.PaneID]
 		}
-		openItems[i].Unread = max(it.Unread, n)
+		openItems[i].Unread = n
 	}
 }
 
@@ -487,7 +486,6 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int
 	if mark.Assigned {
 		col = mark.Color
 	}
-	unreadCount := 0
 	waiting := max(wp.Waiting.Count, rec.IntProp("waitingMessages"))
 	st, need := StateIdle, ""
 	switch {
@@ -503,13 +501,10 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int
 	} else if open && waiting > 0 {
 		st, need = StateNeedsYou, fmt.Sprintf("%d msg", waiting)
 	}
-	if open && st == StateIdle && rec.BoolProp("unread") {
-		unreadCount = 1
-	}
 	turn := cmp.Or(page.PaneLatestTurn(s, rec.ID), fallbackTurns[rec.ID])
 	return Item{
 		PaneID: rec.ID, Record: rec, Title: cmp.Or(strings.TrimSpace(rec.Title()), strings.TrimSpace(rec.StringProp("harness")), rec.ID),
-		Project: mark.Title, Color: col, Assigned: mark.Assigned, State: st, Open: open, Need: need, Unread: unreadCount,
+		Project: mark.Title, Color: col, Assigned: mark.Assigned, State: st, Open: open, Need: need,
 		At: paneSortTime(rec, turn, stableSort), StateSince: paneStateSince(s, rec, turn, st),
 	}
 }

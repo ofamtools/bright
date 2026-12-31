@@ -148,7 +148,7 @@ func load(s page.Snapshot, k shelf) records {
 		includeCode:  s.Flag(domain.CodeFileInArtifactsSetting, false),
 		unreadBadge:  s.Flag(sections.UnreadBadgeSetting, true),
 	}
-	if r.allDotBadges || r.unreadBadge {
+	if r.allDotBadges {
 		rc, hasCount := s.(page.RecordCounter)
 		for _, kind := range sections.CachedExtraKinds {
 			if hasCount && rc.RecordCount(kind) == 0 {

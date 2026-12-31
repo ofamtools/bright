@@ -11,6 +11,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/panenav"
 )
 
 // Badge is a top-strip button that opens or picks the records it counts.
@@ -78,46 +79,6 @@ func DefaultBadgeAt(badges []Badge, name string) int {
 	return slices.IndexFunc(badges, func(b Badge) bool { return b.Kind() != UnreadBadgeKind })
 }
 
-// IsUnreadItem reports whether a pane-linked record is unread and should appear in the Unread badge.
-func IsUnreadItem(rec domain.Record) bool {
-	if rec.Kind == "" || rec.ID == "" || rec.BoolProp("archived") {
-		return false
-	}
-	switch rec.Kind {
-	case "pane":
-		return false
-	case "turn":
-		if !rec.BoolProp("unread") || domain.IsShellHarness(rec.StringProp("harness")) {
-			return false
-		}
-		st := strings.ToLower(strings.TrimSpace(rec.StringProp("status")))
-		if st == "working" || st == "running" {
-			return false
-		}
-		if st == "done" || st == "answered" {
-			return true
-		}
-		return domain.TurnHasAnswer(rec)
-	case "question", "decision":
-		return rec.BoolProp("unread") || domain.IsNewDecision(rec)
-	default:
-		return rec.BoolProp("unread")
-	}
-}
-
-// Task links can bring in sibling panes' records. Only questions and
-// decisions can count as unread for the task without a pane owner.
-func ownsUnread(rec domain.Record, paneID string) bool {
-	owner, author := rec.StringProp("paneId"), rec.StringProp("authorPaneId")
-	if rec.Kind == "turn" {
-		return paneID != "" && owner == paneID
-	}
-	if owner == "" && author == "" {
-		return rec.Kind == "question" || rec.Kind == "decision"
-	}
-	return (owner == "" || owner == paneID) && (author == "" || author == paneID)
-}
-
 func singularName(name string) string {
 	name = strings.Join(strings.Fields(strings.ReplaceAll(strings.ToLower(name), "_", " ")), " ")
 	if stem, ok := strings.CutSuffix(name, "ies"); ok {
@@ -152,14 +113,10 @@ var extraKindOrder = []string{"link", "page", "snippet", "attachment", "command"
 
 // BuildBadges builds the top badge strip for one pane. When in.AllDotBadges is false,
 // only the 6 classic badges (questions, messages, files, documents, prs, services) are emitted,
-// plus the leading N unread badge when in.UnreadBadge is on and unread items exist.
+// plus the leading N unread badge when this pane has finished unread turns.
 func BuildBadges(s page.Snapshot, in PaneInput) []Badge {
 	questions, documents, prs, services := in.Questions, in.Documents, in.PRs, in.Services
 	extras := map[string][]domain.Record{}
-	var related []domain.Record
-	if in.AllDotBadges || in.UnreadBadge {
-		related = relatedRecords(s, in)
-	}
 	if in.AllDotBadges {
 		seen := map[domain.Ref]bool{}
 		questions, documents, prs, services = nil, nil, nil, nil
@@ -207,34 +164,16 @@ func BuildBadges(s page.Snapshot, in PaneInput) []Badge {
 				}
 			}
 		}
-		for _, rec := range related {
+		for _, rec := range relatedRecords(s, in) {
 			ingest(rec)
 		}
 	}
 
 	var unread []domain.Record
-	if in.UnreadBadge {
-		seenUnread := map[domain.Ref]bool{in.Pane.Ref(): true}
-		addUnread := func(rec domain.Record) {
-			if seenUnread[rec.Ref()] || !IsUnreadItem(rec) || !ownsUnread(rec, in.Pane.ID) {
-				return
-			}
-			seenUnread[rec.Ref()] = true
-			unread = append(unread, rec)
-		}
-		for _, list := range [][]domain.Record{in.Turns, in.Questions, in.Documents, in.PRs, in.Services, related} {
-			for _, rec := range list {
-				addUnread(rec)
-			}
-		}
-		for _, kind := range CachedExtraKinds {
-			for _, rec := range in.ExtraByPane[kind][in.Pane.ID] {
-				addUnread(rec)
-			}
-			if in.TaskID != "" {
-				for _, rec := range in.ExtraByTask[kind][in.TaskID] {
-					addUnread(rec)
-				}
+	if in.UnreadBadge && in.Pane.ID != "" {
+		for _, turn := range in.Turns {
+			if turn.StringProp("paneId") == in.Pane.ID && panenav.IsFinishedUnreadTurn(turn) {
+				unread = append(unread, turn)
 			}
 		}
 	}

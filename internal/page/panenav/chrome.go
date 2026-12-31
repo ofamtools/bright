@@ -168,8 +168,11 @@ func buildRailReading(list List, cfg RailConfig, pal render.Palette) declarative
 					titleTone = ColorTone(it.Color, pal)
 				}
 				needText := ""
-				if need := cmp.Or(it.Need, it.unreadBadge()); need != "" {
-					needText = " " + need
+				if unread := it.unreadBadge(); it.Section != SecUnread && unread != "" {
+					needText = " " + unread
+				}
+				if it.Need != "" {
+					needText += " " + it.Need
 				}
 				return []value.Field{
 					declarative.Toned("secLabel", secLabel, secTone),

@@ -160,7 +160,7 @@ func TestDefaultBadgeAtTakesKindsAndTheirNames(t *testing.T) {
 	}
 }
 
-func TestUnreadBadgeFrontOfListHeterogeneousAndNotDefault(t *testing.T) {
+func TestUnreadBadgeOnlyCountsFinishedTurnsAndIsNotDefault(t *testing.T) {
 	t0 := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	pane := domain.Record{Kind: "pane", ID: "pane-1", Props: map[string]any{"title": "worker", "unread": true}}
 	turnDone := domain.Record{Kind: "turn", ID: "t-1", UpdatedAt: t0.Add(4 * time.Minute), Props: map[string]any{
@@ -197,8 +197,8 @@ func TestUnreadBadgeFrontOfListHeterogeneousAndNotDefault(t *testing.T) {
 		AllDotBadges: true, BadgeSection: true, UnreadBadge: true, TopicCount: 2,
 	}
 	badges := BuildBadges(stubSnap{}, in)
-	if len(badges) < 2 || badges[0].Kind() != UnreadBadgeKind || badges[0].Label() != "4 unread" {
-		t.Fatalf("expected leading '4 unread' badge, got %+v", badges)
+	if len(badges) < 2 || badges[0].Kind() != UnreadBadgeKind || badges[0].Label() != "1 unread" {
+		t.Fatalf("expected leading '1 unread' badge, got %+v", badges)
 	}
 	if BadgeSectionHeading(badges[0]) != "UNREAD" {
 		t.Fatalf("BadgeSectionHeading(unread) = %q, want UNREAD", BadgeSectionHeading(badges[0]))
@@ -223,26 +223,17 @@ func TestUnreadBadgeFrontOfListHeterogeneousAndNotDefault(t *testing.T) {
 		t.Errorf("sole unread badge explicit unread index = %d, want 0", got)
 	}
 
-	// Heterogeneous 1-line rows sorted newest first with kind labels.
 	rows := RowsForBadge(badges[0], "pane-1")
-	if len(rows) != 4 {
-		t.Fatalf("RowsForBadge(unread) = %d rows, want 4: %+v", len(rows), rows)
-	}
-	wantIDs := []string{"turn:t-1", "decision:dec-1", "page:pg-1", "comment:cmt-1"}
-	if gotIDs := DocIDs(rows); !slices.Equal(gotIDs, wantIDs) {
-		t.Fatalf("unread row order = %v, want %v", gotIDs, wantIDs)
+	if !slices.Equal(DocIDs(rows), []string{"turn:t-1"}) {
+		t.Fatalf("unread rows = %v, want just the completed turn", DocIDs(rows))
 	}
 	if rows[0].Title() != "Fixed the worker race. More details." || rows[0].Meta() != "turn · claude" || rows[0].Glyph() != "●" {
 		t.Errorf("turn row = %+v", rows[0])
 	}
-	if rows[1].Title() != "Ship now?" || rows[1].Meta() != "decision · Release" || rows[1].Glyph() != "?" {
-		t.Errorf("decision row = %+v", rows[1])
-	}
-	if rows[2].Title() != "Rollout Plan" || rows[2].Meta() != "page · /rollout" || rows[2].Glyph() != "◫" {
-		t.Errorf("page row = %+v", rows[2])
-	}
-	if rows[3].Title() != "Check nil case second line" || rows[3].Meta() != "comment · alice" || rows[3].Glyph() != "❞" {
-		t.Errorf("comment row = %+v", rows[3])
+	for _, kind := range []string{"questions", "page", "comment"} {
+		if !slices.ContainsFunc(badges, func(b Badge) bool { return b.Kind() == kind }) {
+			t.Errorf("missing separate %s badge", kind)
+		}
 	}
 
 	// Opt-out hides the unread badge completely.
@@ -279,7 +270,7 @@ func TestUnreadBadgeScopesSharedTaskRecordsToPane(t *testing.T) {
 	for _, rec := range badges[0].Records() {
 		got = append(got, rec.ID)
 	}
-	if !slices.Equal(got, []string{"mine", "shared", "local"}) {
+	if !slices.Equal(got, []string{"mine"}) {
 		t.Fatalf("unread records on pane A: %v", got)
 	}
 }
