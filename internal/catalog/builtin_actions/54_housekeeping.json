@@ -1,0 +1,49 @@
+{
+  "actions": [
+    {
+      "id": "housekeeping.scan",
+      "noun": "housekeeping",
+      "verb": "scan",
+      "title": "Housekeeping: scan & fix data inconsistencies",
+      "description": "Scan the store for unread items on archived/ended panes, stuck working turns, orphan relations, and stale workflow state. In the TUI, opens an interactive checkbox dialog to apply selected fixes; in CLI, MCP, and Web, returns the scan report with zero side effects.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "housekeeping"
+    },
+    {
+      "id": "housekeeping.fix",
+      "noun": "housekeeping",
+      "verb": "fix",
+      "title": "Housekeeping: apply selected inconsistency fixes",
+      "description": "Apply selected housekeeping inconsistency fixes through the Store. Pass check IDs via checks, or set safeOnly or all (optionally with dryRun to preview counts).",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "housekeeping fix",
+      "params": [
+        {
+          "name": "checks",
+          "type": "string",
+          "description": "Comma-separated list (or JSON array) of housekeeping check IDs to fix"
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "default": false,
+          "description": "Apply all housekeeping checks (including workflow-state checks)"
+        },
+        {
+          "name": "safeOnly",
+          "type": "bool",
+          "default": false,
+          "description": "Apply only safe read-state, stale-status, and orphan-relation checks"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview affected counts per check without writing to the store"
+        }
+      ]
+    }
+  ]
+}

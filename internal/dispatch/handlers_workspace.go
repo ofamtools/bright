@@ -95,6 +95,12 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		}
 		props := map[string]any{"title": title, "pageKind": pageKind, "body": strArg(args, "body")}
 		copyNonEmptyArgs(props, args, "summary", "slug", "projectId", "binary", "command", "extensionId")
+		if origin := strings.ToLower(strings.TrimSpace(strArg(args, "origin"))); origin != "" {
+			if origin != "requested" && origin != "auto" {
+				return Result{}, true, fmt.Errorf("unsupported page origin %q (expected requested or auto)", origin)
+			}
+			props["origin"] = origin
+		}
 		if rawArgs := parseStringListArg(args["args"]); len(rawArgs) > 0 {
 			props["args"] = rawArgs
 		}
@@ -160,6 +166,13 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			if args[k] != nil {
 				patch[k] = boolArg(args, k, false)
 			}
+		}
+		if raw := args["origin"]; raw != nil {
+			origin := strings.ToLower(strings.TrimSpace(domain.FormatValue(raw)))
+			if origin != "requested" && origin != "auto" {
+				return Result{}, true, fmt.Errorf("unsupported page origin %q (expected requested or auto)", origin)
+			}
+			patch["origin"] = origin
 		}
 		rec, err := d.patchWithRules(ctx, domain.Ref{Kind: "page", ID: id}, patch)
 		if err != nil {

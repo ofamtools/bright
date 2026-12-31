@@ -218,5 +218,23 @@
         "reason": "Skip transient scratch files under /private/tmp"
       }
     }
+  },
+  "settings": {
+    "housekeeping.default_select_safe": {
+      "category": "system",
+      "description": "Pre-check safe read-state, stale-status, and orphan-relation cleanup categories when opening the interactive Housekeeping dialog.",
+      "title": "Housekeeping Pre-Select Safe Cleanups",
+      "value": true,
+      "valueType": "bool"
+    },
+    "housekeeping.sample_limit": {
+      "category": "system",
+      "description": "Maximum number of sample affected items shown per category in Housekeeping scan previews.",
+      "max": 50,
+      "min": 1,
+      "title": "Housekeeping Sample Limit",
+      "value": 8,
+      "valueType": "int"
+    }
   }
 }

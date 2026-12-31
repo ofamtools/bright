@@ -89,6 +89,7 @@ func init() {
 		return d.dispatchSummaryAndServiceAction(d.forSender(ctx), actionID, args)
 	}, "service.create", "service.stop", "service.ask_stop", "summary.refresh", "summary.toggle_read", "summary.mark_read", "summary.dont_care", "summary.care", "today.sweep")
 	add((*Dispatcher).dispatchDailySessions, "report.daily_sessions", "pane.archive_done")
+	add((*Dispatcher).dispatchHousekeeping, "housekeeping.scan", "housekeeping.fix")
 	add((*Dispatcher).dispatchPropTraitAction, "place.copy_path", "place.copy_dirname", "place.open", "place.reveal", "cwd.open_pane", "branch.copy", "commit.copy_sha", "cmd.copy", "cmd.run_in_pane", "pane_ref.open")
 }
 

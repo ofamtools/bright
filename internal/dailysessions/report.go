@@ -136,7 +136,7 @@ func GenerateReport(ctx context.Context, st *store.Store, m mux.Backend, opts Re
 	slug := cmp.Or(strings.TrimSpace(opts.Slug), "daily-sessions-"+dateStr)
 	body := renderDailyReportMarkdown(dateStr, entries, archivedCount, activeCount, reusedCount, generatedCount, opts.WebBase)
 	pageRec, err := st.Upsert(ctx, "page", slug, map[string]any{
-		"title": fmt.Sprintf("Daily Sessions (%s)", dateStr), "slug": slug, "pageKind": "markdown", "unread": true,
+		"title": fmt.Sprintf("Daily Sessions (%s)", dateStr), "slug": slug, "pageKind": "markdown", "unread": true, "origin": "auto",
 		"summary": fmt.Sprintf("%d session(s) (%d archived, %d active) · %d reused summaries, %d generated", len(entries), archivedCount, activeCount, reusedCount, generatedCount),
 		"body":    body,
 	})

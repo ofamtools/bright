@@ -57,6 +57,7 @@ mabu task assign --kind document --id <doc-id> --add "$MABUCHII_TASK_ID"
 **Not for short answers.** What fits in a few lines stays in chat.
 - **It finds the owner by itself:** the page gets a tab in the top bar of every open window, marked as new until the owner has looked at it. Do not pin it, and do not ask the owner to open it.
 - **Update the same page, do not make a second one.** Give each page a ` + "`--slug`" + `. ` + "`page create`" + ` with the same slug, or ` + "`page update`" + `, changes it in place, and the tab then shows that it was updated.
+- **Mark automated pages with ` + "`--origin auto`" + `.** Owner-requested reports, audits, and plans default to ` + "`--origin requested`" + ` and are preserved by Housekeeping; automated/release/background summaries should pass ` + "`--origin auto`" + ` so Housekeeping can archive them cleanly once their pane ends.
 - **See what the owner sees.** ` + "`mabu page tabs --json`" + ` gives the list of pages as it is at the side of the window: what is new, what is pinned, and which tasks have panes that work or wait.
 - **Open a page by its name,** never by a number: ` + "`mabu ui page_goto tasks`" + `. The owner can put the pages in any order, and the number is the place in it.
 - **Change the order only when the owner asks for it:** ` + "`mabu page move Work --after Feed`" + `, ` + "`page hide`" + `, ` + "`page group`" + `, ` + "`page order --reset`" + `.

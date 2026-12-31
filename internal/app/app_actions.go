@@ -112,6 +112,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.toggleFocusedMark()
 			return
 		}
+	case "housekeeping.scan":
+		a.openHousekeepingModal()
+		return
 	case "bulk.apply":
 		if strings.TrimSpace(domain.FormatValue(args["operation"])) == "" {
 			a.openBulkActionsPicker()

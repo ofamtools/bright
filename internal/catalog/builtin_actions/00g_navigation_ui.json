@@ -189,6 +189,15 @@
           "name": "pinned",
           "type": "bool",
           "description": "Pin this page to the top of page pickers"
+        },
+        {
+          "name": "origin",
+          "type": "enum",
+          "enum": [
+            "requested",
+            "auto"
+          ],
+          "description": "Page origin: requested (default, owner-requested — preserved by Housekeeping) or auto (automated/release report — eligible for Housekeeping auto-archive once its pane ends)"
         }
       ]
     },
@@ -247,6 +256,15 @@
           "name": "unread",
           "type": "bool",
           "description": "Unread state"
+        },
+        {
+          "name": "origin",
+          "type": "enum",
+          "enum": [
+            "requested",
+            "auto"
+          ],
+          "description": "Page origin: requested (owner-requested) or auto (automated/system-generated)"
         }
       ],
       "single": true
