@@ -1,4 +1,4 @@
-{"version":"v0.3.304",
+{"version":"v0.3.305",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -13,7 +13,7 @@
 ,{"id":"bind.cycle.subtab_next","title":"next subtab","action":"ui.subtab.cycle","key":"t s","mode":"normal"}
 ,{"id":"bind.cycle.view_back","title":"previous view","action":"ui.view.cycle","key":"t V","mode":"normal"}
 ,{"id":"bind.cycle.view_next","title":"next view","action":"ui.view.cycle","key":"t v","mode":"normal"}
-,{"id":"bind.dashboard.reply","title":"reply","action":"ui.dashboard.prompt_pane","key":"r","mode":"minor.page.dashboard","when":"page==dashboard && rowPane==true && focusedKind!=turn"}
+,{"id":"bind.dashboard.reply","title":"reply","action":"ui.dashboard.prompt_pane","key":"r","mode":"minor.page.dashboard","when":"page==dashboard && rowPane==true && focusedKind!=turn && focusedKind!=pane"}
 ,{"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_cwd","title":"pick directory","action":"feed.pick_cwd","key":"t w","mode":"minor.page.feed","when":"page==feed && !hasFocus"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"minor.page.feed","when":"page==feed && !hasFocus"}
@@ -268,7 +268,7 @@
 ,{"id":"spec.pane.pick","title":"pick pane","action":"pane.pick","key":"g a","mode":"normal"}
 ,{"id":"spec.pane.pick_layout","title":"pick layout","action":"pane.pick_layout","key":"g l","mode":"normal"}
 ,{"id":"spec.pane.run_shell","title":"run shell cmd","action":"pane.run_shell","key":"!","mode":"normal"}
-,{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane && page!=dashboard || focusedKind==pane && overlayOpen"}
+,{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pane.spawn","title":"spawn pane","action":"pane.spawn","key":"s","mode":"minor.pane"}
 ,{"id":"spec.pane.stop","title":"stop pane","action":"pane.stop","key":"x","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pane.stop_idle","title":"stop idle","action":"pane.stop_idle","key":"alt+a","mode":"minor.page.agents","when":"page==agents"}

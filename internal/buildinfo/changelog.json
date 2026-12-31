@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.305",
+  "date": "2026-12-30",
+  "summary": "Unify r reply box across Panes, Dashboard, and expanded cards",
+  "changes": [
+    {
+      "text": "Unify r reply box across Panes, Dashboard, and expanded cards",
+      "look": "Pressing r on any pane row or expanded pane card now opens the exact same small inline reply box used on Panes/Feed instead of closing the card for a custom input dialog."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.304",
   "date": "2026-12-30",
   "summary": "Sort Dashboard panes by last prompted time",

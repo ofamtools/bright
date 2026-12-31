@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.305","since":"v0.3.304",
+"keys":[
+{"what":"changed","now":{"id":"bind.dashboard.reply","title":"reply","action":"ui.dashboard.prompt_pane","key":"r","mode":"minor.page.dashboard","when":"page==dashboard && rowPane==true && focusedKind!=turn && focusedKind!=pane"},"was":{"id":"bind.dashboard.reply","title":"reply","action":"ui.dashboard.prompt_pane","key":"r","mode":"minor.page.dashboard","when":"page==dashboard && rowPane==true && focusedKind!=turn"}}
+,{"what":"changed","now":{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane"},"was":{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane && page!=dashboard || focusedKind==pane && overlayOpen"}}
+]},
 {"version":"v0.3.304","since":"v0.3.303"},
 {"version":"v0.3.303","since":"v0.3.302"},
 {"version":"v0.3.302","since":"v0.3.301",
