@@ -104,6 +104,7 @@ func BuiltinBindings() []DefaultBinding {
 }
 
 const bindingJSON = `[
+  {"id":"bind.global.open.enter","key":"enter","mode":"normal","action":"record.open","label":"open","when":"hasFocused && !dotFocused","priority":5},
   {"id":"bind.dot.open.enter","key":"enter","mode":"normal","action":"dot.open","label":"open dot","when":"dotFocused","priority":80},
   {"id":"bind.motion.normal.down","key":"j","mode":"normal","action":"ui.motion","label":"down","args":{"unit":"row","delta":1},"priority":5},
   {"id":"bind.motion.normal.down_arrow","key":"down","mode":"normal","action":"ui.motion","label":"down","args":{"unit":"row","delta":1},"priority":5},

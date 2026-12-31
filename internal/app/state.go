@@ -534,11 +534,15 @@ func (a *App) baseFacts() domain.Facts {
 		f.Extra["changedFile"] = "true"
 	}
 	f.Extra = a.ui.withPlace(f.Extra, rec, here.Places)
-	if len(here.Guards) > 0 && !f.OverlayOpen {
+	if (here.HasFocused || len(here.Guards) > 0) && !f.OverlayOpen {
 		if f.Extra == nil {
 			f.Extra = map[string]string{}
 		}
 		maps.Copy(f.Extra, here.Guards)
+		// A page record, distinct from focus in an overlay or the side tabs.
+		if here.HasFocused {
+			f.Extra["hasFocused"] = "true"
+		}
 	}
 	if a.sideTabsFocused() {
 		// The list has only its own mode. The modes of the record of a row are in its actions (;).

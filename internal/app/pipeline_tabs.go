@@ -71,7 +71,14 @@ func (u *uiState) tabRow() (name string, tabs []workTab, at int) {
 
 // homeTab is the page that a noun names as the home of its records. Lanes were on the page of
 // the pipelines, and have a tab of their own now. A release has a page of its own beside the list of them.
-func (u *uiState) homeTab(place string, rec domain.Record) pageID {
+func (a *App) homeTab(place string, rec domain.Record) pageID {
+	u := a.ui
+	if pageID(place) == pageByPane && !u.panesReplacesAgents() {
+		// Only a live target can be revealed on the legacy terminal workspace.
+		if _, ok := a.liveRecord(rec.Ref()); ok {
+			return u.panesPage()
+		}
+	}
 	if rec.Kind == "lane" && (pageID(place) == pagePipelines || pageID(place) == pageLanes) {
 		return u.shownPage(pageLanes)
 	}

@@ -2,17 +2,17 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"ofam.dev/mabuchii/internal/dotorder"
-	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"slices"
 	"strings"
 	"unicode"
 
 	"ofam.dev/mabuchii/internal/domain"
-	"ofam.dev/mabuchii/internal/mux"
-	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/dotorder"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-term/vt"
 )
@@ -344,14 +344,20 @@ func applyDotNounGlyphStyle(spec domain.DotSpec, rec domain.Record, enabled bool
 	return spec
 }
 
-func (a *App) lookupDot(ref domain.Ref) (domain.Record, bool) {
+func (a *App) liveRecord(ref domain.Ref) (domain.Record, bool) {
 	if ref.Kind == "pane" {
 		if p, ok := a.livePane(ref.ID); ok && p.Alive {
 			return a.mail.livePaneRecord(p), true
 		}
 	}
-	rec, ok := a.ui.loaded(ref)
-	return rec, ok
+	return domain.Record{}, false
+}
+
+func (a *App) lookupDot(ref domain.Ref) (domain.Record, bool) {
+	if rec, ok := a.liveRecord(ref); ok {
+		return rec, true
+	}
+	return a.ui.loaded(ref)
 }
 
 func (a *App) livePanesSig() string {
@@ -450,24 +456,17 @@ func (a *App) syncFocusedDots() {
 
 func (a *App) openDotTarget(ref domain.Ref) error {
 	a.dots.ClearFocus()
-	if ref.Kind == "pane" {
-		if p, ok := a.livePane(ref.ID); ok && p.Alive {
-			target := a.ui.panesPage()
-			if target == pageAgents && a.agentsFacts().Extra["workspace"] != p.TaskID {
-				a.tell(pageAgents, agents.Workspace(""))
-			}
-			if target == pageByPane || slices.ContainsFunc(a.visibleWorkspacePanes(), func(p mux.PaneInfo) bool { return p.ID == ref.ID }) {
-				a.openHostedPage(target, agents.Jump(ref.ID))
-				a.ui.setStatus("Opened pane "+p.Title, false)
-				return nil
-			}
-		}
-	}
 	rec, err := a.stored(context.Background(), ref)
 	if err != nil {
-		return fmt.Errorf("target %s no longer exists: %w", ref, err)
+		// A live dot can precede its first save. Never revive a deleted record from the page cache.
+		live, ok := a.liveRecord(ref)
+		if !errors.Is(err, store.ErrNotFound) || !ok {
+			return fmt.Errorf("target %s no longer exists: %w", ref, err)
+		}
+		rec = live
 	}
-	a.openShowPage(rec)
+	a.ui.leaveAbout()
+	a.openHome(rec)
 	return nil
 }
 

@@ -8,7 +8,7 @@ import (
 )
 
 // A link goes to the page that the noun names, and showPages changes that for one page.
-func TestADotOpensWhereItsNounSays(t *testing.T) {
+func TestALinkOpensWhereItsNounSays(t *testing.T) {
 	h := newDotsUI(t)
 	set := func(key string, value any) {
 		t.Helper()
@@ -20,8 +20,7 @@ func TestADotOpensWhereItsNounSays(t *testing.T) {
 	open := func() {
 		t.Helper()
 		h.on(pageTasks, dotsOwner)
-		h.focusDot(dotsPeer)
-		h.press("enter")
+		h.a.openShowPage(h.get(dotsPeer.Kind, dotsPeer.ID))
 	}
 	set(domain.ShowPageProp, "tasks")
 	open()
@@ -32,5 +31,21 @@ func TestADotOpensWhereItsNounSays(t *testing.T) {
 	open()
 	if h.a.ui.page != pageShow || h.a.showRef() != dotsPeer {
 		t.Fatalf("on %s, want the record page of the task", h.a.ui.page)
+	}
+}
+
+func TestADotOpensWhereItsNounSays(t *testing.T) {
+	h := newDotsUI(t)
+	for _, place := range []string{"tasks", domain.HomeShow} {
+		if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "noun", ID: "task"}, domain.OpensOnProp, place); err != nil {
+			t.Fatal(err)
+		}
+		h.on(pageTasks, dotsOwner)
+		h.focusDot(dotsPeer)
+		h.press("enter")
+		h.wantNoDot()
+		if rec, _ := h.a.focusedRecord(); h.a.ui.currentPage() != pageID(place) || rec.Ref() != dotsPeer {
+			t.Fatalf("on %s with %s, want the task on %s", h.a.ui.currentPage(), rec.Ref(), place)
+		}
 	}
 }

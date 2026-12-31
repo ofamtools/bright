@@ -123,3 +123,25 @@ func TestEnterOpensARecordWhereItIsWorkedOn(t *testing.T) {
 		t.Errorf("setting off: a worktree opens as itself (%v) and a task on Tasks (page %q)", onShow, u.a.ui.page)
 	}
 }
+
+func TestFocusedRecordEnterFallback(t *testing.T) {
+	h := newDotsUI(t)
+	h.on(pageData, dotsOwner)
+	facts := h.a.currentFacts()
+	match := h.a.keymap.Feed("enter", facts)
+	if !match.Matched || match.Binding.Action != "record.open" {
+		t.Fatalf("focused record Enter resolved to %q", match.Binding.Action)
+	}
+	h.a.executeBoundAction(match.Binding.Action, match.Binding.Args)
+	if rec, _ := h.a.focusedRecord(); h.a.ui.currentPage() != pageTasks || rec.Ref() != dotsOwner {
+		t.Fatalf("on %s with %s, want %s on Tasks", h.a.ui.currentPage(), rec.Ref(), dotsOwner)
+	}
+	facts.FocusedKind, facts.MinorModes = "pane", []string{"minor.pane"}
+	if got := h.a.keymap.Feed("enter", facts); got.Binding.Action != "pane.attach" {
+		t.Fatalf("pane Enter resolved to %q", got.Binding.Action)
+	}
+	facts.DotFocused = true
+	if got := h.a.keymap.Feed("enter", facts); got.Binding.Action != "dot.open" {
+		t.Fatalf("dot Enter resolved to %q", got.Binding.Action)
+	}
+}

@@ -69,7 +69,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				}
 			} else if isFSRecord {
 				switch actionID {
-				case "record.show":
+				case "record.open", "record.show":
 					a.rememberVirtualFS(rec)
 				case "record.copy":
 					// In-memory only: copy full path without persisting a SQLite record.

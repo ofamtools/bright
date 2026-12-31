@@ -46,12 +46,12 @@ func TestDefinitionsParity(t *testing.T) {
 	// 2. Verify exact catalog action count, binding count, and Surface distribution.
 	cat := NewDefault()
 	all := cat.All()
-	if len(all) != 709 {
-		t.Fatalf("catalog action count = %d, want 709", len(all))
+	if len(all) != 710 {
+		t.Fatalf("catalog action count = %d, want 710", len(all))
 	}
 	bindings := cat.DefaultBindings()
-	if len(bindings) != 191 {
-		t.Fatalf("catalog default binding count = %d, want 191", len(bindings))
+	if len(bindings) != 193 {
+		t.Fatalf("catalog default binding count = %d, want 193", len(bindings))
 	}
 
 	surfaceCounts := map[Surface]int{}

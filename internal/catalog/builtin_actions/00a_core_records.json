@@ -238,6 +238,32 @@
       ]
     },
     {
+      "id": "record.open",
+      "noun": "record",
+      "verb": "open",
+      "title": "Open record",
+      "description": "Open the record where its noun says it belongs, or show it in place if already there.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open",
+      "surface": "window",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
       "id": "record.show",
       "noun": "record",
       "verb": "show",

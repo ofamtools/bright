@@ -28,7 +28,7 @@ func surfaceBefore(id string) catalog.Surface {
 		"app.upgrade", "today.open_page", "today.open_modal",
 		"task.fold", "task.open_list", "task.leave_list", "checklist_item.fold", "checklist.new_modal",
 		"picker.open", "picker.pick", "picker.cycle_start_mode", "picker.toggle_noun_view", "history.pick", "project.open_review",
-		"prompt.new",
+		"prompt.new", "record.open",
 	}, id) {
 		return catalog.WindowOnly
 	}

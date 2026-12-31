@@ -50,6 +50,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "dot.clear":
 		a.dots.ClearFocus()
 		return dispatch.Result{Message: "Cleared dot focus"}, true, nil
+	case "record.open":
+		ref := domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}
+		a.openFromPage(page.Open{Ref: ref})
+		return dispatch.Result{}, true, nil
 	case "dot.open":
 		ref := domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}
 		if ref == (domain.Ref{}) {

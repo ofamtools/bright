@@ -34,7 +34,11 @@ func (l *library) homeOf(kind string) string {
 // openHomeRef opens the record of ref where it is worked on, or as itself when it is gone.
 func (a *App) openHomeRef(ref domain.Ref) {
 	a.ui.leaveAbout()
-	if rec, ok := a.lib.storedRecord(ref); ok {
+	rec, ok := a.lib.storedRecord(ref)
+	if !ok {
+		rec, ok = a.liveRecord(ref)
+	}
+	if ok {
 		a.openHome(rec)
 		return
 	}
@@ -48,7 +52,7 @@ func (a *App) openHomeRef(ref domain.Ref) {
 func (a *App) openHome(rec domain.Record) {
 	places := strings.Fields(a.lib.homeOf(rec.Kind))
 	for _, place := range places {
-		id := a.ui.homeTab(place, rec)
+		id := a.homeTab(place, rec)
 		if place == domain.HomeSelf && rec.Kind == "page" {
 			id = a.ui.pageFor(rec)
 		}
@@ -109,7 +113,7 @@ func (a *App) openAt(place string, rec domain.Record) (string, bool) {
 	case isCustom:
 		return a.openOnCustomPage(custom, rec)
 	}
-	return a.openOnPage(a.ui.homeTab(place, rec), rec)
+	return a.openOnPage(a.homeTab(place, rec), rec)
 }
 
 // openSourceOf follows a record that is about another one, such as a summary of a pane.
