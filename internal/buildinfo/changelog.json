@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.313",
+  "date": "2026-12-30",
+  "summary": "Expanded pane card -> turn pager, live side shells only & Dashboard unread SSOT",
+  "changes": [
+    {
+      "text": "Expanded pane card -> turn pager, live side shells only & Dashboard unread SSOT",
+      "look": "Expanding a pane card from Dashboard now opens its newest turn with ‹N/M› h/l paging and turn-only dots, hides AI worker panes from SIDE SHELL, and aligns Dashboard unread counts with panenav."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.312",
   "date": "2026-12-30",
   "summary": "DB Wave 2: clean Dashboard Links, ArchiveBatch unmark & event cap",

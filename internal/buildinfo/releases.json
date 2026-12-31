@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.313","since":"v0.3.312"},
 {"version":"v0.3.312","since":"v0.3.311",
 "settings":[
 {"what":"new","now":{"id":"history.max_events","title":"Most Events Kept in the History","value":50000}}
