@@ -49,12 +49,20 @@ func (v View) GaugeAt(i int) (board.Gauge, bool) {
 
 // Column is the one that the cursor is in. The gauges lie over all columns and count as the first.
 func (v View) Column() int {
-	for _, c := range v.Cards {
-		if v.cardID(c) == v.Section {
-			return c.Col
-		}
+	if c, ok := v.FocusedCard(); ok {
+		return c.Col
 	}
 	return 0
+}
+
+// FocusedCard is the laid-out card for the focused section.
+func (v View) FocusedCard() (Card, bool) {
+	for _, c := range v.Cards {
+		if v.cardID(c) == v.Section {
+			return c, true
+		}
+	}
+	return Card{}, false
 }
 
 func (v View) cardID(c Card) string {

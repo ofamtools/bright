@@ -10,6 +10,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.dashboard_fit_cards_to_viewport": {
+      "category": "layout",
+      "description": "On short screens (such as a phone), shorten card page sizes and frame the focused card near the top so its Prev/Next pager stays visible. Off: use the fixed Dashboard Rows Per List and row-only scrolling.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Fit Cards & Pagers to Screen",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.dashboard_helpers_page_size": {
       "category": "layout",
       "description": "How many calls the Helpers list of the Dashboard shows on one page, from 1 to 50.",

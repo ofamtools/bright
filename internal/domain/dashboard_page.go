@@ -30,6 +30,9 @@ const (
 	// DashboardChecklistBarsSetting draws a bar beside the count of a checklist, and of a task with
 	// others below it.
 	DashboardChecklistBarsSetting = "ui.dashboard_checklist_bars"
+	// DashboardFitCardsSetting shortens card page sizes and frames the focused card on short
+	// viewports so the bottom Prev/Next pager stays visible.
+	DashboardFitCardsSetting = "ui.dashboard_fit_cards_to_viewport"
 )
 
 const (

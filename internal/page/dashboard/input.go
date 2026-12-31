@@ -73,12 +73,10 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view = p.view.Arranged()
 	view := p.view.ViewHeight()
 	if !p.wheeling {
-		stops, at := p.view.Stops(p.view.Column())
-		if at < len(stops) {
-			margin := min(2+in.Scrolloff, max(0, view/4))
-			p.target = min(p.target, max(0, stops[at].Top-margin))
-			p.target = max(p.target, stops[at].Bottom+margin-view)
-		}
+		p.scrollToFocus(in.Scrolloff, view, s.Flag(domain.DashboardFitCardsSetting, true))
+	}
+	if p.pending == nil {
+		p.frameCard = false
 	}
 	p.target = max(0, min(p.target, p.view.Height-view))
 	p.wake = time.Time{}
@@ -97,8 +95,35 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	}
 }
 
+func (p *Page) scrollToFocus(scrolloff, view int, fitCards bool) {
+	if fitCards && !p.view.OnGauges {
+		if c, ok := p.view.FocusedCard(); ok {
+			if c.H <= view {
+				topPad := min(1, max(0, view-c.H))
+				if p.frameCard || c.Y < p.target || c.Y+c.H > p.target+view {
+					p.target = max(c.Y+c.H-view, max(0, c.Y-topPad))
+				}
+				return
+			}
+			if p.frameCard {
+				p.target = max(0, c.Y-1)
+				return
+			}
+		}
+	}
+	stops, at := p.view.Stops(p.view.Column())
+	if at < len(stops) {
+		margin := min(2+scrolloff, max(0, view/4))
+		if fitCards && !p.view.OnGauges {
+			margin = min(1, max(0, view/4))
+		}
+		p.target = min(p.target, max(0, stops[at].Top-margin))
+		p.target = max(p.target, stops[at].Bottom+margin-view)
+	}
+}
+
 func (p *Page) moveTo(to sheet.Stop) {
-	p.wheeling, p.view.Inspect, p.show = false, 0, domain.Ref{}
+	p.wheeling, p.frameCard, p.view.Inspect, p.show = false, false, 0, domain.Ref{}
 	if p.view.OnGauges = to.Section < 0; p.view.OnGauges {
 		return
 	}
@@ -157,7 +182,7 @@ func (p *Page) wheel(in page.Wheel) {
 		p.view.Inspect = max(0, p.view.Inspect+in.Delta)
 		return
 	}
-	p.wheeling = true
+	p.wheeling, p.frameCard = true, false
 	p.target = max(0, min(p.target+in.Delta, p.view.Height-p.view.ViewHeight()))
 }
 
@@ -271,7 +296,7 @@ func (p *Page) filterBy(section, filter string) {
 	if section == board.Tasks {
 		p.forgetFolded()
 	}
-	p.view.Section, p.view.OnGauges, p.wheeling, p.view.Inspect = section, false, false, 0
+	p.view.Section, p.view.OnGauges, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, true, 0
 }
 
 func (p *Page) turn(section string, by int) {
@@ -282,7 +307,7 @@ func (p *Page) turn(section string, by int) {
 	at := p.view.Places[section]
 	at.Page, at.Row = max(0, min(at.Page+by, p.view.Board.Sections[i].Pages-1)), 0
 	p.view.Places[section] = at
-	p.view.Section, p.view.OnGauges, p.wheeling, p.view.Inspect = section, false, false, 0
+	p.view.Section, p.view.OnGauges, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, true, 0
 }
 
 // add starts something new in the list with the focus: a line to type on, or a form.

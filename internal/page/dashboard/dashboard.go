@@ -25,14 +25,14 @@ type Page struct {
 	// What the pending and the shown board were asked for: the choices, and the state of the data.
 	askedFor, askedData, madeFor, madeData string
 
-	sizes            board.Sizes
-	unfolded         map[string]bool // the tasks that the owner unfolded or folded; "" stands for all
-	target           int             // the line that the view scrolls to
-	smooth, wheeling bool
-	wake             time.Time
-	calls            page.ShowHelpers
-	edit             *textedit.Buffer // a new task or question that is being typed
-	addTo            string           // the checklist that a new task goes to
+	sizes                       board.Sizes
+	unfolded                    map[string]bool // the tasks that the owner unfolded or folded; "" stands for all
+	target                      int             // the line that the view scrolls to
+	smooth, wheeling, frameCard bool
+	wake                        time.Time
+	calls                       page.ShowHelpers
+	edit                        *textedit.Buffer // a new task or question that is being typed
+	addTo                       string           // the checklist that a new task goes to
 
 	byList   bool        // the tasks are shown by checklist
 	openList string      // the checklist that is open; "" shows all of them

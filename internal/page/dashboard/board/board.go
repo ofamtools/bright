@@ -63,13 +63,19 @@ type Query struct {
 	CallErr  string
 }
 
-// Sizes are how many rows a list has on one page. What is unfolded comes on top, up to Tree rows.
-type Sizes struct{ List, Helpers, Tree int }
+// Sizes are how many rows a list has on one page. Tall caps two-line lists (Agents, Questions)
+// when set. What is unfolded comes on top, up to Tree rows.
+type Sizes struct{ List, Tall, Helpers, Tree int }
 
 // Of is the size of one list.
 func (s Sizes) Of(list string) int {
-	if list == Helpers {
+	switch list {
+	case Helpers:
 		return max(1, s.Helpers)
+	case Agents, Questions:
+		if s.Tall > 0 {
+			return s.Tall
+		}
 	}
 	return max(1, s.List)
 }

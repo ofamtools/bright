@@ -76,7 +76,7 @@ func (p *Page) leaveChecklist() {
 }
 
 func (p *Page) toTasks() {
-	p.view.Section, p.view.OnGauges, p.wheeling, p.view.Inspect, p.show = board.Tasks, false, false, 0, domain.Ref{}
+	p.view.Section, p.view.OnGauges, p.wheeling, p.frameCard, p.view.Inspect, p.show = board.Tasks, false, false, true, 0, domain.Ref{}
 }
 
 // followChecklist takes over which checklist the board shows: turning to a task opens the one that

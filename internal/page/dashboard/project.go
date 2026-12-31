@@ -56,7 +56,7 @@ func (p *Page) prepare(s page.Snapshot) {
 		}
 		p.forgetFolded()
 	}
-	p.sizes, p.byList = sizesOf(s), byChecklist(s)
+	p.sizes, p.byList = p.sizesFor(s), byChecklist(s)
 	if p.pending != nil {
 		select {
 		case done := <-p.pending:
@@ -124,6 +124,20 @@ func (p *Page) adopt(done *board.Board, controls, data string, s page.Snapshot) 
 func fromAgentTasks(s page.Snapshot) bool {
 	setting, _ := s.Record(domain.Ref{Kind: "setting", ID: domain.DashboardAgentTasksSourceSetting})
 	return strings.TrimSpace(domain.FormatValue(setting.Props["value"])) != domain.DashboardTurns
+}
+
+func (p *Page) sizesFor(s page.Snapshot) board.Sizes {
+	sizes := sizesOf(s)
+	if !s.Flag(domain.DashboardFitCardsSetting, true) || p.view.H <= 0 {
+		return sizes
+	}
+	fit := p.view.FitRows(1)
+	sizes.List = min(sizes.List, fit)
+	sizes.Helpers = min(sizes.Helpers, fit)
+	if tall := p.view.FitRows(2); tall < sizes.List {
+		sizes.Tall = tall
+	}
+	return sizes
 }
 
 func sizesOf(s page.Snapshot) board.Sizes {

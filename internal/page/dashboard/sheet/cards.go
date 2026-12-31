@@ -54,6 +54,19 @@ func rowLines(id string) int {
 // ViewHeight is how much of the sheet shows at once.
 func (v View) ViewHeight() int { return max(1, v.sheetArea().H) }
 
+// FitRows is the most rows of lineH lines (plus gap) that fit in a paged card within this
+// viewport, leaving one line of whitespace above the card when space allows.
+func (v View) FitRows(lineH int) int {
+	const pagedOverhead = titleRows + 1 + 2 // border, title, filters, draft, pager, bottom border
+	step := max(1, lineH) + v.Gap
+	viewH := v.ViewHeight()
+	room := viewH - pagedOverhead
+	if viewH > pagedOverhead+step {
+		room--
+	}
+	return max(1, room/step)
+}
+
 // sheetArea is what scrolls, relative to the page: below the header, beside the inspector.
 func (v View) sheetArea() render.Rect {
 	w, h := v.W, v.H-HeaderRows
