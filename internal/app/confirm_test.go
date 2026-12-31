@@ -378,6 +378,7 @@ func TestArchiveMergedKeyOnLanesAndFromPalette(t *testing.T) {
 		t.Fatalf("A on pageLanes should preview all 3 trees / 4 lanes, got:\n%s", frame)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
+	waitAway(t, a)
 	for _, id := range []string{"lane-merged-a", "lane-merged-a-sub", "lane-merged-b", "lane-merged-c"} {
 		rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: id})
 		if err != nil || !rec.BoolProp("archived") {
@@ -415,6 +416,7 @@ func TestArchiveMergedKeyOnLanesAndFromPalette(t *testing.T) {
 		t.Fatalf("paletteAction should preview all 3 trees / 4 lanes (not 1!), got:\n%s", frame)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
+	waitAway(t, a)
 	for _, id := range []string{"lane-merged-a", "lane-merged-a-sub", "lane-merged-b", "lane-merged-c"} {
 		rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: id})
 		if err != nil || !rec.BoolProp("archived") {

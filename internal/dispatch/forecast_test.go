@@ -39,6 +39,8 @@ func newForecastBench(t *testing.T) forecastBench {
 		{Kind: "task", ID: "top"}:  {"title": "Wash", "status": "todo", "priority": "p2", "level": 1, "projectId": "p"},
 		{Kind: "task", ID: "sub"}:  {"title": "Dry", "status": "todo", "priority": "p2", "level": 2, "parentId": "top"},
 		{Kind: "lane", ID: "l"}:    {"title": "Lane", "status": "planned"},
+		{Kind: "lane", ID: "m"}:    {"title": "Merged", "laneStatus": "merged", "marked": true},
+		{Kind: "lane", ID: "n"}:    {"title": "Merged below", "laneStatus": "merged", "parentId": "m"},
 	} {
 		if _, err := st.Create(ctx, ref.Kind, ref.ID, props); err != nil {
 			t.Fatal(err)
@@ -87,6 +89,10 @@ func TestForecastIsWhatTheActionDoes(t *testing.T) {
 		{"tag.add", map[string]any{"kind": "task", "id": "top", "tag": "soon"}},
 		{"relation.add", map[string]any{"fromKind": "task", "fromId": "sub", "edge": "blocks", "toKind": "task", "toId": "top"}},
 		{"record.delete", map[string]any{"kind": "task", "id": "sub"}},
+		{"bulk.archive", nil},
+		{"bulk.archive", map[string]any{"refs": "task:top,lane:m", "clearMarks": false}},
+		{"lane.archive_finished", nil},
+		{"lane.archive_finished", map[string]any{"id": "m"}},
 	} {
 		t.Run(c.action, func(t *testing.T) {
 			b, ctx := newForecastBench(t), context.Background()

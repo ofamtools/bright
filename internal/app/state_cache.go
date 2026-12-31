@@ -347,7 +347,7 @@ func (lib *library) artifactsForPaneOrTask(paneID, taskID string) []domain.Recor
 			out = append(out, pr)
 		}
 	}
-	for _, d := range lib.ui.listOf("document") {
+	for d := range lib.cachedRecords("document") {
 		if !showCodeFiles && domain.ShouldFileAsCodeFile(d) {
 			continue
 		}

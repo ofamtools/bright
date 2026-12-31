@@ -191,6 +191,14 @@ func (d *Dispatcher) dispatchBulkApply(ctx context.Context, actionID string, arg
 		return Result{ActionID: actionID, Message: "No marked records to process", Done: summary}, nil
 	}
 
+	if op == "archive" {
+		updated, failed, err := d.bulkArchive(ctx, targets, clearMarks)
+		if err != nil {
+			return Result{}, err
+		}
+		summary.Updated, summary.Errors = append(summary.Updated, updated...), append(summary.Errors, failed...)
+		targets = nil
+	}
 	for _, rec := range targets {
 		ref := rec.Ref()
 		var opErr error
@@ -210,8 +218,6 @@ func (d *Dispatcher) dispatchBulkApply(ctx context.Context, actionID string, arg
 			_, opErr = d.Execute(ctx, "record.set", map[string]any{"kind": ref.Kind, "id": ref.ID, "key": propKey, "value": propVal})
 		case "assign_task":
 			_, opErr = d.Execute(ctx, "task.assign", map[string]any{"kind": ref.Kind, "id": ref.ID, "add": taskID})
-		case "archive":
-			_, opErr = d.Execute(ctx, "record.delete", map[string]any{"kind": ref.Kind, "id": ref.ID, "permanent": false})
 		case "star":
 			_, opErr = d.setPropertyWithRules(ctx, ref, "starred", true)
 		case "pin":

@@ -20,7 +20,7 @@ type LaneArchiveOutcome struct {
 }
 
 func (d *Dispatcher) execLaneArchiveFinished(ctx context.Context, actionID string, args map[string]any) (Result, error) {
-	laneID := cmp.Or(strArg(args, "id"), strArg(args, "laneId"))
+	laneID := laneToArchive(args)
 	policy := domain.LaneArchivePolicy{AllowCancelled: domain.Truthy(args["includeCancelled"])}
 	allLanes, err := d.store.List(ctx, domain.Query{Kind: "lane", Limit: 5000})
 	if err != nil {
@@ -56,7 +56,7 @@ func (d *Dispatcher) execLaneArchiveFinished(ctx context.Context, actionID strin
 		}
 		return Result{
 			ActionID: actionID,
-			Message:  fmt.Sprintf("Archived merged lane tree %q (%d %s) — u to undo", rootTitle, outcome.ArchivedLanes, pluralNoun(outcome.ArchivedLanes, "lane", "lanes")),
+			Message:  archivedTreeText(rootTitle, outcome.ArchivedLanes),
 			Done:     outcome,
 		}, nil
 	}
@@ -81,7 +81,7 @@ func (d *Dispatcher) execLaneArchiveFinished(ctx context.Context, actionID strin
 	}
 	return Result{
 		ActionID: actionID,
-		Message:  fmt.Sprintf("Archived %d merged lane %s (%d %s) — u to undo", len(ready), pluralNoun(len(ready), "tree", "trees"), outcome.ArchivedLanes, pluralNoun(outcome.ArchivedLanes, "lane", "lanes")),
+		Message:  archivedTreesText(len(ready), outcome.ArchivedLanes),
 		Done:     outcome,
 	}, nil
 }
@@ -107,6 +107,19 @@ func (d *Dispatcher) archiveLaneTrees(ctx context.Context, forest domain.LaneFor
 		ArchivedTrees: len(trees), ArchivedLanes: len(archived), ArchivedRoots: rootTitles,
 		ArchivedIDs: ids, UnmergedDone: doneUnmerged, IncludeCancelled: policy.AllowCancelled,
 	}, nil
+}
+
+// laneToArchive is the lane that was named, or "" for all merged trees.
+func laneToArchive(args map[string]any) string {
+	return cmp.Or(strArg(args, "id"), strArg(args, "laneId"))
+}
+
+func archivedTreeText(title string, lanes int) string {
+	return fmt.Sprintf("Archived merged lane tree %q (%d %s) — u to undo", title, lanes, pluralNoun(lanes, "lane", "lanes"))
+}
+
+func archivedTreesText(trees, lanes int) string {
+	return fmt.Sprintf("Archived %d merged lane %s (%d %s) — u to undo", trees, pluralNoun(trees, "tree", "trees"), lanes, pluralNoun(lanes, "lane", "lanes"))
 }
 
 func laneDisplayTitle(r domain.Record) string {

@@ -15,6 +15,7 @@ type cachedList struct {
 	sortBy               string
 	searched, tagged     bool
 	projected            bool   // with a project chosen it shows only what belongs to it
+	onDemand             bool   // read when a page first asks for it: there are many, and the store leaves them out too
 	parentKind, parentID string // it also shows what is in a list of this noun, by this property
 	order                func([]domain.Record) []domain.Record
 }
@@ -28,8 +29,8 @@ var cachedLists = []cachedList{
 	{kind: "slack_message", tagged: true, projected: true},
 	{kind: "video", tagged: true, projected: true},
 	{kind: "link", tagged: true, projected: true},
-	{kind: "document", tagged: true, projected: true},
-	{kind: domain.CodeFileKind, tagged: true},
+	{kind: "document", tagged: true, projected: true, onDemand: true},
+	{kind: domain.CodeFileKind, tagged: true, onDemand: true},
 	{kind: "context", tagged: true, projected: true},
 	{kind: "dir", tagged: true, projected: true},
 	{kind: "file", tagged: true, projected: true},
@@ -40,7 +41,7 @@ var cachedLists = []cachedList{
 	{kind: "schedule", sortBy: "id"},
 	{kind: "pomodoro", sortBy: "id"},
 	{kind: "service", projected: true},
-	{kind: "summary_report", projected: true},
+	{kind: "summary_report", projected: true, onDemand: true},
 	{kind: "mode", sortBy: "id"},
 	{kind: "binding", sortBy: "id", order: inKeyOrder},
 	{kind: "theme", sortBy: "id"},
@@ -72,18 +73,20 @@ const (
 // unfilteredKinds are nouns that pages get as they are stored, whatever the filters.
 var unfilteredKinds = []string{"release", "release_part", "queue", "queue_entry", "repo", "dictation", "query", "ignore_rule", "page", "provider_usage"}
 
-// listKeys are all lists that a window holds.
+// listKeys are all lists that a window holds from its start.
 func listKeys() []cache.CacheKey {
 	out := []cache.CacheKey{settingsKey, projectsKey, turnsKey, storedTurnsKey, taskTreeKey}
 	for _, l := range cachedLists {
-		out = append(out, l.key())
+		if !l.waits() {
+			out = append(out, l.key())
+		}
 	}
 	return out
 }
 
 var windowKeys = listKeys()
 
-// newWindowLists pins every list of a window: a page draws from memory, and a list that was
+// newWindowLists pins every list of listKeys: a page draws from memory, and a list that was
 // dropped would look like an empty one.
 func newWindowLists() *cache.EpochCache {
 	lists := cache.NewEpochCache(0)
@@ -95,6 +98,7 @@ func newWindowLists() *cache.EpochCache {
 
 func (l cachedList) noun() string        { return l.kind }
 func (l cachedList) key() cache.CacheKey { return cache.CacheKey(l.kind) }
+func (l cachedList) waits() bool         { return l.onDemand }
 
 func (l cachedList) query(search string, mode domain.FilterModeSpec, tag string, archived bool) domain.Query {
 	q := domain.Query{Kind: l.kind, SortBy: l.sortBy, IncludeArchived: archived}
@@ -206,10 +210,14 @@ func (c *dataCache) loadLists(stale staleLists, belongs func(domain.Record) bool
 	if stale.turnCopies() {
 		c.expire("turn")
 	}
+	c.belongs = belongs
 	taskRanks := func() map[string]int {
 		return domain.TaskOrderRanks(c.stored.List(domain.Query{Kind: "checklist"}))
 	}
 	for _, l := range cachedLists {
+		if l.waits() {
+			continue
+		}
 		c.load(l.key(), l.noun(), func() []domain.Record {
 			recs := l.arranged(c.stored.List(c.from.query(l)), belongs, func(kind string) []domain.Record { return c.list(cache.CacheKey(kind)) })
 			if l.kind == "task" {
@@ -233,8 +241,9 @@ func (c *dataCache) loadLists(stale staleLists, belongs func(domain.Record) bool
 }
 
 // pageList is the list of a noun for a page. Standard nouns come from the eager window lists;
-// any other noun (unfilteredKinds, comment, or user-defined/extension nouns) is lazily cached
-// on demand only when a page actually requests it, and automatically invalidated on writes.
+// any other noun (one that is onDemand, unfilteredKinds, comment, or user-defined/extension nouns)
+// is lazily cached on demand only when a page actually requests it, and automatically invalidated
+// on writes.
 func (c *dataCache) pageList(kind string, storedTurns bool) ([]domain.Record, bool) {
 	if kind == "" {
 		return nil, true
@@ -246,13 +255,34 @@ func (c *dataCache) pageList(kind string, storedTurns bool) ([]domain.Record, bo
 	case slices.Contains(windowKeys, key):
 		return c.list(key), true
 	default:
-		if c.lazyKinds == nil {
-			c.lazyKinds = map[string]bool{}
-		}
-		c.lazyKinds[kind] = true
-		return c.load(key, kind, func() []domain.Record { return c.storedList(kind) }), true
+		c.keepOnDemand(kind)
+		return c.load(key, kind, func() []domain.Record { return c.readOnDemand(kind) }), true
 	}
 	return c.list(key), true
+}
+
+// keepOnDemand pins the list of a noun that a page asked for: the cache keeps no other.
+func (c *dataCache) keepOnDemand(kind string) {
+	if c.lazyKinds[kind] {
+		return
+	}
+	if c.lazyKinds == nil {
+		c.lazyKinds = map[string]bool{}
+	}
+	c.lazyKinds[kind] = true
+	if c.lists != nil {
+		c.lists.Pin(cache.CacheKey(kind))
+	}
+}
+
+// readOnDemand follows the filters of the window when the noun has a row in cachedLists.
+func (c *dataCache) readOnDemand(kind string) []domain.Record {
+	i := slices.IndexFunc(cachedLists, func(l cachedList) bool { return l.noun() == kind })
+	if i < 0 || c.stored == nil {
+		return c.storedList(kind)
+	}
+	l := cachedLists[i]
+	return l.arranged(c.stored.List(c.from.query(l)), c.belongs, func(kind string) []domain.Record { return c.list(cache.CacheKey(kind)) })
 }
 
 func (u *uiState) pageList(kind string, storedTurns bool) ([]domain.Record, bool) {

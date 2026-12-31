@@ -45,8 +45,7 @@ func (a *App) refreshCacheIfNeeded() {
 	c.loadProjects(stale)
 	c.indexProjects(&a.projectIdx, stale, a.lib.dataVersion(), &a.taskIndex)
 	a.turnTexts.joinAll(replies, repliesHarnesses)
-	belongs := c.belongTo(project, func(r domain.Record) bool { return a.projectIdx.belongsTo(r, project, in.keepsUnassigned()) })
-	c.loadLists(stale, belongs, a.turnTexts.shown)
+	c.loadLists(stale, c.belongTo(&a.projectIdx), a.turnTexts.shown)
 	c.loadTracks(stale)
 	a.found.forget()
 
@@ -170,6 +169,7 @@ func (in listInputs) sameTurns(other listInputs) bool {
 }
 func (in listInputs) searching() bool       { return in.search != "" }
 func (in listInputs) inProject() bool       { return in.project != "" }
+func (in listInputs) chosenProject() string { return in.project }
 func (in listInputs) withArchived() bool    { return in.archived }
 func (in listInputs) keepsUnassigned() bool { return in.keepUnassigned }
 
@@ -442,11 +442,18 @@ func (c *dataCache) newKeys(changed store.Changes, keys []domain.Record) ([]doma
 	return keys, true
 }
 
-// belongTo is whether a record shows with this project chosen, and nil without one.
-func (c *dataCache) belongTo(project string, match func(domain.Record) bool) func(domain.Record) bool {
-	if project == "" {
+// belongTo is whether a record shows with the project that the lists are for, and nil without one.
+func (c *dataCache) belongTo(idx *projectIndex) func(domain.Record) bool {
+	in := c.from
+	if !in.inProject() {
 		return nil
 	}
+	project := in.chosenProject()
 	members := c.projectSet[project]
-	return func(rec domain.Record) bool { return members[rec.Ref()] || match(rec) }
+	return func(rec domain.Record) bool {
+		return members[rec.Ref()] || idx.belongsTo(rec, project, in.keepsUnassigned())
+	}
 }
+
+// followProject has the lists that are read on demand show what belongs to the project, by idx.
+func (c *dataCache) followProject(idx *projectIndex) { c.belongs = c.belongTo(idx) }

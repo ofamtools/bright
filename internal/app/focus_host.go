@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/app/uiasync"
+	"ofam.dev/mabuchii/internal/cache"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
@@ -80,6 +81,7 @@ func (a *App) projectionHost(now time.Time) *App {
 		virtualFS: maps.Clone(a.virtualFS),
 	}
 	worker.projectIdx = a.projectIdx.forProjection(worker.ui.loaded, &worker.taskIndex)
+	worker.ui.lists().followProject(&worker.projectIdx)
 	worker.frame.begin(now)
 	worker.share()
 	return worker
@@ -111,6 +113,12 @@ func (c *dataCache) forProjection(window *store.Window) dataCache {
 	}
 	for _, key := range windowKeys {
 		out.load(key, string(key), func() []domain.Record { return c.list(key) })
+	}
+	for kind := range c.lazyKinds { // the worker reads any other that it needs itself
+		if got, ok := c.lists.Get(cache.CacheKey(kind), nil); ok {
+			out.keepOnDemand(kind)
+			out.load(cache.CacheKey(kind), kind, func() []domain.Record { return got.Records })
+		}
 	}
 	return out
 }

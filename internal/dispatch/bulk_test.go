@@ -294,3 +294,67 @@ func TestBulkCompanionPaneSpawnActions(t *testing.T) {
 		t.Fatalf("expected TUI UIEffect without immediate spawn, got %+v", tuiRes)
 	}
 }
+
+// All of it is one step: one undo brings every record back, with what is below the marked ones.
+func TestBulkArchiveIsOneBatch(t *testing.T) {
+	ctx := context.Background()
+	st, disp := newBulkTestDispatcher(t)
+	for _, l := range []struct{ kind, id, parent string }{
+		{"lane", "root", ""}, {"lane", "kid", "root"}, {"lane", "other", ""}, {"task", "top", ""}, {"task", "sub", "top"},
+	} {
+		props := map[string]any{"title": l.id, "marked": l.parent == ""}
+		if l.parent != "" {
+			props["parentId"] = l.parent
+		}
+		if _, err := st.Create(ctx, l.kind, l.id, props); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := disp.Execute(ctx, "bulk.archive", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := res.Done.(BulkSummary); sum.Count != 3 || len(sum.Errors) != 0 {
+		t.Fatalf("summary = %+v", sum)
+	}
+	check := func(when string, archived bool) {
+		t.Helper()
+		for _, ref := range []domain.Ref{{Kind: "lane", ID: "root"}, {Kind: "lane", ID: "kid"}, {Kind: "lane", ID: "other"}, {Kind: "task", ID: "top"}, {Kind: "task", ID: "sub"}} {
+			if rec, err := st.Get(ctx, ref); err != nil || rec.BoolProp("archived") != archived || rec.BoolProp("marked") {
+				t.Errorf("%s: %s is %v (%v)", when, ref, rec.Props, err)
+			}
+		}
+	}
+	check("archived", true)
+	if _, err := st.Undo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check("after one undo", false)
+}
+
+func TestBulkArchiveOfPanesIsNotShownBeforehand(t *testing.T) {
+	ctx := context.Background()
+	st, disp := newBulkTestDispatcher(t)
+	for _, kind := range []string{"pane", "document"} {
+		if _, err := st.Create(ctx, kind, "x", map[string]any{"title": "X", "marked": true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.NewWindow().Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := disp.Forecast("bulk.archive", nil, st.Latest()); ok {
+		t.Error("closing a terminal is shown before it is done")
+	}
+	if f, ok := disp.Forecast("bulk.archive", map[string]any{"kind": "document"}, st.Latest()); !ok || len(f.Change().Parts()) != 1 {
+		t.Error("a document alone has to wait")
+	}
+	if _, err := disp.Execute(ctx, "bulk.archive", nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"pane", "document"} {
+		if rec, _ := st.Get(ctx, domain.Ref{Kind: kind, ID: "x"}); !rec.BoolProp("archived") || rec.BoolProp("marked") {
+			t.Errorf("the %s is %v", kind, rec.Props)
+		}
+	}
+}

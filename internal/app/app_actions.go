@@ -743,6 +743,9 @@ func (a *App) runActionWithSurface(actionID string, args map[string]any, surface
 	if a.systemAway(actionID, args) {
 		return nil
 	}
+	if a.savesSoon(actionID, args, surface) { // also a slow one, when it is known what comes of it
+		return nil
+	}
 	if sp, ok := a.actionSpec(actionID); ok && sp.Slow {
 		a.ui.setStatus(sp.Title+"…", false)
 		a.runAway(actionID, args, slowActionLimit)
@@ -751,9 +754,6 @@ func (a *App) runActionWithSurface(actionID string, args map[string]any, surface
 	if actionID == "shell.output" { // it can take long, and stops by itself
 		a.ui.setStatus("Running…", false)
 		a.runAway(actionID, args, time.Hour)
-		return nil
-	}
-	if a.savesSoon(actionID, args, surface) {
 		return nil
 	}
 	res, err := a.execute(actionhistory.WithSurface(context.Background(), surface), actionID, args)

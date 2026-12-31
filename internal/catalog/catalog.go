@@ -65,7 +65,8 @@ type ActionSpec struct {
 	Sends bool `json:"sends,omitempty"`
 	// AlwaysAsks marks an action that asks its own question each time, whatever the settings say.
 	AlwaysAsks bool `json:"alwaysAsks,omitempty"`
-	// Slow means that it waits for another machine or program: a window runs it in the background.
+	// Slow means that it waits for another machine or program, or writes many records: a window runs
+	// it in the background, unless it can show beforehand what comes of it.
 	Slow bool `json:"slow,omitempty"`
 	// NotBuilt means that it has its name and its place, and only answers that it is not built yet.
 	NotBuilt bool `json:"notBuilt,omitempty"`

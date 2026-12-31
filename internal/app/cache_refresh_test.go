@@ -34,10 +34,15 @@ func shownOf(a *App) map[string]any {
 	for _, key := range listKeys() {
 		out["list "+string(key)] = a.ui.listOf(key)
 	}
+	for _, l := range cachedLists {
+		if l.waits() {
+			out["list "+l.noun()], _ = a.ui.pageList(l.noun(), false)
+		}
+	}
 	c := reflect.ValueOf(&a.ui.cache).Elem()
 	for i := range c.NumField() {
 		switch name := c.Type().Field(i).Name; name {
-		case "lists", "stored", "listed", "viewed", "reworded", "epoch", "pipeSteps":
+		case "lists", "stored", "listed", "viewed", "reworded", "epoch", "pipeSteps", "belongs": // two funcs are never equal
 		default:
 			out[name] = reflect.NewAt(c.Field(i).Type(), c.Field(i).Addr().UnsafePointer()).Elem().Interface()
 		}

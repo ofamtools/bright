@@ -1,9 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 )
@@ -90,7 +92,7 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 	// Filter to "Star All" and press Enter -> stars both records and clears marks.
 	h.text("Star All")
 	pickFocused(h.a)
-	h.screen()
+	waitAway(t, h.a)
 
 	if got := h.a.lib.markedSet().Count(); got != 0 {
 		t.Fatalf("marked count after Star All = %d, want 0", got)
@@ -130,4 +132,50 @@ func requireRowMark(t *testing.T, h *uiHarness, ref domain.Ref) {
 		}
 	}
 	t.Fatalf("no ✓ in the gutter of %s:\n%s", ref, h.screen())
+}
+
+// waitAway waits for an action that runs in the background, and draws the frame that takes it in.
+func waitAway(t *testing.T, a *App) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); !a.calls.waiting(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the action has no outcome")
+		}
+	}
+	a.RenderFrame(&bytes.Buffer{})
+}
+
+// The writer is held, as when another process has the database: what is archived is gone from the
+// screen at once, and the keys go on.
+func TestBulkArchiveIsShownBeforeItIsSaved(t *testing.T) {
+	h, ctx := newUI(t), t.Context()
+	h.a.savesLater = true
+	for _, id := range []string{"lane-x", "lane-y"} {
+		if _, err := h.st.Create(ctx, "lane", id, map[string]any{"title": id, "laneStatus": "done", "marked": true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.screen()
+	hold := make(chan struct{})
+	if _, err := h.st.Write(ctx, domain.Ref{Kind: "setting", ID: optimisticWritesSetting}, map[string]any{"note": "x"},
+		func(context.Context) error { <-hold; return nil }, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.a.runAction("bulk.archive", nil); err != nil {
+		t.Fatal(err)
+	}
+	h.screen()
+	if n := h.a.lib.markedSet().Count(); n != 0 {
+		t.Errorf("%d are still marked on the screen", n)
+	}
+	if h.get("lane", "lane-x").BoolProp("archived") {
+		t.Error("it was saved while the writer was held")
+	}
+	close(hold)
+	h.a.savedFirst()
+	for _, id := range []string{"lane-x", "lane-y"} {
+		if rec := h.get("lane", id); !rec.BoolProp("archived") || rec.BoolProp("marked") {
+			t.Errorf("%s is saved as %v", id, rec.Props)
+		}
+	}
 }

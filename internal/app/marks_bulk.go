@@ -148,15 +148,12 @@ func (a *App) openBulkActionsPicker() {
 				"operation":  it.ID,
 				"clearMarks": true,
 			})
-			a.refreshCacheIfNeeded()
 		case "archive":
 			_ = a.runAction("bulk.archive", map[string]any{
 				"clearMarks": true,
 			})
-			a.refreshCacheIfNeeded()
 		case "clear_marks":
 			_ = a.runAction("record.clear_marks", map[string]any{})
-			a.refreshCacheIfNeeded()
 		}
 	})
 }
@@ -226,7 +223,6 @@ func (a *App) openBulkTagPicker(mode, summary string) {
 			"mode":       mode,
 			"clearMarks": true,
 		})
-		a.refreshCacheIfNeeded()
 	}, nil, nil)
 }
 
@@ -241,7 +237,6 @@ func (a *App) openBulkAssignTaskPicker(summary string) {
 			"taskId":     it.ID,
 			"clearMarks": true,
 		})
-		a.refreshCacheIfNeeded()
 	})
 }
 
@@ -260,6 +255,5 @@ func (a *App) openBulkStatusPicker(summary string) {
 			"value":      it.ID,
 			"clearMarks": true,
 		})
-		a.refreshCacheIfNeeded()
 	})
 }

@@ -74,7 +74,7 @@ func init() {
 		"comment.add": forecastComment, "comment.reply": forecastReply,
 		"tag.add": forecastTag(true), "tag.remove": forecastTag(false), "tag.set": forecastTags,
 		"relation.add": forecastRelation(true), "relation.remove": forecastRelation(false), "project.assign": forecastProject,
-		"task.pick_priority": forecastPick,
+		"task.pick_priority": forecastPick, "bulk.archive": forecastBulkArchive, "lane.archive_finished": forecastLaneArchive,
 	}
 	for id, spec := range boolPropSpecs {
 		if spec.on != "" {

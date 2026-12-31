@@ -86,11 +86,12 @@ type dataCache struct {
 	lists              *cache.EpochCache // every list of records that pages show: see cachedLists
 	lazyKinds          map[string]bool   // nouns lazily cached on demand in lists
 	stored             *store.Window
-	from               listInputs       // what the lists were made with, besides the records
-	listed             map[string]int64 // the load that last made the list of a noun, "" for all
-	viewed             int64            // how often the lists became others without a write: another filter, search or project
-	reworded           int64            // how often the copies of turns for reading became others without a write
-	keys               []domain.Record  // what the keymap has
+	from               listInputs               // what the lists were made with, besides the records
+	belongs            func(domain.Record) bool // whether a record shows with the project of from; nil without one
+	listed             map[string]int64         // the load that last made the list of a noun, "" for all
+	viewed             int64                    // how often the lists became others without a write: another filter, search or project
+	reworded           int64                    // how often the copies of turns for reading became others without a write
+	keys               []domain.Record          // what the keymap has
 	dotRecords         map[domain.Ref]domain.Record
 	marked             int // how many of dotRecords are marked
 	dotRels            []domain.Relation
