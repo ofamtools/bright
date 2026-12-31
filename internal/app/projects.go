@@ -53,12 +53,30 @@ func (a *App) drawProjectChips(x, y, maxX int, ref domain.Ref, pal render.Palett
 	return x
 }
 
+type assignDialogPlan struct {
+	ask         form.DropdownAsk
+	multi       func([]string)
+	single      func(string)
+	needChooser bool
+}
+
+func (a *App) showAssignDialog(plan assignDialogPlan) {
+	if plan.needChooser {
+		a.openContextTargetChooser()
+		return
+	}
+	a.openDropdownDialog(plan.ask, false, plan.multi, plan.single, nil)
+}
+
 // openProjectAssignPicker opens a multi-select fuzzy picker (`@`) to assign ANY record
 // to one or more Projects (many-to-many), with inline project creation.
 func (a *App) openProjectAssignPicker(rec domain.Record) {
+	a.showAssignDialog(a.projectAssignPlan(rec))
+}
+
+func (a *App) projectAssignPlan(rec domain.Record) assignDialogPlan {
 	if rec.Kind == "project" {
-		a.openContextAttachPicker(rec, true)
-		return
+		return a.contextAttachPlan(rec, true)
 	}
 	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
@@ -97,7 +115,11 @@ func (a *App) openProjectAssignPicker(rec domain.Record) {
 	assign := func(chosen []string) {
 		a.runAction("project.assign", map[string]any{"kind": targetRef.Kind, "id": targetRef.ID, "projects": chosen})
 	}
-	a.openDropdownDialog(ask, false, assign, func(chosen string) { assign(autofill.ParseSingleProjectChoice(chosen)) }, nil)
+	return assignDialogPlan{
+		ask:    ask,
+		multi:  assign,
+		single: func(chosen string) { assign(autofill.ParseSingleProjectChoice(chosen)) },
+	}
 }
 
 // openProjectFilterPicker opens the global project filter picker (`g @`) to scope views
@@ -154,6 +176,10 @@ func isContextItemKind(kind string) bool {
 // (built-in or custom noun) to one or more Tasks (many-to-many), with inline task creation.
 // When focused on a task, it opens a multi-select picker of ANY non-task record to assign to that task.
 func (a *App) openTaskAssignPicker(rec domain.Record) {
+	a.showAssignDialog(a.taskAssignPlan(rec))
+}
+
+func (a *App) taskAssignPlan(rec domain.Record) assignDialogPlan {
 	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
@@ -161,22 +187,24 @@ func (a *App) openTaskAssignPicker(rec domain.Record) {
 
 	if rec.Kind == "task" {
 		items, sel := a.lib.allTaskAssignableItems(rec)
-		a.openDropdownDialog(form.DropdownAsk{
-			FieldIdx:    -1,
-			Title:       "Assign Items -> " + truncateTitle(rec.Title(), 32),
-			MultiSelect: true,
-			CreateKinds: []string{"context", "document", "link"},
-			RefFormat:   true,
-			Items:       items,
-			Selected:    sel,
-		}, false, func(chosen []string) {
-			a.runAction("task.assign", map[string]any{
-				"kind":  "task",
-				"id":    targetRef.ID,
-				"items": chosen,
-			})
-		}, nil, nil)
-		return
+		return assignDialogPlan{
+			ask: form.DropdownAsk{
+				FieldIdx:    -1,
+				Title:       "Assign Items -> " + truncateTitle(rec.Title(), 32),
+				MultiSelect: true,
+				CreateKinds: []string{"context", "document", "link"},
+				RefFormat:   true,
+				Items:       items,
+				Selected:    sel,
+			},
+			multi: func(chosen []string) {
+				a.runAction("task.assign", map[string]any{
+					"kind":  "task",
+					"id":    targetRef.ID,
+					"items": chosen,
+				})
+			},
+		}
 	}
 
 	tasks := a.ui.taskTreeRecords()
@@ -200,20 +228,23 @@ func (a *App) openTaskAssignPicker(rec domain.Record) {
 		sel[tid] = true
 	}
 
-	a.openDropdownDialog(form.DropdownAsk{
-		FieldIdx:    -1,
-		Title:       "Tasks for " + truncateTitle(rec.Title(), 36),
-		MultiSelect: true,
-		CreateKinds: []string{"task"},
-		Items:       items,
-		Selected:    sel,
-	}, false, func(chosen []string) {
-		a.runAction("task.assign", map[string]any{
-			"kind":  targetRef.Kind,
-			"id":    targetRef.ID,
-			"tasks": chosen,
-		})
-	}, nil, nil)
+	return assignDialogPlan{
+		ask: form.DropdownAsk{
+			FieldIdx:    -1,
+			Title:       "Tasks for " + truncateTitle(rec.Title(), 36),
+			MultiSelect: true,
+			CreateKinds: []string{"task"},
+			Items:       items,
+			Selected:    sel,
+		},
+		multi: func(chosen []string) {
+			a.runAction("task.assign", map[string]any{
+				"kind":  targetRef.Kind,
+				"id":    targetRef.ID,
+				"tasks": chosen,
+			})
+		},
+	}
 }
 
 func (l *library) allTaskAssignableItems(taskRec domain.Record) ([]picker.Item, map[string]bool) {
@@ -279,9 +310,12 @@ func (l *library) allTaskAssignableItems(taskRec domain.Record) ([]picker.Item, 
 // to attach context items (links, docs, PRs, snippets, videos, questions, etc.)
 // many-to-many with Projects and Tasks — working symmetrically from either side.
 func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
+	a.showAssignDialog(a.contextAttachPlan(rec, hasFocus))
+}
+
+func (a *App) contextAttachPlan(rec domain.Record, hasFocus bool) assignDialogPlan {
 	if !hasFocus || (rec.Kind != "project" && rec.Kind != "task" && !isContextItemKind(rec.Kind)) {
-		a.openContextTargetChooser()
-		return
+		return assignDialogPlan{needChooser: true}
 	}
 	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
@@ -359,21 +393,24 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 	if rec.Kind == "project" || rec.Kind == "task" {
 		createKinds = []string{"context", "document", "link", "dir"}
 	}
-	a.openDropdownDialog(form.DropdownAsk{
-		FieldIdx:    -1,
-		Title:       title,
-		MultiSelect: true,
-		CreateKinds: createKinds,
-		RefFormat:   true,
-		Items:       items,
-		Selected:    sel,
-	}, false, func(chosen []string) {
-		a.runAction("context.attach", map[string]any{
-			"targetKind": targetRef.Kind,
-			"targetId":   targetRef.ID,
-			"items":      chosen,
-		})
-	}, nil, nil)
+	return assignDialogPlan{
+		ask: form.DropdownAsk{
+			FieldIdx:    -1,
+			Title:       title,
+			MultiSelect: true,
+			CreateKinds: createKinds,
+			RefFormat:   true,
+			Items:       items,
+			Selected:    sel,
+		},
+		multi: func(chosen []string) {
+			a.runAction("context.attach", map[string]any{
+				"targetKind": targetRef.Kind,
+				"targetId":   targetRef.ID,
+				"items":      chosen,
+			})
+		},
+	}
 }
 
 func (a *App) openContextTargetChooser() {

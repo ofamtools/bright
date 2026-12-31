@@ -271,15 +271,24 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 
 	case "project.items":
-		if !ok || rec.Kind != "project" {
+		pid := strings.TrimSpace(domain.FormatValue(args["id"]))
+		var proj domain.Record
+		var found bool
+		if pid != "" {
+			proj, found = a.lib.storedRecord(domain.Ref{Kind: "project", ID: pid})
+			if !found && ok && rec.ID == pid {
+				proj, found = rec, true
+			}
+		}
+		if !found {
 			a.openProjectFilterPicker()
 			return
 		}
-		a.ui.setProjectFilter(rec.ID)
+		a.ui.setProjectFilter(proj.ID)
 		a.reloadCache()
 		a.ui.standOn(pageTasks)
-		icon, _, _ := a.projectVisual(rec, a.ui.currentPalette())
-		a.ui.setStatus("Scoped to "+icon+" "+rec.Title()+" (g @ to clear)", false)
+		icon, _, _ := a.projectVisual(proj, a.ui.currentPalette())
+		a.ui.setStatus("Scoped to "+icon+" "+proj.Title()+" (g @ to clear)", false)
 		return
 
 	case "context.attach":
@@ -287,13 +296,19 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 
 	case "tag.records":
-		if !ok || rec.Kind != "tag" {
+		name := strings.TrimSpace(domain.FormatValue(args["tag"]))
+		if name == "" {
+			if tid := strings.TrimSpace(domain.FormatValue(args["id"])); tid != "" {
+				if tag, found := a.lib.storedRecord(domain.Ref{Kind: "tag", ID: tid}); found {
+					name = cmp.Or(tag.StringProp("name"), tag.Title())
+				} else if ok && rec.ID == tid {
+					name = cmp.Or(rec.StringProp("name"), rec.Title())
+				}
+			}
+		}
+		if name == "" {
 			a.openTagFilterPicker()
 			return
-		}
-		name := rec.StringProp("name")
-		if name == "" {
-			name = rec.Title()
 		}
 		a.ui.setTagFilter(name)
 		a.reloadCache()
@@ -518,8 +533,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.actionForm(actionID, nil)
 		return
 	case "link.attach_task":
-		if ok && rec.Kind == "link" {
-			a.openPicker("Attach to task", "Choose task (or type new task title to create & assign)", a.taskPickerItems(false), func(it picker.Item) { a.runAction(actionID, map[string]any{"id": rec.ID, "taskId": it.ID}) })
+		if linkID := strings.TrimSpace(domain.FormatValue(args["id"])); linkID != "" && strings.TrimSpace(domain.FormatValue(args["taskId"])) == "" {
+			a.openPicker("Attach to task", "Choose task (or type new task title to create & assign)", a.taskPickerItems(false), func(it picker.Item) {
+				a.runAction(actionID, map[string]any{"id": linkID, "taskId": it.ID})
+			})
 			a.enablePickerCreate("task")
 			return
 		}

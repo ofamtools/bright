@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -27,9 +28,11 @@ func (a *App) openRecordShowWithView(ref domain.Ref, viewOverride string) {
 	if ref.Kind == "" || ref.ID == "" {
 		return
 	}
-	if ref.Kind == "project" && strings.TrimSpace(viewOverride) == "" && !a.ui.onPage(pageProject) && a.ui.settingBool(review.SettingProjectReviewPage, true) {
-		a.openProjectReview(ref.ID)
-		return
+	if strings.TrimSpace(viewOverride) == "" && !a.ui.onPage(pageProject) && a.ui.settingBool(review.SettingProjectReviewPage, true) {
+		if noun, ok := a.lib.storedRecord(domain.Ref{Kind: "noun", ID: ref.Kind}); ok && slices.Contains(strings.Fields(noun.ShowPage()), string(pageProject)) {
+			a.openProjectReview(ref.ID)
+			return
+		}
 	}
 	from := ""
 	if !a.ui.onPage(pageShow) {

@@ -20,13 +20,14 @@ func nounHomes() map[string]string {
 		"setting": "config", "binding": "config", "mode": "config", "theme": "config",
 		"profile": "config", "harness": "config", "pomodoro": "config", "filter_mode": "config",
 		"noun": "nouns", "tag": "tags", "release": "releases", "queue": "queues", "queue_entry": "queues", "dictation": "audio", "provider_usage": "usage",
+		"project": "project_review",
 	}
 }
 
 // nounShowPages is where a link to a record goes, for the nouns with another page than the
 // record page.
 func nounShowPages() map[string]string {
-	return map[string]string{"page": domain.HomeSelf, "question": "my_questions decisions", "decision": "decisions"}
+	return map[string]string{"page": domain.HomeSelf, "question": "my_questions decisions", "decision": "decisions", "project": "project_review"}
 }
 
 // nounDotBars are the nouns that are not always dots: too many of them, or parts and settings

@@ -7,6 +7,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/review"
 )
 
 // homesBefore is where enter went before a noun could say it: the way that the setting
@@ -112,6 +113,12 @@ func (a *App) openAt(place string, rec domain.Record) (string, bool) {
 		return "", a.openSourceOf(rec)
 	case isCustom:
 		return a.openOnCustomPage(custom, rec)
+	case place == string(pageProject):
+		if !a.ui.settingBool(review.SettingProjectReviewPage, true) {
+			return "", false
+		}
+		a.openProjectReview(rec.ID)
+		return pageName(pageProject), true
 	}
 	return a.openOnPage(a.homeTab(place, rec), rec)
 }

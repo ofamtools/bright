@@ -89,7 +89,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	proj := p.snap.Project()
 	f.Badge = page.Badge{Text: "◈ " + cmp.Or(proj.Title(), "Project Review"), Color: cmp.Or(proj.StringProp("color"), "cyan")}
-	f.Extra = map[string]string{"tab": p.tab, "shown": p.projectID}
+	f.Extra = map[string]string{"tab": p.tab, "shown": p.projectID, "project": p.projectID}
 	f.Guards = map[string]string{"tab": p.tab, "projectBoard": "true"}
 	if p.projectID != "" || p.board.InStrip() {
 		f.Extra["nestedNav"] = "true"

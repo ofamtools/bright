@@ -202,16 +202,25 @@ func (p *Page) again(e domain.Record, s page.Snapshot) map[string]any {
 	return args
 }
 
+func (to target) recordRef() (domain.Ref, bool) {
+	switch to.Kind {
+	case onStep:
+		id, _ := cutStep(to.ID)
+		return domain.Ref{Kind: onRun, ID: id}, true
+	case onMade:
+		kind, id, _ := strings.Cut(to.ID, "/")
+		return domain.Ref{Kind: kind, ID: id}, true
+	}
+	return domain.Ref{}, false
+}
+
 func (p *Page) enterOn(to target, s page.Snapshot) []page.Effect {
+	if ref, ok := to.recordRef(); ok {
+		return []page.Effect{page.Open{Ref: ref}}
+	}
 	switch to.Kind {
 	case onEntry, onRun:
 		p.enter(place(to))
-	case onStep:
-		id, _ := cutStep(to.ID)
-		return []page.Effect{page.Open{Ref: domain.Ref{Kind: onRun, ID: id}}}
-	case onMade:
-		kind, id, _ := strings.Cut(to.ID, "/")
-		return []page.Effect{page.Open{Ref: domain.Ref{Kind: kind, ID: id}}}
 	case onDo:
 		return p.command(page.Command{Name: to.ID}, s)
 	case onKey:

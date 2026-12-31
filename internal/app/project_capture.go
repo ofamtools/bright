@@ -23,32 +23,36 @@ func addToProjectLabel(kind string) string {
 	return "Add " + strings.ToUpper(k[:1]) + k[1:] + " to Project"
 }
 
+func (a *App) projectCaptureAsk(rec domain.Record) (form.DropdownAsk, domain.Ref, bool) {
+	if rec.Kind == "project" {
+		return form.DropdownAsk{}, domain.Ref{}, false
+	}
+	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
+		rec = fresh
+	}
+	return form.DropdownAsk{
+		FieldIdx:    -1,
+		Title:       addToProjectLabel(rec.Kind),
+		MultiSelect: true,
+		CanDrill:    true,
+		Trail:       []string{rec.Kind + ":" + truncateTitle(rec.Title(), 20)},
+		Items:       a.captureItemsForRecord(rec),
+		Selected:    map[string]bool{},
+	}, rec.Ref(), true
+}
+
 // openAddToProjectModal opens the tree-walking multi-select modal (`g C` / `project.capture`)
 // over rec's content properties and 1-hop relations. Users can toggle properties (or `id` to
 // attach a record ref itself) and walk into any relation to inspect and select its `id` or
 // content properties before saving everything to the target project.
 func (a *App) openAddToProjectModal(rec domain.Record) {
-	if rec.Kind == "project" {
+	ask, rootRef, ok := a.projectCaptureAsk(rec)
+	if !ok {
 		a.openProjectAssignPicker(rec)
 		return
 	}
-	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
-		rec = fresh
-	}
-	items := a.captureItemsForRecord(rec)
-	rootRef := rec.Ref()
-	title := addToProjectLabel(rec.Kind)
-	crumb := rec.Kind + ":" + truncateTitle(rec.Title(), 20)
 
-	a.openTreeDropdownDialog(form.DropdownAsk{
-		FieldIdx:    -1,
-		Title:       title,
-		MultiSelect: true,
-		CanDrill:    true,
-		Trail:       []string{crumb},
-		Items:       items,
-		Selected:    map[string]bool{},
-	}, false, func(chosen []string) {
+	a.openTreeDropdownDialog(ask, false, func(chosen []string) {
 		if len(chosen) == 0 {
 			a.ui.setStatus("No properties or refs selected", false)
 			return

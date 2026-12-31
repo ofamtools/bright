@@ -23,14 +23,7 @@
     "internal/page/tasks/lists/keys.go": 13,
     "internal/page/today/today.go": 1
   },
-  "kindOpen": {
-    "internal/app/app_actions.go": 3,
-    "internal/app/project_capture.go": 1,
-    "internal/app/projects.go": 5,
-    "internal/app/show_page.go": 1,
-    "internal/page/queues/commands.go": 1,
-    "internal/page/tasks/hub.go": 1
-  },
+  "kindOpen": {},
   "pageKeys": {
     "internal/page/activity/activity.go": 4,
     "internal/page/agents/nested_nav.go": 3,

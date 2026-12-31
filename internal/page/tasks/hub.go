@@ -432,26 +432,36 @@ func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {
 	return []page.Effect{page.Open{Ref: r.Ref(), NoHistory: true}}
 }
 
-// expandHubRow opens the 70x70 Card modal for turn and pane rows (clearing unread on turns),
-// or expands other rows inline. Lanes and runs open their live pane or record.
+func (p *Page) hubGroupOf(taskID string, ref domain.Ref, s page.Snapshot) int {
+	for i, rows := range p.index.of(s)[taskID] {
+		if slices.ContainsFunc(rows, func(r domain.Record) bool { return r.Ref() == ref }) {
+			return i
+		}
+	}
+	if slices.ContainsFunc(p.index.lanesFor(taskID), func(r domain.Record) bool { return r.Ref() == ref }) {
+		return 0
+	}
+	return -1
+}
+
+// expandHubRow opens the 70x70 Card modal for pane and thread rows (clearing unread on turns),
+// or expands artifact rows inline. Lane and run rows open their live pane or record.
 func (p *Page) expandHubRow(s page.Snapshot) []page.Effect {
 	f := p.Facts(s)
 	if !f.HasFocused || f.Focused.Kind == "task" {
 		return nil
 	}
-	switch f.Focused.Kind {
-	case "lane", "run":
+	tk, ok := p.hubTask(s)
+	if !ok {
+		return p.toggleHubRow(f.Focused)
+	}
+	switch p.hubGroupOf(tk.ID, f.Focused.Ref(), s) {
+	case 0:
 		return p.activateHubRow(s)
-	case "pane":
-		return []page.Effect{page.OpenModal{Kind: "card", Record: f.Focused}}
-	case "turn":
-		return p.openThreadCard(f.Focused)
+	case 1, 3:
+		return readNow(f.Focused, page.OpenModal{Kind: "card", Record: f.Focused})
 	}
 	return p.toggleHubRow(f.Focused)
-}
-
-func (p *Page) openThreadCard(r domain.Record) []page.Effect {
-	return readNow(r, page.OpenModal{Kind: "card", Record: r})
 }
 
 // readNow adds to effects that a turn is not unread any more.
