@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.391","since":"v0.3.390"},
 {"version":"v0.3.390","since":"v0.3.389",
 "settings":[
 {"what":"new","now":{"id":"ui.sandbox_color_legend","title":"Color Code Legend in Binding Sandbox","value":true}}

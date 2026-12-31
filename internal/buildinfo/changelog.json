@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.391",
+  "date": "2026-12-31",
+  "summary": "Unify ? Help, ; Actions, and : Palette onto single SSOT picker engine",
+  "changes": [
+    {
+      "text": "Unify ? Help, ; Actions, and : Palette onto single SSOT picker engine",
+      "look": "? Contextual Help is now live searchable/filterable (/ and i, ctrl+m filter modes, registers, clickable rows) alongside ; Actions, : Palette, and g s Settings — all powered by the single reusable pick"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.390",
   "date": "2026-12-31",
   "summary": "Clickable Key Boxes color code legend and destructive reset/unbind confirm",
