@@ -309,6 +309,7 @@ func (c *dataCache) takeSettings(changed store.Changes) {
 		for _, rec := range c.stored.List(domain.Query{Kind: "noun", SortBy: "id"}) {
 			c.schemas = append(c.schemas, domain.ResolveFields(store.MergeBuiltinNounSchema(rec), c.stored.Record))
 		}
+		c.rebuildComposedKinds()
 	}
 }
 

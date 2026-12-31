@@ -1,6 +1,7 @@
 package app
 
 import (
+	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
@@ -39,6 +40,7 @@ type termViewportState struct {
 	inlineCopyID string
 	scrolls      map[string]int
 	scrollMax    map[string]int
+	liveScratch  map[string]struct{}
 }
 
 func newTermViewportState() *termViewportState {
@@ -69,6 +71,52 @@ func (s *termViewportState) lastRect(id string) (render.Rect, bool) {
 }
 func (s *termViewportState) setInlineCopyPane(id string) { s.inlineCopyID = id }
 func (s *termViewportState) inlineCopyPane() string      { return s.inlineCopyID }
+func (s *termViewportState) hasCachedPanes() bool {
+	return len(s.lastRects) > 0 || len(s.scrolls) > 0 || len(s.scrollMax) > 0
+}
+
+// prune evicts closed pane IDs from cached viewport rectangles and scroll offsets.
+func (s *termViewportState) prune(live map[string]struct{}) {
+	for id := range s.lastRects {
+		if _, ok := live[id]; !ok {
+			delete(s.lastRects, id)
+		}
+	}
+	for id := range s.scrolls {
+		if _, ok := live[id]; !ok {
+			delete(s.scrolls, id)
+		}
+	}
+	for id := range s.scrollMax {
+		if _, ok := live[id]; !ok {
+			delete(s.scrollMax, id)
+		}
+	}
+}
+
+func (s *termViewportState) pruneToPanes(panes []mux.PaneInfo) {
+	if !s.hasCachedPanes() {
+		return
+	}
+	if len(panes) == 0 && s.inlineCopyID == "" {
+		clear(s.lastRects)
+		clear(s.scrolls)
+		clear(s.scrollMax)
+		return
+	}
+	if s.liveScratch == nil {
+		s.liveScratch = make(map[string]struct{}, len(panes)+1)
+	} else {
+		clear(s.liveScratch)
+	}
+	for _, p := range panes {
+		s.liveScratch[p.ID] = struct{}{}
+	}
+	if s.inlineCopyID != "" {
+		s.liveScratch[s.inlineCopyID] = struct{}{}
+	}
+	s.prune(s.liveScratch)
+}
 func (s *termViewportState) bestViewportRect(paneID string, screenRect render.Rect) (render.Rect, bool) {
 	if paneID == "" {
 		return render.Rect{}, false
@@ -190,6 +238,9 @@ func (a *App) scrollPaneBy(paneID string, delta int) {
 }
 
 func (a *App) renderTermViewports(pal render.Palette) {
+	if a.mux != nil && a.terms.hasCachedPanes() {
+		a.terms.pruneToPanes(a.mux.List())
+	}
 	vps := a.terms.list()
 	var visible map[string]pictureRequest
 	if a.mux != nil && a.mux.IsRemote() {

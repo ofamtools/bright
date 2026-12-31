@@ -1,13 +1,21 @@
 package app
 
 import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"ofam.dev/mabuchii/internal/daemon"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/o-term/vt"
 )
 
 func TestDataCacheWindowBackedReadsAndOptimisticUpdates(t *testing.T) {
@@ -167,5 +175,214 @@ func TestTurnTextsNoMutationAliasingAndBoundedPlainCache(t *testing.T) {
 	}
 	if texts.plainBytes > 64 {
 		t.Fatalf("plainBytes = %d exceeded limit 64", texts.plainBytes)
+	}
+}
+
+func TestClientSnapsPrune(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "snaps-prune-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "rpc")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+
+	pushCh := make(chan []mux.PaneInfo, 8)
+	cellsB64 := daemon.EncodeCells([]vt.Cell{{Rune: 'a', Width: 1}})
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				dec, enc := json.NewDecoder(c), json.NewEncoder(c)
+				for {
+					var req struct {
+						ID     uint64          `json:"id"`
+						Method string          `json:"method"`
+						Params json.RawMessage `json:"params"`
+					}
+					if dec.Decode(&req) != nil {
+						return
+					}
+					if req.Method == "subscribe" {
+						for list := range pushCh {
+							if enc.Encode(map[string]any{"event": "panes", "panes": list}) != nil {
+								return
+							}
+						}
+						return
+					}
+					var data any
+					switch req.Method {
+					case "mux.list":
+						data = []mux.PaneInfo{}
+					case "mux.subagents":
+						data = []domain.Subagent{}
+					case "mux.snapshot_cells":
+						data = map[string]any{
+							"cols":     1,
+							"rows":     1,
+							"epoch":    1,
+							"cellsB64": cellsB64,
+						}
+					}
+					if enc.Encode(map[string]any{"id": req.ID, "data": data}) != nil {
+						return
+					}
+				}
+			}(conn)
+		}
+	}()
+
+	client, err := daemon.Dial(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		close(pushCh)
+		_ = client.Detach()
+	})
+
+	const totalPanes = 200
+	for i := range totalPanes {
+		if _, err := client.SnapshotCells(fmt.Sprintf("pane-%d", i), nil); err != nil {
+			t.Fatalf("SnapshotCells(pane-%d): %v", i, err)
+		}
+	}
+	if got := client.SnapshotCacheLen(); got != totalPanes {
+		t.Fatalf("SnapshotCacheLen after 200 panes = %d, want %d", got, totalPanes)
+	}
+
+	// Direct PrunePanes evicts all 197 dead pane snapshots.
+	live := map[string]struct{}{
+		"pane-0": {},
+		"pane-1": {},
+		"pane-2": {},
+	}
+	client.PrunePanes(live)
+	if got := client.SnapshotCacheLen(); got != len(live) {
+		t.Fatalf("SnapshotCacheLen after PrunePanes = %d, want %d", got, len(live))
+	}
+
+	// Subscriber "panes" push event evicts snapshots for panes dropped from daemon list.
+	pushCh <- []mux.PaneInfo{{ID: "pane-0", Alive: true}}
+	deadline := time.Now().Add(2 * time.Second)
+	for client.SnapshotCacheLen() != 1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := client.SnapshotCacheLen(); got != 1 {
+		t.Fatalf("SnapshotCacheLen after subscriber panes push = %d, want 1", got)
+	}
+
+	// Empty "panes" push event (nil/omitted panes slice) evicts the final snapshot.
+	pushCh <- nil
+	deadline = time.Now().Add(2 * time.Second)
+	for client.SnapshotCacheLen() != 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := client.SnapshotCacheLen(); got != 0 {
+		t.Fatalf("SnapshotCacheLen after empty panes push = %d, want 0", got)
+	}
+}
+
+func TestTermViewportPrune(t *testing.T) {
+	tv := newTermViewportState()
+	for i := range 200 {
+		id := fmt.Sprintf("pane-%d", i)
+		tv.setLastRect(id, render.Rect{X: 0, Y: 0, W: 80, H: 24})
+		tv.setScroll(id, i+1)
+		tv.setScrollMax(id, 500)
+	}
+	live := map[string]struct{}{
+		"pane-3":  {},
+		"pane-42": {},
+		"pane-99": {},
+	}
+	tv.prune(live)
+	if len(tv.lastRects) != 3 || len(tv.scrolls) != 3 || len(tv.scrollMax) != 3 {
+		t.Fatalf("termViewportState maps not pruned: lastRects=%d scrolls=%d scrollMax=%d, want 3 each",
+			len(tv.lastRects), len(tv.scrolls), len(tv.scrollMax))
+	}
+	for id := range live {
+		if _, ok := tv.lastRect(id); !ok {
+			t.Fatalf("live pane %s evicted from lastRects", id)
+		}
+		if off, maxOff := tv.scrollInfo(id); off == 0 || maxOff != 500 {
+			t.Fatalf("live pane %s scroll state corrupted: (%d, %d)", id, off, maxOff)
+		}
+	}
+	if _, ok := tv.lastRect("pane-0"); ok {
+		t.Fatal("closed pane-0 still present in lastRects")
+	}
+
+	// pruneToPanes preserves inlineCopyID while clearing other closed panes.
+	tv.setInlineCopyPane("pane-42")
+	tv.pruneToPanes(nil)
+	if len(tv.lastRects) != 1 || len(tv.scrolls) != 1 || len(tv.scrollMax) != 1 {
+		t.Fatalf("expected inlineCopyID to survive pruneToPanes(nil), got %d/%d/%d",
+			len(tv.lastRects), len(tv.scrolls), len(tv.scrollMax))
+	}
+	tv.setInlineCopyPane("")
+	tv.pruneToPanes(nil)
+	if tv.hasCachedPanes() {
+		t.Fatalf("expected all maps empty after pruneToPanes(nil), got %d/%d/%d",
+			len(tv.lastRects), len(tv.scrolls), len(tv.scrollMax))
+	}
+}
+
+func TestDotViewCacheBoundsEntries(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(filepath.Join(t.TempDir(), "bright.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+
+	a := newTestAppWithStore(t, st)
+	a.refreshCacheIfNeeded()
+
+	// Default cache.dots_max_entries is 512.
+	if got := a.ui.dotsCacheMaxEntries(); got != 512 {
+		t.Fatalf("default dotsCacheMaxEntries = %d, want 512", got)
+	}
+	a.dotCache.look("steady")
+	for i := range 2000 {
+		ref := domain.Ref{Kind: "task", ID: fmt.Sprintf("t-%d", i)}
+		a.dotCache.keepBounded(ref, keptDots{at: 1}, a.ui.dotsCacheMaxEntries())
+	}
+	if got := a.dotCache.size(); got > 512 {
+		t.Fatalf("dotViewCache.byRef exceeded default cap 512 after 2000 refs: got %d", got)
+	}
+	if _, ok := a.dotCache.of(domain.Ref{Kind: "task", ID: "t-1999"}); !ok {
+		t.Fatal("most recent ref t-1999 was unexpectedly evicted")
+	}
+	if _, ok := a.dotCache.of(domain.Ref{Kind: "task", ID: "t-0"}); ok {
+		t.Fatal("oldest ref t-0 should have been evicted")
+	}
+
+	// Lowering setting cache.dots_max_entries is honored dynamically.
+	if _, err := st.Patch(ctx, domain.Ref{Kind: "setting", ID: dotsCacheMaxEntriesSetting}, map[string]any{"value": 64}); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+	if got := a.ui.dotsCacheMaxEntries(); got != 64 {
+		t.Fatalf("configured dotsCacheMaxEntries = %d, want 64", got)
+	}
+	for i := range 2000 {
+		ref := domain.Ref{Kind: "note", ID: fmt.Sprintf("n-%d", i)}
+		a.dotCache.keepBounded(ref, keptDots{at: 2}, a.ui.dotsCacheMaxEntries())
+	}
+	if got := a.dotCache.size(); got > 64 {
+		t.Fatalf("dotViewCache.byRef exceeded configured cap 64 after 2000 refs: got %d", got)
 	}
 }

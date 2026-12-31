@@ -91,7 +91,7 @@ func (s *Screen) PopOwner() {
 // RecordIndicator records a rendered indicator for the current frame, inheriting
 // any active PushOwner scope when OwnerRect/OwnerRef/OwnerLabel are unset.
 func (s *Screen) RecordIndicator(ind RenderedIndicator) {
-	if s.recordingPaused || ind.Key == "" {
+	if !s.shouldRecordIndicators() || ind.Key == "" {
 		return
 	}
 	if n := len(s.ownerStack); n > 0 {
@@ -156,7 +156,7 @@ func (s *Screen) DrawStatusChip(x, y, maxX int, status string, pal Palette) int 
 }
 
 func (s *Screen) maybeRecordBadgeIndicator(x, y, w int, label string) {
-	if s.recordingPaused || w <= 0 {
+	if !s.shouldRecordIndicators() || w <= 0 {
 		return
 	}
 	spec, ok := domain.LookupIndicatorLabel(label)
@@ -167,7 +167,7 @@ func (s *Screen) maybeRecordBadgeIndicator(x, y, w int, label string) {
 }
 
 func (s *Screen) maybeRecordTextIndicator(x, y, w int, text string) {
-	if s.recordingPaused || w <= 0 {
+	if !s.shouldRecordIndicators() || w <= 0 {
 		return
 	}
 	spec, ok := domain.LookupExactStatusText(text)
@@ -178,7 +178,7 @@ func (s *Screen) maybeRecordTextIndicator(x, y, w int, text string) {
 }
 
 func (s *Screen) recordStarIndicator(rect Rect) {
-	if s.recordingPaused {
+	if !s.shouldRecordIndicators() {
 		return
 	}
 	if spec, ok := domain.LookupIndicatorByKey("badge:star"); ok {
@@ -187,7 +187,7 @@ func (s *Screen) recordStarIndicator(rect Rect) {
 }
 
 func (s *Screen) recordDotIndicator(dot domain.DotSpec, rect Rect) {
-	if s.recordingPaused {
+	if !s.shouldRecordIndicators() {
 		return
 	}
 	dotSpec := domain.DotIndicatorSpec(dot.Kind, dot.Glyph, dot.Color, dot.Status)
@@ -212,10 +212,16 @@ func (s *Screen) SnapshotIndicators() []RenderedIndicator {
 	return slices.Clone(s.indicators)
 }
 
+// CaptureIndicatorsInPlace snapshots the current frame's rendered indicators into the screen's
+// reusable buffer without cloning a return slice.
+func (s *Screen) CaptureIndicatorsInPlace() {
+	s.capturedIndicators = append(s.capturedIndicators[:0], s.indicators...)
+}
+
 // CaptureIndicators snapshots the current frame's rendered indicators (typically right before
 // overlays/modals draw so covered items remain included) and returns a copy.
 func (s *Screen) CaptureIndicators() []RenderedIndicator {
-	s.capturedIndicators = append(s.capturedIndicators[:0], s.indicators...)
+	s.CaptureIndicatorsInPlace()
 	if len(s.capturedIndicators) == 0 {
 		return nil
 	}

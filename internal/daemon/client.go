@@ -75,7 +75,7 @@ func Dial(sockPath string) (*Client, error) {
 	// Prime local pane list and live subagents immediately so first TUI frame is 0-RTT.
 	if list, err := c.fetchList(); err == nil {
 		c.cacheMu.Lock()
-		c.panes = list
+		c.setPanesLocked(list)
 		c.cacheMu.Unlock()
 	}
 	if subs, err := c.fetchSubagents(); err == nil {
@@ -135,8 +135,8 @@ func (c *Client) startSubscriber() {
 					continue
 				}
 				c.cacheMu.Lock()
-				if ev.Panes != nil {
-					c.panes = ev.Panes
+				if ev.Panes != nil || ev.Event == "panes" {
+					c.setPanesLocked(ev.Panes)
 				}
 				if ev.Event == "subagents" {
 					c.subagents = ev.Subagents
@@ -558,7 +558,7 @@ func (c *Client) Spawn(opts mux.SpawnOptions) (mux.PaneInfo, error) {
 	}
 	if list, err := c.fetchList(); err == nil {
 		c.cacheMu.Lock()
-		c.panes = list
+		c.setPanesLocked(list)
 		c.cacheMu.Unlock()
 	}
 	return info, nil
@@ -618,7 +618,7 @@ func (c *Client) Stop(paneID string) error {
 	err := c.call("mux.stop", map[string]string{"id": paneID}, nil)
 	if list, lerr := c.fetchList(); lerr == nil {
 		c.cacheMu.Lock()
-		c.panes = list
+		c.setPanesLocked(list)
 		c.cacheMu.Unlock()
 	}
 	return err
@@ -631,10 +631,52 @@ func (c *Client) Close(paneID string) error {
 	c.cacheMu.Unlock()
 	if list, lerr := c.fetchList(); lerr == nil {
 		c.cacheMu.Lock()
-		c.panes = list
+		c.setPanesLocked(list)
 		c.cacheMu.Unlock()
 	}
 	return err
+}
+
+// PrunePanes evicts cached VT snapshots for any pane ID not present in live.
+func (c *Client) PrunePanes(live map[string]struct{}) {
+	c.cacheMu.Lock()
+	c.pruneSnapsLocked(live)
+	c.cacheMu.Unlock()
+}
+
+// SnapshotCacheLen reports the number of cached pane VT snapshots currently retained.
+func (c *Client) SnapshotCacheLen() int {
+	c.cacheMu.RLock()
+	n := len(c.snaps)
+	c.cacheMu.RUnlock()
+	return n
+}
+
+func (c *Client) pruneSnapsLocked(live map[string]struct{}) {
+	if len(c.snaps) == 0 {
+		return
+	}
+	for id := range c.snaps {
+		if _, ok := live[id]; !ok {
+			delete(c.snaps, id)
+		}
+	}
+}
+
+func (c *Client) setPanesLocked(panes []mux.PaneInfo) {
+	c.panes = panes
+	if len(c.snaps) == 0 {
+		return
+	}
+	if len(panes) == 0 {
+		clear(c.snaps)
+		return
+	}
+	live := make(map[string]struct{}, len(panes))
+	for _, p := range panes {
+		live[p.ID] = struct{}{}
+	}
+	c.pruneSnapsLocked(live)
 }
 
 func (c *Client) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error) {

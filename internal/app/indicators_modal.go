@@ -140,7 +140,10 @@ func (a *App) captureRenderedIndicators() {
 	if a == nil || a.screen == nil {
 		return
 	}
-	a.screen.CaptureIndicators()
+	if !a.ui.indicatorsHelpEnabled() && a.screen.HighlightIndicatorKey() == "" {
+		return
+	}
+	a.screen.CaptureIndicatorsInPlace()
 }
 
 // applyIndicatorHighlight paints the active non-Focus indicator highlight over every
@@ -162,7 +165,7 @@ func (a *App) openIndicatorsModal() (string, error) {
 		return msg, nil
 	}
 	if len(a.screen.CapturedIndicators()) == 0 {
-		a.screen.CaptureIndicators()
+		a.screen.CaptureIndicatorsInPlace()
 	}
 	a.openDialog(overlayIndicators, indicatorsModalSpec(a.screen), func(answer any) {
 		to, _ := answer.(indicatorsHighlight)

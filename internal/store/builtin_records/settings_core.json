@@ -15,6 +15,18 @@
       "value": true,
       "valueType": "bool"
     },
+    "cache.dots_max_entries": {
+      "category": "system",
+      "description": "Maximum number of record dot-strip entries retained in the TUI dot view cache before pruning.",
+      "min": 32,
+      "pages": [
+        "system"
+      ],
+      "title": "Dot View Cache Entries",
+      "unit": "entries",
+      "value": 512,
+      "valueType": "int"
+    },
     "cache.find_max_entries": {
       "category": "system",
       "description": "Maximum number of ad-hoc filtered query result slices retained in the TUI search/find cache before pruning.",

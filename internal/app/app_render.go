@@ -16,6 +16,57 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
+// frameFacts memoizes hostedFacts() during a single renderFrame and tracks cache misses.
+type frameFacts struct {
+	inFrame   bool
+	valid     bool
+	ok        bool
+	page      pageID
+	ver       int64
+	facts     page.Facts
+	missCount int
+}
+
+func (f *frameFacts) begin() {
+	f.inFrame = true
+	f.valid = false
+	f.missCount = 0
+}
+
+func (f *frameFacts) end() {
+	f.inFrame = false
+	f.valid = false
+}
+
+func (f *frameFacts) invalidate() { f.valid = false }
+func (f *frameFacts) misses() int { return f.missCount }
+
+func (f *frameFacts) get(id pageID, ver int64) (page.Facts, bool, bool) {
+	if f.inFrame && f.valid && f.page == id && f.ver == ver {
+		return f.facts, f.ok, true
+	}
+	return page.Facts{}, false, false
+}
+
+func (f *frameFacts) put(id pageID, ver int64, facts page.Facts, ok bool) {
+	if !f.inFrame {
+		return
+	}
+	f.missCount++
+	f.page, f.ver, f.facts, f.ok, f.valid = id, ver, facts, ok, true
+}
+
+func (h *pageHost) beginFrameFacts()     { h.facts.begin() }
+func (h *pageHost) endFrameFacts()       { h.facts.end() }
+func (h *pageHost) invalidateFacts()     { h.facts.invalidate() }
+func (h *pageHost) frameFactMisses() int { return h.facts.misses() }
+func (h *pageHost) cachedFacts(id pageID, ver int64) (page.Facts, bool, bool) {
+	return h.facts.get(id, ver)
+}
+func (h *pageHost) storeFacts(id pageID, ver int64, f page.Facts, ok bool) {
+	h.facts.put(id, ver, f, ok)
+}
+
 func (a *App) renderAndFlush(w io.Writer) {
 	a.renderFrame(w, nil)
 }
@@ -23,7 +74,11 @@ func (a *App) renderAndFlush(w io.Writer) {
 func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 	start := time.Now()
 	a.frame.begin(start)
-	defer a.frame.end()
+	a.hosted.beginFrameFacts()
+	defer func() {
+		a.hosted.endFrameFacts()
+		a.frame.end()
+	}()
 	timing.start()
 	a.followRun()
 	timing.mark(stageFollowRun)
@@ -39,6 +94,7 @@ func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 	sw, sh := a.screen.Size()
 	pal := a.ui.currentPalette()
 	a.screen.SetLinksEnabled(a.ui.settingBool("ui.terminal_links", true))
+	a.screen.SetIndicatorsEnabled(a.ui.indicatorsHelpEnabled())
 	a.screen.BeginFrame(pal.Bg)
 	a.terms.reset()
 	a.brand.begin()

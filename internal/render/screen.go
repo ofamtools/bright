@@ -69,24 +69,35 @@ type Screen struct {
 	recordSlots           []RecordSlot
 	ownerStack            []indicatorScope
 	recordingPaused       bool
+	indicatorsEnabled     bool
 	compositeDepth        int
 	highlightIndicatorKey string
 }
 
 // NewScreen constructs a double-buffered Screen backed by ofam.dev/o-tui/screen.
 func NewScreen(w, h int) *Screen {
-	s := &Screen{core: oscreen.NewScreen(w, h)}
+	s := &Screen{core: oscreen.NewScreen(w, h), indicatorsEnabled: true}
 	s.core.SetOnDrawText(func(x, y, width int, text string) {
-		if !s.recordingPaused && s.compositeDepth == 0 && width > 0 && len(text) > 0 && len(text) <= 20 {
+		if s.shouldRecordIndicators() && s.compositeDepth == 0 && width > 0 && len(text) > 0 && len(text) <= 20 {
 			s.maybeRecordTextIndicator(x, y, width, text)
 		}
 	})
 	s.core.SetOnDrawBadge(func(x, y, width int, label string) {
-		if !s.recordingPaused && s.compositeDepth == 0 && width > 0 {
+		if s.shouldRecordIndicators() && s.compositeDepth == 0 && width > 0 {
 			s.maybeRecordBadgeIndicator(x, y, width, label)
 		}
 	})
 	return s
+}
+
+// SetIndicatorsEnabled controls whether DrawText/DrawBadge probe indicator lookups when
+// no indicator highlight is active. Defaults to true in NewScreen.
+func (s *Screen) SetIndicatorsEnabled(enabled bool) {
+	s.indicatorsEnabled = enabled
+}
+
+func (s *Screen) shouldRecordIndicators() bool {
+	return !s.recordingPaused && (s.indicatorsEnabled || s.highlightIndicatorKey != "")
 }
 
 // Core exposes the underlying ofam.dev/o-tui/screen.Screen for generic framebuffer adapters.

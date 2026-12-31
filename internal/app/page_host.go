@@ -79,6 +79,7 @@ type pageHost struct {
 	specs     map[pageID]page.Spec
 	queues    queuesHost
 	kept      keptPages
+	facts     frameFacts
 }
 
 func newPageHost(comp *composer.Box) *pageHost {
@@ -381,7 +382,15 @@ func (l *library) latestRecords(kind string, limit int) []domain.Record {
 }
 
 // hostedFacts describes the current page. It is false for pages drawn by App methods.
-func (a *App) hostedFacts() (page.Facts, bool) { return a.factsOf(a.ui.currentPage()) }
+func (a *App) hostedFacts() (page.Facts, bool) {
+	id, ver := a.ui.currentPage(), a.lib.dataVersion()
+	if f, ok, hit := a.hosted.cachedFacts(id, ver); hit {
+		return f, ok
+	}
+	f, ok := a.factsOf(id)
+	a.hosted.storeFacts(id, ver, f, ok)
+	return f, ok
+}
 
 func (a *App) factsOf(id pageID) (page.Facts, bool) {
 	p, ok := a.hosted.page(id)
@@ -402,7 +411,11 @@ func (a *App) tell(id pageID, in page.Intent) bool {
 }
 
 func (a *App) do(p page.Page, in page.Intent) {
-	a.applyPageEffects(p, a.hosted.dialogAnswer(p), p.Do(in, newPageSnapshot(a))) // capture answer before Close
+	a.hosted.invalidateFacts()
+	effects := p.Do(in, newPageSnapshot(a))
+	a.hosted.invalidateFacts()
+	a.applyPageEffects(p, a.hosted.dialogAnswer(p), effects) // capture answer before Close
+	a.hosted.invalidateFacts()
 }
 
 func (a *App) applyPageEffects(p page.Page, answer func(any), effects []page.Effect) {
@@ -866,6 +879,7 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 			Terminal: leftOut(&terminals, func(t page.Terminal) { a.drawPageTerminal(t, pal) }),
 			Inset:    a.replyInset(string(a.ui.currentPage()), pal),
 		}, newPageSnapshot(a))
+		a.hosted.invalidateFacts()
 		if f, ok := a.hostedFacts(); ok {
 			a.chrome.markMatches(r, f, terminals, pal)
 		}

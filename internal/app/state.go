@@ -98,6 +98,7 @@ type dataCache struct {
 	epoch              int64
 	labels             map[domain.Ref]string
 	schemas            []domain.NounSchema
+	composedByKind     map[string][]string
 	counts             map[string]int
 	projectSet         map[string]map[domain.Ref]bool
 	tracks             map[domain.Ref][]string
@@ -745,18 +746,37 @@ func (u *uiState) nonEmptyPropTypes(rec domain.Record, hasFocus bool) []string {
 	return out
 }
 
-// composedKinds walks kind and its NounSchema.Also graph in specificity order
-// (own noun first, then composed nouns breadth-first, cycle-safe).
-func (u *uiState) composedKinds(kind string) []string {
+func (c *dataCache) rebuildComposedKinds() {
+	byKind := make(map[string]domain.NounSchema, len(c.schemas))
+	for _, sc := range c.schemas {
+		byKind[sc.Kind] = sc
+	}
+	composed := make(map[string][]string, len(c.schemas))
+	for _, sc := range c.schemas {
+		composed[sc.Kind] = computeComposedKinds(sc.Kind, byKind)
+	}
+	c.composedByKind = composed
+}
+
+func (c *dataCache) composedKindsFor(kind string) []string {
 	kind = strings.TrimSpace(kind)
 	if kind == "" {
 		return nil
 	}
-	schemas := u.nounSchemas()
-	byKind := make(map[string]domain.NounSchema, len(schemas))
-	for _, sc := range schemas {
+	if c.composedByKind != nil {
+		if got, ok := c.composedByKind[kind]; ok {
+			return got
+		}
+		return []string{kind}
+	}
+	byKind := make(map[string]domain.NounSchema, len(c.schemas))
+	for _, sc := range c.schemas {
 		byKind[sc.Kind] = sc
 	}
+	return computeComposedKinds(kind, byKind)
+}
+
+func computeComposedKinds(kind string, byKind map[string]domain.NounSchema) []string {
 	seen := map[string]bool{kind: true}
 	out := []string{kind}
 	for i := 0; i < len(out); i++ {
@@ -774,6 +794,12 @@ func (u *uiState) composedKinds(kind string) []string {
 		}
 	}
 	return out
+}
+
+// composedKinds walks kind and its NounSchema.Also graph in specificity order
+// (own noun first, then composed nouns breadth-first, cycle-safe).
+func (u *uiState) composedKinds(kind string) []string {
+	return u.cache.composedKindsFor(kind)
 }
 
 // nounComposes reports whether recKind is or composes targetKind via NounSchema.Also.

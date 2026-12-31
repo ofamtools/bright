@@ -18,6 +18,11 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
+const (
+	dotsCacheMaxEntriesSetting = "cache.dots_max_entries"
+	defaultDotsCacheMaxEntries = 512
+)
+
 // dotViewCache keeps the dots of each record until what they are made of is another: the record, the
 // records that they stand for, or its links. What all of them depend on is look: the live panes, the
 // settings of dots, the views and the nouns.
@@ -25,12 +30,15 @@ type dotViewCache struct {
 	kept  string // the look that byRef is for
 	views view.Cache
 	byRef map[domain.Ref]keptDots
+	order []domain.Ref
+	head  int
 }
 
 // look forgets everything when the look is another than before.
 func (c *dotViewCache) look(now string) {
 	if c.byRef == nil || c.kept != now {
-		c.kept, c.byRef = now, map[domain.Ref]keptDots{}
+		clear(c.order)
+		c.kept, c.byRef, c.order, c.head = now, map[domain.Ref]keptDots{}, c.order[:0], 0
 	}
 }
 
@@ -39,8 +47,46 @@ func (c *dotViewCache) of(ref domain.Ref) (keptDots, bool) {
 	return kept, ok
 }
 
+func (c *dotViewCache) size() int { return len(c.byRef) }
+
 func (c *dotViewCache) keep(ref domain.Ref, dots keptDots) []domain.DotSpec {
+	return c.keepBounded(ref, dots, defaultDotsCacheMaxEntries)
+}
+
+func (c *dotViewCache) keepBounded(ref domain.Ref, dots keptDots, maxEntries int) []domain.DotSpec {
+	if maxEntries <= 0 {
+		maxEntries = defaultDotsCacheMaxEntries
+	}
+	if c.byRef == nil {
+		c.byRef = map[domain.Ref]keptDots{}
+	}
+	if _, exists := c.byRef[ref]; !exists {
+		c.order = append(c.order, ref)
+	}
 	c.byRef[ref] = dots
+	for len(c.byRef) > maxEntries && c.head < len(c.order) {
+		old := c.order[c.head]
+		c.order[c.head] = domain.Ref{}
+		c.head++
+		if old == ref {
+			continue
+		}
+		delete(c.byRef, old)
+	}
+	if c.head > 0 && (c.head >= maxEntries || c.head*2 >= len(c.order)) {
+		n := copy(c.order, c.order[c.head:])
+		clear(c.order[n:])
+		c.order = c.order[:n]
+		c.head = 0
+	}
+	for k := range c.byRef {
+		if len(c.byRef) <= maxEntries {
+			break
+		}
+		if k != ref {
+			delete(c.byRef, k)
+		}
+	}
 	return dots.shown()
 }
 
@@ -267,6 +313,9 @@ func (u *uiState) dotOrder() dotorder.Order {
 }
 func (u *uiState) dotProps() []string { return domain.ParseDotProps(u.dotSetting("ui.dot_props")) }
 func (u *uiState) dotMax() int        { return min(24, max(1, u.settingInt("ui.dot_max", 8))) }
+func (u *uiState) dotsCacheMaxEntries() int {
+	return max(1, u.settingInt(dotsCacheMaxEntriesSetting, defaultDotsCacheMaxEntries))
+}
 func (u *uiState) dotNounGlyphsEnabled() bool {
 	return u.settingBool("ui.dot_noun_glyphs", true)
 }
@@ -433,14 +482,15 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 	if ok && had.trueAt(now) {
 		return had.shown()
 	}
+	maxEntries := a.ui.dotsCacheMaxEntries()
 	links := a.reads.links(ref)
 	if ok && had.fits(links, a.ui.nounVersion) {
-		return a.dotCache.keep(ref, had.stillAt(now))
+		return a.dotCache.keepBounded(ref, had.stillAt(now), maxEntries)
 	}
 	got, viewID := a.dotCache.bind(a.ui.nounVersion("view", "noun"), newPageSnapshot(a), rec)
 	dotorder.Sort(got, rec, a.ui.schemaFor(rec.Kind), a.ui.dotProps(), a.ui.dotOrder())
 	nouns := a.dotNouns(rec, links, viewID)
-	return a.dotCache.keep(ref, keptDots{at: now, version: a.ui.nounVersion(nouns...), nouns: nouns, links: links, dots: dotorder.Coalesce(got)})
+	return a.dotCache.keepBounded(ref, keptDots{at: now, version: a.ui.nounVersion(nouns...), nouns: nouns, links: links, dots: dotorder.Coalesce(got)}, maxEntries)
 }
 
 // dotLook is what the dots of every record depend on.
