@@ -39,8 +39,9 @@ func (p *Page) withHosts() *Page {
 		View: parts["page"], Arrange: presenter.NewList, MinW: 30, MinH: 6,
 		Read: p.readPage, Do: noop,
 		Painters: map[string]declarative.Painter{
-			"sheet":     p.drawSheet,
-			"inspector": p.drawInspector,
+			"sheet":         p.drawSheet,
+			"inspector":     p.drawInspector,
+			"expanded_card": p.drawExpandedCard,
 		},
 	})
 	p.inspectHost = declarative.New(declarative.Spec{
@@ -125,6 +126,7 @@ func (p *Page) pageValues(v sheet.View, s page.Snapshot) []value.Field {
 	inspLabel := " " + inspText + " "
 	out := []value.Field{
 		declarative.Flag("loading", v.Board == nil),
+		declarative.Flag("cardOpen", p.cardOpen),
 		declarative.Text("layout", layout),
 		{Name: "inspectorW", Value: value.IntOf(in.W)},
 		{Name: "inspectorH", Value: value.IntOf(in.H)},

@@ -429,6 +429,12 @@ func (d painter) drawActiveFlowRow(flow board.ActiveFlow, idx int, focused bool,
 		x = rp.pill(x, y, right, badge)
 	}
 
+	// Right-aligned expand affordance when focused.
+	if focused && d.expandable && right-x > 14 {
+		rp.link(right-2, y, 2, "▶ ", tone, vt.AttrBold, render.HitZone{Kind: ZoneExpand, ID: "active_flow", Index: idx})
+		right -= 2
+	}
+
 	// Right-aligned elapsed age.
 	if age := flowAge(flow.Elapsed, d.now); age != "" && right-x > textWidth(age)+10 {
 		aw := textWidth(age)

@@ -50,6 +50,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.dashboard_expanded_card": {
+      "category": "layout",
+      "description": "Open a universal scrollable Expanded Card overlay when pressing space (or clicking the expand affordance) on any Dashboard row across Agent tasks, My questions, Tasks, Lanes & pipelines, Prompts, Links, Helpers, Noise, and Active releases & pipelines. Off: disables opening the Dashboard expanded card overlay.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Universal Expanded Card",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.dashboard_fit_cards_to_viewport": {
       "category": "layout",
       "description": "On short screens (such as a phone), shorten card page sizes and frame the focused card near the top so its Prev/Next pager stays visible. Off: use the fixed Dashboard Rows Per List and row-only scrolling.",

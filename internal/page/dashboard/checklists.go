@@ -79,6 +79,7 @@ func (p *Page) leaveChecklist() {
 }
 
 func (p *Page) toTasks() {
+	p.closeExpandedCard()
 	p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.frameCard, p.view.Inspect, p.show = board.Tasks, false, false, false, false, true, 0, domain.Ref{}
 }
 

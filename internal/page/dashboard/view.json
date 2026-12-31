@@ -200,6 +200,14 @@
               ]
             }
           ]
+        },
+        {
+          "use": "box",
+          "when": "cardOpen",
+          "args": {"hit": "dash_card_backdrop", "hitID": "backdrop"},
+          "children": [
+            {"use": "canvas", "args": {"name": "expanded_card"}}
+          ]
         }
       ]
     }

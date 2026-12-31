@@ -11,6 +11,10 @@ import (
 // fold folds or unfolds one task or all of them. The cursor stays on its task, or goes to the one
 // above that now hides it.
 func (p *Page) fold(state, id string) []page.Effect {
+	if p.cardOpen && id == "" {
+		p.closeExpandedCard()
+		return nil
+	}
 	if p.view.OnUpdate && p.view.HasUpdateButton() && id == "" {
 		switch state {
 		case "expand", "expand_all":
@@ -53,6 +57,10 @@ func (p *Page) fold(state, id string) []page.Effect {
 		return refuse("Nothing is below this task")
 	case !on && !is.Open: // it is folded already, so the one above it folds
 		if at = parentRow(rows, at); at < 0 {
+			if id == "" && !p.inTasks() && (state == "" || state == "toggle") && p.expandEnabled {
+				p.openExpandedCard(nil)
+				return nil
+			}
 			return refuse("Nothing is unfolded here")
 		}
 	}

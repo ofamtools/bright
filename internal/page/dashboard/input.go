@@ -25,14 +25,27 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Reveal:
 		p.reveal(in.Record)
 	case page.Select:
+		if p.cardOpen {
+			p.cardScroll = max(0, min(in.Index, p.cardMaxScroll))
+			return nil
+		}
 		if stops, _ := p.view.Stops(p.view.Column()); len(stops) > 0 {
 			p.moveTo(stops[max(0, min(in.Index, len(stops)-1))])
 		}
 	case page.JumpRoot:
+		if p.cardOpen {
+			return nil
+		}
 		p.jump(in.Delta)
 	case page.Column:
+		if p.cardOpen {
+			return nil
+		}
 		p.across(in.Step)
 	case page.Window:
+		if p.cardOpen {
+			return nil
+		}
 		if !in.Vertical {
 			p.across(in.Step)
 		}
@@ -73,6 +86,11 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.ShowActiveFlows = s.Flag(domain.DashboardActivePipelinesStripSetting, true)
 	p.view.ActiveFlowsMax = number(s, domain.DashboardActivePipelinesMaxSetting, 4, 1, 12)
 	p.view.ShowUpdateBadge = s.Flag(domain.DashboardUpdateBadgeSetting, true)
+	p.expandEnabled = p.expandedCardEnabled(s)
+	p.view.Expandable = p.expandEnabled
+	if !p.expandEnabled {
+		p.closeExpandedCard()
+	}
 	p.view.Update = page.PendingUpdateOf(s)
 	p.prepare(s)
 	if !p.view.HasUpdateButton() {
@@ -87,6 +105,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 		}
 	}
 	p.view = p.view.Arranged()
+	p.syncExpandedScroll(s)
 	view := p.view.ViewHeight()
 	if !p.wheeling {
 		p.scrollToFocus(in.Scrolloff, view, s.Flag(domain.DashboardFitCardsSetting, true))
@@ -139,6 +158,7 @@ func (p *Page) scrollToFocus(scrolloff, view int, fitCards bool) {
 }
 
 func (p *Page) moveTo(to sheet.Stop) {
+	p.closeExpandedCard()
 	p.wheeling, p.frameCard, p.view.Inspect, p.show = false, false, 0, domain.Ref{}
 	p.view.OnGauges = to.Section == sheet.StopGauge
 	p.view.OnUpdate = to.Section == sheet.StopUpdate
@@ -217,6 +237,10 @@ func (p *Page) across(by int) {
 func away(s sheet.Stop, y int) int { return max(s.Top-y, y-s.Bottom+1, 0) }
 
 func (p *Page) wheel(in page.Wheel) {
+	if p.cardOpen {
+		p.scrollExpandedCard(in.Delta)
+		return
+	}
 	if in.Kind == sheet.ZoneInspector {
 		p.view.Inspect = max(0, p.view.Inspect+in.Delta)
 		return
@@ -229,6 +253,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	row, _ := p.view.Row()
 	switch in.Name {
 	case "activate":
+		p.closeExpandedCard()
 		if g, ok := p.view.GaugeAt(p.view.Gauge); ok && p.view.OnGauges {
 			p.filterBy(g.Section, g.Filter)
 			return nil
@@ -241,6 +266,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		}
 		return p.open(row)
 	case "open":
+		p.closeExpandedCard()
 		if p.view.OnUpdate && p.view.HasUpdateButton() {
 			return []page.Effect{page.Bound{Action: "app.upgrade"}}
 		}
@@ -248,7 +274,23 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			return p.openActiveFlow(p.view.ActiveFlowIdx)
 		}
 		return p.open(row)
+	case "expand_card":
+		p.openExpandedCard(s)
+	case "collapse_card":
+		p.closeExpandedCard()
+	case "edit_record":
+		if r, _, ok := p.expandedCardRow(s); ok && r.Record.ID != "" {
+			return []page.Effect{page.Bound{Action: "record.edit"}}
+		}
+	case "star_record":
+		if r, _, ok := p.expandedCardRow(s); ok && r.Record.ID != "" {
+			return []page.Effect{page.Run{Action: "record.toggle_star", Args: map[string]any{"kind": r.Record.Kind, "id": r.Record.ID}}}
+		}
 	case "esc":
+		if p.cardOpen {
+			p.closeExpandedCard()
+			return nil
+		}
 		if p.inTasks() && !p.view.Peek {
 			p.leaveChecklist()
 		}
@@ -318,6 +360,11 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		}
 		return cancel(row, s)
 	case "retry":
+		if p.view.OnActiveFlows {
+			if flow, ok := p.view.ActiveFlowAt(p.view.ActiveFlowIdx); ok && flow.Record.Kind == "run" {
+				return []page.Effect{page.Bound{Action: "run.retry_failed", Args: map[string]any{"id": flow.Record.ID}}}
+			}
+		}
 		return retry(row, s)
 	}
 	return nil
@@ -344,6 +391,7 @@ func (p *Page) openActiveFlow(i int) []page.Effect {
 }
 
 func (p *Page) nextList(by int) {
+	p.closeExpandedCard()
 	n := len(p.view.Sections())
 	if at, ok := p.view.SectionOf(p.view.Section); ok {
 		p.view.Section = p.view.Board.Sections[((at+by)%n+n)%n].ID
@@ -362,6 +410,7 @@ func (p *Page) nextFilter(by int) {
 }
 
 func (p *Page) filterBy(section, filter string) {
+	p.closeExpandedCard()
 	p.view.Places[section] = sheet.Place{Filter: filter}
 	if section == board.Tasks {
 		p.forgetFolded()
@@ -370,6 +419,7 @@ func (p *Page) filterBy(section, filter string) {
 }
 
 func (p *Page) turn(section string, by int) {
+	p.closeExpandedCard()
 	i, ok := p.view.SectionOf(section)
 	if !ok {
 		return
@@ -551,10 +601,25 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	case sheet.ZonePage:
 		p.turn(in.ID, in.Index)
 	case sheet.ZoneAdd:
+		p.closeExpandedCard()
 		p.view.Section = in.ID
 		out = append(out, p.add(s)...)
 	case sheet.ZoneDo:
 		out = append(out, p.command(page.Command{Name: in.ID}, s)...)
+	case sheet.ZoneExpand:
+		if in.ID == "active_flow" {
+			if _, ok := p.view.ActiveFlowAt(in.Index); ok {
+				p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.ActiveFlowIdx, p.wheeling = false, false, true, in.Index, false
+				p.openExpandedCard(s)
+			}
+		} else if at, ok := p.view.SectionOf(in.ID); ok {
+			p.moveTo(sheet.Stop{Section: at, Row: in.Index})
+			p.openExpandedCard(s)
+		}
+	case sheet.ZoneCardBackdrop:
+		p.closeExpandedCard()
+	case sheet.ZoneCardModal:
+		// Absorb clicks inside the expanded card surface.
 	}
 	return out
 }

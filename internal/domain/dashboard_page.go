@@ -60,6 +60,9 @@ const (
 	// DashboardInspectorPrevTurnWhileWaitingSetting keeps the previous answered prompt and response
 	// visible in the Dashboard inspector while a pane's newest turn is still waiting for a response.
 	DashboardInspectorPrevTurnWhileWaitingSetting = "ui.dashboard_inspector_prev_turn_while_waiting"
+	// DashboardExpandedCardSetting enables the universal scrollable Expanded Card overlay for
+	// non-pane, non-checklist, non-update Dashboard rows on space or expand affordance click.
+	DashboardExpandedCardSetting = "ui.dashboard_expanded_card"
 )
 
 const (

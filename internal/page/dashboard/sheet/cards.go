@@ -32,6 +32,9 @@ const (
 	ZoneDo           = "dash_do"
 	ZoneInspector    = "dash_inspector"
 	ZoneBack         = "dash_back"
+	ZoneExpand       = "dash_expand"
+	ZoneCardBackdrop = "dash_card_backdrop"
+	ZoneCardModal    = "dash_card_modal"
 )
 
 const (
@@ -150,6 +153,7 @@ type painter struct {
 	live        bool
 	bars        bool // a bar beside the count of a task or a checklist
 	bigDigitsOn bool // 3-row half-block figures on scoreboard tiles
+	expandable  bool // subtle ▶ expand affordance on focused expandable rows
 	snap        page.Snapshot
 	bg          vt.Color
 }
@@ -296,7 +300,7 @@ func (v View) DrawSheet(c page.Canvas, s page.Snapshot) {
 	if v.Board == nil || c.Area.W <= 0 || c.Area.H <= 0 {
 		return
 	}
-	painter{scr: c.Screen, pal: c.Palette, shift: v.Scroll, now: s.Now(), live: c.Live, bars: v.Bars, bigDigitsOn: v.BigDigits, snap: s, bg: c.Palette.Bg, view: c.Area}.drawSheet(v)
+	painter{scr: c.Screen, pal: c.Palette, shift: v.Scroll, now: s.Now(), live: c.Live, bars: v.Bars, bigDigitsOn: v.BigDigits, expandable: v.Expandable, snap: s, bg: c.Palette.Bg, view: c.Area}.drawSheet(v)
 }
 
 func (d painter) drawSheet(v View) {
@@ -527,6 +531,14 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 
 	d.text(right-4, r.Y, 4, fmt.Sprintf("%4s", domain.Since(row.Since, d.now)), d.pal.Muted, 0)
 	right -= 6
+	if focused && d.expandable && !sec.Lists && !sec.ChecklistTree && sec.ID != board.Panes && row.Record.Kind != "pane" && row.Record.Kind != "checklist" && row.Record.Kind != "checklist_item" && right-x > 14 {
+		expandTone := row.Tone
+		if expandTone == "" {
+			expandTone = sec.Tone
+		}
+		d.link(right-2, r.Y, 2, "▶ ", d.color(expandTone), vt.AttrBold, render.HitZone{Kind: ZoneExpand, ID: sec.ID, Index: i})
+		right -= 2
+	}
 	wide := rowLines(sec.ID) > 1
 	if !wide && row.StatusBadge.Text != "" && d.paneStatusBadgeOn() {
 		bw := textWidth(row.StatusBadge.Text) + 2

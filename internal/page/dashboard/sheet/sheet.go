@@ -20,6 +20,7 @@ type View struct {
 	ShowActiveFlows bool               // full-width active releases & pipelines strip below gauges
 	ActiveFlowsMax  int                // maximum rows shown in the active flows strip (fallback 4)
 	ShowUpdateBadge bool               // opt-out: ui.dashboard_update_badge
+	Expandable      bool               // opt-out: ui.dashboard_expanded_card
 	Update          page.PendingUpdate // cached pending update snapshot
 	UpdateExpanded  bool               // inline expanded per-release details card under Update row
 	Places          map[string]Place   // where the owner is in each list

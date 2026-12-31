@@ -44,6 +44,11 @@ type Page struct {
 
 	pageHost, inspectHost *declarative.Host
 	inspectArea           render.Rect
+
+	cardOpen      bool
+	cardScroll    int
+	cardMaxScroll int
+	expandEnabled bool
 }
 
 // Spec registers the page with the keys that stay in Go (f is claimed by minor.pane/minor.turn;
@@ -61,7 +66,7 @@ func Spec() page.Spec {
 }
 
 func newPage() *Page {
-	return (&Page{view: sheet.View{BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, ActiveFlowsMax: 4, Places: map[string]sheet.Place{}, Section: board.Agents}, unfolded: map[string]bool{}}).withHosts()
+	return (&Page{view: sheet.View{BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, Expandable: true, ActiveFlowsMax: 4, Places: map[string]sheet.Place{}, Section: board.Agents}, unfolded: map[string]bool{}, expandEnabled: true}).withHosts()
 }
 
 // WakeAt asks for the next picture while the page scrolls.
@@ -88,38 +93,36 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Extra["nestedNav"] = "true"
 	}
 	p.checklistFacts(&f)
-	if p.view.OnGauges {
+	switch {
+	case p.view.OnGauges:
 		f.SetAcross(100 + p.view.Gauge)
 		if g, ok := p.view.GaugeAt(p.view.Gauge); ok {
 			f.About = &page.About{Title: g.Figure + " " + g.Label, Line: g.Detail, Color: g.Tone}
 		}
-		return f
-	}
-	if p.view.OnUpdate {
+	case p.view.OnUpdate:
 		if p.view.HasUpdateButton() {
 			f.Guards["dashUpdate"] = "true"
 		}
 		f.About = updateAbout(p.view.Update, s)
-		return f
-	}
-	if p.view.OnActiveFlows {
+	case p.view.OnActiveFlows:
 		if flow, ok := p.view.ActiveFlowAt(p.view.ActiveFlowIdx); ok {
 			f.Focused, f.HasFocused = flow.Record, flow.Record.ID != ""
 			f.About = &page.About{Title: flow.Title, Line: flow.Step, Color: flow.Tone}
 		}
-		return f
-	}
-	if sec, ok := p.view.Focused(); ok {
-		f.NewKind = sec.NewKind
-	}
-	if row, ok := p.view.Row(); ok {
-		if row.Pane != "" {
-			f.Guards["rowPane"] = "true"
+	default:
+		if sec, ok := p.view.Focused(); ok {
+			f.NewKind = sec.NewKind
 		}
-		if f.Focused, f.HasFocused = row.Record, row.Record.ID != ""; !f.HasFocused {
-			f.About = &page.About{Title: row.Title, Line: row.Detail, Color: row.Tone, Facts: [][2]string{{"State", row.Status}}}
+		if row, ok := p.view.Row(); ok {
+			if row.Pane != "" {
+				f.Guards["rowPane"] = "true"
+			}
+			if f.Focused, f.HasFocused = row.Record, row.Record.ID != ""; !f.HasFocused {
+				f.About = &page.About{Title: row.Title, Line: row.Detail, Color: row.Tone, Facts: [][2]string{{"State", row.Status}}}
+			}
 		}
 	}
+	p.applyExpandedCardFacts(&f, s)
 	return f
 }
 
