@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.384",
+  "date": "2026-12-31",
+  "summary": "Add Opus-style 3-row big-digit scoreboard & full-width live Releases/Pipelines strip on Dashboar…",
+  "changes": [
+    {
+      "text": "Add Opus-style 3-row big-digit scoreboard & full-width live Releases/Pipelines strip on Dashboar…",
+      "look": "Scoreboard tiles now render 3-row half-block big numbers via o-tui v0.11.1 (opt-out: ui.dashboard_big_digits), and a full-width Live Releases & Pipelines strip appears directly underneath whenever rel"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.383",
   "date": "2026-12-31",
   "summary": "Show live keycap hints on container headers and window chrome (opt-out: ui.chrome_key_hints)",

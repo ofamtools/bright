@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.384","since":"v0.3.383",
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_active_pipelines_max","title":"Dashboard Active Pipelines Max Rows","value":4}}
+,{"what":"new","now":{"id":"ui.dashboard_active_pipelines_strip","title":"Dashboard Live Releases & Pipelines Strip","value":true}}
+,{"what":"new","now":{"id":"ui.dashboard_big_digits","title":"Dashboard Scoreboard Big Digits","value":true}}
+]},
 {"version":"v0.3.383","since":"v0.3.382",
 "settings":[
 {"what":"new","now":{"id":"ui.chrome_key_hints","title":"Container & Chrome Key Hints","value":true}}
