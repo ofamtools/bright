@@ -368,7 +368,7 @@ func (d *Dispatcher) moveTaskInTree(ctx context.Context, actionID string, args m
 }
 
 func (d *Dispatcher) taskCascadeArchiveEnabled(ctx context.Context) bool {
-	return settingBool(ctx, d.store, "task.cascade_archive", true)
+	return d.store.SettingBool(ctx, "task.cascade_archive", true)
 }
 
 func (d *Dispatcher) collectTaskArchivePostOrder(ctx context.Context, rootID string) []domain.Record {

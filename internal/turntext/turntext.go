@@ -76,7 +76,7 @@ func ReadAll(ctx context.Context, st *store.Store, turns []domain.Record) []doma
 // of them. Give it turns with their whole texts.
 func Answered(ctx context.Context, st *store.Store, turns []domain.Record) []domain.Record {
 	out := turns
-	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.AllRepliesSetting}); err == nil && rec.BoolProp("value") {
+	if st.SettingBool(ctx, domain.AllRepliesSetting, false) {
 		return out
 	}
 	allowHarnesses := domain.DefaultAllRepliesHarnesses
@@ -147,17 +147,7 @@ func All(ctx context.Context, st *store.Store, turns []domain.Record) []domain.R
 // ShowSharedAnswer reports whether turns answered together with another turn should display
 // the shared answer on both turns (default true; opt-out via turns.show_shared_answer=false).
 func ShowSharedAnswer(ctx context.Context, st *store.Store) bool {
-	if st == nil {
-		return true
-	}
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.ShowSharedAnswerSetting})
-	if err != nil {
-		return true
-	}
-	if b, ok := rec.Props["value"].(bool); ok {
-		return b
-	}
-	return domain.Truthy(rec.StringProp("value"))
+	return st.SettingBool(ctx, domain.ShowSharedAnswerSetting, true)
 }
 
 // shared is the copy of a message that was answered together with another one. When showAnswer
@@ -245,8 +235,7 @@ func latestExchangeText(x transcript.Exchange) string {
 
 // ScreenOnly reads the setting that keeps turns to what the screen shows.
 func ScreenOnly(ctx context.Context, st *store.Store) bool {
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.TurnTextSetting})
-	return err == nil && strings.EqualFold(strings.TrimSpace(rec.StringProp("value")), domain.TurnTextScreen)
+	return strings.EqualFold(st.SettingString(ctx, domain.TurnTextSetting, ""), domain.TurnTextScreen)
 }
 
 // homeOf is the home directory whose conversations belong to a database: the one the

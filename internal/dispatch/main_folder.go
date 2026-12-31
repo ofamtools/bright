@@ -129,7 +129,7 @@ func (k *mainFolderKeeper) round(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	on := k.d.settingText(ctx, domain.MainFolderNoticeSetting) != "false"
+	on := k.d.store.SettingBool(ctx, domain.MainFolderNoticeSetting, true)
 	var problems error
 	for _, wt := range trees {
 		if wt.StringProp("moveOnAsked") != "" || on && wt.StringProp("notMovedOn") != "" {

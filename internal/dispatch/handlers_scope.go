@@ -353,10 +353,8 @@ func (d *Dispatcher) setScopeActiveSetting(ctx context.Context, scopeID string) 
 }
 
 func (d *Dispatcher) activeScopeID(ctx context.Context) string {
-	if setting, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "scope.active"}); err == nil {
-		if id := strings.TrimSpace(setting.StringProp("value")); id != "" {
-			return id
-		}
+	if id := d.store.SettingString(ctx, "scope.active", ""); id != "" {
+		return id
 	}
 	if scopes, err := d.store.List(ctx, domain.Query{Kind: "scope"}); err == nil {
 		for _, sc := range scopes {

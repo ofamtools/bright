@@ -128,17 +128,7 @@ func ShouldAutoWorktree(ctx context.Context, st *store.Store, pipeRec domain.Rec
 	if v, ok := explicitBool(pipeRec.Props, "useWorktree"); ok {
 		return v
 	}
-	if st == nil {
-		return true
-	}
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "pipeline.auto_worktree"})
-	if err != nil {
-		return true
-	}
-	if v, ok := explicitBool(rec.Props, "value"); ok {
-		return v
-	}
-	return true
+	return st.SettingBool(ctx, "pipeline.auto_worktree", true)
 }
 
 func explicitBool(props map[string]any, key string) (bool, bool) {

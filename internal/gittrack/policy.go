@@ -19,19 +19,15 @@ type policy struct {
 }
 
 func readPolicy(ctx context.Context, st *store.Store) policy {
-	value := func(id string) any {
-		rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-		if err != nil {
-			return nil // a database without settings does not track
-		}
-		v, _ := rec.Prop("value")
-		return v
-	}
 	p := policy{
-		track:          domain.Truthy(value(store.GitTrackSetting)),
-		createProjects: domain.Truthy(value(store.GitProjectSetting)),
+		track:          st.SettingBool(ctx, store.GitTrackSetting, false),
+		createProjects: st.SettingBool(ctx, store.GitProjectSetting, false),
 	}
-	for _, raw := range domain.Strings(value(store.GitIgnoreSetting)) {
+	var ignoreRaw any
+	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: store.GitIgnoreSetting}); err == nil {
+		ignoreRaw, _ = rec.Prop("value")
+	}
+	for _, raw := range domain.Strings(ignoreRaw) {
 		path, allow := strings.CutPrefix(strings.TrimSpace(raw), "!")
 		if path = domain.ResolveCwd(path); !filepath.IsAbs(path) {
 			continue

@@ -38,7 +38,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 				if runErr != nil {
 					warnings = append(warnings, fmt.Sprintf("gh pr diff failed (bin=%s, dir=%s): %s", ghBin, cmd.Dir, strings.TrimSpace(string(out))))
 				}
-			} else if strings.TrimSpace(d.settingText(ctx, domain.GHBinSetting)) != "" {
+			} else if d.store.SettingString(ctx, domain.GHBinSetting, "") != "" {
 				warnings = append(warnings, err.Error())
 			}
 		}

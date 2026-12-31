@@ -40,9 +40,7 @@ func settingBool(ctx context.Context, g Getter, id string, def bool) bool {
 		return false
 	}
 	if rec, err := g.Get(ctx, domain.Ref{Kind: "setting", ID: id}); err == nil {
-		if raw, ok := rec.Props["value"]; ok && raw != nil {
-			return rec.BoolProp("value")
-		}
+		return domain.SettingBool(rec, def)
 	}
 	return def
 }
@@ -54,8 +52,10 @@ func IncludeNavigation(ctx context.Context, g Getter) bool {
 
 func MaxEntries(ctx context.Context, g Getter) int {
 	if g != nil {
-		if rec, err := g.Get(ctx, domain.Ref{Kind: "setting", ID: MaxEntriesSetting}); err == nil && rec.IntProp("value") > 0 {
-			return rec.IntProp("value")
+		if rec, err := g.Get(ctx, domain.Ref{Kind: "setting", ID: MaxEntriesSetting}); err == nil {
+			if n := domain.SettingInt(rec, 0); n > 0 {
+				return n
+			}
 		}
 	}
 	return DefaultMaxEntries

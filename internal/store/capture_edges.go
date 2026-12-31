@@ -99,10 +99,13 @@ func Capturing(ctx context.Context) context.Context {
 
 func (t tables) settingBool(ctx context.Context, id string, fallback bool) (bool, error) {
 	rec, err := t.get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if errors.Is(err, ErrNotFound) || err == nil && rec.Props["value"] == nil {
+	if errors.Is(err, ErrNotFound) {
 		return fallback, nil
 	}
-	return rec.BoolProp("value"), err
+	if err != nil {
+		return fallback, err
+	}
+	return domain.SettingBool(rec, fallback), nil
 }
 
 func (t tables) covers(ctx context.Context, k linkKey) (bool, error) {

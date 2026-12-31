@@ -86,8 +86,8 @@ func (s *Store) beginReadAt(ctx context.Context, fixed func(epoch int64)) (now t
 // sizeReadPool makes the pool as large as the setting says.
 func (s *Store) sizeReadPool(ctx context.Context) {
 	size := defaultReadConnections
-	if rec, err := s.readTables(ctx, readConnections); err == nil && rec.Props["value"] != nil {
-		size = rec.IntProp("value")
+	if rec, err := s.readTables(ctx, readConnections); err == nil {
+		size = domain.SettingInt(rec, defaultReadConnections)
 	}
 	s.readers.resize(size)
 }

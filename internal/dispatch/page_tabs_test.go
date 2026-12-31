@@ -90,11 +90,11 @@ func TestPageVisibilityAndPinsAreIndependent(t *testing.T) {
 			if _, err := d.Execute(ctx, action, map[string]any{"page": name}); err != nil {
 				t.Fatalf("%s %s: %v", action, name, err)
 			}
-			pinned := slices.Contains(domain.PinTokens(d.settingText(ctx, "ui.pinned_pages")), name)
-			hidden := slices.Contains(domain.PinTokens(d.settingText(ctx, domain.HiddenPagesSetting)), name)
+			pinned := slices.Contains(domain.PinTokens(d.store.SettingString(ctx, "ui.pinned_pages", "")), name)
+			hidden := slices.Contains(domain.PinTokens(d.store.SettingString(ctx, domain.HiddenPagesSetting, "")), name)
 			switch name {
 			case "undo_tree":
-				hidden = d.settingText(ctx, domain.UndoTreePageSetting) == "false"
+				hidden = !d.store.SettingBool(ctx, domain.UndoTreePageSetting, true)
 			case "page:roadmap":
 				rec, err := st.Get(ctx, domain.Ref{Kind: "page", ID: "roadmap"})
 				if err != nil || rec.StringProp("body") != "keep me" {

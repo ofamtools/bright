@@ -111,14 +111,14 @@ func ArchiveDone(ctx context.Context, st *store.Store, m mux.Backend, opts Archi
 	if now.IsZero() {
 		now = time.Now()
 	}
-	if !opts.Force && !workers.SettingBool(ctx, st, "panes.nightly_archive_enabled", true) {
+	if !opts.Force && !st.SettingBool(ctx, "panes.nightly_archive_enabled", true) {
 		return ArchiveResult{DryRun: opts.DryRun, SkippedDisabled: true}, nil
 	}
 
-	idleMinutes := resolveOptInt(opts.IdleMinutes, settingInt(ctx, st, "panes.nightly_archive_idle_minutes", 30))
-	keepPinned := resolveOptBool(opts.KeepPinned, workers.SettingBool(ctx, st, "panes.nightly_archive_keep_pinned", true))
-	includeShells := resolveOptBool(opts.IncludeShells, workers.SettingBool(ctx, st, "panes.nightly_archive_include_shells", false))
-	generateReport := resolveOptBool(opts.GenerateReport, workers.SettingBool(ctx, st, "panes.nightly_daily_report", true))
+	idleMinutes := resolveOptInt(opts.IdleMinutes, st.SettingInt(ctx, "panes.nightly_archive_idle_minutes", 30))
+	keepPinned := resolveOptBool(opts.KeepPinned, st.SettingBool(ctx, "panes.nightly_archive_keep_pinned", true))
+	includeShells := resolveOptBool(opts.IncludeShells, st.SettingBool(ctx, "panes.nightly_archive_include_shells", false))
+	generateReport := resolveOptBool(opts.GenerateReport, st.SettingBool(ctx, "panes.nightly_daily_report", true))
 
 	allPanes, err := st.List(ctx, domain.Query{Kind: "pane", IncludeArchived: true})
 	if err != nil {
@@ -353,20 +353,6 @@ func addPaneRef(out map[string]bool, pid string) {
 	if pid = strings.TrimSpace(pid); pid != "" {
 		out[pid] = true
 	}
-}
-
-func settingInt(ctx context.Context, st *store.Store, id string, def int) int {
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if err != nil {
-		return def
-	}
-	if v := rec.IntProp("value"); v != 0 || strings.TrimSpace(rec.StringProp("value")) == "0" {
-		return v
-	}
-	if parsed, err := strconv.Atoi(strings.TrimSpace(rec.StringProp("value"))); err == nil {
-		return parsed
-	}
-	return def
 }
 
 func resolveOptInt(p *int, def int) int {

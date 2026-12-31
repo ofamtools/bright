@@ -235,7 +235,7 @@ func (s *Store) TidyEvents(ctx context.Context, now time.Time) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	batch, err := s.numberSetting(ctx, EventPruneBatchSetting, EventPruneBatchLimit)
+	batch, err := s.settingIntOrErr(ctx, EventPruneBatchSetting, EventPruneBatchLimit)
 	if err != nil {
 		return 0, err
 	}
@@ -263,11 +263,11 @@ func (s *Store) expiredUpTo(ctx context.Context, now time.Time) (tooOld, tooMany
 	if err != nil && !errors.Is(err, ErrNotFound) || keepAll.BoolProp("value") {
 		return 0, 0, err
 	}
-	days, err := s.numberSetting(ctx, EventRetentionDaysSetting, defaultEventRetentionDays)
+	days, err := s.settingIntOrErr(ctx, EventRetentionDaysSetting, defaultEventRetentionDays)
 	if err != nil {
 		return 0, 0, err
 	}
-	most, err := s.numberSetting(ctx, MaxEventsSetting, defaultMaxEvents)
+	most, err := s.settingIntOrErr(ctx, MaxEventsSetting, defaultMaxEvents)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -282,14 +282,6 @@ func (s *Store) expiredUpTo(ctx context.Context, now time.Time) (tooOld, tooMany
 		}
 	}
 	return tooOld, tooMany, nil
-}
-
-func (s *Store) numberSetting(ctx context.Context, id string, fallback int) (int, error) {
-	rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if errors.Is(err, ErrNotFound) || err == nil && rec.Props["value"] == nil {
-		return fallback, nil
-	}
-	return rec.IntProp("value"), err
 }
 
 // lastEntryBeyond is the newest event that is not among the newest ones, or 0 when there are no

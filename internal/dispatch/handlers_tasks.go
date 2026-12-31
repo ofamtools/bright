@@ -688,7 +688,7 @@ func endState(states []domain.ListState, above string) string {
 }
 
 func (d *Dispatcher) taskCascadeDoneEnabled(ctx context.Context) bool {
-	return settingBool(ctx, d.store, "task.cascade_done", true)
+	return d.store.SettingBool(ctx, "task.cascade_done", true)
 }
 
 func (d *Dispatcher) cascadeTaskDone(ctx context.Context, parentID string) int {

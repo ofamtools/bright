@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -108,15 +107,6 @@ func ListByPane(ctx context.Context, st *store.Store, kind, paneID string) []dom
 	return rows
 }
 
-// SettingString returns the trimmed string value of setting id from st.
-func SettingString(ctx context.Context, st *store.Store, id string) (string, bool) {
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if err != nil {
-		return "", false
-	}
-	return strings.TrimSpace(rec.StringProp("value")), true
-}
-
 // LoadSummaryConfig reads summary.* settings from the store with safe defaults.
 func LoadSummaryConfig(ctx context.Context, st *store.Store) SummaryConfig {
 	cfg := SummaryConfig{
@@ -127,29 +117,19 @@ func LoadSummaryConfig(ctx context.Context, st *store.Store) SummaryConfig {
 	if st == nil {
 		return cfg
 	}
-	if v, ok := SettingString(ctx, st, "summary.mode"); ok {
+	if v := st.SettingString(ctx, "summary.mode", ""); v != "" {
 		cfg.Mode = cmp.Or(domain.NormalizeSummaryMode(v), cfg.Mode)
 	}
-	if v, ok := SettingString(ctx, st, "summary.harness"); ok && v != "" {
+	if v := cmp.Or(st.SettingString(ctx, "summary.harness", ""), st.SettingString(ctx, "agent.default_harness", "")); v != "" {
 		cfg.Harness = v
-	} else if defH, ok := SettingString(ctx, st, "agent.default_harness"); ok && defH != "" {
-		cfg.Harness = defH
 	}
-	if v, ok := SettingString(ctx, st, "summary.model"); ok {
-		cfg.Model = v
+	cfg.Model = st.SettingString(ctx, "summary.model", "")
+	cfg.WriteMode = domain.NormalizeSummaryWriteMode(st.SettingString(ctx, "summary.write_mode", ""))
+	if sec := st.SettingInt(ctx, "summary.timeout_sec", 0); sec > 0 {
+		cfg.Timeout = time.Duration(sec) * time.Second
 	}
-	if v, ok := SettingString(ctx, st, "summary.write_mode"); ok {
-		cfg.WriteMode = domain.NormalizeSummaryWriteMode(v)
-	}
-	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "summary.timeout_sec"}); err == nil {
-		if sec := rec.IntProp("value"); sec > 0 {
-			cfg.Timeout = time.Duration(sec) * time.Second
-		} else if parsed, perr := strconv.Atoi(strings.TrimSpace(rec.StringProp("value"))); perr == nil && parsed > 0 {
-			cfg.Timeout = time.Duration(parsed) * time.Second
-		}
-	}
-	cfg.AutoTag = SettingBool(ctx, st, "summary.auto_tag", true)
-	cfg.AutoSummarize = SettingBool(ctx, st, "summary.auto_summarize", true)
+	cfg.AutoTag = st.SettingBool(ctx, "summary.auto_tag", true)
+	cfg.AutoSummarize = st.SettingBool(ctx, "summary.auto_summarize", true)
 	cfg.QuestionFirst = questionFirst(ctx, st)
 	return cfg
 }

@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -359,26 +358,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 }
 
 func (e *Engine) worktreeCleanupDelay(ctx context.Context) time.Duration {
-	if e.store == nil {
-		return 300 * time.Second
-	}
-	rec, err := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: "pipeline.worktree_cleanup_delay_sec"})
-	if err != nil {
-		return 300 * time.Second
-	}
-	sec := rec.IntProp("value")
-	if sec == 0 {
-		if v := strings.TrimSpace(rec.StringProp("value")); v == "0" {
-			return 0
-		}
-		if parsed, perr := strconv.Atoi(strings.TrimSpace(rec.StringProp("value"))); perr == nil {
-			sec = parsed
-		}
-	}
-	if sec <= 0 {
-		return 0
-	}
-	return time.Duration(sec) * time.Second
+	return e.store.SettingDurationSec(ctx, "pipeline.worktree_cleanup_delay_sec", 300)
 }
 
 type stepHandoff struct {

@@ -73,7 +73,7 @@ func (d *Dispatcher) tailorEnv() tailorkit.Env {
 			if u := d.activeWebURL(); u != "" {
 				return u
 			}
-			return strings.TrimSpace(d.settingText(ctx, "web.url"))
+			return d.store.SettingString(ctx, "web.url", "")
 		},
 		CallerPaneID:   d.callerPaneID,
 		ProjectCwd:     d.projectDefaultCwd,

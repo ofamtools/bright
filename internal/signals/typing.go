@@ -65,10 +65,8 @@ func (e *Extractor) windowOf(ctx context.Context) time.Duration {
 	if win != defaultCoalesceWindow {
 		return win // set by the caller
 	}
-	if rec, err := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: SettingCoalesceSeconds}); err == nil {
-		if n := rec.IntProp("value"); n > 0 {
-			return time.Duration(n) * time.Second
-		}
+	if n := e.store.SettingInt(ctx, SettingCoalesceSeconds, 0); n > 0 {
+		return time.Duration(n) * time.Second
 	}
 	return win
 }

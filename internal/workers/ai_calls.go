@@ -167,11 +167,7 @@ func aiUse(output string) (in, out int, price *float64) {
 
 // AITextDays returns the retention window in days for stored AI call texts.
 func AITextDays(ctx context.Context, st *store.Store) int {
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.AITextDaysSetting})
-	if err != nil {
-		return 30
-	}
-	return max(0, rec.IntProp("value"))
+	return max(0, st.SettingInt(ctx, domain.AITextDaysSetting, 30))
 }
 
 // TidyAICalls removes the texts that are older than the setting says, and closes the calls whose

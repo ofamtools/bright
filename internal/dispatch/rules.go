@@ -47,7 +47,7 @@ func withRuleStep(ctx context.Context, visitKey string) (context.Context, bool) 
 }
 
 func (d *Dispatcher) rulesEnabled(ctx context.Context) bool {
-	return d.store != nil && settingBool(ctx, d.store, "rules.enabled", true)
+	return d.store != nil && d.store.SettingBool(ctx, "rules.enabled", true)
 }
 
 func (d *Dispatcher) matchingRules(ctx context.Context, tr domain.PropertyTransition) []domain.RuleSpec {

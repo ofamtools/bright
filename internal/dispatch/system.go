@@ -161,22 +161,22 @@ func (d *Dispatcher) systemNow(ctx context.Context, ask domain.SystemAsk) (sysmo
 
 func (d *Dispatcher) systemLook(ctx context.Context) (sysmon.Look, error) {
 	set := func(id string, fallback int) time.Duration {
-		var n int
-		if _, err := fmt.Sscan(d.settingText(ctx, id), &n); err != nil || n < 0 {
+		n := d.store.SettingInt(ctx, id, fallback)
+		if n < 0 {
 			n = fallback
 		}
 		return time.Duration(n)
 	}
 	look := sysmon.Look{
 		Now: time.Now(), Self: os.Getpid(), UID: os.Getuid(),
-		SystemPaths: sysmon.Folders(d.settingText(ctx, domain.SystemOwnSetting)),
-		TempPaths:   sysmon.Folders(d.settingText(ctx, domain.SystemTempSetting)),
+		SystemPaths: sysmon.Folders(d.store.SettingString(ctx, domain.SystemOwnSetting, "")),
+		TempPaths:   sysmon.Folders(d.store.SettingString(ctx, domain.SystemTempSetting, "")),
 		Quiet:       set(domain.SystemQuietSetting, 10) * time.Minute,
 		LeftoverAge: set(domain.SystemLeftoverSetting, 60) * time.Minute,
 		StopWait:    max(1, set(domain.SystemWaitSetting, 8)) * time.Second,
 		HideSecrets: domain.HideSecrets,
 	}
-	for name := range strings.SplitSeq(strings.ToLower(d.settingText(ctx, domain.SystemWaitsSetting)), ",") {
+	for name := range strings.SplitSeq(strings.ToLower(d.store.SettingString(ctx, domain.SystemWaitsSetting, "")), ",") {
 		if name = strings.TrimSpace(name); name != "" {
 			look.Waits = append(look.Waits, name)
 		}

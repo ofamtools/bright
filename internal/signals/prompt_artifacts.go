@@ -297,11 +297,9 @@ func (e *Extractor) resolveProjectIDs(ctx context.Context, paneID, taskID string
 
 	// Fallback to the active project setting if neither pane, lane, task, nor cwd resolved a project.
 	if len(out) == 0 {
-		if sRec, err := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: "project.active"}); err == nil {
-			if pid := strings.TrimSpace(sRec.StringProp("value")); pid != "" {
-				if _, perr := e.store.Get(ctx, domain.Ref{Kind: "project", ID: pid}); perr == nil {
-					add(pid)
-				}
+		if pid := e.store.SettingString(ctx, "project.active", ""); pid != "" {
+			if _, perr := e.store.Get(ctx, domain.Ref{Kind: "project", ID: pid}); perr == nil {
+				add(pid)
 			}
 		}
 	}

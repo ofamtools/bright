@@ -94,7 +94,7 @@ func (d *Dispatcher) changePage(ctx context.Context, action, what, after string)
 	switch action {
 	case "page.pin", "page.unpin":
 		on := action == "page.pin"
-		ref, prop, value = pinned(pinEdit{token: name, on: on}, d.settingText(ctx, "ui.pinned_pages"))
+		ref, prop, value = pinned(pinEdit{token: name, on: on}, d.store.SettingString(ctx, "ui.pinned_pages", ""))
 		message = "Unpinned " + title
 		if on {
 			message = "Pinned " + title
@@ -107,21 +107,21 @@ func (d *Dispatcher) changePage(ctx context.Context, action, what, after string)
 			ref, prop, value = domain.Ref{Kind: "setting", ID: setting}, "value", !hide
 		} else {
 			ref, prop = domain.Ref{Kind: "setting", ID: domain.HiddenPagesSetting}, "value"
-			value = pageTokenList(d.settingText(ctx, ref.ID), name, hide)
+			value = pageTokenList(d.store.SettingString(ctx, ref.ID, ""), name, hide)
 		}
 		message = title + " is hidden"
 		if !hide {
 			message = title + " is visible"
 			// Older/manual lists can name a page that also has a dedicated switch.
 			if setting != "" {
-				off := d.settingText(ctx, domain.HiddenPagesSetting)
+				off := d.store.SettingString(ctx, domain.HiddenPagesSetting, "")
 				if slices.Contains(domain.PinTokens(off), name) {
 					if _, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "setting", ID: domain.HiddenPagesSetting}, "value", pageTokenList(off, name, false)); err != nil {
 						return Result{}, err
 					}
 				}
 			}
-			order := domain.ParsePageOrder(d.settingText(ctx, domain.PageOrderSetting))
+			order := domain.ParsePageOrder(d.store.SettingString(ctx, domain.PageOrderSetting, ""))
 			if order.IsHidden(name) {
 				order.Hide(name, false)
 				if _, err := d.setPropertyWithRules(ctx, pageOrderRef, "value", order.Text()); err != nil {

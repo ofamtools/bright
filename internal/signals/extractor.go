@@ -139,51 +139,24 @@ func (e *Extractor) window() time.Duration {
 	return d
 }
 
-// boolSetting reads a boolean setting from the store, returning fallback if missing.
-func (e *Extractor) boolSetting(ctx context.Context, id string, fallback bool) bool {
-	if e.store == nil {
-		return fallback
-	}
-	rec, err := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if err != nil {
-		return fallback
-	}
-	val, ok := rec.Prop("value")
-	if !ok || val == nil {
-		return fallback
-	}
-	switch b := val.(type) {
-	case bool:
-		return b
-	case string:
-		s := strings.ToLower(strings.TrimSpace(b))
-		if s == "" {
-			return fallback
-		}
-		return s != "false" && s != "0" && s != "no" && s != "off"
-	default:
-		return fallback
-	}
-}
-
 // coalesceEnabled reads `setting:signals.coalesce_continuations` (default true).
 func (e *Extractor) coalesceEnabled(ctx context.Context) bool {
-	return e.boolSetting(ctx, SettingCoalesceContinuations, true)
+	return e.store.SettingBool(ctx, SettingCoalesceContinuations, true)
 }
 
 // pinPromptArtifactsEnabled reads `setting:signals.pin_prompt_artifacts` (default true).
 func (e *Extractor) pinPromptArtifactsEnabled(ctx context.Context) bool {
-	return e.boolSetting(ctx, SettingPinPromptArtifacts, true)
+	return e.store.SettingBool(ctx, SettingPinPromptArtifacts, true)
 }
 
 // captureCodeFilesEnabled reads `setting:signals.capture_code_files` (default false).
 func (e *Extractor) captureCodeFilesEnabled(ctx context.Context) bool {
-	return e.boolSetting(ctx, domain.CodeFileCaptureSetting, false)
+	return e.store.SettingBool(ctx, domain.CodeFileCaptureSetting, false)
 }
 
 // separateCodeFilesEnabled reads `setting:signals.separate_code_files` (default true).
 func (e *Extractor) separateCodeFilesEnabled(ctx context.Context) bool {
-	return e.boolSetting(ctx, domain.CodeFileSeparateNounSetting, true)
+	return e.store.SettingBool(ctx, domain.CodeFileSeparateNounSetting, true)
 }
 
 // fileKindForPath classifies a captured file path as code_file, document, or skipped ("", "")
@@ -380,7 +353,7 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 	// 5. Questions (agent-asked and owner-asked; grouped when multiple agent questions arrive together)
 	// Skip when scanning user-submitted prompts or interactive shell panes so user questions and
 	// shell command output never create open from_agent decision/question records.
-	if !opts.fromUserPrompt && !shellPane && e.boolSetting(ctx, domain.ScreenQuestionsSetting, false) {
+	if !opts.fromUserPrompt && !shellPane && e.store.SettingBool(ctx, domain.ScreenQuestionsSetting, false) {
 		questions := ExtractQuestions(text)
 		qSet := make(map[string]bool, len(questions))
 		agentNewCount := 0

@@ -31,16 +31,10 @@ func (d *Dispatcher) toggleTasksGradientSpeed(ctx context.Context, args map[stri
 	ref := domain.Ref{Kind: "setting", ID: "ui.tasks_gradient_speed"}
 	next := strings.ToLower(strings.TrimSpace(strArg(args, "speed")))
 	if next != "frame" && next != "half_sec" {
-		cur := "frame"
-		if rec, err := d.store.Get(ctx, ref); err == nil {
-			if v := strings.ToLower(strings.TrimSpace(rec.StringProp("value"))); v == "half_sec" {
-				cur = "half_sec"
-			}
-		}
-		if cur == "frame" {
-			next = "half_sec"
-		} else {
+		if strings.EqualFold(d.store.SettingString(ctx, "ui.tasks_gradient_speed", "frame"), "half_sec") {
 			next = "frame"
+		} else {
+			next = "half_sec"
 		}
 	}
 	rec, err := d.store.SetProperty(ctx, ref, "value", next)
@@ -64,17 +58,7 @@ func (d *Dispatcher) toggleTasksBoolSetting(ctx context.Context, actionID, setti
 	if _, has := args["enabled"]; has {
 		next = boolArg(args, "enabled", fallback)
 	} else {
-		cur := fallback
-		if rec, err := d.store.Get(ctx, ref); err == nil {
-			if v, ok := rec.Prop("value"); ok {
-				if b, ok := v.(bool); ok {
-					cur = b
-				} else if s := strings.ToLower(strings.TrimSpace(domain.FormatValue(v))); s == "true" || s == "false" {
-					cur = s == "true"
-				}
-			}
-		}
-		next = !cur
+		next = !d.store.SettingBool(ctx, settingID, fallback)
 	}
 	rec, err := d.store.SetProperty(ctx, ref, "value", next)
 	if err != nil {

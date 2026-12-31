@@ -208,16 +208,6 @@ func mentionsTag(props map[string]any, keys []string) bool {
 	return false
 }
 
-// SettingOn is true for a switch that is on or was never saved.
-func (s *Store) SettingOn(ctx context.Context, id string) bool {
-	rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if err != nil {
-		return true
-	}
-	v, ok := rec.Prop("value")
-	return !ok || v == nil || domain.Truthy(v)
-}
-
 type madeByTagKey struct{}
 
 // makeByTags makes the records that the fresh tags of a saved record ask for, such as a question

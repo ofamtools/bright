@@ -219,17 +219,7 @@ func discoverPATHExtensionsWithTimeout(ctx context.Context, pathDirs []string, r
 
 // ExtensionsEnabled reports whether CLI extensions & actions are enabled via setting:extensions.enabled.
 func (d *Dispatcher) ExtensionsEnabled(ctx context.Context) bool {
-	if d.store == nil {
-		return true
-	}
-	rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: SettingExtensionsEnabled})
-	if err != nil {
-		return true
-	}
-	if raw, ok := rec.Props["value"]; ok && raw != nil {
-		return rec.BoolProp("value")
-	}
-	return true
+	return d.store.SettingBool(ctx, SettingExtensionsEnabled, true)
 }
 
 // CLIActionSpecs returns catalog.ActionSpecs projected from all enabled, non-archived `cli_action` records.

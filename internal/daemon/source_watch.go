@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
 
@@ -33,18 +32,11 @@ func (s *Server) gitHub() *github.Source {
 
 // ghConfig reads the gh.* settings before each call, so changes take effect without a restart.
 func (s *Server) ghConfig(ctx context.Context) ghcli.Config {
-	value := func(id string) string {
-		rec, err := s.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSpace(rec.StringProp("value"))
-	}
 	return ghcli.Config{
-		Bin:       value(domain.GHBinSetting),
-		Cwd:       value(domain.GHCwdSetting),
-		ConfigDir: value(domain.GHConfigDirSetting),
-		Host:      value(domain.GHHostSetting),
+		Bin:       s.store.SettingString(ctx, domain.GHBinSetting, ""),
+		Cwd:       s.store.SettingString(ctx, domain.GHCwdSetting, ""),
+		ConfigDir: s.store.SettingString(ctx, domain.GHConfigDirSetting, ""),
+		Host:      s.store.SettingString(ctx, domain.GHHostSetting, ""),
 	}
 }
 
@@ -64,30 +56,23 @@ const unseenSlower = 4
 
 // pullOptions reads the settings before each read, so that a changed setting needs no restart.
 func (s *Server) pullOptions(ctx context.Context) watch.Options {
-	value := func(id, fallback string) string {
-		rec, err := s.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-		if err != nil {
-			return fallback
-		}
-		return rec.StringProp("value")
-	}
-	minutes, err := strconv.Atoi(strings.TrimSpace(value(domain.PullsReadEverySetting, "5")))
-	if err != nil || minutes < 0 {
+	minutes := s.store.SettingInt(ctx, domain.PullsReadEverySetting, 5)
+	if minutes < 0 {
 		minutes = 5
 	}
-	opts := watch.Options{On: value(domain.PullsPageSetting, "true") == "true", Every: time.Duration(minutes) * time.Minute}
+	opts := watch.Options{On: s.store.SettingBool(ctx, domain.PullsPageSetting, true), Every: time.Duration(minutes) * time.Minute}
 	s.mu.RLock()
 	windows := len(s.subs)
 	s.mu.RUnlock()
 	if windows == 0 {
 		opts.Every *= unseenSlower
 	}
-	for _, name := range strings.Split(value(domain.PullsAccountsSetting, ""), ",") {
+	for _, name := range strings.Split(s.store.SettingString(ctx, domain.PullsAccountsSetting, ""), ",") {
 		if name = strings.TrimSpace(name); name != "" {
 			opts.Accounts = append(opts.Accounts, name)
 		}
 	}
-	if value(domain.PullsReposSetting, domain.PullsAllRepos) == domain.PullsKnownRepos {
+	if s.store.SettingString(ctx, domain.PullsReposSetting, domain.PullsAllRepos) == domain.PullsKnownRepos {
 		repos, _ := s.store.List(ctx, domain.Query{Kind: "repo"})
 		opts.Keep = func(it watch.Item) bool {
 			name, _ := it.Props["repo"].(string)

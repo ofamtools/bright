@@ -248,14 +248,7 @@ func resolveActiveWindow(ctx context.Context, st *store.Store, explicit string) 
 	if explicit != "" {
 		return explicit
 	}
-	if st != nil {
-		if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.ActivePanesWindowSetting}); err == nil {
-			if v := strings.TrimSpace(rec.StringProp("value")); v != "" {
-				return v
-			}
-		}
-	}
-	return domain.DefaultActivePanesWindow
+	return st.SettingString(ctx, domain.ActivePanesWindowSetting, domain.DefaultActivePanesWindow)
 }
 
 // inUseReason says why a running program is in use: it is at work, has text in its input that

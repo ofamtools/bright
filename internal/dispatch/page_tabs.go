@@ -3,7 +3,6 @@ package dispatch
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -50,11 +49,8 @@ func (d *Dispatcher) pageRows(ctx context.Context) ([]domain.PageRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	on := func(id string) bool { return d.settingText(ctx, id) != "false" }
-	keep := 60
-	if n, err := strconv.Atoi(d.settingText(ctx, domain.PageTabsKeepSetting)); err == nil {
-		keep = n
-	}
+	on := func(id string) bool { return d.store.SettingBool(ctx, id, true) }
+	keep := d.store.SettingInt(ctx, domain.PageTabsKeepSetting, 60)
 	in := domain.PageListInput{
 		Pages: pages, Now: time.Now(), Keep: time.Duration(keep) * time.Minute, NewTabs: on(domain.PageTabsSetting),
 		TaskTitle: func(id string) string {
@@ -62,10 +58,10 @@ func (d *Dispatcher) pageRows(ctx context.Context) ([]domain.PageRow, error) {
 			return task.Title()
 		},
 	}
-	pins := domain.PinTokens(d.settingText(ctx, "ui.pinned_pages"))
+	pins := domain.PinTokens(d.store.SettingString(ctx, "ui.pinned_pages", ""))
 	in.Main, in.Pinned = domain.ListedPages(pins, on)
-	in.ConfigureNavigation(pins, func(id string) string { return d.settingText(ctx, id) })
-	if d.settingText(ctx, domain.TabsPlaceSetting) == domain.TabsAtTop {
+	in.ConfigureNavigation(pins, func(id string) string { return d.store.SettingString(ctx, id, "") })
+	if d.store.SettingString(ctx, domain.TabsPlaceSetting, "") == domain.TabsAtTop {
 		domain.SortAsPinned(in.Pinned, pins)
 	}
 	for _, kind := range []string{"decision", "question"} {
@@ -115,7 +111,7 @@ func (d *Dispatcher) pageTabs(ctx context.Context) (pageTabList, error) {
 		return domain.SettingChosen(rec)
 	}
 	return pageTabList{
-		Place:  d.settingText(ctx, domain.TabsPlaceSetting),
+		Place:  d.store.SettingString(ctx, domain.TabsPlaceSetting, ""),
 		Wide:   chosen(domain.SideTabsWideSetting),
 		Middle: chosen(domain.SideTabsMiddleSetting),
 		Small:  chosen(domain.SideTabsSmallSetting),

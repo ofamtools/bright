@@ -41,18 +41,15 @@ func (d *Dispatcher) UseAudioBackend(b audio.Backend) { d.audioService().SetBack
 
 // DictationConfig reads the active dictation settings from the store.
 func (d *Dispatcher) DictationConfig(ctx context.Context) audio.DictationConfig {
-	maxSec := 120
-	if raw := d.settingText(ctx, domain.DictationMaxSecondsSetting); raw != "" {
-		var n int
-		if _, err := fmt.Sscan(raw, &n); err == nil && n > 0 {
-			maxSec = n
-		}
+	maxSec := d.store.SettingInt(ctx, domain.DictationMaxSecondsSetting, 120)
+	if maxSec <= 0 {
+		maxSec = 120
 	}
 	return audio.DictationConfig{
-		Backend:    cmp.Or(d.settingText(ctx, domain.DictationBackendSetting), "auto"),
-		Model:      cmp.Or(d.settingText(ctx, domain.DictationModelSetting), "base.en"),
-		Language:   d.settingText(ctx, domain.DictationLanguageSetting),
-		Prompt:     d.settingText(ctx, domain.DictationPromptSetting),
+		Backend:    d.store.SettingString(ctx, domain.DictationBackendSetting, "auto"),
+		Model:      d.store.SettingString(ctx, domain.DictationModelSetting, "base.en"),
+		Language:   d.store.SettingString(ctx, domain.DictationLanguageSetting, ""),
+		Prompt:     d.store.SettingString(ctx, domain.DictationPromptSetting, ""),
 		MaxSeconds: maxSec,
 	}
 }
@@ -279,7 +276,7 @@ func (d *Dispatcher) dispatchDictationSave(ctx context.Context, actionID string,
 			_, _ = d.store.Relate(ctx, rec.Ref(), rel[1], domain.Ref{Kind: rel[2], ID: id}, nil)
 		}
 	}
-	if settingBool(ctx, d.store, domain.DictationSaveAsPromptSetting, true) {
+	if d.store.SettingBool(ctx, domain.DictationSaveAsPromptSetting, true) {
 		rec = redispatch.MirrorDictation(ctx, d.store, rec, transcript, strArg(args, "projectId"))
 	}
 	return Result{ActionID: actionID, Message: "Saved dictation: " + rec.Title(), Data: rec, Done: rec}, nil

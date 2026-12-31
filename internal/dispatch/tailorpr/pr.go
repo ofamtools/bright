@@ -41,14 +41,6 @@ func Run(ctx context.Context, env tailorkit.Env, actionID string, args map[strin
 	}
 }
 
-func settingVal(ctx context.Context, env tailorkit.Env, id string) string {
-	rec, err := env.Store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(rec.StringProp("value"))
-}
-
 func resolvePRCwd(ctx context.Context, env tailorkit.Env, rec domain.Record) string {
 	if d := strings.TrimSpace(domain.ResolveCwd(rec.StringProp("cwd"))); d != "" {
 		return d
@@ -68,7 +60,7 @@ func resolvePRCwd(ctx context.Context, env tailorkit.Env, rec domain.Record) str
 			}
 		}
 	}
-	if cfg := strings.TrimSpace(domain.ResolveCwd(settingVal(ctx, env, domain.GHCwdSetting))); cfg != "" {
+	if cfg := strings.TrimSpace(domain.ResolveCwd(env.Store.SettingString(ctx, domain.GHCwdSetting, ""))); cfg != "" {
 		return cfg
 	}
 	wd, _ := os.Getwd()
@@ -95,10 +87,10 @@ func prTargetArgs(rec domain.Record, sub ...string) (target string, ghArgs []str
 
 func runGH(ctx context.Context, env tailorkit.Env, dir string, ghArgs ...string) ([]byte, error) {
 	cfg := ghcli.Config{
-		Bin:       settingVal(ctx, env, domain.GHBinSetting),
-		Cwd:       settingVal(ctx, env, domain.GHCwdSetting),
-		ConfigDir: settingVal(ctx, env, domain.GHConfigDirSetting),
-		Host:      settingVal(ctx, env, domain.GHHostSetting),
+		Bin:       env.Store.SettingString(ctx, domain.GHBinSetting, ""),
+		Cwd:       env.Store.SettingString(ctx, domain.GHCwdSetting, ""),
+		ConfigDir: env.Store.SettingString(ctx, domain.GHConfigDirSetting, ""),
+		Host:      env.Store.SettingString(ctx, domain.GHHostSetting, ""),
 	}
 	cmdCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()

@@ -15,21 +15,7 @@ const (
 )
 
 func (d *Dispatcher) laneSoftWarningsEnabled(ctx context.Context) bool {
-	if d.store == nil {
-		return true
-	}
-	rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "agent.lane_soft_warnings"})
-	if err != nil {
-		return true
-	}
-	v, ok := rec.Prop("value")
-	if !ok {
-		return true
-	}
-	if b, ok := v.(bool); ok {
-		return b
-	}
-	return !strings.EqualFold(strings.TrimSpace(fmt.Sprint(v)), "false")
+	return d.store.SettingBool(ctx, "agent.lane_soft_warnings", true)
 }
 
 // currentStorePaneID returns $MABUCHII_PANE_ID / $MAB_PANE_ID only when that pane exists in this

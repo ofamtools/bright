@@ -188,7 +188,7 @@ func (e *AgentTaskExtractor) extract(ctx context.Context, now time.Time, input s
 		call.Refs = append(call.Refs, turn.Ref())
 	}
 	run := func(ctx context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
-		if !SettingBool(ctx, e.store, domain.AgentTasksAutoExtractSetting, false) {
+		if !e.store.SettingBool(ctx, domain.AgentTasksAutoExtractSetting, false) {
 			return AgentSummaryResponse{}, ErrAIStopped
 		}
 		for i, turn := range turns {

@@ -2,11 +2,8 @@ package store
 
 import (
 	"context"
-	"errors"
 	"os"
 	"strings"
-
-	"ofam.dev/mabuchii/internal/domain"
 )
 
 const (
@@ -145,11 +142,11 @@ func (s *Store) TidyVacuumIfNeeded(ctx context.Context) (compacted bool, err err
 	if stats.AutoVacuum == 2 {
 		return false, s.releasePages(ctx)
 	}
-	upgradeOn, err := s.boolSetting(ctx, AutoVacuumUpgradeSetting, defaultAutoVacuumUpgrade)
+	upgradeOn, err := s.settingBoolOrErr(ctx, AutoVacuumUpgradeSetting, defaultAutoVacuumUpgrade)
 	if err != nil || !upgradeOn {
 		return false, err
 	}
-	minMB, err := s.numberSetting(ctx, VacuumFreelistMBSetting, defaultVacuumFreelistMB)
+	minMB, err := s.settingIntOrErr(ctx, VacuumFreelistMBSetting, defaultVacuumFreelistMB)
 	if err != nil || minMB <= 0 {
 		return false, err
 	}
@@ -160,12 +157,4 @@ func (s *Store) TidyVacuumIfNeeded(ctx context.Context) (compacted bool, err err
 		return false, err
 	}
 	return true, nil
-}
-
-func (s *Store) boolSetting(ctx context.Context, id string, fallback bool) (bool, error) {
-	rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if errors.Is(err, ErrNotFound) || err == nil && rec.Props["value"] == nil {
-		return fallback, nil
-	}
-	return rec.BoolProp("value"), err
 }

@@ -519,8 +519,8 @@ func resolvePrimeProject(ctx context.Context, st *store.Store, paneID, taskID, p
 		}
 		tid = strings.TrimSpace(tk.StringProp("parentId"))
 	}
-	if sRec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "project.active"}); err == nil {
-		if p, ok := getProj(sRec.StringProp("value")); ok {
+	if pid := st.SettingString(ctx, "project.active", ""); pid != "" {
+		if p, ok := getProj(pid); ok {
 			return p, true
 		}
 	}

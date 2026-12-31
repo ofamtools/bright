@@ -118,7 +118,7 @@ func (m *messageChecker) look(ctx context.Context, rec domain.Record, now time.T
 		}
 		_ = m.store.RemoveCheck(ctx, rec.ID)
 	}
-	mode := m.d.settingText(ctx, domain.CheckerSetting)
+	mode := m.d.store.SettingString(ctx, domain.CheckerSetting, "")
 	if mode != domain.CheckerOn && mode != domain.CheckerFlag || !fromAgent(rec) {
 		return goes // not remembered: the setting can change while the message waits
 	}
@@ -326,7 +326,7 @@ func (s Sending) held() bool { return s.Message.StringProp("note") == domain.Hel
 
 func (d *Dispatcher) judgeRequest(ctx context.Context, input string) workers.AgentSummaryRequest {
 	return workers.AgentSummaryRequest{
-		Scope: "message", Harness: d.settingText(ctx, domain.CheckerHarnessSetting), Model: d.settingText(ctx, domain.CheckerModelSetting),
+		Scope: "message", Harness: d.store.SettingString(ctx, domain.CheckerHarnessSetting, ""), Model: d.store.SettingString(ctx, domain.CheckerModelSetting, ""),
 		System: checker.JudgeSystem, Prompt: input, Cwd: os.TempDir(), Timeout: judgeTime,
 	}
 }

@@ -20,22 +20,6 @@ type OutgoingAutoTagResult struct {
 	Skipped       bool
 }
 
-// SettingBool reads a boolean setting from st with defaultVal fallback.
-func SettingBool(ctx context.Context, st *store.Store, id string, defaultVal bool) bool {
-	if st == nil {
-		return defaultVal
-	}
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if err != nil {
-		return defaultVal
-	}
-	v, ok := rec.Prop("value")
-	if !ok || v == nil {
-		return defaultVal
-	}
-	return domain.Truthy(v)
-}
-
 // IsSummaryIgnored checks whether a sourceKind or specific kind:id is marked "don't care".
 func IsSummaryIgnored(ctx context.Context, st *store.Store, sourceKind, sourceID string) bool {
 	if st == nil {
@@ -53,8 +37,8 @@ func IsSummaryIgnored(ctx context.Context, st *store.Store, sourceKind, sourceID
 
 func settingCSVSet(ctx context.Context, st *store.Store, id string) map[string]bool {
 	out := map[string]bool{}
-	val, ok := SettingString(ctx, st, id)
-	if !ok {
+	val := st.SettingString(ctx, id, "")
+	if val == "" {
 		return out
 	}
 	for _, part := range strings.Split(val, ",") {

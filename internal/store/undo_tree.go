@@ -226,10 +226,10 @@ const defaultUndoMaxNodes = 500
 var undoMaxNodesRef = domain.Ref{Kind: "setting", ID: "store.undo_max_nodes"}
 
 func undoMaxNodes(rec domain.Record) int {
-	if rec.Props["value"] == nil || rec.BoolProp("archived") {
+	if rec.BoolProp("archived") {
 		return defaultUndoMaxNodes
 	}
-	return max(0, rec.IntProp("value"))
+	return max(0, domain.SettingInt(rec, defaultUndoMaxNodes))
 }
 
 // UndoMaxNodes returns the configured retention limit. Zero means unlimited.

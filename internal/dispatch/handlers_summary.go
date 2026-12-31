@@ -18,14 +18,6 @@ func listKind(ctx context.Context, st *store.Store, kind string) []domain.Record
 	return workers.ListKind(ctx, st, kind)
 }
 
-func settingString(ctx context.Context, st *store.Store, id string) (string, bool) {
-	return workers.SettingString(ctx, st, id)
-}
-
-func settingBool(ctx context.Context, st *store.Store, id string, defaultVal bool) bool {
-	return workers.SettingBool(ctx, st, id, defaultVal)
-}
-
 // forSender remembers who ran an action, for the AI calls that it leads to.
 func (d *Dispatcher) forSender(ctx context.Context) context.Context {
 	name, pane := d.sender(ctx)

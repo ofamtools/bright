@@ -551,7 +551,7 @@ func (b topicBook) status(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	on := settingBool(ctx, b.store, domain.TopicsSetting, false)
+	on := b.store.SettingBool(ctx, domain.TopicsSetting, false)
 	text := "Sorting by topic is on"
 	if !on {
 		text = "Sorting by topic is off"

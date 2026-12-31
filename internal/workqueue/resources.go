@@ -3,7 +3,6 @@ package workqueue
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -70,7 +69,7 @@ func ReadLimits(ctx context.Context, st *store.Store, q domain.Record) Limits {
 		if n := q.IntProp(prop); n > 0 {
 			return n
 		}
-		if n := settingInt(ctx, st, settingID, fallback); n > 0 {
+		if n := st.SettingInt(ctx, settingID, fallback); n > 0 {
 			return n
 		}
 		return fallback
@@ -148,39 +147,6 @@ func CheckCapacity(lim Limits, snap sysstats.Snapshot, activeAgents int) Capacit
 		return capReport
 	}
 	return capReport
-}
-
-func settingBool(ctx context.Context, st *store.Store, id string, fallback bool) bool {
-	if st == nil {
-		return fallback
-	}
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if err != nil {
-		return fallback
-	}
-	if _, exists := rec.Props["value"]; !exists {
-		return fallback
-	}
-	return rec.BoolProp("value")
-}
-
-func settingInt(ctx context.Context, st *store.Store, id string, fallback int) int {
-	if st == nil {
-		return fallback
-	}
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if err != nil {
-		return fallback
-	}
-	raw := strings.TrimSpace(rec.StringProp("value"))
-	if raw == "" {
-		return fallback
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil {
-		return fallback
-	}
-	return n
 }
 
 func queueBoolProp(q domain.Record, key string, fallback bool) bool {

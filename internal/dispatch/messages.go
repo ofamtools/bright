@@ -198,27 +198,19 @@ func (d *Dispatcher) ownersHand(ctx context.Context) bool {
 }
 
 func (d *Dispatcher) queueMode(ctx context.Context, paneID string) string {
-	return domain.QueueMode(d.settingText(ctx, domain.MessageQueueSetting), d.paneRecord(ctx, paneID).StringProp("messageQueue"))
+	return domain.QueueMode(d.store.SettingString(ctx, domain.MessageQueueSetting, ""), d.paneRecord(ctx, paneID).StringProp("messageQueue"))
 }
 
 // asksOwner reports whether a message to this pane waits for the user's okay.
 func (d *Dispatcher) asksOwner(ctx context.Context, paneID string) bool {
-	return d.queueMode(ctx, paneID) == domain.QueueAsk && d.settingText(ctx, domain.LetMessagesSetting) != "true"
-}
-
-func (d *Dispatcher) settingText(ctx context.Context, id string) string {
-	rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if err != nil {
-		return ""
-	}
-	return rec.StringProp("value")
+	return d.queueMode(ctx, paneID) == domain.QueueAsk && !d.store.SettingBool(ctx, domain.LetMessagesSetting, false)
 }
 
 func (d *Dispatcher) stripPrompt(ctx context.Context, text string) string {
 	if text == "" {
 		return text
 	}
-	phrases := domain.ParsePromptStripPhrases(d.settingText(ctx, domain.PromptStripPhrasesSetting))
+	phrases := domain.ParsePromptStripPhrases(d.store.SettingString(ctx, domain.PromptStripPhrasesSetting, ""))
 	return domain.StripPromptPhrases(text, phrases)
 }
 
@@ -487,7 +479,7 @@ func (d *Dispatcher) dispatchMessageAction(ctx context.Context, actionID string,
 		if !d.byOwner(ctx) {
 			return Result{}, errOwnerOnly
 		}
-		on := d.settingText(ctx, domain.LetMessagesSetting) != "true"
+		on := !d.store.SettingBool(ctx, domain.LetMessagesSetting, false)
 		if want := strArg(args, "on"); want != "" {
 			on = want == "true"
 		}

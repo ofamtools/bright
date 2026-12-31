@@ -136,11 +136,7 @@ func (t *TopicSorter) Round(ctx context.Context, now time.Time) (int, error) {
 
 // TopicCallsPerHour returns the configured hourly model call budget for topic sorting.
 func TopicCallsPerHour(ctx context.Context, st *store.Store) int {
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.TopicsPerHourSetting})
-	if err != nil {
-		return 0
-	}
-	return rec.IntProp("value")
+	return st.SettingInt(ctx, domain.TopicsPerHourSetting, 0)
 }
 
 func topicTexts(turn domain.Record) (prompt, answer string) {
@@ -562,8 +558,8 @@ func AskForTopics(ctx context.Context, st *store.Store, input string, call AICal
 
 // TopicRequest builds the headless helper request for topic sorting.
 func TopicRequest(ctx context.Context, st *store.Store, input string) AgentSummaryRequest {
-	harness, _ := SettingString(ctx, st, domain.TopicsHarnessSetting)
-	model, _ := SettingString(ctx, st, domain.TopicsModelSetting)
+	harness := st.SettingString(ctx, domain.TopicsHarnessSetting, "")
+	model := st.SettingString(ctx, domain.TopicsModelSetting, "")
 	return AgentSummaryRequest{
 		Scope: "topics", Harness: harness, Model: model,
 		System: topics.System, Prompt: input, Cwd: os.TempDir(), Timeout: sortTime,

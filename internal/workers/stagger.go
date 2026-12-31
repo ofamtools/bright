@@ -10,7 +10,7 @@ import (
 )
 
 func staggerInterval(ctx context.Context, st *store.Store, id string, fallback int64) time.Duration {
-	raw, _ := SettingString(ctx, st, id)
+	raw := st.SettingString(ctx, id, "")
 	seconds, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || seconds < 0 || seconds > (1<<63-1)/int64(time.Second) {
 		seconds = fallback

@@ -17,26 +17,17 @@ const (
 
 // Saved is the options that the data of this Mabuchii ask for.
 func Saved(ctx context.Context, st *store.Store) Options {
-	hooks, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: SettingHooks})
-	autoRec, autoErr := st.Get(ctx, domain.Ref{Kind: "setting", ID: SettingAutoSync})
 	return Options{
-		AutoSync:  autoErr == nil && autoRec.BoolProp("value"),
-		SkipHooks: err == nil && hooks.Props["value"] != nil && !hooks.BoolProp("value"),
+		AutoSync:  st.SettingBool(ctx, SettingAutoSync, false),
+		SkipHooks: !st.SettingBool(ctx, SettingHooks, true),
 		Shortcuts: savedShortcuts(ctx, st),
 	}
 }
 
 // savedShortcuts is the Links with the tag, as plain data.
 func savedShortcuts(ctx context.Context, st *store.Store) shortcuts.Plan {
-	value := func(id string) string {
-		rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-		if err != nil {
-			return ""
-		}
-		return rec.StringProp("value")
-	}
-	plan := shortcuts.Plan{Folder: value(SettingLinksFolder)}
-	tag := domain.NormalizeTagName(value(SettingLinksTag))
+	plan := shortcuts.Plan{Folder: st.SettingString(ctx, SettingLinksFolder, "")}
+	tag := domain.NormalizeTagName(st.SettingString(ctx, SettingLinksTag, ""))
 	if tag == "" || plan.Folder == "" { // a query without a tag would take every Link
 		return plan
 	}

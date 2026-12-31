@@ -158,7 +158,7 @@ func (r *Runner) TickWorkQueues(ctx context.Context, now time.Time, queueID stri
 		return TickSummary{}, nil
 	}
 	autoCtx := store.Automatic(ctx)
-	if !force && queueID == "" && !settingBool(autoCtx, r.store, SettingWorkQueuesEnabled, true) {
+	if !force && queueID == "" && !r.store.SettingBool(autoCtx, SettingWorkQueuesEnabled, true) {
 		return TickSummary{}, nil
 	}
 	queues, err := r.store.List(autoCtx, domain.Query{Kind: "queue", Limit: 200})
@@ -380,7 +380,7 @@ func (r *Runner) CheckStalledQueues(ctx context.Context, now time.Time, queueID 
 		return TickSummary{}, nil
 	}
 	autoCtx := store.Automatic(ctx)
-	if !force && queueID == "" && !settingBool(autoCtx, r.store, SettingAutoDrainStalled, true) {
+	if !force && queueID == "" && !r.store.SettingBool(autoCtx, SettingAutoDrainStalled, true) {
 		return TickSummary{}, nil
 	}
 	queues, err := r.store.List(autoCtx, domain.Query{Kind: "queue", Limit: 200})
@@ -442,7 +442,7 @@ func (r *Runner) checkOneReleaseQueue(ctx context.Context, q domain.Record, now 
 			repoDir = strings.TrimSpace(repo.StringProp("path"))
 		}
 	}
-	autoCloseMerged := settingBool(ctx, r.store, SettingAutoCloseMergedEntries, true)
+	autoCloseMerged := r.store.SettingBool(ctx, SettingAutoCloseMergedEntries, true)
 	replaced := map[string]bool{}
 	for _, e := range entries {
 		if prev := strings.TrimSpace(e.StringProp("replacesId")); prev != "" {

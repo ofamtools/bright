@@ -40,33 +40,6 @@ type CheckResult struct {
 	MatchedRule dedup.Rule
 }
 
-// BoolSetting reads a boolean setting from st, falling back when absent or unreadable.
-func BoolSetting(ctx context.Context, st *store.Store, id string, fallback bool) bool {
-	if st == nil {
-		return fallback
-	}
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-	if err != nil {
-		return fallback
-	}
-	val, ok := rec.Prop("value")
-	if !ok || val == nil {
-		return fallback
-	}
-	switch b := val.(type) {
-	case bool:
-		return b
-	case string:
-		s := strings.ToLower(strings.TrimSpace(b))
-		if s == "" {
-			return fallback
-		}
-		return s != "false" && s != "0" && s != "no" && s != "off"
-	default:
-		return fallback
-	}
-}
-
 // LoadMatcher loads all active non-archived ignore_rule records into a compiled IgnoreMatcher,
 // cached per (store, epoch) so repeated capture checks within one scan avoid redundant queries
 // and regex recompilation.
@@ -107,7 +80,7 @@ func CheckCapture(ctx context.Context, st *store.Store, kind string, props map[s
 	if st == nil {
 		return res
 	}
-	if BoolSetting(ctx, st, SettingIgnoreRulesEnabled, true) {
+	if st.SettingBool(ctx, SettingIgnoreRulesEnabled, true) {
 		if m := LoadMatcher(ctx, st); m != nil {
 			if rule, ok := m.Match(kind, hash, props, projectIDs...); ok {
 				res.Ignored = true
@@ -116,7 +89,7 @@ func CheckCapture(ctx context.Context, st *store.Store, kind string, props map[s
 			}
 		}
 	}
-	if hash == "" || !dedup.IsReviewableKind(kind) || !BoolSetting(ctx, st, SettingContentHashDedup, true) {
+	if hash == "" || !dedup.IsReviewableKind(kind) || !st.SettingBool(ctx, SettingContentHashDedup, true) {
 		return res
 	}
 	recs, err := st.List(ctx, domain.Query{Kind: kind, Filters: map[string]string{"contentHash": hash}})
@@ -147,7 +120,7 @@ func IsIgnoredRecord(ctx context.Context, st *store.Store, rec domain.Record, pr
 	if rec.StringProp("reviewStatus") == dedup.ReviewIgnored {
 		return true
 	}
-	if st == nil || !BoolSetting(ctx, st, SettingIgnoreRulesEnabled, true) {
+	if st == nil || !st.SettingBool(ctx, SettingIgnoreRulesEnabled, true) {
 		return false
 	}
 	hash := strings.TrimSpace(rec.StringProp("contentHash"))

@@ -120,7 +120,7 @@ func endRunlayer(ctx context.Context, c *runlayer.Client) {
 }
 
 func (d *Dispatcher) mayRunTools(ctx context.Context) error {
-	if d.byOwner(ctx) || d.settingText(ctx, domain.RunlayerRunSetting) == "true" {
+	if d.byOwner(ctx) || d.store.SettingBool(ctx, domain.RunlayerRunSetting, false) {
 		return nil
 	}
 	return fmt.Errorf("nothing was sent: others see what such a tool does, so only the owner can run it, in a window of Mabuchii. The owner can turn on %s to allow it", domain.RunlayerRunSetting)

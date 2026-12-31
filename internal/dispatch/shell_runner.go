@@ -332,13 +332,8 @@ func (d *Dispatcher) DispatchShellRun(ctx context.Context, args map[string]any) 
 	}
 
 	outputMode := strings.ToLower(strings.TrimSpace(cmp.Or(strArg(args, "outputMode"), strArg(args, "output_mode"))))
-	if outputMode == "" && d.store != nil {
-		if v, ok := settingString(ctx, d.store, SettingShellDefaultOutputMode); ok && v != "" {
-			outputMode = strings.ToLower(strings.TrimSpace(v))
-		}
-	}
 	if outputMode == "" {
-		outputMode = ShellOutputInteractive
+		outputMode = strings.ToLower(d.store.SettingString(ctx, SettingShellDefaultOutputMode, ShellOutputInteractive))
 	}
 	switch outputMode {
 	case ShellOutputInteractive, ShellOutputTempArtifact, ShellOutputPromptSave:

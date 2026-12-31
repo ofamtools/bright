@@ -51,7 +51,7 @@ func InstalledTrust(st *store.Store) *Trust {
 }
 
 func setupOptedIn(ctx context.Context, st *store.Store, home string) bool {
-	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: SettingAutoSync}); err == nil && rec.BoolProp("value") {
+	if st.SettingBool(ctx, SettingAutoSync, false) {
 		return true
 	}
 	stateDir := filepath.Join(home, ".local", "share", "mabuchii")
@@ -67,22 +67,20 @@ func (t *Trust) worktreesEnabled(ctx context.Context) bool {
 	if errors.Is(err, store.ErrNotFound) {
 		return true
 	}
-	return err == nil && (rec.Props["value"] == nil || rec.BoolProp("value"))
+	return err == nil && domain.SettingBool(rec, true)
 }
 
 func (t *Trust) mode(ctx context.Context) string {
-	if rec, err := t.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.TrustFoldersSetting}); err == nil {
-		switch m := strings.ToLower(strings.TrimSpace(rec.StringProp("value"))); m {
-		case domain.TrustFoldersOff:
+	switch m := strings.ToLower(t.store.SettingString(ctx, domain.TrustFoldersSetting, "")); m {
+	case domain.TrustFoldersOff:
+		return domain.TrustFoldersOff
+	case domain.TrustFoldersWorktrees:
+		if !t.worktreesEnabled(ctx) {
 			return domain.TrustFoldersOff
-		case domain.TrustFoldersWorktrees:
-			if !t.worktreesEnabled(ctx) {
-				return domain.TrustFoldersOff
-			}
-			return domain.TrustFoldersWorktrees
-		case domain.TrustFoldersProjects, domain.TrustFoldersAll:
-			return m
 		}
+		return domain.TrustFoldersWorktrees
+	case domain.TrustFoldersProjects, domain.TrustFoldersAll:
+		return m
 	}
 	if !t.worktreesEnabled(ctx) {
 		return domain.TrustFoldersOff

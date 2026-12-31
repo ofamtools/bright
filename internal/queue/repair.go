@@ -5,7 +5,6 @@ import (
 	"context"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -39,19 +38,7 @@ func RepairsIn(title string, texts ...string) string {
 
 // RepairAlertThreshold is the attempt from which on the owner hears of a repair. 0: never.
 func RepairAlertThreshold(ctx context.Context, st *store.Store) int {
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: RepairAlertSetting})
-	if err != nil {
-		return repairAlertFallback
-	}
-	value, ok := rec.Prop("value")
-	if !ok || value == nil {
-		return repairAlertFallback
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(domain.FormatValue(value)))
-	if err != nil {
-		return repairAlertFallback
-	}
-	return max(0, n)
+	return max(0, st.SettingInt(ctx, RepairAlertSetting, repairAlertFallback))
 }
 
 // linked is the entry with its place in the chain of repairs. all are the entries of the queue, and

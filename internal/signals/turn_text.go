@@ -173,10 +173,7 @@ func (e *Extractor) quietTooLong(ctx context.Context, turn domain.Record, change
 	if changed.After(since) {
 		since = changed
 	}
-	minutes := 60
-	if rec, err := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.TurnQuietSetting}); err == nil {
-		minutes = rec.IntProp("value")
-	}
+	minutes := e.store.SettingInt(ctx, domain.TurnQuietSetting, 60)
 	return minutes > 0 && e.now().Sub(since) >= time.Duration(minutes)*time.Minute
 }
 

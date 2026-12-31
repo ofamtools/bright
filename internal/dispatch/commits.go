@@ -113,10 +113,7 @@ func (d *Dispatcher) compareBranch(ctx context.Context, actionID string, args ma
 	if err != nil {
 		return Result{}, err
 	}
-	setting := ""
-	if rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.BranchesComparisonsSetting}); err == nil {
-		setting = rec.StringProp("value")
-	}
+	setting := d.store.SettingString(ctx, domain.BranchesComparisonsSetting, "")
 	out := branchCompared{Branch: branch, Head: graph.Commit(head), LeftOut: graph.LeftOut()}
 	for _, c := range domain.ParseComparisons(setting) {
 		r, ok := graph.Compare(c, branch, head)

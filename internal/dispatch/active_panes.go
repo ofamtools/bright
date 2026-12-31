@@ -1,7 +1,6 @@
 package dispatch
 
 import (
-	"cmp"
 	"context"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -19,7 +18,7 @@ func (d *Dispatcher) toggleActivePanes(ctx context.Context, actionID string, arg
 			return Result{}, err
 		}
 	}
-	on := boolArg(args, "on", !settingBool(ctx, d.store, domain.ActivePanesOnlySetting, false))
+	on := boolArg(args, "on", !d.store.SettingBool(ctx, domain.ActivePanesOnlySetting, false))
 	if err := set(domain.ActivePanesOnlySetting, on); err != nil {
 		return Result{}, err
 	}
@@ -27,8 +26,7 @@ func (d *Dispatcher) toggleActivePanes(ctx context.Context, actionID string, arg
 		return Result{ActionID: actionID, Message: "Showing all panes", Data: map[string]any{"on": false}}, nil
 	}
 	if window == "" {
-		rec, _ := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.ActivePanesWindowSetting})
-		window = cmp.Or(rec.StringProp("value"), domain.DefaultActivePanesWindow)
+		window = d.store.SettingString(ctx, domain.ActivePanesWindowSetting, domain.DefaultActivePanesWindow)
 	}
 	return Result{ActionID: actionID, Message: "Showing only active panes (window: " + window + ")", Data: map[string]any{"on": true, "window": window}}, nil
 }

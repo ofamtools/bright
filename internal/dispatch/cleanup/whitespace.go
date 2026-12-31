@@ -9,7 +9,6 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
-	"ofam.dev/mabuchii/internal/workers"
 )
 
 // WhitespaceOutcome is the structured result returned by task/checklist whitespace cleanup.
@@ -64,7 +63,7 @@ func ConsolidateTaskWhitespace(ctx context.Context, st *store.Store, args map[st
 		groups[pid] = append(groups[pid], t)
 	}
 	slices.Sort(groupOrder)
-	doneBottom := workers.SettingBool(ctx, st, "ui.tasks_done_bottom", true)
+	doneBottom := st.SettingBool(ctx, "ui.tasks_done_bottom", true)
 	unfinished := unfinishedTrees(active, byID)
 	tree := domain.BuildTaskTree(active, st.TaskOrderRanks(ctx))
 

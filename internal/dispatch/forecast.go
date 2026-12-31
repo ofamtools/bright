@@ -222,8 +222,7 @@ func (n shownNow) on(setting string) bool {
 	if !ok {
 		return true
 	}
-	value, has := rec.Prop("value")
-	return !has || value == nil || value == "" || domain.Truthy(value)
+	return domain.SettingBool(rec, true)
 }
 
 func (n shownNow) schema(kind string) domain.NounSchema {

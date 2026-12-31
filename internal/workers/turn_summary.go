@@ -136,8 +136,8 @@ func (t *TurnSummarizer) waiting(ctx context.Context, since, now time.Time) ([]d
 	if err != nil {
 		return nil, err
 	}
-	if rec, err := t.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.SummaryRemakesSetting}); err == nil && rec.IntProp("value") > 0 {
-		again, err := t.store.TurnsToSummarizeAgain(ctx, since, now, rec.IntProp("value"), summariesAtHand)
+	if remakes := t.store.SettingInt(ctx, domain.SummaryRemakesSetting, 0); remakes > 0 {
+		again, err := t.store.TurnsToSummarizeAgain(ctx, since, now, remakes, summariesAtHand)
 		if err != nil {
 			return nil, err
 		}
@@ -193,11 +193,7 @@ func (t *TurnSummarizer) since(ctx context.Context) (since time.Time, mostCalls 
 
 // TurnQuiet is how long a turn must stay unchanged when nothing said that it is over.
 func TurnQuiet(ctx context.Context, st *store.Store) time.Duration {
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "feed.summary_debounce_sec"})
-	if err != nil {
-		return 30 * time.Second
-	}
-	return time.Duration(max(0, rec.IntProp("value"))) * time.Second
+	return st.SettingDurationSec(ctx, "feed.summary_debounce_sec", 30)
 }
 
 func (t *TurnSummarizer) summarize(ctx context.Context, cfg SummaryConfig, job summaryJob) error {
@@ -312,7 +308,7 @@ func (t *TurnSummarizer) request(ctx context.Context, cfg SummaryConfig, job sum
 }
 
 func questionFirst(ctx context.Context, st *store.Store) bool {
-	return SettingBool(ctx, st, domain.QuestionFirstSetting, true)
+	return st.SettingBool(ctx, domain.QuestionFirstSetting, true)
 }
 
 // TurnSummaryWithoutModel is the summary from the words of the prompt and of the agent.

@@ -10,7 +10,6 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/store"
-	"ofam.dev/mabuchii/internal/workers"
 )
 
 // BlockMergeOnIdleShell controls whether idle shell panes block branch.bring_in merges.
@@ -19,7 +18,7 @@ const BlockMergeOnIdleShell = "git.block_merge_on_idle_shell"
 // Check inspects open panes in path and returns an error if a busy agent or blocking shell
 // prevents merging, or warnings when a provably idle shell is allowed to pass.
 func Check(ctx context.Context, st *store.Store, m mux.Backend, here []domain.Record, caller, path string) ([]string, error) {
-	blockIdle := workers.SettingBool(ctx, st, BlockMergeOnIdleShell, false)
+	blockIdle := st.SettingBool(ctx, BlockMergeOnIdleShell, false)
 	var warnings []string
 	for _, pane := range here {
 		if pane.ID == caller {

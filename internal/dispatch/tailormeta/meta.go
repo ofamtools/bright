@@ -355,10 +355,8 @@ func runScopeSaveCurrent(ctx context.Context, env tailorkit.Env, args map[string
 		return tailorkit.Outcome{}, err
 	}
 	var projIDs, paneIDs, taskIDs []string
-	if activeProj, perr := env.Store.Get(ctx, domain.Ref{Kind: "setting", ID: "project.active"}); perr == nil {
-		if pid := strings.TrimSpace(activeProj.StringProp("value")); pid != "" {
-			projIDs = append(projIDs, pid)
-		}
+	if pid := env.Store.SettingString(ctx, "project.active", ""); pid != "" {
+		projIDs = append(projIDs, pid)
 	}
 	if env.Mux != nil {
 		for _, p := range env.Mux.List() {

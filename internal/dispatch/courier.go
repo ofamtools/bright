@@ -271,7 +271,7 @@ func (c *Courier) noteShell(ctx context.Context, rec domain.Record, pane mux.Pan
 }
 
 func (d *Dispatcher) shellLimit(ctx context.Context) time.Duration {
-	return domain.ShellLimit(d.settingText(ctx, domain.ShellLimitSetting))
+	return domain.ShellLimit(d.store.SettingString(ctx, domain.ShellLimitSetting, ""))
 }
 
 // explain tells the sender and the user what a message waits for.
@@ -306,7 +306,7 @@ func (c *Courier) mayGo(ctx context.Context, paneID string) (may bool, why strin
 	switch {
 	case c.d.asksOwner(ctx, paneID):
 		return false, ""
-	case c.d.queueMode(ctx, paneID) == domain.QueueAway && c.desk.Attended(paneID) && c.d.settingText(ctx, domain.LetMessagesSetting) != "true":
+	case c.d.queueMode(ctx, paneID) == domain.QueueAway && c.desk.Attended(paneID) && !c.d.store.SettingBool(ctx, domain.LetMessagesSetting, false):
 		return false, "The owner is typing in that pane"
 	}
 	return true, ""

@@ -464,23 +464,16 @@ func (d *Dispatcher) resolveWebAuthInfo(ctx context.Context) map[string]any {
 	if base := cmp.Or(lanURL, webURL); base != "" {
 		uploadURL = strings.TrimRight(base, "/") + "/upload"
 	}
-	settingOn := func(id string) bool {
-		if d.store == nil {
-			return false
-		}
-		rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-		return err == nil && rec.BoolProp("value")
-	}
 	return map[string]any{
 		"token":             tok,
 		"webUrl":            webURL,
 		"lanUrl":            lanURL,
 		"uploadUrl":         uploadURL,
 		"shareUrl":          shareURL,
-		"lanEnabled":        settingOn("web.listen_lan"),
-		"tlsEnabled":        settingOn("web.tls_enabled"),
-		"passwordSet":       strings.TrimSpace(d.settingText(ctx, "web.password")) != "",
-		"uploadPasswordSet": strings.TrimSpace(d.settingText(ctx, "web.upload_password")) != "",
+		"lanEnabled":        d.store.SettingBool(ctx, "web.listen_lan", false),
+		"tlsEnabled":        d.store.SettingBool(ctx, "web.tls_enabled", false),
+		"passwordSet":       d.store.SettingString(ctx, "web.password", "") != "",
+		"uploadPasswordSet": d.store.SettingString(ctx, "web.upload_password", "") != "",
 	}
 }
 
@@ -631,12 +624,11 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 		if len(themes) == 0 {
 			return Result{ActionID: actionID, Message: "No themes available"}, nil
 		}
-		curRec, _ := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.theme"})
 		ids := make([]string, len(themes))
 		for i, th := range themes {
 			ids[i] = th.ID
 		}
-		next := nextCycleValue(ids, curRec.StringProp("value"))
+		next := nextCycleValue(ids, d.store.SettingString(ctx, "ui.theme", ""))
 		_, _ = d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.theme"}, "value", next)
 		return Result{ActionID: actionID, Message: "Theme -> " + next, Done: next}, nil
 

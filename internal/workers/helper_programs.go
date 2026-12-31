@@ -32,7 +32,7 @@ func ReadHelperPrograms(ctx context.Context, st *store.Store) (HelperPrograms, e
 	if err != nil {
 		return HelperPrograms{}, err
 	}
-	order, _ := SettingString(ctx, st, domain.HelperOrderSetting)
+	order := st.SettingString(ctx, domain.HelperOrderSetting, "")
 	if order == "" {
 		usual, _ := store.Default(domain.Ref{Kind: "setting", ID: domain.HelperOrderSetting})
 		order = domain.FormatValue(usual.Value)

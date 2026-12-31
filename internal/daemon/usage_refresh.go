@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
-	"strings"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -38,20 +36,9 @@ func (s *Server) startUsageRefresherWith(firstDelay, offPoll time.Duration) *usa
 }
 
 func (s *Server) usageRefreshInterval(ctx context.Context) time.Duration {
-	rec, err := s.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.UsageRefreshIntervalSetting})
-	if err != nil {
+	mins := s.store.SettingInt(ctx, domain.UsageRefreshIntervalSetting, usageRefreshDefaultMin)
+	if mins < 0 {
 		return usageRefreshDefaultMin * time.Minute
-	}
-	raw := strings.TrimSpace(rec.StringProp("value"))
-	if raw == "" {
-		return usageRefreshDefaultMin * time.Minute
-	}
-	mins, err := strconv.Atoi(raw)
-	if err != nil || mins < 0 {
-		return usageRefreshDefaultMin * time.Minute
-	}
-	if mins == 0 {
-		return 0
 	}
 	return time.Duration(mins) * time.Minute
 }

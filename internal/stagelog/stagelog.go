@@ -89,17 +89,7 @@ func StageOptions(ctx context.Context, st *store.Store) []string {
 
 // StagesEnabled reports whether ui.coordination_stages is on (defaults to true).
 func StagesEnabled(ctx context.Context, st *store.Store) bool {
-	if st == nil {
-		return true
-	}
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: SettingCoordinationStages})
-	if err != nil {
-		return true
-	}
-	if v, ok := rec.Prop("value"); ok && v != nil {
-		return domain.Truthy(v)
-	}
-	return true
+	return st.SettingBool(ctx, SettingCoordinationStages, true)
 }
 
 // Enter transitions an agent into a new process stage, automatically superseding any

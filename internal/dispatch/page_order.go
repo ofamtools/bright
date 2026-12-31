@@ -27,8 +27,8 @@ func (d *Dispatcher) pageOrderView(ctx context.Context) domain.PageOrderView {
 		return domain.ClosedGroups(domain.SettingChosen(rec))
 	}
 	return domain.PageOrderView{
-		Own: d.settingText(ctx, domain.PageOwnOrderSetting) != "false", Text: d.settingText(ctx, domain.PageOrderSetting),
-		Numbers: d.settingText(ctx, domain.PageNumbersSetting),
+		Own: d.store.SettingBool(ctx, domain.PageOwnOrderSetting, true), Text: d.store.SettingString(ctx, domain.PageOrderSetting, ""),
+		Numbers: d.store.SettingString(ctx, domain.PageNumbersSetting, ""),
 		Closed:  chosen(domain.PageGroupsClosedSetting), Opened: chosen(domain.PagesOpenedSetting),
 	}
 }
@@ -84,7 +84,7 @@ func (d *Dispatcher) changeOrder(ctx context.Context, pin *pinEdit, change func(
 	if pin == nil && now.Text() == was.Text() {
 		return Result{Message: message}, nil
 	}
-	if pin != nil && now.Text() == was.Text() && d.settingText(ctx, domain.PageOrderSetting) == "" {
+	if pin != nil && now.Text() == was.Text() && d.store.SettingString(ctx, domain.PageOrderSetting, "") == "" {
 		view.Text = "" // a pin alone is no order of your own
 	}
 	props["value"], props["was"], props["did"], props["by"] = view.Text, was.Text(), edit.did, d.whoOrders(ctx)
@@ -106,7 +106,7 @@ func (d *Dispatcher) whoOrders(ctx context.Context) string {
 
 // setPin pins a page or takes its pin off, and gives the change in the history that did it.
 func (d *Dispatcher) setPin(ctx context.Context, pin pinEdit) (int64, error) {
-	ref, prop, value := pinned(pin, d.settingText(ctx, "ui.pinned_pages"))
+	ref, prop, value := pinned(pin, d.store.SettingString(ctx, "ui.pinned_pages", ""))
 	if _, err := d.store.SetProperty(ctx, ref, prop, value); err != nil {
 		return 0, err
 	}
@@ -174,7 +174,7 @@ func (d *Dispatcher) takeBackOrder(ctx context.Context) (res Result, ok bool, er
 	}
 	// The pin was set before the order was: newest first, so that a redo does both again.
 	if back, seqText, token, ok := cutPin(c.After.StringProp("pin")); ok {
-		ref, prop, value := pinned(pinEdit{token: token, on: back}, d.settingText(ctx, "ui.pinned_pages"))
+		ref, prop, value := pinned(pinEdit{token: token, on: back}, d.store.SettingString(ctx, "ui.pinned_pages", ""))
 		seq, _ := strconv.ParseInt(seqText, 10, 64)
 		if _, err := d.store.Get(ctx, ref); err == nil {
 			if err := d.store.TakeBack(ctx, ref, seq, map[string]any{prop: value}); err != nil {
@@ -416,7 +416,7 @@ func (d *Dispatcher) unhidePage(ctx context.Context, what, after string) (Result
 func (d *Dispatcher) unpinnedPage(ctx context.Context, what string) (token, title string, ok bool) {
 	for _, p := range append(domain.MainPages(), domain.MorePages()...) {
 		token := cmp.Or(p.Token, p.ID)
-		if (token == what || strings.EqualFold(p.Title, what)) && (p.Setting == "" || d.settingText(ctx, p.Setting) != "false") {
+		if (token == what || strings.EqualFold(p.Title, what)) && (p.Setting == "" || d.store.SettingBool(ctx, p.Setting, true)) {
 			return token, p.Title, true
 		}
 	}
@@ -494,13 +494,13 @@ func (d *Dispatcher) wholeOrder(ctx context.Context, args map[string]any) (Resul
 	text, write := args["set"]
 	reset := boolArg(args, "reset", false)
 	if !write && !reset {
-		text := d.settingText(ctx, domain.PageOrderSetting)
+		text := d.store.SettingString(ctx, domain.PageOrderSetting, "")
 		if text == "" {
 			return Result{Message: "Mabuchii's own order: nothing was moved", Data: ""}, nil
 		}
 		return Result{Message: text, Data: text}, nil
 	}
-	if reset && d.settingText(ctx, domain.PageOrderSetting) == "" {
+	if reset && d.store.SettingString(ctx, domain.PageOrderSetting, "") == "" {
 		return Result{Message: "The pages are in Mabuchii's own order already"}, nil
 	}
 	return d.changeOrder(ctx, nil, func(o *domain.PageOrder, l domain.PageLayout) (orderEdit, error) {

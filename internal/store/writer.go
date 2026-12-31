@@ -583,11 +583,7 @@ func (s *Store) Flush(ctx context.Context) error { return s.writer.flush(ctx) }
 
 // millis is a setting that is a time. What is wrong with it counts as not there.
 func (s *Store) millis(ctx context.Context, setting string, otherwise int) time.Duration {
-	ms := otherwise
-	if rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: setting}); err == nil && rec.Props["value"] != nil {
-		ms = max(rec.IntProp("value"), 0)
-	}
-	return time.Duration(ms) * time.Millisecond
+	return time.Duration(max(s.SettingInt(ctx, setting, otherwise), 0)) * time.Millisecond
 }
 
 // checkpoint moves what is in the write-ahead file into the database while nobody waits, so that

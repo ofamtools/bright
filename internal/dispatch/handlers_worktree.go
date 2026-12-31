@@ -89,7 +89,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 			cwd = tk.StringProp("cwd")
 		}
 	}
-	cwd = resolveGHDir(cwd, d.settingText(ctx, domain.GHCwdSetting))
+	cwd = resolveGHDir(cwd, d.store.SettingString(ctx, domain.GHCwdSetting, ""))
 
 	title := strings.TrimSpace(strArg(args, "title"))
 	if title == "" && taskID != "" {

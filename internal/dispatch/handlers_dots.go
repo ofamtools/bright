@@ -68,9 +68,9 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 		if err != nil {
 			return Result{}, fmt.Errorf("resolve dots for %s: %w", ref, err)
 		}
-		dots = filterExcludedDots(dots, d.settingText(ctx, "ui.dot_excluded_kinds"))
-		order := dotorder.ParseOrder(d.settingText(ctx, "ui.dot_order"))
-		layout := dotorder.ParseLayout(d.settingText(ctx, "ui.dot_layout"))
+		dots = filterExcludedDots(dots, d.store.SettingString(ctx, "ui.dot_excluded_kinds", ""))
+		order := dotorder.ParseOrder(d.store.SettingString(ctx, "ui.dot_order", ""))
+		layout := dotorder.ParseLayout(d.store.SettingString(ctx, "ui.dot_layout", ""))
 		if owner, err := d.store.Get(ctx, ref); err == nil {
 			noun, _ := d.store.Get(ctx, domain.Ref{Kind: "noun", ID: owner.Kind})
 			dotorder.Sort(dots, owner, noun.NounSchema(), propNames, order)

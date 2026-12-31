@@ -53,15 +53,11 @@ func isProjectAssignableKind(kind string) bool {
 }
 
 func (d *Dispatcher) projectInheritPaneCwdEnabled(ctx context.Context) bool {
-	return settingBool(ctx, d.store, "project.inherit_pane_cwd", true)
+	return d.store.SettingBool(ctx, "project.inherit_pane_cwd", true)
 }
 
 func (d *Dispatcher) activeProjectSettingID(ctx context.Context) string {
-	s, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "project.active"})
-	if err != nil {
-		return ""
-	}
-	pid := strings.TrimSpace(s.StringProp("value"))
+	pid := d.store.SettingString(ctx, "project.active", "")
 	if pid == "" {
 		return ""
 	}
@@ -545,7 +541,7 @@ func (d *Dispatcher) dispatchProjectContext(ctx context.Context, actionID string
 	var ctxItems []ProjectContextItem
 	var tasks []domain.Record
 
-	showCodeFiles := d.settingText(ctx, domain.CodeFileInArtifactsSetting) == "true"
+	showCodeFiles := d.store.SettingBool(ctx, domain.CodeFileInArtifactsSetting, false)
 	includeDismissed := boolArg(args, "includeDismissed", false) || boolArg(args, "all", false)
 	for _, rel := range rels {
 		if rel.Edge != EdgeInProject && rel.Edge != "projectId" {

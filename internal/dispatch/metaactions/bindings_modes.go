@@ -27,26 +27,8 @@ func boundTo(rec domain.Record, key, mode string) bool {
 	return cmp.Or(rec.StringProp("mode"), "normal") == mode && slices.Equal(strings.Fields(rec.StringProp("key")), strings.Fields(key))
 }
 
-func termkeyWarningsEnabled(ctx context.Context, st *store.Store) bool {
-	if st == nil {
-		return true
-	}
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.BindingsTermkeyWarningsSetting})
-	if err != nil {
-		return true
-	}
-	v, ok := rec.Prop("value")
-	if !ok {
-		return true
-	}
-	if b, ok := v.(bool); ok {
-		return b
-	}
-	return !strings.EqualFold(strings.TrimSpace(fmt.Sprint(v)), "false")
-}
-
 func termkeyBindWarnings(ctx context.Context, st *store.Store, key string) []string {
-	if !termkeyWarningsEnabled(ctx, st) {
+	if !st.SettingBool(ctx, domain.BindingsTermkeyWarningsSetting, true) {
 		return nil
 	}
 	if warn := keymap.TermKeyWarning(key, keymap.ReservedTermKeys()); warn != "" {

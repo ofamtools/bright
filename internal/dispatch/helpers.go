@@ -87,10 +87,10 @@ func (d *Dispatcher) describeKind(ctx context.Context, k *domain.AIKindState) {
 		k.On, k.Note = byModel, "when somebody asks for one"
 		settings = []string{"summary.mode"}
 	case domain.AITopics:
-		k.On, k.Note = d.settingText(ctx, domain.TopicsSetting) == "true", "when a turn has no topic yet"
+		k.On, k.Note = d.store.SettingBool(ctx, domain.TopicsSetting, false), "when a turn has no topic yet"
 		settings = []string{domain.TopicsSetting}
 	case domain.AIMessageCheck:
-		k.On, k.Note = d.settingText(ctx, domain.CheckerSetting) == domain.CheckerOn, "when a message looks dangerous"
+		k.On, k.Note = d.store.SettingString(ctx, domain.CheckerSetting, "") == domain.CheckerOn, "when a message looks dangerous"
 		settings = []string{domain.CheckerSetting}
 	}
 	for _, id := range append(settings, workers.DescribeProgram(ctx, d.store, k, cfg, d.judgeRequest(ctx, ""))...) {

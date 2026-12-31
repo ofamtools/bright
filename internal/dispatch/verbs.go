@@ -180,17 +180,7 @@ func VerbRecordToSpec(rec domain.Record) catalog.ActionSpec {
 // DynamicVerbsEnabled reports whether live kind="verb" projection is enabled
 // (controlled by setting:ui.dynamic_verbs; defaults to true when unset).
 func (d *Dispatcher) DynamicVerbsEnabled(ctx context.Context) bool {
-	if d.store == nil {
-		return false
-	}
-	rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dynamic_verbs"})
-	if err != nil {
-		return true
-	}
-	if raw, ok := rec.Props["value"]; ok && raw != nil {
-		return rec.BoolProp("value")
-	}
-	return true
+	return d.store != nil && d.store.SettingBool(ctx, "ui.dynamic_verbs", true)
 }
 
 // DynamicActionSpecs returns all active, non-archived kind="verb" records projected

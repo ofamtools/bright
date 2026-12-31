@@ -12,10 +12,10 @@ import (
 
 func (d *Dispatcher) ghConfig(ctx context.Context) ghcli.Config {
 	return ghcli.Config{
-		Bin:       strings.TrimSpace(d.settingText(ctx, domain.GHBinSetting)),
-		Cwd:       strings.TrimSpace(d.settingText(ctx, domain.GHCwdSetting)),
-		ConfigDir: strings.TrimSpace(d.settingText(ctx, domain.GHConfigDirSetting)),
-		Host:      strings.TrimSpace(d.settingText(ctx, domain.GHHostSetting)),
+		Bin:       d.store.SettingString(ctx, domain.GHBinSetting, ""),
+		Cwd:       d.store.SettingString(ctx, domain.GHCwdSetting, ""),
+		ConfigDir: d.store.SettingString(ctx, domain.GHConfigDirSetting, ""),
+		Host:      d.store.SettingString(ctx, domain.GHHostSetting, ""),
 	}
 }
 
@@ -39,7 +39,7 @@ func resolveGHDir(candidates ...string) string {
 // When preferConfigured is true (commands that target a repo explicitly via -R), setting:gh.cwd
 // takes precedence over inferred record directories; explicit per-call cwd always wins.
 func (d *Dispatcher) resolvePRCwd(ctx context.Context, explicitCwd string, rec domain.Record, preferConfigured bool) string {
-	cfgCwd := strings.TrimSpace(d.settingText(ctx, domain.GHCwdSetting))
+	cfgCwd := d.store.SettingString(ctx, domain.GHCwdSetting, "")
 	wtPath := ""
 	if wtID := rec.StringProp("worktreeId"); wtID != "" {
 		if wt, err := d.store.Get(ctx, domain.Ref{Kind: "worktree", ID: wtID}); err == nil {
