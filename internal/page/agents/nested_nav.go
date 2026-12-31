@@ -41,6 +41,12 @@ var nounsListed = append([]string{"turn", "decision", "question", "message", "la
 type recordVersions interface{ RecordsVersion(string) int64 }
 
 func (p *Page) nestedList(s page.Snapshot, pal render.Palette) panenav.List {
+	if _, ok := page.Background(s); ok {
+		if list, found := p.navLists[pal]; found {
+			return list
+		}
+		return p.navLists[render.DefaultPalette()]
+	}
 	opts := panenav.Options{TaskFilter: p.task, IncludeClosed: p.includeClosed, IncludePages: true, StablePanes: s != nil && s.Flag("ui.by_pane_stable_panes", true), CurrentPageID: "agents"}
 	versions, ok := s.(recordVersions)
 	if !ok {
@@ -135,6 +141,9 @@ func (p *Page) SideNav(s page.Snapshot) page.SideNav {
 		})
 	}
 	out := page.SideNav{Title: "Live Panes"}
+	if sec, ok := panenav.UnreadSection(list, activeID, pal); ok {
+		out.Sections = append(out.Sections, sec)
+	}
 	for _, sec := range order {
 		items := bySec[sec]
 		if len(items) == 0 {
@@ -153,6 +162,13 @@ func (p *Page) SideNav(s page.Snapshot) page.SideNav {
 }
 
 func (p *Page) resolveNested(list panenav.List, panes []page.Pane) (int, int, page.Pane, bool) {
+	if p.pendingRail != nil && len(list.Items) == 0 {
+		if len(panes) == 0 {
+			return -1, -1, page.Pane{}, false
+		}
+		i := clamp(p.pane, len(panes))
+		return -1, i, panes[i], true
+	}
 	rowIdx, pid := p.shell.Sync(list), p.shell.PaneID()
 	if pid == "" && len(panes) > 0 {
 		pid = panes[clamp(p.pane, len(panes))].Record.ID

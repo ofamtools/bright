@@ -17,6 +17,8 @@ const lanesAround = 4
 
 type laneRow struct {
 	lane        domain.Record
+	label, body string
+	hasDoc      bool
 	depth       int
 	isLast      bool
 	hasChildren bool
@@ -48,7 +50,13 @@ func activeScopedLanes(s page.Snapshot) []domain.Record {
 
 // buildLaneRows flattens active lanes into an expandable accordion tree.
 func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
-	all := activeScopedLanes(s)
+	if p.shown != nil {
+		return p.shown.lanes()
+	}
+	return laneRows(s, activeScopedLanes(s), p.expanded)
+}
+
+func laneRows(s page.Snapshot, all []domain.Record, expanded map[string]bool) []laneRow {
 	if len(all) == 0 {
 		return nil
 	}
@@ -64,7 +72,7 @@ func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
 	walk = func(l domain.Record, sub domain.LaneTree, depth int, isLast bool) {
 		children := forest.Children(l.ID)
 		segs, done, total := laneProgressSegments(sub)
-		exp := p.expanded != nil && p.expanded[l.ID]
+		exp := expanded[l.ID]
 		rows = append(rows, laneRow{
 			lane: l, depth: depth, isLast: isLast, hasChildren: len(children) > 0, expanded: exp,
 			segments: segs, doneCount: done, totalCount: total, allMerged: sub.AllMerged(), hasRunning: sub.HasRunning(),
@@ -168,16 +176,13 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 	}
 	contentW := max(20, w-6)
 	barColW := laneBarWidth(contentW)
-	descColW := max(16, contentW-barColW-7-3)
-	rootCount, maxSegs := 0, 1
-	for _, lr := range rows {
-		if lr.depth == 0 {
-			rootCount++
-			maxSegs = max(maxSegs, len(lr.segments))
-		}
+	var rootCount, readyCount int
+	if p.shown != nil {
+		rootCount, readyCount = p.shown.counts()
+	} else {
+		rootCount, _ = laneCounts(rows)
+		readyCount = len(domain.BuildLaneForest(activeScopedLanes(s)).ArchivableTrees(domain.StrictMergedPolicy()))
 	}
-	unitW, useGap := render.SegmentUnit(maxSegs, barColW)
-	readyCount := len(domain.BuildLaneForest(activeScopedLanes(s)).ArchivableTrees(domain.StrictMergedPolicy()))
 	focused := p.lanesOnly || (!p.stepsFocus && p.lanesFocusActive(s))
 	cur, hasCur := p.lanesHost.Current()
 	if !hasCur {
@@ -208,12 +213,42 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 		}
 	}
 
+	if p.shown != nil {
+		return declarative.Reading{Values: values, Lines: p.shown.laneLines(cur, focused)}
+	}
+	if !focused {
+		cur = -1
+	}
+	return declarative.Reading{Values: values, Lines: laneLines(s, rows, w, cur, false, false)}
+}
+
+func laneCounts(rows []laneRow) (roots, maxSegs int) {
+	maxSegs = 1
+	for _, lr := range rows {
+		if lr.depth == 0 {
+			roots++
+			maxSegs = max(maxSegs, len(lr.segments))
+		}
+	}
+	return
+}
+
+func laneLines(s page.Snapshot, rows []laneRow, w, cur int, projected, allSelected bool) []declarative.Line {
+	contentW := max(20, w-6)
+	barColW := laneBarWidth(contentW)
+	descColW := max(16, contentW-barColW-7-3)
+	_, maxSegs := laneCounts(rows)
+	unitW, useGap := render.SegmentUnit(maxSegs, barColW)
 	lines := make([]declarative.Line, len(rows))
 	for i, lr := range rows {
-		selected := focused && i == cur
+		selected := i == cur || allSelected
 		dossierLabel, dossierBody, hasDoc := "", "", false
 		if lr.expanded || selected {
-			dossierLabel, dossierBody, hasDoc = laneDossierPreview(lr, s)
+			if projected {
+				dossierLabel, dossierBody, hasDoc = lr.label, lr.body, lr.hasDoc
+			} else {
+				dossierLabel, dossierBody, hasDoc = laneDossierPreview(lr, s)
+			}
 		}
 		height := 1
 		if hasDoc {
@@ -296,7 +331,7 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 			},
 		}
 	}
-	return declarative.Reading{Values: values, Lines: lines}
+	return lines
 }
 
 func (p *Page) laneFacts(s page.Snapshot) page.Facts {
@@ -331,17 +366,33 @@ func (p *Page) revealLane(rec domain.Record, s page.Snapshot) {
 	if !p.lanesFirstEnabled(s) {
 		return
 	}
+	before := p.expansion
+	p.expandParents(rec, s)
+	if p.shown != nil && p.expansion != before {
+		p.revealAfter = page.Reveal{Record: rec}
+		return
+	}
+	p.focusLane(rec, s)
+}
+
+func (p *Page) expandParents(rec domain.Record, s page.Snapshot) {
 	for id, seen := rec.StringProp("parentId"), 0; id != "" && seen < 32; seen++ {
 		if p.expanded == nil {
 			p.expanded = map[string]bool{}
 		}
-		p.expanded[id] = true
+		if !p.expanded[id] {
+			p.expansion++
+			p.expanded[id] = true
+		}
 		parent, ok := s.Record(domain.Ref{Kind: "lane", ID: id})
 		if !ok {
 			break
 		}
 		id = parent.StringProp("parentId")
 	}
+}
+
+func (p *Page) focusLane(rec domain.Record, s page.Snapshot) {
 	p.lanesHost.Refresh(s)
 	if p.lanesHost.Focus(rec.ID) {
 		p.stepsFocus, p.runsFocus = false, false

@@ -130,7 +130,14 @@ func (p *Page) noiseFreeMaxOffset(paneID string, w, h int, s page.Snapshot) int 
 	}
 	chat, _ := noiseFreeParts(inner, pane, s)
 	viewH := max(1, chat.H-1) // bottom 1 row is the Noise-Free footer
-	lines := p.buildNoiseFreeLines(pane, inner.W, render.DefaultPalette(), s)
+	pal := render.DefaultPalette()
+	if colors, ok := s.(interface{ ProjectionPalette() render.Palette }); ok {
+		pal = colors.ProjectionPalette()
+	}
+	lines, ready := p.chatLines(pane, inner.W, pal, s)
+	if !ready {
+		return p.noiseFreeScroll[paneID]
+	}
 	return max(0, len(lines)-viewH)
 }
 
@@ -222,6 +229,9 @@ func (p *Page) paneTurnsChronological(paneID string, s page.Snapshot) []domain.R
 	if s == nil || paneID == "" {
 		return nil
 	}
+	if _, ok := page.Background(s); ok {
+		return p.turnsByPane[paneID]
+	}
 	versions, cacheable := s.(recordVersions)
 	if cacheable {
 		epoch, version := page.Version(s, "turn"), versions.RecordsVersion("turn")
@@ -230,6 +240,14 @@ func (p *Page) paneTurnsChronological(paneID string, s page.Snapshot) []domain.R
 		}
 		p.turnsEpoch, p.turnsVersion = epoch, version
 	}
+	groups := chronologicalTurns(s)
+	if cacheable {
+		p.turnsByPane = groups
+	}
+	return groups[paneID]
+}
+
+func chronologicalTurns(s page.Snapshot) map[string][]domain.Record {
 	groups := make(map[string][]domain.Record)
 	for tr := range s.Records("turn") {
 		if id := strings.TrimSpace(tr.StringProp("paneId")); id != "" && !tr.BoolProp("archived") {
@@ -241,10 +259,7 @@ func (p *Page) paneTurnsChronological(paneID string, s page.Snapshot) []domain.R
 			return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
 		})
 	}
-	if cacheable {
-		p.turnsByPane = groups
-	}
-	return groups[paneID]
+	return groups
 }
 
 func extractThinkingAndCleanResponse(tr domain.Record) (cleanResp, thinking string, inlineTools []nfToolEntry) {
@@ -432,8 +447,11 @@ func relativeAge(now, ts time.Time) string {
 }
 
 func (p *Page) buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.Snapshot) []nfLine {
+	return formatChat(pane, width, pal, s, p.paneTurnsChronological(pane.Record.ID, s))
+}
+
+func formatChat(pane page.Pane, width int, pal render.Palette, s page.Snapshot, turns []domain.Record) []nfLine {
 	opts := readNoiseFreeOptions(s)
-	turns := p.paneTurnsChronological(pane.Record.ID, s)
 	contentW := max(10, width-6) // 1 left pad + 2 gutter + 1 right pad + 2 breathing room
 
 	var arts []domain.Record
@@ -663,7 +681,7 @@ func (p *Page) drawNoiseFreePane(c page.Canvas, inner render.Rect, pane page.Pan
 	}
 
 	viewH := max(1, inner.H-1) // reserve bottom 1 row for crisp footer
-	lines := p.buildNoiseFreeLines(pane, inner.W, pal, s)
+	lines, _ := p.chatLines(pane, inner.W, pal, s)
 	total := len(lines)
 	maxOff := max(0, total-viewH)
 	off := min(p.noiseFreeScroll[pane.Record.ID], maxOff)

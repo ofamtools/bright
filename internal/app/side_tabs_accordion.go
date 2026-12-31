@@ -26,7 +26,7 @@ const (
 	sideTabsActionsSetting = "ui.side_tabs_actions"
 	sideNavItemPrefix      = "sidenav:"
 	sideNavHeadPrefix      = "sidenav_head:"
-	unreadPanePrefix       = "unread_pane:"
+	unreadPanePrefix       = panenav.UnreadPrefix
 )
 
 // sideAction describes one focusable, clickable quick-action button in the left nav rail.
@@ -115,10 +115,32 @@ func (a *App) activeSideNav() page.SideNav {
 	if !a.unifiedSideNavActive() {
 		return page.SideNav{}
 	}
+	if frame, ok := a.drawnRail(); ok {
+		return frame.nav
+	}
+	pid := a.sideNavPage()
+	nav := a.providedNav(pid)
+	if a.needsUnreadNav(pid, nav) {
+		task := ""
+		if pid == pageAgents {
+			task = a.agentsFacts().Extra["workspace"]
+		}
+		return a.unreadNav(task)
+	}
+	return nav
+}
+
+func (a *App) sideNavPage() pageID {
 	pid := a.ui.currentPage()
 	if origin, previews := a.sideTabs.Origin(); previews {
 		pid = origin.place.page
 	}
+	return pid
+}
+
+// Page providers own their selection state. Capture their published items once,
+// before a worker lays out the rail.
+func (a *App) providedNav(pid pageID) page.SideNav {
 	snap := newPageSnapshot(a)
 	var nav page.SideNav
 	if p, ok := a.hosted.page(pid); ok {
@@ -129,84 +151,23 @@ func (a *App) activeSideNav() page.SideNav {
 	if nav.Empty() {
 		nav = a.workOrPipelineSideNav(pid)
 	}
-	if a.ui.settingBool(panenav.SidebarUnreadPanesSetting, true) && (pid == pageByPane || pid == pageAgents || nav.Empty()) {
-		if sec, ok := a.unreadPanesSideNavSection(snap, pid, nav); ok {
-			if nav.Title == "" {
-				nav.Title = "Unread Panes"
-			}
-			nav.Sections = append([]page.SideNavSection{sec}, nav.Sections...)
-		}
-	}
 	return nav
 }
 
-func (a *App) hasAnyUnreadIdlePane() bool {
-	if a.mux == nil {
-		return false
-	}
-	for _, p := range a.mux.List() {
-		if p.Status == "exited" || p.Status == "running" {
-			continue
-		}
-		if p.Status == "needs_input" && !domain.IsShellHarness(p.Harness) {
-			continue
-		}
-		if a.paneUnreadTurns(p.ID) > 0 {
-			return true
-		}
-		if saved, ok := a.ui.savedPaneByID(p.ID); ok && saved.BoolProp("unread") {
-			return true
-		}
-	}
-	return false
+func (a *App) needsUnreadNav(pid pageID, nav page.SideNav) bool {
+	// Pane providers already included unread items from their own list.
+	return nav.Empty() && a.unifiedSideNavActive() &&
+		!(a.ui.settingBool(domain.NestedPaneNavSetting, true) && (pid == pageByPane || pid == pageAgents)) &&
+		a.ui.settingBool(panenav.SidebarUnreadPanesSetting, true)
 }
 
-func (a *App) unreadPanesSideNavSection(snap page.Snapshot, pid pageID, nav page.SideNav) (page.SideNavSection, bool) {
-	if !a.hasAnyUnreadIdlePane() {
-		return page.SideNavSection{}, false
-	}
+func (a *App) unreadNav(task string) page.SideNav {
 	pal := a.ui.currentPalette()
-	opts := panenav.Options{StablePanes: true}
-	if pid == pageAgents {
-		opts.TaskFilter = a.agentsFacts().Extra["workspace"]
+	list := panenav.Build(a.snapshot(), panenav.Options{StablePanes: true, TaskFilter: task}, pal)
+	if sec, ok := panenav.UnreadSection(list, "", pal); ok {
+		return page.SideNav{Title: "Unread Panes", Sections: []page.SideNavSection{sec}}
 	}
-	list := panenav.Build(snap, opts, pal)
-	activeID := ""
-	for _, sec := range nav.Sections {
-		for _, it := range sec.Items {
-			if it.Active && it.Record.Kind == "pane" {
-				activeID = it.Record.ID
-				break
-			}
-		}
-	}
-	var items []page.SideNavItem
-	for _, it := range list.Items {
-		if it.Section != panenav.SecUnread || it.IsPage() {
-			continue
-		}
-		items = append(items, page.SideNavItem{
-			ID:        unreadPanePrefix + it.PaneID,
-			Label:     it.Title,
-			Icon:      "●",
-			Tone:      "gold",
-			BarTone:   panenav.ColorTone(it.Color, pal),
-			Badge:     fmt.Sprintf("◆%d", it.Unread),
-			BadgeTone: "gold",
-			Active:    it.PaneID != "" && it.PaneID == activeID,
-			Record:    it.Record,
-		})
-	}
-	if len(items) == 0 {
-		return page.SideNavSection{}, false
-	}
-	return page.SideNavSection{
-		ID:    "unread",
-		Title: panenav.SectionName(panenav.SecUnread, true),
-		Tone:  "gold",
-		Count: len(items),
-		Items: items,
-	}, true
+	return page.SideNav{}
 }
 
 func paneIDFromSideNav(id string) (string, bool) {
@@ -340,20 +301,30 @@ func workTabIcon(id pageID) string {
 	return "·"
 }
 
+func (a *App) sideMotionTargets() []string {
+	if frame, ok := a.drawnRail(); ok {
+		return frame.targets
+	}
+	return a.unifiedSideTargets(a.sideRows())
+}
+
 // unifiedSideTargets returns all keyboard-navigable target IDs in the left rail.
 func (a *App) unifiedSideTargets(rows []sideRow) []string {
-	actions := a.sideActions()
+	return a.ui.sideNavTargets(rows, a.sideActions(), a.pagesAccordionOpen(), a.activeSideNav())
+}
+
+func (u *uiState) sideNavTargets(rows []sideRow, actions []sideAction, open bool, nav page.SideNav) []string {
 	header := []string{}
-	if a.ui.sideTabsOn() {
+	if u.sideTabsOn() {
 		header = []string{brandTarget, foldTarget}
 	}
-	if !a.unifiedSideNavActive() {
+	if !u.unifiedSideNavOn() {
 		out := make([]string, 0, len(header)+len(actions)+len(rows))
 		out = append(out, header...)
 		for _, act := range actions {
 			out = append(out, sideActionTarget(act.id))
 		}
-		return append(out, a.ui.sideTargets(rows)...)
+		return append(out, u.sideTargets(rows)...)
 	}
 	out := make([]string, 0, len(header)+len(actions)+len(rows)+8)
 	out = append(out, header...)
@@ -361,10 +332,10 @@ func (a *App) unifiedSideTargets(rows []sideRow) []string {
 		out = append(out, sideActionTarget(act.id))
 	}
 	out = append(out, pagesAccordionTarget)
-	if a.pagesAccordionOpen() {
-		out = append(out, a.ui.sideTargets(rows)...)
+	if open {
+		out = append(out, u.sideTargets(rows)...)
 	}
-	for _, sec := range a.activeSideNav().Sections {
+	for _, sec := range nav.Sections {
 		for _, item := range sec.Items {
 			out = append(out, sideNavTarget(item.ID))
 		}

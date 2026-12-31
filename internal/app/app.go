@@ -101,6 +101,7 @@ type App struct {
 	pageTabs    *pageTabs
 	decisions   *decisionNews
 	sideTabs    *sidetabs.List[sideOrigin]
+	sidePlan    sideProjection
 	tagUses     tagUses
 	moves       *pageMoves
 	runs        *runsHost

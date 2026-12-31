@@ -48,6 +48,9 @@ type Page struct {
 	shell         *panestage.Shell
 	includeClosed bool
 
+	rail                     railRequest
+	pendingRail              <-chan *Page
+	previews                 page.Previews[chatPreview, []nfLine]
 	navStamp                 string
 	navSettings              page.SettingsRead
 	navLists                 map[render.Palette]panenav.List
@@ -410,7 +413,9 @@ func (p *Page) paneCursor(n, slots int, layout string) page.Cursor {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
-	if _, settles := in.(page.Settle); !settles {
+	if _, settles := in.(page.Settle); settles {
+		p.refreshProjection(s)
+	} else {
 		p.back = ""
 	}
 	p.follow(s)

@@ -5,7 +5,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
@@ -184,15 +183,24 @@ func (a *App) pageRows() []domain.PageRow { return a.pageLayout().Rows() }
 // listedPages are the pages of the list in Bright's own order. The titles of the tasks are only
 // looked up while that group is open.
 func (a *App) listedPages() []domain.PageRow {
+	return domain.PageList(a.pageListInput(a.sideCounts(), a.sideTabs.IsOpen(domain.PagesTask)))
+}
+
+func (a *App) sideCounts() domain.PageListInput {
 	here := a.openPageID()
 	if open, previews := a.sideTabs.Origin(); previews {
 		here = open.place.customPageID
 	}
-	in := domain.PageListInput{
-		Pages: a.search.findRecords("page", ""), Asks: a.lib.openAgentQuestionCount(), NewAsks: a.newDecisions().many(), Runs: a.runsThatNeedYou(), Dirty: a.dirtyCount(),
-		Now: time.Now(), Keep: a.ui.pageTabsKeep(), NewTabs: a.ui.pageTabsOn(),
+	return domain.PageListInput{
+		NewAsks: a.newDecisions().many(), Runs: a.runsThatNeedYou(), Dirty: a.dirtyCount(),
+		Now:  a.frameTime(),
 		Here: here, Reading: a.pageTabs.reading(),
 	}
+}
+
+func (a *App) pageListInput(in domain.PageListInput, tasks bool) domain.PageListInput {
+	in.Pages, in.Asks = a.search.findRecords("page", ""), a.lib.openAgentQuestionCount()
+	in.Keep, in.NewTabs = a.ui.pageTabsKeep(), a.ui.pageTabsOn()
 	in.Pulls, in.NewPulls = a.ui.pullCounts()
 	in.Wants, in.NewWants = a.ui.wantCounts()
 	pins := a.ui.pinnedPageTokens()
@@ -205,7 +213,6 @@ func (a *App) listedPages() []domain.PageRow {
 			in.Main[i].Title = a.ui.noiseTitle()
 		}
 	}
-	tasks := a.sideTabs.IsOpen(domain.PagesTask)
 	if tasks {
 		in.TaskTitle = a.ui.taskTitleByID
 	}
@@ -220,15 +227,23 @@ func (a *App) listedPages() []domain.PageRow {
 			in.Panes = append(in.Panes, domain.PaneWork{Task: p.TaskID, Status: p.Status})
 		}
 	}
-	return domain.PageList(in)
+	return in
 }
 
 // sideRows are the lines of the list: the pages, and the heads of the groups.
-func (a *App) sideRows() []sideRow { return a.sideRowsOf(a.pageLayout()) }
+func (a *App) sideRows() []sideRow {
+	if frame, ok := a.drawnRail(); ok {
+		return frame.rows
+	}
+	return a.sideRowsOf(a.pageLayout())
+}
 
 func (a *App) sideRowsOf(l domain.PageLayout) []sideRow {
+	return planSideRows(l, a.pageOrderView(), a.sideTabs.IsOpen(domain.PagesTask))
+}
+
+func planSideRows(l domain.PageLayout, view domain.PageOrderView, tasks bool) []sideRow {
 	var rows []sideRow
-	view, tasks := a.pageOrderView(), a.sideTabs.IsOpen(domain.PagesTask)
 	for _, g := range l.Groups {
 		if g.Key != domain.PagesMain {
 			if !g.Shown() {
@@ -316,7 +331,7 @@ func (a *App) showsTask(row sideRow) bool {
 }
 
 func (a *App) sideTabsMotion() motionTarget {
-	targets := a.unifiedSideTargets(a.sideRows())
+	targets := a.sideMotionTargets()
 	w, h := a.screen.Size()
 	if !a.ui.sideTabsOn() { // a line of tabs: h and l go along it
 		return motionTarget{
@@ -553,7 +568,7 @@ func (a *App) settleSideTabs(saved [4]string, shown string) {
 	case a.inputMode() != "normal":
 		a.sideTabs.Leave()
 	default:
-		a.sideTabs.Place(a.unifiedSideTargets(a.sideRows()))
+		a.sideTabs.Place(a.sideMotionTargets())
 	}
 }
 
@@ -591,7 +606,7 @@ func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Resu
 	}
 	tab := strings.TrimSpace(domain.FormatValue(args["tab"]))
 	if tab == "" {
-		a.sideTabs.Place(a.unifiedSideTargets(a.sideRows()))
+		a.sideTabs.Place(a.sideMotionTargets())
 		tab = a.sideTabs.Row()
 	}
 	switch actionID {

@@ -81,6 +81,15 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	for pane, child := range k.Promoted {
 		p.promotedChild[pane] = child
 	}
+	if _, ok := page.Background(s); ok {
+		p.resume = &k
+		p.signalKey = ""
+		return
+	}
+	p.restoreRows(k, s)
+}
+
+func (p *Page) restoreRows(k kept, s page.Snapshot) {
 	for pane, turn := range k.Turns {
 		group := p.turnGroups(s).of(pane)
 		if at := slices.IndexFunc(group, func(t domain.Record) bool { return t.ID == turn }); at > 0 {

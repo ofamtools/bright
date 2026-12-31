@@ -166,15 +166,21 @@ func turnRecordForScope(tr domain.Record, s paneSource) domain.Record {
 
 // turnGroups is the turns of s that Feed lists, by pane.
 func (p *Page) turnGroups(s page.Snapshot) *turnGroups {
+	if _, ok := page.Background(s); !ok {
+		p.groups.update(p.filterFor(s), s)
+	}
+	return p.groups
+}
+
+func (p *Page) filterFor(s page.Snapshot) turnFilter {
 	task := ""
 	if p.taskOnly {
 		task = p.composer.Task()
 	}
-	p.groups.update(turnFilter{
+	return turnFilter{
 		unread: p.unreadOnly, starred: p.starredOnly, active: p.activeOnly, live: p.isLiveOnly(s),
 		task: task, shown: p.shown,
-	}, s)
-	return p.groups
+	}
 }
 
 func (p *Page) turnIdx(pid string, group []domain.Record, s page.Snapshot) int {
@@ -214,6 +220,9 @@ var signalNouns = append([]string{"decision", "question", "pr", "document", "sni
 
 // The filter bar counts these even when the signals list is closed.
 func (p *Page) signalStamp(s page.Snapshot) string {
+	if _, ok := page.Background(s); ok {
+		return p.signalKey
+	}
 	return fmt.Sprintf("%d %q %t %q %q %t %t", page.Version(s, signalNouns...), p.signalSettings.Stamp(s, "scope.active"), p.taskOnly, p.composer.Task(), s.Search(),
 		s.Flag("ui.scope_enabled", true), s.Flag("ui.project_filter_keep_unassigned", true))
 }

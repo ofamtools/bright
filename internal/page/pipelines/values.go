@@ -61,7 +61,7 @@ func (p *Page) layoutMetrics(s page.Snapshot, h, laneCount, runCount int, lanesF
 }
 
 func (p *Page) readPage(s page.Snapshot) declarative.Reading {
-	pipes := pipelines(s)
+	pipes := p.pipelines(s)
 	desc := ""
 	if len(pipes) > 0 {
 		hint := "(h/l pipeline · j/k select · space expand · r run · P pause/resume · tab edit steps)"
@@ -76,7 +76,7 @@ func (p *Page) readPage(s page.Snapshot) declarative.Reading {
 }
 
 func (p *Page) readTabs(s page.Snapshot) declarative.Reading {
-	pipes, cur := pipelines(s), at(p.pipe, len(pipelines(s)))
+	pipes, cur := p.pipelines(s), at(p.pipe, len(p.pipelines(s)))
 	pipeIcon, colorName := s.Style("pipeline")
 	lines := make([]declarative.Line, len(pipes))
 	for i, rec := range pipes {
@@ -131,17 +131,9 @@ func (p *Page) drawSections(at declarative.Place) {
 func (p *Page) readRuns(s page.Snapshot) declarative.Reading {
 	runs := p.runs(s)
 	sel, _ := p.selected(s)
-	steps := s.Steps(sel)
+	steps := p.steps(sel, s)
 	w, _ := p.runsHost.Size()
-	contentW := max(24, cmp.Or(w, p.lastW)-6)
-	taskColW := 34
-	if contentW < 95 {
-		taskColW = 24
-	}
-	stageColW := 9
-	if len(steps) > 0 && (contentW-taskColW-10)/len(steps) > 6 {
-		stageColW = min(11, (contentW-taskColW-10)/len(steps))
-	}
+	stageColW := stageWidth(cmp.Or(w, p.lastW), steps)
 	var headCols strings.Builder
 	for si, st := range steps {
 		headCols.WriteString(padRight(render.Truncate(fmt.Sprintf("S%d %s", si+1, shortStageWord(st.Name)), stageColW-1), stageColW))
@@ -154,6 +146,26 @@ func (p *Page) readRuns(s page.Snapshot) declarative.Reading {
 	values := func() []value.Field {
 		return []value.Field{declarative.Flag("runsFocused", focused), declarative.Text("headText", headText), declarative.Text("stagesHead", headCols.String())}
 	}
+	if p.shown != nil {
+		return declarative.Reading{Values: values, Lines: p.shown.lines(sel.ID)}
+	}
+	return declarative.Reading{Values: values, Lines: runLines(s, runs, steps, stageColW)}
+}
+
+func stageWidth(w int, steps []page.Step) int {
+	contentW := max(24, w-6)
+	taskColW := 34
+	if contentW < 95 {
+		taskColW = 24
+	}
+	stageColW := 9
+	if len(steps) > 0 && (contentW-taskColW-10)/len(steps) > 6 {
+		stageColW = min(11, (contentW-taskColW-10)/len(steps))
+	}
+	return stageColW
+}
+
+func runLines(s page.Snapshot, runs []domain.Record, steps []page.Step, stageColW int) []declarative.Line {
 	lines := make([]declarative.Line, len(runs))
 	for i, rec := range runs {
 		idx, run := i, rec
@@ -178,12 +190,12 @@ func (p *Page) readRuns(s page.Snapshot) declarative.Reading {
 			},
 		}
 	}
-	return declarative.Reading{Values: values, Lines: lines}
+	return lines
 }
 
 func (p *Page) readSteps(s page.Snapshot) declarative.Reading {
 	sel, _ := p.selected(s)
-	steps, runs := s.Steps(sel), p.runs(s)
+	steps, runs := p.steps(sel, s), p.runs(s)
 	runLabel, runTone := "No runs yet — press r to run · tab to edit steps visually", "cyan"
 	var results []page.StepResult
 	if len(runs) > 0 {

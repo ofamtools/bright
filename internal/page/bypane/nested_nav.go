@@ -379,6 +379,9 @@ func paneSideNav(title string, list panenav.List, activePaneID string, stable bo
 		})
 	}
 	out := page.SideNav{Title: title}
+	if sec, ok := panenav.UnreadSection(list, activePaneID, pal); ok {
+		out.Sections = append(out.Sections, sec)
+	}
 	for _, sec := range order {
 		items := bySec[sec]
 		if len(items) == 0 {

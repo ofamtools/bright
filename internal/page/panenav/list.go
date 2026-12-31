@@ -327,7 +327,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 	out.Items = slices.Concat(unread, needs, working, panesSec, closedItems)
 	out.SectionCounts[SecUnread], out.SectionCounts[SecNeedsYou], out.SectionCounts[SecWorking], out.SectionCounts[SecPanes], out.SectionCounts[SecClosed] = len(unread), len(needs), len(working), len(panesSec), len(closedItems)
 	if opts.IncludePages {
-		pages := buildPageItems(s, opts.CurrentPageID, pal)
+		pages := BuildPageItems(s, opts.CurrentPageID, pal)
 		out.Items = append(out.Items, pages...)
 		out.SectionCounts[SecPages] = len(pages)
 	}
@@ -539,7 +539,8 @@ func matchesSearch(it Item, matcher domain.FilterMatcher) bool {
 	return ok
 }
 
-func buildPageItems(s page.Snapshot, currentPageID string, pal render.Palette) []Item {
+// BuildPageItems resolves the shell-owned page directory independently of pane records.
+func BuildPageItems(s page.Snapshot, currentPageID string, pal render.Palette) []Item {
 	byLabel := map[string]string{}
 	if dir, ok := s.(page.PageDirectory); ok {
 		for _, pt := range dir.PageTargets() {
@@ -564,4 +565,38 @@ func buildPageItems(s page.Snapshot, currentPageID string, pal render.Palette) [
 		out = append(out, Item{Key: "page:" + id, Section: SecPages, PageID: id, PageKey: key, Title: title, Color: pal.Muted})
 	}
 	return out
+}
+
+// UnreadPrefix is the shell target for opening an unread pane and marking it read.
+const UnreadPrefix = "unread_pane:"
+
+// UnreadSection reuses the same sorted, filtered pane items as the rest of the rail.
+func UnreadSection(list List, activeID string, pal render.Palette) (page.SideNavSection, bool) {
+	var items []page.SideNavItem
+	for _, it := range list.Items {
+		if it.Section != SecUnread || it.IsPage() {
+			continue
+		}
+		items = append(items, page.SideNavItem{
+			ID:        UnreadPrefix + it.PaneID,
+			Label:     it.Title,
+			Icon:      "●",
+			Tone:      "gold",
+			BarTone:   ColorTone(it.Color, pal),
+			Badge:     fmt.Sprintf("◆%d", it.Unread),
+			BadgeTone: "gold",
+			Active:    it.PaneID != "" && it.PaneID == activeID,
+			Record:    it.Record,
+		})
+	}
+	if len(items) == 0 {
+		return page.SideNavSection{}, false
+	}
+	return page.SideNavSection{
+		ID:    "unread",
+		Title: SectionName(SecUnread, true),
+		Tone:  "gold",
+		Count: len(items),
+		Items: items,
+	}, true
 }

@@ -132,6 +132,7 @@ func (p *Page) split(w, h int) (terminals, side int, ok bool) {
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	defer p.previews.Finish(s)
 	p.drawW, p.drawH, p.drawLive = c.Area.W, c.Area.H, c.Live
 	if nestedNavEnabled(s) {
 		p.drawNested(c, s)

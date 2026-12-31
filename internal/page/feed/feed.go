@@ -41,6 +41,13 @@ const (
 
 // Page holds all private Feed page state.
 type Page struct {
+	request                        feedRequest
+	pending                        <-chan *Page
+	previews                       page.Previews[previewKey, *cardLayout]
+	reading                        declarative.Reading
+	openQuestions                  int
+	target                         domain.Record
+	resume                         *kept
 	host                           *declarative.Host
 	signalsHost                    *declarative.Host
 	turnsHost                      *declarative.Host
@@ -312,6 +319,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.composer.ReplaceBeforeCaret(in.Back, in.Text)
 		return []page.Effect{page.SaveDraft{}}
 	case page.Settle:
+		p.refreshProjection(s)
 		p.settle(in, s)
 	case page.Finished:
 		p.handleSideSpawnFinished(in, s)
@@ -438,6 +446,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) selectRow(idx int, s page.Snapshot) {
+	p.target = domain.Record{}
 	prev := p.cursor
 	if p.signalsView {
 		sigs := p.signalRecords(s)
@@ -455,6 +464,9 @@ func (p *Page) selectRow(idx int, s page.Snapshot) {
 }
 
 func (p *Page) show(rec domain.Record, s page.Snapshot) {
+	if _, ok := page.Background(s); ok {
+		p.target = rec
+	}
 	if p.signalsView {
 		return
 	}
@@ -597,6 +609,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) applyFilter(name string, s page.Snapshot) {
+	p.target = domain.Record{}
 	switch name {
 	case "signals":
 		p.signalsView = !p.signalsView
@@ -636,6 +649,9 @@ func (p *Page) applyFilter(name string, s page.Snapshot) {
 }
 
 func (p *Page) focusPane(paneID string, s page.Snapshot) {
+	if _, ok := page.Background(s); ok {
+		p.target = domain.Record{Kind: "pane", ID: paneID}
+	}
 	p.signalsView = false
 	p.unreadOnly = false
 	p.starredOnly = false

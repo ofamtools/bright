@@ -13,7 +13,6 @@ import (
 	"ofam.dev/mabuchii/internal/page/composer"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
-	"ofam.dev/mabuchii/internal/page/questions"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/value"
@@ -93,7 +92,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 		return
 	}
 
-	if questions.UnreadDecisionCount(s) > 0 && yOff+2 < in.H {
+	if p.questionCount(s) > 0 && yOff+2 < in.H {
 		yOff += 2
 	}
 	turns := p.filteredTurns(s)
@@ -140,6 +139,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	p.lastW, p.lastH = c.Area.W, c.Area.H
 	p.host.Draw(c, s)
+	p.previews.Finish(s)
 }
 
 func (p *Page) readPage(s page.Snapshot) declarative.Reading {
@@ -258,7 +258,7 @@ func (p *Page) paintBody(at declarative.Place) {
 		p.signalsHost.Draw(sub, s)
 		return
 	}
-	if openQ := questions.UnreadDecisionCount(s); openQ > 0 && y+2 < r.Y+r.H {
+	if openQ := p.questionCount(s); openQ > 0 && y+2 < r.Y+r.H {
 		c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Bg, pal.RunningBg, 0)
 		c.Screen.DrawTruncated(r.X+1, y, r.W-2, fmt.Sprintf("? %d open agent question(s) waiting on you — press g q for Questions (batch answer) · Q signals", openQ), pal.Amber, pal.RunningBg, vt.AttrBold)
 		sub.Area = render.Rect{X: r.X, Y: y + 2, W: r.W, H: max(0, (r.Y+r.H)-(y+2))}
@@ -273,24 +273,30 @@ func (p *Page) readTurns(s page.Snapshot) declarative.Reading {
 }
 
 func (p *Page) readSignals(s page.Snapshot) declarative.Reading {
+	if _, ok := page.Background(s); ok && p.reading.Values != nil {
+		return p.reading
+	}
 	sigs := p.signalRecords(s)
 	p.sigData = sigs
 	lines := make([]declarative.Line, len(sigs))
+	titles := map[string]string{}
 	for i, rec := range sigs {
-		rec := rec
+		sIcon, colName := s.Style(rec.Kind)
+		st := rec.StringProp("status")
+		task := rec.StringProp("taskId")
+		if _, found := titles[task]; !found {
+			titles[task] = render.Truncate(s.TaskTitle(task), 22)
+		}
+		fields := []value.Field{
+			declarative.Flag("starred", s.Starred(rec)),
+			declarative.Text("kindPill", " "+sIcon+" "+strings.ToUpper(rec.Kind)+" "),
+			declarative.Text("kindTone", strings.ToLower(strings.TrimSpace(colName))),
+			declarative.Text("taskTitle", titles[task]),
+			declarative.Text("title", rec.Title()), declarative.Toned("status", st, st),
+		}
 		lines[i] = declarative.Line{
 			Key: rec.Ref().String(), Record: rec,
-			Values: func() []value.Field {
-				sIcon, colName := s.Style(rec.Kind)
-				st := rec.StringProp("status")
-				return []value.Field{
-					declarative.Flag("starred", s.Starred(rec)),
-					declarative.Text("kindPill", " "+sIcon+" "+strings.ToUpper(rec.Kind)+" "),
-					declarative.Text("kindTone", strings.ToLower(strings.TrimSpace(colName))),
-					declarative.Text("taskTitle", render.Truncate(s.TaskTitle(rec.StringProp("taskId")), 22)),
-					declarative.Text("title", rec.Title()), declarative.Toned("status", st, st),
-				}
-			},
+			Values: func() []value.Field { return fields },
 		}
 	}
 	return declarative.Reading{
@@ -581,7 +587,7 @@ func (p *Page) measureColumnRow(tr domain.Record, cardBoxW int, s page.Snapshot)
 	if p.cardViewMode(tr) == viewTurns {
 		return 9 + dotRows, dotRows
 	}
-	_, _, boxH := p.layout(tr, s).measure(tr, cardInnerW, true, 0, s)
+	_, _, boxH := p.preview(tr, cardInnerW, true, 0, s)
 	return boxH + dotRows, dotRows
 }
 
@@ -594,7 +600,7 @@ func (p *Page) measureStackedCard(tr domain.Record, contentW, availH int, s page
 	if p.expanded[tr.ID] {
 		maxRespLines = max(12, availH-dotRows-6)
 	}
-	promptLines, respLines, boxH := p.layout(tr, s).measure(tr, innerW, false, maxRespLines, s)
+	promptLines, respLines, boxH := p.preview(tr, innerW, false, maxRespLines, s)
 	return promptLines, respLines, boxH + dotRows, dotRows
 }
 
@@ -785,7 +791,7 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 
 	switch viewMode {
 	case viewTurns:
-		lines := p.layout(tr, s).conversation(tr, iw, pal, s)
+		lines := p.conversation(tr, iw, pal, s)
 		scroll := p.cardScroll[cardViewKey(tr)]
 		avail := max(1, contentBottom-contentTop)
 		if scroll > max(0, len(lines)-avail) {
@@ -797,7 +803,7 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 		}
 	default:
 		rowY := contentTop
-		promptLines, respLines, _ := p.layout(tr, s).measure(tr, iw, true, 0, s)
+		promptLines, respLines, _ := p.preview(tr, iw, true, 0, s)
 		tags := tr.Tags()
 		tagReserve := 0
 		if len(tags) > 0 && contentBottom-contentTop >= 2 {

@@ -14,6 +14,11 @@ import (
 	"ofam.dev/o-edit/textedit"
 )
 
+func (d pageSnapshot) ProjectionPalette() render.Palette { return d.ui.currentPalette() }
+
+func (d pageSnapshot) BackgroundEnabled() bool { return d.app.backgroundEnabled() }
+func (a *App) backgroundEnabled() bool         { return a.projecting }
+
 // BackgroundProjection takes the page inputs on the UI thread. Only the completed
 // value crosses back, through the page's mailbox, before inBackground wakes Run.
 // Without an event loop the caller projects inline with the same page code.
@@ -64,7 +69,7 @@ func (a *App) projectionHost(now time.Time) *App {
 	w, h, full := a.mainSize()
 	window := a.reads.shown().Projection()
 	worker := &App{
-		store: a.store, mux: a.mux, projectionSize: &[3]int{w, h, full},
+		runs: a.runs.forProjection(), store: a.store, mux: a.mux, projectionSize: &[3]int{w, h, full},
 		reads: a.reads.forProjection(window), ui: a.ui.forProjection(window),
 		async: a.async.Projection(), dots: NewDotStrip(), decisions: &decisionNews{},
 		queue: a.queue.forProjection(), terms: a.terms.forProjection(),

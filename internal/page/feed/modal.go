@@ -24,6 +24,7 @@ import (
 // Card is the 70%x70% expanded card/pane modal with its independent 3-view cycle
 // (Summary / Turns / Live PTY), zoom toggle, and side-shell focus.
 type Card struct {
+	previews   page.Previews[previewKey, modalPreview]
 	host       *declarative.Host
 	page       *Page
 	ref        domain.Ref
@@ -195,6 +196,7 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 
 	switch in := in.(type) {
 	case page.Settle:
+		m.previews.Swap()
 		m.settle(in, rec, s)
 	case page.Command:
 		return m.command(in, rec, s)
@@ -262,20 +264,18 @@ func (m *Card) settle(in page.Settle, rec domain.Record, s page.Snapshot) {
 	if bodyH > dotsH+3 {
 		mainH = (footerY - dotsH) - y - 1
 	}
-	var lineCount int
-	if m.view == viewSummary {
-		if len(rec.Tags()) > 0 {
-			mainH = max(1, mainH-2)
-		}
-		if rec.Kind == "turn" {
-			lineCount = len(summaryTalkLines(rec, iw, render.Palette{}, s))
-		} else {
-			lineCount = len(exchangeLines(rec, iw, s))
-		}
-	} else {
-		turns := turnsForCard(rec, s)
-		lineCount = len(buildConversationLines(turns, iw, render.Palette{}, s))
+	if m.view == viewSummary && len(rec.Tags()) > 0 {
+		mainH = max(1, mainH-2)
 	}
+	pal := render.Palette{}
+	if colors, ok := s.(interface{ ProjectionPalette() render.Palette }); ok {
+		pal = colors.ProjectionPalette()
+	}
+	body, ready := m.body(rec, iw, pal, s)
+	if !ready {
+		return
+	}
+	lineCount := body.size()
 	avail := max(1, mainH)
 	maxScroll := max(0, lineCount-avail)
 	m.scroll = max(0, min(m.scroll, maxScroll))
@@ -425,6 +425,7 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	m.lastW = c.Area.W
 	m.host.Draw(c, s)
+	m.previews.Finish(s)
 }
 
 func (m *Card) readModal(s page.Snapshot) declarative.Reading {
@@ -552,7 +553,8 @@ func (m *Card) paintModalBody(at declarative.Place) {
 		}
 		avail := max(1, mainBody.Y+mainBody.H-rowY)
 		if rec.Kind == "turn" {
-			lines := summaryTalkLines(rec, mainBody.W, pal, s)
+			body, _ := m.body(rec, mainBody.W, pal, s)
+			lines := body.summary()
 			scroll := max(0, min(m.scroll, max(0, len(lines)-avail)))
 			shown := min(avail, len(lines)-scroll)
 			for row := 0; row < shown; row++ {
@@ -564,7 +566,8 @@ func (m *Card) paintModalBody(at declarative.Place) {
 			c.Screen.DrawTruncated(mainBody.X, rowY, mainBody.W, "LAST EXCHANGE", pal.Blue, pal.Surface, vt.AttrBold)
 			rowY++
 			avail = max(1, mainBody.Y+mainBody.H-rowY)
-			raw := exchangeLines(rec, mainBody.W, s)
+			body, _ := m.body(rec, mainBody.W, pal, s)
+			raw := body.exchange()
 			scroll := max(0, min(m.scroll, max(0, len(raw)-avail)))
 			for row := 0; row < avail && scroll+row < len(raw); row++ {
 				c.Screen.DrawTruncated(mainBody.X, rowY+row, mainBody.W, raw[scroll+row], pal.Text, pal.Surface, 0)
@@ -583,8 +586,8 @@ func (m *Card) paintModalBody(at declarative.Place) {
 		replyY = min(replyY, rowY+1)
 
 	case viewTurns:
-		turns := turnsForCard(rec, s)
-		lines := buildConversationLines(turns, mainBody.W, pal, s)
+		body, _ := m.body(rec, mainBody.W, pal, s)
+		lines := body.conversation()
 		avail := max(1, mainBody.H)
 		replyY = min(replyY, mainBody.Y+len(lines)+1)
 		scroll := max(0, min(m.scroll, max(0, len(lines)-avail)))
@@ -625,4 +628,33 @@ func (m *Card) paintModalBody(at declarative.Place) {
 			render.DrawDotDetail(c.Screen, x, dotsY+2, iw, dot, pal, pal.Surface)
 		}
 	}
+}
+
+type modalPreview struct {
+	talkLines     []talk.Line
+	exchangeLines []string
+	turns         []turnViewLine
+}
+
+func (v modalPreview) size() int                    { return len(v.talkLines) + len(v.exchangeLines) + len(v.turns) }
+func (v modalPreview) summary() []talk.Line         { return v.talkLines }
+func (v modalPreview) exchange() []string           { return v.exchangeLines }
+func (v modalPreview) conversation() []turnViewLine { return v.turns }
+
+func (m *Card) body(rec domain.Record, width int, pal render.Palette, s page.Snapshot) (modalPreview, bool) {
+	conversation := m.view == viewTurns
+	key := previewKey{ref: rec.Ref(), width: width, pal: pal, conversation: conversation}
+	format := func(frozen page.Snapshot) modalPreview {
+		if conversation {
+			return modalPreview{turns: buildConversationLines(turnsForCard(rec, frozen), width, pal, frozen)}
+		}
+		if rec.Kind == "turn" {
+			return modalPreview{talkLines: summaryTalkLines(rec, width, pal, frozen)}
+		}
+		return modalPreview{exchangeLines: exchangeLines(rec, width, frozen)}
+	}
+	if _, ok := page.Background(s); !ok {
+		return format(s), true
+	}
+	return m.previews.Read(s, key, page.Version(s), tailEpoch(s, rec), format)
 }

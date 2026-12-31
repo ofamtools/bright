@@ -193,12 +193,34 @@ func (a *App) drawModalTerminal(t page.Terminal, pal render.Palette) {
 // agent tool can take.
 const toolBarLines = 12
 
+// TailEpoch changes on pane output, independently of store publications.
+func (d pageSnapshot) TailEpoch(id string) uint64 {
+	info, _ := d.app.livePane(id)
+	return info.Epoch
+}
+
 func (a *App) recentLines(paneID string, n int) []string {
 	if paneID == "" || a.mux == nil || n <= 0 {
 		return nil
 	}
 	pane, known := a.shownRecord(domain.Ref{Kind: "pane", ID: paneID})
 	clean := known && !domain.IsShellHarness(pane.StringProp("harness")) && a.ui.settingBool(domain.CleanPaneTailSetting, true)
+	// A detached projection has no event loop to consume a later cache
+	// refresh. Read the requested tail on its worker, including cleanup.
+	if a.projectionSize != nil {
+		ask := n
+		if clean {
+			ask += toolBarLines
+		}
+		lines, err := a.mux.RecentLines(paneID, ask)
+		if err != nil {
+			return nil
+		}
+		if clean {
+			return cleanRecentLines(lines, n)
+		}
+		return lines
+	}
 	return a.async.RecentLines(a.mux, paneID, n, clean, toolBarLines, cleanRecentLines, a.markDirty)
 }
 

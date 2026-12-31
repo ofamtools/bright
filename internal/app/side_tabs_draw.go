@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/sidetabs"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
@@ -61,8 +62,9 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 		a.drawBrandBar(render.Rect{X: 0, Y: 0, W: w - 1, H: 1}, "«", 3, brandFocused, foldFocused, pal)
 	}
 	a.chrome.sideHit(render.Rect{X: w - 4, W: 3, H: 1}, "fold")
-	bottom, layout := h, a.pageLayout()
 	actions := a.sideActions()
+	plan := a.plannedSideTabs(w, sh, actions)
+	bottom, layout := h, plan.layout
 	topY := 2 // Y=0 is the brand bar; Y=1 is always a blank line below it.
 	if len(actions) > 0 {
 		topY += len(actions) + 1 // action buttons + 1 blank line below them
@@ -110,7 +112,7 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 		y++
 	}
 	if bottom > y {
-		a.drawSideRows(render.Rect{Y: y, W: w - 1, H: bottom - y}, layout, folded, pal)
+		a.drawSideRows(render.Rect{Y: y, W: w - 1, H: bottom - y}, plan, folded, pal)
 	}
 }
 
@@ -128,17 +130,10 @@ func (c *chrome) sideHit(r render.Rect, id string) {
 	c.screen.AddHit(render.HitZone{Rect: r, Scope: "shell", Kind: sideZone, ID: id, Index: -1})
 }
 
-// drawSideRows draws the lines that fit. The main pages stay while the rest scrolls, unless
-// they leave too little room. The last line then counts what is not in sight.
-func (a *App) drawSideRows(r render.Rect, layout domain.PageLayout, folded bool, pal render.Palette) {
-	rows := a.sideRowsOf(layout)
+func sideLines(rows []sideRow, layout domain.PageLayout, nav page.SideNav, open, folded, unified, tasks bool) ([]sideRow, int) {
 	lines := make([]sideRow, 0, len(rows)+8)
-	fixed, on := 0, -1
-	if a.sideTabsFocused() {
-		targets := a.unifiedSideTargets(rows)
-		on = a.sideTabs.Place(targets)
-	}
-	if a.pagesAccordionOpen() || folded {
+	fixed := 0
+	if open || folded {
 		for _, row := range rows {
 			if row.head {
 				if len(lines) > 0 && !row.line {
@@ -154,8 +149,7 @@ func (a *App) drawSideRows(r render.Rect, layout domain.PageLayout, folded bool,
 		}
 	}
 	hasSideNav := false
-	if a.unifiedSideNavActive() && !folded {
-		nav := a.activeSideNav()
+	if unified && !folded {
 		for si := range nav.Sections {
 			sec := nav.Sections[si]
 			if len(sec.Items) == 0 {
@@ -174,9 +168,23 @@ func (a *App) drawSideRows(r render.Rect, layout domain.PageLayout, folded bool,
 				lines = append(lines, sideRow{target: sideNavTarget(it.ID), navItem: &it})
 			}
 		}
-		if !hasSideNav && !a.pagesAccordionOpen() {
+		if !hasSideNav && !open {
 			lines = append(lines, sideRow{navHint: "enter/space expand"})
 		}
+	}
+
+	if hasSideNav || !open || tasks {
+		fixed = 0
+	}
+	return lines, fixed
+}
+
+// drawSideRows draws the lines that fit. The main pages stay while the rest scrolls, unless
+// they leave too little room. The last line then counts what is not in sight.
+func (a *App) drawSideRows(r render.Rect, plan sideFrame, folded bool, pal render.Palette) {
+	lines, fixed, on := plan.lines, plan.fixed, -1
+	if a.sideTabsFocused() && len(plan.targets) != 0 {
+		on = a.sideTabs.Place(plan.targets)
 	}
 	cursor := -1
 	if a.sideTabs.Dragging() && a.moves.moving() != "" {
@@ -184,7 +192,7 @@ func (a *App) drawSideRows(r render.Rect, layout domain.PageLayout, folded bool,
 	} else if on >= 0 && a.sideTabs.Row() != brandTarget && a.sideTabs.Row() != foldTarget && a.sideTabs.Row() != pagesAccordionTarget && !strings.HasPrefix(a.sideTabs.Row(), sideActionTargetPrefix) {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.target == a.sideTabs.Row() })
 	}
-	if hasSideNav || !a.pagesAccordionOpen() || a.sideTabs.IsOpen(domain.PagesTask) || r.H < fixed+sideTabsFixed {
+	if r.H < fixed+sideTabsFixed {
 		fixed = 0
 	}
 	room, top := r.H-fixed, 0
@@ -196,7 +204,7 @@ func (a *App) drawSideRows(r render.Rect, layout domain.PageLayout, folded bool,
 		}
 		top = a.sideTabs.SettleScroll(at, len(lines)-fixed, room)
 	}
-	current, taken := a.currentSideRow(layout.Rows()), a.takenNumbers()
+	current, taken := a.currentSideRow(plan.layout.Rows()), a.takenNumbers()
 	y := r.Y
 	for i, row := range lines {
 		if i >= fixed && (i < fixed+top || i >= fixed+top+room) {

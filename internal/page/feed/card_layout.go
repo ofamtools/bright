@@ -105,3 +105,58 @@ func (l *cardLayout) conversation(tr domain.Record, width int, pal render.Palett
 	}
 	return l.lines
 }
+
+// Measurements, the paint pass and the conversation view share a single
+// batch. A cold card reserves the minimum box until its preview arrives.
+type previewKey struct {
+	ref                   domain.Ref
+	width, limit          int
+	columns, conversation bool
+	pal                   render.Palette
+}
+
+func tailEpoch(s page.Snapshot, tr domain.Record) uint64 {
+	if tails, ok := s.(interface{ TailEpoch(string) uint64 }); ok {
+		if pid := tr.StringProp("paneId"); pid != "" {
+			return tails.TailEpoch(pid)
+		}
+	}
+	return 0
+}
+
+func (p *Page) preview(tr domain.Record, width int, columns bool, limit int, s page.Snapshot) ([]string, []string, int) {
+	if _, ok := page.Background(s); !ok {
+		return p.layout(tr, s).measure(tr, width, columns, limit, s)
+	}
+	key := previewKey{ref: tr.Ref(), width: width, columns: columns, limit: limit}
+	l, ok := p.previews.Read(s, key, p.request.snapshotVersion(), tailEpoch(s, tr), func(frozen page.Snapshot) *cardLayout {
+		layout := &cardLayout{}
+		layout.measure(tr, width, columns, limit, frozen)
+		return layout
+	})
+	if !ok {
+		if columns {
+			return nil, nil, 6
+		}
+		return nil, nil, 5
+	}
+	return l.summary()
+}
+
+func (l *cardLayout) summary() ([]string, []string, int) { return l.prompt, l.response, l.height }
+
+func (p *Page) conversation(tr domain.Record, width int, pal render.Palette, s page.Snapshot) []turnViewLine {
+	if _, ok := page.Background(s); !ok {
+		return p.layout(tr, s).conversation(tr, width, pal, s)
+	}
+	key := previewKey{ref: tr.Ref(), width: width, pal: pal, conversation: true}
+	l, ok := p.previews.Read(s, key, p.request.snapshotVersion(), tailEpoch(s, tr), func(frozen page.Snapshot) *cardLayout {
+		return &cardLayout{lines: buildConversationLines(turnsForCard(tr, frozen), width, pal, frozen)}
+	})
+	if !ok {
+		return nil
+	}
+	return l.conversationLines()
+}
+
+func (l *cardLayout) conversationLines() []turnViewLine { return l.lines }
