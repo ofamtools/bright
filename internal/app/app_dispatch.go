@@ -164,6 +164,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return a.openBranches(nil), true, nil
 		case pageFlatBranches:
 			return a.openFlatBranches(nil), true, nil
+		case pageDashboard:
+			return a.openDashboard(), true, nil
 		case pageUndoTree:
 			return a.openUndoTree(), true, nil
 		case pageTopics:
@@ -227,6 +229,11 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.writes", "write.list", "write.open", "write.retry", "write.dismiss":
 		res, err := a.writeAction(actionID, args)
 		return res, true, err
+	case "ui.page.dashboard":
+		return a.openDashboard(), true, nil
+	case "ui.dashboard.quick_add", "ui.dashboard.open", "ui.dashboard.next_page", "ui.dashboard.prev_page", "ui.dashboard.filter", "ui.dashboard.focus_list", "ui.dashboard.toggle_noise",
+		"ui.dashboard.toggle_read", "ui.dashboard.toggle_inspector", "ui.dashboard.inspector_down", "ui.dashboard.inspector_up", "ui.dashboard.prompt_pane", "ui.dashboard.cancel", "ui.dashboard.retry":
+		return a.dashboardAction(actionID, args), true, nil
 	case "ui.page.helpers":
 		return a.openHelpers(), true, nil
 	case "ui.page.releases":

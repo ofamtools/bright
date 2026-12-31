@@ -1,0 +1,102 @@
+package sheet
+
+import (
+	"slices"
+
+	"ofam.dev/mabuchii/internal/page/dashboard/board"
+)
+
+// Sections are the lists, once there is a board.
+func (v View) Sections() []board.Section {
+	if v.Board == nil {
+		return nil
+	}
+	return v.Board.Sections
+}
+
+// SectionOf is where a list is among them.
+func (v View) SectionOf(id string) (int, bool) {
+	at := slices.IndexFunc(v.Sections(), func(s board.Section) bool { return s.ID == id })
+	return at, at >= 0
+}
+
+// Focused is the list with the cursor.
+func (v View) Focused() (board.Section, bool) {
+	at, ok := v.SectionOf(v.Section)
+	if !ok {
+		return board.Section{}, false
+	}
+	return v.Board.Sections[at], true
+}
+
+// Row is the row with the cursor.
+func (v View) Row() (board.Row, bool) {
+	sec, ok := v.Focused()
+	at := v.Places[v.Section].Row
+	if !ok || v.OnGauges || at < 0 || at >= len(sec.Rows) {
+		return board.Row{}, false
+	}
+	return sec.Rows[at], true
+}
+
+// GaugeAt is one gauge.
+func (v View) GaugeAt(i int) (board.Gauge, bool) {
+	if v.Board == nil || i < 0 || i >= len(v.Board.Gauges) {
+		return board.Gauge{}, false
+	}
+	return v.Board.Gauges[i], true
+}
+
+// Column is the one that the cursor is in. The gauges lie over all columns and count as the first.
+func (v View) Column() int {
+	for _, c := range v.Cards {
+		if v.cardID(c) == v.Section {
+			return c.Col
+		}
+	}
+	return 0
+}
+
+func (v View) cardID(c Card) string {
+	if c.Section < 0 || c.Section >= len(v.Sections()) {
+		return ""
+	}
+	return v.Board.Sections[c.Section].ID
+}
+
+// Stops are the places of one column from top to bottom, so that a step down never leaves it.
+func (v View) Stops(col int) (out []Stop, at int) {
+	if v.Board == nil {
+		return nil, 0
+	}
+	out = append(out, Stop{Section: -1, Bottom: v.gaugeRows()})
+	for _, c := range v.Cards {
+		if c.Col != col {
+			continue
+		}
+		rows := len(v.Board.Sections[c.Section].Rows)
+		for i := range max(1, rows) {
+			if !v.OnGauges && v.cardID(c) == v.Section && i == min(v.Places[v.Section].Row, max(0, rows-1)) {
+				at = len(out)
+			}
+			next := Stop{Section: c.Section, Row: i, Top: c.Y + c.RowY + i*c.RowStep}
+			next.Bottom = next.Top + c.RowStep
+			if i == 0 {
+				next.Top = c.Y
+			}
+			if i == max(1, rows)-1 {
+				next.Bottom = c.Y + c.H
+			}
+			out = append(out, next)
+		}
+	}
+	return out, at
+}
+
+// FilterOf is the filter that the owner chose last, which the rows follow a moment later.
+func (v View) FilterOf(sec board.Section) string {
+	if f := v.Places[sec.ID].Filter; f != "" {
+		return f
+	}
+	return sec.Filter
+}

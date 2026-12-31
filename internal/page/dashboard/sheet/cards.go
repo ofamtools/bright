@@ -1,0 +1,379 @@
+package sheet
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dashboard/board"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/o-term/vt"
+
+	"github.com/mattn/go-runewidth"
+)
+
+func textWidth(text string) int { return runewidth.StringWidth(text) }
+
+// What a click can hit.
+const (
+	ZoneCard      = "dash_card"
+	ZoneRow       = "dash_row"
+	ZoneTick      = "dash_tick"
+	ZoneGauge     = "dash_gauge"
+	ZoneFilter    = "dash_filter"
+	ZonePage      = "dash_page"
+	ZoneAdd       = "dash_add"
+	ZoneDo        = "dash_do"
+	ZoneInspector = "dash_inspector"
+)
+
+const (
+	HeaderRows = 2 // the line that does not scroll, and one below it
+	titleRows  = 4 // of a card: its border, the title, the filters and a line to type on
+	twoColumns = 100
+	shareCols  = 14
+	dotCols    = 18
+)
+
+// rightColumn are the lists of the second column, when there is room for two.
+var rightColumn = []string{board.Questions, board.Flows, board.Links, board.Noise}
+
+// roomy lists have a second line for each row, and a free one below it.
+func roomy(id string) bool { return id == board.Agents || id == board.Questions }
+
+// ViewHeight is how much of the sheet shows at once.
+func (v View) ViewHeight() int { return max(1, v.sheetArea().H) }
+
+// sheetArea is what scrolls, relative to the page: below the header, beside the inspector.
+func (v View) sheetArea() render.Rect {
+	w, h := v.W, v.H-HeaderRows
+	if in := v.Inspector(v.Hidden); !v.Small() && in.W > 0 {
+		if in.X > 0 {
+			w = in.X - 1
+		} else {
+			h = in.Y - HeaderRows
+		}
+	}
+	return render.Rect{Y: HeaderRows, W: max(1, w), H: max(1, h)}
+}
+
+// Arranged is the view with the cards on the sheet, each below the last one of its column.
+func (v View) Arranged() View {
+	v.Cards = make([]Card, 0, len(v.Sections()))
+	area := v.sheetArea()
+	columns := 1
+	if area.W >= twoColumns {
+		columns = 2
+	}
+	w := (area.W - 2*(columns-1)) / columns
+	next := []int{v.gaugeRows() + 1, v.gaugeRows() + 1}
+	for i, sec := range v.Sections() {
+		c := Card{Section: i, W: w, RowY: titleRows, RowStep: 1}
+		if columns == 2 && slices.Contains(rightColumn, sec.ID) {
+			c.Col, c.X = 1, w+2
+		}
+		if roomy(sec.ID) {
+			c.RowStep = 3
+		}
+		c.Y, c.H = next[c.Col], titleRows+max(1, len(sec.Rows)*c.RowStep)+1
+		if sec.Pages > 1 {
+			c.H += 2
+		}
+		next[c.Col] += c.H + 1
+		v.Cards = append(v.Cards, c)
+	}
+	v.Height = max(next[0], next[1])
+	return v
+}
+
+// painter draws one frame. It turns a line of the sheet into one of the screen, and leaves out
+// what is scrolled away.
+type painter struct {
+	scr   *render.Screen
+	pal   render.Palette
+	view  render.Rect // of the sheet, on the screen
+	shift int
+	now   time.Time
+	live  bool
+	snap  page.Snapshot
+	bg    vt.Color
+}
+
+func (d painter) on(bg vt.Color) painter { d.bg = bg; return d }
+
+func (d painter) at(y int) (int, bool) {
+	y += d.view.Y - d.shift
+	return y, y >= d.view.Y && y < d.view.Y+d.view.H
+}
+
+func (d painter) color(tone string) vt.Color { return d.pal.SemanticColor(tone) }
+
+func (d painter) text(x, y, w int, text string, fg vt.Color, attrs vt.Attr) int {
+	if at, ok := d.at(y); ok && w > 0 {
+		return d.scr.DrawTruncated(x, at, w, text, fg, d.bg, attrs)
+	}
+	return x
+}
+
+func (d painter) link(x, y, w int, text string, fg vt.Color, attrs vt.Attr, zone render.HitZone) int {
+	if at, ok := d.at(y); ok && w > 0 {
+		zone.Scope = "page"
+		return d.scr.DrawTextHit(x, at, w, text, fg, d.bg, attrs, zone)
+	}
+	return x
+}
+
+func (d painter) pill(x, y, right int, pill board.Pill) int {
+	at, ok := d.at(y)
+	if !ok {
+		return x
+	}
+	fg := d.color(pill.Tone)
+	if end := d.scr.DrawBadge(x, at, right, pill.Text, fg, render.BlendColor(d.bg, fg, 18, d.pal.SurfaceHi), false); end > x {
+		return end + 1
+	}
+	return x
+}
+
+func (d painter) bar(x, y, w, share int, tone vt.Color) {
+	if at, ok := d.at(y); ok {
+		d.scr.DrawProgressBar(x, at, w, float64(share), tone, d.pal.Border, d.bg)
+	}
+}
+
+// box draws a card. Only the one with the focus gets a border that shows.
+func (d painter) box(r render.Rect, border vt.Color, kind, id string, index int) {
+	r.Y += d.view.Y - d.shift
+	d.scr.DrawCardBoxHitClipped(r, d.view, border, d.bg, "page", kind, id, index)
+}
+
+// Draw paints one frame from what is there, and asks for nothing.
+func (v View) Draw(c page.Canvas, s page.Snapshot) {
+	c.Screen.FillRect(c.Area, ' ', c.Palette.Text, c.Palette.Bg, 0)
+	if c.Area.H < 6 || c.Area.W < 30 {
+		return
+	}
+	at := v.sheetArea()
+	painter{scr: c.Screen, pal: c.Palette, shift: v.Scroll, now: s.Now(), live: c.Live, snap: s, bg: c.Palette.Bg,
+		view: render.Rect{X: c.Area.X, Y: c.Area.Y + at.Y, W: min(at.W, c.Area.W), H: min(at.H, c.Area.H-at.Y)}}.drawAll(v, c.Area)
+}
+
+func (d painter) drawAll(v View, area render.Rect) {
+	header := d
+	header.view, header.shift = area, 0
+	header.drawHeader(v)
+	if v.Board == nil {
+		d.text(area.X+2, v.Scroll+1, d.view.W-4, "Reading what is going on…", d.pal.Muted, vt.AttrItalic)
+		return
+	}
+	d.drawGauges(v)
+	for _, card := range v.Cards {
+		if card.Y+card.H > v.Scroll && card.Y < v.Scroll+d.view.H {
+			d.drawCard(v, card)
+		}
+	}
+	if in := v.Inspector(v.Hidden); in.W > 0 && in.H > 0 && (!v.Small() || v.Peek) {
+		in.X, in.Y = in.X+area.X, in.Y+area.Y
+		side := d.on(d.pal.Surface)
+		side.view, side.shift = in, 0
+		side.drawInspector(v)
+	}
+}
+
+func (d painter) drawCard(v View, c Card) {
+	sec := v.Board.Sections[c.Section]
+	here := d.live && !v.OnGauges && sec.ID == v.Section
+	x, y, w := d.view.X+c.X, c.Y, c.W
+	border := d.pal.Bg
+	if here {
+		border = d.pal.Focus
+	}
+	d.box(render.Rect{X: x, Y: y, W: w, H: c.H}, border, ZoneCard, sec.ID, c.Section)
+	left, right := x+2, x+w-2
+	tone := d.color(sec.Tone)
+
+	add := sec.Add
+	end := d.text(left, y+1, w-8, sec.Title, tone, vt.AttrBold)
+	meta := fmt.Sprintf("%d shown", len(sec.Rows))
+	if sec.Unread > 0 {
+		meta += fmt.Sprintf(" · %d unread", sec.Unread)
+	}
+	end = d.text(end+2, y+1, right-end-4-textWidth(add), meta, d.pal.Muted, 0)
+	if at := right - textWidth(add); add != "" && at > end+1 {
+		d.link(at, y+1, right-at, add, tone, 0, render.HitZone{Kind: ZoneAdd, ID: sec.ID})
+	}
+	if at, ok := d.at(y + 2); ok {
+		chip := left
+		for i, f := range sec.Filters {
+			chip = d.scr.DrawFilterChipHitZone(chip, at, right, fmt.Sprintf("%s %d", f.Label, f.Count), f.ID == v.FilterOf(sec), d.pal, "page", ZoneFilter, sec.ID, i)
+		}
+	}
+	if v.DraftIn == sec.ID {
+		d.drawDraft(left, y+3, right-left, v.Draft, v.Caret, tone)
+	}
+	if len(sec.Rows) == 0 {
+		empty := sec.Empty
+		if v.Search != "" || sec.Filter != board.All {
+			empty = "Nothing here fits the filter"
+		}
+		if here {
+			d.text(x+1, y+c.RowY, 1, "▌", d.pal.Focus, vt.AttrBold)
+		}
+		d.text(left+2, y+c.RowY, right-left-2, empty, d.pal.Muted, vt.AttrItalic)
+	}
+	for i, row := range sec.Rows {
+		d.row(sec, row, i, here && i == v.Places[sec.ID].Row, render.Rect{X: x + 1, Y: y + c.RowY + i*c.RowStep, W: w - 2, H: min(c.RowStep, 2)})
+	}
+	if sec.Pages > 1 {
+		d.pager(sec, v.Places[sec.ID].Page, left, y+c.H-2, right)
+	}
+}
+
+func (d painter) drawDraft(x, y, w int, text string, caret int, tone vt.Color) {
+	x = d.text(x, y, 2, "› ", tone, vt.AttrBold)
+	before := []rune(text)[:caret]
+	for textWidth(string(before)) > w-6 && len(before) > 0 { // the caret stays in sight
+		before = before[1:]
+	}
+	at := x + textWidth(string(before))
+	d.on(d.pal.SurfaceHi).text(x, y, w-2, string(before)+string([]rune(text)[caret:])+strings.Repeat(" ", max(0, w)), d.pal.Text, 0)
+	if line, ok := d.at(y); ok {
+		d.scr.SetCursor(at, line, true)
+	}
+}
+
+// row draws one row. Age, dots and progress have a column each, so they line up down the card.
+func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r render.Rect) {
+	if focused {
+		d.bg = d.pal.FocusBg
+	}
+	zone := render.HitZone{Kind: ZoneRow, ID: sec.ID, Index: i}
+	for y := r.Y; y < r.Y+r.H; y++ {
+		d.link(r.X, y, r.W, strings.Repeat(" ", r.W), d.pal.Text, 0, zone)
+		if focused {
+			d.text(r.X, y, 1, "▌", d.pal.Focus, vt.AttrBold)
+		}
+	}
+	at, seen := d.at(r.Y)
+	x, right := r.X+1, r.X+r.W-1
+	if seen {
+		d.scr.DrawStarGutter(x, at, row.Starred, d.bg, d.pal)
+		if row.Record.ID != "" {
+			d.scr.MarkRecord(row.Record, render.Rect{X: r.X, Y: at, W: r.W, H: 1})
+		}
+	}
+	x += 2
+	if row.Unread {
+		d.text(x, r.Y, 2, "●", d.pal.Gold, vt.AttrBold)
+	}
+	x += 2
+	if tone := d.color(row.Tone); sec.ID == board.Tasks {
+		d.link(x, r.Y, 2, row.Glyph, tone, vt.AttrBold, render.HitZone{Kind: ZoneTick, ID: sec.ID, Index: i})
+	} else {
+		d.text(x, r.Y, 2, row.Glyph, tone, vt.AttrBold)
+	}
+	x += 2
+
+	d.text(right-4, r.Y, 4, fmt.Sprintf("%4s", domain.Since(row.Since, d.now)), d.pal.Muted, 0)
+	right -= 6
+	wide := r.H > 1
+	if dots := min(dotCols, r.W/4); dots >= 6 && !wide {
+		d.dots(row, right-dots, r.Y, right)
+		right -= dots + 2
+	}
+	if !wide && sec.ID == board.Flows && r.W >= 64 {
+		d.share(right-shareCols, r.Y, row)
+		right -= shareCols + 2
+	}
+	if !wide && r.W >= 78 {
+		pills := right - 24
+		for i, end := 0, pills; i < len(row.Pills); i++ {
+			end = d.pill(end, r.Y, right, row.Pills[i])
+		}
+		right = pills - 1
+	}
+	fg, attrs := d.pal.Text, vt.Attr(0)
+	switch {
+	case row.Done && !row.Unread && !focused:
+		fg = d.pal.TextDim
+	case row.Unread || focused:
+		attrs = vt.AttrBold
+	}
+	if row.Pinned {
+		x = d.text(x, r.Y, 2, "⚑ ", d.color("gold"), 0)
+	}
+	d.text(x, r.Y, right-x, domain.FirstLine(row.Title), fg, attrs)
+	if wide {
+		d.second(sec, row, x, r.Y+1, r.X+r.W-1)
+	}
+}
+
+// second is the line below the title of a roomy row: progress, who works on it, and more words.
+func (d painter) second(sec board.Section, row board.Row, x, y, right int) {
+	if sec.ID == board.Agents {
+		if row.Share >= 0 {
+			d.share(x, y, row)
+			x += shareCols + 2
+		}
+		for _, pill := range append([]board.Pill{{Text: strings.ReplaceAll(row.Status, "_", " "), Tone: row.Tone}}, row.Pills...) {
+			x = d.pill(x, y, right, pill)
+		}
+	}
+	if dots := min(dotCols, (right-x)/2); dots >= 6 && len(row.Dots) > 0 {
+		d.dots(row, right-dots, y, right)
+		right -= dots + 2
+	}
+	d.text(x, y, right-x, row.Detail, d.pal.TextDim, 0)
+}
+
+// dots draws the strip that the worker made. The row that the owner steps through has the live one.
+func (d painter) dots(row board.Row, left, y, right int) {
+	at, ok := d.at(y)
+	if !ok || row.Record.ID == "" {
+		return
+	}
+	strip, style := d.strip(row)
+	page.DrawRightDots(d.scr, left-2, right, at, row.Record, d.bg, d.pal, stripOf{dots: strip, style: style})
+}
+
+func (d painter) strip(row board.Row) ([]domain.DotSpec, render.DotRenderOptions) {
+	if live, ok := d.snap.(interface {
+		ProjectedDots(domain.Record, []domain.DotSpec, render.DotRenderOptions) ([]domain.DotSpec, render.DotRenderOptions)
+	}); ok {
+		return live.ProjectedDots(row.Record, row.Dots, row.Style)
+	}
+	return row.Dots, row.Style
+}
+
+func (d painter) share(x, y int, row board.Row) {
+	if row.Share < 0 {
+		return
+	}
+	d.bar(x, y, shareCols-6, row.Share, d.color(row.Tone))
+	d.text(x+shareCols-5, y, 5, fmt.Sprintf("%5s", row.Count), d.pal.TextDim, 0)
+}
+
+func (d painter) pager(sec board.Section, now, x, y, right int) {
+	step := func(x int, label string, by int, on bool) int {
+		if !on {
+			return d.text(x, y, right-x, label, d.pal.Border, 0)
+		}
+		return d.link(x, y, right-x, label, d.color(sec.Tone), 0, render.HitZone{Kind: ZonePage, ID: sec.ID, Index: by})
+	}
+	x = step(x, "‹ Prev", -1, now > 0)
+	x = d.text(x+2, y, right-x-2, fmt.Sprintf("Page %d/%d · %d items", now+1, sec.Pages, sec.Total), d.pal.Muted, 0)
+	step(x+2, "Next ›", 1, now < sec.Pages-1)
+}
+
+// stripOf hands the dots that the worker made to the strip that all pages share.
+type stripOf struct {
+	dots  []domain.DotSpec
+	style render.DotRenderOptions
+}
+
+func (o stripOf) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return o.dots, o.style
+}

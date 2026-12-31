@@ -452,6 +452,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageRepos, true
 	case pageBranches:
 		return pageBranches, true
+	case pageDashboard:
+		return pageDashboard, true
 	case pageUndoTree:
 		return pageUndoTree, true
 	case pageWrites:

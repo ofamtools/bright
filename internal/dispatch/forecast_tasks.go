@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -24,7 +25,7 @@ func forecastSubtask(now shownNow, args map[string]any) (Forecast, bool) {
 }
 
 func (n shownNow) newTask(parentID string, needsParent bool, args map[string]any) (Forecast, bool) {
-	ref := domain.Ref{Kind: "task", ID: domain.NewID("task")}
+	ref := domain.Ref{Kind: "task", ID: cmp.Or(strArg(args, newIDArg), domain.NewID("task"))} // who asks can know it already
 	props := newTaskProps(n.Record, parentID, needsParent, args)
 	var parents []domain.Ref
 	if parentID != "" {

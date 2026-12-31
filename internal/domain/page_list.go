@@ -66,6 +66,7 @@ const WritesPageSetting = "ui.writes_page"
 // MorePages are the pages without a number. They can be pinned.
 func MorePages() []BuiltinPage {
 	return []BuiltinPage{
+		{Token: "dashboard", ID: "dashboard", Title: "Dashboard", Icon: "◈", Color: "teal", Hint: "Gauges, agent tasks, questions, tasks, panes, pipelines, links and helpers on one page", Setting: DashboardPageSetting},
 		{Token: "replay", ID: "replay", Title: "Replay", Icon: "▶", Color: "emerald", Hint: "Prompt Replay Player & Checklist Editor (g R)"},
 		{Token: "activity", ID: "activity", Title: "Activity", Icon: "≡", Color: "cyan", Hint: "Unified Chronological Activity & Background History (g x)"},
 		{Token: "prompts", ID: "prompts", Title: "Prompts", Icon: "✦", Color: "violet", Hint: "Saved Prompts & Summarize Templates (g S)"},
@@ -192,7 +193,7 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 		}
 		switch {
 		case !shown:
-		case p.Token == "today" || p.Token == "coordination" || p.Token == "branches" || p.Token == "flat_branches" || p.Token == "release_timing" || p.Token == "undo_tree" || p.Token == "prs" || p.Token == "noise" && on(PullsPageSetting):
+		case p.Token == "dashboard" || p.Token == "today" || p.Token == "coordination" || p.Token == "branches" || p.Token == "flat_branches" || p.Token == "release_timing" || p.Token == "undo_tree" || p.Token == "prs" || p.Token == "noise" && on(PullsPageSetting):
 			main = append(main, p)
 		case p.Token == "lanes" && on(LanesOwnPageSetting):
 			main = append(main, p)

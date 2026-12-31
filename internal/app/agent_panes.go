@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -220,4 +221,17 @@ func (a *App) drawPageTerminal(t page.Terminal, pal render.Palette) {
 		live:       focused && a.ui.inTerminal() && (attached == "" || attached == t.Pane),
 		label:      "pane",
 	})
+}
+
+func (a *App) livePanes() iter.Seq[domain.Record] {
+	return func(yield func(domain.Record) bool) {
+		if a.mux == nil {
+			return
+		}
+		for _, p := range a.mux.List() {
+			if !yield(paneToRecord(p)) {
+				return
+			}
+		}
+	}
 }

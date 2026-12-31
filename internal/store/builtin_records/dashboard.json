@@ -1,0 +1,34 @@
+{
+  "settings": {
+    "ui.dashboard_page": {
+      "category": "navigation",
+      "description": "Show the Dashboard (gauges, agent tasks, questions, tasks, panes, pipelines, links and helpers on one page) in the list of pages, the page picker and the page pins. Off: the page is hidden.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Page",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.dashboard_page_size": {
+      "category": "layout",
+      "description": "How many rows each list of the Dashboard shows on one page, from 1 to 50.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Rows Per List",
+      "value": 6,
+      "valueType": "int"
+    },
+    "ui.dashboard_smooth_scroll": {
+      "category": "layout",
+      "description": "Let the Dashboard glide to where it scrolls. Off: it jumps there at once.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Smooth Scrolling",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

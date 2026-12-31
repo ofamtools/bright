@@ -1,0 +1,216 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.dashboard",
+      "noun": "ui",
+      "verb": "page_dashboard",
+      "title": "Open Dashboard",
+      "description": "Open the Dashboard: gauges, agent tasks, questions, tasks, panes, pipelines, links and helpers on one page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.quick_add",
+      "noun": "ui",
+      "verb": "dashboard_quick_add",
+      "title": "Add to the list",
+      "description": "Add something to the list with the focus: type a task or a question right there, or start an agent, a lane or a link.",
+      "tier": "mid",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "+",
+      "shortLabel": "add",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.open",
+      "noun": "ui",
+      "verb": "dashboard_open",
+      "title": "Open the row",
+      "description": "Open what the cursor is on, also when it has dots to step into.",
+      "tier": "atomic",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "O",
+      "shortLabel": "open",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.next_page",
+      "noun": "ui",
+      "verb": "dashboard_next_page",
+      "title": "Next page of the list",
+      "description": "Show the next page of the list with the focus.",
+      "tier": "atomic",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "=",
+      "shortLabel": "next page",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.prev_page",
+      "noun": "ui",
+      "verb": "dashboard_prev_page",
+      "title": "Previous page of the list",
+      "description": "Show the page before in the list with the focus.",
+      "tier": "atomic",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "-",
+      "shortLabel": "prev page",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.filter",
+      "noun": "ui",
+      "verb": "dashboard_filter",
+      "title": "Filter a list",
+      "description": "Filter one list of the Dashboard. The others stay as they are.",
+      "tier": "atomic",
+      "mode": "minor.page.dashboard",
+      "shortLabel": "filter list",
+      "when": "page==dashboard",
+      "params": [
+        {
+          "name": "filter",
+          "type": "string",
+          "required": true,
+          "description": "The filter: all, or one that the list has, such as unread, running, needs, done, answered, pinned, open, idle, active, blocked, prs, docs, failed or new"
+        },
+        {
+          "name": "list",
+          "type": "string",
+          "description": "The list; without it the one with the focus"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.focus_list",
+      "noun": "ui",
+      "verb": "dashboard_focus_list",
+      "title": "Go to a list",
+      "description": "Put the cursor into one list of the Dashboard.",
+      "tier": "atomic",
+      "mode": "minor.page.dashboard",
+      "shortLabel": "go to list",
+      "when": "page==dashboard",
+      "params": [
+        {
+          "name": "list",
+          "type": "string",
+          "required": true,
+          "description": "agents, questions, tasks, panes, flows, links, helpers or noise"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.toggle_noise",
+      "noun": "ui",
+      "verb": "dashboard_toggle_noise",
+      "title": "Show or hide the noise",
+      "description": "Show or hide what other people want from you on the Dashboard. It is the setting ui.dashboard_show_noise.",
+      "tier": "atomic",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "~",
+      "shortLabel": "noise",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.toggle_read",
+      "noun": "ui",
+      "verb": "dashboard_toggle_read",
+      "title": "Mark read or unread",
+      "description": "Mark the answer, question, link or document at the cursor as read, or as unread again.",
+      "tier": "atomic",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "m",
+      "shortLabel": "read or unread",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.toggle_inspector",
+      "noun": "ui",
+      "verb": "dashboard_toggle_inspector",
+      "title": "Show or hide the inspector",
+      "description": "Show or hide the side of the Dashboard that has all of the row at the cursor.",
+      "tier": "atomic",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "|",
+      "shortLabel": "inspector",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.inspector_down",
+      "noun": "ui",
+      "verb": "dashboard_inspector_down",
+      "title": "Scroll the inspector down",
+      "description": "Show the next lines in the inspector of the Dashboard.",
+      "tier": "atomic",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "ctrl+e",
+      "shortLabel": "inspector down",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.inspector_up",
+      "noun": "ui",
+      "verb": "dashboard_inspector_up",
+      "title": "Scroll the inspector up",
+      "description": "Show the lines before in the inspector of the Dashboard.",
+      "tier": "atomic",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "ctrl+y",
+      "shortLabel": "inspector up",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.prompt_pane",
+      "noun": "ui",
+      "verb": "dashboard_prompt_pane",
+      "title": "Prompt the pane of the row",
+      "description": "Write a prompt or an answer to the pane that belongs to the row at the cursor.",
+      "tier": "mid",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "Q",
+      "shortLabel": "prompt pane",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.cancel",
+      "noun": "ui",
+      "verb": "dashboard_cancel",
+      "title": "Stop what the row runs",
+      "description": "Interrupt the agent, cancel the pipeline run or stop the helper at the cursor. It asks first where that is set.",
+      "tier": "mid",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "X",
+      "shortLabel": "cancel",
+      "when": "page==dashboard",
+      "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.retry",
+      "noun": "ui",
+      "verb": "dashboard_retry",
+      "title": "Run the row again",
+      "description": "Send the prompt of the agent again, run the failed steps of a pipeline again, or start an agent on the lane at the cursor.",
+      "tier": "mid",
+      "mode": "minor.page.dashboard",
+      "defaultKey": "W",
+      "shortLabel": "retry",
+      "when": "page==dashboard",
+      "surface": "window"
+    }
+  ]
+}

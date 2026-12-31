@@ -180,6 +180,8 @@ func (u *uiState) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, u.flatBranchesInNavigation()
 	case pageUndoTree:
 		return aux, u.undoTreeInNavigation()
+	case pageDashboard:
+		return aux, u.dashboardInNavigation()
 	default:
 		return aux, true
 	}

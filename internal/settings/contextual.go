@@ -40,6 +40,7 @@ var pagePrefixes = map[string][]string{
 	"prs":            {"ui.prs_", "prs.", "gh."},
 	"noise":          {"ui.noise_", "noise.", "prs.", "gh."},
 	"usage":          {"ui.usage_", "usage."},
+	"dashboard":      {"ui.dashboard_"},
 }
 
 var pageCategories = map[string][]string{
@@ -59,6 +60,7 @@ var pageExtras = map[string][]string{
 	"focus":     {"ui.dot_style", "ui.dot_layout", "ui.dot_order", "ui.dot_props", "ui.dot_max", "ui.scrolloff"},
 	"branches":  {"ui.scrolloff", "ui.timeline_fold"},
 	"undo_tree": {"ui.scrolloff", "ui.timeline_fold"},
+	"dashboard": {"ui.dot_style", "ui.dot_layout", "ui.dot_order", "ui.dot_props", "ui.dot_max", "ui.scrolloff"},
 	"show":      {"ui.form_layout", "ui.dot_style", "ui.dot_layout", "ui.dot_order", "ui.dot_props", "ui.dot_max", "ui.project_theme", "ui.artifacts_by_kind", "ui.show_archived", domain.ReleaseOnRecordsSetting},
 	"config":    {"ui.theme", "ui.enum_widget", "ui.form_layout", "ui.modal_filter_mode", "ui.unified_filter_modes", "ui.search_style", "ui.filter_highlight", "ui.contextual_settings", "ui.table_auto_expand_col"},
 }

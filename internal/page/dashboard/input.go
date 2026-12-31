@@ -1,0 +1,437 @@
+package dashboard
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dashboard/board"
+	"ofam.dev/mabuchii/internal/page/dashboard/sheet"
+	"ofam.dev/mabuchii/internal/page/searchbox"
+	"ofam.dev/o-edit/textedit"
+)
+
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	switch in := in.(type) {
+	case page.Settle:
+		p.settle(in, s)
+	case page.ShowHelpers:
+		p.calls = in
+	case page.Show:
+		p.reveal(in.Record)
+	case page.Reveal:
+		p.reveal(in.Record)
+	case page.Select:
+		if stops, _ := p.view.Stops(p.view.Column()); len(stops) > 0 {
+			p.moveTo(stops[max(0, min(in.Index, len(stops)-1))])
+		}
+	case page.JumpRoot:
+		p.jump(in.Delta)
+	case page.Column:
+		p.across(in.Step)
+	case page.Window:
+		if !in.Vertical {
+			p.across(in.Step)
+		}
+	case page.Wheel:
+		p.wheel(in)
+	case page.Click:
+		return p.click(in, s)
+	case page.Type:
+		if p.edit != nil {
+			p.edit.TypeRune(in.Rune)
+		}
+	case page.Edit:
+		if p.edit != nil {
+			p.edit.ApplyReadline(in.Op)
+		}
+	case page.ReplaceText:
+		if p.edit != nil {
+			p.edit.ReplaceBeforeCaret(in.Back, in.Text)
+		}
+	case page.Command:
+		return p.command(in, s)
+	}
+	return nil
+}
+
+func (p *Page) reveal(rec domain.Record) {
+	if rec.ID != "" {
+		p.show = rec.Ref()
+	}
+}
+
+// settle fits the page to its size, takes a board that is ready, and scrolls on.
+func (p *Page) settle(in page.Settle, s page.Snapshot) {
+	p.view.W, p.view.H, p.smooth = in.W, in.H, s.Flag(domain.DashboardSmoothSetting, true)
+	p.prepare(s)
+	p.view = p.view.Arranged()
+	view := p.view.ViewHeight()
+	if !p.wheeling {
+		stops, at := p.view.Stops(p.view.Column())
+		if at < len(stops) {
+			margin := min(2+in.Scrolloff, max(0, view/4))
+			p.target = min(p.target, max(0, stops[at].Top-margin))
+			p.target = max(p.target, stops[at].Bottom+margin-view)
+		}
+	}
+	p.target = max(0, min(p.target, p.view.Height-view))
+	p.wake = time.Time{}
+	if _, live := page.Background(s); !live || !p.smooth {
+		p.view.Scroll = p.target
+		return
+	}
+	if gap := p.target - p.view.Scroll; gap != 0 {
+		step := gap * 2 / 5
+		if step == 0 {
+			step = max(-1, min(gap, 1))
+		}
+		if p.view.Scroll += step; p.view.Scroll != p.target {
+			p.wake = s.Now().Add(frame)
+		}
+	}
+}
+
+func (p *Page) moveTo(to sheet.Stop) {
+	p.wheeling, p.view.Inspect, p.show = false, 0, domain.Ref{}
+	if p.view.OnGauges = to.Section < 0; p.view.OnGauges {
+		return
+	}
+	p.view.Section = p.view.Board.Sections[to.Section].ID
+	at := p.view.Places[p.view.Section]
+	at.Row = to.Row
+	p.view.Places[p.view.Section] = at
+}
+
+// jump goes to the next card of the same column.
+func (p *Page) jump(by int) {
+	stops, at := p.view.Stops(p.view.Column())
+	for ; by != 0 && len(stops) > 0; by -= sign(by) {
+		i := at + sign(by)
+		for i > 0 && i < len(stops) && (stops[i].Section == stops[at].Section || by < 0 && stops[i].Row > 0) {
+			i += sign(by)
+		}
+		if i < 0 || i >= len(stops) {
+			break
+		}
+		at = i
+	}
+	if at < len(stops) {
+		p.moveTo(stops[at])
+	}
+}
+
+func sign(n int) int { return max(-1, min(n, 1)) }
+
+// across goes to the next gauge, or to what is level with the cursor in the next column.
+func (p *Page) across(by int) {
+	if p.view.OnGauges {
+		if p.view.Board != nil {
+			p.view.Gauge = max(0, min(p.view.Gauge+by, len(p.view.Board.Gauges)-1))
+		}
+		return
+	}
+	here, at := p.view.Stops(p.view.Column())
+	there, _ := p.view.Stops(p.view.Column() + sign(by))
+	if len(there) < 2 || at >= len(here) { // only the gauges: there is no such column
+		return
+	}
+	level, best := (here[at].Top+here[at].Bottom)/2, there[1]
+	for _, to := range there[1:] {
+		if away(to, level) < away(best, level) {
+			best = to
+		}
+	}
+	p.moveTo(best)
+}
+
+func away(s sheet.Stop, y int) int { return max(s.Top-y, y-s.Bottom+1, 0) }
+
+func (p *Page) wheel(in page.Wheel) {
+	if in.Kind == sheet.ZoneInspector {
+		p.view.Inspect = max(0, p.view.Inspect+in.Delta)
+		return
+	}
+	p.wheeling = true
+	p.target = max(0, min(p.target+in.Delta, p.view.Height-p.view.ViewHeight()))
+}
+
+func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
+	row, hasRow := p.view.Row()
+	switch in.Name {
+	case "enter":
+		if g, ok := p.view.GaugeAt(p.view.Gauge); ok && p.view.OnGauges {
+			p.filterBy(g.Section, g.Filter)
+			return nil
+		}
+		if _, on := s.FocusedDot(); hasRow && !on && len(row.Dots) > 0 {
+			return []page.Effect{page.StepDots{Delta: 1}}
+		}
+		return p.open(row)
+	case "open":
+		return p.open(row)
+	case "esc":
+		p.view.Peek = false
+	case "list":
+		p.nextList(in.N)
+	case "focus_list":
+		if _, ok := p.view.SectionOf(in.Arg); !ok {
+			return refuse("There is no list " + in.Arg + " on the Dashboard now")
+		}
+		p.view.Section, p.view.OnGauges, p.wheeling, p.view.Inspect = in.Arg, false, false, 0
+	case "next_filter":
+		p.nextFilter(in.N)
+	case "filter":
+		if sec, ok := p.view.Focused(); !ok || !slices.ContainsFunc(sec.Filters, func(f board.Filter) bool { return f.ID == in.Arg }) {
+			return refuse("This list has no filter " + in.Arg)
+		}
+		p.filterBy(p.view.Section, in.Arg)
+	case "turn":
+		p.turn(p.view.Section, in.N)
+	case "inspector":
+		if where := p.view.Inspector(true); where.W == 0 || p.view.Small() {
+			p.view.Peek = !p.view.Peek
+		} else {
+			p.view.Hidden = !p.view.Hidden
+		}
+		p.view.Inspect = 0
+	case "inspect_scroll":
+		p.view.Inspect = max(0, p.view.Inspect+in.N)
+	case "add":
+		return p.add(s)
+	case "leave":
+		return p.leave()
+	case "save":
+		return p.save(s)
+	case "noise":
+		on := !s.Flag(domain.DashboardShowNoiseSetting, false)
+		return []page.Effect{page.Patch{Ref: domain.Ref{Kind: "setting", ID: domain.DashboardShowNoiseSetting}, Props: map[string]any{"value": on}, Status: true}}
+	case "read":
+		return p.toggleRead(row, s)
+	case "prompt":
+		if row.Pane == "" {
+			return refuse("No pane belongs to this")
+		}
+		pane, ok := s.Current(domain.Ref{Kind: "pane", ID: row.Pane})
+		if !ok || !s.PaneAlive(row.Pane) {
+			return refuse("The pane of this has ended")
+		}
+		return []page.Effect{page.Reply{Record: pane}}
+	case "cancel":
+		return cancel(row, s)
+	case "retry":
+		return retry(row, s)
+	}
+	return nil
+}
+
+func refuse(why string) []page.Effect { return []page.Effect{page.Status{Text: why, IsErr: true}} }
+
+func (p *Page) open(row board.Row) []page.Effect {
+	switch {
+	case row.Call != 0:
+		return []page.Effect{page.GoTo{Page: "helpers"}}
+	case row.Record.ID == "":
+		return nil
+	case row.Record.Kind == "turn", row.Record.Kind == "pane":
+		return []page.Effect{page.Follow{Record: row.Record}}
+	}
+	return []page.Effect{page.Open{Ref: row.Record.Ref()}}
+}
+
+func (p *Page) nextList(by int) {
+	n := len(p.view.Sections())
+	if at, ok := p.view.SectionOf(p.view.Section); ok {
+		p.view.Section = p.view.Board.Sections[((at+by)%n+n)%n].ID
+	}
+	p.view.OnGauges, p.wheeling, p.view.Inspect = false, false, 0
+}
+
+func (p *Page) nextFilter(by int) {
+	sec, ok := p.view.Focused()
+	if !ok || p.view.OnGauges {
+		return
+	}
+	n := len(sec.Filters)
+	at := slices.IndexFunc(sec.Filters, func(f board.Filter) bool { return f.ID == p.view.FilterOf(sec) })
+	p.filterBy(sec.ID, sec.Filters[((max(0, at)+by)%n+n)%n].ID)
+}
+
+func (p *Page) filterBy(section, filter string) {
+	p.view.Places[section] = sheet.Place{Filter: filter}
+	p.view.Section, p.view.OnGauges, p.wheeling, p.view.Inspect = section, false, false, 0
+}
+
+func (p *Page) turn(section string, by int) {
+	i, ok := p.view.SectionOf(section)
+	if !ok {
+		return
+	}
+	at := p.view.Places[section]
+	at.Page, at.Row = max(0, min(at.Page+by, p.view.Board.Sections[i].Pages-1)), 0
+	p.view.Places[section] = at
+	p.view.Section, p.view.OnGauges, p.wheeling, p.view.Inspect = section, false, false, 0
+}
+
+// add starts something new in the list with the focus: a line to type on, or a form.
+func (p *Page) add(s page.Snapshot) []page.Effect {
+	p.view.OnGauges, p.wheeling = false, false
+	switch p.view.Section {
+	case board.Tasks, board.Questions:
+		p.edit, p.view.DraftIn = textedit.New(""), p.view.Section
+		return []page.Effect{page.Mode{Insert: true}}
+	case board.Agents, board.Panes:
+		return []page.Effect{page.Ask{Action: "pane.spawn", Args: map[string]any{}}}
+	case board.Helpers, board.Noise:
+		p.view.Section, p.edit, p.view.DraftIn = board.Tasks, textedit.New(""), board.Tasks
+		return []page.Effect{page.Mode{Insert: true}}
+	}
+	sec, _ := p.view.Focused()
+	return []page.Effect{page.Bound{Action: "record.create", Args: map[string]any{"kind": sec.NewKind}}}
+}
+
+func (p *Page) leave() []page.Effect {
+	p.edit, p.view.DraftIn = nil, ""
+	return []page.Effect{page.Mode{}}
+}
+
+func (p *Page) save(s page.Snapshot) []page.Effect {
+	if p.edit == nil {
+		return p.leave()
+	}
+	text, in := strings.TrimSpace(p.edit.String()), p.view.DraftIn
+	out := p.leave()
+	if text == "" {
+		return out
+	}
+	p.filterBy(in, board.All) // where the newest stands
+	if in == board.Questions {
+		return append(out, page.Run{Action: "question.ask", Args: map[string]any{"title": text, "questionKind": "my_question", "direction": "from_user"}})
+	}
+	p.show = domain.Ref{Kind: "task", ID: domain.NewID("task")}
+	args := map[string]any{"title": text, "newId": p.show.ID}
+	if project := page.DefaultProjectID(s); project != "" {
+		args["projectId"] = project
+	}
+	return append(out, page.Run{Action: "task.create", Args: args})
+}
+
+func (p *Page) toggleRead(row board.Row, s page.Snapshot) []page.Effect {
+	props := map[string]any{"unread": !row.Unread}
+	switch row.Record.Kind {
+	case "turn", "pane": // all that its agent said counts
+		news := row.News
+		if len(news) == 0 && row.Record.Kind == "turn" {
+			news = []string{row.Record.ID}
+		}
+		var out []page.Effect
+		for _, id := range news {
+			out = append(out, page.Run{Action: "turn.toggle_read", Args: map[string]any{"id": id, "unread": !row.Unread}})
+		}
+		if len(out) == 0 {
+			return refuse("Its agent has said nothing yet")
+		}
+		return append(out, page.Status{Text: map[bool]string{true: "Marked read", false: "Marked unread"}[row.Unread]})
+	case "question", "page":
+	case "pr":
+		props = map[string]any{"seenAt": s.Now().UTC().Format(time.RFC3339)}
+	case "link", "document":
+		props = map[string]any{"reviewStatus": "unreviewed"}
+		if row.Unread {
+			props = map[string]any{"reviewStatus": "reviewed", "unread": false}
+		}
+	default:
+		return refuse("This is neither read nor unread")
+	}
+	return []page.Effect{page.Patch{Ref: row.Record.Ref(), Props: props, Status: true}}
+}
+
+func cancel(row board.Row, s page.Snapshot) []page.Effect {
+	switch {
+	case row.Call != 0 && row.Status == domain.AIRunning:
+		return []page.Effect{page.Bound{Action: "helper.stop", Args: map[string]any{"number": strconv.FormatInt(row.Call, 10)}}}
+	case row.Record.Kind == "run":
+		return []page.Effect{page.Bound{Action: "pipeline.cancel", Args: map[string]any{"runId": row.Record.ID}}}
+	case row.Pane != "" && s.PaneAlive(row.Pane):
+		return []page.Effect{page.Bound{Action: "pane.interrupt", Args: map[string]any{"id": row.Pane}}}
+	}
+	return refuse("Nothing runs here that could be stopped")
+}
+
+func retry(row board.Row, s page.Snapshot) []page.Effect {
+	switch {
+	case row.Record.Kind == "run":
+		return []page.Effect{page.Bound{Action: "run.retry_failed", Args: map[string]any{"id": row.Record.ID}}}
+	case row.Record.Kind == "lane":
+		return []page.Effect{page.Bound{Action: "lane.start_agent", Args: map[string]any{"id": row.Record.ID}}}
+	case row.Prompt != "" && row.Pane != "" && s.PaneAlive(row.Pane):
+		return []page.Effect{page.Prompt{Title: "Send this prompt again", Body: s.PaneTitle(row.Pane), Initial: row.Prompt,
+			Action: "pane.send", Arg: "text", Args: map[string]any{"id": row.Pane, "submit": true}}}
+	case row.Prompt != "":
+		return []page.Effect{page.Ask{Action: "pane.spawn", Args: map[string]any{"prompt": row.Prompt}}}
+	}
+	return refuse("There is nothing here to run again")
+}
+
+// click has the zones that the page draws. The last one drawn wins, so a chip wins over its card.
+func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
+	var out []page.Effect
+	if p.edit != nil {
+		out = p.leave()
+	}
+	if in.Kind == sheet.ZoneRow || in.Kind == sheet.ZoneTick {
+		if at, ok := p.view.SectionOf(in.ID); ok {
+			p.moveTo(sheet.Stop{Section: at, Row: in.Index})
+		}
+	}
+	row, _ := p.view.Row()
+	switch in.Kind {
+	case sheet.ZoneRow:
+		if in.Double {
+			out = append(out, p.open(row)...)
+		}
+	case sheet.ZoneTick:
+		action := "task.complete"
+		if row.Done {
+			action = "task.cycle_status"
+		}
+		out = append(out, page.Run{Action: action, Args: map[string]any{"id": row.Record.ID}})
+	case sheet.ZoneCard:
+		out = append(out, p.command(page.Command{Name: "focus_list", Arg: in.ID}, s)...)
+	case sheet.ZoneGauge:
+		p.view.Gauge = in.Index
+		if g, ok := p.view.GaugeAt(in.Index); ok {
+			p.filterBy(g.Section, g.Filter)
+		}
+	case sheet.ZoneFilter:
+		if at, ok := p.view.SectionOf(in.ID); ok && in.Index < len(p.view.Board.Sections[at].Filters) {
+			p.filterBy(in.ID, p.view.Board.Sections[at].Filters[in.Index].ID)
+		}
+	case sheet.ZonePage:
+		p.turn(in.ID, in.Index)
+	case sheet.ZoneAdd:
+		p.view.Section = in.ID
+		out = append(out, p.add(s)...)
+	case sheet.ZoneDo:
+		out = append(out, p.command(page.Command{Name: in.ID}, s)...)
+	}
+	return out
+}
+
+// Found are the rows of the cursor that a search marks.
+func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	stops, _ := p.view.Stops(p.view.Column())
+	var out []int
+	for i, at := range stops {
+		if at.Section < 0 || at.Row >= len(p.view.Board.Sections[at.Section].Rows) {
+			continue
+		}
+		if searchbox.Matches(match, p.view.Search, p.view.Board.Sections[at.Section].Rows[at.Row].Title) {
+			out = append(out, i)
+		}
+	}
+	return out, true
+}

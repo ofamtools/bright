@@ -303,9 +303,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 		kind := "task"
-		if f, _ := a.hostedFacts(); f.NewKind != "" {
+		if f, _ := a.hostedFacts(); f.NewKind != "" && f.NewKind != "pane" {
 			kind = f.NewKind
-		} else if a.ui.onPage(pageAgents) {
+		} else if f.NewKind == "pane" || a.ui.onPage(pageAgents) {
 			a.openSpawnDialog()
 			return
 		} else if a.ui.onPage(pagePipelines) {

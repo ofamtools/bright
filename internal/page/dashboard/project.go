@@ -1,0 +1,123 @@
+package dashboard
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dashboard/board"
+	"ofam.dev/mabuchii/internal/page/dashboard/reading"
+	"ofam.dev/mabuchii/internal/page/searchbox"
+)
+
+// The nouns that the lists read. What the dots read is stamped apart, by the board itself.
+var readNouns = append([]string{"turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
+	"link", "pr", "document", "page", "noun", "scope"}, page.ProjectNouns...)
+
+var readSettings = []string{"ui.dashboard_*", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, "scope.active"}
+
+const frame = 16 * time.Millisecond
+
+// controlsNow is what the owner chose, and dataNow the state of what the lists read.
+func (p *Page) controlsNow(s page.Snapshot) string {
+	filters, pages := p.controls()
+	return fmt.Sprint(filters, pages, p.size, " ", searchbox.Mode(s, "*"), " ", s.Search(), " ", p.show)
+}
+
+func (p *Page) dataNow(s page.Snapshot) string {
+	var revision string
+	if host, ok := page.Background(s); ok {
+		revision = host.ProjectionRevision()
+	}
+	return fmt.Sprint(page.Version(s, readNouns...), " ", revision, " ", p.read.Stamp(s, readSettings...), " ", callStamp(p.calls))
+}
+
+func callStamp(calls page.ShowHelpers) string {
+	var b strings.Builder
+	fmt.Fprint(&b, calls.Err)
+	for _, c := range calls.View.Calls {
+		fmt.Fprint(&b, " ", c.ID, c.State)
+	}
+	return b.String()
+}
+
+// prepare takes a board that is ready and asks for a new one when the data or a choice is another.
+// The page goes on with the board it has meanwhile, so no key ever waits.
+func (p *Page) prepare(s page.Snapshot) {
+	if now := s.Search(); now != p.view.Search {
+		p.view.Search = now
+		for id, at := range p.view.Places {
+			at.Page, at.Row = 0, 0
+			p.view.Places[id] = at
+		}
+	}
+	p.size = pageSize(s)
+	if p.pending != nil {
+		select {
+		case done := <-p.pending:
+			p.pending = nil
+			if p.askedFor == p.controlsNow(s) {
+				p.adopt(done, p.askedFor, p.askedData, s)
+			}
+		default:
+			return
+		}
+	}
+	controls, data := p.controlsNow(s), p.dataNow(s)
+	if p.view.Board != nil && p.madeFor == controls && p.madeData == data && p.view.Board.DotStamp == page.Version(s, p.view.Board.DotNouns...) {
+		return
+	}
+	filters, pages := p.controls()
+	query := board.Query{Filters: filters, Pages: pages, Size: p.size, Noise: s.Flag(domain.DashboardShowNoiseSetting, false),
+		Show: p.show, Calls: p.calls.View.Calls}
+	if p.calls.Err != nil {
+		query.CallErr = p.calls.Err.Error()
+	}
+	if host, ok := page.Background(s); ok {
+		ready := make(chan *board.Board, 1)
+		if host.BackgroundProjection(func(frozen page.Snapshot) { ready <- reading.Read(frozen, query) }) {
+			p.pending, p.askedFor, p.askedData = ready, controls, data
+			return
+		}
+	}
+	p.adopt(reading.Read(s, query), controls, data, s)
+}
+
+// adopt shows a new board and keeps the cursor on the same record. A list can have fewer pages than
+// before, or have turned to the record to show, so the choices follow the board.
+func (p *Page) adopt(done *board.Board, controls, data string, s page.Snapshot) {
+	was, had := p.view.Row()
+	had = had && p.madeFor == controls // another filter or page begins at its first row
+	p.view.Board = done
+	for _, sec := range done.Sections {
+		at := p.view.Places[sec.ID]
+		at.Filter, at.Page = sec.Filter, sec.Page
+		for i, row := range sec.Rows {
+			if had && sec.ID == p.view.Section && row.Call == was.Call && row.Record.Ref() == was.Record.Ref() {
+				at.Row = i
+			}
+		}
+		at.Row = max(0, min(at.Row, len(sec.Rows)-1))
+		if sec.At >= 0 {
+			p.show = domain.Ref{}
+			at.Row, p.view.Section, p.view.OnGauges, p.wheeling = sec.At, sec.ID, false, false
+		}
+		p.view.Places[sec.ID] = at
+	}
+	if _, ok := p.view.SectionOf(p.view.Section); !ok {
+		p.view.Section = board.Agents
+	}
+	p.madeFor, p.madeData = p.controlsNow(s), data
+}
+
+func pageSize(s page.Snapshot) int {
+	setting, _ := s.Record(domain.Ref{Kind: "setting", ID: domain.DashboardPageSizeSetting})
+	size, err := strconv.Atoi(strings.TrimSpace(domain.FormatValue(setting.Props["value"])))
+	if err != nil {
+		size = 6
+	}
+	return max(1, min(size, 50))
+}

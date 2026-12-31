@@ -24,6 +24,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/confirm"
 	"ofam.dev/mabuchii/internal/page/coordination"
 	"ofam.dev/mabuchii/internal/page/custom"
+	"ofam.dev/mabuchii/internal/page/dashboard"
 	"ofam.dev/mabuchii/internal/page/data"
 	"ofam.dev/mabuchii/internal/page/diff"
 	"ofam.dev/mabuchii/internal/page/editor"
@@ -142,6 +143,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageBranches:      branches.Spec(),
 		pageFlatBranches:  flatbranches.Spec(),
 		pageUndoTree:      undotree.Spec(),
+		pageDashboard:     dashboard.Spec(),
 		pageWrites:        writes.Spec(),
 		pageLanes:         lanes.Spec(),
 		pageReleases:      releases.Spec(),
@@ -949,19 +951,6 @@ func (a *App) recordOr(ref domain.Ref, saved func() (domain.Record, bool)) (doma
 		return rec, true
 	}
 	return a.virtualFSRecord(ref)
-}
-
-func (a *App) livePanes() iter.Seq[domain.Record] {
-	return func(yield func(domain.Record) bool) {
-		if a.mux == nil {
-			return
-		}
-		for _, p := range a.mux.List() {
-			if !yield(paneToRecord(p)) {
-				return
-			}
-		}
-	}
 }
 
 func (u *uiState) nounSchemas() []domain.NounSchema { return u.cachedSchemas() }

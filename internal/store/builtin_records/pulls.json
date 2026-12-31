@@ -176,6 +176,7 @@
       "category": "feed",
       "description": "Include the Noise (urusai / うるさい) section on the unified Dashboard page when enabled.",
       "pages": [
+        "dashboard",
         "noise"
       ],
       "title": "Show Urusai (Noise) on Dashboard",

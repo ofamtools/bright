@@ -72,6 +72,14 @@
       "title": "Custom Page Mode",
       "when": "page==custom_page"
     },
+    "minor.page.dashboard": {
+      "description": "Page-scoped bindings and overrides active on the Dashboard page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Dashboard Page Mode",
+      "when": "page==dashboard"
+    },
     "minor.page.data": {
       "description": "Page-scoped bindings and overrides active on the Data Explorer page.",
       "enabled": true,
