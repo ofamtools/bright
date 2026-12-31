@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.463","since":"v0.3.462",
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_agent_task_status_badge","title":"Dashboard Agent Task Status Badge","value":true}}
+,{"what":"new","now":{"id":"ui.dashboard_needs_you_include_agent_tasks","title":"Dashboard Need You Includes Agent Tasks","value":true}}
+]},
 {"version":"v0.3.462","since":"v0.3.461",
 "settings":[
 {"what":"new","now":{"id":"signals.auto_answer_spawned_questions","title":"Auto-Answer Spawned #ask Questions","value":true}}

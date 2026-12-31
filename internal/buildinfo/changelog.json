@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.463",
+  "date": "2026-12-31",
+  "summary": "Dashboard Agent tasks status badges & need you scoreboard alignment",
+  "changes": [
+    {
+      "text": "Dashboard Agent tasks status badges & need you scoreboard alignment",
+      "look": "Agent tasks rows now show high-contrast Line-1 status badges (opt-out via ui.dashboard_agent_task_status_badge) and the top 'need you' tile includes waiting Agent tasks (opt-out via ui.dashboard_needs"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.462",
   "date": "2026-12-31",
   "summary": "Omni-Composer: spawn live panes on & #ask[:small|medium|large] with #profile routing",

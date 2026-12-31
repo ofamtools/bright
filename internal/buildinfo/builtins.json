@@ -1,4 +1,4 @@
-{"version":"v0.3.462",
+{"version":"v0.3.463",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1502,6 +1502,7 @@
 ,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
 ,{"id":"ui.dashboard_active_pipelines_max","title":"Dashboard Active Pipelines Max Rows","value":4}
 ,{"id":"ui.dashboard_active_pipelines_strip","title":"Dashboard Live Releases & Pipelines Strip","value":true}
+,{"id":"ui.dashboard_agent_task_status_badge","title":"Dashboard Agent Task Status Badge","value":true}
 ,{"id":"ui.dashboard_agent_tasks_sort","title":"Dashboard Agent Tasks Sort Order","value":"newest"}
 ,{"id":"ui.dashboard_agent_tasks_source","title":"Dashboard Agent Tasks Box","value":"agent_tasks"}
 ,{"id":"ui.dashboard_big_digits","title":"Dashboard Scoreboard Big Digits","value":true}
@@ -1512,6 +1513,7 @@
 ,{"id":"ui.dashboard_helpers_page_size","title":"Dashboard Helpers Per Page","value":3}
 ,{"id":"ui.dashboard_inspector_prev_turn_while_waiting","title":"Dashboard Inspector Previous Turn While Waiting","value":true}
 ,{"id":"ui.dashboard_links_include_documents","title":"Documents in Dashboard Links","value":false}
+,{"id":"ui.dashboard_needs_you_include_agent_tasks","title":"Dashboard Need You Includes Agent Tasks","value":true}
 ,{"id":"ui.dashboard_omni_composer","title":"Dashboard One-Prompt Omni-Composer","value":true}
 ,{"id":"ui.dashboard_omni_composer_lines","title":"Dashboard Omni-Composer Textarea Lines","value":4}
 ,{"id":"ui.dashboard_omni_focus_on_open","title":"Dashboard Omni-Composer Auto-Focus on Open","value":false}
