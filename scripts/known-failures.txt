@@ -1,4 +1,1 @@
-TestComposerSwitchesToTheThread
-TestIdleComposerIsOneLine
-TestTasksDrawerFocusAndOutlinerEditing
 TestTasksPageWithManyLanesStaysInsideTheFrameBudget

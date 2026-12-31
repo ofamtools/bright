@@ -147,6 +147,7 @@ func TestTheOpenHubTabIsUnderlined(t *testing.T) {
 
 func TestIdleComposerIsOneLine(t *testing.T) {
 	u := newHub(t, 200, 40)
+	u.set("setting", "ui.tasks_active_panes_dock", "value", false)
 	u.shipTask()
 	last := func() []string {
 		lines := strings.Split(strings.TrimRight(u.hub(), "\n"), "\n")

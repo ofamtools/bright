@@ -285,16 +285,22 @@ func TestTasksDrawerFocusAndOutlinerEditing(t *testing.T) {
 		t.Fatalf("enter in insert failed: editing=%v idx=%d count=%d", a.tasksEditing(), a.taskCursorIdx(), len(a.ui.cache.tasks))
 	}
 
-	// 5. `esc` on a BLANK task leaves insert mode inside the modal (does NOT close modal) and DOES NOT delete the blank task!
+	// 5. `enter` on a blank task keeps it as a spacer and opens a trailing blank below (idx 3);
+	// `esc` on that trailing newly created blank trims only the trailing blank while keeping the
+	// Tasks modal open and preserving the kept blank spacer at idx 2.
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if !a.tasksEditing() || a.taskCursorIdx() != 3 || len(a.ui.cache.tasks) != 5 {
+		t.Fatalf("enter on blank spacer failed: editing=%v idx=%d count=%d", a.tasksEditing(), a.taskCursorIdx(), len(a.ui.cache.tasks))
+	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	if a.tasksEditing() || a.ui.majorMode != "normal" || !a.tasksModalOpen() || a.ui.overlayInsert {
 		t.Fatalf("esc should exit insert mode while keeping Tasks modal open: editing=%v mode=%s overlay=%s overlayInsert=%v", a.tasksEditing(), a.ui.majorMode, a.ui.overlay, a.ui.overlayInsert)
 	}
-	if len(a.ui.cache.tasks) != 4 || a.ui.cache.tasks[2].StringProp("title") != "" {
-		t.Fatalf("esc must preserve blank task, got count=%d title=%q", len(a.ui.cache.tasks), a.ui.cache.tasks[2].StringProp("title"))
+	if len(a.ui.cache.tasks) != 4 || a.taskCursorIdx() != 2 || a.ui.cache.tasks[2].StringProp("title") != "" {
+		t.Fatalf("esc must trim trailing blank and preserve kept spacer, got count=%d idx=%d title=%q", len(a.ui.cache.tasks), a.taskCursorIdx(), a.ui.cache.tasks[2].StringProp("title"))
 	}
 
-	// 6. Re-enter INSERT on the blank task and press `backspace` -> deletes blank task & jumps to end of previous ("Inserted")
+	// 6. Re-enter INSERT on the kept blank spacer and press `backspace` -> deletes blank task & jumps to end of previous ("Inserted")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	a.HandleKeyForTest(keymap.Key{Name: "backspace"})
 	if f := a.tasksFacts(); !a.tasksEditing() || a.taskCursorIdx() != 1 || f.Extra["editText"] != "Inserted" || f.Caret != len("Inserted") {
@@ -302,13 +308,25 @@ func TestTasksDrawerFocusAndOutlinerEditing(t *testing.T) {
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 
-	// 7. `O` inserts a new blank task in the SAME spot (idx 1), pushing "Inserted" down to idx 2
+	// 7. `O` inserts a new blank task in the SAME spot (idx 1); immediate `esc` cancels/trims it,
+	// while typing and pressing `esc` commits it at idx 1 and pushes "Inserted" down to idx 2.
 	a.HandleKeyForTest(keymap.Key{Name: "O", Rune: 'O'})
 	if !a.tasksEditing() || a.taskCursorIdx() != 1 {
 		t.Fatalf("O failed: editing=%v idx=%d", a.tasksEditing(), a.taskCursorIdx())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if a.ui.cache.tasks[1].StringProp("title") != "" || a.ui.cache.tasks[2].StringProp("title") != "Inserted" {
+	if len(a.ui.cache.tasks) != 3 || a.taskCursorIdx() != 1 || a.ui.cache.tasks[1].StringProp("title") != "Inserted" {
+		t.Fatalf("esc after empty O should trim blank and keep Inserted at idx 1: count=%d idx=%d [1]=%q", len(a.ui.cache.tasks), a.taskCursorIdx(), a.ui.cache.tasks[1].StringProp("title"))
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "O", Rune: 'O'})
+	if !a.tasksEditing() || a.taskCursorIdx() != 1 {
+		t.Fatalf("second O failed: editing=%v idx=%d", a.tasksEditing(), a.taskCursorIdx())
+	}
+	for _, r := range "Above" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.cache.tasks[1].StringProp("title") != "Above" || a.ui.cache.tasks[2].StringProp("title") != "Inserted" {
 		t.Fatalf("O did not push current task down: [1]=%q [2]=%q", a.ui.cache.tasks[1].StringProp("title"), a.ui.cache.tasks[2].StringProp("title"))
 	}
 }

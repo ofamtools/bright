@@ -1060,7 +1060,11 @@ func TestComposerSwitchesToTheThread(t *testing.T) {
 	u.compose("look here")
 	u.press("enter")
 	u.wantInsert(false)
-	u.wantText("thread tab", u.hub(), "look here", "ASK-1", "ASK-5")
+	hub := u.hub()
+	u.wantText("thread tab", hub, "look here", "ASK-5")
+	u.wantNoText("thread tab", hub, "DOC-1")
+	u.press("g", "g")
+	u.wantText("thread tab top", u.hub(), "ASK-1")
 }
 
 func TestComposerPasteBracketsAndHistory(t *testing.T) {
