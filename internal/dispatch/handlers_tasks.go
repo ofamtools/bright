@@ -558,6 +558,9 @@ func (d *Dispatcher) createTaskRecord(ctx context.Context, parentID string, requ
 		}
 	}
 	props := newTaskProps(d.saved(ctx), parentID, requireParent, args)
+	if body, ok := props["body"].(string); ok {
+		props["body"] = d.rewriteMarkdownLinks(ctx, body)
+	}
 	rec, err := d.store.Create(ctx, "task", strArg(args, newIDArg), props)
 	if err != nil {
 		return domain.Record{}, err

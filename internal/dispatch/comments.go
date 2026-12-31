@@ -79,6 +79,7 @@ func (c commentDraft) props(find finder, paneID string, args map[string]any, def
 }
 
 func (d *Dispatcher) createCommentRecord(ctx context.Context, args map[string]any, draft commentDraft) (domain.Record, error) {
+	draft.body = d.rewriteMarkdownLinks(ctx, draft.body)
 	props := draft.props(d.saved(ctx), d.callerPaneID(ctx, args), args, store.IsByAgent(ctx))
 	targetRef, taskID := draft.about(), draft.task()
 	parent, isReply := draft.answers()

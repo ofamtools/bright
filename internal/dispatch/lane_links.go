@@ -35,6 +35,22 @@ func (d *Dispatcher) currentStorePaneID(ctx context.Context) string {
 	return pid
 }
 
+// currentStoreLaneID returns $MABUCHII_LANE_ID / $MAB_LANE_ID only when that lane exists
+// in this dispatcher's store, keeping isolated tests hermetic while auto-wiring live sessions.
+func (d *Dispatcher) currentStoreLaneID(ctx context.Context) string {
+	if d.store == nil {
+		return ""
+	}
+	lid := domain.Env("LANE_ID")
+	if lid == "" {
+		return ""
+	}
+	if _, err := d.store.Get(ctx, domain.Ref{Kind: "lane", ID: lid}); err != nil {
+		return ""
+	}
+	return lid
+}
+
 // laneAncestors walks parentId upward from laneRec (nearest parent first, root last)
 // with cycle protection.
 func (d *Dispatcher) laneAncestors(ctx context.Context, laneRec domain.Record) []domain.Record {

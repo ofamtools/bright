@@ -203,14 +203,14 @@ func LinkSummarizePrompt(rec domain.Record) string {
 }
 
 func (d *Dispatcher) createQuestionRecord(ctx context.Context, item, outer map[string]any, title, qKind, dir, groupID, groupTitle string, groupOrder int) (domain.Record, error) {
-	ans := strArg(item, "answer")
+	ans := d.rewriteMarkdownLinks(ctx, strArg(item, "answer"))
 	st := "open"
 	if ans != "" {
 		st = "answered"
 	}
 	taskID, paneID := strArg(outer, "taskId"), strArg(outer, "paneId")
 	props := map[string]any{
-		"title": title, "details": strArg(item, "details"), "questionKind": qKind, "direction": dir,
+		"title": title, "details": d.rewriteMarkdownLinks(ctx, strArg(item, "details")), "questionKind": qKind, "direction": dir,
 		"choices": choicesOf(item), "recommended": strArg(item, "recommended"), "several": several(item),
 		"laneId": laneOf(outer), "groupId": groupID, "groupTitle": groupTitle,
 		"status": st, "answer": ans, "taskId": taskID, "paneId": paneID,

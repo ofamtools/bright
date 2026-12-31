@@ -93,7 +93,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if pageKind != "markdown" && pageKind != "blocks" && pageKind != "extension" && pageKind != "pane" {
 			return Result{}, true, fmt.Errorf("unsupported page kind %q (expected markdown, blocks, extension, or pane)", pageKind)
 		}
-		props := map[string]any{"title": title, "pageKind": pageKind, "body": strArg(args, "body")}
+		props := map[string]any{"title": title, "pageKind": pageKind, "body": d.rewriteMarkdownLinks(ctx, strArg(args, "body"))}
 		copyNonEmptyArgs(props, args, "summary", "slug", "projectId", "binary", "command", "extensionId")
 		if origin := strings.ToLower(strings.TrimSpace(strArg(args, "origin"))); origin != "" {
 			if origin != "requested" && origin != "auto" {
@@ -112,20 +112,25 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		}
 		taskID := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), domain.Env("TASK_ID"))
 		paneID, slug := d.callerPaneID(ctx, args), strings.TrimSpace(strArg(args, "slug"))
+		targetID, existingPage, foundExisting := d.resolvePageCreateTarget(ctx, title, slug)
+		if targetID != "" && strings.TrimSpace(domain.FormatValue(props["slug"])) == "" {
+			props["slug"] = targetID
+		}
+		if foundExisting {
+			d.preservePageCheckboxes(ctx, existingPage, props, boolArg(args, "resetChecks", false))
+		}
 		if taskID != "" {
 			props["taskId"] = taskID
 		}
 		if paneID != "" {
-			if slug == "" || strArg(args, "paneId") != "" {
-				props["paneId"] = paneID
-			} else if existing, gerr := d.store.Get(ctx, domain.Ref{Kind: "page", ID: slug}); gerr != nil || strings.TrimSpace(existing.StringProp("paneId")) == "" {
+			if !foundExisting || strArg(args, "paneId") != "" || strings.TrimSpace(existingPage.StringProp("paneId")) == "" {
 				props["paneId"] = paneID
 			}
 		}
 		var rec domain.Record
 		var err error
-		if slug != "" {
-			rec, err = d.store.Upsert(ctx, "page", slug, props)
+		if targetID != "" {
+			rec, err = d.store.Upsert(ctx, "page", targetID, props)
 		} else {
 			rec, err = d.store.Create(ctx, "page", "", props)
 		}
@@ -173,6 +178,12 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 				return Result{}, true, fmt.Errorf("unsupported page origin %q (expected requested or auto)", origin)
 			}
 			patch["origin"] = origin
+		}
+		if body, ok := patch["body"].(string); ok {
+			patch["body"] = d.rewriteMarkdownLinks(ctx, body)
+		}
+		if existing, gerr := d.store.Get(ctx, domain.Ref{Kind: "page", ID: id}); gerr == nil {
+			d.preservePageCheckboxes(ctx, existing, patch, boolArg(args, "resetChecks", false))
 		}
 		rec, err := d.patchWithRules(ctx, domain.Ref{Kind: "page", ID: id}, patch)
 		if err != nil {

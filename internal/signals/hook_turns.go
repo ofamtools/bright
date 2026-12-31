@@ -289,6 +289,9 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 		if strings.TrimSpace(typed.StringProp("initiatedBy")) == "" {
 			props["initiatedBy"] = domain.TurnInitiatedByForPane(pane)
 		}
+		if lid := cmp.Or(strings.TrimSpace(pane.StringProp("laneId")), strings.TrimSpace(ev.LaneID)); lid != "" && strings.TrimSpace(typed.StringProp("laneId")) == "" {
+			props["laneId"] = lid
+		}
 		if typed.StringProp("prompt") != text {
 			if _, titled := typed.Props["title"]; titled {
 				props["title"] = promptTitle(text)

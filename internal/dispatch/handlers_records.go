@@ -87,6 +87,12 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			delete(props, "projectId")
 		}
 		filedKind := domain.FiledAs(kind, strArg(args, "id"), props)
+		d.rewriteMarkdownProps(ctx, filedKind, props)
+		if filedKind == "lane" && strings.TrimSpace(domain.FormatValue(props["orchestratorPaneId"])) == "" {
+			if pid := d.callerPaneID(ctx, nil); pid != "" {
+				props["orchestratorPaneId"] = pid
+			}
+		}
 		if dedup.IsReviewableKind(filedKind) {
 			chk := review.CheckCapture(ctx, d.store, filedKind, props, explicitProjs)
 			if chk.Ignored {
@@ -139,7 +145,24 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if err := d.resolveProperties(ctx, ref.Kind, props, true); err != nil {
 			return Result{}, true, err
 		}
-		rec, err := d.setPropertyWithRules(ctx, ref, key, props[key])
+		if d.isMarkdownWriteProp(ctx, ref.Kind, key) {
+			if s, ok := props[key].(string); ok {
+				props[key] = d.rewriteMarkdownLinks(ctx, s)
+			}
+		}
+		var (
+			rec domain.Record
+			err error
+		)
+		if ref.Kind == "task" && key == "title" {
+			if patch, ok := d.taskTitlePreservePatch(ctx, ref, domain.FormatValue(props[key])); ok {
+				rec, err = d.patchWithRules(ctx, ref, patch)
+			} else {
+				rec, err = d.setPropertyWithRules(ctx, ref, key, props[key])
+			}
+		} else {
+			rec, err = d.setPropertyWithRules(ctx, ref, key, props[key])
+		}
 		if err != nil {
 			return Result{}, true, err
 		}

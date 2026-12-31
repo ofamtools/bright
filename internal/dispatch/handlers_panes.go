@@ -39,6 +39,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		laneID, parentID := strings.TrimSpace(strArg(args, "laneId")), strings.TrimSpace(strArg(args, "parentId"))
 		orchestratorPaneID := cmp.Or(strings.TrimSpace(strArg(args, "orchestratorPaneId")), parentID, d.currentStorePaneID(ctx))
 		parentID = cmp.Or(parentID, orchestratorPaneID)
+		if laneID == "" {
+			laneID = d.defaultSpawnLaneID(ctx, parentID)
+		}
 		prompt := d.stripPrompt(ctx, strArg(args, "prompt"))
 		skipLaneWarn := boolArg(args, "_skipLaneWarn", false)
 

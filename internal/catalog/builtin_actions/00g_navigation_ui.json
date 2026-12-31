@@ -198,6 +198,11 @@
             "auto"
           ],
           "description": "Page origin: requested (default, owner-requested — preserved by Housekeeping) or auto (automated/release report — eligible for Housekeeping auto-archive once its pane ends)"
+        },
+        {
+          "name": "resetChecks",
+          "type": "bool",
+          "description": "When true, do not preserve previously ticked [x] checkboxes or done checklist items when updating an existing page"
         }
       ]
     },
@@ -265,6 +270,11 @@
             "auto"
           ],
           "description": "Page origin: requested (owner-requested) or auto (automated/system-generated)"
+        },
+        {
+          "name": "resetChecks",
+          "type": "bool",
+          "description": "When true, do not preserve previously ticked [x] checkboxes or done checklist items when updating the page"
         }
       ],
       "single": true

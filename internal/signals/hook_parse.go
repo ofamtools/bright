@@ -117,6 +117,7 @@ type HookIngestResult struct {
 
 	PaneID      string         `json:"paneId"`
 	TaskID      string         `json:"taskId,omitempty"`
+	LaneID      string         `json:"laneId,omitempty"`
 	State       string         `json:"state,omitempty"`
 	TurnID      string         `json:"turnId,omitempty"`
 	Created     int            `json:"created"`

@@ -1,5 +1,13 @@
 {
   "settings": {
+    "pages.preserve_checked_boxes": {
+      "category": "navigation",
+      "description": "Preserve owner-ticked Markdown checkboxes ([x]) and declarative checklist items (done=true) when page.create or page.update rewrites an existing page, unless resetChecks=true is passed.",
+      "pages": ["pages"],
+      "title": "Preserve Checked Boxes on Page Updates",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.pages_page": {
       "category": "navigation",
       "description": "Show Pages in navigation to browse, pin, hide and restore built-in and custom pages.",

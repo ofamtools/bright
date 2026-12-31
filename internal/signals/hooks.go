@@ -33,8 +33,9 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	now := e.now()
 	paneID := strings.TrimSpace(ev.PaneID)
 	taskID := strings.TrimSpace(ev.TaskID)
+	laneID := strings.TrimSpace(ev.LaneID)
 
-	// Inherit taskId from the stored pane record if not provided on the hook payload.
+	// Inherit taskId and laneId from the stored pane record if not provided on the hook payload.
 	var existingPane domain.Record
 	hasExistingPane := false
 	if paneID != "" {
@@ -44,10 +45,14 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			if taskID == "" {
 				taskID = strings.TrimSpace(pRec.StringProp("taskId"))
 			}
+			if laneID == "" {
+				laneID = strings.TrimSpace(pRec.StringProp("laneId"))
+			}
 		}
 		e.recordHookTime(paneID, now)
 	}
 	res.TaskID = taskID
+	res.LaneID = laneID
 
 	// An event in a tool's own format is about a known turn, or it is not for this pane.
 	// Subagent events are never about the parent pane's main conversation and must not
@@ -108,6 +113,9 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if taskID != "" && (!hasExistingPane || strings.TrimSpace(existingPane.StringProp("taskId")) == "") {
 			paneProps["taskId"] = taskID
 		}
+		if laneID != "" && (!hasExistingPane || strings.TrimSpace(existingPane.StringProp("laneId")) == "") {
+			paneProps["laneId"] = laneID
+		}
 		if ev.SessionID != "" {
 			paneProps["sessionId"] = strings.TrimSpace(ev.SessionID)
 		}
@@ -115,6 +123,15 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			paneProps["transcriptPath"] = strings.TrimSpace(ev.TranscriptPath)
 		}
 		_, _ = e.store.Upsert(ctx, "pane", paneID, paneProps)
+		if laneID != "" {
+			laneRef := domain.Ref{Kind: "lane", ID: laneID}
+			if laneRec, lerr := e.store.Get(ctx, laneRef); lerr == nil {
+				_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "works_on", laneRef, nil)
+				if strings.TrimSpace(laneRec.StringProp("paneId")) == "" && paneID != strings.TrimSpace(laneRec.StringProp("orchestratorPaneId")) {
+					_, _ = e.store.Patch(ctx, laneRef, map[string]any{"paneId": paneID})
+				}
+			}
+		}
 	}
 
 	// 2. Update newest turn with structured hook summary/response & props (takes precedence over raw VT).
@@ -149,6 +166,9 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			}
 			if len(ev.CommandResults) > 0 {
 				patch["commandResults"] = ev.CommandResults
+			}
+			if laneID != "" && strings.TrimSpace(tr.StringProp("laneId")) == "" {
+				patch["laneId"] = laneID
 			}
 			_, _ = e.store.Patch(ctx, tr.Ref(), patch)
 		}

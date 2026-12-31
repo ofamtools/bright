@@ -1,5 +1,12 @@
 {
   "settings": {
+    "web.auto_rewrite_markdown_links": {
+      "category": "system",
+      "description": "Automatically rewrite file:// links, existing local absolute path links, and inline backticked file paths in Mabuchii Markdown writes (pages, questions, comments, records) into canonical mabu web url links when the Web UI base URL is known.",
+      "title": "Auto-Rewrite Local Paths to Web Links in Markdown",
+      "value": true,
+      "valueType": "bool"
+    },
     "web.listen_lan": {
       "category": "system",
       "description": "Bind the local Web UI server to 0.0.0.0:<port> (default 7420) instead of 127.0.0.1:<port> so phones, tablets, and other devices on the same Wi-Fi/LAN can connect. Authentication (token or password) is still required.",
