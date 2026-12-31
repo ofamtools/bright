@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.414",
+  "date": "2026-12-31",
+  "summary": "Infra: Inject MABUCHII_DB/MABUCHII_SOCKET into spawned panes + pane.rotate",
+  "changes": [
+    {
+      "text": "Infra: Inject MABUCHII_DB/MABUCHII_SOCKET into spawned panes + pane.rotate",
+      "look": "Spawned panes now automatically inherit host MABUCHII_DB and MABUCHII_SOCKET so bare mabu CLI calls target the active store, and new in-place pane.rotate (clear/compact + handoff/prompt) rotates live "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.413",
   "date": "2026-12-31",
   "summary": "Inspector Wave 2a+2b: Focused ai_call, source_read, file & noun records",

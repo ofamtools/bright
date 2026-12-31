@@ -1,4 +1,4 @@
-{"version":"v0.3.413",
+{"version":"v0.3.414",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1174,6 +1174,9 @@
 ,{"id":"pane.let_messages_through","title":"Let Messages Through Until I Am Back","value":false}
 ,{"id":"pane.message_queue","title":"Messages to Panes","value":"when away"}
 ,{"id":"pane.program_keys","title":"Keys as the Program in a Pane Asks","value":true}
+,{"id":"pane.rotate_poll_ms","title":"Pane Rotate Idle Poll Interval (ms)","value":200}
+,{"id":"pane.rotate_reset_wait_ms","title":"Pane Rotate Reset Wait (ms)","value":1500}
+,{"id":"pane.rotate_timeout_sec","title":"Pane Rotate Idle Timeout (sec)","value":60}
 ,{"id":"pane.set_draft_aside","title":"Set Your Draft Aside While You Are Away","value":true}
 ,{"id":"pane.shell_message_minutes","title":"Ask Again for a Plain Shell After (minutes)","value":60}
 ,{"id":"panes.nightly_archive_enabled","title":"Nightly Pane Auto-Archive","value":true}
@@ -1873,6 +1876,7 @@
 ,{"id":"pane.pick_layout","title":"Pick mux layout","key":"g l"}
 ,{"id":"pane.restart","title":"Restart agent pane"}
 ,{"id":"pane.resume_new","title":"Resume conversation in new pane"}
+,{"id":"pane.rotate","title":"Rotate pane context in place"}
 ,{"id":"pane.run_shell","title":"Run shell command","key":"!"}
 ,{"id":"pane.send","title":"Send prompt to pane","key":"r"}
 ,{"id":"pane.send_prompt","title":"Send saved prompt to pane"}
