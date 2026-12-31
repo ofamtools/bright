@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.417",
+  "date": "2026-12-31",
+  "summary": "Inspector Wave 3a+3b: Sub-region focus (ByPane, Nouns, Custom) & file/step records",
+  "changes": [
+    {
+      "text": "Inspector Wave 3a+3b: Sub-region focus (ByPane, Nouns, Custom) & file/step records",
+      "look": "ByPane badges/topics, Nouns pages/actions, Custom embedded rows, changed-file rows (Dirty/Branches/Pull/Show), and step rows (Runs/Queues/OneRelease) now expose truthful focused records for Inspector "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.416",
   "date": "2026-12-31",
   "summary": "Inspector Wave 4a+4b: System, Audio, Sandbox & About cards across 9 pages",
