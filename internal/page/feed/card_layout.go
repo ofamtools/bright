@@ -117,7 +117,7 @@ type previewKey struct {
 
 func tailEpoch(s page.Snapshot, tr domain.Record) uint64 {
 	if tails, ok := s.(interface{ TailEpoch(string) uint64 }); ok {
-		if pid := tr.StringProp("paneId"); pid != "" {
+		if pid := cardPaneID(tr); pid != "" {
 			return tails.TailEpoch(pid)
 		}
 	}

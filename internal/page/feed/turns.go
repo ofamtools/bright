@@ -118,7 +118,7 @@ func effectiveCardStatus(tr domain.Record, s paneSource) string {
 }
 
 func effectiveTurnTaskID(tr domain.Record, s paneSource) string {
-	if pid := tr.StringProp("paneId"); pid != "" {
+	if pid := cardPaneID(tr); pid != "" {
 		if saved, ok := savedPane(pid, s); ok {
 			if _, hasTask := saved.Props["taskId"]; hasTask {
 				if tid := strings.TrimSpace(saved.StringProp("taskId")); tid != "" {
@@ -142,7 +142,7 @@ func isTurnOrPaneStarred(tr domain.Record, s paneSource) bool {
 	if tr.BoolProp("starred") {
 		return true
 	}
-	if pid := tr.StringProp("paneId"); pid != "" {
+	if pid := cardPaneID(tr); pid != "" {
 		if saved, ok := savedPane(pid, s); ok && saved.BoolProp("starred") {
 			return true
 		}
@@ -252,18 +252,18 @@ func (p *Page) signalRecords(s page.Snapshot) []domain.Record {
 	return out
 }
 
+// turnsForCard is all turns of the pane of a card, newest first. A turn without others stands
+// alone; any other record, such as a pane that was never asked anything, has none.
 func turnsForCard(tr domain.Record, s page.Snapshot) []domain.Record {
-	pid := tr.StringProp("paneId")
-	if pid == "" {
-		return []domain.Record{tr}
-	}
 	var out []domain.Record
-	for t := range s.Records("turn") {
-		if t.StringProp("paneId") == pid {
-			out = append(out, t)
+	if pid := cardPaneID(tr); pid != "" {
+		for t := range s.Records("turn") {
+			if t.StringProp("paneId") == pid {
+				out = append(out, t)
+			}
 		}
 	}
-	if len(out) == 0 {
+	if len(out) == 0 && tr.Kind == "turn" {
 		return []domain.Record{tr}
 	}
 	slices.SortStableFunc(out, newestFirst)
@@ -281,7 +281,7 @@ const (
 // turnTail is what a place offers a turn's view as @tail: the last lines of its pane.
 func turnTail(tr domain.Record, n int, s page.Snapshot) domain.Facts {
 	var tail []string
-	if pid := tr.StringProp("paneId"); pid != "" {
+	if pid := cardPaneID(tr); pid != "" {
 		tail = s.RecentLines(pid, n)
 	}
 	return view.Tail("feed", tail)

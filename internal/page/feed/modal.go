@@ -552,9 +552,8 @@ func (m *Card) paintModalBody(at declarative.Place) {
 			rowY += 2
 		}
 		avail := max(1, mainBody.Y+mainBody.H-rowY)
-		if rec.Kind == "turn" {
-			body, _ := m.body(rec, mainBody.W, pal, s)
-			lines := body.summary()
+		body, _ := m.body(rec, mainBody.W, pal, s)
+		if lines := body.summary(); rec.Kind == "turn" || len(lines) > 0 {
 			scroll := max(0, min(m.scroll, max(0, len(lines)-avail)))
 			shown := min(avail, len(lines)-scroll)
 			for row := 0; row < shown; row++ {
@@ -563,16 +562,13 @@ func (m *Card) paintModalBody(at declarative.Place) {
 			c.Screen.DrawScrollBadge(mainBody.X+mainBody.W, rowY, scroll, shown, len(lines), pal, pal.Surface)
 			rowY += shown
 		} else {
-			c.Screen.DrawTruncated(mainBody.X, rowY, mainBody.W, "LAST EXCHANGE", pal.Blue, pal.Surface, vt.AttrBold)
-			rowY++
-			avail = max(1, mainBody.Y+mainBody.H-rowY)
-			body, _ := m.body(rec, mainBody.W, pal, s)
-			raw := body.exchange()
-			scroll := max(0, min(m.scroll, max(0, len(raw)-avail)))
-			for row := 0; row < avail && scroll+row < len(raw); row++ {
-				c.Screen.DrawTruncated(mainBody.X, rowY+row, mainBody.W, raw[scroll+row], pal.Text, pal.Surface, 0)
+			plain := body.exchange()
+			scroll := max(0, min(m.scroll, max(0, len(plain)-avail)))
+			shown := min(avail, len(plain)-scroll)
+			for row := 0; row < shown; row++ {
+				plain[scroll+row].draw(c.Screen, mainBody.X, rowY+row, mainBody.W, pal.Surface, pal)
 			}
-			rowY += min(avail, len(raw)-scroll)
+			rowY += shown
 		}
 		if primaryShell != nil && primaryShell.StringProp("runStatus") != "exited" && rowY+2 < mainBody.Y+mainBody.H {
 			rowY++
@@ -630,15 +626,34 @@ func (m *Card) paintModalBody(at declarative.Place) {
 	}
 }
 
+// paneTailLines is how much of its terminal a pane without turns shows in place of an answer.
+const paneTailLines = 24
+
+func titledLines(title string, text []string, pal render.Palette) []turnViewLine {
+	out := []turnViewLine{{text: title, fg: pal.Blue, attrs: vt.AttrBold}}
+	for _, l := range text {
+		out = append(out, turnViewLine{text: l, fg: pal.Text})
+	}
+	return out
+}
+
+func noTurnsLines(rec domain.Record, pal render.Palette) []turnViewLine {
+	text := "No turns yet"
+	if cardPaneID(rec) != "" {
+		text += " — switch to 3 PTY to view terminal"
+	}
+	return []turnViewLine{{text: text, fg: pal.TextDim}}
+}
+
 type modalPreview struct {
 	talkLines     []talk.Line
-	exchangeLines []string
+	exchangeLines []turnViewLine
 	turns         []turnViewLine
 }
 
 func (v modalPreview) size() int                    { return len(v.talkLines) + len(v.exchangeLines) + len(v.turns) }
 func (v modalPreview) summary() []talk.Line         { return v.talkLines }
-func (v modalPreview) exchange() []string           { return v.exchangeLines }
+func (v modalPreview) exchange() []turnViewLine     { return v.exchangeLines }
 func (v modalPreview) conversation() []turnViewLine { return v.turns }
 
 func (m *Card) body(rec domain.Record, width int, pal render.Palette, s page.Snapshot) (modalPreview, bool) {
@@ -646,12 +661,26 @@ func (m *Card) body(rec domain.Record, width int, pal render.Palette, s page.Sna
 	key := previewKey{ref: rec.Ref(), width: width, pal: pal, conversation: conversation}
 	format := func(frozen page.Snapshot) modalPreview {
 		if conversation {
-			return modalPreview{turns: buildConversationLines(turnsForCard(rec, frozen), width, pal, frozen)}
+			turns := turnsForCard(rec, frozen)
+			if len(turns) == 0 {
+				return modalPreview{turns: noTurnsLines(rec, pal)}
+			}
+			return modalPreview{turns: buildConversationLines(turns, width, pal, frozen)}
 		}
-		if rec.Kind == "turn" {
+		switch rec.Kind {
+		case "turn":
 			return modalPreview{talkLines: summaryTalkLines(rec, width, pal, frozen)}
+		case "pane":
+			if turns := turnsForCard(rec, frozen); len(turns) > 0 {
+				return modalPreview{talkLines: summaryTalkLines(turns[0], width, pal, frozen)}
+			}
+			tail := frozen.RecentLines(rec.ID, paneTailLines)
+			if len(tail) == 0 {
+				return modalPreview{exchangeLines: noTurnsLines(rec, pal)}
+			}
+			return modalPreview{exchangeLines: titledLines("RECENT TERMINAL", tail, pal)}
 		}
-		return modalPreview{exchangeLines: exchangeLines(rec, width, frozen)}
+		return modalPreview{exchangeLines: titledLines("LAST EXCHANGE", exchangeLines(rec, width, frozen), pal)}
 	}
 	if _, ok := page.Background(s); !ok {
 		return format(s), true
