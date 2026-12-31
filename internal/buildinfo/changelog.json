@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.450",
+  "date": "2026-12-31",
+  "summary": "Fix CI Wave 2: fix App tests stack overflow panic & Parts 0-3 regressions",
+  "changes": [
+    {
+      "text": "Fix CI Wave 2: fix App tests stack overflow panic & Parts 0-3 regressions",
+      "look": "Root-causes and fixes the fatal stack overflow panic in App tests Part 0 and all failing App tests across CI Parts 0-3 without adding anything to known-failures.txt."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.449",
   "date": "2026-12-31",
   "summary": "Handoffs & Queue: first-class handoff noun (singleUse/multiUse), pane.spawn --handoff-id & queue…",
