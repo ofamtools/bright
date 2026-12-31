@@ -1,0 +1,20 @@
+{
+  "title": "▤ Pages",
+  "metrics": ["Total", "Custom", "Built-in", "Pinned", "Unread", "Hidden"],
+  "facets": ["All", "Custom", "Built-in", "Pinned", "Unread", "Hidden"],
+  "sorts": ["Pinned + Recent", "Recent", "Title", "Kind"],
+  "actions": {"new":"Create", "undo":"Undo", "open":"Open", "edit":"Edit", "pin":"Pin", "unpin":"Unpin", "hide":"Hide", "show":"Show", "duplicate":"Duplicate", "mark":"Mark", "unmark":"Unmark"},
+  "keys": {"j":"down", "k":"up", "down":"down", "up":"up", "n":"new", "u":"undo", "enter":"open", "e":"edit", "p":"pin", "d":"hide", "f":"next", "[":"prev", "]":"next", "s":"sort", "space":"mark", "D":"duplicate"},
+  "empty": "No matching pages",
+  "preview": "Preview",
+  "new": "● New",
+  "pinned": "📌 Pinned",
+  "visible": "Visible",
+  "unpinned": "Unpinned",
+  "read": "Read",
+  "updated": "Updated",
+  "created": "Created",
+  "marked": "marked",
+  "kind":"Kind",
+  "slug":"Slug"
+}

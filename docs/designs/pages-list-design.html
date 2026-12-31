@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Pages · Design</title>
+<style>body{font:16px/1.5 system-ui;background:#f8fafc;color:#123047;margin:auto;max-width:1050px;padding:30px}
+article,nav,aside{padding:16px;background:white;border:1px solid #dbe3ee;border-radius:12px;margin:12px 0}aside{position:sticky;top:0}
+b,code{background:#e3f3ef;color:#056663;font:13px monospace;padding:3px}a{color:#2947b3}strong{color:#962871}td,th{padding:7px;text-align:left}.match{background:#fff1bb}input{padding:8px}</style>
+<h1>Pages · Symbol index</h1><nav id="index"></nav>
+<aside><input id="filter" placeholder="Filter symbols"> <input id="highlight" placeholder="Highlight search"> <label><input type="checkbox" id="cross"> Cross-boundary only</label></aside>
+<p>Choose a page in the grid, inspect its content, then open, pin, hide or edit it. Switching to compact rows preserves the same selection and actions.</p>
+<pre class="mermaid">flowchart LR
+ Snapshot --> Inventory --> Grid
+ Inventory --> Inspector
+ Grid --> Do
+ Inspector --> Do
+ Do --> Effects --> Shell --> Snapshot</pre>
+<h2>Boundary crossings matrix</h2><table><tr><th>Caller</th><th>Receiver</th><th>Payload</th></tr>
+<tr><td>Page</td><td>Snapshot</td><td>Pages and settings</td></tr><tr><td>Page</td><td>Shell</td><td>Form, navigation, record actions</td></tr>
+<tr><td>Draw</td><td>Screen</td><td>Cells and hit zones</td></tr></table><main></main>
+<script>
+const files={
+'pages.go':{'Page':['at, top, columns, height, facet, sort, rows, counts, search, compact, marked','ZERO EXPORTED FIELDS'],
+'Spec':['Register the constructor and normal-mode commands','PURE ARGLESS','searchbox.New'],
+'Facts':['Describe focus, search and grid stride','PURE','search.Facts, Facts.SetAcross','chosen'],
+'Do':['Handle search, focus, click and action intents','','search.Do','refresh, command, selectAt, layout'],
+'selectAt':['Clamp selection and viewport','','','capacity'],
+'capacity':['Visible items for the current geometry','PURE ARGLESS'],
+'init':['Decode the page copy and key map','ARGLESS','json.Unmarshal'],
+'chosen':['Current item if present','PURE ARGLESS','',''],
+'command':['Translate UI intent to shared shell effects','','page.Run, page.Bound, page.GoTo, page.Form','chosen, refresh']},
+'inventory.go':{'item':['record, name, title, summary, body, slug, kind, pinned, unread, hidden','ZERO EXPORTED FIELDS'],
+'refresh':['Combine built-ins and records, count, filter and sort','', 'page.Version, Snapshot.Record, Snapshot.Records, Snapshot.Flag, domain.MainPages, domain.MorePages, domain.PinTokens, domain.ParsePageOrder, BuiltinPage.Visible, domain.PageVisible, search.Matcher, matcher.MatchFields','selectAt, matches, setting'],
+'setting':['Read a chosen value','PURE','Snapshot.Record, domain.SettingChosen'],
+'custom':['Identify a stored page','PURE ARGLESS'],'matches':['Evaluate a facet','PURE','','custom']},
+'draw.go':{'Draw':['Compose metrics, chips, cards and preview','PURE','Screen.DrawBox, Screen.DrawBadge, Screen.DrawTruncated, Screen.AddHit','card, inspector, chosen, capacity'],
+'layout':['Compute panel and grid geometry','ARGLESS'],
+'card':['Show a title and status badges, or a compact row','PURE','Screen.DrawBox, Screen.DrawTruncated, Screen.AddHit, domain.ShortAge'],
+'inspector':['Wrap summary and preview next to the selected card','PURE','Screen.DrawBox, Screen.DrawTruncated, render.Wrap']}}
+for(const [file,symbols] of Object.entries(files)){
+const [type,...methods]=Object.keys(symbols)
+index.innerHTML+='<strong>'+file+'</strong><ul><li><a href="#'+type+'">'+type+'</a><ul>'+methods.concat(symbols[type][0].split(', ')).map(x=>'<li><a href="#'+(symbols[x]?x:type)+'">'+x+'</a></li>').join('')+'</ul></li></ul>'
+for(const [name,[description,flags,out,local]] of Object.entries(symbols)){
+document.querySelector('main').innerHTML+='<article id="'+name+'" data-cross="'+!!out+'"><strong>'+name+'</strong> <b>'+flags+(out?' CROSS-TYPE CROSS-SUBSYSTEM':'')+'</b><p>'+description+'</p>'+(local?'<code>INTERNAL</code> '+local+'<br>':'')+(out?'<code>CROSS-SUBSYSTEM</code> '+out:'')+'</article>'
+}}
+function update(){for(const card of document.querySelectorAll('article')){
+const t=card.textContent.toLowerCase()
+card.hidden=(!t.includes(filter.value.toLowerCase())||cross.checked&&card.dataset.cross==='false')
+card.classList.toggle('match',!!highlight.value&&t.includes(highlight.value.toLowerCase()))}}
+document.oninput=update
+</script><script type="module">import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';mermaid.initialize({startOnLoad:true})</script></html>

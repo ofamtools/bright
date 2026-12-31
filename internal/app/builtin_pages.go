@@ -1,6 +1,11 @@
 package app
 
-import "ofam.dev/mabuchii/internal/domain"
+import (
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+)
+
+const pagePages pageID = "pages"
 
 // BuiltinPages are the pages that come with this build: the numbered ones, those of the page
 // menu and the tabs of Work and Pipelines.
@@ -23,4 +28,18 @@ func BuiltinPages() []domain.Builtin {
 		add(t.id, t.label)
 	}
 	return out
+}
+
+func (d pageSnapshot) WithPageKeys(version, text string) string {
+	return domain.PageWords(text, namesFixedNumbers(version), d.wayTo)
+}
+
+func (d pageSnapshot) StepsWithPageKeys(version string, steps []domain.ChangeStep) []domain.ChangeStep {
+	return domain.PageSteps(steps, namesFixedNumbers(version), d.wayTo)
+}
+
+func (d pageSnapshot) wayTo(id string) string { return d.app.wayToPage(pageID(id)) }
+
+func namesFixedNumbers(version string) bool {
+	return !buildinfo.Newer(version, domain.FixedNumbersUntil)
 }

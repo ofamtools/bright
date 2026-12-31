@@ -192,6 +192,14 @@
       "title": "Nouns Page Mode",
       "when": "page==nouns"
     },
+    "minor.page.pages": {
+      "description": "Browse, sort and manage built-in and custom pages.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "page",
+      "title": "Pages Page Mode",
+      "when": "page==pages"
+    },
     "minor.page.pipelines": {
       "description": "Page-scoped bindings and overrides active on the Pipelines page.",
       "enabled": true,

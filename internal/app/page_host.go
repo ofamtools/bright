@@ -7,7 +7,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"ofam.dev/mabuchii/internal/buildinfo"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
@@ -39,6 +38,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/noise"
 	"ofam.dev/mabuchii/internal/page/nouns"
 	"ofam.dev/mabuchii/internal/page/onerelease"
+	"ofam.dev/mabuchii/internal/page/pages"
 	"ofam.dev/mabuchii/internal/page/pipelines"
 	"ofam.dev/mabuchii/internal/page/project"
 	"ofam.dev/mabuchii/internal/page/prompts"
@@ -130,6 +130,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pagePulls:         prs.Spec(),
 		pageNoise:         noise.Spec(),
 		pagePull:          pull.Spec(),
+		pagePages:         pages.Spec(),
 		pageNouns:         nouns.Spec(),
 		pageTags:          tags.Spec(),
 		pageTopics:        topics.Spec(),
@@ -296,23 +297,9 @@ func (d pageSnapshot) Pages() iter.Seq2[string, string] {
 	}
 }
 
-func (d pageSnapshot) WithPageKeys(version, text string) string {
-	return domain.PageWords(text, namesFixedNumbers(version), d.wayTo)
-}
-
-func (d pageSnapshot) StepsWithPageKeys(version string, steps []domain.ChangeStep) []domain.ChangeStep {
-	return domain.PageSteps(steps, namesFixedNumbers(version), d.wayTo)
-}
-
-func (d pageSnapshot) wayTo(id string) string { return d.app.wayToPage(pageID(id)) }
-
 func (d pageSnapshot) KeyForMode(action, mode string) string { return d.app.keyForMode(action, mode) }
 func (d pageSnapshot) PageKey(id string) string              { return d.app.wayToPage(pageID(id)) }
 func (d pageSnapshot) MuxLeader() string                     { return d.ui.muxLeader() }
-
-func namesFixedNumbers(version string) bool {
-	return !buildinfo.Newer(version, domain.FixedNumbersUntil)
-}
 
 func (d pageSnapshot) Records(kind string) iter.Seq[domain.Record] {
 	return d.app.withRevealed(kind, d.lib.cachedRecords(kind))

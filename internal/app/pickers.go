@@ -223,6 +223,12 @@ func (a *App) openPageJumpPicker() {
 			Color:  "cyan",
 		})
 	}
+	for _, p := range domain.MorePages() {
+		// The directory remains reachable here when removed from the rail.
+		if pageID(p.ID) == pagePages {
+			items = append(items, picker.Item{ID: "page:" + p.ID, Label: p.Icon + " " + p.Title, Badge: "page", Detail: p.Hint, Color: p.Color})
+		}
+	}
 	items = append(items, a.ui.tagsPickerItems()...)
 	items = append(items, a.ui.branchesPickerItems()...)
 	items = append(items, a.ui.dashboardPickerItems()...)
