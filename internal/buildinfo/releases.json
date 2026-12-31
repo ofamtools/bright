@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.446","since":"v0.3.445"},
 {"version":"v0.3.445","since":"v0.3.444",
 "settings":[
 {"what":"new","now":{"id":"ci.watchdog_auto_fix","title":"CI Watchdog Auto-Fix","value":true}}

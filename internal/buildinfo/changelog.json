@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.446",
+  "date": "2026-12-31",
+  "summary": "Fix CI Wave 1: resolve all 8 archtest & contract gate failures",
+  "changes": [
+    {
+      "text": "Fix CI Wave 1: resolve all 8 archtest & contract gate failures",
+      "look": "Fixes all 58 encapsulation violations across 14 files, ui.tree.fold.id reference target, pipeline/release names in queue/settle.go & dispatch/queue_actions.go, DrawText & improved ratchets (73->71), f"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.445",
   "date": "2026-12-31",
   "summary": "CI Watchdog: periodic GitHub Actions check (ci.check + sched-ci-watchdog) & auto-fix",
