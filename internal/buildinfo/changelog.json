@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.325",
+  "date": "2026-12-30",
+  "summary": "CI Green Sweep 1: fix render_purity fixture, 4 key hints, and 122 encapsulation violations",
+  "changes": [
+    {
+      "text": "CI Green Sweep 1: fix render_purity fixture, 4 key hints, and 122 encapsulation violations",
+      "look": "Fixes TestAWayFromMuxToThePagesIsFound temp dir fixture, replaces 4 hardcoded UI key hints (live lookup where a binding exists), and resolves 122 strict encapsulation violations in dashboard/reading, "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.324",
   "date": "2026-12-30",
   "summary": "SSOT Wave 3B: collapse page.Follow into page.Open + clean StepDots hijacks",
