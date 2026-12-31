@@ -42,13 +42,14 @@ type Client struct {
 	appSubStarted bool
 	onAppKeys     func(keys []keymap.Key)
 
-	cacheMu sync.RWMutex
-	panes   []mux.PaneInfo
-	snaps   map[string]vt.Snapshot
-	onDirty func(paneID string)
-	notices func(text string)
-	pages   func(page string) // under appSubMu, like onAppKeys
-	closed  atomic.Bool
+	cacheMu   sync.RWMutex
+	panes     []mux.PaneInfo
+	subagents []domain.Subagent
+	snaps     map[string]vt.Snapshot
+	onDirty   func(paneID string)
+	notices   func(text string)
+	pages     func(page string) // under appSubMu, like onAppKeys
+	closed    atomic.Bool
 }
 
 // inputConnection opens its own request pipe lazily through callOn. Input
@@ -71,10 +72,15 @@ func Dial(sockPath string) (*Client, error) {
 	if err := c.req.Greet(sockPath, firstAnswerWithin, ErrNoAnswer); err != nil {
 		return nil, err
 	}
-	// Prime local pane list immediately so first TUI frame is 0-RTT.
+	// Prime local pane list and live subagents immediately so first TUI frame is 0-RTT.
 	if list, err := c.fetchList(); err == nil {
 		c.cacheMu.Lock()
 		c.panes = list
+		c.cacheMu.Unlock()
+	}
+	if subs, err := c.fetchSubagents(); err == nil {
+		c.cacheMu.Lock()
+		c.subagents = subs
 		c.cacheMu.Unlock()
 	}
 	c.startSubscriber()
@@ -131,6 +137,9 @@ func (c *Client) startSubscriber() {
 				c.cacheMu.Lock()
 				if ev.Panes != nil {
 					c.panes = ev.Panes
+				}
+				if ev.Event == "subagents" {
+					c.subagents = ev.Subagents
 				}
 				cb, notice := c.onDirty, c.notices
 				c.cacheMu.Unlock()
@@ -490,6 +499,22 @@ func (c *Client) fetchList() ([]mux.PaneInfo, error) {
 		return nil, err
 	}
 	return list, nil
+}
+
+func (c *Client) fetchSubagents() ([]domain.Subagent, error) {
+	var list []domain.Subagent
+	if err := c.call("mux.subagents", nil, &list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// Subagents returns the push-cached live ephemeral subagents without making a daemon RPC.
+func (c *Client) Subagents() []domain.Subagent {
+	c.cacheMu.RLock()
+	out := append([]domain.Subagent(nil), c.subagents...)
+	c.cacheMu.RUnlock()
+	return out
 }
 
 func (c *Client) List() []mux.PaneInfo {

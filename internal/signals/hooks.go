@@ -53,6 +53,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	// overwrite parent pane state or attach subagent records to the parent pane.
 	if ev.tool {
 		if ev.subagent {
+			e.trackSubagentHook(paneID, ev, now)
 			res.State = ""
 			return res
 		}
@@ -68,6 +69,11 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		res.TookPrompt = ev.step == stepPrompt
 		res.EndedTurn = slices.Contains([]string{stepAnswer, stepInterrupt, stepFailure, stepEnd}, ev.step)
 		res.EndedSession = ev.step == stepEnd && !ev.goesOn
+		if ev.step == stepEnd {
+			e.ClearSubagents(paneID)
+		} else if ev.step == stepAnswer && ev.final {
+			e.clearHookSubagents(paneID)
+		}
 	}
 
 	// 1. Update pane record with structured hook status & summary (preserving user title/taskId).

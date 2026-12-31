@@ -54,6 +54,7 @@ type Server struct {
 	agentTasks  *workers.AgentTaskExtractor
 	tidy        *historyTidy
 	usage       *usageRefresher
+	subWatch    *subagentWatch
 	sources     *watch.Watcher    // reads the pull requests
 	readGitHub  bool              // see AllowGitHub
 	postHooks   bool              // see AllowPostUpdateHooks
@@ -189,9 +190,10 @@ func (s *Server) Start(ctx context.Context) error {
 
 	watch, tidy := s.startGitWatch(), s.startHistoryTidy()
 	usage := s.startUsageRefresher()
+	subWatch := s.startSubagentWatch()
 	s.mu.Lock()
 	s.listener = ln
-	s.git, s.tidy, s.usage = watch, tidy, usage
+	s.git, s.tidy, s.usage, s.subWatch = watch, tidy, usage, subWatch
 	s.sources = s.startSourceWatch()
 	s.mu.Unlock()
 
@@ -380,8 +382,11 @@ func (s *Server) serveSubscriber(conn net.Conn, enc *json.Encoder) {
 		s.mu.Unlock()
 	}()
 
-	// Push immediate initial pane list so the attaching client has 0-RTT live state.
+	// Push immediate initial pane list and live subagents so the attaching client has 0-RTT live state.
 	_ = enc.Encode(pushEvent{Event: "panes", Panes: s.mux.List()})
+	if s.signals != nil {
+		_ = enc.Encode(pushEvent{Event: "subagents", Subagents: s.signals.ActiveSubagents()})
+	}
 
 	for ev := range ch {
 		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
@@ -554,6 +559,9 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 	case "mux.list":
 		return okResp(s.mux.List())
 
+	case "mux.subagents":
+		return okResp(s.signals.ActiveSubagents())
+
 	case "mux.get":
 		var p struct {
 			ID string `json:"id"`
@@ -641,6 +649,9 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if err := s.mux.Stop(p.ID); err != nil {
 			return errResp(err)
 		}
+		if s.signals.ClearSubagents(p.ID) {
+			s.broadcastSubagents()
+		}
 		s.broadcast(pushEvent{Event: "panes", Panes: s.mux.List()})
 		return okResp(map[string]bool{"ok": true})
 
@@ -651,6 +662,9 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		_ = json.Unmarshal(req.Params, &p)
 		if err := s.mux.Close(p.ID); err != nil {
 			return errResp(err)
+		}
+		if s.signals.ClearSubagents(p.ID) {
+			s.broadcastSubagents()
 		}
 		s.broadcast(pushEvent{Event: "panes", Panes: s.mux.List()})
 		return okResp(map[string]bool{"ok": true})
@@ -827,6 +841,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if err != nil {
 			return errResp(err)
 		}
+		subVer := s.signals.SubagentsVersion()
 		res := s.signals.IngestHook(store.Capturing(context.Background()), ev)
 		if res.TookPrompt {
 			s.mux.PromptTaken(res.PaneID)
@@ -836,6 +851,9 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			s.mux.TurnEnded(res.PaneID)
 		} else if res.State != "" {
 			s.mux.SetAgentStatus(res.PaneID, res.State)
+		}
+		if s.signals.SubagentsVersion() != subVer {
+			s.broadcastSubagents()
 		}
 		s.broadcast(pushEvent{Event: "store"})
 		s.broadcast(pushEvent{Event: "panes", PaneID: res.PaneID, Panes: s.mux.List()})
@@ -947,6 +965,9 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 
 	s.updateTurn(ctx, info, plainText)
 
+	if s.signals != nil && !info.Alive && s.signals.ClearSubagents(info.ID) {
+		s.broadcastSubagents()
+	}
 	if s.signals != nil && plainText != "" {
 		s.signals.ScanScreen(store.Capturing(ctx), info.ID, taskID, plainText, signals.NewTyping(info.Unsent, info.Box == mux.BoxUnsure))
 	}

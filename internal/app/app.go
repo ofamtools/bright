@@ -317,6 +317,9 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		return tr, patch, true
 	})
 
+	if a.signals != nil && !info.Alive {
+		a.signals.ClearSubagents(info.ID)
+	}
 	if a.signals != nil && plainText != "" {
 		a.signals.ScanScreen(ctx, info.ID, info.TaskID, plainText, signals.NewTyping(info.Unsent, info.Box == mux.BoxUnsure))
 	}

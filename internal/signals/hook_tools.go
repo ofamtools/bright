@@ -29,8 +29,11 @@ func readToolEvent(m map[string]any, ev *HookEvent) {
 	ev.TranscriptPath = firstString(m, "transcript_path", "transcriptPath")
 	ev.detached, _ = m["detached"].(bool)
 	ev.State, ev.Summary, ev.Response, ev.Prompt = "", "", "", ""
-	if firstString(m, "agent_id") != "" {
+	if firstString(m, "agent_id") != "" || ev.Event == "SubagentStart" || ev.Event == "SubagentStop" {
 		ev.subagent = true
+		ev.subagentID = firstString(m, "agent_id", "agentId", "subagent_id", "subagentId")
+		ev.subagentName = firstString(m, "agent_type", "subagent_type", "role", "name", "description")
+		ev.subagentTranscript = firstString(m, "agent_transcript_path", "agentTranscriptPath")
 		return
 	}
 

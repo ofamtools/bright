@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "ui.dot_subagents": {
+      "category": "appearance",
+      "description": "Show live ephemeral dots for active subagents on their parent agent pane and active turn. Subagent dots disappear automatically when the subagent finishes or exits.",
+      "title": "Live Subagent Dots",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

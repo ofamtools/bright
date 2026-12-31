@@ -31,6 +31,7 @@ const (
 var passed = []string{
 	"hook_event_name", "hookEventName",
 	"session_id", "conversationId", "prompt_id", "turn_id", "agent_id",
+	"agent_type", "subagent_type", "agent_transcript_path", "description", "name",
 	"transcript_path", "transcriptPath",
 	"prompt", "lastUserInput", "invocationNum",
 	"last_assistant_message", "prompt_response",

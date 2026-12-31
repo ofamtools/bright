@@ -79,6 +79,7 @@ type Extractor struct {
 	seen           map[string]struct{}
 	recent         map[string][]recentCapture // key: paneID + "\x00" + kind
 	lastHook       map[string]time.Time       // key: paneID
+	subagents      *subagentTracker           // live ephemeral subagents (hook + transcript)
 	coalesceWindow time.Duration
 	nowFn          func() time.Time
 	hookPanes      paneLocks // one hook event of a pane at a time
@@ -92,6 +93,7 @@ func NewExtractor(st *store.Store) *Extractor {
 		seen:           make(map[string]struct{}),
 		recent:         make(map[string][]recentCapture),
 		lastHook:       make(map[string]time.Time),
+		subagents:      newSubagentTracker(),
 		coalesceWindow: defaultCoalesceWindow,
 		nowFn:          time.Now,
 	}

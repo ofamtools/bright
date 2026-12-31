@@ -95,14 +95,17 @@ type HookEvent struct {
 	PromptID       string `json:"promptId,omitempty"`
 	TranscriptPath string `json:"transcriptPath,omitempty"`
 
-	tool       bool   // the event is in the tool's own format
-	detached   bool   // it runs in the background, so the pane it names is only where it was born
-	subagent   bool   // it is about a subagent, not the main conversation
-	step       string // what it says about the main conversation
-	background bool   // work goes on after this answer, so more may follow
-	final      bool   // the tool said that no work goes on
-	endReason  string // why this session ended, for matching a local command
-	goesOn     bool   // the session ended, but the tool begins another one, as after /clear
+	tool               bool   // the event is in the tool's own format
+	detached           bool   // it runs in the background, so the pane it names is only where it was born
+	subagent           bool   // it is about a subagent, not the main conversation
+	subagentID         string // subagent identifier (agent_id)
+	subagentName       string // subagent role / agent_type / description
+	subagentTranscript string // subagent transcript path when provided
+	step               string // what it says about the main conversation
+	background         bool   // work goes on after this answer, so more may follow
+	final              bool   // the tool said that no work goes on
+	endReason          string // why this session ended, for matching a local command
+	goesOn             bool   // the session ended, but the tool begins another one, as after /clear
 }
 
 // HookIngestResult summarizes everything persisted by Extractor.IngestHook.

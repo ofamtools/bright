@@ -99,6 +99,11 @@ func (a *App) dotNouns(rec domain.Record, links []domain.Relation, viewID string
 	if slices.Contains(nouns, "pane") {
 		add("message") // a pane says how many wait for it
 	}
+	if rec.Kind == "pane" || rec.Kind == "turn" {
+		add("pane")
+		add("lane")
+		add("turn")
+	}
 	return nouns
 }
 
@@ -345,6 +350,9 @@ func applyDotNounGlyphStyle(spec domain.DotSpec, rec domain.Record, enabled bool
 }
 
 func (a *App) liveRecord(ref domain.Ref) (domain.Record, bool) {
+	if sub, ok := a.liveSubagent(ref); ok {
+		return subagentRecord(sub), true
+	}
 	if ref.Kind == "pane" {
 		if p, ok := a.livePane(ref.ID); ok && p.Alive {
 			return a.mail.livePaneRecord(p), true
@@ -410,6 +418,7 @@ func (a *App) rawLinks(rec domain.Record) []view.Link {
 		sp = applyDotNounGlyphStyle(sp, target, nounGlyphs)
 		out = append(out, view.Link{Spec: sp, Record: target, Live: live})
 	}
+	out = append(out, a.subagentLinks(rec, excluded)...)
 	return out
 }
 
@@ -435,7 +444,7 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 
 // dotLook is what the dots of every record depend on.
 func (a *App) dotLook() string {
-	return fmt.Sprint(a.ui.nounVersion("view", "noun"), " ", a.dotSettings.Stamp(newPageSnapshot(a), "ui.dot_*", refPillsSetting, refLinkKindsSetting), " ", a.livePanesSig())
+	return fmt.Sprint(a.ui.nounVersion("view", "noun"), " ", a.dotSettings.Stamp(newPageSnapshot(a), "ui.dot_*", refPillsSetting, refLinkKindsSetting), " ", a.livePanesSig(), " ", a.liveSubagentsSig())
 }
 
 func (a *App) syncFocusedDots() {
@@ -456,6 +465,9 @@ func (a *App) syncFocusedDots() {
 
 func (a *App) openDotTarget(ref domain.Ref) error {
 	a.dots.ClearFocus()
+	if sub, ok := a.liveSubagent(ref); ok {
+		return a.activateSubagent(sub)
+	}
 	rec, err := a.stored(context.Background(), ref)
 	if err != nil {
 		// A live dot can precede its first save. Never revive a deleted record from the page cache.
