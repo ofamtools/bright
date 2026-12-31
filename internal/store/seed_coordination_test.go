@@ -54,3 +54,51 @@ func TestSavedFilterModeKeysAreOfferedOnlyWhereAModeFilters(t *testing.T) {
 		t.Errorf("custom key became %q (%v), want alt+f", rec.StringProp("key"), err)
 	}
 }
+
+func TestLegacyRegisterInsertAndModalPasteGuardsMigrate(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	regRef := domain.Ref{Kind: "binding", ID: "bind.register.insert"}
+	for saved, want := range map[string]string{
+		"!filterByMode": "",
+		"page==tasks":   "page==tasks",
+	} {
+		if _, err := s.Upsert(t.Context(), regRef.Kind, regRef.ID, map[string]any{
+			"key": "ctrl+r", "mode": "insert", "action": "register.pick", "builtin": true, "when": saved,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := offerFilterModeWhereItWorks(t.Context(), s); err != nil {
+			t.Fatal(err)
+		}
+		if rec, err := s.Get(t.Context(), regRef); err != nil || rec.StringProp("when") != want {
+			t.Errorf("bind.register.insert: %q became %q (%v), want %q", saved, rec.StringProp("when"), err, want)
+		}
+	}
+
+	pasteRef := domain.Ref{Kind: "binding", ID: "bind.modal.paste.picker"}
+	def, ok := Default(pasteRef)
+	if !ok {
+		t.Fatalf("missing default for %s", pasteRef)
+	}
+	for saved, want := range map[string]string{
+		"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions": def.When,
+		"overlayKind==input": "overlayKind==input",
+	} {
+		if _, err := s.Upsert(t.Context(), pasteRef.Kind, pasteRef.ID, map[string]any{
+			"key": "p", "mode": "picker", "action": "record.paste", "builtin": true, "when": saved,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := offerFilterModeWhereItWorks(t.Context(), s); err != nil {
+			t.Fatal(err)
+		}
+		if rec, err := s.Get(t.Context(), pasteRef); err != nil || rec.StringProp("when") != want {
+			t.Errorf("bind.modal.paste.picker: %q became %q (%v), want %q", saved, rec.StringProp("when"), err, want)
+		}
+	}
+}

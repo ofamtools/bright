@@ -354,9 +354,7 @@ func (a *App) applyFieldToForm(fp *form.Page, idx int, v any) {
 
 func (a *App) handleFormUpdate(req form.UpdateRequested) {
 	apply := func() {
-		popped, next := a.hosted.popDialogEntry()
-		a.ui.setOverlay(next)
-		a.syncDialogInsert()
+		popped := a.popDialogOverlay()
 		rec := req.Record
 		if rec.Kind == "file" || rec.Kind == "dir" {
 			rec = a.ensureFocusedFSRecord(rec)
@@ -419,9 +417,7 @@ func (a *App) handleFormUpdate(req form.UpdateRequested) {
 }
 
 func (a *App) handleFormSaveAsNew(req form.SaveAsNewRequested) {
-	popped, next := a.hosted.popDialogEntry()
-	a.ui.setOverlay(next)
-	a.syncDialogInsert()
+	popped := a.popDialogOverlay()
 	res, err := a.execute(context.Background(), "record.create", map[string]any{
 		"kind":  req.Kind,
 		"props": form.SaveAsNewProps(req.Values),

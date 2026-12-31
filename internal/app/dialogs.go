@@ -63,7 +63,8 @@ func (d dialog) runSavedAsNew(rec domain.Record) bool {
 // behind by another overlay is dropped when the next dialog opens.
 type dialogStack struct {
 	open          []dialog
-	under         overlayKind // what shows again after the last one: About, or nothing
+	under         overlayKind // what shows again after the last one: About, Palette, or nothing
+	underInsert   bool        // overlayInsert of under, restored when the last dialog closes
 	next          flow.Pending
 	nextSaveAsNew func(domain.Record)
 }
@@ -86,10 +87,12 @@ func (s *dialogStack) top(shown overlayKind) (dialog, bool) {
 	return dialog{}, false
 }
 
-// over says what stays below the dialogs that open next.
-func (s *dialogStack) over(under overlayKind) { s.under = under }
+// over says what stays below the dialogs that open next, along with its insert-mode state.
+func (s *dialogStack) over(under overlayKind, insert bool) {
+	s.under, s.underInsert = under, insert
+}
 
-func (h *pageHost) dialogsOver(under overlayKind) { h.dialogs.over(under) }
+func (h *pageHost) dialogsOver(under overlayKind, insert bool) { h.dialogs.over(under, insert) }
 
 func (s *dialogStack) reset(d dialog) {
 	s.open = []dialog{d}
@@ -104,19 +107,22 @@ func (s *dialogStack) push(d dialog, shown overlayKind) {
 
 // pop closes the last dialog and returns what shows then.
 func (s *dialogStack) pop() overlayKind {
-	_, next := s.popEntry()
+	_, next, _, _ := s.popEntry()
 	return next
 }
 
-// popEntry removes and returns the last dialog along with the overlay revealed underneath.
-func (s *dialogStack) popEntry() (dialog, overlayKind) {
+// popEntry removes and returns the last dialog, the overlay revealed underneath,
+// and whether the stack emptied onto its saved non-dialog under-overlay (with its insert state).
+func (s *dialogStack) popEntry() (popped dialog, next overlayKind, underInsert bool, revealedUnder bool) {
 	n := len(s.open)
-	popped := s.open[n-1]
+	popped = s.open[n-1]
 	s.open = s.open[:n-1]
 	if len(s.open) > 0 {
-		return popped, s.open[len(s.open)-1].kind()
+		return popped, s.open[len(s.open)-1].kind(), false, false
 	}
-	return popped, s.under
+	next, underInsert = s.under, s.underInsert
+	s.under, s.underInsert = overlayNone, false
+	return popped, next, underInsert, next != overlayNone
 }
 
 func (s *dialogStack) answerOf(p page.Page) func(any) {
@@ -173,17 +179,21 @@ func isPreservedModal(kind overlayKind) bool {
 
 func (a *App) showDialog(d dialog, nest bool) {
 	cur := a.ui.currentOverlay()
-	if isPreservedModal(cur) {
-		a.hosted.dialogsOver(cur)
-	} else if !a.over.dialogOpen() {
-		a.hosted.dialogsOver(overlayNone)
-	}
 	if d.kind() == overlayForm {
 		if saved := a.hosted.nextForm().Take(); saved != nil {
 			d, nest = d.withSaved(saved), true
 		}
 		if onNew := a.hosted.takeFormSavedAsNew(); onNew != nil {
 			d = d.withSavedAsNew(onNew)
+		}
+	}
+	if isPreservedModal(cur) {
+		a.hosted.dialogsOver(cur, a.ui.isOverlayInsert())
+	} else if !a.over.dialogOpen() {
+		if nest && cur != overlayNone {
+			a.hosted.dialogsOver(cur, a.ui.isOverlayInsert())
+		} else {
+			a.hosted.dialogsOver(overlayNone, false)
 		}
 	}
 	if nest {
@@ -246,10 +256,20 @@ func (a *App) tellOpenModal(in page.Intent) {
 	a.syncDialogInsert()
 }
 
+func (a *App) popDialogOverlay() dialog {
+	popped, next, underInsert, revealedUnder := a.hosted.popDialogEntry()
+	a.ui.setOverlay(next)
+	if revealedUnder {
+		a.ui.setOverlayInsert(underInsert)
+	} else {
+		a.syncDialogInsert()
+	}
+	return popped
+}
+
 func (a *App) closeModal() {
 	if a.over.dialogOpen() {
-		a.ui.setOverlay(a.hosted.popDialog())
-		a.syncDialogInsert()
+		a.popDialogOverlay()
 		a.refreshRevealedPicker()
 	} else {
 		a.ui.clearOverlay()
@@ -445,9 +465,7 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 		case form.SaveAsNewRequested:
 			a.handleFormSaveAsNew(answer)
 		case form.Submitted:
-			popped, next := a.hosted.popDialogEntry()
-			a.ui.setOverlay(next)
-			a.syncDialogInsert()
+			popped := a.popDialogOverlay()
 			if onSubmit != nil {
 				onSubmit(answer.Values)
 			}

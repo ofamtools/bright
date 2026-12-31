@@ -124,7 +124,7 @@ func (a *App) handleKey(k keymap.Key) {
 	mode := a.inputMode()
 	if mode != "normal" {
 		if k.Name == "esc" {
-			cancel := mode == "picker" && (a.ui.currentVimCount() > 0 || a.keymap.Pending() != "")
+			cancel := mode == "picker" && (a.ui.currentVimCount() > 0 || a.keymap.Pending() != "" || (a.regs != nil && a.regs.hasPending()))
 			a.resetPrefixes()
 			if cancel {
 				return

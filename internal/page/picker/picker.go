@@ -298,13 +298,25 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Cursor:   page.Cursor{At: p.rows.At(len(items)), Size: len(items), Chrome: 10, RowHeight: 1, ViewTop: vt, ViewBottom: vb, HasViewport: true},
 		Extra:    extra,
 	}
+	if len(p.rowKeys) > 0 {
+		f.Guards = make(map[string]string, len(p.rowKeys))
+		for _, rk := range p.rowKeys {
+			if rk.Key != "" {
+				f.Guards["rowKey."+rk.Key] = "true"
+			}
+		}
+	}
 	if p.cardGridActive(s) {
 		cols := max(1, p.cardCols)
 		if p.lastW > 0 {
 			cols = cards.Cols(max(1, p.lastW-4))
 		}
 		facets, _ := cards.DeriveFacets(s, p.targetKind, toCardEntries(p.items))
-		f.Guards, f.MinorModes = map[string]string{"filterField": "true"}, []string{"minor.trait.filter_bar"}
+		if f.Guards == nil {
+			f.Guards = map[string]string{}
+		}
+		f.Guards["filterField"] = "true"
+		f.MinorModes = []string{"minor.trait.filter_bar"}
 		if len(facets) >= 2 {
 			f.Guards["hasFacets"], extra["hasFacets"] = "true", "true"
 		}

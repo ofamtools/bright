@@ -233,6 +233,16 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 						want["key"] = "ctrl+m"
 					}
 					migrated = true
+				case "bind.register.insert":
+					if old.StringProp("when") == "!filterByMode" {
+						want["when"] = ""
+						migrated = true
+					}
+				case "bind.modal.paste.picker":
+					if def, ok := Default(ref); ok && old.StringProp("when") == "overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions" {
+						want["when"] = def.When
+						migrated = true
+					}
 				}
 				if migrated {
 					if !reflect.DeepEqual(want, now.Props) {

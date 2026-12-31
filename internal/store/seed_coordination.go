@@ -18,20 +18,22 @@ func lateNounProps() map[string][]map[string]any {
 	return all
 }
 
-// offerFilterModeWhereItWorks migrates legacy filter-mode guards and default ctrl+r -> ctrl+m keys, preserving user overrides.
+// offerFilterModeWhereItWorks migrates legacy filter-mode/register/paste guards and default ctrl+r -> ctrl+m keys, preserving user overrides.
 func offerFilterModeWhereItWorks(ctx context.Context, s *Store) error {
 	for id, oldGuards := range map[string][]string{
 		"bind.modal.filter_mode.insert":   {"overlayOpen || filtering", "overlayOpen"},
 		"bind.filter.mode.normal":         {"filtering"},
 		"bind.modal.filter_mode.picker":   {"overlayOpen"},
 		"bind.modal.filter_mode.picker_m": {"overlayOpen"},
+		"bind.register.insert":            {"!filterByMode"},
+		"bind.modal.paste.picker":         {"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions"},
 	} {
 		rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: id})
 		if err != nil || !rec.BoolProp("builtin") {
 			continue
 		}
-		if slices.Contains(oldGuards, rec.StringProp("when")) {
-			if _, err := s.SetProperty(ctx, rec.Ref(), "when", "filterByMode"); lockedOut(err) != nil {
+		if def, ok := Default(rec.Ref()); ok && slices.Contains(oldGuards, rec.StringProp("when")) {
+			if _, err := s.SetProperty(ctx, rec.Ref(), "when", def.When); lockedOut(err) != nil {
 				return err
 			}
 		}

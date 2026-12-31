@@ -172,10 +172,10 @@ func newPageHost(comp *composer.Box) *pageHost {
 	return h
 }
 
-func (h *pageHost) resetDialog(d dialog)                   { h.dialogs.reset(d) }
-func (h *pageHost) pushDialog(d dialog, shown overlayKind) { h.dialogs.push(d, shown) }
-func (h *pageHost) popDialog() overlayKind                 { return h.dialogs.pop() }
-func (h *pageHost) popDialogEntry() (dialog, overlayKind)  { return h.dialogs.popEntry() }
+func (h *pageHost) resetDialog(d dialog)                              { h.dialogs.reset(d) }
+func (h *pageHost) pushDialog(d dialog, shown overlayKind)            { h.dialogs.push(d, shown) }
+func (h *pageHost) popDialog() overlayKind                            { return h.dialogs.pop() }
+func (h *pageHost) popDialogEntry() (dialog, overlayKind, bool, bool) { return h.dialogs.popEntry() }
 func (h *pageHost) dialogTop(shown overlayKind) (dialog, bool) {
 	return h.dialogs.top(shown)
 }

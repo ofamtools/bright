@@ -14,6 +14,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/input"
+	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -38,12 +39,16 @@ func TestCtrlRFilterModeMigrationAndFilesModalCycling(t *testing.T) {
 		t.Fatalf("seed defaults: %v", err)
 	}
 
-	// Simulate older database where bind.modal.filter_mode.insert had when="overlayOpen" and key="ctrl+r".
+	// Simulate older database where bind.modal.filter_mode.insert had when="overlayOpen" and key="ctrl+r"
+	// and bind.register.insert had the stale when="!filterByMode" guard.
 	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "bind.modal.filter_mode.insert"}, "when", "overlayOpen"); err != nil {
 		t.Fatalf("set legacy when: %v", err)
 	}
 	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "bind.modal.filter_mode.insert"}, "key", "ctrl+r"); err != nil {
 		t.Fatalf("set legacy key: %v", err)
+	}
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "bind.register.insert"}, "when", "!filterByMode"); err != nil {
+		t.Fatalf("set legacy register when: %v", err)
 	}
 	if err := store.SeedDefaults(ctx, st); err != nil {
 		t.Fatalf("re-seed migration: %v", err)
@@ -57,6 +62,13 @@ func TestCtrlRFilterModeMigrationAndFilesModalCycling(t *testing.T) {
 	}
 	if got := migrated.StringProp("key"); got != "ctrl+m" {
 		t.Fatalf("legacy ctrl+r binding was not migrated: got key=%q, want ctrl+m", got)
+	}
+	migratedReg, err := st.Get(ctx, domain.Ref{Kind: "binding", ID: "bind.register.insert"})
+	if err != nil {
+		t.Fatalf("get migrated register binding: %v", err)
+	}
+	if got := migratedReg.StringProp("when"); got != "" {
+		t.Fatalf("legacy bind.register.insert was not migrated: got when=%q, want empty", got)
 	}
 
 	// Verify ctrl+m cycles filter modes inside the Files page search!
@@ -416,6 +428,225 @@ func TestRegistersSwitchedOffLeaveOneSlot(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
 	if ip, ok := a.over.activeInputPage(); !ok || strings.TrimSpace(ip.Text()) != "Two" {
 		t.Fatalf("ctrl+r puts the one slot in, overlay %q", a.ui.currentOverlay())
+	}
+}
+
+func TestRegistersInPaletteActionsAndPickerModals(t *testing.T) {
+	a, _ := newClipboardTestApp(t, nil)
+	ctx := context.Background()
+
+	// Seed registers: "a, "b, and unnamed/yank "0.
+	if _, err := a.dispatcher.Execute(ctx, "register.set", map[string]any{"register": "a", "text": "palette-alpha", "kind": "text"}); err != nil {
+		t.Fatalf("register.set a: %v", err)
+	}
+	if _, err := a.dispatcher.Execute(ctx, "register.set", map[string]any{"register": "b", "text": "actions-beta", "kind": "text"}); err != nil {
+		t.Fatalf("register.set b: %v", err)
+	}
+	a.storeRegister("", domain.RegisterEntry{Kind: domain.RegisterText, Text: "unnamed-gamma", Label: "Yank"})
+
+	pickFromRegPicker := func(query string) {
+		t.Helper()
+		if a.ui.currentOverlay() != overlayPicker || !strings.Contains(dialogTitle(a), "Registers") {
+			t.Fatalf("expected nested Register Picker, got overlay=%q title=%q", a.ui.currentOverlay(), dialogTitle(a))
+		}
+		if !a.ui.isOverlayInsert() {
+			a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
+		}
+		typeString(a, query)
+		pickFocused(a)
+	}
+	cancelRegPicker := func() {
+		t.Helper()
+		if a.ui.currentOverlay() != overlayPicker || !strings.Contains(dialogTitle(a), "Registers") {
+			t.Fatalf("expected nested Register Picker, got overlay=%q title=%q", a.ui.currentOverlay(), dialogTitle(a))
+		}
+		if a.ui.isOverlayInsert() {
+			a.HandleKeyForTest(keymap.Key{Name: "esc"})
+		}
+		a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	}
+	clearPaletteBufferInNormal := func() {
+		a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
+		a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
+		a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	}
+
+	// 1. Palette insert mode: ctrl+r + register char inserts into Palette buffer and keeps Palette open in insert mode.
+	a.HandleKeyForTest(keymap.Key{Name: ":", Rune: ':'})
+	if a.ui.currentOverlay() != overlayPalette || !a.ui.isOverlayInsert() {
+		t.Fatalf("expected Palette in insert mode, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	if !a.regs.isInsertPrompt() {
+		t.Fatal("expected ctrl+r in Palette insert mode to start register insert prompt")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
+	if a.ui.currentOverlay() != overlayPalette || !a.ui.isOverlayInsert() {
+		t.Fatalf("after ctrl+r a: overlay=%q insert=%v, want palette/true", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	if got := a.ui.overlayBuffer().String(); got != "palette-alpha" {
+		t.Fatalf("Palette buffer after ctrl+r a = %q, want %q", got, "palette-alpha")
+	}
+
+	// 2. Palette insert mode: ctrl+r ? opens nested Register Picker; esc restores Palette untouched in insert mode.
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	a.HandleKeyForTest(keymap.Key{Name: "?", Rune: '?'})
+	cancelRegPicker()
+	if a.ui.currentOverlay() != overlayPalette || !a.ui.isOverlayInsert() {
+		t.Fatalf("esc from nested Register Picker: overlay=%q insert=%v, want palette/true", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	if got := a.ui.overlayBuffer().String(); got != "" {
+		t.Fatalf("Palette buffer after cancelled Register Picker = %q, want empty", got)
+	}
+
+	// 3. Palette insert mode: ctrl+r ? then picking restores Palette in insert mode with inserted text.
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	a.HandleKeyForTest(keymap.Key{Name: "?", Rune: '?'})
+	pickFromRegPicker("palette-alpha")
+	if a.ui.currentOverlay() != overlayPalette || !a.ui.isOverlayInsert() {
+		t.Fatalf("pick from nested Register Picker (insert): overlay=%q insert=%v, want palette/true", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	if got := a.ui.overlayBuffer().String(); got != "palette-alpha" {
+		t.Fatalf("Palette buffer after ctrl+r ? pick = %q, want %q", got, "palette-alpha")
+	}
+
+	// 4. Palette normal (picker) mode: esc after " a cancels armed register without closing Palette.
+	a.HandleKeyForTest(keymap.Key{Name: "esc"}) // insert -> normal (picker)
+	if a.ui.currentOverlay() != overlayPalette || a.ui.isOverlayInsert() {
+		t.Fatalf("expected Palette in normal mode, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: `"`, Rune: '"'})
+	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.currentOverlay() != overlayPalette || a.regs.hasPending() {
+		t.Fatalf("esc after \"a should stay in Palette and clear armed register: overlay=%q pending=%v", a.ui.currentOverlay(), a.regs.hasPending())
+	}
+
+	// 5. Palette normal mode: " a p pastes register a; plain p pastes unnamed register.
+	clearPaletteBufferInNormal()
+	a.HandleKeyForTest(keymap.Key{Name: `"`, Rune: '"'})
+	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
+	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	if a.ui.currentOverlay() != overlayPalette || a.ui.isOverlayInsert() {
+		t.Fatalf("after \"a p: overlay=%q insert=%v, want palette/false", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	if got := a.ui.overlayBuffer().String(); got != "palette-alpha" {
+		t.Fatalf("Palette buffer after \"a p = %q, want %q", got, "palette-alpha")
+	}
+	clearPaletteBufferInNormal()
+	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	if got := a.ui.overlayBuffer().String(); got != "unnamed-gamma" {
+		t.Fatalf("Palette buffer after plain p = %q, want %q", got, "unnamed-gamma")
+	}
+
+	// 6. Palette normal mode: g " and " ? open nested Register Picker and restore Palette in normal mode with text.
+	clearPaletteBufferInNormal()
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: `"`, Rune: '"'})
+	pickFromRegPicker("actions-beta")
+	if a.ui.currentOverlay() != overlayPalette || a.ui.isOverlayInsert() {
+		t.Fatalf("after g \" pick: overlay=%q insert=%v, want palette/false", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	if got := a.ui.overlayBuffer().String(); got != "actions-beta" {
+		t.Fatalf("Palette buffer after g \" pick = %q, want %q", got, "actions-beta")
+	}
+
+	clearPaletteBufferInNormal()
+	a.HandleKeyForTest(keymap.Key{Name: `"`, Rune: '"'})
+	a.HandleKeyForTest(keymap.Key{Name: "?", Rune: '?'})
+	pickFromRegPicker("palette-alpha")
+	if a.ui.currentOverlay() != overlayPalette || a.ui.isOverlayInsert() {
+		t.Fatalf("after \" ? pick: overlay=%q insert=%v, want palette/false", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	if got := a.ui.overlayBuffer().String(); got != "palette-alpha" {
+		t.Fatalf("Palette buffer after \" ? pick = %q, want %q", got, "palette-alpha")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"}) // close Palette
+
+	// 7. Actions modal: ctrl+r b and ctrl+r ? preserve overlayActions and insert mode.
+	a.HandleKeyForTest(keymap.Key{Name: ";", Rune: ';'})
+	if a.ui.currentOverlay() != overlayActions {
+		t.Fatalf("expected Actions modal, got overlay=%q", a.ui.currentOverlay())
+	}
+	if !a.ui.isOverlayInsert() {
+		a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	a.HandleKeyForTest(keymap.Key{Name: "b", Rune: 'b'})
+	if a.ui.currentOverlay() != overlayActions || !a.ui.isOverlayInsert() || a.ui.overlayBuffer().String() != "actions-beta" {
+		t.Fatalf("Actions after ctrl+r b: overlay=%q insert=%v buf=%q", a.ui.currentOverlay(), a.ui.isOverlayInsert(), a.ui.overlayBuffer().String())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	a.HandleKeyForTest(keymap.Key{Name: "?", Rune: '?'})
+	cancelRegPicker()
+	if a.ui.currentOverlay() != overlayActions || !a.ui.isOverlayInsert() {
+		t.Fatalf("Actions after ctrl+r ? cancel: overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	// 8. Picker modal (overlayPicker): ctrl+r a, ctrl+r ? nested picker, and " b p in normal mode all work.
+	items := make([]picker.Item, 12)
+	for i := range items {
+		items[i] = picker.Item{ID: "it-" + string(rune('a'+i)), Label: "Item " + string(rune('A'+i))}
+	}
+	a.openPicker("Filterable Picker", "Search", items, nil)
+	if a.ui.currentOverlay() != overlayPicker || !a.ui.isOverlayInsert() {
+		t.Fatalf("expected Picker in insert mode, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
+	if f, ok := a.dialogFacts(); !ok || f.EditText != "palette-alpha" || dialogTitle(a) != "Filterable Picker" {
+		t.Fatalf("Picker after ctrl+r a: title=%q edit=%q ok=%v", dialogTitle(a), f.EditText, ok)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	a.HandleKeyForTest(keymap.Key{Name: "?", Rune: '?'})
+	pickFromRegPicker("actions-beta")
+	if f, ok := a.dialogFacts(); !ok || dialogTitle(a) != "Filterable Picker" || !a.ui.isOverlayInsert() || f.EditText != "actions-beta" {
+		t.Fatalf("Picker after ctrl+r ? pick: title=%q insert=%v edit=%q ok=%v", dialogTitle(a), a.ui.isOverlayInsert(), f.EditText, ok)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
+	a.HandleKeyForTest(keymap.Key{Name: "esc"}) // picker insert -> normal
+	a.HandleKeyForTest(keymap.Key{Name: `"`, Rune: '"'})
+	a.HandleKeyForTest(keymap.Key{Name: "b", Rune: 'b'})
+	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	if f, ok := a.dialogFacts(); !ok || dialogTitle(a) != "Filterable Picker" || f.EditText != "actions-beta" {
+		t.Fatalf("Picker after \"b p: title=%q edit=%q ok=%v", dialogTitle(a), f.EditText, ok)
+	}
+	a.closePicker()
+
+	// 8b. Picker with a custom RowKey for `p` keeps `p` for its RowKey instead of hijacking to paste.
+	rowKeyFired := false
+	a.openKeyedPicker(picker.Ask{
+		Title:   "RowKey Picker",
+		Items:   []picker.Item{{ID: "row-1", Label: "Row One"}},
+		RowKeys: []picker.RowKey{{Key: "p", Label: "pin", Name: "pin"}},
+	}, false, false, nil, func(_ picker.Item, name string) {
+		if name == "pin" {
+			rowKeyFired = true
+		}
+	})
+	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	if !rowKeyFired {
+		t.Fatal("expected picker RowKey 'p' to win over modal paste when rowKey.p is declared")
+	}
+	a.closePicker()
+
+	// 9. Non-nested dialog opened over Palette (nest=false) still replaces Palette and closes to overlayNone.
+	a.HandleKeyForTest(keymap.Key{Name: ":", Rune: ':'})
+	if a.ui.currentOverlay() != overlayPalette {
+		t.Fatalf("expected Palette open, got %q", a.ui.currentOverlay())
+	}
+	a.openInput(input.Prompt{Title: "Replace Palette"}, false, nil, nil)
+	if a.ui.currentOverlay() != overlayInput {
+		t.Fatalf("expected Input dialog to replace Palette, got %q", a.ui.currentOverlay())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"}) // insert -> normal
+	a.HandleKeyForTest(keymap.Key{Name: "esc"}) // close input
+	if a.ui.currentOverlay() != overlayNone {
+		t.Fatalf("closing non-nested dialog over Palette must return to overlayNone, got %q", a.ui.currentOverlay())
 	}
 }
 

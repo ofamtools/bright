@@ -19,7 +19,7 @@ type registerState struct {
 	bank            *domain.RegisterBank
 	awaitingReg     bool   // `"` pressed in normal/picker mode, awaiting register char
 	selectedReg     string // register armed for next yy / p
-	insertRegPrompt bool   // `ctrl+r` pressed in non-filter insert mode, awaiting register char
+	insertRegPrompt bool   // `ctrl+r` pressed in insert mode, awaiting register char
 }
 
 func newRegisterState(bank *domain.RegisterBank) *registerState {
@@ -172,7 +172,7 @@ func (a *App) readClipboardAsRegister() (domain.RegisterEntry, bool) {
 }
 
 // handleRegisterPrefixKey intercepts Vim `"` register prefixes in normal/picker mode
-// and `ctrl+r` single-key register insertion in non-filter insert mode.
+// and `ctrl+r` single-key register insertion in insert mode.
 func (a *App) handleRegisterPrefixKey(k keymap.Key) bool {
 	if !a.ui.registersEnabled() || a.regs == nil {
 		return false
