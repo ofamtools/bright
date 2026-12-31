@@ -451,34 +451,51 @@ func pendingReleasesFromRecords(recs []domain.Record, versions []string) []page.
 	if len(versions) == 0 {
 		return nil
 	}
-	byVer := make(map[string][]page.PendingChange, len(versions))
+	byVer := make(map[string][]domain.Record, len(versions))
+	for _, ver := range versions {
+		byVer[ver] = nil
+	}
 	for _, r := range recs {
 		ver := strings.TrimSpace(r.StringProp("version"))
-		if ver == "" {
+		if _, ok := byVer[ver]; !ok {
 			continue
 		}
-		title := strings.TrimSpace(cmp.Or(
-			r.StringProp("title"),
-			buildinfo.PlainText(r.StringProp("changed")),
-			r.StringProp("release"),
-		))
-		text := strings.TrimSpace(cmp.Or(
-			r.StringProp("look"),
-			r.StringProp("expect"),
-			r.StringProp("text"),
-			r.StringProp("body"),
-			r.StringProp("where"),
-		))
-		if text == title {
-			text = ""
-		}
-		byVer[ver] = append(byVer[ver], page.PendingChange{Title: title, Text: text})
+		byVer[ver] = append(byVer[ver], r)
 	}
 	out := make([]page.PendingRelease, 0, len(versions))
 	for _, ver := range versions {
+		vRecs := byVer[ver]
+		slices.SortStableFunc(vRecs, func(a, b domain.Record) int {
+			return cmp.Or(
+				cmp.Compare(domain.ChangePlace(a.ID), domain.ChangePlace(b.ID)),
+				cmp.Compare(a.ID, b.ID),
+			)
+		})
+		var changes []page.PendingChange
+		if len(vRecs) > 0 {
+			changes = make([]page.PendingChange, 0, len(vRecs))
+			for _, r := range vRecs {
+				title := strings.TrimSpace(cmp.Or(
+					r.StringProp("title"),
+					buildinfo.PlainText(r.StringProp("changed")),
+					r.StringProp("release"),
+				))
+				text := strings.TrimSpace(cmp.Or(
+					r.StringProp("look"),
+					r.StringProp("expect"),
+					r.StringProp("text"),
+					r.StringProp("body"),
+					r.StringProp("where"),
+				))
+				if text == title {
+					text = ""
+				}
+				changes = append(changes, page.PendingChange{Title: title, Text: text})
+			}
+		}
 		out = append(out, page.PendingRelease{
 			Version: ver,
-			Changes: byVer[ver],
+			Changes: changes,
 		})
 	}
 	return out

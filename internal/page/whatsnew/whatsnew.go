@@ -9,8 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
@@ -156,10 +154,7 @@ func (p *Page) tryKey() string {
 }
 
 // place is where a change stands in its release: the number at the end of its ID.
-func place(rec domain.Record) int {
-	n, _ := strconv.Atoi(rec.ID[strings.LastIndexByte(rec.ID, '-')+1:])
-	return n
-}
+func place(rec domain.Record) int { return domain.ChangePlace(rec.ID) }
 
 func stateOf(rec domain.Record) string { return cmp.Or(rec.StringProp("state"), domain.ChangeNew) }
 

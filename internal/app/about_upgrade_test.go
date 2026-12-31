@@ -520,8 +520,24 @@ func TestAboutPendingUpdateSnapshotCachingAndInvalidation(t *testing.T) {
 	if got.Releases[0].Changes[0].Title != "Agent Tasks polish" || got.Releases[0].Changes[0].Text != "Filters extractor to owner turns." {
 		t.Fatalf("unexpected first change details: %+v", got.Releases[0].Changes[0])
 	}
+	if got.Releases[0].Changes[1].Title != "Release done hook" || got.Releases[0].Changes[1].Text != "Marks linked agent tasks done on release." {
+		t.Fatalf("unexpected second change details: %+v", got.Releases[0].Changes[1])
+	}
 	if got.Releases[1].Version != "v0.3.430" || len(got.Releases[1].Changes) != 1 || got.Releases[1].Changes[0].Title != "Live search everywhere" {
 		t.Fatalf("unexpected second release: %+v", got.Releases[1])
+	}
+
+	// Verify pendingReleasesFromRecords sorts changes numerically by changelog place even when input is reversed.
+	reordered := pendingReleasesFromRecords([]domain.Record{
+		{Kind: "change", ID: domain.ChangeID("v0.3.435", 9), Props: map[string]any{"version": "v0.3.435", "title": "Tenth"}},
+		{Kind: "change", ID: domain.ChangeID("v0.3.435", 1), Props: map[string]any{"version": "v0.3.435", "title": "Second"}},
+		{Kind: "change", ID: domain.ChangeID("v0.3.435", 0), Props: map[string]any{"version": "v0.3.435", "title": "First"}},
+	}, []string{"v0.3.435"})
+	if len(reordered) != 1 || len(reordered[0].Changes) != 3 ||
+		reordered[0].Changes[0].Title != "First" ||
+		reordered[0].Changes[1].Title != "Second" ||
+		reordered[0].Changes[2].Title != "Tenth" {
+		t.Fatalf("expected numeric changelog ordering, got %+v", reordered)
 	}
 	if !strings.Contains(got.Summary, "v0.3.429") || !strings.Contains(got.Summary, "v0.3.430") {
 		t.Fatalf("unexpected summary: %q", got.Summary)

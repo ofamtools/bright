@@ -31,6 +31,16 @@ func ChangeStates() []string { return []string{ChangeNew, ChangeSeen, ChangeWork
 // ChangeID names the record of line i (from 0) of a version.
 func ChangeID(version string, i int) string { return version + "-" + strconv.Itoa(i+1) }
 
+// ChangePlace returns the 1-based line number encoded at the end of a ChangeID, or 0 if absent.
+func ChangePlace(id string) int {
+	i := strings.LastIndexByte(id, '-')
+	if i < 0 {
+		return 0
+	}
+	n, _ := strconv.Atoi(id[i+1:])
+	return n
+}
+
 // ChangeStep is one key to press and what happens then. Without a key it is done by hand.
 type ChangeStep struct {
 	Key  string
