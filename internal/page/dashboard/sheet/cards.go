@@ -18,17 +18,18 @@ func textWidth(text string) int { return runewidth.StringWidth(text) }
 
 // What a click can hit.
 const (
-	ZoneCard      = "dash_card"
-	ZoneRow       = "dash_row"
-	ZoneTick      = "dash_tick"
-	ZoneFold      = "dash_fold"
-	ZoneGauge     = "dash_gauge"
-	ZoneFilter    = "dash_filter"
-	ZonePage      = "dash_page"
-	ZoneAdd       = "dash_add"
-	ZoneDo        = "dash_do"
-	ZoneInspector = "dash_inspector"
-	ZoneBack      = "dash_back"
+	ZoneCard       = "dash_card"
+	ZoneRow        = "dash_row"
+	ZoneTick       = "dash_tick"
+	ZoneFold       = "dash_fold"
+	ZoneGauge      = "dash_gauge"
+	ZoneActiveFlow = "dash_active_flow"
+	ZoneFilter     = "dash_filter"
+	ZonePage       = "dash_page"
+	ZoneAdd        = "dash_add"
+	ZoneDo         = "dash_do"
+	ZoneInspector  = "dash_inspector"
+	ZoneBack       = "dash_back"
 )
 
 const (
@@ -90,7 +91,8 @@ func (v View) Arranged() View {
 		columns = 2
 	}
 	w := (area.W - 2*(columns-1)) / columns
-	next := []int{v.gaugeRows() + 1, v.gaugeRows() + 1}
+	top := v.topStripRows()
+	next := []int{top, top}
 	for i, sec := range v.Sections() {
 		c := Card{Section: i, W: w}
 		if columns == 2 && i%2 == 1 {
@@ -130,15 +132,16 @@ func (v View) spans(sec board.Section, w int) []Span {
 // painter draws one frame. It turns a line of the sheet into one of the screen, and leaves out
 // what is scrolled away.
 type painter struct {
-	scr   *render.Screen
-	pal   render.Palette
-	view  render.Rect // of the sheet, on the screen
-	shift int
-	now   time.Time
-	live  bool
-	bars  bool // a bar beside the count of a task or a checklist
-	snap  page.Snapshot
-	bg    vt.Color
+	scr         *render.Screen
+	pal         render.Palette
+	view        render.Rect // of the sheet, on the screen
+	shift       int
+	now         time.Time
+	live        bool
+	bars        bool // a bar beside the count of a task or a checklist
+	bigDigitsOn bool // 3-row half-block figures on scoreboard tiles
+	snap        page.Snapshot
+	bg          vt.Color
 }
 
 func (d painter) on(bg vt.Color) painter { d.bg = bg; return d }
@@ -238,16 +241,17 @@ func (v View) Draw(c page.Canvas, s page.Snapshot) {
 	v.DrawSheet(sub, s)
 }
 
-// DrawSheet paints the scrollable gauges and card grid into c.Area.
+// DrawSheet paints the scrollable gauges, active flows strip, and card grid into c.Area.
 func (v View) DrawSheet(c page.Canvas, s page.Snapshot) {
 	if v.Board == nil || c.Area.W <= 0 || c.Area.H <= 0 {
 		return
 	}
-	painter{scr: c.Screen, pal: c.Palette, shift: v.Scroll, now: s.Now(), live: c.Live, bars: v.Bars, snap: s, bg: c.Palette.Bg, view: c.Area}.drawSheet(v)
+	painter{scr: c.Screen, pal: c.Palette, shift: v.Scroll, now: s.Now(), live: c.Live, bars: v.Bars, bigDigitsOn: v.BigDigits, snap: s, bg: c.Palette.Bg, view: c.Area}.drawSheet(v)
 }
 
 func (d painter) drawSheet(v View) {
 	d.drawGauges(v)
+	d.drawActiveFlows(v)
 	for _, card := range v.Cards {
 		if card.Y+card.H > v.Scroll && card.Y < v.Scroll+d.view.H {
 			d.drawCard(v, card)
@@ -262,7 +266,7 @@ func (v View) Strip(row board.Row, s page.Snapshot) ([]domain.DotSpec, render.Do
 
 func (d painter) drawCard(v View, c Card) {
 	sec := v.Board.Sections[c.Section]
-	here := d.live && !v.OnGauges && sec.ID == v.Section
+	here := d.live && !v.OnStrip() && sec.ID == v.Section
 	x, y, w := d.view.X+c.X, c.Y, c.W
 	border := d.pal.Bg
 	if here {

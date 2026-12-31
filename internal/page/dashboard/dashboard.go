@@ -59,7 +59,7 @@ func Spec() page.Spec {
 }
 
 func newPage() *Page {
-	return (&Page{view: sheet.View{Places: map[string]sheet.Place{}, Section: board.Agents}, unfolded: map[string]bool{}}).withHosts()
+	return (&Page{view: sheet.View{BigDigits: true, ShowActiveFlows: true, ActiveFlowsMax: 4, Places: map[string]sheet.Place{}, Section: board.Agents}, unfolded: map[string]bool{}}).withHosts()
 }
 
 // WakeAt asks for the next picture while the page scrolls.
@@ -93,6 +93,13 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 		}
 		return f
 	}
+	if p.view.OnActiveFlows {
+		if flow, ok := p.view.ActiveFlowAt(p.view.ActiveFlowIdx); ok {
+			f.Focused, f.HasFocused = flow.Record, flow.Record.ID != ""
+			f.About = &page.About{Title: flow.Title, Line: flow.Step, Color: flow.Tone}
+		}
+		return f
+	}
 	if sec, ok := p.view.Focused(); ok {
 		f.NewKind = sec.NewKind
 	}
@@ -110,6 +117,13 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 // InSight are the records that the page has on its cards now.
 func (p *Page) InSight(page.Snapshot) []domain.Record {
 	var out []domain.Record
+	if shown, _ := p.view.ShownActiveFlows(); len(shown) > 0 {
+		for _, flow := range shown {
+			if flow.Record.ID != "" {
+				out = append(out, flow.Record)
+			}
+		}
+	}
 	for _, sec := range p.view.Sections() {
 		for _, row := range sec.Rows {
 			if row.Record.ID != "" {

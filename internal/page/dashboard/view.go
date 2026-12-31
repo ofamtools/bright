@@ -179,7 +179,7 @@ func (p *Page) pageValues(v sheet.View, s page.Snapshot) []value.Field {
 		}
 		used += need
 		tone := "muted"
-		if sec.ID == v.Section && !v.OnGauges {
+		if sec.ID == v.Section && !v.OnStrip() {
 			tone = cmp.Or(sec.Tone, "text")
 		}
 		k := strconv.Itoa(i)

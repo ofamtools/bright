@@ -82,14 +82,30 @@ func (s Sizes) Of(list string) int {
 
 // Board is all that the page draws.
 type Board struct {
-	Gauges   []Gauge
-	Sections []Section
-	DotNouns []string
-	DotStamp int64
-	Opened   []string // the tasks that had to unfold for Query.Show
+	Gauges      []Gauge
+	ActiveFlows []ActiveFlow
+	Sections    []Section
+	DotNouns    []string
+	DotStamp    int64
+	Opened      []string // the tasks that had to unfold for Query.Show
 	// Checklist is the one that is open, which can be another than the one that was asked for: the
 	// one with Query.Show, or none when it is gone.
 	Checklist string
+}
+
+// ActiveFlow is one actively running, paused, waiting, or queued release or pipeline rendered in
+// the full-width live strip immediately below the Dashboard scoreboard.
+type ActiveFlow struct {
+	Record  domain.Record
+	Kind    string // "release" or "pipeline"
+	Title   string
+	Branch  string
+	Step    string
+	Status  string // "running", "paused", "waiting", "queued"
+	Done    int
+	Total   int
+	Elapsed time.Time
+	Tone    string
 }
 
 // Gauge is one tile of the strip at the top. A click goes to Section with Filter.

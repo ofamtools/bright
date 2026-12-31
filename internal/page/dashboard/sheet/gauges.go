@@ -49,10 +49,56 @@ func (d painter) gauge(g board.Gauge, i int, focused bool, r render.Rect) {
 		d.text(x, y, 1, "▎", tone, 0)
 	}
 	x += 2
+	bigW := render.BigDigitsWidth(g.Figure)
+	if d.bigDigitsOn && bigW > 0 && r.W >= bigW+10 {
+		end := d.bigDigits(x, r.Y+1, right-x, g.Figure, tone)
+		gap := 2
+		if right-end < 12 {
+			gap = 1
+		}
+		at := end + gap
+		d.text(at, r.Y+1, right-at, g.Label, d.pal.Text, vt.AttrBold)
+		d.text(at, r.Y+2, right-at, g.Detail, d.pal.Muted, 0)
+		if g.Share >= 0 {
+			d.bar(at, r.Y+3, right-at, g.Share, tone)
+		}
+		return
+	}
 	end := d.text(x, r.Y+1, right-x, g.Figure, tone, vt.AttrBold)
 	d.text(end+2, r.Y+1, right-end-2, g.Label, d.pal.Text, vt.AttrBold)
 	d.text(x, r.Y+2, right-x, g.Detail, d.pal.Muted, 0)
 	if g.Share >= 0 {
 		d.bar(x, r.Y+3, right-x, g.Share, tone)
 	}
+}
+
+// bigDigits draws 3-row half-block figures clipped strictly to the scrollable sheet viewport.
+func (d painter) bigDigits(x, y, maxW int, text string, fg vt.Color) int {
+	if maxW <= 0 || text == "" {
+		return x
+	}
+	top := y + d.view.Y - d.shift
+	if top+render.BigDigitsHeight <= d.view.Y || top >= d.view.Y+d.view.H {
+		return x
+	}
+	if top >= d.view.Y && top+render.BigDigitsHeight <= d.view.Y+d.view.H && x >= d.view.X && x+maxW <= d.view.X+d.view.W {
+		return d.scr.DrawBigDigits(x, top, maxW, text, fg, d.bg)
+	}
+	w := min(maxW, render.BigDigitsWidth(text))
+	if w <= 0 {
+		return x
+	}
+	tmp := render.NewScreen(w, render.BigDigitsHeight)
+	tmp.BeginFrame(d.bg)
+	end := tmp.DrawBigDigits(0, 0, w, text, fg, d.bg)
+	for row := range render.BigDigitsHeight {
+		if sy, ok := d.at(y + row); ok {
+			for col := range end {
+				if x+col >= d.view.X && x+col < d.view.X+d.view.W {
+					d.scr.SetCell(x+col, sy, tmp.CellAt(col, row))
+				}
+			}
+		}
+	}
+	return x + end
 }

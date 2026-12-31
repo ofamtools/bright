@@ -69,7 +69,17 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.W, p.view.H, p.smooth = in.W, in.H, s.Flag(domain.DashboardSmoothSetting, true)
 	p.view.Gap = number(s, domain.DashboardRowGapSetting, 1, 0, 3)
 	p.view.Bars = s.Flag(domain.DashboardChecklistBarsSetting, true)
+	p.view.BigDigits = s.Flag(domain.DashboardBigDigitsSetting, true)
+	p.view.ShowActiveFlows = s.Flag(domain.DashboardActivePipelinesStripSetting, true)
+	p.view.ActiveFlowsMax = number(s, domain.DashboardActivePipelinesMaxSetting, 4, 1, 12)
 	p.prepare(s)
+	if p.view.OnActiveFlows {
+		if shown, _ := p.view.ShownActiveFlows(); len(shown) == 0 {
+			p.view.OnActiveFlows = false
+		} else {
+			p.view.ActiveFlowIdx = max(0, min(p.view.ActiveFlowIdx, len(shown)-1))
+		}
+	}
 	p.view = p.view.Arranged()
 	view := p.view.ViewHeight()
 	if !p.wheeling {
@@ -96,7 +106,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 }
 
 func (p *Page) scrollToFocus(scrolloff, view int, fitCards bool) {
-	if fitCards && !p.view.OnGauges {
+	if fitCards && !p.view.OnStrip() {
 		if c, ok := p.view.FocusedCard(); ok {
 			if c.H <= view {
 				topPad := min(1, max(0, view-c.H))
@@ -114,7 +124,7 @@ func (p *Page) scrollToFocus(scrolloff, view int, fitCards bool) {
 	stops, at := p.view.Stops(p.view.Column())
 	if at < len(stops) {
 		margin := min(2+scrolloff, max(0, view/4))
-		if fitCards && !p.view.OnGauges {
+		if fitCards && !p.view.OnStrip() {
 			margin = min(1, max(0, view/4))
 		}
 		p.target = min(p.target, max(0, stops[at].Top-margin))
@@ -124,7 +134,13 @@ func (p *Page) scrollToFocus(scrolloff, view int, fitCards bool) {
 
 func (p *Page) moveTo(to sheet.Stop) {
 	p.wheeling, p.frameCard, p.view.Inspect, p.show = false, false, 0, domain.Ref{}
-	if p.view.OnGauges = to.Section < 0; p.view.OnGauges {
+	p.view.OnGauges = to.Section == sheet.StopGauge
+	p.view.OnActiveFlows = to.Section == sheet.StopActiveFlow
+	if p.view.OnGauges {
+		return
+	}
+	if p.view.OnActiveFlows {
+		p.view.ActiveFlowIdx = max(0, to.Row)
 		return
 	}
 	p.view.Section = p.view.Board.Sections[to.Section].ID
@@ -161,13 +177,22 @@ func (p *Page) across(by int) {
 		}
 		return
 	}
-	here, at := p.view.Stops(p.view.Column())
-	there, _ := p.view.Stops(p.view.Column() + sign(by))
-	if len(there) < 2 || at >= len(here) { // only the gauges: there is no such column
+	if p.view.OnActiveFlows {
 		return
 	}
-	level, best := (here[at].Top+here[at].Bottom)/2, there[1]
-	for _, to := range there[1:] {
+	here, at := p.view.Stops(p.view.Column())
+	there, _ := p.view.Stops(p.view.Column() + sign(by))
+	var cards []sheet.Stop
+	for _, to := range there {
+		if to.Section >= 0 {
+			cards = append(cards, to)
+		}
+	}
+	if len(cards) == 0 || at >= len(here) { // only the top strips: there is no such column
+		return
+	}
+	level, best := (here[at].Top+here[at].Bottom)/2, cards[0]
+	for _, to := range cards[1:] {
 		if away(to, level) < away(best, level) {
 			best = to
 		}
@@ -194,8 +219,14 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			p.filterBy(g.Section, g.Filter)
 			return nil
 		}
+		if p.view.OnActiveFlows {
+			return p.openActiveFlow(p.view.ActiveFlowIdx)
+		}
 		return p.open(row)
 	case "open":
+		if p.view.OnActiveFlows {
+			return p.openActiveFlow(p.view.ActiveFlowIdx)
+		}
 		return p.open(row)
 	case "esc":
 		if p.inTasks() && !p.view.Peek {
@@ -212,7 +243,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if _, ok := p.view.SectionOf(in.Arg); !ok {
 			return refuse("There is no list " + in.Arg + " on the Dashboard now")
 		}
-		p.view.Section, p.view.OnGauges, p.wheeling, p.view.Inspect = in.Arg, false, false, 0
+		p.view.Section, p.view.OnGauges, p.view.OnActiveFlows, p.wheeling, p.view.Inspect = in.Arg, false, false, false, 0
 	case "next_filter":
 		p.nextFilter(in.N)
 	case "filter":
@@ -256,6 +287,11 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		}
 		return []page.Effect{page.Reply{Record: pane}}
 	case "cancel":
+		if p.view.OnActiveFlows {
+			if flow, ok := p.view.ActiveFlowAt(p.view.ActiveFlowIdx); ok && flow.Record.Kind == "run" {
+				return []page.Effect{page.Bound{Action: "pipeline.cancel", Args: map[string]any{"runId": flow.Record.ID}}}
+			}
+		}
 		return cancel(row, s)
 	case "retry":
 		return retry(row, s)
@@ -275,17 +311,25 @@ func (p *Page) open(row board.Row) []page.Effect {
 	return []page.Effect{page.Open{Ref: row.Record.Ref()}}
 }
 
+func (p *Page) openActiveFlow(i int) []page.Effect {
+	flow, ok := p.view.ActiveFlowAt(i)
+	if !ok || flow.Record.ID == "" {
+		return nil
+	}
+	return []page.Effect{page.Open{Ref: flow.Record.Ref()}}
+}
+
 func (p *Page) nextList(by int) {
 	n := len(p.view.Sections())
 	if at, ok := p.view.SectionOf(p.view.Section); ok {
 		p.view.Section = p.view.Board.Sections[((at+by)%n+n)%n].ID
 	}
-	p.view.OnGauges, p.wheeling, p.view.Inspect = false, false, 0
+	p.view.OnGauges, p.view.OnActiveFlows, p.wheeling, p.view.Inspect = false, false, false, 0
 }
 
 func (p *Page) nextFilter(by int) {
 	sec, ok := p.view.Focused()
-	if !ok || p.view.OnGauges {
+	if !ok || p.view.OnStrip() {
 		return
 	}
 	n := len(sec.Filters)
@@ -298,7 +342,7 @@ func (p *Page) filterBy(section, filter string) {
 	if section == board.Tasks {
 		p.forgetFolded()
 	}
-	p.view.Section, p.view.OnGauges, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, true, 0
+	p.view.Section, p.view.OnGauges, p.view.OnActiveFlows, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, true, 0
 }
 
 func (p *Page) turn(section string, by int) {
@@ -309,12 +353,12 @@ func (p *Page) turn(section string, by int) {
 	at := p.view.Places[section]
 	at.Page, at.Row = max(0, min(at.Page+by, p.view.Board.Sections[i].Pages-1)), 0
 	p.view.Places[section] = at
-	p.view.Section, p.view.OnGauges, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, true, 0
+	p.view.Section, p.view.OnGauges, p.view.OnActiveFlows, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, true, 0
 }
 
 // add starts something new in the list with the focus: a line to type on, or a form.
 func (p *Page) add(s page.Snapshot) []page.Effect {
-	p.view.OnGauges, p.wheeling = false, false
+	p.view.OnGauges, p.view.OnActiveFlows, p.wheeling = false, false, false
 	p.addTo = ""
 	if p.inTasks() {
 		if p.addTo = p.openList; p.addTo == "" {
@@ -458,6 +502,13 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		p.view.Gauge = in.Index
 		if g, ok := p.view.GaugeAt(in.Index); ok {
 			p.filterBy(g.Section, g.Filter)
+		}
+	case sheet.ZoneActiveFlow:
+		if flow, ok := p.view.ActiveFlowAt(in.Index); ok {
+			p.view.OnGauges, p.view.OnActiveFlows, p.view.ActiveFlowIdx, p.wheeling = false, true, in.Index, false
+			if flow.Record.ID != "" {
+				out = append(out, page.Open{Ref: flow.Record.Ref()})
+			}
 		}
 	case sheet.ZoneFilter:
 		if at, ok := p.view.SectionOf(in.ID); ok && in.Index < len(p.view.Board.Sections[at].Filters) {

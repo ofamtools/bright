@@ -29,11 +29,14 @@ func (v View) Focused() (board.Section, bool) {
 	return v.Board.Sections[at], true
 }
 
+// OnStrip is whether keyboard focus is currently on one of the top strips above the card grid.
+func (v View) OnStrip() bool { return v.OnGauges || v.OnActiveFlows }
+
 // Row is the row with the cursor.
 func (v View) Row() (board.Row, bool) {
 	sec, ok := v.Focused()
 	at := v.Places[v.Section].Row
-	if !ok || v.OnGauges || at < 0 || at >= len(sec.Rows) {
+	if !ok || v.OnStrip() || at < 0 || at >= len(sec.Rows) {
 		return board.Row{}, false
 	}
 	return sec.Rows[at], true
@@ -77,14 +80,33 @@ func (v View) Stops(col int) (out []Stop, at int) {
 	if v.Board == nil {
 		return nil, 0
 	}
-	out = append(out, Stop{Section: -1, Bottom: v.gaugeRows()})
+	out = append(out, Stop{Section: StopGauge, Bottom: v.gaugeRows()})
+	if shown, _ := v.ShownActiveFlows(); len(shown) > 0 {
+		base := v.gaugeRows()
+		h := v.activeFlowsRows()
+		focused := min(v.ActiveFlowIdx, len(shown)-1)
+		for i := range shown {
+			if v.OnActiveFlows && i == focused {
+				at = len(out)
+			}
+			rowY := base + 2 + i
+			next := Stop{Section: StopActiveFlow, Row: i, Top: rowY, Bottom: rowY + 1}
+			if i == 0 {
+				next.Top = base
+			}
+			if i == len(shown)-1 {
+				next.Bottom = base + h
+			}
+			out = append(out, next)
+		}
+	}
 	for _, c := range v.Cards {
 		if c.Col != col {
 			continue
 		}
 		rows := len(v.Board.Sections[c.Section].Rows)
 		for i := range max(1, rows) {
-			if !v.OnGauges && v.cardID(c) == v.Section && i == min(v.Places[v.Section].Row, max(0, rows-1)) {
+			if !v.OnStrip() && v.cardID(c) == v.Section && i == min(v.Places[v.Section].Row, max(0, rows-1)) {
 				at = len(out)
 			}
 			next := Stop{Section: c.Section, Row: i, Top: c.Y + c.Rows[i].Y}

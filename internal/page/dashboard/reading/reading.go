@@ -65,7 +65,7 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 		agents = x.agentTasks
 	}
 	lists := []list{agents(), x.questions(), tasks(q), x.flows(), panes, x.links(), helpers(q.Calls, q.CallErr), x.prompts()}
-	b := &board.Board{Gauges: x.gauges(lists, q.Calls), Opened: x.above(q.Show), Checklist: opened}
+	b := &board.Board{Gauges: x.gauges(lists, q.Calls), ActiveFlows: x.activeFlows(), Opened: x.above(q.Show), Checklist: opened}
 	if q.Noise {
 		lists = append(lists, x.noise())
 	}

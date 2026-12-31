@@ -1,5 +1,35 @@
 {
   "settings": {
+    "ui.dashboard_active_pipelines_max": {
+      "category": "layout",
+      "description": "How many active releases and pipelines the live strip below the Dashboard scoreboard shows at once, from 1 to 12. Extra active runs appear as an overflow badge.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Active Pipelines Max Rows",
+      "value": 4,
+      "valueType": "int"
+    },
+    "ui.dashboard_active_pipelines_strip": {
+      "category": "layout",
+      "description": "Show a full-width live strip of active releases and pipelines directly below the Dashboard scoreboard whenever any run or queue entry is active. Auto-collapses when idle. Off: hide the strip.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Live Releases & Pipelines Strip",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.dashboard_big_digits": {
+      "category": "layout",
+      "description": "Render Dashboard scoreboard figures as 3-row half-block big digits when a tile is wide enough. Off: use the compact single-line gauge layout.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Scoreboard Big Digits",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.dashboard_checklist_bars": {
       "category": "layout",
       "description": "Show a shaded progress bar beside the done/total count of each checklist on the Dashboard, and of each task that has others below it. Off: only the count shows.",

@@ -33,6 +33,15 @@ const (
 	// DashboardFitCardsSetting shortens card page sizes and frames the focused card on short
 	// viewports so the bottom Prev/Next pager stays visible.
 	DashboardFitCardsSetting = "ui.dashboard_fit_cards_to_viewport"
+	// DashboardBigDigitsSetting renders scoreboard figures as 3-row half-block big digits when a
+	// tile is wide enough. Off: uses the compact single-line gauge layout.
+	DashboardBigDigitsSetting = "ui.dashboard_big_digits"
+	// DashboardActivePipelinesStripSetting shows a full-width live strip of active releases and
+	// pipelines right below the Dashboard scoreboard whenever any run or queue entry is active.
+	DashboardActivePipelinesStripSetting = "ui.dashboard_active_pipelines_strip"
+	// DashboardActivePipelinesMaxSetting is how many active releases and pipelines the live strip
+	// shows at once, from 1 to 12.
+	DashboardActivePipelinesMaxSetting = "ui.dashboard_active_pipelines_max"
 )
 
 const (

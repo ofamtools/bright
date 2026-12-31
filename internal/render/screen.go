@@ -11,6 +11,7 @@ import (
 const (
 	StarGutterWidth = oscreen.StarGutterWidth
 	StarGlyph       = oscreen.StarGlyph
+	BigDigitsHeight = oscreen.BigDigitsHeight
 
 	RichPlain   = oscreen.RichPlain
 	RichTerm    = oscreen.RichTerm
@@ -33,6 +34,7 @@ func NewLoop(colors []vt.Color, part, turn float64) Edge {
 }
 func ParseRichText(s string) []RichSpan    { return oscreen.ParseRichText(s) }
 func StripRichMarkup(s string) string      { return oscreen.StripRichMarkup(s) }
+func BigDigitsWidth(s string) int          { return oscreen.BigDigitsWidth(s) }
 func StringWidth(s string) int             { return oscreen.StringWidth(s) }
 func Truncate(s string, maxW int) string   { return oscreen.Truncate(s, maxW) }
 func Wrap(text string, width int) []string { return oscreen.Wrap(text, width) }
@@ -182,6 +184,9 @@ func (s *Screen) DrawProgressBar(x, y, width int, pct float64, fillFG, trackFG, 
 }
 func (s *Screen) DrawSlantedBar(x, y, width, share int, fillFG, trackFG, bg vt.Color) {
 	s.core.DrawSlantedBar(x, y, width, share, fillFG, trackFG, bg)
+}
+func (s *Screen) DrawBigDigits(x, y, maxW int, text string, fg, bg vt.Color) int {
+	return s.core.DrawBigDigits(x, y, maxW, text, fg, bg)
 }
 func (s *Screen) DrawModalPreview(x, y, w, h int, heading string, lines []string, pal Palette) {
 	s.core.DrawModalPreview(x, y, w, h, heading, lines, pal)

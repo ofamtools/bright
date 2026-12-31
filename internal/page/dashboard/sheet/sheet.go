@@ -9,15 +9,20 @@ const Mode = "minor.page.dashboard"
 
 // View is all that a picture of the page depends on, besides the screen.
 type View struct {
-	Board    *board.Board
-	W, H     int
-	Gap      int              // the free lines below each row
-	Bars     bool             // a bar beside the count of a task or a checklist
-	Places   map[string]Place // where the owner is in each list
-	Section  string           // the list that has the focus
-	OnGauges bool             // the gauges have it instead
-	Gauge    int
-	Search   string
+	Board           *board.Board
+	W, H            int
+	Gap             int              // the free lines below each row
+	Bars            bool             // a bar beside the count of a task or a checklist
+	BigDigits       bool             // 3-row half-block figures on scoreboard tiles
+	ShowActiveFlows bool             // full-width active releases & pipelines strip below gauges
+	ActiveFlowsMax  int              // maximum rows shown in the active flows strip (fallback 4)
+	Places          map[string]Place // where the owner is in each list
+	Section         string           // the list that has the focus
+	OnGauges        bool             // the gauges have it instead
+	Gauge           int
+	OnActiveFlows   bool // the active releases & pipelines strip has focus
+	ActiveFlowIdx   int
+	Search          string
 
 	Cards          []Card
 	Height, Scroll int // of the sheet with all cards, and its first line that shows
@@ -48,8 +53,14 @@ type Span struct {
 	Preview    []board.Line // what stands below its own lines
 }
 
-// Stop is one place where the cursor can stand: a row, a list without rows, or the gauges.
+// Special Stop.Section values for top strips above the card grid.
+const (
+	StopGauge      = -1
+	StopActiveFlow = -2
+)
+
+// Stop is one place where the cursor can stand: a row, a list without rows, an active flow, or the gauges.
 type Stop struct {
-	Section, Row int // the section is -1 for the gauges
+	Section, Row int // StopGauge for gauges, StopActiveFlow for active flows, >= 0 for section cards
 	Top, Bottom  int
 }

@@ -76,7 +76,7 @@ func (p *Page) leaveChecklist() {
 }
 
 func (p *Page) toTasks() {
-	p.view.Section, p.view.OnGauges, p.wheeling, p.frameCard, p.view.Inspect, p.show = board.Tasks, false, false, true, 0, domain.Ref{}
+	p.view.Section, p.view.OnGauges, p.view.OnActiveFlows, p.wheeling, p.frameCard, p.view.Inspect, p.show = board.Tasks, false, false, false, true, 0, domain.Ref{}
 }
 
 // followChecklist takes over which checklist the board shows: turning to a task opens the one that
@@ -93,7 +93,7 @@ func (p *Page) followChecklist(open string) {
 
 // inTasks is whether the cursor is in the Tasks box while it goes by checklist.
 func (p *Page) inTasks() bool {
-	return p.byList && p.view.Section == board.Tasks && !p.view.OnGauges
+	return p.byList && p.view.Section == board.Tasks && !p.view.OnStrip()
 }
 
 // checklistFacts say what the keys can do in the Tasks box.
