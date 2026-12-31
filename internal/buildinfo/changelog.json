@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.453",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.446",
+  "summary": "Repairs v0.3.446: Fix CI (c2f827dc)",
+  "changes": [
+    {
+      "text": "Fix CI (c2f827dc)",
+      "look": "Fixes remaining CI failures on v0.3.446/v0.3.450: dashboard record.set action, commentDraft encapsulation, seed_homes ratchet, stamped declarative.Host refresh across Agents/Checklists/Config/Runs/Pan"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.452",
   "date": "2026-12-31",
   "summary": "Confirm Dialogs: confirm Undo (u / undo_other) & 21 destructive catalog actions",
