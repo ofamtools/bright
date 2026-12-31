@@ -40,7 +40,7 @@ type list struct {
 // Read makes the board from a frozen snapshot. It runs on the worker of the page.
 func Read(s page.Snapshot, q board.Query) *board.Board {
 	x := newReader(s)
-	lists := []list{x.agents(), x.questions(), x.tasks(), x.panes(), x.flows(), x.links(), helpers(q.Calls, q.CallErr)}
+	lists := []list{x.agents(), x.questions(), x.tasks(), x.flows(), x.panes(), x.links(), helpers(q.Calls, q.CallErr)}
 	b := &board.Board{Gauges: x.gauges(lists, q.Calls)}
 	if q.Noise {
 		lists = append(lists, x.noise())
