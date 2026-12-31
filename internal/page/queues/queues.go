@@ -60,24 +60,15 @@ type Page struct {
 	wake      time.Time
 }
 
-// Spec registers the page. Its keys go first, so that esc can leave an entry.
+// Spec registers the page. b is taken by normal-mode word motion in the shell, and o, r and a
+// are claimed by some nouns shown under a queue or run. The other keys are in minor.page.queues.
 func Spec() page.Spec {
-	var keys []page.Key
-	for _, k := range [][3]string{
-		{"enter", "", "open"}, {"esc", "view!=queue", "back"}, {"o", "", "output"},
-		{"r", "view==queue", "start_now"}, {"H", "view==queue", "hold"},
-		{"b", "on==queue_entry", "give_back"}, {"n", "on==queue_entry", "hand_in_again"},
-		{"x", "on==queue_entry", "close_entry"}, {"a", "", "its_agent"},
-		{"d", "on==queue_entry", "diff"}, {"e", "", "steps"},
-		{"tab", "view==queue", "next_queue"}, {"backtab", "view==queue", "previous_queue"},
-	} {
-		when := "!counting && !dotFocused"
-		if k[1] != "" {
-			when = k[1] + " && " + when
-		}
-		keys = append(keys, page.Key{Name: k[0], Mode: "normal", When: when, EndsCount: true, Intent: page.Command{Name: k[2]}})
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, KeysFirst: true}
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
+		{Name: "o", Mode: "normal", When: "!counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "output"}},
+		{Name: "r", Mode: "normal", When: "view==queue && !counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "start_now"}},
+		{Name: "b", Mode: "normal", When: "on==queue_entry && !counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "give_back"}},
+		{Name: "a", Mode: "normal", When: "!counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "its_agent"}},
+	}}
 }
 
 func newPage() *Page {
@@ -132,11 +123,11 @@ func (p *Page) run() (run, bool) {
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	f := page.Facts{Cursor: p.now.cursor(), ModeFor: "*", NewKind: "queue", Extra: map[string]string{"view": "queue"}}
+	f := page.Facts{Cursor: p.now.cursor(), ModeFor: "*", NewKind: "queue", Extra: map[string]string{"view": "queue"}, Guards: map[string]string{"view": "queue"}}
 	f.Cursor.InHistory = p.open == (place{})
 	f.SetAcross(p.now.column())
 	if p.open.Kind != "" {
-		f.Extra["view"], f.ModeFor, f.Extra[p.open.Kind] = p.open.Kind, "", p.open.ID
+		f.Extra["view"], f.Guards["view"], f.Extra["nestedNav"], f.ModeFor, f.Extra[p.open.Kind] = p.open.Kind, p.open.Kind, "true", "", p.open.ID
 	}
 	q := p.queue()
 	f.Extra["queue"] = q.ID
@@ -151,7 +142,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		r, ok := p.run()
 		f.Focused, f.HasFocused = r.record(), ok
 	case e.ID != "":
-		f.Focused, f.HasFocused, f.Extra["on"] = e, true, onEntry
+		f.Focused, f.HasFocused, f.Extra["on"], f.Guards["on"] = e, true, onEntry, onEntry
 	case p.open.Kind == onRun:
 		r, ok := p.data.run(p.open.ID)
 		f.Focused, f.HasFocused = r.record(), ok

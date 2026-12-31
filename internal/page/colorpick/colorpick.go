@@ -67,8 +67,7 @@ func Spec(ask Ask) page.Spec {
 				cols:     3,
 			}
 		},
-		Keys:      keys(ask.HexMode),
-		KeysFirst: true,
+		Keys: keys(ask.HexMode),
 	}
 }
 
@@ -81,9 +80,6 @@ func keys(hexMode bool) []page.Key {
 	}
 	for _, pair := range [][2]string{
 		{"enter", "confirm"}, {"esc", "close"}, {"q", "close"},
-		{"h", "left"}, {"left", "left"}, {"l", "right"}, {"right", "right"},
-		{"j", "down"}, {"down", "down"}, {"k", "up"}, {"up", "up"},
-		{"g", "first"}, {"G", "last"},
 		{"/", "filter"}, {"i", "filter"}, {"a", "filter"}, {"A", "filter"},
 	} {
 		rows = append(rows, page.Key{Name: pair[0], Mode: "normal", Intent: cmd(pair[1])})

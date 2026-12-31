@@ -61,8 +61,7 @@ func Spec(ask Ask) page.Spec {
 			p.loadEntries(ask.Themes)
 			return p
 		},
-		Keys:      keys(),
-		KeysFirst: true,
+		Keys: keys(),
 	}
 }
 
@@ -95,12 +94,6 @@ func keys() []page.Key {
 		{Name: "enter", Mode: "normal", Intent: cmd("confirm")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
 		{Name: "q", Mode: "normal", Intent: cmd("close")},
-		{Name: "j", Mode: "normal", Intent: cmd("down")},
-		{Name: "down", Mode: "normal", Intent: cmd("down")},
-		{Name: "k", Mode: "normal", Intent: cmd("up")},
-		{Name: "up", Mode: "normal", Intent: cmd("up")},
-		{Name: "g", Mode: "normal", Intent: cmd("first")},
-		{Name: "G", Mode: "normal", Intent: cmd("last")},
 	}
 	for _, k := range []string{"/", "i", "a", "A"} {
 		rows = append(rows, page.Key{Name: k, Mode: "normal", Intent: cmd("insert")})

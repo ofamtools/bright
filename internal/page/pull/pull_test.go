@@ -82,7 +82,16 @@ func TestEnterShowsAllOfAComment(t *testing.T) {
 // still has to go back to.
 func TestThePlaceThatIsHeldIsNotInTheHistory(t *testing.T) {
 	p := Spec().New()
-	if p.Facts(data{}).Cursor.InHistory {
+	f := p.Facts(data{})
+	if f.Cursor.InHistory {
 		t.Error("the shell would move the cursor on the way back")
+	}
+	if f.Extra["nestedNav"] != "true" {
+		t.Errorf("nestedNav = %q, want true", f.Extra["nestedNav"])
+	}
+	if eff := p.Do(page.Command{Name: "esc"}, data{}); len(eff) != 1 {
+		t.Fatalf("esc effects = %#v, want page.Back", eff)
+	} else if _, ok := eff[0].(page.Back); !ok {
+		t.Fatalf("esc effect = %T, want page.Back", eff[0])
 	}
 }

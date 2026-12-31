@@ -152,14 +152,14 @@ func TestOneCall(t *testing.T) {
 	p := open(3)
 	frame(p, data{}, 132, 30)
 	press(p, "whole")
-	if f := p.Facts(data{}); f.Cursor.Size < 2 {
-		t.Error("all of the text scrolls")
+	if f := p.Facts(data{}); f.Cursor.Size < 2 || f.Extra["nestedNav"] != "true" {
+		t.Error("all of the text scrolls and esc leaves the open call")
 	}
-	press(p, "back")
+	press(p, "esc")
 	if p.open == 0 {
 		t.Error("esc shows less first")
 	}
-	if press(p, "back"); p.open != 0 {
+	if press(p, "esc"); p.open != 0 {
 		t.Error("then it goes back to the list")
 	}
 }

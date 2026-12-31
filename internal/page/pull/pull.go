@@ -39,15 +39,9 @@ func pick[T any](b bool, t, f T) T {
 	return f
 }
 
+// Spec registers the page. Its keys are in minor.page.pull.
 func Spec() page.Spec {
-	key := func(name string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, KeysFirst: true, Keys: []page.Key{
-		key("enter", page.Command{Name: "open"}),
-		{Name: "esc", Mode: "normal", When: "!counting && !searching", Intent: page.Command{Name: "back"}},
-		key("backspace", page.Command{Name: "back"}), key("R", page.Command{Name: "read"}), key("N", page.Command{Name: "new"}),
-	}}
+	return page.Spec{New: func() page.Page { return newPage() }}
 }
 
 // Page keeps which pull request it shows, where the owner is, and what the bottom diff shows.
@@ -114,7 +108,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot)              { p.width = c.A
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Cursor.InHistory = false // a Select on the way back would drop the place that is held until the detail is read
-	f.Badge, f.Extra = page.Badge{Text: "⑂ Pull request", Color: "pink"}, map[string]string{"pull": p.oneKey, "fresh": strconv.Itoa(p.fresh)}
+	f.Badge, f.Extra = page.Badge{Text: "⑂ Pull request", Color: "pink"}, map[string]string{"pull": p.oneKey, "fresh": strconv.Itoa(p.fresh), "nestedNav": "true"}
 	if p.want != "" {
 		f.Extra["commit"] = p.oneKey + "#" + p.want
 	}
@@ -213,7 +207,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.onlyNew = !p.onlyNew
 		p.host.Reset()
 		return nil
-	case "back":
+	case "back", "esc":
 		if p.back != "" {
 			k := p.back
 			p.back = ""

@@ -20,28 +20,10 @@ import (
 )
 
 // DirtySpec registers the Dirty page: the files of all worktrees that are in no commit, and
-// one worktree with its files and the diff of one. Both only read.
+// one worktree with its files and the diff of one. Both only read. Its keys are in minor.page.dirty,
+// except x and d which change a worktree elsewhere.
 func DirtySpec() page.Spec {
-	inside := func(name string, in page.Intent) page.Key {
-		k := key(name, in)
-		k.When = "oneTree==true && !counting"
-		return k
-	}
-	return page.Spec{New: func() page.Page { return &Dirty{} }, KeysFirst: true, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: []page.Key{
-		key("tab", page.Column{Step: 1}),
-		key("backtab", page.Column{Step: -1}),
-		key("enter", page.Command{Name: "open"}),
-		key("a", page.Command{Name: "agent"}),
-		key("t k", page.Command{Name: "task"}),
-		key("v", page.Command{Name: "lane"}),
-		key("r", page.Command{Name: "refresh"}),
-		key("x", page.Command{Name: "only_reads"}),
-		key("d", page.Command{Name: "only_reads"}),
-		inside("J", page.Command{Name: "scroll", N: 1}),
-		inside("K", page.Command{Name: "scroll", N: -1}),
-		{Name: "esc", Mode: "normal", When: "oneTree==true && !counting && !searching", Intent: page.Command{Name: "back"}},
-		inside("backspace", page.Command{Name: "back"}),
-	}}
+	return page.Spec{New: func() page.Page { return &Dirty{} }, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: keys()}
 }
 
 var dirtyViews = []struct {
@@ -265,7 +247,8 @@ func (p *Dirty) Facts(s page.Snapshot) page.Facts {
 		f.Focused, f.HasFocused = s.Record(domain.Ref{Kind: "worktree", ID: t.WorktreeID})
 	}
 	if p.alone() {
-		f.Extra["oneTree"], f.Extra["fileSource"] = "true", p.one.Name()
+		f.Extra["oneTree"], f.Extra["fileSource"], f.Extra["nestedNav"] = "true", p.one.Name(), "true"
+		f.Guards = map[string]string{"oneTree": "true"}
 		rows := p.oneRows(s)
 		if i, ok := p.oneHost.Current(); ok && i < len(rows) {
 			if file, ok := rows[i].File(); ok {
@@ -494,7 +477,12 @@ func (p *Dirty) command(in page.Command, s page.Snapshot) ([]page.Effect, bool) 
 	case "scroll":
 		p.diff.Scroll(3 * in.N)
 		return nil, true
-	case "back":
+	case "view":
+		if !p.alone() {
+			p.choose(p.view + in.N)
+		}
+		return nil, true
+	case "back", "esc":
 		away := p.away
 		p.leave(s)
 		if away {

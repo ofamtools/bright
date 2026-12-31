@@ -59,16 +59,9 @@ type Page struct {
 	held                          json.RawMessage // where it was before an update, until there are rows
 }
 
+// Spec registers the page. Its keys are in minor.page.system.
 func Spec() page.Spec {
-	key := func(name, command, when string) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, Intent: page.Command{Name: command}}
-	}
-	const rows, inParts = "side == rows", "side == parts"
-	return page.Spec{New: func() page.Page { return newPage() }, KeysFirst: true, Keys: []page.Key{
-		key("l", "in", ""), key("right", "in", ""), key("h", "out", ""), key("left", "out", ""),
-		key("tab", "side", ""), key("backtab", "side", ""), key("enter", "in", inParts), key("enter", "fold", rows),
-		key("esc", "parts", rows), key("x", "act", ""), key("t r", "trim", ""), key("r", "measure", ""), key("f", "filter", ""), key("a", "pane", ""),
-	}}
+	return page.Spec{New: func() page.Page { return newPage() }}
 }
 
 func newPage() *Page {
@@ -87,14 +80,18 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 }
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	extra := map[string]string{"side": p.side, "part": parts[p.part], "loaded": pick(p.loaded, "true", ""), "canOnly": pick(p.canOnly, "true", "")}
+	guards := map[string]string{"side": p.side}
+	if p.side == sideRows {
+		extra["nestedNav"] = "true" // esc goes back to the parts
+	}
 	if r, ok := p.current(); ok {
 		extra["row"], extra["safety"] = r.row.ID, r.row.Safety
 	}
 	if p.side == sideParts {
-		return page.Facts{Extra: extra, Badge: page.Badge{Text: "System", Color: "sky"}, Cursor: page.Cursor{At: p.part, Size: len(parts), RowHeight: 1, Chrome: 1, InHistory: true}}
+		return page.Facts{Extra: extra, Guards: guards, Badge: page.Badge{Text: "System", Color: "sky"}, Cursor: page.Cursor{At: p.part, Size: len(parts), RowHeight: 1, Chrome: 1, InHistory: true}}
 	}
 	f := p.host.Facts(s)
-	f.Extra, f.Badge, f.Cursor.HasViewport = extra, page.Badge{Text: "System", Color: "sky"}, f.Cursor.Size > 0
+	f.Extra, f.Guards, f.Badge, f.Cursor.HasViewport = extra, guards, page.Badge{Text: "System", Color: "sky"}, f.Cursor.Size > 0
 	return f
 }
 func (p *Page) Keep(s page.Snapshot) any {
@@ -214,7 +211,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
 	case "side":
 		p.side = pick(p.side == sideParts, sideRows, sideParts)
-	case "parts":
+	case "parts", "esc":
 		p.side = sideParts
 	case "in":
 		if p.side == sideParts {

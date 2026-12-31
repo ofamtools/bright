@@ -90,7 +90,15 @@ func TestLeftLeavesARowWhoseChildrenAreGone(t *testing.T) {
 	p.Do(page.Command{Name: "in"}, nil)
 	show()
 	p.Do(page.Command{Name: "out"}, nil)
+	if f := p.Facts(nil); f.Extra["side"] != "parts" || f.Guards["side"] != "parts" || f.Extra["nestedNav"] != "" {
+		t.Errorf("h goes to side=%q guards=%v extra=%v", f.Extra["side"], f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "in"}, nil)
+	if f := p.Facts(nil); f.Guards["side"] != "rows" || f.Extra["nestedNav"] != "true" {
+		t.Errorf("in rows: guards=%v extra=%v", f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "esc"}, nil)
 	if side := p.Facts(nil).Extra["side"]; side != "parts" {
-		t.Errorf("h goes to %q", side)
+		t.Errorf("esc goes to %q, want parts", side)
 	}
 }

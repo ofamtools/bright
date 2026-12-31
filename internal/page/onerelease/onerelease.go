@@ -37,25 +37,18 @@ type Page struct {
 	width int            // of the page that is drawn
 }
 
-// Spec registers the page.
+// Spec registers the page. J and K are taken by minor.task on source rows, and w and b are taken by
+// normal-mode word motion in the shell. The other keys are in minor.page.release.
 func Spec() page.Spec {
-	key := func(name, command, when string) page.Key {
-		guard := "!dotFocused && !counting"
-		if when != "" {
-			guard += " && " + when
-		}
-		return page.Key{Name: name, Mode: "normal", When: guard, EndsCount: true, Intent: page.Command{Name: command}}
-	}
 	return page.Spec{
 		New: func() page.Page { return newPage() },
 		Keys: []page.Key{
-			key("enter", "open", ""), key("space", "toggle", ""), key("J", "older", ""), key("K", "newer", ""),
-			key("t y", "try", "on==change"), key("w", "works", "on==change"), key("S", "setting", "on==change"),
-			key("b", "broken", "on==change"), key("b", "broken", "on==thing"), key("S", "setting", "on==thing"),
-			key("r", "run", "on==thing"), key("b", "give_back", "on==branch && back==true"), key("v", "agent", "atWork==true"),
-			key("esc", "leave", "!searching && search!=on"),
+			{Name: "J", Mode: "normal", When: "!dotFocused && !counting", EndsCount: true, Intent: page.Command{Name: "older"}},
+			{Name: "K", Mode: "normal", When: "!dotFocused && !counting", EndsCount: true, Intent: page.Command{Name: "newer"}},
+			{Name: "w", Mode: "normal", When: "!dotFocused && !counting && on==change", EndsCount: true, Intent: page.Command{Name: "works"}},
+			{Name: "b", Mode: "normal", When: "!dotFocused && !counting && on==change || !dotFocused && !counting && on==thing", EndsCount: true, Intent: page.Command{Name: "broken"}},
+			{Name: "b", Mode: "normal", When: "!dotFocused && !counting && on==branch && back==true", EndsCount: true, Intent: page.Command{Name: "give_back"}},
 		},
-		KeysFirst: true,
 	}
 }
 
@@ -104,7 +97,8 @@ func (p *Page) shown() (releasebook.Release, bool) {
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
-	f.ModeFor, f.Extra = "*", map[string]string{"shown": p.id}
+	f.ModeFor, f.Extra = "*", map[string]string{"shown": p.id, "nestedNav": "true"}
+	f.Guards = map[string]string{}
 	f.SetAcross(p.shelf.Marked())
 	rel, ok := p.shown()
 	if !ok {
@@ -116,9 +110,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	} else {
 		f.Extra["search"] = "on"
 	}
-	f.Extra["atWork"] = fmt.Sprint(rel.State() == domain.ReleaseAtWork)
+	atWork := fmt.Sprint(rel.State() == domain.ReleaseAtWork)
+	f.Extra["atWork"], f.Guards["atWork"] = atWork, atWork
 	if r, ok := p.current(); ok {
 		f.Extra["on"], f.Extra["back"] = string(r.is), fmt.Sprint(goesBack(r, p.book))
+		f.Guards["on"] = string(r.is)
 	}
 	return f
 }
@@ -162,13 +158,13 @@ func say(text string) []page.Effect { return []page.Effect{page.Status{Text: tex
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	rel, ok := p.shown()
 	if !ok {
-		if c.Name == "leave" {
+		if c.Name == "leave" || c.Name == "esc" {
 			return []page.Effect{page.Back{Page: "releases", At: domain.Ref{Kind: "release", ID: p.id}}}
 		}
 		return nil
 	}
 	switch c.Name {
-	case "leave":
+	case "leave", "esc":
 		return []page.Effect{page.Back{Page: "releases", At: domain.Ref{Kind: "release", ID: p.id}}}
 	case "older", "newer":
 		step, none := 1, "This is the oldest release that is known"

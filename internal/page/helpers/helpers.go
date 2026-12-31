@@ -91,14 +91,11 @@ type Page struct {
 	back   *kept // where it was before an update, until the calls are read
 }
 
+// Spec registers the page. Its keys are in minor.page.helpers.
 func Spec() page.Spec {
 	return page.Spec{
 		New:    func() page.Page { return makePage() },
 		Cycles: cycles.All(cycles.Pair(cycles.View, "side == list", "show", "show_back")),
-		Keys: []page.Key{
-			{Name: "esc", Mode: "normal", When: "side == call", EndsCount: true, Intent: page.Command{Name: "back"}},
-		},
-		KeysFirst: true,
 	}
 }
 
@@ -159,7 +156,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	extra := map[string]string{"side": "list"}
 	if p.open > 0 {
-		extra["side"], extra["open"] = "call", strconv.FormatInt(p.open, 10)
+		extra["side"], extra["open"], extra["nestedNav"] = "call", strconv.FormatInt(p.open, 10), "true"
 		if p.call.ID != p.open && p.err == "" {
 			extra["waits"] = "true"
 		}
@@ -283,7 +280,7 @@ func (p *Page) command(name string) []page.Effect {
 		if p.show = to[p.show]; name == "show_back" {
 			p.show = to[p.show] // of three, two forward is one back
 		}
-	case "back":
+	case "back", "esc":
 		if p.whole {
 			p.whole, p.scroll = false, 0
 		} else {

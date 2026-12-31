@@ -44,7 +44,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
 	case "open":
 		return p.enterOn(p.now.on(), s)
-	case "back":
+	case "back", "esc":
 		p.back()
 		return nil
 	case "next_queue":

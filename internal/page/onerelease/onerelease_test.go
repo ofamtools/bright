@@ -232,7 +232,10 @@ func TestTheOlderReleaseOpensAndComesBackAfterAnUpdate(t *testing.T) {
 	if said, _ := x.do(page.Command{Name: "newer"})[0].(page.Status); said.Text == "" {
 		t.Error("K says that there is no newer one")
 	}
-	if back, _ := x.do(page.Command{Name: "leave"})[0].(page.Back); back.Page != "releases" {
+	if f := x.p.Facts(x.d); f.Extra["nestedNav"] != "true" || f.Guards["atWork"] == "" {
+		t.Errorf("facts guards=%v extra=%v", f.Guards, f.Extra)
+	}
+	if back, _ := x.do(page.Command{Name: "esc"})[0].(page.Back); back.Page != "releases" {
 		t.Error("esc goes to all releases")
 	}
 }
