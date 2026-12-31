@@ -37,17 +37,7 @@ type Page struct {
 
 // Spec registers the Usage page and its normal-mode keys.
 func Spec() page.Spec {
-	key := func(name, cmd string) page.Key {
-		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: page.Command{Name: cmd}}
-	}
-	return page.Spec{
-		New: func() page.Page { return &Page{cols: 1, statusFilter: "all", sortBy: "provider"} },
-		Keys: []page.Key{
-			key("r", "refresh_one"), key("R", "refresh_all"),
-			key("tab", "toggle_pane"), key("backtab", "toggle_pane"),
-			key("f", "cycle_status"), key("s", "cycle_sort"),
-		},
-	}
+	return page.Spec{New: func() page.Page { return &Page{cols: 1, statusFilter: "all", sortBy: "provider"} }}
 }
 
 func (p *Page) WakeAt() time.Time { return p.wake }

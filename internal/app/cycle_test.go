@@ -92,3 +92,20 @@ func TestNothingIsLeftOnAPlainT(t *testing.T) {
 		}
 	}
 }
+
+// tab and backtab of a page are in minor.page.<id>, and the shell lets them through to there.
+func TestPageBindingsRunTheCommandsOfThePage(t *testing.T) {
+	u := newHub(t, 200, 60)
+	u.a.switchPage(pageNoise)
+	tab := func() string { f, _ := u.a.hostedFacts(); return f.Extra["tab"] }
+	first := tab()
+	if u.press("tab"); tab() == first {
+		t.Fatalf("tab stays at %q", first)
+	}
+	if u.press("backtab"); tab() != first {
+		t.Fatalf("backtab goes to %q, want %q", tab(), first)
+	}
+	if err := u.a.runAction(pageCommandAction, map[string]any{"page": "nowhere", "command": "tab"}); err == nil {
+		t.Error("a page that is not there took a command")
+	}
+}

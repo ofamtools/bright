@@ -69,7 +69,7 @@ func (a *App) resolveKey(k keymap.Key) bool {
 // takesCount says whether a number typed before the key belongs to the action.
 func takesCount(actionID string) bool {
 	switch actionID {
-	case "ui.motion", "ui.tabs.move", "task.move_up", "task.move_down", stepAction:
+	case "ui.motion", "ui.tabs.move", "task.move_up", "task.move_down", stepAction, pageCommandAction:
 		return true
 	}
 	return false

@@ -59,10 +59,7 @@ func Spec() page.Spec {
 		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Columns(cycles.Subtab)),
 		Keys: []page.Key{
-			key("enter", page.Command{Name: "open"}),
 			key("f", page.Command{Name: "filter"}),
-			key("tab", page.Column{Step: 1}),
-			key("backtab", page.Column{Step: -1}),
 			key("r", page.Command{Name: "refresh"}),
 			key("R", page.Command{Name: "refresh_all"}),
 		},
@@ -272,13 +269,8 @@ func (p *Page) setCategory(index int) []page.Effect {
 
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	switch c.Name {
-	case "open":
-		if !enabled(s) {
-			return []page.Effect{page.Open{Ref: domain.Ref{Kind: "setting", ID: "ui.activity_page"}}}
-		}
-		if i, ok := p.host.Current(); ok {
-			return []page.Effect{page.Open{Ref: p.host.Record(i).Ref()}}
-		}
+	case "step_category":
+		return p.setCategory(int(p.category) + c.N)
 	case "filter":
 		return p.setCategory(int(p.category) + 1)
 	case "category":

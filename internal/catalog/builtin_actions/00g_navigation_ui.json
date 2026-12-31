@@ -591,6 +591,40 @@
       "surface": "window"
     },
     {
+      "id": "ui.page.command",
+      "noun": "ui",
+      "verb": "page_command",
+      "title": "Run a command of a page",
+      "description": "Run one of the commands that a page itself understands, such as refresh_all on Usage or toggle_lane on Lanes. The bindings of minor.page.* use it: their args name the command of each key.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "page command",
+      "params": [
+        {
+          "name": "command",
+          "type": "string",
+          "required": true,
+          "description": "The command, as in the args of the bindings of the page"
+        },
+        {
+          "name": "step",
+          "type": "int",
+          "description": "How far the command goes, negative for back. Without it a number typed before the key counts."
+        },
+        {
+          "name": "arg",
+          "type": "string",
+          "description": "A word that the command takes, such as remote for set_filter on All branches"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "description": "The ID of the page, such as usage. Without it, the page on the screen."
+        }
+      ],
+      "surface": "window"
+    },
+    {
       "id": "ui.indicators.help",
       "noun": "ui",
       "verb": "indicators_help",

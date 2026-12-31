@@ -62,18 +62,9 @@ func Spec() page.Spec {
 		New:    func() page.Page { return &Page{} },
 		Cycles: cycles.All(cycles.Stepping(cycles.View, "cycle_filter")),
 		Keys: []page.Key{
-			key("enter", "open_screen"),
-			key("o", "open_screen"),
-			key("a", "approve"),
-			key("x", "reject"),
-			key("c", "needs_changes"),
-			key("r", "reset"),
 			key("e", "edit"),
 			key("n", "create"),
 			key("d", "delete"),
-			key("tab", "cycle_filter"),
-			key("J", "scroll_down"),
-			key("K", "scroll_up"),
 		},
 	}
 }

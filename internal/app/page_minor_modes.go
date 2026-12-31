@@ -1,10 +1,15 @@
 package app
 
 import (
+	"cmp"
+	"fmt"
+	"slices"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -88,4 +93,28 @@ func (u *uiState) isPageMinorModeDisabled(modeID string) bool {
 		}
 	}
 	return false
+}
+
+// pageCommandAction sends a page one of its own commands. The bindings of minor.page.<id> name it.
+const pageCommandAction = "ui.page.command"
+
+func (a *App) pageCommand(args map[string]any) (dispatch.Result, error) {
+	given := domain.Record{Props: args}
+	name := strings.TrimSpace(given.StringProp("command"))
+	if name == "" {
+		return dispatch.Result{}, fmt.Errorf("%s needs a command", pageCommandAction)
+	}
+	id := cmp.Or(pageID(strings.TrimSpace(given.StringProp("page"))), a.ui.currentPage())
+	in := page.Command{Name: name, N: cmp.Or(given.IntProp("step"), given.IntProp("count")), Arg: given.StringProp("arg")}
+	if !a.tell(id, in) {
+		return dispatch.Result{}, fmt.Errorf("the page %q takes no commands", id)
+	}
+	return dispatch.Result{}, nil
+}
+
+// pageBinds reports whether the page on the screen has a binding of its own for a key now.
+func (a *App) pageBinds(key string) bool {
+	return slices.ContainsFunc(a.keymap.ActiveBindings(a.currentFacts()), func(b keymap.Binding) bool {
+		return b.Key == key && keymap.IsPageMinorMode(b.Mode)
+	})
 }

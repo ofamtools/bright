@@ -504,6 +504,14 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openNewPromptDialog(args)
 		return
 
+	case pageCommandAction: // a key of the page: like all of those, it is not in the history
+		if domain.FormatValue(args["command"]) != "" {
+			if _, err := a.pageCommand(args); err != nil {
+				a.ui.setStatus(err.Error(), true)
+			}
+			return
+		}
+
 	case "pane.run_shell":
 		if strings.TrimSpace(domain.FormatValue(args["command"])) == "" {
 			a.openRunShellDialog()

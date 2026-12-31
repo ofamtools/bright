@@ -35,17 +35,9 @@ const (
 var filters = []string{showAll, showFailed, showWaiting}
 
 func Spec() page.Spec {
-	key := func(name, command string) page.Key {
-		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: page.Command{Name: command}}
-	}
 	return page.Spec{
 		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Pair(cycles.View, "", "show", "show_back")),
-		Keys: []page.Key{
-			key("enter", "open"), key("r", "retry"), key("x", "drop"), key("f", "show"),
-			key("R", "retry_all"),
-		},
-		KeysFirst: true,
 	}
 }
 

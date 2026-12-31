@@ -373,18 +373,13 @@ func TestEnterOpensShowAndRefreshReruns(t *testing.T) {
 	p := Spec().New()
 	p.Do(page.Settle{W: 120, H: 24}, s)
 
-	// Row 0 is run-newest
-	eff := p.Do(page.Command{Name: "open"}, s)
-	if len(eff) != 1 {
-		t.Fatalf("open effects = %v, want 1", eff)
-	}
-	open, ok := eff[0].(page.Open)
-	if !ok || open.Ref != (domain.Ref{Kind: "run", ID: "run-newest"}) {
-		t.Fatalf("open effect = %#v, want Open{run:run-newest}", eff[0])
+	// Row 0 is run-newest, which the global enter binding opens because it has the focus.
+	if f := p.Facts(s); !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "run", ID: "run-newest"}) {
+		t.Fatalf("focused = %v %v, want run:run-newest", f.HasFocused, f.Focused.Ref())
 	}
 
 	// Pressing `r` on a pipeline run re-runs its pipeline with taskId
-	eff = p.Do(page.Command{Name: "refresh"}, s)
+	eff := p.Do(page.Command{Name: "refresh"}, s)
 	runEff, ok := eff[0].(page.Run)
 	if !ok || runEff.Action != "pipeline.run" || runEff.Args["id"] != "pipe-deploy" || runEff.Args["taskId"] != "task-deploy" {
 		t.Fatalf("refresh on run = %#v, want pipeline.run for pipe-deploy", eff)
@@ -461,13 +456,6 @@ func TestOptOutFeatureFlag(t *testing.T) {
 	f := p.Facts(s)
 	if f.HasFocused || f.Cursor.Size != 0 || f.Extra["disabled"] != "true" {
 		t.Fatalf("disabled facts = focused:%v size:%d extra:%v", f.HasFocused, f.Cursor.Size, f.Extra)
-	}
-
-	// Enter opens setting:ui.activity_page so user can re-enable it
-	eff := p.Do(page.Command{Name: "open"}, s)
-	open, ok := eff[0].(page.Open)
-	if !ok || open.Ref != (domain.Ref{Kind: "setting", ID: "ui.activity_page"}) {
-		t.Fatalf("disabled enter = %#v, want Open{setting:ui.activity_page}", eff)
 	}
 
 	// Draw renders the opt-out notice
@@ -582,7 +570,7 @@ func TestSpecKeysAndEncapsulationSanity(t *testing.T) {
 			t.Errorf("key %q mode = %q, want normal", k.Name, k.Mode)
 		}
 	}
-	for _, want := range []string{"enter", "f", "tab", "backtab", "r", "R"} {
+	for _, want := range []string{"f", "r", "R"} {
 		if !keys[want] {
 			t.Errorf("missing expected page-local key %q", want)
 		}

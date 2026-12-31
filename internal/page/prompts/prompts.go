@@ -51,20 +51,14 @@ type Page struct {
 	ruler         *render.Screen
 }
 
-// Spec registers the Saved Prompts page with the shell.
+// Spec registers the Saved Prompts page with the shell. Its other keys are in minor.page.prompts:
+// n and e stay here while record.create and record.set have the same keys everywhere.
 func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page { return newPage() },
 		Keys: []page.Key{
-			{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},
-			{Name: "space", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "drill"}},
-			{Name: "backspace", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}},
 			{Name: "n", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "create"}},
-			{Name: "a", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "create"}},
 			{Name: "e", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit"}},
-			{Name: "r", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "run"}},
-			{Name: "J", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "preview_down"}},
-			{Name: "K", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "preview_up"}},
 		},
 	}
 }

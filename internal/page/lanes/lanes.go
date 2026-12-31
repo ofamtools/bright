@@ -47,13 +47,7 @@ type laneRow struct {
 
 // Spec registers the standalone Lanes page.
 func Spec() page.Spec {
-	return page.Spec{
-		New: func() page.Page { return newPage() },
-		Keys: []page.Key{
-			{Name: "space", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
-			{Name: "enter", Mode: "normal", When: "laneHasChildren==true", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
-		},
-	}
+	return page.Spec{New: func() page.Page { return newPage() }}
 }
 
 func newPage() *Page {

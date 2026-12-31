@@ -217,6 +217,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.openWorkTab(pageWorktrees), true, nil
 	case "ui.page.repos":
 		return a.openWorkTab(pageRepos), true, nil
+	case pageCommandAction:
+		res, err := a.pageCommand(args)
+		return res, true, err
 	case "ui.subtab.cycle", "ui.view.cycle", "ui.card.flip":
 		return a.cycleAction(actionID, domain.Record{Props: args}.IntProp("delta"))
 	case "ui.work.next_tab":

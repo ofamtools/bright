@@ -38,15 +38,7 @@ const (
 )
 
 func Spec() page.Spec {
-	key := func(name string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "tab")), Keys: append([]page.Key{
-		key("tab", page.Command{Name: "tab", N: 1}),
-		key("backtab", page.Command{Name: "tab", N: -1}),
-		key("enter", page.Command{Name: "open"}),
-		key("R", page.Command{Name: "read"}),
-	}, prs.AwayKeys()...)}
+	return page.Spec{New: func() page.Page { return newPage() }, Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "tab")), Keys: prs.AwayKeys()}
 }
 
 // Page keeps where the owner is: the tab, the row of each tab, and which folded groups are open.

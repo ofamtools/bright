@@ -29,10 +29,7 @@ type Page struct {
 
 // Spec registers the page.
 func Spec() page.Spec {
-	return page.Spec{
-		New:  func() page.Page { return newPage() },
-		Keys: []page.Key{{Name: "enter", Mode: "normal", Intent: page.Command{Name: "edit"}}},
-	}
+	return page.Spec{New: func() page.Page { return newPage() }}
 }
 
 func newPage() *Page {
