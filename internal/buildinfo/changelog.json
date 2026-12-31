@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.316",
+  "date": "2026-12-30",
+  "summary": "SSOT Wave 2A: move Go page keys into minor.page.* & ratchet archtest gate",
+  "changes": [
+    {
+      "text": "SSOT Wave 2A: move Go page keys into minor.page.* & ratchet archtest gate",
+      "look": "Moved hidden Go page.Key/KeysFirst definitions on migrated pages into declarative minor.page.* bindings and added zero-slack archtest ratchets preventing new Go page keys or KeysFirst shadowing."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.315",
   "date": "2026-12-30",
   "summary": "DB Wave 3: deduplicate artifact capture edges & cut relation event bloat",
