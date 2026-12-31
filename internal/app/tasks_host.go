@@ -5,10 +5,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // ProjectsInBackground lets repeated outline reads check the active host
@@ -160,7 +163,7 @@ func (a *App) initialStateForChecklist(ctx context.Context, listID string) strin
 	if listID == "" || listID == domain.DefaultTasksChecklistID {
 		return "todo"
 	}
-	if cl, err := a.store.Get(ctx, domain.Ref{Kind: "checklist", ID: listID}); err == nil {
+	if cl, err := a.stored(ctx, domain.Ref{Kind: "checklist", ID: listID}); err == nil {
 		if states := domain.ChecklistStates(cl, true); len(states) > 0 {
 			return states[0].Name
 		}
@@ -228,48 +231,31 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 		base["checklistId"] = activeListID
 	}
 	af := a.computeAutofill("task", e.ParentID, e.TodayDate, base)
-	newRec, err := a.store.Create(ctx, "task", "", af.Values)
+	ref := newRef("task")
+	change := inProject(optimistic.Making(ref, af.Values), af.ProjectID)
+	newRec, ok := change.Made(time.Now())
+	if !ok {
+		a.ui.setStatus("Create task failed: its values make no task", true)
+		return
+	}
+	if e.ParentID != "" {
+		change = change.Link(ref, "child_of", domain.Ref{Kind: "task", ID: e.ParentID})
+	}
+	if cid := strings.TrimSpace(newRec.StringProp("checklistId")); cid != "" && cid != domain.DefaultTasksChecklistID {
+		change = change.Link(ref, "in_checklist", domain.Ref{Kind: "checklist", ID: cid})
+	}
+	now := a.store.Latest()
+	if af.BindScopeID != "" {
+		if scope, ok := now.Record(domain.Ref{Kind: "scope", ID: af.BindScopeID}); ok && !scope.BoolProp("archived") {
+			ids := append(slices.Clone(domain.ParseScope(scope).TaskIDs), ref.ID)
+			change = change.Follow(scope, map[string]any{"taskIds": ids}).Link(scope.Ref(), "includes", ref)
+		}
+	}
+	newRec, err := a.makesSoon(withTaskOrder(change, newRec, now.List(domain.Query{Kind: "task", Limit: 5000}), now, e))
 	if err != nil {
 		a.ui.setStatus("Create task failed: "+err.Error(), true)
 		return
 	}
-	if e.ParentID != "" {
-		_, _ = a.store.Relate(ctx, newRec.Ref(), "child_of", domain.Ref{Kind: "task", ID: e.ParentID}, nil)
-	}
-	if cid := strings.TrimSpace(newRec.StringProp("checklistId")); cid != "" && cid != domain.DefaultTasksChecklistID {
-		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_checklist", domain.Ref{Kind: "checklist", ID: cid}, nil)
-	}
-	if af.ProjectID != "" {
-		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: af.ProjectID}, nil)
-	}
-	if af.BindScopeID != "" {
-		a.lib.bindTaskToScopeRecord(ctx, af.BindScopeID, newRec.Ref())
-	}
-	wantList := domain.TaskChecklistID(newRec)
-	allTasks, _ := a.store.List(ctx, domain.Query{Kind: "task", Limit: 5000})
-	listTasks := make([]domain.Record, 0, len(allTasks))
-	for _, t := range allTasks {
-		if !t.BoolProp("archived") && domain.TaskChecklistID(t) == wantList {
-			listTasks = append(listTasks, t)
-		}
-	}
-	existingOrder := a.store.ChecklistItemOrder(ctx, wantList)
-	var ranks map[string]int
-	if len(existingOrder) > 0 {
-		ranks = make(map[string]int, len(existingOrder))
-		for i, id := range existingOrder {
-			ranks[id] = i
-		}
-	}
-	withoutNew := slices.DeleteFunc(slices.Clone(listTasks), func(t domain.Record) bool { return t.ID == newRec.ID })
-	tree := domain.BuildTaskTree(withoutNew, ranks)
-	parentID := strings.TrimSpace(e.ParentID)
-	if parentID != "" && tree.IndexOf(parentID) < 0 {
-		parentID = ""
-	}
-	placed := placeBeside(tree.Siblings(parentID), newRec, e.AnchorID, e.Above)
-	nextOrder := domain.ApplyTaskSiblingOrder(listTasks, existingOrder, parentID, placed)
-	_ = a.store.SaveChecklistItemOrder(ctx, wantList, nextOrder)
 	a.refreshCacheIfNeeded()
 	if msg := af.StatusText(); msg != "" {
 		a.ui.setStatus(msg, false)
@@ -277,17 +263,52 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	a.do(p, page.Created{Record: newRec})
 }
 
+// withTaskOrder puts a new task into the order of its list, which is on the record of the list.
+func withTaskOrder(change optimistic.Change, newRec domain.Record, tasks []domain.Record, now *store.Snapshot, e page.InsertTask) optimistic.Change {
+	list := domain.Ref{Kind: "checklist", ID: domain.TaskChecklistID(newRec)}
+	inList := slices.DeleteFunc(slices.Clone(tasks), func(t domain.Record) bool {
+		return t.BoolProp("archived") || domain.TaskChecklistID(t) != list.ID
+	})
+	var order []string
+	listRec, there := now.Record(list)
+	if there {
+		order = domain.ChecklistItemOrder(listRec)
+	}
+	var ranks map[string]int
+	if len(order) > 0 {
+		ranks = make(map[string]int, len(order))
+		for i, id := range order {
+			ranks[id] = i
+		}
+	}
+	tree := domain.BuildTaskTree(inList, ranks)
+	parentID := strings.TrimSpace(e.ParentID)
+	if parentID != "" && tree.IndexOf(parentID) < 0 {
+		parentID = ""
+	}
+	placed := placeBeside(tree.Siblings(parentID), newRec, e.AnchorID, e.Above)
+	next := domain.ApplyTaskSiblingOrder(append(inList, newRec), order, parentID, placed)
+	switch {
+	case there:
+		return change.Follow(listRec, map[string]any{"itemOrder": next})
+	case list.ID == domain.DefaultTasksChecklistID:
+		return change.Make(list, map[string]any{"title": "Tasks", "isDefault": true, "pinned": true, "itemOrder": next})
+	}
+	return change
+}
+
 func (a *App) deleteRecordForPage(ref domain.Ref) {
+	a.savedFirst()
 	ctx := context.Background()
 	if ref.Kind == "task" && ref.ID != "" {
-		if delRec, err := a.store.Get(ctx, ref); err == nil {
+		if delRec, err := a.stored(ctx, ref); err == nil {
 			newParent := strings.TrimSpace(delRec.StringProp("parentId"))
 			if newParent == ref.ID {
 				newParent = ""
 			}
 			newLevel := 1
 			if newParent != "" {
-				if pRec, perr := a.store.Get(ctx, domain.Ref{Kind: "task", ID: newParent}); perr == nil && !pRec.BoolProp("archived") {
+				if pRec, perr := a.stored(ctx, domain.Ref{Kind: "task", ID: newParent}); perr == nil && !pRec.BoolProp("archived") {
 					newLevel = max(1, pRec.IntProp("level")) + 1
 				} else {
 					newParent = ""

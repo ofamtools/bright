@@ -361,7 +361,7 @@ func (a *App) workspaceSearchDirs() []string {
 		}
 	}
 	if pid := a.ui.activeProjectID(); pid != "" && a.store != nil {
-		if proj, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: "project", ID: pid}); err == nil {
+		if proj, err := a.stored(a.ctxBG(), domain.Ref{Kind: "project", ID: pid}); err == nil {
 			add(proj.StringProp("dir"))
 			add(proj.StringProp("path"))
 			add(proj.StringProp("cwd"))

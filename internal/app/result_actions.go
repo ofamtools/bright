@@ -151,7 +151,7 @@ func (a *App) runOnAll(p page.Page, sp catalog.ActionSpec, recs []domain.Record,
 			}
 		}
 		// Some actions say nothing when their record is gone.
-		_, err := a.store.Get(a.ctxBG(), rec.Ref())
+		_, err := a.stored(a.ctxBG(), rec.Ref())
 		there := err == nil
 		if !there {
 			hand(func() { _, there = a.recordFor(rec.Ref()) })

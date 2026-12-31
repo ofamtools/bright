@@ -196,7 +196,7 @@ func (a *App) handleReplaySubmit(e page.ReplaySubmit) {
 	}
 	taskID := ""
 	if a.store != nil {
-		if pRec, gerr := a.store.Get(context.Background(), domain.Ref{Kind: "pane", ID: e.Pane}); gerr == nil {
+		if pRec, gerr := a.stored(context.Background(), domain.Ref{Kind: "pane", ID: e.Pane}); gerr == nil {
 			taskID = strings.TrimSpace(pRec.StringProp("taskId"))
 		}
 	}
@@ -495,7 +495,7 @@ func (a *App) ensureReplayPane(target string) (paneID, harness string, err error
 	}
 	spec := mux.BuiltinHarness(harnessID)
 	if a.store != nil {
-		if rec, gerr := a.store.Get(context.Background(), domain.Ref{Kind: "harness", ID: harnessID}); gerr == nil {
+		if rec, gerr := a.stored(context.Background(), domain.Ref{Kind: "harness", ID: harnessID}); gerr == nil {
 			spec = mux.HarnessFromRecord(rec)
 		}
 	}

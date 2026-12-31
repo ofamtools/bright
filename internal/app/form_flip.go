@@ -13,7 +13,7 @@ import (
 // editRecord edits the property that has the focus, or the whole record. In the editorial layout
 // the property turns into its input where it stands.
 func (a *App) editRecord(rec domain.Record) {
-	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
 	prop := ""

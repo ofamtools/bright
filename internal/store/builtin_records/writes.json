@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "ui.confirm_first_changes": {
+      "category": "appearance",
+      "description": "Changes that are shown only when they are saved, because they start or stop work: noun.property, noun.new for a new record, and * for any. Stars, pins, marks and tags are never held back.",
+      "title": "Changes to Save Before Showing",
+      "value": "lane.status, lane.new, run.status, run.new, run.archived, pipeline.status, queue.*, queue_entry.*, release.*, release_part.*, message.*, schedule.enabled, schedule.new, service.status, service.new, check_in.*, pane.new, pane.archived, pane.runStatus, worktree.new, worktree.archived",
+      "valueType": "string"
+    },
+    "ui.failed_write_banner": {
+      "category": "appearance",
+      "description": "Show a banner over every page when a change could not be saved, with Retry, Keep Theirs and Open. Off: the status line says it, and the page Pending writes lists it.",
+      "title": "Not Saved Banner",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.working_notice": {
+      "category": "appearance",
+      "description": "Say at once in the status line that an action runs which shows nothing before it is done, such as starting an agent.",
+      "title": "Working Notice",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.writes_page": {
+      "category": "navigation",
+      "description": "Show the page Pending writes in the page picker, the page pins and the list of pages. Off: only the palette opens it.",
+      "pages": [
+        "writes"
+      ],
+      "title": "Pending Writes Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

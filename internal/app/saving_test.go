@@ -2,16 +2,20 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/optimistic"
 )
 
 func TestStarIsShownBeforeItIsSaved(t *testing.T) {
 	for _, first := range []bool{true, false} {
 		h := newUI(t)
+		h.a.savesLater = true
 		h.press("g", "4")
 		if _, err := h.st.Upsert(context.Background(), "setting", optimisticWritesSetting, map[string]any{"value": first}); err != nil {
 			t.Fatal(err)
@@ -51,8 +55,9 @@ func TestStarIsShownBeforeItIsSaved(t *testing.T) {
 	}
 }
 
-func TestStarThatIsNotSavedGoesBackAndSaysWhy(t *testing.T) {
+func TestStarThatIsNotSavedGoesBackAndAsks(t *testing.T) {
 	h := newUI(t)
+	h.a.savesLater = true
 	h.press("g", "4")
 	h.screen()
 	rec, _ := h.a.focusedRecord()
@@ -71,7 +76,79 @@ func TestStarThatIsNotSavedGoesBackAndSaysWhy(t *testing.T) {
 	if text, isErr := h.a.ui.status(); !isErr || !strings.HasPrefix(text, "Not saved: ") {
 		t.Errorf("the status line says %q", text)
 	}
+	if !h.a.refused(rec.Ref()) {
+		t.Fatalf("the write is not kept to be asked about: %v", h.st.Writes())
+	}
+	clickHitCenter(h.a, findHitZone(t, h.a, "shell", "badge", "write.dismiss", -1))
 	if open := h.st.Writes(); len(open) != 0 {
-		t.Errorf("%d writes are left", len(open))
+		t.Errorf("%d writes are left after it was given up", len(open))
+	}
+}
+
+func TestNewTaskIsShownWhileTheWriterIsBusy(t *testing.T) {
+	h := newUI(t)
+	h.a.savesLater = true
+	hold := make(chan struct{})
+	free := sync.OnceFunc(func() { close(hold) })
+	defer free()
+	if _, err := h.st.Write(context.Background(), domain.Ref{Kind: "setting", ID: optimisticWritesSetting}, map[string]any{"note": "x"},
+		func(context.Context) error { <-hold; return nil }, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.a.runAction("task.create", map[string]any{"title": "Descale the kettle"}); err != nil {
+		t.Fatal(err)
+	}
+	var made domain.Record
+	for rec := range h.a.lib.cachedRecords("task") {
+		if rec.Title() == "Descale the kettle" {
+			made = rec
+		}
+	}
+	if made.ID == "" {
+		t.Fatal("the window does not show it")
+	}
+	if _, err := h.st.Get(context.Background(), made.Ref()); err == nil {
+		t.Fatal("it is saved already")
+	}
+	if rec, err := h.a.stored(context.Background(), made.Ref()); err != nil || rec.Title() != made.Title() {
+		t.Fatalf("who goes on with it gets %v, %v", rec, err)
+	}
+	free()
+	h.a.savedFirst()
+	if got := h.get("task", made.ID).Title(); got != made.Title() {
+		t.Fatalf("saved is %q", got)
+	}
+}
+
+func TestFailedWriteIsOnItsPageAndTheBannerCanBeOff(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		h := newUI(t)
+		if _, err := h.st.Upsert(context.Background(), "setting", failedBannerSetting, map[string]any{"value": on}); err != nil {
+			t.Fatal(err)
+		}
+		h.press("g", "4")
+		h.screen()
+		rec, _ := h.a.focusedRecord()
+		fails := errors.New("no room on the disk")
+		h.a.saveSoon(optimistic.Setting(rec, map[string]any{"title": "Never kept"}), func(context.Context) error { return fails }, func(error) {})
+		if shown := strings.Contains(h.screen(), "Not saved: "+h.a.propLabel(rec.Kind, "title")+" of "); !shown {
+			t.Errorf("banner %v: the owner does not hear of it", on)
+		}
+		h.a.ui.setStatus("", false)
+		if shown := strings.Contains(h.screen(), "Not saved: "); shown != on {
+			t.Errorf("banner %v: it is shown: %v", on, shown)
+		}
+		if err := h.a.runAction("ui.page.writes", nil); err != nil {
+			t.Fatal(err)
+		}
+		if text := h.screen(); !strings.Contains(text, "Never kept") || !strings.Contains(text, "no room on the disk") {
+			t.Errorf("the page shows\n%s", text)
+		}
+		fails = nil
+		clickHitCenter(h.a, findHitZone(t, h.a, "page", "retry", "", -1))
+		h.a.savedFirst()
+		if left := h.st.Writes(); len(left) != 0 {
+			t.Errorf("%d writes are left after the retry", len(left))
+		}
 	}
 }

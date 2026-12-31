@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"ofam.dev/mabuchii/internal/app/autofill"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/mabuchii/internal/store/projectnorm"
 )
 
@@ -80,45 +83,99 @@ func (l *library) applyActiveScopeToNewTaskProps(props map[string]any, parentID 
 	return autofill.ApplyScopeProps(spec, props)
 }
 
-func (l *library) bindTaskToScopeRecord(ctx context.Context, scopeID string, taskRef domain.Ref) {
-	if scopeID == "" || taskRef.ID == "" || l.store == nil {
-		return
-	}
-	scRec, err := l.store.Get(ctx, domain.Ref{Kind: "scope", ID: scopeID})
-	if err != nil || scRec.BoolProp("archived") {
-		return
-	}
-	spec := domain.ParseScope(scRec)
-	if !slices.Contains(spec.TaskIDs, taskRef.ID) {
-		next := append(append([]string(nil), spec.TaskIDs...), taskRef.ID)
-		_, _ = l.store.Patch(ctx, scRec.Ref(), map[string]any{"taskIds": next})
-	}
-	_, _ = l.store.Relate(ctx, scRec.Ref(), "includes", taskRef, nil)
+// scopeJoin is what makes a new task belong to the active scope, so that it does not vanish from what
+// the owner looks at. It is worked out in the window; saving it asks nothing of the window.
+type scopeJoin struct {
+	task    domain.Ref
+	patch   map[string]any
+	project string
+	scope   string // names the task itself, when the scope is a list of tasks
 }
 
-// applyActiveScopeToTaskRecord ensures a newly created or pasted task belongs to
-// the currently active workspace scope (mirroring Today mode's auto-assignment).
-// With withoutProject the owner chose no project for it, so the scope does not add its own.
+// joinsScope mirrors the auto-assignment of Today mode. With withoutProject the owner chose no
+// project for the task, so the scope does not add its own.
+func (a *App) joinsScope(change optimistic.Change, withoutProject bool) scopeJoin {
+	rec, ok := change.Made(time.Now())
+	if !ok {
+		return scopeJoin{}
+	}
+	return a.lib.scopeJoin(rec, withoutProject)
+}
+
+func (l *library) scopeJoin(rec domain.Record, withoutProject bool) scopeJoin {
+	if rec.Kind != "task" || rec.ID == "" {
+		return scopeJoin{}
+	}
+	spec, needed := l.scopeNeedsMembership(rec.StringProp("parentId"))
+	if !needed || l.scopeMatches(rec) {
+		return scopeJoin{}
+	}
+	patch, project, bind := autofill.ScopePatch(spec, rec)
+	delete(patch, "projectId") // the project comes with the one in_project edge
+	join := scopeJoin{task: rec.Ref(), patch: patch}
+	if !withoutProject {
+		join.project = project
+	}
+	if bind {
+		join.scope = spec.ID
+	}
+	return join
+}
+
+func (j scopeJoin) isEmpty() bool { return len(j.patch) == 0 && j.project == "" && j.scope == "" }
+
+// shown is the change that makes the task, with that.
+func (j scopeJoin) shown(change optimistic.Change) optimistic.Change {
+	if j.isEmpty() {
+		return change
+	}
+	change = change.Also(j.patch)
+	if j.project != "" {
+		change = change.Also(map[string]any{"projectId": j.project}).Link(j.task, "in_project", domain.Ref{Kind: "project", ID: j.project})
+	}
+	if j.scope != "" {
+		change = change.Link(domain.Ref{Kind: "scope", ID: j.scope}, "includes", j.task)
+	}
+	return change
+}
+
+func (j scopeJoin) save(ctx context.Context, st *store.Store) {
+	if j.isEmpty() {
+		return
+	}
+	if j.project != "" {
+		if rec, err := st.Get(ctx, j.task); err == nil {
+			_, _ = projectnorm.SyncSingleProject(ctx, st, rec, j.project)
+		}
+	}
+	if len(j.patch) > 0 {
+		_, _ = st.Patch(ctx, j.task, j.patch)
+	}
+	if j.scope != "" {
+		bindTaskToScope(ctx, st, j.scope, j.task)
+	}
+}
+
+func bindTaskToScope(ctx context.Context, st *store.Store, scopeID string, task domain.Ref) {
+	rec, err := st.Get(ctx, domain.Ref{Kind: "scope", ID: scopeID})
+	if err != nil || rec.BoolProp("archived") {
+		return
+	}
+	if ids := domain.ParseScope(rec).TaskIDs; !slices.Contains(ids, task.ID) {
+		_, _ = st.Patch(ctx, rec.Ref(), map[string]any{"taskIds": append(slices.Clone(ids), task.ID)})
+	}
+	_, _ = st.Relate(ctx, rec.Ref(), "includes", task, nil)
+}
+
+// applyActiveScopeToTaskRecord is for a task that is saved already.
 func (a *App) applyActiveScopeToTaskRecord(ctx context.Context, rec domain.Record, withoutProject bool) {
-	if rec.Kind != "task" || rec.ID == "" || a.store == nil {
+	if a.store == nil {
 		return
 	}
-	spec, needed := a.lib.scopeNeedsMembership(rec.StringProp("parentId"))
-	if !needed || a.lib.scopeMatches(rec) {
-		return
+	if join := a.lib.scopeJoin(rec, withoutProject); !join.isEmpty() {
+		join.save(ctx, a.store)
+		a.reloadCache()
 	}
-	patch, relateProj, bindScope := autofill.ScopePatch(spec, rec)
-	delete(patch, "projectId") // the sync below writes it, together with the one in_project edge
-	if relateProj != "" && !withoutProject {
-		_, _ = projectnorm.SyncSingleProject(ctx, a.store, rec, relateProj)
-	}
-	if len(patch) > 0 {
-		_, _ = a.store.Patch(ctx, rec.Ref(), patch)
-	}
-	if bindScope {
-		a.lib.bindTaskToScopeRecord(ctx, spec.ID, rec.Ref())
-	}
-	a.reloadCache()
 }
 
 // openTaskMovePicker opens the interactive tree-move picker for task.move,

@@ -43,6 +43,7 @@ import (
 // and flushes minimal Mode-2026 cell diffs in a single write syscall per frame.
 type App struct {
 	projecting     bool    // this window has an event loop to receive background results
+	savesLater     bool    // it also shows what came of a write; without one, whoever writes waits
 	projectionSize *[3]int // main width, height and full width captured for a worker
 
 	frame       frameClock
@@ -281,7 +282,7 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	if info.TermStatus != "" {
 		props["termStatus"] = info.TermStatus
 	}
-	existing, gerr := a.store.Get(ctx, domain.Ref{Kind: "pane", ID: info.ID})
+	existing, gerr := a.stored(ctx, domain.Ref{Kind: "pane", ID: info.ID})
 	if gerr != nil {
 		props["title"] = info.Title
 		props["taskId"] = info.TaskID
@@ -352,8 +353,8 @@ func (a *App) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("enter raw mode: %w", err)
 	}
-	a.projecting = true
-	defer func() { a.projecting = false }()
+	a.projecting, a.savesLater = true, true
+	defer func() { a.projecting, a.savesLater = false, false }()
 	kbProtocolEnabled := false
 	defer func() {
 		a.saveComposerDraft()

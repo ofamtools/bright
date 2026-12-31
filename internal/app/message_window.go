@@ -150,7 +150,7 @@ func (a *App) tellMessageWindow(name, text string) {
 
 // windowAction also shows a problem in the window, where the user looks.
 func (a *App) windowAction(id string, args map[string]any) bool {
-	_, err := a.dispatcher.Execute(context.Background(), id, args)
+	_, err := a.execute(context.Background(), id, args)
 	a.refreshCacheIfNeeded()
 	if err != nil {
 		a.ui.setStatus(err.Error(), true)

@@ -158,6 +158,8 @@ func (u *uiState) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, u.tagsInNavigation()
 	case pageSystem:
 		return aux, u.systemInNavigation()
+	case pageWrites:
+		return aux, u.writesInNavigation()
 	case pageUsage:
 		return aux, u.usageInNavigation()
 	case pageAudio:

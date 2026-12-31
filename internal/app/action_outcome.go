@@ -31,6 +31,7 @@ func (a *App) runAway(id string, args map[string]any, limit time.Duration) {
 	go func() {
 		ctx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
+		_ = a.store.Flush(ctx) // what the owner did before comes first
 		ran.Res, ran.Err = a.dispatcher.Execute(ctx, id, args)
 		a.calls.leave(func() {
 			if agents {

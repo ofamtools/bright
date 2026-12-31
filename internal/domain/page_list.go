@@ -60,6 +60,9 @@ func MainPages() []BuiltinPage {
 	}
 }
 
+// WritesPageSetting shows the page Pending writes in the page picker and the pins.
+const WritesPageSetting = "ui.writes_page"
+
 // MorePages are the pages without a number. They can be pinned.
 func MorePages() []BuiltinPage {
 	return []BuiltinPage{
@@ -77,6 +80,7 @@ func MorePages() []BuiltinPage {
 		{Token: "nouns", ID: "nouns", Title: "Nouns", Icon: "◈", Color: "cyan", Hint: "Every noun on the left; icon, color, opens-on, pages, actions, bindings, mode and missing actions on the right", Setting: NounsPageSetting},
 		{Token: "tags", ID: "tags", Title: "Tags", Icon: "#", Color: "pink", Hint: "What each tag does: the values it fills in, the agent it starts, what it makes, and if it leaves the text", Setting: TagsPageSetting},
 		{Token: "system", ID: "system", Title: "System", Icon: "▤", Color: "sky", Hint: "What uses the processor, the memory and the disk, and what is safe to stop or free", Setting: SystemPageSetting},
+		{Token: "writes", ID: "writes", Title: "Pending writes", Icon: "⇡", Color: "sky", Hint: "Every change of yours that is still being saved, and each that could not be: try it again, give it up, or open the record", Setting: WritesPageSetting},
 		{Token: "usage", ID: "usage", Title: "Usage", Icon: "◔", Color: "cyan", Hint: "Live AI provider quota, token totals, turns, and full inspector across Google, Anthropic, and OpenAI", Setting: UsageDashboardPageSetting},
 		{Token: "audio", ID: "audio", Title: "Audio", Icon: "♪", Color: "emerald", Hint: "Now Playing media controls, output/input audio devices, volume/mute, and Dictation Bank (g &)", Setting: AudioPageSetting},
 		{Token: "helpers", ID: "helpers", Title: "Helpers", Icon: "●", Color: "violet", Hint: "Every AI call that Bright makes by itself: what it was asked, what it answered, how many tokens it used", Setting: HelpersPageSetting},

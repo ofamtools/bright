@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"github.com/mattn/go-runewidth"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/panenav"
@@ -186,22 +186,18 @@ func (a *App) markPaneRead(paneID string) {
 	if a.store == nil || paneID == "" {
 		return
 	}
-	ctx := context.Background()
-	changed := false
+	var change optimistic.Change
+	read := map[string]any{"unread": false}
 	for _, tr := range a.search.findRecords("turn", "") {
 		if tr.StringProp("paneId") == paneID && panenav.IsFinishedUnreadTurn(tr) {
-			if _, err := a.store.Patch(ctx, tr.Ref(), map[string]any{"unread": false}); err == nil {
-				changed = true
-			}
+			change = change.Set(tr, read)
 		}
 	}
 	if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "pane", ID: paneID}); ok && rec.BoolProp("unread") {
-		if _, err := a.store.Patch(ctx, rec.Ref(), map[string]any{"unread": false}); err == nil {
-			changed = true
-		}
+		change = change.Set(rec, read)
 	}
-	if changed {
-		a.refreshCacheIfNeeded()
+	if !change.Empty() {
+		a.saveSoon(change, nil, func(error) {})
 	}
 }
 

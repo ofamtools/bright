@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"ofam.dev/mabuchii/internal/actionhistory"
+	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/optimistic"
@@ -20,95 +22,159 @@ import (
 const (
 	optimisticWritesSetting = "ui.optimistic_writes"
 	optimisticNoticeSetting = "ui.optimistic_notice_ms"
+	// workingNoticeSetting says "working" for what is shown only when it is done.
+	workingNoticeSetting = "ui.working_notice"
+
+	noProjectArg = "withoutProject"
 
 	defaultOptimisticNotice = 1000
 
 	stillSaving = "Still saving: "
 )
 
-// Stars, pins and marks are on the screen with the next frame, and are saved after that, in the
-// background (see Store.Write). What the window shows is the business of the store. Here is only
-// which changes go that way, and what the owner reads when one takes long or fails.
+// What the owner changes is on the screen with the next frame, and is saved after that, in the
+// background (see Store.WriteChange). What the window shows is the business of the store, and what an
+// action will change is that of its forecast. Here is which changes go that way, and what the owner
+// reads when one takes long. What comes of one that fails is in writes_host.go.
 
-// savesSoon runs an action that way when it only switches a star, a pin or a mark. It is false for
-// all others, when a rule hears of it, and when the owner turned it off: then the action runs at once, as always.
+// savesSoon runs an action that way when it is known beforehand what it changes. It is false for all
+// that starts or stops work, when a rule hears of it, and when the owner turned it off: then the
+// action runs at once, as always.
 func (a *App) savesSoon(actionID string, args map[string]any, surface string) bool {
 	if a.dispatcher == nil || !a.showsWritesFirst() {
 		return false
 	}
-	toggle, ok := dispatch.ToggleOf(actionID, args)
+	f, ok := a.dispatcher.Forecast(actionID, args, a.store.Latest())
 	if !ok {
 		return false
 	}
-	rec, ok := a.store.Latest().Record(toggle.Ref())
-	if !ok {
-		return false
-	}
-	next := toggle.Next(rec)
-	if a.dispatcher.RulesHear(a.ctxBG(), rec, toggle.Prop(), next) {
-		return false
-	}
-	args = toggle.Args(args, next)
+	args = f.Args()
+	joins := a.joinsScope(f.Change(), domain.Truthy(args[noProjectArg]))
 	var res dispatch.Result
 	save := func(ctx context.Context) (err error) {
 		ctx, cancel := context.WithTimeout(ctx, slowActionLimit)
 		defer cancel()
-		res, err = a.dispatcher.Execute(actionhistory.WithSurface(ctx, surface), actionID, args)
+		if res, err = a.dispatcher.Execute(actionhistory.WithSurface(ctx, surface), actionID, args); err == nil {
+			joins.save(ctx, a.store)
+		}
 		return err
 	}
-	a.ui.setStatus(toggle.Did(next)+" "+truncateTitle(rec.Title(), 40), false)
-	err := a.saveSoon(rec.Ref(), map[string]any{toggle.Prop(): next}, save, func(err error) {
+	a.ui.setStatus(f.Did(), false)
+	a.saveSoon(joins.shown(f.Change()), save, func(err error) {
 		a.noteOutcome(actionID, args, err)
 		if err == nil {
 			a.warn(actionID, res)
 		}
 	})
-	if err != nil {
-		a.ui.setStatus("Not saved: "+err.Error(), true)
-	}
 	return true
 }
 
 // showsWritesFirst is false for keys that an agent sent: it reads the answer, and wants it true.
 func (a *App) showsWritesFirst() bool {
-	return a.store != nil && a.queue.byUser() && a.ui.settingBool(optimisticWritesSetting, true)
+	return a.savesLater && a.store != nil && a.queue.byUser() && a.ui.settingBool(optimisticWritesSetting, true)
 }
 
-// patchesSoon is savesSoon for a page that changes a star, a pin or a mark itself.
+// patchesSoon is savesSoon for a page that changes properties itself.
 func (a *App) patchesSoon(p page.Page, e page.Patch) bool {
-	rec, ok := a.store.Latest().Record(e.Ref)
-	if !ok || len(e.Props) != 1 || a.dispatcher == nil || !a.showsWritesFirst() {
+	e.Props = maps.Clone(e.Props)
+	change, ok := a.changeOf(e.Ref, e.Props)
+	if !ok {
 		return false
 	}
-	for prop, value := range e.Props {
-		next, isBool := value.(bool)
-		if !isBool || !dispatch.Toggled(prop) || a.dispatcher.RulesHear(a.ctxBG(), rec, prop, next) {
-			return false
-		}
-	}
-	e.Props = maps.Clone(e.Props)
-	err := a.saveSoon(e.Ref, e.Props, func(ctx context.Context) error { return a.patchNow(ctx, e) }, func(err error) {
+	a.saveSoon(change, func(ctx context.Context) error { return a.patchNow(ctx, e) }, func(err error) {
 		if e.Action != "" {
 			a.do(p, page.Finished{Action: e.Action, Err: err})
 		}
 	})
-	if err != nil {
-		a.ui.setStatus("Not saved: "+err.Error(), true)
-	}
 	return true
 }
 
-// saveSoon shows other values of a record and has them saved. after runs in the window when it is
-// known what came of it; the owner has read by then that it failed.
-func (a *App) saveSoon(ref domain.Ref, set map[string]any, save func(context.Context) error, after func(error)) error {
-	_, err := a.store.Write(a.ctxBG(), ref, set, save, func(r optimistic.Receipt) {
+// setProperty is for a form, and gives the record as it is shown now. When that is not saved yet and
+// can not be, the owner hears of it as of every other change.
+func (a *App) setProperty(ref domain.Ref, name string, value any) (rec domain.Record, did string, err error) {
+	args := map[string]any{"kind": ref.Kind, "id": ref.ID, "key": name, "value": value}
+	if a.showsWritesFirst() {
+		if f, ok := a.dispatcher.Forecast("record.set", args, a.store.Latest()); ok {
+			a.saveSoon(f.Change(), func(ctx context.Context) error {
+				_, err := a.dispatcher.Execute(ctx, "record.set", args)
+				return err
+			}, func(error) {})
+			rec, _ = a.store.Latest().Record(ref)
+			return rec, f.Did(), nil
+		}
+	}
+	res, err := a.execute(a.ctxBG(), "record.set", args)
+	rec, _ = res.Data.(domain.Record)
+	return rec, res.Message, err
+}
+
+// makesSoon makes the record that a change is about, and gives it as it is shown now. Without an
+// action nobody else works anything out for it, so the change names all of it.
+func (a *App) makesSoon(change optimistic.Change) (domain.Record, error) {
+	var failed error
+	after := func(err error) { failed = err }
+	if a.dispatcher != nil && a.dispatcher.ShownFirst(change, a.store.Latest()) {
+		a.saveSoon(change, nil, after)
+	} else {
+		a.saveNow(change, nil, after)
+	}
+	if failed != nil {
+		return domain.Record{}, failed
+	}
+	return a.stored(a.ctxBG(), change.Ref())
+}
+
+// changeOf is what these values change, also in the subtasks of a task that ends. It is false when
+// they have to be saved before the owner sees them.
+func (a *App) changeOf(ref domain.Ref, props map[string]any) (optimistic.Change, bool) {
+	if len(props) == 0 || a.dispatcher == nil || !a.showsWritesFirst() {
+		return optimistic.Change{}, false
+	}
+	now := a.store.Latest()
+	rec, ok := now.Record(ref)
+	if !ok {
+		return optimistic.Change{}, false
+	}
+	if len(props) == 1 {
+		for name, value := range props {
+			if value != nil {
+				f, ok := a.dispatcher.Forecast("record.set", map[string]any{"kind": ref.Kind, "id": ref.ID, "key": name, "value": value}, now)
+				return f.Change(), ok
+			}
+		}
+	}
+	change := optimistic.Setting(rec, props)
+	return change, a.dispatcher.ShownFirst(change, now)
+}
+
+// saveSoon shows a change and has it saved: by save, or just as it says without one. after runs in
+// the window when it is known what came of it; the owner has read by then that it failed. When he
+// wants no change before it is saved, it returns with that.
+func (a *App) saveSoon(change optimistic.Change, save func(context.Context) error, after func(error)) {
+	if !a.showsWritesFirst() {
+		a.saveNow(change, save, after)
+		return
+	}
+	_, err := a.store.WriteChange(a.ctxBG(), change, save, a.whenSaved(change, after))
+	a.begun(change, err, after)
+}
+
+// whenSaved takes the answer of the writer to the window.
+func (a *App) whenSaved(change optimistic.Change, after func(error)) func(optimistic.Receipt) {
+	return func(r optimistic.Receipt) {
 		a.calls.leave(func() {
-			a.wasSaved(ref, set, r)
+			a.wasSaved(change, r.Err())
 			after(r.Err())
 		}, a.markDirty)
-	})
+	}
+}
+
+// begun shows what the store has taken, or says why it took nothing.
+func (a *App) begun(change optimistic.Change, err error, after func(error)) {
 	if err != nil {
-		return err
+		a.wasSaved(change, err)
+		after(err)
+		return
 	}
 	a.refreshCacheIfNeeded()
 	if wait := a.ui.settingInt(optimisticNoticeSetting, defaultOptimisticNotice); wait > 0 {
@@ -119,13 +185,58 @@ func (a *App) saveSoon(ref domain.Ref, set map[string]any, save func(context.Con
 			}
 		})
 	}
-	return nil
 }
 
-func (a *App) wasSaved(ref domain.Ref, set map[string]any, r optimistic.Receipt) {
-	if r.Err() != nil {
-		a.ui.setStatus(a.notSaved(ref, slices.Sorted(maps.Keys(set)), r.Err()), true)
-		a.store.DismissWrite(r.ID()) // the owner knows, and the same key tries it again
+// saveNow is saveSoon for who has to wait: after has run when it returns.
+func (a *App) saveNow(change optimistic.Change, save func(context.Context) error, after func(error)) {
+	ctx, cancel := context.WithTimeout(a.ctxBG(), slowActionLimit)
+	defer cancel()
+	came := make(chan error, 1)
+	_, err := a.store.WriteChange(a.ctxBG(), change, save, func(r optimistic.Receipt) { came <- r.Err() })
+	if err == nil {
+		select {
+		case err = <-came:
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+	}
+	a.refreshCacheIfNeeded()
+	a.wasSaved(change, err)
+	after(err)
+}
+
+// noteSoon keeps what the owner did with a record, such as looking at it, and is for the middle of a
+// frame too. It never makes him wait, unless nobody would hear of the end.
+func (a *App) noteSoon(change optimistic.Change) error {
+	_, err := a.store.WriteChange(context.Background(), change, nil, func(r optimistic.Receipt) {
+		if r.Err() != nil {
+			a.calls.leave(func() { a.wasSaved(change, r.Err()) }, a.markDirty)
+		}
+	})
+	if err == nil && !a.savesLater {
+		a.savedFirst()
+	}
+	return err
+}
+
+// textSoon saves a text that the owner still writes on: a later one takes the place of one that
+// waits.
+func (a *App) textSoon(change optimistic.Change) {
+	_, err := a.store.WriteLast(context.Background(), change, func(r optimistic.Receipt) {
+		if r.Err() != nil {
+			a.calls.leave(func() { a.wasSaved(change, r.Err()) }, a.markDirty)
+		}
+	})
+	if err != nil {
+		a.wasSaved(change, err)
+	} else if !a.savesLater {
+		a.savedFirst()
+	}
+}
+
+func (a *App) wasSaved(change optimistic.Change, err error) {
+	if err != nil {
+		a.ui.setStatus(a.notSaved(change, err), true)
 		return
 	}
 	if text, _ := a.ui.status(); strings.HasPrefix(text, stillSaving) && len(a.openWrites(0)) == 0 {
@@ -136,8 +247,7 @@ func (a *App) wasSaved(ref domain.Ref, set map[string]any, r optimistic.Receipt)
 // openWrites are those that are not saved for so long.
 func (a *App) openWrites(since time.Duration) (open []optimistic.PendingOp) {
 	for _, op := range a.store.Writes() {
-		waits := op.Phase() == optimistic.Dispatched || op.Phase() == optimistic.OptimisticRendered
-		if waits && time.Since(op.At()) >= since {
+		if op.Open() && time.Since(op.At()) >= since {
 			open = append(open, op)
 		}
 	}
@@ -149,7 +259,7 @@ func (a *App) saySaving(late time.Duration) {
 	if len(open) == 0 {
 		return
 	}
-	text := stillSaving + a.whatOf(open[0].Ref(), open[0].Names())
+	text := stillSaving + a.whatOf(open[0].Change())
 	if more := len(open) - 1; more > 0 {
 		text += fmt.Sprintf(" and %d more", more)
 	}
@@ -157,27 +267,42 @@ func (a *App) saySaving(late time.Duration) {
 }
 
 // notSaved says what the owner does not have, though it was on the screen, and what is there now.
-func (a *App) notSaved(ref domain.Ref, names []string, err error) string {
-	text := "Not saved: " + a.whatOf(ref, names)
-	var other *store.ConflictError
-	if !errors.As(err, &other) {
-		return text + ". " + a.store.NotSaved(a.ctxBG(), ref, err).Error()
-	}
-	for _, name := range other.Names() {
-		text += fmt.Sprintf(". Somebody else changed it: %s is now %s", a.propLabel(ref.Kind, name), saidValue(other.Now(), name))
-	}
-	return text
+func (a *App) notSaved(change optimistic.Change, err error) string {
+	return "Not saved: " + a.whatOf(change) + ". " + a.whyNotSaved(change, err)
 }
 
-// whatOf names some properties of a record as the owner knows them.
-func (a *App) whatOf(ref domain.Ref, names []string) string {
+func (a *App) whyNotSaved(change optimistic.Change, err error) string {
+	var other *store.ConflictError
+	if !errors.As(err, &other) {
+		return a.store.NotSaved(a.ctxBG(), change.Ref(), err).Error()
+	}
+	now := make([]string, len(other.Names()))
+	for i, name := range other.Names() {
+		now[i] = fmt.Sprintf("Somebody else changed it: %s is now %s", a.propLabel(other.Now().Kind, name), saidValue(other.Now(), name))
+	}
+	return strings.Join(now, ". ")
+}
+
+// whatOf names what a change is about as the owner knows it.
+func (a *App) whatOf(change optimistic.Change) string {
+	ref := change.Ref()
+	noun, names := a.nounName(ref.Kind), change.Names()
+	title := noun
+	if rec, ok := change.Made(time.Time{}); ok {
+		if text := strings.TrimSpace(rec.StringProp("title")); text != "" {
+			title += " " + truncateTitle(text, 40)
+		}
+		return "new " + title
+	}
+	if rec, ok := a.store.Latest().Record(ref); ok {
+		title = truncateTitle(rec.Title(), 40)
+	}
+	if len(names) == 0 {
+		return "links of " + title
+	}
 	labels := make([]string, len(names))
 	for i, name := range names {
 		labels[i] = a.propLabel(ref.Kind, name)
-	}
-	title := a.nounName(ref.Kind)
-	if rec, ok := a.store.Latest().Record(ref); ok {
-		title = truncateTitle(rec.Title(), 40)
 	}
 	return strings.Join(labels, ", ") + " of " + title
 }
@@ -195,6 +320,52 @@ func saidValue(rec domain.Record, name string) string {
 		return "on"
 	}
 	return truncateTitle(domain.FormatValue(value), 40)
+}
+
+// refused is true while the owner has not said what to do with a write to this record that could not
+// be saved.
+func (a *App) refused(ref domain.Ref) bool {
+	return slices.ContainsFunc(a.store.Writes(), func(op optimistic.PendingOp) bool {
+		return op.Phase() == optimistic.Failed && slices.Contains(op.Change().Refs(), ref)
+	})
+}
+
+// stored is a record as it is saved, or with what the owner did to it when that is not saved yet:
+// whoever goes on with it from here, goes on with what he sees.
+func (a *App) stored(ctx context.Context, ref domain.Ref) (domain.Record, error) {
+	waits := func(op optimistic.PendingOp) bool {
+		return op.Phase() != optimistic.Failed && slices.Contains(op.Change().Refs(), ref)
+	}
+	if slices.ContainsFunc(a.store.Writes(), waits) {
+		if rec, ok := a.store.Latest().Record(ref); ok {
+			return rec, nil
+		}
+	}
+	return a.store.Get(ctx, ref)
+}
+
+// execute runs an action for which the owner waits, after all that he did before. It is for the
+// thread of the window, and never for a function that saves: that one has its turn already.
+func (a *App) execute(ctx context.Context, actionID string, args map[string]any) (dispatch.Result, error) {
+	// What only moves the window does not wait: the owner may want to see what is open.
+	if sp, ok := a.actionSpec(actionID); !ok || sp.Surface != catalog.WindowOnly {
+		a.sayWorking(sp)
+		a.savedFirst()
+	}
+	return a.dispatcher.Execute(ctx, actionID, args)
+}
+
+// sayWorking tells at once that an action runs which shows nothing before it is done. The window
+// draws no frame meanwhile, so this draws the one line.
+func (a *App) sayWorking(sp catalog.ActionSpec) {
+	if sp.Title == "" || !a.savesLater || !a.ui.settingBool(workingNoticeSetting, true) {
+		return
+	}
+	a.ui.setStatus(sp.Title+"…", false)
+	if w, h := a.screen.Size(); h > 0 {
+		a.drawBottomBar(w, h-1, a.ui.currentPalette(), a.currentFacts())
+		a.screen.Flush(os.Stdout)
+	}
 }
 
 // savedFirst waits for the open writes before something else is written, or undone: everything has

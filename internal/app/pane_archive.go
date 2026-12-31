@@ -631,7 +631,7 @@ func (a *App) resolveCompanionContext(target domain.Record) (parentPaneID, taskI
 			cwd = strings.TrimSpace(target.StringProp("cwd"))
 		}
 		if a.store != nil {
-			if rec, err := a.store.Get(ctx, domain.Ref{Kind: "pane", ID: parentPaneID}); err == nil {
+			if rec, err := a.stored(ctx, domain.Ref{Kind: "pane", ID: parentPaneID}); err == nil {
 				if cwd == "" {
 					cwd = strings.TrimSpace(rec.StringProp("cwd"))
 				}
@@ -651,7 +651,7 @@ func (a *App) resolveCompanionContext(target domain.Record) (parentPaneID, taskI
 			cwd = strings.TrimSpace(target.StringProp("cwd"))
 		}
 		if a.store != nil {
-			if rec, err := a.store.Get(ctx, domain.Ref{Kind: "task", ID: taskID}); err == nil {
+			if rec, err := a.stored(ctx, domain.Ref{Kind: "task", ID: taskID}); err == nil {
 				if cwd == "" {
 					cwd = strings.TrimSpace(rec.StringProp("cwd"))
 				}
@@ -752,7 +752,7 @@ func (a *App) spawnCompanionPaneFor(paneOrTask domain.Record, editor bool) (doma
 		}
 	}
 
-	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", args)
+	res, err := a.execute(context.Background(), "pane.spawn", args)
 	if err != nil {
 		a.ui.setStatus("Companion "+kindLabel+" failed: "+err.Error(), true)
 		return domain.Record{}, err

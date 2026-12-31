@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/picker"
@@ -112,7 +113,7 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 	ctx := context.Background()
 	if strings.HasPrefix(token, "page:") {
 		id := strings.TrimPrefix(token, "page:")
-		rec, err := a.store.Get(ctx, domain.Ref{Kind: "page", ID: id})
+		rec, err := a.stored(ctx, domain.Ref{Kind: "page", ID: id})
 		if err != nil {
 			return false, "", err
 		}
@@ -120,16 +121,13 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 			rec = shown // with what is not saved yet
 		}
 		next := !rec.BoolProp("pinned")
-		if a.showsWritesFirst() {
-			err = a.saveSoon(rec.Ref(), map[string]any{"pinned": next}, nil, func(error) {})
-		} else {
-			_, err = a.store.SetProperty(ctx, rec.Ref(), "pinned", next)
-		}
+		err = nil
+		a.saveSoon(optimistic.Setting(rec, map[string]any{"pinned": next}), nil, func(came error) { err = came })
 		if err != nil {
 			return false, "", err
 		}
 		if !next {
-			a.lib.closePageTab(id)
+			a.closePageTab(id)
 		}
 		a.refreshCacheIfNeeded()
 		if next {
@@ -351,7 +349,7 @@ func (a *App) pagePinRowKey(it picker.Item, key string) {
 	case key == "edit" && builtin:
 		a.ui.setStatus(aux.label+" is a built-in page: nothing to edit", false)
 	case key == "edit":
-		rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "page", ID: id})
+		rec, err := a.stored(context.Background(), domain.Ref{Kind: "page", ID: id})
 		if err != nil {
 			a.ui.setStatus(err.Error(), true)
 			return
@@ -388,7 +386,7 @@ func (a *App) openNounTailoredPicker() {
 			})
 		}
 		a.pushPicker("Edit "+nounIt.Label, "Enter opens tailored editor · h back to nouns", recItems, false, false, func(recIt picker.Item) {
-			if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: kind, ID: recIt.ID}); err == nil {
+			if rec, err := a.stored(context.Background(), domain.Ref{Kind: kind, ID: recIt.ID}); err == nil {
 				a.openTailoredRecordEditor(rec)
 			}
 		})
@@ -399,7 +397,7 @@ func (a *App) openNounTailoredPicker() {
 // record through the generic Show page or raw Data table, while preserving every property
 // on the record (zero hidden props).
 func (a *App) openTailoredRecordEditor(rec domain.Record) {
-	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
 	var priority []form.Field

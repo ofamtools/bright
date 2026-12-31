@@ -282,7 +282,7 @@ func (a *App) switchScope(id string) {
 		}
 	}
 
-	rec, err := a.store.Get(ctx, domain.Ref{Kind: "scope", ID: id})
+	rec, err := a.stored(ctx, domain.Ref{Kind: "scope", ID: id})
 	if err != nil {
 		a.ui.setStatus("Scope not found: "+id, true)
 		return
@@ -454,6 +454,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageBranches, true
 	case pageUndoTree:
 		return pageUndoTree, true
+	case pageWrites:
+		return pageWrites, true
 	case pageReleases:
 		return pageReleases, true
 	case pageReleaseTiming:

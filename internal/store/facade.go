@@ -53,12 +53,18 @@ func (m *memory) latest() *Snapshot { return m.saved.Load() }
 func (m *memory) shown() *Snapshot { return m.view.latest() }
 
 // begin shows a write that is not saved yet.
-func (m *memory) begin(rec domain.Record, set map[string]any, now time.Time) optimistic.Request {
+func (m *memory) begin(change optimistic.Change, now time.Time) optimistic.Request {
 	defer m.say()
-	return m.view.begin(rec, set, now)
+	return m.view.begin(change, now)
 }
 
-func (m *memory) retry(id optimistic.OpID, saved domain.Record, now time.Time) (optimistic.Request, bool) {
+// amend shows a later change in the place of one that still waits.
+func (m *memory) amend(id optimistic.OpID, later optimistic.Change, now time.Time) (optimistic.Request, bool) {
+	defer m.say()
+	return m.view.amend(id, later, now)
+}
+
+func (m *memory) retry(id optimistic.OpID, saved func(domain.Ref) (domain.Record, bool), now time.Time) (optimistic.Request, bool) {
 	defer m.say()
 	return m.view.retry(id, saved, now)
 }
@@ -68,7 +74,10 @@ func (m *memory) settle(r optimistic.Receipt) {
 	m.view.settle(r)
 }
 
-func (m *memory) dismiss(id optimistic.OpID)     { m.view.dismiss(id) }
+func (m *memory) dismiss(id optimistic.OpID) {
+	defer m.say()
+	m.view.dismiss(id)
+}
 func (m *memory) writes() []optimistic.PendingOp { return m.view.list() }
 func (m *memory) drawn()                         { m.view.drawn() }
 

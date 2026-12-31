@@ -134,7 +134,7 @@ func (a *App) recordByRef(ref domain.Ref) (domain.Record, bool) {
 	if rec, ok := a.lookupDot(ref); ok {
 		return rec, true
 	}
-	rec, err := a.store.Get(context.Background(), ref)
+	rec, err := a.stored(context.Background(), ref)
 	return rec, err == nil
 }
 

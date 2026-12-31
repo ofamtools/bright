@@ -80,7 +80,7 @@ func (a *App) openTaskStatusPicker(rec domain.Record) {
 	cur := rec.StringProp("status")
 	var listRec domain.Record
 	if cid := domain.TaskChecklistID(rec); cid != "" {
-		if got, err := a.store.Get(context.Background(), domain.Ref{Kind: "checklist", ID: cid}); err == nil {
+		if got, err := a.stored(context.Background(), domain.Ref{Kind: "checklist", ID: cid}); err == nil {
 			listRec = got
 		}
 	}
@@ -237,6 +237,7 @@ func (a *App) openPageJumpPicker() {
 	items = append(items, a.ui.releasesPickerItems()...)
 	items = append(items, a.ui.resultPickerItems()...)
 	items = append(items, a.ui.systemPickerItems()...)
+	items = append(items, a.ui.writesPickerItems()...)
 	items = append(items, a.ui.usagePickerItems()...)
 	items = append(items, a.ui.audioPickerItems()...)
 	items = append(items,

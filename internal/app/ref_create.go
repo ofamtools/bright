@@ -44,7 +44,7 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 
 	ctx := context.Background()
 	execCreate := func(actionID string, args map[string]any) (domain.Record, error) {
-		res, err := a.dispatcher.Execute(ctx, actionID, args)
+		res, err := a.execute(ctx, actionID, args)
 		if err != nil {
 			return domain.Record{}, err
 		}

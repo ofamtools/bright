@@ -60,7 +60,7 @@ func (h *pullHost) forget() { h.asked, h.fed = nil, "" }
 // openPull shows one pull request on its own page. esc there goes back to where the owner was.
 func (a *App) openPull(id string) (dispatch.Result, error) {
 	ref := domain.Ref{Kind: "pr", ID: strings.TrimSpace(id)}
-	rec, err := a.store.Get(a.ctxBG(), ref)
+	rec, err := a.stored(a.ctxBG(), ref)
 	if err != nil {
 		return dispatch.Result{}, err
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 )
 
 const pageTabName = 12 // longest name of a page in its own tab
@@ -189,7 +190,7 @@ func (a *App) notePageLook() {
 	here := a.openPageID()
 	if left := a.pageTabs.moveTo(here); left != "" {
 		if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: left}); ok && !domain.PageNewsAt(rec).IsZero() {
-			a.lib.sawPage(left)
+			a.sawPage(left)
 		}
 	}
 	if here == "" {
@@ -197,17 +198,25 @@ func (a *App) notePageLook() {
 	}
 	if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: here}); ok && rec.BoolProp("unread") {
 		a.pageTabs.opened(here)
-		a.lib.sawPage(here)
+		a.sawPage(here)
 	}
 }
 
 // sawPage keeps that the owner looked at a page.
-func (l *library) sawPage(id string) { l.keepOnPage(id, domain.PageSeen(time.Now())) }
+func (a *App) sawPage(id string) {
+	if !a.refused(domain.Ref{Kind: "page", ID: id}) { // else each key would try it again
+		a.keepOnPage(id, domain.PageSeen(time.Now()))
+	}
+}
 
-func (l *library) closePageTab(id string) { l.keepOnPage(id, domain.PageTabClosed(time.Now())) }
+func (a *App) closePageTab(id string) { a.keepOnPage(id, domain.PageTabClosed(time.Now())) }
 
-func (l *library) keepOnPage(id string, props map[string]any) {
-	if err := l.store.NoteOnPage(context.Background(), id, props); err != nil {
-		l.ui.setStatus(err.Error(), true)
+func (a *App) keepOnPage(id string, props map[string]any) {
+	rec, err := a.stored(context.Background(), domain.Ref{Kind: "page", ID: id})
+	if err == nil {
+		err = a.noteSoon(optimistic.Change{}.Note(rec, props))
+	}
+	if err != nil {
+		a.ui.setStatus(err.Error(), true)
 	}
 }

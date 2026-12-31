@@ -9,7 +9,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 )
 
@@ -88,31 +87,6 @@ func TestFailedCloseWaitsBeforeTheNextTry(t *testing.T) {
 		synctest.Wait()
 		if got := r.closes.Load(); got != 2 {
 			t.Fatalf("closes = %d, want 2", got)
-		}
-	})
-}
-
-func TestDecisionIsNewAgainWhenSeenIsNotSaved(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		s, ref := New(), domain.Ref{Kind: "decision", ID: "d"}
-		fail := func(domain.Ref, time.Time) error { return errors.New("locked") }
-		if !s.MarkSeen(ref, time.Now(), fail, nil) {
-			t.Fatal("not marked")
-		}
-		synctest.Wait()
-		if s.seen.any() || s.FailedSeen() != 1 {
-			t.Fatal("the decision stays hidden though it was not saved")
-		}
-		if s.MarkSeen(ref, time.Now(), fail, nil) {
-			t.Fatal("tried again at once")
-		}
-		time.Sleep(retryAfterError)
-		if !s.MarkSeen(ref, time.Now(), func(domain.Ref, time.Time) error { return nil }, nil) {
-			t.Fatal("not tried again after the wait")
-		}
-		synctest.Wait()
-		if !s.seen.any() {
-			t.Fatal("a saved mark was forgotten")
 		}
 	})
 }

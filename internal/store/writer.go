@@ -50,17 +50,30 @@ type order struct {
 	want  optimistic.Request
 	title string // of the record, for a message
 	ctx   context.Context
-	save  func(context.Context) error // nil: just the properties
+	save  func(context.Context) error // nil: just what the change says
 	told  func(optimistic.Receipt)
+	last  bool // only the last value counts, so a later one may take its place
 }
 
 func (o order) request() optimistic.Request { return o.want }
 func (o order) id() optimistic.OpID         { return o.want.ID() }
 func (o order) on() domain.Ref              { return o.want.Ref() }
-func (o order) plain() bool                 { return o.save == nil }
+func (o order) plain() bool                 { return o.save == nil && o.want.Alone() && !o.want.Change().Quiet() }
 func (o order) about() string               { return o.title }
 func (o order) again(want optimistic.Request) order {
-	return order{want: want, title: o.title, ctx: o.ctx, save: o.save, told: o.told}
+	return order{want: want, title: o.title, ctx: o.ctx, save: o.save, told: o.told, last: o.last}
+}
+
+// gives is true when a later change may take its place.
+func (o order) gives(later optimistic.Change) bool {
+	return o.last && o.save == nil && o.want.Instead(later)
+}
+
+// needs is true when the order changes the record, and so has to stay before or after others.
+func (o order) needs(ref domain.Ref) bool { return slices.Contains(o.want.Change().Refs(), ref) }
+
+func (o order) named(title string) order {
+	return order{want: o.want, title: title, ctx: o.ctx, save: o.save, told: o.told, last: o.last}
 }
 
 func (o order) tell(r optimistic.Receipt) {
@@ -82,7 +95,42 @@ func (o order) saveIn(ctx context.Context, s *Store) error {
 	if o.save != nil {
 		return o.save(ctx)
 	}
-	_, err := s.Patch(ctx, o.on(), o.want.Patch())
+	return s.saveChange(ctx, o.want.Change())
+}
+
+// saveChange saves the parts one after the other. When it ended in the middle, doing it again
+// brings it to its end.
+func (s *Store) saveChange(ctx context.Context, change optimistic.Change) error {
+	for _, p := range change.Parts() {
+		if err := s.savePart(ctx, p); err != nil {
+			return err
+		}
+	}
+	for _, l := range change.Links() {
+		from, edge, to := l.Ends()
+		if l.Gone() {
+			if err := s.Unrelate(ctx, from, edge, to); err != nil {
+				return err
+			}
+		} else if _, err := s.Relate(ctx, from, edge, to, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) savePart(ctx context.Context, p optimistic.Part) error {
+	if p.New() {
+		if _, err := s.Get(ctx, p.Ref()); err == nil {
+			return nil // made before, and the rest failed
+		}
+		_, err := s.Create(ctx, p.Ref().Kind, p.Ref().ID, p.Patch())
+		return err
+	}
+	if p.Quiet() {
+		return s.NoteOn(ctx, p.Ref(), p.Patch())
+	}
+	_, err := s.Patch(ctx, p.Ref(), p.Patch())
 	return err
 }
 
@@ -120,6 +168,29 @@ func (w *writer) put(make func() (order, bool)) (optimistic.OpID, error) {
 	}
 	w.nudge()
 	return o.id(), nil
+}
+
+// replace puts a later change in the place of an order that only has another value of the same, and
+// that nobody began to save. It is false when there is none.
+func (w *writer) replace(later optimistic.Change) (optimistic.OpID, bool) {
+	if w == nil {
+		return 0, false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for i, o := range slices.Backward(w.waiting) {
+		if o.gives(later) {
+			want, ok := w.store.memory.amend(o.id(), later, time.Now())
+			if ok {
+				w.waiting[i] = o.again(want)
+			}
+			return o.id(), ok
+		}
+		if o.needs(later.Ref()) {
+			break
+		}
+	}
+	return 0, false
 }
 
 func (w *writer) nudge() {
@@ -229,7 +300,7 @@ func (w *writer) saveGroup(group []order) []error {
 	for i, o := range group {
 		ctx, done := o.within(w.ctx)
 		defer done()
-		change, err := w.store.preparePatch(ctx, o.on(), o.request().Patch())
+		change, err := w.store.preparePatch(ctx, o.on(), o.request().Change().Parts()[0].Patch())
 		if errs[i] = err; err == nil {
 			changes, at = append(changes, change), append(at, i)
 		}
@@ -248,10 +319,40 @@ func (w *writer) settle(group []order, errs []error) {
 		if errs[i] != nil {
 			r = optimistic.Refused(o.id(), errs[i])
 		}
-		w.keepFailed(o, r)
+		if w.keepFailed(o, r); r.Err() == nil {
+			w.tellWaiting(o.request().Change())
+		}
 		w.store.settled(r)
 		o.tell(r)
 	}
+}
+
+// tellWaiting lets the orders that still wait know what is saved of the same records: the owner gave
+// them after this change, so it is none of somebody else.
+func (w *writer) tellWaiting(saved optimistic.Change) {
+	now := map[domain.Ref]domain.Record{}
+	for _, ref := range saved.Refs() {
+		if !w.waitsFor(ref) {
+			continue
+		}
+		if rec, err := w.store.Get(w.ctx, ref); err == nil {
+			now[ref] = rec
+		}
+	}
+	if len(now) == 0 {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for i, o := range w.waiting {
+		w.waiting[i] = o.again(o.request().After(saved, func(ref domain.Ref) (domain.Record, bool) { rec, ok := now[ref]; return rec, ok }))
+	}
+}
+
+func (w *writer) waitsFor(ref domain.Ref) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.ContainsFunc(w.waiting, func(o order) bool { return o.needs(ref) })
 }
 
 func (w *writer) keepFailed(o order, r optimistic.Receipt) {
@@ -267,6 +368,15 @@ func (w *writer) keepFailed(o order, r optimistic.Receipt) {
 		}
 		w.failed[o.id()] = o
 	}
+}
+
+func (w *writer) giveBack(o order) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.failed == nil {
+		w.failed = map[optimistic.OpID]order{}
+	}
+	w.failed[o.id()] = o
 }
 
 // takeFailed gives a failed order back, once.
@@ -376,41 +486,78 @@ func (w *writer) unsaved() error {
 	return &UnsavedError{titles: titles}
 }
 
-// Write saves other values of some properties in the background. Every Window shows them from now
-// on, and shows them no more when they can not be saved. The values are absolute: set says what a
-// property is to be, never "the other one".
-//
-// save is the action that writes them, for a change that rules and others hear of; without one,
-// the properties are written and nothing else. It gets the ctx to write with: with that, the
-// change is refused with a *ConflictError when somebody else changed the same properties since.
-//
-// told gets the answer, in the goroutine that writes. It must not wait for another write.
+// Write saves other values of some properties in the background, as WriteChange does.
 func (s *Store) Write(ctx context.Context, ref domain.Ref, set map[string]any, save func(context.Context) error, told func(optimistic.Receipt)) (optimistic.OpID, error) {
 	return s.writer.put(func() (order, bool) {
-		rec, ok := s.Latest().Record(ref)
+		rec, ok := s.asShown(ctx, ref)
 		if !ok {
-			var err error
-			if rec, err = s.Get(ctx, ref); err != nil {
-				return order{}, false
-			}
+			return order{}, false
 		}
-		want := s.memory.begin(rec, set, time.Now())
+		want := s.memory.begin(optimistic.Setting(rec, set), time.Now())
 		return order{want: want, title: rec.Title(), ctx: ctx, save: save, told: told}, true
 	})
 }
 
-// RetryWrite tries a write that failed again, against the record as it is saved now.
+// WriteChange saves a change in the background. Every Window shows it from now on, and shows it no
+// more when it can not be saved. The values are absolute: a change says what a property is to be,
+// never "the other one".
+//
+// save is the action that writes them, for a change that rules and others hear of; without one,
+// what the change says is written and nothing else. It gets the ctx to write with: with that, the
+// change is refused with a *ConflictError when somebody else changed the same properties since.
+//
+// told gets the answer, in the goroutine that writes. It must not wait for another write.
+func (s *Store) WriteChange(ctx context.Context, change optimistic.Change, save func(context.Context) error, told func(optimistic.Receipt)) (optimistic.OpID, error) {
+	return s.putChange(ctx, change, order{ctx: ctx, save: save, told: told})
+}
+
+// WriteLast is WriteChange for text that the owner still writes on: only the last of it counts.
+// While one waits to be saved, the next takes its place instead of standing behind it.
+func (s *Store) WriteLast(ctx context.Context, change optimistic.Change, told func(optimistic.Receipt)) (optimistic.OpID, error) {
+	if id, ok := s.writer.replace(change); ok {
+		return id, nil
+	}
+	return s.putChange(ctx, change, order{ctx: ctx, told: told, last: true})
+}
+
+func (s *Store) putChange(ctx context.Context, change optimistic.Change, o order) (optimistic.OpID, error) {
+	if change.Empty() {
+		return 0, errors.New("nothing to save")
+	}
+	return s.writer.put(func() (order, bool) {
+		o = o.again(s.memory.begin(change, time.Now()))
+		rec, _ := s.asShown(ctx, change.Ref())
+		return o.named(rec.Title()), true
+	})
+}
+
+// asShown is a record as the windows show it, or as it is saved when none does.
+func (s *Store) asShown(ctx context.Context, ref domain.Ref) (domain.Record, bool) {
+	if rec, ok := s.Latest().Record(ref); ok {
+		return rec, true
+	}
+	rec, err := s.Get(ctx, ref)
+	return rec, err == nil
+}
+
+// RetryWrite tries a write that failed again, against the records as they are saved now.
 func (s *Store) RetryWrite(ctx context.Context, id optimistic.OpID) (optimistic.OpID, error) {
 	failed, ok := s.writer.takeFailed(id)
 	if !ok {
 		return 0, fmt.Errorf("write %d: %w", id, ErrNotFound)
 	}
-	rec, err := s.Get(ctx, failed.on())
-	if err != nil {
-		return 0, err
+	saved := map[domain.Ref]domain.Record{}
+	for _, p := range failed.request().Change().Parts() {
+		rec, err := s.Get(ctx, p.Ref())
+		if err == nil {
+			saved[p.Ref()] = rec
+		} else if !p.New() {
+			s.writer.giveBack(failed) // it is still there to be asked about
+			return 0, err
+		}
 	}
 	return s.writer.put(func() (order, bool) {
-		want, ok := s.memory.retry(id, rec, time.Now())
+		want, ok := s.memory.retry(id, func(ref domain.Ref) (domain.Record, bool) { rec, ok := saved[ref]; return rec, ok }, time.Now())
 		return failed.again(want), ok
 	})
 }

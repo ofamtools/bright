@@ -23,6 +23,16 @@ var errMoved = errors.New("it keeps changing, try again")
 
 // changeForPage saves a change that is made from the record as it is stored now.
 func (a *App) changeForPage(e page.Change) {
+	if rec, ok := a.store.Latest().Record(e.Ref); ok {
+		if patch, err := e.Make(rec); err == nil {
+			if change, ok := a.changeOf(e.Ref, patch); ok {
+				a.ui.setStatus(e.Said, false)
+				a.saveSoon(change, nil, func(error) {})
+				return
+			}
+		}
+	}
+	a.savedFirst()
 	err := errMoved
 	for i := 0; i < 20 && errors.Is(err, errMoved); i++ {
 		err = a.makeChange(e)
@@ -36,7 +46,7 @@ func (a *App) changeForPage(e page.Change) {
 }
 
 func (a *App) makeChange(e page.Change) error {
-	was, err := a.store.Get(a.ctxBG(), e.Ref)
+	was, err := a.stored(a.ctxBG(), e.Ref)
 	if err != nil {
 		return err
 	}
@@ -178,7 +188,7 @@ func (a *App) recordNamed(p catalog.ParamSpec, kind string, value any) (domain.R
 	if kind == "" || id == "" {
 		return domain.Record{}, false
 	}
-	rec, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: kind, ID: id})
+	rec, err := a.stored(a.ctxBG(), domain.Ref{Kind: kind, ID: id})
 	takesTitle := (p.TargetKind != "" || p.TargetKindFrom != "") && !p.AllowNew && kind != "pane"
 	if err != nil && takesTitle && !pipeline.HasVarRef(id) {
 		rec, err = a.store.ResolveRef(a.ctxBG(), kind, id)

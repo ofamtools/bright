@@ -97,7 +97,7 @@ var boolPropSpecs = map[string]boolPropSpec{
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("%s marked=%v", r.Ref(), v) },
 	},
 	"turn.toggle_read": {
-		kind: "turn", prop: "unread",
+		kind: "turn", prop: "unread", explicit: "unread", on: "Unread", off: "Read",
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("Turn %s unread=%v", r.ID, v) },
 	},
 	"turn.toggle_star": {
@@ -105,7 +105,7 @@ var boolPropSpecs = map[string]boolPropSpec{
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("Turn %s starred=%v", r.ID, v) },
 	},
 	"rule.toggle": {
-		kind: "rule", prop: "enabled", explicit: "enabled", missingErr: "id is required",
+		kind: "rule", prop: "enabled", explicit: "enabled", on: "Turned on", off: "Turned off", missingErr: "id is required",
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("Rule %s enabled=%v", r.Title(), v) },
 	},
 	"ui.minor_mode.toggle": {
@@ -113,7 +113,7 @@ var boolPropSpecs = map[string]boolPropSpec{
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("Minor mode %s enabled=%v", r.ID, v) },
 	},
 	"comment.mark_read": {
-		kind: "comment", prop: "unread", explicit: "unread", fixedSet: true, defaultVal: false, missingErr: "comment.mark_read requires --id",
+		kind: "comment", prop: "unread", explicit: "unread", on: "Unread", off: "Read", fixedSet: true, defaultVal: false, missingErr: "comment.mark_read requires --id",
 		msg: func(r domain.Record, v bool) string {
 			if v {
 				return fmt.Sprintf("Marked comment %s unread", r.ID)

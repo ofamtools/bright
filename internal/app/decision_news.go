@@ -1,11 +1,11 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
@@ -93,11 +93,10 @@ func (n *decisionNews) due(now time.Time) bool {
 }
 
 func (a *App) newDecisions() *decisionNews {
-	if epoch := a.ui.cacheEpoch() + int64(a.async.FailedSeen()); a.decisions.stale(epoch) {
+	if epoch := a.ui.cacheEpoch(); a.decisions.stale(epoch) {
 		a.decisions.load(epoch)
 		for _, kind := range []string{"decision", "question"} {
 			for rec := range a.lib.cachedRecords(kind) {
-				rec = a.async.Overlay(rec)
 				if domain.NeedsAnswer(rec) {
 					a.decisions.add(rec)
 				}
@@ -207,19 +206,17 @@ func (a *App) recordsInSight() []domain.Record {
 	return nil
 }
 
-// sawDecision records seenAt optimistically and writes to SQLite off the UI thread.
+// sawDecision has a decision not be new any more. One of which that could not be saved stays new,
+// until the owner says what to do with it: the next frame would only try it again.
 func (a *App) sawDecision(rec domain.Record) {
-	if !a.queue.byUser() || !domain.IsNewDecision(rec) || a.store == nil {
+	if !a.queue.byUser() || !domain.IsNewDecision(rec) || a.store == nil || a.refused(rec.Ref()) {
 		return
 	}
 	seenAt := time.Now()
 	if came := a.decisions.cameAt(); !came.IsZero() && !seenAt.After(came) {
 		seenAt = came.Add(time.Nanosecond)
 	}
-	st := a.store
-	if a.async.MarkSeen(rec.Ref(), seenAt, func(ref domain.Ref, at time.Time) error {
-		return st.NoteOn(context.Background(), ref, domain.DecisionSeen(at))
-	}, a.markDirty) {
+	if err := a.noteSoon(optimistic.Change{}.Note(rec, domain.DecisionSeen(seenAt))); err == nil {
 		a.decisions.invalidate()
 		a.markDirty()
 	}

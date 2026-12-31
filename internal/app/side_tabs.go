@@ -792,7 +792,7 @@ func (a *App) closeSideTab(target string) dispatch.Result {
 	case rec.BoolProp("pinned"):
 		return dispatch.Result{Message: rec.Title() + " is pinned: p takes its pin off"}
 	}
-	a.lib.closePageTab(id)
+	a.closePageTab(id)
 	a.refreshCacheIfNeeded()
 	return dispatch.Result{Message: "Closed the tab of " + rec.Title() + ". The page is still in g v"}
 }

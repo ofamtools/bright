@@ -3,6 +3,7 @@ package app
 import (
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -297,6 +298,15 @@ func (a *App) clickTopBarBadge(z render.HitZone) {
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.runAction("ui.message.review", nil)
+	case "write.retry", "write.dismiss", "write.open", "ui.page.writes":
+		a.over.dismissOverlayOnMouse()
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		var which map[string]any
+		if z.ID != "ui.page.writes" {
+			which = map[string]any{"id": strconv.Itoa(z.Index)}
+		}
+		_ = a.runAction(z.ID, which)
 	case "meters":
 		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()

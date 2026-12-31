@@ -379,7 +379,7 @@ func (a *App) openRelatePicker(from domain.Record) {
 	a.openDrillPicker("Relate "+from.Title()+" to…", "Choose noun (Enter / l open records · top nouns from ui.relate_top_nouns)", items, func(nounItem picker.Item) {
 		if nounItem.ID == "__edit_top__" {
 			a.closePicker()
-			if sRec, err := a.store.Get(context.Background(), domain.Ref{Kind: "setting", ID: "ui.relate_top_nouns"}); err == nil {
+			if sRec, err := a.stored(context.Background(), domain.Ref{Kind: "setting", ID: "ui.relate_top_nouns"}); err == nil {
 				a.openRecordForm(sRec)
 			}
 			return

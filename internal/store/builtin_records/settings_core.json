@@ -753,7 +753,7 @@
     },
     "ui.optimistic_notice_ms": {
       "category": "appearance",
-      "description": "After this time the status line says that a star, pin or mark is still being saved. 0 never says it.",
+      "description": "After this time the status line says that a change is still being saved. 0 never says it.",
       "min": 0,
       "title": "Still Saving Notice",
       "unit": "ms",
@@ -762,7 +762,7 @@
     },
     "ui.optimistic_writes": {
       "category": "appearance",
-      "description": "Show a star, a pin or a mark at once and save it in the background. When it can not be saved, it goes back and the status line says why. Turn off to save first and show then.",
+      "description": "Show what you change at once and save it in the background: edits, new tasks and comments, tags, links, archiving. When something can not be saved, it goes back and a banner asks what to do. Turn off to save first and show then.",
       "title": "Show Changes Before They Are Saved",
       "value": true,
       "valueType": "bool"

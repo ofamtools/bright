@@ -60,7 +60,7 @@ func (a *App) openProjectAssignPicker(rec domain.Record) {
 		a.openContextAttachPicker(rec, true)
 		return
 	}
-	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
 	items := make([]picker.Item, 0, len(a.ui.cachedProjects()))
@@ -154,7 +154,7 @@ func isContextItemKind(kind string) bool {
 // (built-in or custom noun) to one or more Tasks (many-to-many), with inline task creation.
 // When focused on a task, it opens a multi-select picker of ANY non-task record to assign to that task.
 func (a *App) openTaskAssignPicker(rec domain.Record) {
-	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
 	targetRef := rec.Ref()
@@ -283,7 +283,7 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 		a.openContextTargetChooser()
 		return
 	}
-	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
 
@@ -402,7 +402,7 @@ func (a *App) openContextTargetChooser() {
 		if !ok {
 			return
 		}
-		if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: k, ID: id}); err == nil {
+		if rec, err := a.stored(context.Background(), domain.Ref{Kind: k, ID: id}); err == nil {
 			a.openContextAttachPicker(rec, true)
 		}
 	})

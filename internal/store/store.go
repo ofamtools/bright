@@ -225,7 +225,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	tagged := s.readTags(ctx, kind, cleanProps)
 	cleanProps = tagged.write()
 	if kind == "task" {
-		normalizeNewTaskProps(cleanProps)
+		NewTaskText(cleanProps)
 	}
 	if _, explicitTags := cleanProps["tags"]; !explicitTags {
 		if autoTags := domain.AutoTagsForKind(kind); len(autoTags) > 0 {
@@ -233,14 +233,14 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		}
 	}
 	tagged.fillNew(cleanProps)
-	now := time.Now().UTC()
+	now := madeAt(ctx, domain.Ref{Kind: kind, ID: id}, time.Now().UTC())
 	head := domain.Record{Kind: kind, ID: id, CreatedAt: now, UpdatedAt: now}
 	if err := tagged.fillCore(&head); err != nil {
 		return domain.Record{}, err
 	}
 	if id = head.ID; head.Kind != kind {
 		if kind = head.Kind; kind == "task" {
-			normalizeNewTaskProps(cleanProps)
+			NewTaskText(cleanProps)
 		}
 	}
 	if strings.TrimSpace(id) == "" {
@@ -585,7 +585,6 @@ func (s *Store) Relate(ctx context.Context, from domain.Ref, edge string, to dom
 	if err != nil {
 		return domain.Relation{}, err
 	}
-	now := time.Now().UTC()
 
 	s.mu.Lock()
 	db, err := s.openDBLocked()
@@ -594,6 +593,7 @@ func (s *Store) Relate(ctx context.Context, from domain.Ref, edge string, to dom
 		return domain.Relation{}, err
 	}
 	from, to = s.movedLocked(ctx, from), s.movedLocked(ctx, to)
+	now := linkedAt(ctx, from, edge, to, time.Now().UTC())
 	if made, ok := sameRelation(ctx, db, from, edge, to, string(raw)); ok {
 		s.mu.Unlock()
 		return domain.Relation{From: from, Edge: edge, To: to, Meta: meta, CreatedAt: made}, nil

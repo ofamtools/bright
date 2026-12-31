@@ -35,41 +35,53 @@ func (d *Dispatcher) dispatchCommentAction(ctx context.Context, actionID string,
 	return res, true, err
 }
 
-func (d *Dispatcher) createCommentRecord(ctx context.Context, args map[string]any, body, title, targetKind, targetID, taskID, projID, parentID, scope string) (domain.Record, error) {
-	paneID := d.callerPaneID(ctx, args)
+// commentDraft is a comment before it is saved.
+type commentDraft struct {
+	body, title, scope               string
+	target                           domain.Ref
+	taskID, projectID, parentComment string
+}
+
+// props are the properties of it. It asks find only, so that a window comes to the same.
+func (c commentDraft) props(find finder, paneID string, args map[string]any) map[string]any {
 	author := strings.TrimSpace(strArg(args, "author"))
 	if author == "" && paneID != "" {
-		if pane, err := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+		if pane, ok := find(domain.Ref{Kind: "pane", ID: paneID}); ok {
 			author = pane.Title()
 		}
 	}
-	author = cmp.Or(author, "owner")
+	title := c.title
 	if title == "" {
-		first, _, _ := strings.Cut(body, "\n")
+		first, _, _ := strings.Cut(c.body, "\n")
 		title = domain.CompactTaskTitle(strings.TrimSpace(first))
 	}
 	props := map[string]any{
-		"title": title, "body": body, "author": author,
-		"targetKind": targetKind, "targetId": targetID,
-		"relationScope": scope, "unread": boolArg(args, "unread", true),
+		"title": title, "body": c.body, "author": cmp.Or(author, "owner"),
+		"targetKind": c.target.Kind, "targetId": c.target.ID,
+		"relationScope": c.scope, "unread": boolArg(args, "unread", true),
 	}
-	for _, kv := range [][2]string{{"authorPaneId", paneID}, {"taskId", taskID}, {"projectId", projID}, {"parentCommentId", parentID}} {
+	for _, kv := range [][2]string{{"authorPaneId", paneID}, {"taskId", c.taskID}, {"projectId", c.projectID}, {"parentCommentId", c.parentComment}} {
 		if kv[1] != "" {
 			props[kv[0]] = kv[1]
 		}
 	}
-	rec, err := d.store.Create(ctx, "comment", "", props)
+	return props
+}
+
+func (d *Dispatcher) createCommentRecord(ctx context.Context, args map[string]any, draft commentDraft) (domain.Record, error) {
+	props := draft.props(d.saved(ctx), d.callerPaneID(ctx, args), args)
+	targetRef, taskID, parentID := draft.target, draft.taskID, draft.parentComment
+	rec, err := d.store.Create(ctx, "comment", strArg(args, newIDArg), props)
 	if err != nil {
 		return domain.Record{}, err
 	}
-	targetRef := domain.Ref{Kind: targetKind, ID: targetID}
 	if parentID != "" {
 		_, _ = d.store.Relate(ctx, rec.Ref(), edgeReplyTo, domain.Ref{Kind: "comment", ID: parentID}, nil)
 	}
 	if !targetRef.IsZero() {
 		_, _ = d.store.Relate(ctx, rec.Ref(), edgeCommentOn, targetRef, nil)
 	}
-	if parentID == "" && targetKind == "task" {
+	if parentID == "" && targetRef.Kind == "task" {
 		_, _ = d.store.Relate(ctx, rec.Ref(), edgeDirectComment, targetRef, nil)
 		return rec, nil
 	}
@@ -96,10 +108,11 @@ func (d *Dispatcher) createCommentRecord(ctx context.Context, args map[string]an
 	return rec, nil
 }
 
-func (d *Dispatcher) commentAdd(ctx context.Context, args map[string]any) (Result, error) {
+// newComment reads the arguments of comment.add.
+func newComment(args map[string]any) (commentDraft, error) {
 	body := strings.TrimSpace(strArg(args, "body"))
 	if body == "" {
-		return Result{}, fmt.Errorf("comment.add requires --body")
+		return commentDraft{}, fmt.Errorf("comment.add requires --body")
 	}
 	targetKind, targetID, taskID := strings.TrimSpace(strArg(args, "targetKind")), strings.TrimSpace(strArg(args, "targetId")), strings.TrimSpace(strArg(args, "taskId"))
 	if targetKind == "" && targetID == "" {
@@ -111,11 +124,11 @@ func (d *Dispatcher) commentAdd(ctx context.Context, args map[string]any) (Resul
 		if k, id, ok := strings.Cut(targetID, ":"); ok && k != "" && id != "" {
 			targetKind, targetID = k, id
 		} else {
-			return Result{}, fmt.Errorf("comment.add requires --target-kind when --target-id is given")
+			return commentDraft{}, fmt.Errorf("comment.add requires --target-kind when --target-id is given")
 		}
 	}
 	if targetKind == "" || targetID == "" {
-		return Result{}, fmt.Errorf("comment.add requires a target (--target-kind + --target-id, or --task-id)")
+		return commentDraft{}, fmt.Errorf("comment.add requires a target (--target-kind + --target-id, or --task-id)")
 	}
 	if targetKind == "task" && taskID == "" {
 		taskID = targetID
@@ -124,12 +137,33 @@ func (d *Dispatcher) commentAdd(ctx context.Context, args map[string]any) (Resul
 	if targetKind != "task" {
 		scope = "threaded"
 	}
-	projID := cmp.Or(strings.TrimSpace(strArg(args, "projectId")), domain.Env("PROJECT_ID"))
-	rec, err := d.createCommentRecord(ctx, args, body, strings.TrimSpace(strArg(args, "title")), targetKind, targetID, taskID, projID, "", scope)
+	return commentDraft{
+		body: body, title: strings.TrimSpace(strArg(args, "title")), scope: scope, target: domain.Ref{Kind: targetKind, ID: targetID},
+		taskID: taskID, projectID: cmp.Or(strings.TrimSpace(strArg(args, "projectId")), domain.Env("PROJECT_ID")),
+	}, nil
+}
+
+// newReply is a comment that answers another one, about the same record.
+func newReply(parent domain.Record, body string) commentDraft {
+	return commentDraft{
+		body: body, scope: "threaded", parentComment: parent.ID, target: domain.Ref{
+			Kind: cmp.Or(strings.TrimSpace(parent.StringProp("targetKind")), "comment"),
+			ID:   cmp.Or(strings.TrimSpace(parent.StringProp("targetId")), parent.ID),
+		},
+		taskID: strings.TrimSpace(parent.StringProp("taskId")), projectID: strings.TrimSpace(parent.StringProp("projectId")),
+	}
+}
+
+func (d *Dispatcher) commentAdd(ctx context.Context, args map[string]any) (Result, error) {
+	draft, err := newComment(args)
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{ActionID: "comment.add", Message: fmt.Sprintf("Added comment %s on %s:%s", rec.ID, targetKind, targetID), Done: rec}, nil
+	rec, err := d.createCommentRecord(ctx, args, draft)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{ActionID: "comment.add", Message: fmt.Sprintf("Added comment %s on %s", rec.ID, draft.target), Done: rec}, nil
 }
 
 func (d *Dispatcher) commentReply(ctx context.Context, args map[string]any) (Result, error) {
@@ -141,9 +175,7 @@ func (d *Dispatcher) commentReply(ctx context.Context, args map[string]any) (Res
 	if err != nil {
 		return Result{}, err
 	}
-	targetKind := cmp.Or(strings.TrimSpace(parent.StringProp("targetKind")), "comment")
-	targetID := cmp.Or(strings.TrimSpace(parent.StringProp("targetId")), parent.ID)
-	rec, err := d.createCommentRecord(ctx, args, body, "", targetKind, targetID, strings.TrimSpace(parent.StringProp("taskId")), strings.TrimSpace(parent.StringProp("projectId")), parent.ID, "threaded")
+	rec, err := d.createCommentRecord(ctx, args, newReply(parent, body))
 	if err != nil {
 		return Result{}, err
 	}

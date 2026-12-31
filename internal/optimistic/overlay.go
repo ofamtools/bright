@@ -1,7 +1,6 @@
 package optimistic
 
 import (
-	"maps"
 	"slices"
 	"time"
 
@@ -18,19 +17,29 @@ type OptimisticOverlay struct {
 // Revision is part of every version of what is shown, beside the epoch.
 func (o *OptimisticOverlay) Revision() int64 { return o.revision }
 
-// Begin tracks a change of rec, which is the record as drawn, overlay included.
-func (o *OptimisticOverlay) Begin(rec domain.Record, set map[string]any, baseEpoch int64, now time.Time) *PendingOp {
+// Begin tracks a change of records as drawn, overlay included. A write that failed and that this one
+// replaces is not worth asking about any more.
+func (o *OptimisticOverlay) Begin(change Change, baseEpoch int64, now time.Time) *PendingOp {
+	o.ops = slices.DeleteFunc(o.ops, func(op *PendingOp) bool { return !op.drawn() && change.instead(op.Change()) })
 	o.next++
-	wanted, was := make(map[string]any, len(set)), make(map[string]any, len(set))
-	for name, value := range set {
-		wanted[name] = plain(value)
-		was[name], _ = rec.Prop(name)
-	}
-	op := &PendingOp{id: o.next, ref: rec.Ref(), set: wanted, was: was, at: now.UTC().Round(0), baseEpoch: baseEpoch}
+	op := &PendingOp{id: o.next, change: change, at: moment(now), baseEpoch: baseEpoch}
 	o.ops = append(o.ops, op)
 	o.revision++
 	return op
 }
+
+// Amend puts a later change in the place of one that still waits.
+func (o *OptimisticOverlay) Amend(id OpID, later Change, now time.Time) (*PendingOp, bool) {
+	op, ok := o.find(id)
+	if !ok || !op.Open() || !later.instead(op.Change()) {
+		return nil, false
+	}
+	op.amend(later, moment(now))
+	o.revision++
+	return op, true
+}
+
+func moment(now time.Time) time.Time { return now.UTC().Round(0) }
 
 // Apply lays the open writes over a record of the snapshot, the oldest first.
 func (o *OptimisticOverlay) Apply(rec domain.Record) domain.Record {
@@ -40,14 +49,40 @@ func (o *OptimisticOverlay) Apply(rec domain.Record) domain.Record {
 	return rec
 }
 
-// Refs are the records that Apply gives another form, each once.
+// Made is a record that an open write makes, for as long as the snapshot does not have it.
+func (o *OptimisticOverlay) Made(ref domain.Ref) (domain.Record, bool) {
+	for _, op := range o.ops {
+		if rec, ok := op.made(ref); ok {
+			return o.Apply(rec), true
+		}
+	}
+	return domain.Record{}, false
+}
+
+// Refs are the records that Apply gives another form and those that Made has, each once.
 func (o *OptimisticOverlay) Refs() (refs []domain.Ref) {
 	for _, op := range o.ops {
-		if op.drawn() && !slices.Contains(refs, op.Ref()) {
-			refs = append(refs, op.Ref())
+		if !op.drawn() {
+			continue
+		}
+		for _, ref := range op.Change().Refs() {
+			if !slices.Contains(refs, ref) {
+				refs = append(refs, ref)
+			}
 		}
 	}
 	return refs
+}
+
+// Links has yield called with each relation that comes or goes, and when, the oldest first.
+func (o *OptimisticOverlay) Links(yield func(Link, time.Time)) {
+	for _, op := range o.ops {
+		if op.drawn() {
+			for _, l := range op.Change().Links() {
+				yield(l, op.At())
+			}
+		}
+	}
 }
 
 // Drawn is called after a frame.
@@ -83,15 +118,18 @@ func (o *OptimisticOverlay) CatchUp(snapshotEpoch int64) {
 	}
 }
 
-// Retry sends a failed write again, against the record as it is saved now.
-func (o *OptimisticOverlay) Retry(id OpID, now domain.Record, baseEpoch int64, at time.Time) (*PendingOp, bool) {
+// Retry sends a failed write again, against the records as they are saved now.
+func (o *OptimisticOverlay) Retry(id OpID, saved func(domain.Ref) (domain.Record, bool), baseEpoch int64, at time.Time) (*PendingOp, bool) {
 	op, ok := o.find(id)
 	if !ok || op.drawn() {
 		return nil, false
 	}
-	set := maps.Clone(op.sets())
+	change := op.Change()
 	o.Dismiss(id)
-	return o.Begin(o.Apply(now), set, baseEpoch, at), true
+	return o.Begin(change.again(func(ref domain.Ref) (domain.Record, bool) {
+		rec, ok := saved(ref)
+		return o.Apply(rec), ok
+	}), baseEpoch, at), true
 }
 
 // Dismiss forgets a failed write. An open one stays.

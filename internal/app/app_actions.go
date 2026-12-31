@@ -75,7 +75,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 					// In-memory only: copy full path without persisting a SQLite record.
 				case "record.delete":
 					if a.store != nil {
-						if _, err := a.store.Get(context.Background(), rec.Ref()); err != nil {
+						if _, err := a.stored(context.Background(), rec.Ref()); err != nil {
 							a.ui.setStatus("Not tracked in Mabuchii (in-memory only)", false)
 							return
 						}
@@ -671,7 +671,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			}
 		}
 		if actionID == "pipeline.open_pane" {
-			res, err := a.dispatcher.Execute(actionhistory.WithSurface(context.Background(), "tui"), actionID, args)
+			res, err := a.execute(actionhistory.WithSurface(context.Background(), "tui"), actionID, args)
 			if err != nil {
 				a.ui.setStatus(err.Error(), true)
 				return
@@ -762,8 +762,7 @@ func (a *App) runActionWithSurface(actionID string, args map[string]any, surface
 	if a.savesSoon(actionID, args, surface) {
 		return nil
 	}
-	a.savedFirst()
-	res, err := a.dispatcher.Execute(actionhistory.WithSurface(context.Background(), surface), actionID, args)
+	res, err := a.execute(actionhistory.WithSurface(context.Background(), surface), actionID, args)
 	if err == nil && (actionID == "task.create" || actionID == "task.add_subtask" || actionID == "record.create") {
 		if created, ok := res.Done.(domain.Record); ok && created.Kind == "task" {
 			a.applyActiveScopeToTaskRecord(context.Background(), created, domain.Truthy(args["withoutProject"]))

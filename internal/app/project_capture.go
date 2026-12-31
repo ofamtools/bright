@@ -32,7 +32,7 @@ func (a *App) openAddToProjectModal(rec domain.Record) {
 		a.openProjectAssignPicker(rec)
 		return
 	}
-	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
 	items := a.captureItemsForRecord(rec)
@@ -62,7 +62,7 @@ func (a *App) openAddToProjectModal(rec domain.Record) {
 		nextRef := domain.Ref{Kind: k, ID: id}
 		nextRec, found := a.recordFor(nextRef)
 		if !found {
-			if fetched, err := a.store.Get(context.Background(), nextRef); err == nil {
+			if fetched, err := a.stored(context.Background(), nextRef); err == nil {
 				nextRec = fetched
 				found = true
 			}

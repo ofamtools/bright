@@ -31,7 +31,8 @@ func (s *Store) TaskTree(ctx context.Context, rootID string) ([]domain.Record, e
 	return []domain.Record{root}, nil
 }
 
-func normalizeNewTaskProps(props map[string]any) {
+// NewTaskText puts a long title of a new task into its body, and a short one in its place.
+func NewTaskText(props map[string]any) {
 	title, _ := props["title"].(string)
 	body, _ := props["body"].(string)
 	if domain.IsLongTaskTitle(title) {
@@ -135,11 +136,20 @@ func (s *Store) LabelPropForKind(ctx context.Context, kind string) string {
 // DefaultHarness returns the user's configured `setting:agent.default_harness` value,
 // falling back to "claude" when unset.
 func (s *Store) DefaultHarness(ctx context.Context) string {
-	if s != nil {
-		if rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: "agent.default_harness"}); err == nil {
-			if v := strings.TrimSpace(rec.StringProp("value")); v != "" {
-				return v
-			}
+	return DefaultHarnessOf(func(ref domain.Ref) (domain.Record, bool) {
+		if s == nil {
+			return domain.Record{}, false
+		}
+		rec, err := s.Get(ctx, ref)
+		return rec, err == nil
+	})
+}
+
+// DefaultHarnessOf is the same with the records that find has.
+func DefaultHarnessOf(find func(domain.Ref) (domain.Record, bool)) string {
+	if rec, ok := find(domain.Ref{Kind: "setting", ID: "agent.default_harness"}); ok {
+		if v := strings.TrimSpace(rec.StringProp("value")); v != "" {
+			return v
 		}
 	}
 	return "claude"

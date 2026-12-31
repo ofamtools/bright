@@ -68,7 +68,7 @@ func (a *App) openViewPage(id string) string {
 
 // openSlotMenu lists what can be done with one slot of a view.
 func (a *App) openSlotMenu(id, slot string) error {
-	res, err := a.dispatcher.Execute(a.ctxBG(), "view.slots", map[string]any{"view": id, "slot": slot})
+	res, err := a.execute(a.ctxBG(), "view.slots", map[string]any{"view": id, "slot": slot})
 	if err != nil {
 		return err
 	}
@@ -77,7 +77,7 @@ func (a *App) openSlotMenu(id, slot string) error {
 		return fmt.Errorf("view %s has no slot %s", id, slot)
 	}
 	s := detail.Slot
-	rec, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: "view", ID: id})
+	rec, err := a.stored(a.ctxBG(), domain.Ref{Kind: "view", ID: id})
 	if err != nil {
 		return err
 	}
@@ -214,7 +214,7 @@ func (a *App) editViewInPane(id string) error {
 	if db == ":memory:" {
 		return errors.New("this window has no database file that an editor pane could write to. Use bright view export and apply")
 	}
-	res, err := a.dispatcher.Execute(a.ctxBG(), "pane.spawn", map[string]any{
+	res, err := a.execute(a.ctxBG(), "pane.spawn", map[string]any{
 		"harness": "shell", "title": "Edit " + id, "_skipLaneWarn": true,
 		"command": fmt.Sprintf("%s --db %s view edit %s", dispatch.ShellQuote(exe), dispatch.ShellQuote(db), dispatch.ShellQuote(id)),
 	})

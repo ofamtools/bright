@@ -1,0 +1,80 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.writes",
+      "noun": "ui",
+      "verb": "page_writes",
+      "title": "Open Pending writes",
+      "description": "Open the page Pending writes: every change of yours that is still being saved, and each that could not be.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "pending writes",
+      "surface": "window"
+    },
+    {
+      "id": "write.list",
+      "noun": "write",
+      "verb": "list",
+      "title": "List pending writes",
+      "description": "List what the window shows and has not saved yet, and what it could not save, with the reason.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "pending",
+      "surface": "window"
+    },
+    {
+      "id": "write.open",
+      "noun": "write",
+      "verb": "open",
+      "title": "Open the record of a write",
+      "description": "Open the record that a pending or failed write is about.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open",
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "The write, as write.list tells it. Without it: the oldest that failed"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "write.retry",
+      "noun": "write",
+      "verb": "retry",
+      "title": "Save a failed write again",
+      "description": "Try once more to save a change that could not be saved, over what is there now.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "retry",
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "The write, as write.list tells it. Without it: the oldest that failed"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "write.dismiss",
+      "noun": "write",
+      "verb": "dismiss",
+      "title": "Give a failed write up",
+      "description": "Forget a change that could not be saved, and keep what is there now.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "keep theirs",
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "The write, as write.list tells it. Without it: the oldest that failed"
+        }
+      ],
+      "surface": "window"
+    }
+  ]
+}

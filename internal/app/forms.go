@@ -202,7 +202,7 @@ func (a *App) computeAutofill(kind, parentID, todayOverride string, preset map[s
 func (a *App) openRecordForm(rec domain.Record) { a.openRecordFormDialog(rec, false) }
 
 func (a *App) openRecordFormDialog(rec domain.Record, nest bool) {
-	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
 	fields := a.ui.recordFields(rec)
@@ -279,12 +279,7 @@ func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
 	if rec.Kind == "file" || rec.Kind == "dir" {
 		rec = a.ensureFocusedFSRecord(rec)
 	}
-	res, err := a.dispatcher.Execute(context.Background(), "record.set", map[string]any{
-		"kind":  rec.Kind,
-		"id":    rec.ID,
-		"key":   name,
-		"value": newVal,
-	})
+	updated, did, err := a.setProperty(rec.Ref(), name, newVal)
 	if err != nil {
 		a.ui.setStatus(err.Error(), true)
 		if fp.Flipped() {
@@ -294,10 +289,10 @@ func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
 	}
 	if fp.Flipped() {
 		a.closeModal()
-	} else if updated, ok := res.Data.(domain.Record); ok {
+	} else if !updated.Ref().IsZero() {
 		a.tellOpenModal(form.SyncRecord(updated))
 	}
-	a.ui.setStatus(res.Message, false)
+	a.ui.setStatus(did, false)
 	a.refreshCacheIfNeeded()
 }
 
@@ -422,7 +417,7 @@ func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, o
 func (a *App) pickRecord() {
 	a.openDrillPicker("Edit record", "Choose noun (l/enter open)", a.referenceItems("noun", true), func(noun picker.Item) {
 		a.pushPicker(noun.Label, "Choose record (h back to nouns)", a.referenceItems(noun.ID, true), false, a.ui.isOverlayInsert(), func(it picker.Item) {
-			rec, err := a.store.Get(context.Background(), domain.Ref{Kind: noun.ID, ID: it.ID})
+			rec, err := a.stored(context.Background(), domain.Ref{Kind: noun.ID, ID: it.ID})
 			if err != nil {
 				a.ui.setStatus(err.Error(), true)
 				return
@@ -507,7 +502,7 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 			a.runAction("record.create", callArgs)
 			return
 		}
-		res, err := a.dispatcher.Execute(context.Background(), "record.create", callArgs)
+		res, err := a.execute(context.Background(), "record.create", callArgs)
 		if err != nil {
 			a.ui.setStatus(err.Error(), true)
 			return

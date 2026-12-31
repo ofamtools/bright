@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"ofam.dev/mabuchii/internal/app/uiasync"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
@@ -42,7 +43,7 @@ func (a *App) projectionRevision() string {
 	if !a.projecting {
 		return ""
 	}
-	return fmt.Sprint(a.async.OverlayRevision(), " ", a.revealed.projectionRef(a.ui.onPage), " ",
+	return fmt.Sprint(a.revealed.projectionRef(a.ui.onPage), " ",
 		a.chosenMode.keep(), a.chosenStyle.keep(), " ", a.livePanesSig())
 }
 
@@ -71,7 +72,7 @@ func (a *App) projectionHost(now time.Time) *App {
 	worker := &App{
 		runs: a.runs.forProjection(), store: a.store, mux: a.mux, projectionSize: &[3]int{w, h, full},
 		reads: a.reads.forProjection(window), ui: a.ui.forProjection(window),
-		async: a.async.Projection(), dots: NewDotStrip(), decisions: &decisionNews{},
+		async: uiasync.New(), dots: NewDotStrip(), decisions: &decisionNews{},
 		queue: a.queue.forProjection(), terms: a.terms.forProjection(),
 		taskIndex:  a.taskIndex.forProjection(window.Latest()),
 		chosenMode: a.chosenMode, chosenStyle: a.chosenStyle,

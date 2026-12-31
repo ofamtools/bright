@@ -186,7 +186,7 @@ func (a *App) quickSpawnAndAttachTerminal(taskID string) {
 	} else if activeProj := a.ui.activeProjectID(); activeProj != "" {
 		args["projectId"] = activeProj
 	}
-	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", args)
+	res, err := a.execute(context.Background(), "pane.spawn", args)
 	if err != nil {
 		a.ui.setStatus("New terminal failed: "+err.Error(), true)
 		return

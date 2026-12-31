@@ -326,7 +326,7 @@ func (a *App) describeConfirmTarget(kind, id string) (label, meta, icon, color s
 		}
 	}
 	if kind != "" && id != "" {
-		if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: kind, ID: id}); err == nil {
+		if rec, err := a.stored(context.Background(), domain.Ref{Kind: kind, ID: id}); err == nil {
 			prop := a.ui.schemaFor(kind).EffectiveLabelProp()
 			label = recordLabel(rec, prop)
 			meta = kind

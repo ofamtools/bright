@@ -1,14 +1,11 @@
 package uiasync
 
 import (
-	"iter"
 	"maps"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
-	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 )
 
@@ -33,12 +30,11 @@ func LivePane(backend mux.Backend, paneID string) (mux.PaneInfo, bool) {
 	return backend.Get(paneID)
 }
 
-// State holds asynchronous UI-thread offload caches (recent pane lines, exited pane closes,
-// and optimistic decision-seen tracking) with zero exported fields.
+// State holds asynchronous UI-thread offload caches (recent pane lines and exited pane
+// closes) with zero exported fields.
 type State struct {
 	tails  tailCache
 	closes closeQueue
-	seen   seenTracker
 }
 
 // New constructs an initialized async helper state for an App.
@@ -70,65 +66,6 @@ func (s *State) ClosePane(backend mux.Backend, paneID string, onDone func()) boo
 		return backend != nil && paneID != "" && backend.Close(paneID) == nil
 	}
 	return s.closes.closePane(backend, paneID, onDone)
-}
-
-// MarkSeen optimistically records ref as seen at at and persists asynchronously once per ref.
-// When persist fails, ref is new again, and FailedSeen moves.
-func (s *State) MarkSeen(ref domain.Ref, at time.Time, persist func(domain.Ref, time.Time) error, onDone func()) bool {
-	if s == nil {
-		return persist == nil || persist(ref, at) == nil
-	}
-	return s.seen.mark(ref, at, persist, onDone)
-}
-
-// FailedSeen counts the marks that could not be saved, for caches built on Overlay.
-func (s *State) FailedSeen() uint64 {
-	if s == nil {
-		return 0
-	}
-	return s.seen.failedN()
-}
-
-// OverlayRevision moves when an optimistic seen mark appears or leaves.
-func (s *State) OverlayRevision() uint64 { return s.seen.version() }
-
-func (t *seenTracker) version() uint64 { return t.revision.Load() }
-
-// Projection captures pending marks without sharing the mutable tracker.
-func (s *State) Projection() *State {
-	out := New()
-	s.seen.copyTo(&out.seen)
-	return out
-}
-
-func (t *seenTracker) copyTo(out *seenTracker) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	out.entries = maps.Clone(t.entries)
-	out.has.Store(len(out.entries) != 0)
-	out.revision.Store(t.version())
-}
-
-// Overlay applies any pending optimistic seenAt timestamp to a decision/question record.
-func (s *State) Overlay(rec domain.Record) domain.Record {
-	if s == nil {
-		return rec
-	}
-	return s.seen.overlay(rec)
-}
-
-// OverlaySeq wraps a record sequence for decision/question kinds when optimistic seen entries exist.
-func (s *State) OverlaySeq(kind string, seq iter.Seq[domain.Record]) iter.Seq[domain.Record] {
-	if s == nil || (kind != "decision" && kind != "question") || !s.seen.any() {
-		return seq
-	}
-	return func(yield func(domain.Record) bool) {
-		for rec := range seq {
-			if !yield(s.seen.overlay(rec)) {
-				return
-			}
-		}
-	}
 }
 
 // cooldown holds back what failed, so that the next frame does not try it again at once.
@@ -338,82 +275,4 @@ func (q *closeQueue) closePane(backend mux.Backend, paneID string, onDone func()
 		}
 	}()
 	return true
-}
-
-type seenTracker struct {
-	mu       sync.Mutex
-	has      atomic.Bool
-	failures atomic.Uint64
-	revision atomic.Uint64
-	entries  map[domain.Ref]time.Time
-	failed   cooldown[domain.Ref]
-}
-
-func (t *seenTracker) any() bool       { return t.has.Load() }
-func (t *seenTracker) failedN() uint64 { return t.failures.Load() }
-
-func (t *seenTracker) mark(ref domain.Ref, at time.Time, persist func(domain.Ref, time.Time) error, onDone func()) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if _, exists := t.entries[ref]; exists || t.failed.holds(ref, time.Now()) {
-		return false
-	}
-	if t.entries == nil {
-		t.entries = map[domain.Ref]time.Time{}
-	}
-	t.entries[ref] = at
-	t.revision.Add(1)
-	t.has.Store(true)
-
-	go func() {
-		if persist != nil {
-			if err := persist(ref, at); err != nil {
-				t.forget(ref)
-			}
-		}
-		if onDone != nil {
-			onDone()
-		}
-	}()
-	return true
-}
-
-// forget makes a decision new again, because that it was seen could not be saved.
-func (t *seenTracker) forget(ref domain.Ref) {
-	t.mu.Lock()
-	delete(t.entries, ref)
-	t.has.Store(len(t.entries) > 0)
-	t.failed.start(ref, time.Now())
-	t.failures.Add(1)
-	t.revision.Add(1)
-	t.mu.Unlock()
-}
-
-func (t *seenTracker) overlay(rec domain.Record) domain.Record {
-	if !t.has.Load() {
-		return rec
-	}
-	ref := rec.Ref()
-	if !domain.IsNewDecision(rec) {
-		t.mu.Lock()
-		if _, ok := t.entries[ref]; ok {
-			delete(t.entries, ref)
-			t.revision.Add(1)
-			t.has.Store(len(t.entries) > 0)
-		}
-		t.mu.Unlock()
-		return rec
-	}
-	t.mu.Lock()
-	at, ok := t.entries[ref]
-	t.mu.Unlock()
-	if !ok {
-		return rec
-	}
-	cp := rec.Clone()
-	if cp.Props == nil {
-		cp.Props = map[string]any{}
-	}
-	cp.Props[domain.SeenAtProp] = at.UTC().Format(time.RFC3339Nano)
-	return cp
 }

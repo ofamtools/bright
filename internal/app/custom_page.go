@@ -45,14 +45,14 @@ func (a *App) openCustomPage(pageIDStr string) {
 		a.openCustomPagesPicker()
 		return
 	}
-	rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "page", ID: pageIDStr})
+	rec, err := a.stored(context.Background(), domain.Ref{Kind: "page", ID: pageIDStr})
 	if err != nil {
 		a.ui.setStatus("Custom page not found: "+pageIDStr, true)
 		return
 	}
 	if rec.BoolProp("unread") {
 		a.pageTabs.opened(rec.ID)
-		a.lib.sawPage(rec.ID)
+		a.sawPage(rec.ID)
 	}
 	target := a.ui.pageFor(rec)
 	if !a.ui.onPage(target) || a.openPageID() != rec.ID {

@@ -123,7 +123,7 @@ func (a *App) tickPageOrder(now time.Time) bool {
 
 // changePages runs an action on the list of pages and reads the list again.
 func (a *App) changePages(action string, args map[string]any) (dispatch.Result, error) {
-	res, err := a.dispatcher.Execute(context.Background(), action, args)
+	res, err := a.execute(context.Background(), action, args)
 	a.refreshCacheIfNeeded()
 	return res, err
 }

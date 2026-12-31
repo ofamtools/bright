@@ -84,7 +84,7 @@ func (a *App) tagDropdownItems(existing []string) []picker.Item {
 }
 
 func (a *App) openTagMultiPicker(rec domain.Record) {
-	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
 	existing := rec.Tags()

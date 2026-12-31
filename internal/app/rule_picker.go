@@ -118,7 +118,7 @@ func (a *App) openGuidedRuleActionPicker(targetKind, property, toValue string) {
 func (a *App) finishGuidedRuleCreate(targetKind, property, toValue, actionID string) {
 	defaultArgs := defaultRuleActionArgs(targetKind, actionID)
 	title := fmt.Sprintf("When %s.%s -> %s: %s", targetKind, property, toValue, actionID)
-	res, err := a.dispatcher.Execute(context.Background(), "rule.create_guided", map[string]any{
+	res, err := a.execute(context.Background(), "rule.create_guided", map[string]any{
 		"title":      title,
 		"targetKind": targetKind,
 		"property":   property,

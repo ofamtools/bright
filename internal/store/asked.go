@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -34,20 +34,27 @@ func (e *ConflictError) Error() string {
 type askedKey struct{}
 
 // askedWrite is the open write that an action saves. The action can be a long way, with rules and
-// other writes; the first change that writes what was asked for is checked against it.
+// other writes; the first change of each record that writes what was asked for is checked against it.
 type askedWrite struct {
 	want optimistic.Request
-	met  atomic.Bool
+
+	mu  sync.Mutex // guards met
+	met map[domain.Ref]bool
 }
 
 func withAsked(ctx context.Context, want optimistic.Request) context.Context {
-	return context.WithValue(ctx, askedKey{}, &askedWrite{want: want})
+	return context.WithValue(ctx, askedKey{}, &askedWrite{want: want, met: map[domain.Ref]bool{}})
+}
+
+func askedIn(ctx context.Context) *askedWrite {
+	a, _ := ctx.Value(askedKey{}).(*askedWrite)
+	return a
 }
 
 // askedFor is nil when this change is none that an open write asked for. Then all of what follows
 // does nothing.
 func askedFor(ctx context.Context, ref domain.Ref, patch map[string]any) *askedWrite {
-	a, _ := ctx.Value(askedKey{}).(*askedWrite)
+	a := askedIn(ctx)
 	if a == nil || !a.about(ref, patch) {
 		return nil
 	}
@@ -55,15 +62,21 @@ func askedFor(ctx context.Context, ref domain.Ref, patch map[string]any) *askedW
 }
 
 func (a *askedWrite) about(ref domain.Ref, patch map[string]any) bool {
-	if a.met.Load() || a.want.Ref() != ref {
+	if a.was(ref) {
 		return false
 	}
 	for name := range patch {
-		if _, ok := a.want.Value(name); ok {
-			return true
+		if _, ok := a.want.Value(ref, name); ok {
+			return !a.want.Makes(ref)
 		}
 	}
 	return false
+}
+
+func (a *askedWrite) was(ref domain.Ref) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.met[ref]
 }
 
 // accepts refuses the change when somebody else changed the same properties since the owner looked.
@@ -89,8 +102,26 @@ func (a *askedWrite) moment(before domain.Record, now time.Time) time.Time {
 	return before.UpdatedAt
 }
 
-func (a *askedWrite) done() {
+func (a *askedWrite) done(ref domain.Ref) {
 	if a != nil {
-		a.met.Store(true)
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.met[ref] = true
 	}
+}
+
+// madeAt is when the owner made this record, or now when no open write asked for it.
+func madeAt(ctx context.Context, ref domain.Ref, now time.Time) time.Time {
+	if a := askedIn(ctx); a != nil && a.want.Makes(ref) {
+		return a.want.At()
+	}
+	return now
+}
+
+// linkedAt is the same for a relation.
+func linkedAt(ctx context.Context, from domain.Ref, edge string, to domain.Ref, now time.Time) time.Time {
+	if a := askedIn(ctx); a != nil && a.want.Links(from, edge, to) {
+		return a.want.At()
+	}
+	return now
 }

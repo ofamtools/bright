@@ -428,7 +428,7 @@ func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool)
 			param, id := a.pasteBeside(rec)
 			callArgs[param] = id
 		}
-		res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
+		res, err := a.execute(context.Background(), "record.paste", callArgs)
 		if err != nil {
 			a.ui.setStatus(err.Error(), true)
 			return
@@ -452,7 +452,7 @@ func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool)
 		if activeProj := a.ui.activeProjectID(); activeProj != "" {
 			callArgs["projectId"] = activeProj
 		}
-		res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
+		res, err := a.execute(context.Background(), "record.paste", callArgs)
 		if err != nil {
 			a.ui.setStatus(err.Error(), true)
 			return

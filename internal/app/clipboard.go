@@ -272,7 +272,7 @@ func (a *App) resolveAttachedPane(paneID string) (mux.PaneInfo, bool) {
 func (a *App) attachmentContextIDs() (taskID, paneID string) {
 	if a.replyFocused() {
 		if t, open := a.reply.Target(); open && a.store != nil {
-			if rec, err := a.store.Get(context.Background(), t.Thread); err == nil {
+			if rec, err := a.stored(context.Background(), t.Thread); err == nil {
 				if rec.Kind == "pane" {
 					paneID = rec.ID
 				} else {

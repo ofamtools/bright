@@ -238,7 +238,7 @@ func (a *App) feedLaunchPromptPreview(text, fallbackHarness string) func(form.La
 func (a *App) fallbackLaunchProject(projID string) (string, string) {
 	if projID == "" {
 		if envProj := domain.Env("PROJECT_ID"); envProj != "" && a.store != nil {
-			if proj, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: "project", ID: envProj}); err == nil {
+			if proj, err := a.stored(a.ctxBG(), domain.Ref{Kind: "project", ID: envProj}); err == nil {
 				return proj.ID, proj.Title()
 			}
 		}
@@ -248,7 +248,7 @@ func (a *App) fallbackLaunchProject(projID string) (string, string) {
 		return rec.ID, rec.Title()
 	}
 	if a.store != nil {
-		if rec, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: "project", ID: projID}); err == nil {
+		if rec, err := a.stored(a.ctxBG(), domain.Ref{Kind: "project", ID: projID}); err == nil {
 			return rec.ID, rec.Title()
 		}
 	}
@@ -503,7 +503,7 @@ func (a *App) launchDialogForTaskSendPrompt(args map[string]any, origin page.Pag
 	taskID := domain.FormatValue(base["id"])
 	var taskRec domain.Record
 	if a.store != nil && taskID != "" {
-		if r, err := a.store.Get(context.Background(), domain.Ref{Kind: "task", ID: taskID}); err == nil {
+		if r, err := a.stored(context.Background(), domain.Ref{Kind: "task", ID: taskID}); err == nil {
 			taskRec = r
 		}
 	}
@@ -613,7 +613,7 @@ func (a *App) resolveLaunchTarget(kind string, rec domain.Record, ok bool, args 
 		return rec, true
 	}
 	if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" && kind != "" && a.store != nil {
-		if fetched, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: kind, ID: id}); err == nil {
+		if fetched, err := a.stored(a.ctxBG(), domain.Ref{Kind: kind, ID: id}); err == nil {
 			return fetched, true
 		}
 	}
@@ -818,7 +818,7 @@ func (a *App) submitFeedPromptWith(chosen form.LaunchConfirmed) {
 	if chosen.Cwd != "" {
 		spawnArgs["cwd"] = chosen.Cwd
 	}
-	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", spawnArgs)
+	res, err := a.execute(context.Background(), "pane.spawn", spawnArgs)
 	if err != nil {
 		a.saveComposerDraft()
 		a.ui.setStatus("Agent spawn failed ("+err.Error()+") — prompt kept in composer", true)

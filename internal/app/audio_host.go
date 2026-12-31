@@ -506,7 +506,7 @@ func (a *App) completeDictationSubmit(ans audio.DictationSubmit) {
 		}
 	case domain.DictationRoutePane:
 		if targetPaneID != "" && a.dispatcher != nil {
-			if _, err := a.dispatcher.Execute(a.ctxBG(), "pane.send", map[string]any{"id": targetPaneID, "text": txt}); err != nil {
+			if _, err := a.execute(a.ctxBG(), "pane.send", map[string]any{"id": targetPaneID, "text": txt}); err != nil {
 				a.ui.setStatus("Could not send to pane: "+err.Error(), true)
 				route = domain.DictationRouteBank
 			} else {
@@ -566,7 +566,7 @@ func (a *App) saveDictationToBank(transcript, route, targetLabel, paneID, device
 	if projID := a.ui.activeProjectID(); projID != "" {
 		args["projectId"] = projID
 	}
-	res, err := a.dispatcher.Execute(a.ctxBG(), "dictation.save", args)
+	res, err := a.execute(a.ctxBG(), "dictation.save", args)
 	if err != nil {
 		return ""
 	}
@@ -589,7 +589,7 @@ func (a *App) handlePromptSendAction(args map[string]any) (dispatch.Result, bool
 			if ref.ID == "" {
 				continue
 			}
-			if rec, err := a.store.Get(a.ctxBG(), ref); err == nil {
+			if rec, err := a.stored(a.ctxBG(), ref); err == nil {
 				txt, label = cmp.Or(txt, domain.PromptText(rec)), rec.Title()
 				break
 			}
@@ -635,7 +635,7 @@ func (a *App) sendTextToPane(paneID, txt, label string, submit bool) (string, er
 	if a.dispatcher == nil {
 		return "", errors.New("could not send to pane: nothing runs actions here")
 	}
-	if _, err := a.dispatcher.Execute(a.ctxBG(), "pane.send", map[string]any{"id": paneID, "text": txt, "submit": submit}); err != nil {
+	if _, err := a.execute(a.ctxBG(), "pane.send", map[string]any{"id": paneID, "text": txt, "submit": submit}); err != nil {
 		return "", fmt.Errorf("could not send to pane: %w", err)
 	}
 	return "Sent " + label + " to pane " + cmp.Or(a.paneTitleByID(paneID), paneID), nil

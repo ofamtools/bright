@@ -81,6 +81,11 @@
           "targetKind": "project",
           "name": "projectId",
           "type": "ref"
+        },
+        {
+          "name": "newId",
+          "type": "string",
+          "description": "Optional explicit ID of the new record"
         }
       ]
     },
@@ -128,6 +133,11 @@
           "name": "body",
           "type": "string",
           "description": "Full original words. When title is short or a summary, put the owner's exact words here"
+        },
+        {
+          "name": "newId",
+          "type": "string",
+          "description": "Optional explicit ID of the new record"
         }
       ]
     },

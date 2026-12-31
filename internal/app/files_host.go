@@ -49,7 +49,7 @@ func (a *App) materializeVirtualFS(ref domain.Ref) (domain.Record, bool) {
 	if (ref.Kind != "file" && ref.Kind != "dir") || a.store == nil {
 		return domain.Record{}, false
 	}
-	if existing, err := a.store.Get(context.Background(), ref); err == nil {
+	if existing, err := a.stored(context.Background(), ref); err == nil {
 		return existing, true
 	}
 	vrec, ok := a.virtualFSRecord(ref)
@@ -116,14 +116,14 @@ func (a *App) ensureFocusedFSRecord(rec domain.Record) domain.Record {
 		return rec
 	}
 	ctx := context.Background()
-	if existing, err := a.store.Get(ctx, rec.Ref()); err == nil {
+	if existing, err := a.stored(ctx, rec.Ref()); err == nil {
 		return existing
 	}
 	args := map[string]any{"path": rawPath}
 	if pid := a.ui.activeProjectID(); pid != "" {
 		args["projectId"] = pid
 	}
-	res, err := a.dispatcher.Execute(ctx, rec.Kind+".track", args)
+	res, err := a.execute(ctx, rec.Kind+".track", args)
 	if err != nil {
 		return rec
 	}
@@ -131,7 +131,7 @@ func (a *App) ensureFocusedFSRecord(rec domain.Record) domain.Record {
 	if created, ok := res.Data.(domain.Record); ok && !created.Ref().IsZero() {
 		return created
 	}
-	if existing, err := a.store.Get(ctx, rec.Ref()); err == nil {
+	if existing, err := a.stored(ctx, rec.Ref()); err == nil {
 		return existing
 	}
 	return rec

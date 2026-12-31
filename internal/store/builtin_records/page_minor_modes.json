@@ -407,6 +407,14 @@
       "targetKind": "",
       "title": "Undo Tree Page Mode",
       "when": "page==undo_tree"
+    },
+    "minor.page.writes": {
+      "description": "Page-scoped bindings and overrides active on the Pending Writes page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Pending Writes Page Mode",
+      "when": "page==writes"
     }
   },
   "settings": {

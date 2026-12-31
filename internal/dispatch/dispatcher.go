@@ -411,32 +411,44 @@ func (d *Dispatcher) resolveProperties(ctx context.Context, kind string, props m
 	}
 	schema := d.store.NounSchema(ctx, noun)
 	for name, value := range props {
-		query, ok := value.(string)
-		if !ok || query == "" {
-			continue
-		}
-		prop, ok := schema.PropertySpec(name)
-		if prop.Type == domain.PropInt {
-			n, err := strconv.Atoi(strings.TrimSpace(query))
-			if err != nil {
-				return fmt.Errorf("%s requires an integer: %w", name, err)
-			}
-			props[name] = n
-			continue
-		}
-		if !ok || prop.Type != domain.PropRef || prop.TargetKind == "" {
-			if parseScalar && (!ok || prop.Type == domain.PropBool || prop.Type == domain.PropJSON) {
-				props[name] = parseTypedValue(query)
-			}
-			continue
-		}
-		id, err := d.resolveTargetRef(ctx, prop.TargetKind, query, false)
+		typed, target, err := typedValue(schema, name, value, parseScalar)
 		if err != nil {
-			return fmt.Errorf("resolve %s (%s %q): %w", name, prop.TargetKind, query, err)
+			return err
 		}
-		props[name] = id
+		if target != "" {
+			query := domain.FormatValue(value)
+			id, err := d.resolveTargetRef(ctx, target, query, false)
+			if err != nil {
+				return fmt.Errorf("resolve %s (%s %q): %w", name, target, query, err)
+			}
+			typed = id
+		}
+		props[name] = typed
 	}
 	return nil
+}
+
+// typedValue is a text as the type of its property wants it. target is the noun of the record that
+// it names, when it names one; then the value is still what the caller wrote.
+func typedValue(schema domain.NounSchema, name string, value any, parseScalar bool) (typed any, target string, err error) {
+	query, ok := value.(string)
+	if !ok || query == "" {
+		return value, "", nil
+	}
+	prop, ok := schema.PropertySpec(name)
+	switch {
+	case prop.Type == domain.PropInt:
+		n, err := strconv.Atoi(strings.TrimSpace(query))
+		if err != nil {
+			return nil, "", fmt.Errorf("%s requires an integer: %w", name, err)
+		}
+		return n, "", nil
+	case ok && prop.Type == domain.PropRef && prop.TargetKind != "":
+		return value, prop.TargetKind, nil
+	case parseScalar && (!ok || prop.Type == domain.PropBool || prop.Type == domain.PropJSON):
+		return parseTypedValue(query), "", nil
+	}
+	return value, "", nil
 }
 
 func strArg(args map[string]any, key string) string {

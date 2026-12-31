@@ -105,7 +105,8 @@ func (s *Store) patchTogether(ctx context.Context, changes []plainChange) []erro
 		for _, ev := range one.events() {
 			s.notify(ev)
 		}
-		askedFor(changes[i].context(), one.record().Ref(), changes[i].tags().write()).done()
+		ref := one.record().Ref()
+		askedFor(changes[i].context(), ref, changes[i].tags().write()).done(ref)
 		s.makeByTags(changes[i].context(), changes[i].tags(), one.record())
 	}
 	return errs

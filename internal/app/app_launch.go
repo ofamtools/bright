@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 	"ofam.dev/mabuchii/internal/page/agents"
 	"ofam.dev/mabuchii/internal/page/data"
 	"ofam.dev/mabuchii/internal/page/feed"
@@ -127,13 +128,13 @@ func (a *App) activeWebInfo() (webURL, lanURL, shareURL, token string, tlsOn, ha
 	}
 	ctx := context.Background()
 	if a.store != nil {
-		if rec, err := a.store.Get(ctx, domain.Ref{Kind: "setting", ID: web.SettingWebTLSEnabled}); err == nil && rec.BoolProp("value") {
+		if rec, err := a.stored(ctx, domain.Ref{Kind: "setting", ID: web.SettingWebTLSEnabled}); err == nil && rec.BoolProp("value") {
 			tlsOn = true
 		}
-		if rec, err := a.store.Get(ctx, domain.Ref{Kind: "setting", ID: web.SettingWebPassword}); err == nil && strings.TrimSpace(rec.StringProp("value")) != "" {
+		if rec, err := a.stored(ctx, domain.Ref{Kind: "setting", ID: web.SettingWebPassword}); err == nil && strings.TrimSpace(rec.StringProp("value")) != "" {
 			hasWebPW = true
 		}
-		if rec, err := a.store.Get(ctx, domain.Ref{Kind: "setting", ID: web.SettingWebUploadPassword}); err == nil && strings.TrimSpace(rec.StringProp("value")) != "" {
+		if rec, err := a.stored(ctx, domain.Ref{Kind: "setting", ID: web.SettingWebUploadPassword}); err == nil && strings.TrimSpace(rec.StringProp("value")) != "" {
 			hasUploadPW = true
 		}
 	}
@@ -253,7 +254,7 @@ func (a *App) openWebTokenDialog(autoCopy bool) {
 }
 
 func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, statusLabel string) {
-	res, err := a.dispatcher.Execute(context.Background(), actionID, callArgs)
+	res, err := a.execute(context.Background(), actionID, callArgs)
 	if err != nil {
 		a.ui.setStatus("Shell command failed: "+err.Error(), true)
 		return
@@ -670,7 +671,7 @@ func (a *App) loadComposerDraft() {
 	if a.store == nil {
 		return
 	}
-	rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "draft", ID: "composer"})
+	rec, err := a.stored(context.Background(), domain.Ref{Kind: "draft", ID: "composer"})
 	if err != nil {
 		return
 	}
@@ -689,11 +690,13 @@ func (a *App) saveComposerDraft() {
 	if a.store == nil {
 		return
 	}
-	_, _ = a.store.Upsert(context.Background(), "draft", "composer", map[string]any{
-		"title":   "Feed Prompt Draft",
-		"text":    a.composer.Text(),
-		"history": a.composer.History(),
-	})
+	ref := domain.Ref{Kind: "draft", ID: "composer"}
+	draft := map[string]any{"title": "Feed Prompt Draft", "text": a.composer.Text(), "history": a.composer.History()}
+	if rec, err := a.stored(context.Background(), ref); err == nil {
+		a.textSoon(optimistic.Change{}.Follow(rec, draft))
+	} else {
+		a.textSoon(optimistic.Making(ref, draft))
+	}
 }
 
 func (a *App) recordPromptHistory(text string) {
@@ -712,7 +715,7 @@ func (a *App) submitFeedPrompt() {
 			a.ui.setStatus("Nothing typed to send (clear Target with t p to launch a blank pane)", false)
 			return
 		}
-		res, err := a.dispatcher.Execute(context.Background(), "pane.send", map[string]any{"id": tgt, "text": text})
+		res, err := a.execute(context.Background(), "pane.send", map[string]any{"id": tgt, "text": text})
 		if err != nil {
 			// Target pane may have exited — KEEP the prompt intact and reset stale target!
 			a.composer.SetTarget("")

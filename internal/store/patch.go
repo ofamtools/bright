@@ -66,7 +66,7 @@ func (s *Store) PatchIf(ctx context.Context, ref domain.Ref, patch map[string]an
 		after, err := s.tryPatch(ctx, ref, tagged.write(), tagged.names(), check)
 		if !errors.Is(err, errChanged) {
 			if err == nil {
-				askedFor(ctx, after.Ref(), patch).done()
+				askedFor(ctx, after.Ref(), patch).done(after.Ref())
 				s.makeByTags(ctx, tagged, after)
 			}
 			return after, err

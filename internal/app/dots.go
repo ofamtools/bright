@@ -463,7 +463,7 @@ func (a *App) openDotTarget(ref domain.Ref) error {
 			}
 		}
 	}
-	rec, err := a.store.Get(context.Background(), ref)
+	rec, err := a.stored(context.Background(), ref)
 	if err != nil {
 		return fmt.Errorf("target %s no longer exists: %w", ref, err)
 	}

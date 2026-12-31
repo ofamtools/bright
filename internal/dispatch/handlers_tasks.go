@@ -501,16 +501,36 @@ func shiftDescendantLevels(ctx context.Context, st *store.Store, rootID string, 
 }
 
 func (d *Dispatcher) createTaskRecord(ctx context.Context, parentID string, requireParent bool, args map[string]any) (domain.Record, error) {
+	if requireParent {
+		if _, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: parentID}); err != nil {
+			return domain.Record{}, err
+		}
+	}
+	props := newTaskProps(d.saved(ctx), parentID, requireParent, args)
+	rec, err := d.store.Create(ctx, "task", strArg(args, newIDArg), props)
+	if err != nil {
+		return domain.Record{}, err
+	}
+	var taskParents []domain.Ref
+	if parentID != "" {
+		pRef := domain.Ref{Kind: "task", ID: parentID}
+		_, _ = d.store.Relate(ctx, rec.Ref(), "child_of", pRef, nil)
+		taskParents = append(taskParents, pRef)
+	}
+	d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), taskParents...)
+	if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
+		rec = fresh
+	}
+	return rec, nil
+}
+
+// newTaskProps is what a new task has. It asks find only, so that a window comes to the same.
+func newTaskProps(find finder, parentID string, requireParent bool, args map[string]any) map[string]any {
 	level := 1
 	var parent domain.Record
 	if parentID != "" || requireParent {
-		p, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: parentID})
-		if err != nil {
-			if requireParent {
-				return domain.Record{}, err
-			}
-			level = 2
-		} else {
+		level = 2
+		if p, ok := find(domain.Ref{Kind: "task", ID: parentID}); ok {
 			parent = p
 			level = p.IntProp("level") + 1
 		}
@@ -526,14 +546,14 @@ func (d *Dispatcher) createTaskRecord(ctx context.Context, parentID string, requ
 		harness = parent.StringProp("harness")
 		cwd = parent.StringProp("cwd")
 	} else if harness == "" {
-		harness = d.store.DefaultHarness(ctx)
+		harness = store.DefaultHarnessOf(find)
 	}
 	status := strArg(args, "status")
 	checklistID := cmp.Or(strArg(args, "checklistId"), parent.StringProp("checklistId"))
 	if status == "" {
 		status = "todo"
 		if checklistID != "" {
-			if cl, err := d.store.Get(ctx, domain.Ref{Kind: "checklist", ID: checklistID}); err == nil {
+			if cl, ok := find(domain.Ref{Kind: "checklist", ID: checklistID}); ok {
 				if states := domain.ChecklistStates(cl, true); len(states) > 0 {
 					status = states[0].Name
 				}
@@ -554,30 +574,19 @@ func (d *Dispatcher) createTaskRecord(ctx context.Context, parentID string, requ
 		props["todayDate"] = td
 		props["todayHistory"] = []string{td}
 	}
-	rec, err := d.store.Create(ctx, "task", "", props)
-	if err != nil {
-		return domain.Record{}, err
-	}
-	var taskParents []domain.Ref
-	if parentID != "" {
-		pRef := domain.Ref{Kind: "task", ID: parentID}
-		_, _ = d.store.Relate(ctx, rec.Ref(), "child_of", pRef, nil)
-		taskParents = append(taskParents, pRef)
-	}
-	d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), taskParents...)
-	if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
-		rec = fresh
-	}
-	return rec, nil
+	return props
 }
 
 func (d *Dispatcher) taskListStates(ctx context.Context, task domain.Record) []domain.ListState {
 	if d.store == nil {
 		return domain.DefaultTaskStates()
 	}
-	listID := domain.TaskChecklistID(task)
-	cl, err := d.store.Get(ctx, domain.Ref{Kind: "checklist", ID: listID})
-	if err != nil {
+	return listStates(d.saved(ctx), task)
+}
+
+func listStates(find finder, task domain.Record) []domain.ListState {
+	cl, ok := find(domain.Ref{Kind: "checklist", ID: domain.TaskChecklistID(task)})
+	if !ok {
 		return domain.DefaultTaskStates()
 	}
 	return domain.ChecklistStates(cl, true)
@@ -590,6 +599,14 @@ func terminalStateName(states []domain.ListState) string {
 		}
 	}
 	return "done"
+}
+
+// endState is the state in which a subtask ends when the task above it ends in this one.
+func endState(states []domain.ListState, above string) string {
+	if domain.IsTerminalState(states, above) {
+		return above
+	}
+	return terminalStateName(states)
 }
 
 func (d *Dispatcher) taskCascadeDoneEnabled(ctx context.Context) bool {
@@ -611,10 +628,7 @@ func (d *Dispatcher) cascadeTaskTerminal(ctx context.Context, parentID, doneStat
 		if domain.IsTerminalState(subStates, sub.StringProp("status")) {
 			continue
 		}
-		target := doneStatus
-		if !domain.IsTerminalState(subStates, target) {
-			target = terminalStateName(subStates)
-		}
+		target := endState(subStates, doneStatus)
 		if _, err := d.store.SetProperty(ctx, sub.Ref(), "status", target); err == nil {
 			n++
 		}

@@ -48,7 +48,7 @@ func (a *App) readComing(st buildinfo.VersionStatus) {
 		return
 	}
 	ctx := context.Background()
-	if _, err := a.store.Get(ctx, domain.Ref{Kind: "change", ID: domain.ChangeID(installed, 0)}); err == nil {
+	if _, err := a.stored(ctx, domain.Ref{Kind: "change", ID: domain.ChangeID(installed, 0)}); err == nil {
 		return
 	}
 	entries, err := buildinfo.InstalledChanges(ctx, st.InstalledPath, running)

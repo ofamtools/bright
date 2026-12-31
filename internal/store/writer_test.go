@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -191,5 +192,116 @@ func TestCloseNamesWhatItGaveUp(t *testing.T) {
 	}
 	if took := time.Since(began); took > 10*time.Second {
 		t.Errorf("it took %v", took)
+	}
+}
+
+func (b *writeBench) change(c optimistic.Change, save func(context.Context) error) optimistic.OpID {
+	b.Helper()
+	id, err := b.st.WriteChange(context.Background(), c, save, func(r optimistic.Receipt) { b.got <- r })
+	if err != nil {
+		b.Fatal(err)
+	}
+	return id
+}
+
+// busy holds the writer until the returned function runs.
+func (b *writeBench) busy() func() {
+	hold := make(chan struct{})
+	free := sync.OnceFunc(func() { close(hold) })
+	b.Cleanup(free) // before the store closes, which waits for the writer
+	b.write("t3", map[string]any{"priority": "p0"}, func(context.Context) error { <-hold; return nil })
+	return func() { free(); <-b.got }
+}
+
+func TestNewRecordIsShownWithItsLinksAndSavedInOneOrder(t *testing.T) {
+	b := newWriteBench(t, nil)
+	free := b.busy()
+	child, parent := taskNamed("new"), taskNamed("t0")
+	b.change(optimistic.Making(child, map[string]any{"title": "New", "parentId": "t0"}).Link(child, "child_of", parent).
+		Follow(b.shown("t1"), map[string]any{"priority": "p1"}), nil)
+	if _, err := b.win.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if b.shown("new").Title() != "New" || b.shown("t1").StringProp("priority") != "p1" || len(b.st.Latest().Links(child)) != 1 {
+		t.Fatalf("the window shows %v, %v and %v", b.shown("new"), b.shown("t1"), b.st.Latest().Links(child))
+	}
+	if _, err := b.st.Get(context.Background(), child); err == nil {
+		t.Fatal("it is saved already")
+	}
+	free()
+	if r := <-b.got; r.Err() != nil {
+		t.Fatal(r.Err())
+	}
+	links, err := b.st.Related(context.Background(), child, "child_of")
+	if err != nil || len(links) != 1 || b.saved("new").Title() != "New" || b.saved("t1").StringProp("priority") != "p1" {
+		t.Fatalf("saved are %v, %v and %v", b.saved("new"), b.saved("t1"), links)
+	}
+}
+
+// What the owner changes again before the first change is saved is his own, in whatever form that was saved.
+func TestOwnLaterChangeIsNoConflict(t *testing.T) {
+	b := newWriteBench(t, nil)
+	free := b.busy()
+	b.change(optimistic.Setting(b.shown("t0"), map[string]any{"note": "a"}), func(ctx context.Context) error {
+		_, err := b.st.Patch(ctx, taskNamed("t0"), map[string]any{"note": "A, tidied up"})
+		return err
+	})
+	b.change(optimistic.Setting(b.shown("t0"), map[string]any{"note": "b"}), nil)
+	free()
+	for range 2 {
+		if r := <-b.got; r.Err() != nil {
+			t.Fatal(r.Err())
+		}
+	}
+	if got := b.saved("t0").StringProp("note"); got != "b" {
+		t.Fatalf("saved is %q", got)
+	}
+}
+
+func TestTextInWorkIsSavedOnceAndTheLastOfIt(t *testing.T) {
+	b := newWriteBench(t, nil)
+	free, rec := b.busy(), b.shown("t0")
+	for _, text := range []string{"h", "he", "hey"} {
+		if _, err := b.st.WriteLast(context.Background(), optimistic.Change{}.Follow(rec, map[string]any{"note": text}), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if open := b.st.Writes(); len(open) != 2 {
+		t.Fatalf("%d writes wait, want that of the busy writer and one more", len(open))
+	}
+	free()
+	if err := b.st.Flush(context.Background()); err != nil || b.saved("t0").StringProp("note") != "hey" {
+		t.Fatalf("saved is %q, %v", b.saved("t0").StringProp("note"), err)
+	}
+}
+
+func TestRetryEndsAChangeThatWasSavedInPart(t *testing.T) {
+	b := newWriteBench(t, nil)
+	child, fails := taskNamed("half"), true
+	change := optimistic.Making(child, map[string]any{"title": "Half"}).Follow(b.shown("t1"), map[string]any{"note": "x"})
+	id := b.change(change, func(ctx context.Context) error {
+		if _, err := b.st.Get(ctx, child); err != nil {
+			if _, err := b.st.Create(ctx, "task", child.ID, map[string]any{"title": "Half"}); err != nil {
+				return err
+			}
+		}
+		if fails {
+			return errors.New("no room")
+		}
+		_, err := b.st.Patch(ctx, taskNamed("t1"), map[string]any{"note": "x"})
+		return err
+	})
+	if r := <-b.got; r.Err() == nil {
+		t.Fatal("it did not fail")
+	}
+	if open := b.st.Writes(); len(open) != 1 || open[0].Phase() != optimistic.Failed {
+		t.Fatalf("the failed write is not kept: %v", open)
+	}
+	fails = false
+	if _, err := b.st.RetryWrite(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-b.got; r.Err() != nil || b.saved("t1").StringProp("note") != "x" || b.saved("half").Title() != "Half" {
+		t.Fatalf("saved is %q, %v", b.saved("t1").StringProp("note"), r.Err())
 	}
 }

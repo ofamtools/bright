@@ -6,9 +6,11 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/optimistic"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/checklists"
 	"ofam.dev/mabuchii/internal/page/tasks"
@@ -52,7 +54,7 @@ func (a *App) openNewChecklistModalAction(args map[string]any) (dispatch.Result,
 	hasItems := false
 	var err error
 	if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" {
-		if cl, err = a.store.Get(ctx, domain.Ref{Kind: "checklist", ID: id}); err != nil {
+		if cl, err = a.stored(ctx, domain.Ref{Kind: "checklist", ID: id}); err != nil {
 			return dispatch.Result{}, true, err
 		}
 		// Without the filters of the page below: a list whose items they hide is not empty.
@@ -65,21 +67,19 @@ func (a *App) openNewChecklistModalAction(args map[string]any) (dispatch.Result,
 		if proj != "" {
 			props["projectId"] = proj
 		}
-		if cl, err = a.store.Create(ctx, "checklist", "", props); err != nil {
+		change := optimistic.Making(newRef("checklist"), props)
+		if cl, err = a.makesSoon(inProject(change, proj)); err != nil {
 			return dispatch.Result{}, true, err
-		}
-		if proj != "" {
-			_, _ = a.store.Relate(ctx, cl.Ref(), "in_project", domain.Ref{Kind: "project", ID: proj}, nil)
 		}
 	}
 	show, created := cl, false // a list with items opens at its first row
 	if !hasItems {
-		if show, err = a.store.Create(ctx, "checklist_item", "", map[string]any{
+		ref := newRef("checklist_item")
+		if show, err = a.makesSoon(optimistic.Making(ref, map[string]any{
 			"title": "", "body": "", "checklistId": cl.ID, "parentId": "", "level": 1, "order": 10, "state": checklists.ParseStates(cl)[0],
-		}); err != nil {
+		}).Link(ref, "in_checklist", cl.Ref())); err != nil {
 			return dispatch.Result{}, true, err
 		}
-		_, _ = a.store.Relate(ctx, show.Ref(), "in_checklist", cl.Ref(), nil)
 		created = true
 	}
 	a.refreshCacheIfNeeded()
@@ -98,7 +98,7 @@ func (a *App) openUnifiedChecklistModalAction(args map[string]any) (dispatch.Res
 	hasItems := false
 	var err error
 	if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" {
-		if cl, err = a.store.Get(ctx, domain.Ref{Kind: "checklist", ID: id}); err != nil {
+		if cl, err = a.stored(ctx, domain.Ref{Kind: "checklist", ID: id}); err != nil {
 			return dispatch.Result{}, true, err
 		}
 		hasItems = slices.ContainsFunc(a.search.findRecords("task", ""), func(t domain.Record) bool {
@@ -110,11 +110,9 @@ func (a *App) openUnifiedChecklistModalAction(args map[string]any) (dispatch.Res
 		if proj != "" {
 			props["projectId"] = proj
 		}
-		if cl, err = a.store.Create(ctx, "checklist", "", props); err != nil {
+		change := optimistic.Making(newRef("checklist"), props)
+		if cl, err = a.makesSoon(inProject(change, proj)); err != nil {
 			return dispatch.Result{}, true, err
-		}
-		if proj != "" {
-			_, _ = a.store.Relate(ctx, cl.Ref(), "in_project", domain.Ref{Kind: "project", ID: proj}, nil)
 		}
 	}
 	var showTask domain.Record
@@ -131,12 +129,10 @@ func (a *App) openUnifiedChecklistModalAction(args map[string]any) (dispatch.Res
 		if pid := strings.TrimSpace(cl.StringProp("projectId")); pid != "" {
 			taskProps["projectId"] = pid
 		}
-		if showTask, err = a.store.Create(ctx, "task", "", taskProps); err != nil {
+		ref := newRef("task")
+		change := optimistic.Making(ref, taskProps).Link(ref, "in_checklist", cl.Ref())
+		if showTask, err = a.makesSoon(inProject(change, strings.TrimSpace(cl.StringProp("projectId")))); err != nil {
 			return dispatch.Result{}, true, err
-		}
-		_, _ = a.store.Relate(ctx, showTask.Ref(), "in_checklist", cl.Ref(), nil)
-		if pid := strings.TrimSpace(cl.StringProp("projectId")); pid != "" {
-			_, _ = a.store.Relate(ctx, showTask.Ref(), "in_project", domain.Ref{Kind: "project", ID: pid}, nil)
 		}
 		created = true
 	}
@@ -150,11 +146,21 @@ func (a *App) openUnifiedChecklistModalAction(args map[string]any) (dispatch.Res
 	return dispatch.Result{Message: "List modal · " + checklists.ChecklistTitle(cl), Done: cl}, true, nil
 }
 
+// newRef names a record that is not made yet.
+func newRef(kind string) domain.Ref { return domain.Ref{Kind: kind, ID: domain.NewID(kind)} }
+
+// inProject puts what a change makes into a project, if there is one.
+func inProject(change optimistic.Change, projectID string) optimistic.Change {
+	if projectID == "" {
+		return change
+	}
+	return change.Link(change.Ref(), "in_project", domain.Ref{Kind: "project", ID: projectID})
+}
+
 func (a *App) createRecordForPage(p page.Page, e page.Create) {
 	if strings.TrimSpace(e.Kind) == "" {
 		return
 	}
-	ctx := context.Background()
 	a.refreshCacheIfNeeded()
 	props := maps.Clone(e.Props)
 	if props == nil {
@@ -165,20 +171,19 @@ func (a *App) createRecordForPage(p page.Page, e page.Create) {
 	existing := slices.SortedStableFunc(slices.Values(a.search.findRecords(e.Kind, "")), func(x, y domain.Record) int {
 		return cmp.Or(cmp.Compare(x.IntProp("order"), y.IntProp("order")), x.CreatedAt.Compare(y.CreatedAt), cmp.Compare(x.ID, y.ID))
 	})
-	newRec, err := a.store.Create(ctx, e.Kind, "", af.Values)
-	if err != nil {
-		a.ui.setStatus("Create "+e.Kind+" failed: "+err.Error(), true)
+	ref := newRef(e.Kind)
+	change := inProject(optimistic.Making(ref, af.Values), af.ProjectID)
+	newRec, ok := change.Made(time.Now())
+	if !ok {
+		a.ui.setStatus("Create "+e.Kind+" failed: its values make no record", true)
 		return
-	}
-	if af.ProjectID != "" {
-		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: af.ProjectID}, nil)
 	}
 	if e.Kind == "checklist_item" {
 		if cid := strings.TrimSpace(newRec.StringProp("checklistId")); cid != "" {
-			_, _ = a.store.Relate(ctx, newRec.Ref(), "in_checklist", domain.Ref{Kind: "checklist", ID: cid}, nil)
+			change = change.Link(ref, "in_checklist", domain.Ref{Kind: "checklist", ID: cid})
 		}
 		if pid := strings.TrimSpace(newRec.StringProp("parentId")); pid != "" {
-			_, _ = a.store.Relate(ctx, newRec.Ref(), "child_of", domain.Ref{Kind: "checklist_item", ID: pid}, nil)
+			change = change.Link(ref, "child_of", domain.Ref{Kind: "checklist_item", ID: pid})
 		}
 	}
 	groupVal := ""
@@ -189,11 +194,20 @@ func (a *App) createRecordForPage(p page.Page, e page.Create) {
 		return e.GroupProp != "" && strings.TrimSpace(rec.StringProp(e.GroupProp)) != groupVal ||
 			e.Kind == "checklist_item" && strings.TrimSpace(rec.StringProp("parentId")) != e.ParentID
 	})
-	a.ui.renumber(ctx, placeBeside(siblings, newRec, e.AnchorID, e.Above))
-	a.refreshCacheIfNeeded()
-	if fresh, err := a.store.Get(ctx, newRec.Ref()); err == nil {
-		newRec = fresh
+	for i, rec := range placeBeside(siblings, newRec, e.AnchorID, e.Above) {
+		order := map[string]any{"order": (i + 1) * 10}
+		if rec.ID == ref.ID {
+			change = change.Also(order)
+		} else if rec.IntProp("order") != order["order"] {
+			change = change.Follow(rec, order)
+		}
 	}
+	newRec, err := a.makesSoon(change)
+	if err != nil {
+		a.ui.setStatus("Create "+e.Kind+" failed: "+err.Error(), true)
+		return
+	}
+	a.refreshCacheIfNeeded()
 	if msg := af.StatusText(); msg != "" {
 		a.ui.setStatus(msg, false)
 	}

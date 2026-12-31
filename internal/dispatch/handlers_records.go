@@ -28,16 +28,22 @@ func (d *Dispatcher) linkCapture(ctx context.Context, rec, capture domain.Record
 		return nil
 	}
 	var parents []domain.Ref
-	for _, spec := range [][2]string{
-		{"taskId", "task"}, {"parentId", capture.Kind}, {"paneId", "pane"}, {"orchestratorPaneId", "pane"},
-		{"laneId", "lane"}, {"runId", "run"}, {"worktreeId", "worktree"}, {"repoId", "repo"},
-	} {
+	for _, spec := range captureParents(capture.Kind) {
 		if id := strings.TrimSpace(capture.StringProp(spec[0])); id != "" {
 			parents = append(parents, domain.Ref{Kind: spec[1], ID: id})
 		}
 	}
 	explicit = append([]string{capture.StringProp("projectId")}, explicit...)
 	return d.applyInheritedProjects(ctx, rec, d.resolveInheritedProjects(ctx, explicit, parents...))
+}
+
+// captureParents are the properties that name a record from which a new one has its projects, each
+// with the noun of that record.
+func captureParents(kind string) [][2]string {
+	return [][2]string{
+		{"taskId", "task"}, {"parentId", kind}, {"paneId", "pane"}, {"orchestratorPaneId", "pane"},
+		{"laneId", "lane"}, {"runId", "run"}, {"worktreeId", "worktree"}, {"repoId", "repo"},
+	}
 }
 
 func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {

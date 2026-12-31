@@ -146,6 +146,7 @@ func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 		a.ui.setStatus((*err).Error(), true)
 	}
 	a.drawMessageNotice(sw, pal)
+	a.drawFailedWrite(sw, pal)
 	a.drawStepsStrip(sw, sh, pal)
 
 	// 4. Bottom Contextual Key-Hint & Status Bar (row sh-1)

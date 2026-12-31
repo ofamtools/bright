@@ -17,7 +17,7 @@ func task(props map[string]any) domain.Record {
 func TestWriteIsShownUntilTheSnapshotHasIt(t *testing.T) {
 	var o OptimisticOverlay
 	saved := task(map[string]any{"title": "One", "status": "todo"})
-	op := o.Begin(saved, map[string]any{"status": "done", "starred": true}, 4, at)
+	op := o.Begin(Setting(saved, map[string]any{"status": "done", "starred": true}), 4, at)
 	shown := o.Apply(saved)
 	if !shown.BoolProp("starred") || shown.StringProp("completedAt") != "2026-12-30T12:00:00Z" || !shown.UpdatedAt.Equal(at) {
 		t.Errorf("shown: %+v", shown)
@@ -43,15 +43,15 @@ func TestWriteIsShownUntilTheSnapshotHasIt(t *testing.T) {
 func TestFailedWriteIsTakenBackAndCanBeTriedAgain(t *testing.T) {
 	var o OptimisticOverlay
 	saved := task(map[string]any{"title": "One"})
-	first := o.Begin(saved, map[string]any{"starred": true}, 1, at).ID()
-	o.Begin(o.Apply(saved), map[string]any{"pinned": true}, 1, at)
+	first := o.Begin(Setting(saved, map[string]any{"starred": true}), 1, at).ID()
+	o.Begin(Setting(o.Apply(saved), map[string]any{"pinned": true}), 1, at)
 	if failed := o.Settle(Refused(first, errors.New("disk full"))); failed == nil || failed.Err() == nil {
 		t.Fatal("nobody hears that it failed")
 	}
 	if got := o.Apply(saved); got.BoolProp("starred") || !got.BoolProp("pinned") {
 		t.Errorf("shown: %v", got.Props)
 	}
-	again, ok := o.Retry(first, saved, 2, at)
+	again, ok := o.Retry(first, func(domain.Ref) (domain.Record, bool) { return saved, true }, 2, at)
 	if !ok || !o.Apply(saved).BoolProp("starred") || len(o.List()) != 2 {
 		t.Fatalf("not tried again: %v", o.List())
 	}
@@ -77,7 +77,7 @@ func TestConflicts(t *testing.T) {
 		"on is not the same as 1": {was: true, now: 1, want: false, conflict: true},
 	} {
 		var o OptimisticOverlay
-		req := o.Begin(task(map[string]any{"p": c.was}), map[string]any{"p": c.want}, 1, at).Request()
+		req := o.Begin(Setting(task(map[string]any{"p": c.was}), map[string]any{"p": c.want}), 1, at).Request()
 		if got := len(req.Conflicts(task(map[string]any{"p": c.now}), Same)) > 0; got != c.conflict {
 			t.Errorf("%s: conflict is %v", name, got)
 		}

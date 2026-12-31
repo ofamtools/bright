@@ -98,7 +98,7 @@ func (a *App) loadPaneCopyHistory(paneID string) mux.StyledPaneHistory {
 		return hist
 	}
 	if a.store != nil && paneID != "" {
-		if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+		if rec, err := a.stored(context.Background(), domain.Ref{Kind: "pane", ID: paneID}); err == nil {
 			if out := rec.StringProp("lastOutput"); out != "" {
 				ls := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
 				return mux.StyledPaneHistory{Lines: ls, CurY: len(ls) - 1}

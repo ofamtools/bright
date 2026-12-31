@@ -143,6 +143,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return dispatch.Result{Message: "Page -> Result"}, true, nil
 		case pageSystem:
 			return a.openSystem(""), true, nil
+		case pageWrites:
+			res, err := a.writeAction("ui.page.writes", nil)
+			return res, true, err
 		case pageUsage:
 			return a.openUsage(), true, nil
 		case pageAudio:
@@ -221,6 +224,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.audioAction(actionID, args)
 	case "pr.approve.ask":
 		return dispatch.Result{}, true, a.askPullApproval(domain.FormatValue(args["id"]))
+	case "ui.page.writes", "write.list", "write.open", "write.retry", "write.dismiss":
+		res, err := a.writeAction(actionID, args)
+		return res, true, err
 	case "ui.page.helpers":
 		return a.openHelpers(), true, nil
 	case "ui.page.releases":

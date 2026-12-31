@@ -61,6 +61,11 @@
           "type": "bool",
           "description": "Whether the comment starts unread (default true)",
           "default": true
+        },
+        {
+          "name": "newId",
+          "type": "string",
+          "description": "Optional explicit ID of the new record"
         }
       ]
     },
@@ -104,6 +109,11 @@
           "type": "bool",
           "description": "Whether the reply starts unread (default true)",
           "default": true
+        },
+        {
+          "name": "newId",
+          "type": "string",
+          "description": "Optional explicit ID of the new record"
         }
       ]
     },

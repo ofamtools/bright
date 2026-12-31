@@ -83,6 +83,11 @@
           "name": "id",
           "type": "ref",
           "required": true
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "description": "Optional explicit unread state (omit to toggle)"
         }
       ]
     },

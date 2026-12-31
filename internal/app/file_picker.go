@@ -52,7 +52,7 @@ func (a *App) openFilePicker(args map[string]any) (dispatch.Result, bool, error)
 		dirPath, dirRec := filepick.ResolveDir(args, path, a.lib.storedRecord, a.recordByRef, a.focusedRecord)
 		return dispatch.Result{Message: a.openScopedFilePicker(dirRec, dirPath)}, true, nil
 	}
-	rec, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])})
+	rec, err := a.stored(a.ctxBG(), domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])})
 	if err != nil {
 		return dispatch.Result{}, true, err
 	}

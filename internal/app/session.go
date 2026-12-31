@@ -53,17 +53,6 @@ func placeBeside(siblings []domain.Record, rec domain.Record, anchor string, abo
 	return slices.Insert(siblings, at, rec)
 }
 
-// renumber saves the order of siblings. Those that have their number already are not written.
-func (u *uiState) renumber(ctx context.Context, siblings []domain.Record) {
-	ops := make([]value.Op, len(siblings))
-	for i, rec := range siblings {
-		ops[i] = value.OpPatch{Ref: value.Ref(rec.Ref()), Set: []value.Field{{Name: "order", Value: value.IntOf((i + 1) * 10)}}}
-	}
-	if err := u.commit(ctx, "Order", ops...); err != nil {
-		u.setStatus(err.Error(), true)
-	}
-}
-
 // showOverlays makes this what is open over the page, the top one last.
 func (u *uiState) showOverlays(kinds ...overlayKind) {
 	ctx, open := context.Background(), u.session.Snapshot().Overlays

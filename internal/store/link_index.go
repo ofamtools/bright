@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 )
@@ -14,6 +15,11 @@ import (
 type storedLink struct {
 	made string
 	rel  domain.Relation
+}
+
+// newLink is a relation as it will be stored.
+func newLink(rel domain.Relation) storedLink {
+	return storedLink{made: rel.CreatedAt.Format(time.RFC3339Nano), rel: rel}
 }
 
 func (l storedLink) madeAt() string            { return l.made }
@@ -83,6 +89,17 @@ func (x linkIndex) of(ref domain.Ref) []domain.Relation {
 	out := make([]domain.Relation, len(links))
 	for i, link := range links {
 		out[i] = link.relation()
+	}
+	return out
+}
+
+// from are the relations that start at a record.
+func (x linkIndex) from(ref domain.Ref) (out []storedLink) {
+	links, _ := x.byRef.get(ref)
+	for _, link := range links {
+		if link.relation().From == ref {
+			out = append(out, *link)
+		}
 	}
 	return out
 }

@@ -332,21 +332,15 @@ func (a *App) formFieldNormalTarget(fp *form.Page) (textTarget, bool) {
 }
 
 func (a *App) commitFormFieldValueFor(fp *form.Page, idx int, name string, newVal any) {
-	rec := fp.Record()
-	res, err := a.dispatcher.Execute(a.ctxBG(), "record.set", map[string]any{
-		"kind":  rec.Kind,
-		"id":    rec.ID,
-		"key":   name,
-		"value": newVal,
-	})
+	updated, did, err := a.setProperty(fp.Record().Ref(), name, newVal)
 	if err != nil {
 		a.ui.setStatus(err.Error(), true)
 		return
 	}
-	if updated, ok := res.Data.(domain.Record); ok {
+	if !updated.Ref().IsZero() {
 		a.do(fp, form.SyncRecord(updated))
 	}
-	a.ui.setStatus(res.Message, false)
+	a.ui.setStatus(did, false)
 	a.refreshCacheIfNeeded()
 }
 

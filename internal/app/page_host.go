@@ -62,6 +62,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/undotree"
 	"ofam.dev/mabuchii/internal/page/usage"
 	"ofam.dev/mabuchii/internal/page/whatsnew"
+	"ofam.dev/mabuchii/internal/page/writes"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 )
@@ -141,6 +142,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageBranches:      branches.Spec(),
 		pageFlatBranches:  flatbranches.Spec(),
 		pageUndoTree:      undotree.Spec(),
+		pageWrites:        writes.Spec(),
 		pageLanes:         lanes.Spec(),
 		pageReleases:      releases.Spec(),
 		pageRelease:       onerelease.Spec(),
@@ -557,7 +559,7 @@ func (a *App) openFromPage(e page.Open) {
 		a.pushNavHistory()
 	}
 	if e.Missing != nil {
-		if _, err := a.store.Get(a.ctxBG(), e.Ref); err != nil {
+		if _, err := a.stored(a.ctxBG(), e.Ref); err != nil {
 			_, _ = a.store.Upsert(a.ctxBG(), e.Ref.Kind, e.Ref.ID, e.Missing)
 		}
 	}
@@ -919,7 +921,7 @@ func (l *library) cachedRecords(kind string) iter.Seq[domain.Record] {
 // counts too, so a frame asks shownRecordFor instead.
 func (a *App) recordFor(ref domain.Ref) (domain.Record, bool) {
 	return a.recordOr(ref, func() (domain.Record, bool) {
-		rec, err := a.store.Get(a.ctxBG(), ref)
+		rec, err := a.stored(a.ctxBG(), ref)
 		return rec, err == nil
 	})
 }
