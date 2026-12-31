@@ -1,5 +1,7 @@
 package domain
 
+import "strings"
+
 const (
 	// DashboardPageSetting shows the Dashboard in the list of pages, the page picker and the pins.
 	DashboardPageSetting = "ui.dashboard_page"
@@ -19,6 +21,16 @@ const (
 	// DashboardPaneResponseLinesSetting is how many lines of its last answer a pane shows on the
 	// Dashboard, below its last prompt. With 0 a pane is a single line.
 	DashboardPaneResponseLinesSetting = "ui.dashboard_pane_response_lines"
+	// DashboardPaneStatusBadgeSetting shows a clear status badge pill on each row of the Panes box
+	// on the Dashboard alongside the existing gutter indicators.
+	DashboardPaneStatusBadgeSetting = "ui.dashboard_pane_status_badge"
+	// DashboardSectionOrderSetting controls the order of section cards on the Dashboard as a
+	// comma-separated list of section keys. Omitted sections are appended in default fallback order.
+	DashboardSectionOrderSetting = "ui.dashboard_section_order"
+	// DashboardChecklistTreeParitySetting renders an opened checklist in the Dashboard Checklists
+	// box with the same tree ordering, spacers, Done divider, expanded-by-default folding, gutter
+	// bars, state glyphs, and multi-state cycling as the Checklists page.
+	DashboardChecklistTreeParitySetting = "ui.dashboard_checklist_tree_parity"
 	// DashboardTasksModeSetting is what the Tasks box of the Dashboard lists: DashboardChecklists or
 	// DashboardTasks.
 	DashboardTasksModeSetting = "ui.dashboard_tasks_mode"
@@ -45,6 +57,10 @@ const (
 )
 
 const (
+	// DefaultDashboardSectionOrder is the default Dashboard card order, placing Panes in the
+	// second row left column and Checklists/Tasks in the third row left column.
+	DefaultDashboardSectionOrder = "agents,questions,panes,flows,tasks,links,helpers,prompts"
+
 	// DashboardChecklists lists the checklists, and one of them can be opened.
 	DashboardChecklists = "checklists"
 	// DashboardTasks lists all tasks as one tree.
@@ -55,3 +71,37 @@ const (
 	// DashboardTurns lists the newest exchange of each pane.
 	DashboardTurns = "turns"
 )
+
+var defaultDashboardSections = []string{"agents", "questions", "panes", "flows", "tasks", "links", "helpers", "prompts"}
+
+// ParseDashboardSectionOrder normalizes a configured Dashboard section order string into a complete
+// deduplicated list of known section keys. Unknown keys are ignored, "checklists" aliases "tasks",
+// and any omitted known sections are appended in DefaultDashboardSectionOrder fallback order so no
+// Dashboard card can vanish accidentally.
+func ParseDashboardSectionOrder(raw string) []string {
+	known := make(map[string]bool, len(defaultDashboardSections))
+	for _, id := range defaultDashboardSections {
+		known[id] = true
+	}
+	seen := make(map[string]bool, len(defaultDashboardSections))
+	out := make([]string, 0, len(defaultDashboardSections))
+	repl := strings.NewReplacer(",", " ", ";", " ", "|", " ")
+	for tok := range strings.FieldsSeq(repl.Replace(raw)) {
+		key := strings.ToLower(strings.TrimSpace(tok))
+		if key == "checklists" {
+			key = "tasks"
+		}
+		if !known[key] || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, key)
+	}
+	for _, id := range defaultDashboardSections {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
+}

@@ -40,6 +40,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.dashboard_checklist_tree_parity": {
+      "category": "layout",
+      "description": "When opening a checklist in the Dashboard Checklists box, render its tree with the same ordering, blank spacers, Done divider, expanded-by-default folding, gutter accent bars, state glyphs, and multi-state cycling as the Checklists page. Off: use the legacy collapsed ASCII connector task tree.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Checklist Tree Parity",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.dashboard_fit_cards_to_viewport": {
       "category": "layout",
       "description": "On short screens (such as a phone), shorten card page sizes and frame the focused card near the top so its Prev/Next pager stays visible. Off: use the fixed Dashboard Rows Per List and row-only scrolling.",
@@ -100,6 +110,16 @@
       "value": 3,
       "valueType": "int"
     },
+    "ui.dashboard_pane_status_badge": {
+      "category": "layout",
+      "description": "Show a clear status badge pill (working, needs you, blocked, idle, done, exited) on each row of the Dashboard Panes box alongside the existing gutter indicators. Off: show only the gutter indicators.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Pane Status Badge",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.dashboard_row_gap": {
       "category": "layout",
       "description": "How many free lines are below each row in the lists of the Dashboard, from 0 to 3.",
@@ -109,6 +129,16 @@
       "title": "Dashboard Space Between Rows",
       "value": 1,
       "valueType": "int"
+    },
+    "ui.dashboard_section_order": {
+      "category": "layout",
+      "description": "Comma-separated order of section cards on the Dashboard (agents, questions, panes, flows, tasks, links, helpers, prompts). Unknown keys are ignored and any omitted sections are appended in default order.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Section Order",
+      "value": "agents,questions,panes,flows,tasks,links,helpers,prompts",
+      "valueType": "string"
     },
     "ui.dashboard_smooth_scroll": {
       "category": "layout",

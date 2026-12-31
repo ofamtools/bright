@@ -59,8 +59,10 @@ type Query struct {
 	AgentTasks bool
 	// Response is how many lines of its last answer a pane has.
 	Response int
-	Calls    []domain.AICall
-	CallErr  string
+	// SectionOrder overrides ui.dashboard_section_order when non-empty.
+	SectionOrder string
+	Calls        []domain.AICall
+	CallErr      string
 }
 
 // Sizes are how many rows a list has on one page. Tall caps two-line lists (Agents, Questions)
@@ -128,6 +130,8 @@ type Section struct {
 	Add, Empty               string // what it offers to add, and says without rows
 	Back                     string // where it leads back to, when it is one level down
 	Lists                    bool   // each row opens a list of its own
+	ChecklistTree            bool   // render opened checklist with Checklists-page tree parity
+	HasTreeIndent            bool   // reserve fold chevron column when nested items exist
 	Preview                  int    // how many lines of its answer a row has at most
 }
 
@@ -139,31 +143,37 @@ type Filter struct {
 
 // Row is one line of a list. Record is what actions apply to; a helper has none, but a Call.
 type Row struct {
-	Record              domain.Record
-	Call                int64
-	Pane                string
-	Title, Status, Tone string
-	Glyph, Detail       string
-	Pills               []Pill
-	Share               int // percent, or -1
-	Count               string
-	Since               time.Time
-	Unread, Starred     bool
-	News                []string // the unread turns that make it unread
-	Pinned, Done        bool
-	Prompt              string
-	Asked, Said         string // the last prompt on one line, and the lines of its answer
-	Body                []Line
-	Dots                []domain.DotSpec
-	Style               render.DotRenderOptions
-	Branch              Branch
+	Record                domain.Record
+	Call                  int64
+	Pane                  string
+	Title, Status, Tone   string
+	Glyph, Detail         string
+	StatusBadge           Pill   // primary status badge pill (e.g. on Panes rows)
+	StatePill             Pill   // inline [state] suffix pill on checklist items
+	GutterBar, GutterTone string // unfocused vertical gutter accent bar (▎/▏/┃)
+	Pills                 []Pill
+	Share                 int // percent, or -1
+	Count                 string
+	Since                 time.Time
+	Unread, Starred       bool
+	News                  []string // the unread turns that make it unread
+	Pinned, Done          bool
+	Fresh, Blank          bool // checklist parity: first/unstarted state, or blank spacer row
+	Prompt                string
+	Asked, Said           string // the last prompt on one line, and the lines of its answer
+	Body                  []Line
+	Dots                  []domain.DotSpec
+	Style                 render.DotRenderOptions
+	Branch                Branch
 }
 
 // Branch is where a row stands in a tree. Lead has the lines that connect it to the row above it.
 type Branch struct {
 	Lead        string
 	Depth       int
-	Folds, Open bool // it has rows below it, and they show
+	Folds, Open bool   // it has rows below it, and they show
+	Hidden      int    // folded descendant count shown as (+N)
+	Divider     string // completed-trees section heading drawn above this row (e.g. "Done (3)")
 }
 
 // Pill is a short label with the name of its colour.

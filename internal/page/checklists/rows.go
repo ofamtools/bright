@@ -11,6 +11,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/checklisttree"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
@@ -59,58 +60,23 @@ func (p *Page) lookOf(active domain.Record, s page.Snapshot) look {
 	}
 }
 
-func parentID(rec domain.Record) string { return strings.TrimSpace(rec.StringProp("parentId")) }
+func parentID(rec domain.Record) string { return checklisttree.ParentID(rec) }
 
-func isBlank(it domain.Record) bool {
-	return strings.TrimSpace(it.StringProp("title")) == "" && strings.TrimSpace(it.StringProp("body")) == ""
-}
+func isBlank(it domain.Record) bool { return checklisttree.IsBlank(it) }
 
 // treeOf finds the place of each item in its tree. base is in depth-first order. With doneLast the trees that
 // are finished as a whole come last, and l says from which row on.
 func treeOf(l *look, base []domain.Record, doneLast bool) []row {
-	rows, at := make([]row, len(base)), make(map[string]int, len(base))
-	for i, rec := range base {
-		r := row{rec: rec, root: i + 1, state: EffectiveState(rec, l.states), blank: isBlank(rec)}
-		r.final = IsFinalState(r.state, l.states)
-		r.over = r.final && !r.blank
-		if up, ok := at[parentID(rec)]; ok && parentID(rec) != "" {
-			r.under, r.root, r.chain = up+1, rows[up].root, rows[up].chain+1
-			r.depth = min(7, r.chain)
-		} else if parentID(rec) != "" { // the row above it is not here
-			r.depth = max(0, min(7, rec.IntProp("level")-1))
-		}
-		rows[i], at[rec.ID] = r, i
-	}
-	for _, r := range slices.Backward(rows) {
-		if r.under > 0 {
-			up := &rows[r.under-1]
-			up.nested, up.over = up.nested+rows[at[r.rec.ID]].nested+1, up.over && rows[at[r.rec.ID]].over
+	nodes, doneFrom, doneTrees := checklisttree.BuildTree(base, l.states, doneLast)
+	l.doneFrom, l.doneTrees = doneFrom, doneTrees
+	rows := make([]row, len(nodes))
+	for i, n := range nodes {
+		rows[i] = row{
+			rec: n.Rec, under: n.Under, root: n.Root, chain: n.Chain, depth: n.Depth,
+			nested: n.Nested, state: n.State, final: n.Final, blank: n.Blank, over: n.Over,
 		}
 	}
-	if !doneLast {
-		return rows
-	}
-	order, done := []int{}, []int{}
-	for i, r := range rows {
-		if !rows[r.root-1].over {
-			order = append(order, i)
-			continue
-		}
-		if done = append(done, i); r.root == i+1 {
-			l.doneTrees++
-		}
-	}
-	if len(order) > 0 && len(done) > 0 {
-		l.doneFrom = len(order)
-	}
-	moved, out := make([]int, len(rows)+1), make([]row, len(rows))
-	for to, from := range append(order, done...) {
-		moved[from+1], out[to] = to+1, rows[from]
-	}
-	for i := range out {
-		out[i].under, out[i].root = moved[out[i].under], moved[out[i].root]
-	}
-	return out
+	return rows
 }
 
 // place says what stands beside the text of a row, and which cells that leaves for the text.
@@ -136,8 +102,8 @@ func place(l look, r *row, folded bool) {
 		end -= w + 1
 		return text
 	}
-	if !(l.keep && r.blank) && (HasCustomStates(l.states) || !r.final && !strings.EqualFold(r.state, "open")) {
-		r.pill = beside("[" + r.state + "]")
+	if pill := checklisttree.StatePill(r.state, l.states, r.final, l.keep, r.blank); pill != "" {
+		r.pill = beside(pill)
 	}
 	if folded && l.folding && r.nested > 0 {
 		r.badge = beside(fmt.Sprintf("(+%d)", r.nested))
@@ -307,15 +273,7 @@ func pipeline(states []string, w int) value.Field {
 
 func (p *Page) itemValues(l look, r row, s page.Snapshot) []value.Field {
 	tone, first := StateColorName(r.state, l.states), !r.final && StateIndex(r.state, l.states) == 0
-	bar, barTone := "▎", tone
-	switch {
-	case r.final:
-		bar, barTone = "▏", "muted"
-	case tone == "rose":
-		bar = "┃"
-	case first:
-		bar, barTone = "▏", "slate"
-	}
+	bar, barTone := checklisttree.GutterBar(r.state, l.states, r.final)
 	marker, markerTone := StateGlyph(r.state, l.states), tone
 	switch r.kind {
 	case "h1":
@@ -327,8 +285,7 @@ func (p *Page) itemValues(l look, r row, s page.Snapshot) []value.Field {
 		markerTone = "muted"
 	}
 	editing := p.editing == editItemText && p.editID == r.rec.ID
-	final := l.states[len(l.states)-1]
-	done := fmt.Sprintf("%s (%d)", strings.ToUpper(string([]rune(final)[:1]))+string([]rune(final)[1:]), l.doneTrees)
+	done := checklisttree.DoneDividerLabel(l.states, l.doneTrees)
 	if editing {
 		r.pill, r.badge = "", ""
 	}

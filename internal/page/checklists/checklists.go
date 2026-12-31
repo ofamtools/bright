@@ -15,6 +15,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/checklisttree"
 	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
@@ -567,18 +568,13 @@ func (p *Page) progressFor(listRec domain.Record, s page.Snapshot) (done, total 
 	if listRec.ID == "" {
 		return 0, 0
 	}
-	states := ParseStates(listRec)
-	keepSpacers := s.Flag("ui.checklists_keep_spacers", true)
+	var items []domain.Record
 	for it := range p.records("checklist_item", s) {
-		if strings.TrimSpace(it.StringProp("checklistId")) != listRec.ID || keepSpacers && isBlank(it) {
-			continue
-		}
-		total++
-		if IsFinalState(EffectiveState(it, states), states) {
-			done++
+		if strings.TrimSpace(it.StringProp("checklistId")) == listRec.ID {
+			items = append(items, it)
 		}
 	}
-	return done, total
+	return checklisttree.Progress(items, ParseStates(listRec), s.Flag("ui.checklists_keep_spacers", true))
 }
 
 // settle finds the list and the item that are waited for, and scrolls both panels.

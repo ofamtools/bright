@@ -50,6 +50,7 @@ type Card struct {
 // Span is where a row stands in its card. H are its lines and Step also the free ones below it.
 type Span struct {
 	Y, H, Step int
+	DividerH   int          // lines at top of Span reserved for a Done (N) section divider
 	Preview    []board.Line // what stands below its own lines
 }
 

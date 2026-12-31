@@ -120,8 +120,16 @@ func (v View) spans(sec board.Section, w int) []Span {
 	}
 	out, y := make([]Span, 0, len(sec.Rows)), titleRows
 	for _, row := range sec.Rows {
-		at := Span{Y: y, Preview: board.Preview(row, w-textCols-3, sec.Preview)}
-		at.H = rowLines(sec.ID) + len(at.Preview)
+		divH := 0
+		if row.Branch.Divider != "" {
+			if v.Gap > 0 {
+				divH = 1
+			} else {
+				divH = 2
+			}
+		}
+		at := Span{Y: y, DividerH: divH, Preview: board.Preview(row, w-textCols-3, sec.Preview)}
+		at.H = divH + rowLines(sec.ID) + len(at.Preview)
 		at.Step = at.H + v.Gap
 		y += at.Step
 		out = append(out, at)
@@ -178,6 +186,46 @@ func (d painter) pill(x, y, right int, pill board.Pill) int {
 		return end + 1
 	}
 	return x
+}
+
+func (d painter) paneStatusBadgeOn() bool {
+	return d.snap == nil || d.snap.Flag(domain.DashboardPaneStatusBadgeSetting, true)
+}
+
+func (d painter) statusBadge(x, y, right int, pill board.Pill) int {
+	at, ok := d.at(y)
+	if !ok {
+		return x
+	}
+	col := d.color(pill.Tone)
+	switch pill.Tone {
+	case "running", "working", "needs_input", "blocked", "failed", "queued", "in_progress", "review":
+		if end := d.scr.DrawBadge(x, at, right, pill.Text, d.pal.Bg, col, true); end > x {
+			return end + 1
+		}
+	default:
+		if end := d.scr.DrawBadge(x, at, right, pill.Text, col, render.BlendColor(d.bg, col, 22, d.pal.SurfaceHi), pill.Tone == "done"); end > x {
+			return end + 1
+		}
+	}
+	return x
+}
+
+func (d painter) drawDivider(x, y, w int, label string) {
+	if w <= 0 || label == "" {
+		return
+	}
+	cyan := d.color("cyan")
+	right := x + w
+	if w < textWidth(label)+7 {
+		d.text(x, y, w, label, cyan, vt.AttrBold)
+		return
+	}
+	cur := d.text(x, y, 4, "─── ", cyan, 0)
+	cur = d.text(cur, y, right-cur, label, cyan, vt.AttrBold)
+	if rem := right - cur - 1; rem > 0 {
+		d.text(cur+1, y, rem, strings.Repeat("─", rem), cyan, 0)
+	}
 }
 
 func (d painter) keyHints() bool {
@@ -325,7 +373,7 @@ func (d painter) drawCard(v View, c Card) {
 	for i, row := range sec.Rows {
 		span := c.Rows[i]
 		at := render.Rect{X: x + 1, Y: y + span.Y, W: w - 2, H: span.H}
-		d.row(sec, row, i, here && i == v.Places[sec.ID].Row, at, span.Preview)
+		d.row(sec, row, i, here && i == v.Places[sec.ID].Row, at, span.DividerH, span.Preview)
 		var next board.Row
 		if i+1 < len(sec.Rows) {
 			next = sec.Rows[i+1]
@@ -355,6 +403,9 @@ func (d painter) drawDraft(x, y, w int, text string, caret int, tone vt.Color) {
 // gap is a free line below a row. It belongs to the row for a click, and the lines of a tree go on in it.
 func (d painter) gap(sec board.Section, next board.Row, i int, r render.Rect) {
 	d.link(r.X, r.Y, r.W, strings.Repeat(" ", r.W), d.pal.Text, 0, render.HitZone{Kind: ZoneRow, ID: sec.ID, Index: i})
+	if sec.ChecklistTree {
+		return
+	}
 	if lead := lead(next, r.W); lead != "" {
 		d.text(r.X+1+signCols, r.Y, r.W-signCols-1, strings.NewReplacer("├─", "│ ", "└─", "│ ").Replace(lead), d.pal.Border, 0)
 	}
@@ -408,7 +459,12 @@ func pillsThatFit(pills []board.Pill, room int) (fit []board.Pill, w int) {
 
 // row draws one row, with its preview below. What a row does not have takes no room, so its title
 // goes on until it meets something.
-func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r render.Rect, preview []board.Line) {
+func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r render.Rect, divH int, preview []board.Line) {
+	if divH > 0 {
+		d.drawDivider(r.X+1, r.Y+divH-1, r.W-2, row.Branch.Divider)
+		r.Y += divH
+		r.H -= divH
+	}
 	if focused {
 		d.bg = d.pal.FocusBg
 	}
@@ -418,6 +474,18 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 		if focused {
 			d.text(r.X, y, 1, "▌", d.pal.Focus, vt.AttrBold)
 		}
+	}
+	if sec.ChecklistTree && row.Blank {
+		return
+	}
+	if sec.ChecklistTree && !focused && row.GutterBar != "" && (d.snap == nil || d.snap.Flag("ui.checklists_gutter_styling", true)) {
+		barAttrs := vt.AttrBold
+		if row.Done {
+			barAttrs = vt.AttrDim
+		} else if row.Fresh {
+			barAttrs = 0
+		}
+		d.text(r.X, r.Y, 1, row.GutterBar, d.color(row.GutterTone), barAttrs)
 	}
 	for n, line := range preview {
 		fg := d.pal.TextDim
@@ -439,11 +507,17 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 		d.text(x, r.Y, 2, "●", d.pal.Gold, vt.AttrBold)
 	}
 	x += 2
-	if sec.ID == board.Tasks {
+	if sec.ChecklistTree {
+		x = d.checklistFold(sec, row, i, x, r)
+	} else if sec.ID == board.Tasks {
 		x = d.fold(sec, row, i, x, r)
 	}
 	if tone := d.color(row.Tone); sec.ID == board.Tasks && !sec.Lists {
-		d.link(x, r.Y, 2, row.Glyph, tone, vt.AttrBold, render.HitZone{Kind: ZoneTick, ID: sec.ID, Index: i})
+		glyphAttrs := vt.AttrBold
+		if sec.ChecklistTree && row.Fresh {
+			glyphAttrs = 0
+		}
+		d.link(x, r.Y, 2, row.Glyph, tone, glyphAttrs, render.HitZone{Kind: ZoneTick, ID: sec.ID, Index: i})
 	} else {
 		d.text(x, r.Y, 2, row.Glyph, tone, vt.AttrBold)
 	}
@@ -452,6 +526,13 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 	d.text(right-4, r.Y, 4, fmt.Sprintf("%4s", domain.Since(row.Since, d.now)), d.pal.Muted, 0)
 	right -= 6
 	wide := rowLines(sec.ID) > 1
+	if !wide && row.StatusBadge.Text != "" && d.paneStatusBadgeOn() {
+		bw := textWidth(row.StatusBadge.Text) + 2
+		if right-bw-1 >= x+8 {
+			d.statusBadge(right-bw, r.Y, right, row.StatusBadge)
+			right -= bw + 1
+		}
+	}
 	if sec.ID == board.Tasks && r.W >= 40 {
 		if row.Count != "" {
 			d.pill(right-textWidth(row.Count)-2, r.Y, right, board.Pill{Text: row.Count, Tone: sec.Tone})
@@ -461,6 +542,27 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 				right -= 2
 			} else {
 				right -= textWidth(row.Count) + 3
+			}
+		}
+	}
+	if sec.ChecklistTree {
+		if row.StatePill.Text != "" {
+			pw := textWidth(row.StatePill.Text)
+			if right-pw-1 > x+6 {
+				pillAttrs := vt.Attr(0)
+				if focused {
+					pillAttrs = vt.AttrBold
+				}
+				d.text(right-pw, r.Y, pw, row.StatePill.Text, d.color(row.StatePill.Tone), pillAttrs)
+				right -= pw + 1
+			}
+		}
+		if row.Branch.Hidden > 0 {
+			badge := fmt.Sprintf("(+%d)", row.Branch.Hidden)
+			bw := textWidth(badge)
+			if right-bw-1 > x+6 {
+				d.text(right-bw, r.Y, bw, badge, d.color("cyan"), vt.AttrBold)
+				right -= bw + 1
 			}
 		}
 	}
@@ -476,12 +578,62 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 		least, room = 56, 11
 	}
 	if !wide && r.W >= least {
-		if pills, w := pillsThatFit(row.Pills, room); w > 0 {
-			end := right - w
-			for _, pill := range pills {
-				end = d.pill(end, r.Y, right, pill)
+		if avail := min(room, right-x-10); avail > 0 {
+			if pills, w := pillsThatFit(row.Pills, avail); w > 0 {
+				end := right - w
+				for _, pill := range pills {
+					end = d.pill(end, r.Y, right, pill)
+				}
+				right -= w + 1
 			}
-			right -= w + 1
+		}
+	}
+	fg, attrs := d.rowTitleStyle(sec, row, focused)
+	if row.Pinned {
+		x = d.text(x, r.Y, 2, "⚑ ", d.color("gold"), 0)
+	}
+	d.text(x, r.Y, right-x, domain.FirstLine(row.Title), fg, attrs)
+	if wide {
+		d.second(sec, row, x, r.Y+1, r.X+r.W-1)
+	}
+}
+
+func (d painter) checklistFold(sec board.Section, row board.Row, i, x int, r render.Rect) int {
+	most := max(0, r.W-26)
+	x += min(row.Branch.Depth*leadCols, most)
+	if !sec.HasTreeIndent && !row.Branch.Folds {
+		return x
+	}
+	if row.Branch.Folds {
+		sign, fg, attrs := "▸", d.color("cyan"), vt.AttrBold
+		if row.Branch.Open {
+			sign, fg, attrs = "▾", d.pal.Muted, 0
+		}
+		d.link(x, r.Y, 2, sign+" ", fg, attrs, render.HitZone{Kind: ZoneFold, ID: sec.ID, Index: i})
+	}
+	return x + 2
+}
+
+func (d painter) rowTitleStyle(sec board.Section, row board.Row, focused bool) (vt.Color, vt.Attr) {
+	if sec.ChecklistTree {
+		strike := d.snap == nil || d.snap.Flag("ui.tasks_done_strikethrough", true)
+		plain := d.snap == nil || d.snap.Flag("ui.tasks_focus_plain_title", true)
+		switch {
+		case focused && plain:
+			return d.pal.Text, 0
+		case row.Done:
+			if strike {
+				return d.pal.Muted, vt.AttrItalic | vt.AttrStrike
+			}
+			return d.pal.Muted, vt.AttrDim
+		case row.Starred:
+			return d.color("amber"), vt.AttrBold
+		case row.Tone == "rose":
+			return d.color("rose"), vt.AttrBold
+		case focused || row.Unread || !row.Fresh:
+			return d.pal.Text, vt.AttrBold
+		default:
+			return d.pal.Text, 0
 		}
 	}
 	fg, attrs := d.pal.Text, vt.Attr(0)
@@ -491,13 +643,7 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 	case row.Unread || focused:
 		attrs = vt.AttrBold
 	}
-	if row.Pinned {
-		x = d.text(x, r.Y, 2, "⚑ ", d.color("gold"), 0)
-	}
-	d.text(x, r.Y, right-x, domain.FirstLine(row.Title), fg, attrs)
-	if wide {
-		d.second(sec, row, x, r.Y+1, r.X+r.W-1)
-	}
+	return fg, attrs
 }
 
 // second is the line below the title of a roomy row: progress, who works on it, and more words.

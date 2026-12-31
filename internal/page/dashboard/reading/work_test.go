@@ -1,6 +1,7 @@
 package reading
 
 import (
+	"iter"
 	"slices"
 	"testing"
 	"time"
@@ -13,13 +14,31 @@ import (
 	"ofam.dev/mabuchii/internal/render"
 )
 
-type paneSnapshot struct{ page.Snapshot }
+type paneSnapshot struct {
+	page.Snapshot
+	flags    map[string]bool
+	settings map[string]string
+}
 
 func (paneSnapshot) TaskTitle(string) string                    { return "" }
 func (paneSnapshot) Starred(domain.Record) bool                 { return false }
 func (paneSnapshot) ProjectMark(domain.Record) page.ProjectMark { return page.ProjectMark{} }
 func (paneSnapshot) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{}
+}
+func (s paneSnapshot) Flag(name string, fallback bool) bool {
+	if v, ok := s.flags[name]; ok {
+		return v
+	}
+	return fallback
+}
+func (s paneSnapshot) Record(ref domain.Ref) (domain.Record, bool) {
+	if ref.Kind == "setting" {
+		if v, ok := s.settings[ref.ID]; ok {
+			return domain.Record{Kind: "setting", ID: ref.ID, Props: map[string]any{"value": v}}, true
+		}
+	}
+	return domain.Record{}, false
 }
 
 func TestPanesSortByLastPromptOrCreation(t *testing.T) {
@@ -71,3 +90,91 @@ func TestWorkingPaneUnreadTurnsAgreeAcrossSurfaces(t *testing.T) {
 		t.Fatalf("By Pane badges %+v", badges)
 	}
 }
+
+func TestPanesPopulateStatusBadgesAndKeepGutter(t *testing.T) {
+	x := reader{
+		snap: paneSnapshot{},
+		live: []domain.Record{
+			{Kind: "pane", ID: "p-run", Props: map[string]any{"title": "Runner", "runStatus": "running"}},
+			{Kind: "pane", ID: "p-need", Props: map[string]any{"title": "Asker", "runStatus": "needs_input"}},
+			{Kind: "pane", ID: "p-blk", Props: map[string]any{"title": "Blocked", "runStatus": "blocked"}},
+			{Kind: "pane", ID: "p-idle", Props: map[string]any{"title": "Shell", "runStatus": "idle"}},
+			{Kind: "pane", ID: "p-done", Props: map[string]any{"title": "Done", "runStatus": "done"}},
+		},
+	}
+	rows := x.section(x.panes(), board.Query{Sizes: board.Sizes{List: 10}}).Rows
+	got := map[string]board.Row{}
+	for _, row := range rows {
+		got[row.Pane] = row
+	}
+	want := map[string]string{
+		"p-run":  "working",
+		"p-need": "needs you",
+		"p-blk":  "blocked",
+		"p-idle": "idle",
+		"p-done": "done",
+	}
+	for id, wantText := range want {
+		row := got[id]
+		if row.StatusBadge.Text != wantText {
+			t.Errorf("%s: StatusBadge.Text = %q, want %q", id, row.StatusBadge.Text, wantText)
+		}
+		if row.StatusBadge.Tone == "" || row.StatusBadge.Tone == "focus" {
+			t.Errorf("%s: invalid StatusBadge.Tone = %q", id, row.StatusBadge.Tone)
+		}
+		if row.Glyph == "" {
+			t.Errorf("%s: gutter Glyph was cleared", id)
+		}
+	}
+}
+
+func TestDashboardSectionOrderSwapsPanesAndChecklistsByDefault(t *testing.T) {
+	s := listSnapshot{paneSnapshot: paneSnapshot{}}
+	b := Read(fullOrderSnap{s: s}, board.Query{Checklists: true, Sizes: board.Sizes{List: 6}})
+	var ids []string
+	for _, sec := range b.Sections {
+		ids = append(ids, sec.ID)
+	}
+	want := []string{board.Agents, board.Questions, board.Panes, board.Flows, board.Tasks, board.Links, board.Helpers, board.Prompts}
+	if !slices.Equal(ids, want) {
+		t.Fatalf("default section order = %v, want %v", ids, want)
+	}
+
+	sCustom := listSnapshot{paneSnapshot: paneSnapshot{settings: map[string]string{
+		domain.DashboardSectionOrderSetting: "tasks, unknown, panes, tasks",
+	}}}
+	b2 := Read(fullOrderSnap{s: sCustom}, board.Query{Checklists: true, Sizes: board.Sizes{List: 6}})
+	var ids2 []string
+	for _, sec := range b2.Sections {
+		ids2 = append(ids2, sec.ID)
+	}
+	want2 := []string{board.Tasks, board.Panes, board.Agents, board.Questions, board.Flows, board.Links, board.Helpers, board.Prompts}
+	if !slices.Equal(ids2, want2) {
+		t.Fatalf("custom section order = %v, want %v", ids2, want2)
+	}
+}
+
+type fullOrderSnap struct {
+	page.Snapshot
+	s listSnapshot
+}
+
+func (f fullOrderSnap) Now() time.Time                              { return time.Unix(1000, 0) }
+func (f fullOrderSnap) Search() string                              { return "" }
+func (f fullOrderSnap) FilterMode(string) domain.FilterModeSpec     { return domain.FilterModeSpec{} }
+func (f fullOrderSnap) Records(kind string) iter.Seq[domain.Record] { return f.s.Records(kind) }
+func (f fullOrderSnap) LivePanes() iter.Seq[domain.Record]          { return func(func(domain.Record) bool) {} }
+func (f fullOrderSnap) PaneAlive(string) bool                       { return false }
+func (f fullOrderSnap) TaskTree() []domain.Record                   { return nil }
+func (f fullOrderSnap) TaskTitle(string) string                     { return "" }
+func (f fullOrderSnap) Starred(domain.Record) bool                  { return false }
+func (f fullOrderSnap) ProjectMark(domain.Record) page.ProjectMark  { return page.ProjectMark{} }
+func (f fullOrderSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{}
+}
+func (f fullOrderSnap) Current(domain.Ref) (domain.Record, bool)    { return domain.Record{}, false }
+func (f fullOrderSnap) Version() int64                              { return 0 }
+func (f fullOrderSnap) Epoch() int64                                { return 0 }
+func (f fullOrderSnap) Style(string) (string, string)               { return "o", "muted" }
+func (f fullOrderSnap) Flag(name string, fallback bool) bool        { return f.s.Flag(name, fallback) }
+func (f fullOrderSnap) Record(ref domain.Ref) (domain.Record, bool) { return f.s.Record(ref) }

@@ -55,10 +55,18 @@ func TestAPreviewEndsWhereItIsCut(t *testing.T) {
 	}
 }
 
-type drawSnapshot struct{ page.Snapshot }
+type drawSnapshot struct {
+	page.Snapshot
+	flags map[string]bool
+}
 
-func (drawSnapshot) Now() time.Time                 { return time.Unix(1000, 0) }
-func (drawSnapshot) Flag(_ string, other bool) bool { return other }
+func (drawSnapshot) Now() time.Time { return time.Unix(1000, 0) }
+func (s drawSnapshot) Flag(name string, other bool) bool {
+	if v, ok := s.flags[name]; ok {
+		return v
+	}
+	return other
+}
 
 // drawn are the lines of a card with these rows, one line for each.
 func drawn(sec board.Section, bars bool) []string {
@@ -126,5 +134,88 @@ func TestACountHasABarBesideIt(t *testing.T) {
 		if !strings.Contains(line, " "+sec.Rows[i].Count+" ") || strings.ContainsAny(line, "▰▱") {
 			t.Errorf("without bars %s: %q", sec.Rows[i].Title, line)
 		}
+	}
+}
+
+func TestPaneStatusBadgeRendersOnNarrowCardsAndRespectsOptOut(t *testing.T) {
+	const w = 56 // narrower than the old 78-col secondary pill gate
+	sec := board.Section{ID: board.Panes, Title: "Panes", Tone: "blue", Rows: []board.Row{
+		{Title: "Worker A", Glyph: "●", Tone: "cyan", Status: "running", StatusBadge: board.Pill{Text: "working", Tone: "running"}, Share: -1},
+		{Title: "Worker B", Glyph: "◆", Tone: "gold", Status: "needs_input", StatusBadge: board.Pill{Text: "needs you", Tone: "needs_input"}, Share: -1},
+		{Title: "Shell", Glyph: "○", Tone: "slate", Status: "idle", StatusBadge: board.Pill{Text: "idle", Tone: "idle"}, Share: -1},
+	}}
+	renderWith := func(snap drawSnapshot) (*render.Screen, render.Palette, []string) {
+		v := View{W: w, H: 30, Hidden: true, Places: map[string]Place{}, Section: board.Panes,
+			Board: &board.Board{Sections: []board.Section{sec}}}.Arranged()
+		scr, pal := render.NewScreen(w, 30), render.DefaultPalette()
+		scr.BeginFrame(pal.Bg)
+		v.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: w, H: 30}, Palette: pal}, snap)
+		var out []string
+		for i := range sec.Rows {
+			var b strings.Builder
+			y := HeaderRows + v.Cards[0].Y + v.Cards[0].Rows[i].Y
+			for x := range w {
+				cell := scr.CellAt(x, y)
+				if cell.FG == pal.Focus || cell.BG == pal.Focus || cell.BG == pal.FocusBg {
+					t.Errorf("row %d col %d leaked Focus color on unfocused card", i, x)
+				}
+				b.WriteRune(max(' ', cell.Rune))
+			}
+			out = append(out, b.String())
+		}
+		return scr, pal, out
+	}
+
+	_, _, lines := renderWith(drawSnapshot{})
+	for i, want := range []string{" working ", " needs you ", " idle "} {
+		if !strings.Contains(lines[i], want) || !strings.Contains(lines[i], sec.Rows[i].Glyph) {
+			t.Errorf("row %d = %q, want badge %q and gutter glyph %q", i, lines[i], want, sec.Rows[i].Glyph)
+		}
+	}
+
+	_, _, offLines := renderWith(drawSnapshot{flags: map[string]bool{domain.DashboardPaneStatusBadgeSetting: false}})
+	for i, hidden := range []string{" working ", " needs you ", " idle "} {
+		if strings.Contains(offLines[i], hidden) {
+			t.Errorf("opt-out row %d still contains %q: %q", i, hidden, offLines[i])
+		}
+		if !strings.Contains(offLines[i], sec.Rows[i].Glyph) {
+			t.Errorf("opt-out row %d lost gutter glyph %q: %q", i, sec.Rows[i].Glyph, offLines[i])
+		}
+	}
+}
+
+func TestChecklistTreeParityRendersCleanChromeAndDoneDivider(t *testing.T) {
+	const w = 72
+	sec := board.Section{
+		ID: board.Tasks, Title: "Launch", Tone: "emerald", Back: "← Checklists",
+		ChecklistTree: true, HasTreeIndent: true,
+		Rows: []board.Row{
+			{Title: "Parent", Glyph: "◐", Tone: "cyan", GutterBar: "▎", GutterTone: "cyan", StatePill: board.Pill{Text: "[doing]", Tone: "cyan"}, Share: -1, Branch: board.Branch{Depth: 0, Folds: true, Open: true}},
+			{Title: "Child", Glyph: "☐", Tone: "muted", GutterBar: "▏", GutterTone: "slate", Fresh: true, Share: -1, Branch: board.Branch{Depth: 1}},
+			{Title: "Folded", Glyph: "☐", Tone: "muted", GutterBar: "▏", GutterTone: "slate", Fresh: true, Share: -1, Branch: board.Branch{Depth: 0, Folds: true, Open: false, Hidden: 2}},
+			{Blank: true, Share: -1},
+			{Title: "Shipped", Glyph: "☑", Tone: "emerald", GutterBar: "▏", GutterTone: "muted", Done: true, Share: -1, Branch: board.Branch{Depth: 0, Divider: "Done (1)"}},
+		},
+	}
+	v := View{W: w, H: 40, Hidden: true, Places: map[string]Place{}, Section: board.Tasks,
+		Board: &board.Board{Sections: []board.Section{sec}}}.Arranged()
+	scr, pal := render.NewScreen(w, 40), render.DefaultPalette()
+	scr.BeginFrame(pal.Bg)
+	v.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: w, H: 40}, Palette: pal}, drawSnapshot{})
+	var all strings.Builder
+	for y := range 40 {
+		for x := range w {
+			all.WriteRune(max(' ', scr.CellAt(x, y).Rune))
+		}
+		all.WriteByte('\n')
+	}
+	got := all.String()
+	for _, want := range []string{"▾", "▸", "(+2)", "[doing]", "▎", "─── Done (1)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("checklist tree parity missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "├─") || strings.Contains(got, "└─") {
+		t.Errorf("checklist tree parity should not draw ASCII connectors:\n%s", got)
 	}
 }

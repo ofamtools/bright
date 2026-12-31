@@ -161,7 +161,7 @@ func (x *reader) panes() list {
 		switch e.status {
 		case "needs_input":
 			e.in = append(e.in, board.NeedsYou)
-		case "running":
+		case "running", "working", "queued":
 			e.rank, e.in = 1, append(e.in, board.Running)
 		default:
 			e.rank, e.in = 3, append(e.in, board.Idle)
@@ -172,7 +172,11 @@ func (x *reader) panes() list {
 		l.put(e)
 	}
 	l.drawnBy(func(e entry) board.Row {
-		row := board.Row{Record: e.rec, Pane: e.rec.ID, Title: e.rec.Title(), Status: e.status, Since: e.at, Unread: e.unread, News: x.paneNews[e.rec.ID], Share: -1}
+		row := board.Row{
+			Record: e.rec, Pane: e.rec.ID, Title: e.rec.Title(), Status: e.status,
+			StatusBadge: paneStatusBadge(e.status), Since: e.at, Unread: e.unread,
+			News: x.paneNews[e.rec.ID], Share: -1,
+		}
 		row.Glyph, row.Tone = look(e.status)
 		for _, text := range []string{e.rec.StringProp("harness"), e.rec.StringProp("model")} {
 			if text != "" {
@@ -192,4 +196,36 @@ func (x *reader) panes() list {
 		return row
 	})
 	return l
+}
+
+// paneStatusBadge builds the canonical status badge pill shown on Dashboard Panes rows.
+// Tone resolves through Palette.SemanticColor / Palette.StatusColor (never pal.Focus).
+func paneStatusBadge(status string) board.Pill {
+	norm := strings.ToLower(strings.TrimSpace(status))
+	switch norm {
+	case "running", "working":
+		return board.Pill{Text: "working", Tone: "running"}
+	case "needs_input", "waits_for_you":
+		return board.Pill{Text: "needs you", Tone: "needs_input"}
+	case "queued":
+		return board.Pill{Text: "queued", Tone: "queued"}
+	case "blocked":
+		return board.Pill{Text: "blocked", Tone: "blocked"}
+	case "failed", "error":
+		return board.Pill{Text: "failed", Tone: "failed"}
+	case "done", "answered", "passed":
+		return board.Pill{Text: "done", Tone: "done"}
+	case "exited", "stopped", "cancelled":
+		return board.Pill{Text: norm, Tone: "exited"}
+	case "", "idle":
+		return board.Pill{Text: "idle", Tone: "idle"}
+	default:
+		tone := norm
+		if spec, ok := domain.LookupStatusIndicator(norm); ok {
+			tone = spec.ColorToken
+		} else {
+			_, tone = look(norm)
+		}
+		return board.Pill{Text: strings.ReplaceAll(norm, "_", " "), Tone: tone}
+	}
 }

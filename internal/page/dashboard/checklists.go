@@ -1,12 +1,14 @@
 package dashboard
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/checklisttree"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
 	"ofam.dev/mabuchii/internal/page/dashboard/reading"
 	"ofam.dev/mabuchii/internal/page/dashboard/sheet"
@@ -59,6 +61,7 @@ func (p *Page) openChecklist(id string, s page.Snapshot) {
 	if p.openList == "" {
 		p.outer = p.view.Places[board.Tasks]
 	}
+	delete(p.unfolded, "")
 	p.openList, p.openedAt = id, s.Now()
 	p.view.Places[board.Tasks] = sheet.Place{}
 	p.toTasks()
@@ -118,10 +121,18 @@ func (p *Page) checklistFacts(f *page.Facts) {
 	}
 }
 
-// tick marks a task or an item as done, or as open again.
+// tick advances a task or checklist item through its configured states (Checklists-page parity),
+// or toggles first<->terminal when ui.dashboard_checklist_tree_parity is disabled.
 func (p *Page) tick(row board.Row, s page.Snapshot) []page.Effect {
+	if row.Blank || row.Record.BoolProp("spacer") {
+		return refuse("Editing an empty record — skipped on blank row")
+	}
+	parity := s == nil || s.Flag(domain.DashboardChecklistTreeParitySetting, true)
 	switch row.Record.Kind {
 	case "task":
+		if parity {
+			return []page.Effect{page.Run{Action: "task.cycle_status", Args: map[string]any{"id": row.Record.ID}}}
+		}
 		action := "task.complete"
 		if row.Done {
 			action = "task.cycle_status"
@@ -129,6 +140,19 @@ func (p *Page) tick(row board.Row, s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Run{Action: action, Args: map[string]any{"id": row.Record.ID}}}
 	case "checklist_item":
 		list, _ := s.Record(domain.Ref{Kind: "checklist", ID: strings.TrimSpace(row.Record.StringProp("checklistId"))})
+		if parity {
+			states := checklisttree.ParseStates(list)
+			cur := cmp.Or(strings.TrimSpace(row.Record.StringProp("state")), strings.TrimSpace(row.Status))
+			if cur == "" {
+				if row.Done {
+					cur = states[len(states)-1]
+				} else {
+					cur = states[0]
+				}
+			}
+			next := checklisttree.NextState(cur, states, 1)
+			return []page.Effect{page.Patch{Ref: row.Record.Ref(), Props: map[string]any{"state": next}, Status: true}}
+		}
 		states := reading.ItemStates(list)
 		next := states[0]
 		if !row.Done {

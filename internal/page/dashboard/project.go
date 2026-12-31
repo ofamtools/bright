@@ -18,7 +18,7 @@ import (
 var readNouns = append([]string{"agent_task", "turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
 	"link", "pr", "document", "prompt", "page", "noun", "scope", "checklist", "checklist_item"}, page.ProjectNouns...)
 
-var readSettings = []string{"ui.dashboard_*", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, domain.ChromeKeyHintsSetting, "scope.active"}
+var readSettings = []string{"ui.dashboard_*", "ui.checklists_*", "ui.tasks_done_strikethrough", "ui.tasks_focus_plain_title", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, domain.ChromeKeyHintsSetting, "scope.active"}
 
 const frame = 16 * time.Millisecond
 

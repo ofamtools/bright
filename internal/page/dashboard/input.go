@@ -170,6 +170,7 @@ func (p *Page) jump(by int) {
 func sign(n int) int { return max(-1, min(n, 1)) }
 
 // across goes to the next gauge, or to what is level with the cursor in the next column.
+// Inside an opened checklist, stepping right on a collapsed subtree unfolds it in place first.
 func (p *Page) across(by int) {
 	if p.view.OnGauges {
 		if p.view.Board != nil {
@@ -179,6 +180,12 @@ func (p *Page) across(by int) {
 	}
 	if p.view.OnActiveFlows {
 		return
+	}
+	if p.inTasks() && p.openList != "" && by > 0 {
+		if row, ok := p.view.Row(); ok && row.Branch.Folds && !row.Branch.Open {
+			p.fold("expand", row.Record.ID)
+			return
+		}
 	}
 	here, at := p.view.Stops(p.view.Column())
 	there, _ := p.view.Stops(p.view.Column() + sign(by))

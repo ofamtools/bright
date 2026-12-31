@@ -41,6 +41,7 @@ type list struct {
 	grow                                 func(shown []entry, filter string) []entry // turns them into a tree
 	back                                 string
 	lists                                bool
+	checklistTree, hasTreeIndent         bool
 	preview                              int
 }
 
@@ -64,7 +65,28 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 	if q.AgentTasks {
 		agents = x.agentTasks
 	}
-	lists := []list{agents(), x.questions(), tasks(q), x.flows(), panes, x.links(), helpers(q.Calls, q.CallErr), x.prompts()}
+	byID := map[string]list{
+		board.Agents:    agents(),
+		board.Questions: x.questions(),
+		board.Panes:     panes,
+		board.Flows:     x.flows(),
+		board.Tasks:     tasks(q),
+		board.Links:     x.links(),
+		board.Helpers:   helpers(q.Calls, q.CallErr),
+		board.Prompts:   x.prompts(),
+	}
+	orderRaw := q.SectionOrder
+	if orderRaw == "" && s != nil {
+		if setting, ok := s.Record(domain.Ref{Kind: "setting", ID: domain.DashboardSectionOrderSetting}); ok {
+			orderRaw = domain.FormatValue(setting.Props["value"])
+		}
+	}
+	lists := make([]list, 0, len(byID)+1)
+	for _, id := range domain.ParseDashboardSectionOrder(orderRaw) {
+		if l, ok := byID[id]; ok {
+			lists = append(lists, l)
+		}
+	}
 	b := &board.Board{Gauges: x.gauges(lists, q.Calls), ActiveFlows: x.activeFlows(), Opened: x.above(q.Show), Checklist: opened}
 	if q.Noise {
 		lists = append(lists, x.noise())
@@ -87,7 +109,11 @@ func (x *reader) section(l list, q board.Query) board.Section { return l.section
 
 // section cuts one page out of the list. Each row that is shown goes through link.
 func (l list) section(q board.Query, link func(board.Row) board.Row) board.Section {
-	out := board.Section{ID: l.id, Title: l.title, Tone: l.tone, NewKind: l.newKind, Add: l.add, Empty: l.empty, Back: l.back, Lists: l.lists, Preview: l.preview, At: -1, Filter: cmp.Or(q.Filters[l.id], board.All)}
+	out := board.Section{
+		ID: l.id, Title: l.title, Tone: l.tone, NewKind: l.newKind, Add: l.add, Empty: l.empty,
+		Back: l.back, Lists: l.lists, ChecklistTree: l.checklistTree, HasTreeIndent: l.hasTreeIndent,
+		Preview: l.preview, At: -1, Filter: cmp.Or(q.Filters[l.id], board.All),
+	}
 	counts := map[string]int{}
 	for _, e := range l.entries {
 		for _, id := range e.in {
@@ -300,6 +326,13 @@ func paneStatus(pane domain.Record) string {
 
 func (x *reader) found(title string, more ...string) bool {
 	return x.search == "" || searchbox.Matches(x.match, x.search, title, more...)
+}
+
+func (x *reader) flag(id string, fallback bool) bool {
+	if x.snap == nil {
+		return fallback
+	}
+	return x.snap.Flag(id, fallback)
 }
 
 func shorten(text string) string {

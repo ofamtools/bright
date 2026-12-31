@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/checklisttree"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
 )
 
@@ -27,14 +28,17 @@ func (x *reader) readChecklists() {
 			x.checklist[rec.ID] = rec
 		}
 	}
+	keepSpacers := x.flag("ui.checklists_keep_spacers", true)
 	for rec := range x.snap.Records("checklist_item") {
-		if !rec.BoolProp("archived") && strings.TrimSpace(rec.StringProp("title")+rec.StringProp("body")) != "" {
-			x.items = append(x.items, rec)
+		if rec.BoolProp("archived") {
+			continue
 		}
+		if !keepSpacers && checklisttree.IsBlank(rec) {
+			continue
+		}
+		x.items = append(x.items, rec)
 	}
-	slices.SortStableFunc(x.items, func(a, b domain.Record) int {
-		return cmp.Or(cmp.Compare(a.IntProp("order"), b.IntProp("order")), a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
-	})
+	slices.SortStableFunc(x.items, checklisttree.ByOrder)
 	if _, ok := x.checklist[domain.DefaultTasksChecklistID]; !ok && slices.ContainsFunc(x.tree.Records(), func(rec domain.Record) bool {
 		return domain.TaskChecklistID(rec) == domain.DefaultTasksChecklistID
 	}) {
@@ -83,14 +87,14 @@ func (x *reader) inside(id string) {
 	x.tree, x.ranks = domain.BuildTaskTree(in, ranks), ranks
 }
 
-// done is whether a task or an item is, by the states of the checklist that it is in.
+// done is whether a task or an item is finished, by the states of the checklist that it is in.
 func (x *reader) done(rec domain.Record) bool {
 	list, ok := x.checklist[checklistOf(rec)]
 	if rec.Kind == "task" {
-		return taskDone(rec) || ok && domain.IsTerminalState(domain.ChecklistStates(list, true), rec.StringProp("status"))
+		return taskDone(rec) || ok && checklisttree.IsRecordFinal(rec, checklisttree.EffectiveRecordState(rec, checklisttree.ParseStatesFor(list)), checklisttree.ParseStatesFor(list))
 	}
-	states := ItemStates(list)
-	return domain.IsTerminalState(states, itemState(rec, states))
+	states := checklisttree.ParseStatesFor(list)
+	return checklisttree.IsRecordFinal(rec, checklisttree.EffectiveRecordState(rec, states), states)
 }
 
 // ItemStates are the states of the items of a checklist: its own, or else open and done.
@@ -98,7 +102,7 @@ func ItemStates(list domain.Record) []domain.ListState {
 	if raw, ok := list.Props["states"]; ok && raw != nil {
 		return domain.ParseListStates(raw)
 	}
-	return domain.ParseListStates([]string{"open", "done"})
+	return domain.ParseListStates(checklisttree.DefaultStates())
 }
 
 func itemState(rec domain.Record, states []domain.ListState) string {
@@ -113,9 +117,13 @@ func (x *reader) checklists() list {
 	for id := range x.checklist {
 		in[id] = &work{}
 	}
+	keepSpacers := x.flag("ui.checklists_keep_spacers", true)
 	for _, rec := range slices.Concat(x.tree.Records(), x.items) {
 		of, ok := in[checklistOf(rec)]
 		if !ok {
+			continue
+		}
+		if keepSpacers && checklisttree.IsBlank(rec) {
 			continue
 		}
 		of.total++
@@ -132,7 +140,7 @@ func (x *reader) checklists() list {
 	}
 	for id, rec := range x.checklist {
 		of := in[id]
-		if !of.found && !x.found(rec.Title(), rec.StringProp("description")) {
+		if !of.found && !x.found(checklisttree.ChecklistTitle(rec), rec.StringProp("description")) {
 			continue
 		}
 		e := entry{rec: rec, at: rec.UpdatedAt, status: "open", rank: 3, unread: of.news > 0}
@@ -159,7 +167,7 @@ func (x *reader) checklists() list {
 	}
 	l.drawnBy(func(e entry) board.Row {
 		of := in[e.rec.ID]
-		row := board.Row{Record: e.rec, Title: e.rec.Title(), Status: e.status, Since: e.at, Unread: e.unread, Done: e.status == "done",
+		row := board.Row{Record: e.rec, Title: checklisttree.ChecklistTitle(e.rec), Status: e.status, Since: e.at, Unread: e.unread, Done: e.status == "done",
 			Glyph: cmp.Or(domain.FirstLine(e.rec.StringProp("icon")), "☑"), Tone: "cyan", Share: percent(of.done, of.total), Count: fmt.Sprintf("%d/%d", of.done, of.total)}
 		if row.Done {
 			row.Tone = "emerald"
@@ -171,7 +179,7 @@ func (x *reader) checklists() list {
 		if of.total > 0 {
 			row.Body = append(row.Body, board.Line{Text: "What is in it", Tone: "emerald", Head: true})
 			for _, rec := range slices.Concat(x.tree.Records(), x.items) {
-				if checklistOf(rec) != e.rec.ID {
+				if checklistOf(rec) != e.rec.ID || keepSpacers && checklisttree.IsBlank(rec) {
 					continue
 				}
 				if len(row.Body) > insideLines {
