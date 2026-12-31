@@ -1,4 +1,4 @@
-{"version":"v0.3.428",
+{"version":"v0.3.429",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1116,10 +1116,12 @@
 ,{"id":"agent.off_limits","title":"Off Limits","value":""}
 ,{"id":"agent.trust_folders","title":"Pre-Spawn Trusted Folders Scope","value":"projects"}
 ,{"id":"agent.trust_worktrees","title":"Trust the Worktrees of Trusted Repos","value":true}
+,{"id":"agent_tasks.auto_done_on_release","title":"Mark Agent Tasks Done on Release","value":true}
 ,{"id":"agent_tasks.auto_extract","title":"Find Agent Tasks Automatically","value":true}
 ,{"id":"agent_tasks.batch_max_turns","title":"Agent Task Turns per Call","value":8}
 ,{"id":"agent_tasks.calls_per_hour","title":"Agent Task Calls per Hour","value":60}
 ,{"id":"agent_tasks.interval_sec","title":"Agent Task Check Interval","value":60}
+,{"id":"agent_tasks.owner_turns_only","title":"Only Owner-Initiated Turns","value":true}
 ,{"id":"agents.simplify_tabs","title":"Simplify Agents Stage Tabs","value":true}
 ,{"id":"audio.dictation_backend","title":"Dictation: Speech-to-Text Backend","value":"auto"}
 ,{"id":"audio.dictation_default_route","title":"Dictation: Default Destination","value":"focused"}
@@ -1624,8 +1626,11 @@
 ],
 "actions":[
 {"id":"agent.event","title":"Report agent lifecycle event"}
+,{"id":"agent_task.add_update","title":"Add update to agent task"}
+,{"id":"agent_task.create","title":"Create agent task"}
 ,{"id":"agent_task.open_turn","title":"Open agent task's latest turn"}
 ,{"id":"agent_task.promote_to_task","title":"Promote agent task to owner task"}
+,{"id":"agent_task.set_status","title":"Set agent task status"}
 ,{"id":"app.about","title":"About mabuchii","key":"g A"}
 ,{"id":"app.send","title":"Send keystrokes to app"}
 ,{"id":"app.upgrade","title":"Upgrade local Mabuchii instance","key":"g U"}

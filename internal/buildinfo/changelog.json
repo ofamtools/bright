@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.429",
+  "date": "2026-12-31",
+  "summary": "Agent Tasks: turn.initiatedBy, owner_turns_only, release->done hook & 5-surface verbs",
+  "changes": [
+    {
+      "text": "Agent Tasks: turn.initiatedBy, owner_turns_only, release->done hook & 5-surface verbs",
+      "look": "Stamps turn.initiatedBy (owner|agent|pipeline|system), filters AgentTaskExtractor to owner turns (agent_tasks.owner_turns_only), deterministically marks linked agent_tasks done on release (agent_tasks"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.428",
   "date": "2026-12-31",
   "summary": "SSOT: Burn final 12 bespoke Enter handlers (ssot_debt.enter 12 -> 0)",

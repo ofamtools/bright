@@ -1,4 +1,14 @@
 [
+{"version":"v0.3.429","since":"v0.3.428",
+"settings":[
+{"what":"new","now":{"id":"agent_tasks.auto_done_on_release","title":"Mark Agent Tasks Done on Release","value":true}}
+,{"what":"new","now":{"id":"agent_tasks.owner_turns_only","title":"Only Owner-Initiated Turns","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"agent_task.add_update","title":"Add update to agent task"}}
+,{"what":"new","now":{"id":"agent_task.create","title":"Create agent task"}}
+,{"what":"new","now":{"id":"agent_task.set_status","title":"Set agent task status"}}
+]},
 {"version":"v0.3.428","since":"v0.3.427",
 "keys":[
 {"what":"new","now":{"id":"bind.agents.nested_enter","title":"open or attach","action":"ui.page.command","key":"enter","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus!=stage && emptySlot!=true || nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true || nestedNav==true && nestedFocus==stage && stageTab==artifacts"}}
