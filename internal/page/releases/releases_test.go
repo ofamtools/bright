@@ -22,13 +22,21 @@ type store struct {
 	search   string
 	runs     string // the version of the window
 	noLines  bool   // the setting is off
+	flags    map[string]bool
 }
 
-func (d *store) Now() time.Time         { return now }
-func (d *store) Epoch() int64           { return 1 }
-func (d *store) Version() int64         { return 1 }
-func (d *store) Search() string         { return d.search }
-func (d *store) Flag(string, bool) bool { return !d.noLines }
+func (d *store) Now() time.Time { return now }
+func (d *store) Epoch() int64   { return 1 }
+func (d *store) Version() int64 { return 1 }
+func (d *store) Search() string { return d.search }
+func (d *store) Flag(k string, _ bool) bool {
+	if d.flags != nil {
+		if v, ok := d.flags[k]; ok {
+			return v
+		}
+	}
+	return !d.noLines
+}
 func (d *store) RunningVersion() string { return d.runs }
 func (d *store) KeyFor(string) string   { return "g U" }
 func (d *store) OwnRepo(repo domain.Record) bool {
@@ -250,5 +258,84 @@ func TestReleasesCountsInRunRetriesHonestly(t *testing.T) {
 	}
 	if !strings.Contains(got, "1st try: The test fails with it") {
 		t.Fatalf("expected sent-back branch to report 1st try reason:\n%s", got)
+	}
+}
+
+func TestReleasesProgressBarSlantedAndOptOut(t *testing.T) {
+	findProgressLine := func(t *testing.T, scr *render.Screen) (int, string) {
+		t.Helper()
+		w, h := scr.Size()
+		for y := range h {
+			var b strings.Builder
+			for x := range w {
+				r := scr.CellAt(x, y).Rune
+				if r == 0 {
+					r = ' '
+				}
+				b.WriteRune(r)
+			}
+			line := b.String()
+			if strings.Contains(line, "1 of 3 · The full test") {
+				return y, line
+			}
+		}
+		t.Fatalf("progress line not found")
+		return -1, ""
+	}
+
+	draw := func(d *store) (*render.Screen, render.Palette) {
+		p := Spec().New().(*Page)
+		p.Do(page.Settle{W: 140, H: 40}, d)
+		_, h := p.host.Size()
+		pal := render.DefaultPalette()
+		scr := render.NewScreen(140, h)
+		p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 140, H: h}, Palette: pal, Live: true}, d)
+		return scr, pal
+	}
+
+	// Default (slanted = true): passed=▰(Emerald), running=▰(Amber), pending=▱(Muted).
+	scrDefault, pal := draw(newStore())
+	y, lineDefault := findProgressLine(t, scrDefault)
+	_, barDefault, ok := strings.Cut(lineDefault, "└─ ")
+	if !ok {
+		t.Fatalf("expected tree arm '└─ ' on progress line:\n%s", lineDefault)
+	}
+	if !strings.Contains(barDefault, "▰ ▰ ▱") {
+		t.Fatalf("expected slanted release segments '▰ ▰ ▱', got:\n%s", lineDefault)
+	}
+	if strings.ContainsAny(barDefault, "━─") {
+		t.Fatalf("unexpected classic bar characters on slanted progress bar:\n%s", lineDefault)
+	}
+	var colors []string
+	for x := range 140 {
+		cell := scrDefault.CellAt(x, y)
+		switch cell.Rune {
+		case '▰':
+			switch cell.FG {
+			case pal.Emerald:
+				colors = append(colors, "emerald")
+			case pal.Amber:
+				colors = append(colors, "amber")
+			}
+		case '▱':
+			if cell.FG == pal.Muted {
+				colors = append(colors, "muted")
+			}
+		}
+	}
+	if !slices.Equal(colors, []string{"emerald", "amber", "muted"}) {
+		t.Fatalf("slanted segment colors = %v, want [emerald amber muted]", colors)
+	}
+
+	// Opt-out (slanted = false): classic ━ / ─ segments.
+	dOff := newStore()
+	dOff.flags = map[string]bool{domain.SlantedProgressBarsSetting: false}
+	scrClassic, _ := draw(dOff)
+	_, lineClassic := findProgressLine(t, scrClassic)
+	if !strings.Contains(lineClassic, "━ ━ ─") {
+		t.Fatalf("expected classic release segments '━ ━ ─' when opted out, got:\n%s", lineClassic)
+	}
+	if strings.ContainsAny(lineClassic, "▰▱") {
+		t.Fatalf("unexpected slanted characters on progress line when opted out:\n%s", lineClassic)
 	}
 }

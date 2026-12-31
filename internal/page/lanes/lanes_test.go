@@ -18,6 +18,7 @@ type fakeSnap struct {
 	lanes      []domain.Record
 	docs       []domain.Record
 	paneTitles map[string]string
+	flags      map[string]bool
 }
 
 func (fakeSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
@@ -55,7 +56,14 @@ func (f *fakeSnap) FilterMode(string) domain.FilterModeSpec {
 	return domain.DefaultFilterModes()[0]
 }
 func (f *fakeSnap) PaneTitle(id string) string { return f.paneTitles[id] }
-func (f *fakeSnap) Flag(string, bool) bool     { return true }
+func (f *fakeSnap) Flag(k string, def bool) bool {
+	if f.flags != nil {
+		if v, ok := f.flags[k]; ok {
+			return v
+		}
+	}
+	return def
+}
 
 func renderText(p *Page, s page.Snapshot, w, h int) string {
 	scr := render.NewScreen(w, h)
@@ -160,5 +168,67 @@ func TestArchiveKeepsLaneIndexAndViewport(t *testing.T) {
 		if got.Cursor.At != min(index, 28) || got.Cursor.ViewTop != before.Cursor.ViewTop || got.Focused.ID != wantID {
 			t.Errorf("after archiving %d: got %s at %+v, want %s at %d with top %d", index, got.Focused.ID, got.Cursor, wantID, min(index, 28), before.Cursor.ViewTop)
 		}
+	}
+}
+
+func TestLanesProgressBarsSlantedAndOptOut(t *testing.T) {
+	makeSnap := func(flags map[string]bool) *fakeSnap {
+		return &fakeSnap{
+			lanes: []domain.Record{
+				{Kind: "lane", ID: "root", Props: map[string]any{"title": "Progress Wave", "laneStatus": "running"}},
+				{Kind: "lane", ID: "c1", Props: map[string]any{"title": "Merged", "parentId": "root", "laneStatus": "merged"}},
+				{Kind: "lane", ID: "c2", Props: map[string]any{"title": "Running", "parentId": "root", "laneStatus": "running"}},
+				{Kind: "lane", ID: "c3", Props: map[string]any{"title": "Parked", "parentId": "root", "laneStatus": "parked"}},
+				{Kind: "lane", ID: "c4", Props: map[string]any{"title": "Cancelled", "parentId": "root", "laneStatus": "cancelled"}},
+				{Kind: "lane", ID: "c5", Props: map[string]any{"title": "Planned", "parentId": "root", "laneStatus": "planned"}},
+			},
+			flags: flags,
+		}
+	}
+
+	// Default (slanted = true): uses ▰ for active/done/attention and ▱ for pending/parked/cancelled.
+	pDefault := Spec().New().(*Page)
+	outDefault := renderText(pDefault, makeSnap(nil), 120, 16)
+	if !strings.Contains(outDefault, "▰") || !strings.Contains(outDefault, "▱") {
+		t.Fatalf("expected slanted ▰/▱ progress segments by default:\n%s", outDefault)
+	}
+	if strings.ContainsAny(outDefault, "━┄") {
+		t.Fatalf("unexpected classic bar characters when slanted is enabled:\n%s", outDefault)
+	}
+
+	// Verify semantic tone and bold preservation across statuses.
+	for _, tc := range []struct {
+		st        string
+		wantCh    string
+		wantTone  string
+		wantBold  bool
+		classicCh string
+	}{
+		{"merged", "▰", "merged", true, "━"},
+		{"done", "▰", "done", true, "━"},
+		{"running", "▰", "running", true, "━"},
+		{"blocked", "▰", "blocked", true, "━"},
+		{"parked", "▱", "parked", false, "─"},
+		{"cancelled", "▱", "cancelled", false, "┄"},
+		{"planned", "▱", "muted", false, "─"},
+	} {
+		ch, tone, bold := laneSegmentStyle(tc.st, true)
+		if ch != tc.wantCh || tone != tc.wantTone || bold != tc.wantBold {
+			t.Errorf("laneSegmentStyle(%q, true) = (%q, %q, %v), want (%q, %q, %v)", tc.st, ch, tone, bold, tc.wantCh, tc.wantTone, tc.wantBold)
+		}
+		cch, ctone, cbold := laneSegmentStyle(tc.st, false)
+		if cch != tc.classicCh || ctone != tc.wantTone || cbold != tc.wantBold {
+			t.Errorf("laneSegmentStyle(%q, false) = (%q, %q, %v), want (%q, %q, %v)", tc.st, cch, ctone, cbold, tc.classicCh, tc.wantTone, tc.wantBold)
+		}
+	}
+
+	// Opt-out (slanted = false): restores classic ━ / ─ / ┄ segments.
+	pClassic := Spec().New().(*Page)
+	outClassic := renderText(pClassic, makeSnap(map[string]bool{domain.SlantedProgressBarsSetting: false}), 120, 16)
+	if !strings.Contains(outClassic, "━") || !strings.Contains(outClassic, "┄") {
+		t.Fatalf("expected classic ━/┄ progress segments when opted out:\n%s", outClassic)
+	}
+	if strings.ContainsAny(outClassic, "▰▱") {
+		t.Fatalf("unexpected slanted bar characters when opted out:\n%s", outClassic)
 	}
 }

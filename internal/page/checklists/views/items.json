@@ -11,7 +11,9 @@
          {"use": "text", "when": "here && live", "args": {"text": "▸ ", "weight": "bold"}},
          {"use": "text", "args": {"text": "☑ ", "weight": "bold"}},
          {"use": "text", "args": {"prop": "title", "weight": "bold"}}]},
-       {"use": "text", "args": {"prop": "progress", "weight": "bold"}}]},
+       {"use": "line", "args": {"gap": 1}, "children": [
+         {"use": "text", "when": "hasProgressBar", "args": {"prop": "progressBar"}},
+         {"use": "text", "args": {"prop": "progress", "weight": "bold"}}]}]},
      {"use": "box", "children": [
        {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "text", "args": {"prop": "states"}}]},
        {"use": "box", "when": "statesEditing && live", "args": {"fill": "surfaceHi", "minH": 2}, "children": [

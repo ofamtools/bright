@@ -249,10 +249,39 @@ func (p *Page) readItems(s page.Snapshot) declarative.Reading {
 		if l.width <= runewidth.StringWidth(words)+4 {
 			words = ""
 		}
+		var barWords []declarative.Word
+		if s.Flag(domain.SlantedProgressBarsSetting, true) && total > 0 && words != "" && l.width >= runewidth.StringWidth(words)+progressMeterCols+16 {
+			barWords = slantedProgressBar(done, total, tone)
+		}
 		return []value.Field{
 			declarative.Flag("hasList", hasList), declarative.Flag("here", onItems), declarative.Flag("statesEditing", p.editing == editListStates),
+			declarative.Flag("hasProgressBar", len(barWords) > 0), declarative.Words("progressBar", barWords...),
 			declarative.Text("title", ChecklistTitle(active)), declarative.Toned("progress", words, tone), pipeline(l.states, l.width-2),
 		}
+	}
+	return out
+}
+
+const progressMeterCols = 8
+
+func slantedProgressBar(done, total int, tone string) []declarative.Word {
+	if total <= 0 {
+		return nil
+	}
+	share := done * 100 / total
+	filled := min(max(share, 0), 100) * progressMeterCols / 100
+	if done > 0 && filled == 0 {
+		filled = 1
+	}
+	if done >= total {
+		filled = progressMeterCols
+	}
+	var out []declarative.Word
+	if filled > 0 {
+		out = append(out, declarative.Word{Text: strings.Repeat("▰", filled), Tone: tone})
+	}
+	if rem := progressMeterCols - filled; rem > 0 {
+		out = append(out, declarative.Word{Text: strings.Repeat("▱", rem), Tone: "muted"})
 	}
 	return out
 }

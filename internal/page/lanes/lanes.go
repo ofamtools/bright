@@ -322,27 +322,31 @@ func laneProgressSegments(tree domain.LaneTree) (statuses []string, done, total 
 	return segs, done, len(segs)
 }
 
-func laneSegmentStyle(st string) (string, string, bool) {
+func laneSegmentStyle(st string, slanted bool) (string, string, bool) {
 	ls := domain.ParseLaneState(st)
+	filled, empty, cancelled := "━", "─", "┄"
+	if slanted {
+		filled, empty, cancelled = "▰", "▱", "▱"
+	}
 	switch {
 	case ls.Merged():
-		return "━", "merged", true
+		return filled, "merged", true
 	case ls.WorkDone():
-		return "━", "done", true
+		return filled, "done", true
 	case ls.Running():
-		return "━", "running", true
+		return filled, "running", true
 	case ls.Attention():
-		return "━", ls.String(), true
+		return filled, ls.String(), true
 	case ls.String() == "parked":
-		return "─", "parked", false
+		return empty, "parked", false
 	case ls.Cancelled():
-		return "┄", "cancelled", false
+		return cancelled, "cancelled", false
 	default:
-		return "─", "muted", false
+		return empty, "muted", false
 	}
 }
 
-func segmentBarWords(segments []string, width, unitW int, useGap bool) []declarative.Word {
+func segmentBarWords(segments []string, width, unitW int, useGap, slanted bool) []declarative.Word {
 	if width <= 0 || len(segments) == 0 {
 		return nil
 	}
@@ -355,7 +359,7 @@ func segmentBarWords(segments []string, width, unitW int, useGap bool) []declara
 		if cx >= width {
 			break
 		}
-		ch, tone, bold := laneSegmentStyle(st)
+		ch, tone, bold := laneSegmentStyle(st, slanted)
 		segW := min(unitW, width-cx)
 		out = append(out, declarative.Word{Text: strings.Repeat(ch, segW), Tone: tone, Bold: bold, Cut: true})
 		cx += segW
@@ -391,6 +395,7 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 		}
 	}
 	unitW, useGap := render.SegmentUnit(maxSegs, barColW)
+	slanted := s.Flag(domain.SlantedProgressBarsSetting, true)
 	readyCount := len(domain.BuildLaneForest(activeScopedLanes(s)).ArchivableTrees(domain.StrictMergedPolicy()))
 	cur, hasCur := p.host.Current()
 	if !hasCur {
@@ -469,7 +474,7 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 					return append(out,
 						declarative.Toned("chev", chev, chevTone),
 						declarative.Text("title", title),
-						declarative.Words("bar", segmentBarWords(row.segments, barColW, unitW, useGap)...),
+						declarative.Words("bar", segmentBarWords(row.segments, barColW, unitW, useGap, slanted)...),
 						declarative.Toned("ratio", fmt.Sprintf("%d/%d", row.doneCount, row.totalCount), ratioTone),
 					)
 				}

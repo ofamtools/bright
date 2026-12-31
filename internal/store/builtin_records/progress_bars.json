@@ -1,0 +1,16 @@
+{
+  "settings": {
+    "ui.slanted_progress_bars": {
+      "category": "appearance",
+      "description": "Render progress bars on Lanes, Releases, and Checklists using Dashboard's slanted parallelogram style (▰/▱). Off: use classic bar segments on Lanes and Releases, and count-only progress in the Checklists header.",
+      "pages": [
+        "lanes",
+        "releases",
+        "checklists"
+      ],
+      "title": "Slanted Progress Bars",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

@@ -839,3 +839,80 @@ func TestDoneDividerKeepsMultibyteLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestChecklistHeaderProgressBarSlantedAndOptOut(t *testing.T) {
+	makeSnap := func(done, total int, flags map[string]bool) stubSnap {
+		s := stubSnap{
+			lists: []domain.Record{{Kind: "checklist", ID: "cl-1", Props: map[string]any{"title": "Launch", "states": []string{"open", "done"}}}},
+			flags: flags,
+		}
+		for i := range total {
+			st := "open"
+			if i < done {
+				st = "done"
+			}
+			s.items = append(s.items, domain.Record{Kind: "checklist_item", ID: string(rune('a' + i)), Props: map[string]any{
+				"checklistId": "cl-1", "title": "Task", "state": st, "order": i,
+			}})
+		}
+		return s
+	}
+
+	// Partial completion (2/4): 4 filled cyan ▰ + 4 muted ▱ beside "2/4 done".
+	sPartial := makeSnap(2, 4, nil)
+	scr, pal := drawPage(focusedItems(sPartial), sPartial, 100, 20)
+	out := renderText(scr)
+	if !strings.Contains(out, "▰▰▰▰▱▱▱▱ 2/4 done") {
+		t.Fatalf("expected 8-cell slanted bar beside 2/4 done:\n%s", out)
+	}
+	filledCyan, emptyMuted := 0, 0
+	w, h := scr.Size()
+	for y := range h {
+		for x := range w {
+			c := scr.CellAt(x, y)
+			if c.Rune == '▰' && c.FG == pal.Cyan {
+				filledCyan++
+			}
+			if c.Rune == '▱' && c.FG == pal.Muted {
+				emptyMuted++
+			}
+		}
+	}
+	if filledCyan != 4 || emptyMuted != 4 {
+		t.Errorf("partial bar colors: cyan ▰=%d muted ▱=%d, want 4 and 4", filledCyan, emptyMuted)
+	}
+
+	// All done (4/4): 8 filled emerald ▰ beside "4/4 done".
+	sAll := makeSnap(4, 4, nil)
+	scrAll, palAll := drawPage(focusedItems(sAll), sAll, 100, 20)
+	if outAll := renderText(scrAll); !strings.Contains(outAll, "▰▰▰▰▰▰▰▰ 4/4 done") {
+		t.Fatalf("expected full emerald slanted bar beside 4/4 done:\n%s", outAll)
+	}
+	filledEmerald := 0
+	for y := range h {
+		for x := range w {
+			if c := scrAll.CellAt(x, y); c.Rune == '▰' && c.FG == palAll.Emerald {
+				filledEmerald++
+			}
+		}
+	}
+	if filledEmerald != 8 {
+		t.Errorf("complete bar emerald ▰=%d, want 8", filledEmerald)
+	}
+
+	// Empty list (0/0): count text only, no bar.
+	sEmpty := makeSnap(0, 0, nil)
+	scrEmpty, _ := drawPage(focusedItems(sEmpty), sEmpty, 100, 20)
+	outEmpty := renderText(scrEmpty)
+	if !strings.Contains(outEmpty, "0 items") || strings.ContainsAny(outEmpty, "▰▱") {
+		t.Fatalf("empty checklist should show 0 items with no bar:\n%s", outEmpty)
+	}
+
+	// Opt-out (ui.slanted_progress_bars = false): count text only, no bar.
+	sOff := makeSnap(2, 4, map[string]bool{domain.SlantedProgressBarsSetting: false})
+	scrOff, _ := drawPage(focusedItems(sOff), sOff, 100, 20)
+	outOff := renderText(scrOff)
+	if !strings.Contains(outOff, "2/4 done") || strings.ContainsAny(outOff, "▰▱") {
+		t.Fatalf("opted-out checklist should show 2/4 done with no bar:\n%s", outOff)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/here"
 	"ofam.dev/mabuchii/internal/page/releasebook"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/value"
 )
 
@@ -155,10 +156,28 @@ func (p *Page) onThisMac(rel releasebook.Release, win here.Window) value.Field {
 	return text("mac", "")
 }
 
+// slantedReleaseSegments maps classic release step segments onto Dashboard's
+// slanted parallelogram runes while preserving each step's color and emphasis.
+func slantedReleaseSegments(segs []render.Segment) []render.Segment {
+	out := make([]render.Segment, len(segs))
+	for i, seg := range segs {
+		if seg.Rune == '─' {
+			seg.Rune = '▱'
+		} else {
+			seg.Rune = '▰'
+		}
+		out[i] = seg
+	}
+	return out
+}
+
 // drawFar draws how far a release is, below it.
 func (p *Page) drawFar(at declarative.Place) {
 	pal, scr, far := at.Canvas.Palette, at.Canvas.Screen, p.rows[at.Line].far
 	segs := far.Segments(pal)
+	if at.Snapshot.Flag(domain.SlantedProgressBarsSetting, true) {
+		segs = slantedReleaseSegments(segs)
+	}
 	x, y, w := at.Rect.X+3, at.Rect.Y, min(2*len(segs), at.Rect.W-3)
 	scr.DrawSegmentBar(x, y, w, 1, w == 2*len(segs), segs, at.Back)
 	words, col := fmt.Sprintf("%d of %d · %s", far.Done(), len(segs), far.Now()), pal.Amber
