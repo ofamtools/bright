@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.300",
+  "date": "2026-12-30",
+  "summary": "Dashboard: Enter opens record via noun opensOn SSOT (stop jumping to dots)",
+  "changes": [
+    {
+      "text": "Dashboard: Enter opens record via noun opensOn SSOT (stop jumping to dots)",
+      "look": "Pressing Enter on a Dashboard row now opens the record directly through the noun's configured opensOn home page instead of jumping into its dots and opening Show pages; . and , still focus dots."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.299",
   "date": "2026-12-30",
   "summary": "Dashboard: align Tab order with 2-column card reading order",
