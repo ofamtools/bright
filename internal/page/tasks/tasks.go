@@ -154,8 +154,16 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if p.modalScoped && p.activeListID != "" {
 			extra["checklistId"] = p.activeListID
 			extra["checklistModal"] = "true"
+		} else if modalChecklistMode(s) {
+			extra["checklistId"] = p.selectedListID()
+		}
+		if p.listsFocused(s) && !editing {
+			return p.listsFacts(s, extra)
 		}
 		f := page.Facts{Editing: editing, ModeFor: "*", MarksMatches: true, Extra: extra}
+		if p.usesChecklistItems(p.selectedListID(), s) {
+			f.NewKind = "checklist_item"
+		}
 		if p.modalScoped {
 			f.ModeFor = ""
 		}
@@ -378,7 +386,7 @@ func (p *Page) react(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.command(in, s)
 	case page.Select:
 		p.revealedID = "" // the cursor moves on: the filters hold again
-		if !p.modal && p.listsFocused(s) {
+		if p.listsFocused(s) {
 			p.selectListAt(in.Index, s)
 		} else if !p.modal && p.dockFocused(s) {
 			rows := p.activePaneRows(s)
@@ -455,7 +463,12 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	if rec.Ref().IsZero() {
 		if p.modal {
 			p.modalScoped = false
-			p.activeListID = ""
+			p.listsFocus = false
+			if modalChecklistMode(s) {
+				p.activeListID = p.defaultModalListID(s)
+			} else {
+				p.activeListID = ""
+			}
 		}
 		if id := p.b.stoodOn(); p.modal && id != "" { // the page lists other rows: start on its task
 			p.expandAncestors(id, p.baseTasks(s))
@@ -467,15 +480,16 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 		if p.modal {
 			p.activeListID = rec.ID
 			p.modalScoped = true
+			p.listsFocus = false
 		} else {
 			p.selectListID(rec.ID)
 			p.listsFocus = true
 		}
 		return
 	}
-	if rec.Kind == "task" {
-		if !p.modal {
-			p.selectListID(domain.TaskChecklistID(rec))
+	if rec.Kind == "task" || rec.Kind == "checklist_item" {
+		if !p.modal || modalChecklistMode(s) {
+			p.selectListID(itemChecklistID(rec))
 			p.listsFocus = false
 		}
 		p.expandAncestors(rec.ID, p.baseTasks(s))
@@ -613,10 +627,29 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "drawer_shrink", "drawer_grow":
 		return p.resizeDrawer(c.Name == "drawer_grow", c.N, s)
 	case "edit":
+		if p.modal && p.listsFocused(s) {
+			if c.Arg == "enter" {
+				p.listsFocus = false
+				return []page.Effect{page.Status{Text: "Tasks tree"}}
+			}
+			cl, hasCL := p.activeChecklistRecord(s)
+			eff, _ := lists.RecordCommand("list_rename_prompt", "", cl, hasCL)
+			return eff
+		}
 		return p.startEdit(c.Arg, s)
 	case "insert_below":
+		if p.modal && p.listsFocused(s) {
+			cl, hasCL := p.activeChecklistRecord(s)
+			eff, _ := lists.RecordCommand("list_new", "", cl, hasCL)
+			return eff
+		}
 		return p.insertRelative(false, s)
 	case "insert_above":
+		if p.modal && p.listsFocused(s) {
+			cl, hasCL := p.activeChecklistRecord(s)
+			eff, _ := lists.RecordCommand("list_new", "", cl, hasCL)
+			return eff
+		}
 		return p.insertRelative(true, s)
 	case "commit":
 		return p.b.commitEditWithTrim(p.visible(s), c.Arg != "keep")
@@ -641,6 +674,10 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		}
 		return append(effects, p.insertRelative(false, s)...)
 	case "indent":
+		if p.modal && p.listsFocused(s) {
+			p.listsFocus = false
+			return []page.Effect{page.Status{Text: "Tasks tree"}}
+		}
 		return p.indentInPlace(false, s)
 	case "outdent":
 		return p.indentInPlace(true, s)
@@ -759,6 +796,9 @@ func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
 		td = cmp.Or(p.todayDate, todayISO(s))
 	}
 	p.b.setPendingAbove(above)
+	if listID := p.selectedListID(); p.usesChecklistItems(listID, s) {
+		return p.insertChecklistItem(listID, parentID, anchorID, level, above, s)
+	}
 	return []page.Effect{page.InsertTask{
 		ParentID:  parentID,
 		AnchorID:  anchorID,
@@ -770,6 +810,7 @@ func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
 
 func (p *Page) created(rec domain.Record, s page.Snapshot) []page.Effect {
 	if rec.Kind == "checklist" {
+		p.modalScoped = false
 		p.selectListID(rec.ID)
 		p.listsFocus = false
 		return []page.Effect{page.Status{Text: "List created · " + lists.TitleOf(rec)}}

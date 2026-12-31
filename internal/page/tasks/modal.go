@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/tasks/lists"
@@ -72,28 +73,57 @@ func modalList(box render.Rect) render.Rect {
 	return render.Rect{X: box.X + 1, Y: box.Y + 3, W: max(14, box.W-2), H: max(1, box.H-5)}
 }
 
+func (p *Page) modalBodyRects(box render.Rect, s page.Snapshot) (rail, list render.Rect) {
+	inner := modalList(box)
+	if !p.listsSidebarVisibleFor(inner.W, s) {
+		return render.Rect{}, inner
+	}
+	rw := lists.RailWidth(inner.W)
+	if rw <= 0 || inner.W-rw < 14 {
+		return render.Rect{}, inner
+	}
+	rail = render.Rect{X: inner.X, Y: inner.Y, W: rw, H: inner.H}
+	list = render.Rect{X: inner.X + rw, Y: inner.Y, W: inner.W - rw, H: inner.H}
+	return rail, list
+}
+
 func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 	p.index.of(s)
+	p.area = c.Area
 	box, fv := c.Area, p.foldView(s)
+	rail, list := p.modalBodyRects(box, s)
 	tasks, editing := fv.rows(), p.b.isEditing()
 	cur := p.b.at(len(tasks))
-	values := []value.Field{declarative.Flag("editing", editing), declarative.Flag("none", len(tasks) == 0)}
+	values := []value.Field{declarative.Flag("editing", editing), declarative.Flag("none", len(tasks) == 0 && rail.W == 0)}
 	p.sheets["modal"].draw(c, box, values, nil, func(canvas string, at declarative.Place) {
 		if canvas == "list" {
-			list := modalList(box)
+			if rail.W > 0 {
+				p.drawListsSidebar(c, rail, s)
+			}
+			if len(tasks) == 0 {
+				msg := newBar(list.W).skip(1).text("No tasks yet. Press o or enter to create one.", "muted", "italic")
+				p.drawBar(c, list.X, list.Y, list.W, "surface", msg, s)
+				return
+			}
 			p.drawOutline(c, list, p.layOut(value.Size{W: list.W, H: list.H}, fv, cur, false, c.Palette, s), s)
 			return
 		}
 		head := newBar(at.Rect.W)
+		if modalChecklistMode(s) && !p.modalScoped && !lists.SidebarEnabled(s) && len(p.listsEntries(s)) > 0 {
+			head.chip("Lists ▸", "text", "surfaceHi").zone("lists_toggle", "toggle", 0).skip(1)
+		}
 		headLabel := "TASKS"
-		if p.modalScoped {
+		if p.modalScoped || (modalChecklistMode(s) && p.selectedListID() != domain.DefaultTasksChecklistID) {
 			if cl, ok := p.activeChecklistRecord(s); ok {
 				headLabel = lists.IconOf(cl) + " " + lists.TitleOf(cl)
 			}
 		}
-		if editing {
+		switch {
+		case editing:
 			head.chip(headLabel+" · INSERT", "bg", "emerald").skip(1)
-		} else {
+		case p.listsFocused(s):
+			head.chip("LISTS · FOCUSED", "bg", "focus").skip(1)
+		default:
 			head.chip(headLabel+" · FOCUSED", "bg", "focus").skip(1)
 		}
 		if len(tasks) > 0 {

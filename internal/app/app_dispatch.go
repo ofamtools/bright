@@ -600,6 +600,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		itemID := strings.TrimSpace(domain.FormatValue(args["id"]))
 		if a.ui.checklistModalOpen() {
 			a.tellModal(overlayChecklist, checklists.Fold(state, itemID))
+		} else if a.ui.tasksModalOpen() {
+			a.tellModal(overlayTasks, tasks.Fold(state, itemID))
 		} else {
 			a.tell(pageChecklists, checklists.Fold(state, itemID))
 		}

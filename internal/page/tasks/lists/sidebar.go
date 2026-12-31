@@ -104,6 +104,7 @@ func BuildEntries(s page.Snapshot) []Entry {
 
 	byID := make(map[string]domain.Record, len(raw))
 	statesByList := make(map[string][]domain.ListState, len(raw))
+	itemStatesByList := make(map[string][]domain.ListState, len(raw))
 	lists := make([]domain.Record, 0, len(raw))
 	for _, cl := range raw {
 		if cl.ID == "" || cl.BoolProp("archived") {
@@ -114,6 +115,10 @@ func BuildEntries(s page.Snapshot) []Entry {
 		}
 		byID[cl.ID] = cl
 		statesByList[cl.ID] = domain.ChecklistStates(cl, true)
+		itemStatesByList[cl.ID] = domain.ParseListStates([]string{"open", "done"})
+		if cl.Props != nil && cl.Props["states"] != nil {
+			itemStatesByList[cl.ID] = domain.ParseListStates(cl.Props["states"])
+		}
 		lists = append(lists, cl)
 	}
 	if len(lists) == 0 {
@@ -137,6 +142,21 @@ func BuildEntries(s page.Snapshot) []Entry {
 			states = domain.DefaultTaskStates()
 		}
 		if !domain.IsTerminalState(states, t.StringProp("status")) {
+			openCounts[cid]++
+		}
+	}
+	for it := range s.Records("checklist_item") {
+		cid := strings.TrimSpace(it.StringProp("checklistId"))
+		if cid == "" || it.BoolProp("archived") || isSpacer(it) || strings.TrimSpace(it.StringProp("migratedToTaskId")) != "" {
+			continue
+		}
+		totalCounts[cid]++
+		states := itemStatesByList[cid]
+		if len(states) == 0 {
+			states = domain.ParseListStates([]string{"open", "done"})
+		}
+		st := cmp.Or(strings.TrimSpace(it.StringProp("state")), states[0].Name)
+		if !domain.IsTerminalState(states, st) {
 			openCounts[cid]++
 		}
 	}
@@ -260,6 +280,54 @@ func FilterTasks(tasks []domain.Record, listID string) []domain.Record {
 		if domain.TaskChecklistID(t) == want {
 			out = append(out, t)
 		}
+	}
+	return out
+}
+
+// FilterChecklistItems returns live, unmigrated checklist_item records for listID in depth-first tree order.
+func FilterChecklistItems(items []domain.Record, listID string) []domain.Record {
+	want := strings.TrimSpace(listID)
+	if want == "" || len(items) == 0 {
+		return nil
+	}
+	var raw []domain.Record
+	for _, it := range items {
+		if !it.BoolProp("archived") && strings.TrimSpace(it.StringProp("migratedToTaskId")) == "" && strings.TrimSpace(it.StringProp("checklistId")) == want {
+			raw = append(raw, it)
+		}
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	slices.SortStableFunc(raw, func(a, b domain.Record) int {
+		return cmp.Or(cmp.Compare(a.IntProp("order"), b.IntProp("order")), a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
+	})
+	byID, children := make(map[string]bool, len(raw)), make(map[string][]domain.Record, len(raw))
+	for _, it := range raw {
+		byID[it.ID] = true
+	}
+	var roots []domain.Record
+	for _, it := range raw {
+		if pid := strings.TrimSpace(it.StringProp("parentId")); pid != "" && pid != it.ID && byID[pid] {
+			children[pid] = append(children[pid], it)
+		} else {
+			roots = append(roots, it)
+		}
+	}
+	out, seen := make([]domain.Record, 0, len(raw)), make(map[string]bool, len(raw))
+	var visit func(domain.Record)
+	visit = func(rec domain.Record) {
+		if seen[rec.ID] {
+			return
+		}
+		seen[rec.ID] = true
+		out = append(out, rec)
+		for _, ch := range children[rec.ID] {
+			visit(ch)
+		}
+	}
+	for _, r := range append(roots, raw...) {
+		visit(r)
 	}
 	return out
 }

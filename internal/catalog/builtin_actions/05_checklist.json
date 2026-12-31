@@ -89,6 +89,55 @@
         }
       ],
       "surface": "window"
+    },
+    {
+      "id": "checklist_item.cycle_state",
+      "noun": "checklist_item",
+      "verb": "cycle_state",
+      "title": "Cycle checklist item state",
+      "description": "Advance a checklist item through its owning checklist states (e.g. open -> done).",
+      "tier": "atomic",
+      "mode": "minor.checklist_item",
+      "defaultKey": "space",
+      "shortLabel": "cycle state",
+      "params": [
+        {
+          "targetKind": "checklist_item",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "delta",
+          "type": "int",
+          "default": 1,
+          "description": "Step direction (1 forward, -1 backward)"
+        }
+      ]
+    },
+    {
+      "id": "checklist_item.pick_state",
+      "noun": "checklist_item",
+      "verb": "pick_state",
+      "title": "Pick checklist item state",
+      "description": "Open fuzzy picker or set a checklist item state directly from its owning checklist states.",
+      "tier": "atomic",
+      "mode": "minor.checklist_item",
+      "defaultKey": "s",
+      "shortLabel": "pick state",
+      "params": [
+        {
+          "targetKind": "checklist_item",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "description": "Target state name from the owning checklist"
+        }
+      ]
     }
   ]
 }

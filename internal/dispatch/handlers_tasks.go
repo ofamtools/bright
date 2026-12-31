@@ -86,6 +86,57 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", updated.Title(), status), Done: updated}, true, nil
 
+	case "checklist_item.cycle_state":
+		id := strArg(args, "id")
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "checklist_item", ID: id})
+		if err != nil {
+			return Result{}, true, err
+		}
+		states := d.checklistItemStates(ctx, rec)
+		delta := intArg(args, "delta")
+		if delta == 0 {
+			delta = 1
+		}
+		cur := strings.TrimSpace(rec.StringProp("state"))
+		if cur == "" && len(states) > 0 {
+			cur = states[0].Name
+		}
+		next := stepListState(states, cur, delta).Name
+		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "state", next)
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", cmp.Or(strings.TrimSpace(updated.Title()), updated.ID), next), Done: updated}, true, nil
+
+	case "checklist_item.pick_state":
+		id := strArg(args, "id")
+		state := strArg(args, "state")
+		if id == "" || state == "" {
+			meta := maps.Clone(args)
+			if id != "" {
+				if rec, err := d.store.Get(ctx, domain.Ref{Kind: "checklist_item", ID: id}); err == nil {
+					if meta == nil {
+						meta = map[string]any{}
+					}
+					meta["states"] = d.checklistItemStates(ctx, rec)
+				}
+			}
+			return Result{ActionID: actionID, Message: "Open state picker", UIEffect: actionID, Meta: meta}, true, nil
+		}
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "checklist_item", ID: id})
+		if err != nil {
+			return Result{}, true, err
+		}
+		states := d.checklistItemStates(ctx, rec)
+		if matched, ok := domain.FindListState(states, state); ok {
+			state = matched.Name
+		}
+		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "state", state)
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", cmp.Or(strings.TrimSpace(updated.Title()), updated.ID), state), Done: updated}, true, nil
+
 	case "task.complete":
 		id := strArg(args, "id")
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
@@ -590,6 +641,33 @@ func listStates(find finder, task domain.Record) []domain.ListState {
 		return domain.DefaultTaskStates()
 	}
 	return domain.ChecklistStates(cl, true)
+}
+
+func (d *Dispatcher) checklistItemStates(ctx context.Context, item domain.Record) []domain.ListState {
+	if d.store != nil {
+		if cid := strings.TrimSpace(item.StringProp("checklistId")); cid != "" {
+			if cl, ok := d.saved(ctx)(domain.Ref{Kind: "checklist", ID: cid}); ok && cl.Props != nil && cl.Props["states"] != nil {
+				return domain.ParseListStates(cl.Props["states"])
+			}
+		}
+	}
+	return domain.ParseListStates([]string{"open", "done"})
+}
+
+func stepListState(states []domain.ListState, current string, delta int) domain.ListState {
+	if len(states) == 0 {
+		return domain.ListState{Name: "open"}
+	}
+	want := strings.ToLower(strings.TrimSpace(current))
+	idx := 0
+	for i, st := range states {
+		if strings.ToLower(strings.TrimSpace(st.Name)) == want {
+			idx = i
+			break
+		}
+	}
+	next := ((idx+delta)%len(states) + len(states)) % len(states)
+	return states[next]
 }
 
 func terminalStateName(states []domain.ListState) string {

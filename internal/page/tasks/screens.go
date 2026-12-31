@@ -76,7 +76,7 @@ type keptScreens struct {
 
 // taskFinished is true for a task that nobody works on any more.
 func taskFinished(t domain.Record) bool {
-	switch strings.ToLower(strings.TrimSpace(t.StringProp("status"))) {
+	switch strings.ToLower(strings.TrimSpace(itemStatus(t))) {
 	case "done", "cancelled", "canceled":
 		return true
 	}

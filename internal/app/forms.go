@@ -191,6 +191,10 @@ func (a *App) computeAutofill(kind, parentID, todayOverride string, preset map[s
 			if f, ok := a.modalFacts(overlayChecklist); ok {
 				in.ActiveChecklistID = f.Extra["checklistId"]
 			}
+		} else if a.ui.tasksModalOpen() {
+			if f, ok := a.modalFacts(overlayTasks); ok {
+				in.ActiveChecklistID = f.Extra["checklistId"]
+			}
 		} else if a.ui.onPage(pageChecklists) {
 			if f, ok := a.factsOf(pageChecklists); ok {
 				in.ActiveChecklistID = f.Extra["checklistId"]

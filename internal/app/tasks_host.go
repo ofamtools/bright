@@ -300,7 +300,7 @@ func withTaskOrder(change optimistic.Change, newRec domain.Record, tasks []domai
 func (a *App) deleteRecordForPage(ref domain.Ref) {
 	a.savedFirst()
 	ctx := context.Background()
-	if ref.Kind == "task" && ref.ID != "" {
+	if (ref.Kind == "task" || ref.Kind == "checklist_item") && ref.ID != "" {
 		if delRec, err := a.stored(ctx, ref); err == nil {
 			newParent := strings.TrimSpace(delRec.StringProp("parentId"))
 			if newParent == ref.ID {
@@ -308,13 +308,13 @@ func (a *App) deleteRecordForPage(ref domain.Ref) {
 			}
 			newLevel := 1
 			if newParent != "" {
-				if pRec, perr := a.stored(ctx, domain.Ref{Kind: "task", ID: newParent}); perr == nil && !pRec.BoolProp("archived") {
+				if pRec, perr := a.stored(ctx, domain.Ref{Kind: ref.Kind, ID: newParent}); perr == nil && !pRec.BoolProp("archived") {
 					newLevel = max(1, pRec.IntProp("level")) + 1
 				} else {
 					newParent = ""
 				}
 			}
-			if all, lerr := a.store.List(ctx, domain.Query{Kind: "task", Limit: 5000}); lerr == nil {
+			if all, lerr := a.store.List(ctx, domain.Query{Kind: ref.Kind, Limit: 5000}); lerr == nil {
 				for _, child := range all {
 					if child.ID == ref.ID || child.BoolProp("archived") {
 						continue
@@ -323,7 +323,7 @@ func (a *App) deleteRecordForPage(ref domain.Ref) {
 						_, _ = a.store.Patch(ctx, child.Ref(), map[string]any{"parentId": newParent, "level": newLevel})
 						_ = a.store.Unrelate(ctx, child.Ref(), "child_of", ref)
 						if newParent != "" {
-							_, _ = a.store.Relate(ctx, child.Ref(), "child_of", domain.Ref{Kind: "task", ID: newParent}, nil)
+							_, _ = a.store.Relate(ctx, child.Ref(), "child_of", domain.Ref{Kind: ref.Kind, ID: newParent}, nil)
 						}
 					}
 				}

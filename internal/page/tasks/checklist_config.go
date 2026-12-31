@@ -59,22 +59,48 @@ func normalizeGutterStyle(raw string) string {
 	}
 }
 
+func itemStatus(t domain.Record) string {
+	if t.Kind == "checklist_item" {
+		return t.StringProp("state")
+	}
+	return t.StringProp("status")
+}
+
+func itemChecklistID(t domain.Record) string {
+	if t.Kind == "checklist_item" {
+		return strings.TrimSpace(t.StringProp("checklistId"))
+	}
+	return domain.TaskChecklistID(t)
+}
+
 // checklistConfigFor resolves the owning checklist's states and display knobs for t,
 // falling back to exact default Tasks behavior when checklistId is unset or not found.
 func checklistConfigFor(t domain.Record, s page.Snapshot) taskChecklistConfig {
 	cfg := defaultTaskChecklistConfig()
-	listID := domain.TaskChecklistID(t)
+	listID := itemChecklistID(t)
 	cfg.id = listID
-	if s == nil {
+	if t.Kind == "checklist_item" {
+		cfg.states = domain.ParseListStates([]string{"open", "done"})
+		cfg.customStates = true
+		cfg.showPriority = false
+		cfg.gutterStyle = gutterStyleCheckbox
+	}
+	if s == nil || listID == "" {
 		return cfg
 	}
 	cl, ok := s.Record(domain.Ref{Kind: "checklist", ID: listID})
 	if !ok {
 		return cfg
 	}
-	cfg.states = domain.ChecklistStates(cl, true)
+	if t.Kind == "checklist_item" {
+		if cl.Props != nil && cl.Props["states"] != nil {
+			cfg.states = domain.ParseListStates(cl.Props["states"])
+		}
+	} else {
+		cfg.states = domain.ChecklistStates(cl, true)
+	}
 	cfg.customStates = !domain.IsDefaultTaskStates(cfg.states)
-	cfg.showPriority = checklistBoolProp(cl, "showPriority", true)
+	cfg.showPriority = checklistBoolProp(cl, "showPriority", t.Kind != "checklist_item")
 	cfg.showHub = checklistBoolProp(cl, "showHub", true)
 	cfg.showPaneDock = checklistBoolProp(cl, "showPaneDock", true)
 	cfg.doneAtBottom = checklistBoolProp(cl, "doneAtBottom", true)
@@ -85,7 +111,7 @@ func checklistConfigFor(t domain.Record, s page.Snapshot) taskChecklistConfig {
 // isTaskTerminal reports whether t's status is a terminal state in its owning checklist.
 func isTaskTerminal(t domain.Record, s page.Snapshot) bool {
 	cfg := checklistConfigFor(t, s)
-	return domain.IsTerminalState(cfg.states, t.StringProp("status"))
+	return domain.IsTerminalState(cfg.states, itemStatus(t))
 }
 
 // listStateIndex returns the matched ListState and its 0-based index in states, or -1.

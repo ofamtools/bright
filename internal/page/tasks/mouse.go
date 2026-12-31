@@ -26,9 +26,6 @@ func (p *Page) leaveInputsForClick() []page.Effect {
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	switch in.Kind {
 	case "list_row":
-		if p.modal {
-			return nil
-		}
 		effects := p.leaveInputsForClick()
 		p.hubFocus, p.dockFocus, p.paneFilterFocus = false, false, false
 		if in.ID != "" {
@@ -53,8 +50,8 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 
 	case "task_row":
 		effects := p.leaveInputsForClick()
+		p.listsFocus = false
 		if !p.modal {
-			p.listsFocus = false
 			p.hubFocus = false
 			p.dockFocus = false
 			p.paneFilterFocus = false

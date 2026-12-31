@@ -18,12 +18,12 @@ func Move(actionID string, count int) page.Intent {
 // preceding visible sibling at the same depth/level.
 func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
 	var effects []page.Effect
-	targetID := ""
+	targetKind, targetID := "task", ""
 	if p.b.isEditing() && p.b.editingID() != "" {
-		targetID = p.b.editingID()
+		targetKind, targetID = p.b.editRefKind(), p.b.editingID()
 		effects = p.b.saveText()
-	} else if f := p.Facts(s); f.HasFocused && f.Focused.Kind == "task" {
-		targetID = f.Focused.ID
+	} else if f := p.Facts(s); f.HasFocused && (f.Focused.Kind == "task" || f.Focused.Kind == "checklist_item") {
+		targetKind, targetID = f.Focused.Kind, f.Focused.ID
 	}
 	if targetID == "" {
 		return nil
@@ -57,12 +57,28 @@ func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
 		if prevSibID == "" {
 			return append(effects, page.Status{Text: "Cannot indent: no previous sibling at this level"})
 		}
+		if targetKind == "checklist_item" {
+			newLevel := len(fv.ancestors(prevSibID)) + 2
+			p.b.setPendingFocus(targetID)
+			return append(effects, page.Patch{Ref: domain.Ref{Kind: "checklist_item", ID: targetID}, Props: map[string]any{"parentId": prevSibID, "level": newLevel}})
+		}
 		runArgs := map[string]any{
 			"id":       targetID,
 			"parentId": prevSibID,
 		}
 		p.b.setPendingFocus(targetID)
 		return append(effects, page.Run{Action: "task.indent", Args: runArgs})
+	}
+
+	if targetKind == "checklist_item" {
+		curParent := fv.parent(targetID)
+		if curParent == "" {
+			return append(effects, page.Status{Text: "Already at top level"})
+		}
+		newParent := fv.parent(curParent)
+		newLevel := max(1, len(fv.ancestors(curParent)))
+		p.b.setPendingFocus(targetID)
+		return append(effects, page.Patch{Ref: domain.Ref{Kind: "checklist_item", ID: targetID}, Props: map[string]any{"parentId": newParent, "level": newLevel}})
 	}
 
 	runArgs := map[string]any{"id": targetID}
