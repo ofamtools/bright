@@ -1,4 +1,4 @@
-{"version":"v0.3.360",
+{"version":"v0.3.361",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -1376,6 +1376,7 @@
 ,{"id":"ui.dot_pill_blocks","title":"Legacy Pill Blocks for Dots","value":false}
 ,{"id":"ui.dot_props","title":"Dot Reference Properties","value":"paneId,taskId,runId,pipelineId,worktreeId,repoId,prId,documentId,questionId,parentId"}
 ,{"id":"ui.dot_style","title":"Dot Strip Style","value":"blocks"}
+,{"id":"ui.dot_subagents","title":"Live Subagent Dots","value":true}
 ,{"id":"ui.dynamic_verbs","title":"Expose Live Composed Verbs","value":true}
 ,{"id":"ui.empty_record_notice","title":"Empty Record Edit Warning","value":true}
 ,{"id":"ui.enter_opens_home","title":"Enter Opens a Record Where You Work on It","value":true}

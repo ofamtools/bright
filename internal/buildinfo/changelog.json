@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.361",
+  "date": "2026-12-31",
+  "summary": "Ephemeral live subagent dots (hooks, transcripts, child panes)",
+  "changes": [
+    {
+      "text": "Ephemeral live subagent dots (hooks, transcripts, child panes)",
+      "look": "Shows live ◇ subagent dots on agent panes/turns for running Claude/Antigravity/child-pane subagents that vanish automatically when done, clickable to inspect/open, with ui.dot_subagents opt-out."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.360",
   "date": "2026-12-31",
   "summary": "Wave 3B2: migrate usage/agenttasks/commitlist/filelist/splash to view.json",
