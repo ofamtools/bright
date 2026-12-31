@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.301","since":"v0.3.300",
+"settings":[
+{"what":"new","now":{"id":"helpers.stagger_overlap_sec","title":"Helpers: Seconds Between Overlapping Starts","value":45}}
+,{"what":"new","now":{"id":"helpers.stagger_sec","title":"Helpers: Seconds Between Starts","value":60}}
+]},
 {"version":"v0.3.300","since":"v0.3.299"},
 {"version":"v0.3.299","since":"v0.3.298"},
 {"version":"v0.3.298","since":"v0.3.297",

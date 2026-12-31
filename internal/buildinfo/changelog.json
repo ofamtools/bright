@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.301",
+  "date": "2026-12-30",
+  "summary": "Helpers: stagger start times 60s apart (45s on overlap)",
+  "changes": [
+    {
+      "text": "Helpers: stagger start times 60s apart (45s on overlap)",
+      "look": "Adds helpers.stagger_sec (default 60s) and helpers.stagger_overlap_sec (default 45s) to stagger background helper startups and runtime AskAI starts without stampedes."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.300",
   "date": "2026-12-30",
   "summary": "Dashboard: Enter opens record via noun opensOn SSOT (stop jumping to dots)",

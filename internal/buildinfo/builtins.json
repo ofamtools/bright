@@ -1,4 +1,4 @@
-{"version":"v0.3.300",
+{"version":"v0.3.301",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -494,6 +494,8 @@
 ,{"id":"git.track_repos","title":"Track Git Repos","value":true}
 ,{"id":"helpers.keep_text_days","title":"Helpers: Keep Texts for Days","value":30}
 ,{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,gemini,antigravity,omp"}
+,{"id":"helpers.stagger_overlap_sec","title":"Helpers: Seconds Between Overlapping Starts","value":45}
+,{"id":"helpers.stagger_sec","title":"Helpers: Seconds Between Starts","value":60}
 ,{"id":"history.event_retention_days","title":"Event Ledger Retention Days","value":30}
 ,{"id":"history.include_navigation","title":"Include Navigation in Action History","value":false}
 ,{"id":"history.keep_all","title":"Keep Every Change in the History","value":false}
