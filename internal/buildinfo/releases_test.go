@@ -50,7 +50,7 @@ func TestEveryReleaseSinceQueueIsCompared(t *testing.T) {
 			continue
 		}
 		if _, found := Release(entry.Version); !found {
-			t.Errorf("%s is in changelog.json without a comparison in %s; run: go run ./cmd/bright release compare --version %s", entry.Version, releasesFile, entry.Version)
+			t.Errorf("%s is in changelog.json without a comparison in %s; run: go run ./cmd/mabu release compare --version %s", entry.Version, releasesFile, entry.Version)
 		}
 	}
 }

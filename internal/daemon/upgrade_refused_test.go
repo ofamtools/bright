@@ -24,8 +24,8 @@ func TestFailedUpgradeKeepsThePanes(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	in := func(name string) string { return filepath.Join(dir, name) }
 	db, sock, old, good := in("b.db"), in("b.sock"), in("old"), in("good")
-	buildBrightBinary(t, old, "v0.3.6", "aaa1111")
-	buildBrightBinary(t, good, "v0.3.7", "bbb2222")
+	buildMabuBinary(t, old, "v0.3.6", "aaa1111")
+	buildMabuBinary(t, good, "v0.3.7", "bbb2222")
 	c, err := EnsureRunningWithExe(db, sock, old)
 	if err != nil {
 		t.Fatal(err)

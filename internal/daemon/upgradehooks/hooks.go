@@ -175,18 +175,14 @@ func emitPostUpdate(ctx context.Context, st *store.Store, rep *Report, cb func(R
 	}
 }
 
-// DefaultHookDirs returns repo scripts/release/post-update, ~/.config/mabuchii/post-update,
-// and ~/.config/bright/post-update.
+// DefaultHookDirs returns repo scripts/release/post-update and ~/.config/mabuchii/post-update.
 func DefaultHookDirs(repoRoot, homeDir string) []string {
 	var dirs []string
 	if strings.TrimSpace(repoRoot) != "" {
 		dirs = append(dirs, filepath.Join(repoRoot, "scripts", "release", "post-update"))
 	}
 	if strings.TrimSpace(homeDir) != "" {
-		dirs = append(dirs,
-			filepath.Join(homeDir, ".config", "mabuchii", "post-update"),
-			filepath.Join(homeDir, ".config", "bright", "post-update"),
-		)
+		dirs = append(dirs, filepath.Join(homeDir, ".config", "mabuchii", "post-update"))
 	}
 	return dedupeDirs(dirs)
 }
@@ -245,7 +241,7 @@ func HookRecordID(name string) string {
 	return strings.TrimRight(b.String(), "-")
 }
 
-// DetectRepoRoot locates the Mabuchii/Mabuchii repo root from stored repo records or workDir/cwd.
+// DetectRepoRoot locates the Mabuchii repo root from stored repo records or workDir/cwd.
 func DetectRepoRoot(ctx context.Context, st *store.Store, workDir string) string {
 	if st != nil {
 		if repos, err := st.List(ctx, domain.Query{Kind: "repo"}); err == nil {

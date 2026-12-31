@@ -106,7 +106,7 @@ func (i Info) RunningRelease() string {
 	return i.Version
 }
 
-// IsOwnRemote is true for a git remote of the repo of Mabuchii (or legacy Mabuchii) itself:
+// IsOwnRemote is true for a git remote of the repo of Mabuchii itself:
 // git@host:owner/name.git is the same as https://host/owner/name.
 func IsOwnRemote(remote string) bool {
 	if remote == "" {
@@ -122,7 +122,7 @@ func IsOwnRemote(remote string) bool {
 		return strings.ToLower(strings.TrimSuffix(strings.Replace(url, ":", "/", 1), ".git"))
 	}
 	got := plain(remote)
-	return got == plain(Current().RepoURL) || got == plain("https://github.com/ofamtools/bright")
+	return got == plain(Current().RepoURL)
 }
 
 // NewerThanRunning is true for a release that came after this one. No release is newer than a

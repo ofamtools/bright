@@ -22,28 +22,30 @@ func TestResolveExecutablePathRespectsPathOrder(t *testing.T) {
 		}
 		return p
 	}
-	earlierBright := writeExe(first, "bright")
+	_ = writeExe(first, "bright")
 	laterMabu := writeExe(second, "mabu")
 
-	// Earlier PATH directory's bright must win over later PATH directory's mabu.
+	// Obsolete bright binaries are ignored, so resolution falls through to later PATH mabu.
 	t.Setenv("PATH", first+string(os.PathListSeparator)+second)
 	got, err := ResolveExecutablePath()
 	if err != nil {
 		t.Fatalf("ResolveExecutablePath: %v", err)
 	}
-	if got != earlierBright {
-		t.Fatalf("ResolveExecutablePath() = %q, want earlier PATH bright %q (not later mabu %q)", got, earlierBright, laterMabu)
+	if got != laterMabu {
+		t.Fatalf("ResolveExecutablePath() = %q, want later PATH mabu %q (ignoring obsolete bright)", got, laterMabu)
 	}
 
-	// Within the same directory, precedence is mabu > mab > mabuchii > bright.
+	// Earlier PATH directory's mabuchii must win over later PATH directory's mabu.
 	earlierMabuchii := writeExe(first, "mabuchii")
 	got, err = ResolveExecutablePath()
 	if err != nil {
-		t.Fatalf("ResolveExecutablePath same dir: %v", err)
+		t.Fatalf("ResolveExecutablePath earlier dir: %v", err)
 	}
 	if got != earlierMabuchii {
-		t.Fatalf("ResolveExecutablePath() = %q, want same-dir mabuchii %q", got, earlierMabuchii)
+		t.Fatalf("ResolveExecutablePath() = %q, want earlier PATH mabuchii %q (not later mabu %q)", got, earlierMabuchii, laterMabu)
 	}
+
+	// Within the same directory, precedence is mabu > mab > mabuchii.
 	earlierMab := writeExe(first, "mab")
 	got, err = ResolveExecutablePath()
 	if err != nil {
@@ -68,7 +70,7 @@ func TestResolveExecutablePathSkipsEmptyAndRelativeEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	cwd, abs := filepath.Join(root, "cwd"), filepath.Join(root, "abs")
-	want := filepath.Join(abs, "bright")
+	want := filepath.Join(abs, "mabuchii")
 	for _, p := range []string{filepath.Join(cwd, "mabu"), filepath.Join(cwd, "sub", "mabu"), filepath.Join(cwd, "mab"), filepath.Join(cwd, "sub", "mab"), want} {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)

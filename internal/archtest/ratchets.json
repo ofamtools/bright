@@ -28,7 +28,6 @@
     "packages": {}
   },
   "packages": {
-    "cmd/bright": 5,
     "internal/agenthook": 118,
     "internal/app": 44383,
     "internal/archtest": 298,

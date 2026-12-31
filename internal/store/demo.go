@@ -122,8 +122,8 @@ func SeedDemo(ctx context.Context, s *Store) error {
 	}
 
 	if err := ensure(ctx, s, "video", "vid-01", map[string]any{
-		"title":      "bright-demo-60fps-capture.mp4",
-		"path":       "~/Movies/bright-demo-60fps-capture.mp4",
+		"title":      "mabuchii-demo-60fps-capture.mp4",
+		"path":       "~/Movies/mabuchii-demo-60fps-capture.mp4",
 		"duration":   "02:14",
 		"resolution": "3456x2234",
 		"status":     "raw",
@@ -250,7 +250,7 @@ func SeedDemo(ctx context.Context, s *Store) error {
 	}
 
 	// Demo first-class Projects (with icon, color, themeId, and M:N links across tasks & artifacts)
-	if err := ensure(ctx, s, "project", "proj-bright", map[string]any{
+	if err := ensure(ctx, s, "project", "proj-mabuchii", map[string]any{
 		"title":       "Mabuchii Core",
 		"icon":        "✦",
 		"color":       "violet",
@@ -272,13 +272,13 @@ func SeedDemo(ctx context.Context, s *Store) error {
 	}
 
 	// Wire semantic relations
-	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
-	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-04"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
-	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-05"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
-	_, _ = s.Relate(ctx, domain.Ref{Kind: "link", ID: "lnk-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-mabuchii"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-04"}, "in_project", domain.Ref{Kind: "project", ID: "proj-mabuchii"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-05"}, "in_project", domain.Ref{Kind: "project", ID: "proj-mabuchii"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "link", ID: "lnk-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-mabuchii"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "link", ID: "lnk-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-tui-perf"}, nil)
-	_, _ = s.Relate(ctx, domain.Ref{Kind: "document", ID: "doc-arch"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
-	_, _ = s.Relate(ctx, domain.Ref{Kind: "document", ID: "doc-state"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "document", ID: "doc-arch"}, "in_project", domain.Ref{Kind: "project", ID: "proj-mabuchii"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "document", ID: "doc-state"}, "in_project", domain.Ref{Kind: "project", ID: "proj-mabuchii"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "snippet", ID: "snp-diff"}, "in_project", domain.Ref{Kind: "project", ID: "proj-tui-perf"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "tracks", domain.Ref{Kind: "pr", ID: "pr-142"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "has_artifact", domain.Ref{Kind: "document", ID: "doc-arch"}, nil)

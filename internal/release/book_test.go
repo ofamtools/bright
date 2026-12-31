@@ -46,7 +46,7 @@ func newLab(t *testing.T) *lab {
 	}
 	l.st, l.b, l.repo = st, NewBook(st), filepath.Join(l.dir, "repo")
 	l.git("init", "-q", "-b", "main", ".")
-	l.make("repo", "shop", map[string]any{"title": "Shop", "path": l.repo, "remote": "git@github.com:ofamtools/bright.git"})
+	l.make("repo", "shop", map[string]any{"title": "Shop", "path": l.repo, "remote": "git@github.com:ofamtools/mabuchii.git"})
 	l.make("pipeline", "wash", map[string]any{"title": "Wash", "steps": steps()})
 	l.make("queue", "basket", map[string]any{"title": "Basket", "repoId": "shop", "runPipelineId": "wash"})
 	return l

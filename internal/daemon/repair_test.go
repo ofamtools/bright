@@ -128,8 +128,8 @@ func TestUpgradeKeepsFinishedTurnsFinished(t *testing.T) {
 		t.Skip("builds the real binary")
 	}
 	dir := shortDir(t)
-	bin, sock, db := filepath.Join(dir, "bright"), filepath.Join(dir, "b.sock"), filepath.Join(dir, "bright.db")
-	buildBrightBinary(t, bin, "v0.0.1", "aaa1111")
+	bin, sock, db := filepath.Join(dir, "mabu"), filepath.Join(dir, "m.sock"), filepath.Join(dir, "mabuchii.db")
+	buildMabuBinary(t, bin, "v0.0.1", "aaa1111")
 	c, err := EnsureRunningWithExe(db, sock, bin)
 	if err != nil {
 		t.Fatal(err)

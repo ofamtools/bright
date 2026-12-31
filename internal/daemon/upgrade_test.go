@@ -19,7 +19,7 @@ import (
 )
 
 // TestRealBinaryExecUpgradePreservesLivePTYs compiles two distinct versions of
-// the real `bright` binary (v0.3.6 -> v0.3.7), boots a detached daemon, spawns
+// the real `mabu` binary (v0.3.6 -> v0.3.7), boots a detached daemon, spawns
 // a live interactive shell pane with in-memory state (shell PID + shell variable),
 // executes a real in-place `syscall.Exec` upgrade via UpgradeIfNeeded, and proves:
 //   - Daemon PID is preserved, version upgrades to v0.3.7, generation advances 1 -> 2
@@ -33,18 +33,18 @@ func TestRealBinaryExecUpgradePreservesLivePTYs(t *testing.T) {
 	}
 
 	// Short /tmp path keeps Unix socket under macOS's 104-byte sun_path limit.
-	dir, err := os.MkdirTemp("/tmp", "bright-exec-*")
+	dir, err := os.MkdirTemp("/tmp", "mabu-exec-*")
 	if err != nil {
 		t.Fatalf("mkdirtemp: %v", err)
 	}
 	defer os.RemoveAll(dir)
 
-	binV1 := filepath.Join(dir, "bright-v1")
-	binV2 := filepath.Join(dir, "bright-v2")
-	buildBrightBinary(t, binV1, "v0.3.6", "aaa1111")
-	buildBrightBinary(t, binV2, "v0.3.7", "bbb2222")
+	binV1 := filepath.Join(dir, "mabu-v1")
+	binV2 := filepath.Join(dir, "mabu-v2")
+	buildMabuBinary(t, binV1, "v0.3.6", "aaa1111")
+	buildMabuBinary(t, binV2, "v0.3.7", "bbb2222")
 
-	dbPath := filepath.Join(dir, "bright.db")
+	dbPath := filepath.Join(dir, "mabuchii.db")
 	sockPath := filepath.Join(dir, "b.sock")
 
 	// Start real daemon v1.
@@ -199,13 +199,13 @@ func waitProcessGone(t *testing.T, pane string, pid, daemonPID int) {
 // and has live panes, UpgradeIfNeeded refuses to kill them and returns
 // ErrLegacyDaemonHasLivePanes instead of calling daemon.stop.
 func TestUpgradeIfNeededNeverKillsLivePanesOnLegacyDaemon(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "bright-leg-*")
+	dir, err := os.MkdirTemp("/tmp", "mabu-leg-*")
 	if err != nil {
 		t.Fatalf("mkdirtemp: %v", err)
 	}
 	defer os.RemoveAll(dir)
 	sockPath := filepath.Join(dir, "legacy.sock")
-	dbPath := filepath.Join(dir, "bright.db")
+	dbPath := filepath.Join(dir, "mabuchii.db")
 
 	ln, err := net.Listen("unix", sockPath)
 	if err != nil {
@@ -271,7 +271,7 @@ func TestUpgradeIfNeededNeverKillsLivePanesOnLegacyDaemon(t *testing.T) {
 	}
 }
 
-func buildBrightBinary(t *testing.T, outPath, version, commit string) {
+func buildMabuBinary(t *testing.T, outPath, version, commit string) {
 	t.Helper()
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -283,7 +283,7 @@ func buildBrightBinary(t *testing.T, outPath, version, commit string) {
 	cmd.Env = append(os.Environ(), "GOWORK=off")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("build bright %s: %v\n%s", version, err, string(out))
+		t.Fatalf("build mabu %s: %v\n%s", version, err, string(out))
 	}
 }
 
