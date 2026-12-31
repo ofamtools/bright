@@ -11,6 +11,17 @@
       "shortLabel": "list tabs"
     },
     {
+      "id": "ui.nav.jump_unread",
+      "noun": "ui",
+      "verb": "nav_jump_unread",
+      "title": "Jump to Unread in Nav",
+      "description": "Preview the next unread pane in the navigation rail, wrapping to the first. If there are none, cycle through unread pages.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "next unread",
+      "surface": "window"
+    },
+    {
       "id": "ui.tabs.focus",
       "noun": "ui",
       "verb": "tabs_focus",

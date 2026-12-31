@@ -2,7 +2,9 @@ package app
 
 import (
 	"cmp"
+	_ "embed"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -391,20 +393,65 @@ func (a *App) sideNavItemByID(id string) (page.SideNavItem, bool) {
 	return page.SideNavItem{}, false
 }
 
+func unreadSideItem(section, id string) bool {
+	return section == "unread" || strings.HasPrefix(id, unreadPanePrefix) || strings.HasPrefix(id, "unread:")
+}
+
 func (a *App) activeSideNavTarget() string {
-	nav := a.activeSideNav()
-	first := ""
-	for _, sec := range nav.Sections {
+	var previous, first, unread string
+	for _, sec := range a.activeSideNav().Sections {
 		for _, item := range sec.Items {
-			if first == "" {
-				first = sideNavTarget(item.ID)
+			target := sideNavTarget(item.ID)
+			if unreadSideItem(sec.ID, item.ID) {
+				unread = cmp.Or(unread, target)
+				continue
 			}
 			if item.Active {
-				return sideNavTarget(item.ID)
+				return target
+			}
+			if target == a.sideTabs.Row() {
+				previous = target
+			}
+			first = cmp.Or(first, target)
+		}
+	}
+	return cmp.Or(previous, first, unread)
+}
+
+//go:embed nav_unread_empty.txt
+var navUnreadEmpty string
+
+func (a *App) jumpUnread() string {
+	var targets []string
+	for _, sec := range a.activeSideNav().Sections {
+		for _, item := range sec.Items {
+			if unreadSideItem(sec.ID, item.ID) {
+				targets = append(targets, sideNavTarget(item.ID))
 			}
 		}
 	}
-	return first
+	if len(targets) == 0 {
+		for _, row := range a.sideRows() {
+			if !row.head && row.page.Kind == "page" && row.page.Sign != "" {
+				targets = append(targets, row.target)
+			}
+		}
+		if len(targets) == 0 {
+			return strings.TrimSpace(navUnreadEmpty)
+		}
+		if !a.pagesAccordionOpen() {
+			a.togglePagesAccordion()
+		}
+	}
+	if a.sideTabs.HasKeys() {
+		// Moving within the rail must preserve the origin for cancel.
+		next := (slices.Index(targets, a.sideTabs.Row()) + 1) % len(targets)
+		a.sideTabs.GoTo(targets[next])
+	} else {
+		a.sideTabs.Enter(targets[0])
+	}
+	a.previewSideTab(a.sideTabs.Row())
+	return ""
 }
 
 // focusSideTabsFromStage puts focus into the unified left rail from the main stage,
@@ -503,7 +550,7 @@ func (a *App) activateSideNavItem(id string, preview bool) bool {
 	if paneID, ok := strings.CutPrefix(id, unreadPanePrefix); ok {
 		if preview {
 			if a.ui.onPage(pageByPane) || a.ui.onPage(pageAgents) {
-				a.tellShown(page.SideNavSelect{ID: "panes:" + paneID, Preview: true})
+				a.tellShown(page.SideNavSelect{ID: paneID, Preview: true})
 			}
 			return false
 		}
@@ -511,7 +558,7 @@ func (a *App) activateSideNavItem(id string, preview bool) bool {
 		if !a.ui.onPage(pageByPane) && !a.ui.onPage(pageAgents) {
 			a.switchPage(pageByPane)
 		}
-		a.tellShown(page.SideNavSelect{ID: "panes:" + paneID, Preview: false})
+		a.tellShown(page.SideNavSelect{ID: paneID, Preview: false})
 		return false
 	}
 	if !preview {

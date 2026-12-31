@@ -425,3 +425,64 @@ func TestSideGroupStartsFollowSelectableHeadsAndSections(t *testing.T) {
 		t.Fatalf("selectable head should own the group: %v", starts)
 	}
 }
+
+func TestReturningToRailPrefersActivePaneOverItsUnreadShortcut(t *testing.T) {
+	u := newSideTabsUI(t, 180, 44)
+	u.mux.add("p-done", "Worker", "", "idle")
+	u.add("turn", "tr-done", map[string]any{
+		"paneId": "p-done", "prompt": "Ship it", "response": "Done.", "status": "done", "harness": "claude", "unread": true,
+	})
+	u.a.refreshCacheIfNeeded()
+	u.a.switchPage(pageByPane)
+	u.screen()
+	if it, ok := u.a.sideNavItemByID(unreadPanePrefix + "p-done"); !ok || !it.Active {
+		t.Fatal("expected active pane to appear in UNREAD")
+	}
+	u.a.focusSideTabsFromStage()
+	if !u.a.sideTabsFocused() || u.a.sideTabs.Row() != sideNavTarget("panes:p-done") {
+		t.Fatalf("return to rail selected %q, want the active PANES row", u.a.sideTabs.Row())
+	}
+}
+
+func TestJumpUnreadCyclesWithoutReadingFromStageAndRail(t *testing.T) {
+	u := newSideTabsUI(t, 180, 44)
+	for _, id := range []string{"alpha", "beta"} {
+		u.mux.add(id, id, "", "idle")
+		u.add("turn", "tr-"+id, map[string]any{
+			"paneId": id, "prompt": "Ship it", "response": "Done.", "status": "done", "harness": "claude", "unread": true,
+		})
+	}
+	u.a.refreshCacheIfNeeded()
+	u.a.switchPage(pageByPane)
+	u.screen()
+	nav := u.a.activeSideNav()
+	if len(nav.Sections) == 0 || nav.Sections[0].ID != "unread" || len(nav.Sections[0].Items) != 2 {
+		t.Fatalf("expected two unread panes, got %+v", nav.Sections)
+	}
+	for _, i := range []int{0, 1, 0} {
+		u.press("g", "]")
+		want := sideNavTarget(nav.Sections[0].Items[i].ID)
+		if !u.a.sideTabsFocused() || u.a.sideTabs.Row() != want {
+			t.Fatalf("jump selected %q, want %q", u.a.sideTabs.Row(), want)
+		}
+	}
+	for _, id := range []string{"alpha", "beta"} {
+		if !u.get("turn", "tr-"+id).BoolProp("unread") {
+			t.Fatalf("preview marked %s read", id)
+		}
+	}
+}
+
+func TestJumpUnreadFallsBackToAgentPages(t *testing.T) {
+	u := newSideTabsUI(t, 180, 44)
+	res, handled, err := u.a.handleUIAction("ui.nav.jump_unread", nil)
+	if !handled || err != nil || res.Message != "No unread items in nav" || u.a.sideTabsFocused() {
+		t.Fatalf("empty jump: handled=%t, message=%q, err=%v", handled, res.Message, err)
+	}
+	u.make("Audit")
+	u.screen()
+	u.press("g", "]")
+	if !u.a.sideTabsFocused() || u.a.sideTabs.Row() != "page:audit" {
+		t.Fatalf("jump selected %q, want unread Audit page", u.a.sideTabs.Row())
+	}
+}

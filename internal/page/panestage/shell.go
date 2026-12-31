@@ -150,13 +150,12 @@ func (s *Shell) Sync(list panenav.List) int {
 		s.navKey = list.Items[i].Key
 		return i
 	}
-	s.navKey = list.Items[0].Key
-	if !list.Items[0].IsPage() {
-		s.paneID = list.Items[0].PaneID
-	} else {
-		s.paneID = ""
-	}
-	return 0
+	// A missing selection should not make the unread shortcut the default.
+	i := max(0, slices.IndexFunc(list.Items, func(it panenav.Item) bool {
+		return it.Section != panenav.SecUnread && !it.IsPage()
+	}))
+	s.navKey, s.paneID = list.Items[i].Key, list.Items[i].PaneID
+	return i
 }
 
 // SelectIndex focuses rail row idx and updates navKey/paneID (resetting stage scroll when pane changes).

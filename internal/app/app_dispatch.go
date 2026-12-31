@@ -290,6 +290,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.pins":
 		a.openPagePinsEditor()
 		return dispatch.Result{Message: "Opened Page Pins & Tailored Editors"}, true, nil
+	case "ui.nav.jump_unread":
+		return dispatch.Result{Message: a.jumpUnread()}, true, nil
 	case "ui.nav.back":
 		a.navBack()
 		return dispatch.Result{Message: "History back"}, true, nil
