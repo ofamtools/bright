@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.329",
+  "date": "2026-12-30",
+  "summary": "SSOT Wave 4A: migrate 6 KeysFirst pages, fix Dashboard clashes, close final 15 encapsulation vio…",
+  "changes": [
+    {
+      "text": "SSOT Wave 4A: migrate 6 KeysFirst pages, fix Dashboard clashes, close final 15 encapsulation vio…",
+      "look": "Closes final 15 undotree encapsulation violations, resolves 3 Dashboard binding clashes, strips remaining minor.page.* redundant page== guards, and migrates 6 KeysFirst pages into minor.page.* with lo"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.328",
   "date": "2026-12-30",
   "summary": "Never attach to a hidden pane (termVisible guard + runtime invariant)",
