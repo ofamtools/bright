@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.468","since":"v0.3.467",
+"settings":[
+{"what":"new","now":{"id":"ui.reply_advances_to_latest_turn","title":"Advance Card to Latest Turn on Reply","value":true}}
+]},
 {"version":"v0.3.467","since":"v0.3.466",
 "settings":[
 {"what":"new","now":{"id":"signals.auto_update_spawned_agent_tasks","title":"Auto-Update Spawned Agent Tasks","value":true}}

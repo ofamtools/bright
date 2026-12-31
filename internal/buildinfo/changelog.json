@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.468",
+  "date": "2026-12-31",
+  "summary": "Advance pane and lane cards to latest turn on reply submit",
+  "changes": [
+    {
+      "text": "Advance pane and lane cards to latest turn on reply submit",
+      "look": "Submitting a reply from the reply box (r), expanded card modal, or Dashboard Omni-Composer (#re:) now advances pane/lane cards across Feed, Tasks > Threads, By Pane, and Agents to the newly started tu"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.467",
   "date": "2026-12-31",
   "summary": "Stop spurious agen-tag creation and sync spawned agent_task status on turn end",

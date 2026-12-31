@@ -1,4 +1,4 @@
-{"version":"v0.3.467",
+{"version":"v0.3.468",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1664,6 +1664,7 @@
 ,{"id":"ui.release_on_records","title":"Records: Say Which Release","value":true}
 ,{"id":"ui.release_timing_page","title":"Release Timing History Page","value":true}
 ,{"id":"ui.releases_page","title":"Releases: Tab beside Pipelines","value":true}
+,{"id":"ui.reply_advances_to_latest_turn","title":"Advance Card to Latest Turn on Reply","value":true}
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
 ,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
 ,{"id":"ui.runs_stable_pane_order","title":"Pipelines: Stable At Work Order","value":true}
