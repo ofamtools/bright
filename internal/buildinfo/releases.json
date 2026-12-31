@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.447","since":"v0.3.446",
+"settings":[
+{"what":"new","now":{"id":"agent_tasks.extract_my_questions","title":"Auto-Log Owner Questions (My Questions)","value":true}}
+,{"what":"new","now":{"id":"hooks.session_start_auto_prime","title":"Auto-Inject Prime on Session Start","value":true}}
+,{"what":"new","now":{"id":"hooks.session_start_prime_max_bytes","title":"Session Start Prime Max Bytes","value":8192}}
+]},
 {"version":"v0.3.446","since":"v0.3.445"},
 {"version":"v0.3.445","since":"v0.3.444",
 "settings":[

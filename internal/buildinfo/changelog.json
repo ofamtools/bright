@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.447",
+  "date": "2026-12-31",
+  "summary": "Deterministic Wave A: SessionStart auto-mabu prime & unified my_question+agent_task extractor",
+  "changes": [
+    {
+      "text": "Deterministic Wave A: SessionStart auto-mabu prime & unified my_question+agent_task extractor",
+      "look": "Auto-injects mabu prime context via SessionStart hooks (hooks.session_start_auto_prime) across Claude/Gemini/Codex/OMP/Pi and extends the owner-turn extractor to log My Questions (questionKind=my_ques"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.446",
   "date": "2026-12-31",
   "summary": "Fix CI Wave 1: resolve all 8 archtest & contract gate failures",
