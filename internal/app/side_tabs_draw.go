@@ -19,6 +19,15 @@ import (
 
 const sideZone = "side" // the kind of the click zones of the list
 
+// winPrefixKey begins the steps between the parts of the window. No binding holds it: sideTabsKey
+// and the window prefix take it themselves.
+const winPrefixKey = "ctrl+w"
+
+// sideWaysOut names the keys that lead from the list into the page, and back to where it was.
+func sideWaysOut() string {
+	return page.FormatKeyHint(nil, "  ", page.KeyHint{Key: winPrefixKey + " l", Label: "stage"}, page.KeyHint{Key: "esc", Label: "back"})
+}
+
 // drawSideTabs draws the list over the left edge of the window, w columns wide.
 func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 	h, folded, keys := sh-1, w <= foldedTabs, a.sideTabsFocused()
@@ -81,9 +90,9 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 		} else if strings.HasPrefix(a.sideTabs.Row(), sideActionTargetPrefix) {
 			hints = []string{"enter/space run", "j/k move  esc back"}
 		} else if a.unifiedSideNavActive() && a.sideTabs.Row() == pagesAccordionTarget {
-			hints = []string{"enter/space toggle pages", "ctrl+w l stage  esc back"}
+			hints = []string{"enter/space toggle pages", sideWaysOut()}
 		} else if a.unifiedSideNavActive() && strings.HasPrefix(a.sideTabs.Row(), sideNavItemPrefix) {
-			hints = []string{"j/k preview  l/enter open", "ctrl+w l stage  esc back"}
+			hints = []string{"j/k preview  l/enter open", sideWaysOut()}
 		} else if a.ui.ownPageOrder() {
 			hints = append([]string{"J K move   N group", "- hide     + hidden"}, hints...)
 			// The first new page stays in sight: below the header and the main pages it needs

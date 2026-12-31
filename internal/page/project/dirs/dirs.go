@@ -105,6 +105,27 @@ func (d Entry) HasRecord() bool       { return d.hasRec }
 func (d Entry) IsBase() bool          { return d.isBase }
 func (d Entry) IsCWD() bool           { return d.isCWD }
 
+// attach keeps the first record that is known for the directory.
+func (d *Entry) attach(rec *domain.Record) {
+	if rec != nil && !d.hasRec {
+		d.record, d.hasRec = *rec, true
+	}
+}
+
+// classify marks the directory as base or as sparse.
+func (d *Entry) classify(base bool) { d.isBase = base }
+
+// compare puts the project's cwd first, and the rest in the order of their paths.
+func (d Entry) compare(o Entry) int {
+	if d.isCWD != o.isCWD {
+		if d.isCWD {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Compare(d.path, o.path)
+}
+
 // Label returns a readable display label for the directory pill.
 func (d Entry) Label() string {
 	if d.hasRec {
@@ -153,9 +174,7 @@ func Classify(proj domain.Record, dirRecs []domain.Record) (base, sparse []Entry
 			byPath[cp] = e
 			order = append(order, cp)
 		}
-		if rec != nil && !e.hasRec {
-			e.record, e.hasRec = *rec, true
-		}
+		e.attach(rec)
 	}
 	add(cwd, nil)
 	for _, key := range []string{"baseDirs", "sparseDirs", "dirs"} {
@@ -171,29 +190,21 @@ func Classify(proj domain.Record, dirRecs []domain.Record) (base, sparse []Entry
 	for _, cp := range order {
 		e := byPath[cp]
 		switch {
-		case expBase[cp] || (!expSparse[cp] && e.isCWD):
-			e.isBase = true
+		case expBase[cp] || (!expSparse[cp] && e.IsCWD()):
+			e.classify(true)
 		case expSparse[cp]:
-			e.isBase = false
+			e.classify(false)
 		default:
-			e.isBase = !slices.ContainsFunc(order, func(other string) bool { return isSubPath(cp, other) })
+			e.classify(!slices.ContainsFunc(order, func(other string) bool { return isSubPath(cp, other) }))
 		}
-		if e.isBase {
+		if e.IsBase() {
 			base = append(base, *e)
 		} else {
 			sparse = append(sparse, *e)
 		}
 	}
-	slices.SortStableFunc(base, func(a, b Entry) int {
-		if a.isCWD != b.isCWD {
-			if a.isCWD {
-				return -1
-			}
-			return 1
-		}
-		return cmp.Compare(a.path, b.path)
-	})
-	slices.SortStableFunc(sparse, func(a, b Entry) int { return cmp.Compare(a.path, b.path) })
+	slices.SortStableFunc(base, Entry.compare)
+	slices.SortStableFunc(sparse, func(a, b Entry) int { return cmp.Compare(a.Path(), b.Path()) })
 	return base, sparse
 }
 
@@ -206,17 +217,17 @@ func TogglePatch(proj domain.Record, targetPath string, base, sparse []Entry) []
 	var nextBase, nextSparse []string
 	becameBase := false
 	for _, d := range base {
-		if d.path == cp {
-			nextSparse = append(nextSparse, d.path)
+		if d.Path() == cp {
+			nextSparse = append(nextSparse, d.Path())
 		} else {
-			nextBase = append(nextBase, d.path)
+			nextBase = append(nextBase, d.Path())
 		}
 	}
 	for _, d := range sparse {
-		if d.path == cp {
-			nextBase, becameBase = append(nextBase, d.path), true
+		if d.Path() == cp {
+			nextBase, becameBase = append(nextBase, d.Path()), true
 		} else {
-			nextSparse = append(nextSparse, d.path)
+			nextSparse = append(nextSparse, d.Path())
 		}
 	}
 	if !slices.Contains(nextBase, cp) && !slices.Contains(nextSparse, cp) {
@@ -240,11 +251,11 @@ func SetCWDPatch(proj domain.Record, targetPath string, base, sparse []Entry) []
 	}
 	var nextBase, nextSparse []string
 	for _, d := range base {
-		nextBase = append(nextBase, d.path)
+		nextBase = append(nextBase, d.Path())
 	}
 	for _, d := range sparse {
-		if d.path != cp {
-			nextSparse = append(nextSparse, d.path)
+		if d.Path() != cp {
+			nextSparse = append(nextSparse, d.Path())
 		}
 	}
 	if !slices.Contains(nextBase, cp) {

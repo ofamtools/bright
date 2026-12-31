@@ -22,7 +22,7 @@ func (x *reader) prompts() list {
 		if rec.BoolProp("pinned") {
 			e.rank, e.in = 0, append(e.in, board.Pinned)
 		}
-		l.entries = append(l.entries, e)
+		l.put(e)
 	}
 	return l
 }

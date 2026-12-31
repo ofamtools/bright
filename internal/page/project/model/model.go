@@ -62,6 +62,14 @@ func (d DotEntry) Title() string         { return d.title }
 func (d DotEntry) Status() string        { return d.status }
 func (d DotEntry) UpdatedAt() time.Time  { return d.updatedAt }
 
+// before orders dots newest first.
+func (d DotEntry) before(o DotEntry) bool {
+	if !d.updatedAt.Equal(o.updatedAt) {
+		return d.updatedAt.After(o.updatedAt)
+	}
+	return d.record.Ref().String() < o.record.Ref().String()
+}
+
 // Item is one clickable/focusable ref-pill item inside a Project Show section card.
 type Item struct {
 	key, icon, kindLabel, color, title, badge, dirPath string
@@ -97,6 +105,51 @@ func (i Item) Reviewable() bool      { return i.reviewable }
 // PillLabel formats an item as "(ICON NOUN_NAME) Title".
 func (i Item) PillLabel() string {
 	return "(" + strings.TrimSpace(i.icon+" "+i.kindLabel) + ") " + i.title
+}
+
+// curated is the item with its place in the project context: dismissed, official or, with
+// neither, suggested with its score as the badge.
+func (i Item) curated(official, dismissed bool, score int) Item {
+	i.isDismissed, i.isOfficial, i.isSuggested = dismissed, official, !dismissed && !official
+	switch {
+	case dismissed:
+		i.badge = cmp.Or(i.badge, "DISMISSED")
+	case i.isSuggested && score > 0:
+		i.badge = fmt.Sprintf("×%d", score)
+	}
+	return i
+}
+
+// matches reports whether the kind filter and the lower-case search q leave the item.
+func (i Item) matches(filterKind, q string) bool {
+	if filterKind != "" && i.record.Kind != filterKind && !(filterKind == "dir" && i.isDir) {
+		return false
+	}
+	return q == "" || strings.Contains(strings.ToLower(i.title+" "+i.kindLabel+" "+i.badge+" "+i.dirPath+" "+i.record.StringProp("url")+" "+i.record.StringProp("path")), q)
+}
+
+func (i Item) newerThan(o Item) bool { return i.record.UpdatedAt.After(o.record.UpdatedAt) }
+
+// standsBefore orders pinned items first, then starred ones, then the newest.
+func (i Item) standsBefore(o Item) bool {
+	if i.pinned != o.pinned {
+		return i.pinned
+	}
+	if i.starred != o.starred {
+		return i.starred
+	}
+	return i.newerThan(o)
+}
+
+// usedMoreThan orders by reference count, then starred items first, then the newest.
+func (i Item) usedMoreThan(o Item) bool {
+	if i.freq != o.freq {
+		return i.freq > o.freq
+	}
+	if i.starred != o.starred {
+		return i.starred
+	}
+	return i.newerThan(o)
 }
 
 // Section is one bordered card on the Project Show page, paginated by ui.project_page_size.
@@ -189,17 +242,12 @@ func Build(s page.Snapshot, projID, tab, filterKind, groupMode, search string, p
 			isOff := !isDis && (offSet[refStr] || rs == stContext || rec.BoolProp("pinned") || strings.TrimSpace(rec.StringProp("promptId")) != "")
 			score := freq[rec.Ref()] + dirs.IntProp(rec, "useCount")
 
-			it := makeItem(s, rec, score, inRev)
-			it.isDismissed, it.isOfficial, it.isSuggested = isDis, isOff, !isDis && !isOff
+			it := makeItem(s, rec, score, inRev).curated(isOff, isDis, score)
 			if isDis {
-				it.badge = cmp.Or(it.badge, "DISMISSED")
 				dismissedItems = append(dismissedItems, it)
 			} else if isOff {
 				officialItems = append(officialItems, it)
 			} else {
-				if score > 0 {
-					it.badge = fmt.Sprintf("×%d", score)
-				}
 				suggestedItems = append(suggestedItems, it)
 			}
 			if inRev {
@@ -231,7 +279,7 @@ func Build(s page.Snapshot, projID, tab, filterKind, groupMode, search string, p
 			continue
 		}
 		track(rec)
-		if it := makeTaskItem(s, rec); it.done {
+		if it := makeTaskItem(s, rec); it.Done() {
 			doneTasks = append(doneTasks, it)
 		} else {
 			openTasks = append(openTasks, it)
@@ -283,7 +331,7 @@ func Build(s page.Snapshot, projID, tab, filterKind, groupMode, search string, p
 	}
 	var sections []Section
 	add := func(sec Section) {
-		if len(sec.items) > 0 {
+		if sec.Total() > 0 {
 			sections = append(sections, sec)
 		}
 	}
@@ -338,7 +386,7 @@ func groupByType(prefix, head, sub, tone string, items []Item, ps int, pages map
 	byKind := map[string][]Item{}
 	var order []string
 	for _, it := range items {
-		k := it.record.Kind
+		k := it.Record().Kind
 		if _, ok := byKind[k]; !ok {
 			order = append(order, k)
 		}
@@ -399,12 +447,7 @@ func buildProjectDots(s page.Snapshot, proj domain.Record, recs []domain.Record,
 			status: cmp.Or(strings.TrimSpace(r.StringProp("status")), strings.TrimSpace(r.StringProp("runStatus"))), updatedAt: ts,
 		})
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if !out[i].updatedAt.Equal(out[j].updatedAt) {
-			return out[i].updatedAt.After(out[j].updatedAt)
-		}
-		return out[i].record.Ref().String() < out[j].record.Ref().String()
-	})
+	sort.SliceStable(out, func(i, j int) bool { return out[i].before(out[j]) })
 	return out
 }
 
@@ -431,13 +474,9 @@ func filterItems(items []Item, filterKind, q string) []Item {
 	}
 	var out []Item
 	for _, it := range items {
-		if filterKind != "" && it.record.Kind != filterKind && !(filterKind == "dir" && it.isDir) {
-			continue
+		if it.matches(filterKind, q) {
+			out = append(out, it)
 		}
-		if q != "" && !strings.Contains(strings.ToLower(it.title+" "+it.kindLabel+" "+it.badge+" "+it.dirPath+" "+it.record.StringProp("url")+" "+it.record.StringProp("path")), q) {
-			continue
-		}
-		out = append(out, it)
 	}
 	return out
 }
@@ -532,33 +571,17 @@ func taskStatusStyle(st string) (string, string) {
 }
 
 func sortStandard(items []Item) {
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].pinned != items[j].pinned {
-			return items[i].pinned
-		}
-		if items[i].starred != items[j].starred {
-			return items[i].starred
-		}
-		return items[i].record.UpdatedAt.After(items[j].record.UpdatedAt)
-	})
+	sort.SliceStable(items, func(i, j int) bool { return items[i].standsBefore(items[j]) })
 }
 
 func sortByFreq(items []Item) {
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].freq != items[j].freq {
-			return items[i].freq > items[j].freq
-		}
-		if items[i].starred != items[j].starred {
-			return items[i].starred
-		}
-		return items[i].record.UpdatedAt.After(items[j].record.UpdatedAt)
-	})
+	sort.SliceStable(items, func(i, j int) bool { return items[i].usedMoreThan(items[j]) })
 }
 
 func sortOpenTasks(items []Item) {
 	rank := map[string]int{"in_progress": 0, "running": 0, "working": 0, "review": 1, "blocked": 2}
 	of := func(it Item) int {
-		if r, ok := rank[strings.ToLower(strings.TrimSpace(it.record.StringProp("status")))]; ok {
+		if r, ok := rank[strings.ToLower(strings.TrimSpace(it.Record().StringProp("status")))]; ok {
 			return r
 		}
 		return 3
@@ -567,12 +590,12 @@ func sortOpenTasks(items []Item) {
 		if ri, rj := of(items[i]), of(items[j]); ri != rj {
 			return ri < rj
 		}
-		return items[i].record.UpdatedAt.After(items[j].record.UpdatedAt)
+		return items[i].newerThan(items[j])
 	})
 }
 
 func sortByUpdated(items []Item) {
-	sort.SliceStable(items, func(i, j int) bool { return items[i].record.UpdatedAt.After(items[j].record.UpdatedAt) })
+	sort.SliceStable(items, func(i, j int) bool { return items[i].newerThan(items[j]) })
 }
 
 func reviewStatus(rec domain.Record) string {

@@ -11,6 +11,7 @@ import (
 	"ofam.dev/mabuchii/internal/app/autofill"
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/data"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/form/entries"
@@ -762,17 +763,24 @@ func (a *App) editEntries(fieldIdx int, field form.Field) {
 		})
 	}
 
+	rowKeys := []picker.RowKey{
+		{Key: "n", Label: "add", Name: "add", Empty: true},
+		{Key: "d", Label: "remove", Name: "remove"},
+	}
+	hints := []page.KeyHint{{Key: "enter", Label: "edit"}}
+	for _, k := range rowKeys {
+		hints = append(hints, page.KeyHint{Key: k.Key, Label: k.Label})
+	}
+	hints = append(hints, page.KeyHint{Key: "/", Label: "filter"}, page.KeyHint{Key: "esc", Label: "done"})
+
 	a.openKeyedPicker(picker.Ask{
 		Title:      field.Label,
-		Hint:       "enter edit · n add · d remove · / filter · esc done",
+		Hint:       page.FormatKeyHint(nil, " · ", hints...),
 		Items:      buildItems(),
 		Reload:     buildItems,
 		EnterLabel: "edit",
 		KeepOpen:   true,
-		RowKeys: []picker.RowKey{
-			{Key: "n", Label: "add", Name: "add", Empty: true},
-			{Key: "d", Label: "remove", Name: "remove"},
-		},
+		RowKeys:    rowKeys,
 	}, true, true, func(it picker.Item) {
 		openEntryDraft(it, false)
 	}, func(it picker.Item, action string) {

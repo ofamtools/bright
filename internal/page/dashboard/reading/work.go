@@ -34,9 +34,9 @@ func (x *reader) agents() list {
 		if e.unread {
 			e.rank, e.in = min(e.rank, 2), append(e.in, board.Unread)
 		}
-		l.entries = append(l.entries, e)
+		l.put(e)
 	}
-	l.row = x.agentRow
+	l.drawnBy(x.agentRow)
 	return l
 }
 
@@ -123,9 +123,9 @@ func (x *reader) questions() list {
 		if rec.BoolProp("pinned") {
 			e.rank, e.in = 0, append(e.in, board.Pinned)
 		}
-		l.entries = append(l.entries, e)
+		l.put(e)
 	}
-	l.row = func(e entry) board.Row {
+	l.drawnBy(func(e entry) board.Row {
 		answer := e.rec.StringProp("answer")
 		row := board.Row{Record: e.rec, Pane: e.rec.StringProp("paneId"), Title: e.rec.Title(), Status: e.status, Since: e.at, Unread: e.unread, Share: -1,
 			Detail: cmp.Or(domain.FirstLine(answer), "No answer yet")}
@@ -133,7 +133,7 @@ func (x *reader) questions() list {
 		row.Body = append(body("Question", "violet", cmp.Or(e.rec.StringProp("title"), e.rec.Title())), body("Details", "muted", e.rec.StringProp("details"))...)
 		row.Body = append(row.Body, body("Answer", "teal", answer)...)
 		return row
-	}
+	})
 	return l
 }
 
@@ -169,9 +169,9 @@ func (x *reader) panes() list {
 		if e.unread {
 			e.rank, e.in = min(e.rank, 2), append(e.in, board.Unread)
 		}
-		l.entries = append(l.entries, e)
+		l.put(e)
 	}
-	l.row = func(e entry) board.Row {
+	l.drawnBy(func(e entry) board.Row {
 		row := board.Row{Record: e.rec, Pane: e.rec.ID, Title: e.rec.Title(), Status: e.status, Since: e.at, Unread: e.unread, News: x.paneNews[e.rec.ID], Share: -1}
 		row.Glyph, row.Tone = look(e.status)
 		for _, text := range []string{e.rec.StringProp("harness"), e.rec.StringProp("model")} {
@@ -190,6 +190,6 @@ func (x *reader) panes() list {
 			row.Body = append(row.Body, body("Last answer", "teal", x.turns[i].StringProp("response"))...)
 		}
 		return row
-	}
+	})
 	return l
 }

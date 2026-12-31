@@ -41,19 +41,19 @@ func (x *reader) tasks(q board.Query) list {
 	l := list{id: board.Tasks, title: "Tasks", tone: "emerald", newKind: "task", add: "+ Add a task", empty: "Nothing on the list", row: x.taskRow,
 		chips: []board.Filter{{ID: board.Open, Label: "Open"}, {ID: board.Unread, Label: "Unread"}, {ID: board.Done, Label: "Done"}}}
 	if list, ok := x.checklist[q.Checklist]; ok {
-		l.title, l.back = list.Title(), "← Checklists"
+		l.standsIn(list.Title(), "← Checklists")
 	}
 	all := map[string]entry{}
 	for _, rec := range x.tree.Records() {
 		e := x.taskEntry(rec)
 		all[rec.ID] = e
 		if x.found(rec.Title(), rec.StringProp("body"), rec.StringProp("description")) {
-			l.entries = append(l.entries, e)
+			l.put(e)
 		}
 	}
-	l.grow = func(shown []entry, filter string) []entry {
+	l.grownBy(func(shown []entry, filter string) []entry {
 		return x.grow(all, shown, q, x.search != "" || filter == board.Unread)
-	}
+	})
 	return l
 }
 

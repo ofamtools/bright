@@ -47,7 +47,7 @@ type list struct {
 // Read makes the board from a frozen snapshot. It runs on the worker of the page.
 func Read(s page.Snapshot, q board.Query) *board.Board {
 	x := newReader(s)
-	x.openTasks = x.countOpen()
+	x.countOpen()
 	tasks, opened := x.tasks, ""
 	if q.Checklists {
 		x.readChecklists()
@@ -59,7 +59,7 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 		}
 	}
 	panes := x.panes()
-	panes.preview = q.Response
+	panes.previews(q.Response)
 	agents := x.agents
 	if q.AgentTasks {
 		agents = x.agentTasks
@@ -82,8 +82,11 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 	return b
 }
 
-// section cuts one page out of a list.
-func (x *reader) section(l list, q board.Query) board.Section {
+// section is one page of a list, with what the snapshot knows of the records on it.
+func (x *reader) section(l list, q board.Query) board.Section { return l.section(q, x.linked) }
+
+// section cuts one page out of the list. Each row that is shown goes through link.
+func (l list) section(q board.Query, link func(board.Row) board.Row) board.Section {
 	out := board.Section{ID: l.id, Title: l.title, Tone: l.tone, NewKind: l.newKind, Add: l.add, Empty: l.empty, Back: l.back, Lists: l.lists, Preview: l.preview, At: -1, Filter: cmp.Or(q.Filters[l.id], board.All)}
 	counts := map[string]int{}
 	for _, e := range l.entries {
@@ -119,13 +122,42 @@ func (x *reader) section(l list, q board.Query) board.Section {
 		at -= len(rows)
 	}
 	for _, e := range pages[out.Page] {
-		out.Rows = append(out.Rows, x.linked(l.row(e)))
+		out.Rows = append(out.Rows, link(l.row(e)))
 	}
 	return out
 }
 
 func before(a, b entry) int {
 	return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.order, b.order), b.at.Compare(a.at), cmp.Compare(a.rec.ID, b.rec.ID))
+}
+
+func (l *list) put(e entry) { l.entries = append(l.entries, e) }
+
+// drawnBy sets what makes the whole row of an entry.
+func (l *list) drawnBy(row func(entry) board.Row) { l.row = row }
+
+// grownBy sets what turns the shown entries into a tree.
+func (l *list) grownBy(grow func(shown []entry, filter string) []entry) { l.grow = grow }
+
+// standsIn names the list after what it is the inside of, and says where the way back leads.
+func (l *list) standsIn(title, back string) { l.title, l.back = title, back }
+
+// previews sets how many lines of the last answer a row shows.
+func (l *list) previews(n int) { l.preview = n }
+
+func (l list) is(id string) bool { return l.id == id }
+
+// makes tells whether a new record of the list is of this kind.
+func (l list) makes(kind string) bool { return l.newKind == kind }
+
+// count is how many entries a filter leaves, before any tree is made of them.
+func (l list) count(filter string) (n int) {
+	for _, e := range l.entries {
+		if passes(e, filter) {
+			n++
+		}
+	}
+	return n
 }
 
 // filtered are the entries that a filter leaves, as a tree where the list is one.
@@ -224,14 +256,14 @@ func newReader(s page.Snapshot) *reader {
 	return x
 }
 
-// countOpen is how many tasks are still to do, in all checklists.
-func (x *reader) countOpen() (n int) {
+// countOpen counts the tasks that are still to do, in all checklists.
+func (x *reader) countOpen() {
+	x.openTasks = 0
 	for _, rec := range x.tree.Records() {
 		if !taskDone(rec) && x.found(rec.Title(), rec.StringProp("body"), rec.StringProp("description")) {
-			n++
+			x.openTasks++
 		}
 	}
-	return n
 }
 
 // readTurns keeps the newest turn of each agent, and counts the unread answers of all turns.

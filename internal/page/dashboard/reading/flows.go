@@ -30,7 +30,7 @@ func (x *reader) flows() list {
 			if queue.BoolProp("held") {
 				e.status, e.in = "held", []string{board.Blocked}
 			}
-			l.entries = append(l.entries, e)
+			l.put(e)
 		}
 	}
 	for run := range x.snap.Records("run") {
@@ -43,7 +43,7 @@ func (x *reader) flows() list {
 		if e.queue.ID != "" {
 			e.rank = 0
 		}
-		l.entries = append(l.entries, e)
+		l.put(e)
 	}
 	for _, root := range x.forest.Roots() {
 		if !x.found(root.Title(), root.StringProp("summary")) {
@@ -59,7 +59,7 @@ func (x *reader) flows() list {
 		case state.WorkDone() || state.Cancelled():
 			e.rank, e.in = 5, []string{board.Done}
 		}
-		l.entries = append(l.entries, e)
+		l.put(e)
 	}
 	return l
 }
@@ -206,10 +206,10 @@ func (x *reader) links() list {
 			if rec.BoolProp("pinned") {
 				e.rank, e.in = 0, append(e.in, board.Pinned)
 			}
-			l.entries = append(l.entries, e)
+			l.put(e)
 		}
 	}
-	l.row = func(e entry) board.Row {
+	l.drawnBy(func(e entry) board.Row {
 		row := board.Row{Record: e.rec, Title: e.rec.Title(), Status: e.status, Since: e.at, Unread: e.unread, Share: -1, Detail: e.rec.StringProp("url")}
 		row.Glyph, row.Tone = x.snap.Style(e.rec.Kind)
 		if where := cmp.Or(e.rec.StringProp("repo"), e.rec.StringProp("domain")); where != "" {
@@ -220,7 +220,7 @@ func (x *reader) links() list {
 		}
 		row.Body = append(body("Address", "sky", row.Detail), body("Text", "muted", cmp.Or(e.rec.StringProp("body"), e.rec.StringProp("description")))...)
 		return row
-	}
+	})
 	return l
 }
 
@@ -236,9 +236,9 @@ func helpers(calls []domain.AICall, failed string) list {
 		case domain.AIFailed, domain.AIUnfinished:
 			e.in = []string{board.Failed}
 		}
-		l.entries = append(l.entries, e)
+		l.put(e)
 	}
-	l.row = func(e entry) board.Row {
+	l.drawnBy(func(e entry) board.Row {
 		row := board.Row{Call: e.call.ID, Title: e.call.Title(), Status: e.status, Detail: e.call.About, Since: e.at, Share: -1, Done: e.rank == 1}
 		row.Glyph, row.Tone = look(e.status)
 		if e.call.Model != "" {
@@ -250,7 +250,7 @@ func helpers(calls []domain.AICall, failed string) list {
 			row.Body = append(row.Body, board.Line{Text: "Took " + e.call.EndedAt.Sub(e.call.StartedAt).Round(time.Second).String(), Tone: "muted"})
 		}
 		return row
-	}
+	})
 	return l
 }
 
@@ -270,16 +270,16 @@ func (x *reader) noise() list {
 		if want.New {
 			e.in = append(e.in, board.New)
 		}
-		l.entries = append(l.entries, e)
+		l.put(e)
 	}
-	l.row = func(e entry) board.Row {
+	l.drawnBy(func(e entry) board.Row {
 		w := e.want
 		row := board.Row{Record: e.rec, Title: w.What, Status: w.Wants, Tone: w.Tone, Glyph: w.Mark, Detail: w.Who + " · " + w.Where,
 			Since: w.Since, Unread: w.New, Share: -1, Pills: []board.Pill{{Text: w.Wants, Tone: w.Tone}}}
 		row.Body = append(body("Who", "rose", strings.TrimSpace(w.Who+"  "+w.Where)), body("Wants", "rose", w.Wants)...)
 		row.Body = append(row.Body, body("Why it is here", "muted", w.Reason)...)
 		return row
-	}
+	})
 	return l
 }
 
@@ -292,12 +292,8 @@ func (x *reader) sizes() [3]int {
 func (x *reader) gauges(lists []list, calls []domain.AICall) []board.Gauge {
 	count := func(id, filter string) (n int) {
 		for _, l := range lists {
-			if l.id == id {
-				for _, e := range l.entries {
-					if passes(e, filter) {
-						n++
-					}
-				}
+			if l.is(id) {
+				n += l.count(filter)
 			}
 		}
 		return n
@@ -318,7 +314,7 @@ func (x *reader) gauges(lists []list, calls []domain.AICall) []board.Gauge {
 	needs := count(board.Panes, board.NeedsYou)
 	news := count(board.Agents, board.Unread) + count(board.Questions, board.Unread)
 	waits, work := board.Agents, "agents at work"
-	if slices.ContainsFunc(lists, func(l list) bool { return l.id == board.Agents && l.newKind == "agent_task" }) {
+	if slices.ContainsFunc(lists, func(l list) bool { return l.is(board.Agents) && l.makes("agent_task") }) {
 		waits, work = board.Panes, "agent tasks open" // the box has requests then, and not panes
 	}
 	return []board.Gauge{

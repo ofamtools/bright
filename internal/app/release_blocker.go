@@ -318,7 +318,11 @@ func (a *App) applyReleaseBlockerFix(b releaseBlocker, choice string) {
 			}
 		}
 		a.refreshVersionStatusAsync()
-		a.ui.setStatus("Installed "+cmp.Or(b.blockedTag, filepath.Base(b.blockedPrg))+" and unheld release queue — press g U to reload", false)
+		done := "Installed " + cmp.Or(b.blockedTag, filepath.Base(b.blockedPrg)) + " and unheld release queue"
+		if key := a.normalKeyOf("app.upgrade"); key != "" {
+			done += " — press " + key + " to reload"
+		}
+		a.ui.setStatus(done, false)
 	case "spawn_fix_agent":
 		prompt := fmt.Sprintf("Fix the Mabuchii/Bright release blocker and get releases moving again.\n\nBlocker (%s): %s\nQueue: %s", b.kind, b.reason, b.queueID)
 		if b.runID != "" {

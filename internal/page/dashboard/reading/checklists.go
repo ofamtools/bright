@@ -155,9 +155,9 @@ func (x *reader) checklists() list {
 		} else if x.snap.Starred(rec) {
 			e.rank = 1
 		}
-		l.entries = append(l.entries, e)
+		l.put(e)
 	}
-	l.row = func(e entry) board.Row {
+	l.drawnBy(func(e entry) board.Row {
 		of := in[e.rec.ID]
 		row := board.Row{Record: e.rec, Title: e.rec.Title(), Status: e.status, Since: e.at, Unread: e.unread, Done: e.status == "done",
 			Glyph: cmp.Or(domain.FirstLine(e.rec.StringProp("icon")), "☑"), Tone: "cyan", Share: percent(of.done, of.total), Count: fmt.Sprintf("%d/%d", of.done, of.total)}
@@ -182,7 +182,7 @@ func (x *reader) checklists() list {
 			}
 		}
 		return row
-	}
+	})
 	return l
 }
 

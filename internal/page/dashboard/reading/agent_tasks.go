@@ -42,7 +42,7 @@ func (x *reader) agentTasks() list {
 		if e.unread {
 			e.rank, e.in = min(e.rank, 2), append(e.in, board.Unread)
 		}
-		l.entries = append(l.entries, e)
+		l.put(e)
 	}
 	return l
 }

@@ -38,6 +38,7 @@ func TestMuxKnowsNoStoreAndNoPage(t *testing.T) {
 func TestAWayFromMuxToThePagesIsFound(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{
+		"cmd/mabu/main.go":            "package main\n", // eachSource walks cmd too
 		"internal/mux/mux.go":         "package mux\n\nimport \"ofam.dev/mabuchii/internal/between\"\n",
 		"internal/mux/box/box.go":     "package box\n\nimport \"ofam.dev/mabuchii/internal/store\"\n",
 		"internal/between/between.go": "package between\n\nimport \"ofam.dev/mabuchii/internal/page/feed\"\n",
