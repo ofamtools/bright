@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 )
@@ -107,25 +108,29 @@ const (
 	shortAnswer      = 100
 )
 
-func repliesCopy(turn Record, open bool) Record {
+// ReplyPatch returns the display-only property overrides for a multi-reply turn
+// (the last reply when open is false, or formatted headers for all replies when open is true).
+// Returns nil, false when the turn has fewer than 2 replies.
+func ReplyPatch(turn Record, open bool) (map[string]any, bool) {
 	replies := Replies(turn.StringProp("response"))
 	if len(replies) < 2 {
-		return turn
+		return nil, false
 	}
 	n := len(replies) - 1
 	said := fmt.Sprintf("%d earlier replies", n)
 	if n == 1 {
 		said = "1 earlier reply"
 	}
-	out := turn.Clone()
-	out.Props[lastReplyProp] = replies[n]
+	patch := map[string]any{
+		lastReplyProp: replies[n],
+	}
 	if !open {
-		out.Props["response"] = replies[n]
-		out.Props[EarlierRepliesProp] = "▸ " + said + " (" + RepliesKey + " opens)"
+		patch["response"] = replies[n]
+		patch[EarlierRepliesProp] = "▸ " + said + " (" + RepliesKey + " opens)"
 		if len(replies[n]) < shortAnswer && !strings.Contains(replies[n], "\n") {
-			out.Props[EarlierShortProp] = fmt.Sprintf("+%d earlier", n)
+			patch[EarlierShortProp] = fmt.Sprintf("+%d earlier", n)
 		}
-		return out
+		return patch, true
 	}
 	times := RecordStringSlice(turn.Props[ReplyTimesProp])
 	for i := range replies {
@@ -140,7 +145,17 @@ func repliesCopy(turn Record, open bool) Record {
 		}
 		replies[i] = "*" + head + "*\n\n" + replies[i]
 	}
-	out.Props["response"] = strings.Join(replies, "\n\n")
-	out.Props[EarlierRepliesProp] = "▾ " + said + " (" + RepliesKey + " closes)"
+	patch["response"] = strings.Join(replies, "\n\n")
+	patch[EarlierRepliesProp] = "▾ " + said + " (" + RepliesKey + " closes)"
+	return patch, true
+}
+
+func repliesCopy(turn Record, open bool) Record {
+	patch, ok := ReplyPatch(turn, open)
+	if !ok {
+		return turn
+	}
+	out := turn.Clone()
+	maps.Copy(out.Props, patch)
 	return out
 }

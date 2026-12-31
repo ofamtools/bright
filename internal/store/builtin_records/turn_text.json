@@ -80,6 +80,19 @@
       "value": false,
       "valueType": "bool"
     },
+    "turns.plain_cache_mb": {
+      "category": "system",
+      "description": "Maximum megabytes of chrome-stripped screen turn responses kept in TUI memory before resetting the cache.",
+      "min": 1,
+      "pages": [
+        "system",
+        "feed"
+      ],
+      "title": "Screen Turn Cleanup Cache (MB)",
+      "unit": "MB",
+      "value": 4,
+      "valueType": "int"
+    },
     "turns.show_shared_answer": {
       "category": "feed",
       "description": "On: when two queued messages were answered together, show the answer on both turns instead of showing 'no answer recorded'. Off: show the answer only on the primary turn with a pointer note.",
@@ -90,6 +103,19 @@
       "title": "Show Shared Answer on Both Turns",
       "value": true,
       "valueType": "bool"
+    },
+    "turns.text_cache_mb": {
+      "category": "system",
+      "description": "Maximum megabytes of full turn transcripts kept in TUI memory from agent conversation files.",
+      "min": 1,
+      "pages": [
+        "system",
+        "feed"
+      ],
+      "title": "Turn Transcript Memory Cache (MB)",
+      "unit": "MB",
+      "value": 16,
+      "valueType": "int"
     }
   }
 }

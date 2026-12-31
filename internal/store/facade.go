@@ -309,6 +309,22 @@ func (w *Window) Counts(includeArchived bool) map[string]int { return w.shown.Co
 // List is Snapshot.List. Query answers every query.
 func (w *Window) List(q domain.Query) []domain.Record { return w.shown.List(q) }
 
+// ShownActive returns a warm non-archived record from the shown snapshot without triggering cold loads.
+func (w *Window) ShownActive(ref domain.Ref) (domain.Record, bool) { return w.shown.PeekActive(ref) }
+
+// ShownActiveOf returns warm non-archived records of kind from the shown snapshot without triggering cold loads.
+func (w *Window) ShownActiveOf(kind string, keep func(domain.Record) bool) []domain.Record {
+	return w.shown.ActiveOf(kind, keep)
+}
+
+// ForEachShownActive visits warm non-archived records of kind in the shown snapshot without allocating.
+func (w *Window) ForEachShownActive(kind string, fn func(domain.Record)) {
+	w.shown.ForEachActive(kind, fn)
+}
+
+// MarkedCount returns the number of warm non-archived marked records in the shown snapshot.
+func (w *Window) MarkedCount() int { return w.shown.MarkedCount() }
+
 // Projection gives a worker its own window on the displayed snapshot. In this
 // window a single-record read and the lists always see the same publication.
 func (w *Window) Projection() *Window {

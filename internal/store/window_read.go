@@ -16,7 +16,7 @@ const (
 	WindowLoadArchivedSetting = "store.window_load_archived"
 	WindowLazyMinSetting      = "store.window_lazy_min_records"
 
-	defaultWindowLazyKinds    = "document,code_file,answer,step_signal,change,comment,summary_report,topic,topic_sort,provider_usage,message,trusted_folder"
+	defaultWindowLazyKinds    = "document,code_file,answer,step_signal,change,comment,summary_report,stage_log,topic,topic_sort,provider_usage,message,trusted_folder"
 	defaultWindowLoadArchived = false
 	defaultWindowLazyMin      = 200
 )

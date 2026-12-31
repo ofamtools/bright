@@ -234,9 +234,9 @@ func (c *dataCache) loadLists(stale staleLists, belongs func(domain.Record) bool
 		return c.list("task")
 	})
 	if stale.turnCopies() {
-		turns := c.stored.List(c.from.query(turnQuery))
-		c.load(storedTurnsKey, "turn", func() []domain.Record { return keepRecords(turns, belongs) })
-		c.load(turnsKey, "turn", func() []domain.Record { return keepRecords(shown(turns), belongs) })
+		turns := keepRecords(c.stored.List(c.from.query(turnQuery)), belongs)
+		c.load(storedTurnsKey, "turn", func() []domain.Record { return turns })
+		c.load(turnsKey, "turn", func() []domain.Record { return shown(turns) })
 	}
 	c.tasks, c.pipelines = c.list("task"), c.list("pipeline")
 }
@@ -286,8 +286,62 @@ func (c *dataCache) readOnDemand(kind string) []domain.Record {
 	return l.arranged(c.stored.List(c.from.query(l)), c.belongs, func(kind string) []domain.Record { return c.list(cache.CacheKey(kind)) })
 }
 
+// reusableList returns an already-cached unfiltered list when its sort order, archived
+// inclusion, and freshness match an unfiltered recordFinder query for kind, avoiding a
+// duplicate slice allocation in recordFinder.
+func (c *dataCache) reusableList(kind string, archived bool) ([]domain.Record, bool) {
+	if c.lists == nil || c.stored == nil || c.epoch < 0 || !c.stored.UpToDate() || kind == "" {
+		return nil, false
+	}
+	wantSort := findSortBy(kind)
+	switch kind {
+	case "setting":
+		if archived {
+			return nil, false
+		}
+		if got, ok := c.lists.Get(settingsKey, nil); ok {
+			return got.Records, true
+		}
+		return nil, false
+	case "project", "task", "noun":
+		return nil, false
+	case "turn":
+		if c.from.searching() || c.from.tag != "" || c.from.inProject() || c.from.withArchived() != archived {
+			return nil, false
+		}
+		if got, ok := c.lists.Get(storedTurnsKey, nil); ok {
+			return got.Records, true
+		}
+		return nil, false
+	}
+	if i := slices.IndexFunc(cachedLists, func(l cachedList) bool { return l.noun() == kind }); i >= 0 {
+		l := cachedLists[i]
+		if c.from.withArchived() != archived || l.sortBy != wantSort {
+			return nil, false
+		}
+		if (l.searched && c.from.searching()) || (l.tagged && c.from.tag != "") || (l.projected && c.from.inProject()) {
+			return nil, false
+		}
+		if got, ok := c.lists.Get(l.key(), nil); ok {
+			return got.Records, true
+		}
+		return nil, false
+	}
+	if archived || wantSort != "" {
+		return nil, false
+	}
+	if got, ok := c.lists.Get(cache.CacheKey(kind), nil); ok {
+		return got.Records, true
+	}
+	return nil, false
+}
+
 func (u *uiState) pageList(kind string, storedTurns bool) ([]domain.Record, bool) {
 	return u.cache.pageList(kind, storedTurns)
+}
+
+func (u *uiState) reusableList(kind string, archived bool) ([]domain.Record, bool) {
+	return u.cache.reusableList(kind, archived)
 }
 
 // listOf is the loaded list of a noun, with the filters that it follows.

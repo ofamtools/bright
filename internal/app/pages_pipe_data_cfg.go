@@ -75,7 +75,7 @@ func (c *dataCache) readSteps(pipe domain.Record) []pipeline.StepSpec {
 	return pipeline.StepsOf(pipe, pipeline.StepSource{
 		Links: c.dotRels,
 		Step: func(ref domain.Ref) (domain.Record, bool) {
-			if rec, ok := c.dotRecords[ref]; ok {
+			if rec, ok := c.loaded(ref); ok {
 				return rec, true
 			}
 			rec, err := c.stored.Get(context.Background(), ref) // an archived one, which runs too

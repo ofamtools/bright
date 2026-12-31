@@ -202,6 +202,7 @@ func (s *Snapshot) warm(got *warmed) (records []domain.Ref, related []domain.Rel
 			continue
 		}
 		byRef.set(ref, row)
+		s.marked += activeMarked(row.record())
 		came[ref.Kind], records = append(came[ref.Kind], row), append(records, ref)
 	}
 	s.byRef, s.rows = byRef.done(), s.rows.with(came)

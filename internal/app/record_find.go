@@ -7,11 +7,22 @@ import (
 	"ofam.dev/mabuchii/internal/store"
 )
 
+const defaultFindCacheMaxEntries = 64
+
 type findKey struct {
 	kind     string
 	search   string
 	mode     string
 	archived bool
+}
+
+// findSortBy returns the default sort property for unfiltered find queries.
+func findSortBy(kind string) string {
+	switch kind {
+	case "binding", "mode", "setting", "theme", "profile", "harness", "noun", "tag":
+		return "id"
+	}
+	return ""
 }
 
 // recordFinder keeps query results until forget is called, because a page asks for the
@@ -22,6 +33,10 @@ type recordFinder struct {
 
 // find lists a noun's records. Nouns that set Mabuchii up come in ID order.
 func (f *recordFinder) find(from *store.Window, kind, search string, mode domain.FilterModeSpec, archived bool) []domain.Record {
+	return f.findBounded(from, kind, search, mode, archived, defaultFindCacheMaxEntries)
+}
+
+func (f *recordFinder) findBounded(from *store.Window, kind, search string, mode domain.FilterModeSpec, archived bool, maxEntries int) []domain.Record {
 	if mode.KeepsRows() {
 		search = ""
 	}
@@ -34,16 +49,16 @@ func (f *recordFinder) find(from *store.Window, kind, search string, mode domain
 	}
 	q := domain.Query{Kind: kind, Search: search, Mode: mode, IncludeArchived: archived}
 	if search == "" {
-		switch kind {
-		case "binding", "mode", "setting", "theme", "profile", "harness", "noun", "tag":
-			q.SortBy = "id"
-		}
+		q.SortBy = findSortBy(kind)
 	}
 	rows, _ := from.Query(context.Background(), q)
 	if kind == "binding" && search == "" {
 		sortBindings(rows)
 	}
-	if f.cache == nil {
+	if maxEntries <= 0 {
+		maxEntries = defaultFindCacheMaxEntries
+	}
+	if f.cache == nil || len(f.cache) >= maxEntries {
 		f.cache = map[findKey][]domain.Record{}
 	}
 	f.cache[key] = rows
@@ -53,6 +68,16 @@ func (f *recordFinder) find(from *store.Window, kind, search string, mode domain
 // forget makes the next find read the store again.
 func (f *recordFinder) forget() { f.cache = nil }
 
+func (f *recordFinder) size() int { return len(f.cache) }
+
 func (q *searching) findRecords(kind, search string) []domain.Record {
-	return q.found.find(q.lib.shown(), kind, search, q.filterModeFor(kind), q.ui.settingBool("ui.show_archived", false))
+	mode := q.filterModeFor(kind)
+	archived := q.ui.settingBool("ui.show_archived", false)
+	if search == "" || mode.KeepsRows() {
+		if rows, ok := q.ui.reusableList(kind, archived); ok {
+			return rows
+		}
+	}
+	maxEntries := q.ui.settingInt(domain.FindCacheMaxEntriesSetting, defaultFindCacheMaxEntries)
+	return q.found.findBounded(q.lib.shown(), kind, search, mode, archived, maxEntries)
 }

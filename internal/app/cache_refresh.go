@@ -4,7 +4,6 @@ import (
 	"context"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -44,6 +43,10 @@ func (a *App) refreshCacheIfNeeded() {
 	stale := c.staleLists(in, changed, texts, a.lib.dataVersion())
 	c.loadProjects(stale)
 	c.indexProjects(&a.projectIdx, stale, a.lib.dataVersion(), &a.taskIndex)
+	a.turnTexts.setLimits(
+		max(a.ui.settingInt(domain.TurnTextCacheMBSetting, defaultTurnTextCacheMB), 1)<<20,
+		max(a.ui.settingInt(domain.TurnPlainCacheMBSetting, defaultTurnPlainCacheMB), 1)<<20,
+	)
 	a.turnTexts.joinAll(replies, repliesHarnesses)
 	c.loadLists(stale, c.belongTo(&a.projectIdx), a.turnTexts.shown)
 	c.loadTracks(stale)
@@ -292,22 +295,7 @@ func (c *dataCache) readStore(ctx context.Context, st *store.Store) store.Change
 		c.dotLoadErr = err.Error()
 	}
 	c.dotRels = c.stored.Relations()
-	if changed.Whole() {
-		records := c.stored.List(domain.Query{})
-		c.dotRecords, c.marked = make(map[domain.Ref]domain.Record, len(records)), domain.MarkedAmong(records...)
-		for _, rec := range records {
-			c.dotRecords[rec.Ref()] = rec
-		}
-	}
-	for _, ref := range changed.Records() {
-		c.marked -= domain.MarkedAmong(c.dotRecords[ref])
-		if rec, ok := c.stored.Record(ref); ok && !rec.BoolProp("archived") {
-			c.dotRecords[ref] = rec
-			c.marked += domain.MarkedAmong(rec)
-		} else {
-			delete(c.dotRecords, ref)
-		}
-	}
+	c.marked = c.stored.MarkedCount()
 	return changed
 }
 
@@ -338,12 +326,11 @@ func (c *dataCache) loadProjects(stale staleLists) {
 	if !stale.projectLinks() {
 		return
 	}
-	projByID := make(map[string]domain.Record, len(projects))
+	projIDs := make(map[string]bool, len(projects))
 	for _, p := range projects {
-		projByID[p.ID] = p
+		projIDs[p.ID] = true
 	}
 	c.projectSet = map[string]map[domain.Ref]bool{}
-	c.itemProjs = map[domain.Ref][]domain.Record{}
 	for _, rel := range c.dotRels {
 		if !slices.Contains(projectEdges, rel.Edge) {
 			continue
@@ -358,22 +345,13 @@ func (c *dataCache) loadProjects(stale staleLists) {
 		default:
 			continue
 		}
-		proj, ok := projByID[pid]
-		if !ok || item.Kind == "project" {
+		if !projIDs[pid] || item.Kind == "project" {
 			continue
 		}
 		if c.projectSet[pid] == nil {
 			c.projectSet[pid] = map[domain.Ref]bool{}
 		}
-		if !c.projectSet[pid][item] {
-			c.projectSet[pid][item] = true
-			c.itemProjs[item] = append(c.itemProjs[item], proj)
-		}
-	}
-	for ref := range c.itemProjs {
-		sort.SliceStable(c.itemProjs[ref], func(i, j int) bool {
-			return strings.ToLower(c.itemProjs[ref][i].Title()) < strings.ToLower(c.itemProjs[ref][j].Title())
-		})
+		c.projectSet[pid][item] = true
 	}
 }
 
@@ -383,7 +361,11 @@ func (s staleLists) records() []domain.Ref { return s.changed.Records() }
 func (s staleLists) projectLinks() bool { return s.of("project") || s.linkedBy(projectEdges...) }
 
 func (c *dataCache) indexProjects(idx *projectIndex, stale staleLists, version int64, tasks *taskIndex) {
-	idx.load(version, stale.projectLinks(), c.list(projectsKey), c.dotRecords, c.dotRels, tasks)
+	var allProjects []domain.Record
+	if stale.projectLinks() && c.stored != nil {
+		allProjects = c.stored.ShownActiveOf("project", nil)
+	}
+	idx.load(version, stale.projectLinks(), c.list(projectsKey), allProjects, c.loaded, c.dotRels, tasks)
 }
 
 // loadTracks lists the tasks that lanes and runs track, the newest link first.

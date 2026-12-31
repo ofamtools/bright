@@ -15,6 +15,18 @@
       "value": true,
       "valueType": "bool"
     },
+    "cache.find_max_entries": {
+      "category": "system",
+      "description": "Maximum number of ad-hoc filtered query result slices retained in the TUI search/find cache before pruning.",
+      "min": 8,
+      "pages": [
+        "system"
+      ],
+      "title": "Search Query Cache Entries",
+      "unit": "entries",
+      "value": 64,
+      "valueType": "int"
+    },
     "extensions.enabled": {
       "category": "automation",
       "description": "Enable mabuchii-* PATH extension discovery and execution of extension and cli_action commands.",
@@ -265,7 +277,7 @@
         "system"
       ],
       "title": "Kinds Read When Needed",
-      "value": "document,code_file,answer,step_signal,change,comment,summary_report,topic,topic_sort,provider_usage,message,trusted_folder",
+      "value": "document,code_file,answer,step_signal,change,comment,summary_report,stage_log,topic,topic_sort,provider_usage,message,trusted_folder",
       "valueType": "string"
     },
     "store.window_lazy_min_records": {

@@ -108,7 +108,7 @@ func (c *dataCache) forProjection(window *store.Window) dataCache {
 		stored: window, lists: newWindowLists(), from: c.from, listed: maps.Clone(c.listed),
 		viewed: c.viewed, reworded: c.reworded, epoch: c.epoch,
 		dotRels: c.dotRels, dotLoadErr: c.dotLoadErr, schemas: c.schemas,
-		counts: c.counts, projectSet: c.projectSet, itemProjs: c.itemProjs, tracks: c.tracks,
+		counts: c.counts, projectSet: c.projectSet, tracks: c.tracks,
 		palette: c.palette,
 	}
 	for _, key := range windowKeys {
@@ -139,8 +139,7 @@ func (x *projectIndex) record(ref domain.Ref) (domain.Record, bool) {
 	if x.lookupBy != nil {
 		return x.lookupBy(ref)
 	}
-	r, ok := x.records[ref]
-	return r, ok
+	return domain.Record{}, false
 }
 
 func (q *paneQueue) forProjection() *paneQueue {
@@ -154,7 +153,14 @@ func (s *termViewportState) forProjection() *termViewportState {
 func (t *turnTexts) forProjection() *turnTexts {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return &turnTexts{texts: maps.Clone(t.texts), opened: maps.Clone(t.opened), all: t.all, allHarnesses: t.allHarnesses}
+	return &turnTexts{
+		texts:        maps.Clone(t.texts),
+		opened:       maps.Clone(t.opened),
+		all:          t.all,
+		allHarnesses: t.allHarnesses,
+		limit:        t.limit,
+		plainLimit:   t.plainLimit,
+	}
 }
 
 // ProjectedDots puts the cursor back on the strip the owner is manipulating.

@@ -20,6 +20,7 @@ type Snapshot struct {
 	rows     rowLists
 	byRef    shards[domain.Ref, storedRow]
 	settings map[string]domain.Record // by ID, without the archived ones
+	marked   int                      // how many non-archived warm records have marked=true
 	links    linkIndex
 	cold     coldRecords // what is there and not read
 
@@ -77,9 +78,11 @@ func (s *Snapshot) anew(got reading, err error) *Snapshot {
 	}
 	byRef := n.byRef.edit()
 	for _, row := range got.newRows() {
+		rec := row.record()
 		n.rows[row.ref().Kind] = append(n.rows[row.ref().Kind], row)
 		byRef.set(row.ref(), row)
-		noteSetting(n.settings, row.ref(), row.record(), true)
+		noteSetting(n.settings, row.ref(), rec, true)
+		n.marked += activeMarked(rec)
 	}
 	n.byRef = byRef.done()
 	for _, rows := range n.rows {
@@ -141,10 +144,12 @@ func (s *Snapshot) takeRows(touched map[domain.Ref]touch, read []storedRow) (cha
 			}
 		}
 		if had {
+			s.marked -= activeMarked(old.record())
 			s.rows.drop(old)
 			byRef.drop(ref)
 		}
 		if has {
+			s.marked += activeMarked(now.record())
 			s.rows.add(now)
 			byRef.set(ref, now)
 		}
@@ -153,6 +158,14 @@ func (s *Snapshot) takeRows(touched map[domain.Ref]touch, read []storedRow) (cha
 	s.byRef, s.written = byRef.done(), written.done()
 	s.cold = s.cold.without(named, linked)
 	return append(changed, gone...)
+}
+
+// activeMarked is 1 when rec is non-archived and marked, else 0.
+func activeMarked(rec domain.Record) int {
+	if rec.BoolProp("archived") || !domain.IsMarked(rec) {
+		return 0
+	}
+	return 1
 }
 
 // noteSetting keeps the index of settings true to one record.
@@ -196,6 +209,53 @@ func (s *Snapshot) Record(ref domain.Ref) (domain.Record, bool) {
 	}
 	return row.record(), ok
 }
+
+// PeekActive returns a warm non-archived record without triggering background loading of cold records.
+func (s *Snapshot) PeekActive(ref domain.Ref) (domain.Record, bool) {
+	row, ok := s.byRef.get(ref)
+	if !ok {
+		return domain.Record{}, false
+	}
+	rec := row.record()
+	if rec.BoolProp("archived") {
+		return domain.Record{}, false
+	}
+	return rec, true
+}
+
+// ActiveOf returns warm non-archived records of kind matching keep (or all active if keep is nil),
+// without triggering background loading of cold records.
+func (s *Snapshot) ActiveOf(kind string, keep func(domain.Record) bool) []domain.Record {
+	rows := s.rows[kind]
+	if len(rows) == 0 {
+		return nil
+	}
+	var out []domain.Record
+	for _, row := range rows {
+		rec := row.record()
+		if rec.BoolProp("archived") {
+			continue
+		}
+		if keep == nil || keep(rec) {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+// ForEachActive visits warm non-archived records of kind in canonical snapshot order,
+// without allocating a slice or triggering background loading of cold records.
+func (s *Snapshot) ForEachActive(kind string, fn func(domain.Record)) {
+	for _, row := range s.rows[kind] {
+		rec := row.record()
+		if !rec.BoolProp("archived") {
+			fn(rec)
+		}
+	}
+}
+
+// MarkedCount returns the number of warm non-archived records with marked=true.
+func (s *Snapshot) MarkedCount() int { return s.marked }
 
 // List is what Store.List gives for nouns whose records are in the table of records, and for a
 // query without conditions. What is not read yet comes with a later snapshot; without a noun, the

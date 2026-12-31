@@ -29,6 +29,13 @@ const AnsweredWithProp = "answeredWith"
 // primary turn with a pointer note (false).
 const ShowSharedAnswerSetting = "turns.show_shared_answer"
 
+// Memory budget settings for in-memory TUI turn-text and query caches.
+const (
+	TurnTextCacheMBSetting     = "turns.text_cache_mb"
+	TurnPlainCacheMBSetting    = "turns.plain_cache_mb"
+	FindCacheMaxEntriesSetting = "cache.find_max_entries"
+)
+
 // HookOpenProp is on while the agent works on a turn, or waits for helpers that it started.
 const HookOpenProp = "hookOpen"
 

@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -14,9 +17,12 @@ import (
 	"ofam.dev/mabuchii/internal/turntext"
 )
 
-// keepTurnTexts bounds the texts that the app holds in memory, in bytes.
+// Default memory bounds for turnTexts (overridden by turns.text_cache_mb and turns.plain_cache_mb).
 const (
-	keepTurnTexts            = 16 << 20
+	defaultTurnTextCacheMB   = 16
+	defaultTurnPlainCacheMB  = 4
+	keepTurnTexts            = defaultTurnTextCacheMB << 20
+	keepTurnPlain            = defaultTurnPlainCacheMB << 20
 	defaultLiveRefreshPeriod = 2 * time.Second
 )
 
@@ -26,8 +32,12 @@ type turnTexts struct {
 	mu           sync.Mutex
 	store        *store.Store
 	limit        int
+	plainLimit   int
 	texts        map[string]turnCopy
-	plain        map[string]plainAnswer // answers read from the screen, without the tool's own lines
+	plain        map[string]plainAnswer // chrome-stripped answers, keyed by turn ID + content hash
+	plainBytes   int
+	shownCache   map[string]shownTurnEntry // memoized display copies for modified turns only
+	nextGen      uint64
 	size         int
 	busy         bool
 	arrived      bool
@@ -38,15 +48,97 @@ type turnTexts struct {
 	opened       map[string]bool // turns whose earlier replies are open
 }
 
+// turnOverlay stores only the 5 transcript-derived fields instead of pinning a cloned Props map.
+type turnOverlay struct {
+	prompt, promptSource, response, captureSource, note string
+	hasPrompt, hasPromptSource, hasResponse, hasCapture bool
+}
+
+func overlayFromRecord(rec domain.Record) turnOverlay {
+	o := turnOverlay{note: rec.StringProp(turntext.NoteProp)}
+	if v, ok := rec.Props["prompt"]; ok && v != nil {
+		if s, ok := v.(string); ok {
+			o.prompt, o.hasPrompt = s, true
+		} else {
+			o.prompt, o.hasPrompt = domain.FormatValue(v), true
+		}
+	}
+	if v, ok := rec.Props["promptSource"]; ok && v != nil {
+		if s, ok := v.(string); ok {
+			o.promptSource, o.hasPromptSource = s, true
+		} else {
+			o.promptSource, o.hasPromptSource = domain.FormatValue(v), true
+		}
+	}
+	if v, ok := rec.Props["response"]; ok && v != nil {
+		if s, ok := v.(string); ok {
+			o.response, o.hasResponse = s, true
+		} else {
+			o.response, o.hasResponse = domain.FormatValue(v), true
+		}
+	}
+	if v, ok := rec.Props["captureSource"]; ok && v != nil {
+		if s, ok := v.(string); ok {
+			o.captureSource, o.hasCapture = s, true
+		} else {
+			o.captureSource, o.hasCapture = domain.FormatValue(v), true
+		}
+	}
+	return o
+}
+
+func (o turnOverlay) byteSize() int { return len(o.prompt) + len(o.response) }
+
 // turnCopy is what was read for a turn, as the turn was then.
 type turnCopy struct {
-	turn    domain.Record
+	overlay turnOverlay
+	gen     uint64
 	of      time.Time
 	checked time.Time
 }
 
+type shownTurnKey struct {
+	propsPtr  uintptr
+	propsLen  int
+	respLen   int
+	promptLen int
+	updatedAt time.Time
+	epoch     int64
+	textGen   uint64
+	opened    bool
+	joinAll   bool
+}
+
+type shownTurnEntry struct {
+	key shownTurnKey
+	rec domain.Record
+}
+
 func newTurnTexts(st *store.Store, limit int, redraw func()) *turnTexts {
-	return &turnTexts{store: st, limit: limit, texts: map[string]turnCopy{}, redraw: redraw}
+	return &turnTexts{
+		store:      st,
+		limit:      limit,
+		plainLimit: keepTurnPlain,
+		texts:      map[string]turnCopy{},
+		redraw:     redraw,
+	}
+}
+
+// setLimits updates the memory caps from live settings without disturbing existing entries
+// unless the new cap is smaller than current usage.
+func (t *turnTexts) setLimits(textLimit, plainLimit int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if textLimit > 0 {
+		t.limit = textLimit
+	}
+	if plainLimit > 0 {
+		t.plainLimit = plainLimit
+		if t.plainBytes > t.plainLimit {
+			t.plain = nil
+			t.plainBytes = 0
+		}
+	}
 }
 
 // storedOf is the record as it is stored. A page that shows a conversation has a copy of a
@@ -109,6 +201,13 @@ func (t *turnTexts) refreshEvery() time.Duration {
 	return defaultLiveRefreshPeriod
 }
 
+func propsIdentity(props map[string]any) uintptr {
+	if props == nil {
+		return 0
+	}
+	return reflect.ValueOf(props).Pointer()
+}
+
 // shown is the turns as pages show them. Only copies change, never the records.
 func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 	t.mu.Lock()
@@ -116,16 +215,16 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 	out := turns
 	var missing []domain.Record
 	for i, turn := range turns {
+		var overlay turnOverlay
+		var hasOverlay bool
+		var textGen uint64
 		if turntext.Missing(turn) {
 			have, ok := t.texts[turn.ID]
 			if !ok || !have.of.Equal(turn.UpdatedAt) {
 				missing = append(missing, turn)
 			}
 			if ok {
-				if &out[0] == &turns[0] {
-					out = slices.Clone(turns)
-				}
-				out[i] = withText(turn, have.turn)
+				overlay, hasOverlay, textGen = have.overlay, true, have.gen
 			}
 		} else if turntext.Live(turn) {
 			have, ok := t.texts[turn.ID]
@@ -133,24 +232,76 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 				missing = append(missing, turn)
 			}
 			if ok {
-				if &out[0] == &turns[0] {
-					out = slices.Clone(turns)
-				}
-				out[i] = withText(turn, have.turn)
+				overlay, hasOverlay, textGen = have.overlay, true, have.gen
 			}
 		}
-		if text, changed := t.screenAnswer(out[i]); changed {
+
+		joinAll := t.all || domain.MatchesHarnessList(turn.StringProp("harness"), t.allHarnesses)
+		opened := t.opened[turn.ID]
+		key := shownTurnKey{
+			propsPtr:  propsIdentity(turn.Props),
+			propsLen:  len(turn.Props),
+			respLen:   len(turn.StringProp("response")),
+			promptLen: len(turn.StringProp("prompt")),
+			updatedAt: turn.UpdatedAt,
+			epoch:     turn.Epoch,
+			textGen:   textGen,
+			opened:    opened,
+			joinAll:   joinAll,
+		}
+		if entry, ok := t.shownCache[turn.ID]; ok && entry.key == key {
 			if &out[0] == &turns[0] {
 				out = slices.Clone(turns)
 			}
-			out[i] = out[i].Clone()
-			out[i].Props["response"] = text
+			out[i] = entry.rec
+			continue
 		}
-		if answered := t.answered(out[i]); len(answered.Props) != 0 && !t.all && !domain.MatchesHarnessList(out[i].StringProp("harness"), t.allHarnesses) {
+
+		rec := turn
+		cloned := false
+		ensureClone := func() {
+			if !cloned {
+				rec = rec.Clone()
+				cloned = true
+			}
+		}
+		if hasOverlay {
+			storedResponse := turn.StringProp("response")
+			ensureClone()
+			applyOverlay(rec, overlay, storedResponse)
+		}
+		if text, changed := t.screenAnswer(rec); changed {
+			ensureClone()
+			rec.Props["response"] = text
+		}
+		if !joinAll && domain.SeveralReplies(rec.StringProp("response")) {
+			if patch, ok := domain.ReplyPatch(rec, opened); ok {
+				ensureClone()
+				maps.Copy(rec.Props, patch)
+			}
+		}
+		if cloned {
 			if &out[0] == &turns[0] {
 				out = slices.Clone(turns)
 			}
-			out[i] = answered
+			out[i] = rec
+			if t.shownCache == nil {
+				t.shownCache = map[string]shownTurnEntry{}
+			}
+			t.shownCache[turn.ID] = shownTurnEntry{key: key, rec: rec}
+		} else {
+			delete(t.shownCache, turn.ID)
+		}
+	}
+	if len(turns) > 1 && len(t.shownCache) > max(len(turns)*2, 256) {
+		keep := make(map[string]bool, len(turns))
+		for _, turn := range turns {
+			keep[turn.ID] = true
+		}
+		for id := range t.shownCache {
+			if !keep[id] {
+				delete(t.shownCache, id)
+			}
 		}
 	}
 	if len(missing) > 0 && !t.busy && t.store != nil {
@@ -158,18 +309,6 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 		go t.read(missing)
 	}
 	return out
-}
-
-// answered is the copy of a turn with several replies: its response is the last one, or all
-// of them when the owner opened them. For a turn with one reply it is empty.
-func (t *turnTexts) answered(turn domain.Record) domain.Record {
-	if !domain.SeveralReplies(turn.StringProp("response")) {
-		return domain.Record{}
-	}
-	if t.opened[turn.ID] {
-		return domain.WithEarlierReplies(turn)
-	}
-	return domain.WithLastReply(turn)
 }
 
 // joinAll follows the global and per-harness settings that show all replies joined.
@@ -192,10 +331,12 @@ func (t *turnTexts) toggleReplies(id string) bool {
 	return t.opened[id]
 }
 
-// plainAnswer is a screen answer as it was cleaned.
+// plainAnswer caches a chrome-stripped screen answer without pinning the raw response string.
+// When WithoutChrome produced no change, unchanged is true and text stays empty.
 type plainAnswer struct {
-	text string
-	from string // the answer that was cleaned
+	fromSum   [32]byte
+	text      string
+	unchanged bool
 }
 
 // screenAnswer is the answer of a turn that was read from the screen, without the rules and
@@ -205,43 +346,66 @@ func (t *turnTexts) screenAnswer(turn domain.Record) (string, bool) {
 	if answer == "" || domain.AnswerFromAgent(turn) {
 		return answer, false
 	}
+	sum := sha256.Sum256([]byte(answer))
 	have, ok := t.plain[turn.ID]
-	if !ok || have.from != answer {
-		if t.plain == nil || len(t.plain) > 4000 {
-			t.plain = map[string]plainAnswer{}
+	if !ok || have.fromSum != sum {
+		cleaned := signals.WithoutChrome(answer)
+		unchanged := cleaned == answer
+		entry := plainAnswer{fromSum: sum, unchanged: unchanged}
+		if !unchanged {
+			entry.text = cleaned
 		}
-		have = plainAnswer{text: signals.WithoutChrome(answer), from: answer}
-		t.plain[turn.ID] = have
+		limit := t.plainLimit
+		if limit <= 0 {
+			limit = keepTurnPlain
+		}
+		if ok {
+			t.plainBytes -= len(have.text)
+		}
+		if t.plain == nil || len(t.plain) >= 4000 || t.plainBytes+len(entry.text) > limit {
+			t.plain = map[string]plainAnswer{}
+			t.plainBytes = 0
+		}
+		if len(entry.text) <= limit {
+			t.plain[turn.ID] = entry
+			t.plainBytes += len(entry.text)
+		}
+		have = entry
 	}
-	return have.text, have.text != answer
+	if have.unchanged {
+		return answer, false
+	}
+	return have.text, true
 }
 
-// withText puts what was read into a copy of the turn as it is now. When there was nothing
-// to read, the answer that Mabuchii stored stays the answer, and the reason goes into the
-// note (turntext.NoteProp), which says plainly what the reader is looking at. A view shows
-// the note after the answer; a place of one line leaves it out.
-func withText(turn, read domain.Record) domain.Record {
-	out := turn.Clone()
-	for _, key := range []string{"prompt", "promptSource", "response", "captureSource"} {
-		if v, ok := read.Props[key]; ok {
-			out.Props[key] = v
-		}
+// applyOverlay writes the transcript-derived fields onto an already-cloned turn copy.
+func applyOverlay(out domain.Record, read turnOverlay, storedResponse string) {
+	if read.hasPrompt {
+		out.Props["prompt"] = read.prompt
 	}
-	if note := read.StringProp(turntext.NoteProp); turn.StringProp(domain.AnsweredWithProp) != "" && note != "" {
+	if read.hasPromptSource {
+		out.Props["promptSource"] = read.promptSource
+	}
+	if read.hasResponse {
+		out.Props["response"] = read.response
+	}
+	if read.hasCapture {
+		out.Props["captureSource"] = read.captureSource
+	}
+	if note := read.note; out.StringProp(domain.AnsweredWithProp) != "" && note != "" {
 		out.Props[turntext.NoteProp] = note // where the answer is
 	} else if note != "" {
 		why := strings.TrimSpace(strings.TrimSuffix(note, "This is what Mabuchii stored."))
-		switch stored := turn.StringProp("response"); {
-		case strings.TrimSpace(stored) == "":
+		switch {
+		case strings.TrimSpace(storedResponse) == "":
 			why += " Mabuchii has no answer saved for this turn."
-		case turntext.CutShort(stored):
+		case turntext.CutShort(storedResponse):
 			why += " This is the text that Mabuchii had saved; it is cut short."
 		default:
 			why += " This is the text that Mabuchii had saved."
 		}
 		out.Props[turntext.NoteProp] = why
 	}
-	return out
 }
 
 func (t *turnTexts) read(turns []domain.Record) {
@@ -276,18 +440,22 @@ func (t *turnTexts) read(turns []domain.Record) {
 // keep holds a text. When there is no more room, a turn keeps what is stored of it, so the
 // same files are not read over and over. It reports whether the displayed text changed.
 func (t *turnTexts) keep(turn domain.Record, of time.Time) bool {
-	size := func(rec domain.Record) int { return len(rec.StringProp("prompt")) + len(rec.StringProp("response")) }
+	overlay := overlayFromRecord(turn)
 	prev, had := t.texts[turn.ID]
-	t.size -= size(prev.turn)
-	if t.size+size(turn) > t.limit {
-		turn = domain.Record{ID: turn.ID, Props: map[string]any{turntext.NoteProp: "Too many texts are open to read this one from the agent's file. This is what Mabuchii stored."}}
+	t.size -= prev.overlay.byteSize()
+	if t.size+overlay.byteSize() > t.limit {
+		overlay = turnOverlay{note: "Too many texts are open to read this one from the agent's file. This is what Mabuchii stored."}
 	}
-	t.size += size(turn)
-	t.texts[turn.ID] = turnCopy{turn: turn, of: of, checked: time.Now()}
-	if !had {
-		return true
+	t.size += overlay.byteSize()
+	changed := !had ||
+		prev.overlay.response != overlay.response ||
+		prev.overlay.prompt != overlay.prompt ||
+		prev.overlay.note != overlay.note
+	gen := prev.gen
+	if !had || changed {
+		t.nextGen++
+		gen = t.nextGen
 	}
-	return prev.turn.StringProp("response") != turn.StringProp("response") ||
-		prev.turn.StringProp("prompt") != turn.StringProp("prompt") ||
-		prev.turn.StringProp(turntext.NoteProp) != turn.StringProp(turntext.NoteProp)
+	t.texts[turn.ID] = turnCopy{overlay: overlay, gen: gen, of: of, checked: time.Now()}
+	return changed
 }

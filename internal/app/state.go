@@ -92,8 +92,7 @@ type dataCache struct {
 	viewed             int64                    // how often the lists became others without a write: another filter, search or project
 	reworded           int64                    // how often the copies of turns for reading became others without a write
 	keys               []domain.Record          // what the keymap has
-	dotRecords         map[domain.Ref]domain.Record
-	marked             int // how many of dotRecords are marked
+	marked             int                      // how many active warm records in stored are marked
 	dotRels            []domain.Relation
 	dotLoadErr         string
 	epoch              int64
@@ -101,7 +100,6 @@ type dataCache struct {
 	schemas            []domain.NounSchema
 	counts             map[string]int
 	projectSet         map[string]map[domain.Ref]bool
-	itemProjs          map[domain.Ref][]domain.Record
 	tracks             map[domain.Ref][]string
 	artifacts          map[string][]domain.Record
 	artifactsEpoch     int64
@@ -227,16 +225,16 @@ func (c *dataCache) loadedEpoch() int64 { return c.epoch }
 func (c *dataCache) markedRecords() int { return c.marked }
 
 func (c *dataCache) records(kind string, keep func(domain.Record) bool) []domain.Record {
-	if c.dotRecords == nil && c.stored != nil {
-		return keepRecords(c.storedList(kind), keep)
+	if c.stored == nil {
+		return nil
 	}
-	var out []domain.Record
-	for ref, rec := range c.dotRecords {
-		if ref.Kind == kind && keep(rec) {
-			out = append(out, rec)
-		}
+	return c.stored.ShownActiveOf(kind, keep)
+}
+
+func (c *dataCache) forEachActive(kind string, fn func(domain.Record)) {
+	if c.stored != nil {
+		c.stored.ForEachShownActive(kind, fn)
 	}
-	return out
 }
 
 // storedList is every record of a noun that is not archived, whatever the search and the project are.
@@ -266,12 +264,10 @@ func (c *dataCache) setLabel(ref domain.Ref, label string) {
 
 // loaded is a record from memory, whatever the filters of the lists.
 func (c *dataCache) loaded(ref domain.Ref) (domain.Record, bool) {
-	if c.dotRecords == nil && c.stored != nil {
-		rec, ok := c.stored.Record(ref)
-		return rec, ok && !rec.BoolProp("archived")
+	if c.stored == nil {
+		return domain.Record{}, false
 	}
-	rec, ok := c.dotRecords[ref]
-	return rec, ok
+	return c.stored.ShownActive(ref)
 }
 
 func (c *dataCache) loadError() string                         { return c.dotLoadErr }
@@ -376,6 +372,9 @@ func (u *uiState) theme(id string) (domain.Record, bool)   { return u.cache.them
 func (u *uiState) cacheEpoch() int64                       { return u.cache.loadedEpoch() }
 func (u *uiState) cachedRecords(kind string, keep func(domain.Record) bool) []domain.Record {
 	return u.cache.records(kind, keep)
+}
+func (u *uiState) forEachActive(kind string, fn func(domain.Record)) {
+	u.cache.forEachActive(kind, fn)
 }
 func (u *uiState) attachTerminal(paneID string) {
 	u.pasteManual = false

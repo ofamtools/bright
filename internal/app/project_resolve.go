@@ -38,7 +38,6 @@ type projectMarkKey struct {
 type projectIndex struct {
 	version   int64
 	projects  map[string]domain.Record
-	records   map[domain.Ref]domain.Record
 	lookupBy  func(domain.Ref) (domain.Record, bool)
 	inProject map[domain.Ref][]domain.Record
 	taskLinks *taskIndex
@@ -48,27 +47,25 @@ type projectIndex struct {
 
 // load takes the records as they are now. moved says whether a project or a link to one may be
 // another; without that, who is in which project by a link stays.
-func (x *projectIndex) load(version int64, moved bool, projects []domain.Record, records map[domain.Ref]domain.Record, rels []domain.Relation, tasks *taskIndex) {
+func (x *projectIndex) load(version int64, moved bool, projects, allProjects []domain.Record, lookup func(domain.Ref) (domain.Record, bool), rels []domain.Relation, tasks *taskIndex) {
 	x.version = version
-	x.records = records
+	x.lookupBy = lookup
 	x.taskLinks = tasks
 	x.resolved = map[projectResolveKey]domain.ResolvedProject{}
 	x.marks = map[projectMarkKey]page.ProjectMark{}
 	if moved {
-		x.link(projects, rels)
+		x.link(projects, allProjects, rels)
 	}
 }
 
-func (x *projectIndex) link(projects []domain.Record, rels []domain.Relation) {
+func (x *projectIndex) link(projects, allProjects []domain.Record, rels []domain.Relation) {
 	x.projects = make(map[string]domain.Record, len(projects))
 	for _, p := range projects {
 		x.projects[p.ID] = p
 	}
-	for _, rec := range x.records {
-		if rec.Kind == "project" {
-			if _, ok := x.projects[rec.ID]; !ok {
-				x.projects[rec.ID] = rec
-			}
+	for _, rec := range allProjects {
+		if _, ok := x.projects[rec.ID]; !ok {
+			x.projects[rec.ID] = rec
 		}
 	}
 	x.inProject = make(map[domain.Ref][]domain.Record)
