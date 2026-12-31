@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.422",
+  "date": "2026-12-31",
+  "summary": "SSOT: Burn keysFirst (2->0) & populate minor.trait.grid and minor.trait.tree",
+  "changes": [
+    {
+      "text": "SSOT: Burn keysFirst (2->0) & populate minor.trait.grid and minor.trait.tree",
+      "look": "Eliminates the final 2 KeysFirst pages (dictation, glyphs), populates minor.trait.grid (Sandbox, Project Review, Focus, Glyphs) and minor.trait.tree (z a/c/o/M/R across Tasks, Checklists, Lanes, Data "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.421",
   "date": "2026-12-31",
   "summary": "SSOT: Unify 47 duplicated typed setting-getter helpers (-429 lines)",
