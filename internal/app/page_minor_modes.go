@@ -98,18 +98,36 @@ func (u *uiState) isPageMinorModeDisabled(modeID string) bool {
 // pageCommandAction sends a page one of its own commands. The bindings of minor.page.<id> name it.
 const pageCommandAction = "ui.page.command"
 
-func (a *App) pageCommand(args map[string]any) (dispatch.Result, error) {
+func pageCommandIntent(args map[string]any) (page.Command, bool) {
 	given := domain.Record{Props: args}
 	name := strings.TrimSpace(given.StringProp("command"))
 	if name == "" {
+		return page.Command{}, false
+	}
+	return page.Command{Name: name, N: cmp.Or(given.IntProp("step"), given.IntProp("count")), Arg: given.StringProp("arg")}, true
+}
+
+func (a *App) pageCommand(args map[string]any) (dispatch.Result, error) {
+	in, ok := pageCommandIntent(args)
+	if !ok {
 		return dispatch.Result{}, fmt.Errorf("%s needs a command", pageCommandAction)
 	}
-	id := cmp.Or(pageID(strings.TrimSpace(given.StringProp("page"))), a.ui.currentPage())
-	in := page.Command{Name: name, N: cmp.Or(given.IntProp("step"), given.IntProp("count")), Arg: given.StringProp("arg")}
+	id := cmp.Or(pageID(strings.TrimSpace(domain.Record{Props: args}.StringProp("page"))), a.ui.currentPage())
 	if !a.tell(id, in) {
 		return dispatch.Result{}, fmt.Errorf("the page %q takes no commands", id)
 	}
 	return dispatch.Result{}, nil
+}
+
+// pageMinorCommand finds an active minor.page.<id> binding for keyName that sends a page.Command.
+func (a *App) pageMinorCommand(id pageID, keyName string, facts domain.Facts) (page.Command, bool) {
+	wantMode := "minor.page." + string(id)
+	for _, b := range a.keymap.ActiveBindings(facts) {
+		if b.Mode == wantMode && b.Key == keyName && b.Action == pageCommandAction {
+			return pageCommandIntent(b.Args)
+		}
+	}
+	return page.Command{}, false
 }
 
 // pageBinds reports whether the page on the screen has a binding of its own for a key now.

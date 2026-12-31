@@ -173,3 +173,38 @@ func TestAboutDrawsDividerBetweenPendingUpdateAndLocalRunningBuild(t *testing.T)
 		t.Fatalf("expected update summary banner for local build:\n%s", screen)
 	}
 }
+
+func TestAboutListUsesMinorPageWhatsNewBindings(t *testing.T) {
+	u := newHub(t, 180, 50)
+	u.a.ui.overlay = overlayAbout
+	drawnAbout(u.a, 180, 50)
+
+	allSize := u.a.aboutNotesFacts().Cursor.Size
+	u.a.handleAboutModalKey(keymap.Key{Name: "tab"})
+	filteredSize := u.a.aboutNotesFacts().Cursor.Size
+	if filteredSize >= allSize {
+		t.Fatalf("tab filter in About did not narrow list: before=%d after=%d", allSize, filteredSize)
+	}
+	u.a.handleAboutModalKey(keymap.Key{Name: "tab"})
+	if got := u.a.aboutNotesFacts().Cursor.Size; got != allSize {
+		t.Fatalf("second tab did not restore list: got=%d want=%d", got, allSize)
+	}
+
+	// Built-in migrated bindings stay active even when ui.page_minor_modes is off.
+	u.set("setting", "ui.page_minor_modes", "value", false)
+	u.a.reloadCache()
+	u.a.handleAboutModalKey(keymap.Key{Name: "enter"})
+	if u.a.aboutNotesFacts().Extra["drawer"] != "open" {
+		t.Fatal("enter did not open entry in About with ui.page_minor_modes=false")
+	}
+	u.a.handleAboutModalKey(keymap.Key{Name: "esc"})
+
+	// Explicitly disabling bind.whatsnew.open suppresses enter in About as well.
+	u.set("setting", "ui.page_minor_modes", "value", true)
+	u.set("binding", "bind.whatsnew.open", "enabled", false)
+	u.a.reloadCache()
+	u.a.handleAboutModalKey(keymap.Key{Name: "enter"})
+	if u.a.aboutNotesFacts().Extra["drawer"] == "open" {
+		t.Fatal("disabled bind.whatsnew.open still opened entry in About")
+	}
+}

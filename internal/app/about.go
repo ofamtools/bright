@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 
 	"ofam.dev/mabuchii/internal/buildinfo"
 	"ofam.dev/mabuchii/internal/domain"
@@ -331,6 +332,37 @@ func (a *App) handleAboutModalKey(k keymap.Key) {
 
 func (a *App) aboutNotesFacts() page.Facts { return a.about.notes().Facts(newPageSnapshot(a)) }
 
+// aboutListFacts builds the keymap facts for the What's new list embedded in About,
+// so bindings in minor.page.whatsnew apply to it just like on the What's new page.
+func (a *App) aboutListFacts(f page.Facts) domain.Facts {
+	facts := domain.Facts{
+		Page:         string(pageWhatsNew),
+		MajorMode:    "normal",
+		FocusedKind:  f.Focused.Kind,
+		FocusedID:    f.Focused.ID,
+		FocusedProps: nonEmptyProps(f.Focused, f.HasFocused),
+		HasFocus:     f.HasFocused,
+		Extra:        maps.Clone(f.Guards),
+	}
+	if f.HasFocused {
+		if facts.Extra == nil {
+			facts.Extra = map[string]string{}
+		}
+		facts.Extra["hasFocused"] = "true"
+	}
+	if a.ui.settingBool(store.PageMinorModesSetting, true) {
+		if modeID := "minor.page." + facts.Page; a.ui.isPageMinorModeDisabled(modeID) {
+			if facts.Extra == nil {
+				facts.Extra = map[string]string{}
+			}
+			facts.Extra["pageModeOff"] = modeID
+		} else {
+			facts.MinorModes = []string{modeID}
+		}
+	}
+	return facts
+}
+
 // aboutListKey passes a key to the list. About's own keys never get here.
 func (a *App) aboutListKey(name string) {
 	notes, f := a.about.notes(), a.aboutNotesFacts()
@@ -357,8 +389,15 @@ func (a *App) aboutListKey(name string) {
 	case "l", "right":
 		a.openAboutRelease(f.Focused.StringProp("version"))
 	default:
+		facts := a.aboutListFacts(f)
+		if cmd, ok := a.pageMinorCommand(pageWhatsNew, name, facts); ok {
+			a.do(notes, cmd)
+			return
+		}
 		if k, ok := a.hosted.key(pageWhatsNew, name, "normal", f.Extra); ok {
-			a.do(notes, k.Intent)
+			if a.pageMinorOverride(pageWhatsNew, name, func() domain.Facts { return facts }) != pageMinorDisabled {
+				a.do(notes, k.Intent)
+			}
 		}
 	}
 }
