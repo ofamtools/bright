@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.423","since":"v0.3.422",
+"settings":[
+{"what":"new","now":{"id":"agents.simplify_tabs","title":"Simplify Agents Stage Tabs","value":true}}
+,{"what":"new","now":{"id":"ui.pane_card_skip_closed_view","title":"Skip Duplicate Closed Pane Card Views","value":true}}
+]},
 {"version":"v0.3.422","since":"v0.3.421",
 "keys":[
 {"what":"new","now":{"id":"bind.trait.grid.down","title":"grid down","action":"ui.page.command","key":"j","mode":"minor.trait.grid","when":"keyboxGrid==true && !dotFocused || projectBoard==true && !dotFocused || welcome==true && !dotFocused || grid2d==true"}}

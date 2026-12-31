@@ -1,4 +1,4 @@
-{"version":"v0.3.422",
+{"version":"v0.3.423",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1104,6 +1104,7 @@
 ,{"id":"agent_tasks.batch_max_turns","title":"Agent Task Turns per Call","value":8}
 ,{"id":"agent_tasks.calls_per_hour","title":"Agent Task Calls per Hour","value":60}
 ,{"id":"agent_tasks.interval_sec","title":"Agent Task Check Interval","value":60}
+,{"id":"agents.simplify_tabs","title":"Simplify Agents Stage Tabs","value":true}
 ,{"id":"audio.dictation_backend","title":"Dictation: Speech-to-Text Backend","value":"auto"}
 ,{"id":"audio.dictation_default_route","title":"Dictation: Default Destination","value":"focused"}
 ,{"id":"audio.dictation_language","title":"Dictation: Language Code","value":"en"}
@@ -1427,6 +1428,7 @@
 ,{"id":"ui.pages_page","title":"Pages in navigation","value":true}
 ,{"id":"ui.pages_view_mode","title":"Pages view","value":"cards"}
 ,{"id":"ui.palette_contextual","title":"Contextual Command Palette Grouping","value":false}
+,{"id":"ui.pane_card_skip_closed_view","title":"Skip Duplicate Closed Pane Card Views","value":true}
 ,{"id":"ui.pane_list_stable_sort","title":"Stable Sort Time for Pane Lists","value":true}
 ,{"id":"ui.pane_list_times","title":"Show Pane Times in the Left Rail","value":true}
 ,{"id":"ui.pane_noise_free_artifacts","title":"Noise-Free: Show Artifacts","value":false}

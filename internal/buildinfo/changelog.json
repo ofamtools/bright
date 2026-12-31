@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.423",
+  "date": "2026-12-31",
+  "summary": "UX Cleanup: Pane card closed-view opt-out & simplified Agents tabs (chec-26b5305c)",
+  "changes": [
+    {
+      "text": "UX Cleanup: Pane card closed-view opt-out & simplified Agents tabs (chec-26b5305c)",
+      "look": "Adds ui.pane_card_skip_closed_view opt-out + closed/exitedAt hardening for pane card f view cycling, and simplifies Agents page tabs to match ByPane (opt-out: agents.simplify_tabs)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.422",
   "date": "2026-12-31",
   "summary": "SSOT: Burn keysFirst (2->0) & populate minor.trait.grid and minor.trait.tree",
