@@ -319,7 +319,7 @@ func (c *dataCache) takeSettings(changed store.Changes) {
 	if changed.Kind("noun") || changed.Kind(domain.FormFieldKind) {
 		c.schemas = []domain.NounSchema{}
 		for _, rec := range c.stored.List(domain.Query{Kind: "noun", SortBy: "id"}) {
-			c.schemas = append(c.schemas, domain.ResolveFields(rec.NounSchema(), c.stored.Record))
+			c.schemas = append(c.schemas, domain.ResolveFields(store.MergeBuiltinNounSchema(rec), c.stored.Record))
 		}
 	}
 }

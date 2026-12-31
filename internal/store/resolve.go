@@ -104,16 +104,16 @@ func (s *Store) NounSchemas(ctx context.Context) ([]domain.NounSchema, error) {
 	return withSideNouns(out), nil
 }
 
-// NounSchema is the schema in a `noun` record, with what its form fields say.
+// NounSchema is the schema in a `noun` record merged over built-in defaults, with what its form fields say.
 func (s *Store) NounSchema(ctx context.Context, noun domain.Record) domain.NounSchema {
-	return domain.ResolveFields(noun.NounSchema(), func(ref domain.Ref) (domain.Record, bool) {
+	return domain.ResolveFields(MergeBuiltinNounSchema(noun), func(ref domain.Ref) (domain.Record, bool) {
 		rec, err := s.Get(ctx, ref)
 		return rec, err == nil
 	})
 }
 
 func (s *Store) nounSchemaLocked(ctx context.Context, noun domain.Record) domain.NounSchema {
-	return domain.ResolveFields(noun.NounSchema(), func(ref domain.Ref) (domain.Record, bool) {
+	return domain.ResolveFields(MergeBuiltinNounSchema(noun), func(ref domain.Ref) (domain.Record, bool) {
 		rec, err := s.getLocked(ctx, ref)
 		return rec, err == nil
 	})
@@ -128,9 +128,12 @@ func RecordToNounSchema(rec domain.Record) domain.NounSchema {
 func (s *Store) LabelPropForKind(ctx context.Context, kind string) string {
 	rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: kind})
 	if err != nil {
+		if base, ok := BuiltinNounSchema(kind); ok {
+			return base.EffectiveLabelProp()
+		}
 		return "title"
 	}
-	return rec.NounSchema().EffectiveLabelProp()
+	return MergeBuiltinNounSchema(rec).EffectiveLabelProp()
 }
 
 // DefaultHarness returns the user's configured `setting:agent.default_harness` value,

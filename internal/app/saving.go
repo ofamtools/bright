@@ -91,6 +91,7 @@ func (a *App) patchesSoon(p page.Page, e page.Patch) bool {
 // setProperty is for a form, and gives the record as it is shown now. When that is not saved yet and
 // can not be, the owner hears of it as of every other change.
 func (a *App) setProperty(ref domain.Ref, name string, value any) (rec domain.Record, did string, err error) {
+	a.ensurePersistedRef(ref)
 	args := map[string]any{"kind": ref.Kind, "id": ref.ID, "key": name, "value": value}
 	if a.showsWritesFirst() {
 		if f, ok := a.dispatcher.Forecast("record.set", args, a.store.Latest()); ok {

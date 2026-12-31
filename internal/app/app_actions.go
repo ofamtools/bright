@@ -52,47 +52,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		args[k] = v
 	}
 	if ok {
-		isFSRecord := rec.Kind == "file" || rec.Kind == "dir"
-		recPath := strings.TrimSpace(rec.StringProp("path"))
-		if recPath != "" {
-			if strings.HasPrefix(actionID, "file.") || strings.HasPrefix(actionID, "dir.") ||
-				strings.HasPrefix(actionID, "image.") || strings.HasPrefix(actionID, "clipboard.") ||
-				strings.HasPrefix(actionID, "attachment.") || strings.HasPrefix(actionID, "place.") {
-				if _, hasPath := args["path"]; !hasPath {
-					args["path"] = recPath
-				}
-				if _, hasProj := args["projectId"]; !hasProj && isFSRecord {
-					if pid := a.ui.activeProjectID(); pid != "" {
-						args["projectId"] = pid
-					}
-				}
-			} else if isFSRecord {
-				switch actionID {
-				case "record.open", "record.show":
-					a.rememberVirtualFS(rec)
-				case "record.copy", "record.copy_title", "record.copy_id", "record.copy_ref", "record.copy_markdown", "record.copy_prop":
-					// In-memory only: copy without persisting a SQLite record.
-				case "record.delete":
-					if a.store != nil {
-						if _, err := a.stored(context.Background(), rec.Ref()); err != nil {
-							a.ui.setStatus("Not tracked in Mabuchii (in-memory only)", false)
-							return
-						}
-					}
-				case "record.set":
-					// Only materialize on direct key/value writes; opening the edit form stays
-					// in-memory until the user actually commits a field change.
-					if strings.TrimSpace(domain.FormatValue(args["key"])) != "" {
-						rec = a.ensureFocusedFSRecord(rec)
-					} else {
-						a.rememberVirtualFS(rec)
-					}
-				case "record.toggle_star", "record.toggle_pin",
-					"record.toggle_mark",
-					"relation.add", "tag.set", "project.assign", "project.capture", "task.assign":
-					rec = a.ensureFocusedFSRecord(rec)
-				}
-			}
+		var stop bool
+		if rec, stop = a.prepareSyntheticAction(actionID, args, rec); stop {
+			return
 		}
 		spec, hasSpec := a.catalog.Get(actionID)
 		directMatch := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||

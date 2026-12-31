@@ -68,6 +68,16 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		inspFacts.FocusedPropTypes = a.ui.nonEmptyPropTypes(rec, true)
 		inspFacts.HasFocus = true
 		inspFacts.MinorModes = a.ui.minorModesForFacts(inspFacts)
+	} else if a.sideTabsFocused() {
+		inspFacts.FocusedKind = rec.Kind
+		inspFacts.FocusedID = rec.ID
+		inspFacts.FocusedProps = nonEmptyProps(rec, true)
+		inspFacts.FocusedPropTypes = a.ui.nonEmptyPropTypes(rec, true)
+		inspFacts.HasFocus = true
+		inspFacts.AddMinorModes(a.ui.minorModesForFacts(inspFacts)...)
+		if modeID := a.sideTabPageMinorMode(a.sideTabs.Row()); modeID != "" && !a.ui.isModeDisabled(modeID) {
+			inspFacts.AddMinorModes(modeID)
+		}
 	}
 
 	// Title + kind/status badge (using noun's live schema icon & color!)
@@ -76,6 +86,9 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	a.screen.DrawTruncated(x+2, y, w-2, rec.Title(), pal.Text, pal.Surface, vt.AttrBold)
 	y++
 	meta := rec.Kind
+	if synth := a.syntheticRecordKind(rec); synth != "" {
+		meta += " · " + synth
+	}
 	if st := rec.StringProp("status"); st != "" {
 		meta += " · " + st
 	} else if st := rec.StringProp("runStatus"); st != "" {

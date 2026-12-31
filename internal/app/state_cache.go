@@ -1,6 +1,8 @@
 package app
 
 import (
+	"cmp"
+	"context"
 	"maps"
 	"slices"
 	"sort"
@@ -89,20 +91,10 @@ func muxLeaderLiteralBytes(leader string) []byte {
 // nounStyle resolves a noun's declarative icon, color, and color token name from its
 // live NounSchema record so editing a noun's icon/color updates every surface at once.
 func (u *uiState) nounStyle(kind string, pal render.Palette) (string, vt.Color, string) {
-	for _, sc := range u.cachedSchemas() {
-		if sc.Kind == kind {
-			icon := sc.Icon
-			if icon == "" {
-				icon = "◆"
-			}
-			colName := sc.Color
-			if colName == "" {
-				colName = "cyan"
-			}
-			return icon, pal.SemanticColor(colName), colName
-		}
-	}
-	return "◆", pal.Cyan, "cyan"
+	sc := u.schemaFor(kind)
+	icon := cmp.Or(sc.Icon, "◆")
+	colName := cmp.Or(sc.Color, "cyan")
+	return icon, pal.SemanticColor(colName), colName
 }
 
 func (a *App) nounStyle(kind string, pal render.Palette) (string, vt.Color, string) {
@@ -208,8 +200,10 @@ func (a *App) inspectorRecord() (domain.Record, bool, bool) {
 				return a.mail.livePaneRecord(p), true, true
 			}
 		}
-		if rec, ok := a.reads.record(pin); ok {
-			return rec, true, true
+		if a.reads != nil {
+			if rec, ok := a.reads.record(pin); ok {
+				return rec, true, true
+			}
 		}
 		if vrec, ok := a.virtualFSRecord(pin); ok {
 			return vrec, true, true
@@ -217,7 +211,109 @@ func (a *App) inspectorRecord() (domain.Record, bool, bool) {
 		return domain.Record{}, false, true
 	}
 	rec, ok := a.focusedRecord()
+	if ok && rec.Kind == "pane" {
+		if p, live := a.livePane(rec.ID); live {
+			rec = a.mail.livePaneRecord(p)
+		}
+	}
 	return rec, ok, false
+}
+
+// syntheticRecordKind reports whether rec is an in-memory ephemeral record that has not yet
+// been persisted in the store: "live" for an unpersisted live mux pane, "virtual" for an
+// untracked filesystem file/dir, or "" when backed by a persisted store record.
+// Reads only in-memory caches so it is safe to call during frame rendering.
+func (a *App) syntheticRecordKind(rec domain.Record) string {
+	ref := rec.Ref()
+	if ref.IsZero() {
+		return ""
+	}
+	switch ref.Kind {
+	case "pane":
+		if _, saved := a.ui.savedPaneByID(ref.ID); saved {
+			return ""
+		}
+		if a.reads != nil {
+			if _, stored := a.reads.record(ref); stored {
+				return ""
+			}
+		}
+		if _, live := a.livePane(ref.ID); live {
+			return "live"
+		}
+	case "file", "dir":
+		if a.reads != nil {
+			if _, stored := a.reads.record(ref); stored {
+				return ""
+			}
+		}
+		return "virtual"
+	}
+	return ""
+}
+
+// ensurePersistedPaneRecord materializes an unpersisted live pane into the store before a
+// mutating action (edit, star, tag, relate, project/task assign) so edits never fail with
+// a raw "record not found" error.
+func (a *App) ensurePersistedPaneRecord(rec domain.Record) domain.Record {
+	if rec.Kind != "pane" || rec.ID == "" || a.store == nil {
+		return rec
+	}
+	ctx := context.Background()
+	if existing, err := a.stored(ctx, rec.Ref()); err == nil {
+		return existing
+	}
+	props := maps.Clone(rec.Props)
+	if props == nil {
+		props = map[string]any{}
+	}
+	if p, ok := a.livePane(rec.ID); ok {
+		for k, v := range a.mail.livePaneRecord(p).Props {
+			if _, exists := props[k]; !exists {
+				props[k] = v
+			}
+		}
+	}
+	if len(props) == 0 {
+		return rec
+	}
+	created, err := a.store.Upsert(ctx, "pane", rec.ID, props)
+	if err != nil {
+		return rec
+	}
+	a.reloadCache()
+	return created
+}
+
+// ensurePersistedRecord materializes a synthetic record (virtual file/dir or unpersisted
+// live pane) before writing to it.
+func (a *App) ensurePersistedRecord(rec domain.Record) domain.Record {
+	switch rec.Kind {
+	case "file", "dir":
+		return a.ensureFocusedFSRecord(rec)
+	case "pane":
+		return a.ensurePersistedPaneRecord(rec)
+	default:
+		return rec
+	}
+}
+
+// ensurePersistedRef materializes a synthetic ref before a direct property write.
+func (a *App) ensurePersistedRef(ref domain.Ref) {
+	if a.store == nil || ref.IsZero() {
+		return
+	}
+	if _, err := a.stored(context.Background(), ref); err == nil {
+		return
+	}
+	switch ref.Kind {
+	case "pane":
+		if p, ok := a.livePane(ref.ID); ok {
+			a.ensurePersistedPaneRecord(a.mail.livePaneRecord(p))
+		}
+	case "file", "dir":
+		a.materializeVirtualFS(ref)
+	}
 }
 
 // livePaneRecord merges a live mux.PaneInfo with its stored pane record so

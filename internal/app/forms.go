@@ -20,6 +20,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/form/ruleform"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func formFieldInt(v any) int { return form.IntValue(v) }
@@ -33,6 +34,9 @@ func (u *uiState) schemaFor(kind string) domain.NounSchema {
 		if sc.Kind == kind {
 			return sc
 		}
+	}
+	if sc, ok := store.BuiltinNounSchema(kind); ok {
+		return sc
 	}
 	return domain.NounSchema{Kind: kind}
 }
@@ -233,6 +237,11 @@ func (a *App) openRecordFormDialog(rec domain.Record, nest bool) {
 	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
+	if rec.Kind == "pane" {
+		if p, ok := a.livePane(rec.ID); ok {
+			rec = a.mail.livePaneRecord(p)
+		}
+	}
 	fields := a.ui.recordFields(rec)
 	startIdx := 0
 	if target := map[string]string{"setting": "value", "binding": "key", "page": "pinned"}[rec.Kind]; target != "" {
@@ -306,10 +315,7 @@ func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
 	if !ok {
 		return
 	}
-	rec := fp.Record()
-	if rec.Kind == "file" || rec.Kind == "dir" {
-		rec = a.ensureFocusedFSRecord(rec)
-	}
+	rec := a.ensurePersistedRecord(fp.Record())
 	updated, did, err := a.setProperty(rec.Ref(), name, newVal)
 	if err != nil {
 		a.ui.setStatus(err.Error(), true)
@@ -354,10 +360,7 @@ func (a *App) applyFieldToForm(fp *form.Page, idx int, v any) {
 func (a *App) handleFormUpdate(req form.UpdateRequested) {
 	apply := func() {
 		popped := a.popDialogOverlay()
-		rec := req.Record
-		if rec.Kind == "file" || rec.Kind == "dir" {
-			rec = a.ensureFocusedFSRecord(rec)
-		}
+		rec := a.ensurePersistedRecord(req.Record)
 		if len(req.Changed) == 0 {
 			a.refreshRevealedPicker()
 			popped.runSaved()
@@ -751,7 +754,7 @@ func (a *App) customProperty() {
 	}
 	rec := fp.Record()
 	a.beginDraft("New property", []form.Field{textField("key", "Property Name", ""), textField("value", "Value", "")}, map[string]bool{"key": true}, nil, func(v map[string]any) {
-		rec := a.ensureFocusedFSRecord(rec)
+		rec := a.ensurePersistedRecord(rec)
 		a.runAction("record.set", map[string]any{"kind": rec.Kind, "id": rec.ID, "key": v["key"], "value": v["value"]})
 		if _, isErr := a.ui.status(); !isErr {
 			if fp, ok := a.over.activeFormPage(); ok && fp.Record().Ref() == rec.Ref() {

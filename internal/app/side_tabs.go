@@ -359,7 +359,8 @@ func (a *App) sideTabsMotion() motionTarget {
 // opened from a row stands before it, and is still about that row.
 func (a *App) sideTabsFocused() bool { return a.sideTabs.HasKeys() && !a.ui.hasOverlay() }
 
-// sideTabsFacts are what the keys of the list can depend on.
+// sideTabsFacts are what the keys of the list can depend on, plus focused rail row metadata
+// (kind, section/group, target, and page minor mode) for the Inspector and contextual overlays.
 func (a *App) sideTabsFacts() map[string]string {
 	facts := map[string]string{"sideTabs": "keys", "tabsAt": domain.TabsAtTop, "tabsRow": "page"}
 	if a.ui.sideTabsOn() {
@@ -368,43 +369,86 @@ func (a *App) sideTabsFacts() map[string]string {
 	if a.ui.ownPageOrder() {
 		facts["ownOrder"] = "true"
 	}
-	if target := a.sideTabs.Row(); target == brandTarget {
-		facts["tabsRow"] = "brand"
-	} else if target == hiddenTarget {
-		facts["tabsRow"] = "hidden"
-	} else if target == foldTarget {
-		facts["tabsRow"] = "fold"
-	} else if target == pagesAccordionTarget {
-		facts["tabsRow"] = "accordion"
-	} else if strings.HasPrefix(target, sideActionTargetPrefix) {
-		facts["tabsRow"] = "action"
-	} else if strings.HasPrefix(target, groupTarget) {
-		facts["tabsRow"] = "head"
-	} else if strings.HasPrefix(target, sideNavItemPrefix) {
-		facts["tabsRow"] = "sidenav"
-	} else if strings.HasPrefix(target, taskTarget) {
-		facts["tabsRow"] = "task"
+	target := a.sideTabs.Row()
+	if target != "" {
+		facts["tabsTarget"] = target
+	}
+	switch {
+	case target == brandTarget:
+		facts["tabsRow"], facts["tabsKind"], facts["tabsSection"] = "brand", "brand", "rail"
+	case target == hiddenTarget:
+		facts["tabsRow"], facts["tabsKind"], facts["tabsSection"] = "hidden", "hidden", "pages"
+	case target == foldTarget:
+		facts["tabsRow"], facts["tabsKind"], facts["tabsSection"] = "fold", "fold", "rail"
+	case target == pagesAccordionTarget:
+		facts["tabsRow"], facts["tabsKind"], facts["tabsSection"] = "accordion", "accordion", "pages"
+	case strings.HasPrefix(target, sideActionTargetPrefix):
+		facts["tabsRow"], facts["tabsKind"], facts["tabsSection"] = "action", "action", "rail"
+	case strings.HasPrefix(target, groupTarget):
+		facts["tabsRow"], facts["tabsKind"] = "head", "group"
+		facts["tabsSection"] = strings.TrimPrefix(target, groupTarget)
+	case strings.HasPrefix(target, sideNavItemPrefix):
+		facts["tabsRow"], facts["tabsKind"] = "sidenav", "sidenav"
+		if id, ok := strings.CutPrefix(target, sideNavItemPrefix); ok {
+			if sec, _, found := a.sideNavSectionAndItem(id); found {
+				facts["tabsSection"] = cmp.Or(sec.ID, sec.Title)
+			}
+		}
+	case strings.HasPrefix(target, taskTarget):
+		facts["tabsRow"], facts["tabsKind"], facts["tabsSection"] = "task", "task", domain.PagesTask
+	case strings.HasPrefix(target, "page:"):
+		facts["tabsKind"] = "page"
+		if row, ok := a.sideRowOf(target); ok && row.page.Group != "" {
+			facts["tabsSection"] = row.page.Group
+		}
+	case target != "":
+		facts["tabsKind"] = "builtin"
+		if row, ok := a.sideRowOf(target); ok && row.page.Group != "" {
+			facts["tabsSection"] = row.page.Group
+		} else {
+			facts["tabsSection"] = domain.PagesMain
+		}
+	}
+	if modeID := a.sideTabPageMinorMode(target); modeID != "" {
+		facts["tabsMinorMode"] = modeID
 	}
 	return facts
 }
 
-// sideTabRecord is the record that the row with the keys stands for: a page that was made in
-// Mabuchii, a task, or a page side-nav item's record. The pages of Mabuchii itself have none.
+// sideTabRecord is the record that the row with the keys stands for: a page (custom or a
+// built-in page backed by a first-class `page` record), a task, or a page side-nav item's record.
 func (a *App) sideTabRecord() (domain.Record, bool) {
 	target := a.sideTabs.Row()
+	if target == "" {
+		return domain.Record{}, false
+	}
 	if id, ok := strings.CutPrefix(target, sideNavItemPrefix); ok {
 		if item, found := a.sideNavItemByID(id); found && !item.Record.Ref().IsZero() {
+			if item.Record.Kind == "pane" {
+				if p, live := a.livePane(item.Record.ID); live {
+					return a.mail.livePaneRecord(p), true
+				}
+			}
 			return item.Record, true
+		}
+		if raw, ok := strings.CutPrefix(id, "work:"); ok {
+			return a.pageRecordByIDOrSlug(raw)
+		}
+		if raw, ok := strings.CutPrefix(id, "pipe:"); ok {
+			return a.pageRecordByIDOrSlug(raw)
 		}
 		return domain.Record{}, false
 	}
 	if id, ok := strings.CutPrefix(target, "page:"); ok {
-		return a.search.pageByID(id)
+		return a.pageRecordByIDOrSlug(id)
 	}
 	if id, ok := strings.CutPrefix(target, taskTarget); ok && target != allPanes {
 		return a.recordByRef(domain.Ref{Kind: "task", ID: id})
 	}
-	return domain.Record{}, false
+	if isNonPageSideTarget(target) {
+		return domain.Record{}, false
+	}
+	return a.pageRecordByIDOrSlug(target)
 }
 
 // sideTabTakes handles an action that would reach past the list, into the page beside it, and

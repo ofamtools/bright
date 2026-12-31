@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"ofam.dev/mabuchii/internal/defs"
@@ -144,6 +146,213 @@ func propSpecsFromFields(fields map[string][]map[string]any) map[string][]domain
 		out[kind] = specs
 	}
 	return out
+}
+
+var builtinNounDefaults = sync.OnceValue(func() map[string]domain.NounSchema {
+	all := readBuiltinRecords()
+	out := make(map[string]domain.NounSchema, len(all.Nouns)+len(sideNouns)+2)
+	add := func(n domain.NounSchema) {
+		if n.Kind == "" {
+			return
+		}
+		if _, exists := out[n.Kind]; exists {
+			return
+		}
+		if n.ShowView != "" {
+			if n.Views == nil {
+				n.Views = map[string]string{}
+			}
+			if strings.TrimSpace(n.Views["show"]) == "" {
+				n.Views["show"] = n.ShowView
+			}
+		} else if n.Views != nil && strings.TrimSpace(n.Views["show"]) != "" {
+			n.ShowView = strings.TrimSpace(n.Views["show"])
+		}
+		n.LabelProp = n.EffectiveLabelProp()
+		out[n.Kind] = n
+	}
+	for _, n := range all.Nouns {
+		add(n)
+	}
+	add(checkInNoun())
+	add(dataVersionNoun())
+	for _, v := range sideNouns {
+		add(v.schema())
+	}
+	for kind, extra := range propSpecsFromFields(all.Fields) {
+		n, ok := out[kind]
+		if !ok {
+			continue
+		}
+		for _, spec := range extra {
+			if _, has := n.PropertySpec(spec.Name); !has {
+				n.Properties = append(n.Properties, spec)
+			}
+		}
+		out[kind] = n
+	}
+	return out
+})
+
+func clonePropertySpec(p domain.PropertySpec) domain.PropertySpec {
+	p.Options = slices.Clone(p.Options)
+	p.Suggestions = slices.Clone(p.Suggestions)
+	if len(p.FieldVisibility) > 0 {
+		vis := make([]map[string]any, len(p.FieldVisibility))
+		for i, m := range p.FieldVisibility {
+			vis[i] = maps.Clone(m)
+		}
+		p.FieldVisibility = vis
+	}
+	return p
+}
+
+func cloneNounSchema(n domain.NounSchema) domain.NounSchema {
+	n.Also = slices.Clone(n.Also)
+	n.Columns = slices.Clone(n.Columns)
+	n.Views = maps.Clone(n.Views)
+	if len(n.Properties) > 0 {
+		props := make([]domain.PropertySpec, len(n.Properties))
+		for i, p := range n.Properties {
+			props[i] = clonePropertySpec(p)
+		}
+		n.Properties = props
+	}
+	return n
+}
+
+func mergePropertySpec(cur, base domain.PropertySpec) domain.PropertySpec {
+	cur.Type = cmp.Or(cur.Type, base.Type)
+	cur.Label = cmp.Or(cur.Label, base.Label)
+	cur.Description = cmp.Or(cur.Description, base.Description)
+	cur.TargetKind = cmp.Or(cur.TargetKind, base.TargetKind)
+	cur.History = cmp.Or(cur.History, base.History)
+	cur.ListOf = cmp.Or(cur.ListOf, base.ListOf)
+	cur.ValueOf = cmp.Or(cur.ValueOf, base.ValueOf)
+	cur.Unit = cmp.Or(cur.Unit, base.Unit)
+	if len(cur.Options) == 0 && len(base.Options) > 0 {
+		cur.Options = slices.Clone(base.Options)
+	}
+	if len(cur.Suggestions) == 0 && len(base.Suggestions) > 0 {
+		cur.Suggestions = slices.Clone(base.Suggestions)
+	}
+	if cur.Default == nil && base.Default != nil {
+		cur.Default = base.Default
+	}
+	if cur.Min == nil && base.Min != nil {
+		cur.Min = base.Min
+	}
+	if cur.Max == nil && base.Max != nil {
+		cur.Max = base.Max
+	}
+	if cur.InlineTags == nil && base.InlineTags != nil {
+		cur.InlineTags = base.InlineTags
+	}
+	if len(cur.FieldVisibility) == 0 && len(base.FieldVisibility) > 0 {
+		cur.FieldVisibility = clonePropertySpec(base).FieldVisibility
+	}
+	return cur
+}
+
+// BuiltinNounSchema returns a fresh copy of the built-in NounSchema default for kind.
+func BuiltinNounSchema(kind string) (domain.NounSchema, bool) {
+	n, ok := builtinNounDefaults()[strings.TrimSpace(kind)]
+	if !ok {
+		return domain.NounSchema{}, false
+	}
+	return cloneNounSchema(n), true
+}
+
+// MergeBuiltinNounSchema layers built-in defaults from builtin_records/ under a persisted
+// `noun` record so older databases seamlessly inherit newly added built-in properties and
+// defaults while preserving every persisted user override.
+func MergeBuiltinNounSchema(noun domain.Record) domain.NounSchema {
+	ns := noun.NounSchema()
+	base, ok := BuiltinNounSchema(noun.ID)
+	if !ok {
+		return ns
+	}
+	if strings.TrimSpace(noun.StringProp("plural")) == "" && base.Plural != "" {
+		ns.Plural = base.Plural
+	}
+	if strings.TrimSpace(noun.StringProp("icon")) == "" && base.Icon != "" {
+		ns.Icon = base.Icon
+	}
+	if strings.TrimSpace(noun.StringProp("color")) == "" && base.Color != "" {
+		ns.Color = base.Color
+	}
+	if strings.TrimSpace(noun.StringProp("description")) == "" && base.Description != "" {
+		ns.Description = base.Description
+	}
+	if strings.TrimSpace(noun.StringProp("labelProp")) == "" && base.LabelProp != "" {
+		ns.LabelProp = base.LabelProp
+	}
+	if strings.TrimSpace(noun.StringProp("copyProp")) == "" && base.CopyProp != "" {
+		ns.CopyProp = base.CopyProp
+	}
+	if strings.TrimSpace(noun.StringProp("minorMode")) == "" && base.MinorMode != "" {
+		ns.MinorMode = base.MinorMode
+	}
+	if strings.TrimSpace(noun.StringProp("parentProp")) == "" && base.ParentProp != "" {
+		ns.ParentProp = base.ParentProp
+	}
+	if strings.TrimSpace(noun.StringProp(domain.OpensOnProp)) == "" && base.OpensOn != "" {
+		ns.OpensOn = base.OpensOn
+	}
+	if strings.TrimSpace(noun.StringProp(domain.ShowInDotBarProp)) == "" && base.ShowInDotBar != "" {
+		ns.ShowInDotBar = base.ShowInDotBar
+	}
+	if raw, exists := noun.Props["also"]; (!exists || raw == nil) && len(base.Also) > 0 {
+		ns.Also = slices.Clone(base.Also)
+	}
+	if raw, exists := noun.Props["columns"]; (!exists || raw == nil) && len(ns.Columns) == 0 && len(base.Columns) > 0 {
+		ns.Columns = slices.Clone(base.Columns)
+	}
+	if ns.ShowView == "" && base.ShowView != "" {
+		ns.ShowView = base.ShowView
+	}
+	if len(base.Views) > 0 {
+		if ns.Views == nil {
+			ns.Views = map[string]string{}
+		}
+		for k, v := range base.Views {
+			if strings.TrimSpace(ns.Views[k]) == "" && strings.TrimSpace(v) != "" {
+				ns.Views[k] = v
+			}
+		}
+	}
+	if ns.Views != nil && strings.TrimSpace(ns.Views["show"]) != "" {
+		if ns.ShowView == "" {
+			ns.ShowView = strings.TrimSpace(ns.Views["show"])
+		}
+	} else if ns.ShowView != "" {
+		if ns.Views == nil {
+			ns.Views = map[string]string{}
+		}
+		ns.Views["show"] = ns.ShowView
+	}
+	baseByName := make(map[string]domain.PropertySpec, len(base.Properties))
+	for _, bp := range base.Properties {
+		baseByName[bp.Name] = bp
+	}
+	seen := make(map[string]bool, len(ns.Properties)+len(base.Properties))
+	mergedProps := make([]domain.PropertySpec, 0, len(ns.Properties)+len(base.Properties))
+	for _, p := range ns.Properties {
+		if bp, found := baseByName[p.Name]; found {
+			p = mergePropertySpec(p, bp)
+		}
+		seen[p.Name] = true
+		mergedProps = append(mergedProps, p)
+	}
+	for _, bp := range base.Properties {
+		if !seen[bp.Name] {
+			seen[bp.Name] = true
+			mergedProps = append(mergedProps, clonePropertySpec(bp))
+		}
+	}
+	ns.Properties = mergedProps
+	ns.LabelProp = ns.EffectiveLabelProp()
+	return ns
 }
 
 // BuiltinSystemSource is a source as Mabuchii brings it, whatever the record says now.
