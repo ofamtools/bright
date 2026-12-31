@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.303",
+  "date": "2026-12-30",
+  "summary": "Fix expanded pane card showing (empty prompt) in Answer & Turns",
+  "changes": [
+    {
+      "text": "Fix expanded pane card showing (empty prompt) in Answer & Turns",
+      "look": "Expanding a pane card (e.g. Dashboard -> Panes -> space) now resolves the pane's real turns for 1 Answer and 2 Turns instead of treating the pane record as an empty turn."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.302",
   "date": "2026-12-30",
   "summary": "Dashboard: Panes r reply dialog, Prompts box, item whitespace, collapsible Tasks tree, 3 Helpers",

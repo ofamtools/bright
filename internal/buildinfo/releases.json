@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.303","since":"v0.3.302"},
 {"version":"v0.3.302","since":"v0.3.301",
 "keys":[
 {"what":"new","now":{"id":"bind.dashboard.reply","title":"reply","action":"ui.dashboard.prompt_pane","key":"r","mode":"minor.page.dashboard","when":"page==dashboard && rowPane==true && focusedKind!=turn"}}
