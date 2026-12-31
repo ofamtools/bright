@@ -1,4 +1,4 @@
-{"version":"v0.3.301",
+{"version":"v0.3.302",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -13,6 +13,7 @@
 ,{"id":"bind.cycle.subtab_next","title":"next subtab","action":"ui.subtab.cycle","key":"t s","mode":"normal"}
 ,{"id":"bind.cycle.view_back","title":"previous view","action":"ui.view.cycle","key":"t V","mode":"normal"}
 ,{"id":"bind.cycle.view_next","title":"next view","action":"ui.view.cycle","key":"t v","mode":"normal"}
+,{"id":"bind.dashboard.reply","title":"reply","action":"ui.dashboard.prompt_pane","key":"r","mode":"minor.page.dashboard","when":"page==dashboard && rowPane==true && focusedKind!=turn"}
 ,{"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_cwd","title":"pick directory","action":"feed.pick_cwd","key":"t w","mode":"minor.page.feed","when":"page==feed && !hasFocus"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"minor.page.feed","when":"page==feed && !hasFocus"}
@@ -267,7 +268,7 @@
 ,{"id":"spec.pane.pick","title":"pick pane","action":"pane.pick","key":"g a","mode":"normal"}
 ,{"id":"spec.pane.pick_layout","title":"pick layout","action":"pane.pick_layout","key":"g l","mode":"normal"}
 ,{"id":"spec.pane.run_shell","title":"run shell cmd","action":"pane.run_shell","key":"!","mode":"normal"}
-,{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane"}
+,{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane && page!=dashboard || focusedKind==pane && overlayOpen"}
 ,{"id":"spec.pane.spawn","title":"spawn pane","action":"pane.spawn","key":"s","mode":"minor.pane"}
 ,{"id":"spec.pane.stop","title":"stop pane","action":"pane.stop","key":"x","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pane.stop_idle","title":"stop idle","action":"pane.stop_idle","key":"alt+a","mode":"minor.page.agents","when":"page==agents"}
@@ -653,10 +654,13 @@
 ,{"id":"ui.copy_mode_inline","title":"Inline Terminal Copy Mode","value":true}
 ,{"id":"ui.custom_page_keys","title":"Custom Pages Take Keys","value":true}
 ,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
+,{"id":"ui.dashboard_helpers_page_size","title":"Dashboard Helpers Per Page","value":3}
 ,{"id":"ui.dashboard_page","title":"Dashboard Page","value":true}
 ,{"id":"ui.dashboard_page_size","title":"Dashboard Rows Per List","value":6}
+,{"id":"ui.dashboard_row_gap","title":"Dashboard Space Between Rows","value":1}
 ,{"id":"ui.dashboard_show_noise","title":"Show Urusai (Noise) on Dashboard","value":false}
 ,{"id":"ui.dashboard_smooth_scroll","title":"Dashboard Smooth Scrolling","value":true}
+,{"id":"ui.dashboard_tasks_open_rows","title":"Dashboard Unfolded Task Rows","value":40}
 ,{"id":"ui.data_cell_focus","title":"Cell-First Focus on Data Tables","value":true}
 ,{"id":"ui.data_query_bar","title":"Show Query Builder Bar on Data Explorer","value":true}
 ,{"id":"ui.data_tree_default","title":"Default Hierarchical Nouns to Tree View","value":false}

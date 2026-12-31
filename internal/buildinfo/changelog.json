@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.302",
+  "date": "2026-12-30",
+  "summary": "Dashboard: Panes r reply dialog, Prompts box, item whitespace, collapsible Tasks tree, 3 Helpers",
+  "changes": [
+    {
+      "text": "Dashboard: Panes r reply dialog, Prompts box, item whitespace, collapsible Tasks tree, 3 Helpers",
+      "look": "Wires r on Dashboard Panes to open the reply dialog, adds Prompts card, adds vertical whitespace around every list item, turns Tasks into a default-closed collapsible tree that expands generously when"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.301",
   "date": "2026-12-30",
   "summary": "Helpers: stagger start times 60s apart (45s on overlap)",

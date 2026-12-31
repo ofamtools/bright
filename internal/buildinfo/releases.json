@@ -1,4 +1,14 @@
 [
+{"version":"v0.3.302","since":"v0.3.301",
+"keys":[
+{"what":"new","now":{"id":"bind.dashboard.reply","title":"reply","action":"ui.dashboard.prompt_pane","key":"r","mode":"minor.page.dashboard","when":"page==dashboard && rowPane==true && focusedKind!=turn"}}
+,{"what":"changed","now":{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane && page!=dashboard || focusedKind==pane && overlayOpen"},"was":{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_helpers_page_size","title":"Dashboard Helpers Per Page","value":3}}
+,{"what":"new","now":{"id":"ui.dashboard_row_gap","title":"Dashboard Space Between Rows","value":1}}
+,{"what":"new","now":{"id":"ui.dashboard_tasks_open_rows","title":"Dashboard Unfolded Task Rows","value":40}}
+]},
 {"version":"v0.3.301","since":"v0.3.300",
 "settings":[
 {"what":"new","now":{"id":"helpers.stagger_overlap_sec","title":"Helpers: Seconds Between Overlapping Starts","value":45}}
