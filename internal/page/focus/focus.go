@@ -332,23 +332,35 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return say("Filter chip -> " + p.filterCursor.name() + parens(page.JoinHints(
 			page.Hint("apply", page.CommandKey(s, "focus", "open", 0, "enter")),
 			page.Hint("back", "esc"))))
-	case "welcome_step":
+	case "welcome_step", "grid_left", "grid_right":
 		if !p.workspaceEmpty || p.inFilterBar() {
 			return nil
 		}
-		if col := p.welcomeCard % 2; in.N < 0 && col > 0 {
+		step := in.N
+		if in.Name == "grid_left" {
+			step = -1
+		} else if in.Name == "grid_right" {
+			step = 1
+		}
+		if col := p.welcomeCard % 2; step < 0 && col > 0 {
 			p.welcomeCard--
-		} else if in.N > 0 && col < 1 {
+		} else if step > 0 && col < 1 {
 			p.welcomeCard++
 		}
 		return nil
-	case "welcome_row":
+	case "welcome_row", "grid_up", "grid_down":
 		if !p.workspaceEmpty || p.inFilterBar() {
 			return nil
 		}
-		if in.N > 0 && p.welcomeCard < 2 {
+		step := in.N
+		if in.Name == "grid_up" {
+			step = -1
+		} else if in.Name == "grid_down" {
+			step = 1
+		}
+		if step > 0 && p.welcomeCard < 2 {
 			p.welcomeCard += 2
-		} else if in.N < 0 && p.welcomeCard >= 2 {
+		} else if step < 0 && p.welcomeCard >= 2 {
 			p.welcomeCard -= 2
 		}
 		return nil

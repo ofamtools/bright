@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/grid"
 	"ofam.dev/mabuchii/internal/render"
 )
@@ -172,4 +173,40 @@ func buildTreeRows(rows []domain.Record, parentProp string, collapsed map[string
 		walk(root, 0, nil, ri == len(roots)-1)
 	}
 	return out
+}
+
+func (p *Page) treeFold(state string, s page.Snapshot) []page.Effect {
+	_, tr, mode, _ := p.displayRows(s)
+	if mode != "tree" || len(tr) == 0 {
+		return nil
+	}
+	if p.collapsed == nil {
+		p.collapsed = map[string]bool{}
+	}
+	switch state {
+	case "collapse":
+		if cur := tr[p.rows.At(len(tr))]; cur.foldable() {
+			p.collapsed[cur.record().Ref().String()] = true
+		}
+	case "expand":
+		if cur := tr[p.rows.At(len(tr))]; cur.foldable() {
+			delete(p.collapsed, cur.record().Ref().String())
+		}
+	case "collapse_all":
+		for _, r := range tr {
+			if r.foldable() {
+				p.collapsed[r.record().Ref().String()] = true
+			}
+		}
+	case "expand_all":
+		kindPrefix := p.kind(s) + ":"
+		for k := range p.collapsed {
+			if strings.HasPrefix(k, kindPrefix) {
+				delete(p.collapsed, k)
+			}
+		}
+	default: // "toggle"
+		return p.toggleFold(s)
+	}
+	return nil
 }

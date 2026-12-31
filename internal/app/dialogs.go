@@ -224,6 +224,19 @@ func (o *overlays) dialogOpen() bool {
 
 func (a *App) dialogOpen() bool { return a.over.dialogOpen() }
 
+// dialogHasKey reports whether the top dialog binds name in its current mode, so single-digit
+// dialog shortcuts (such as Dictation's 1/2/3 route keys) are not swallowed as Vim counts.
+func (a *App) dialogHasKey(name string) bool {
+	d, ok := a.hosted.dialogTop(a.ui.currentOverlay())
+	if !ok || a.replyFocused() {
+		return false
+	}
+	guards := a.ui.keyGuards()
+	maps.Copy(guards, d.page().Facts(newPageSnapshot(a)).Extra)
+	_, matched := matchKey(d.keys(), name, a.ui.dialogMode(), guards)
+	return matched
+}
+
 // dialogKeyFirst gives a key to the open dialog before the shell reads it as a count or a
 // motion, when the dialog asks for that (Spec.KeysFirst) and has the key in this mode.
 func (a *App) dialogKeyFirst(name string) bool {

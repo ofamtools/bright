@@ -140,7 +140,7 @@ func traitEligible(f domain.Facts) bool {
 		if f.MajorMode != "picker" || f.Extra == nil {
 			return false
 		}
-		return f.Extra["filterField"] == "true" || f.Extra["formActive"] == "true"
+		return f.Extra["filterField"] == "true" || f.Extra["formActive"] == "true" || f.Extra["grid2d"] == "true"
 	}
 	return f.MajorMode == "" || f.MajorMode == "normal"
 }

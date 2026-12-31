@@ -90,27 +90,21 @@ func TestGlyphPickerSortsVerticallyAndCtrlPMovesVisuallyUp(t *testing.T) {
 }
 
 func TestCtrlPAndCtrlNMoveVisuallyInNormalMode(t *testing.T) {
-	pg := Spec(Ask{Title: "Icon"}).New().(*Page)
+	sp := Spec(Ask{Title: "Icon"})
+	if sp.KeysFirst {
+		t.Fatal("glyphs Spec must not set KeysFirst")
+	}
+	pg := sp.New().(*Page)
 	pg.Do(page.Settle{W: 100, H: 24}, nil)
-	press := func(name string) {
-		t.Helper()
-		for _, k := range keys() {
-			if k.Name == name && k.Mode == "normal" {
-				pg.Do(k.Intent, nil)
-				return
-			}
-		}
-		t.Fatalf("%s has no key in normal mode", name)
-	}
-	press("l")
+	pg.Do(page.Command{Name: "grid_right"}, nil)
 	top := pg.cursor
-	press("ctrl+p")
+	pg.Do(page.Command{Name: "grid_up"}, nil)
 	if pg.cursor != top {
-		t.Fatalf("ctrl+p at the top of column 2 went to %d, want %d", pg.cursor, top)
+		t.Fatalf("grid_up at the top of column 2 went to %d, want %d", pg.cursor, top)
 	}
-	press("ctrl+n")
+	pg.Do(page.Command{Name: "grid_down"}, nil)
 	if pg.cursor != top+1 {
-		t.Fatalf("ctrl+n went to %d, want %d", pg.cursor, top+1)
+		t.Fatalf("grid_down went to %d, want %d", pg.cursor, top+1)
 	}
 }
 
@@ -399,19 +393,25 @@ func TestWideEmojiRendersInsideGridCellBounds(t *testing.T) {
 }
 
 func TestSlashRoutesViaFilterBarTraitMinorMode(t *testing.T) {
-	// `/` must NOT be a hardcoded Go page key on glyphs.
+	// `/` runs through minor.trait.filter_bar; 2D grid navigation runs through minor.trait.grid;
+	// g g / G run through picker ui.motion — none may be hardcoded Go page keys.
+	disallowed := map[string]bool{
+		"/": true, "h": true, "left": true, "l": true, "right": true,
+		"j": true, "down": true, "k": true, "up": true,
+		"ctrl+n": true, "ctrl+p": true, "g": true, "G": true,
+	}
 	for _, k := range Spec(Ask{}).Keys {
-		if k.Name == "/" {
-			t.Fatalf("expected / to route via minor.trait.filter_bar, not hardcoded Spec.Keys: %+v", k)
+		if k.Mode == "normal" && disallowed[k.Name] {
+			t.Fatalf("expected %q to route via trait/motion bindings, not hardcoded Spec.Keys: %+v", k.Name, k)
 		}
 	}
 
 	pg := Spec(Ask{Title: "Icon"}).New().(*Page)
 	f := pg.Facts(nil)
-	if f.Guards["filterField"] != "true" {
-		t.Fatalf("expected glyphs Facts.Guards[filterField]=true, got %v", f.Guards)
+	if f.Guards["filterField"] != "true" || f.Guards["grid2d"] != "true" {
+		t.Fatalf("expected glyphs Facts.Guards[filterField,grid2d]=true, got %v", f.Guards)
 	}
-	if !slices.Contains(f.MinorModes, "minor.trait.filter_bar") {
-		t.Fatalf("expected glyphs Facts.MinorModes to include minor.trait.filter_bar, got %v", f.MinorModes)
+	if !slices.Contains(f.MinorModes, "minor.trait.filter_bar") || !slices.Contains(f.MinorModes, "minor.trait.grid") {
+		t.Fatalf("expected glyphs Facts.MinorModes to include minor.trait.filter_bar + minor.trait.grid, got %v", f.MinorModes)
 	}
 }

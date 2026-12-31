@@ -73,6 +73,37 @@
         }
       ],
       "surface": "window"
+    },
+    {
+      "id": "ui.tree.fold",
+      "noun": "ui",
+      "verb": "fold_tree",
+      "title": "Fold or unfold tree node",
+      "description": "Collapse, expand, or toggle the focused tree node or the entire tree on hierarchical views (z a / z c / z o / z M / z R via minor.trait.tree).",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "fold tree",
+      "params": [
+        {
+          "name": "state",
+          "type": "string",
+          "enum": [
+            "toggle",
+            "collapse",
+            "expand",
+            "collapse_all",
+            "expand_all"
+          ],
+          "description": "Fold operation: toggle, collapse, expand, collapse_all, or expand_all.",
+          "default": "toggle"
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "description": "Optional record ID to fold."
+        }
+      ],
+      "surface": "window"
     }
   ]
 }

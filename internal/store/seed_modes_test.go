@@ -93,12 +93,12 @@ func TestSavedKeysLoseTheGuardThatTheirModeAlreadyIs(t *testing.T) {
 		props           map[string]any
 	}{
 		{id: "spec.pane.attach", saved: "focusedKind==pane && !dotFocused", want: "termVisible && !dotFocused"},
-		{id: "bind.task.fold_toggle", saved: "focusedKind==task", want: ""},
+		{id: "spec.task.fold", saved: "focusedKind==task", want: ""},
 		{id: "bind.tasks.hub_lanes", saved: "page==tasks", want: ""},
 		{id: "bind.tasks.list_back_now", saved: "page==tasks && tasksList==one", want: "tasksList==one", props: map[string]any{"key": "f9"}},
-		{id: "bind.task.fold_close", saved: "focusedKind==task && !busy", want: "focusedKind==task && !busy"},
-		{id: "bind.task.fold_open", saved: "focusedKind==task", want: "focusedKind==task", props: map[string]any{"mode": "normal"}},
-		{id: "bind.task.fold_open_all", saved: "focusedKind==task", want: "focusedKind==task", props: map[string]any{"builtin": false}},
+		{id: "spec.task.indent", saved: "focusedKind==task && !busy", want: "focusedKind==task && !busy"},
+		{id: "spec.task.outdent", saved: "focusedKind==task", want: "focusedKind==task", props: map[string]any{"mode": "normal"}},
+		{id: "spec.task.cycle_status", saved: "focusedKind==task", want: "focusedKind==task", props: map[string]any{"builtin": false}},
 	}
 	for _, c := range cases {
 		patch := map[string]any{"when": c.saved}

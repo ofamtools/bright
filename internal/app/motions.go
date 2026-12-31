@@ -33,7 +33,7 @@ func (a *App) resetPrefixes() {
 func (a *App) resolveKey(k keymap.Key) bool {
 	if a.inputMode() != "insert" && a.keymap.Pending() == "" && len(k.Name) == 1 && k.Name[0] >= '0' && k.Name[0] <= '9' {
 		d := int(k.Name[0] - '0')
-		if d > 0 || a.ui.currentVimCount() > 0 {
+		if (d > 0 || a.ui.currentVimCount() > 0) && (a.ui.currentVimCount() > 0 || !a.dialogHasKey(k.Name)) {
 			a.ui.setVimCount(min(maxCount, a.ui.currentVimCount()*10+d))
 			return true
 		}
@@ -397,7 +397,7 @@ func (a *App) applyMotion(args domain.Record) {
 	t := a.motionTarget(a.baseFacts())
 	if !motionTargetHasCursor(t) {
 		switch {
-		case unit == "column" && !a.ui.hasOverlay() && !a.sideTabsFocused():
+		case unit == "column" && (!a.ui.hasOverlay() || a.over.dialogOpen()) && !a.sideTabsFocused():
 			a.moveColumn(step)
 		case (unit == "item" || unit == "row") && a.crossesBorders():
 			a.tellShown(page.Window{Step: step, Vertical: true})

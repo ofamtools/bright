@@ -261,7 +261,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		}
 		extra["focus"] = "table"
 	}
-	f.Extra, f.Guards = extra, map[string]string{"focus": extra["focus"]}
+	guards := map[string]string{"focus": extra["focus"]}
+	if !p.nounsFocus && mode == "tree" {
+		extra["dataTree"] = "true"
+		guards["dataTree"] = "true"
+	}
+	f.Extra, f.Guards = extra, guards
 	return f
 }
 
@@ -510,6 +515,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return p.cycleView(s)
 	case "toggle_fold":
 		return p.toggleFold(s)
+	case "tree_fold":
+		return p.treeFold(c.Arg, s)
 	case "cycle_scope":
 		return p.cycleScope(s)
 	case "edit_cell":

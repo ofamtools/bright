@@ -304,3 +304,87 @@ func TestSplitTraitAndSubtabStragglersAreClashFree(t *testing.T) {
 		t.Fatalf("audio backtab went to side=%q, want %q", hf.Extra["side"], beforeAudio)
 	}
 }
+
+func TestGridAndTreeTraitsActivateAndDispatchUniformly(t *testing.T) {
+	a, _, _ := newFeedTestRig(t)
+
+	// 1. minor.trait.grid handles h/left/l/right/j/down/k/up across Sandbox Key Boxes, Project Review, and Focus welcome cards.
+	gridKeys := map[string]string{
+		"h": "grid_left", "left": "grid_left",
+		"l": "grid_right", "right": "grid_right",
+		"j": "grid_down", "down": "grid_down",
+		"k": "grid_up", "up": "grid_up",
+	}
+	for _, pg := range []pageID{pageSandbox, pageProject} {
+		a.switchPage(pg)
+		f := a.currentFacts()
+		if !f.HasMinorMode("minor.trait.grid") {
+			t.Errorf("page %s missing minor.trait.grid: extra=%v minors=%v", pg, f.Extra, f.MinorModes)
+		}
+		for key, wantCmd := range gridKeys {
+			a.keymap.Reset()
+			m := a.keymap.Feed(key, f)
+			if !m.Matched || m.Binding.Mode != "minor.trait.grid" || m.Binding.Action != pageCommandAction || m.Binding.Args["command"] != wantCmd {
+				t.Errorf("page %s key %q resolved to %+v, want minor.trait.grid ui.page.command(%s)", pg, key, m, wantCmd)
+			}
+		}
+	}
+
+	// Sandbox non-grid views (e.g. actions) fall back to minor.page.sandbox group_next/group_prev on l/h.
+	a.switchPage(pageSandbox)
+	a.tell(pageSandbox, sandbox.OpenView("actions"))
+	fAct := a.currentFacts()
+	if fAct.HasMinorMode("minor.trait.grid") {
+		t.Fatalf("sandbox actions view must not activate minor.trait.grid: %v", fAct.MinorModes)
+	}
+	if m := a.keymap.Feed("l", fAct); !m.Matched || m.Binding.Mode != "minor.page.sandbox" || m.Binding.Args["command"] != "group_next" {
+		t.Fatalf("sandbox actions l = %+v, want minor.page.sandbox group_next", m)
+	}
+
+	// Focus welcome cards: k on top row (filterBarAbove==true) yields cleanly to minor.page.focus;
+	// k on bottom row (welcomeBottom==true) and j/h/l route through minor.trait.grid.
+	topWelcome := domain.Facts{
+		Page: "focus", MajorMode: "normal",
+		Extra: map[string]string{"welcome": "true", "filterBarAbove": "true"},
+	}
+	topWelcome.MinorModes = a.ui.minorModesForFacts(topWelcome)
+	if m := a.keymap.Feed("k", topWelcome); !m.Matched || m.Binding.Mode != "minor.page.focus" || m.Binding.Args["command"] != "focus_filter_bar" {
+		t.Fatalf("focus welcome top row k = %+v, want minor.page.focus focus_filter_bar", m)
+	}
+	bottomWelcome := domain.Facts{
+		Page: "focus", MajorMode: "normal",
+		Extra: map[string]string{"welcome": "true", "welcomeBottom": "true"},
+	}
+	bottomWelcome.MinorModes = a.ui.minorModesForFacts(bottomWelcome)
+	if m := a.keymap.Feed("k", bottomWelcome); !m.Matched || m.Binding.Mode != "minor.trait.grid" || m.Binding.Args["command"] != "grid_up" {
+		t.Fatalf("focus welcome bottom row k = %+v, want minor.trait.grid grid_up", m)
+	}
+
+	// 2. minor.trait.tree handles z a / z c / z o / z M / z R via ui.tree.fold on Tasks, Checklists, and Lanes.
+	treeChords := map[string]string{
+		"a": "toggle",
+		"c": "collapse",
+		"o": "expand",
+		"M": "collapse_all",
+		"R": "expand_all",
+	}
+	for _, pg := range []pageID{pageTasks, pageChecklists, pageLanes} {
+		a.switchPage(pg)
+		f := a.currentFacts()
+		if !f.HasMinorMode("minor.trait.tree") {
+			t.Errorf("page %s missing minor.trait.tree: %v", pg, f.MinorModes)
+		}
+		for second, wantState := range treeChords {
+			a.keymap.Reset()
+			p1 := a.keymap.Feed("z", f)
+			if !p1.Pending {
+				t.Errorf("page %s key z: expected pending chord, got %+v", pg, p1)
+				continue
+			}
+			m := a.keymap.Feed(second, f)
+			if !m.Matched || m.Binding.Mode != "minor.trait.tree" || m.Binding.Action != "ui.tree.fold" || m.Binding.Args["state"] != wantState {
+				t.Errorf("page %s chord 'z %s' = %+v, want minor.trait.tree ui.tree.fold(%s)", pg, second, m, wantState)
+			}
+		}
+	}
+}

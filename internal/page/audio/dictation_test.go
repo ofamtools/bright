@@ -8,7 +8,11 @@ import (
 )
 
 func TestDictationKeepsTheTextAndRouteThePersonChose(t *testing.T) {
-	d := DictationSpec(domain.DictationSession{Route: domain.DictationRouteFocused}).New().(*DictationPage)
+	sp := DictationSpec(domain.DictationSession{Route: domain.DictationRouteFocused})
+	if sp.KeysFirst {
+		t.Fatal("DictationSpec must not set KeysFirst")
+	}
+	d := sp.New().(*DictationPage)
 	want := func(when, text, route string) {
 		t.Helper()
 		if got := d.Facts(nil); got.EditText != text || got.Extra["route"] != route {
@@ -34,4 +38,14 @@ func TestDictationKeepsTheTextAndRouteThePersonChose(t *testing.T) {
 	want("pane picked", "hello!", domain.DictationRoutePane)
 	d.Do(page.DictationProgress{State: domain.DictationFailed, Error: "no microphone"}, nil)
 	want("failed", "hello!", domain.DictationRoutePane)
+
+	// Newline readline edit (alt+enter) while editing submits and closes the dialog.
+	d.Do(page.Command{Name: "edit"}, nil)
+	eff := d.Do(page.Edit{Op: "newline"}, nil)
+	if len(eff) != 2 {
+		t.Fatalf("newline edit submit effects = %#v, want [Result, Close]", eff)
+	}
+	if sub, ok := eff[0].(page.Result).Value.(DictationSubmit); !ok || sub.Transcript != "hello!" {
+		t.Fatalf("newline edit result = %#v, want DictationSubmit(hello!)", eff[0])
+	}
 }

@@ -17,12 +17,12 @@
       "when": "formActive==true"
     },
     "minor.trait.grid": {
-      "description": "Reusable component minor mode active on 2D card, board, and keybox pill grids (Binding Sandbox keyboxes, Project Review board, Focus welcome cards).",
+      "description": "Reusable component minor mode active on 2D card, board, keybox, and glyph picker grids (Binding Sandbox keyboxes, Project Review board, Focus welcome cards, Glyphs picker).",
       "enabled": true,
       "priority": 40,
       "targetKind": "",
       "title": "2D Grid Trait Mode",
-      "when": "keyboxGrid==true || projectBoard==true || welcome==true"
+      "when": "keyboxGrid==true || projectBoard==true || welcome==true || grid2d==true"
     },
     "minor.trait.split": {
       "description": "Reusable component minor mode active on two-pane and split-panel layouts (tab/backtab cycling via ui.split.cycle across sidebars, list+detail splits, lists+items).",
@@ -41,12 +41,12 @@
       "when": "hasSubtabs==true"
     },
     "minor.trait.tree": {
-      "description": "Reusable component minor mode active on hierarchical tree views and foldable outline records (tasks, checklists, lanes).",
+      "description": "Reusable component minor mode active on hierarchical tree views and foldable outline records (z a / z c / z o / z M / z R via ui.tree.fold on tasks, checklists, lanes, and Data tree view).",
       "enabled": true,
       "priority": 40,
       "targetKind": "",
       "title": "Tree View Trait Mode",
-      "when": "focusedKind==task || focusedKind==checklist_item || page==tasks || page==checklists || page==lanes"
+      "when": "focusedKind==task || focusedKind==checklist_item || page==tasks || page==checklists || page==lanes || dataTree==true"
     },
     "minor.trait.views": {
       "description": "Reusable component minor mode active on pages with Level 2 views or filter strips ([/] cycling via ui.view.cycle).",

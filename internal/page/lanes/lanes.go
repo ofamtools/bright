@@ -101,11 +101,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Command:
-		if in.Name == "toggle_lane" {
+		switch in.Name {
+		case "toggle_lane":
 			if rows := p.buildRows(s); len(rows) > 0 {
 				p.toggleAt(rows, p.currentIdx(len(rows)))
 				p.resettle(s)
 			}
+		case "tree_fold":
+			p.treeFold(in.Arg, s)
 		}
 	case page.Select:
 		p.host.Do(in, s)
@@ -195,6 +198,35 @@ func (p *Page) fold(open bool, s page.Snapshot) {
 	if i := p.currentIdx(len(rows)); rows[i].hasChildren && rows[i].expanded != open {
 		p.toggleAt(rows, i)
 		p.resettle(s)
+	}
+}
+
+func (p *Page) treeFold(state string, s page.Snapshot) {
+	switch state {
+	case "expand":
+		p.fold(true, s)
+	case "collapse":
+		p.fold(false, s)
+	case "collapse_all":
+		if p.expanded != nil {
+			clear(p.expanded)
+		}
+		p.resettle(s)
+	case "expand_all":
+		if p.expanded == nil {
+			p.expanded = map[string]bool{}
+		}
+		for _, l := range activeScopedLanes(s) {
+			if pid := l.StringProp("parentId"); pid != "" {
+				p.expanded[pid] = true
+			}
+		}
+		p.resettle(s)
+	default: // "toggle"
+		if rows := p.buildRows(s); len(rows) > 0 {
+			p.toggleAt(rows, p.currentIdx(len(rows)))
+			p.resettle(s)
+		}
 	}
 }
 

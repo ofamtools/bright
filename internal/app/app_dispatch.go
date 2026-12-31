@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -603,19 +604,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.tell(pageFeed, feed.ExpandAll())
 		return dispatch.Result{Message: "Toggled expand all Feed cards"}, true, nil
 	case "task.fold":
-		state := strings.TrimSpace(domain.FormatValue(args["state"]))
-		taskID := strings.TrimSpace(domain.FormatValue(args["id"]))
-		switch {
-		case a.ui.showsOverlay(overlayToday):
-			a.tellModal(overlayToday, today.Fold(state, taskID))
-		case a.ui.onPage(pageToday) && !a.ui.tasksModalOpen():
-			a.tell(pageToday, today.Fold(state, taskID))
-		case a.ui.onPage(pageDashboard) && !a.ui.tasksModalOpen():
-			a.tell(pageDashboard, dashboard.Fold(state, taskID))
-		default:
-			a.tellTasks(tasks.Fold(state, taskID))
-		}
-		return dispatch.Result{}, true, nil
+		return a.foldTask(strings.TrimSpace(domain.FormatValue(args["state"])), strings.TrimSpace(domain.FormatValue(args["id"]))), true, nil
 	case "task.toggle_notes":
 		if domain.FormatValue(args["global"]) != "true" && (a.ui.tasksModalOpen() || a.ui.onPage(pageTasks)) {
 			a.tellTasks(tasks.ToggleNotes(strings.TrimSpace(domain.FormatValue(args["id"]))))
@@ -631,19 +620,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.tell(pageTasks, tasks.LeaveList())
 		return dispatch.Result{}, true, nil
 	case "checklist_item.fold":
-		state := strings.TrimSpace(domain.FormatValue(args["state"]))
-		itemID := strings.TrimSpace(domain.FormatValue(args["id"]))
-		switch {
-		case a.ui.checklistModalOpen():
-			a.tellModal(overlayChecklist, checklists.Fold(state, itemID))
-		case a.ui.tasksModalOpen():
-			a.tellModal(overlayTasks, tasks.Fold(state, itemID))
-		case a.ui.onPage(pageDashboard):
-			a.tell(pageDashboard, dashboard.Fold(state, itemID))
-		default:
-			a.tell(pageChecklists, checklists.Fold(state, itemID))
-		}
-		return dispatch.Result{}, true, nil
+		return a.foldChecklist(strings.TrimSpace(domain.FormatValue(args["state"])), strings.TrimSpace(domain.FormatValue(args["id"]))), true, nil
+	case "ui.tree.fold":
+		return a.foldTree(strings.TrimSpace(domain.FormatValue(args["state"])), strings.TrimSpace(domain.FormatValue(args["id"]))), true, nil
 	case "feed.toggle_signals":
 		a.tell(pageFeed, feed.Filter("signals"))
 		return dispatch.Result{Message: fmt.Sprintf("Feed signals view=%s", a.feedFacts().Extra["signals"])}, true, nil
@@ -697,4 +676,54 @@ func (a *App) toggleFeedExpand(rec domain.Record, ok bool) {
 		return
 	}
 	a.openCardModal(rec)
+}
+
+func (a *App) foldTask(state, taskID string) dispatch.Result {
+	switch {
+	case a.ui.showsOverlay(overlayToday):
+		a.tellModal(overlayToday, today.Fold(state, taskID))
+	case a.ui.onPage(pageToday) && !a.ui.tasksModalOpen():
+		a.tell(pageToday, today.Fold(state, taskID))
+	case a.ui.onPage(pageDashboard) && !a.ui.tasksModalOpen():
+		a.tell(pageDashboard, dashboard.Fold(state, taskID))
+	default:
+		a.tellTasks(tasks.Fold(state, taskID))
+	}
+	return dispatch.Result{}
+}
+
+func (a *App) foldChecklist(state, itemID string) dispatch.Result {
+	switch {
+	case a.ui.checklistModalOpen():
+		a.tellModal(overlayChecklist, checklists.Fold(state, itemID))
+	case a.ui.tasksModalOpen():
+		a.tellModal(overlayTasks, tasks.Fold(state, itemID))
+	case a.ui.onPage(pageDashboard):
+		a.tell(pageDashboard, dashboard.Fold(state, itemID))
+	default:
+		a.tell(pageChecklists, checklists.Fold(state, itemID))
+	}
+	return dispatch.Result{}
+}
+
+func (a *App) foldTree(state, id string) dispatch.Result {
+	rec, hasFocus := a.focusedRecord()
+	switch {
+	case a.ui.checklistModalOpen() || a.ui.onPage(pageChecklists):
+		return a.foldChecklist(state, id)
+	case a.ui.showsOverlay(overlayToday) || a.ui.tasksModalOpen() || a.ui.onPage(pageTasks) || a.ui.onPage(pageToday):
+		return a.foldTask(state, id)
+	case a.ui.onPage(pageDashboard):
+		if hasFocus && rec.Kind == "checklist_item" {
+			return a.foldChecklist(state, id)
+		}
+		return a.foldTask(state, id)
+	case hasFocus && rec.Kind == "checklist_item" && !a.ui.onPage(pageData):
+		return a.foldChecklist(state, id)
+	case hasFocus && rec.Kind == "task" && !a.ui.onPage(pageData):
+		return a.foldTask(state, id)
+	default:
+		a.tellShown(page.Command{Name: "tree_fold", Arg: cmp.Or(state, "toggle")})
+		return dispatch.Result{}
+	}
 }

@@ -67,8 +67,7 @@ func Spec(ask Ask) page.Spec {
 				cols:      4,
 			}).initHost()
 		},
-		Keys:      keys(),
-		KeysFirst: true,
+		Keys: keys(),
 	}
 }
 
@@ -91,21 +90,10 @@ func keys() []page.Key {
 		{Name: "q", Mode: "normal", Intent: cmd("close")},
 		{Name: "tab", Mode: "normal", Intent: cmd("next_cat")},
 		{Name: "backtab", Mode: "normal", Intent: cmd("prev_cat")},
-		{Name: "h", Mode: "normal", Intent: cmd("left")},
-		{Name: "left", Mode: "normal", Intent: cmd("left")},
-		{Name: "l", Mode: "normal", Intent: cmd("right")},
-		{Name: "right", Mode: "normal", Intent: cmd("right")},
-		{Name: "j", Mode: "normal", Intent: cmd("down")},
-		{Name: "down", Mode: "normal", Intent: cmd("down")},
-		{Name: "k", Mode: "normal", Intent: cmd("up")},
-		{Name: "up", Mode: "normal", Intent: cmd("up")},
-		{Name: "ctrl+n", Mode: "normal", Intent: cmd("down")},
-		{Name: "ctrl+p", Mode: "normal", Intent: cmd("up")},
-		{Name: "g", Mode: "normal", Intent: cmd("first")},
-		{Name: "G", Mode: "normal", Intent: cmd("last")},
 		{Name: "c", Mode: "normal", Intent: cmd("custom")},
 	}
-	// `/` is routed through the reusable `minor.trait.filter_bar` component minor mode.
+	// `/` runs through `minor.trait.filter_bar`; 2D grid navigation (h/j/k/l, arrows, ctrl+n/ctrl+p)
+	// runs through `minor.trait.grid`; g g / G run through picker `ui.motion`.
 	for _, k := range []string{"i", "a", "A"} {
 		rows = append(rows, page.Key{Name: k, Mode: "normal", Intent: cmd("filter")})
 	}
@@ -291,8 +279,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Caret:      buf.Cursor(),
 		TextLen:    buf.Len(),
 		EditText:   buf.String(),
-		Guards:     map[string]string{"filterField": "true"},
-		MinorModes: []string{"minor.trait.filter_bar"},
+		Guards:     map[string]string{"filterField": "true", "grid2d": "true"},
+		MinorModes: []string{"minor.trait.filter_bar", "minor.trait.grid"},
 		Cursor: page.Cursor{
 			At:        max(0, min(p.cursor, max(0, len(items)-1))),
 			Size:      len(items),
@@ -443,13 +431,13 @@ func (p *Page) command(name string, s page.Snapshot, items []Glyph) []page.Effec
 		p.catIdx = (p.catIdx - 1 + len(Categories)) % len(Categories)
 		p.cursor, p.topRow = 0, 0
 		p.settle(s, len(p.filtered(s)))
-	case "left":
+	case "left", "grid_left":
 		p.moveVisual(s, -1, 0, len(items))
-	case "right":
+	case "right", "grid_right":
 		p.moveVisual(s, 1, 0, len(items))
-	case "down":
+	case "down", "grid_down":
 		p.moveVisual(s, 0, 1, len(items))
-	case "up":
+	case "up", "grid_up":
 		p.moveVisual(s, 0, -1, len(items))
 	case "first":
 		p.cursor = 0

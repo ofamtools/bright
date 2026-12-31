@@ -43,18 +43,18 @@ type DictationPage struct {
 }
 
 // DictationSpec builds a page.Spec for the global Dictation dialog.
+// Column motions (h/left/l/right) arrive via page.Column from picker ui.motion;
+// alt+enter in insert mode submits via page.Edit{Op: "newline"}.
 func DictationSpec(initial domain.DictationSession) page.Spec {
 	var keys []page.Key
 	for _, k := range [][3]string{
 		{"space", "normal", "toggle_record"}, {"r", "normal", "toggle_record"},
 		{"1", "normal", "route_focused"}, {"2", "normal", "route_pane"}, {"3", "normal", "route_bank"},
 		{"tab", "normal", "route_next"}, {"backtab", "normal", "route_prev"},
-		{"l", "normal", "route_next"}, {"right", "normal", "route_next"},
-		{"h", "normal", "route_prev"}, {"left", "normal", "route_prev"},
 		{"p", "normal", "pick_pane"}, {"b", "normal", "pick_bank"},
 		{"i", "normal", "edit"}, {"a", "normal", "edit"}, {"y", "normal", "copy"},
 		{"enter", "normal", "submit"}, {"esc", "normal", "cancel"}, {"q", "normal", "cancel"},
-		{"esc", "insert", "normal"}, {"enter", "insert", "normal"}, {"alt+enter", "insert", "submit"},
+		{"esc", "insert", "normal"}, {"enter", "insert", "normal"},
 	} {
 		keys = append(keys, page.Key{Name: k[0], Mode: k[1], Intent: page.Command{Name: k[2]}})
 	}
@@ -64,8 +64,7 @@ func DictationSpec(initial domain.DictationSession) page.Spec {
 			d.initHost()
 			return d
 		},
-		KeysFirst: true,
-		Keys:      keys,
+		Keys: keys,
 	}
 }
 
@@ -146,6 +145,9 @@ func (d *DictationPage) do(in page.Intent, _ page.Snapshot) ([]page.Effect, bool
 		}
 	case page.Edit:
 		if d.editing {
+			if in.Op == "newline" {
+				return d.command("submit"), true
+			}
 			d.buf.ApplyReadline(in.Op)
 			d.session.Transcript = d.buf.String()
 		}

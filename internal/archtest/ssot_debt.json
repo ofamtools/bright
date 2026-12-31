@@ -15,7 +15,7 @@
     "internal/page/agents/nested_nav.go": 3,
     "internal/page/asks/decisions.go": 7,
     "internal/page/audio/audio.go": 1,
-    "internal/page/audio/dictation.go": 22,
+    "internal/page/audio/dictation.go": 17,
     "internal/page/branches/page.go": 2,
     "internal/page/bypane/bypane.go": 11,
     "internal/page/checklists/checklists.go": 31,
@@ -37,7 +37,7 @@
     "internal/page/form/dropdown.go": 17,
     "internal/page/form/form.go": 22,
     "internal/page/form/launch.go": 17,
-    "internal/page/glyphs/glyphs.go": 24,
+    "internal/page/glyphs/glyphs.go": 12,
     "internal/page/input/input.go": 1,
     "internal/page/messages/messages.go": 10,
     "internal/page/nouns/nouns.go": 3,
@@ -60,8 +60,5 @@
     "internal/page/undotree/undotree.go": 9,
     "internal/page/whatsnew/whatsnew.go": 1
   },
-  "keysFirst": {
-    "internal/page/audio/dictation.go": 1,
-    "internal/page/glyphs/glyphs.go": 1
-  }
+  "keysFirst": {}
 }

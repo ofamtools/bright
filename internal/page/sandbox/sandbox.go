@@ -327,6 +327,14 @@ func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 			return p.moveGridPill(s, stepDelta(cmd.Name, "group_prev"), 0)
 		}
 		return p.stepSection(s, stepDelta(cmd.Name, "group_prev"))
+	case "grid_left":
+		if p.inKeyboxGrid(s) {
+			return p.moveGridPill(s, -1, 0)
+		}
+	case "grid_right":
+		if p.inKeyboxGrid(s) {
+			return p.moveGridPill(s, 1, 0)
+		}
 	case "grid_down":
 		if p.inKeyboxGrid(s) {
 			return p.moveGridPill(s, 0, 1)

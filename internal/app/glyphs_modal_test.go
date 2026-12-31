@@ -22,14 +22,39 @@ func TestGlyphsModalSlashRoutesViaFilterBarTraitMode(t *testing.T) {
 	})
 
 	facts := a.currentFacts()
-	if !facts.HasMinorMode("minor.trait.filter_bar") {
-		t.Fatalf("glyphs modal facts missing minor.trait.filter_bar: %v", facts.MinorModes)
+	if !facts.HasMinorMode("minor.trait.filter_bar") || !facts.HasMinorMode("minor.trait.grid") {
+		t.Fatalf("glyphs modal facts missing minor.trait.filter_bar / minor.trait.grid: %v", facts.MinorModes)
 	}
-	if facts.Extra["filterField"] != "true" {
-		t.Fatalf("glyphs modal facts missing filterField=true: %v", facts.Extra)
+	if facts.Extra["filterField"] != "true" || facts.Extra["grid2d"] != "true" {
+		t.Fatalf("glyphs modal facts missing filterField/grid2d=true: %v", facts.Extra)
 	}
 	if a.ui.isOverlayInsert() {
 		t.Fatal("glyphs modal should start in picker normal navigation mode")
+	}
+
+	// 2D grid navigation runs via minor.trait.grid (column-major visual movement, ctrl+p clamps at column top).
+	a.HandleKeyForTest(keymap.Key{Name: "l"})
+	df, _ := a.dialogFacts()
+	col2Top := df.Cursor.At
+	if col2Top <= 0 {
+		t.Fatalf("expected l to move into column 2, cursor=%d", col2Top)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+p"})
+	if df, _ := a.dialogFacts(); df.Cursor.At != col2Top {
+		t.Fatalf("ctrl+p at top of column 2 moved to %d, want clamp at %d", df.Cursor.At, col2Top)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+n"})
+	if df, _ := a.dialogFacts(); df.Cursor.At != col2Top+1 {
+		t.Fatalf("ctrl+n moved to %d, want %d", df.Cursor.At, col2Top+1)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "G"})
+	if df, _ := a.dialogFacts(); df.Cursor.At != df.Cursor.Size-1 {
+		t.Fatalf("G moved to %d, want last index %d", df.Cursor.At, df.Cursor.Size-1)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "g"})
+	a.HandleKeyForTest(keymap.Key{Name: "g"})
+	if df, _ := a.dialogFacts(); df.Cursor.At != 0 {
+		t.Fatalf("g g moved to %d, want 0", df.Cursor.At)
 	}
 
 	// Typing `/` focuses the centered search field via minor.trait.filter_bar -> ui.page.command(filter).

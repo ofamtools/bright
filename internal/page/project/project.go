@@ -264,12 +264,17 @@ func (p *Page) command(in page.Command) []page.Effect {
 		p.board.ResetForTab()
 		p.reloadSeq++
 		p.host.Reset()
-	case "nav_down":
+	case "nav_down", "grid_down":
 		p.board.MoveVert(p.snap, 1)
-	case "nav_up":
+	case "nav_up", "grid_up":
 		p.board.MoveVert(p.snap, -1)
-	case "horiz":
+	case "horiz", "grid_left", "grid_right":
 		step := cmp.Or(in.N, 1)
+		if in.Name == "grid_left" {
+			step = -1
+		} else if in.Name == "grid_right" {
+			step = 1
+		}
 		if !p.board.MoveHoriz(p.snap, step) {
 			p.tab = stepTab(p.tab, step)
 			p.board.ResetForTab()
