@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.327",
+  "date": "2026-12-30",
+  "summary": "Compare: show commit first-line subject when walking git tree",
+  "changes": [
+    {
+      "text": "Compare: show commit first-line subject when walking git tree",
+      "look": "Appends the first line of the active commit subject right beside the SHA in the Compare LIVE/LOCKED range header."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.326",
   "date": "2026-12-30",
   "summary": "CI Green Sweep 2: fix write.* ref params and 118 encapsulation violations",
