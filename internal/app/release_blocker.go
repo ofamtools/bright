@@ -19,9 +19,63 @@ import (
 )
 
 const (
-	releaseBlockerAlertSetting = "ui.release_blocker_alert"
-	releaseBlockerGraceSetting = "ui.release_blocker_grace_sec"
+	releaseBlockerAlertSetting       = "ui.release_blocker_alert"
+	releaseBlockerGraceSetting       = "ui.release_blocker_grace_sec"
+	releaseBlockerIntervalSetting    = "ui.release_blocker_interval_sec"
+	defaultReleaseBlockerIntervalSec = 5
 )
+
+type releaseBlockerCache struct {
+	blocker     releaseBlocker
+	blocked     bool
+	checkedAt   time.Time
+	graceAt     time.Time
+	dataEpoch   int64
+	verSeq      uint64
+	initialized bool
+}
+
+func (c *releaseBlockerCache) valid(now time.Time, interval time.Duration, epoch int64, verSeq uint64) (releaseBlocker, bool, bool) {
+	if !c.initialized || interval <= 0 || c.dataEpoch != epoch || c.verSeq != verSeq {
+		return releaseBlocker{}, false, false
+	}
+	if !c.graceAt.IsZero() && !now.Before(c.graceAt) && c.checkedAt.Before(c.graceAt) {
+		return releaseBlocker{}, false, false
+	}
+	if now.Before(c.checkedAt) || now.Sub(c.checkedAt) >= interval {
+		return releaseBlocker{}, false, false
+	}
+	return c.blocker, c.blocked, true
+}
+
+func (c *releaseBlockerCache) due(now time.Time, interval time.Duration) bool {
+	if interval <= 0 {
+		return false
+	}
+	if !c.initialized {
+		return true
+	}
+	if !c.graceAt.IsZero() && !now.Before(c.graceAt) && c.checkedAt.Before(c.graceAt) {
+		return true
+	}
+	return now.Before(c.checkedAt) || now.Sub(c.checkedAt) >= interval
+}
+
+func (c *releaseBlockerCache) save(b releaseBlocker, blocked bool, now, graceAt time.Time, epoch int64, verSeq uint64) bool {
+	changed := !c.initialized || c.blocked != blocked || c.blocker != b
+	c.blocker = b
+	c.blocked = blocked
+	c.checkedAt = now
+	c.graceAt = graceAt
+	c.dataEpoch = epoch
+	c.verSeq = verSeq
+	c.initialized = true
+	return changed
+}
+
+func (c *releaseBlockerCache) invalidate() {
+	c.initialized = false
+}
 
 type releaseBlocker struct {
 	kind       string // "local_build" | "held" | "waiting_entry" | "failed_run" | "daemon"
@@ -83,15 +137,52 @@ func (a *App) releaseQueue(id string) (domain.Record, bool) {
 	return named, named.ID != ""
 }
 
-// releaseBlocker inspects live cached queues, entries, release runs, and version status to report
-// whether anything is blocking Mabuchii from releasing.
+func (a *App) releaseBlockerEpoch() int64 {
+	return max(
+		a.ui.listedAt("queue"),
+		a.ui.listedAt("queue_entry"),
+		a.ui.listedAt("run"),
+		a.ui.listedAt("setting"),
+	)
+}
+
+func (a *App) releaseBlockerInterval() time.Duration {
+	return time.Duration(a.ui.settingInt(releaseBlockerIntervalSetting, defaultReleaseBlockerIntervalSec)) * time.Second
+}
+
+// tickReleaseBlocker runs on the event-loop timer so release-blocker evaluation stays off the
+// hot render path. It returns true only when the cached blocker state actually changed.
+func (a *App) tickReleaseBlocker(now time.Time) bool {
+	interval := a.releaseBlockerInterval()
+	if !a.blockerCache.due(now, interval) {
+		return false
+	}
+	epoch, verSeq := a.releaseBlockerEpoch(), a.about.statusSeq()
+	b, blocked, graceAt := a.evaluateReleaseBlocker(now)
+	return a.blockerCache.save(b, blocked, now, graceAt, epoch, verSeq)
+}
+
+// releaseBlocker returns the cached release-blocker status in O(1) during rendering and ticks,
+// recomputing only when the periodic interval elapses, relevant records/version status change,
+// or a pending daemon grace deadline expires.
 func (a *App) releaseBlocker() (releaseBlocker, bool) {
+	now := a.frameTime()
+	interval := a.releaseBlockerInterval()
+	epoch, verSeq := a.releaseBlockerEpoch(), a.about.statusSeq()
+	if b, blocked, ok := a.blockerCache.valid(now, interval, epoch, verSeq); ok {
+		return b, blocked
+	}
+	b, blocked, graceAt := a.evaluateReleaseBlocker(now)
+	a.blockerCache.save(b, blocked, now, graceAt, epoch, verSeq)
+	return b, blocked
+}
+
+func (a *App) evaluateReleaseBlocker(now time.Time) (releaseBlocker, bool, time.Time) {
 	if !a.ui.settingBool(releaseBlockerAlertSetting, true) {
 		a.daemonBlockerSince = time.Time{}
-		return releaseBlocker{}, false
+		return releaseBlocker{}, false, time.Time{}
 	}
 	// Track continuity even while a higher-priority blocker owns the banner.
-	now := a.frameTime()
 	st, _ := a.versionStatusSnapshot()
 	daemonMsg := strings.TrimSpace(st.NotUpgraded)
 	if daemonMsg == "" && !isTransientDaemonOpening(st) {
@@ -101,6 +192,11 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 		a.daemonBlockerSince = time.Time{}
 	} else if a.daemonBlockerSince.IsZero() {
 		a.daemonBlockerSince = now
+	}
+	grace := time.Duration(a.ui.settingInt(releaseBlockerGraceSetting, 15)) * time.Second
+	var graceAt time.Time
+	if daemonMsg != "" && !a.daemonBlockerSince.IsZero() && grace > 0 {
+		graceAt = a.daemonBlockerSince.Add(grace)
 	}
 
 	qid := a.ui.settingValue(domain.ReleaseQueueSetting, "")
@@ -114,7 +210,7 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 				reason:     reason,
 				blockedTag: strings.TrimSpace(relQueue.StringProp("blockedTag")),
 				blockedPrg: strings.TrimSpace(relQueue.StringProp("blockedProgram")),
-			}, true
+			}, true, graceAt
 		}
 	}
 	cur := buildinfo.Current()
@@ -124,14 +220,14 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 			kind:    "local_build",
 			queueID: qid,
 			reason:  fmt.Sprintf("Local build %s differs from daemon/release — push or release to prevent overwrite", ver),
-		}, true
+		}, true, graceAt
 	}
 	if hasQueue && relQueue.BoolProp("held") {
 		return releaseBlocker{
 			kind:    "held",
 			queueID: qid,
 			reason:  fmt.Sprintf("Release queue %s is held", cmp.Or(relQueue.Title(), qid)),
-		}, true
+		}, true, graceAt
 	}
 	waiting := 0
 	for e := range a.lib.cachedRecords("queue_entry") {
@@ -152,9 +248,8 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 			queueID: qid,
 			waiting: waiting,
 			reason:  fmt.Sprintf("%d release branch(es) waiting for you", waiting),
-		}, true
+		}, true, graceAt
 	}
-	grace := time.Duration(a.ui.settingInt(releaseBlockerGraceSetting, 15)) * time.Second
 	upgrading := false
 	// The queue says what releases, and a setting what updates the daemon after it.
 	releasing := []string{relQueue.StringProp("runPipelineId"), a.ui.settingValue(domain.UpdatePipelineSetting, "")}
@@ -185,7 +280,7 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 				queueID: qid,
 				runID:   latestRun.ID,
 				reason:  fmt.Sprintf("Latest release run %s (%s)", runSt, cmp.Or(latestRun.Title(), latestRun.ID)),
-			}, true
+			}, true, graceAt
 		}
 	}
 	if daemonMsg != "" && !upgrading && now.Sub(a.daemonBlockerSince) >= grace {
@@ -193,9 +288,9 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 			kind:    "daemon",
 			queueID: qid,
 			reason:  daemonMsg,
-		}, true
+		}, true, time.Time{}
 	}
-	return releaseBlocker{}, false
+	return releaseBlocker{}, false, graceAt
 }
 
 func (a *App) releaseBlockerTopBadge(pal render.Palette) (topBadge, bool) {
@@ -298,6 +393,7 @@ func (a *App) openReleaseBlockerFix() {
 }
 
 func (a *App) applyReleaseBlockerFix(b releaseBlocker, choice string) {
+	a.blockerCache.invalidate()
 	switch choice {
 	case "unhold_start":
 		a.clearReleaseBlockerProps(b.queueID)

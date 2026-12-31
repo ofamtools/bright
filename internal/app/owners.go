@@ -26,12 +26,15 @@ func (l *library) shown() *store.Window { return l.reads.shown() }
 
 // searching finds records and lines, in the way that the owner chose.
 type searching struct {
-	store       *store.Store
-	ui          *uiState
-	lib         *library
-	chosenMode  *filterChoice
-	chosenStyle *filterChoice
-	found       *recordFinder
+	store           *store.Store
+	ui              *uiState
+	lib             *library
+	chosenMode      *filterChoice
+	chosenStyle     *filterChoice
+	found           *recordFinder
+	newChangesVer   int64
+	newChangesCount int
+	newChangesReady bool
 }
 
 // mail knows what waits to be typed into a pane, and who wrote it.

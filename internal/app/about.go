@@ -20,7 +20,10 @@ import (
 // About says which Mabuchii runs and which is installed. Below that stands the What's new list,
 // with what an update brings on top.
 
-const aboutListRows = 13 // lines the list keeps before more than the versions line stands above it
+const (
+	aboutListRows         = 13 // lines the list keeps before more than the versions line stands above it
+	aboutStoreSizeSetting = "ui.about_store_size"
+)
 
 func (a *App) openAboutModal() {
 	a.ui.setOverlay(overlayAbout)
@@ -111,10 +114,10 @@ type aboutFact struct {
 }
 
 type aboutFacts struct {
-	client, built, installed, path, daemon, store, inventory aboutFact
+	client, built, installed, path, daemon, store, storeSize, inventory aboutFact
 }
 
-func (g *actionGuide) aboutFacts(st buildinfo.VersionStatus, pal render.Palette) aboutFacts {
+func (g *actionGuide) aboutFacts(st buildinfo.VersionStatus, disk store.DiskStats, pal render.Palette) aboutFacts {
 	run := st.Running
 	f := aboutFacts{
 		client:    aboutFact{label: "Client", value: fmt.Sprintf("%s (%s)", run.Version, run.Commit), col: pal.Text},
@@ -162,15 +165,78 @@ func (g *actionGuide) aboutFacts(st buildinfo.VersionStatus, pal render.Palette)
 		records += n
 	}
 	f.store = aboutFact{label: "SQLite DB", value: db, col: pal.TextDim}
+	if g.ui.settingBool(aboutStoreSizeSetting, true) {
+		if sz := formatStoreSize(disk); sz != "" {
+			col := pal.Text
+			warnMB := g.ui.settingInt(store.VacuumFreelistMBSetting, 64)
+			if warnMB > 0 && disk.ReclaimableBytes() >= int64(warnMB)*1024*1024 {
+				col = pal.Amber
+			}
+			f.storeSize = aboutFact{label: "Store Size", value: sz, col: col}
+		}
+	}
 	f.inventory = aboutFact{label: "Inventory", value: fmt.Sprintf("%d actions · %d nouns · %d records", actions, len(g.ui.recordCounts()), records), col: pal.Text}
 	return f
+}
+
+func formatStoreSize(ds store.DiskStats) string {
+	if !ds.Measured {
+		return ""
+	}
+	total := formatByteSize(ds.TotalBytes())
+	var parts []string
+	if ds.ReclaimableBytes() >= 1024*1024 {
+		parts = append(parts, formatByteSize(ds.LiveBytes())+" live", formatByteSize(ds.ReclaimableBytes())+" free")
+	}
+	if ds.WALBytes >= 1024*1024 {
+		parts = append(parts, "WAL "+formatByteSize(ds.WALBytes))
+	}
+	if ds.AutoVacuum == 0 && ds.ReclaimableBytes() >= 1024*1024 {
+		parts = append(parts, "auto_vacuum off")
+	}
+	if len(parts) == 0 {
+		return total
+	}
+	out := total + " (" + parts[0]
+	for _, p := range parts[1:] {
+		out += " · " + p
+	}
+	return out + ")"
+}
+
+func formatByteSize(n int64) string {
+	if n < 0 {
+		n = 0
+	}
+	const (
+		kb = 1024
+		mb = 1024 * kb
+		gb = 1024 * mb
+	)
+	switch {
+	case n >= gb:
+		return fmt.Sprintf("%.2f GB", float64(n)/float64(gb))
+	case n >= mb:
+		if n >= 100*mb {
+			return fmt.Sprintf("%.0f MB", float64(n)/float64(mb))
+		}
+		return fmt.Sprintf("%.1f MB", float64(n)/float64(mb))
+	case n >= kb:
+		return fmt.Sprintf("%.0f KB", float64(n)/float64(kb))
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
 }
 
 // shortFacts are at most n lines about the versions: what matters least goes first.
 func shortFacts(f aboutFacts, n int, pal render.Palette) []aboutFact {
 	f.client.value += " · " + f.built.value
 	f.installed.value += " · " + f.path.value
-	f.store.label, f.store.value = "Store", f.store.value+" · "+f.inventory.value
+	storeVal := f.store.value
+	if f.storeSize.value != "" {
+		storeVal += " · " + f.storeSize.value
+	}
+	f.store.label, f.store.value = "Store", storeVal+" · "+f.inventory.value
 	all := []aboutFact{f.client, f.installed, f.daemon, f.store, {label: "Harnesses", col: pal.Muted, harnesses: true}}
 	switch {
 	case n >= len(all):
@@ -187,13 +253,17 @@ func shortFacts(f aboutFacts, n int, pal render.Palette) []aboutFact {
 func longFacts(f aboutFacts) []aboutFact {
 	f.client.label, f.daemon.label = "Version", "Status"
 	head := func(name string) aboutFact { return aboutFact{value: name} }
-	return []aboutFact{
+	out := []aboutFact{
 		head("RUNNING CLIENT"), f.client, f.built, {},
 		head("INSTALLED BINARY"), f.installed, f.path, {},
 		head("DAEMON"), f.daemon, {},
-		head("STORE & CATALOG"), f.store, f.inventory, {},
-		head("AGENT HARNESSES"), {harnesses: true},
+		head("STORE & CATALOG"), f.store,
 	}
+	if f.storeSize.value != "" {
+		out = append(out, f.storeSize)
+	}
+	out = append(out, f.inventory, aboutFact{}, head("AGENT HARNESSES"), aboutFact{harnesses: true})
+	return out
 }
 
 func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
@@ -250,7 +320,7 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 		}
 	}
 
-	f := a.guide.aboutFacts(st, pal)
+	f := a.guide.aboutFacts(st, a.about.diskStats(), pal)
 	facts, keys := longFacts(f), "u updates · r checks again · esc q close"
 	if list = list && foot-y >= whatsnew.LeastRows; list {
 		facts = shortFacts(f, foot-y-1-aboutListRows, pal)

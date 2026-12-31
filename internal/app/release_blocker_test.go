@@ -217,3 +217,28 @@ func TestReleaseBlockerImmediateDuringDaemonGrace(t *testing.T) {
 	u.set("queue", releaseQueueID, "held", true)
 	want("held")
 }
+
+func TestReleaseBlockerTimerCachesBetweenChecks(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.addReleaseQueue(map[string]any{"title": "Everything goes out", "held": true})
+	u.a.refreshCacheIfNeeded()
+
+	t0 := time.Now()
+	u.a.frame.begin(t0)
+	defer u.a.frame.end()
+
+	if changed := u.a.tickReleaseBlocker(t0); !changed {
+		t.Fatal("initial tickReleaseBlocker should report changed=true")
+	}
+	if b, blocked := u.a.releaseBlocker(); !blocked || b.kind != "held" {
+		t.Fatalf("cached blocker = (%v, %+v), want held", blocked, b)
+	}
+	// Within the 5s interval, tickReleaseBlocker is a no-op and releaseBlocker returns cached state.
+	if changed := u.a.tickReleaseBlocker(t0.Add(2 * time.Second)); changed {
+		t.Fatal("tickReleaseBlocker inside interval should not fire")
+	}
+	// After the interval elapses, tickReleaseBlocker refreshes cleanly.
+	if changed := u.a.tickReleaseBlocker(t0.Add(6 * time.Second)); changed {
+		t.Fatal("unchanged blocker state after interval should report changed=false")
+	}
+}

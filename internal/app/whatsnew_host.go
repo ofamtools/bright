@@ -118,14 +118,20 @@ func (a *App) openWhatsNew() dispatch.Result {
 	return a.openWorkTab(pageWhatsNew)
 }
 
-// newChangeCount is the number of What's new entries nobody has opened yet.
+// newChangeCount is the number of What's new entries nobody has opened yet, memoized per
+// change-noun version so top-bar drawing does not re-scan every change record each frame.
 func (q *searching) newChangeCount() int {
+	ver := q.ui.nounVersion("change")
+	if q.newChangesReady && q.newChangesVer == ver {
+		return q.newChangesCount
+	}
 	n := 0
 	for _, rec := range q.findRecords("change", "") {
 		if rec.StringProp("state") == domain.ChangeNew {
 			n++
 		}
 	}
+	q.newChangesVer, q.newChangesCount, q.newChangesReady = ver, n, true
 	return n
 }
 

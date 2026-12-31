@@ -31,6 +31,8 @@ func (p *Page) showTopicsSection() bool {
 
 // activeSectionRows returns the rows shown in the non-topic middle section: either the selected
 // badge's items (when ui.by_pane_badge_section is on) or the classic Documents & Links rows.
+// Results are memoized per (reloadSeq, paneID, badge) so repeated layout/focus/draw passes within
+// a frame do not rebuild and re-sort every badge record.
 func (p *Page) activeSectionRows() []sections.DocRow {
 	if !p.det.badgeSectionOn() {
 		return p.det.docRows()
@@ -39,7 +41,23 @@ func (p *Page) activeSectionRows() []sections.DocRow {
 	if i < 0 || b.Kind() == sections.TopicsBadgeKind {
 		return nil
 	}
-	return sections.RowsForBadge(b, p.paneID)
+	recs := b.Records()
+	if p.badgeRowsCache != nil &&
+		p.badgeRowsSeq == p.reloadSeq &&
+		p.badgeRowsPane == p.paneID &&
+		p.badgeRowsKind == b.Kind() &&
+		p.badgeRowsLabel == b.Label() &&
+		p.badgeRowsCount == len(recs) {
+		return p.badgeRowsCache
+	}
+	rows := sections.RowsForBadge(b, p.paneID)
+	p.badgeRowsSeq = p.reloadSeq
+	p.badgeRowsPane = p.paneID
+	p.badgeRowsKind = b.Kind()
+	p.badgeRowsLabel = b.Label()
+	p.badgeRowsCount = len(recs)
+	p.badgeRowsCache = rows
+	return rows
 }
 
 // docsOn says the non-topic middle section has rows to show.

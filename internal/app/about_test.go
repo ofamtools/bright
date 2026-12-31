@@ -13,6 +13,7 @@ import (
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page/whatsnew"
 	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // runningRelease makes this test run as a release.
@@ -206,5 +207,39 @@ func TestAboutListUsesMinorPageWhatsNewBindings(t *testing.T) {
 	u.a.handleAboutModalKey(keymap.Key{Name: "enter"})
 	if u.a.aboutNotesFacts().Extra["drawer"] == "open" {
 		t.Fatal("disabled bind.whatsnew.open still opened entry in About")
+	}
+}
+
+func TestAboutShowsStoreSizeWithOptOut(t *testing.T) {
+	u := newHub(t, 180, 50)
+	u.a.ui.overlay = overlayAbout
+	u.a.about.setDiskStats(store.DiskStats{
+		DBBytes:       2 * 1024 * 1024 * 1024,
+		WALBytes:      4 * 1024 * 1024,
+		PageSize:      4096,
+		PageCount:     524288,
+		FreelistCount: 458752,
+		AutoVacuum:    0,
+		Measured:      true,
+	})
+
+	// Compact About (with What's New list) shows store size inline on the Store line.
+	compact := drawnAbout(u.a, 180, 50)
+	if !strings.Contains(compact, "2.00 GB") || !strings.Contains(compact, "auto_vacuum off") {
+		t.Fatalf("compact About missing store size:\n%s", compact)
+	}
+
+	// Expanded About (without What's New list) shows dedicated Store Size row.
+	u.set("setting", "ui.about_changelog", "value", false)
+	expanded := drawnAbout(u.a, 180, 50)
+	if !strings.Contains(expanded, "Store Size") || !strings.Contains(expanded, "2.00 GB") {
+		t.Fatalf("expanded About missing Store Size row:\n%s", expanded)
+	}
+
+	// Opt-out setting hides store size.
+	u.set("setting", aboutStoreSizeSetting, "value", false)
+	hidden := drawnAbout(u.a, 180, 50)
+	if strings.Contains(hidden, "Store Size") || strings.Contains(hidden, "2.00 GB") {
+		t.Fatalf("About still showed store size with ui.about_store_size=false:\n%s", hidden)
 	}
 }

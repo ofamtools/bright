@@ -9,11 +9,19 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-hostkit/dedup"
 )
+
+var matcherCache struct {
+	mu      sync.RWMutex
+	store   *store.Store
+	epoch   int64
+	matcher *dedup.IgnoreMatcher
+}
 
 const (
 	SettingContentHashDedup   = "signals.content_hash_dedup"
@@ -59,16 +67,36 @@ func BoolSetting(ctx context.Context, st *store.Store, id string, fallback bool)
 	}
 }
 
-// LoadMatcher loads all active non-archived ignore_rule records into a compiled IgnoreMatcher.
+// LoadMatcher loads all active non-archived ignore_rule records into a compiled IgnoreMatcher,
+// cached per (store, epoch) so repeated capture checks within one scan avoid redundant queries
+// and regex recompilation.
 func LoadMatcher(ctx context.Context, st *store.Store) *dedup.IgnoreMatcher {
 	if st == nil {
 		return nil
 	}
+	epoch := st.Epoch()
+	matcherCache.mu.RLock()
+	if matcherCache.store == st && matcherCache.epoch == epoch {
+		m := matcherCache.matcher
+		matcherCache.mu.RUnlock()
+		return m
+	}
+	matcherCache.mu.RUnlock()
+
 	rules, err := st.List(ctx, domain.Query{Kind: dedup.IgnoreRuleKind})
-	if err != nil || len(rules) == 0 {
+	if err != nil {
 		return nil
 	}
-	return domain.NewIgnoreMatcher(rules)
+	var m *dedup.IgnoreMatcher
+	if len(rules) > 0 {
+		m = domain.NewIgnoreMatcher(rules)
+	}
+	matcherCache.mu.Lock()
+	matcherCache.store = st
+	matcherCache.epoch = epoch
+	matcherCache.matcher = m
+	matcherCache.mu.Unlock()
+	return m
 }
 
 // CheckCapture computes contentHash, evaluates ignore rules, and checks for existing

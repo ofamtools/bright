@@ -36,6 +36,10 @@ func (s *Server) startHistoryTidy() *historyTidy {
 			}
 			// If we hit the batch cap, keep draining on the next tick; otherwise wait a full cadence.
 			if pruned < store.EventPruneBatchLimit {
+				_, vacErr := s.store.TidyVacuumIfNeeded(ctx)
+				if vacErr != nil {
+					return errors.Join(stepErr, vacErr)
+				}
 				lastRetention = time.Now()
 			}
 		}

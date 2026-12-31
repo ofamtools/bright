@@ -35,6 +35,20 @@
       "value": false,
       "valueType": "bool"
     },
+    "store.auto_vacuum_upgrade": {
+      "category": "system",
+      "description": "Automatically upgrade legacy SQLite databases with auto_vacuum=NONE to INCREMENTAL via a one-time VACUUM during background tidy when reclaimable freelist space exceeds store.vacuum_freelist_mb.",
+      "title": "Upgrade Legacy SQLite Auto-Vacuum Automatically",
+      "value": true,
+      "valueType": "bool"
+    },
+    "store.vacuum_freelist_mb": {
+      "category": "system",
+      "description": "Minimum reclaimable SQLite freelist size in MiB before background tidy triggers a one-time VACUUM on a legacy auto_vacuum=NONE database (default 64). 0 disables automatic full VACUUM.",
+      "title": "Auto-Vacuum Freelist Threshold (MiB)",
+      "value": 64,
+      "valueType": "int"
+    },
     "web.allow_any_local_file": {
       "category": "system",
       "description": "Allow /md/files/ and /md/view on the local Web UI to read any local file on disk. Off (default): only files inside registered project directories and the Mabuchii data directory are served.",

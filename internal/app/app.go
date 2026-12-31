@@ -46,6 +46,7 @@ type App struct {
 	projectionSize *[3]int   // main width, height and full width captured for a worker
 
 	daemonBlockerSince time.Time
+	blockerCache       releaseBlockerCache
 
 	frame       frameClock
 	taskIndex   taskIndex
@@ -504,6 +505,9 @@ func (a *App) Run(ctx context.Context) error {
 			a.readDirty(now)
 			a.readFollowed(now)
 			a.watchUpdates(now)
+			if a.tickReleaseBlocker(now) {
+				needsRender = true
+			}
 			if a.tickSplash(now) || a.tickPageOrder(now) || a.systemDue(now) || a.audioDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || moved || needsRender || a.over.hostedWakeDue(now) || a.over.modalWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false

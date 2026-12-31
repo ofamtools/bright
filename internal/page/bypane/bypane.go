@@ -71,6 +71,12 @@ type Page struct {
 	laid                     talk.Laid
 	dotRooms                 map[dotPlace]int
 	linked, dotsOf           string // what dots are made of: as it is now, and for dotRooms
+	badgeRowsSeq             int
+	badgeRowsPane            string
+	badgeRowsKind            string
+	badgeRowsLabel           string
+	badgeRowsCount           int
+	badgeRowsCache           []sections.DocRow
 }
 
 // Spec registers the page. Keys claimed by minor.pane, minor.turn, or focused work/artifact nouns

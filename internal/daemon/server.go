@@ -443,7 +443,7 @@ func (s *Server) tellWindows(ev pushEvent) int {
 // countRuns is how many runs the engine is busy with, and how many say so but are left behind.
 func (s *Server) countRuns(now time.Time) (active, leftBehind int) {
 	followed, _ := s.pipeline.Active()
-	runs, _ := s.store.List(context.Background(), domain.Query{Kind: "run"})
+	runs, _ := s.store.ListOpenRuns(context.Background())
 	return len(followed), domain.RunsLeftBehind(runs, followed, now)
 }
 

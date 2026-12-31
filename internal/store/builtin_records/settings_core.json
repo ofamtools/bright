@@ -343,6 +343,13 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.about_store_size": {
+      "category": "navigation",
+      "description": "Show the SQLite store's on-disk size (live, reclaimable freelist, and WAL) on the About page.",
+      "title": "Store Size in About",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.actions_group_by_scope": {
       "category": "navigation",
       "description": "In the ; contextual actions list, order and label actions as this noun, then this page, then global. Turn it off for plain catalog order.",

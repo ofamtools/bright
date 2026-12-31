@@ -164,6 +164,9 @@ CREATE TABLE IF NOT EXISTS records (
 	PRIMARY KEY (kind, id)
 );
 CREATE INDEX IF NOT EXISTS idx_records_kind_updated ON records(kind, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_records_turn_pane ON records(json_extract(props_json, '$.paneId') COLLATE NOCASE) WHERE kind='turn';
+CREATE INDEX IF NOT EXISTS idx_records_content_hash ON records(kind, json_extract(props_json, '$.contentHash') COLLATE NOCASE) WHERE json_extract(props_json, '$.contentHash') IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_records_run_open ON records(updated_at DESC) WHERE kind='run' AND COALESCE(json_extract(props_json, '$.status'), '') NOT IN ('passed', 'failed', 'cancelled');
 
 CREATE TABLE IF NOT EXISTS relations (
 	from_kind  TEXT NOT NULL,

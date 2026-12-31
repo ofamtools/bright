@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -281,6 +284,14 @@ func tableQuery(q domain.Query) recordQuery {
 	if q.Kind != "" {
 		where, args, order = append(where, "kind=?"), append(args, q.Kind), " ORDER BY updated_at DESC"
 	}
+	for _, key := range slices.Sorted(maps.Keys(q.Filters)) {
+		want := q.Filters[key]
+		if want == "" || !canPushFilterProp(key, want) {
+			continue
+		}
+		where = append(where, "json_extract(props_json, '$."+key+"') COLLATE NOCASE = ?")
+		args = append(args, want)
+	}
 	if firstOnes(q) > 0 && !picksInGo(q) {
 		if !q.IncludeArchived {
 			where = append(where, notArchivedSQL)
@@ -292,6 +303,68 @@ func tableQuery(q domain.Query) recordQuery {
 		text += " WHERE " + strings.Join(where, " AND ")
 	}
 	return recordQuery{text: text + order, args: args}
+}
+
+// canPushFilterProp reports whether a Query.Filters key/value pair can be narrowed safely in SQL
+// with json_extract(..., '$.<key>') COLLATE NOCASE = ?. Go's MatchesFilters still verifies every
+// returned row, so skipping ambiguous keys (top-level columns, booleans) preserves exact semantics.
+func canPushFilterProp(key, want string) bool {
+	if len(key) == 0 {
+		return false
+	}
+	switch key {
+	case "id", "kind", "createdAt", "updatedAt", "epoch", "archived", "tags":
+		return false
+	}
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		isAlpha := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+		isDigit := c >= '0' && c <= '9'
+		if !isAlpha && !(i > 0 && isDigit) {
+			return false
+		}
+	}
+	switch strings.ToLower(want) {
+	case "true", "false", "0", "1", "yes", "no":
+		return false
+	}
+	// SQLite compares numeric json_extract results strictly against text bind params, so skip
+	// pure-numeric filter values unless the key is a known string-typed identifier/hash.
+	switch key {
+	case "paneId", "contentHash", "runId", "stepId", "sessionId", "madeForRun", "queueId", "taskId", "laneId", "projectId":
+		return true
+	}
+	if _, err := strconv.ParseFloat(want, 64); err == nil {
+		return false
+	}
+	return true
+}
+
+// ListOpenRuns returns non-archived run records whose status is not one of the terminal statuses
+// ("passed", "failed", "cancelled"). Backed by idx_records_run_open so status polls never decode
+// thousands of historical completed runs.
+func (s *Store) ListOpenRuns(ctx context.Context) ([]domain.Record, error) {
+	if now := s.recall(ctx); now != nil && now.answers(domain.Query{Kind: "run"}) {
+		all := now.List(domain.Query{Kind: "run"})
+		var out []domain.Record
+		for _, r := range all {
+			if !domain.RunEnded(r) {
+				out = append(out, r)
+			}
+		}
+		return ownRecords(out), nil
+	}
+	db, done, err := s.beginRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	rq := recordQuery{
+		text: `SELECT kind, id, props_json, created_at, updated_at, epoch FROM records
+WHERE kind='run' AND COALESCE(json_extract(props_json, '$.status'), '') NOT IN ('passed', 'failed', 'cancelled')
+ORDER BY updated_at DESC`,
+	}
+	return db.matching(ctx, domain.Query{Kind: "run"}, rq)
 }
 
 // firstOnes is how many matching records are enough: the first ones in the order that SQLite

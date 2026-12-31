@@ -13,6 +13,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/page/whatsnew"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // ErrReloadExec is returned by App.Run when a local instance upgrade requests
@@ -34,7 +35,9 @@ type aboutState struct {
 	mu              sync.Mutex
 	status          buildinfo.VersionStatus
 	hasStatus       bool
+	verSeq          uint64
 	harnesses       []mux.HarnessSpec
+	storeStats      store.DiskStats
 	probing         bool
 	probeStarted    bool
 	reexecRequested bool
@@ -83,9 +86,30 @@ func (s *aboutState) setCache(st buildinfo.VersionStatus, harnesses []mux.Harnes
 	s.mu.Lock()
 	s.status = st
 	s.hasStatus = true
+	s.verSeq++
 	if harnesses != nil {
 		s.harnesses = append([]mux.HarnessSpec(nil), harnesses...)
 	}
+	s.mu.Unlock()
+}
+
+func (s *aboutState) statusSeq() uint64 {
+	s.mu.Lock()
+	seq := s.verSeq
+	s.mu.Unlock()
+	return seq
+}
+
+func (s *aboutState) diskStats() store.DiskStats {
+	s.mu.Lock()
+	ds := s.storeStats
+	s.mu.Unlock()
+	return ds
+}
+
+func (s *aboutState) setDiskStats(ds store.DiskStats) {
+	s.mu.Lock()
+	s.storeStats = ds
 	s.mu.Unlock()
 }
 
@@ -135,6 +159,7 @@ func (s *aboutState) finishProbe(st buildinfo.VersionStatus, harnesses []mux.Har
 	s.mu.Lock()
 	s.status = st
 	s.hasStatus = true
+	s.verSeq++
 	s.harnesses = harnesses
 	s.probing = false
 	s.mu.Unlock()
@@ -195,6 +220,11 @@ func (a *App) refreshVersionStatusAsync() bool {
 		defer cancel()
 
 		st, harnesses := a.probeVersionStatus(ctx)
+		if a.store != nil {
+			if ds, err := a.store.DiskStats(ctx); err == nil {
+				a.about.setDiskStats(ds)
+			}
+		}
 		a.about.finishProbe(st, harnesses)
 		a.markDirty()
 		a.readComing(st)
