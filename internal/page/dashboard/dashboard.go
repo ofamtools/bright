@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
 	"ofam.dev/mabuchii/internal/page/dashboard/sheet"
 	"ofam.dev/mabuchii/internal/page/declarative"
@@ -48,7 +49,8 @@ type Page struct {
 // checklist_item folding lives in minor.checklist_item.
 func Spec() page.Spec {
 	return page.Spec{
-		New: func() page.Page { return newPage() },
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "list")),
 		Keys: []page.Key{
 			{Name: "f", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "next_filter", N: 1}},
 			{Name: "esc", Mode: "insert", Intent: Act("leave", "")},

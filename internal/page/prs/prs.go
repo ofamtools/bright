@@ -14,6 +14,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/readlog"
@@ -41,11 +42,12 @@ func pick[T any](b bool, t, f T) T {
 	return f
 }
 func Spec() page.Spec {
-	// Normal-mode page keys (enter/R/tab/s/S/space/d/z) live in minor.page.prs.
+	// Normal-mode page keys (enter/R/s/S/space/d/z) live in minor.page.prs; tab/backtab run via minor.trait.tabs.
 	// b stays in Go because the shell intercepts b as word-motion before keymap lookup.
 	return page.Spec{
-		New:  func() page.Page { return newPage() },
-		Keys: []page.Key{{Name: "b", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "group"}}},
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Pair(cycles.Subtab, "", "others", "others")),
+		Keys:   []page.Key{{Name: "b", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "group"}}},
 	}
 }
 

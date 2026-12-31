@@ -35,7 +35,13 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.actionsHost.Reset()
 		return status(pick(without, "Actions sorted: without keys first", "Actions sorted: with keys first"), false)
 	case "cycle_mode":
-		p.modeFilter = modeFilterOrder[(slices.Index(modeFilterOrder, p.modeFilter)+1)%len(modeFilterOrder)]
+		step := in.N
+		if step == 0 {
+			step = 1
+		}
+		n := len(modeFilterOrder)
+		idx := max(0, slices.Index(modeFilterOrder, p.modeFilter))
+		p.modeFilter = modeFilterOrder[((idx+step)%n+n)%n]
 		p.actMode = p.modeFilter
 		p.actionsHost.Reset()
 		return status("Showing mode: "+p.modeTabLabel(p.modeFilter), false)

@@ -12,6 +12,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 )
@@ -44,9 +45,12 @@ type Page struct {
 	wake                                          time.Time
 }
 
-// Spec registers the Usage page and its normal-mode keys.
+// Spec registers the Usage page and its normal-mode keys; tab/backtab run via minor.trait.split.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return newPage() }}
+	return page.Spec{
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Pair(cycles.Split, "", "toggle_pane", "toggle_pane")),
+	}
 }
 
 func (p *Page) WakeAt() time.Time { return p.wake }

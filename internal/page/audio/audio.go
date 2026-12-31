@@ -12,6 +12,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-tui/presenter"
@@ -54,9 +55,13 @@ type Page struct {
 // Spec registers the Audio & Media Control Center page with the shell. Only y (which would
 // occlude normal y-chords) stays in Go; all other keys (including b) are in minor.page.audio.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
-		{Name: "y", Mode: "normal", When: "side == rows && part == bank", Intent: page.Command{Name: "copy_dictation"}},
-	}}
+	return page.Spec{
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Pair(cycles.Split, "", "side", "side")),
+		Keys: []page.Key{
+			{Name: "y", Mode: "normal", When: "side == rows && part == bank", Intent: page.Command{Name: "copy_dictation"}},
+		},
+	}
 }
 
 func newPage() *Page {

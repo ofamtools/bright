@@ -58,7 +58,7 @@ type Page struct {
 func Spec() page.Spec {
 	return page.Spec{
 		New:    func() page.Page { return &Page{} },
-		Cycles: cycles.All(cycles.Stepping(cycles.View, "cycle_filter")),
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "cycle_filter"), cycles.Stepping(cycles.View, "cycle_filter")),
 	}
 }
 
@@ -236,7 +236,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.handleClick(in, s)
 
 	case page.Command:
-		return p.handleCommand(in.Name, s)
+		return p.handleCommand(in.Name, in.N, s)
 	}
 	return nil
 }
@@ -251,22 +251,27 @@ func (p *Page) handleClick(in page.Click, s page.Snapshot) []page.Effect {
 		p.selectedID = in.ID
 		p.detailScroll = 0
 		if in.Double {
-			return p.handleCommand("open_screen", s)
+			return p.handleCommand("open_screen", 0, s)
 		}
 		return nil
 	case "qa_action":
-		return p.handleCommand(in.ID, s)
+		return p.handleCommand(in.ID, 0, s)
 	}
 	return nil
 }
 
-func (p *Page) handleCommand(name string, s page.Snapshot) []page.Effect {
+func (p *Page) handleCommand(name string, step int, s page.Snapshot) []page.Effect {
 	switch name {
 	case "cycle_filter":
-		idx := slices.IndexFunc(statusFilters, func(f struct{ id, label, tone string }) bool {
+		idx := max(0, slices.IndexFunc(statusFilters, func(f struct{ id, label, tone string }) bool {
 			return f.id == p.statusFilter
-		})
-		next := statusFilters[(idx+1)%len(statusFilters)]
+		}))
+		delta := step
+		if delta == 0 {
+			delta = 1
+		}
+		n := len(statusFilters)
+		next := statusFilters[((idx+delta)%n+n)%n]
 		p.statusFilter = next.id
 		p.detailScroll = 0
 		return nil

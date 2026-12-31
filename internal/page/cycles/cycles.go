@@ -12,6 +12,7 @@ import (
 const (
 	Subtab = "subtab"
 	View   = "view"
+	Split  = "split"
 )
 
 // Cycle is what sends a page on and back through one sort of thing, while its guard holds.
@@ -22,7 +23,12 @@ type Cycle struct {
 
 // Stepping is a cycle that sends one command, with N 1 or -1.
 func Stepping(of, command string) Cycle {
-	return Cycle{of: of, next: page.Command{Name: command, N: 1}, back: page.Command{Name: command, N: -1}}
+	return SteppingWhen(of, "", command)
+}
+
+// SteppingWhen is a guarded cycle that sends one command, with N 1 or -1, while when holds.
+func SteppingWhen(of, when, command string) Cycle {
+	return Cycle{of: of, when: when, next: page.Command{Name: command, N: 1}, back: page.Command{Name: command, N: -1}}
 }
 
 // Naming is a cycle that sends one command, with "next" or "prev".

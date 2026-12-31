@@ -209,3 +209,98 @@ func TestTabsAndViewsTraitsRespectGuardsOverridesAndCaptureMode(t *testing.T) {
 		t.Fatalf("open overlay must not activate minor.trait.tabs: overlay=%v extra=%v minors=%v", f.OverlayOpen, f.Extra, f.MinorModes)
 	}
 }
+
+func TestSplitTraitAndSubtabStragglersAreClashFree(t *testing.T) {
+	a, _, _ := newFeedTestRig(t)
+
+	// 1. All trait tab/backtab bindings (form, tabs, split) are pairwise disjoint under CanMeet.
+	var tabTraits []keymap.Binding
+	for _, b := range a.keymap.AllBindings() {
+		if keymap.IsTraitMinorMode(b.Mode) && (b.Key == "tab" || b.Key == "backtab") {
+			tabTraits = append(tabTraits, b)
+		}
+	}
+	if len(tabTraits) != 6 {
+		t.Fatalf("expected 6 trait tab/backtab bindings (form/tabs/split), got %d: %+v", len(tabTraits), tabTraits)
+	}
+	for i := range tabTraits {
+		for j := i + 1; j < len(tabTraits); j++ {
+			bi, bj := tabTraits[i], tabTraits[j]
+			if bi.Key == bj.Key && bi.Mode != bj.Mode && keymap.CanMeet(bi, bj) {
+				t.Errorf("trait tab/backtab clash: %s (%s %q) can meet %s (%s %q)", bi.ID, bi.Mode, bi.When, bj.ID, bj.Mode, bj.When)
+			}
+		}
+	}
+
+	// 2. Migrated unconditional subtab stragglers activate minor.trait.tabs and route tab/backtab via ui.subtab.cycle.
+	for _, pg := range []pageID{
+		pageAgentTasks, pageCoordination, pageDirty, pageFiles, pagePulls,
+		pageQAReview, pageQuestions, pageRepos, pageWhatsNew, pageWorktrees, pageDashboard,
+	} {
+		a.switchPage(pg)
+		f := a.currentFacts()
+		if f.Extra["hasSubtabs"] != "true" || !f.HasMinorMode("minor.trait.tabs") {
+			t.Errorf("page %s: expected hasSubtabs=true + minor.trait.tabs, got extra=%v minors=%v", pg, f.Extra, f.MinorModes)
+		}
+		if f.Extra["hasSplit"] != "" {
+			t.Errorf("page %s: subtab page must not also set hasSplit, got extra=%v", pg, f.Extra)
+		}
+		for _, tc := range []struct {
+			key   string
+			delta int
+		}{{"tab", 1}, {"backtab", -1}} {
+			a.keymap.Reset()
+			m := a.keymap.Feed(tc.key, f)
+			if !m.Matched || m.Binding.Mode != "minor.trait.tabs" || m.Binding.Action != "ui.subtab.cycle" {
+				t.Errorf("page %s key %q resolved to %+v, want minor.trait.tabs -> ui.subtab.cycle", pg, tc.key, m)
+			}
+			if got := (domain.Record{Props: m.Binding.Args}).IntProp("delta"); got != tc.delta {
+				t.Errorf("page %s key %q delta=%d, want %d", pg, tc.key, got, tc.delta)
+			}
+		}
+	}
+
+	// 3. Work-tab pages (e.g. whatsnew) cycle their own subtab on tab/backtab without leaving the Work tab.
+	a.switchPage(pageWhatsNew)
+	a.HandleKeyForTest(keymap.Key{Name: "tab"})
+	if got := a.ui.currentPage(); got != pageWhatsNew {
+		t.Fatalf("whatsnew tab switched page to %s, want to stay on %s", got, pageWhatsNew)
+	}
+
+	// 4. Split-panel pages activate minor.trait.split with hasSplit==true and route tab/backtab via ui.split.cycle.
+	for _, pg := range []pageID{pageAudio, pageSystem, pageUsage, pageData, pagePipelines} {
+		a.switchPage(pg)
+		f := a.currentFacts()
+		if f.Extra["hasSplit"] != "true" || !f.HasMinorMode("minor.trait.split") {
+			t.Errorf("page %s: expected hasSplit=true + minor.trait.split, got extra=%v minors=%v", pg, f.Extra, f.MinorModes)
+		}
+		for _, tc := range []struct {
+			key   string
+			delta int
+		}{{"tab", 1}, {"backtab", -1}} {
+			a.keymap.Reset()
+			m := a.keymap.Feed(tc.key, f)
+			if !m.Matched || m.Binding.Mode != "minor.trait.split" || m.Binding.Action != "ui.split.cycle" {
+				t.Errorf("page %s key %q resolved to %+v, want minor.trait.split -> ui.split.cycle", pg, tc.key, m)
+			}
+			if got := (domain.Record{Props: m.Binding.Args}).IntProp("delta"); got != tc.delta {
+				t.Errorf("page %s key %q delta=%d, want %d", pg, tc.key, got, tc.delta)
+			}
+		}
+	}
+
+	// Audio: tab switches side rows <-> parts, backtab returns.
+	a.switchPage(pageAudio)
+	hf, _ := a.hostedFacts()
+	beforeAudio := hf.Extra["side"]
+	a.HandleKeyForTest(keymap.Key{Name: "tab"})
+	hf, _ = a.hostedFacts()
+	if hf.Extra["side"] == beforeAudio {
+		t.Fatalf("audio tab stayed on side=%q", beforeAudio)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "backtab"})
+	hf, _ = a.hostedFacts()
+	if hf.Extra["side"] != beforeAudio {
+		t.Fatalf("audio backtab went to side=%q, want %q", hf.Extra["side"], beforeAudio)
+	}
+}

@@ -140,7 +140,7 @@ func Spec() page.Spec {
 			p.ensureHosts()
 			return p
 		},
-		Cycles: cycles.All(cycles.Stepping(cycles.View, "filter")),
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "filter"), cycles.Stepping(cycles.View, "filter")),
 		Keys: []page.Key{
 			{Name: "t", Mode: "normal", When: "inside", EndsCount: true, Intent: page.Command{Name: "try"}},
 		},

@@ -23,7 +23,11 @@ import (
 // one worktree with its files and the diff of one. Both only read. Its keys are in minor.page.dirty,
 // except x and d which change a worktree elsewhere.
 func DirtySpec() page.Spec {
-	return page.Spec{New: func() page.Page { return &Dirty{} }, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: keys()}
+	return page.Spec{
+		New:    func() page.Page { return &Dirty{} },
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "view"), cycles.Columns(cycles.View)),
+		Keys:   keys(),
+	}
 }
 
 var dirtyViews = []struct {

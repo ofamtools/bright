@@ -14,6 +14,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
@@ -59,9 +60,12 @@ type Page struct {
 	held                          json.RawMessage // where it was before an update, until there are rows
 }
 
-// Spec registers the page. Its keys are in minor.page.system.
+// Spec registers the page. Its keys are in minor.page.system; tab/backtab run via minor.trait.split.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return newPage() }}
+	return page.Spec{
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Pair(cycles.Split, "", "side", "side")),
+	}
 }
 
 func newPage() *Page {

@@ -15,6 +15,12 @@
           "type": "int",
           "description": "1 is the next one, -1 the previous one.",
           "default": 1
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "description": "Use \"page\" to cycle only the current page's own subtabs (skipping a Work or Pipelines tab row).",
+          "default": ""
         }
       ],
       "surface": "window"
@@ -47,6 +53,25 @@
       "tier": "mid",
       "mode": "normal",
       "shortLabel": "flip card",
+      "surface": "window"
+    },
+    {
+      "id": "ui.split.cycle",
+      "noun": "ui",
+      "verb": "cycle_split",
+      "title": "Switch split panel",
+      "description": "Move focus to the next or previous panel in a split-pane layout (tab / backtab via minor.trait.split).",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "switch panel",
+      "params": [
+        {
+          "name": "delta",
+          "type": "int",
+          "description": "1 is the next panel, -1 the previous panel.",
+          "default": 1
+        }
+      ],
       "surface": "window"
     }
   ]

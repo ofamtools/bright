@@ -15,6 +15,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/searchbox"
@@ -67,7 +68,11 @@ func Spec() page.Spec { full, _ := Specs(); return full }
 // All normal-mode keys for the full page live in minor.page.checklists* in bindings.json;
 // only inline insert-mode keys remain on the full page spec, and modalKeys serves overlayChecklist.
 func Specs() (full, modal page.Spec) {
-	return page.Spec{New: func() page.Page { return newPage(false) }, Keys: insertKeys()},
+	return page.Spec{
+			New:    func() page.Page { return newPage(false) },
+			Cycles: cycles.All(cycles.Pair(cycles.Split, "hasList==true && listsFocus==true || hasList==true && !hasItem", "switch_panel", "switch_panel")),
+			Keys:   insertKeys(),
+		},
 		page.Spec{New: func() page.Page { return newPage(true) }, Keys: modalKeys()}
 }
 

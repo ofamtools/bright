@@ -60,8 +60,12 @@ type Page struct {
 // Spec registers the page.
 func Spec() page.Spec {
 	return page.Spec{
-		New:    func() page.Page { return newPage() },
-		Cycles: cycles.All(cycles.Pair(cycles.View, "hasTree==true", "cycle_view", "cycle_view")),
+		New: func() page.Page { return newPage() },
+		Cycles: cycles.All(
+			cycles.Pair(cycles.View, "hasTree==true", "cycle_view", "cycle_view"),
+			cycles.Pair(cycles.Split, "focus==nouns", "table", "table"),
+			cycles.Pair(cycles.Split, "focus==table", "nouns", "nouns"),
+		),
 		Keys: []page.Key{
 			{Name: "f", Mode: "normal", When: "hasTree==true", EndsCount: true, Intent: page.Command{Name: "cycle_view"}},
 			{Name: "space", Mode: "normal", When: "focus==table && view==tree", EndsCount: true, Intent: page.Command{Name: "toggle_fold"}},

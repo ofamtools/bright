@@ -15,6 +15,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/bypane/sections"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/panestage"
@@ -88,18 +89,22 @@ func Spec() page.Spec {
 	key := func(name, when string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
 	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
-		key("enter", "", page.Command{Name: "open"}),
-		key("v", "!counting", page.Command{Name: "toggle_drawer"}),
-		key("z", "drawer==open && !counting", page.Command{Name: "drawer_zoom"}),
-		key("i", "side==terminal", page.Command{Name: "drawer_attach"}),
-		key("o", "", page.Command{Name: "topics"}),
-		key("c", "", page.Command{Name: "fix"}),
-		key("a", "", page.Command{Name: "pane"}),
-		key("f", "", page.Command{Name: "mine"}),
-		key(domain.RepliesKey, "side==content && stop==talk", page.Command{Name: "replies"}),
-		key("space", "side==content && opens==yes", page.Command{Name: "open"}),
-	}}
+	return page.Spec{
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.SteppingWhen(cycles.Subtab, "nested==true", "stage_tab")),
+		Keys: []page.Key{
+			key("enter", "", page.Command{Name: "open"}),
+			key("v", "!counting", page.Command{Name: "toggle_drawer"}),
+			key("z", "drawer==open && !counting", page.Command{Name: "drawer_zoom"}),
+			key("i", "side==terminal", page.Command{Name: "drawer_attach"}),
+			key("o", "", page.Command{Name: "topics"}),
+			key("c", "", page.Command{Name: "fix"}),
+			key("a", "", page.Command{Name: "pane"}),
+			key("f", "", page.Command{Name: "mine"}),
+			key(domain.RepliesKey, "side==content && stop==talk", page.Command{Name: "replies"}),
+			key("space", "side==content && opens==yes", page.Command{Name: "open"}),
+		},
+	}
 }
 
 func newPage() *Page {

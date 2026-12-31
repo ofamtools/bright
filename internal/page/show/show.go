@@ -97,7 +97,10 @@ func Spec() page.Spec {
 			{Name: "alt+o", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}},
 			{Name: "ctrl+shift+o", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}},
 		},
-		Cycles: cycles.All(cycles.Stepping(cycles.View, "pick_view")),
+		Cycles: cycles.All(
+			cycles.Stepping(cycles.View, "pick_view"),
+			cycles.SteppingWhen(cycles.Split, "hasRelGraph==true || hasInherit==true", "cycle_panels"),
+		),
 	}
 }
 

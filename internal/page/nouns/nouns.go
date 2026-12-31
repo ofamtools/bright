@@ -16,6 +16,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-tui/presenter"
@@ -57,11 +58,15 @@ type Page struct {
 // Spec registers the Nouns page. Keys claimed by minor.task on wish rows stay here; the others
 // (including w and b) are in minor.page.nouns.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
-		{Name: "c", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit_color"}},
-		{Name: "s", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_sort"}},
-		{Name: "a", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "add_binding"}},
-	}}
+	return page.Spec{
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.SteppingWhen(cycles.Subtab, "side==content", "cycle_mode")),
+		Keys: []page.Key{
+			{Name: "c", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit_color"}},
+			{Name: "s", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_sort"}},
+			{Name: "a", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "add_binding"}},
+		},
+	}
 }
 
 func newPage() *Page {

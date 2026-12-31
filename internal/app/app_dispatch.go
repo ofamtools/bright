@@ -220,8 +220,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case pageCommandAction:
 		res, err := a.pageCommand(args)
 		return res, true, err
-	case "ui.subtab.cycle", "ui.view.cycle", "ui.card.flip":
-		return a.cycleAction(actionID, domain.Record{Props: args}.IntProp("delta"))
+	case "ui.subtab.cycle", "ui.view.cycle", "ui.split.cycle", "ui.card.flip":
+		given := domain.Record{Props: args}
+		return a.cycleAction(actionID, given.IntProp("delta"), given.StringProp("scope"))
 	case "ui.work.next_tab":
 		return a.stepWorkTab(1), true, nil
 	case "ui.work.prev_tab":

@@ -60,7 +60,7 @@ type Page struct {
 func Spec() page.Spec {
 	return page.Spec{
 		New:    func() page.Page { return newPage() },
-		Cycles: cycles.All(cycles.Stepping(cycles.View, "cycle_filter")),
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "cycle_filter"), cycles.Stepping(cycles.View, "cycle_filter")),
 	}
 }
 

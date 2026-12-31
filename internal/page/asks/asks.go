@@ -43,7 +43,8 @@ var (
 // minor.page.questions and minor.page.my_questions.
 func Specs() (decisions, mine page.Spec) {
 	views := cycles.All(cycles.Stepping(cycles.View, "view"))
-	return page.Spec{New: func() page.Page { return openDecisions() }, Keys: decisionKeys(), Cycles: views},
+	decCycles := cycles.All(cycles.Stepping(cycles.Subtab, "next"), cycles.Stepping(cycles.View, "view"))
+	return page.Spec{New: func() page.Page { return openDecisions() }, Keys: decisionKeys(), Cycles: decCycles},
 		page.Spec{New: func() page.Page { return openMine() }, Cycles: views}
 }
 

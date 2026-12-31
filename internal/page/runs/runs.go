@@ -15,6 +15,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
@@ -58,7 +59,11 @@ func Spec() page.Spec {
 	} {
 		keys = append(keys, page.Key{Name: k.name, Mode: "normal", When: k.when + " && !counting", EndsCount: true, Intent: page.Command{Name: k.cmd}})
 	}
-	return page.Spec{New: func() page.Page { return newRunsPage() }, Keys: keys}
+	return page.Spec{
+		New:    func() page.Page { return newRunsPage() },
+		Cycles: cycles.All(cycles.Pair(cycles.Split, "runsView==list || runsView==run || runsView==change", "focus", "focus")),
+		Keys:   keys,
+	}
 }
 
 func newRunsPage() *Page {

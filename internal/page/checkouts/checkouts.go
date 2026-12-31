@@ -43,8 +43,16 @@ const (
 
 // Specs registers the Worktrees page and the Repos page.
 func Specs() (trees, repos page.Spec) {
-	trees = page.Spec{New: func() page.Page { return &Trees{} }, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: keys()}
-	repos = page.Spec{New: func() page.Page { return &Repos{folded: map[string]bool{}} }, Keys: keys()}
+	trees = page.Spec{
+		New:    func() page.Page { return &Trees{} },
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "view"), cycles.Columns(cycles.View)),
+		Keys:   keys(),
+	}
+	repos = page.Spec{
+		New:    func() page.Page { return &Repos{folded: map[string]bool{}} },
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "repo")),
+		Keys:   keys(),
+	}
 	return trees, repos
 }
 

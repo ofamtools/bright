@@ -11,6 +11,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/panenav"
@@ -107,7 +108,8 @@ func Spec() page.Spec {
 			p.initHosts()
 			return p
 		},
-		Keys: nestedKeys(),
+		Cycles: cycles.All(cycles.Pair(cycles.Subtab, "nestedNav==true", "stage_tab_next", "stage_tab_prev")),
+		Keys:   nestedKeys(),
 	}
 }
 

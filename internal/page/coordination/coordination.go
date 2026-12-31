@@ -50,9 +50,13 @@ type Page struct {
 // Spec registers the page. Its other keys are in minor.page.coordination: x stays here while it
 // has another meaning on a worktree elsewhere.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return newPage() }, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: []page.Key{
-		{Name: "x", Mode: "normal", When: "noLane", EndsCount: true, Intent: page.Command{Name: "only_reads"}},
-	}}
+	return page.Spec{
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "step_repo"), cycles.Columns(cycles.View)),
+		Keys: []page.Key{
+			{Name: "x", Mode: "normal", When: "noLane", EndsCount: true, Intent: page.Command{Name: "only_reads"}},
+		},
+	}
 }
 
 func newPage() *Page { p := &Page{}; p.ensure(); return p }

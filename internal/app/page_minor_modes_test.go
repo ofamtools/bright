@@ -291,14 +291,14 @@ func TestSubPageMinorModesActivateByRegionAndShadowParent(t *testing.T) {
 	}
 	a.reloadCache()
 
-	// Data page: starts on nouns sidebar -> minor.page.data.nouns active; tab switches to table -> minor.page.data.table active.
+	// Data page: starts on nouns sidebar -> minor.page.data.nouns + minor.trait.split active; tab switches to table -> minor.page.data.table active.
 	a.switchPage(pageData)
 	f := a.currentFacts()
 	if !f.HasMinorMode("minor.page.data") || !f.HasMinorMode("minor.page.data.nouns") || f.HasMinorMode("minor.page.data.table") {
 		t.Fatalf("data nouns facts minor modes = %v, want minor.page.data + minor.page.data.nouns only", f.MinorModes)
 	}
-	if m := a.keymap.Feed("tab", f); !m.Matched || m.Binding.Mode != "minor.page.data.nouns" || m.Binding.ID != "bind.data.to_table" {
-		t.Fatalf("tab on data nouns = %+v, want bind.data.to_table in minor.page.data.nouns", m)
+	if m := a.keymap.Feed("tab", f); !m.Matched || m.Binding.Mode != "minor.trait.split" || m.Binding.ID != "bind.trait.split.next" {
+		t.Fatalf("tab on data nouns = %+v, want bind.trait.split.next in minor.trait.split", m)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "tab"})
 	f = a.currentFacts()
@@ -308,8 +308,8 @@ func TestSubPageMinorModesActivateByRegionAndShadowParent(t *testing.T) {
 	if m := a.keymap.Feed("W", f); !m.Matched || m.Binding.Mode != "minor.page.data.table" || m.Binding.ID != "bind.data.all_columns" {
 		t.Fatalf("W on data table = %+v, want bind.data.all_columns in minor.page.data.table", m)
 	}
-	if m := a.keymap.Feed("tab", f); !m.Matched || m.Binding.Mode != "minor.page.data.table" || m.Binding.ID != "bind.data.to_nouns" {
-		t.Fatalf("tab on data table = %+v, want bind.data.to_nouns in minor.page.data.table", m)
+	if m := a.keymap.Feed("tab", f); !m.Matched || m.Binding.Mode != "minor.trait.split" || m.Binding.ID != "bind.trait.split.next" {
+		t.Fatalf("tab on data table = %+v, want bind.trait.split.next in minor.trait.split", m)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "tab"})
 	if f := a.currentFacts(); !f.HasMinorMode("minor.page.data.nouns") || f.HasMinorMode("minor.page.data.table") {
@@ -469,7 +469,6 @@ func TestWave2CAgentsAndSmallPagesMinorBindings(t *testing.T) {
 	check("agents dock scope", "agents", "alt+d", map[string]string{"focus": "terminals"}, "pane", "minor.page.agents", "toggle_side_dock_scope")
 	check("agents noise free", "agents", "N", map[string]string{"focus": "terminals"}, "pane", "minor.page.agents", "toggle_noise_free")
 	check("agents noise scroll", "agents", "J", map[string]string{"focus": "terminals", "noiseFree": "true"}, "pane", "minor.page.agents", "noise_free_scroll_down")
-	check("agents nested tab", "agents", "tab", map[string]string{"nestedNav": "true"}, "pane", "minor.page.agents", "stage_tab_next")
 	check("agents nested left", "agents", "h", map[string]string{"nestedNav": "true", "canLeft": "true"}, "pane", "minor.page.agents", "nested_left")
 	check("agents nested right", "agents", "l", map[string]string{"nestedNav": "true", "nestedFocus": "nav"}, "pane", "minor.page.agents", "nested_right")
 	check("agents nested down", "agents", "j", map[string]string{"nestedNav": "true", "nestedFocus": "tabbar"}, "pane", "minor.page.agents", "nested_down")

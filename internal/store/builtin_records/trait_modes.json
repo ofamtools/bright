@@ -25,12 +25,12 @@
       "when": "keyboxGrid==true || projectBoard==true || welcome==true"
     },
     "minor.trait.split": {
-      "description": "Reusable component minor mode active on two-pane and split-panel layouts (sidebars, list+detail splits, lists+items).",
+      "description": "Reusable component minor mode active on two-pane and split-panel layouts (tab/backtab cycling via ui.split.cycle across sidebars, list+detail splits, lists+items).",
       "enabled": true,
       "priority": 40,
       "targetKind": "",
       "title": "Split Layout Trait Mode",
-      "when": "side || focus==nouns || focus==table || page==checklists || page==usage"
+      "when": "hasSplit==true || side || focus==nouns || focus==table || page==checklists || page==usage"
     },
     "minor.trait.tabs": {
       "description": "Reusable component minor mode active on pages with Level 1 tabs or subtabs (tab/backtab cycling via ui.subtab.cycle).",

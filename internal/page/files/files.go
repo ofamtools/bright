@@ -97,8 +97,11 @@ func newFilesPage(st *pickerState, modal bool, proto int, setting string, pk pic
 	return p
 }
 
-// views is how the t menu goes through the ways to show the files.
-var views = cycles.All(cycles.Pair(cycles.View, "", "proto_next", "proto_prev"))
+// views is how the t menu and minor.trait.tabs go through the ways to show the files.
+var views = cycles.All(
+	cycles.Pair(cycles.Subtab, "", "proto_next", "proto_prev"),
+	cycles.Pair(cycles.View, "", "proto_next", "proto_prev"),
+)
 
 // Spec registers the backwards-compatible standalone Files page with the app shell.
 func Spec() page.Spec {

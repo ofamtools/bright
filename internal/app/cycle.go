@@ -15,7 +15,10 @@ func (a *App) cycleHolds(f page.Facts) func(string) bool {
 	guards := a.ui.keyGuards()
 	maps.Copy(guards, f.Extra)
 	maps.Copy(guards, f.Guards)
-	return func(when string) bool { return keymap.EvalWhen(when, domain.Facts{Extra: guards}) }
+	_, dotFocused := a.dots.Focused()
+	return func(when string) bool {
+		return keymap.EvalWhen(when, domain.Facts{DotFocused: dotFocused, Extra: guards})
+	}
 }
 
 func (a *App) hasCycle(of string, f page.Facts) bool {
@@ -30,7 +33,8 @@ func (a *App) hasCycle(of string, f page.Facts) bool {
 func (a *App) withCycleFacts(extra map[string]string, f page.Facts) map[string]string {
 	subtabs := a.hasCycle(cycles.Subtab, f)
 	views := a.hasCycle(cycles.View, f)
-	if !subtabs && !views {
+	splits := !subtabs && a.hasCycle(cycles.Split, f)
+	if !subtabs && !views && !splits {
 		return extra
 	}
 	out := maps.Clone(extra)
@@ -43,12 +47,16 @@ func (a *App) withCycleFacts(extra map[string]string, f page.Facts) map[string]s
 	if views {
 		out["hasViews"] = "true"
 	}
+	if splits {
+		out["hasSplit"] = "true"
+	}
 	return out
 }
 
-// cycleAction runs the action behind a key of the t menu. For subtabs, the row of tabs that the
-// page stands in, such as Work, counts before the tabs of the page itself.
-func (a *App) cycleAction(id string, step int) (dispatch.Result, bool, error) {
+// cycleAction runs the action behind a key of the t menu or trait cycling bindings. For subtabs,
+// the row of tabs that the page stands in, such as Work, counts before the tabs of the page itself
+// unless scope=="page" (used by minor.trait.tabs).
+func (a *App) cycleAction(id string, step int, scope string) (dispatch.Result, bool, error) {
 	of, none := cycles.Subtab, "This page has no subtabs"
 	_, _, at := a.ui.tabRow()
 	switch {
@@ -56,7 +64,9 @@ func (a *App) cycleAction(id string, step int) (dispatch.Result, bool, error) {
 		return a.flipCard()
 	case id == "ui.view.cycle":
 		of, none = cycles.View, "This page has no other view"
-	case at >= 0:
+	case id == "ui.split.cycle":
+		of, none = cycles.Split, "This page has no split panels"
+	case at >= 0 && scope != "page":
 		return a.stepWorkTab(cmp.Or(step, 1)), true, nil
 	}
 	f, _ := a.hostedFacts()

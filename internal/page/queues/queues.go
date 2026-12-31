@@ -16,6 +16,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/queues/entrydiag"
@@ -63,11 +64,15 @@ type Page struct {
 // Spec registers the page. o, r and a are claimed by some nouns shown under a queue or run;
 // all other keys (including b) are in minor.page.queues.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
-		{Name: "o", Mode: "normal", When: "!counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "output"}},
-		{Name: "r", Mode: "normal", When: "view==queue && !counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "start_now"}},
-		{Name: "a", Mode: "normal", When: "!counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "its_agent"}},
-	}}
+	return page.Spec{
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Pair(cycles.Subtab, "view==queue && !dotFocused", "next_queue", "previous_queue")),
+		Keys: []page.Key{
+			{Name: "o", Mode: "normal", When: "!counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "output"}},
+			{Name: "r", Mode: "normal", When: "view==queue && !counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "start_now"}},
+			{Name: "a", Mode: "normal", When: "!counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "its_agent"}},
+		},
+	}
 }
 
 func newPage() *Page {
