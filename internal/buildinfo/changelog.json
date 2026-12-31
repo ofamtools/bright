@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.454",
+  "date": "2026-12-31",
+  "summary": "Fix Undo Origin: require explicit ByUser (prevent pipeline/system writes undoing on u)",
+  "changes": [
+    {
+      "text": "Fix Undo Origin: require explicit ByUser (prevent pipeline/system writes undoing on u)",
+      "look": "Changes untagged/bare store contexts to resolve as system instead of user so pipeline runs, daemon syncs, and background writers can never be undone by u (record.undo), while stamping explicit store.B"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.453",
   "date": "2026-12-31",
   "repairOf": "v0.3.446",
