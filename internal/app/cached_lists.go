@@ -100,6 +100,12 @@ func newWindowLists() *cache.EpochCache {
 func (l cachedList) noun() string        { return l.kind }
 func (l cachedList) key() cache.CacheKey { return cache.CacheKey(l.kind) }
 func (l cachedList) waits() bool         { return l.onDemand }
+func (l cachedList) matchesReuse(from listInputs, archived bool, wantSort string) bool {
+	if from.withArchived() != archived || l.sortBy != wantSort {
+		return false
+	}
+	return !(l.searched && from.searching()) && !(l.tagged && from.hasTag()) && !(l.projected && from.inProject())
+}
 
 func (l cachedList) query(search string, mode domain.FilterModeSpec, tag string, archived bool) domain.Query {
 	q := domain.Query{Kind: l.kind, SortBy: l.sortBy, IncludeArchived: archived}
@@ -306,7 +312,7 @@ func (c *dataCache) reusableList(kind string, archived bool) ([]domain.Record, b
 	case "project", "task", "noun":
 		return nil, false
 	case "turn":
-		if c.from.searching() || c.from.tag != "" || c.from.inProject() || c.from.withArchived() != archived {
+		if c.from.searching() || c.from.hasTag() || c.from.inProject() || c.from.withArchived() != archived {
 			return nil, false
 		}
 		if got, ok := c.lists.Get(storedTurnsKey, nil); ok {
@@ -316,10 +322,7 @@ func (c *dataCache) reusableList(kind string, archived bool) ([]domain.Record, b
 	}
 	if i := slices.IndexFunc(cachedLists, func(l cachedList) bool { return l.noun() == kind }); i >= 0 {
 		l := cachedLists[i]
-		if c.from.withArchived() != archived || l.sortBy != wantSort {
-			return nil, false
-		}
-		if (l.searched && c.from.searching()) || (l.tagged && c.from.tag != "") || (l.projected && c.from.inProject()) {
+		if !l.matchesReuse(c.from, archived, wantSort) {
 			return nil, false
 		}
 		if got, ok := c.lists.Get(l.key(), nil); ok {

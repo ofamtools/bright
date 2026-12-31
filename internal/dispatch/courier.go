@@ -306,7 +306,7 @@ func (c *Courier) mayGo(ctx context.Context, paneID string) (may bool, why strin
 	switch {
 	case c.d.asksOwner(ctx, paneID):
 		return false, ""
-	case c.d.queueMode(ctx, paneID) == domain.QueueAway && c.desk.Attended(paneID) && !c.d.store.SettingBool(ctx, domain.LetMessagesSetting, false):
+	case c.d.queueMode(ctx, paneID) == domain.QueueAway && c.desk.Attended(paneID) && !c.store.SettingBool(ctx, domain.LetMessagesSetting, false):
 		return false, "The owner is typing in that pane"
 	}
 	return true, ""

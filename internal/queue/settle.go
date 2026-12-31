@@ -280,7 +280,7 @@ func (k *Keeper) tellOf(ctx context.Context, e domain.Record, now time.Time) err
 	props := map[string]any{"told": "Nobody: it is not known who handed it in", "tellAgainAt": nil}
 	if pane := e.StringProp("paneId"); pane != "" {
 		text := fmt.Sprintf(
-			"%q came back from the queue. Why:\n%s\n\nMove this branch forward (fetch origin, rebase main onto origin/main, rebase your branch onto main, fix any critical blocker). Check only critical gates (`gofmt`, `go build ./...`, `go vet`, plus any named critical gate — never run huge unrelated test suites). Once nothing critical is broken — even if a minor test or `limit_crossed` ratchet fails — commit and hand it in immediately (`mabu queue add --handoff FILE`); Mabuchii's post-release `kick-off-repair.sh` automatically spawns a follow-up `repair/<tag>` agent for minor/limit failures. Do not assume your previous work was wrong — adapt it forward to current main, and never merge, push main, tag, or install yourself.",
+			"%q came back from the queue. Why:\n%s\n\nMove this branch forward (fetch origin, rebase main onto origin/main, rebase your branch onto main, fix any critical blocker). Check only critical gates (`gofmt`, `go build ./...`, `go vet`, plus any named critical gate — never run huge unrelated test suites). Once nothing critical is broken — even if a minor test or `limit_crossed` ratchet fails — commit and hand it in immediately (`mabu queue add --handoff FILE`); the queue automatically spawns a follow-up `repair/<tag>` agent for minor/limit failures. Do not assume your previous work was wrong — adapt it forward to current main, and never merge, push main, or tag yourself.",
 			e.Title(), e.StringProp("reason"),
 		)
 		note, err := tell(ctx, pane, text)

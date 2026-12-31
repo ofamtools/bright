@@ -231,10 +231,8 @@ func (a *App) computeAutofill(kind, parentID, todayOverride string, preset map[s
 	return autofill.Compute(in)
 }
 
-func (a *App) openRecordForm(rec domain.Record) { a.openRecordFormDialog(rec, false) }
-
-func (a *App) openRecordFormDialog(rec domain.Record, nest bool) {
-	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
+func (a *App) hydrateRecord(ctx context.Context, rec domain.Record) domain.Record {
+	if fresh, err := a.stored(ctx, rec.Ref()); err == nil {
 		rec = fresh
 	}
 	if rec.Kind == "pane" {
@@ -242,6 +240,13 @@ func (a *App) openRecordFormDialog(rec domain.Record, nest bool) {
 			rec = a.mail.livePaneRecord(p)
 		}
 	}
+	return rec
+}
+
+func (a *App) openRecordForm(rec domain.Record) { a.openRecordFormDialog(rec, false) }
+
+func (a *App) openRecordFormDialog(rec domain.Record, nest bool) {
+	rec = a.hydrateRecord(context.Background(), rec)
 	fields := a.ui.recordFields(rec)
 	startIdx := 0
 	if target := map[string]string{"setting": "value", "binding": "key", "page": "pinned"}[rec.Kind]; target != "" {

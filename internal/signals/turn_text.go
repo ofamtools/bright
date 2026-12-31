@@ -46,6 +46,8 @@ type ending struct {
 	open, final bool
 }
 
+func (end *ending) close() { end.open = false }
+
 func (end ending) write(patch map[string]any, last bool) {
 	by := ""
 	switch {
@@ -117,7 +119,7 @@ func (e *Extractor) settle(ctx context.Context, paneID string, end *ending) {
 					childEnd = *end
 				}
 				if over || quiet {
-					childEnd.open = false
+					childEnd.close()
 				}
 				_, created := e.appendContinuationTurns(ctx, turns, tr, splitReplies, continuationSpec{
 					captureSource: domain.FromTranscript,

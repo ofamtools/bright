@@ -236,7 +236,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		guards["dialog"] = "files"
 		if p.pick.asks() {
 			guards["filesPick"] = "true"
-			if p.pick.want != domain.PropFile {
+			if p.pick.allowsDir() {
 				guards["filesPickDir"] = "true"
 			}
 		}

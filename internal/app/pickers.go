@@ -427,10 +427,11 @@ func (a *App) openLivePanePicker() {
 }
 
 func (a *App) jumpToPane(paneID string) {
-	pane, ok := a.mux.Get(paneID)
+	pane, ok := a.livePane(paneID)
 	for _, p := range a.visibleWorkspacePanes() {
 		if p.ID == paneID {
 			pane = p
+			ok = true
 		}
 	}
 	a.openHostedPage(a.ui.panesPage(), agents.Jump(paneID))

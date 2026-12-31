@@ -18,11 +18,11 @@ func (p *Page) aboutReader(s page.Snapshot) *page.About {
 				Color: "cyan",
 			}
 			p.appendAnswerFacts(a)
-			if r.part != "" {
-				a.Facts = append(a.Facts, [2]string{"Part", r.part})
+			if part := r.partName(); part != "" {
+				a.Facts = append(a.Facts, [2]string{"Part", part})
 			}
-			if len(r.fields) > 0 {
-				a.Facts = append(a.Facts, [2]string{"Fields", strconv.Itoa(len(r.fields))})
+			if n := r.fieldCount(); n > 0 {
+				a.Facts = append(a.Facts, [2]string{"Fields", strconv.Itoa(n)})
 			}
 			addResultKey(a, s, "copy", "y", "copy text")
 			a.Keys = append(a.Keys, [2]string{"esc", "back to list"})
@@ -67,8 +67,8 @@ func (p *Page) aboutRow(r row, s page.Snapshot) *page.About {
 		Color: tone,
 	}
 	p.appendAnswerFacts(a)
-	if r.part != "" {
-		a.Facts = append(a.Facts, [2]string{"Part", r.part})
+	if part := r.partName(); part != "" {
+		a.Facts = append(a.Facts, [2]string{"Part", part})
 	}
 	if p.answer.Action != "" {
 		addResultKey(a, s, "again", "N", "run again")

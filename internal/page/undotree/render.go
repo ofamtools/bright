@@ -69,7 +69,7 @@ func (p *Page) drawHeader(scr *render.Screen, pal render.Palette, s page.Snapsho
 			Scope: "page", Kind: "filter", ID: filterKeys[i],
 		}) + 1
 	}
-	stats := fmt.Sprintf("%s · %d user · %d other · %d branches · %d forks", p.idx.countText(), p.idx.userCount, p.idx.otherCount, p.tree.BranchCount, p.tree.ForkCount)
+	stats := fmt.Sprintf("%s · %d user · %d other · %d branches · %d forks", p.idx.countText(), p.idx.userTotal(), p.idx.otherTotal(), p.tree.BranchCount, p.tree.ForkCount)
 	statsX := max(cur+2, right-len(stats))
 	scr.DrawTruncated(statsX, y, max(0, right-statsX), stats, pal.Muted, pal.Bg, 0)
 
@@ -190,7 +190,7 @@ func (p *Page) drawBottomSplit(scr *render.Screen, pal render.Palette, s page.Sn
 				Scope: "page", Kind: "action", ID: "open_record",
 			}) + 1
 		}
-		if p.idx.otherCount > 0 {
+		if p.idx.otherTotal() > 0 {
 			scr.DrawBadgeHit(ax, ly, lx+lw, "Undo Other", pal.Amber, pal.Surface, false, render.HitZone{
 				Scope: "page", Kind: "action", ID: "undo_other",
 			})

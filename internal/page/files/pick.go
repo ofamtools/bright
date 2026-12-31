@@ -24,8 +24,9 @@ type pick struct {
 	want  domain.PropertyType
 }
 
-func (k pick) asks() bool    { return k.want != "" }
-func (k pick) title() string { return k.about }
+func (k pick) asks() bool      { return k.want != "" }
+func (k pick) allowsDir() bool { return k.want != domain.PropFile }
+func (k pick) title() string   { return k.about }
 
 func (k pick) badge() string {
 	switch k.want {

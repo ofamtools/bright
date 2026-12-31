@@ -108,17 +108,17 @@ func (d detail) facts(most int) []fact {
 func stateName(state int) string { return [...]string{"needs you", "working", "idle", "closed"}[state] }
 
 func (p *Page) hint(s page.Snapshot) string {
-	key := func(command string, step int, fallback string) string {
+	cmdKey := func(command string, step int, fallback string) string {
 		return page.CommandKey(s, keysPage, command, step, fallback)
 	}
-	open := key("open", 0, "enter")
+	open := cmdKey("open", 0, "enter")
 	if p.side == sideTerminal {
 		return page.JoinHints(
-			page.Hint("attach", open, key("drawer_attach", 0, "i")),
-			page.Hint("copy mode", key("drawer_copy", 0, "[")),
-			page.Hint("scroll", key("drawer_scroll", 1, "j"), key("drawer_scroll", -1, "k")),
-			page.Hint("zoom", key("drawer_zoom", 0, "z")),
-			page.Hint("close", key("toggle_drawer", 0, "v")),
+			page.Hint("attach", open, cmdKey("drawer_attach", 0, "i")),
+			page.Hint("copy mode", cmdKey("drawer_copy", 0, "[")),
+			page.Hint("scroll", cmdKey("drawer_scroll", 1, "j"), cmdKey("drawer_scroll", -1, "k")),
+			page.Hint("zoom", cmdKey("drawer_zoom", 0, "z")),
+			page.Hint("close", cmdKey("toggle_drawer", 0, "v")),
 			page.Hint("panes", "esc"),
 		)
 	}
@@ -128,16 +128,16 @@ func (p *Page) hint(s page.Snapshot) string {
 		if p.drawerOpen {
 			label = "close terminal"
 		}
-		drawer = page.Hint(label, key("toggle_drawer", 0, "v"))
+		drawer = page.Hint(label, cmdKey("toggle_drawer", 0, "v"))
 	}
 	if len(p.chips()) > 0 {
-		topics = page.Hint("topics", key("topics", 0, "o"))
+		topics = page.Hint("topics", cmdKey("topics", 0, "o"))
 	}
 	rest := page.JoinHints(topics, drawer,
-		page.Hint("go to pane", key("pane", 0, "a")),
-		page.Hint("task", key("task", 0, "t k")),
-		page.Hint("lane", key("lane", 0, "L")),
-		page.Hint(map[bool]string{true: "every text", false: "only my texts"}[p.mine], key("mine", 0, "f")))
+		page.Hint("go to pane", cmdKey("pane", 0, "a")),
+		page.Hint("task", cmdKey("task", 0, "t k")),
+		page.Hint("lane", cmdKey("lane", 0, "L")),
+		page.Hint(map[bool]string{true: "every text", false: "only my texts"}[p.mine], cmdKey("mine", 0, "f")))
 	if p.side == sidePanes {
 		return page.JoinHints(
 			page.Hint("pane", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
@@ -149,18 +149,18 @@ func (p *Page) hint(s page.Snapshot) string {
 	} else if p.topic != "" {
 		esc = page.Hint("every topic", "esc")
 	}
-	upDown := page.Hint("up, down", key("move", 1, "j"), key("move", -1, "k"))
+	upDown := page.Hint("up, down", cmdKey("move", 1, "j"), cmdKey("move", -1, "k"))
 	sideways := func(label string) string {
-		return page.Hint(label, key("column", -1, "h"), key("column", 1, "l"))
+		return page.Hint(label, cmdKey("column", -1, "h"), cmdKey("column", 1, "l"))
 	}
 	switch p.stop {
 	case stopTalk:
 		change := ""
 		if p.topicsOn() {
-			change = page.Hint("change topic", key("fix", 0, "c"))
+			change = page.Hint("change topic", cmdKey("fix", 0, "c"))
 		}
 		return page.JoinHints(sideways("older, newer"),
-			page.Hint("scroll", key("move", 1, "j"), key("move", -1, "k")),
+			page.Hint("scroll", cmdKey("move", 1, "j"), cmdKey("move", -1, "k")),
 			page.Hint("expand", page.OtherCommandKey(s, keysPage, "open", 0, "space")),
 			change, esc, rest)
 	case stopBadges:

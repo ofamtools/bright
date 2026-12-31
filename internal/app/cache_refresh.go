@@ -172,6 +172,7 @@ func (in listInputs) sameTurns(other listInputs) bool {
 	return in.replies == other.replies && in.repliesHarnesses == other.repliesHarnesses
 }
 func (in listInputs) searching() bool       { return in.search != "" }
+func (in listInputs) hasTag() bool          { return in.tag != "" }
 func (in listInputs) inProject() bool       { return in.project != "" }
 func (in listInputs) chosenProject() string { return in.project }
 func (in listInputs) withArchived() bool    { return in.archived }

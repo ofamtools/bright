@@ -26,6 +26,7 @@ type tagRow struct {
 
 func (r tagRow) title() string         { return r.name }
 func (r tagRow) saved() bool           { return r.rec.ID != "" }
+func (r tagRow) useCount() int         { return r.uses }
 func (r tagRow) record() domain.Record { return r.rec }
 func (r tagRow) matches(m domain.FilterMatcher) bool {
 	_, ok := m.MatchText(r.name + " " + r.rec.StringProp("description"))

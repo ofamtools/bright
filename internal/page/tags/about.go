@@ -13,7 +13,7 @@ func (p *Page) aboutAdHoc(row tagRow, s page.Snapshot) *page.About {
 		Line:  "Ad-hoc tag · not yet saved as a tag record",
 		Color: "pink",
 		Facts: [][2]string{
-			{"Uses", countOf(row.uses, "record", "records")},
+			{"Uses", countOf(row.useCount(), "record", "records")},
 			{"Section", p.at.title()},
 		},
 	}

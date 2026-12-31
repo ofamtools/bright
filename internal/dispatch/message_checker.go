@@ -118,7 +118,7 @@ func (m *messageChecker) look(ctx context.Context, rec domain.Record, now time.T
 		}
 		_ = m.store.RemoveCheck(ctx, rec.ID)
 	}
-	mode := m.d.store.SettingString(ctx, domain.CheckerSetting, "")
+	mode := m.store.SettingString(ctx, domain.CheckerSetting, "")
 	if mode != domain.CheckerOn && mode != domain.CheckerFlag || !fromAgent(rec) {
 		return goes // not remembered: the setting can change while the message waits
 	}

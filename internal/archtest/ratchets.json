@@ -3,7 +3,7 @@
   "godFiles": {
     "internal/catalog/builtins.go": 13,
     "internal/store/seed.go": 433,
-    "internal/store/store.go": 764
+    "internal/store/store.go": 751
   },
   "snapshotMethods": 38,
   "testingBranches": {},
@@ -17,7 +17,7 @@
     },
     "internal/page": {
       "AddHit": 63,
-      "DrawText": 73
+      "DrawText": 71
     }
   },
   "headroom": {
@@ -61,7 +61,7 @@
     "internal/page/branches": 3082,
     "internal/page/bypane": 3292,
     "internal/page/bypane/sections": 731,
-    "internal/page/checklists": 1910,
+    "internal/page/checklists": 1804,
     "internal/page/checkouts": 2378,
     "internal/page/commitlist": 82,
     "internal/page/composer": 285,
@@ -92,7 +92,7 @@
     "internal/page/noise": 336,
     "internal/page/nouns": 1478,
     "internal/page/onerelease": 1012,
-    "internal/page/panenav": 914,
+    "internal/page/panenav": 904,
     "internal/page/picker": 644,
     "internal/page/project/model": 605,
     "internal/page/prompts": 1490,

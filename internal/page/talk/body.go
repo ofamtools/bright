@@ -63,6 +63,19 @@ func (l Line) Marked() bool { return l.marked }
 // Hit returns the optional interactive HitZone kind and ID attached to this line.
 func (l Line) Hit() (kind, id string) { return l.hitKind, l.hitID }
 
+func (l Line) hasText() bool { return l.text != "" }
+
+func (l Line) withMarkedIndent(indent int) Line {
+	l.indent = indent
+	l.marked = true
+	return l
+}
+
+func (l Line) withSubBadge(badge, tone string) Line {
+	l.subBadge, l.subTone = badge, tone
+	return l
+}
+
 // Look is how to show an exchange: its topics, the chosen one, and where it was said.
 type Look struct {
 	Topics Topics
@@ -92,7 +105,7 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 	phasePill, phaseTone := turnPhaseBadge(phase)
 	youLine := Line{badge: " " + label + " ", pillTone: tone, text: meta, fgTone: "muted"}
 	if phase == domain.TurnPhaseStart && !isChild {
-		youLine.subBadge, youLine.subTone = phasePill, phaseTone
+		youLine = youLine.withSubBadge(phasePill, phaseTone)
 	}
 	out := []Line{youLine}
 	if chips := look.chips(ex.Turn().ID, w); len(chips) > 0 {
@@ -131,7 +144,7 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 	}
 	agentLine := Line{badge: " Agent ", pillTone: "emerald", text: agentMeta, fgTone: "muted"}
 	if phasePill != "" {
-		agentLine.subBadge, agentLine.subTone = phasePill, phaseTone
+		agentLine = agentLine.withSubBadge(phasePill, phaseTone)
 	}
 	out = append(out, agentLine)
 	if earlier := ex.Turn().StringProp(domain.EarlierRepliesProp); earlier != "" {

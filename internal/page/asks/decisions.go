@@ -704,33 +704,33 @@ func (p *Decisions) nothing(s page.Snapshot) string {
 }
 
 func (p *Decisions) hint(rec domain.Record, s page.Snapshot) string {
-	key := func(cmd string, step int, fb string) string {
+	cmdKey := func(cmd string, step int, fb string) string {
 		return page.CommandKey(s, "questions", cmd, step, fb)
 	}
-	send := page.Hint("send", key("send", 0, defaultSendKey))
+	send := page.Hint("send", cmdKey("send", 0, defaultSendKey))
 	if p.editing {
 		return page.JoinHints(page.Hint("keep the note", "enter"), page.Hint("new line", "shift+enter"), send)
 	}
 	rest := page.JoinHints(
-		page.Hint("pane", key("pane", 0, "v")),
-		page.Hint("task", key("task", 0, "t k")),
-		page.Hint("view", key("view", 0, "f")),
+		page.Hint("pane", cmdKey("pane", 0, "v")),
+		page.Hint("task", cmdKey("task", 0, "t k")),
+		page.Hint("view", cmdKey("view", 0, "f")),
 	)
-	note := key("notes", 0, "a")
+	note := cmdKey("notes", 0, "a")
 	next := page.Hint("next", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab"))
 	esc := page.Hint("list", "esc")
 	if !p.side.reading() {
 		return page.JoinHints(
 			page.Hint("decision", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
-			page.Hint("answer it", key("text", 0, "enter")),
+			page.Hint("answer it", cmdKey("text", 0, "enter")),
 			page.Hint("note", note),
 			rest,
 		)
 	}
-	down, up := key("move", 1, "j"), key("move", -1, "k")
-	act := key("act", 0, "enter")
+	down, up := cmdKey("move", 1, "j"), cmdKey("move", -1, "k")
+	act := cmdKey("act", 0, "enter")
 	if p.stop == stopText {
-		scrollKeys := page.JoinKeys(" ", page.JoinKeys("/", down, up), key("scroll", 1, defaultScrollDown), key("scroll", -1, defaultScrollUp))
+		scrollKeys := page.JoinKeys(" ", page.JoinKeys("/", down, up), cmdKey("scroll", 1, defaultScrollDown), cmdKey("scroll", -1, defaultScrollUp))
 		return page.JoinHints(page.Hint("scroll", scrollKeys), page.Hint("options", act), esc, rest)
 	}
 	if n := len(options(rec)); n > 0 {

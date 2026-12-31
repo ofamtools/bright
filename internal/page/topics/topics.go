@@ -617,36 +617,36 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 }
 
 func (p *Page) hint(s page.Snapshot) string {
-	key := func(cmd string, step int, fb string) string {
+	cmdKey := func(cmd string, step int, fb string) string {
 		return page.CommandKey(s, "topics", cmd, step, fb)
 	}
 	mineLabel := "only my texts"
 	if p.mine {
 		mineLabel = "every text"
 	}
-	mine := page.Hint(mineLabel, key("mine", 0, "f"))
-	open := key("open", 0, "enter")
+	mine := page.Hint(mineLabel, cmdKey("mine", 0, "f"))
+	open := cmdKey("open", 0, "enter")
 	if p.side == sideTopics {
 		return page.JoinHints(
 			page.Hint("topic", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
 			page.Hint("look inside", open),
 			page.Hint("find", page.ActionKey(s, "ui.search.open", "/")),
-			page.Hint("rename", key("rename", 0, "R")),
-			page.Hint("merge", key("merge", 0, "m")),
-			page.Hint("put below", key("below", 0, ">")),
+			page.Hint("rename", cmdKey("rename", 0, "R")),
+			page.Hint("merge", cmdKey("merge", 0, "m")),
+			page.Hint("put below", cmdKey("below", 0, ">")),
 			page.Hint("new", page.ActionKey(s, "record.create", "n")),
 			mine,
 		)
 	}
-	rest := page.JoinHints(page.Hint("topics", "esc"), page.Hint("go to pane", key("pane", 0, "a")), mine)
-	moveDown, moveUp := key("move", 1, "j"), key("move", -1, "k")
+	rest := page.JoinHints(page.Hint("topics", "esc"), page.Hint("go to pane", cmdKey("pane", 0, "a")), mine)
+	moveDown, moveUp := cmdKey("move", 1, "j"), cmdKey("move", -1, "k")
 	sideways := func(label string) string {
-		return page.Hint(label, key("column", -1, "h"), key("column", 1, "l"))
+		return page.Hint(label, cmdKey("column", -1, "h"), cmdKey("column", 1, "l"))
 	}
 	switch p.stop {
 	case stopTalk:
 		return page.JoinHints(sideways("older, newer"), page.Hint("scroll", moveDown, moveUp),
-			page.Hint("change topic", key("fix", 0, "c")), page.Hint("Feed", open), rest)
+			page.Hint("change topic", cmdKey("fix", 0, "c")), page.Hint("Feed", open), rest)
 	case stopBadges:
 		return page.JoinHints(sideways("badge"), page.Hint("open it", open), page.Hint("up, down", moveDown, moveUp), rest)
 	}

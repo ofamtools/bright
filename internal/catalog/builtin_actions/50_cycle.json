@@ -98,8 +98,15 @@
           "default": "toggle"
         },
         {
+          "name": "kind",
+          "type": "ref",
+          "targetKind": "noun",
+          "description": "Optional noun kind of the record to fold."
+        },
+        {
           "name": "id",
-          "type": "string",
+          "type": "ref",
+          "targetKindFrom": "kind",
           "description": "Optional record ID to fold."
         }
       ],

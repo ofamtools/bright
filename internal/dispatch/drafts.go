@@ -35,7 +35,7 @@ func (c *Courier) loadDrafts(ctx context.Context) {
 // first one, so it stays in the box.
 func (c *Courier) makeRoom(ctx context.Context, paneID string) bool {
 	if c.drafts == nil || c.drafts[paneID] != "" || c.desk.AwayFor() < draftAway ||
-		!c.d.store.SettingBool(ctx, domain.SetDraftAsideSetting, true) {
+		!c.store.SettingBool(ctx, domain.SetDraftAsideSetting, true) {
 		return false
 	}
 	draft, exact := c.desk.Draft(paneID)

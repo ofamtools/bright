@@ -108,9 +108,7 @@ func AccordionBody(chain []Exchange, expanded map[string]bool, look Look, w int,
 		if resp != "" {
 			innerW := max(12, w-(bodyIndent+2))
 			for _, line := range look.answered(resp, false, nil, innerW, pal) {
-				line.indent = bodyIndent + 2
-				line.marked = true
-				out = append(out, line)
+				out = append(out, line.withMarkedIndent(bodyIndent+2))
 			}
 		} else {
 			out = append(out, Line{
@@ -122,7 +120,7 @@ func AccordionBody(chain []Exchange, expanded map[string]bool, look Look, w int,
 		}
 		out = append(out, Line{})
 	}
-	if len(out) > 0 && out[len(out)-1].text != "" {
+	if len(out) > 0 && out[len(out)-1].hasText() {
 		out = append(out, Line{})
 	}
 

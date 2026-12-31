@@ -468,6 +468,15 @@ func (b *Book) Done(ctx context.Context, runID string, entryIDs []string) {
 			return "", ""
 		})
 	})
+	if b != nil && b.store != nil && len(entryIDs) > 0 && !b.HasRelease(ctx, runID) {
+		var entries []domain.Record
+		for _, id := range entryIDs {
+			if e, gerr := b.store.Get(ctx, domain.Ref{Kind: "queue_entry", ID: id}); gerr == nil {
+				entries = append(entries, e)
+			}
+		}
+		_ = CompleteAgentTasksForEntries(ctx, b.store, "", "", entries, domain.Ref{}, time.Now())
+	}
 }
 
 // Installed says that the program of a release is in its place on this machine.

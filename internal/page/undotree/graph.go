@@ -272,6 +272,8 @@ func (idx undoIndex) commits() *domain.CommitGraph { return idx.graph }
 
 // current is the hash of the state that the store is in now.
 func (idx undoIndex) current() string { return idx.currentHash }
+func (idx undoIndex) userTotal() int  { return idx.userCount }
+func (idx undoIndex) otherTotal() int { return idx.otherCount }
 
 func (idx undoIndex) node(hash string) (domain.UndoNode, bool) {
 	n, ok := idx.byHash[hash]

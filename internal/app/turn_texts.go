@@ -89,6 +89,10 @@ func overlayFromRecord(rec domain.Record) turnOverlay {
 
 func (o turnOverlay) byteSize() int { return len(o.prompt) + len(o.response) }
 
+func (o turnOverlay) sameDisplay(other turnOverlay) bool {
+	return o.response == other.response && o.prompt == other.prompt && o.note == other.note
+}
+
 // turnCopy is what was read for a turn, as the turn was then.
 type turnCopy struct {
 	overlay turnOverlay
@@ -268,7 +272,7 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 		if hasOverlay {
 			storedResponse := turn.StringProp("response")
 			ensureClone()
-			applyOverlay(rec, overlay, storedResponse)
+			overlay.apply(rec, storedResponse)
 		}
 		if text, changed := t.screenAnswer(rec); changed {
 			ensureClone()
@@ -378,8 +382,8 @@ func (t *turnTexts) screenAnswer(turn domain.Record) (string, bool) {
 	return have.text, true
 }
 
-// applyOverlay writes the transcript-derived fields onto an already-cloned turn copy.
-func applyOverlay(out domain.Record, read turnOverlay, storedResponse string) {
+// apply writes the transcript-derived fields onto an already-cloned turn copy.
+func (read turnOverlay) apply(out domain.Record, storedResponse string) {
 	if read.hasPrompt {
 		out.Props["prompt"] = read.prompt
 	}
@@ -447,10 +451,7 @@ func (t *turnTexts) keep(turn domain.Record, of time.Time) bool {
 		overlay = turnOverlay{note: "Too many texts are open to read this one from the agent's file. This is what Mabuchii stored."}
 	}
 	t.size += overlay.byteSize()
-	changed := !had ||
-		prev.overlay.response != overlay.response ||
-		prev.overlay.prompt != overlay.prompt ||
-		prev.overlay.note != overlay.note
+	changed := !had || !prev.overlay.sameDisplay(overlay)
 	gen := prev.gen
 	if !had || changed {
 		t.nextGen++

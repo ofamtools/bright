@@ -135,12 +135,12 @@ var (
 var allChecks = []checkSpec{
 	{CheckUnreadEndedPaneTurns, "Unread turns on archived/ended panes", "Read State", "Mark turns read", true, paneCheck([]string{"turn"}, false, isUnread), patchStatic(map[string]any{"unread": false})},
 	{CheckUnreadEndedPaneAgentTasks, "Unread agent tasks on archived/ended panes", "Read State", "Mark agent tasks read", true, paneCheck([]string{"agent_task"}, false, isUnread), patchStatic(map[string]any{"unread": false})},
-	{CheckUnreadEndedPaneSummaries, "Unread summaries on archived/ended panes", "Read State", "Mark summary reports read", true, collectUnreadEndedPaneSummaries, patchWithTime(summaryReadPatch)},
-	{CheckAutoEndedPanePages, "Auto-generated pages from archived/ended panes", "Auto Pages", "Archive and mark read", true, collectAutoEndedPanePages, patchWithTime(archiveAutoPagePatch)},
-	{CheckUnreadArchivedRecords, "Archived records still marked unread", "Read State", "Clear unread flag on archived records", true, collectUnreadArchivedRecords, patchStatic(map[string]any{"unread": false})},
-	{CheckUnreadDoneTaskComments, "Unread comments on done/archived tasks", "Read State", "Mark task comments read", true, collectUnreadDoneTaskComments, patchStatic(map[string]any{"unread": false})},
+	{CheckUnreadEndedPaneSummaries, "Unread summaries on archived/ended panes", "Read State", "Mark summary reports read", true, (*scanIndex).collectUnreadEndedPaneSummaries, patchWithTime(summaryReadPatch)},
+	{CheckAutoEndedPanePages, "Auto-generated pages from archived/ended panes", "Auto Pages", "Archive and mark read", true, (*scanIndex).collectAutoEndedPanePages, patchWithTime(archiveAutoPagePatch)},
+	{CheckUnreadArchivedRecords, "Archived records still marked unread", "Read State", "Clear unread flag on archived records", true, (*scanIndex).collectUnreadArchivedRecords, patchStatic(map[string]any{"unread": false})},
+	{CheckUnreadDoneTaskComments, "Unread comments on done/archived tasks", "Read State", "Mark task comments read", true, (*scanIndex).collectUnreadDoneTaskComments, patchStatic(map[string]any{"unread": false})},
 	{CheckWorkingEndedPaneTurns, "Turns stuck working on archived/ended panes", "Stale Status", "Set turn status to done and mark read", true, paneCheck([]string{"turn"}, false, isWorkingTurn), patchStatic(map[string]any{"status": "done", "unread": false})},
-	{CheckOrphanRelations, "Orphan relation edges to missing records", "Graph Integrity", "Remove dangling relation edges", true, collectOrphanRelations, applyUnrelate},
+	{CheckOrphanRelations, "Orphan relation edges to missing records", "Graph Integrity", "Remove dangling relation edges", true, (*scanIndex).collectOrphanRelations, applyUnrelate},
 	{CheckUnreadRequestedEndedPanePages, "Owner-requested pages from archived/ended panes", "Workflow State", "Mark read only (never archives owner-requested pages)", false, paneCheck([]string{"page"}, false, isUnreadRequestedPage), patchWithTime(domain.PageSeen)},
 	{CheckOpenEndedPaneAsks, "Open questions & decisions on archived/ended panes", "Workflow State", "Dismiss open asks and mark read", false, paneCheck([]string{"question", "decision"}, true, isOpenAsk), patchStatic(map[string]any{"status": "dismissed", "unread": false})},
 	{CheckUnreviewedEndedPaneArts, "Unreviewed artifacts on archived/ended panes", "Workflow State", "Dismiss unreviewed artifacts", false, paneCheck([]string{"context", "document", "snippet", "link", "code_file"}, true, isUnreviewed), patchStatic(map[string]any{"reviewStatus": "dismissed"})},
@@ -370,24 +370,26 @@ func normalizeRefID(raw, kind string) string {
 func normLower(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 func paneCheck(kinds []string, prefixKind bool, match func(domain.Record) bool) func(*scanIndex) []targetItem {
-	return func(idx *scanIndex) []targetItem {
-		var out []targetItem
-		for _, kind := range kinds {
-			for _, rec := range idx.byKind[kind] {
-				if rec.BoolProp("archived") || !match(rec) {
-					continue
+	return func(idx *scanIndex) []targetItem { return idx.collectEndedPane(kinds, prefixKind, match) }
+}
+
+func (idx *scanIndex) collectEndedPane(kinds []string, prefixKind bool, match func(domain.Record) bool) []targetItem {
+	var out []targetItem
+	for _, kind := range kinds {
+		for _, rec := range idx.byKind[kind] {
+			if rec.BoolProp("archived") || !match(rec) {
+				continue
+			}
+			if pane, ended := idx.endedPane(rec.StringProp("paneId")); ended {
+				note := "pane: " + humanTitle(pane)
+				if prefixKind {
+					note = humanKind(kind) + " · " + note
 				}
-				if pane, ended := idx.endedPane(rec.StringProp("paneId")); ended {
-					note := "pane: " + humanTitle(pane)
-					if prefixKind {
-						note = humanKind(kind) + " · " + note
-					}
-					out = append(out, recordTarget(rec, note))
-				}
+				out = append(out, recordTarget(rec, note))
 			}
 		}
-		return out
 	}
+	return out
 }
 
 func isUnread(r domain.Record) bool { return r.BoolProp("unread") }
@@ -410,7 +412,7 @@ func isOpenAsk(r domain.Record) bool {
 	return s == "open" || s == "pending" || s == "waiting" || (s == "" && strings.TrimSpace(r.StringProp("answer")) == "")
 }
 
-func collectAutoEndedPanePages(idx *scanIndex) []targetItem {
+func (idx *scanIndex) collectAutoEndedPanePages() []targetItem {
 	var out []targetItem
 	for _, rec := range idx.byKind["page"] {
 		if rec.BoolProp("archived") || rec.BoolProp("pinned") || !IsAutoGeneratedPage(rec) {
@@ -437,7 +439,7 @@ func collectAutoEndedPanePages(idx *scanIndex) []targetItem {
 	return out
 }
 
-func collectUnreadEndedPaneSummaries(idx *scanIndex) []targetItem {
+func (idx *scanIndex) collectUnreadEndedPaneSummaries() []targetItem {
 	var out []targetItem
 	for _, rec := range idx.byKind["summary_report"] {
 		if rec.BoolProp("archived") || rec.BoolProp("read") {
@@ -457,7 +459,7 @@ func collectUnreadEndedPaneSummaries(idx *scanIndex) []targetItem {
 	return out
 }
 
-func collectUnreadArchivedRecords(idx *scanIndex) []targetItem {
+func (idx *scanIndex) collectUnreadArchivedRecords() []targetItem {
 	var out []targetItem
 	for _, rec := range idx.allRecords {
 		if rec.BoolProp("archived") && rec.BoolProp("unread") {
@@ -467,7 +469,7 @@ func collectUnreadArchivedRecords(idx *scanIndex) []targetItem {
 	return out
 }
 
-func collectUnreadDoneTaskComments(idx *scanIndex) []targetItem {
+func (idx *scanIndex) collectUnreadDoneTaskComments() []targetItem {
 	var out []targetItem
 	for _, rec := range idx.byKind["comment"] {
 		if rec.BoolProp("archived") || !rec.BoolProp("unread") {
@@ -484,7 +486,7 @@ func collectUnreadDoneTaskComments(idx *scanIndex) []targetItem {
 	return out
 }
 
-func collectOrphanRelations(idx *scanIndex) []targetItem {
+func (idx *scanIndex) collectOrphanRelations() []targetItem {
 	var out []targetItem
 	for _, rel := range idx.relations {
 		fromRec, hasFrom := idx.byRef[rel.From]
