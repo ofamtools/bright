@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.436",
+  "date": "2026-12-31",
+  "summary": "Perf Wave 1: Store indexes, P0 scan fixes & static/SQL perf guardrails",
+  "changes": [
+    {
+      "text": "Perf Wave 1: Store indexes, P0 scan fixes & static/SQL perf guardrails",
+      "look": "Eliminates full-table props_json scan on pane spawn and countTables JSON unmarshal, adds 6 hot SQLite indexes, stops idle daemon subagent_watch/turn_summary polling, and adds permanent static AST perf"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.435",
   "date": "2026-12-31",
   "summary": "Undo: mark mutation origin, user-only default undo & record.undo_other",
