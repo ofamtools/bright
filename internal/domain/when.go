@@ -1,6 +1,10 @@
 package domain
 
-import "strings"
+import (
+	"strings"
+
+	okeymap "ofam.dev/o-tui/keymap"
+)
 
 // EvalWhen evaluates a simple, pure-data guard expression over Facts.
 // Supports AND clauses separated by `&&`, `!flag`, `field==value`, `field!=value`, and `minor:<name>`.
@@ -111,14 +115,4 @@ func factBool(name string, f Facts) bool {
 }
 
 // IsPageScopedWhen reports whether a When expression constrains the active page or work tab.
-func IsPageScopedWhen(expr string) bool {
-	for _, branch := range strings.Split(expr, "||") {
-		for _, clause := range strings.Split(branch, "&&") {
-			c := strings.TrimSpace(clause)
-			if strings.HasPrefix(c, "page==") || strings.HasPrefix(c, "workTab==") {
-				return true
-			}
-		}
-	}
-	return false
-}
+func IsPageScopedWhen(expr string) bool { return okeymap.IsPageScopedWhen(expr) }

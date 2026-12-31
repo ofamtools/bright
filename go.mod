@@ -16,7 +16,7 @@ require (
 	ofam.dev/o-edit v0.1.1
 	ofam.dev/o-hostkit v0.2.2
 	ofam.dev/o-term v0.1.0
-	ofam.dev/o-tui v0.4.0
+	ofam.dev/o-tui v0.5.0
 	pgregory.net/rapid v1.3.0
 )
 

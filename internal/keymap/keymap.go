@@ -3,13 +3,11 @@ package keymap
 import (
 	"encoding/json"
 	"maps"
-	"slices"
-	"sort"
 	"strings"
-	"sync"
 
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
+	okeymap "ofam.dev/o-tui/keymap"
 )
 
 // Binding maps a key sequence in a major or minor mode (optionally guarded by a `when`
@@ -25,92 +23,91 @@ type MatchResult struct {
 	Sequence  string
 }
 
-// Resolver evaluates Vim major modes, Emacs stackable minor modes, multi-key chord
-// prefixes (`g g`, `\ r`), and leader-key fallback from live terminal mode.
-// Strictly encapsulated: zero exported fields.
+// Scope is one ring of the ContextChain, ordered from most specific outward:
+// this record -> related -> this page -> global -> other.
+type Scope = okeymap.Scope
+
+const (
+	ScopeNoun    = okeymap.ScopeNoun
+	ScopeRelated = okeymap.ScopeRelated
+	ScopePage    = okeymap.ScopePage
+	ScopeGlobal  = okeymap.ScopeGlobal
+	ScopeOther   = okeymap.ScopeOther
+)
+
+func ScopeLabel(s Scope) string                 { return okeymap.ScopeLabel(s) }
+func IsPageScopedWhen(expr string) bool         { return okeymap.IsPageScopedWhen(expr) }
+func IsPageMinorMode(mode string) bool          { return okeymap.IsPageMinorMode(mode) }
+func BindingScope(b Binding) Scope              { return okeymap.BindingScope(toLibBinding(b)) }
+func CanMeet(a, b Binding) bool                 { return okeymap.CanMeet(toLibBinding(a), toLibBinding(b)) }
+func CompactKey(key string) string              { return okeymap.CompactKey(key) }
+func EvalWhen(expr string, f domain.Facts) bool { return domain.EvalWhen(expr, f) }
+
+func toLibBinding(b Binding) okeymap.Binding {
+	return okeymap.Binding{
+		ID: b.ID, Key: b.Key, Mode: b.Mode, Action: b.Action,
+		Label: b.Label, When: b.When, Priority: b.Priority, Args: b.Args,
+	}
+}
+
+func fromLibBinding(b okeymap.Binding) Binding {
+	return Binding{
+		ID: b.ID, Key: b.Key, Mode: b.Mode, Action: b.Action,
+		Label: b.Label, When: b.When, Priority: b.Priority, Args: b.Args,
+	}
+}
+
+func toLibBindings(bs []Binding) []okeymap.Binding {
+	out := make([]okeymap.Binding, len(bs))
+	for i, b := range bs {
+		out[i] = toLibBinding(b)
+	}
+	return out
+}
+
+func fromLibBindings(bs []okeymap.Binding) []Binding {
+	out := make([]Binding, len(bs))
+	for i, b := range bs {
+		out[i] = fromLibBinding(b)
+	}
+	return out
+}
+
+// Resolver wraps ofam.dev/o-tui/keymap.Resolver with Bright's Catalog + store Record loader
+// and zero-allocation domain.Facts adapter. Strictly encapsulated: zero exported fields.
 type Resolver struct {
-	mu       sync.RWMutex
-	bindings []Binding
-	custom   []bool
-	pending  []string
-	keyCache map[string]string
+	core *okeymap.Resolver
 }
 
 // NewResolver constructs a Resolver seeded directly from the data-driven Catalog
 // plus any custom user binding records from the store.
 func NewResolver(cat *catalog.Catalog, customRecords []domain.Record) *Resolver {
-	r := &Resolver{}
+	r := &Resolver{core: okeymap.NewResolver(nil, nil)}
 	r.Reload(cat, customRecords)
 	return r
 }
 
 // Reload rebuilds the binding table from Catalog defaults + store `binding` records.
 func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
-	type entry struct {
-		binding Binding
-		custom  bool
-	}
-	var list []entry
-	byID := map[string]int{}
-	add := func(b Binding, custom bool) {
-		b.Key = normalizeSeq(b.Key)
-		if b.Mode == "" {
-			b.Mode = "normal"
-		}
-		if b.Priority <= 0 {
-			b.Priority = 10
-			if IsPageMinorMode(b.Mode) {
-				b.Priority = 50
-			} else if strings.HasPrefix(b.Mode, "minor.") {
-				b.Priority = 60
-			}
-		}
-		if b.ID != "" {
-			if i, exists := byID[b.ID]; exists {
-				list[i] = entry{binding: b, custom: custom}
-				return
-			}
-			byID[b.ID] = len(list)
-		}
-		list = append(list, entry{binding: b, custom: custom})
-	}
+	var defaults []okeymap.Binding
 	if cat != nil {
 		for _, spec := range cat.All() {
 			if strings.TrimSpace(spec.DefaultKey) != "" {
-				add(Binding{ID: "spec." + spec.ID, Key: spec.DefaultKey, Mode: spec.Mode, Action: spec.ID, Label: spec.ShortLabel, When: spec.When}, false)
+				defaults = append(defaults, okeymap.Binding{
+					ID: "spec." + spec.ID, Key: spec.DefaultKey, Mode: spec.Mode,
+					Action: spec.ID, Label: spec.ShortLabel, When: spec.When,
+				})
 			}
 		}
 		for _, b := range cat.DefaultBindings() {
-			add(b, false)
+			defaults = append(defaults, toLibBinding(b))
 		}
 	}
+	overrides := make([]okeymap.Override, 0, len(customRecords))
 	for _, rec := range customRecords {
-		i, exists := byID[rec.ID]
+		disabled := false
 		if enabled, ok := rec.Props["enabled"].(bool); ok && !enabled {
-			if exists {
-				list[i].binding.Key = ""
-			}
-			continue
-		}
-		key, action := rec.StringProp("key"), strings.TrimSpace(rec.StringProp("action"))
-		if strings.TrimSpace(key) == "" || action == "" {
-			if exists && strings.TrimSpace(key) == "" {
-				list[i].binding.Key = ""
-			}
-			continue
-		}
-		label := rec.StringProp("label")
-		if label == "" {
-			label = action
-		}
-		isCustom := !rec.BoolProp("builtin")
-		prio := rec.IntProp("priority")
-		if prio <= 0 {
-			if isCustom {
-				prio = 100
-			} else if exists {
-				prio = list[i].binding.Priority
-			}
+			disabled = true
 		}
 		var args map[string]any
 		switch raw := rec.Props["args"].(type) {
@@ -121,244 +118,108 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 				args = nil
 			}
 		}
-		add(Binding{ID: rec.ID, Key: key, Mode: rec.StringProp("mode"), Action: action, Label: label, When: rec.StringProp("when"), Args: args, Priority: prio}, isCustom)
-	}
-	list = slices.DeleteFunc(list, func(e entry) bool { return e.binding.Key == "" })
-
-	// Sort by ContextChain specificity (user override -> dot/live -> this noun -> this page ->
-	// active guard -> global -> fallback motions) so resolution always walks from focused outward.
-	sort.SliceStable(list, func(i, j int) bool {
-		ri, rj := contextChainRank(list[i].binding, list[i].custom), contextChainRank(list[j].binding, list[j].custom)
-		if ri != rj {
-			return ri < rj
-		}
-		if list[i].binding.Priority != list[j].binding.Priority {
-			return list[i].binding.Priority > list[j].binding.Priority
-		}
-		if list[i].binding.Key != list[j].binding.Key {
-			return list[i].binding.Key < list[j].binding.Key
-		}
-		return list[i].binding.ID < list[j].binding.ID
-	})
-
-	bindings := make([]Binding, len(list))
-	custom := make([]bool, len(list))
-	for i, e := range list {
-		bindings[i] = e.binding
-		custom[i] = e.custom
-	}
-
-	r.mu.Lock()
-	r.bindings = bindings
-	r.custom = custom
-	r.keyCache = nil
-	// Preserve r.pending across live store refreshes (e.g. background pane/pipeline
-	// status updates) so an in-progress chord never silently cancels mid-sequence.
-	r.mu.Unlock()
-}
-
-// Reset clears any in-progress multi-key chord prefix.
-func (r *Resolver) Reset() {
-	r.mu.Lock()
-	r.pending = nil
-	r.mu.Unlock()
-}
-
-// Pending returns the currently buffered multi-key prefix (e.g., `\` or `g`).
-func (r *Resolver) Pending() string {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return strings.Join(r.pending, " ")
-}
-
-// Feed pushes one key into the resolver against current Facts.
-// Returns Matched=true on exact binding hit, Pending=true if more keys can complete a chord.
-func (r *Resolver) Feed(keyName string, facts domain.Facts) MatchResult {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if keyName == "esc" && len(r.pending) > 0 {
-		r.pending = nil
-		return MatchResult{}
-	}
-
-	seqTokens := append(append([]string(nil), r.pending...), keyName)
-	seq := strings.Join(seqTokens, " ")
-
-	active := r.activeLocked(facts)
-	var exact *Binding
-	hasPrefix := false
-	prefix := seq + " "
-	for i := range active {
-		b := active[i]
-		if b.Key == seq {
-			if exact == nil {
-				cp := b
-				exact = &cp
-			}
-		} else if strings.HasPrefix(b.Key, prefix) {
-			hasPrefix = true
-		}
-	}
-
-	if exact != nil && !hasPrefix {
-		r.pending = nil
-		return MatchResult{Matched: true, Binding: *exact, Sequence: seq}
-	}
-	if hasPrefix {
-		r.pending = seqTokens
-		return MatchResult{Pending: true, Sequence: seq}
-	}
-	if exact != nil {
-		r.pending = nil
-		return MatchResult{Matched: true, Binding: *exact, Sequence: seq}
-	}
-
-	// No match on extended sequence: cancel the failed chord without firing the trailing key
-	// as a standalone command (e.g. `z d` must not fall through to `d` archive).
-	if len(r.pending) > 0 {
-		r.pending = nil
-		return MatchResult{Cancelled: true, Sequence: seq}
-	}
-	return MatchResult{}
-}
-
-// HasCustomMatch reports whether keyName (alone or extending a pending chord) matches
-// an active user-defined (non-builtin) binding for facts.
-func (r *Resolver) HasCustomMatch(keyName string, facts domain.Facts) bool {
-	if keyName == "" {
-		return false
-	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	seqTokens := append(append([]string(nil), r.pending...), keyName)
-	seq := strings.Join(seqTokens, " ")
-	prefix := seq + " "
-	seenKey := map[string]struct{}{}
-	for i, b := range r.bindings {
-		if !modeMatchesWithCustom(b.Mode, r.custom[i], facts) || !EvalWhen(b.When, facts) {
-			continue
-		}
-		if _, dup := seenKey[b.Key]; dup {
-			continue
-		}
-		seenKey[b.Key] = struct{}{}
-		if !r.custom[i] {
-			continue
-		}
-		if b.Key == seq || strings.HasPrefix(b.Key, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
-// ActiveBindings returns every currently applicable binding for Inspector Top Actions,
-// contextual footer hints, and the Help overlay — ordered highest-priority (minor modes) first.
-func (r *Resolver) ActiveBindings(facts domain.Facts) []Binding {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return r.activeLocked(facts)
-}
-
-// AllBindings returns the complete binding table (for architectural hygiene tests and Config view).
-func (r *Resolver) AllBindings() []Binding {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	out := make([]Binding, len(r.bindings))
-	copy(out, r.bindings)
-	return out
-}
-
-func (r *Resolver) activeLocked(facts domain.Facts) []Binding {
-	type matched struct {
-		binding Binding
-		custom  bool
-		idx     int
-	}
-	var hits []matched
-	for i, b := range r.bindings {
-		if !modeMatchesWithCustom(b.Mode, r.custom[i], facts) {
-			continue
-		}
-		if !EvalWhen(b.When, facts) {
-			continue
-		}
-		hits = append(hits, matched{binding: b, custom: r.custom[i], idx: i})
-	}
-	if len(facts.MinorModes) > 1 {
-		minorRank := make(map[string]int, len(facts.MinorModes))
-		for i, m := range facts.MinorModes {
-			if _, exists := minorRank[m]; !exists {
-				minorRank[m] = i
-			}
-		}
-		sort.SliceStable(hits, func(i, j int) bool {
-			hi, hj := hits[i], hits[j]
-			ri, rj := contextChainRank(hi.binding, hi.custom), contextChainRank(hj.binding, hj.custom)
-			if ri != rj {
-				return ri < rj
-			}
-			// Within stacked minor modes (own noun -> composed nouns -> duck-typed modes),
-			// earlier MinorModes entries are more specific and win deterministically.
-			if ri == 2 && !hi.custom && !hj.custom {
-				mi, oki := minorRank[hi.binding.Mode]
-				mj, okj := minorRank[hj.binding.Mode]
-				if oki && okj && mi != mj {
-					return mi < mj
-				}
-			}
-			return hi.idx < hj.idx
+		overrides = append(overrides, okeymap.Override{
+			Binding: okeymap.Binding{
+				ID:       rec.ID,
+				Key:      rec.StringProp("key"),
+				Mode:     rec.StringProp("mode"),
+				Action:   strings.TrimSpace(rec.StringProp("action")),
+				Label:    rec.StringProp("label"),
+				When:     rec.StringProp("when"),
+				Args:     args,
+				Priority: rec.IntProp("priority"),
+			},
+			Disabled: disabled,
+			Builtin:  rec.BoolProp("builtin"),
 		})
 	}
-	seenKey := map[string]struct{}{}
-	var out []Binding
-	for _, h := range hits {
-		if _, dup := seenKey[h.binding.Key]; dup {
-			continue
-		}
-		seenKey[h.binding.Key] = struct{}{}
-		out = append(out, h.binding)
-	}
-	return out
+	r.core.Reload(defaults, overrides)
 }
 
-func modeMatches(mode string, facts domain.Facts) bool {
-	return modeMatchesWithCustom(mode, false, facts)
+func (r *Resolver) Reset()          { r.core.Reset() }
+func (r *Resolver) Pending() string { return r.core.Pending() }
+func (r *Resolver) Feed(keyName string, facts domain.Facts) MatchResult {
+	m := r.core.FeedSource(keyName, domainFacts{f: facts})
+	return MatchResult{
+		Matched: m.Matched, Pending: m.Pending, Cancelled: m.Cancelled,
+		Binding: fromLibBinding(m.Binding), Sequence: m.Sequence,
+	}
+}
+func (r *Resolver) HasCustomMatch(keyName string, facts domain.Facts) bool {
+	return r.core.HasCustomMatchSource(keyName, domainFacts{f: facts})
+}
+func (r *Resolver) ActiveBindings(facts domain.Facts) []Binding {
+	return fromLibBindings(r.core.ActiveBindingsSource(domainFacts{f: facts}))
+}
+func (r *Resolver) AllBindings() []Binding       { return fromLibBindings(r.core.AllBindings()) }
+func (r *Resolver) CompactKey(key string) string { return okeymap.CompactKey(key) }
+func (r *Resolver) KeyFor(action, mode string, facts domain.Facts) string {
+	return r.core.KeyForSource(action, mode, domainFacts{f: facts})
 }
 
-func modeMatchesWithCustom(mode string, custom bool, facts domain.Facts) bool {
-	if mode == "" || mode == "global" {
-		return true
-	}
-	if mode == facts.MajorMode {
-		return true
-	}
-	if pageID, ok := strings.CutPrefix(mode, "minor.page."); ok {
-		if facts.MajorMode != "normal" || facts.OverlayOpen {
-			return false
-		}
-		if facts.HasMinorMode(mode) {
-			return true
-		}
-		// Keep built-in migrated page bindings active when ui.page_minor_modes is opted out
-		// or when callers evaluate Facts{Page: ...} without populating MinorModes, unless
-		// the page's own mode record was explicitly disabled.
-		return !custom && facts.Page == pageID && facts.Extra["pageModeOff"] != mode
-	}
-	// Minor modes stack over normal mode, live-pane minor modes (when liveAttach) stack
-	// over terminal mode, and task minor modes stack inside the Tasks modal.
-	if strings.HasPrefix(mode, "minor.") {
-		return (facts.MajorMode == "normal" || facts.MajorMode == "terminal" || (facts.MajorMode == "picker" && facts.OverlayKind == "tasks")) && facts.HasMinorMode(mode)
-	}
-	return false
+// domainFacts adapts domain.Facts to okeymap.FactSource with zero allocations.
+type domainFacts struct {
+	f domain.Facts
 }
 
-// EvalWhen evaluates a guard expression over Facts. See domain.EvalWhen.
-func EvalWhen(expr string, facts domain.Facts) bool { return domain.EvalWhen(expr, facts) }
-
-func normalizeSeq(seq string) string {
-	fields := strings.Fields(strings.TrimSpace(seq))
-	return strings.Join(fields, " ")
+func (d domainFacts) FactMajorMode() string        { return d.f.MajorMode }
+func (d domainFacts) FactMinorModes() []string     { return d.f.MinorModes }
+func (d domainFacts) FactPage() string             { return d.f.Page }
+func (d domainFacts) FactHasProp(name string) bool { return d.f.HasProp(name) }
+func (d domainFacts) FactString(name string) string {
+	switch name {
+	case "page":
+		return d.f.Page
+	case "majorMode":
+		return d.f.MajorMode
+	case "dotKind":
+		return d.f.DotKind
+	case "dotId":
+		return d.f.DotID
+	case "focusedKind":
+		return d.f.FocusedKind
+	case "focusedId":
+		return d.f.FocusedID
+	case "overlayKind":
+		return d.f.OverlayKind
+	default:
+		if d.f.Extra != nil {
+			return d.f.Extra[name]
+		}
+		return ""
+	}
+}
+func (d domainFacts) FactFlag(name string) bool {
+	switch name {
+	case "dotFocused":
+		return d.f.DotFocused || d.FactString(name) == "true"
+	case "hasDots":
+		return d.f.DotCount > 0 || d.FactString(name) == "true"
+	case "hasFocus":
+		return d.f.HasFocus || d.FactString(name) == "true"
+	case "atTop":
+		return d.f.AtTop || d.FactString(name) == "true"
+	case "atBottom":
+		return d.f.AtBottom || d.FactString(name) == "true"
+	case "empty":
+		return d.f.Empty || d.FactString(name) == "true"
+	case "filtering":
+		return d.f.Filtering || d.FactString(name) == "true"
+	case "overlayOpen":
+		return d.f.OverlayOpen || d.FactString(name) == "true"
+	case "liveAttach":
+		return d.f.LiveAttach || d.FactString(name) == "true"
+	case "termVisible":
+		return d.f.TermVisible || d.FactString(name) == "true"
+	default:
+		return d.FactString(name) != ""
+	}
+}
+func (d domainFacts) FactIsZero() bool {
+	f := d.f
+	return f.Page == "" && f.MajorMode == "" && len(f.MinorModes) == 0 &&
+		f.FocusedKind == "" && f.FocusedID == "" && len(f.FocusedProps) == 0 &&
+		!f.DotFocused && f.DotCount == 0 && f.DotKind == "" && f.DotID == "" &&
+		!f.HasFocus && !f.AtTop && !f.AtBottom && !f.Empty && !f.Filtering &&
+		!f.OverlayOpen && f.OverlayKind == "" && !f.LiveAttach && !f.TermVisible && len(f.Extra) == 0
 }
