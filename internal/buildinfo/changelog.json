@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.389",
+  "date": "2026-12-31",
+  "summary": "Group Contextual Actions and Contextual Palette with sectionhead headers",
+  "changes": [
+    {
+      "text": "Group Contextual Actions and Contextual Palette with sectionhead headers",
+      "look": "Contextual Actions (;) and contextual Command Palette (:) now group under roomy o-tui/sectionhead headers (THIS RECORD, RELATED, THIS PAGE, GLOBAL, OTHER) with screen-line scrolling matching ? Help an"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.388",
   "date": "2026-12-31",
   "summary": "Group Contextual Settings with sectionhead headers in shared picker",

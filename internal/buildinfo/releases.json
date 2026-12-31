@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.389","since":"v0.3.388"},
 {"version":"v0.3.388","since":"v0.3.387",
 "settings":[
 {"what":"new","now":{"id":"ui.contextual_settings_grouped","title":"Group Contextual Settings","value":true}}
