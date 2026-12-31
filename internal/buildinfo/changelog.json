@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.368",
+  "date": "2026-12-31",
+  "summary": "Fast local dictation: wire phonon/fermion STT backend (o-hostkit v0.5.0)",
+  "changes": [
+    {
+      "text": "Fast local dictation: wire phonon/fermion STT backend (o-hostkit v0.5.0)",
+      "look": "Bumps ofam.dev/o-hostkit to v0.5.0 and adds phonon/fermion to audio.dictation_backend (warm Unix-socket/HTTP phonon serve fast-path + CLI fallback, #1 in auto priority)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.367",
   "date": "2026-12-31",
   "summary": "Wire Bright to o-tui v0.10.0: colorpick/themepick/grid/editor/value (-3,414 Go LOC)",
