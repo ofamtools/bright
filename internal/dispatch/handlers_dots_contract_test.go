@@ -190,6 +190,7 @@ func TestDotSettingsAreSeededRecords(t *testing.T) {
 func TestDotCycleStylePersistsAndUndoes(t *testing.T) {
 	ctx := context.Background()
 	st, _, disp := newGateway(t, nil)
+	disp.SetOwner(func() bool { return true })
 	style := func() string { return prop(t, st, "setting", "ui.dot_style", "value") }
 	cycle := func(args map[string]any, want string) {
 		t.Helper()

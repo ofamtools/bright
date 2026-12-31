@@ -934,7 +934,7 @@ func (s *Server) flushPanesToStore() {
 	if s.store == nil || s.mux == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(domain.WithBackgroundOrigin(context.Background(), "Daemon"), 2*time.Second)
 	defer cancel()
 	for _, info := range s.mux.List() {
 		props, _, _ := s.paneRuntimeProps(ctx, info)
@@ -961,7 +961,7 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		return
 	}
 	defer s.work.end()
-	ctx := context.Background()
+	ctx := domain.WithBackgroundOrigin(context.Background(), "Daemon")
 	props, statusOrMetaChanged, termChanged := s.paneRuntimeProps(ctx, info)
 	paneRec, _ := s.store.Upsert(ctx, "pane", info.ID, props)
 	if info.Status == "running" && time.Since(paneRec.UpdatedAt) >= activeEvery {

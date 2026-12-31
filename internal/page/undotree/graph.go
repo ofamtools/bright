@@ -14,14 +14,15 @@ import (
 
 const (
 	filterAll = iota
-	filterManual
+	filterUser
+	filterOther
 	filterForks
 	filterCount
 )
 
 var (
-	filterKeys   = [filterCount]string{"all", "manual", "forks"}
-	filterLabels = [filterCount]string{"All", "Manual Edits", "Forks"}
+	filterKeys   = [filterCount]string{"all", "user", "other", "forks"}
+	filterLabels = [filterCount]string{"All", "User", "Other", "Forks"}
 )
 
 const rootCommitHash = "__root__"
@@ -36,46 +37,14 @@ type undoIndex struct {
 	currentHash string
 	totalNodes  int
 	shownNodes  int
-	manualCount int
+	userCount   int
+	otherCount  int
 	forkCount   int
 }
 
-// backgroundOnlyFields are automatic daemon/poller fields that churn continuously without
-// user intent. Filtering them out in "Manual Edits" mode surfaces real user changes cleanly.
-var backgroundOnlyFields = map[string]bool{
-	"checkedAt": true, "lastRunAt": true, "nextRunAt": true, "sweptDate": true,
-	"summarizedAt": true, "captureSource": true, "promptSummary": true, "contentHash": true,
-	"wholeAt": true, "transcriptPath": true, "hookAt": true, "hookOpen": true,
-	"hookEvent": true, "overBy": true, "replyAt": true, "answeredWith": true,
-	"startedAt": true, "completedAt": true, "durationMs": true, "docCount": true,
-	"sessionsCount": true, "sessions24h": true, "sessions7d": true, "messagesCount": true,
-	"promptsToday": true, "turnsToday": true, "turnCount": true, "summaryCount": true,
-	"quotaBuckets": true, "tokensUsed": true, "costUsd": true, "dailyUsedPct": true,
-	"weeklyUsedPct": true, "sessionUsedPct": true, "resetAt": true, "source": true,
-}
-
-func isBackgroundNoise(n domain.UndoNode) bool {
-	if n.Kind == "record.created" {
-		switch n.Ref.Kind {
-		case "turn", "summary_report", "provider_usage", "event":
-			return true
-		}
-		return false
-	}
-	if n.Kind == "record.updated" && len(n.Changes) > 0 {
-		for _, fc := range n.Changes {
-			if !backgroundOnlyFields[fc.Field] {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}
-
 func matchesUndoNode(n domain.UndoNode, match domain.FilterMatcher, query string) bool {
-	fields := make([]string, 0, 4+len(n.Changes))
-	fields = append(fields, n.Kind, n.Ref.Kind, n.Ref.ID, n.ID)
+	fields := make([]string, 0, 6+len(n.Changes))
+	fields = append(fields, n.Kind, n.Ref.Kind, n.Ref.ID, n.ID, n.Origin, n.OriginDetail)
 	for _, fc := range n.Changes {
 		fields = append(fields, fc.Field)
 	}
@@ -102,8 +71,10 @@ func buildUndoGraphSearch(tree domain.UndoTreeSnapshot, filter int, match domain
 	for _, n := range tree.Nodes {
 		rawByID[n.ID] = n
 		rawParent[n.ID] = n.ParentID
-		if !isBackgroundNoise(n) {
-			idx.manualCount++
+		if n.IsUserTriggered() {
+			idx.userCount++
+		} else {
+			idx.otherCount++
 		}
 		if len(n.Children) > 1 {
 			idx.forkCount++
@@ -119,8 +90,12 @@ func buildUndoGraphSearch(tree domain.UndoTreeSnapshot, filter int, match domain
 			continue
 		}
 		switch filter {
-		case filterManual:
-			if n.ID == tree.CurrentID || len(n.Children) > 1 || !isBackgroundNoise(n) {
+		case filterUser:
+			if n.ID == tree.CurrentID || len(n.Children) > 1 || n.IsUserTriggered() {
+				keep[n.ID] = true
+			}
+		case filterOther:
+			if n.ID == tree.CurrentID || len(n.Children) > 1 || !n.IsUserTriggered() {
 				keep[n.ID] = true
 			}
 		case filterForks:
@@ -194,7 +169,7 @@ func buildUndoGraphSearch(tree domain.UndoTreeSnapshot, filter int, match domain
 			Commit: domain.Commit{
 				Hash:    n.ID,
 				Subject: cmp.Or(strings.TrimSpace(n.Summary), n.Kind),
-				Author:  cmp.Or(n.Ref.Kind, "record"),
+				Author:  originSummaryLabel(n),
 				At:      at,
 			},
 			Parents: []string{p},
@@ -358,6 +333,36 @@ func nodeBadge(n domain.UndoNode, isRoot bool) (label, tone string) {
 	default:
 		return "EDIT", "blue"
 	}
+}
+
+func originBadge(n domain.UndoNode, isRoot bool) (label, tone string) {
+	if isRoot {
+		return "", ""
+	}
+	switch strings.ToLower(strings.TrimSpace(n.Origin)) {
+	case "", domain.MutationOriginUser:
+		return "user", "emerald"
+	case domain.MutationOriginAgent:
+		return "agent", "violet"
+	case domain.MutationOriginPipeline:
+		return "pipeline", "cyan"
+	case domain.MutationOriginCLI:
+		return "cli", "blue"
+	case domain.MutationOriginMCP:
+		return "mcp", "violet"
+	case domain.MutationOriginSystem:
+		return "system", "amber"
+	default:
+		return strings.ToLower(strings.TrimSpace(n.Origin)), "amber"
+	}
+}
+
+func originSummaryLabel(n domain.UndoNode) string {
+	lbl, _ := originBadge(n, false)
+	if detail := strings.TrimSpace(n.OriginDetail); detail != "" {
+		return lbl + " (" + detail + ")"
+	}
+	return lbl
 }
 
 func plural(n int, one, many string) string {

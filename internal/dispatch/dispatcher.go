@@ -216,7 +216,10 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 		args = map[string]any{}
 	}
 	var fromPane *callerpane.Scope
-	if !d.ownersHand(ctx) {
+	userHand := !store.IsByAgent(ctx) && (d.ownersHand(ctx) || (store.IsByUser(ctx) && domain.Origin(ctx) == ""))
+	if userHand {
+		ctx = store.ByUser(ctx)
+	} else {
 		ctx = store.ByAgent(ctx)
 		paneID, known := callerpane.Of(ctx)
 		if !known {
@@ -242,7 +245,7 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 	if err != nil {
 		return Result{}, err
 	}
-	defer actionhistory.Track(ctx, d.store, actionID, merged, d.ownersHand(ctx), &res.Message, &err)()
+	defer actionhistory.Track(ctx, d.store, actionID, merged, userHand, &res.Message, &err)()
 	res, err = d.perform(ctx, spec, dynSteps, isDynamic, merged)
 	artifacts, created := fromPane.CloseAll()
 	if err == nil {

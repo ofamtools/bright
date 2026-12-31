@@ -424,6 +424,13 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		}
 		return Result{ActionID: actionID, Message: msg}, true, nil
 
+	case "record.undo_other":
+		msg, err := d.store.UndoOther(ctx, strArg(args, "origin"))
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: msg}, true, nil
+
 	case "record.redo":
 		msg, err := d.store.Redo(ctx)
 		if err != nil {

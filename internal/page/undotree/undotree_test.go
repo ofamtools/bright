@@ -135,7 +135,7 @@ func TestUndoTreeRendersHorizontalCompareGraphAndWalksBranches(t *testing.T) {
 	}
 }
 
-func TestUndoTreeManualFilterHidesBackgroundDaemonNoise(t *testing.T) {
+func TestUndoTreeUserAndOtherFiltersUseRealOrigin(t *testing.T) {
 	t0 := time.Date(2026, 12, 29, 15, 0, 0, 0, time.UTC)
 	tree := domain.UndoTreeSnapshot{
 		CurrentID:         "n3",
@@ -147,32 +147,61 @@ func TestUndoTreeManualFilterHidesBackgroundDaemonNoise(t *testing.T) {
 			{
 				ID: "n1", ParentID: "", ActiveChildID: "n2", Seq: 1, Kind: "record.updated",
 				Ref: domain.Ref{Kind: "task", ID: "task-1"}, Summary: "Edited task title",
+				Origin: domain.MutationOriginUser, OriginDetail: "tui",
 				CreatedAt: t0, OnActivePath: true, Children: []string{"n2"},
 				Changes: []domain.FieldChange{{Field: "title", Before: "Old", After: "New"}},
 			},
 			{
 				ID: "n2", ParentID: "n1", ActiveChildID: "n3", Seq: 2, Kind: "record.updated",
-				Ref: domain.Ref{Kind: "schedule", ID: "sched-1"}, Summary: "Updated lastRunAt",
+				Ref: domain.Ref{Kind: "task", ID: "task-1"}, Summary: "Agent updated status",
+				Origin: domain.MutationOriginAgent, OriginDetail: "pane-77",
 				CreatedAt: t0.Add(time.Minute), OnActivePath: true, Children: []string{"n3"},
-				Changes: []domain.FieldChange{{Field: "lastRunAt", Before: "t0", After: "t1"}},
+				Changes: []domain.FieldChange{{Field: "status", Before: "todo", After: "doing"}},
 			},
 			{
 				ID: "n3", ParentID: "n2", Seq: 3, Kind: "record.updated",
 				Ref: domain.Ref{Kind: "task", ID: "task-1"}, Summary: "Edited task status",
+				Origin: domain.MutationOriginUser, OriginDetail: "web",
 				CreatedAt: t0.Add(2 * time.Minute), OnActivePath: true,
-				Changes: []domain.FieldChange{{Field: "status", Before: "todo", After: "done"}},
+				Changes: []domain.FieldChange{{Field: "status", Before: "doing", After: "done"}},
 			},
 		},
 	}
-	idx := buildUndoGraph(tree, filterManual)
-	if idx.shownNodes != 2 {
-		t.Fatalf("Manual filter should hide background lastRunAt node (want 2 shown, got %d)", idx.shownNodes)
+
+	userIdx := buildUndoGraph(tree, filterUser)
+	if userIdx.shownNodes != 2 || userIdx.userCount != 2 || userIdx.otherCount != 1 {
+		t.Fatalf("User filter counts: shown=%d user=%d other=%d, want 2/2/1", userIdx.shownNodes, userIdx.userCount, userIdx.otherCount)
 	}
-	if _, hasNoise := idx.byHash["n2"]; hasNoise {
-		t.Fatal("background noise node n2 should be filtered out in Manual Edits mode")
+	if _, hasAgent := userIdx.byHash["n2"]; hasAgent {
+		t.Fatal("agent node n2 should be filtered out in User mode")
 	}
-	if idx.parentOf["n3"] != "n1" {
-		t.Fatalf("n3 parent after compressing n2 = %q, want n1", idx.parentOf["n3"])
+	if userIdx.parentOf["n3"] != "n1" {
+		t.Fatalf("n3 parent after compressing n2 = %q, want n1", userIdx.parentOf["n3"])
+	}
+
+	otherIdx := buildUndoGraph(tree, filterOther)
+	if _, hasAgent := otherIdx.byHash["n2"]; !hasAgent {
+		t.Fatal("agent node n2 must be visible in Other mode")
+	}
+	if _, hasOldUser := otherIdx.byHash["n1"]; hasOldUser {
+		t.Fatal("non-current user node n1 should be filtered out in Other mode")
+	}
+
+	p := Spec().New()
+	s := fakeSnap{tree: tree, now: t0.Add(5 * time.Minute)}
+	frame := renderFrame(p, s, 140, 36)
+	for _, want := range []string{"User", "Other", "user", "Origin", "user (web)", "Undo Other"} {
+		if !strings.Contains(frame, want) {
+			t.Fatalf("Undo tree missing %q:\n%s", want, frame)
+		}
+	}
+	// Move left onto agent node n2 and verify agent badge + detail.
+	p.Do(page.Command{Name: "left"}, s)
+	frameAgent := renderFrame(p, s, 140, 36)
+	for _, want := range []string{"agent", "agent (pane-77)"} {
+		if !strings.Contains(frameAgent, want) {
+			t.Fatalf("Undo tree focused on agent node missing %q:\n%s", want, frameAgent)
+		}
 	}
 }
 

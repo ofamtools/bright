@@ -279,6 +279,8 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Bound{Action: "undo.clear"}}
 	case "step_undo":
 		return []page.Effect{page.Run{Action: "record.undo"}}
+	case "undo_other":
+		return []page.Effect{page.Run{Action: "record.undo_other"}}
 	case "step_redo":
 		return []page.Effect{page.Run{Action: "record.redo"}}
 	case "open_record":
@@ -354,7 +356,11 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 		Mirrored bool   `json:"mirrored"`
 	}
 	if page.ReadKept(raw, &k) {
-		if idx := slices.Index(filterKeys[:], strings.ToLower(k.Filter)); idx >= 0 {
+		key := strings.ToLower(k.Filter)
+		if key == "manual" {
+			key = "user"
+		}
+		if idx := slices.Index(filterKeys[:], key); idx >= 0 {
 			p.filter = idx
 		}
 		p.mirrored = k.Mirrored

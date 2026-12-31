@@ -17,6 +17,16 @@
       "title": "Undo Tree Page",
       "value": true,
       "valueType": "bool"
+    },
+    "undo.user_only": {
+      "category": "system",
+      "description": "Restrict default undo (record.undo) to user-triggered changes so agent, CLI, MCP, pipeline, and system mutations are skipped. Use record.undo_other to undo non-user changes. Off: record.undo reverts any mutation regardless of origin.",
+      "pages": [
+        "undo_tree"
+      ],
+      "title": "Undo only user changes",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

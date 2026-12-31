@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"ofam.dev/mabuchii/internal/actionhistory"
 	"ofam.dev/mabuchii/internal/buildinfo"
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
@@ -683,7 +684,7 @@ func (s *Server) handlePaneSubroute(w http.ResponseWriter, r *http.Request) {
 		if body.Submit != nil {
 			submit = *body.Submit
 		}
-		res, err := s.dispatcher.Execute(domain.WithOrigin(r.Context(), domain.OriginWebPage), "pane.send", map[string]any{
+		res, err := s.dispatcher.Execute(actionhistory.WithSurface(domain.WithOrigin(r.Context(), domain.OriginWebPage), "web"), "pane.send", map[string]any{
 			"id":     paneID,
 			"text":   body.Text,
 			"submit": submit,
@@ -765,7 +766,7 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, fmt.Errorf("action %q is disabled over HTTP; enable setting %q to allow it", req.Action, SettingWebAllowExecActions))
 		return
 	}
-	res, err := s.dispatcher.Execute(domain.WithOrigin(r.Context(), domain.OriginWebPage), req.Action, req.Args)
+	res, err := s.dispatcher.Execute(actionhistory.WithSurface(domain.WithOrigin(r.Context(), domain.OriginWebPage), "web"), req.Action, req.Args)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return

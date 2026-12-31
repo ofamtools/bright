@@ -26,6 +26,7 @@ func viewRig(t *testing.T) (*Dispatcher, *store.Store, func(action string, args 
 		t.Fatal(err)
 	}
 	d := New(st, catalog.NewDefault(), nil, nil)
+	d.SetOwner(func() bool { return true })
 	return d, st, func(action string, args map[string]any) (Result, error) {
 		t.Helper()
 		return d.Execute(context.Background(), action, args)
@@ -140,6 +141,7 @@ func TestNothingWrongIsSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := New(st, catalog.NewDefault(), nil, nil)
+	d.SetOwner(func() bool { return true })
 	for _, args := range []map[string]any{{"slot": "1", "value": "path"}, {"slot": "2", "value": "remote"}} {
 		args["view"] = "old"
 		if _, err := d.Execute(context.Background(), "view.set", args); err != nil {

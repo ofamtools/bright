@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/actionhistory"
 	"ofam.dev/mabuchii/internal/buildinfo"
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
@@ -67,9 +68,12 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		return writeAbout(stdout, res)
 	}
 
-	// MCP gateway subcommands
+	// MCP gateway subcommands (surface stamped as "mcp" inside mcp.Server.CallTool).
 	if args[0] == "mcp" {
 		return r.runMCP(ctx, args[1:], stdin, stdout)
+	}
+	if actionhistory.SurfaceFromContext(ctx) == "" {
+		ctx = actionhistory.WithSurface(ctx, "cli")
 	}
 
 	// Explicit `mabu action run <id> [--k v | k=v | k:=json ...]`

@@ -189,6 +189,7 @@ func (e *Extractor) ScanDetailed(ctx context.Context, paneID, taskID, text strin
 }
 
 func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts scanOptions) ScanReport {
+	ctx = domain.WithBackgroundOrigin(ctx, "Signals")
 	var report ScanReport
 	if e.store == nil || strings.TrimSpace(text) == "" {
 		return report

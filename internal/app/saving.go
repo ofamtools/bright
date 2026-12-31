@@ -53,7 +53,8 @@ func (a *App) savesSoon(actionID string, args map[string]any, surface string) bo
 	save := func(ctx context.Context) (err error) {
 		ctx, cancel := context.WithTimeout(ctx, slowActionLimit)
 		defer cancel()
-		if res, err = a.dispatcher.Execute(actionhistory.WithSurface(ctx, surface), actionID, args); err == nil {
+		ctx = store.ByUser(actionhistory.WithSurface(ctx, surface))
+		if res, err = a.dispatcher.Execute(ctx, actionID, args); err == nil {
 			joins.save(ctx, a.store)
 		}
 		return err
@@ -155,7 +156,8 @@ func (a *App) saveSoon(change optimistic.Change, save func(context.Context) erro
 		a.saveNow(change, save, after)
 		return
 	}
-	_, err := a.store.WriteChange(a.ctxBG(), change, save, a.whenSaved(change, after))
+	ctx := store.ByUser(actionhistory.WithSurface(a.ctxBG(), "tui"))
+	_, err := a.store.WriteChange(ctx, change, save, a.whenSaved(change, after))
 	a.begun(change, err, after)
 }
 
@@ -189,10 +191,11 @@ func (a *App) begun(change optimistic.Change, err error, after func(error)) {
 
 // saveNow is saveSoon for who has to wait: after has run when it returns.
 func (a *App) saveNow(change optimistic.Change, save func(context.Context) error, after func(error)) {
-	ctx, cancel := context.WithTimeout(a.ctxBG(), slowActionLimit)
+	base := a.writeOriginCtx()
+	ctx, cancel := context.WithTimeout(base, slowActionLimit)
 	defer cancel()
 	came := make(chan error, 1)
-	_, err := a.store.WriteChange(a.ctxBG(), change, save, func(r optimistic.Receipt) { came <- r.Err() })
+	_, err := a.store.WriteChange(base, change, save, func(r optimistic.Receipt) { came <- r.Err() })
 	if err == nil {
 		select {
 		case err = <-came:
@@ -205,10 +208,17 @@ func (a *App) saveNow(change optimistic.Change, save func(context.Context) error
 	after(err)
 }
 
+func (a *App) writeOriginCtx() context.Context {
+	if a.queue.byUser() {
+		return store.ByUser(actionhistory.WithSurface(a.ctxBG(), "tui"))
+	}
+	return domain.WithOrigin(a.ctxBG(), "app.send")
+}
+
 // noteSoon keeps what the owner did with a record, such as looking at it, and is for the middle of a
 // frame too. It never makes him wait, unless nobody would hear of the end.
 func (a *App) noteSoon(change optimistic.Change) error {
-	_, err := a.store.WriteChange(context.Background(), change, nil, func(r optimistic.Receipt) {
+	_, err := a.store.WriteChange(a.writeOriginCtx(), change, nil, func(r optimistic.Receipt) {
 		if r.Err() != nil {
 			a.calls.leave(func() { a.wasSaved(change, r.Err()) }, a.markDirty)
 		}
@@ -222,7 +232,7 @@ func (a *App) noteSoon(change optimistic.Change) error {
 // textSoon saves a text that the owner still writes on: a later one takes the place of one that
 // waits.
 func (a *App) textSoon(change optimistic.Change) {
-	_, err := a.store.WriteLast(context.Background(), change, func(r optimistic.Receipt) {
+	_, err := a.store.WriteLast(a.writeOriginCtx(), change, func(r optimistic.Receipt) {
 		if r.Err() != nil {
 			a.calls.leave(func() { a.wasSaved(change, r.Err()) }, a.markDirty)
 		}

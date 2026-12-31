@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS undo_nodes (
 	id TEXT PRIMARY KEY, parent_id TEXT NOT NULL DEFAULT '', active_child_id TEXT NOT NULL DEFAULT '',
 	event_seq INTEGER NOT NULL DEFAULT 0, batch_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL,
 	ref_kind TEXT NOT NULL DEFAULT '', ref_id TEXT NOT NULL DEFAULT '',
-	summary TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+	summary TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'user',
+	origin_detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_undo_nodes_seq ON undo_nodes(event_seq);
 CREATE INDEX IF NOT EXISTS idx_undo_nodes_parent ON undo_nodes(parent_id, event_seq);
@@ -27,6 +28,13 @@ CREATE TABLE IF NOT EXISTS undo_state (
 	current_node_id TEXT NOT NULL DEFAULT '', root_active_child_id TEXT NOT NULL DEFAULT ''
 );
 `
+
+func addUndoOriginColumns(db *sql.DB) error {
+	return errors.Join(
+		addColumn(db, "undo_nodes", "origin", `TEXT NOT NULL DEFAULT 'user'`),
+		addColumn(db, "undo_nodes", "origin_detail", `TEXT NOT NULL DEFAULT ''`),
+	)
+}
 
 type skipUndoTreeKey struct{}
 
@@ -142,7 +150,21 @@ func (s *Store) ensureUndoTreeTx(ctx context.Context, tx *sql.Tx, beforeSeq int6
 func undoNodeID(seq int64) string { return fmt.Sprintf("un-%d", seq) }
 
 func undoRowOf(ev domain.Event) domain.UndoNode {
-	r := domain.UndoNode{ID: undoNodeID(ev.Seq), Seq: ev.Seq, Kind: ev.Kind, Ref: ev.Ref, Summary: summarizeUndoEvent(ev), CreatedAt: ev.Timestamp}
+	origin, _ := ev.Payload["origin"].(string)
+	if strings.TrimSpace(origin) == "" {
+		origin = domain.MutationOriginUser
+	}
+	originDetail, _ := ev.Payload["originDetail"].(string)
+	r := domain.UndoNode{
+		ID:           undoNodeID(ev.Seq),
+		Seq:          ev.Seq,
+		Kind:         ev.Kind,
+		Ref:          ev.Ref,
+		Summary:      summarizeUndoEvent(ev),
+		Origin:       origin,
+		OriginDetail: originDetail,
+		CreatedAt:    ev.Timestamp,
+	}
 	if r.BatchID, _ = ev.Payload["batchId"].(string); r.BatchID != "" {
 		r.Kind = "batch"
 	}
@@ -150,9 +172,13 @@ func undoRowOf(ev domain.Event) domain.UndoNode {
 }
 
 func insertUndoRowTx(ctx context.Context, tx *sql.Tx, r domain.UndoNode) error {
+	origin := strings.TrimSpace(r.Origin)
+	if origin == "" {
+		origin = domain.MutationOriginUser
+	}
 	_, err := tx.ExecContext(ctx,
-		`INSERT OR IGNORE INTO undo_nodes(id, parent_id, active_child_id, event_seq, batch_id, kind, ref_kind, ref_id, summary, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-		r.ID, r.ParentID, r.ActiveChildID, r.Seq, r.BatchID, r.Kind, r.Ref.Kind, r.Ref.ID, r.Summary, r.CreatedAt.UTC().Format(time.RFC3339Nano))
+		`INSERT OR IGNORE INTO undo_nodes(id, parent_id, active_child_id, event_seq, batch_id, kind, ref_kind, ref_id, summary, origin, origin_detail, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		r.ID, r.ParentID, r.ActiveChildID, r.Seq, r.BatchID, r.Kind, r.Ref.Kind, r.Ref.ID, r.Summary, origin, r.OriginDetail, r.CreatedAt.UTC().Format(time.RFC3339Nano))
 	return err
 }
 
@@ -160,6 +186,10 @@ func insertUndoRowTx(ctx context.Context, tx *sql.Tx, r domain.UndoNode) error {
 // u, so that u does not come to it again. A tree that is not there yet is made from the history,
 // which says it too.
 func takeOffUndoPathTx(ctx context.Context, tx *sql.Tx, seq int64) error {
+	return takeOffUndoPathByIDTx(ctx, tx, undoNodeID(seq))
+}
+
+func takeOffUndoPathByIDTx(ctx context.Context, tx *sql.Tx, nodeID string) error {
 	at, rootNext, nodes, err := readUndoTree(ctx, tx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -172,7 +202,7 @@ func takeOffUndoPathTx(ctx context.Context, tx *sql.Tx, seq int64) error {
 	for _, r := range nodes {
 		links.Put(r.ID, r.ParentID, r.ActiveChildID)
 	}
-	for _, id := range links.TakeBack(undoNodeID(seq)) {
+	for _, id := range links.TakeBack(nodeID) {
 		if _, err := tx.ExecContext(ctx, `UPDATE undo_nodes SET parent_id=?, active_child_id=? WHERE id=?`, links.Parent(id), links.Next(id), id); err != nil {
 			return err
 		}
@@ -366,19 +396,20 @@ func decodeEventRelations(raw any) []domain.Relation {
 	return rels
 }
 
-func (s *Store) applyTreeStep(ctx context.Context, r domain.UndoNode, undo bool) (string, bool, error) {
+type undoOp struct {
+	ev           domain.Event
+	del          bool
+	ref, dropRef domain.Ref
+	rec          domain.Record
+	rels         []domain.Relation
+}
+
+func (s *Store) buildUndoOps(ctx context.Context, r domain.UndoNode, undo bool) ([]undoOp, error) {
 	events, err := s.loadEventsForUndoNode(ctx, r, undo)
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
-	type op struct {
-		ev           domain.Event
-		del          bool
-		ref, dropRef domain.Ref
-		rec          domain.Record
-		rels         []domain.Relation
-	}
-	var ops []op
+	var ops []undoOp
 	for _, ev := range events {
 		switch ev.Kind {
 		case "record.updated":
@@ -392,29 +423,26 @@ func (s *Store) applyTreeStep(ctx context.Context, r domain.UndoNode, undo bool)
 						drop = after.Ref()
 					}
 				}
-				ops = append(ops, op{ev: ev, ref: rec.Ref(), dropRef: drop, rec: rec})
+				ops = append(ops, undoOp{ev: ev, ref: rec.Ref(), dropRef: drop, rec: rec})
 			}
 		case "record.deleted":
 			if !undo {
-				ops = append(ops, op{ev: ev, del: true, ref: ev.Ref})
+				ops = append(ops, undoOp{ev: ev, del: true, ref: ev.Ref})
 			} else if before, ok := decodeEventRecord(ev.Payload["before"]); ok {
-				ops = append(ops, op{ev: ev, ref: before.Ref(), rec: before, rels: decodeEventRelations(ev.Payload["relations"])})
+				ops = append(ops, undoOp{ev: ev, ref: before.Ref(), rec: before, rels: decodeEventRelations(ev.Payload["relations"])})
 			}
 		case "record.created":
 			if undo {
-				ops = append(ops, op{ev: ev, del: true, ref: ev.Ref})
+				ops = append(ops, undoOp{ev: ev, del: true, ref: ev.Ref})
 			} else if after, ok := decodeEventRecord(ev.Payload["after"]); ok {
-				ops = append(ops, op{ev: ev, ref: after.Ref(), rec: after})
+				ops = append(ops, undoOp{ev: ev, ref: after.Ref(), rec: after})
 			}
 		}
 	}
-	now, skipCtx := time.Now().UTC(), withSkipUndoTree(ctx)
-	s.mu.Lock()
-	db, err := s.openDBLocked()
-	if err != nil {
-		s.mu.Unlock()
-		return "", false, err
-	}
+	return ops, nil
+}
+
+func (s *Store) resolveUndoOpSchemasLocked(ctx context.Context, ops []undoOp) map[string]domain.NounSchema {
 	schemas := map[string]domain.NounSchema{}
 	for i := range ops {
 		if ops[i].del {
@@ -432,6 +460,69 @@ func (s *Store) applyTreeStep(ctx context.Context, r domain.UndoNode, undo bool)
 			schemas[ops[i].rec.Kind] = sc
 		}
 	}
+	return schemas
+}
+
+func (s *Store) applyUndoOpsTx(ctx context.Context, tx *sql.Tx, r domain.UndoNode, ops []undoOp, schemas map[string]domain.NounSchema, undo bool, now time.Time) ([]domain.Event, error) {
+	skipCtx := withSkipUndoTree(ctx)
+	evKind, seqKey := "record.undone", "undoneSeq"
+	if !undo {
+		evKind, seqKey = "record.redone", "redoneSeq"
+	}
+	var emitted []domain.Event
+	for _, o := range ops {
+		payload := map[string]any{seqKey: o.ev.Seq}
+		if r.BatchID != "" {
+			payload["batchId"] = r.BatchID
+		}
+		var (
+			touches []touch
+			err     error
+		)
+		if o.del {
+			touches, err = s.deleteRecordTx(ctx, tx, o.ref)
+			payload["removed"] = o.ref.String()
+		} else {
+			touches, err = s.writeRestoredRecordTx(ctx, tx, o.rec, o.dropRef, o.rels, schemas[o.rec.Kind], now)
+			payload["restored"] = o.rec.Ref().String()
+		}
+		if err != nil {
+			return nil, err
+		}
+		logTouches(payload, touches)
+		ev, err := s.appendEventTx(skipCtx, tx, evKind, o.ref, payload)
+		if err != nil {
+			return nil, err
+		}
+		emitted = append(emitted, ev)
+	}
+	return emitted, nil
+}
+
+func formatUndoStepMessage(r domain.UndoNode, ops []undoOp, undo bool) string {
+	verb := "reverted"
+	if !undo {
+		verb = "redid"
+	}
+	if r.BatchID != "" && len(ops) > 1 {
+		return fmt.Sprintf("%s %d %s records (%s + %d sub-items)", verb, len(ops), ops[0].rec.Kind, ops[0].rec.Title(), len(ops)-1)
+	}
+	return verb + " " + r.Summary
+}
+
+func (s *Store) applyTreeStep(ctx context.Context, r domain.UndoNode, undo bool) (string, bool, error) {
+	ops, err := s.buildUndoOps(ctx, r, undo)
+	if err != nil {
+		return "", false, err
+	}
+	now := time.Now().UTC()
+	s.mu.Lock()
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return "", false, err
+	}
+	schemas := s.resolveUndoOpSchemasLocked(ctx, ops)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
@@ -456,34 +547,7 @@ func (s *Store) applyTreeStep(ctx context.Context, r domain.UndoNode, undo bool)
 		}
 		return "", false, err
 	}
-	evKind, seqKey := "record.undone", "undoneSeq"
-	if !undo {
-		evKind, seqKey = "record.redone", "redoneSeq"
-	}
-	var emitted []domain.Event
-	for _, o := range ops {
-		payload := map[string]any{seqKey: o.ev.Seq}
-		if r.BatchID != "" {
-			payload["batchId"] = r.BatchID
-		}
-		var touches []touch
-		if o.del {
-			touches, err = s.deleteRecordTx(ctx, tx, o.ref)
-			payload["removed"] = o.ref.String()
-		} else {
-			touches, err = s.writeRestoredRecordTx(ctx, tx, o.rec, o.dropRef, o.rels, schemas[o.rec.Kind], now)
-			payload["restored"] = o.rec.Ref().String()
-		}
-		if err != nil {
-			break
-		}
-		logTouches(payload, touches)
-		var ev domain.Event
-		if ev, err = s.appendEventTx(skipCtx, tx, evKind, o.ref, payload); err != nil {
-			break
-		}
-		emitted = append(emitted, ev)
-	}
+	emitted, err := s.applyUndoOpsTx(ctx, tx, r, ops, schemas, undo, now)
 	if err == nil {
 		nextCur := r.ID
 		if undo {
@@ -514,17 +578,8 @@ func (s *Store) applyTreeStep(ctx context.Context, r domain.UndoNode, undo bool)
 	if len(ops) == 0 {
 		return "", false, nil
 	}
-	verb := "reverted"
-	if !undo {
-		verb = "redid"
-	}
-	if r.BatchID != "" && len(ops) > 1 {
-		return fmt.Sprintf("%s %d %s records (%s + %d sub-items)", verb, len(ops), ops[0].rec.Kind, ops[0].rec.Title(), len(ops)-1), true, nil
-	}
-	return verb + " " + r.Summary, true, nil
+	return formatUndoStepMessage(r, ops, undo), true, nil
 }
-
-func (s *Store) undoStep(ctx context.Context) (string, error) { return s.walkUndoStep(ctx, true) }
 
 // Redo re-applies the active undone branch step along the branching undo/redo tree.
 func (s *Store) Redo(ctx context.Context) (string, error) { return s.walkUndoStep(ctx, false) }

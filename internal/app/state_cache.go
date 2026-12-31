@@ -259,7 +259,7 @@ func (a *App) ensurePersistedPaneRecord(rec domain.Record) domain.Record {
 	if rec.Kind != "pane" || rec.ID == "" || a.store == nil {
 		return rec
 	}
-	ctx := context.Background()
+	ctx := domain.WithBackgroundOrigin(context.Background(), "Mabuchii")
 	if existing, err := a.stored(ctx, rec.Ref()); err == nil {
 		return existing
 	}

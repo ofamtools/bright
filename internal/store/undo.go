@@ -4,15 +4,165 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Undo walks cleanly backward along the persistent branching undo/redo tree (multi-step, zero
-// ping-pong), keeping the undone node as parent.active_child_id so Redo (`ctrl+r`) steps forward.
-func (s *Store) Undo(ctx context.Context) (string, error) { return s.undoStep(ctx) }
+// ping-pong). When setting undo.user_only is enabled (default), only user-triggered mutations
+// are reverted, leaving interleaved non-user mutations intact; when disabled, any mutation is
+// reverted along the active branch.
+func (s *Store) Undo(ctx context.Context) (string, error) {
+	if !s.SettingBool(ctx, domain.UndoUserOnlySetting, true) {
+		return s.walkUndoStep(ctx, true)
+	}
+	return s.undoMatching(ctx, func(n domain.UndoNode) bool {
+		return n.IsUserTriggered()
+	}, func(hasOther bool) error {
+		if hasOther {
+			return errors.New("nothing to undo (only non-user changes remain; use record.undo_other to undo them)")
+		}
+		return errors.New("nothing to undo")
+	})
+}
+
+// UndoOther reverts the most recent non-user mutation along the active ancestor path without
+// disturbing user-triggered edits. originFilter optionally narrows the target to one canonical
+// non-user origin (agent, cli, mcp, pipeline, or system).
+func (s *Store) UndoOther(ctx context.Context, originFilter string) (string, error) {
+	want := strings.ToLower(strings.TrimSpace(originFilter))
+	if want != "" {
+		norm := domain.NormalizeMutationOrigin(want)
+		if norm == "" || norm == domain.MutationOriginUser {
+			return "", fmt.Errorf("invalid origin %q: want one of agent, cli, mcp, pipeline, system", originFilter)
+		}
+		want = norm
+	}
+	return s.undoMatching(ctx, func(n domain.UndoNode) bool {
+		if n.IsUserTriggered() {
+			return false
+		}
+		if want != "" {
+			return strings.EqualFold(strings.TrimSpace(n.Origin), want)
+		}
+		return true
+	}, func(hasOther bool) error {
+		if want != "" {
+			return fmt.Errorf("nothing to undo for origin %q", want)
+		}
+		if hasOther {
+			return errors.New("nothing to undo (only user changes remain; use record.undo to undo them)")
+		}
+		return errors.New("nothing to undo")
+	})
+}
+
+func (s *Store) undoMatching(ctx context.Context, match func(domain.UndoNode) bool, noneErr func(hasOther bool) error) (string, error) {
+	for {
+		r, isTip, hasOther, err := s.nextMatchingUndoStep(ctx, match)
+		if err != nil {
+			return "", err
+		}
+		if r.ID == "" {
+			return "", noneErr(hasOther)
+		}
+		var (
+			msg     string
+			applied bool
+		)
+		if isTip {
+			msg, applied, err = s.applyTreeStep(ctx, r, true)
+		} else {
+			msg, applied, err = s.applyInterleavedUndo(ctx, r)
+		}
+		if err != nil || applied {
+			return msg, err
+		}
+	}
+}
+
+func isAncestorWithSeqTx(ctx context.Context, tx *sql.Tx, r domain.UndoNode) (bool, error) {
+	var cur, root string
+	if err := readUndoState(ctx, tx, &cur, &root); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	seen := map[string]bool{}
+	for id := cur; id != "" && !seen[id]; {
+		seen[id] = true
+		n, err := readUndoNode(ctx, tx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if n.ID == r.ID {
+			return n.Seq == r.Seq, nil
+		}
+		id = n.ParentID
+	}
+	return false, nil
+}
+
+// applyInterleavedUndo reverts a non-tip ancestor node r in place while leaving descendant
+// nodes on the active path intact, detaching r as a side branch via takeOffUndoPathByIDTx.
+func (s *Store) applyInterleavedUndo(ctx context.Context, r domain.UndoNode) (string, bool, error) {
+	ops, err := s.buildUndoOps(ctx, r, true)
+	if err != nil {
+		return "", false, err
+	}
+	now := time.Now().UTC()
+	s.mu.Lock()
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return "", false, err
+	}
+	schemas := s.resolveUndoOpSchemasLocked(ctx, ops)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		s.mu.Unlock()
+		return "", false, err
+	}
+	valid, err := isAncestorWithSeqTx(ctx, tx, r)
+	if err != nil || !valid {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		if err == nil {
+			err = errors.New("undo history changed, retry the step")
+		}
+		return "", false, err
+	}
+	emitted, err := s.applyUndoOpsTx(ctx, tx, r, ops, schemas, true, now)
+	if err == nil {
+		err = takeOffUndoPathByIDTx(ctx, tx, r.ID)
+	}
+	if err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return "", false, err
+	}
+	if err := s.commitLocked(tx); err != nil {
+		s.mu.Unlock()
+		return "", false, err
+	}
+	s.mu.Unlock()
+	for _, ev := range emitted {
+		s.notify(ev)
+	}
+	if len(ops) == 0 {
+		return "", false, nil
+	}
+	return formatUndoStepMessage(r, ops, true), true, nil
+}
 
 func decodeEventRecord(raw any) (domain.Record, bool) {
 	if raw == nil {

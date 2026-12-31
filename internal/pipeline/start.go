@@ -302,40 +302,41 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	if old != nil {
 		err = takesFilesOf(RunArtifactsDir(e.store, old.ID), RunArtifactsDir(e.store, req.RunID))
 	}
+	pipeCtx := domain.WithBackgroundOrigin(ctx, "Pipeline")
 	if err == nil {
-		p.run, err = e.store.Create(ctx, "run", req.RunID, runProps)
+		p.run, err = e.store.Create(pipeCtx, "run", req.RunID, runProps)
 	}
 	if err != nil {
 		p.unlock()
 		return nil, err
 	}
-	_, _ = e.store.Patch(store.Automatic(ctx), pipeRec.Ref(), map[string]any{
+	_, _ = e.store.Patch(store.Automatic(pipeCtx), pipeRec.Ref(), map[string]any{
 		"status":    "running",
 		"lastRunId": p.run.ID,
 	})
-	_, _ = e.store.Relate(ctx, p.run.Ref(), "executes", pipeRec.Ref(), nil)
+	_, _ = e.store.Relate(pipeCtx, p.run.Ref(), "executes", pipeRec.Ref(), nil)
 	if by := p.run.StringProp("startedByRunId"); by != "" {
-		_, _ = e.store.Relate(ctx, p.run.Ref(), "child_of", domain.Ref{Kind: "run", ID: by}, nil)
+		_, _ = e.store.Relate(pipeCtx, p.run.Ref(), "child_of", domain.Ref{Kind: "run", ID: by}, nil)
 	}
 	if taskID != "" {
-		_, _ = e.store.Relate(ctx, p.run.Ref(), "tracks", domain.Ref{Kind: "task", ID: taskID}, nil)
-		if rootID, ok := e.store.DispatchedParentTask(ctx, taskID); ok {
-			_, _ = e.store.Relate(ctx, p.run.Ref(), "tracks", domain.Ref{Kind: "task", ID: rootID}, nil)
+		_, _ = e.store.Relate(pipeCtx, p.run.Ref(), "tracks", domain.Ref{Kind: "task", ID: taskID}, nil)
+		if rootID, ok := e.store.DispatchedParentTask(pipeCtx, taskID); ok {
+			_, _ = e.store.Relate(pipeCtx, p.run.Ref(), "tracks", domain.Ref{Kind: "task", ID: rootID}, nil)
 		}
 	}
-	p.projID, p.projTitle = resolveRunProject(ctx, e.store, taskID, pipelineID)
+	p.projID, p.projTitle = resolveRunProject(pipeCtx, e.store, taskID, pipelineID)
 	if p.projID != "" {
-		_, _ = e.store.Relate(ctx, p.run.Ref(), "in_project", domain.Ref{Kind: "project", ID: p.projID}, nil)
+		_, _ = e.store.Relate(pipeCtx, p.run.Ref(), "in_project", domain.Ref{Kind: "project", ID: p.projID}, nil)
 		if p.cwd == "" {
-			if pRec, perr := e.store.Get(ctx, domain.Ref{Kind: "project", ID: p.projID}); perr == nil {
+			if pRec, perr := e.store.Get(pipeCtx, domain.Ref{Kind: "project", ID: p.projID}); perr == nil {
 				p.cwd = strings.TrimSpace(pRec.StringProp("cwd"))
 			}
 		}
 	}
 	if old != nil {
-		e.takeWorktree(ctx, *old, p)
+		e.takeWorktree(pipeCtx, *old, p)
 	}
-	p.runContext, p.cancelRun = e.track(ctx, p.run.ID, p.advance)
+	p.runContext, p.cancelRun = e.track(pipeCtx, p.run.ID, p.advance)
 	if from := e.waiter(ctx, req); from != "" {
 		p.called = e.turns.call(from, p.run.ID)
 	}

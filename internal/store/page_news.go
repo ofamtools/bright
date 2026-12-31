@@ -13,12 +13,19 @@ type agentKey struct{}
 // ByAgent marks writes made with the returned context as those of an agent, or of anything
 // else that is not the owner's hand.
 func ByAgent(ctx context.Context) context.Context {
-	return context.WithValue(ctx, agentKey{}, true)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(context.WithValue(ctx, userKey{}, false), agentKey{}, true)
 }
 
 // IsByAgent reports whether ctx was marked as an agent (non-owner) context via ByAgent.
 func IsByAgent(ctx context.Context) bool {
-	return ctx != nil && ctx.Value(agentKey{}) != nil
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(agentKey{}).(bool)
+	return v
 }
 
 // pageContent are the properties of a page that the owner reads.
@@ -32,7 +39,7 @@ func stampPageNews(ctx context.Context, kind string, before, patch, props map[st
 		return
 	}
 	stamp := now.Format(time.RFC3339Nano)
-	agent := ctx.Value(agentKey{}) != nil
+	agent := IsByAgent(ctx)
 	switch {
 	case before == nil && agent:
 		props["unread"], props["news"], props["newsAt"] = true, domain.PageNew, stamp

@@ -21,11 +21,18 @@ type UndoNode struct {
 	Ref           Ref           `json:"ref"`
 	RecordTitle   string        `json:"recordTitle,omitempty"`
 	Summary       string        `json:"summary"`
+	Origin        string        `json:"origin,omitempty"`
+	OriginDetail  string        `json:"originDetail,omitempty"`
 	Changes       []FieldChange `json:"changes,omitempty"`
 	CreatedAt     time.Time     `json:"createdAt"`
 	OnActivePath  bool          `json:"onActivePath"`
 	StepsUp       int           `json:"stepsUp"`
 	StepsDown     int           `json:"stepsDown"`
+}
+
+// IsUserTriggered reports whether this undo node came from a user-triggered action.
+func (n UndoNode) IsUserTriggered() bool {
+	return IsUserMutationOrigin(n.Origin)
 }
 
 // DistanceLabel formats the tree distance from the current pointer to this node.

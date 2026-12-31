@@ -4,8 +4,10 @@ import (
 	"context"
 	"time"
 
+	"ofam.dev/mabuchii/internal/actionhistory"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // slowActionLimit ends an action that waits for another machine. Most have a shorter limit of their own.
@@ -27,6 +29,8 @@ func (a *App) runAway(id string, args map[string]any, limit time.Duration) {
 	ran, agents, ctx := ranAction{ID: id, Args: args, From: a.ui.currentPage()}, !a.queue.byUser(), context.Background()
 	if agents {
 		ctx = domain.WithOrigin(ctx, "app.send")
+	} else {
+		ctx = store.ByUser(actionhistory.WithSurface(ctx, "tui"))
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(ctx, limit)

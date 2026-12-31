@@ -332,6 +332,7 @@ func (s *Store) appendPreparedEventTx(ctx context.Context, tx *sql.Tx, stmt *sql
 	} else {
 		markAutomatic(ctx, payload)
 	}
+	markOrigin(ctx, payload)
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return domain.Event{}, err

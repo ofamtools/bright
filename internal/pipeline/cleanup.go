@@ -40,7 +40,7 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 // CleanupMergedWorktree is the same without force, for when nobody looks at it: what git ignores
 // and nothing can make again is copied first, and when that cannot be done the worktree stays.
 func CleanupMergedWorktree(ctx context.Context, st *store.Store, worktreeID string) (string, error) {
-	return cleanUp(ctx, st, worktreeID, false, KeptFolder(st))
+	return cleanUp(domain.WithBackgroundOrigin(ctx, "Pipeline"), st, worktreeID, false, KeptFolder(st))
 }
 
 // KeptFolder is where copies go that may not be in a git store.
@@ -423,7 +423,7 @@ func (t *timedCleanups) schedule(st *store.Store, worktreeID string, delay time.
 	if st == nil || worktreeID == "" || delay <= 0 {
 		return
 	}
-	ctx := context.Background()
+	ctx := domain.WithBackgroundOrigin(context.Background(), "Pipeline")
 	wt, err := st.Get(ctx, domain.Ref{Kind: "worktree", ID: worktreeID})
 	if err != nil || !wt.BoolProp("autoDelete") || wt.StringProp("status") == "removed" {
 		return

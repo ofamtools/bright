@@ -271,7 +271,7 @@ func New(opts Options) *App {
 // new output: persists pane.runStatus, updates active Feed turn status + clean summary,
 // and scans output for PRs, links, documents, code snippets, and agent questions.
 func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
-	ctx := context.Background()
+	ctx := domain.WithBackgroundOrigin(context.Background(), "Mabuchii")
 	props := map[string]any{
 		"harness":   info.Harness,
 		"model":     info.Model,

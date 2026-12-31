@@ -69,11 +69,11 @@ func (p *Page) drawHeader(scr *render.Screen, pal render.Palette, s page.Snapsho
 			Scope: "page", Kind: "filter", ID: filterKeys[i],
 		}) + 1
 	}
-	stats := fmt.Sprintf("%s · %d branches · %d forks", p.idx.countText(), p.tree.BranchCount, p.tree.ForkCount)
+	stats := fmt.Sprintf("%s · %d user · %d other · %d branches · %d forks", p.idx.countText(), p.idx.userCount, p.idx.otherCount, p.tree.BranchCount, p.tree.ForkCount)
 	statsX := max(cur+2, right-len(stats))
 	scr.DrawTruncated(statsX, y, max(0, right-statsX), stats, pal.Muted, pal.Bg, 0)
 
-	// Line 2: Current cursor summary ("On active <short> · <summary> · <age> · space drops a pin").
+	// Line 2: Current cursor summary ("On active <short> [origin] · <summary> · <age> · <distance>").
 	y++
 	if node, isRoot, ok := p.focusedNode(); ok {
 		br := p.idx.branchName(node.ID)
@@ -86,7 +86,11 @@ func (p *Page) drawHeader(scr *render.Screen, pal render.Palette, s page.Snapsho
 		}
 		at := scr.DrawText(x, y, right-x, "On ", pal.Muted, pal.Bg, 0)
 		at = scr.DrawText(at, y, right-at, br+" ", pal.Cyan, pal.Bg, vt.AttrBold)
-		at = scr.DrawText(at, y, right-at, short+" · ", pal.Amber, pal.Bg, 0)
+		at = scr.DrawText(at, y, right-at, short+" ", pal.Amber, pal.Bg, 0)
+		if oLbl, oTone := originBadge(node, isRoot); oLbl != "" {
+			at = scr.DrawBadge(at, y, right, oLbl, pal.Bg, pal.SemanticColor(oTone), true)
+		}
+		at = scr.DrawText(at, y, right-at, " · ", pal.Muted, pal.Bg, 0)
 		sum := cmp.Or(strings.TrimSpace(node.Summary), "Origin (initial state)")
 		age := "origin"
 		if !isRoot && !node.CreatedAt.IsZero() && s != nil {
@@ -115,6 +119,9 @@ func (p *Page) drawBottomSplit(scr *render.Screen, pal render.Palette, s page.Sn
 	badge, tone := nodeBadge(node, isRoot)
 	bx := scr.DrawText(lx, ly, lw, "NODE  ", pal.Blue, pal.Bg, vt.AttrBold)
 	bx = scr.DrawBadge(bx, ly, lx+lw, badge, pal.Bg, pal.SemanticColor(tone), true) + 1
+	if oLbl, oTone := originBadge(node, isRoot); oLbl != "" {
+		bx = scr.DrawBadge(bx, ly, lx+lw, oLbl, pal.Bg, pal.SemanticColor(oTone), true) + 1
+	}
 	if p.focusedHash() == p.idx.current() {
 		bx = scr.DrawBadge(bx, ly, lx+lw, "NOW", pal.Bg, pal.Emerald, true) + 1
 	}
@@ -136,6 +143,16 @@ func (p *Page) drawBottomSplit(scr *render.Screen, pal render.Palette, s page.Sn
 		}
 		at := scr.DrawText(lx, ly, min(10, lw), "Record  ", pal.Muted, pal.Bg, 0)
 		scr.DrawTruncated(at, ly, max(0, lx+lw-at), recLbl, pal.Cyan, pal.Bg, 0)
+		ly++
+	}
+	if ly < maxY && !isRoot {
+		oLbl, oTone := originBadge(node, false)
+		originTxt := oLbl
+		if detail := strings.TrimSpace(node.OriginDetail); detail != "" {
+			originTxt += " (" + detail + ")"
+		}
+		at := scr.DrawText(lx, ly, min(10, lw), "Origin  ", pal.Muted, pal.Bg, 0)
+		scr.DrawTruncated(at, ly, max(0, lx+lw-at), originTxt, pal.SemanticColor(oTone), pal.Bg, 0)
 		ly++
 	}
 	if ly < maxY {
@@ -166,10 +183,18 @@ func (p *Page) drawBottomSplit(scr *render.Screen, pal render.Palette, s page.Sn
 		}
 		ly++
 	}
-	if ly < maxY && !isRoot && !node.Ref.IsZero() {
-		scr.DrawBadgeHit(lx, ly, lx+lw, "o Open Record", pal.Cyan, pal.Surface, false, render.HitZone{
-			Scope: "page", Kind: "action", ID: "open_record",
-		})
+	if ly < maxY && !isRoot {
+		ax := lx
+		if !node.Ref.IsZero() {
+			ax = scr.DrawBadgeHit(ax, ly, lx+lw, "o Open Record", pal.Cyan, pal.Surface, false, render.HitZone{
+				Scope: "page", Kind: "action", ID: "open_record",
+			}) + 1
+		}
+		if p.idx.otherCount > 0 {
+			scr.DrawBadgeHit(ax, ly, lx+lw, "Undo Other", pal.Amber, pal.Surface, false, render.HitZone{
+				Scope: "page", Kind: "action", ID: "undo_other",
+			})
+		}
 	}
 
 	// Bottom-right: Property Diff (Compare's FILES column).
@@ -233,6 +258,7 @@ func (p *Page) drawFooter(scr *render.Screen, pal render.Palette, s page.Snapsho
 		page.KeyHint{Key: "o", Label: "open"},
 		page.KeyHint{Key: "f", Label: "filter"},
 		page.KeyHint{Action: "record.undo", Mode: "normal", Label: "undo"},
+		page.KeyHint{Action: "record.undo_other", Mode: "normal", Label: "undo other"},
 		page.KeyHint{Action: "record.redo", Mode: "normal", Label: "redo"},
 	)
 	right := pl.x + pl.w

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"ofam.dev/mabuchii/internal/actionhistory"
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
@@ -155,6 +156,9 @@ func actionSpecToTool(spec catalog.ActionSpec) ToolDefinition {
 
 // CallTool invokes a catalog action or live dynamic composed verb directly by MCP tool name.
 func (s *Server) CallTool(ctx context.Context, name string, args map[string]any) (dispatch.Result, error) {
+	if actionhistory.SurfaceFromContext(ctx) == "" {
+		ctx = actionhistory.WithSurface(ctx, "mcp")
+	}
 	return s.dispatcher.Execute(ctx, name, args)
 }
 

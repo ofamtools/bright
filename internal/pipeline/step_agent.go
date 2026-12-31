@@ -236,9 +236,10 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	if m.RepoID != "" {
 		paneProps["repoId"] = m.RepoID
 	}
-	_, _ = e.store.Upsert(ctx, "pane", info.ID, paneProps)
+	pipeCtx := domain.WithBackgroundOrigin(ctx, "Pipeline")
+	_, _ = e.store.Upsert(pipeCtx, "pane", info.ID, paneProps)
 	if taskID != "" {
-		_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: info.ID}, "works_on", domain.Ref{Kind: "task", ID: taskID}, nil)
+		_, _ = e.store.Relate(pipeCtx, domain.Ref{Kind: "pane", ID: info.ID}, "works_on", domain.Ref{Kind: "task", ID: taskID}, nil)
 	}
 	e.hears(advanceCh)
 	if onProgress != nil {

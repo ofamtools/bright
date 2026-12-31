@@ -18,6 +18,7 @@ import (
 // automatically stars and pins them (including promoting pre-existing artifacts) so
 // they float to the top of Hub & project context and are immediately reusable.
 func (e *Extractor) ScanUserPrompt(ctx context.Context, paneID, taskID, promptText string) ScanReport {
+	ctx = domain.WithBackgroundOrigin(ctx, "Signals")
 	cleaned := typedPrompt(promptText)
 	if e.store == nil || strings.TrimSpace(cleaned) == "" {
 		return ScanReport{}
@@ -68,6 +69,7 @@ func (e *Extractor) findExistingArtifact(ctx context.Context, kind, value string
 }
 
 func (e *Extractor) promoteExistingArtifact(ctx context.Context, existing domain.Record, paneID, taskID string) (domain.Record, bool, error) {
+	ctx = domain.WithBackgroundOrigin(ctx, "Signals")
 	if review.IsIgnoredRecord(ctx, e.store, existing, e.resolveProjectIDs(ctx, paneID, taskID)) {
 		return domain.Record{}, false, nil
 	}
@@ -108,6 +110,7 @@ func (e *Extractor) promoteExistingArtifact(ctx context.Context, existing domain
 // projects (matching `project.assign`'s `in_project` edge and `projectId` prop semantics).
 // Returns true if any new task or project attachment was added.
 func (e *Extractor) wire(ctx context.Context, ref domain.Ref, paneID, taskID string) bool {
+	ctx = domain.WithBackgroundOrigin(ctx, "Signals")
 	if e.store == nil || ref.IsZero() {
 		return false
 	}

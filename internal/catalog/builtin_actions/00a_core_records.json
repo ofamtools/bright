@@ -1012,11 +1012,37 @@
       "noun": "record",
       "verb": "undo",
       "title": "Undo last change",
-      "description": "Revert the most recent record mutation along the branching undo/redo tree.",
+      "description": "Revert the most recent user-triggered record mutation along the branching undo/redo tree (opt-out: undo.user_only).",
       "tier": "atomic",
       "mode": "normal",
       "defaultKey": "u",
-      "shortLabel": "undo"
+      "shortLabel": "undo",
+      "effect": "write"
+    },
+    {
+      "id": "record.undo_other",
+      "noun": "record",
+      "verb": "undo_other",
+      "title": "Undo last non-user change",
+      "description": "Revert the most recent non-user record mutation (agent, CLI, MCP, pipeline, or system) along the undo tree without disturbing user edits.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "undo other",
+      "effect": "write",
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "enum": [
+            "agent",
+            "cli",
+            "mcp",
+            "pipeline",
+            "system"
+          ],
+          "description": "Optional non-user origin filter (agent, cli, mcp, pipeline, or system)"
+        }
+      ]
     },
     {
       "id": "record.redo",

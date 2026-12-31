@@ -66,12 +66,12 @@ func readUndoState(ctx context.Context, db querier, cur, root *string) error {
 	return db.QueryRowContext(ctx, `SELECT current_node_id, root_active_child_id FROM undo_state WHERE id=1`).Scan(cur, root)
 }
 
-const undoSelect = `SELECT id, parent_id, active_child_id, event_seq, batch_id, kind, ref_kind, ref_id, summary, created_at FROM undo_nodes `
+const undoSelect = `SELECT id, parent_id, active_child_id, event_seq, batch_id, kind, ref_kind, ref_id, summary, origin, origin_detail, created_at FROM undo_nodes `
 
 func scanUndoNode(row interface{ Scan(...any) error }) (domain.UndoNode, error) {
 	var r domain.UndoNode
 	var ts string
-	err := row.Scan(&r.ID, &r.ParentID, &r.ActiveChildID, &r.Seq, &r.BatchID, &r.Kind, &r.Ref.Kind, &r.Ref.ID, &r.Summary, &ts)
+	err := row.Scan(&r.ID, &r.ParentID, &r.ActiveChildID, &r.Seq, &r.BatchID, &r.Kind, &r.Ref.Kind, &r.Ref.ID, &r.Summary, &r.Origin, &r.OriginDetail, &ts)
 	r.CreatedAt, _ = time.Parse(time.RFC3339Nano, ts)
 	return r, err
 }
@@ -199,4 +199,32 @@ func (s *Store) nextUndoStep(ctx context.Context, undo bool) (domain.UndoNode, e
 		return err
 	})
 	return next, err
+}
+
+// nextMatchingUndoStep walks the active ancestor chain from current_node_id toward root
+// and returns the nearest ancestor satisfying match. isTip reports whether that node is
+// current_node_id itself; hasOther reports whether any non-matching nodes sit on the chain.
+func (s *Store) nextMatchingUndoStep(ctx context.Context, match func(domain.UndoNode) bool) (target domain.UndoNode, isTip bool, hasOther bool, err error) {
+	err = s.withUndoTree(ctx, func(db querier, cur, _ string) error {
+		seen := map[string]bool{}
+		for id := cur; id != "" && !seen[id]; {
+			seen[id] = true
+			n, rerr := readUndoNode(ctx, db, id)
+			if errors.Is(rerr, sql.ErrNoRows) {
+				return nil
+			}
+			if rerr != nil {
+				return rerr
+			}
+			if match(n) {
+				target = n
+				isTip = (n.ID == cur)
+				return nil
+			}
+			hasOther = true
+			id = n.ParentID
+		}
+		return nil
+	})
+	return target, isTip, hasOther, err
 }

@@ -711,6 +711,7 @@ func (s *Store) Events(ctx context.Context, limit int) ([]domain.Event, error) {
 func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref domain.Ref, payload map[string]any) (domain.Event, error) {
 	now := time.Now().UTC()
 	markAutomatic(ctx, payload)
+	markOrigin(ctx, payload)
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return domain.Event{}, err

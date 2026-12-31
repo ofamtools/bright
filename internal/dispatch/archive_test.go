@@ -23,6 +23,7 @@ func TestRecordDeleteArchivesByDefaultAndRestores(t *testing.T) {
 
 	cat := catalog.NewDefault()
 	disp := New(st, cat, nil, nil)
+	disp.SetOwner(func() bool { return true })
 
 	created, err := disp.Execute(ctx, "task.create", map[string]any{"title": "Keep in archive"})
 	if err != nil {
@@ -112,6 +113,7 @@ func TestDefaultHarnessSettingAppliesEverywhere(t *testing.T) {
 
 	cat := catalog.NewDefault()
 	disp := New(st, cat, nil, nil)
+	disp.SetOwner(func() bool { return true })
 
 	taskRes, err := disp.Execute(ctx, "task.create", map[string]any{"title": "OMP default task"})
 	if err != nil {
@@ -150,6 +152,7 @@ func TestRecordDeleteLaneArchivesSubtreeBottomUpAndUndoesAsOne(t *testing.T) {
 	}
 	cat := catalog.NewDefault()
 	disp := New(st, cat, nil, nil)
+	disp.SetOwner(func() bool { return true })
 
 	root, _ := st.Create(ctx, "lane", "lane-root", map[string]any{"title": "Root Lane", "laneStatus": "done"})
 	mid, _ := st.Create(ctx, "lane", "lane-mid", map[string]any{"title": "Mid Lane", "parentId": root.ID, "laneStatus": "done"})

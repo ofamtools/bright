@@ -17,6 +17,7 @@ import (
 // properties (`captureSource: "hook"`) so hook updates take precedence over raw VT
 // bottom-of-terminal snapshots, while coalescing cleanly with recent pane captures.
 func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResult {
+	ctx = domain.WithBackgroundOrigin(ctx, "Signals")
 	if pane := e.paneOf(ctx, ev); pane != strings.TrimSpace(ev.PaneID) {
 		ev.PaneID, ev.TaskID, ev.LaneID = pane, "", ""
 	}

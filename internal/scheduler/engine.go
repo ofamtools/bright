@@ -163,6 +163,7 @@ func (e *Engine) step(ctx context.Context, now time.Time, tickPomo bool) (time.D
 }
 
 func (e *Engine) tickPomodoros(ctx context.Context, advance bool) (changed, active bool) {
+	ctx = domain.WithBackgroundOrigin(ctx, "Schedule")
 	pomos, err := e.store.List(ctx, domain.Query{Kind: "pomodoro"})
 	if err != nil {
 		return false, false
@@ -203,6 +204,7 @@ func (e *Engine) tickPomodoros(ctx context.Context, advance bool) (changed, acti
 }
 
 func (e *Engine) tickSchedules(ctx context.Context, now time.Time) (changed bool, nextDelay time.Duration) {
+	ctx = domain.WithBackgroundOrigin(ctx, "Schedule")
 	nextDelay = safetyInterval
 	scheds, err := e.store.List(ctx, domain.Query{Kind: "schedule"})
 	if err != nil {
@@ -279,8 +281,9 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 	setDefault("taskId", sc.StringProp("taskId"))
 	setDefault("id", sc.StringProp("paneId"))
 
-	_, execErr := e.invoke(domain.WithOrigin(ctx, "Schedule: "+sc.Title()), action, args)
-	if fresh, err := e.store.Get(ctx, sc.Ref()); err == nil {
+	schedCtx := domain.WithBackgroundOrigin(ctx, "Schedule: "+sc.Title())
+	_, execErr := e.invoke(schedCtx, action, args)
+	if fresh, err := e.store.Get(schedCtx, sc.Ref()); err == nil {
 		sc = fresh // the action, or someone while it ran, can have changed the schedule
 	}
 	runCount, maxRuns := sc.IntProp("runCount")+1, sc.IntProp("maxRuns")
@@ -289,7 +292,7 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 	if execErr != nil {
 		lastStatus = "error: " + execErr.Error()
 	}
-	_, _ = e.store.Patch(ctx, sc.Ref(), map[string]any{
+	_, _ = e.store.Patch(schedCtx, sc.Ref(), map[string]any{
 		"runCount":   runCount,
 		"enabled":    enabled,
 		"lastRunAt":  now.UTC().Format(time.RFC3339),

@@ -63,6 +63,7 @@ func (e *Extractor) Settle(ctx context.Context, paneID string) {
 }
 
 func (e *Extractor) settle(ctx context.Context, paneID string, end *ending) {
+	ctx = domain.WithBackgroundOrigin(ctx, "Signals")
 	pane, _ := e.paneRecord(ctx, paneID)
 	over := pane.StringProp("runStatus") == "exited"
 	finder := turntext.NewFinder(ctx, e.store, transcript.Tail)
