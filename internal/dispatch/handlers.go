@@ -30,10 +30,10 @@ import (
 
 type actionHandlerFunc func(d *Dispatcher, ctx context.Context, actionID string, args map[string]any) (Result, error)
 
-var routedActions map[string]actionHandlerFunc
+// Made here and not in an init: Go runs the inits by file name, and several files add to it.
+var routedActions = map[string]actionHandlerFunc{}
 
 func init() {
-	routedActions = map[string]actionHandlerFunc{}
 	add := func(fn actionHandlerFunc, ids ...string) {
 		for _, id := range ids {
 			routedActions[id] = fn
