@@ -165,23 +165,8 @@ func (d painter) pill(x, y, right int, pill board.Pill) int {
 }
 
 func (d painter) bar(x, y, w, share int, tone vt.Color) {
-	at, ok := d.at(y)
-	if !ok {
-		return
-	}
-	filled := min(share, 100) * w / 100
-	if share > 0 && filled == 0 {
-		filled = 1
-	}
-	if share >= 100 {
-		filled = w
-	}
-	for i := range w {
-		cell := vt.Cell{Rune: '▱', FG: d.pal.Muted, BG: d.bg, Width: 1}
-		if i < filled {
-			cell.Rune, cell.FG = '▰', tone
-		}
-		d.scr.SetCell(x+i, at, cell)
+	if at, ok := d.at(y); ok {
+		d.scr.DrawSlantedBar(x, at, w, share, tone, d.pal.Muted, d.bg)
 	}
 }
 

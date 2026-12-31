@@ -7,52 +7,53 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/defs/fieldval"
+	"ofam.dev/o-tui/value"
 )
 
 type (
-	Ref        = fieldval.Ref
-	Origin     = fieldval.Origin
-	ValueKind  = fieldval.ValueKind
-	FieldValue = fieldval.FieldValue
-	Field      = fieldval.Field
+	Ref        = value.Ref
+	Origin     = value.Origin
+	ValueKind  = value.ValueKind
+	FieldValue = value.FieldValue
+	Field      = value.Field
 	Problem    = fieldval.Problem
 	Surface    = fieldval.Surface
 )
 
 const (
-	OriginBuiltin             = fieldval.OriginBuiltin
-	OriginOwner               = fieldval.OriginOwner
-	OriginExtension           = fieldval.OriginExtension
-	OriginInherited           = fieldval.OriginInherited
+	OriginBuiltin             = value.OriginBuiltin
+	OriginOwner               = value.OriginOwner
+	OriginExtension           = value.OriginExtension
+	OriginInherited           = value.OriginInherited
 	BackendOnly               = fieldval.BackendOnly
 	WindowOnly                = fieldval.WindowOnly
 	WindowWithBackendFallback = fieldval.WindowWithBackendFallback
 
-	Absent = fieldval.Absent
-	Null   = fieldval.Null
-	Empty  = fieldval.Empty
-	Bool   = fieldval.Bool
-	Int    = fieldval.Int
-	Float  = fieldval.Float
-	Text   = fieldval.Text
-	Time   = fieldval.Time
-	RefTo  = fieldval.RefTo
-	List   = fieldval.List
-	Object = fieldval.Object
+	Absent = value.Absent
+	Null   = value.Null
+	Empty  = value.Empty
+	Bool   = value.Bool
+	Int    = value.Int
+	Float  = value.Float
+	Text   = value.Text
+	Time   = value.Time
+	RefTo  = value.RefTo
+	List   = value.List
+	Object = value.Object
 )
 
 var (
-	AbsentValue = fieldval.AbsentValue
-	NullValue   = fieldval.NullValue
-	EmptyValue  = fieldval.EmptyValue
-	BoolValue   = fieldval.BoolValue
-	IntValue    = fieldval.IntValue
-	FloatValue  = fieldval.FloatValue
-	TextValue   = fieldval.TextValue
-	TimeValue   = fieldval.TimeValue
-	RefValue    = fieldval.RefValue
-	ListValue   = fieldval.ListValue
-	ObjectValue = fieldval.ObjectValue
+	AbsentValue = value.AbsentValue
+	NullValue   = value.NullValue
+	EmptyValue  = value.EmptyValue
+	BoolValue   = value.BoolOf
+	IntValue    = value.Int64Of
+	FloatValue  = value.FloatOf
+	TextValue   = value.TextOf
+	TimeValue   = value.TimeOf
+	RefValue    = value.RefOf
+	ListValue   = func(items []FieldValue) FieldValue { return value.ListOf(items...) }
+	ObjectValue = func(fields []Field) FieldValue { return value.ObjectOf(fields...) }
 )
 
 // Definitions is the 8-method subsystem facade for validated layered definitions.
