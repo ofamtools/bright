@@ -76,3 +76,83 @@ func TestCardOnAPaneShowsItsTurns(t *testing.T) {
 		})
 	}
 }
+
+// dotOwners notes of which records the dots are asked for.
+type dotOwners struct {
+	fakeSnap
+	asked map[domain.Ref]bool
+}
+
+func (d dotOwners) Dots(rec domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	d.asked[rec.Ref()] = true
+	return d.fakeSnap.Dots(rec)
+}
+
+// A pane with turns opens as its newest turn: it is marked read, h and l page through all turns
+// of the pane, and the dots are those of the turn. That holds when the filters of Feed leave
+// the pane out, and wherever Feed itself was paged to.
+func TestCardOnAPanePagesItsTurns(t *testing.T) {
+	area := render.Rect{W: 110, H: 32}
+	at := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	pane := domain.Record{ID: "pane-1", Kind: "pane", Props: map[string]any{"title": "Checkout"}}
+	older := domain.Record{ID: "tr-old", Kind: "turn", CreatedAt: at, Props: map[string]any{
+		"prompt": "Older question", "response": "Older reply", "paneId": "pane-1", "status": "done"}}
+	newer := domain.Record{ID: "tr-new", Kind: "turn", CreatedAt: at.Add(time.Minute), Props: map[string]any{
+		"prompt": "Newest question", "response": "Newest reply", "paneId": "pane-1", "status": "done", "unread": true}}
+	for _, tc := range []struct {
+		name  string
+		flags map[string]bool
+		paged int
+	}{
+		{"listed", nil, 0},
+		{"feed on the older turn", nil, 1},
+		{"left out by the live filter", map[string]bool{"feed.hide_exited_panes": true}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := dotOwners{asked: map[domain.Ref]bool{}, fakeSnap: fakeSnap{
+				records:  map[string][]domain.Record{"pane": {pane}, "turn": {older, newer}},
+				dotFocus: -1, flags: tc.flags,
+			}}
+			full, spec := Specs(composer.New())
+			p, m := full.New(), spec.New()
+			for range tc.paged {
+				p.Do(page.Column{Step: -1}, s)
+			}
+			shows := func(turn domain.Record, pager string) {
+				t.Helper()
+				if got := m.Facts(s).Focused.Ref(); got != turn.Ref() {
+					t.Fatalf("the card is on %s, want %s", got, turn.Ref())
+				}
+				clear(s.asked)
+				m.Do(page.Settle{W: area.W, H: area.H}, s)
+				scr := render.NewScreen(area.W, area.H)
+				m.Draw(page.Canvas{Screen: scr, Area: area, Palette: render.DefaultPalette(), Live: true}, s)
+				var body strings.Builder
+				for y := range area.H {
+					body.WriteString(renderFeedRow(scr, y) + "\n")
+				}
+				for _, want := range []string{pager, turn.StringProp("response")} {
+					if !strings.Contains(body.String(), want) {
+						t.Fatalf("%q is missing:\n%s", want, body.String())
+					}
+				}
+				if len(s.asked) != 1 || !s.asked[turn.Ref()] {
+					t.Fatalf("dots of %v, want only those of %s", s.asked, turn.Ref())
+				}
+			}
+			read := false
+			for _, eff := range m.Do(page.Show{Record: pane}, s) {
+				patch, ok := eff.(page.Patch)
+				read = read || ok && patch.Ref == newer.Ref() && patch.Props["unread"] == false
+			}
+			if !read {
+				t.Fatal("opening the card must mark its turn read")
+			}
+			shows(newer, "‹2/2› h/l")
+			m.Do(page.Command{Name: "left"}, s)
+			shows(older, "‹1/2› h/l")
+			m.Do(page.Command{Name: "right"}, s)
+			shows(newer, "‹2/2› h/l")
+		})
+	}
+}

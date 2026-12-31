@@ -425,3 +425,26 @@ func TestFeedSideFocusOptOutSetting(t *testing.T) {
 		t.Fatalf("stacked layout must disable sideFocusEnabled, got %+v", f.Extra)
 	}
 }
+
+// The agents that an orchestrator has spawned, and shells that are gone, are no side shells.
+func TestSideShellsAreOpenShellsOnly(t *testing.T) {
+	kid := func(id, harness, status string, archived bool) domain.Record {
+		return domain.Record{ID: id, Kind: "pane", Props: map[string]any{
+			"title": id, "harness": harness, "runStatus": status, "parentId": "p-a", "archived": archived}}
+	}
+	others := []domain.Record{
+		kid("w1", "claude", "running", false), kid("w2", "codex", "idle", false), kid("w3", "antigravity", "running", false),
+		kid("w4", "opencode", "needs_input", false), kid("w5", "claude", "exited", false),
+		kid("gone", "shell", "exited", false), kid("put-away", "shell", "idle", true),
+	}
+	fullSpec, _ := Specs(composer.New())
+	p := fullSpec.New().(*Page)
+	s := fakeSnap{children: map[string][]domain.Record{"p-a": others}}
+	if first, extra := p.childPanes("p-a", s); first != nil || len(extra) != 0 {
+		t.Fatalf("without an open shell: %v and %d more, want none", first, len(extra))
+	}
+	s.children["p-a"] = append(others, kid("sh", "zsh", "idle", false))
+	if first, extra := p.childPanes("p-a", s); first == nil || first.ID != "sh" || len(extra) != 0 {
+		t.Fatalf("with one open shell: %v and %d more, want only sh", first, len(extra))
+	}
+}

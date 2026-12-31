@@ -43,6 +43,12 @@ func (p *Page) resetSideFocus() {
 	p.extraIdx = 0
 }
 
+// isSideShell is true for a shell or an editor (which runs in a shell) that is still open. The
+// agents that a pane has spawned are its children too, but no side shells.
+func isSideShell(pane domain.Record) bool {
+	return domain.IsShellHarness(pane.StringProp("harness")) && pane.StringProp("runStatus") != "exited" && !pane.BoolProp("archived")
+}
+
 func (p *Page) baseChildPanes(parentPaneID string, s page.Snapshot) []domain.Record {
 	family, ok := s.(page.PaneFamily)
 	if !ok || parentPaneID == "" {
@@ -52,7 +58,7 @@ func (p *Page) baseChildPanes(parentPaneID string, s page.Snapshot) []domain.Rec
 	liveOnly := p.isLiveOnly(s)
 	var kids []domain.Record
 	for _, rec := range all {
-		if liveOnly && !s.PaneAlive(rec.ID) {
+		if !isSideShell(rec) || liveOnly && !s.PaneAlive(rec.ID) {
 			continue
 		}
 		kids = append(kids, rec)

@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
+	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 )
 
@@ -237,7 +238,7 @@ func (x *reader) readTurns() {
 			continue
 		}
 		pane := turn.StringProp("paneId")
-		if turn.BoolProp("unread") && !busy(turn.StringProp("status")) {
+		if panenav.IsFinishedUnreadTurn(turn) {
 			if pane != "" { // turns without a pane are each their own job
 				x.paneNews[pane] = append(x.paneNews[pane], turn.ID)
 			}

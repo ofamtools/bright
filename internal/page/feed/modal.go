@@ -156,6 +156,11 @@ func markReadEffects(rec domain.Record, base ...page.Effect) []page.Effect {
 func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if show, ok := in.(page.Show); ok {
 		rec := show.Record
+		if rec.Kind == "pane" { // its newest turn stands for it; only a pane without turns stays a pane
+			if turns := turnsForCard(rec, s); len(turns) > 0 {
+				rec = turns[0]
+			}
+		}
 		m.ref = rec.Ref()
 		m.view = m.page.cardViewMode(rec)
 		m.scroll = 0
@@ -457,7 +462,7 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 	hx += runewidth.StringWidth(titleStr) + 1
 	statusPill := badge(strings.ToUpper(status))
 	if rec.Kind == "turn" {
-		if pTurns, pOff := m.page.paneTurns(rec, s); len(pTurns) > 1 {
+		if pTurns, pOff := m.page.cardTurns(rec, s); len(pTurns) > 1 {
 			pagerPill = badge(fmt.Sprintf("‹%d/%d› h/l", len(pTurns)-pOff, len(pTurns)))
 		}
 	}
@@ -570,7 +575,7 @@ func (m *Card) paintModalBody(at declarative.Place) {
 			}
 			rowY += shown
 		}
-		if primaryShell != nil && primaryShell.StringProp("runStatus") != "exited" && rowY+2 < mainBody.Y+mainBody.H {
+		if primaryShell != nil && rowY+2 < mainBody.Y+mainBody.H {
 			rowY++
 			c.Screen.DrawTruncated(mainBody.X, rowY, mainBody.W, "SIDE SHELL: ▸ "+primaryShell.Title()+" ("+cmp.Or(primaryShell.StringProp("runStatus"), "idle")+")", pal.Cyan, pal.Surface, vt.AttrBold)
 			if len(extraPanes) > 0 && rowY+1 < mainBody.Y+mainBody.H {

@@ -206,6 +206,20 @@ func (p *Page) paneTurns(tr domain.Record, s page.Snapshot) ([]domain.Record, in
 	return group, p.turnIdx(pid, group, s)
 }
 
+// cardTurns is the turns that h and l page through from rec, and which of them rec is: those
+// that Feed lists or, when its filters leave rec out, all turns of the pane. Do not change the slice.
+func (p *Page) cardTurns(rec domain.Record, s page.Snapshot) ([]domain.Record, int) {
+	isRec := func(t domain.Record) bool { return t.ID == rec.ID }
+	if pid := rec.StringProp("paneId"); pid != "" {
+		listed := p.turnGroups(s).of(pid)
+		if at := slices.IndexFunc(listed, isRec); at >= 0 {
+			return listed, at
+		}
+	}
+	all := turnsForCard(rec, s)
+	return all, max(0, slices.IndexFunc(all, isRec))
+}
+
 // filteredTurns is the turn of each card, in order.
 func (p *Page) filteredTurns(s page.Snapshot) []domain.Record {
 	reply, open := s.Replying()
