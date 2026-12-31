@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.410",
+  "date": "2026-12-31",
+  "summary": "Product-Readiness: Fix & clear 3 known-failures tests (4 -> 1)",
+  "changes": [
+    {
+      "text": "Product-Readiness: Fix & clear 3 known-failures tests (4 -> 1)",
+      "look": "Updates stale Dec-24 layout/outliner expectations in TestIdleComposerIsOneLine, TestComposerSwitchesToTheThread, and TestTasksDrawerFocusAndOutlinerEditing and removes all 3 from scripts/known-failure"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.409",
   "date": "2026-12-31",
   "summary": "SSOT Wave E2: Burn 105 hardcoded ui_key_debt hints across 10 page packages",
