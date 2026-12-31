@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.434","since":"v0.3.433",
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_inspector_prev_turn_while_waiting","title":"Dashboard Inspector Previous Turn While Waiting","value":true}}
+]},
 {"version":"v0.3.433","since":"v0.3.432",
 "settings":[
 {"what":"new","now":{"id":"cache.dots_max_entries","title":"Dot View Cache Entries","value":512}}

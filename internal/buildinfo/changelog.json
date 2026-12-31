@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.434",
+  "date": "2026-12-31",
+  "summary": "Dashboard Inspector: show previous prompt & answer while waiting",
+  "changes": [
+    {
+      "text": "Dashboard Inspector: show previous prompt & answer while waiting",
+      "look": "When a pane's newest turn is still waiting for a response, Dashboard's Panes and Agent Tasks inspector now shows the previous answered prompt and response underneath the waiting prompt (opt-out: ui.da"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.433",
   "date": "2026-12-31",
   "summary": "Perf Wave 2: TUI frame memoization, 2GB RSS leak fixes & alloc/memory guardrails",
