@@ -70,7 +70,7 @@ func (e Entry) linked(all []domain.Record, earlier domain.Record) Entry {
 	if e.RepairRoot = strings.TrimSpace(e.RepairRoot); e.RepairRoot == "" {
 		e.RepairRoot = e.RepairOf
 		for _, r := range all {
-			if r.StringProp("releaseTag") == e.RepairOf && r.StringProp("repairRoot") != "" {
+			if r.StringProp(domain.EntryOutIn) == e.RepairOf && r.StringProp("repairRoot") != "" {
 				e.RepairRoot = r.StringProp("repairRoot")
 			}
 		}

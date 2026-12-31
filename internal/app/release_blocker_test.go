@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestFocusableBrandOpensAboutAndCompactToggleFoldsNav(t *testing.T) {
@@ -42,10 +43,25 @@ func TestFocusableBrandOpensAboutAndCompactToggleFoldsNav(t *testing.T) {
 	}
 }
 
+// The queue and the pipelines that the alert is about here. It knows them only from the data.
+const (
+	releaseQueueID  = "goes-out"
+	releasePipeline = "make-it"
+	updatePipeline  = "swap-it"
+)
+
+// addReleaseQueue has the settings name a queue and an update of its own.
+func (u *pageTabsUI) addReleaseQueue(props map[string]any) {
+	props["runPipelineId"] = releasePipeline
+	u.set("setting", domain.ReleaseQueueSetting, "value", releaseQueueID)
+	u.set("setting", domain.UpdatePipelineSetting, "value", updatePipeline)
+	u.add("queue", releaseQueueID, props)
+}
+
 func TestReleaseBlockerShowsRedGradientAndFixPickerResolvesIt(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
-	u.add("queue", releaseQueueID, map[string]any{
-		"title":       "Release Mabuchii",
+	u.addReleaseQueue(map[string]any{
+		"title":       "Everything goes out",
 		"held":        true,
 		"blockReason": "Protected local build v0.3.256-local from being overwritten by v0.3.257",
 	})
@@ -152,11 +168,12 @@ func TestReleaseBlockerDuringUpgrade(t *testing.T) {
 		pipeline, status string
 		version          buildinfo.VersionStatus
 	}{
-		{"release-what-is-ready", "running", buildinfo.VersionStatus{NotUpgraded: "restarting"}},
-		{"update-what-runs", "queued", buildinfo.VersionStatus{DataNotReady: "reconnecting"}},
+		{releasePipeline, "running", buildinfo.VersionStatus{NotUpgraded: "restarting"}},
+		{updatePipeline, "queued", buildinfo.VersionStatus{DataNotReady: "reconnecting"}},
 	} {
 		t.Run(tc.pipeline, func(t *testing.T) {
 			u := newSideTabsUI(t, 180, 40)
+			u.addReleaseQueue(map[string]any{"title": "Everything goes out"})
 			u.add("run", "upgrade", map[string]any{"pipelineId": tc.pipeline, "status": "passed"})
 			u.a.refreshCacheIfNeeded()
 			u.a.setVersionStatusCache(tc.version, nil)
@@ -185,7 +202,8 @@ func TestReleaseBlockerDuringUpgrade(t *testing.T) {
 func TestReleaseBlockerImmediateDuringDaemonGrace(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.a.setVersionStatusCache(buildinfo.VersionStatus{NotUpgraded: "restarting"}, nil)
-	u.add("run", "release", map[string]any{"pipelineId": "release-what-is-ready", "status": "failed"})
+	u.addReleaseQueue(map[string]any{"title": "Everything goes out"})
+	u.add("run", "release", map[string]any{"pipelineId": releasePipeline, "status": "failed"})
 	want := func(kind string) {
 		t.Helper()
 		u.a.refreshCacheIfNeeded()
@@ -196,6 +214,6 @@ func TestReleaseBlockerImmediateDuringDaemonGrace(t *testing.T) {
 	want("failed_run")
 	u.add("queue_entry", "entry-waits-1", map[string]any{"queueId": releaseQueueID, "state": "waits_for_you", "title": "Waiting branch"})
 	want("waiting_entry")
-	u.add("queue", releaseQueueID, map[string]any{"title": "Release Mabuchii", "held": true})
+	u.set("queue", releaseQueueID, "held", true)
 	want("held")
 }

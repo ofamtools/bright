@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,7 +21,6 @@ import (
 const (
 	releaseBlockerAlertSetting = "ui.release_blocker_alert"
 	releaseBlockerGraceSetting = "ui.release_blocker_grace_sec"
-	releaseQueueID             = "bright-goes-out"
 )
 
 type releaseBlocker struct {
@@ -69,6 +69,20 @@ func (a *App) redGradientEdge(w int, pal render.Palette, now time.Time) (render.
 	return render.NewLoop(colors, part, turn), moves
 }
 
+// releaseQueue is the queue with this ID, or else one that has releases in its name.
+func (a *App) releaseQueue(id string) (domain.Record, bool) {
+	var named domain.Record
+	for q := range a.lib.cachedRecords("queue") {
+		if id != "" && q.ID == id {
+			return q, true
+		}
+		if strings.Contains(strings.ToLower(q.Title()), "release") {
+			named = q
+		}
+	}
+	return named, named.ID != ""
+}
+
 // releaseBlocker inspects live cached queues, entries, release runs, and version status to report
 // whether anything is blocking Bright/Mabuchii from releasing.
 func (a *App) releaseBlocker() (releaseBlocker, bool) {
@@ -89,17 +103,8 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 		a.daemonBlockerSince = now
 	}
 
-	var relQueue domain.Record
-	hasQueue := false
-	for q := range a.lib.cachedRecords("queue") {
-		if q.ID == releaseQueueID || strings.Contains(strings.ToLower(q.Title()), "release") {
-			relQueue, hasQueue = q, true
-			if q.ID == releaseQueueID {
-				break
-			}
-		}
-	}
-	qid := releaseQueueID
+	qid := a.ui.settingValue(domain.ReleaseQueueSetting, "")
+	relQueue, hasQueue := a.releaseQueue(qid)
 	if hasQueue {
 		qid = relQueue.ID
 		if reason := strings.TrimSpace(relQueue.StringProp("blockReason")); reason != "" {
@@ -151,6 +156,8 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 	}
 	grace := time.Duration(a.ui.settingInt(releaseBlockerGraceSetting, 15)) * time.Second
 	upgrading := false
+	// The queue says what releases, and a setting what updates the daemon after it.
+	releasing := []string{relQueue.StringProp("runPipelineId"), a.ui.settingValue(domain.UpdatePipelineSetting, "")}
 	var latestRun domain.Record
 	hasRun := false
 	for r := range a.lib.cachedRecords("run") {
@@ -158,7 +165,7 @@ func (a *App) releaseBlocker() (releaseBlocker, bool) {
 			continue
 		}
 		pid := r.StringProp("pipelineId")
-		if pid != "release-what-is-ready" && pid != "update-what-runs" {
+		if pid == "" || !slices.Contains(releasing, pid) {
 			continue
 		}
 		// The pipeline patches status on completion, advancing UpdatedAt.

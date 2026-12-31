@@ -63,11 +63,11 @@ func (d *Dispatcher) dispatchQueue(ctx context.Context, actionID string, args ma
 		}
 		return Result{ActionID: actionID, Message: msg, Done: sum}, nil
 	case "queue.check_stalled":
-		sum, err := d.workQueueRunner().CheckStalledReleaseQueues(ctx, time.Now().UTC(), id, boolArg(args, "force", false))
+		sum, err := d.workQueueRunner().CheckStalledQueues(ctx, time.Now().UTC(), id, boolArg(args, "force", false))
 		if err != nil {
 			return Result{}, err
 		}
-		msg := fmt.Sprintf("Checked %d release queue(s): spawned %d drain agent(s)", sum.Checked, sum.Spawned)
+		msg := fmt.Sprintf("Checked %d queue(s): spawned %d drain agent(s)", sum.Checked, sum.Spawned)
 		if len(sum.Outcomes) == 1 && sum.Outcomes[0].Status != "" {
 			msg = fmt.Sprintf("%s: %s", sum.Outcomes[0].Title, sum.Outcomes[0].Status)
 		}
@@ -281,7 +281,7 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 	}
 	rec, err = d.alertRepeatedRepair(ctx, rec)
 	if err != nil {
-		warnings = append(warnings, "the owner could not be told that this release is repaired again: "+err.Error())
+		warnings = append(warnings, fmt.Sprintf("the owner could not be told of repair attempt %d for %s: %v", rec.IntProp("repairAttempt"), rec.StringProp("repairRoot"), err))
 	}
 	state := rec.StringProp("state")
 	done := map[string]any{"entryId": rec.ID, "state": state, "commit": rec.StringProp("commit"), "queueId": e.QueueID}

@@ -13,6 +13,15 @@ const (
 // branch ready. Off: a row for each run.
 const PipelinesGroupSetting = "ui.pipelines_group_releases"
 
+// ReleaseQueueSetting is the queue that the alert about blocked releases looks at.
+const ReleaseQueueSetting = "releases.queue"
+
+// The properties that say in which release something went out.
+const (
+	RunOutIn   = "releaseId"  // of a run: the record of the release
+	EntryOutIn = "releaseTag" // of an entry of a queue: the tag
+)
+
 // ReleasesPageSetting shows the tab Releases beside Pipelines.
 const ReleasesPageSetting = "ui.releases_page"
 

@@ -275,6 +275,14 @@
       "value": true,
       "valueType": "bool"
     },
+    "releases.queue": {
+      "category": "pipelines",
+      "description": "The queue that gives out the releases. The alert about a blocked release looks at it and at the pipeline that it starts. When it is not there, the alert takes a queue with release in its name.",
+      "targetKind": "queue",
+      "title": "Releases: Queue to Watch",
+      "value": "bright-goes-out",
+      "valueType": "ref"
+    },
     "releases.record": {
       "category": "pipelines",
       "description": "Bright writes down each version of a repo that has a queue: which branches were in it, each try, what did not go out and why. Old versions are taken over from the tags. Off: nothing new is written, and what is there stays.",

@@ -280,7 +280,7 @@ func (k *Keeper) tellOf(ctx context.Context, e domain.Record, now time.Time) err
 	props := map[string]any{"told": "Nobody: it is not known who handed it in", "tellAgainAt": nil}
 	if pane := e.StringProp("paneId"); pane != "" {
 		text := fmt.Sprintf(
-			"%q came back from the queue. Why:\n%s\n\nDo whatever it takes to move this branch forward (fetch and merge/rebase onto current origin/main, reconcile upstream changes, update or resolve what blocks release, commit), then hand it in again (`mabu queue add --handoff FILE`). Do not assume your previous work was wrong — adapt it forward to current main.",
+			"%q came back from the queue. Why:\n%s\n\nDo whatever it takes to move this branch forward (fetch and merge/rebase onto current origin/main, reconcile upstream changes, update or resolve what blocks it, commit), then hand it in again (`mabu queue add --handoff FILE`). Do not assume your previous work was wrong — adapt it forward to current main.",
 			e.Title(), e.StringProp("reason"),
 		)
 		note, err := tell(ctx, pane, text)

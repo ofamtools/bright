@@ -262,7 +262,7 @@ func (p *Page) readList(s page.Snapshot) declarative.Reading {
 						if tall {
 							width = contentW - barW - 12
 						}
-						v = v.saying(v.releaseSentence(s, part, width))
+						v = v.saying(v.partSentence(s, part, width))
 					}
 				}
 				if g, ok := row.ofBundle(); ok && g.isGroup() {
@@ -427,7 +427,7 @@ func (v rowView) values(at rowLayout) []value.Field {
 }
 
 // Leave room for progress even when the branch or lane has a long name.
-func (v rowView) releaseSentence(s page.Snapshot, part domain.Record, width int) string {
+func (v rowView) partSentence(s page.Snapshot, part domain.Record, width int) string {
 	branch := part.StringProp("branch")
 	laneName := ""
 	if id := part.StringProp("laneId"); id != "" {

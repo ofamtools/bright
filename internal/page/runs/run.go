@@ -290,7 +290,7 @@ func (r run) waitsFor() string {
 
 // tookNothing distinguishes an empty queue check from a run that shipped something.
 func (r run) tookNothing() bool {
-	if r.st != done || r.rec.StringProp("releaseId") != "" {
+	if r.st != done || r.rec.StringProp(domain.RunOutIn) != "" {
 		return false
 	}
 	for i, step := range r.steps {

@@ -234,13 +234,13 @@ func TestReleaseQueueStallWatchdogSpawnsDrainAgentWhenUnchanged(t *testing.T) {
 	t0 := time.Date(2026, 12, 30, 16, 0, 0, 0, time.UTC)
 
 	// 1. First check snapshots waiting items without spawning.
-	sum, err := r.CheckStalledReleaseQueues(ctx, t0, q.ID, false)
+	sum, err := r.CheckStalledQueues(ctx, t0, q.ID, false)
 	if err != nil || sum.Spawned != 0 {
 		t.Fatalf("first check should snapshot without spawning, got %+v err=%v", sum, err)
 	}
 
 	// 2. Second check 5m later with exact same items -> spawns drain agent.
-	sum, err = r.CheckStalledReleaseQueues(ctx, t0.Add(5*time.Minute), q.ID, false)
+	sum, err = r.CheckStalledQueues(ctx, t0.Add(5*time.Minute), q.ID, false)
 	if err != nil || sum.Spawned != 1 || len(spawned) != 1 {
 		t.Fatalf("second check with unchanged items should spawn drain agent, got %+v err=%v", sum, err)
 	}
@@ -249,7 +249,7 @@ func TestReleaseQueueStallWatchdogSpawnsDrainAgentWhenUnchanged(t *testing.T) {
 	}
 
 	// 3. Third check 10m later while drain agent is still alive -> does NOT double-spawn.
-	sum, err = r.CheckStalledReleaseQueues(ctx, t0.Add(10*time.Minute), q.ID, false)
+	sum, err = r.CheckStalledQueues(ctx, t0.Add(10*time.Minute), q.ID, false)
 	if err != nil || sum.Spawned != 0 || len(spawned) != 1 {
 		t.Fatalf("should not double-spawn while drain agent is alive, got %+v err=%v", sum, err)
 	}
@@ -333,7 +333,7 @@ func TestReleaseQueueAutoClosesMergedAndWatchesOrphanedGivenBackEntries(t *testi
 	t0 := time.Date(2026, 12, 30, 17, 0, 0, 0, time.UTC)
 
 	// First check: closes ent-merged and snapshots ent-orphaned (ignoring ent-active-repair).
-	if _, err := r.CheckStalledReleaseQueues(ctx, t0, q.ID, false); err != nil {
+	if _, err := r.CheckStalledQueues(ctx, t0, q.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	mergedRec, err := st.Get(ctx, domain.Ref{Kind: "queue_entry", ID: "ent-merged"})
@@ -348,7 +348,7 @@ func TestReleaseQueueAutoClosesMergedAndWatchesOrphanedGivenBackEntries(t *testi
 	}
 
 	// Second check 5m later: spawns drain agent ONLY for ent-orphaned.
-	sum, err := r.CheckStalledReleaseQueues(ctx, t0.Add(5*time.Minute), q.ID, false)
+	sum, err := r.CheckStalledQueues(ctx, t0.Add(5*time.Minute), q.ID, false)
 	if err != nil || sum.Spawned != 1 || len(spawned) != 1 {
 		t.Fatalf("expected 1 drain agent for orphaned entry, got sum=%+v err=%v", sum, err)
 	}

@@ -1,19 +1,10 @@
 package store
 
-import (
-	"context"
-	"time"
+import "context"
 
-	"ofam.dev/mabuchii/internal/domain"
-)
-
-// seedWorkQueues ensures existing databases get the new tag-work & stall-drain
-// schema fields on `noun:queue` and `noun:queue_entry`, and seeds the starter
-// `#idle` and `#ready` tag work queues + matching starter tags once per DB.
+// seedWorkQueues seeds the starter `#idle` and `#ready` tag work queues + matching starter
+// tags once per DB. Their properties and schedules stand in builtin_records.
 func seedWorkQueues(ctx context.Context, s *Store) error {
-	if err := ensureQueueWorkProps(ctx, s); err != nil {
-		return err
-	}
 	_, err := ApplySeedBatchOnce(Automatic(ctx), s, "tag-work-queues-v1", "Starter Tag Work Queues (#idle & #ready)", "1", func() (int, error) {
 		autoCtx := Automatic(ctx)
 		n := 0
@@ -112,116 +103,7 @@ func seedWorkQueues(ctx context.Context, s *Store) error {
 				n++
 			}
 		}
-
-		now := time.Now().UTC()
-		starterSchedules := []struct {
-			id    string
-			props map[string]any
-		}{
-			{
-				id: "sched-work-queues",
-				props: map[string]any{
-					"title":        "Tag Work Queues (#idle & #ready)",
-					"description":  "Checks tag-based work queues (#idle, #queue:idle, #ready, #queue:ready, and custom queues) every minute for idle threshold, open agent slots, and host resources.",
-					"kind":         "loop",
-					"everySeconds": 60,
-					"action":       "queue.tick_work",
-					"enabled":      true,
-					"lastStatus":   "ready",
-					"maxRuns":      0,
-					"runCount":     0,
-					"nextRunAt":    now.Add(time.Minute).Format(time.RFC3339),
-				},
-			},
-			{
-				id: "sched-release-queue-watchdog",
-				props: map[string]any{
-					"title":        "Release Queue Stall Watchdog",
-					"description":  "Periodically checks release queues; if the exact same waiting items remain from the previous check, spins up an agent to drain the queue.",
-					"kind":         "loop",
-					"everySeconds": 300,
-					"action":       "queue.check_stalled",
-					"enabled":      true,
-					"lastStatus":   "ready",
-					"maxRuns":      0,
-					"runCount":     0,
-					"nextRunAt":    now.Add(5 * time.Minute).Format(time.RFC3339),
-				},
-			},
-		}
-		for _, sc := range starterSchedules {
-			created, err := ensureCounted(autoCtx, s, "schedule", sc.id, sc.props)
-			if err != nil {
-				return n, err
-			}
-			if created {
-				n++
-			}
-		}
 		return n, nil
 	})
 	return err
-}
-
-func ensureQueueWorkProps(ctx context.Context, s *Store) error {
-	queueProps := []map[string]any{
-		{"name": "queueKind", "label": "Queue Kind", "type": string(domain.PropEnum), "options": []string{"pipeline", "tag_work"}, "default": "pipeline"},
-		{"name": "matchTags", "label": "Match Tags", "type": string(domain.PropJSON)},
-		{"name": "sourceKinds", "label": "Source Kinds", "type": string(domain.PropJSON), "default": []string{"task", "checklist"}},
-		{"name": "requireIdle", "label": "Require Host Idle", "type": string(domain.PropBool), "default": false},
-		{"name": "idleAfterSec", "label": "Idle Threshold", "type": string(domain.PropInt), "default": 1800, "unit": "seconds"},
-		{"name": "checkEverySec", "label": "Check Interval", "type": string(domain.PropInt), "default": 60, "unit": "seconds"},
-		{"name": "maxActiveAgents", "label": "Max Active Agents", "type": string(domain.PropInt), "default": 0},
-		{"name": "maxCPUPct", "label": "Max CPU %", "type": string(domain.PropInt), "default": 0},
-		{"name": "maxMemPct", "label": "Max Memory %", "type": string(domain.PropInt), "default": 0},
-		{"name": "minFreeDiskGB", "label": "Min Free Disk (GB)", "type": string(domain.PropInt), "default": 0},
-		{"name": "pullBatchSize", "label": "Pull Batch Size", "type": string(domain.PropInt), "default": 1},
-		{"name": "includeSubitems", "label": "Include Sub-items", "type": string(domain.PropBool), "default": true},
-		{"name": "planningFirst", "label": "Plan Before Processing", "type": string(domain.PropBool), "default": true},
-		{"name": "profileId", "label": "Agent Profile", "type": string(domain.PropRef), "targetKind": "profile"},
-		{"name": "harness", "label": "Agent Harness", "type": string(domain.PropRef), "targetKind": "harness"},
-		{"name": "lastCheckedAt", "label": "Last Checked At", "type": string(domain.PropDateTime)},
-		{"name": "lastStatus", "label": "Last Status", "type": string(domain.PropString)},
-		{"name": "autoDrainStalled", "label": "Auto-Drain If Stalled", "type": string(domain.PropBool), "default": true},
-		{"name": "stallCheckSec", "label": "Stall Check Interval", "type": string(domain.PropInt), "default": 0, "unit": "seconds"},
-		{"name": "lastStallSignature", "label": "Last Stall Snapshot", "type": string(domain.PropString)},
-		{"name": "lastStallCheckedAt", "label": "Last Stall Check", "type": string(domain.PropDateTime)},
-		{"name": "drainPaneId", "label": "Drain Agent Pane", "type": string(domain.PropRef), "targetKind": "pane"},
-	}
-	entryProps := []map[string]any{
-		{"name": "sourceRef", "label": "Source Item", "type": string(domain.PropString)},
-		{"name": "checklistId", "label": "Checklist", "type": string(domain.PropRef), "targetKind": "checklist"},
-	}
-	for _, target := range []struct {
-		nounID string
-		specs  []map[string]any
-	}{
-		{"queue", queueProps},
-		{"queue_entry", entryProps},
-	} {
-		nRec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: target.nounID})
-		if err != nil {
-			continue
-		}
-		rawProps, ok := nRec.Props["properties"].([]any)
-		if !ok {
-			continue
-		}
-		schema := nRec.NounSchema()
-		added := false
-		for _, spec := range target.specs {
-			name, _ := spec["name"].(string)
-			if _, has := schema.PropertySpec(name); has {
-				continue
-			}
-			rawProps = append(rawProps, spec)
-			added = true
-		}
-		if added {
-			if _, err := s.Patch(ctx, nRec.Ref(), map[string]any{"properties": rawProps}); lockedOut(err) != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }

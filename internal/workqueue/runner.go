@@ -36,7 +36,7 @@ type QueueOutcome struct {
 	Panes   []string `json:"panes,omitempty"`
 }
 
-// TickSummary aggregates outcomes from a TickWorkQueues or CheckStalledReleaseQueues call.
+// TickSummary aggregates outcomes from a TickWorkQueues or CheckStalledQueues call.
 // Methodless DTO for strict encapsulation.
 type TickSummary struct {
 	Checked  int            `json:"checked"`
@@ -372,10 +372,10 @@ func (r *Runner) reconcileEntries(ctx context.Context, q domain.Record, panes []
 	return active
 }
 
-// CheckStalledReleaseQueues inspects pipeline/release queues and spins up a drain
+// CheckStalledQueues inspects pipeline/release queues and spins up a drain
 // agent whenever a queue still holds the exact same non-empty waiting entries as
 // on the previous check.
-func (r *Runner) CheckStalledReleaseQueues(ctx context.Context, now time.Time, queueID string, force bool) (TickSummary, error) {
+func (r *Runner) CheckStalledQueues(ctx context.Context, now time.Time, queueID string, force bool) (TickSummary, error) {
 	if r.store == nil {
 		return TickSummary{}, nil
 	}
