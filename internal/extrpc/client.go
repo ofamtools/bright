@@ -129,9 +129,11 @@ type (
 	}
 )
 
-// Client is a strictly encapsulated NDJSON RPC client over stdio pipes.
+// Client is a strictly encapsulated NDJSON RPC client over stdio pipes. A call can take seconds, so
+// calls holds up only other calls: Alive, LastError and Close never wait for the tool to answer.
 type Client struct {
-	mu      sync.Mutex
+	calls   sync.Mutex // one call at a time; guards nextID
+	mu      sync.Mutex // guards closeFn, alive and lastErr
 	in      io.Writer
 	sc      *bufio.Scanner
 	closeFn func() error
@@ -213,6 +215,13 @@ func (c *Client) mayStart(ctx context.Context, binary string, args []string) err
 
 func (c *Client) Alive() bool       { c.mu.Lock(); defer c.mu.Unlock(); return c.alive }
 func (c *Client) LastError() string { c.mu.Lock(); defer c.mu.Unlock(); return c.lastErr }
+
+// note keeps what came of a call. A client that was closed meanwhile stays closed.
+func (c *Client) note(lastErr string, alive bool) {
+	c.mu.Lock()
+	c.lastErr, c.alive = lastErr, c.alive && alive
+	c.mu.Unlock()
+}
 func (c *Client) Close() error {
 	c.mu.Lock()
 	fn := c.closeFn
@@ -238,9 +247,9 @@ func (c *Client) Sync(ctx context.Context, msg HostSyncMessage) error {
 }
 
 func (c *Client) call(ctx context.Context, method string, params, dst any) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.alive || c.in == nil || c.sc == nil {
+	c.calls.Lock()
+	defer c.calls.Unlock()
+	if !c.Alive() || c.in == nil || c.sc == nil {
 		return errors.New("extrpc: client closed")
 	}
 	if ctx == nil {
@@ -281,19 +290,19 @@ func (c *Client) call(ctx context.Context, method string, params, dst any) error
 		rawResp, err = r.b, r.err
 	}
 	if err != nil {
-		c.lastErr, c.alive = err.Error(), false
+		c.note(err.Error(), false)
 		return fmt.Errorf("extrpc: %s: %w", method, err)
 	}
 	var resp RPCResponse
 	if err := json.Unmarshal(rawResp, &resp); err != nil {
-		c.lastErr = err.Error()
+		c.note(err.Error(), true)
 		return err
 	}
 	if resp.Error != "" {
-		c.lastErr = resp.Error
+		c.note(resp.Error, true)
 		return fmt.Errorf("extrpc: %s: %s", method, resp.Error)
 	}
-	c.lastErr = ""
+	c.note("", true)
 	if dst != nil && len(resp.Data) > 0 && string(resp.Data) != "null" {
 		return json.Unmarshal(resp.Data, dst)
 	}

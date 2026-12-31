@@ -38,6 +38,8 @@ type (
 		Action string
 		Args   map[string]any
 	}
+	// EndTools ends all tools, the idle ones too: Mabuchii itself ends.
+	EndTools struct{}
 )
 
 // Page implements page.Page for `pageKind: "extension"` and `pageKind: "pane"`.
@@ -47,12 +49,16 @@ type Page struct {
 	args                                             []string
 	host                                             *declarative.Host
 	search                                           *searchbox.Box
-	client                                           *extrpc.Client
+	worker                                           *extrpc.Worker // makes the calls of the tool off the UI goroutine
+	pool                                             *extrpc.Pool   // tools of pages that were left
 	sideband                                         *extrpc.Sideband
 	spec                                             extrpc.PageSpec
 	result                                           extrpc.ReadResult
 	rows, visible                                    []extrpc.Row
 	windowOffset, windowLimit, totalRows             int
+	asked                                            int    // offset of the newest read
+	loading, reading, toTop                          bool   // no rows yet; a read is under way; its rows are for a new search
+	refocus                                          string // row to stand on when the rows are there
 	sortSpec, status, lastErr, ptyPaneID             string
 	panX, panY, lastW, lastH                         int
 	ptySpawned, ptyExited, left, greeted             bool
@@ -67,7 +73,7 @@ type Page struct {
 func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page {
-			p := &Page{search: searchbox.New(), windowLimit: defaultWindowLimit, remapped: map[string]string{}, sockets: map[string]string{}}
+			p := &Page{search: searchbox.New(), pool: extrpc.NewPool(), windowLimit: defaultWindowLimit, remapped: map[string]string{}, sockets: map[string]string{}}
 			p.rebuildHost(defaultViewJSON, "")
 			return p
 		},
@@ -76,7 +82,7 @@ func Spec() page.Spec {
 
 func (p *Page) AttachClient(c *extrpc.Client, s page.Snapshot) []page.Effect {
 	p.Close()
-	p.client, p.pageKind = c, KindExtension
+	p.worker, p.pageKind = extrpc.NewAttachedWorker(c, inline(s)), KindExtension
 	return p.bootstrapRPC(s)
 }
 func (p *Page) AttachSideband(sb *extrpc.Sideband) {
@@ -87,16 +93,36 @@ func (p *Page) AttachSideband(sb *extrpc.Sideband) {
 }
 func (p *Page) Clashes() []ClashItem                { return slices.Clone(p.clashes) }
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) { p.host.Draw(c, s) }
+
+// Close ends all tools, the idle ones too, and waits for them.
 func (p *Page) Close() {
-	if p.client != nil {
-		_ = p.client.Close()
-		p.client = nil
+	if p.worker != nil {
+		_ = p.worker.Close()
+		p.worker = nil
+	}
+	p.pool.Close()
+	p.AttachSideband(nil)
+}
+
+// leaveTool gives the tool back to the pool, which keeps it warm for a while.
+func (p *Page) leaveTool(s page.Snapshot) {
+	if p.worker != nil {
+		p.pool.Put(p.worker, time.Duration(numberSetting(s, SettingIdleTTL, defaultIdleTTLSec))*time.Second)
+		p.worker = nil
 	}
 	p.AttachSideband(nil)
 }
 
-// WakeAt is set once per frame, in Settle. A time counted from each call would never come.
-func (p *Page) WakeAt() time.Time { return p.wake }
+// WakeAt is at once when a reply of the tool waits for Settle. Otherwise it is set once per frame, in
+// Settle: a time counted from each call would never come.
+func (p *Page) WakeAt() time.Time {
+	if p.worker != nil {
+		if at := p.worker.ReadyAt(); !at.IsZero() {
+			return at
+		}
+	}
+	return p.wake
+}
 
 func (p *Page) setWake() {
 	if p.wake = (time.Time{}); p.pageKind == KindPane && p.sideband != nil && !p.ptyExited {
@@ -143,19 +169,21 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 func (p *Page) Do(in page.Intent, s page.Snapshot) (fx []page.Effect) {
 	switch in := in.(type) {
 	case page.Show:
+		p.refocus = ""
 		fx = p.openPage(in.Record, s)
 	case page.Leave:
-		p.Close()
+		p.leaveTool(s)
 		p.left, p.wake = p.pageID != "", time.Time{}
 	case page.Settle:
+		p.lastW, p.lastH = in.W, in.H
 		if p.left && s != nil { // back on the screen by a way that shows no record
 			if rec, ok := s.Record(domain.Ref{Kind: "page", ID: p.pageID}); ok {
 				row, _ := p.focusedRow()
+				p.refocus = row.ID
 				fx = p.openPage(rec, s)
-				p.host.Focus(row.ID)
 			}
 		}
-		p.lastW, p.lastH = in.W, in.H
+		fx = append(fx, p.collect(s)...) // before the host settles: a spec brings another view
 		p.host.Do(in, s)
 		p.syncPTYPane(s)
 		p.setWake()
@@ -165,22 +193,24 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) (fx []page.Effect) {
 		}
 	case page.Search:
 		if p.search.Do(in) || in.Op == "clear" || in.Paste != "" {
-			p.windowOffset = 0
-			p.refilter(s)
-			p.fetchWindow(s)
+			p.refilter(s) // the rows that are here already, until the tool has answered
 			p.host.Reset()
 			p.host.Refresh(s)
+			p.toTop = true
+			p.fetchWindow(0, time.Duration(numberSetting(s, SettingSearchDebounce, defaultSearchDebounceMS))*time.Millisecond)
+			fx = p.collect(s)
 		}
 	case page.Select:
 		p.host.Do(in, s)
-		if p.pageKind == KindExtension && p.client != nil && p.client.Alive() && p.totalRows > len(p.rows) {
+		p.toTop = false // the owner has moved on
+
+		if p.pageKind == KindExtension && !p.reading && p.totalRows > len(p.rows) { // one window at a time
 			if at := p.host.At(); at >= len(p.visible)-20 && p.windowOffset+len(p.rows) < p.totalRows {
-				p.windowOffset = min(p.totalRows-1, p.windowOffset+p.windowLimit/2)
-				p.fetchWindow(s)
+				p.fetchWindow(min(p.totalRows-1, p.windowOffset+p.windowLimit/2), 0)
 			} else if at < 10 && p.windowOffset > 0 {
-				p.windowOffset = max(0, p.windowOffset-p.windowLimit/2)
-				p.fetchWindow(s)
+				p.fetchWindow(max(0, p.windowOffset-p.windowLimit/2), 0)
 			}
+			fx = p.collect(s)
 		}
 	case page.Column:
 		if p.pageKind == KindExtension && len(p.result.Canvases) > 0 {
@@ -192,6 +222,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) (fx []page.Effect) {
 	case page.Update:
 		if req, ok := in.Value.(ToolActionRequest); ok {
 			fx = p.DoToolAction(req.Action, req.Args, s)
+		} else if _, ok := in.Value.(EndTools); ok {
+			p.Close()
 		}
 	case page.Command:
 		fx = p.handleCommand(in, s)
@@ -221,7 +253,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) (fx []page.Effect) {
 	return fx
 }
 func (p *Page) openPage(rec domain.Record, s page.Snapshot) []page.Effect {
-	p.Close()
+	p.leaveTool(s)
+	p.loading = false
 	p.left, p.greeted, p.pendingClash, p.spec, p.result = false, false, nil, extrpc.PageSpec{}, extrpc.ReadResult{}
 	p.pageID, p.pageKind = rec.ID, cmp.Or(strings.TrimSpace(rec.StringProp("pageKind")), KindExtension)
 	p.title, p.binary, p.command, p.args = cmp.Or(strings.TrimSpace(rec.Title()), rec.ID), strings.TrimSpace(rec.StringProp("binary")), strings.TrimSpace(rec.StringProp("command")), domain.Strings(rec.Props["args"])
@@ -229,6 +262,7 @@ func (p *Page) openPage(rec domain.Record, s page.Snapshot) []page.Effect {
 	p.windowOffset, p.totalRows, p.panX, p.panY, p.rows, p.visible, p.clashes = 0, 0, 0, 0, nil, nil, nil
 	p.ptyPaneID, p.ptySpawned, p.ptyExited, p.lastErr, p.status = strings.TrimSpace(rec.StringProp("paneId")), false, false, "", ""
 	p.search.Return("")
+	p.rebuildHost(defaultViewJSON, "") // not the view of the tool before
 	p.hydrateRemaps(s)
 	if p.pageKind == KindPane {
 		if s != nil && !s.PaneAlive(p.ptyPaneID) {
@@ -239,46 +273,16 @@ func (p *Page) openPage(rec domain.Record, s page.Snapshot) []page.Effect {
 		}
 		return p.startPTYPage(s)
 	}
-	cl, err := extrpc.Start(context.Background(), extrpc.ClientConfig{Binary: p.binary, Args: p.args, Gate: func(_ context.Context, binary string, args []string) error {
-		return page.OffLimits(s).Check(domain.ProgramStart{Binary: binary, Args: args})
-	}})
+	limits := page.OffLimits(s) // read here: the gate also runs off the UI goroutine
+	w, err := p.pool.Take(context.Background(), p.pageID, extrpc.ClientConfig{Binary: p.binary, Args: p.args, Gate: func(_ context.Context, binary string, args []string) error {
+		return limits.Check(domain.ProgramStart{Binary: binary, Args: args})
+	}}, inline(s))
 	if err != nil {
 		p.host.Refresh(s)
 		return p.fail("Extension start failed: " + err.Error())
 	}
-	p.client = cl
+	p.worker = w
 	return p.bootstrapRPC(s)
-}
-func (p *Page) bootstrapRPC(s page.Snapshot) []page.Effect {
-	spec, err := p.client.Spec(context.Background())
-	if err != nil {
-		return p.fail("Extension spec failed: " + err.Error())
-	}
-	p.spec, p.toolID, p.title = spec, cmp.Or(strings.TrimPrefix(spec.ID, "ext-"), p.toolID), cmp.Or(spec.Title, p.title)
-	p.rebuildHost(spec.ViewRecord, spec.Arrange)
-	p.hydrateRemaps(s)
-	if len(p.remapped) > 0 {
-		_ = p.client.Sync(context.Background(), extrpc.HostSyncMessage{Bindings: maps.Clone(p.remapped)})
-	}
-	p.fetchWindow(s)
-	p.analyzeClashes(s)
-	return nil
-}
-func (p *Page) fetchWindow(s page.Snapshot) {
-	if p.client == nil || !p.client.Alive() {
-		return
-	}
-	res, err := p.client.Read(context.Background(), extrpc.ReadParams{Viewport: value.Size{W: max(80, p.lastW), H: max(24, p.lastH)}, Offset: p.windowOffset, Limit: p.windowLimit, Search: p.search.Text(), Sort: p.sortSpec})
-	if err != nil {
-		p.lastErr = err.Error()
-		return
-	}
-	p.lastErr, p.result, p.rows, p.windowOffset, p.totalRows, p.status = "", res, res.Rows, res.Offset, max(res.Total, len(res.Rows)), cmp.Or(res.Status, p.status)
-	p.refilter(s)
-	p.host.Refresh(s)
-	if res.FocusedID != "" {
-		p.host.Focus(res.FocusedID)
-	}
 }
 func (p *Page) startPTYPage(s page.Snapshot) []page.Effect {
 	if p.sideband == nil {
@@ -330,6 +334,10 @@ func (p *Page) handleCommand(in page.Command, s page.Snapshot) []page.Effect {
 		}
 		if p.pageID != "" && s != nil {
 			if rec, ok := s.Record(domain.Ref{Kind: "page", ID: p.pageID}); ok {
+				if p.refocus = ""; p.worker != nil { // a fresh process, not a warm one
+					p.worker.Drop()
+					p.worker = nil
+				}
 				return p.openPage(rec, s)
 			}
 		}
@@ -351,7 +359,8 @@ func (p *Page) handleCommand(in page.Command, s page.Snapshot) []page.Effect {
 		}
 	case "sort":
 		p.sortSpec = map[bool]string{true: "desc", false: "asc"}[p.sortSpec == "asc"]
-		p.fetchWindow(s)
+		p.fetchWindow(p.asked, 0)
+		return p.collect(s)
 	case "remap_clash":
 		if p.analyzeClashes(s); len(p.clashes) == 0 {
 			return []page.Effect{page.Status{Text: "No keybinding clashes for " + p.toolMode()}}
@@ -380,25 +389,11 @@ func (p *Page) DoToolAction(action string, args map[string]any, s page.Snapshot)
 		}
 		return nil
 	}
-	if p.client == nil || !p.client.Alive() {
+	if p.worker == nil || !p.worker.Alive() {
 		return p.fail("Extension process not running (press r to restart)")
 	}
-	res, err := p.client.Do(context.Background(), req)
-	if err != nil {
-		return p.fail("Extension action error: " + err.Error())
-	}
-	if p.status = cmp.Or(res.Status, p.status); res.Dirty {
-		p.fetchWindow(s)
-	}
-	out := translateEffects(res.Effects)
-	if res.Status != "" && len(out) == 0 {
-		out = append(out, page.Status{Text: res.Status})
-	}
-	if res.Quit {
-		p.Close()
-		out = append(out, page.Back{})
-	}
-	return out
+	p.worker.AskDo(req)
+	return p.collect(s)
 }
 func translateEffects(specs []extrpc.EffectSpec) (out []page.Effect) {
 	for _, e := range specs {
@@ -467,8 +462,8 @@ func (p *Page) applyRemap(newKey string, s page.Snapshot) []page.Effect {
 	c := *p.pendingClash
 	p.pendingClash, p.remapped[c.Action] = nil, newKey
 	msg := extrpc.HostSyncMessage{Bindings: maps.Clone(p.remapped)}
-	if p.client != nil && p.client.Alive() {
-		_ = p.client.Sync(context.Background(), msg)
+	if p.worker != nil && p.worker.Alive() {
+		p.worker.AskSync(msg)
 	}
 	if p.sideband != nil {
 		_ = p.sideband.SendSync(msg)
@@ -497,7 +492,7 @@ func (p *Page) refilter(s page.Snapshot) {
 	}
 }
 func (p *Page) readDeclarative(s page.Snapshot) declarative.Reading {
-	if p.pageID == "" && p.client == nil && p.sideband == nil {
+	if p.pageID == "" && p.worker == nil && p.sideband == nil {
 		return declarative.Reading{Values: func() []value.Field { return []value.Field{declarative.Flag("missing", true)} }}
 	}
 	byID, lines := make(map[string]int, len(p.visible)), make([]declarative.Line, len(p.visible))
@@ -521,7 +516,7 @@ func (p *Page) readDeclarative(s page.Snapshot) declarative.Reading {
 		return []value.Field{
 			declarative.Text("badge", map[bool]string{true: "PTY", false: "EXT"}[p.pageKind == KindPane]), declarative.Text("mode", p.result.Mode), declarative.Text("clashBadge", clash),
 			declarative.Text("title", cmp.Or(p.result.Header, p.title, p.pageID)), declarative.Text("subtitle", p.toolMode()),
-			declarative.Flag("isPane", p.pageKind == KindPane), declarative.Flag("ptyExited", p.ptyExited), declarative.Text("exitTitle", cmp.Or(p.title, "Tool")+" exited"),
+			declarative.Flag("isPane", p.pageKind == KindPane), declarative.Flag("ptyExited", p.ptyExited), declarative.Flag("loading", p.loading), declarative.Text("exitTitle", cmp.Or(p.title, "Tool")+" exited"),
 			declarative.Flag("hasCanvas", len(p.result.Canvases) > 0), declarative.Text("footer", cmp.Or(p.lastErr, p.result.Footer, p.status, map[bool]string{true: "enter type in the tool · R remap · r restart", false: "j/k move · / search · space fold · R remap · r restart"}[p.pageKind == KindPane])), declarative.Text("window", win),
 		}
 	}}

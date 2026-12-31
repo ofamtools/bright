@@ -849,7 +849,11 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedHelpers(now)
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.currentPage()); ok {
+		at, over := a.ui.currentPage(), a.ui.currentOverlay()
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.ui.inlineModalOpen(), Scrolloff: a.ui.scrolloff()})
+		if at != a.ui.currentPage() || over != a.ui.currentOverlay() {
+			a.markDirty() // the answer of a tool led elsewhere in the middle of this frame
+		}
 		var terminals []render.Rect
 		p.Draw(page.Canvas{
 			Screen: a.screen, Area: r, Palette: pal, Tabbed: tabbed,

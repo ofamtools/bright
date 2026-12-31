@@ -96,7 +96,15 @@
               },
               {
                 "use": "box",
-                "when": "!isPane && !hasCanvas",
+                "when": "!isPane && !hasCanvas && loading",
+                "args": {"pad": [1, 2, 0, 2]},
+                "children": [
+                  {"use": "text", "args": {"text": "Loading…", "tone": "muted", "weight": "italic"}}
+                ]
+              },
+              {
+                "use": "box",
+                "when": "!isPane && !hasCanvas && !loading",
                 "args": {"pad": [1, 2, 0, 1]},
                 "children": [
                   {

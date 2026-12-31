@@ -72,6 +72,12 @@ func (u *uiState) pageFor(rec domain.Record) pageID {
 
 func (a *App) leaveTool() { a.tell(pageExtension, page.Leave{}) }
 
+// endTools ends the programs of all extension pages, also those that are kept warm.
+func (a *App) endTools() {
+	a.tell(pageExtension, page.Update{Value: extpage.EndTools{}}) // first: it waits until they are gone
+	a.leaveTool()
+}
+
 func (a *App) openCustomPagesPicker() {
 	pages := a.lib.customPagesList()
 	slices.SortStableFunc(pages, func(x, y domain.Record) int { // what you have not opened first

@@ -26,6 +26,7 @@ type fakeSnap struct {
 	panes   []domain.Record
 	alive   map[string]bool
 	ver     int64
+	flags   map[string]bool
 }
 
 func (f *fakeSnap) Records(kind string) iter.Seq[domain.Record] {
@@ -61,10 +62,15 @@ func (f *fakeSnap) ProjectMark(domain.Record) page.ProjectMark   { return page.P
 func (f *fakeSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{}
 }
-func (f *fakeSnap) FocusedDot() (domain.DotSpec, bool)      { return domain.DotSpec{}, false }
-func (f *fakeSnap) Pages() iter.Seq2[string, string]        { return func(func(string, string) bool) {} }
-func (f *fakeSnap) Search() string                          { return "" }
-func (f *fakeSnap) Flag(_ string, fb bool) bool             { return fb }
+func (f *fakeSnap) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+func (f *fakeSnap) Pages() iter.Seq2[string, string]   { return func(func(string, string) bool) {} }
+func (f *fakeSnap) Search() string                     { return "" }
+func (f *fakeSnap) Flag(id string, fb bool) bool {
+	if v, ok := f.flags[id]; ok {
+		return v
+	}
+	return fb
+}
 func (f *fakeSnap) Steps(domain.Record) []page.Step         { return nil }
 func (f *fakeSnap) Run(domain.Record) page.RunInfo          { return page.RunInfo{} }
 func (f *fakeSnap) FilterMode(string) domain.FilterModeSpec { return domain.FilterModeSpec{} }
@@ -126,6 +132,7 @@ func TestExtensionPageWindowedReadCanvasFactsEffectsAndLiveRemap(t *testing.T) {
 		},
 		alive: map[string]bool{},
 		ver:   1,
+		flags: map[string]bool{SettingAsync: false}, // each call answers before Do returns
 	}
 
 	var readOffsets []int

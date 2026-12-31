@@ -1,5 +1,30 @@
 {
   "settings": {
+    "extensions.async_rpc": {
+      "category": "automation",
+      "description": "Talk to the program of an extension page in the background, so that a slow one never holds up the screen. Off: the window waits for each answer.",
+      "title": "Extension Pages: Calls in the Background",
+      "value": true,
+      "valueType": "bool"
+    },
+    "extensions.idle_ttl_sec": {
+      "category": "automation",
+      "description": "Seconds that the program of an extension page keeps running after you leave the page, so that it is there at once when you come back. Set to 0 to end it when you leave.",
+      "min": 0,
+      "title": "Extension Pages: Keep the Program Running",
+      "unit": "seconds",
+      "value": 300,
+      "valueType": "int"
+    },
+    "extensions.search_debounce_ms": {
+      "category": "automation",
+      "description": "Milliseconds without typing before an extension page asks its program for the rows of a search. The rows on the screen are filtered at once. Set to 0 to ask on every key.",
+      "min": 0,
+      "title": "Extension Pages: Search Wait",
+      "unit": "milliseconds",
+      "value": 30,
+      "valueType": "int"
+    },
     "ui.extension_pages": {
       "category": "navigation",
       "description": "Host data-only extension pages (pageKind=extension) via JSON-RPC stdio and universal PTY tool pages (pageKind=pane) with optional sideband sync. Off: open extension/pane records in the standard custom page viewer.",

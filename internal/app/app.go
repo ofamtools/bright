@@ -357,7 +357,7 @@ func (a *App) Run(ctx context.Context) error {
 	kbProtocolEnabled := false
 	defer func() {
 		a.saveComposerDraft()
-		a.leaveTool()
+		a.endTools()
 		kbOff := ""
 		if kbProtocolEnabled {
 			kbOff = keymap.KeyboardProtocolDisable

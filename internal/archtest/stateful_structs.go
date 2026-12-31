@@ -204,6 +204,8 @@ func StatefulStructs() map[string][]string {
 		"internal/page/extpage/extpage.go":           {"Page"},
 		"internal/extrpc/client.go":                  {"Client"},
 		"internal/extrpc/sideband.go":                {"Sideband"},
+		"internal/extrpc/worker.go":                  {"Worker"},
+		"internal/extrpc/pool.go":                    {"Pool"},
 		"internal/workqueue/runner.go":               {"Runner"},
 	}
 }

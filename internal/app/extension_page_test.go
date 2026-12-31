@@ -39,7 +39,7 @@ func newToolUI(t *testing.T) *uiHarness {
 	t.Setenv("MABUCHII_NO_EXEC", "0")
 	u.a = New(Options{Store: u.st, Catalog: u.a.catalog, Mux: u.a.mux, Pipeline: u.a.pipeline, Dispatcher: dispatch.New(u.st, u.a.catalog, u.a.mux, u.a.pipeline)})
 	u.a.SetSize(uiW, uiH)
-	t.Cleanup(u.a.leaveTool)
+	t.Cleanup(u.a.endTools)
 	return u
 }
 
@@ -63,6 +63,8 @@ func eventually(t *testing.T, what string, ok func() bool) {
 
 func TestExtensionPageHasAnIdentityItsToolKeysAndEndsItsProcess(t *testing.T) {
 	u := newToolUI(t)
+	u.save("setting", extpage.SettingAsync, map[string]any{"value": false})
+	u.save("setting", extpage.SettingIdleTTL, map[string]any{"value": 0})
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "o-fake")
 	if err := os.WriteFile(bin, []byte(fakeTool), 0o755); err != nil {
@@ -128,6 +130,37 @@ func TestExtensionPageHasAnIdentityItsToolKeysAndEndsItsProcess(t *testing.T) {
 	u.save("setting", extpage.SettingEnabled, map[string]any{"value": false})
 	if u.a.openCustomPage("pg-fake"); !u.a.ui.onPage(pageCustom) {
 		t.Fatalf("switched off, it opened on %q", u.a.ui.currentPage())
+	}
+}
+
+func TestExtensionPageKeepsItsToolWarmAndLoadsInTheBackground(t *testing.T) {
+	u := newToolUI(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "o-fake")
+	if err := os.WriteFile(bin, []byte(fakeTool), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string) string { b, _ := os.ReadFile(filepath.Join(dir, name)); return string(b) }
+	shown := func() bool { return strings.Contains(u.screen(), "Row two") }
+	u.save("page", "pg-fake", map[string]any{"title": "Fake", "pageKind": "extension", "binary": bin, "extensionId": "ext-o-fake"})
+	u.save("binding", "ext.o-fake.flat", map[string]any{"key": "alt+y", "mode": "minor.tool.o-fake", "action": "json.flatten", "enabled": true})
+
+	u.a.openCustomPage("pg-fake")
+	eventually(t, "the rows come in", shown)
+	u.press("j", "alt+y")
+	eventually(t, "the key reaches the tool", func() bool { return strings.Contains(read("done"), `"rowId":"r2"`) })
+
+	first := read("pids")
+	u.a.switchPage(pageTasks)
+	u.a.openCustomPage("pg-fake")
+	eventually(t, "the rows come in again", shown)
+	if got := read("pids"); got != first {
+		t.Fatalf("coming back started another process: %q, then %q", first, got)
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(first))
+	u.a.switchPage(pageTasks)
+	if u.a.endTools(); syscall.Kill(pid, 0) == nil {
+		t.Fatal("the warm tool outlives Mabuchii")
 	}
 }
 
