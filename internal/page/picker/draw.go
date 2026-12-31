@@ -4,7 +4,6 @@ import (
 	"cmp"
 	_ "embed"
 	"fmt"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/notice"
 	"ofam.dev/mabuchii/internal/page/picker/cards"
 	"ofam.dev/mabuchii/internal/page/picker/crud"
+	"ofam.dev/mabuchii/internal/page/picker/grouped"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
@@ -38,6 +38,10 @@ type sight struct {
 	previewLink, home           string
 	maxBadgeW, maxLblW          int
 	anyDetail, marked, cardGrid bool
+	groupedMode                 bool
+	groupEntries                []grouped.Entry
+	groupLayout                 grouped.Layout
+	groupTop, groupRendered     int
 	match                       domain.FilterMatcher
 	facets                      []cards.Facet
 	activeFacet, cardCols       int
@@ -76,6 +80,7 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 	iw := max(1, box.W-4)
 	filtered := p.filtered(s)
 	cardGrid := p.cardGridActive(s)
+	groupedMode := !cardGrid && p.groupedActive(s, filtered)
 	title := fmt.Sprintf("%s  (%d / %d)", p.title, len(filtered), len(p.items))
 	titleLines := render.Wrap(title, max(iw-14, 16))
 	if len(titleLines) > 2 {
@@ -97,8 +102,18 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 	view.Settle(len(filtered), maxRows)
 	cur, start := view.At(len(filtered)), view.Top()
 
+	var groupEntries []grouped.Entry
+	var groupLayout grouped.Layout
+	groupTop, groupRendered := 0, 0
+	if groupedMode {
+		groupEntries = toGroupEntries(filtered)
+		groupLayout = grouped.Build(groupEntries, cur, grouped.Variant(s), render.Palette{})
+		groupTop = grouped.SettleTop(groupLayout, p.groupTop, maxRows, p.scrolloff, page.ScrollsPastEnd(s))
+		groupRendered = min(maxRows, max(0, groupLayout.TotalLines-groupTop))
+	}
+
 	maxBadgeW, maxLblW, anyDetail := 0, 0, false
-	if !cardGrid {
+	if !cardGrid && !groupedMode {
 		for i := start; i < len(filtered) && i < start+maxRows; i++ {
 			it := filtered[i]
 			if it.Badge != "" {
@@ -116,27 +131,32 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 	}
 	home, _ := os.UserHomeDir()
 	*see = sight{
-		filtered:    filtered,
-		entries:     toCardEntries(filtered),
-		start:       start,
-		cur:         cur,
-		maxRows:     maxRows,
-		titleLines:  titleLines,
-		barH:        barH,
-		facetH:      facetH,
-		previewH:    previewH,
-		maxBadgeW:   maxBadgeW,
-		maxLblW:     maxLblW,
-		anyDetail:   anyDetail,
-		home:        home,
-		match:       p.matcher(s),
-		marked:      searchbox.Highlights(s),
-		cardGrid:    cardGrid,
-		facets:      facets,
-		activeFacet: activeFacet,
-		cardCols:    cardCols,
-		cardTop:     cardTop,
-		cardVisRows: cardVisRows,
+		filtered:      filtered,
+		entries:       toCardEntries(filtered),
+		start:         start,
+		cur:           cur,
+		maxRows:       maxRows,
+		titleLines:    titleLines,
+		barH:          barH,
+		facetH:        facetH,
+		previewH:      previewH,
+		maxBadgeW:     maxBadgeW,
+		maxLblW:       maxLblW,
+		anyDetail:     anyDetail,
+		home:          home,
+		match:         p.matcher(s),
+		marked:        searchbox.Highlights(s),
+		cardGrid:      cardGrid,
+		groupedMode:   groupedMode,
+		groupEntries:  groupEntries,
+		groupLayout:   groupLayout,
+		groupTop:      groupTop,
+		groupRendered: groupRendered,
+		facets:        facets,
+		activeFacet:   activeFacet,
+		cardCols:      cardCols,
+		cardTop:       cardTop,
+		cardVisRows:   cardVisRows,
 	}
 	if previewH > 0 && len(filtered) > 0 {
 		it := filtered[cur]
@@ -151,7 +171,7 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 		}
 	}
 	lines := make([]declarative.Line, 0, maxRows)
-	if cardGrid {
+	if cardGrid || groupedMode {
 		for i := range filtered {
 			lines = append(lines, declarative.Line{Key: strconv.Itoa(i)})
 		}
@@ -213,6 +233,7 @@ func (p *Page) frameValues(see *sight, s page.Snapshot, iw int) []value.Field {
 		declarative.Flag("noticeCyan", p.noticeTone == notice.ToneCyan),
 		declarative.Flag("noticeEmerald", p.noticeTone == notice.ToneEmerald),
 		declarative.Flag("cardGrid", see.cardGrid),
+		declarative.Flag("grouped", see.groupedMode),
 		{Name: "barH", Value: value.IntOf(see.barH)},
 		{Name: "facetH", Value: value.IntOf(see.facetH)},
 		declarative.Flag("hasFacets", see.cardGrid && len(see.facets) >= 2),
@@ -271,6 +292,8 @@ func slicesClonePreview(lines []string, avail, w int) []string {
 	return out
 }
 
+func addModalHit(sc *render.Screen, z render.HitZone) { sc.AddHit(z) }
+
 func (p *Page) painters(see *sight) map[string]declarative.Painter {
 	rowAt := func(at declarative.Place) (seenRow, bool) {
 		if at.Line < 0 || at.Line >= len(see.rows) {
@@ -282,7 +305,7 @@ func (p *Page) painters(see *sight) map[string]declarative.Painter {
 		"crud": func(at declarative.Place) {
 			_, canEdit := p.crud.Target(p.createKinds, p.currentID(at.Snapshot))
 			crud.Draw(at.Canvas.Screen, at.Rect, at.Canvas.Palette, p.crud.NewKind(p.createKinds), canEdit, p.insert, func(r render.Rect, zone string) {
-				at.Canvas.Screen.AddHit(render.HitZone{Rect: r, Scope: "modal", Kind: zone})
+				addModalHit(at.Canvas.Screen, render.HitZone{Rect: r, Scope: "modal", Kind: zone})
 			})
 		},
 		"position": func(at declarative.Place) {
@@ -290,6 +313,10 @@ func (p *Page) painters(see *sight) map[string]declarative.Painter {
 			if see.cardGrid {
 				totalRows := (len(see.filtered) + max(1, see.cardCols) - 1) / max(1, see.cardCols)
 				at.Canvas.Screen.DrawScrollBadge(at.Rect.X+at.Rect.W, at.Rect.Y, see.cardTop, min(see.cardVisRows, max(0, totalRows-see.cardTop)), totalRows, pal, pal.Surface)
+				return
+			}
+			if see.groupedMode {
+				at.Canvas.Screen.DrawScrollBadge(at.Rect.X+at.Rect.W, at.Rect.Y, see.groupTop, see.groupRendered, see.groupLayout.TotalLines, pal, pal.Surface)
 				return
 			}
 			at.Canvas.Screen.DrawScrollBadge(at.Rect.X+at.Rect.W, at.Rect.Y, see.start, len(see.rows), len(see.filtered), pal, pal.Surface)
@@ -325,6 +352,16 @@ func (p *Page) painters(see *sight) map[string]declarative.Painter {
 				return detailLinkURI(Item{ID: e.ID, Label: e.Label, Detail: e.Detail, Badge: e.Badge, Color: e.Color, Link: e.Link, Dim: e.Dim})
 			})
 		},
+		"grouped": func(at declarative.Place) {
+			lay := grouped.Build(see.groupEntries, see.cur, grouped.Variant(at.Snapshot), at.Canvas.Palette)
+			top := grouped.SettleTop(lay, see.groupTop, at.Rect.H, p.scrolloff, page.ScrollsPastEnd(at.Snapshot))
+			grouped.Draw(at.Canvas.Screen, at.Rect, at.Canvas.Palette, lay, see.groupEntries, see.cur, top, grouped.DrawOpts{
+				Match:     see.match,
+				Highlight: see.marked,
+				Home:      see.home,
+				OnHit:     func(z render.HitZone) { addModalHit(at.Canvas.Screen, z) },
+			})
+		},
 		"card_preview": func(at declarative.Place) {
 			var entry cards.Entry
 			has := len(see.entries) > 0 && see.cur >= 0 && see.cur < len(see.entries)
@@ -345,7 +382,7 @@ func (p *Page) painters(see *sight) map[string]declarative.Painter {
 		},
 		"item_hit": func(at declarative.Place) {
 			if row, ok := rowAt(at); ok {
-				at.Canvas.Screen.AddHit(render.HitZone{Rect: at.Rect, Scope: "modal", Kind: "item", ID: row.item.ID, Index: row.idx})
+				addModalHit(at.Canvas.Screen, render.HitZone{Rect: at.Rect, Scope: "modal", Kind: "item", ID: row.item.ID, Index: row.idx})
 			}
 		},
 		"label": func(at declarative.Place) {
@@ -402,82 +439,11 @@ func (p *Page) newButtonSpec() (label, kind, id string) {
 }
 
 // detailLinkURI returns a clickable OSC-8 terminal URI for it.Link or path/URL details.
-func detailLinkURI(it Item) string {
-	if s := strings.TrimSpace(it.Link); s != "" {
-		return s
-	}
-	raw := strings.TrimSpace(it.Detail)
-	if raw == "" {
-		return ""
-	}
-	if strings.HasPrefix(raw, "https://") || strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "file://") {
-		if fields := strings.Fields(raw); len(fields) > 0 {
-			return fields[0]
-		}
-		return raw
-	}
-	path := strings.TrimPrefix(raw, "@")
-	if strings.HasPrefix(path, "~/") {
-		if home, err := os.UserHomeDir(); err == nil && home != "" {
-			path = home + strings.TrimPrefix(path, "~")
-		}
-	}
-	if strings.HasPrefix(path, "/") {
-		return (&url.URL{Scheme: "file", Path: path}).String()
-	}
-	return ""
-}
+func detailLinkURI(it Item) string { return grouped.DetailLinkURI(it.Link, it.Detail) }
 
-// formatDetailPath shortens long filesystem paths while preserving the trailing filename
-// and parent directory so attachment and file rows remain distinguishable.
+// formatDetailPath shortens long filesystem paths while preserving the trailing filename.
 func formatDetailPath(detail string, width int, home string) string {
-	if width <= 0 || runewidth.StringWidth(detail) <= width {
-		return detail
-	}
-	prefix := ""
-	p := detail
-	if strings.HasPrefix(p, "@") {
-		prefix, p = "@", p[1:]
-	}
-	if !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "~/") {
-		return detail
-	}
-	if home != "" && strings.HasPrefix(p, home+"/") {
-		p = "~" + strings.TrimPrefix(p, home)
-	}
-	full := prefix + p
-	if runewidth.StringWidth(full) <= width {
-		return full
-	}
-	head := prefix
-	if strings.HasPrefix(p, "~/") {
-		head += "~/…/"
-	} else {
-		head += "/…/"
-	}
-	avail := width - runewidth.StringWidth(head)
-	if avail <= 2 {
-		return runewidth.Truncate(full, width, "…")
-	}
-	// Preserve as many trailing path segments (filename, then parent dir) as fit.
-	segs := strings.Split(strings.Trim(p, "/"), "/")
-	tail := segs[len(segs)-1]
-	for i := len(segs) - 2; i >= 0; i-- {
-		cand := segs[i] + "/" + tail
-		if runewidth.StringWidth(cand) <= avail {
-			tail = cand
-		} else {
-			break
-		}
-	}
-	if runewidth.StringWidth(tail) > avail {
-		rs := []rune(tail)
-		for len(rs) > 1 && runewidth.StringWidth(string(rs)) > avail {
-			rs = rs[1:]
-		}
-		return head + string(rs)
-	}
-	return head + tail
+	return grouped.FormatDetailPath(detail, width, home)
 }
 
 // StartLabel is the part of a footer that names the starting mode and the key that changes it.

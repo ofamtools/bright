@@ -32,6 +32,20 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.contextual_settings_grouped": {
+      "category": "appearance",
+      "description": "Group Contextual Settings under styled section headers (This Record, This Page, Global & Appearance, Rendered Noun Schemas, More) with breathing whitespace. Off: flat ungrouped list.",
+      "pages": [
+        "config",
+        "dashboard",
+        "tasks",
+        "feed",
+        "sandbox"
+      ],
+      "title": "Group Contextual Settings",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.section_header_style": {
       "category": "appearance",
       "description": "Default spacing and decoration style for section headers (including ? Binding Help mode headers and declarative section_header nodes): roomy adds breathing whitespace above, below, and on both sides; compact uses a single dense row; rule adds top whitespace with a subtle hairline rule.",

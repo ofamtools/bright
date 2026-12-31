@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"io"
 	"slices"
+	"strings"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -655,5 +657,132 @@ func TestShiftSpaceInsertsSpaceInInsertMode(t *testing.T) {
 	}
 	if got := a.reply.Text(); got != "a b" {
 		t.Fatalf("reply text = %q, want %q", got, "a b")
+	}
+}
+
+func TestContextualSettingsGroupedHeadersVariantsAndOptOut(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+
+	// Verify ui.contextual_settings_grouped is seeded with default true and declared pages.
+	setting, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.ContextualSettingsGroupedSetting})
+	if err != nil {
+		t.Fatalf("missing seeded setting %s: %v", domain.ContextualSettingsGroupedSetting, err)
+	}
+	if !setting.BoolProp("value") {
+		t.Fatalf("%s default must be true, got %v", domain.ContextualSettingsGroupedSetting, setting.Props["value"])
+	}
+
+	a := newTestAppWithStore(t, st)
+	a.SetSize(160, 160)
+	a.ui.page = pageTasks
+	a.refreshCacheIfNeeded()
+
+	// Verify sandbox page rendered noun schemas include binding and mode.
+	sandboxNouns := renderedNounSchemasForPage(a.ui.cachedSchemas(), "sandbox", "")
+	var sandboxKinds []string
+	for _, sc := range sandboxNouns {
+		sandboxKinds = append(sandboxKinds, sc.Kind)
+	}
+	for _, want := range []string{"binding", "mode"} {
+		if !slices.Contains(sandboxKinds, want) {
+			t.Errorf("sandbox rendered noun schemas missing %q in %v", want, sandboxKinds)
+		}
+	}
+
+	// Open grouped Contextual Settings on Tasks and render a full frame.
+	a.openContextualSettingsModal("", false)
+	items := a.filteredPickerItems()
+	for _, it := range items {
+		if it.ID == "ui.tasks_hub_split" {
+			if it.Group != "Tasks Settings" || it.GroupRing != "THIS PAGE" {
+				t.Errorf("tasks setting group = (%q, %q), want (Tasks Settings, THIS PAGE)", it.Group, it.GroupRing)
+			}
+			if strings.HasPrefix(it.Detail, "[") {
+				t.Errorf("grouped setting detail must not start with bracketed scope prefix: %q", it.Detail)
+			}
+		}
+		if it.ID == "ui.theme" {
+			if it.Group != "Global & Appearance" || it.GroupRing != "GLOBAL" {
+				t.Errorf("global setting group = (%q, %q), want (Global & Appearance, GLOBAL)", it.Group, it.GroupRing)
+			}
+		}
+		if it.ID == contextualNounPrefix+"task" {
+			if it.Group != "Rendered Noun Schemas" || it.GroupRing != "SCHEMAS" {
+				t.Errorf("noun schema group = (%q, %q), want (Rendered Noun Schemas, SCHEMAS)", it.Group, it.GroupRing)
+			}
+			if strings.HasPrefix(it.Detail, "[") {
+				t.Errorf("grouped noun detail must not start with bracketed prefix: %q", it.Detail)
+			}
+		}
+	}
+
+	renderFrameText := func() string {
+		a.renderFrame(io.Discard, nil)
+		var b strings.Builder
+		w, h := a.screen.Size()
+		for y := range h {
+			for x := range w {
+				r := a.screen.CellAt(x, y).Rune
+				if r == 0 {
+					r = ' '
+				}
+				b.WriteRune(r)
+			}
+			b.WriteByte('\n')
+		}
+		return b.String()
+	}
+
+	roomyScr := renderFrameText()
+	for _, want := range []string{"▸ Tasks Settings", "THIS PAGE ·", "▸ Global & Appearance", "GLOBAL ·"} {
+		if !strings.Contains(roomyScr, want) {
+			t.Errorf("grouped contextual settings frame missing %q:\n%s", want, roomyScr)
+		}
+	}
+
+	// Switch ui.section_header_style to rule -> renders hairline '─' on section headers.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SectionHeaderStyleSetting}, "value", "rule"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+	ruleScr := renderFrameText()
+	if !strings.Contains(ruleScr, "▸ Tasks Settings") || !strings.Contains(ruleScr, "─") {
+		t.Errorf("rule style contextual settings missing header hairline:\n%s", ruleScr)
+	}
+
+	// Switch ui.section_header_style to compact -> still renders clean section headers.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SectionHeaderStyleSetting}, "value", "compact"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+	compactScr := renderFrameText()
+	if !strings.Contains(compactScr, "▸ Tasks Settings") {
+		t.Errorf("compact style contextual settings missing header:\n%s", compactScr)
+	}
+
+	// Opt-out ui.contextual_settings_grouped=false falls back to flat ungrouped rows.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.ContextualSettingsGroupedSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+	a.closePicker()
+	a.openContextualSettingsModal("", false)
+	flatScr := renderFrameText()
+	if strings.Contains(flatScr, "▸ Tasks Settings") || strings.Contains(flatScr, "▸ Global & Appearance") {
+		t.Errorf("opt-out %s=false must render flat ungrouped rows without section headers:\n%s", domain.ContextualSettingsGroupedSetting, flatScr)
+	}
+	flatItems := a.filteredPickerItems()
+	for _, it := range flatItems {
+		if it.ID == "ui.tasks_hub_split" && !strings.HasPrefix(it.Detail, "[tasks]") {
+			t.Errorf("flat fallback detail for ui.tasks_hub_split = %q, want [tasks] prefix", it.Detail)
+		}
 	}
 }

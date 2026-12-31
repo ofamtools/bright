@@ -112,8 +112,13 @@
                     "args": {"name": "cards"}
                   },
                   {
+                    "use": "canvas",
+                    "when": "!rows.empty && grouped",
+                    "args": {"name": "grouped"}
+                  },
+                  {
                     "use": "list",
-                    "when": "!rows.empty && !cardGrid",
+                    "when": "!rows.empty && !cardGrid && !grouped",
                     "args": {"of": "rows"},
                     "children": [
                       {

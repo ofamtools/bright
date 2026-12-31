@@ -53,6 +53,7 @@ var pageRenderedNouns = map[string][]string{
 	"flat_branches": {"repo", "worktree", "lane"},
 	"usage":         {"provider_usage"},
 	"dashboard":     {"agent_task", "turn", "question", "task", "pane", "lane", "run", "link", "prompt", "checklist", "checklist_item"},
+	"sandbox":       {"binding", "mode"},
 }
 
 // renderedNounSchemasForPage returns the ordered, deduplicated noun schemas rendered on
@@ -109,6 +110,22 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 	a.openContextualSettingsModalWithInsert(pageOverride, showAll, true)
 }
 
+func contextualSettingGroupMeta(cs contextualSetting, pageName, focusedKind string) (group, subtitle, ring, tone string) {
+	pg := strings.ToLower(strings.TrimSpace(pageName))
+	fk := strings.ToLower(strings.TrimSpace(focusedKind))
+	sc := strings.ToLower(strings.TrimSpace(cs.Scope))
+	switch {
+	case fk != "" && fk != pg && sc == fk && cs.Priority <= 1:
+		return titleWords(fk), "focused record", "THIS RECORD", "amber"
+	case pg != "" && sc == pg && cs.Priority <= 1:
+		return titleWords(pg) + " Settings", pg, "THIS PAGE", "blue"
+	case sc == "global" && cs.Priority == 2:
+		return "Global & Appearance", "ui.*", "GLOBAL", "emerald"
+	default:
+		return "Other Pages", "all pages", "OTHER", "muted"
+	}
+}
+
 func (a *App) openContextualSettingsModalWithInsert(pageOverride string, showAll, startInsert bool) {
 	pageName := cmp.Or(strings.TrimSpace(pageOverride), string(a.ui.currentPage()))
 	focusedKind := ""
@@ -118,19 +135,31 @@ func (a *App) openContextualSettingsModalWithInsert(pageOverride string, showAll
 	if !showAll && pageOverride == "" && !a.ui.settingBool("ui.contextual_settings", true) {
 		showAll = true
 	}
+	grouped := a.ui.settingBool(domain.ContextualSettingsGroupedSetting, true)
 
 	buildItems := func() []picker.Item {
+		groupedNow := grouped && a.ui.settingBool(domain.ContextualSettingsGroupedSetting, true)
 		allSettings := slices.Collect(a.lib.cachedRecords("setting"))
 		scoped, total := contextualSettingsForPage(allSettings, pageName, focusedKind, showAll)
 		renderedNouns := renderedNounSchemasForPage(a.ui.cachedSchemas(), pageName, focusedKind)
 		items := make([]picker.Item, 0, len(scoped)+len(renderedNouns)+2)
 		for _, cs := range scoped {
 			badge, col := contextualSettingBadge(cs.Record)
-			detail := fmt.Sprintf("[%s] %s", cs.Scope, cs.Record.ID)
-			if desc := strings.TrimSpace(cs.Record.StringProp("description")); desc != "" {
-				detail += " · " + desc
+			desc := strings.TrimSpace(cs.Record.StringProp("description"))
+			it := picker.Item{ID: cs.Record.ID, Label: cs.Record.Title(), Badge: badge, Color: col}
+			if groupedNow {
+				it.Group, it.GroupSubtitle, it.GroupRing, it.GroupTone = contextualSettingGroupMeta(cs, pageName, focusedKind)
+				it.Detail = cs.Record.ID
+				if desc != "" {
+					it.Detail = desc + " · " + cs.Record.ID
+				}
+			} else {
+				it.Detail = fmt.Sprintf("[%s] %s", cs.Scope, cs.Record.ID)
+				if desc != "" {
+					it.Detail += " · " + desc
+				}
 			}
-			items = append(items, picker.Item{ID: cs.Record.ID, Label: cs.Record.Title(), Badge: badge, Detail: detail, Color: col})
+			items = append(items, it)
 		}
 		for _, sc := range renderedNouns {
 			icon, plural := cmp.Or(strings.TrimSpace(sc.Icon), "◈"), cmp.Or(strings.TrimSpace(sc.Plural), sc.Kind)
@@ -138,18 +167,37 @@ func (a *App) openContextualSettingsModalWithInsert(pageOverride string, showAll
 			if strings.EqualFold(sc.Kind, focusedKind) {
 				badge = "focused schema"
 			}
-			detail := fmt.Sprintf("[Rendered Noun Schemas] noun:%s · %d props", sc.Kind, len(sc.Properties))
-			if desc := strings.TrimSpace(sc.Description); desc != "" {
-				detail += " · " + desc
+			desc := strings.TrimSpace(sc.Description)
+			it := picker.Item{
+				ID:    contextualNounPrefix + sc.Kind,
+				Label: fmt.Sprintf("%s %s (%s)", icon, plural, sc.Kind),
+				Badge: badge,
+				Color: cmp.Or(strings.TrimSpace(sc.Color), "violet"),
 			}
-			items = append(items, picker.Item{ID: contextualNounPrefix + sc.Kind, Label: fmt.Sprintf("%s %s (%s)", icon, plural, sc.Kind), Badge: badge, Detail: detail, Color: cmp.Or(strings.TrimSpace(sc.Color), "violet")})
+			if groupedNow {
+				it.Group, it.GroupSubtitle, it.GroupRing, it.GroupTone = "Rendered Noun Schemas", cmp.Or(pageName, "page"), "SCHEMAS", "violet"
+				it.Detail = fmt.Sprintf("%d props · noun:%s", len(sc.Properties), sc.Kind)
+				if desc != "" {
+					it.Detail = fmt.Sprintf("%s · %d props · noun:%s", desc, len(sc.Properties), sc.Kind)
+				}
+			} else {
+				it.Detail = fmt.Sprintf("[Rendered Noun Schemas] noun:%s · %d props", sc.Kind, len(sc.Properties))
+				if desc != "" {
+					it.Detail += " · " + desc
+				}
+			}
+			items = append(items, it)
 		}
+		toggleItem := picker.Item{ID: contextualToggleScopeID, Label: fmt.Sprintf("Show all settings (%d total)", total), Badge: "all", Detail: "Include settings from every page and subsystem", Color: "violet"}
 		if showAll {
-			items = append(items, picker.Item{ID: contextualToggleScopeID, Label: fmt.Sprintf("Filter to %s settings only", cmp.Or(pageName, "page")), Badge: "scope", Detail: "Hide settings belonging to other pages", Color: "cyan"})
-		} else {
-			items = append(items, picker.Item{ID: contextualToggleScopeID, Label: fmt.Sprintf("Show all settings (%d total)", total), Badge: "all", Detail: "Include settings from every page and subsystem", Color: "violet"})
+			toggleItem = picker.Item{ID: contextualToggleScopeID, Label: fmt.Sprintf("Filter to %s settings only", cmp.Or(pageName, "page")), Badge: "scope", Detail: "Hide settings belonging to other pages", Color: "cyan"}
 		}
-		return append(items, picker.Item{ID: contextualOpenConfigSettings, Label: "Open Config -> Settings", Badge: "tab", Detail: "Jump to the full Settings table on the Config page", Color: "blue"})
+		configItem := picker.Item{ID: contextualOpenConfigSettings, Label: "Open Config -> Settings", Badge: "tab", Detail: "Jump to the full Settings table on the Config page", Color: "blue"}
+		if groupedNow {
+			toggleItem.Group, toggleItem.GroupSubtitle, toggleItem.GroupRing, toggleItem.GroupTone = "More", "scope & config", "ACTIONS", "muted"
+			configItem.Group, configItem.GroupSubtitle, configItem.GroupRing, configItem.GroupTone = "More", "scope & config", "ACTIONS", "muted"
+		}
+		return append(items, toggleItem, configItem)
 	}
 
 	title := fmt.Sprintf("Settings · %s", cmp.Or(pageName, "global"))
@@ -163,6 +211,7 @@ func (a *App) openContextualSettingsModalWithInsert(pageOverride string, showAll
 		Insert:   startInsert,
 		KeepOpen: true,
 		Reload:   buildItems,
+		Grouped:  grouped,
 	}, false, false, func(it picker.Item) {
 		switch it.ID {
 		case contextualToggleScopeID:

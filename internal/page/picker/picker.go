@@ -14,6 +14,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/notice"
 	"ofam.dev/mabuchii/internal/page/picker/cards"
 	"ofam.dev/mabuchii/internal/page/picker/crud"
+	"ofam.dev/mabuchii/internal/page/picker/grouped"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
@@ -37,6 +38,7 @@ type Ask struct {
 	TargetKind          string        // the noun whose records are picked
 	AllowCreate         bool          // n and a badge open the form of a new one
 	AllowEdit           bool          // e and a badge open the form of the focused one
+	Grouped             bool          // group items under sectionhead headers when Item.Group is set
 }
 
 // RowKey is an extra NORMAL mode key of one list. It answers with RowKeyed and leaves the
@@ -107,8 +109,9 @@ type Page struct {
 	host                *declarative.Host
 	area                render.Rect
 	facetIdx            int
-	cardTop             int
-	cardCols            int
+	cardTop, cardCols   int
+	grouped             bool
+	groupTop, scrolloff int
 }
 
 func rowKeyNames(rowKeys []RowKey) (names []string) {
@@ -136,6 +139,7 @@ func Spec(ask Ask) page.Spec {
 				pickerID:    ask.PickerID, startMode: ask.StartMode,
 				targetKind: strings.TrimSpace(ask.TargetKind),
 				crud:       crud.For(ask.TargetKind, ask.AllowCreate, ask.AllowEdit, rowKeyNames(ask.RowKeys)),
+				grouped:    ask.Grouped,
 			}).withHost()
 		},
 		Keys: keys(ask.RowKeys),
@@ -189,6 +193,18 @@ func (p *Page) cardGridActive(s page.Snapshot) bool {
 	return p.targetKind != "" && !p.canDrill && len(p.rowKeys) == 0 && p.cardGridEnabled(s)
 }
 
+func (p *Page) groupedActive(s page.Snapshot, items []Item) bool {
+	return p.grouped && !p.cardGridActive(s) && grouped.HasGroups(len(items), func(i int) string { return items[i].Group })
+}
+
+func toGroupEntries(items []Item) []grouped.Entry {
+	out := make([]grouped.Entry, len(items))
+	for i, it := range items {
+		out[i] = grouped.Entry{ID: it.ID, Label: it.Label, Detail: it.Detail, Badge: it.Badge, Color: it.Color, Link: it.Link, Group: it.Group, GroupSubtitle: it.GroupSubtitle, GroupTone: it.GroupTone, GroupRing: it.GroupRing, Dim: it.Dim}
+	}
+	return out
+}
+
 func toCardEntries(items []Item) []cards.Entry {
 	out := make([]cards.Entry, len(items))
 	for i, it := range items {
@@ -221,7 +237,17 @@ func (p *Page) filtered(s page.Snapshot) []Item {
 			base = narrowed
 		}
 	}
-	return FilterItems(base, p.filterMode(s), p.buf.String())
+	out := FilterItems(base, p.filterMode(s), p.buf.String())
+	if p.grouped && !p.cardGridActive(s) {
+		if order := grouped.CoalesceOrder(len(out), func(i int) string { return out[i].Group }); order != nil {
+			reordered := make([]Item, len(out))
+			for i, idx := range order {
+				reordered[i] = out[idx]
+			}
+			out = reordered
+		}
+	}
+	return out
 }
 
 func (p *Page) layoutHeights(s page.Snapshot, boxW, boxH, n int) (titleH, noticeH, barH, facetH, previewH, bodyH int) {
@@ -245,6 +271,23 @@ func (p *Page) layoutHeights(s page.Snapshot, boxW, boxH, n int) (titleH, notice
 
 func (p *Page) settleViewportFor(s page.Snapshot, n int) {
 	if !p.cardGridActive(s) {
+		if p.grouped {
+			items := p.filtered(s)
+			if p.groupedActive(s, items) {
+				if len(items) == 0 {
+					p.rows.Reset()
+					p.groupTop = 0
+					return
+				}
+				p.rows.Select(p.rows.At(len(items)), len(items))
+				if p.lastH > 0 {
+					_, _, _, _, _, bodyH := p.layoutHeights(s, p.lastW, p.lastH, len(items))
+					lay := grouped.Build(toGroupEntries(items), p.rows.At(len(items)), grouped.Variant(s), render.Palette{})
+					p.groupTop = grouped.SettleTop(lay, p.groupTop, bodyH, p.scrolloff, page.ScrollsPastEnd(s))
+				}
+				return
+			}
+		}
 		if p.lastH > 0 {
 			_, _, _, _, _, bodyH := p.layoutHeights(s, p.lastW, p.lastH, n)
 			p.rows.Settle(n, bodyH)
@@ -329,7 +372,20 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			f.Cursor.ViewTop, f.Cursor.ViewBottom = 0, 0
 		}
 	}
+	if p.groupedActive(s, items) && p.lastH > 0 {
+		titleH, noticeH, barH, facetH, previewH, bodyH := p.layoutHeights(s, p.lastW, p.lastH, len(items))
+		lay := grouped.Build(toGroupEntries(items), p.rows.At(len(items)), grouped.Variant(s), render.Palette{})
+		top := grouped.SettleTop(lay, p.groupTop, bodyH, p.scrolloff, page.ScrollsPastEnd(s))
+		f.Cursor.Chrome = 3 + titleH + noticeH + barH + facetH + previewH
+		f.Cursor.ViewTop, f.Cursor.ViewBottom = grouped.ViewRange(lay, top, bodyH)
+	}
 	return f
+}
+
+func (p *Page) resetCursor(s page.Snapshot) {
+	p.rows.Reset()
+	p.groupTop = 0
+	p.settleViewportFor(s, len(p.filtered(s)))
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
@@ -338,12 +394,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if !searchbox.TypeRune(p.buf, in.Rune) {
 			return nil
 		}
-		p.rows.Reset()
-		p.settleViewportFor(s, len(p.filtered(s)))
+		p.resetCursor(s)
 	case page.ReplaceText:
 		p.buf.ReplaceBeforeCaret(in.Back, in.Text)
-		p.rows.Reset()
-		p.settleViewportFor(s, len(p.filtered(s)))
+		p.resetCursor(s)
 	case page.Edit:
 		n := len(p.filtered(s))
 		switch in.Op {
@@ -365,8 +419,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return nil
 		default:
 			if p.buf.ApplyReadline(in.Op) {
-				p.rows.Reset()
-				p.settleViewportFor(s, len(p.filtered(s)))
+				p.resetCursor(s)
 			}
 		}
 	case page.Select:
@@ -374,13 +427,21 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.rows.Select(in.Index, n)
 		p.settleViewportFor(s, n)
 	case page.Wheel:
-		n := len(p.filtered(s))
+		items := p.filtered(s)
+		n := len(items)
 		if p.cardGridActive(s) {
 			p.rows.Select(p.rows.At(n)+in.Delta*max(1, p.cardCols), n)
+			p.settleViewportFor(s, n)
+		} else if p.groupedActive(s, items) && p.lastH > 0 {
+			_, _, _, _, _, bodyH := p.layoutHeights(s, p.lastW, p.lastH, n)
+			lay := grouped.Build(toGroupEntries(items), p.rows.At(n), grouped.Variant(s), render.Palette{})
+			newTop, newCur := grouped.WheelTop(lay, p.groupTop, p.rows.At(n), in.Delta, bodyH, p.scrolloff, page.ScrollsPastEnd(s))
+			p.groupTop = newTop
+			p.rows.Select(newCur, n)
 		} else {
 			p.rows.ScrollPast(in.Delta, n)
+			p.settleViewportFor(s, n)
 		}
-		p.settleViewportFor(s, n)
 	case page.Click:
 		switch in.Kind {
 		case crud.NewZone, crud.EditZone:
@@ -399,14 +460,12 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		case "search_clear":
 			p.buf.Clear()
 			p.insert = true
-			p.rows.Reset()
-			p.settleViewportFor(s, len(p.filtered(s)))
+			p.resetCursor(s)
 		case "bg":
 			p.insert = false
 		case "facet":
 			p.insert, p.facetIdx = false, max(0, in.Index)
-			p.rows.Reset()
-			p.settleViewportFor(s, len(p.filtered(s)))
+			p.resetCursor(s)
 		case "create_missing":
 			if q, ok := p.missingCreateQuery(s); ok {
 				return []page.Effect{page.Result{Value: Create{Query: q, Kinds: slices.Clone(p.createKinds), RefFormat: p.refFormat, Insert: p.insert, AskFirst: true}}}
@@ -424,7 +483,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 		}
 	case page.Settle:
-		p.lastW, p.lastH = in.W, in.H
+		p.lastW, p.lastH, p.scrolloff = in.W, in.H, in.Scrolloff
 		p.rows.SetScrolloff(in.Scrolloff)
 		p.rows.SetScrollPastEnd(page.ScrollsPastEnd(s))
 		p.settleViewportFor(s, len(p.filtered(s)))
@@ -558,12 +617,10 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 				step = -1
 			}
 			p.facetIdx = (p.facetIdx + step + len(facets)) % len(facets)
-			p.rows.Reset()
-			p.settleViewportFor(s, len(p.filtered(s)))
+			p.resetCursor(s)
 		}
 	case "reset":
-		p.rows.Reset()
-		p.settleViewportFor(s, len(p.filtered(s)))
+		p.resetCursor(s)
 	case "refresh":
 		p.refresh(s)
 	case "close":

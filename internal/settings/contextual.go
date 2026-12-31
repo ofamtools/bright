@@ -41,6 +41,7 @@ var pagePrefixes = map[string][]string{
 	"noise":          {"ui.noise_", "noise.", "prs.", "gh."},
 	"usage":          {"ui.usage_", "usage."},
 	"dashboard":      {"ui.dashboard_"},
+	"sandbox":        {"ui.sandbox_"},
 }
 
 var pageCategories = map[string][]string{
@@ -111,7 +112,7 @@ func explicitScopeMatches(rec domain.Record, pageName, focusedKind string) bool 
 	return (pageName != "" && rec.HasTag(pageName)) || (focusedKind != "" && rec.HasTag(focusedKind))
 }
 
-func matchesPageRule(rec domain.Record, pageName, focusedKind string) bool {
+func matchesPageRule(rec domain.Record, pageName string) bool {
 	if len(DeclaredPages(rec)) > 0 {
 		return false
 	}
@@ -119,8 +120,12 @@ func matchesPageRule(rec domain.Record, pageName, focusedKind string) bool {
 		return true
 	}
 	cat := strings.ToLower(strings.TrimSpace(rec.StringProp("category")))
-	if cat != "" && slices.Contains(pageCategories[pageName], cat) {
-		return true
+	return cat != "" && slices.Contains(pageCategories[pageName], cat)
+}
+
+func matchesFocusedKindRule(rec domain.Record, focusedKind string) bool {
+	if focusedKind == "" || len(DeclaredPages(rec)) > 0 {
+		return false
 	}
 	return focusedKind == "project" && (strings.HasPrefix(rec.ID, "project.") || rec.ID == "ui.project_theme")
 }
@@ -144,9 +149,13 @@ func ForPage(all []domain.Record, pageName, focusedKind string, showAll bool) ([
 	out := make([]Contextual, 0, len(all))
 	for _, rec := range all {
 		switch {
-		case pg != "" && explicitScopeMatches(rec, pg, fk):
+		case fk != "" && fk != pg && explicitScopeMatches(rec, "", fk) && !explicitScopeMatches(rec, pg, ""):
+			out = append(out, Contextual{Record: rec, Scope: fk, Priority: 0})
+		case pg != "" && explicitScopeMatches(rec, pg, ""):
 			out = append(out, Contextual{Record: rec, Scope: pg, Priority: 0})
-		case pg != "" && matchesPageRule(rec, pg, fk):
+		case fk != "" && fk != pg && matchesFocusedKindRule(rec, fk) && !matchesPageRule(rec, pg):
+			out = append(out, Contextual{Record: rec, Scope: fk, Priority: 1})
+		case pg != "" && matchesPageRule(rec, pg):
 			out = append(out, Contextual{Record: rec, Scope: pg, Priority: 1})
 		case strings.HasPrefix(strings.ToLower(rec.ID), "ui.") && !isOtherPageSpecific(rec, pg):
 			out = append(out, Contextual{Record: rec, Scope: "global", Priority: 2})
@@ -154,7 +163,22 @@ func ForPage(all []domain.Record, pageName, focusedKind string, showAll bool) ([
 			out = append(out, Contextual{Record: rec, Scope: cmp.Or(strings.TrimSpace(rec.StringProp("category")), "other"), Priority: 3})
 		}
 	}
+	ringOf := func(cs Contextual) int {
+		switch {
+		case fk != "" && fk != pg && cs.Scope == fk && cs.Priority <= 1:
+			return 0
+		case pg != "" && cs.Scope == pg && cs.Priority <= 1:
+			return 1
+		case cs.Scope == "global" && cs.Priority == 2:
+			return 2
+		default:
+			return 3
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool {
+		if ri, rj := ringOf(out[i]), ringOf(out[j]); ri != rj {
+			return ri < rj
+		}
 		if out[i].Priority != out[j].Priority {
 			return out[i].Priority < out[j].Priority
 		}
