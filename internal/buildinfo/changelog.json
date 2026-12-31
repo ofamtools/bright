@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.385",
+  "date": "2026-12-31",
+  "summary": "Reusable sectionhead headers in ? Help and declarative views",
+  "changes": [
+    {
+      "text": "Reusable sectionhead headers in ? Help and declarative views",
+      "look": "Mode headers in ? Help now render with clean whitespace above, below, and on both sides via o-tui/sectionhead (roomy default; switchable via ui.section_header_style to compact or rule), and declarativ"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.384",
   "date": "2026-12-31",
   "summary": "Add Opus-style 3-row big-digit scoreboard & full-width live Releases/Pipelines strip on Dashboar…",

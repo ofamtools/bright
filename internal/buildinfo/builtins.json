@@ -1,4 +1,4 @@
-{"version":"v0.3.384",
+{"version":"v0.3.385",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -1515,6 +1515,7 @@
 ,{"id":"ui.scroll_past_end","title":"Scroll Past End","value":true}
 ,{"id":"ui.scrolloff","title":"Scrolloff Margin","value":3}
 ,{"id":"ui.search_style","title":"Search or Filter","value":"filter"}
+,{"id":"ui.section_header_style","title":"Section Header Style","value":"roomy"}
 ,{"id":"ui.show_2hop","title":"Show 2-Hop Connected Graph","value":true}
 ,{"id":"ui.show_archived","title":"Show Archived Records","value":false}
 ,{"id":"ui.show_hide_empty_props","title":"Show Page Hide Empty Properties","value":false}

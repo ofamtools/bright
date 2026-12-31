@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.385","since":"v0.3.384",
+"settings":[
+{"what":"new","now":{"id":"ui.section_header_style","title":"Section Header Style","value":"roomy"}}
+]},
 {"version":"v0.3.384","since":"v0.3.383",
 "settings":[
 {"what":"new","now":{"id":"ui.dashboard_active_pipelines_max","title":"Dashboard Active Pipelines Max Rows","value":4}}
