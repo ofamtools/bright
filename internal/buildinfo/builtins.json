@@ -1,4 +1,4 @@
-{"version":"v0.3.405",
+{"version":"v0.3.406",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1366,6 +1366,7 @@
 ,{"id":"ui.input_prefixes","title":"Sigils (@ / $ #)","value":true}
 ,{"id":"ui.inspector","title":"Show Inspector Drawer","value":true}
 ,{"id":"ui.lanes_own_page","title":"Lanes as a Page of Its Own","value":true}
+,{"id":"ui.live_pane_auto_read","title":"Auto-Mark Read in Live Panes","value":true}
 ,{"id":"ui.markdown_components","title":"Rich Markdown Components","value":true}
 ,{"id":"ui.markdown_text","title":"Show Texts as Markdown","value":true}
 ,{"id":"ui.modal_filter_mode","title":"Modal Filter Mode","value":"fuzzy"}
@@ -1545,6 +1546,7 @@
 ,{"id":"ui.unified_filter_modes","title":"Unified Filter Modes & Facet Query Bar","value":true}
 ,{"id":"ui.update_badge","title":"Update: Sign in the Top Row","value":"animated"}
 ,{"id":"ui.usage_dashboard_page","title":"Usage Dashboard Page","value":true}
+,{"id":"ui.view_auto_read","title":"Auto-Mark Read When Opened","value":true}
 ,{"id":"ui.visual_pickers","title":"Visual Field Pickers","value":true}
 ,{"id":"ui.whatsnew_count","title":"What's New Count","value":true}
 ,{"id":"ui.whatsnew_here","title":"What's New: Where You Are","value":true}

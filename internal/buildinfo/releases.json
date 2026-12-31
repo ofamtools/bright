@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.406","since":"v0.3.405",
+"settings":[
+{"what":"new","now":{"id":"ui.live_pane_auto_read","title":"Auto-Mark Read in Live Panes","value":true}}
+,{"what":"new","now":{"id":"ui.view_auto_read","title":"Auto-Mark Read When Opened","value":true}}
+]},
 {"version":"v0.3.405","since":"v0.3.404",
 "settings":[
 {"what":"new","now":{"id":"ui.dashboard_checklist_tree_parity","title":"Dashboard Checklist Tree Parity","value":true}}

@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.406",
+  "date": "2026-12-31",
+  "summary": "Fix live-pane continuous auto-mark-read & global unread/mark-read gaps",
+  "changes": [
+    {
+      "text": "Fix live-pane continuous auto-mark-read & global unread/mark-read gaps",
+      "look": "Turns, pane unread flags, pane-scoped agent tasks, and pane-scoped summaries are now automatically marked read while chatting in or attaching/detaching a live pane (opt-out: ui.live_pane_auto_read), a"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.405",
   "date": "2026-12-31",
   "summary": "Dashboard: Panes status badge, swap Panes/Checklists & Checklists tree parity",
