@@ -210,7 +210,7 @@ func (a *App) closeReply() {
 }
 
 func (a *App) sendReply() {
-	text := strings.TrimSpace(a.reply.Text())
+	text := strings.TrimSpace(a.stripPromptText(a.reply.Text()))
 	if text == "" {
 		a.ui.setStatus("Reply cancelled (empty text)", false)
 		a.closeReply()

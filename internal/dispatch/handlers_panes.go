@@ -39,7 +39,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		laneID, parentID := strings.TrimSpace(strArg(args, "laneId")), strings.TrimSpace(strArg(args, "parentId"))
 		orchestratorPaneID := cmp.Or(strings.TrimSpace(strArg(args, "orchestratorPaneId")), parentID, d.currentStorePaneID(ctx))
 		parentID = cmp.Or(parentID, orchestratorPaneID)
-		prompt := strArg(args, "prompt")
+		prompt := d.stripPrompt(ctx, strArg(args, "prompt"))
 		skipLaneWarn := boolArg(args, "_skipLaneWarn", false)
 
 		var parentRefs []domain.Ref
@@ -170,7 +170,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Agent %s -> %s", paneID, state)}, true, nil
 
 	case "pane.send":
-		id, text := strArg(args, "id"), strArg(args, "text")
+		id, text := strArg(args, "id"), d.stripPrompt(ctx, strArg(args, "text"))
 		if id == "" || text == "" {
 			return Result{}, true, errors.New("id and text are required")
 		}
@@ -256,7 +256,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Created turn %s", rec.ID), Done: rec}, true, nil
 
 	case "turn.reply":
-		id, text := strArg(args, "id"), strArg(args, "text")
+		id, text := strArg(args, "id"), d.stripPrompt(ctx, strArg(args, "text"))
 		orig, err := d.store.Get(ctx, domain.Ref{Kind: "turn", ID: id})
 		if err != nil {
 			return Result{}, true, err

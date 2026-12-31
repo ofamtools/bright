@@ -808,7 +808,7 @@ func (d *Dispatcher) enrichPanesForTasks(ctx context.Context, tree []domain.Reco
 }
 
 func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (Result, error) {
-	id, text := strArg(args, "id"), strArg(args, "text")
+	id, text := strArg(args, "id"), d.stripPrompt(ctx, strArg(args, "text"))
 	tree, err := d.store.TaskTree(ctx, id)
 	if err != nil {
 		return Result{}, fmt.Errorf("task %q: %w", id, err)

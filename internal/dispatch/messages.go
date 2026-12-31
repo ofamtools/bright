@@ -100,7 +100,7 @@ func (d *Dispatcher) ResolveUnsentBox(ctx context.Context, msgID, finalText stri
 	if err := d.canTake(ctx, paneID); err != nil {
 		return domain.Record{}, err
 	}
-	cleaned := cleanText(finalText)
+	cleaned := cleanText(d.stripPrompt(ctx, finalText))
 	if !sendNow {
 		if repl, ok := d.mux.(boxReplacer); ok {
 			if _, err := repl.ClearAndDeliver(paneID, cleaned, false); err != nil {
@@ -213,6 +213,14 @@ func (d *Dispatcher) settingText(ctx context.Context, id string) string {
 	return rec.StringProp("value")
 }
 
+func (d *Dispatcher) stripPrompt(ctx context.Context, text string) string {
+	if text == "" {
+		return text
+	}
+	phrases := domain.ParsePromptStripPhrases(d.settingText(ctx, domain.PromptStripPhrasesSetting))
+	return domain.StripPromptPhrases(text, phrases)
+}
+
 func (d *Dispatcher) paneRecord(ctx context.Context, paneID string) domain.Record {
 	rec, _ := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID})
 	return rec
@@ -229,6 +237,7 @@ func (d *Dispatcher) paneClosed(ctx context.Context, paneID string) bool {
 // once, unless it would mix with unsent text. Every other text
 // waits until the agent is free, and in the mode ask also for the okay.
 func (d *Dispatcher) SendToPane(ctx context.Context, t PaneText) (Sending, error) {
+	t.Text = d.stripPrompt(ctx, t.Text)
 	if d.mux == nil {
 		return Sending{Sent: true}, nil // nothing runs here; the caller only records the turn
 	}
@@ -365,7 +374,7 @@ func (d *Dispatcher) dispatchMessageAction(ctx context.Context, actionID string,
 	switch actionID {
 	case "message.send":
 		t := PaneText{
-			PaneID: strArg(args, "paneId"), Text: strArg(args, "text"), NoEnter: !boolArg(args, "submit", true),
+			PaneID: strArg(args, "paneId"), Text: d.stripPrompt(ctx, strArg(args, "text")), NoEnter: !boolArg(args, "submit", true),
 			TaskID: strArg(args, "taskId"), LaneID: strArg(args, "laneId"), AnswerTo: strArg(args, "answerTo"), Feed: true,
 		}
 		if t.PaneID == "" || t.Text == "" {

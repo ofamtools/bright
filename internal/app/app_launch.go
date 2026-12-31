@@ -679,7 +679,7 @@ func (a *App) recordPromptHistory(text string) {
 }
 
 func (a *App) submitFeedPrompt() {
-	text := strings.TrimSpace(a.composer.Text())
+	text := strings.TrimSpace(a.stripPromptText(a.composer.Text()))
 	if text != "" {
 		// Always preserve in prompt history BEFORE attempting send/spawn so text can NEVER be lost.
 		a.composer.RecordHistory(text)

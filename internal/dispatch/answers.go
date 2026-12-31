@@ -159,6 +159,7 @@ func noPane(sendings ...Sending) map[string]any {
 // answerQuestion sends the answer to a question to the agent that asked. Without a certain
 // one, the answer becomes a message without a pane, and the user chooses.
 func (d *Dispatcher) answerQuestion(ctx context.Context, q domain.Record, t PaneText) (Sending, error) {
+	t.Text = d.stripPrompt(ctx, t.Text)
 	paneID, ask := d.askerOf(ctx, q)
 	switch {
 	case ask:

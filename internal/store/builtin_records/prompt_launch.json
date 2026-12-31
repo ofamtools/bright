@@ -49,6 +49,18 @@
     ]
   },
   "settings": {
+    "prompt.strip_phrases": {
+      "category": "input",
+      "description": "Phrases removed from any prompt sent to an agent or pasted into a pane or composer, one per line. Leading whitespace left behind is also removed. Leave empty to disable.",
+      "pages": [
+        "feed",
+        "agents",
+        "tasks"
+      ],
+      "title": "Prompt: Strip Noise Phrases",
+      "value": "Your trial has ended. Upgrade to VoiceInk Pro at tryvoiceink.com/buy",
+      "valueType": "text"
+    },
     "ui.feed_prompt_launch_picker": {
       "category": "input",
       "description": "Also open the Prompt Launch modal when submitting from the Feed composer (off by default because the Feed composer has inline pills for Task, Target, Profile, Project, and Directory).",

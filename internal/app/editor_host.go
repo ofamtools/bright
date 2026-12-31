@@ -235,6 +235,11 @@ func (a *App) collectPasted(k keymap.Key) bool {
 
 func (a *App) insertPasted() {
 	if text := a.keysOf.takePaste(); text != "" {
-		a.tellShown(page.Insert{Text: text})
+		if !a.editingSettingRecord() {
+			text = a.stripPromptText(text)
+		}
+		if text != "" {
+			a.tellShown(page.Insert{Text: text})
+		}
 	}
 }

@@ -209,7 +209,13 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 	// Context 2: Focused text field in insert mode (or Input/Form modal text field even in normal mode!).
 	if tgt, ok := a.clipboardTextTarget(); ok {
 		if payload.Kind == ClipboardText {
-			tgt.insert(payload.Text, false)
+			text := payload.Text
+			if !a.editingSettingRecord() {
+				text = a.stripPromptText(text)
+			}
+			if text != "" {
+				tgt.insert(text, false)
+			}
 			return nil, nil
 		}
 		records, err := a.lib.persistClipboardPayload(payload, taskID, paneID)

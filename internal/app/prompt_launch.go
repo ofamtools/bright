@@ -766,7 +766,7 @@ func (a *App) askPageAction(e page.Ask) {
 }
 
 func (a *App) submitFeedPromptWith(chosen form.LaunchConfirmed) {
-	text := strings.TrimSpace(a.composer.Text())
+	text := strings.TrimSpace(a.stripPromptText(a.composer.Text()))
 	if text != "" {
 		a.composer.RecordHistory(text)
 	}

@@ -199,6 +199,11 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 		// stages) carry a Markdown briefing rather than an executable shell command.
 		initialPrompt = ""
 	}
+	if e.store != nil && initialPrompt != "" {
+		if rec, serr := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.PromptStripPhrasesSetting}); serr == nil {
+			initialPrompt = domain.StripPromptPhrases(initialPrompt, domain.ParsePromptStripPhrases(rec.StringProp("value")))
+		}
+	}
 	info, err := e.mux.Spawn(mux.SpawnOptions{
 		Title:         fmt.Sprintf("%s · %s", pipeTitle, step.Name),
 		Harness:       harness,
