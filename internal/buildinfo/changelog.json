@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.351",
+  "date": "2026-12-31",
+  "summary": "Embed bindings.json (-669 Go LOC) & add reusable minor.trait.* modes",
+  "changes": [
+    {
+      "text": "Embed bindings.json (-669 Go LOC) & add reusable minor.trait.* modes",
+      "look": "Moves catalog bindings from Go string literal to //go:embed bindings.json and seeds minor.trait.{filter_bar,split,tree,grid} modes at tier 4.5."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.350",
   "date": "2026-12-31",
   "summary": "Mode-first sub-page minor modes & strip 144 redundant when guards",

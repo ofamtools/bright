@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.351","since":"v0.3.350"},
 {"version":"v0.3.350","since":"v0.3.349",
 "keys":[
 {"what":"changed","now":{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"},"was":{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks","when":"focusedKind==agent_task || !hasFocus"}}
