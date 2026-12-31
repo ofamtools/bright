@@ -26,6 +26,8 @@ const kind = "queue_entry"
 type Entry struct {
 	QueueID, Title, Branch, Commit, Text string
 	Handoff                              string // what the next one has to know
+	HandoffID                            string // first-class handoff record ID when handed in by reference
+	TouchesPersistence                   bool   // stamped when the branch modifies persistence or locking files
 
 	Values                       map[string]any
 	LaneID, PaneID, TaskID, Path string
@@ -150,11 +152,14 @@ func (e Entry) closeMistaken(ctx context.Context, st *store.Store, all []domain.
 func (e Entry) given() map[string]any {
 	props := map[string]any{"title": e.Title}
 	for key, value := range map[string]string{
-		"text": e.Text, "handoff": e.Handoff, "path": e.Path, "laneId": e.LaneID, "paneId": e.PaneID, "taskId": e.TaskID,
+		"text": e.Text, "handoff": e.Handoff, "handoffId": e.HandoffID, "path": e.Path, "laneId": e.LaneID, "paneId": e.PaneID, "taskId": e.TaskID,
 	} {
 		if value != "" {
 			props[key] = value
 		}
+	}
+	if e.TouchesPersistence {
+		props["touchesPersistence"] = true
 	}
 	if len(e.Values) > 0 {
 		props["values"] = e.Values

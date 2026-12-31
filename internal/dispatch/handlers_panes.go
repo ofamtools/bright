@@ -65,8 +65,23 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		}
 		cwd = cmp.Or(cwd, strings.TrimSpace(profile.StringProp("cwd")))
 
+		handoffRec, hasHandoff, herr := d.prepareSpawnHandoff(ctx, args, cwd, laneID, taskID, primaryProj)
+		if herr != nil {
+			return Result{}, true, herr
+		}
+		spawnEnv := envArg(args)
+		if hasHandoff {
+			spawnEnv = append(spawnEnv, domain.DualEnv("HANDOFF_ID", handoffRec.ID)...)
+			block := domain.FormatHandoffBlock(handoffRec)
+			if strings.TrimSpace(prompt) == "" {
+				prompt = block
+			} else {
+				prompt = prompt + "\n\n" + block
+			}
+		}
+
 		paneProps := map[string]any{"taskId": taskID}
-		for _, kv := range [][2]string{{"profileId", profileID}, {"laneId", laneID}, {"projectId", primaryProj}, {"parentId", parentID}, {"pageId", strings.TrimSpace(strArg(args, "pageId"))}} {
+		for _, kv := range [][2]string{{"profileId", profileID}, {"laneId", laneID}, {"projectId", primaryProj}, {"parentId", parentID}, {"pageId", strings.TrimSpace(strArg(args, "pageId"))}, {"handoffId", handoffRec.ID}} {
 			if kv[1] != "" {
 				paneProps[kv[0]] = kv[1]
 			}
@@ -84,7 +99,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			info, serr := d.mux.Spawn(mux.SpawnOptions{
 				Title: title, Harness: harness, HarnessSpec: withProfileArgs(hSpec, profile),
 				Model: model, Command: cmdOverride, Cwd: cwd,
-				TaskID: taskID, LaneID: laneID, ProjectID: primaryProj, InitialPrompt: prompt, Env: envArg(args),
+				TaskID: taskID, LaneID: laneID, ProjectID: primaryProj, InitialPrompt: prompt, Env: spawnEnv,
 			})
 			if serr != nil {
 				return Result{}, true, serr
@@ -116,6 +131,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		}
 		d.recordCwdUsage(ctx, paneRec.StringProp("cwd"), primaryProj)
 		paneRec = d.syncPaneLaneGraph(ctx, paneRec, laneID, orchestratorPaneID)
+		if hasHandoff {
+			d.bindSpawnHandoff(ctx, handoffRec, paneRec)
+		}
 		if prompt != "" {
 			turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
 				Role: "user", Status: "working", Harness: harness, Prompt: prompt,

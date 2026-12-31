@@ -1,0 +1,157 @@
+{
+  "actions": [
+    {
+      "id": "handoff.create",
+      "noun": "handoff",
+      "verb": "create",
+      "title": "Create handoff",
+      "description": "Create a first-class singleUse or multiUse handoff record stored in Mabuchii so panes and queues can coordinate without leaving stray files in repositories.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "new handoff",
+      "effect": "write",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Short handoff title (defaults to the first line of body)"
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "stdin": true,
+          "description": "Markdown handoff text, or a file path whose contents are read"
+        },
+        {
+          "name": "file",
+          "type": "file",
+          "description": "Optional file path whose contents are read as the handoff body"
+        },
+        {
+          "name": "usageMode",
+          "type": "string",
+          "enum": [
+            "singleUse",
+            "multiUse"
+          ],
+          "default": "singleUse",
+          "description": "singleUse: auto-disposed once verified consumed; multiUse: stays ready across repeated consumptions"
+        },
+        {
+          "targetKind": "repo",
+          "name": "repoId",
+          "type": "ref",
+          "description": "Optional repository record linked to this handoff"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Optional lane record linked to this handoff"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional task record linked to this handoff"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project record linked to this handoff"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "description": "Optional git branch associated with this handoff"
+        },
+        {
+          "name": "files",
+          "type": "string",
+          "description": "Optional key files referenced by this handoff"
+        },
+        {
+          "name": "tags",
+          "type": "string",
+          "description": "Optional comma-separated tags for this handoff"
+        }
+      ]
+    },
+    {
+      "id": "handoff.consume",
+      "noun": "handoff",
+      "verb": "consume",
+      "title": "Consume handoff",
+      "description": "Verify that a pane consumed a handoff, increment useCount, record consumedByPaneId/consumedAt, and auto-dispose singleUse handoffs according to handoffs.auto_trash_single_use and handoffs.single_use_dispose.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "consume handoff",
+      "effect": "write",
+      "params": [
+        {
+          "targetKind": "handoff",
+          "name": "handoffId",
+          "type": "ref",
+          "description": "Handoff ID to consume (defaults to $MABUCHII_HANDOFF_ID or the pane's handoffId)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Pane verified to have consumed the handoff (defaults to $MABUCHII_PANE_ID)"
+        }
+      ]
+    },
+    {
+      "id": "handoff.list",
+      "noun": "handoff",
+      "verb": "list",
+      "title": "List handoffs",
+      "description": "List first-class handoff records filtered by status, usageMode, repo, or lane.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "list handoffs",
+      "effect": "read",
+      "params": [
+        {
+          "name": "status",
+          "type": "string",
+          "enum": [
+            "ready",
+            "claimed",
+            "consumed"
+          ],
+          "description": "Optional lifecycle status filter"
+        },
+        {
+          "name": "usageMode",
+          "type": "string",
+          "enum": [
+            "singleUse",
+            "multiUse"
+          ],
+          "description": "Optional usageMode filter"
+        },
+        {
+          "targetKind": "repo",
+          "name": "repoId",
+          "type": "ref",
+          "description": "Optional repository filter"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Optional lane filter"
+        },
+        {
+          "name": "includeArchived",
+          "type": "bool",
+          "default": false,
+          "description": "Include archived (disposed singleUse) handoff records"
+        }
+      ]
+    }
+  ]
+}

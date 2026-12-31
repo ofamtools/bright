@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 	turnowner "ofam.dev/mabuchii/internal/turns"
 	"ofam.dev/mabuchii/internal/turntext"
 	"ofam.dev/o-agentkit/transcript"
@@ -131,6 +132,9 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 			defer func() { e.settle(ctx, pane.ID, &ending{open: ev.background, final: ev.final}) }()
 		}
 		ev.Response = clipHookText(ev.Response)
+		if ev.step == stepAnswer && strings.TrimSpace(ev.Response) != "" {
+			defer e.consumePendingSingleUseHandoff(ctx, pane)
+		}
 		if ev.step == stepFailure && before != "" {
 			ev.Response = ""
 		}
@@ -332,6 +336,26 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 // of the screen does not write over an answer that came in since it looked.
 func (e *Extractor) LockTurns(paneID string) (unlock func()) {
 	return turnowner.For(e.store).LockPane(paneID)
+}
+
+// consumePendingSingleUseHandoff verifies consumption of any unconsumed singleUse handoff
+// linked to pane once the agent completes a turn with a real response.
+func (e *Extractor) consumePendingSingleUseHandoff(ctx context.Context, pane domain.Record) {
+	if e.store == nil {
+		return
+	}
+	handoffID := strings.TrimSpace(pane.StringProp("handoffId"))
+	if handoffID == "" {
+		return
+	}
+	rec, err := e.store.Get(ctx, domain.Ref{Kind: domain.HandoffKind, ID: handoffID})
+	if err != nil || rec.BoolProp("archived") {
+		return
+	}
+	if !domain.IsSingleUseHandoff(rec) || domain.HandoffStatus(rec) == domain.HandoffStatusConsumed {
+		return
+	}
+	_, _ = store.ConsumeHandoff(store.Automatic(ctx), e.store, handoffID, pane.ID)
 }
 
 func (e *Extractor) patchTurn(ctx context.Context, turn domain.Record, patch map[string]any) (domain.Record, error) {

@@ -84,6 +84,17 @@
         {
           "name": "prompt",
           "type": "string"
+        },
+        {
+          "targetKind": "handoff",
+          "name": "handoffId",
+          "type": "ref",
+          "description": "Optional first-class handoff record to deliver to the spawned pane (injected as $MABUCHII_HANDOFF_ID and prompt context)"
+        },
+        {
+          "name": "handoff",
+          "type": "string",
+          "description": "Optional handoff text or file path; automatically creates a singleUse handoff record and delivers it to the spawned pane"
         }
       ],
       "launch": "pane",

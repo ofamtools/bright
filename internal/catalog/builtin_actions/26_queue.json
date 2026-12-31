@@ -42,6 +42,18 @@
           "stdin": true
         },
         {
+          "targetKind": "handoff",
+          "name": "handoffId",
+          "type": "ref",
+          "description": "First-class handoff record to attach instead of a file or inline text; singleUse handoffs are consumed automatically"
+        },
+        {
+          "name": "allowDirty",
+          "type": "bool",
+          "default": false,
+          "description": "Allow handing in when the folder has uncommitted changes or an untracked handoff file inside the repo"
+        },
+        {
           "name": "values",
           "type": "json",
           "description": "Values that the pipelines can read"

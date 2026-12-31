@@ -15,6 +15,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/queue"
+	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/mabuchii/internal/workqueue"
 )
 
@@ -216,15 +217,24 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 			return Result{}, errors.New(`values has to be an object such as {"file": "a.txt"}`)
 		}
 	}
-	if e.Handoff = strArg(args, "handoff"); e.Handoff != "" {
+	var handoffFilePath string
+	if hid := strArg(args, "handoffId"); hid != "" {
+		hRec, herr := d.store.Get(ctx, domain.Ref{Kind: domain.HandoffKind, ID: hid})
+		if herr != nil {
+			return Result{}, herr
+		}
+		e.HandoffID = hRec.ID
+		e.Handoff = cmp.Or(strings.TrimSpace(hRec.StringProp("body")), hRec.Title())
+	} else if e.Handoff = strArg(args, "handoff"); e.Handoff != "" {
 		dir, err := d.callerFolder(ctx, strArg(args, "path"), e.PaneID)
 		if err != nil {
 			return Result{}, err
 		}
-		if e.Handoff, err = textOrFile(e.Handoff, dir); err != nil {
+		if e.Handoff, handoffFilePath, err = resolveTextOrFile(e.Handoff, dir); err != nil {
 			return Result{}, err
 		}
 	}
+	allowDirty := boolArg(args, "allowDirty", false)
 	pane := d.paneRecord(ctx, e.PaneID)
 	if missing("laneId") {
 		e.LaneID = pane.StringProp("laneId")
@@ -265,19 +275,32 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 		if _, err := gitSays(ctx, w.folder(), "merge-base", "--is-ancestor", e.Commit, head); err != nil {
 			return Result{}, fmt.Errorf("the commit %.8s is not on the branch %s", e.Commit, e.Branch)
 		}
+		if handoffFilePath != "" && pathWithinDir(handoffFilePath, w.folder()) && !allowDirty {
+			return Result{}, fmt.Errorf("handoff file %q is inside the repo folder %s; keep handoffs outside the repo or use --handoff-id (or pass allowDirty=true to override)", handoffFilePath, w.folder())
+		}
 		if open, err := gitSays(ctx, w.folder(), "status", "--porcelain"); err == nil && open != "" && e.Branch == here {
+			if !allowDirty {
+				return Result{}, fmt.Errorf("dirty worktree in %s: commit or remove uncommitted changes before handing in (or pass allowDirty=true to override):\n%s", w.folder(), open)
+			}
 			warnings = append(warnings, "some files here are not committed, and only what is committed goes along")
 		}
 		if e.RepairOf == "" && queue.RepairsIn(e.Title, e.Text, e.Handoff) == "" {
-			if said, err := gitSays(ctx, w.folder(), "log", "-1", "--format=%B", e.Commit); err == nil {
+			if fromBranch := domain.RepairVersionFromBranch(e.Branch); fromBranch != "" {
+				e.RepairOf = fromBranch
+			} else if said, err := gitSays(ctx, w.folder(), "log", "-1", "--format=%B", e.Commit); err == nil {
 				subject, body, _ := strings.Cut(said, "\n")
 				e.RepairOf = queue.RepairsIn(subject, body)
 			}
 		}
+		e.TouchesPersistence = branchTouchesPersistence(ctx, w.folder(), w.repoRecord().StringProp("defaultBranch"), e.Branch, e.Commit)
 	}
 	rec, err := queue.Add(ctx, d.store, e)
 	if err != nil {
 		return Result{}, err
+	}
+	if e.HandoffID != "" {
+		_, _ = d.store.Relate(ctx, rec.Ref(), "uses_handoff", domain.Ref{Kind: domain.HandoffKind, ID: e.HandoffID}, nil)
+		_, _ = store.ConsumeHandoff(ctx, d.store, e.HandoffID, e.PaneID)
 	}
 	rec, err = d.alertRepeatedRepair(ctx, rec)
 	if err != nil {
@@ -285,6 +308,12 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 	}
 	state := rec.StringProp("state")
 	done := map[string]any{"entryId": rec.ID, "state": state, "commit": rec.StringProp("commit"), "queueId": e.QueueID}
+	if e.HandoffID != "" {
+		done["handoffId"] = e.HandoffID
+	}
+	if e.TouchesPersistence {
+		done["touchesPersistence"] = true
+	}
 	for _, name := range repairNames {
 		if v, there := rec.Prop(name); there && v != nil {
 			done[name] = v
@@ -300,21 +329,68 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 // textOrFile is a text, or what stands in the file that it names, seen from dir. One word that
 // looks like the name of a file has to be one.
 func textOrFile(text, dir string) (string, error) {
+	body, _, err := resolveTextOrFile(text, dir)
+	return body, err
+}
+
+func resolveTextOrFile(text, dir string) (body, filePath string, err error) {
 	if text == "" || strings.Contains(text, "\n") {
-		return text, nil
+		return text, "", nil
 	}
 	name := domain.ResolveCwd(text)
 	if !filepath.IsAbs(name) {
 		name = filepath.Join(dir, text)
 	}
-	if info, err := os.Stat(name); err != nil || !info.Mode().IsRegular() {
+	if info, serr := os.Stat(name); serr != nil || !info.Mode().IsRegular() {
 		if !strings.ContainsAny(text, " \t") && (strings.Contains(text, "/") || len(filepath.Ext(text)) > 1) {
-			return "", fmt.Errorf("there is no file %s", text)
+			return "", "", fmt.Errorf("there is no file %s", text)
 		}
-		return text, nil
+		return text, "", nil
 	}
-	b, err := os.ReadFile(name)
-	return strings.TrimSpace(string(b)), err
+	b, rerr := os.ReadFile(name)
+	return strings.TrimSpace(string(b)), filepath.Clean(name), rerr
+}
+
+func pathWithinDir(filePath, dir string) bool {
+	if filePath == "" || dir == "" {
+		return false
+	}
+	cleanDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		cleanDir, _ = filepath.Abs(dir)
+	}
+	cleanFileDir, err := filepath.EvalSymlinks(filepath.Dir(filePath))
+	if err != nil {
+		cleanFileDir, _ = filepath.Abs(filepath.Dir(filePath))
+	}
+	cleanFile := filepath.Join(cleanFileDir, filepath.Base(filePath))
+	rel, err := filepath.Rel(cleanDir, cleanFile)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func branchTouchesPersistence(ctx context.Context, dir, defaultBranch, branch, commit string) bool {
+	baseRef := ""
+	def := cmp.Or(strings.TrimSpace(defaultBranch), "main")
+	for _, cand := range []string{"origin/" + def, def} {
+		if cand == "" || cand == branch {
+			continue
+		}
+		if mb, err := gitSays(ctx, dir, "merge-base", cand, commit); err == nil && mb != "" {
+			baseRef = mb
+			break
+		}
+	}
+	var out string
+	var err error
+	if baseRef != "" {
+		out, err = gitSays(ctx, dir, "diff", "--name-only", baseRef+".."+commit)
+	} else {
+		out, err = gitSays(ctx, dir, "diff-tree", "--no-commit-id", "--name-only", "-r", commit)
+	}
+	if err != nil || out == "" {
+		return false
+	}
+	return domain.TouchesPersistencePaths(strings.Split(out, "\n"))
 }
 
 // queueOfRepo is the only queue of a repo.

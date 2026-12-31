@@ -1,0 +1,167 @@
+{
+  "nouns": [
+    {
+      "kind": "handoff",
+      "labelProp": "title",
+      "copyProp": "body",
+      "plural": "Handoffs",
+      "icon": "⇄",
+      "color": "emerald",
+      "description": "Structured agent handoff notes passed between panes, lanes, and queues, supporting singleUse (auto-disposed once verified consumed) and multiUse modes.",
+      "columns": [
+        "title",
+        "usageMode",
+        "status",
+        "useCount",
+        "laneId",
+        "branch"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Short summary title for this handoff."
+        },
+        {
+          "name": "body",
+          "type": "markdown",
+          "description": "Full Markdown handoff content: what was done, what is open or untested, and what to look at."
+        },
+        {
+          "name": "usageMode",
+          "label": "Usage Mode",
+          "type": "enum",
+          "options": [
+            "singleUse",
+            "multiUse"
+          ],
+          "default": "singleUse",
+          "description": "singleUse: automatically archived or deleted once verified consumed by a target pane; multiUse: stays ready across repeated consumptions."
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "ready",
+            "claimed",
+            "consumed"
+          ],
+          "default": "ready",
+          "description": "Lifecycle state of the handoff: ready, claimed by a spawned pane, or consumed."
+        },
+        {
+          "name": "useCount",
+          "label": "Use Count",
+          "type": "int",
+          "default": 0,
+          "description": "Number of times consumption of this handoff has been verified."
+        },
+        {
+          "name": "sourcePaneId",
+          "label": "Source Pane",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Pane that created this handoff."
+        },
+        {
+          "name": "consumedByPaneId",
+          "label": "Consumed By Pane",
+          "type": "ref",
+          "targetKind": "pane",
+          "description": "Most recent pane verified to have consumed this handoff."
+        },
+        {
+          "name": "consumedAt",
+          "label": "Consumed At",
+          "type": "datetime",
+          "description": "Timestamp when consumption was most recently verified."
+        },
+        {
+          "name": "repoId",
+          "label": "Repo",
+          "type": "ref",
+          "targetKind": "repo"
+        },
+        {
+          "name": "laneId",
+          "label": "Lane",
+          "type": "ref",
+          "targetKind": "lane"
+        },
+        {
+          "name": "taskId",
+          "label": "Task",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "projectId",
+          "label": "Project",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "description": "Git branch associated with this handoff."
+        },
+        {
+          "name": "files",
+          "type": "string",
+          "description": "Key files referenced by this handoff."
+        },
+        {
+          "name": "tags",
+          "type": "tags"
+        }
+      ]
+    }
+  ],
+  "fields": {
+    "pane": [
+      {
+        "name": "handoffId",
+        "label": "Handoff",
+        "type": "ref",
+        "targetKind": "handoff",
+        "description": "First-class handoff record delivered to this pane when spawned."
+      }
+    ],
+    "queue_entry": [
+      {
+        "name": "handoffId",
+        "label": "Handoff",
+        "type": "ref",
+        "targetKind": "handoff",
+        "description": "First-class handoff record attached to this queue entry."
+      },
+      {
+        "name": "touchesPersistence",
+        "label": "Touches Persistence",
+        "type": "bool",
+        "default": false,
+        "description": "Automatically stamped true when the branch diff modifies store, queue, or daemon persistence or locking files."
+      }
+    ]
+  },
+  "settings": {
+    "handoffs.auto_trash_single_use": {
+      "category": "automation",
+      "title": "Auto-Dispose Single-Use Handoffs",
+      "description": "Automatically dispose of singleUse handoff records once verified consumed by a target pane (via mabu prime, handoff.consume, or completing a turn). Off: mark consumed without archiving or deleting.",
+      "value": true,
+      "valueType": "bool"
+    },
+    "handoffs.single_use_dispose": {
+      "category": "automation",
+      "title": "Single-Use Handoff Disposal Mode",
+      "description": "How verified singleUse handoffs are disposed when handoffs.auto_trash_single_use is enabled: archive (marks archived keeping undo/history safe) or delete (permanently deletes the record).",
+      "options": [
+        "archive",
+        "delete"
+      ],
+      "value": "archive",
+      "valueType": "enum"
+    }
+  }
+}

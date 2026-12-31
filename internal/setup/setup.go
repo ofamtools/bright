@@ -437,6 +437,15 @@ func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projec
 		}
 	}
 
+	if st != nil {
+		if handoffRec, ok := store.ResolveHandoffForPane(ctx, st, paneID); ok {
+			b.WriteString("\n")
+			b.WriteString(domain.FormatHandoffBlock(handoffRec))
+			b.WriteString("\n")
+			_, _ = store.ConsumeHandoff(ctx, st, handoffRec.ID, paneID)
+		}
+	}
+
 	b.WriteString(offLimits(ctx, st))
 	b.WriteString(primeCoordination(ctx, st))
 	b.WriteString("\n## o-family Module Ownership & Reviewer `REVISE` Gate\n")

@@ -49,6 +49,7 @@ func init() {
 	add((*Dispatcher).dispatchStageLog, "coordination.stage", "coordination.log_issue", "coordination.resolve_issue", "coordination.stages")
 	add((*Dispatcher).dispatchTurnOfOne, "coordination.take_turn", "coordination.end_turn", "coordination.free_turn")
 	add((*Dispatcher).dispatchQueue, "queue.add", "queue.take", "queue.give_back", "queue.done", "queue.put_back", "queue.use_commit", "queue.close", "queue.hold", "queue.start", "queue.tick_work", "queue.check_stalled")
+	add((*Dispatcher).dispatchHandoffAction, "handoff.create", "handoff.consume", "handoff.list")
 	add((*Dispatcher).dispatchCI, "ci.check")
 	add((*Dispatcher).dispatchRelease, "release.open", "release.add_part", "release.drop_part", "release.set_outcome", "release.take_tag", "release.give_up", "record.find_release", "record.why_not_out", "release.start", "release.take_over_old")
 	add((*Dispatcher).dispatchBranch, "branch.check_clash", "branch.merge_set", "branch.bring_in", "branch.touches", "branch.next_tag", "branch.push", "branch.find_breaking")

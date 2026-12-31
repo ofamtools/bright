@@ -84,12 +84,17 @@ func TestAQueueOfBranches(t *testing.T) {
 	refused("queue.add", map[string]any{"path": repo, "branch": "main"}, "cannot be handed in")
 
 	// Nothing has to be named: queue, branch and commit are those of the folder.
+	// A handoff file placed inside the repo is rejected unless allowDirty is set.
 	if err := os.WriteFile(filepath.Join(repo, "open.txt"), []byte("The heel is\nnot tested.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res, err := d.Execute(ctx, "queue.add", map[string]any{"path": repo, "handoff": "open.txt"})
+	refused("queue.add", map[string]any{"path": repo, "handoff": "open.txt"}, "inside the repo")
+	res, err := d.Execute(ctx, "queue.add", map[string]any{"path": repo, "handoff": "open.txt", "allowDirty": true})
 	if err != nil || len(res.Warnings) != 1 {
 		t.Fatalf("%v, warnings %q", err, res.Warnings)
+	}
+	if err := os.Remove(filepath.Join(repo, "open.txt")); err != nil {
+		t.Fatal(err)
 	}
 	sock := res.Data.(map[string]any)["entryId"].(string)
 	if e, _ := st.Get(ctx, domain.Ref{Kind: "queue_entry", ID: sock}); e.StringProp("branch") != "sock" || e.StringProp("commit") != first || e.StringProp("queueId") != "basket" || e.StringProp("handoff") != "The heel is\nnot tested." {
