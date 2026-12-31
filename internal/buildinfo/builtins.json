@@ -1,4 +1,4 @@
-{"version":"v0.3.461",
+{"version":"v0.3.462",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1376,6 +1376,7 @@
 ,{"id":"setup.links_folder","title":"Shortcuts: Folder","value":"~/hub/ai/cli"}
 ,{"id":"setup.links_tag","title":"Shortcuts: Tag","value":"hub-ai"}
 ,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
+,{"id":"signals.auto_answer_spawned_questions","title":"Auto-Answer Spawned #ask Questions","value":true}
 ,{"id":"signals.capture_code_files","title":"Capture Source Code Files","value":false}
 ,{"id":"signals.coalesce_continuations","title":"Coalesce Rapid Signal Continuations","value":true}
 ,{"id":"signals.coalesce_seconds","title":"Seconds in Which an Edit Updates a Capture","value":15}
@@ -1501,6 +1502,7 @@
 ,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
 ,{"id":"ui.dashboard_active_pipelines_max","title":"Dashboard Active Pipelines Max Rows","value":4}
 ,{"id":"ui.dashboard_active_pipelines_strip","title":"Dashboard Live Releases & Pipelines Strip","value":true}
+,{"id":"ui.dashboard_agent_tasks_sort","title":"Dashboard Agent Tasks Sort Order","value":"newest"}
 ,{"id":"ui.dashboard_agent_tasks_source","title":"Dashboard Agent Tasks Box","value":"agent_tasks"}
 ,{"id":"ui.dashboard_big_digits","title":"Dashboard Scoreboard Big Digits","value":true}
 ,{"id":"ui.dashboard_checklist_bars","title":"Dashboard Checklist Progress Bars","value":true}

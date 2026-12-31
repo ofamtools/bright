@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.462","since":"v0.3.461",
+"settings":[
+{"what":"new","now":{"id":"signals.auto_answer_spawned_questions","title":"Auto-Answer Spawned #ask Questions","value":true}}
+,{"what":"new","now":{"id":"ui.dashboard_agent_tasks_sort","title":"Dashboard Agent Tasks Sort Order","value":"newest"}}
+]},
 {"version":"v0.3.461","since":"v0.3.460"},
 {"version":"v0.3.460","since":"v0.3.459",
 "keys":[

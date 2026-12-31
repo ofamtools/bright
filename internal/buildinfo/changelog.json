@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.462",
+  "date": "2026-12-31",
+  "summary": "Omni-Composer: spawn live panes on & #ask[:small|medium|large] with #profile routing",
+  "changes": [
+    {
+      "text": "Omni-Composer: spawn live panes on & #ask[:small|medium|large] with #profile routing",
+      "look": "Tag prompts with or #ask[:small|medium|large] (+ /#sonnet/#astra/#sol) to spawn live panes, auto-answer #ask questions, boost programmable tags in # autocomplete, and sort Dashboard Agent tasks newest"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.461",
   "date": "2026-12-31",
   "repairOf": "v0.3.458",
