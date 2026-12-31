@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"ofam.dev/mabuchii/internal/dedup"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/review"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/mabuchii/internal/store/projectnorm"
+	"ofam.dev/o-hostkit/dedup"
 )
 
 // linkCapture gives rec the pane and the projects of a capture: rec itself, or one with the same

@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
-	"ofam.dev/mabuchii/internal/view/nearest"
+	"ofam.dev/o-tui/nearest"
 )
 
 // Library is what a layout is checked against.

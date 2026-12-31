@@ -12,12 +12,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ofamtools/o-mdweb/webauth"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/signals"
-	"ofam.dev/mabuchii/internal/web/webauth"
 	"ofam.dev/mabuchii/internal/web/webshare"
 	"ofam.dev/o-hostkit/rpcpipe"
 	"ofam.dev/o-term/vt"

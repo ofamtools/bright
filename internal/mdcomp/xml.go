@@ -3,8 +3,8 @@ package mdcomp
 import (
 	"strings"
 
-	"ofam.dev/mabuchii/internal/mdcomp/parse"
 	"ofam.dev/mabuchii/internal/render"
+	parse "ofam.dev/o-tui/markdown"
 )
 
 // XMLBlock is a parsed <tag attrs>...</tag> wrapper preserving inner Markdown blocks.

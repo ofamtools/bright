@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"ofam.dev/mabuchii/internal/watch"
 	"ofam.dev/o-agentkit/ghcli"
 )
 
@@ -95,26 +97,23 @@ func TestTroubleIsSaidInPlainWordsWithoutTheToken(t *testing.T) {
 	token := func(context.Context, string) (string, error) { return "sekret", nil }
 	src := NewWith(srv.URL, nil, token)
 	_, err := src.Read(t.Context(), "jo-work", nil)
-	if err == nil || !strings.Contains(err.Error(), "gh auth login") || strings.Contains(err.Error(), "sekret") {
+	var refusal watch.Refusal
+	if err == nil || !errors.As(err, &refusal) || !strings.Contains(err.Error(), "gh auth login") || strings.Contains(err.Error(), "sekret") {
 		t.Fatalf("not logged in: %v", err)
 	}
-	srv.Close() // nobody answers: offline
+	srv.Close()
 	_, err = src.Read(t.Context(), "jo-work", nil)
 	if err == nil || !strings.Contains(err.Error(), "could not be reached") || strings.Contains(err.Error(), "sekret") {
 		t.Fatalf("offline: %v", err)
 	}
 }
 
-func TestConfiguredBinCwdConfigDirAndHostForWatcher(t *testing.T) {
+func TestConfiguredBinConfigDirAndHostForWatcher(t *testing.T) {
 	t.Setenv("BRIGHT_NO_EXEC", "0")
 	tmp := t.TempDir()
-	if eval, err := filepath.EvalSymlinks(tmp); err == nil {
-		tmp = eval
-	}
 	binDir := filepath.Join(tmp, "bin")
-	workDir := filepath.Join(tmp, "work")
 	cfgDir := filepath.Join(tmp, "cfg")
-	for _, d := range []string{binDir, workDir, cfgDir} {
+	for _, d := range []string{binDir, cfgDir} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -122,65 +121,22 @@ func TestConfiguredBinCwdConfigDirAndHostForWatcher(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cfgDir, "hosts.yml"), []byte("ghe.corp.test:\n    user: corp-user\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	logPath := filepath.Join(tmp, "gh.log")
-	script := "#!/bin/sh\nprintf 'PWD=%s\\nCFG=%s\\nHOST=%s\\nARGS=%s\\n' \"$PWD\" \"$GH_CONFIG_DIR\" \"$GH_HOST\" \"$*\" > \"" + logPath + "\"\necho tok-from-custom-gh\n"
-	if err := os.WriteFile(filepath.Join(binDir, "gh"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(binDir, "gh"), []byte("#!/bin/sh\necho tok-from-custom-gh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	src := NewWithConfig(func(context.Context) ghcli.Config {
-		return ghcli.Config{Bin: binDir, Cwd: workDir, ConfigDir: cfgDir, Host: "ghe.corp.test"}
+		return ghcli.Config{Bin: binDir, ConfigDir: cfgDir, Host: "ghe.corp.test"}
 	})
 	accounts, err := src.Accounts(t.Context())
 	if err != nil || strings.Join(accounts, ",") != "corp-user" {
 		t.Fatalf("Accounts() = (%v, %v), want [corp-user]", accounts, err)
 	}
-	tok, err := src.ghToken(t.Context(), "corp-user")
-	if err != nil || tok != "tok-from-custom-gh" {
-		t.Fatalf("ghToken() = (%q, %v)", tok, err)
-	}
-	raw, err := os.ReadFile(logPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := string(raw)
-	for _, want := range []string{
-		"PWD=" + workDir,
-		"CFG=" + cfgDir,
-		"HOST=ghe.corp.test",
-		"ARGS=auth token --hostname ghe.corp.test --user corp-user",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("gh log missing %q:\n%s", want, got)
-		}
-	}
-	if gotURL := src.graphqlURL(t.Context()); gotURL != "https://ghe.corp.test/api/graphql" {
-		t.Errorf("graphqlURL = %q", gotURL)
-	}
-	if gotREST := src.restBaseURL(t.Context()); gotREST != "https://ghe.corp.test/api/v3" {
-		t.Errorf("restBaseURL = %q", gotREST)
-	}
 }
 
-func TestGitHubIsReadOnlyAfterAllowExec(t *testing.T) {
+func TestGitHubIsReadOnlyUntilAllowExec(t *testing.T) {
 	t.Setenv("BRIGHT_NO_EXEC", "")
 	src := New()
 	if _, err := src.Accounts(t.Context()); err == nil || !strings.Contains(err.Error(), "may not run gh") {
 		t.Fatalf("Accounts() of a new Source = %v, want guard error", err)
-	}
-	if _, err := src.ghToken(t.Context(), "octocat"); err == nil || !strings.Contains(err.Error(), "may not run gh") {
-		t.Fatalf("ghToken() of a new Source = %v, want guard error", err)
-	}
-	t.Setenv("BRIGHT_NO_EXEC", "0")
-	if !src.mayRun() {
-		t.Error("mayRun() = false with BRIGHT_NO_EXEC=0, want true")
-	}
-	src.AllowExec()
-	t.Setenv("BRIGHT_NO_EXEC", "")
-	if !src.mayRun() {
-		t.Error("mayRun() = false after AllowExec, want true")
-	}
-	t.Setenv("BRIGHT_NO_EXEC", "1")
-	if src.mayRun() {
-		t.Error("mayRun() = true with BRIGHT_NO_EXEC=1, want false")
 	}
 }

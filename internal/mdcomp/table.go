@@ -3,10 +3,10 @@ package mdcomp
 import (
 	"strings"
 
-	"ofam.dev/mabuchii/internal/mdcomp/parse"
 	"ofam.dev/mabuchii/internal/page/grid"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
+	parse "ofam.dev/o-tui/markdown"
 )
 
 func visWidth(s string) int { return render.StringWidth(refpill.Unmarked(s)) }
@@ -187,7 +187,7 @@ func wrapCellSpans(cell []Span, w int) [][]Span {
 	if len(lines) == 0 {
 		return [][]Span{nil}
 	}
-	return parse.CarryPills(parse.SpreadSpans(cell, lines))
+	return parse.CarryPills(parse.SpreadSpans(cell, lines), refpill.Carry)
 }
 
 func alignSpans(spans []Span, w int, align Align, padRight bool) []Span {
@@ -224,7 +224,7 @@ func renderInlineJoinedRow(row [][]Span, w int) []Line {
 		joined = append(joined, cell...)
 	}
 	lines, _, _ := render.WrapCells(parse.PlainText(joined), 0, max(1, w))
-	spread := parse.CarryPills(parse.SpreadSpans(joined, lines))
+	spread := parse.CarryPills(parse.SpreadSpans(joined, lines), refpill.Carry)
 	out := make([]Line, len(spread))
 	for i, sp := range spread {
 		out[i] = Line{Text: parse.PlainText(sp), Spans: sp, LinkURL: firstSpanURL(sp), CheckAt: -1, More: i > 0}

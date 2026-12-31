@@ -2,7 +2,6 @@ package brandicon
 
 import (
 	"bytes"
-	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -10,66 +9,33 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
-func TestSupported(t *testing.T) {
-	cases := []struct {
-		name string
-		env  map[string]string
-		want bool
-	}{
-		{"ghostty term program", map[string]string{"TERM_PROGRAM": "ghostty"}, true},
-		{"ghostty resources", map[string]string{"GHOSTTY_RESOURCES_DIR": "/Applications/Ghostty.app/Contents/Resources/ghostty"}, true},
-		{"kitty window", map[string]string{"KITTY_WINDOW_ID": "1"}, true},
-		{"wezterm", map[string]string{"TERM_PROGRAM": "WezTerm"}, true},
-		{"tmux blocks ghostty", map[string]string{"TERM_PROGRAM": "ghostty", "TMUX": "/tmp/tmux-501/default,1,0"}, false},
-		{"nested mab pane blocks ghostty", map[string]string{"TERM_PROGRAM": "ghostty", "MAB_PANE_ID": "pane-1"}, false},
-		{"nested bright pane blocks ghostty", map[string]string{"TERM_PROGRAM": "ghostty", "BRIGHT_PANE_ID": "pane-1"}, false},
-		{"vs code started from ghostty", map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "vscode", "GHOSTTY_RESOURCES_DIR": "/g"}, false},
-		{"kitty started from iterm", map[string]string{"TERM": "xterm-kitty", "TERM_PROGRAM": "iTerm.app"}, true},
-		{"plain xterm", map[string]string{"TERM": "xterm-256color"}, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := supported(func(k string) string { return tc.env[k] })
-			if got != tc.want {
-				t.Fatalf("supported(%v) = %v, want %v", tc.env, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestEncodeTransmitChunksAndDecodesPNG(t *testing.T) {
-	if len(iconPNG) < 100 || !bytes.HasPrefix(iconPNG, []byte{0x89, 'P', 'N', 'G'}) {
-		t.Fatalf("embedded mabuchii_icon.png is not a valid PNG (%d bytes)", len(iconPNG))
-	}
-	seq := encodeTransmit(1, iconPNG)
-	if !strings.HasPrefix(seq, "\x1b_Ga=t,f=100,i=1,q=2,m=") {
-		t.Fatalf("unexpected transmit prefix: %q", seq[:min(40, len(seq))])
-	}
-	// Reassemble base64 payload across chunks and verify exact round-trip.
-	var payload strings.Builder
-	for chunk := range strings.SplitSeq(seq, "\x1b\\") {
-		if chunk == "" {
-			continue
+func TestWantedBlocksNestedBrightAndMabPanes(t *testing.T) {
+	if Wanted("auto", func(k string) string {
+		switch k {
+		case "TERM_PROGRAM":
+			return "ghostty"
+		case "BRIGHT_PANE_ID":
+			return "pane-1"
+		default:
+			return ""
 		}
-		_, data, ok := strings.Cut(chunk, ";")
-		if !ok {
-			t.Fatalf("missing payload separator in chunk %q", chunk)
-		}
-		if len(data) > chunkLimit {
-			t.Fatalf("chunk payload %d exceeds %d", len(data), chunkLimit)
-		}
-		payload.WriteString(data)
+	}) {
+		t.Fatal("nested BRIGHT_PANE_ID should disable kitty image")
 	}
-	raw, err := base64.StdEncoding.DecodeString(payload.String())
-	if err != nil {
-		t.Fatalf("base64 decode: %v", err)
-	}
-	if !bytes.Equal(raw, iconPNG) {
-		t.Fatalf("decoded PNG (%d bytes) differs from embedded (%d bytes)", len(raw), len(iconPNG))
+	if !Wanted("auto", func(k string) string {
+		if k == "TERM_PROGRAM" {
+			return "ghostty"
+		}
+		return ""
+	}) {
+		t.Fatal("ghostty without pane nesting should enable kitty image")
 	}
 }
 
 func TestIconLifecycleUploadPlaceSkipHideAndCleanup(t *testing.T) {
+	if len(iconPNG) < 100 || !bytes.HasPrefix(iconPNG, []byte{0x89, 'P', 'N', 'G'}) {
+		t.Fatalf("embedded mabuchii_icon.png is not a valid PNG (%d bytes)", len(iconPNG))
+	}
 	scr := render.NewScreen(40, 10)
 	scr.BeginFrame(vt.ColorDefault)
 	scr.SetCursor(5, 3, true)

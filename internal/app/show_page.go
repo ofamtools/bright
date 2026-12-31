@@ -7,12 +7,12 @@ import (
 	"sort"
 	"strings"
 
-	"ofam.dev/mabuchii/internal/dedup"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/page/show"
+	"ofam.dev/mabuchii/internal/review"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -27,7 +27,7 @@ func (a *App) openRecordShowWithView(ref domain.Ref, viewOverride string) {
 	if ref.Kind == "" || ref.ID == "" {
 		return
 	}
-	if ref.Kind == "project" && strings.TrimSpace(viewOverride) == "" && !a.ui.onPage(pageProject) && a.ui.settingBool(dedup.SettingProjectReviewPage, true) {
+	if ref.Kind == "project" && strings.TrimSpace(viewOverride) == "" && !a.ui.onPage(pageProject) && a.ui.settingBool(review.SettingProjectReviewPage, true) {
 		a.openProjectReview(ref.ID)
 		return
 	}
@@ -464,7 +464,7 @@ func (a *App) openProjectReview(id string) dispatch.Result {
 		return dispatch.Result{Message: "Select a project to review"}
 	}
 	ref := domain.Ref{Kind: "project", ID: pid}
-	if !a.ui.settingBool(dedup.SettingProjectReviewPage, true) {
+	if !a.ui.settingBool(review.SettingProjectReviewPage, true) {
 		a.openRecordShow(ref)
 		return dispatch.Result{Message: "Opened project record"}
 	}

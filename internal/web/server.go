@@ -27,11 +27,11 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/store"
-	"ofam.dev/mabuchii/internal/web/webauth"
 	"ofam.dev/mabuchii/internal/web/webshare"
-	"ofam.dev/mabuchii/internal/web/webtls"
 
 	mdweb "github.com/ofamtools/o-mdweb"
+	"github.com/ofamtools/o-mdweb/webauth"
+	"github.com/ofamtools/o-mdweb/webtls"
 )
 
 //go:embed ui.html
@@ -182,7 +182,10 @@ func (s *Server) Start() (string, error) {
 				dataDir = filepath.Dir(p)
 			}
 		}
-		tlsCfg, terr := webtls.LoadTLSConfig(dataDir)
+		tlsCfg, terr := webtls.LoadTLSConfigWithOptions(dataDir, webtls.CertOptions{
+			CommonName:   "Mabuchii Local Web UI",
+			Organization: "Mabuchii Local",
+		})
 		if terr != nil {
 			_ = ln.Close()
 			return "", fmt.Errorf("web tls: %w", terr)

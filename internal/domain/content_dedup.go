@@ -1,6 +1,6 @@
 package domain
 
-import "ofam.dev/mabuchii/internal/dedup"
+import "ofam.dev/o-hostkit/dedup"
 
 type IgnoreMatcher = dedup.IgnoreMatcher
 

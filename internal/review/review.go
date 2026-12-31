@@ -10,9 +10,15 @@ import (
 	"sort"
 	"strings"
 
-	"ofam.dev/mabuchii/internal/dedup"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/o-hostkit/dedup"
+)
+
+const (
+	SettingContentHashDedup   = "signals.content_hash_dedup"
+	SettingIgnoreRulesEnabled = "signals.ignore_rules_enabled"
+	SettingProjectReviewPage  = "ui.project_review_page"
 )
 
 // CheckResult reports whether a candidate capture should be dropped (ignored),
@@ -73,7 +79,7 @@ func CheckCapture(ctx context.Context, st *store.Store, kind string, props map[s
 	if st == nil {
 		return res
 	}
-	if BoolSetting(ctx, st, dedup.SettingIgnoreRulesEnabled, true) {
+	if BoolSetting(ctx, st, SettingIgnoreRulesEnabled, true) {
 		if m := LoadMatcher(ctx, st); m != nil {
 			if rule, ok := m.Match(kind, hash, props, projectIDs...); ok {
 				res.Ignored = true
@@ -82,7 +88,7 @@ func CheckCapture(ctx context.Context, st *store.Store, kind string, props map[s
 			}
 		}
 	}
-	if hash == "" || !dedup.IsReviewableKind(kind) || !BoolSetting(ctx, st, dedup.SettingContentHashDedup, true) {
+	if hash == "" || !dedup.IsReviewableKind(kind) || !BoolSetting(ctx, st, SettingContentHashDedup, true) {
 		return res
 	}
 	recs, err := st.List(ctx, domain.Query{Kind: kind, Filters: map[string]string{"contentHash": hash}})
@@ -113,7 +119,7 @@ func IsIgnoredRecord(ctx context.Context, st *store.Store, rec domain.Record, pr
 	if rec.StringProp("reviewStatus") == dedup.ReviewIgnored {
 		return true
 	}
-	if st == nil || !BoolSetting(ctx, st, dedup.SettingIgnoreRulesEnabled, true) {
+	if st == nil || !BoolSetting(ctx, st, SettingIgnoreRulesEnabled, true) {
 		return false
 	}
 	hash := strings.TrimSpace(rec.StringProp("contentHash"))

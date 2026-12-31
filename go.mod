@@ -6,17 +6,17 @@ require (
 	github.com/creack/pty v1.1.24
 	github.com/mattn/go-runewidth v0.0.30
 	github.com/ofamtools/o-gitkit v0.1.0
-	github.com/ofamtools/o-mdweb v0.1.0
+	github.com/ofamtools/o-mdweb v0.2.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/term v0.47.0
 	modernc.org/libc v1.77.1
 	modernc.org/sqlite v1.60.1
-	ofam.dev/o-agentkit v0.3.0
+	ofam.dev/o-agentkit v0.4.0
 	ofam.dev/o-archtest v0.2.0
 	ofam.dev/o-edit v0.1.1
-	ofam.dev/o-hostkit v0.2.2
-	ofam.dev/o-term v0.1.0
-	ofam.dev/o-tui v0.5.0
+	ofam.dev/o-hostkit v0.3.0
+	ofam.dev/o-term v0.2.0
+	ofam.dev/o-tui v0.6.0
 	pgregory.net/rapid v1.3.0
 )
 

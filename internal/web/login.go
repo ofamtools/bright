@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/ofamtools/o-mdweb/webauth"
 	"ofam.dev/mabuchii/internal/domain"
-	"ofam.dev/mabuchii/internal/web/webauth"
 	"ofam.dev/mabuchii/internal/web/webupload"
 )
 
@@ -63,18 +63,19 @@ func (s *Server) hasUploadPasswordMode(ctx context.Context) bool {
 
 func (s *Server) newUploadHandler() *webupload.Handler {
 	return webupload.New(webupload.Deps{
-		Store:           s.store,
-		AuthToken:       s.AuthToken,
-		TLSEnabled:      s.TLSEnabled,
-		MaxBodyBytes:    s.maxBodyBytes,
-		MaxUploadMB:     func(ctx context.Context) int { return s.settingInt(ctx, SettingWebUploadMaxMB, 100) },
-		AttachmentsDir:  func() string { s.mu.RLock(); defer s.mu.RUnlock(); return s.attachmentsDir },
-		AllowedRoots:    s.allowedLocalRoots,
-		ValidToken:      s.validToken,
-		ExtractToken:    webauth.ExtractRequestToken,
-		ValidUploadPass: s.validUploadPassword,
-		HasUploadPass:   s.hasUploadPasswordMode,
-		HasWebPass:      func(ctx context.Context) bool { return s.settingString(ctx, SettingWebPassword) != "" },
+		Store:            s.store,
+		AuthToken:        s.AuthToken,
+		TLSEnabled:       s.TLSEnabled,
+		MaxBodyBytes:     s.maxBodyBytes,
+		MaxUploadMB:      func(ctx context.Context) int { return s.settingInt(ctx, SettingWebUploadMaxMB, 100) },
+		AttachmentsDir:   func() string { s.mu.RLock(); defer s.mu.RUnlock(); return s.attachmentsDir },
+		AllowedRoots:     s.allowedLocalRoots,
+		ValidToken:       s.validToken,
+		ExtractToken:     extractRequestToken,
+		ValidUploadPass:  s.validUploadPassword,
+		HasUploadPass:    s.hasUploadPasswordMode,
+		HasWebPass:       func(ctx context.Context) bool { return s.settingString(ctx, SettingWebPassword) != "" },
+		LoginPageOptions: brightLoginOpts,
 	})
 }
 
@@ -86,13 +87,13 @@ func (s *Server) SetAttachmentsDir(dir string) {
 }
 
 func (s *Server) serveLoginPage(w http.ResponseWriter, r *http.Request, status int, nextPath, errMsg string) {
-	webauth.ServeLoginPage(w, status, nextPath, errMsg, s.settingString(r.Context(), SettingWebPassword) != "")
+	webauth.ServeLoginPage(w, status, nextPath, errMsg, s.settingString(r.Context(), SettingWebPassword) != "", brightLoginOpts)
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	nextPath := webauth.SafeNextPath(r.URL.Query().Get("next"))
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		if tok, _ := webauth.ExtractRequestToken(r); s.validToken(tok) {
+		if tok, _ := extractRequestToken(r); s.validToken(tok) {
 			http.Redirect(w, r, nextPath, http.StatusSeeOther)
 			return
 		}
@@ -135,7 +136,7 @@ func (s *Server) handleAuthSession(w http.ResponseWriter, r *http.Request) {
 		Credential string `json:"credential"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	hdrTok, _ := webauth.ExtractRequestToken(r)
+	hdrTok, _ := extractRequestToken(r)
 	tok := strings.TrimSpace(body.Token)
 	if tok == "" {
 		tok = hdrTok

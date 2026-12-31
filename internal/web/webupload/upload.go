@@ -17,10 +17,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ofamtools/o-mdweb/webauth"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
-	"ofam.dev/mabuchii/internal/web/webauth"
 )
 
 //go:embed upload.html
@@ -36,18 +36,19 @@ const (
 
 // Deps supplies store and security hooks from the owning web.Server.
 type Deps struct {
-	Store           *store.Store
-	AuthToken       func() string
-	TLSEnabled      func() bool
-	MaxBodyBytes    func(context.Context) int64
-	MaxUploadMB     func(context.Context) int
-	AttachmentsDir  func() string
-	AllowedRoots    func(context.Context) []string
-	ValidToken      func(string) bool
-	ExtractToken    func(*http.Request) (string, bool)
-	ValidUploadPass func(context.Context, string) bool
-	HasUploadPass   func(context.Context) bool
-	HasWebPass      func(context.Context) bool
+	Store            *store.Store
+	AuthToken        func() string
+	TLSEnabled       func() bool
+	MaxBodyBytes     func(context.Context) int64
+	MaxUploadMB      func(context.Context) int
+	AttachmentsDir   func() string
+	AllowedRoots     func(context.Context) []string
+	ValidToken       func(string) bool
+	ExtractToken     func(*http.Request) (string, bool)
+	ValidUploadPass  func(context.Context, string) bool
+	HasUploadPass    func(context.Context) bool
+	HasWebPass       func(context.Context) bool
+	LoginPageOptions webauth.LoginPageOptions
 }
 
 // Handler serves /upload and /api/upload* for password/session-protected
@@ -122,7 +123,7 @@ func (h *Handler) ServePage(w http.ResponseWriter, r *http.Request) {
 	if !unlocked && !hasPassMode {
 		if webauth.WantsHTML(r) {
 			hasWebPW := h.deps.HasWebPass != nil && h.deps.HasWebPass(r.Context())
-			webauth.ServeLoginPage(w, http.StatusUnauthorized, r.URL.RequestURI(), "", hasWebPW)
+			webauth.ServeLoginPage(w, http.StatusUnauthorized, r.URL.RequestURI(), "", hasWebPW, h.deps.LoginPageOptions)
 			return
 		}
 		writeErr(w, http.StatusUnauthorized, errors.New("authentication required"))

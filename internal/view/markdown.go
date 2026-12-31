@@ -4,10 +4,10 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/mdcomp"
-	"ofam.dev/mabuchii/internal/mdcomp/parse"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
+	parse "ofam.dev/o-tui/markdown"
 )
 
 // MarkdownLine is one line of a Markdown text laid out for the screen. Text is without the

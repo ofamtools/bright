@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"ofam.dev/mabuchii/internal/mdcomp/parse"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
+	parse "ofam.dev/o-tui/markdown"
 )
 
 type (
@@ -253,7 +253,7 @@ func wrapStyled(spans []Span, w int, firstPfx, contPfx, pfxTone, tone string, bo
 	}
 	var spread [][]Span
 	if pfxTone != "" || slices.ContainsFunc(spans, func(sp Span) bool { return sp.Look != "" }) {
-		spread = parse.CarryPills(parse.SpreadSpans(spans, wrapped))
+		spread = parse.CarryPills(parse.SpreadSpans(spans, wrapped), refpill.Carry)
 	}
 	wrapped = refpill.Carry(wrapped)
 	out := make([]Line, len(wrapped))

@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"ofam.dev/mabuchii/internal/view/nearest"
+	"ofam.dev/o-tui/nearest"
 )
 
 // Whole is the address of the outermost node, unless a slot has that name.

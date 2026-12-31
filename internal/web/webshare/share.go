@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ofamtools/o-mdweb/webauth"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
-	"ofam.dev/mabuchii/internal/web/webauth"
 )
 
 const (

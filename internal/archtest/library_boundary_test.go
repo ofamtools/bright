@@ -16,6 +16,8 @@ func TestExtractedLibrariesAreNotDuplicatedLocally(t *testing.T) {
 		"sysstats", "daemon/rpcpipe", "shortcuts",
 		"audio", "checker", "ghcli", "defs/harnesses", "agenttasks",
 		"providerusage/enrich.go", "defs/fieldval/value.go", "render/widgets.go",
+		"dedup", "motion", "view/nearest", "mdcomp/parse", "brandicon/kitty.go",
+		"watch/github/pull.go", "watch/github/detail.go", "web/webauth", "web/webtls",
 	}
 	for _, rel := range extracted {
 		if _, err := os.Stat(filepath.Join("..", rel)); err == nil {

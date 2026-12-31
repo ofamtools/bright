@@ -6,12 +6,12 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
-	"ofam.dev/mabuchii/internal/motion"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/extpage"
 	"ofam.dev/mabuchii/internal/page/tasks"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-tui/motion"
 )
 
 const maxCount = 999999

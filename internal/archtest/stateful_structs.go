@@ -58,7 +58,6 @@ func StatefulStructs() map[string][]string {
 		"internal/gittrack/graph_cache.go":             {"Graphs", "graphEntry"},
 		"internal/domain/commit_graph.go":              {"CommitGraph"},
 		"internal/domain/register.go":                  {"RegisterBank"},
-		"internal/dedup/dedup.go":                      {"IgnoreMatcher"},
 		"internal/page/project/project.go":             {"Page"},
 		"internal/page/branches/walker.go":             {"Walker"},
 		"internal/page/branches/layout.go":             {"Layout"},

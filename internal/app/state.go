@@ -11,12 +11,12 @@ import (
 	"ofam.dev/mabuchii/internal/cache"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
-	"ofam.dev/mabuchii/internal/motion"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-tui/motion"
 )
 
 type pageID string

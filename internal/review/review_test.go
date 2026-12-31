@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"ofam.dev/mabuchii/internal/dedup"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/o-hostkit/dedup"
 )
 
 func openReviewStore(t *testing.T) *store.Store {

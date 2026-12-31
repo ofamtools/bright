@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"ofam.dev/mabuchii/internal/mdcomp/parse"
 	"ofam.dev/mabuchii/internal/render"
+	parse "ofam.dev/o-tui/markdown"
 )
 
 func TestParseTypedBlockComponents(t *testing.T) {

@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ofamtools/o-mdweb/webauth"
 	"ofam.dev/mabuchii/internal/domain"
-	"ofam.dev/mabuchii/internal/web/webauth"
 )
 
 // Setting IDs controlling local Web UI security, LAN, TLS, upload, and share policy.
@@ -33,8 +33,52 @@ const (
 
 const (
 	defaultMaxBodyBytes int64 = 1 << 20
-	authCookieName            = webauth.AuthCookieName
+	authCookieName            = "mab_web_token"
+	authHeaderName            = "X-Mab-Token"
 )
+
+var (
+	brightTokenOpts = webauth.TokenExtractOptions{
+		HeaderName: authHeaderName,
+		CookieName: authCookieName,
+	}
+	brightLoginOpts = webauth.LoginPageOptions{
+		Title:        "Mabu Web Login",
+		Badge:        "M",
+		CLITokenHint: "bright web token --copy",
+		TUITokenHint: ":web.copy_token",
+	}
+	brightActionPolicy = webauth.NewActionPolicy(webauth.ActionPolicyOptions{
+		ProtectedSettingPrefix: "web.",
+		ExecActions: []string{
+			"shell.output", "shell.run",
+			"command.run", "cli_action.run",
+			"extension.run", "verb.run", "verb.create",
+			"pipeline.run", "schedule.create",
+			"file.write", "file.replace", "file.set_value", "file.add_texts", "file.edit",
+			"pane.spawn", "pane.spawn_shell", "pane.spawn_editor", "pane.run_shell",
+			"pane.send", "pane.send_prompt", "pane.broadcast", "pane.restart",
+			"pane.resume_new", "pane.interrupt",
+			"turn.reply", "turn.compare_agent",
+			"prompt.send", "prompt.send_many", "prompt.send_running", "prompt.fill_and_send",
+			"message.send",
+			"task.dispatch_agent", "task.send_prompt", "task.run_pipeline",
+			"task.split_subtasks", "task.create_worktree",
+			"checklist.dispatch_agent",
+			"lane.start_agent", "lane.ask_progress",
+			"question.ask_back",
+			"document.open_editor", "document.ask_agent",
+			"page.export_markdown", "page.comment_and_send", "page.ask_update",
+			"branch.push", "branch.merge_set", "branch.bring_in",
+			"system.stop", "system.free", "system.trim",
+		},
+		ExecActionPrefixes: []string{"shell.", "command.", "worktree.", "release.", "queue."},
+	})
+)
+
+func extractRequestToken(r *http.Request) (string, bool) {
+	return webauth.ExtractRequestTokenWithOptions(r, brightTokenOpts)
+}
 
 // AuthTokenPath returns the 0600 token file path beside a file-backed DB or socket, or "".
 func AuthTokenPath(dbOrSockPath string) string { return webauth.AuthTokenPath(dbOrSockPath) }
@@ -51,10 +95,10 @@ func AuthenticateLocalURL(targetURL, activeWebURL, token string) string {
 }
 
 func isWebSecuritySettingMutation(action string, args map[string]any) bool {
-	return webauth.IsWebSecuritySettingMutation(action, args)
+	return brightActionPolicy.IsProtectedSettingMutation(action, args)
 }
 
-func isExecAction(action string) bool { return webauth.IsExecAction(action) }
+func isExecAction(action string) bool { return brightActionPolicy.IsExecAction(action) }
 
 // SetTokenPath overrides where Start writes the 0600 auth token file.
 func (s *Server) SetTokenPath(path string) {
@@ -195,7 +239,7 @@ func (s *Server) withSecurity(next http.Handler) http.Handler {
 			return
 		}
 		if strings.HasPrefix(path, "/api/") || webauth.IsMDPath(path) {
-			tok, fromQuery := webauth.ExtractRequestToken(r)
+			tok, fromQuery := extractRequestToken(r)
 			if !s.validToken(tok) {
 				if webauth.IsMDPath(path) && webauth.WantsHTML(r) {
 					s.serveLoginPage(w, r, http.StatusUnauthorized, r.URL.RequestURI(), "")

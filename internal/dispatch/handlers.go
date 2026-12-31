@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ofamtools/o-mdweb/webauth"
 	"ofam.dev/mabuchii/internal/buildinfo"
 	"ofam.dev/mabuchii/internal/dispatch/cleanup"
 	dispatchstage "ofam.dev/mabuchii/internal/dispatch/stagelog"
@@ -21,7 +22,6 @@ import (
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/pickerhub"
-	"ofam.dev/mabuchii/internal/web/webauth"
 	"ofam.dev/mabuchii/internal/web/webshare"
 	"ofam.dev/mabuchii/internal/workers"
 )
