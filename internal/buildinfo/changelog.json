@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.309",
+  "date": "2026-12-30",
+  "summary": "Fix by_pane unread bleed & stop list cursor jumping to top on removal",
+  "changes": [
+    {
+      "text": "Fix by_pane unread bleed & stop list cursor jumping to top on removal",
+      "look": "Stopped by_pane from counting sibling panes' turns/pages in a pane's unread badge, aligned working-pane unread badge in left rail, and fixed list cursors jumping to top when an item is removed."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.308",
   "date": "2026-12-30",
   "summary": "Dashboard: compact pane cards (1+3 lines) & Checklists drill-in/out",
