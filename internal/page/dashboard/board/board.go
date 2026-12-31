@@ -55,6 +55,8 @@ type Query struct {
 	// Checklists makes the tasks a list of checklists, or what is in the one with the ID Checklist.
 	Checklists bool
 	Checklist  string
+	// AgentTasks lists the records of agent tasks. Without it the newest turn of each pane stands there.
+	AgentTasks bool
 	// Response is how many lines of its last answer a pane has.
 	Response int
 	Calls    []domain.AICall

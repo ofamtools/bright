@@ -45,7 +45,25 @@
       }
     ]
   },
+  "modes": {
+    "minor.page.agent_tasks": {
+      "description": "Page-scoped bindings and overrides active on the Agent tasks page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Agent Tasks Page Mode",
+      "when": "page==agent_tasks"
+    }
+  },
   "settings": {
+    "ui.agent_tasks_page": {
+      "category": "navigation",
+      "description": "Show the Agent tasks page (what you asked agents for, the prompts it came from and their progress) in the page picker and the page pins. Off: only the palette opens it.",
+      "pages": ["agent_tasks"],
+      "title": "Agent Tasks Page",
+      "value": true,
+      "valueType": "bool"
+    },
     "agent_tasks.auto_extract": {
       "category": "agents",
       "title": "Find Agent Tasks Automatically",

@@ -163,6 +163,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return a.openReleaseTiming(), true, nil
 		case pageQAReview:
 			return a.openQAReview(), true, nil
+		case pageAgentTasks:
+			return a.openAgentTasks(), true, nil
 		case pageProject:
 			return a.openProjectReview(domain.FormatValue(args["id"])), true, nil
 		case pageBranches:
@@ -258,6 +260,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.branchesCopy("copy command"), true, nil
 	case branches.CopyFiles:
 		return a.branchesCopy("copy files"), true, nil
+	case "ui.page.agent_tasks":
+		return a.openAgentTasks(), true, nil
 	case "ui.page.topics":
 		return a.openTopics(), true, nil
 	case "ui.page.by_pane":

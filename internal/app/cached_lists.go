@@ -35,6 +35,7 @@ var cachedLists = []cachedList{
 	{kind: "dir", tagged: true, projected: true},
 	{kind: "file", tagged: true, projected: true},
 	{kind: "snippet", tagged: true, projected: true},
+	{kind: "agent_task", tagged: true, projected: true},
 	{kind: "question", tagged: true, projected: true},
 	{kind: "decision", tagged: true, projected: true},
 	{kind: "profile", sortBy: "id"},

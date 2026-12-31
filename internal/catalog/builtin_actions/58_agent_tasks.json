@@ -1,0 +1,15 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.agent_tasks",
+      "noun": "ui",
+      "verb": "page_agent_tasks",
+      "title": "Open Agent tasks",
+      "description": "Open the Agent tasks page: each request in your own terms, the prompts it was found in, and what the agents said about its progress.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "agent tasks",
+      "surface": "window"
+    }
+  ]
+}

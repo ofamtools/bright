@@ -80,6 +80,20 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.dashboard_agent_tasks_source": {
+      "category": "layout",
+      "description": "What the Agent tasks box of the Dashboard shows: agent_tasks (the work that was found in what you asked agents, with its status) or turns (the newest exchange of each pane).",
+      "options": [
+        "agent_tasks",
+        "turns"
+      ],
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Agent Tasks Box",
+      "value": "agent_tasks",
+      "valueType": "enum"
+    },
     "ui.dashboard_tasks_mode": {
       "category": "layout",
       "description": "What the Tasks box of the Dashboard shows: checklists (your checklists, and each one opens into its own tasks and items) or tasks (all tasks as one tree).",

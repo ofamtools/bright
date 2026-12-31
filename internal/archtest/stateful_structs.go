@@ -193,6 +193,8 @@ func StatefulStructs() map[string][]string {
 		"internal/watch/github/github.go":            {"Source"},
 		"internal/page/runs/runs.go":                 {"Page"},
 		"internal/page/topics/topics.go":             {"Page"},
+		"internal/page/agenttasks/agenttasks.go":     {"Page"},
+		"internal/page/agenttasks/nested/box.go":     {"Box"},
 		"internal/page/talk/exchange.go":             {"Reader", "Senders"},
 		"internal/page/talk/stack.go":                {"Stack", "Placed"},
 		"internal/page/talk/topics.go":               {"Topics"},

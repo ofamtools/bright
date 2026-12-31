@@ -3,6 +3,7 @@ package domain
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -10,6 +11,9 @@ const (
 	AgentTasksCallsPerHourSetting  = "agent_tasks.calls_per_hour"
 	AgentTasksIntervalSecSetting   = "agent_tasks.interval_sec"
 	AgentTasksBatchMaxTurnsSetting = "agent_tasks.batch_max_turns"
+
+	// AgentTasksPageSetting shows the Agent tasks page in the list of pages, the picker and the pins.
+	AgentTasksPageSetting = "ui.agent_tasks_page"
 )
 
 // AgentTaskStatus reports what an agent said about a request.
@@ -34,6 +38,54 @@ func AgentTaskStatuses() []string {
 		string(AgentTaskNeedsYou), string(AgentTaskInReview), string(AgentTaskHandedIn),
 		string(AgentTaskDone), string(AgentTaskFailed), string(AgentTaskCancelled),
 	}
+}
+
+// AgentTaskStatusOf is what the agent said last. A record without a known status was only asked for.
+func AgentTaskStatusOf(rec Record) AgentTaskStatus {
+	status := strings.ToLower(strings.TrimSpace(rec.StringProp("agentStatus")))
+	if slices.Contains(AgentTaskStatuses(), status) {
+		return AgentTaskStatus(status)
+	}
+	return AgentTaskRequested
+}
+
+// Label is the status in words.
+func (s AgentTaskStatus) Label() string { return strings.ReplaceAll(string(s), "_", " ") }
+
+// Look is the sign of the status and the name of its colour.
+func (s AgentTaskStatus) Look() (glyph, tone string) {
+	switch s {
+	case AgentTaskWorking:
+		return "●", "cyan"
+	case AgentTaskNeedsYou:
+		return "◆", "amber"
+	case AgentTaskBlocked:
+		return "✗", "orange"
+	case AgentTaskInReview:
+		return "◇", "violet"
+	case AgentTaskHandedIn:
+		return "◈", "sky"
+	case AgentTaskDone:
+		return "✓", "emerald"
+	case AgentTaskFailed:
+		return "✗", "crimson"
+	case AgentTaskCancelled:
+		return "■", "slate"
+	}
+	return "○", "slate"
+}
+
+// WaitsForOwner reports that the agent cannot go on without help.
+func (s AgentTaskStatus) WaitsForOwner() bool {
+	return s == AgentTaskNeedsYou || s == AgentTaskBlocked
+}
+
+// UnderReview reports that the agent gave its work to somebody else.
+func (s AgentTaskStatus) UnderReview() bool { return s == AgentTaskInReview || s == AgentTaskHandedIn }
+
+// Finished reports that nothing more comes of it, whether or not it went well.
+func (s AgentTaskStatus) Finished() bool {
+	return s == AgentTaskDone || s == AgentTaskFailed || s == AgentTaskCancelled
 }
 
 // AgentTaskEvidence keeps the original request and a location in its source turn.
@@ -71,6 +123,27 @@ type AgentTaskUpdate struct {
 	PaneID  string          `json:"paneId"`
 	Status  AgentTaskStatus `json:"status"`
 	Summary string          `json:"summary"`
+}
+
+// When is the time of the exchange, or zero when it is not known.
+func (e AgentTaskEvidence) When() time.Time { return parseTimestamp(e.At) }
+
+// When is the time of the update, or zero when it is not known.
+func (u AgentTaskUpdate) When() time.Time { return parseTimestamp(u.At) }
+
+// AgentTaskAt is when something last happened to an agent task: its newest update or prompt.
+func AgentTaskAt(rec Record, evidence []AgentTaskEvidence, updates []AgentTaskUpdate) time.Time {
+	var at time.Time
+	if n := len(updates); n > 0 {
+		at = updates[n-1].When()
+	}
+	if n := len(evidence); n > 0 && evidence[n-1].When().After(at) {
+		at = evidence[n-1].When()
+	}
+	if at.IsZero() {
+		return rec.CreatedAt
+	}
+	return at
 }
 
 func ParseAgentTaskEvidence(rec Record) []AgentTaskEvidence {

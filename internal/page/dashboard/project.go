@@ -15,7 +15,7 @@ import (
 )
 
 // The nouns that the lists read. What the dots read is stamped apart, by the board itself.
-var readNouns = append([]string{"turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
+var readNouns = append([]string{"agent_task", "turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
 	"link", "pr", "document", "prompt", "page", "noun", "scope", "checklist", "checklist_item"}, page.ProjectNouns...)
 
 var readSettings = []string{"ui.dashboard_*", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, "scope.active"}
@@ -75,7 +75,7 @@ func (p *Page) prepare(s page.Snapshot) {
 	filters, pages := p.controls()
 	query := board.Query{Filters: filters, Pages: pages, Sizes: p.sizes, Open: maps.Clone(p.unfolded), Noise: s.Flag(domain.DashboardShowNoiseSetting, false),
 		Checklists: p.byList, Checklist: p.openList, Response: number(s, domain.DashboardPaneResponseLinesSetting, 3, 0, 20),
-		Show: p.show, Calls: p.calls.View.Calls}
+		AgentTasks: fromAgentTasks(s), Show: p.show, Calls: p.calls.View.Calls}
 	if p.calls.Err != nil {
 		query.CallErr = p.calls.Err.Error()
 	}
@@ -118,6 +118,12 @@ func (p *Page) adopt(done *board.Board, controls, data string, s page.Snapshot) 
 		p.view.Section = board.Agents
 	}
 	p.madeFor, p.madeData = p.controlsNow(s), data
+}
+
+// fromAgentTasks is false when the Agent tasks box lists the newest exchange of each pane instead.
+func fromAgentTasks(s page.Snapshot) bool {
+	setting, _ := s.Record(domain.Ref{Kind: "setting", ID: domain.DashboardAgentTasksSourceSetting})
+	return strings.TrimSpace(domain.FormatValue(setting.Props["value"])) != domain.DashboardTurns
 }
 
 func sizesOf(s page.Snapshot) board.Sizes {

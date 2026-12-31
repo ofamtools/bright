@@ -14,8 +14,8 @@ func TestDefinitionsParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readdir builtin_actions: %v", err)
 	}
-	if len(entries) != 70 {
-		t.Fatalf("expected 70 builtin_actions/*.json files, got %d", len(entries))
+	if len(entries) != 71 {
+		t.Fatalf("expected 71 builtin_actions/*.json files, got %d", len(entries))
 	}
 	seenFiles := map[string]bool{}
 	for _, e := range entries {
@@ -46,12 +46,12 @@ func TestDefinitionsParity(t *testing.T) {
 	// 2. Verify exact catalog action count, binding count, and Surface distribution.
 	cat := NewDefault()
 	all := cat.All()
-	if len(all) != 711 {
-		t.Fatalf("catalog action count = %d, want 711", len(all))
+	if len(all) != 712 {
+		t.Fatalf("catalog action count = %d, want 712", len(all))
 	}
 	bindings := cat.DefaultBindings()
-	if len(bindings) != 318 {
-		t.Fatalf("catalog default binding count = %d, want 318", len(bindings))
+	if len(bindings) != 328 {
+		t.Fatalf("catalog default binding count = %d, want 328", len(bindings))
 	}
 
 	surfaceCounts := map[Surface]int{}

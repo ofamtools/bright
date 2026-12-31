@@ -355,7 +355,7 @@ func (p *Page) toggleRead(row board.Row, s page.Snapshot) []page.Effect {
 			return refuse("Its agent has said nothing yet")
 		}
 		return append(out, page.Status{Text: map[bool]string{true: "Marked read", false: "Marked unread"}[row.Unread]})
-	case "question", "page":
+	case "question", "page", "agent_task":
 	case "pr":
 		props = map[string]any{"seenAt": s.Now().UTC().Format(time.RFC3339)}
 	case "link", "document":

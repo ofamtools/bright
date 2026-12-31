@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/activity"
 	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/agenttasks"
 	"ofam.dev/mabuchii/internal/page/asks"
 	"ofam.dev/mabuchii/internal/page/audio"
 	"ofam.dev/mabuchii/internal/page/branches"
@@ -151,6 +152,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageRelease:       onerelease.Spec(),
 		pageReleaseTiming: releasetiming.Spec(),
 		pageQAReview:      qareview.Spec(),
+		pageAgentTasks:    agenttasks.Spec(),
 		pageProject:       project.Spec(),
 
 		pagePipelinesBefore: pipelines.Spec(),

@@ -234,6 +234,7 @@ func (a *App) openPageJumpPicker() {
 	items = append(items, a.ui.dashboardPickerItems()...)
 	items = append(items, a.ui.undoTreePickerItems()...)
 	items = append(items, a.ui.topicsPickerItems()...)
+	items = append(items, a.ui.agentTasksPickerItems()...)
 	items = append(items, a.ui.helpersPickerItems()...)
 	if a.ui.lanesOwnPage() {
 		items = append(items, picker.Item{

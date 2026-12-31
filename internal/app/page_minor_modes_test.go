@@ -24,7 +24,7 @@ func TestPageMinorModesActivatePerPageWithoutLeaking(t *testing.T) {
 		pageFlatBranches, pageToday, pagePulls, pageTopics, pageWhatsNew,
 		pagePrompts, pageData, pageNouns, pageSystem, pageHelpers,
 		pageMyQuestions, pageNoise, pageActivity, pageReplay, pageSchedules,
-		pageCoordination, pageAudio, pageProject, pageShow, pagePrototypes,
+		pageCoordination, pageAudio, pageProject, pageShow, pagePrototypes, pageAgentTasks,
 	}
 	for _, pg := range canonical {
 		a.ui.page = pg

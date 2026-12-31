@@ -102,6 +102,7 @@ func MorePages() []BuiltinPage {
 		{Token: "releases", ID: "releases", Title: "Releases", Icon: "⬢", Color: "sky", Hint: "Each version with what it brought, how far the next one is, and what is not out yet and why (g Z)", Setting: ReleasesPageSetting},
 		{Token: "release_timing", ID: "release_timing", Title: "Release timing", Icon: "⏱", Color: "amber", Hint: "Release & test timing history, wait vs work ratios, and step retry waterfall", Setting: ReleaseTimingPageSetting},
 		{Token: "qa_review", ID: "qa_review", Title: "QA Review", Icon: "☑", Color: "emerald", Hint: "Interactive UI/UX QA review checklist with left nav, live Open Screen launcher, and approve/reject workflow", Setting: QAReviewPageSetting},
+		{Token: "agent_tasks", ID: "agent_tasks", Title: "Agent tasks", Icon: "◇", Color: "teal", Hint: "What you asked agents for, the prompts it came from, and what they said about it", Setting: AgentTasksPageSetting},
 		{Token: "topics", ID: "topics", Title: "Topics", Icon: "◈", Color: "teal", Hint: "What you said about each thing, across all panes", Setting: TopicsPageSetting},
 		{Token: "prs", ID: "prs", Title: "Pull requests", Icon: "⑂", Color: "pink", Hint: "Your pull requests, what needs you first (g h)", Setting: PullsPageSetting},
 		{Token: "noise", ID: NoisePage, Title: NoiseTitle, Icon: "◉", Color: "orange", Hint: "Noise: what other people want from you, what needs you first (g J)", Setting: NoisePageSetting},

@@ -22,6 +22,9 @@ const (
 	// DashboardTasksModeSetting is what the Tasks box of the Dashboard lists: DashboardChecklists or
 	// DashboardTasks.
 	DashboardTasksModeSetting = "ui.dashboard_tasks_mode"
+	// DashboardAgentTasksSourceSetting is what the Agent tasks box of the Dashboard lists:
+	// DashboardAgentTaskRecords or DashboardTurns.
+	DashboardAgentTasksSourceSetting = "ui.dashboard_agent_tasks_source"
 	// DashboardLinksDocumentsSetting adds the saved documents to the links of the Dashboard.
 	DashboardLinksDocumentsSetting = "ui.dashboard_links_include_documents"
 	// DashboardChecklistBarsSetting draws a bar beside the count of a checklist, and of a task with
@@ -34,4 +37,9 @@ const (
 	DashboardChecklists = "checklists"
 	// DashboardTasks lists all tasks as one tree.
 	DashboardTasks = "tasks"
+
+	// DashboardAgentTaskRecords lists the work that was found in the prompts.
+	DashboardAgentTaskRecords = "agent_tasks"
+	// DashboardTurns lists the newest exchange of each pane.
+	DashboardTurns = "turns"
 )

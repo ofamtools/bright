@@ -317,9 +317,13 @@ func (x *reader) gauges(lists []list, calls []domain.AICall) []board.Gauge {
 	figure := func(n int) string { return fmt.Sprint(n) }
 	needs := count(board.Panes, board.NeedsYou)
 	news := count(board.Agents, board.Unread) + count(board.Questions, board.Unread)
+	waits, work := board.Agents, "agents at work"
+	if slices.ContainsFunc(lists, func(l list) bool { return l.id == board.Agents && l.newKind == "agent_task" }) {
+		waits, work = board.Panes, "agent tasks open" // the box has requests then, and not panes
+	}
 	return []board.Gauge{
-		{Figure: figure(needs + decisions), Label: "need you", Detail: fmt.Sprintf("%d agents · %d decisions", needs, decisions), Tone: toneOf(needs+decisions, "gold"), Share: -1, Section: board.Agents, Filter: board.NeedsYou},
-		{Figure: figure(count(board.Agents, board.Running)), Label: "agents at work", Detail: fmt.Sprintf("in %d panes", len(x.live)), Tone: toneOf(count(board.Agents, board.Running), "cyan"), Share: -1, Section: board.Agents, Filter: board.Running},
+		{Figure: figure(needs + decisions), Label: "need you", Detail: fmt.Sprintf("%d agents · %d decisions", needs, decisions), Tone: toneOf(needs+decisions, "gold"), Share: -1, Section: waits, Filter: board.NeedsYou},
+		{Figure: figure(count(board.Agents, board.Running)), Label: work, Detail: fmt.Sprintf("in %d panes", len(x.live)), Tone: toneOf(count(board.Agents, board.Running), "cyan"), Share: -1, Section: board.Agents, Filter: board.Running},
 		{Figure: figure(news), Label: "unread", Detail: fmt.Sprintf("%d agents · %d questions", count(board.Agents, board.Unread), count(board.Questions, board.Unread)), Tone: toneOf(news, "gold"), Share: -1, Section: board.Agents, Filter: board.Unread},
 		x.releaseGauge(count(board.Flows, board.Active)),
 		{Figure: figure(helpersNow), Label: "helpers", Detail: fmt.Sprintf("%d calls seen", len(calls)), Tone: toneOf(helpersNow, "violet"), Share: -1, Section: board.Helpers, Filter: board.All},
