@@ -1,0 +1,35 @@
+{
+  "actions": [
+    {
+      "id": "ci.check",
+      "noun": "ci",
+      "verb": "check",
+      "title": "Check GitHub Actions CI",
+      "description": "Inspect the latest completed non-cancelled GitHub Actions CI run for the repository and, when failing and auto-fix is enabled, spawn an idempotent auto-fix lane and agent pane.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "check CI",
+      "slow": true,
+      "effect": "exec",
+      "params": [
+        {
+          "name": "repoId",
+          "type": "ref",
+          "targetKind": "repo",
+          "description": "Optional repository record to check (omit to use the active or primary repository)"
+        },
+        {
+          "name": "workflow",
+          "type": "string",
+          "description": "Optional GitHub Actions workflow name or filename override (defaults to setting ci.watchdog_workflow)"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Inspect and report CI status without creating a fix lane or spawning a fixer pane"
+        }
+      ]
+    }
+  ]
+}

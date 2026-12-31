@@ -16,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/actionhistory/mark"
 	"ofam.dev/mabuchii/internal/callerpane"
 	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/ciwatch"
 	"ofam.dev/mabuchii/internal/coordination"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/gittrack"
@@ -84,6 +85,7 @@ type Dispatcher struct {
 	registers     *domain.RegisterBank
 	book          *release.Book
 	workQueues    *workqueue.Runner
+	ciWatcher     *ciwatch.Watcher
 	webInfo       func() (url, token string)
 }
 

@@ -1,0 +1,90 @@
+{
+  "settings": {
+    "ci.watchdog_enabled": {
+      "category": "automation",
+      "description": "Enable periodic GitHub Actions CI watchdog checks run by the built-in sched-ci-watchdog schedule.",
+      "title": "CI Watchdog Enabled",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ci.watchdog_auto_fix": {
+      "category": "automation",
+      "description": "Automatically create a linked CI-fix lane and spawn an agent pane when the latest completed CI run fails. Off: check and report CI status without spawning.",
+      "title": "CI Watchdog Auto-Fix",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ci.watchdog_workflow": {
+      "category": "automation",
+      "description": "GitHub Actions workflow name or filename monitored by ci.check and sched-ci-watchdog (default: CI).",
+      "title": "CI Watchdog Workflow",
+      "value": "CI",
+      "valueType": "string"
+    },
+    "ci.watchdog_interval_sec": {
+      "category": "automation",
+      "description": "Interval in seconds between periodic GitHub Actions CI checks (default: 900 = 15 minutes).",
+      "min": 60,
+      "title": "CI Watchdog Check Interval (sec)",
+      "unit": "sec",
+      "value": 900,
+      "valueType": "int"
+    },
+    "ci.watchdog_max_active_fixes": {
+      "category": "automation",
+      "description": "Maximum number of concurrent live CI auto-fix agent panes allowed before the watchdog pauses spawning new fixers (default: 1).",
+      "min": 0,
+      "title": "CI Watchdog Max Active Fixes",
+      "value": 1,
+      "valueType": "int"
+    },
+    "ci.watchdog_harness": {
+      "category": "automation",
+      "description": "Agent harness used when the CI watchdog spawns an auto-fix pane (auto uses agent.default_harness).",
+      "options": [
+        "auto",
+        "claude",
+        "codex",
+        "gemini",
+        "antigravity",
+        "omp",
+        "pi"
+      ],
+      "title": "CI Watchdog Agent Harness",
+      "value": "auto",
+      "valueType": "enum"
+    }
+  },
+  "fields": {
+    "lane": [
+      {
+        "description": "GitHub Actions workflow run ID tracked by a CI watchdog auto-fix lane",
+        "label": "CI Run ID",
+        "name": "ciRunId",
+        "type": "string"
+      },
+      {
+        "description": "Git commit SHA of the failing GitHub Actions run tracked by a CI watchdog auto-fix lane",
+        "label": "CI Head SHA",
+        "name": "ciHeadSha",
+        "type": "string"
+      }
+    ]
+  },
+  "ensureRecords": {
+    "schedule": {
+      "sched-ci-watchdog": {
+        "action": "ci.check",
+        "description": "Periodically inspects the latest completed non-cancelled GitHub Actions CI run and spawns an idempotent auto-fix lane and agent pane when CI fails.",
+        "enabled": true,
+        "everySeconds": 900,
+        "kind": "loop",
+        "lastStatus": "ready",
+        "maxRuns": 0,
+        "nextRunAt": "{{in 15m}}",
+        "runCount": 0,
+        "title": "GitHub CI Watchdog"
+      }
+    }
+  }
+}
