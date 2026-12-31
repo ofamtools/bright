@@ -411,11 +411,17 @@ func (a *App) tell(id pageID, in page.Intent) bool {
 }
 
 func (a *App) do(p page.Page, in page.Intent) {
+	var beforeSeq uint64
+	var beforePage string
+	if _, isClick := in.(page.Click); isClick {
+		beforeSeq, beforePage = a.recordedSeq, a.currentPageToken()
+	}
 	a.hosted.invalidateFacts()
 	effects := p.Do(in, newPageSnapshot(a))
 	a.hosted.invalidateFacts()
 	a.applyPageEffects(p, a.hosted.dialogAnswer(p), effects) // capture answer before Close
 	a.hosted.invalidateFacts()
+	a.afterPageIntent(in, beforeSeq, beforePage)
 }
 
 func (a *App) applyPageEffects(p page.Page, answer func(any), effects []page.Effect) {
@@ -433,10 +439,12 @@ func (a *App) applyPageEffects(p page.Page, answer func(any), effects []page.Eff
 			a.openDiffPage(e.Change)
 		case page.Back:
 			if e.Page != "" {
+				from := a.currentPageToken()
 				a.ui.standOn(pageID(e.Page))
 				if rec, ok := a.lib.storedRecord(e.At); ok {
 					a.tellShown(page.Reveal{Record: rec})
 				}
+				a.recordPageSwitch(from, a.currentPageToken())
 				break
 			}
 			a.goBack(e.Else)
@@ -467,8 +475,7 @@ func (a *App) applyPageEffects(p page.Page, answer func(any), effects []page.Eff
 		case page.OpenModal:
 			a.openModal(overlayKind(e.Kind), page.Show{Record: a.lib.storedOf(e.Record)})
 		case page.GoTo:
-			a.pushNavHistory()
-			a.ui.standOn(pageID(e.Page))
+			a.goToFromPage(pageID(e.Page))
 		case page.FocusNav:
 			a.focusSideTabsFromStage()
 		case page.Close:
@@ -541,28 +548,7 @@ func (a *App) applyPageEffects(p page.Page, answer func(any), effects []page.Eff
 	}
 }
 
-func (a *App) openFromPage(e page.Open) {
-	if e.Ref.IsZero() {
-		return
-	}
-	if !e.NoHistory {
-		a.ui.setVimCount(0)
-		a.pushNavHistory()
-	}
-	if e.Missing != nil {
-		if _, err := a.stored(a.ctxBG(), e.Ref); err != nil {
-			_, _ = a.store.Upsert(a.ctxBG(), e.Ref.Kind, e.Ref.ID, e.Missing)
-		}
-	}
-	// The task hub opens asks directly on their question or decision page.
-	if e.NoHistory && page.IsAsk(e.Ref.Kind) {
-		if rec, ok := a.lib.storedRecord(e.Ref); ok {
-			a.openQuestionsPageFor(rec)
-			return
-		}
-	}
-	a.openHomeRef(e.Ref)
-}
+func (a *App) openFromPage(e page.Open) { a.openFromPageTracked(e) }
 
 // A page can also be a modal: it is registered under an overlay kind, and ui.overlay says
 // which one is open, as for every other overlay. It takes all keys while it is open.
@@ -713,7 +699,7 @@ func (a *App) pageKey(name, mode string) bool {
 			in = c
 		}
 	}
-	return a.tellShown(in)
+	return a.tellPageKey(in)
 }
 
 // hintBindings are the active bindings that the bottom bar and the inspector name. A key

@@ -71,6 +71,7 @@ func (a *App) applyNavEntry(e navEntry) {
 }
 
 func (a *App) navBack() bool {
+	from := a.currentPageToken()
 	if a.ui.onPage(pageShow) && a.showHasStack() {
 		a.tell(pageShow, show.Pop())
 		return true
@@ -82,10 +83,12 @@ func (a *App) navBack() bool {
 	}
 	a.applyNavEntry(place)
 	a.ui.setStatus(fmt.Sprintf("History back -> %s", pageName(a.ui.currentPage())), false)
+	a.recordPageSwitch(from, a.currentPageToken())
 	return true
 }
 
 func (a *App) navForward() bool {
+	from := a.currentPageToken()
 	place, ok := a.trail.forward()
 	if !ok {
 		a.ui.setStatus("At end of navigation history", false)
@@ -93,6 +96,7 @@ func (a *App) navForward() bool {
 	}
 	a.applyNavEntry(place)
 	a.ui.setStatus(fmt.Sprintf("History forward -> %s", pageName(a.ui.currentPage())), false)
+	a.recordPageSwitch(from, a.currentPageToken())
 	return true
 }
 

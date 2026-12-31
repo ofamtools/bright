@@ -506,10 +506,13 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openNewPromptDialog(args)
 		return
 
-	case pageCommandAction: // a key of the page: like all of those, it is not in the history
-		if domain.FormatValue(args["command"]) != "" {
+	case pageCommandAction:
+		if cmd := domain.FormatValue(args["command"]); cmd != "" {
+			beforeSeq := a.recordedSeq
 			if _, err := a.pageCommand(args); err != nil {
 				a.ui.setStatus(err.Error(), true)
+			} else if a.recordedSeq == beforeSeq {
+				a.recordPageCommand(cmd, domain.FormatValue(args["arg"]))
 			}
 			return
 		}
@@ -886,7 +889,8 @@ func (a *App) history() recent.Actions {
 		Open: a.openPicker, Status: a.ui.setStatus, Local: a.doInWindow, Run: a.runActionWithSurface,
 		TitleOf: func(id string) string { sp, _ := a.actionSpec(id); return sp.Title },
 		PaneID:  a.ui.attachedPane, ProjectID: a.ui.activeProjectID, Focused: a.focusedRecord,
-		Page: func() string { return string(a.ui.currentPage()) }, Mode: a.inputMode,
+		Page: a.currentPageToken, Mode: a.inputMode,
+		Origin: a.currentOrigin, OnRecorded: func() { a.recordedSeq++ },
 		Context: a.markContextSnapshot,
 		PromptMark: func(title, body, hint string, onSubmit func(string)) {
 			if a.ui.inTerminal() {
@@ -948,6 +952,8 @@ func (a *App) markContextSnapshot() map[string]any {
 }
 
 func (a *App) doInWindow(actionID string, args map[string]any) bool {
+	done := a.beginRecordingAction()
+	defer done()
 	ref := domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}
 	if actionID != "record.show" || ref.Kind == "" || ref.ID == "" {
 		return a.hubAction(actionID, args)

@@ -63,6 +63,13 @@
       "value": 30,
       "valueType": "int"
     },
+    "history.capture_ui_transitions": {
+      "category": "automation",
+      "description": "Record interactive TUI page switches, substantive mouse clicks, in-page record opens, and page-owned commands in action history (disable to record only dispatched catalog actions).",
+      "title": "Capture UI Transitions in Action History",
+      "value": true,
+      "valueType": "bool"
+    },
     "history.include_navigation": {
       "category": "automation",
       "description": "Also record cursor, scroll, input, and picker navigation actions in action history (disabled by default to keep recent actions high-signal).",
@@ -83,6 +90,15 @@
       "title": "Track Action History",
       "value": true,
       "valueType": "bool"
+    },
+    "history.tui_min_entries": {
+      "category": "automation",
+      "description": "Minimum number of recent interactive TUI, picker, web, user-origin, and marked entries protected from pruning by CLI or MCP automation bursts.",
+      "min": 0,
+      "title": "Protected TUI Action History Floor",
+      "unit": "entries",
+      "value": 500,
+      "valueType": "int"
     },
     "input.chord_timeout_ms": {
       "category": "input",

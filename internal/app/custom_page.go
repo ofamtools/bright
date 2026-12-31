@@ -45,6 +45,7 @@ func (a *App) openCustomPage(pageIDStr string) {
 		a.openCustomPagesPicker()
 		return
 	}
+	from := a.currentPageToken()
 	rec, err := a.stored(context.Background(), domain.Ref{Kind: "page", ID: pageIDStr})
 	if err != nil {
 		a.ui.setStatus("Custom page not found: "+pageIDStr, true)
@@ -60,6 +61,7 @@ func (a *App) openCustomPage(pageIDStr string) {
 	}
 	a.ui.standOn(target)
 	a.tellShown(page.Show{Record: rec})
+	a.recordPageSwitch(from, a.currentPageToken())
 }
 
 // pageFor is the page of Mabuchii that shows a page record: the host of its tool, or the reader.

@@ -19,18 +19,23 @@ import (
 
 // EntryView is the JSON projection returned by history.list.
 type EntryView struct {
-	ID         string         `json:"id"`
-	ActionID   string         `json:"actionId"`
-	Args       map[string]any `json:"args,omitempty"`
-	ArgsJSON   string         `json:"argsJson"`
-	Surface    string         `json:"surface,omitempty"`
-	Status     string         `json:"status"`
-	Message    string         `json:"message,omitempty"`
-	PaneID     string         `json:"paneId,omitempty"`
-	TaskID     string         `json:"taskId,omitempty"`
-	ProjectID  string         `json:"projectId,omitempty"`
-	RanAt      string         `json:"ranAt"`
-	DurationMs int64          `json:"durationMs"`
+	ID          string         `json:"id"`
+	ActionID    string         `json:"actionId"`
+	Args        map[string]any `json:"args,omitempty"`
+	ArgsJSON    string         `json:"argsJson"`
+	Surface     string         `json:"surface,omitempty"`
+	Origin      string         `json:"origin,omitempty"`
+	Page        string         `json:"page,omitempty"`
+	FromPage    string         `json:"fromPage,omitempty"`
+	FocusedKind string         `json:"focusedKind,omitempty"`
+	FocusedID   string         `json:"focusedId,omitempty"`
+	Status      string         `json:"status"`
+	Message     string         `json:"message,omitempty"`
+	PaneID      string         `json:"paneId,omitempty"`
+	TaskID      string         `json:"taskId,omitempty"`
+	ProjectID   string         `json:"projectId,omitempty"`
+	RanAt       string         `json:"ranAt"`
+	DurationMs  int64          `json:"durationMs"`
 }
 
 func ParseArgs(raw string) map[string]any {
@@ -135,7 +140,13 @@ func handleList(ctx context.Context, st Store, args map[string]any) (string, []E
 	if limit <= 0 {
 		limit = DefaultListLimit
 	}
-	entries, err := st.ListActionHistory(ctx, argStr(args, "query"), limit)
+	entries, err := st.ListActionHistoryFiltered(ctx, domain.ActionHistoryFilter{
+		Query:   argStr(args, "query"),
+		Surface: argStr(args, "surface"),
+		Page:    argStr(args, "page"),
+		Origin:  argStr(args, "origin"),
+		Limit:   limit,
+	})
 	if err != nil {
 		return "", nil, err
 	}
@@ -144,7 +155,9 @@ func handleList(ctx context.Context, st Store, args map[string]any) (string, []E
 	for _, e := range entries {
 		views = append(views, EntryView{
 			ID: e.ID, ActionID: e.ActionID, Args: ParseArgs(e.ArgsJSON), ArgsJSON: e.ArgsJSON,
-			Surface: e.Surface, Status: e.Status, Message: e.Message,
+			Surface: e.Surface, Origin: e.Origin, Page: e.Page, FromPage: e.FromPage,
+			FocusedKind: e.FocusedKind, FocusedID: e.FocusedID,
+			Status: e.Status, Message: e.Message,
 			PaneID: e.PaneID, TaskID: e.TaskID, ProjectID: e.ProjectID,
 			RanAt: e.RanAt.UTC().Format(time.RFC3339Nano), DurationMs: e.DurationMs,
 		})
@@ -155,6 +168,11 @@ func handleList(ctx context.Context, st Store, args map[string]any) (string, []E
 			mark = "✗"
 		}
 		line := fmt.Sprintf("  %s %s  %s", mark, e.ID, e.ActionID)
+		if e.FromPage != "" && e.Page != "" && e.FromPage != e.Page {
+			line += "  [" + e.FromPage + " → " + e.Page + "]"
+		} else if e.Page != "" {
+			line += "  [" + e.Page + "]"
+		}
 		if summary := FormatArgSummary(e.ArgsJSON); summary != "" {
 			line += "  (" + summary + ")"
 		}

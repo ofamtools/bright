@@ -171,6 +171,7 @@ func writeDraft(at string, d fileDraft) error {
 type pageKeys struct {
 	pasted  strings.Builder
 	passing bool
+	passed  bool
 }
 
 func (p *pageKeys) add(r rune) { p.pasted.WriteRune(r) }
@@ -182,6 +183,9 @@ func (p *pageKeys) takePaste() string {
 }
 
 func (p *pageKeys) onTheWayBack() bool { return p.passing }
+func (p *pageKeys) resetPassed()       { p.passed = false }
+func (p *pageKeys) markPassed()        { p.passed = true }
+func (p *pageKeys) wasPassed() bool    { return p.passed }
 
 // pass runs send while the page gets no keys, so that they do not go to it again.
 func (p *pageKeys) pass(send func()) {
@@ -206,10 +210,17 @@ func (a *App) pressPage(k keymap.Key) bool {
 	if a.keysOf.onTheWayBack() || a.keymap.Pending() != "" || a.ui.isWinPrefixPending() || k.Name == "ctrl+w" || !a.takesKeys() {
 		return false
 	}
-	return a.tellShown(page.Press{Name: k.Name, Rune: k.Rune})
+	beforeSeq, beforePage := a.recordedSeq, a.currentPageToken()
+	a.keysOf.resetPassed()
+	handled := a.tellShown(page.Press{Name: k.Name, Rune: k.Rune})
+	if handled && !a.keysOf.wasPassed() && a.recordedSeq == beforeSeq {
+		a.recordPagePress(beforePage, k.Name)
+	}
+	return handled
 }
 
 func (a *App) passKeys(keys []page.Press) {
+	a.keysOf.markPassed()
 	a.keysOf.pass(func() {
 		for _, k := range keys {
 			a.handleNormalKey(keymap.Key{Name: k.Name, Rune: k.Rune})

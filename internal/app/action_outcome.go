@@ -27,10 +27,15 @@ type ranAction struct {
 // agent's: it is not the owner's key any more out there, and it does not move the window.
 func (a *App) runAway(id string, args map[string]any, limit time.Duration) {
 	ran, agents, ctx := ranAction{ID: id, Args: args, From: a.ui.currentPage()}, !a.queue.byUser(), context.Background()
+	wc := a.currentWindowContext()
 	if agents {
 		ctx = domain.WithOrigin(ctx, "app.send")
 	} else {
 		ctx = store.ByUser(actionhistory.WithSurface(ctx, "tui"))
+	}
+	ctx = actionhistory.WithWindowContext(ctx, wc)
+	if actionhistory.ShouldRecord(id, a.ui.settingBool(actionhistory.IncludeNavigationSetting, false)) {
+		a.recordedSeq++
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(ctx, limit)

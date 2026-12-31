@@ -125,6 +125,9 @@ type App struct {
 	localWebSrv atomic.Pointer[web.Server]
 	demo        bool
 
+	recordingAction int
+	recordedSeq     uint64
+
 	input        daemon.KeyQueue
 	pictures     panePictures
 	replayReady  chan func()
@@ -570,6 +573,7 @@ func (a *App) spawnDemoPanes() {
 }
 
 func (a *App) switchPage(id pageID) {
+	from := a.currentPageToken()
 	id = a.ui.shownPage(id)
 	if !a.ui.onPage(id) {
 		a.pushNavHistory()
@@ -578,6 +582,7 @@ func (a *App) switchPage(id pageID) {
 		}
 	}
 	a.ui.standOn(id)
+	a.recordPageSwitch(from, a.currentPageToken())
 }
 
 func (a *App) stepPage(delta int) {

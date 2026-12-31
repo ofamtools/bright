@@ -241,5 +241,5 @@ const sideSchema = signalSchema + messageSchema + checkSchema + topicSortSchema 
 
 // updateSideTables brings the side tables of an older database up to date.
 func updateSideTables(db *sql.DB) error {
-	return errors.Join(addOkayPane(db), addAIUse(db), addSummaryTexts(db), foldTelemetry(db), addUndoOriginColumns(db))
+	return errors.Join(addOkayPane(db), addAIUse(db), addSummaryTexts(db), foldTelemetry(db), addUndoOriginColumns(db), addActionHistoryColumns(db))
 }

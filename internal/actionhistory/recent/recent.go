@@ -27,6 +27,8 @@ type Window struct {
 	Focused    func() (domain.Record, bool)
 	Page       func() string
 	Mode       func() string
+	Origin     func() string
+	OnRecorded func()
 	Context    func() map[string]any
 	PromptMark func(title, body, hint string, onSubmit func(string))
 }
@@ -198,20 +200,70 @@ func (h Actions) Replay(args map[string]any, surface string) (string, error) {
 
 // RunLocal does and records what only the window can do: the dispatcher answers it and shows nothing.
 func (h Actions) RunLocal(actionID string, args map[string]any, surface string) bool {
+	var beforePage, beforeKind, beforeID string
+	if h.window.Page != nil {
+		beforePage = strings.TrimSpace(h.window.Page())
+	}
+	if h.window.Focused != nil {
+		if rec, ok := h.window.Focused(); ok {
+			beforeKind, beforeID = rec.Kind, rec.ID
+		}
+	}
 	if !h.window.Local(actionID, args) {
 		return false
 	}
-	h.Record(actionID, args, surface, nil)
+	h.recordWithWindow(actionID, args, surface, nil, beforePage, beforeKind, beforeID)
 	return true
 }
 
 // Record keeps an action that did not go through the dispatcher.
 func (h Actions) Record(actionID string, args map[string]any, surface string, err error) {
-	taskID := ""
-	if rec, ok := h.window.Focused(); ok && rec.Kind == "task" {
-		taskID = rec.ID
+	h.recordWithWindow(actionID, args, surface, err, "", "", "")
+}
+
+func (h Actions) recordWithWindow(actionID string, args map[string]any, surface string, err error, beforePage, beforeKind, beforeID string) {
+	var taskID, focusedKind, focusedID, curPage, origin string
+	if h.window.Focused != nil {
+		if rec, ok := h.window.Focused(); ok {
+			focusedKind, focusedID = rec.Kind, rec.ID
+			if rec.Kind == "task" {
+				taskID = rec.ID
+			}
+		}
 	}
-	actionhistory.RecordCall(context.Background(), h.store, actionID, args, surface, err, "", time.Time{}, h.window.PaneID(), taskID, h.window.ProjectID())
+	if focusedKind == "" {
+		focusedKind, focusedID = beforeKind, beforeID
+	}
+	if h.window.Page != nil {
+		curPage = strings.TrimSpace(h.window.Page())
+	}
+	fromPage := ""
+	if beforePage != "" && curPage != "" && beforePage != curPage {
+		fromPage = beforePage
+	}
+	if h.window.Origin != nil {
+		origin = strings.TrimSpace(h.window.Origin())
+	} else {
+		origin = domain.MutationOriginUser
+	}
+	ctx := actionhistory.WithWindowContext(context.Background(), actionhistory.WindowContext{
+		Page:        cmp.Or(curPage, beforePage),
+		FromPage:    fromPage,
+		FocusedKind: focusedKind,
+		FocusedID:   focusedID,
+		Origin:      origin,
+	})
+	var paneID, projectID string
+	if h.window.PaneID != nil {
+		paneID = h.window.PaneID()
+	}
+	if h.window.ProjectID != nil {
+		projectID = h.window.ProjectID()
+	}
+	actionhistory.RecordCall(ctx, h.store, actionID, args, surface, err, "", time.Time{}, paneID, taskID, projectID)
+	if h.window.OnRecorded != nil {
+		h.window.OnRecorded()
+	}
 }
 
 // pickerItems are the rows of Recent Actions.

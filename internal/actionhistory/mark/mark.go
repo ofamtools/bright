@@ -76,17 +76,23 @@ func Record(ctx context.Context, st actionhistory.Store, args map[string]any, su
 		summary = "MARK · " + strings.Join(parts, " · ")
 	}
 
+	wc := actionhistory.WindowContextFrom(ctx)
 	entry := domain.ActionHistoryEntry{
-		ID:        actionhistory.NewID(),
-		ActionID:  "history.mark",
-		ArgsJSON:  argsJSON,
-		Surface:   cmp.Or(strings.TrimSpace(surface), "tui"),
-		Status:    "mark",
-		Message:   render.Truncate(summary, 200),
-		PaneID:    str("paneId"),
-		TaskID:    str("taskId"),
-		ProjectID: str("projectId"),
-		RanAt:     time.Now().UTC(),
+		ID:          actionhistory.NewID(),
+		ActionID:    "history.mark",
+		ArgsJSON:    argsJSON,
+		Surface:     cmp.Or(strings.TrimSpace(surface), "tui"),
+		Status:      "mark",
+		Message:     render.Truncate(summary, 200),
+		PaneID:      str("paneId"),
+		TaskID:      str("taskId"),
+		ProjectID:   str("projectId"),
+		Page:        cmp.Or(str("page"), wc.Page),
+		FromPage:    wc.FromPage,
+		FocusedKind: cmp.Or(str("focusedKind"), wc.FocusedKind),
+		FocusedID:   cmp.Or(str("focusedId"), wc.FocusedID),
+		Origin:      domain.MutationOriginUser,
+		RanAt:       time.Now().UTC(),
 	}
 	if err := st.RecordActionHistory(ctx, entry); err != nil {
 		return "", domain.ActionHistoryEntry{}, err

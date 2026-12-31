@@ -49,15 +49,19 @@ func (a *App) savesSoon(actionID string, args map[string]any, surface string) bo
 	}
 	args = f.Args()
 	joins := a.joinsScope(f.Change(), domain.Truthy(args[noProjectArg]))
+	wc := a.currentWindowContext()
 	var res dispatch.Result
 	save := func(ctx context.Context) (err error) {
 		ctx, cancel := context.WithTimeout(ctx, slowActionLimit)
 		defer cancel()
-		ctx = store.ByUser(actionhistory.WithSurface(ctx, surface))
+		ctx = store.ByUser(actionhistory.WithWindowContext(actionhistory.WithSurface(ctx, surface), wc))
 		if res, err = a.dispatcher.Execute(ctx, actionID, args); err == nil {
 			joins.save(ctx, a.store)
 		}
 		return err
+	}
+	if actionhistory.ShouldRecord(actionID, a.ui.settingBool(actionhistory.IncludeNavigationSetting, false)) {
+		a.recordedSeq++
 	}
 	a.ui.setStatus(f.Did(), false)
 	a.saveSoon(joins.shown(f.Change()), save, func(err error) {
@@ -96,8 +100,9 @@ func (a *App) setProperty(ref domain.Ref, name string, value any) (rec domain.Re
 	args := map[string]any{"kind": ref.Kind, "id": ref.ID, "key": name, "value": value}
 	if a.showsWritesFirst() {
 		if f, ok := a.dispatcher.Forecast("record.set", args, a.store.Latest()); ok {
+			wc := a.currentWindowContext()
 			a.saveSoon(f.Change(), func(ctx context.Context) error {
-				_, err := a.dispatcher.Execute(ctx, "record.set", args)
+				_, err := a.dispatcher.Execute(actionhistory.WithWindowContext(ctx, wc), "record.set", args)
 				return err
 			}, func(error) {})
 			rec, _ = a.store.Latest().Record(ref)
@@ -361,6 +366,12 @@ func (a *App) execute(ctx context.Context, actionID string, args map[string]any)
 	if sp, ok := a.actionSpec(actionID); !ok || sp.Surface != catalog.WindowOnly {
 		a.sayWorking(sp)
 		a.savedFirst()
+	}
+	ctx = a.withWindowContext(ctx, true)
+	if actionhistory.ShouldRecord(actionID, a.ui.settingBool(actionhistory.IncludeNavigationSetting, false)) {
+		done := a.beginRecordingAction()
+		defer done()
+		a.recordedSeq++
 	}
 	return a.dispatcher.Execute(ctx, actionID, args)
 }

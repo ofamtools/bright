@@ -1055,14 +1055,29 @@
       "noun": "history",
       "verb": "list",
       "title": "List recent actions",
-      "description": "List recently executed actions with their arguments, surface, status, and timestamp.",
+      "description": "List recently executed actions with their arguments, surface, origin, page context, status, and timestamp.",
       "tier": "atomic",
       "mode": "normal",
       "params": [
         {
           "name": "query",
           "type": "string",
-          "description": "Optional substring filter matching action ID, arguments, or message"
+          "description": "Optional substring filter matching action ID, arguments, message, or page"
+        },
+        {
+          "name": "surface",
+          "type": "string",
+          "description": "Optional surface filter (e.g. tui, picker, web, cli, mcp)"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "description": "Optional page filter matching the active or target page"
+        },
+        {
+          "name": "origin",
+          "type": "string",
+          "description": "Optional origin filter (user, agent, cli, mcp, pipeline, system)"
         },
         {
           "name": "limit",

@@ -7,6 +7,7 @@ type frameClock struct{ at time.Time }
 
 func (c *frameClock) begin(at time.Time) { c.at = at }
 func (c *frameClock) end()               { c.at = time.Time{} }
+func (c *frameClock) active() bool       { return !c.at.IsZero() }
 
 func (c *frameClock) now() time.Time {
 	if c.at.IsZero() {

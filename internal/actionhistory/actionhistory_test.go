@@ -183,7 +183,13 @@ func TestHistoryActionsReplayAndSaveVerb(t *testing.T) {
 func TestMarkIsRecordedOnce(t *testing.T) {
 	ctx := context.Background()
 	st, disp := openTestDispatcher(t)
-	if _, err := disp.Execute(ctx, "history.mark", map[string]any{"note": "odd jump"}); err != nil {
+	markCtx := actionhistory.WithWindowContext(ctx, actionhistory.WindowContext{
+		Page:        "tasks",
+		FocusedKind: "task",
+		FocusedID:   "t-42",
+		Origin:      domain.MutationOriginUser,
+	})
+	if _, err := disp.Execute(markCtx, "history.mark", map[string]any{"note": "odd jump"}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := st.ListActionHistory(ctx, "", 10)
@@ -192,5 +198,26 @@ func TestMarkIsRecordedOnce(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].ActionID != "history.mark" || got[0].Status != "mark" {
 		t.Fatalf("one mark gives one marked row, got %+v", got)
+	}
+	if got[0].Page != "tasks" || got[0].FocusedKind != "task" || got[0].FocusedID != "t-42" || got[0].Origin != domain.MutationOriginUser {
+		t.Fatalf("mark context missing: %+v", got[0])
+	}
+
+	// Verify history.list filters by surface, page, and origin and projects all new fields.
+	res, err := disp.Execute(ctx, "history.list", map[string]any{
+		"surface": "cli",
+		"page":    "tasks",
+		"origin":  "user",
+		"limit":   10,
+	})
+	if err != nil {
+		t.Fatalf("history.list filtered: %v", err)
+	}
+	views, ok := res.Data.([]actionhistory.EntryView)
+	if !ok || len(views) != 1 {
+		t.Fatalf("filtered history.list = %#v, want 1 match", res.Data)
+	}
+	if views[0].Page != "tasks" || views[0].FocusedKind != "task" || views[0].FocusedID != "t-42" || views[0].Origin != domain.MutationOriginUser {
+		t.Fatalf("EntryView missing context fields: %+v", views[0])
 	}
 }

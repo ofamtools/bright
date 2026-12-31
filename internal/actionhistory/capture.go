@@ -14,6 +14,18 @@ import (
 )
 
 type surfaceKey struct{}
+type windowContextKey struct{}
+type windowAfterKey struct{}
+
+// WindowContext carries live UI context (active/previous page, focused record, and origin)
+// through context.Context so action_history records where and why an action ran.
+type WindowContext struct {
+	Page        string
+	FromPage    string
+	FocusedKind string
+	FocusedID   string
+	Origin      string
+}
 
 func WithSurface(ctx context.Context, surface string) context.Context {
 	return context.WithValue(ctx, surfaceKey{}, strings.TrimSpace(surface))
@@ -25,6 +37,41 @@ func SurfaceFromContext(ctx context.Context) string {
 	}
 	s, _ := ctx.Value(surfaceKey{}).(string)
 	return s
+}
+
+func WithWindowContext(ctx context.Context, wc WindowContext) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, windowContextKey{}, wc)
+}
+
+func WindowContextFrom(ctx context.Context) WindowContext {
+	if ctx == nil {
+		return WindowContext{}
+	}
+	wc, _ := ctx.Value(windowContextKey{}).(WindowContext)
+	return wc
+}
+
+// WithWindowAfter attaches an optional synchronous post-execution reader invoked when Track
+// finishes so actions that transition pages capture FromPage -> Page accurately.
+func WithWindowAfter(ctx context.Context, fn func() WindowContext) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, windowAfterKey{}, fn)
+}
+
+func windowAfterFrom(ctx context.Context) func() WindowContext {
+	if ctx == nil {
+		return nil
+	}
+	fn, _ := ctx.Value(windowAfterKey{}).(func() WindowContext)
+	return fn
 }
 
 var (
@@ -103,6 +150,7 @@ func Track(ctx context.Context, st Store, actionID string, args map[string]any, 
 		if SurfaceFromContext(ctx) == "" && ownerHand {
 			surface = "tui"
 		}
+		recordCtx := resolveTrackContext(ctx, surface, ownerHand)
 		var m string
 		var e error
 		if msg != nil {
@@ -111,8 +159,37 @@ func Track(ctx context.Context, st Store, actionID string, args map[string]any, 
 		if err != nil {
 			e = *err
 		}
-		RecordCall(ctx, st, actionID, args, surface, e, m, started, "", "", "")
+		RecordCall(recordCtx, st, actionID, args, surface, e, m, started, "", "", "")
 	}
+}
+
+func resolveTrackContext(ctx context.Context, surface string, ownerHand bool) context.Context {
+	wc := WindowContextFrom(ctx)
+	if afterFn := windowAfterFrom(ctx); afterFn != nil {
+		after := afterFn()
+		if after.Page != "" && wc.Page != "" && after.Page != wc.Page {
+			if wc.FromPage == "" {
+				wc.FromPage = wc.Page
+			}
+			wc.Page = after.Page
+		} else if wc.Page == "" && after.Page != "" {
+			wc.Page = after.Page
+		}
+		if wc.FocusedKind == "" && after.FocusedKind != "" {
+			wc.FocusedKind = after.FocusedKind
+			wc.FocusedID = after.FocusedID
+		}
+		if wc.Origin == "" && after.Origin != "" {
+			wc.Origin = after.Origin
+		}
+	}
+	if norm := domain.NormalizeMutationOrigin(wc.Origin); norm != "" {
+		wc.Origin = norm
+	} else {
+		callerPane, _ := callerpane.Of(ctx)
+		wc.Origin, _ = domain.ResolveMutationOrigin(domain.Origin(ctx), ownerHand, !ownerHand, surface, callerPane)
+	}
+	return WithWindowContext(ctx, wc)
 }
 
 func RecordCall(ctx context.Context, st Store, actionID string, args map[string]any, surface string, runErr error, msg string, started time.Time, fallbackPane, fallbackTask, fallbackProject string) {
@@ -135,6 +212,13 @@ func RecordCall(ctx context.Context, st Store, actionID string, args map[string]
 			projectID = strings.TrimSpace(rec.StringProp("value"))
 		}
 	}
+	wc := WindowContextFrom(ctx)
+	cleanSurface := strings.TrimSpace(surface)
+	origin := domain.NormalizeMutationOrigin(wc.Origin)
+	if origin == "" {
+		byUser := cleanSurface == "tui" || cleanSurface == "picker" || cleanSurface == "web"
+		origin, _ = domain.ResolveMutationOrigin(domain.Origin(ctx), byUser, !byUser, cleanSurface, callerPane)
+	}
 	status, outMsg := "ok", strings.TrimSpace(msg)
 	if runErr != nil {
 		status, outMsg = "error", cmp.Or(outMsg, runErr.Error())
@@ -144,10 +228,12 @@ func RecordCall(ctx context.Context, st Store, actionID string, args map[string]
 		dur = time.Since(started).Milliseconds()
 	}
 	_ = st.RecordActionHistory(ctx, domain.ActionHistoryEntry{
-		ActionID: actionID, ArgsJSON: argsJSON, Surface: strings.TrimSpace(surface),
+		ActionID: actionID, ArgsJSON: argsJSON, Surface: cleanSurface,
 		Status: status, Message: render.Truncate(strings.Join(strings.Fields(outMsg), " "), 200),
 		PaneID: paneID, TaskID: cmp.Or(taskID, strings.TrimSpace(fallbackTask)), ProjectID: projectID,
-		RanAt: time.Now().UTC(), DurationMs: dur,
+		Page: strings.TrimSpace(wc.Page), FromPage: strings.TrimSpace(wc.FromPage),
+		FocusedKind: strings.TrimSpace(wc.FocusedKind), FocusedID: strings.TrimSpace(wc.FocusedID),
+		Origin: origin, RanAt: time.Now().UTC(), DurationMs: dur,
 	})
 }
 
