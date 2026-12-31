@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.471",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.468",
+  "summary": "Repairs v0.3.468: Fix CI (1a8adf46)",
+  "changes": [
+    {
+      "text": "Fix CI (1a8adf46)",
+      "look": "Fixes Race Detector timeouts in internal/store and internal/pipeline by batching SeedDefaults/ActionHistory writes and restoring repeated empty databases from an in-memory SQLite seed template."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.470",
   "date": "2026-12-31",
   "summary": "Configurable coded forms (#config/#edit, #form:codes) and pane-title #re: filtering",
