@@ -236,18 +236,20 @@ func (x *reader) linked(row board.Row) board.Row {
 
 // reader is the frozen data with what several lists need of it.
 type reader struct {
-	snap     page.Snapshot
-	now      time.Time
-	search   string
-	match    domain.FilterMatcher
-	paneByID map[string]domain.Record
-	live     []domain.Record
-	turns    []domain.Record     // the newest turn of each agent
-	paneNews map[string][]string // the unread turns
-	taskNews map[string]int
-	pipeline map[string]string
-	forest   domain.LaneForest
-	tree     domain.TaskTreeIndex // the tasks, or only what is in the checklist that is open
+	snap                 page.Snapshot
+	now                  time.Time
+	search               string
+	match                domain.FilterMatcher
+	paneByID             map[string]domain.Record
+	live                 []domain.Record
+	turns                []domain.Record          // the newest turn of each agent
+	prevAnswered         map[string]domain.Record // the newest answered turn of each pane
+	prevTurnWhileWaiting bool
+	paneNews             map[string][]string // the unread turns
+	taskNews             map[string]int
+	pipeline             map[string]string
+	forest               domain.LaneForest
+	tree                 domain.TaskTreeIndex // the tasks, or only what is in the checklist that is open
 	// Only when the tasks are shown by checklist:
 	checklist map[string]domain.Record
 	items     []domain.Record // the items of all checklists, in their order
@@ -292,9 +294,12 @@ func (x *reader) countOpen() {
 	}
 }
 
-// readTurns keeps the newest turn of each agent, and counts the unread answers of all turns.
+// readTurns keeps the newest turn of each agent, the newest answered turn of each pane, and
+// counts the unread answers of all turns.
 func (x *reader) readTurns() {
 	newest := map[string]domain.Record{}
+	x.prevAnswered = map[string]domain.Record{}
+	x.prevTurnWhileWaiting = x.flag(domain.DashboardInspectorPrevTurnWhileWaitingSetting, true)
 	for turn := range x.snap.Records("turn") {
 		if turn.BoolProp("archived") || domain.IsShellHarness(turn.StringProp("harness")) {
 			continue
@@ -311,6 +316,11 @@ func (x *reader) readTurns() {
 		job := cmp.Or(pane, turn.ID)
 		if was, ok := newest[job]; !ok || turn.CreatedAt.After(was.CreatedAt) {
 			newest[job] = turn
+		}
+		if pane != "" && strings.TrimSpace(turn.StringProp("response")) != "" {
+			if was, ok := x.prevAnswered[pane]; !ok || turn.CreatedAt.After(was.CreatedAt) {
+				x.prevAnswered[pane] = turn
+			}
 		}
 	}
 	for _, turn := range newest {

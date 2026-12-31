@@ -70,6 +70,16 @@
       "value": 3,
       "valueType": "int"
     },
+    "ui.dashboard_inspector_prev_turn_while_waiting": {
+      "category": "layout",
+      "description": "When a pane's newest turn is still waiting for a response, keep the previous answered prompt and response visible underneath the waiting prompt in the Dashboard inspector. Off: show only the current waiting prompt.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Inspector Previous Turn While Waiting",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.dashboard_links_include_documents": {
       "category": "layout",
       "description": "Also list saved documents in the Links of the Dashboard. Code, images, logs and other captured files stay out either way. Off: Links has web links, pull requests and pages only, and the documents are not read.",

@@ -20,6 +20,7 @@ type paneSnapshot struct {
 	settings map[string]string
 }
 
+func (paneSnapshot) PaneAlive(string) bool                      { return true }
 func (paneSnapshot) TaskTitle(string) string                    { return "" }
 func (paneSnapshot) Starred(domain.Record) bool                 { return false }
 func (paneSnapshot) ProjectMark(domain.Record) page.ProjectMark { return page.ProjectMark{} }
@@ -178,3 +179,168 @@ func (f fullOrderSnap) Epoch() int64                                { return 0 }
 func (f fullOrderSnap) Style(string) (string, string)               { return "o", "muted" }
 func (f fullOrderSnap) Flag(name string, fallback bool) bool        { return f.s.Flag(name, fallback) }
 func (f fullOrderSnap) Record(ref domain.Ref) (domain.Record, bool) { return f.s.Record(ref) }
+
+func bodyTexts(lines []board.Line) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = l.Text
+	}
+	return out
+}
+
+func TestPanesInspectorShowsPrevTurnWhileWaiting(t *testing.T) {
+	pane := domain.Record{Kind: "pane", ID: "p1", Props: map[string]any{"title": "Worker", "runStatus": "working"}}
+	t1 := domain.Record{
+		Kind: "turn", ID: "t1", CreatedAt: time.Unix(10, 0),
+		Props: map[string]any{"paneId": "p1", "status": "done", "prompt": "old prompt", "response": "old answer"},
+	}
+	t2 := domain.Record{
+		Kind: "turn", ID: "t2", CreatedAt: time.Unix(20, 0),
+		Props: map[string]any{"paneId": "p1", "status": "done", "prompt": "prev prompt", "response": "prev answer"},
+	}
+	t3Waiting := domain.Record{
+		Kind: "turn", ID: "t3", CreatedAt: time.Unix(30, 0),
+		Props: map[string]any{"paneId": "p1", "status": "working", "prompt": "waiting prompt", "response": ""},
+	}
+	tArchived := domain.Record{
+		Kind: "turn", ID: "t4", CreatedAt: time.Unix(40, 0),
+		Props: map[string]any{"paneId": "p1", "status": "done", "archived": true, "prompt": "archived prompt", "response": "archived answer"},
+	}
+
+	t.Run("waiting newest turn shows waiting prompt and previous answered turn", func(t *testing.T) {
+		s := listSnapshot{records: []domain.Record{t3Waiting, t1, t2, tArchived}}
+		x := reader{snap: s, live: []domain.Record{pane}, paneNews: map[string][]string{}, taskNews: map[string]int{}}
+		x.readTurns()
+		rows := x.section(x.panes(), board.Query{Sizes: board.Sizes{List: 4}}).Rows
+		if len(rows) != 1 {
+			t.Fatalf("got %d rows, want 1", len(rows))
+		}
+		got := bodyTexts(rows[0].Body)
+		want := []string{
+			"Last prompt", "waiting prompt", "Waiting for response…",
+			"Previous prompt", "prev prompt", "Previous answer", "prev answer",
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("panes body = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("answered newest turn shows only Last prompt and Last answer", func(t *testing.T) {
+		t3Answered := domain.Record{
+			Kind: "turn", ID: "t3", CreatedAt: time.Unix(30, 0),
+			Props: map[string]any{"paneId": "p1", "status": "done", "prompt": "latest prompt", "response": "latest answer"},
+		}
+		s := listSnapshot{records: []domain.Record{t1, t2, t3Answered}}
+		x := reader{snap: s, live: []domain.Record{pane}, paneNews: map[string][]string{}, taskNews: map[string]int{}}
+		x.readTurns()
+		rows := x.section(x.panes(), board.Query{Sizes: board.Sizes{List: 4}}).Rows
+		if len(rows) != 1 {
+			t.Fatalf("got %d rows, want 1", len(rows))
+		}
+		got := bodyTexts(rows[0].Body)
+		want := []string{"Last prompt", "latest prompt", "Last answer", "latest answer"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("panes body = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("opt-out setting omits previous turn while waiting", func(t *testing.T) {
+		s := listSnapshot{
+			paneSnapshot: paneSnapshot{flags: map[string]bool{domain.DashboardInspectorPrevTurnWhileWaitingSetting: false}},
+			records:      []domain.Record{t1, t2, t3Waiting},
+		}
+		x := reader{snap: s, live: []domain.Record{pane}, paneNews: map[string][]string{}, taskNews: map[string]int{}}
+		x.readTurns()
+		rows := x.section(x.panes(), board.Query{Sizes: board.Sizes{List: 4}}).Rows
+		if len(rows) != 1 {
+			t.Fatalf("got %d rows, want 1", len(rows))
+		}
+		got := bodyTexts(rows[0].Body)
+		want := []string{"Last prompt", "waiting prompt", "Waiting for response…"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("panes body = %q, want %q", got, want)
+		}
+	})
+}
+
+func TestAgentRowInspectorShowsPrevTurnWhileWaiting(t *testing.T) {
+	pane := domain.Record{Kind: "pane", ID: "p1", Props: map[string]any{"title": "Worker", "runStatus": "working"}}
+	t1 := domain.Record{
+		Kind: "turn", ID: "t1", CreatedAt: time.Unix(10, 0),
+		Props: map[string]any{"paneId": "p1", "status": "done", "prompt": "prev prompt", "response": "prev answer"},
+	}
+	t2Waiting := domain.Record{
+		Kind: "turn", ID: "t2", CreatedAt: time.Unix(20, 0),
+		Props: map[string]any{"paneId": "p1", "status": "working", "prompt": "waiting prompt", "response": ""},
+	}
+
+	t.Run("waiting newest turn shows waiting prompt and previous answered turn", func(t *testing.T) {
+		s := listSnapshot{records: []domain.Record{t1, t2Waiting}}
+		x := reader{
+			snap:     s,
+			paneByID: map[string]domain.Record{pane.ID: pane},
+			paneNews: map[string][]string{},
+			taskNews: map[string]int{},
+		}
+		x.readTurns()
+		rows := x.section(x.agents(), board.Query{Sizes: board.Sizes{List: 4}}).Rows
+		if len(rows) != 1 {
+			t.Fatalf("got %d rows, want 1", len(rows))
+		}
+		got := bodyTexts(rows[0].Body)
+		want := []string{
+			"Prompt", "waiting prompt", "Waiting for response…",
+			"Previous prompt", "prev prompt", "Previous answer", "prev answer",
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("agentRow body = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("answered newest turn shows only Prompt and Answer", func(t *testing.T) {
+		t2Answered := domain.Record{
+			Kind: "turn", ID: "t2", CreatedAt: time.Unix(20, 0),
+			Props: map[string]any{"paneId": "p1", "status": "done", "prompt": "latest prompt", "response": "latest answer"},
+		}
+		s := listSnapshot{records: []domain.Record{t1, t2Answered}}
+		x := reader{
+			snap:     s,
+			paneByID: map[string]domain.Record{pane.ID: pane},
+			paneNews: map[string][]string{},
+			taskNews: map[string]int{},
+		}
+		x.readTurns()
+		rows := x.section(x.agents(), board.Query{Sizes: board.Sizes{List: 4}}).Rows
+		if len(rows) != 1 {
+			t.Fatalf("got %d rows, want 1", len(rows))
+		}
+		got := bodyTexts(rows[0].Body)
+		want := []string{"Prompt", "latest prompt", "Answer", "latest answer"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("agentRow body = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("opt-out setting omits previous turn while waiting", func(t *testing.T) {
+		s := listSnapshot{
+			paneSnapshot: paneSnapshot{flags: map[string]bool{domain.DashboardInspectorPrevTurnWhileWaitingSetting: false}},
+			records:      []domain.Record{t1, t2Waiting},
+		}
+		x := reader{
+			snap:     s,
+			paneByID: map[string]domain.Record{pane.ID: pane},
+			paneNews: map[string][]string{},
+			taskNews: map[string]int{},
+		}
+		x.readTurns()
+		rows := x.section(x.agents(), board.Query{Sizes: board.Sizes{List: 4}}).Rows
+		if len(rows) != 1 {
+			t.Fatalf("got %d rows, want 1", len(rows))
+		}
+		got := bodyTexts(rows[0].Body)
+		want := []string{"Prompt", "waiting prompt", "Waiting for response…"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("agentRow body = %q, want %q", got, want)
+		}
+	})
+}

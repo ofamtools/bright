@@ -57,6 +57,9 @@ const (
 	// DashboardUpdateBadgeSetting pins a motion-focusable and clickable Update button badge at the
 	// top of the Dashboard's Active Releases & Pipelines strip whenever a newer build is installed.
 	DashboardUpdateBadgeSetting = "ui.dashboard_update_badge"
+	// DashboardInspectorPrevTurnWhileWaitingSetting keeps the previous answered prompt and response
+	// visible in the Dashboard inspector while a pane's newest turn is still waiting for a response.
+	DashboardInspectorPrevTurnWhileWaitingSetting = "ui.dashboard_inspector_prev_turn_while_waiting"
 )
 
 const (

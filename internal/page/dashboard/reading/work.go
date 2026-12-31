@@ -59,9 +59,32 @@ func (x *reader) agentRow(e entry) board.Row {
 	if lane := cmp.Or(turn.StringProp("laneId"), pane.StringProp("laneId")); lane != "" {
 		row.Share, row.Count, row.Body = x.laneProgress(lane)
 	}
-	row.Body = append(row.Body, body("Prompt", "violet", row.Prompt)...)
-	row.Body = append(row.Body, body("Answer", "teal", turn.StringProp("response"))...)
+	row.Body = append(row.Body, x.turnBody(turn.StringProp("paneId"), turn, "Prompt", "Answer")...)
 	return row
+}
+
+// turnBody builds the inspector prompt/answer sections for a turn. When latest is still waiting
+// for a response and the opt-out setting is enabled, it appends the pane's previous answered
+// prompt and answer below the waiting prompt so context stays visible while the agent works.
+func (x *reader) turnBody(paneID string, latest domain.Record, promptHead, answerHead string) []board.Line {
+	prompt := latest.StringProp("prompt")
+	response := latest.StringProp("response")
+	if strings.TrimSpace(response) != "" {
+		var lines []board.Line
+		lines = append(lines, body(promptHead, "violet", prompt)...)
+		lines = append(lines, body(answerHead, "teal", response)...)
+		return lines
+	}
+	var lines []board.Line
+	lines = append(lines, body(promptHead, "violet", prompt)...)
+	lines = append(lines, board.Line{Text: "Waiting for response…", Tone: "muted"})
+	if x.prevTurnWhileWaiting && paneID != "" {
+		if prev, ok := x.prevAnswered[paneID]; ok && prev.ID != latest.ID {
+			lines = append(lines, body("Previous prompt", "violet", prev.StringProp("prompt"))...)
+			lines = append(lines, body("Previous answer", "teal", prev.StringProp("response"))...)
+		}
+	}
+	return lines
 }
 
 // laneProgress is how far a lane and those below it are.
@@ -188,10 +211,10 @@ func (x *reader) panes() list {
 		}
 		row.Body = append(row.Body, body("Task", "emerald", x.snap.TaskTitle(e.rec.StringProp("taskId")))...)
 		if i, ok := turnByPane[e.rec.ID]; ok {
-			row.Prompt = x.turns[i].StringProp("prompt")
-			row.Asked, row.Said = oneLine(row.Prompt), lines(x.turns[i].StringProp("response"))
-			row.Body = append(row.Body, body("Last prompt", "violet", row.Prompt)...)
-			row.Body = append(row.Body, body("Last answer", "teal", x.turns[i].StringProp("response"))...)
+			latest := x.turns[i]
+			row.Prompt = latest.StringProp("prompt")
+			row.Asked, row.Said = oneLine(row.Prompt), lines(latest.StringProp("response"))
+			row.Body = append(row.Body, x.turnBody(e.rec.ID, latest, "Last prompt", "Last answer")...)
 		}
 		return row
 	})
