@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.304",
+  "date": "2026-12-30",
+  "summary": "Sort Dashboard panes by last prompted time",
+  "changes": [
+    {
+      "text": "Sort Dashboard panes by last prompted time",
+      "look": "Dashboard Panes now order within each status rank by most recent prompt (newest turn CreatedAt), falling back to pane creation time."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.303",
   "date": "2026-12-30",
   "summary": "Fix expanded pane card showing (empty prompt) in Answer & Turns",
