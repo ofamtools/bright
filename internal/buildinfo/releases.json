@@ -1,4 +1,44 @@
 [
+{"version":"v0.3.295","since":"v0.3.294",
+"keys":[
+{"what":"new","now":{"id":"spec.ui.dashboard.cancel","title":"cancel","action":"ui.dashboard.cancel","key":"X","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.inspector_down","title":"inspector down","action":"ui.dashboard.inspector_down","key":"ctrl+e","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.inspector_up","title":"inspector up","action":"ui.dashboard.inspector_up","key":"ctrl+y","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.next_page","title":"next page","action":"ui.dashboard.next_page","key":"=","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.open","title":"open","action":"ui.dashboard.open","key":"O","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.prev_page","title":"prev page","action":"ui.dashboard.prev_page","key":"-","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.prompt_pane","title":"prompt pane","action":"ui.dashboard.prompt_pane","key":"Q","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.quick_add","title":"add","action":"ui.dashboard.quick_add","key":"+","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.retry","title":"retry","action":"ui.dashboard.retry","key":"W","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.toggle_inspector","title":"inspector","action":"ui.dashboard.toggle_inspector","key":"|","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.toggle_noise","title":"noise","action":"ui.dashboard.toggle_noise","key":"~","mode":"minor.page.dashboard","when":"page==dashboard"}}
+,{"what":"new","now":{"id":"spec.ui.dashboard.toggle_read","title":"read or unread","action":"ui.dashboard.toggle_read","key":"m","mode":"minor.page.dashboard","when":"page==dashboard"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_page","title":"Dashboard Page","value":true}}
+,{"what":"new","now":{"id":"ui.dashboard_page_size","title":"Dashboard Rows Per List","value":6}}
+,{"what":"new","now":{"id":"ui.dashboard_smooth_scroll","title":"Dashboard Smooth Scrolling","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.dashboard.cancel","title":"Stop what the row runs","key":"X"}}
+,{"what":"new","now":{"id":"ui.dashboard.filter","title":"Filter a list"}}
+,{"what":"new","now":{"id":"ui.dashboard.focus_list","title":"Go to a list"}}
+,{"what":"new","now":{"id":"ui.dashboard.inspector_down","title":"Scroll the inspector down","key":"ctrl+e"}}
+,{"what":"new","now":{"id":"ui.dashboard.inspector_up","title":"Scroll the inspector up","key":"ctrl+y"}}
+,{"what":"new","now":{"id":"ui.dashboard.next_page","title":"Next page of the list","key":"="}}
+,{"what":"new","now":{"id":"ui.dashboard.open","title":"Open the row","key":"O"}}
+,{"what":"new","now":{"id":"ui.dashboard.prev_page","title":"Previous page of the list","key":"-"}}
+,{"what":"new","now":{"id":"ui.dashboard.prompt_pane","title":"Prompt the pane of the row","key":"Q"}}
+,{"what":"new","now":{"id":"ui.dashboard.quick_add","title":"Add to the list","key":"+"}}
+,{"what":"new","now":{"id":"ui.dashboard.retry","title":"Run the row again","key":"W"}}
+,{"what":"new","now":{"id":"ui.dashboard.toggle_inspector","title":"Show or hide the inspector","key":"|"}}
+,{"what":"new","now":{"id":"ui.dashboard.toggle_noise","title":"Show or hide the noise","key":"~"}}
+,{"what":"new","now":{"id":"ui.dashboard.toggle_read","title":"Mark read or unread","key":"m"}}
+,{"what":"new","now":{"id":"ui.page.dashboard","title":"Open Dashboard"}}
+],
+"pages":[
+{"what":"new","now":{"id":"dashboard","title":"Dashboard"}}
+]},
 {"version":"v0.3.294","since":"v0.3.293",
 "settings":[
 {"what":"new","now":{"id":"ui.pane_startup_grace_seconds","title":"Pane Startup Grace in Seconds","value":30}}

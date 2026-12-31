@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.295",
+  "date": "2026-12-30",
+  "summary": "PR 9: Real Unified Dashboard Page (4-Way Owner Synthesis + Dots + Zero-SQL Render Architecture)",
+  "changes": [
+    {
+      "text": "PR 9: Real Unified Dashboard Page (4-Way Owner Synthesis + Dots + Zero-SQL Render Architecture)",
+      "look": "Real Unified Dashboard page registered in newPageHost matching owner's 4-way visual blend (Sonnet cards/inspector, Fable snappiness/whitespace, Neon colors, Opus top gauges w/ Neon gauge data) + full "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.294",
   "date": "2026-12-30",
   "summary": "Fix pane working/idle nav durations using runStatusSince SSOT",

@@ -1,4 +1,4 @@
-{"version":"v0.3.294",
+{"version":"v0.3.295",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -376,6 +376,18 @@
 ,{"id":"spec.ui.branches.copy_files","title":"copy file names","action":"ui.branches.copy_files","key":"y f","mode":"minor.page.branches","when":"page==branches"}
 ,{"id":"spec.ui.change.steps_close","title":"close steps","action":"ui.change.steps_close","key":"_","mode":"normal"}
 ,{"id":"spec.ui.contextual_settings","title":"page settings","action":"ui.contextual_settings","key":"g ,","mode":"normal"}
+,{"id":"spec.ui.dashboard.cancel","title":"cancel","action":"ui.dashboard.cancel","key":"X","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.inspector_down","title":"inspector down","action":"ui.dashboard.inspector_down","key":"ctrl+e","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.inspector_up","title":"inspector up","action":"ui.dashboard.inspector_up","key":"ctrl+y","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.next_page","title":"next page","action":"ui.dashboard.next_page","key":"=","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.open","title":"open","action":"ui.dashboard.open","key":"O","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.prev_page","title":"prev page","action":"ui.dashboard.prev_page","key":"-","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.prompt_pane","title":"prompt pane","action":"ui.dashboard.prompt_pane","key":"Q","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.quick_add","title":"add","action":"ui.dashboard.quick_add","key":"+","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.retry","title":"retry","action":"ui.dashboard.retry","key":"W","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.toggle_inspector","title":"inspector","action":"ui.dashboard.toggle_inspector","key":"|","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.toggle_noise","title":"noise","action":"ui.dashboard.toggle_noise","key":"~","mode":"minor.page.dashboard","when":"page==dashboard"}
+,{"id":"spec.ui.dashboard.toggle_read","title":"read or unread","action":"ui.dashboard.toggle_read","key":"m","mode":"minor.page.dashboard","when":"page==dashboard"}
 ,{"id":"spec.ui.files.copy_path","title":"copy path","action":"ui.files.copy_path","key":"y p","mode":"normal","when":"changedFile==true"}
 ,{"id":"spec.ui.files.copy_paths","title":"copy all paths","action":"ui.files.copy_paths","key":"y P","mode":"normal","when":"changedFile==true"}
 ,{"id":"spec.ui.filter_project","title":"project filter","action":"ui.filter_project","key":"g @","mode":"normal"}
@@ -638,7 +650,10 @@
 ,{"id":"ui.copy_mode_inline","title":"Inline Terminal Copy Mode","value":true}
 ,{"id":"ui.custom_page_keys","title":"Custom Pages Take Keys","value":true}
 ,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
+,{"id":"ui.dashboard_page","title":"Dashboard Page","value":true}
+,{"id":"ui.dashboard_page_size","title":"Dashboard Rows Per List","value":6}
 ,{"id":"ui.dashboard_show_noise","title":"Show Urusai (Noise) on Dashboard","value":false}
+,{"id":"ui.dashboard_smooth_scroll","title":"Dashboard Smooth Scrolling","value":true}
 ,{"id":"ui.data_cell_focus","title":"Cell-First Focus on Data Tables","value":true}
 ,{"id":"ui.data_query_bar","title":"Show Query Builder Bar on Data Explorer","value":true}
 ,{"id":"ui.data_tree_default","title":"Default Hierarchical Nouns to Tree View","value":false}
@@ -1441,6 +1456,20 @@
 ,{"id":"ui.change.steps_close","title":"Close the steps strip","key":"_"}
 ,{"id":"ui.change.try","title":"Take me there"}
 ,{"id":"ui.contextual_settings","title":"Contextual settings","key":"g ,"}
+,{"id":"ui.dashboard.cancel","title":"Stop what the row runs","key":"X"}
+,{"id":"ui.dashboard.filter","title":"Filter a list"}
+,{"id":"ui.dashboard.focus_list","title":"Go to a list"}
+,{"id":"ui.dashboard.inspector_down","title":"Scroll the inspector down","key":"ctrl+e"}
+,{"id":"ui.dashboard.inspector_up","title":"Scroll the inspector up","key":"ctrl+y"}
+,{"id":"ui.dashboard.next_page","title":"Next page of the list","key":"="}
+,{"id":"ui.dashboard.open","title":"Open the row","key":"O"}
+,{"id":"ui.dashboard.prev_page","title":"Previous page of the list","key":"-"}
+,{"id":"ui.dashboard.prompt_pane","title":"Prompt the pane of the row","key":"Q"}
+,{"id":"ui.dashboard.quick_add","title":"Add to the list","key":"+"}
+,{"id":"ui.dashboard.retry","title":"Run the row again","key":"W"}
+,{"id":"ui.dashboard.toggle_inspector","title":"Show or hide the inspector","key":"|"}
+,{"id":"ui.dashboard.toggle_noise","title":"Show or hide the noise","key":"~"}
+,{"id":"ui.dashboard.toggle_read","title":"Mark read or unread","key":"m"}
 ,{"id":"ui.files.copy_path","title":"Copy the path of the file","key":"y p"}
 ,{"id":"ui.files.copy_paths","title":"Copy the paths of all files here","key":"y P"}
 ,{"id":"ui.files.diff","title":"Open the diff of a file"}
@@ -1463,6 +1492,7 @@
 ,{"id":"ui.page.by_pane","title":"Open Panes"}
 ,{"id":"ui.page.checklists","title":"Open Checklists page"}
 ,{"id":"ui.page.coordination","title":"Open Work","key":"g u"}
+,{"id":"ui.page.dashboard","title":"Open Dashboard"}
 ,{"id":"ui.page.dirty","title":"Open dirty files","key":"g ~"}
 ,{"id":"ui.page.files","title":"Open File Picker Prototypes","key":"g f"}
 ,{"id":"ui.page.goto","title":"Jump to page"}
@@ -1578,6 +1608,7 @@
 ,{"id":"config","title":"Config"}
 ,{"id":"questions","title":"Decisions"}
 ,{"id":"prototypes","title":"Prototypes"}
+,{"id":"dashboard","title":"Dashboard"}
 ,{"id":"replay","title":"Replay"}
 ,{"id":"activity","title":"Activity"}
 ,{"id":"prompts","title":"Prompts"}
