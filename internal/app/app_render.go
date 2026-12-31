@@ -25,6 +25,26 @@ type frameFacts struct {
 	ver       int64
 	facts     page.Facts
 	missCount int
+	computing map[pageID]bool
+}
+
+func (f *frameFacts) enter(id pageID) bool {
+	if f.computing[id] {
+		return false
+	}
+	if f.computing == nil {
+		f.computing = make(map[pageID]bool, 4)
+	}
+	f.computing[id] = true
+	return true
+}
+
+func (f *frameFacts) leave(id pageID) {
+	delete(f.computing, id)
+}
+
+func (f *frameFacts) active(id pageID) bool {
+	return f.computing[id]
 }
 
 func (f *frameFacts) begin() {
@@ -60,6 +80,15 @@ func (h *pageHost) beginFrameFacts()     { h.facts.begin() }
 func (h *pageHost) endFrameFacts()       { h.facts.end() }
 func (h *pageHost) invalidateFacts()     { h.facts.invalidate() }
 func (h *pageHost) frameFactMisses() int { return h.facts.misses() }
+func (h *pageHost) enterFacts(id pageID) bool {
+	return h.facts.enter(id)
+}
+func (h *pageHost) leaveFacts(id pageID) {
+	h.facts.leave(id)
+}
+func (h *pageHost) factsActive(id pageID) bool {
+	return h.facts.active(id)
+}
 func (h *pageHost) cachedFacts(id pageID, ver int64) (page.Facts, bool, bool) {
 	return h.facts.get(id, ver)
 }

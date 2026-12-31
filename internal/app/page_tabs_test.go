@@ -225,7 +225,7 @@ func TestOtherWindowsSeeThatAPageWasLookedAt(t *testing.T) {
 		}
 		cat := catalog.NewDefault()
 		a := New(Options{Store: st, Catalog: cat, Mux: &hubMux{recent: map[string][]string{}}, Dispatcher: dispatch.New(st, cat, nil, nil)})
-		a.SetSize(200, 30)
+		a.SetSize(200, 38)
 		return a, st
 	}
 	draw := func(a *App) string {

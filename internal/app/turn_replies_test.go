@@ -34,11 +34,13 @@ func TestACopyOfATurnIsNeverShownAsItsPropertiesOrSaved(t *testing.T) {
 	u.selectTask("ship")
 	u.press("l")
 	u.toRow("turn", "turn-1")
-	closeForm := func(when string) { // ctrl+s leaves the form of a record open
+	confirmAndVerifyClosed := func(when string) {
 		t.Helper()
-		u.press("esc")
+		if u.a.ui.overlay == overlayConfirm {
+			u.press("y")
+		}
 		if _, open := formPage(u.a); open {
-			t.Fatalf("%s: esc left the form open", when)
+			t.Fatalf("%s: form stayed open after save", when)
 		}
 	}
 
@@ -65,8 +67,8 @@ func TestACopyOfATurnIsNeverShownAsItsPropertiesOrSaved(t *testing.T) {
 			}
 		}
 		u.press("ctrl+s")
+		confirmAndVerifyClosed(state + ", saved without a change")
 		stored(state + ", saved without a change")
-		closeForm(state + ", saved without a change")
 
 		u.press("e") // save after changing another field
 		if fp, ok = formPage(u.a); !ok {
@@ -85,10 +87,10 @@ func TestACopyOfATurnIsNeverShownAsItsPropertiesOrSaved(t *testing.T) {
 		if fp.EditingText() {
 			u.press("enter", "ctrl+s")
 		}
+		confirmAndVerifyClosed(state + ", saved with another prompt")
 		if rec := stored(state + ", saved with another prompt"); rec.StringProp("prompt") == "Build it." {
 			t.Fatalf("%s: the changed prompt was not saved", state)
 		}
-		closeForm(state + ", saved with another prompt")
 		u.set("turn", "turn-1", "prompt", "Build it.")
 		u.a.refreshCacheIfNeeded()
 	}

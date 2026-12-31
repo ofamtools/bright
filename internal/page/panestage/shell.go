@@ -134,9 +134,11 @@ func IsPureShellPane(rec domain.Record, hasMessage bool, turns []domain.Record) 
 		return false
 	}
 	for _, prop := range []string{"agent", "model", "profileId", "sessionId", "transcriptPath"} {
-		if strings.TrimSpace(rec.StringProp(prop)) != "" {
-			return false
+		v := strings.TrimSpace(rec.StringProp(prop))
+		if v == "" || (prop == "model" && strings.EqualFold(v, "local")) {
+			continue
 		}
+		return false
 	}
 	if hasMessage {
 		return false

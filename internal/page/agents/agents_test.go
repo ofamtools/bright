@@ -52,6 +52,9 @@ func (w world) Flag(name string, fallback bool) bool {
 	return fallback
 }
 func (w world) TaskTitle(id string) string    { return id }
+func (w world) Search() string                { return "" }
+func (w world) Version() int64                { return 0 }
+func (w world) Epoch() int64                  { return 0 }
 func (w world) Starred(domain.Record) bool    { return false }
 func (w world) Style(string) (string, string) { return "L", "cyan" }
 func (w world) ProjectMark(domain.Record) page.ProjectMark {

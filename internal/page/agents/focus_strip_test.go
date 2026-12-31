@@ -43,6 +43,9 @@ func (w stripWorld) Workspace(taskID string) []page.Pane {
 
 func (w stripWorld) Artifacts(string, string) []domain.Record { return nil }
 func (w stripWorld) PaneLayout() string                       { return w.layout }
+func (w stripWorld) Search() string                           { return "" }
+func (w stripWorld) Version() int64                           { return 0 }
+func (w stripWorld) Epoch() int64                             { return 0 }
 func (w stripWorld) Records(kind string) iter.Seq[domain.Record] {
 	if kind == "setting" {
 		return slices.Values(w.settings)

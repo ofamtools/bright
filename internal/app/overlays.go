@@ -158,8 +158,14 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	if len(inspFacts.MinorModes) > 0 {
 		a.screen.DrawText(x, y, w, "MINOR MODES", pal.Emerald, pal.Surface, vt.AttrBold)
 		y++
-		a.screen.DrawTruncated(x, y, w, "λ "+strings.Join(inspFacts.MinorModes, ", "), pal.Emerald, pal.Surface, 0)
-		y += 2
+		for _, line := range render.Wrap("λ "+strings.Join(inspFacts.MinorModes, ", "), max(1, w)) {
+			if y >= r.Y+r.H-1 {
+				break
+			}
+			a.screen.DrawTruncated(x, y, w, line, pal.Emerald, pal.Surface, 0)
+			y++
+		}
+		y++
 	}
 
 	// TOP ACTIONS from ContextChain (this noun -> this page -> global record actions)

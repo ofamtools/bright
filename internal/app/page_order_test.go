@@ -36,6 +36,7 @@ const firstPages = "1 Focus, 2 Panes, 3 Feed, 4 Agents, 5 Tasks, 6 Pipelines, 7 
 
 func TestPageOrderMovesAreOneChangeAndGoBack(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
+	u.set("setting", domain.UndoUserOnlySetting, "value", false)
 	u.wantTitles(firstPages)
 	before := u.titles()
 

@@ -30,6 +30,9 @@ func (w colorWorld) Records(string) iter.Seq[domain.Record] {
 	return slices.Values([]domain.Record(nil))
 }
 func (w colorWorld) TaskTitle(id string) string    { return id }
+func (w colorWorld) Search() string                { return "" }
+func (w colorWorld) Version() int64                { return 0 }
+func (w colorWorld) Epoch() int64                  { return 0 }
 func (w colorWorld) Starred(domain.Record) bool    { return false }
 func (w colorWorld) Style(string) (string, string) { return "L", "cyan" }
 func (w colorWorld) Flag(setting string, fallback bool) bool {

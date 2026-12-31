@@ -78,7 +78,7 @@ func TestDashboardStepsDownInsideItsColumn(t *testing.T) {
 			seen = append(seen, at)
 		}
 	}
-	if want := []string{"tasks", "panes", "helpers"}; !slices.Equal(seen, want) {
+	if want := []string{"panes", "tasks", "helpers"}; !slices.Equal(seen, want) {
 		t.Errorf("down goes through %v, want %v", seen, want)
 	}
 	u.press("l")

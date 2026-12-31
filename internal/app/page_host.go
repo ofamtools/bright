@@ -387,6 +387,9 @@ func (a *App) hostedFacts() (page.Facts, bool) {
 	if f, ok, hit := a.hosted.cachedFacts(id, ver); hit {
 		return f, ok
 	}
+	if a.hosted.factsActive(id) {
+		return page.Facts{}, false
+	}
 	f, ok := a.factsOf(id)
 	a.hosted.storeFacts(id, ver, f, ok)
 	return f, ok
@@ -397,6 +400,10 @@ func (a *App) factsOf(id pageID) (page.Facts, bool) {
 	if !ok {
 		return page.Facts{}, false
 	}
+	if !a.hosted.enterFacts(id) {
+		return page.Facts{}, false
+	}
+	defer a.hosted.leaveFacts(id)
 	return a.lib.storedFacts(p.Facts(newPageSnapshot(a))), true
 }
 

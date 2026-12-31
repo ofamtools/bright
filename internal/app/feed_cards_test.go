@@ -281,6 +281,10 @@ func TestMinorPaneAttachNonLiveDefaultAndSpawnParentId(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.AgentsSimplifyTabsSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+
 	cat := catalog.NewDefault()
 	fm := &hubMux{}
 	p := fm.add("pane-parent-1", "Parent Agent", "", "running")

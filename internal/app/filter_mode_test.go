@@ -88,12 +88,13 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 		modes bool
 	}{
 		{"focus", true}, {"feed", true}, {"tasks", true}, {"today", true}, {"data", true}, {"pipelines", true},
-		{"questions", true}, {"checklists", true}, {"agents", false}, {"schedules", false},
+		{"questions", true}, {"checklists", true}, {"agents", true}, {"schedules", true},
 	} {
 		t.Run(string(tc.id), func(t *testing.T) {
 			u := newHub(t, 170, 45)
 			if tc.id == pageAgents {
 				u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
+				u.mux.add("seed-pane", "Z1 Q2 X3 V4", "", "running")
 				u.a.refreshCacheIfNeeded()
 			}
 			for kind, props := range map[string]map[string]any{
@@ -104,6 +105,7 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 				"question":  {"title": "Z1 Q2 X3 V4", "status": "open", "direction": "from_agent"},
 				"decision":  {"title": "Z1 Q2 X3 V4", "status": "open"},
 				"checklist": {"title": "Z1 Q2 X3 V4"},
+				"schedule":  {"title": "Z1 Q2 X3 V4", "cron": "0 9 * * *", "enabled": true},
 			} {
 				if tc.id == "focus" && (kind == "question" || kind == "decision") {
 					continue // Focus shows what waits for an answer, whatever is typed

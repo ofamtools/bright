@@ -55,7 +55,7 @@ func (h Hint) Text() string {
 		if h.CanDrill || h.HasParent {
 			return joinHint("type filter", h.modePart("mode"), moveNav, "enter/esc normal, then enter open (h/l nav)")
 		}
-		return joinHint("type filter", h.modePart("mode (fuzzy/substr/regex)"), moveNav, "enter/esc normal, then enter select")
+		return joinHint("type filter", h.modePart("mode (fuzzy/substr/regex/exact/facet)"), moveNav, "enter/esc normal, then enter select")
 	}
 	switch {
 	case h.CanDrill && h.HasParent:

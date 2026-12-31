@@ -85,7 +85,7 @@ func TestSideTabsFollowTheSizeOfTheWindow(t *testing.T) {
 
 	u.press("g", "\\")
 	u.wantWidth(0) // it lies over the page
-	for h := 31; h <= 34; h++ {
+	for h := 35; h <= 38; h++ {
 		u.resize(80, h)
 		u.a.screen.Invalidate()
 		u.wantSide(22, "1 Focus", "● Audit")
@@ -235,17 +235,17 @@ func TestStepPageFollowsThePlaceOfTheTabs(t *testing.T) {
 		place, want := tc.place, tc.want
 		u.set("setting", domain.TabsPlaceSetting, "value", place)
 		u.screen()
-		u.press("g", "9", "]")
+		u.press("g", "9", "t", "t")
 		for range len(domain.MorePages()) { // the pages of Mabuchii without a number
 			if u.a.ui.onPage(pageCustom) {
 				break
 			}
-			u.press("]")
+			u.press("t", "t")
 		}
 		first := u.a.openPageID()
-		u.press("]")
+		u.press("t", "t")
 		if got := first + " " + u.a.openPageID(); got != want {
-			t.Errorf("%s: ] opened %q, want %q", place, got, want)
+			t.Errorf("%s: t t opened %q, want %q", place, got, want)
 		}
 	}
 }
@@ -296,14 +296,21 @@ func TestStepPageVisitsEveryRowOnce(t *testing.T) {
 					t.Fatalf("%s is not in the list once: %s", name, all)
 				}
 			}
-			for key, step := range map[string]int{"]": 1, "[": -1} {
+			for _, dir := range []struct {
+				keys []string
+				name string
+				step int
+			}{
+				{[]string{"t", "t"}, "t t", 1},
+				{[]string{"t", "T"}, "t T", -1},
+			} {
 				for i := range len(want) + 1 {
-					row := want[((i*step)%len(want)+len(want))%len(want)]
+					row := want[((i*dir.step)%len(want)+len(want))%len(want)]
 					if got := u.lit(22); len(got) != 1 || !strings.Contains(got[0], row) {
-						t.Fatalf("stop %d of %s: lit is %q, want %s:\n%s", i, key, got, row, u.screen())
+						t.Fatalf("stop %d of %s: lit is %q, want %s:\n%s", i, dir.name, got, row, u.screen())
 					}
 					if i < len(want) {
-						u.press(key)
+						u.press(dir.keys...)
 					}
 				}
 			}

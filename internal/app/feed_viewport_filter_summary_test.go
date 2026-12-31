@@ -151,6 +151,10 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 	// 3. On Agents page (live pane viewport in background) + expanded pane modal in PTY view (foreground):
 	// BOTH viewports are on screen for pane-main, yet strictly ONE Resize per paneID occurs (owned by modal)
 	// and the background viewport renders a visible-only locked overlay!
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.AgentsSimplifyTabsSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
 	a.ui.page = pageAgents
 	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // 1 Turns

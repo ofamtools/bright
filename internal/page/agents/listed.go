@@ -2,6 +2,7 @@ package agents
 
 import (
 	"slices"
+	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
@@ -14,9 +15,22 @@ func (p *Page) runSlots(taskID string, s page.Snapshot) (slots []domain.Pipeline
 	byID = map[string]page.Pane{}
 	var recs []domain.Record
 	_, scoped := page.ActiveScope(s)
+	searchText := ""
+	var matcher domain.FilterMatcher
+	if s != nil {
+		searchText = strings.TrimSpace(s.Search())
+		if searchText != "" {
+			matcher = domain.CompileFilterMode(s.FilterMode("pane"), searchText)
+		}
+	}
 	for _, pane := range s.Workspace(taskID) {
 		if isPendingOrArchivedPane(pane, s) || scoped && !page.ScopeMatches(s, paneRecordForScope(pane)) {
 			continue
+		}
+		if searchText != "" && !matcher.IsEmpty() {
+			if _, ok := matcher.MatchRecord(paneRecordForScope(pane), "title"); !ok {
+				continue
+			}
 		}
 		recs = append(recs, pane.Record)
 		byID[pane.Record.ID] = pane

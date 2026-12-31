@@ -188,6 +188,9 @@ func (p *Page) cardGridEnabled(s page.Snapshot) bool {
 }
 
 func (p *Page) cardGridActive(s page.Snapshot) bool {
+	if p.grouped && grouped.HasGroups(len(p.items), func(i int) string { return p.items[i].Group }) {
+		return false
+	}
 	return p.targetKind != "" && !p.canDrill && len(p.rowKeys) == 0 && p.cardGridEnabled(s)
 }
 

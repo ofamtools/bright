@@ -429,7 +429,7 @@ func TestHubActionsOnEverySurface(t *testing.T) {
 		tools[tool.Name] = tool
 	}
 	for _, tc := range []struct{ verb, mode, key, when, params string }{
-		{"send_prompt", "minor.task", "", "", "id:ref:task! text:string:! paneId:ref:pane harness:ref:harness spawnNew:bool:"},
+		{"send_prompt", "minor.task", "", "", "id:ref:task! text:string:! paneId:ref:pane harness:ref:harness spawnNew:bool: profileId:ref:profile model:string: projectId:ref:project withoutProject:bool: cwd:dir:"},
 		{"hub_compose", "minor.page.tasks", "m", "", ""},
 		{"hub_pick_target", "minor.page.tasks", "W", "", "paneId:ref:pane"},
 		{"hub_cycle_view", "minor.page.tasks", "alt+v", "", "view:string:"},

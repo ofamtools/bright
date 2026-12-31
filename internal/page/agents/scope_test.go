@@ -41,6 +41,9 @@ func (w scopedAgentsWorld) Workspace(taskID string) []page.Pane {
 
 func (w scopedAgentsWorld) Artifacts(paneID, _ string) []domain.Record { return w.artifacts[paneID] }
 func (w scopedAgentsWorld) PaneLayout() string                         { return w.layout }
+func (w scopedAgentsWorld) Search() string                             { return "" }
+func (w scopedAgentsWorld) Version() int64                             { return 0 }
+func (w scopedAgentsWorld) Epoch() int64                               { return 0 }
 func (w scopedAgentsWorld) Records(kind string) iter.Seq[domain.Record] {
 	return slices.Values(w.records[kind])
 }

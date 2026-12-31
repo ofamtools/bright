@@ -23,6 +23,10 @@ func TestSeparateCollapsedExpandedAndLivePaneMinorModes(t *testing.T) {
 	_, _ = st.Create(ctx, "pane", p.ID, map[string]any{"title": p.Title, "harness": "claude", "runStatus": "running"})
 	_, _ = st.Create(ctx, "turn", "tr-mode", map[string]any{"prompt": "Check modes", "status": "working", "paneId": p.ID})
 
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.AgentsSimplifyTabsSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+
 	// 1. Collapsed Feed card -> minor.card.collapsed is active, minor.card.expanded is NOT
 	a.ui.page = pageFeed
 	a.refreshCacheIfNeeded()

@@ -150,6 +150,9 @@ func (a *App) handleKey(k keymap.Key) {
 			if a.resolvePasteAllowedKey(k) {
 				return
 			}
+			if mode == "picker" && a.ui.isPasteManual() && !a.ui.isPasteBracketed() && a.resolveKey(k) {
+				return
+			}
 		} else if a.resolveKey(k) {
 			return
 		}

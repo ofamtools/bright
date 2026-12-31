@@ -42,6 +42,9 @@ func (w sideDockWorld) Workspace(taskID string) []page.Pane {
 }
 
 func (w sideDockWorld) ChildPanes(paneID string) []domain.Record { return w.children[paneID] }
+func (w sideDockWorld) Search() string                           { return "" }
+func (w sideDockWorld) Version() int64                           { return 0 }
+func (w sideDockWorld) Epoch() int64                             { return 0 }
 func (w sideDockWorld) RecentLines(paneID string, n int) []string {
 	lines := w.recent[paneID]
 	if len(lines) > n {

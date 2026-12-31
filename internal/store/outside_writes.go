@@ -146,6 +146,9 @@ func (s *Store) CheckOutside(ctx context.Context) (bool, error) {
 		s.sideWritten(ctx) // that has no event
 		return false, nil
 	}
+	if len(events) == 0 {
+		s.published(ctx)
+	}
 	for _, ev := range events {
 		s.notify(ev)
 	}

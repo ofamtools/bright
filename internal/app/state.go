@@ -658,11 +658,18 @@ func (a *App) baseFacts() domain.Facts {
 			}
 		}
 	} else if a.ui.hasOverlay() {
-		if mf, ok := a.modalFacts(a.ui.currentOverlay()); ok && len(mf.Guards) > 0 {
-			if f.Extra == nil {
-				f.Extra = map[string]string{}
+		if mf, ok := a.modalFacts(a.ui.currentOverlay()); ok {
+			if len(mf.Guards) > 0 {
+				if f.Extra == nil {
+					f.Extra = map[string]string{}
+				}
+				maps.Copy(f.Extra, mf.Guards)
 			}
-			maps.Copy(f.Extra, mf.Guards)
+			for _, mm := range mf.MinorModes {
+				if !a.ui.isModeDisabled(mm) {
+					f.AddMinorModes(mm)
+				}
+			}
 		}
 	}
 	return f

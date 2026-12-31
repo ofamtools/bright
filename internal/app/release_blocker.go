@@ -48,11 +48,11 @@ func (c *releaseBlockerCache) valid(now time.Time, interval time.Duration, epoch
 	return c.blocker, c.blocked, true
 }
 
-func (c *releaseBlockerCache) due(now time.Time, interval time.Duration) bool {
+func (c *releaseBlockerCache) due(now time.Time, interval time.Duration, epoch int64, verSeq uint64) bool {
 	if interval <= 0 {
 		return false
 	}
-	if !c.initialized {
+	if !c.initialized || c.dataEpoch != epoch || c.verSeq != verSeq {
 		return true
 	}
 	if !c.graceAt.IsZero() && !now.Before(c.graceAt) && c.checkedAt.Before(c.graceAt) {
@@ -154,10 +154,10 @@ func (a *App) releaseBlockerInterval() time.Duration {
 // hot render path. It returns true only when the cached blocker state actually changed.
 func (a *App) tickReleaseBlocker(now time.Time) bool {
 	interval := a.releaseBlockerInterval()
-	if !a.blockerCache.due(now, interval) {
+	epoch, verSeq := a.releaseBlockerEpoch(), a.about.statusSeq()
+	if !a.blockerCache.due(now, interval, epoch, verSeq) {
 		return false
 	}
-	epoch, verSeq := a.releaseBlockerEpoch(), a.about.statusSeq()
 	b, blocked, graceAt := a.evaluateReleaseBlocker(now)
 	return a.blockerCache.save(b, blocked, now, graceAt, epoch, verSeq)
 }

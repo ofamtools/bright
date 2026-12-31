@@ -43,7 +43,7 @@ func TestHelpersPage(t *testing.T) {
 	if got := u.a.helpersTab(); got != "Helpers ● 1" {
 		t.Error(got)
 	}
-	for _, want := range []string{"INSPECTOR  helpers", "Started by Mabuchii", "x      stop it"} {
+	for _, want := range []string{"INSPECTOR  helpers › ai_call", "startedBy", "Mabuchii", "x stop"} {
 		see(want)
 	}
 	u.press("enter")
