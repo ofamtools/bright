@@ -85,6 +85,10 @@ func TestAHiddenTerminalDetaches(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			u := newAttachHub(t, tc.nested)
+			if name == "other tab" {
+				u.set("setting", domain.ByPaneSimplifyTabsSetting, "value", false)
+				u.a.refreshCacheIfNeeded()
+			}
 			u.a.switchPage(pageByPane)
 			u.a.attachLivePane("pane-a")
 			u.screen()

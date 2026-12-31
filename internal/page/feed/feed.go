@@ -258,7 +258,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if len(turns) > 0 {
 		tr := turns[cur]
-		extra["view"] = strconv.Itoa(p.cardViewMode(tr))
+		extra["view"] = strconv.Itoa(p.cardViewMode(tr, s))
+		extra["viewCount"] = strconv.Itoa(p.cardViewCount(tr, s))
 		if p.expanded[tr.ID] {
 			extra["expanded"] = "true"
 		}
@@ -538,8 +539,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return nil
 	case strings.HasPrefix(c.Name, "cycle_key:"):
 		key := strings.TrimPrefix(c.Name, "cycle_key:")
-		next := p.cycleKeyView(key)
-		p.lastCycleLabel = collapsedViewLabel(next)
+		next, count := p.cycleKeyViewFor(key, s)
+		p.lastCycleLabel = collapsedViewLabelCount(next, count)
 		return nil
 	case strings.HasPrefix(c.Name, "reset_turn:"):
 		pid := strings.TrimPrefix(c.Name, "reset_turn:")
@@ -600,8 +601,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "cycle_view":
 		f := p.Facts(s)
 		if f.HasFocused {
-			next := p.cycleKeyView(cardViewKey(f.Focused))
-			p.lastCycleLabel = collapsedViewLabel(next)
+			next, count := p.cycleCardView(f.Focused, s)
+			p.lastCycleLabel = collapsedViewLabelCount(next, count)
 		}
 	case "expand_all":
 		return p.toggleExpandAll(s)
@@ -704,7 +705,17 @@ func (p *Page) isLiveOnly(s page.Snapshot) bool {
 	return s.Flag("feed.hide_exited_panes", false)
 }
 
-func (p *Page) cardViewMode(rec domain.Record) int {
+func (p *Page) cardViewCount(rec domain.Record, s page.Snapshot) int {
+	if isClosedPane(rec, s) {
+		return 1
+	}
+	return collapsedViewCount
+}
+
+func (p *Page) cardViewMode(rec domain.Record, s page.Snapshot) int {
+	if p.cardViewCount(rec, s) <= 1 {
+		return viewSummary
+	}
 	v := p.cardViews[cardViewKey(rec)]
 	if v < 0 || v >= collapsedViewCount {
 		return viewSummary
@@ -721,6 +732,29 @@ func (p *Page) cycleKeyView(key string) int {
 	p.cardViews[key] = next
 	p.cardScroll[key] = 0
 	return next
+}
+
+func (p *Page) cycleCardView(rec domain.Record, s page.Snapshot) (int, int) {
+	key := cardViewKey(rec)
+	count := p.cardViewCount(rec, s)
+	if count <= 1 {
+		p.cardViews[key] = viewSummary
+		p.cardScroll[key] = 0
+		return viewSummary, 1
+	}
+	return p.cycleKeyView(key), count
+}
+
+func (p *Page) cycleKeyViewFor(key string, s page.Snapshot) (int, int) {
+	if kind, id, ok := strings.Cut(key, ":"); ok && id != "" && s != nil {
+		if rec, found := s.Record(domain.Ref{Kind: kind, ID: id}); found {
+			return p.cycleCardView(rec, s)
+		}
+		if kind == "pane" {
+			return p.cycleCardView(domain.Record{Kind: "pane", ID: id}, s)
+		}
+	}
+	return p.cycleKeyView(key), collapsedViewCount
 }
 
 func (p *Page) setExpanded(id string, on bool) {
@@ -776,6 +810,13 @@ func collapsedViewLabel(mode int) string {
 	}
 }
 
+func collapsedViewLabelCount(mode, count int) string {
+	if count <= 1 {
+		return "1/1 Answer"
+	}
+	return collapsedViewLabel(mode)
+}
+
 func collapsedViewShort(mode int) string {
 	switch mode {
 	case viewTurns:
@@ -794,6 +835,13 @@ func modalViewLabel(mode int) string {
 	default:
 		return "1/3 Answer"
 	}
+}
+
+func modalViewLabelCount(mode, count int) string {
+	if count <= 1 {
+		return "1/1 Answer"
+	}
+	return modalViewLabel(mode)
 }
 
 func clamp(i, n int) int {

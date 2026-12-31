@@ -22,7 +22,10 @@ const (
 
 // ByPaneTopicsSetting shows what each exchange is about on By pane, and TopicsPageSetting the
 // Topics page in the page picker and the page pins.
+// ByPaneSimplifyTabsSetting shows only Live for shell/terminal panes and only Overview for agent
+// panes on Panes (dynamically upgrading a shell if an agent harness or turns appear).
 const (
-	ByPaneTopicsSetting = "ui.by_pane_topics"
-	TopicsPageSetting   = "ui.topics_page"
+	ByPaneTopicsSetting       = "ui.by_pane_topics"
+	TopicsPageSetting         = "ui.topics_page"
+	ByPaneSimplifyTabsSetting = "bypane.simplify_tabs"
 )

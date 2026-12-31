@@ -80,6 +80,23 @@ func (s *Shell) SetArtIdx(i int)     { s.artIdx = max(0, i) }
 func (s *Shell) Initialized() bool   { return s.initialized }
 func (s *Shell) MarkInitialized()    { s.initialized = true }
 
+// SetTabs updates the available stage tab IDs (the first becomes the default).
+// If the active tab is no longer in tabIDs, it switches to the new default tab.
+func (s *Shell) SetTabs(tabIDs ...string) {
+	if slices.Equal(s.tabIDs, tabIDs) {
+		return
+	}
+	s.tabIDs = slices.Clone(tabIDs)
+	if len(s.tabIDs) > 0 {
+		s.defaultTab = s.tabIDs[0]
+	} else {
+		s.defaultTab = ""
+	}
+	if !slices.Contains(s.tabIDs, s.stageTab) {
+		s.stageTab = s.defaultTab
+	}
+}
+
 // Tab returns the active stage tab ID, falling back to the default tab.
 func (s *Shell) Tab() string {
 	if slices.Contains(s.tabIDs, s.stageTab) {

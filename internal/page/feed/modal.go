@@ -90,11 +90,32 @@ func cardKeys() []page.Key {
 	return keys
 }
 
+func (m *Card) viewCount(rec domain.Record, s page.Snapshot) int {
+	if isClosedPane(rec, s) {
+		return 1
+	}
+	return expandedViewCount
+}
+
+func (m *Card) effectiveView(rec domain.Record, s page.Snapshot) int {
+	if m.viewCount(rec, s) <= 1 {
+		return viewSummary
+	}
+	return m.view
+}
+
 func (m *Card) Facts(s page.Snapshot) page.Facts {
 	rec, ok := m.record(s)
+	count := expandedViewCount
+	curView := m.view
+	if ok {
+		count = m.viewCount(rec, s)
+		curView = m.effectiveView(rec, s)
+	}
 	extra := map[string]string{
-		"view":      strconv.Itoa(m.view),
-		"viewLabel": modalViewLabel(m.view),
+		"view":      strconv.Itoa(curView),
+		"viewCount": strconv.Itoa(count),
+		"viewLabel": modalViewLabelCount(curView, count),
 		"ref":       m.ref.String(),
 	}
 	if m.zoom {
@@ -113,7 +134,7 @@ func (m *Card) Facts(s page.Snapshot) page.Facts {
 		}
 	}
 	f := page.Facts{Focused: rec, HasFocused: ok, Extra: extra}
-	if ok && m.view == viewSummary {
+	if ok && curView == viewSummary {
 		f.View = view.ShapedID(s, rec.Kind, "open", turnOpenView)
 	}
 	return f
@@ -165,14 +186,18 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			rec = m.history[0]
 		}
 		m.ref = rec.Ref()
-		m.view = m.page.cardViewMode(rec)
+		m.view = m.page.cardViewMode(rec, s)
 		m.scroll = 0
 		m.atEnd = false
 		m.focusShell = false
 		m.zoom = false
 		m.leader = false
 		m.page.setExpanded(rec.ID, true)
-		return markReadEffects(rec, page.Status{Text: "Expanded " + rec.Title() + " (f cycle 3 views · z zoom · * star · space/esc collapse)"})
+		msg := "Expanded " + rec.Title() + " (f cycle 3 views · z zoom · * star · space/esc collapse)"
+		if m.viewCount(rec, s) <= 1 {
+			msg = strings.Replace(msg, "f cycle 3 views · ", "", 1)
+		}
+		return markReadEffects(rec, page.Status{Text: msg})
 	}
 	if c, ok := in.(page.Command); ok {
 		switch {
@@ -186,7 +211,11 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			m.zoom = !m.zoom
 			return nil
 		case c.Name == "cycle_view":
-			m.cycleView()
+			count := expandedViewCount
+			if rec, ok := m.record(s); ok {
+				count = m.viewCount(rec, s)
+			}
+			m.cycleView(count)
 			return nil
 		case strings.HasPrefix(c.Name, "update_turn:"):
 			if m.ref.Kind == "turn" {
@@ -221,22 +250,29 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				m.focusShell = false
 			}
 		case "view":
-			if in.Index >= 0 && in.Index < expandedViewCount {
+			if in.Index >= 0 && in.Index < m.viewCount(rec, s) {
 				m.view = in.Index
 				m.scroll = 0
 				m.atEnd = false
 			}
 		}
 	case page.Wheel:
-		if (m.view == viewTurns || m.view == viewSummary) && in.Delta != 0 {
+		curView := m.effectiveView(rec, s)
+		if (curView == viewTurns || curView == viewSummary) && in.Delta != 0 {
 			m.scroll = max(0, m.scroll+in.Delta)
 		}
 	}
 	return nil
 }
 
-func (m *Card) cycleView() int {
-	next := (m.view + 1) % expandedViewCount
+func (m *Card) cycleView(count int) int {
+	if count <= 1 {
+		m.view = viewSummary
+		m.scroll = 0
+		m.atEnd = false
+		return viewSummary
+	}
+	next := (m.view + 1) % count
 	m.view = next
 	m.scroll = 0
 	m.atEnd = false
@@ -258,7 +294,8 @@ func summaryTalkLines(rec domain.Record, width int, pal render.Palette, s page.S
 }
 
 func (m *Card) settle(in page.Settle, rec domain.Record, s page.Snapshot) {
-	if m.view != viewTurns && m.view != viewSummary {
+	curView := m.effectiveView(rec, s)
+	if curView != viewTurns && curView != viewSummary {
 		return
 	}
 	_, dotFocused := s.FocusedDot()
@@ -274,7 +311,7 @@ func (m *Card) settle(in page.Settle, rec domain.Record, s page.Snapshot) {
 	if bodyH > dotsH+3 {
 		mainH = (footerY - dotsH) - y - 1
 	}
-	if m.view == viewSummary && len(rec.Tags()) > 0 {
+	if curView == viewSummary && len(rec.Tags()) > 0 {
 		mainH = max(1, mainH-2)
 	}
 	pal := render.Palette{}
@@ -315,6 +352,7 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 
 	dot, dotFocused := s.FocusedDot()
 	dots, _ := s.Dots(rec)
+	curView := m.effectiveView(rec, s)
 
 	switch c.Name {
 	case "back":
@@ -324,8 +362,9 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 		m.resetState()
 		return []page.Effect{page.Close{}}
 	case "cycle_view_status":
-		next := m.cycleView()
-		return []page.Effect{page.Status{Text: "Expanded card view -> " + modalViewLabel(next)}}
+		count := m.viewCount(rec, s)
+		next := m.cycleView(count)
+		return []page.Effect{page.Status{Text: "Expanded card view -> " + modalViewLabelCount(next, count)}}
 	case "its_view":
 		return []page.Effect{page.Bound{Action: "view.open"}}
 	case "replies":
@@ -346,7 +385,7 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 	case "star":
 		return []page.Effect{page.Run{Action: "record.toggle_star", Args: map[string]any{"kind": rec.Kind, "id": rec.ID}}}
 	case "tab":
-		if m.view == viewPTY && primaryShell != nil {
+		if curView == viewPTY && primaryShell != nil {
 			m.focusShell = !m.focusShell
 		}
 	case "dot":
@@ -368,7 +407,7 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 			}
 		}
 	case "down":
-		if (m.view == viewTurns || m.view == viewSummary) && (!m.atEnd || dotFocused || len(dots) == 0) {
+		if (curView == viewTurns || curView == viewSummary) && (!m.atEnd || dotFocused || len(dots) == 0) {
 			m.scroll++
 		} else if len(dots) > 0 {
 			return []page.Effect{page.DotMotion(1)}
@@ -377,27 +416,27 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 		if dotFocused {
 			return []page.Effect{page.DotMotion(0)}
 		}
-		if (m.view == viewTurns || m.view == viewSummary) && m.scroll > 0 {
+		if (curView == viewTurns || curView == viewSummary) && m.scroll > 0 {
 			m.scroll--
 		}
 	case "page_down":
-		if m.view == viewTurns || m.view == viewSummary {
+		if curView == viewTurns || curView == viewSummary {
 			m.scroll += c.N
-		} else if m.view == viewPTY && paneID != "" {
+		} else if curView == viewPTY && paneID != "" {
 			return []page.Effect{page.ScrollPane{Pane: targetPane, Delta: -1, Full: c.N >= 16}}
 		}
 	case "page_up":
-		if m.view == viewTurns || m.view == viewSummary {
+		if curView == viewTurns || curView == viewSummary {
 			m.scroll = max(0, m.scroll-c.N)
-		} else if m.view == viewPTY && paneID != "" {
+		} else if curView == viewPTY && paneID != "" {
 			return []page.Effect{page.ScrollPane{Pane: targetPane, Delta: 1, Full: c.N >= 16}}
 		}
 	case "top":
-		if m.view == viewTurns || m.view == viewSummary {
+		if curView == viewTurns || curView == viewSummary {
 			m.scroll = 0
 		}
 	case "bottom":
-		if m.view == viewTurns || m.view == viewSummary {
+		if curView == viewTurns || curView == viewSummary {
 			m.scroll = 1 << 20
 		}
 	case "enter":
@@ -405,11 +444,11 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 			m.resetState()
 			return []page.Effect{page.Close{}, page.OpenDot{Ref: dot.Ref, NoHistory: true}}
 		}
-		if m.view == viewPTY {
+		if curView == viewPTY {
 			return []page.Effect{page.Attach{Pane: targetPane}}
 		}
 	case "attach":
-		if m.view == viewPTY {
+		if curView == viewPTY {
 			return []page.Effect{page.Attach{Pane: targetPane}}
 		}
 	}
@@ -462,6 +501,8 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 	if spec, ok := domain.LookupStatusIndicator(strings.ToLower(strings.TrimSpace(status))); ok {
 		statusTone = strings.ToLower(strings.TrimSpace(spec.ColorToken))
 	}
+	count := m.viewCount(rec, s)
+	curView := m.effectiveView(rec, s)
 	vx := 0
 	fitView := func(lbl string) bool {
 		if w := runewidth.StringWidth(" " + lbl + " "); vx+w <= iw {
@@ -470,13 +511,21 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 		}
 		return false
 	}
-	v0Show, v1Show, v2Show := fitView("1 Answer"), fitView("2 Turns"), fitView("3 PTY")
+	v0Show := fitView("1 Answer")
+	v1Show := count > 1 && fitView("2 Turns")
+	v2Show := count > 2 && fitView("3 PTY")
 	viewHint := ""
 	if iw-vx-1 > 0 {
 		viewHint = " f cycle view · * star · space collapse · esc close"
+		if count <= 1 {
+			viewHint = strings.Replace(viewHint, " f cycle view ·", "", 1)
+		}
 	}
 	footer := "r reply · f cycle view (3) · E its view · z zoom · j/k scroll · ,/. focus dots · enter open/attach · * star · space collapse"
-	if m.view == viewPTY {
+	if count <= 1 {
+		footer = strings.Replace(footer, "f cycle view (3) · ", "", 1)
+	}
+	if curView == viewPTY {
 		primaryShell, _ := m.page.childPanes(cardPaneID(rec), s)
 		sideHint, leader := "", domain.DefaultMuxLeader
 		if primaryShell != nil {
@@ -491,16 +540,23 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 		declarative.Text("taskPill", taskPill), declarative.Text("title", titleStr),
 		declarative.Text("statusPill", statusPill), declarative.Text("statusTone", statusTone),
 		declarative.Text("pagerPill", pagerPill), declarative.Flag("starred", isTurnOrPaneStarred(rec, s)),
-		declarative.Flag("v0Show", v0Show), declarative.Flag("v0", m.view == 0),
-		declarative.Flag("v1Show", v1Show), declarative.Flag("v1", m.view == 1),
-		declarative.Flag("v2Show", v2Show), declarative.Flag("v2", m.view == 2),
+		declarative.Flag("v0Show", v0Show), declarative.Flag("v0", curView == 0),
+		declarative.Flag("v1Show", v1Show), declarative.Flag("v1", curView == 1),
+		declarative.Flag("v2Show", v2Show), declarative.Flag("v2", curView == 2),
 		declarative.Text("viewHint", viewHint), declarative.Text("footer", footer),
 	}
 }
 
 func (m *Card) paintViewHits(at declarative.Place) {
+	count := expandedViewCount
+	if rec, ok := m.record(at.Snapshot); ok {
+		count = m.viewCount(rec, at.Snapshot)
+	}
 	vx, maxX := at.Rect.X, at.Rect.X+at.Rect.W
 	for i, lbl := range []string{"1 Answer", "2 Turns", "3 PTY"} {
+		if i >= count {
+			break
+		}
 		w := runewidth.StringWidth(" " + lbl + " ")
 		if vx+w > maxX {
 			continue
@@ -540,7 +596,7 @@ func (m *Card) paintModalBody(at declarative.Place) {
 	mainBody.H -= c.Inset.FullHeight(rec.Ref(), mainBody.W, replyRoom)
 	replyY := mainBody.Y + mainBody.H
 
-	switch m.view {
+	switch m.effectiveView(rec, s) {
 	case viewSummary:
 		rowY := mainBody.Y
 		if tags := rec.Tags(); len(tags) > 0 && rowY < mainBody.Y+mainBody.H {
@@ -634,9 +690,9 @@ func titledLines(title string, text []string, pal render.Palette) []turnViewLine
 	return out
 }
 
-func noTurnsLines(rec domain.Record, pal render.Palette) []turnViewLine {
+func noTurnsLines(rec domain.Record, pal render.Palette, closed bool) []turnViewLine {
 	text := "No turns yet"
-	if cardPaneID(rec) != "" {
+	if !closed && cardPaneID(rec) != "" {
 		text += " — switch to 3 PTY to view terminal"
 	}
 	return []turnViewLine{{text: text, fg: pal.TextDim}}
@@ -654,13 +710,14 @@ func (v modalPreview) exchange() []turnViewLine     { return v.exchangeLines }
 func (v modalPreview) conversation() []turnViewLine { return v.turns }
 
 func (m *Card) body(rec domain.Record, width int, pal render.Palette, s page.Snapshot) (modalPreview, bool) {
-	conversation := m.view == viewTurns
+	closed := isClosedPane(rec, s)
+	conversation := m.effectiveView(rec, s) == viewTurns
 	key := previewKey{ref: rec.Ref(), width: width, pal: pal, conversation: conversation}
 	format := func(frozen page.Snapshot) modalPreview {
 		if conversation {
 			turns := turnsForCard(rec, frozen)
 			if len(turns) == 0 {
-				return modalPreview{turns: noTurnsLines(rec, pal)}
+				return modalPreview{turns: noTurnsLines(rec, pal, closed)}
 			}
 			return modalPreview{turns: buildConversationLines(turns, width, pal, frozen)}
 		}
@@ -673,7 +730,7 @@ func (m *Card) body(rec domain.Record, width int, pal render.Palette, s page.Sna
 			}
 			tail := frozen.RecentLines(rec.ID, paneTailLines)
 			if len(tail) == 0 {
-				return modalPreview{exchangeLines: noTurnsLines(rec, pal)}
+				return modalPreview{exchangeLines: noTurnsLines(rec, pal, closed)}
 			}
 			return modalPreview{exchangeLines: titledLines("RECENT TERMINAL", tail, pal)}
 		}

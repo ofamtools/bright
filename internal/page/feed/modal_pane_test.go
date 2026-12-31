@@ -161,3 +161,139 @@ func TestCardOnAPanePagesItsTurns(t *testing.T) {
 		})
 	}
 }
+
+// Closed pane cards collapse their f view cycle to a single view (inline and modal),
+// while live pane cards keep their full view cycle (2 inline / 3 expanded).
+func TestClosedPaneCardCollapsesViewCycleToOne(t *testing.T) {
+	area := render.Rect{W: 110, H: 32}
+	at := time.Date(2026, 12, 31, 7, 0, 0, 0, time.UTC)
+
+	livePane := domain.Record{ID: "pane-live", Kind: "pane", Props: map[string]any{"title": "Live Worker", "harness": "claude", "runStatus": "running"}}
+	closedPane := domain.Record{ID: "pane-closed", Kind: "pane", Props: map[string]any{"title": "Closed Worker", "harness": "claude", "runStatus": "exited"}}
+	closedEmpty := domain.Record{ID: "pane-closed-empty", Kind: "pane", Props: map[string]any{"title": "Closed Shell", "harness": "shell", "runStatus": "exited"}}
+
+	liveTurn := domain.Record{ID: "tr-live", Kind: "turn", CreatedAt: at.Add(time.Minute), Props: map[string]any{
+		"prompt": "Live prompt", "response": "Live reply", "paneId": "pane-live", "status": "working",
+	}}
+	closedTurn := domain.Record{ID: "tr-closed", Kind: "turn", CreatedAt: at, Props: map[string]any{
+		"prompt": "Closed prompt", "response": "Closed reply", "paneId": "pane-closed", "status": "done",
+	}}
+
+	s := fakeSnap{
+		records: map[string][]domain.Record{
+			"pane": {livePane, closedPane, closedEmpty},
+			"turn": {liveTurn, closedTurn},
+		},
+		live:     []domain.Record{livePane},
+		alive:    map[string]bool{"pane-live": true},
+		latest:   map[string]time.Time{"pane-live": liveTurn.CreatedAt, "pane-closed": closedTurn.CreatedAt},
+		dotFocus: -1,
+	}
+
+	fullSpec, modalSpec := Specs(composer.New())
+	p, m := fullSpec.New(), modalSpec.New()
+
+	// 1. Live inline card keeps its 2-view f cycle (0 -> 1 -> 0).
+	p.Do(page.Settle{W: 140, H: 36}, s)
+	if f := p.Facts(s); f.Focused.ID != "tr-live" || f.Extra["viewCount"] != "2" || f.Extra["view"] != "0" {
+		t.Fatalf("live inline initial facts = %+v (focused=%s)", f.Extra, f.Focused.ID)
+	}
+	p.Do(CycleView(), s)
+	if f := p.Facts(s); f.Extra["view"] != "1" || f.Extra["lastLabel"] != "2/2 Turns" {
+		t.Fatalf("live inline 1st f = %+v, want view=1 / 2/2 Turns", f.Extra)
+	}
+	p.Do(CycleView(), s)
+	if f := p.Facts(s); f.Extra["view"] != "0" || f.Extra["lastLabel"] != "1/2 Answer" {
+		t.Fatalf("live inline 2nd f = %+v, want view=0 / 1/2 Answer", f.Extra)
+	}
+
+	// 2. Closed inline card collapses to 1 view: f stays at view 0 and hides "f 1/2".
+	p.Do(page.Select{Index: 1}, s)
+	if f := p.Facts(s); f.Focused.ID != "tr-closed" || f.Extra["viewCount"] != "1" || f.Extra["view"] != "0" {
+		t.Fatalf("closed inline initial facts = %+v (focused=%s)", f.Extra, f.Focused.ID)
+	}
+	p.Do(CycleView(), s)
+	if f := p.Facts(s); f.Extra["view"] != "0" || f.Extra["lastLabel"] != "1/1 Answer" {
+		t.Fatalf("closed inline after CycleView = %+v, want view=0 / 1/1 Answer", f.Extra)
+	}
+	p.Do(CycleCardView(closedPane), s)
+	if f := p.Facts(s); f.Extra["view"] != "0" || f.Extra["lastLabel"] != "1/1 Answer" {
+		t.Fatalf("closed inline after CycleCardView(pane) = %+v, want view=0 / 1/1 Answer", f.Extra)
+	}
+	scrInline := render.NewScreen(140, 36)
+	p.Draw(page.Canvas{Screen: scrInline, Area: render.Rect{W: 140, H: 36}, Palette: render.DefaultPalette(), Live: true}, s)
+	var inlineRows []string
+	for y := range 36 {
+		inlineRows = append(inlineRows, renderFeedRow(scrInline, y))
+	}
+	inlineBody := strings.Join(inlineRows, "\n")
+	if !strings.Contains(inlineBody, "f 1/2") {
+		t.Fatalf("live inline card should still show f 1/2:\n%s", inlineBody)
+	}
+	for _, row := range inlineRows {
+		if strings.Contains(row, "Closed Worker") && strings.Contains(row, "f 1/2") {
+			t.Fatalf("closed inline card header must not show f 1/2: %q", row)
+		}
+	}
+
+	// 3. Expanded modal on a closed pane has 1 view (no 2 Turns / 3 PTY); live pane keeps all 3 views.
+	m.Do(page.Show{Record: closedPane}, s)
+	if f := m.Facts(s); f.Extra["viewCount"] != "1" || f.Extra["view"] != "0" || f.Extra["viewLabel"] != "1/1 Answer" {
+		t.Fatalf("closed modal initial facts = %+v", f.Extra)
+	}
+	m.Do(CycleView(), s)
+	m.Do(page.Command{Name: "cycle_view_status"}, s)
+	m.Do(page.Click{Kind: "view", Index: viewTurns}, s)
+	m.Do(page.Click{Kind: "view", Index: viewPTY}, s)
+	if f := m.Facts(s); f.Extra["view"] != "0" || f.Extra["viewLabel"] != "1/1 Answer" {
+		t.Fatalf("closed modal must stay on view 0 after f/click, got %+v", f.Extra)
+	}
+	m.Do(page.Settle{W: area.W, H: area.H}, s)
+	scrClosed := render.NewScreen(area.W, area.H)
+	m.Draw(page.Canvas{Screen: scrClosed, Area: area, Palette: render.DefaultPalette(), Live: true}, s)
+	var closedRows []string
+	for y := range area.H {
+		closedRows = append(closedRows, renderFeedRow(scrClosed, y))
+	}
+	closedBody := strings.Join(closedRows, "\n")
+	if !strings.Contains(closedBody, "1 Answer") {
+		t.Fatalf("closed modal missing 1 Answer:\n%s", closedBody)
+	}
+	for _, bad := range []string{"2 Turns", "3 PTY", "f cycle view"} {
+		if strings.Contains(closedBody, bad) {
+			t.Fatalf("closed modal must not show %q:\n%s", bad, closedBody)
+		}
+	}
+
+	// Closed empty pane says "No turns yet" without suggesting dead 3 PTY.
+	m.Do(page.Show{Record: closedEmpty}, s)
+	m.Do(page.Settle{W: area.W, H: area.H}, s)
+	scrEmpty := render.NewScreen(area.W, area.H)
+	m.Draw(page.Canvas{Screen: scrEmpty, Area: area, Palette: render.DefaultPalette(), Live: true}, s)
+	var emptyRows []string
+	for y := range area.H {
+		emptyRows = append(emptyRows, renderFeedRow(scrEmpty, y))
+	}
+	emptyBody := strings.Join(emptyRows, "\n")
+	if !strings.Contains(emptyBody, "No turns yet") || strings.Contains(emptyBody, "3 PTY") {
+		t.Fatalf("closed empty pane should show plain 'No turns yet' without 3 PTY:\n%s", emptyBody)
+	}
+
+	// Live pane in modal keeps full 3-view cycle (0 -> 1 -> 2 -> 0).
+	m.Do(page.Show{Record: livePane}, s)
+	if f := m.Facts(s); f.Extra["viewCount"] != "3" || f.Extra["view"] != "0" {
+		t.Fatalf("live modal initial facts = %+v", f.Extra)
+	}
+	m.Do(CycleView(), s)
+	if got := m.Facts(s).Extra["view"]; got != "1" {
+		t.Fatalf("live modal 1st f = %q, want 1", got)
+	}
+	m.Do(CycleView(), s)
+	if got := m.Facts(s).Extra["view"]; got != "2" {
+		t.Fatalf("live modal 2nd f = %q, want 2", got)
+	}
+	m.Do(CycleView(), s)
+	if got := m.Facts(s).Extra["view"]; got != "0" {
+		t.Fatalf("live modal 3rd f = %q, want 0", got)
+	}
+}

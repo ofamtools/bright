@@ -117,6 +117,46 @@ func effectiveCardStatus(tr domain.Record, s paneSource) string {
 	return cmp.Or(tr.StringProp("status"), "idle")
 }
 
+// isClosedPane reports whether rec belongs to a pane that is closed/exited and has no live PTY.
+func isClosedPane(rec domain.Record, s page.Snapshot) bool {
+	pid := cardPaneID(rec)
+	if pid == "" || s == nil {
+		return false
+	}
+	if s.PaneAlive(pid) {
+		return false
+	}
+	hasLive := false
+	for lp := range s.LivePanes() {
+		hasLive = true
+		if lp.ID == pid {
+			return strings.EqualFold(strings.TrimSpace(lp.StringProp("runStatus")), "exited")
+		}
+	}
+	if !hasLive {
+		if reads, ok := s.(TurnReads); ok && len(reads.AlivePanes()) > 0 {
+			hasLive = true
+		}
+	}
+	checkPane := func(p domain.Record) bool {
+		if strings.EqualFold(strings.TrimSpace(p.StringProp("runStatus")), "exited") ||
+			strings.EqualFold(strings.TrimSpace(p.StringProp("status")), "exited") {
+			return true
+		}
+		if v, ok := p.Props["alive"]; ok && v == false {
+			return true
+		}
+		return hasLive
+	}
+	if rec.Kind == "pane" {
+		return checkPane(rec)
+	}
+	if saved, ok := savedPane(pid, s); ok {
+		return checkPane(saved)
+	}
+	return false
+}
+
 func effectiveTurnTaskID(tr domain.Record, s paneSource) string {
 	if pid := cardPaneID(tr); pid != "" {
 		if saved, ok := savedPane(pid, s); ok {
@@ -331,7 +371,7 @@ func previewWithTail(tr domain.Record, width int, s page.Snapshot, tail domain.F
 // cardView is the ID of the view that says what a card shows, "" while the card shows its
 // conversation, its terminal or, in the stacked layout, everything.
 func (p *Page) cardView(tr domain.Record, s page.Snapshot) string {
-	if columns := feedLayoutMode(s) == "columns"; columns && p.cardViewMode(tr) != viewSummary || !columns && p.expanded[tr.ID] {
+	if columns := feedLayoutMode(s) == "columns"; columns && p.cardViewMode(tr, s) != viewSummary || !columns && p.expanded[tr.ID] {
 		return ""
 	}
 	return view.ShapedID(s, tr.Kind, "feed", turnFeedView)

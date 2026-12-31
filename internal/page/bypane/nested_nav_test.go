@@ -58,9 +58,14 @@ func TestNestedNavRailMotionAndEverywherePages(t *testing.T) {
 	d := nestedShop()
 	p := open(d, 132, 36)
 	scr := strings.Join(frame(p, d, 132, 36), "\n")
-	for _, want := range []string{"‹ Pages", "Panes", "NEEDS YOU", "WORKING", "PANES", "CLOSED", "EVERYWHERE", "Tasks", "Overview", "● Live", "Artifacts"} {
+	for _, want := range []string{"‹ Pages", "Panes", "NEEDS YOU", "WORKING", "PANES", "CLOSED", "EVERYWHERE", "Tasks", "Overview"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("nested layout missing %q:\n%s", want, scr)
+		}
+	}
+	for _, hidden := range []string{"● Live", "Artifacts"} {
+		if strings.Contains(scr, hidden) {
+			t.Fatalf("simplified agent pane should hide %q tab:\n%s", hidden, scr)
 		}
 	}
 
@@ -126,9 +131,10 @@ func TestNestedNavRailMotionAndEverywherePages(t *testing.T) {
 	}
 }
 
-// 3. Focus Stage tabs (overview, live, artifacts) switch via tab/backtab, k->tabbar, and stage_tab click.
+// 3. Focus Stage tabs (overview, live, artifacts) switch via tab/backtab, k->tabbar, and stage_tab click when bypane.simplify_tabs=false.
 func TestNestedFocusStageTabsLiveAndArtifacts(t *testing.T) {
 	d := nestedShop()
+	d.disable(domain.ByPaneSimplifyTabsSetting)
 	p := open(d, 132, 36)
 	p.Do(page.Command{Name: "inside"}, d) // enter overview (sideContent)
 
@@ -331,5 +337,147 @@ func TestByPaneGuardsEscAndColumnCommand(t *testing.T) {
 	}
 	if _, ok := effs[0].(page.FocusNav); !ok {
 		t.Fatalf("esc on nested panes = %T, want page.FocusNav", effs[0])
+	}
+}
+
+// Simplify Panes page tabs (bypane.simplify_tabs):
+// (a) pure shell pane -> Live only,
+// (b) agent pane -> Overview only,
+// (c) shell pane that later gains an agent harness or turns -> dynamically upgrades to Overview,
+// (d) bypane.simplify_tabs=false restores all 3 tabs (Overview, Live, Artifacts) on every pane.
+func TestSimplifyTabsShellAgentUpgradeAndOptOut(t *testing.T) {
+	d := &data{recs: map[string][]domain.Record{}, reads: new(int)}
+	d.live = []domain.Record{
+		{
+			Kind: "pane", ID: "pane-shell", CreatedAt: noon, UpdatedAt: noon,
+			Props: map[string]any{"title": "zsh", "harness": "shell", "runStatus": "idle"},
+		},
+		{
+			Kind: "pane", ID: "pane-agent", CreatedAt: noon.Add(time.Minute), UpdatedAt: noon.Add(time.Minute),
+			Props: map[string]any{"title": "Claude Worker", "harness": "claude", "runStatus": "running"},
+		},
+		{
+			Kind: "pane", ID: "pane-shell-turns", CreatedAt: noon.Add(2 * time.Minute), UpdatedAt: noon.Add(2 * time.Minute),
+			Props: map[string]any{"title": "dev shell", "harness": "zsh", "runStatus": "idle"},
+		},
+	}
+	d.add("turn", "turn-a1", time.Minute, map[string]any{
+		"paneId": "pane-agent", "harness": "claude", "prompt": "Ship feature", "response": "Shipped.",
+	})
+
+	p := open(d, 132, 36)
+
+	selectPane := func(id string) {
+		t.Helper()
+		nav := p.navList(d)
+		idx := nav.RowOfPane(id)
+		if idx < 0 {
+			t.Fatalf("pane %q not found in nav: %+v", id, nav.Items)
+		}
+		p.Do(page.Select{Index: idx}, d)
+		p.Do(page.Settle{W: 132, H: 36}, d)
+	}
+
+	// (a) Pure shell pane -> Live tab only; entering stage focuses terminal and requests live PTY.
+	selectPane("pane-shell")
+	if got := p.activeStageTab(); got != tabLive {
+		t.Fatalf("pure shell activeStageTab = %q, want %q", got, tabLive)
+	}
+	scrShell, shellTerms := drawWithTerm(p, d, 132, 36)
+	if !strings.Contains(scrShell, "● Live") {
+		t.Fatalf("pure shell missing Live tab:\n%s", scrShell)
+	}
+	for _, hidden := range []string{"Overview", "Artifacts"} {
+		if strings.Contains(scrShell, hidden) {
+			t.Fatalf("pure shell must hide %q tab:\n%s", hidden, scrShell)
+		}
+	}
+	if len(shellTerms) != 1 || shellTerms[0].Pane != "pane-shell" {
+		t.Fatalf("pure shell Live tab should request pane-shell terminal, got %+v", shellTerms)
+	}
+	p.Do(page.Command{Name: "inside"}, d)
+	if p.side != sideTerminal {
+		t.Fatalf("entering stage on pure shell should focus sideTerminal, got %q", p.side)
+	}
+	p.Do(page.Command{Name: "stage_tab", N: 1}, d)
+	if p.activeStageTab() != tabLive {
+		t.Fatalf("stage_tab on pure shell must stay on Live, got %q", p.activeStageTab())
+	}
+
+	// (b) Agent pane -> Overview tab only; stage_tab stays on Overview; terminals command opens drawer.
+	p.Do(page.Command{Name: "esc"}, d)
+	selectPane("pane-agent")
+	if got := p.activeStageTab(); got != tabOverview {
+		t.Fatalf("agent pane activeStageTab = %q, want %q", got, tabOverview)
+	}
+	scrAgent := strings.Join(frame(p, d, 132, 36), "\n")
+	if !strings.Contains(scrAgent, "Overview") {
+		t.Fatalf("agent pane missing Overview tab:\n%s", scrAgent)
+	}
+	for _, hidden := range []string{"● Live", "Artifacts"} {
+		if strings.Contains(scrAgent, hidden) {
+			t.Fatalf("agent pane must hide %q tab:\n%s", hidden, scrAgent)
+		}
+	}
+	p.Do(page.Command{Name: "inside"}, d)
+	p.Do(page.Command{Name: "stage_tab", N: 1}, d)
+	if p.activeStageTab() != tabOverview {
+		t.Fatalf("stage_tab on agent pane must stay on Overview, got %q", p.activeStageTab())
+	}
+	p.Do(page.Command{Name: "terminals"}, d)
+	if f := p.Facts(d); f.Extra["drawer"] != "open" || f.Extra["side"] != sideTerminal {
+		t.Fatalf("terminals on simplified agent pane should open live drawer, got %+v", f.Extra)
+	}
+	p.Do(ToggleDrawer(), d)
+	p.Do(page.Command{Name: "esc"}, d)
+
+	// (c1) Shell pane that launches an agent (harness updates "shell" -> "agy") dynamically upgrades to Overview.
+	selectPane("pane-shell")
+	p.Do(page.Command{Name: "inside"}, d)
+	if p.activeStageTab() != tabLive || p.side != sideTerminal {
+		t.Fatalf("pre-upgrade shell: tab=%q side=%q, want live/terminal", p.activeStageTab(), p.side)
+	}
+	d.live[0].Props["harness"] = "agy"
+	d.epoch++
+	p.builtAt = time.Time{} // bypass 300ms sort throttle in unit test
+	p.Do(page.Settle{W: 132, H: 36}, d)
+	if p.activeStageTab() != tabOverview || p.side != sideContent {
+		t.Fatalf("after shell harness upgraded to agy: tab=%q side=%q, want overview/content", p.activeStageTab(), p.side)
+	}
+	scrUpgraded := strings.Join(frame(p, d, 132, 36), "\n")
+	if !strings.Contains(scrUpgraded, "Overview") || strings.Contains(scrUpgraded, "● Live") {
+		t.Fatalf("upgraded shell should show Overview only:\n%s", scrUpgraded)
+	}
+
+	// (c2) Shell pane keeping harness="zsh" that gains an agent turn dynamically upgrades to Overview.
+	p.Do(page.Command{Name: "esc"}, d)
+	selectPane("pane-shell-turns")
+	p.Do(page.Command{Name: "inside"}, d)
+	if p.activeStageTab() != tabLive || p.side != sideTerminal {
+		t.Fatalf("pre-turn zsh shell: tab=%q side=%q, want live/terminal", p.activeStageTab(), p.side)
+	}
+	d.add("turn", "turn-from-shell", 3*time.Minute, map[string]any{
+		"paneId": "pane-shell-turns", "harness": "claude", "prompt": "Started claude inside zsh", "response": "Ready.",
+	})
+	p.builtAt = time.Time{}
+	p.Do(page.Settle{W: 132, H: 36}, d)
+	if p.activeStageTab() != tabOverview || p.side != sideContent {
+		t.Fatalf("after zsh shell gained agent turn: tab=%q side=%q, want overview/content", p.activeStageTab(), p.side)
+	}
+
+	// (d) Opt-out (bypane.simplify_tabs = false) restores all 3 tabs on both shell and agent panes.
+	d.live[0].Props["harness"] = "shell" // restore pure shell
+	d.disable(domain.ByPaneSimplifyTabsSetting)
+	d.epoch++
+	p.builtAt = time.Time{}
+	p.Do(page.Command{Name: "esc"}, d)
+	for _, id := range []string{"pane-shell", "pane-agent"} {
+		selectPane(id)
+		scrOptOut := strings.Join(frame(p, d, 132, 36), "\n")
+		for _, want := range []string{"Overview", "● Live", "Artifacts"} {
+			if !strings.Contains(scrOptOut, want) {
+				t.Fatalf("opt-out on %s missing %q tab:\n%s", id, want, scrOptOut)
+			}
+		}
 	}
 }

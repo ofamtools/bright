@@ -586,7 +586,7 @@ func (p *Page) measureColumnRow(tr domain.Record, cardBoxW int, s page.Snapshot)
 	hasLeft, hasRight := p.turnPeekSides(tr, s)
 	mainBox, _, _ := cardMainRect(render.Rect{W: cardBoxW}, hasLeft, hasRight)
 	cardInnerW := max(10, mainBox.W-4)
-	if p.cardViewMode(tr) == viewTurns {
+	if p.cardViewMode(tr, s) == viewTurns {
 		return 9 + dotRows, dotRows
 	}
 	_, _, boxH := p.preview(tr, cardInnerW, true, 0, s)
@@ -613,7 +613,7 @@ func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows
 	}
 	boxH := cardH - drawnDotRows
 	cols := ComputeRowCols(x, y, totalW, boxH)
-	viewMode := p.cardViewMode(tr)
+	viewMode := p.cardViewMode(tr, s)
 
 	c.Screen.AddHit(render.HitZone{
 		Rect:  render.Rect{X: x, Y: y, W: totalW, H: cardH},
@@ -720,7 +720,7 @@ func (p *Page) drawGutter(c page.Canvas, r render.Rect, tr domain.Record, select
 	if r.H >= 4 {
 		c.Screen.DrawTruncated(gx, r.Y+2, gw, statusShortCode(status), stCol, bg, vt.AttrBold)
 	}
-	if r.H >= 5 {
+	if r.H >= 5 && p.cardViewCount(tr, s) > 1 {
 		c.Screen.DrawTruncated(gx, r.Y+3, gw, collapsedViewShort(viewMode), pal.Cyan, bg, 0)
 	}
 	if r.H >= 6 {
@@ -766,12 +766,14 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 	maxX := mainBox.X + mainBox.W - 2
 	hx := ix
 
-	viewHint := "f " + collapsedViewShort(viewMode)
 	rightEnd := maxX
-	if rightEnd-len(viewHint) > hx {
-		rightEnd -= len(viewHint)
-		c.Screen.DrawText(rightEnd, mainBox.Y+1, len(viewHint), viewHint, pal.Muted, bg, 0)
-		rightEnd--
+	if p.cardViewCount(tr, s) > 1 {
+		viewHint := "f " + collapsedViewShort(viewMode)
+		if rightEnd-len(viewHint) > hx {
+			rightEnd -= len(viewHint)
+			c.Screen.DrawText(rightEnd, mainBox.Y+1, len(viewHint), viewHint, pal.Muted, bg, 0)
+			rightEnd--
+		}
 	}
 	if pTurns, pOff := p.paneTurns(tr, s); len(pTurns) > 1 {
 		pager := fmt.Sprintf("‹%d/%d›", len(pTurns)-pOff, len(pTurns))

@@ -1,5 +1,15 @@
 {
   "settings": {
+    "bypane.simplify_tabs": {
+      "category": "navigation",
+      "description": "Show only the Live tab for shell/terminal panes and only the Overview tab for agent panes on Panes (dynamically upgrading a shell to Overview if an agent harness or turns appear). Off: show Overview, Live, and Artifacts tabs on every pane.",
+      "pages": [
+        "by_pane"
+      ],
+      "title": "Simplify Panes Stage Tabs",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.always_show_agents_in_nav": {
       "category": "navigation",
       "description": "Always keep the Agents page visible in the main navigation alongside Panes. Off: hide Agents when Panes replaces Agents.",

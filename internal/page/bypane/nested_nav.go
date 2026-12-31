@@ -3,6 +3,7 @@ package bypane
 import (
 	"cmp"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -32,6 +33,67 @@ func (p *Page) contentW() int {
 }
 
 func (p *Page) activeStageTab() string { return p.shell.Tab() }
+
+func (p *Page) simplifyTabs(s page.Snapshot) bool {
+	return s == nil || s.Flag(domain.ByPaneSimplifyTabsSetting, true)
+}
+
+// isPureShellPane reports whether the selected pane is an interactive shell/terminal pane
+// without any agent harness, agent session metadata, or agent turns/messages.
+func (p *Page) isPureShellPane() bool {
+	if !p.det.known() {
+		return false
+	}
+	rec := p.det.pane().rec
+	h := strings.TrimSpace(rec.StringProp("harness"))
+	shellHarness := domain.IsShellHarness(h)
+	if !shellHarness && h == "" {
+		if fields := strings.Fields(rec.StringProp("command")); len(fields) > 0 {
+			shellHarness = domain.IsShellHarness(filepath.Base(fields[0]))
+		}
+	}
+	if !shellHarness {
+		return false
+	}
+	for _, prop := range []string{"agent", "model", "profileId", "sessionId", "transcriptPath"} {
+		if strings.TrimSpace(rec.StringProp(prop)) != "" {
+			return false
+		}
+	}
+	if p.data.paneHasMessage(rec.ID) {
+		return false
+	}
+	for _, tr := range p.data.paneTurns(rec.ID) {
+		if !domain.IsShellHarness(tr.StringProp("harness")) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Page) stageTabDefs(s page.Snapshot, artCount int) ([]string, []panenav.Tab) {
+	if !p.simplifyTabs(s) {
+		return []string{tabOverview, tabLive, tabArtifacts}, []panenav.Tab{
+			{ID: tabOverview, Label: "Overview"},
+			{ID: tabLive, Label: "Live", Dot: true},
+			{ID: tabArtifacts, Label: "Artifacts", Count: artCount},
+		}
+	}
+	if p.isPureShellPane() {
+		return []string{tabLive}, []panenav.Tab{{ID: tabLive, Label: "Live", Dot: true}}
+	}
+	return []string{tabOverview}, []panenav.Tab{{ID: tabOverview, Label: "Overview"}}
+}
+
+func (p *Page) syncStageTabs(s page.Snapshot) {
+	ids, _ := p.stageTabDefs(s, 0)
+	p.shell.SetTabs(ids...)
+	if p.shell.Tab() == tabLive && p.side == sideContent {
+		p.side = sideTerminal
+	} else if p.shell.Tab() != tabLive && p.side == sideTerminal && !p.drawerVisible() {
+		p.side, p.stop = sideContent, stopTalk
+	}
+}
 
 func (p *Page) enterStage() {
 	if !p.det.known() {
@@ -95,6 +157,7 @@ func (p *Page) syncNestedAfterRefresh(s page.Snapshot) {
 	if i := p.shell.Sync(nav); i >= 0 {
 		p.applyNav(nav.Items[i], s)
 	}
+	p.syncStageTabs(s)
 	p.artifacts(s)
 }
 
@@ -109,11 +172,13 @@ func (p *Page) applyNav(it panenav.Item, s page.Snapshot) {
 	}
 	if i := cmp.Or(p.data.rowOfKey(it.Key)+1, p.data.rowOf(it.PaneID)+1) - 1; i >= 0 {
 		p.det = p.data.detail(s, p.data.panes()[i])
+		p.syncStageTabs(s)
 		return
 	}
 	row := p.data.row(s, it.Record, it.Record.StringProp("taskId"))
 	row.open, row.state = it.Open, int(it.State)
 	p.det = p.data.detail(s, row)
+	p.syncStageTabs(s)
 }
 
 func (p *Page) applySelected(nav panenav.List, s page.Snapshot) {
@@ -301,8 +366,11 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			}
 			return nil, true
 		case "terminals":
-			p.shell.SetTab(tabLive)
-			p.side = sideTerminal
+			if p.shell.SetTab(tabLive) {
+				p.side = sideTerminal
+			} else if p.drawerAllowed && p.det.known() {
+				p.drawerOpen, p.side = true, sideTerminal
+			}
 			return nil, true
 		case "tabbar_col":
 			return p.nestedDo(page.Column{Step: in.N}, s)
@@ -323,8 +391,11 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 					if it.Section == panenav.SecNeedsYou {
 						if effs := panenav.NeedJumpEffects(s, it); len(effs) > 0 {
 							if it.Record.StringProp("runStatus") == "needs_input" {
-								p.shell.SetTab(tabLive)
-								p.side = sideTerminal
+								if p.shell.SetTab(tabLive) {
+									p.side = sideTerminal
+								} else if p.drawerAllowed && p.det.known() {
+									p.drawerOpen, p.side = true, sideTerminal
+								}
 							}
 							return effs, true
 						}
@@ -377,11 +448,17 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	}
 	p.shell.SetFocus(cmp.Or(map[string]string{sidePanes: rail, sideTabBar: panestage.FocusTabBar}[p.side], panestage.FocusStage))
 	p.shell.SetPaneID(p.paneID)
+	p.syncStageTabs(s)
 	arts := p.artifacts(s)
+	_, tabs := p.stageTabDefs(s, len(arts))
+	rightHint := "tab · h rail"
+	if len(tabs) <= 1 {
+		rightHint = strings.TrimPrefix(rightHint, "tab · ")
+	}
 	hdr := panenav.StageHeader{
 		State:     panenav.StateIdle,
-		Tabs:      []panenav.Tab{{ID: tabOverview, Label: "Overview"}, {ID: tabLive, Label: "Live", Dot: true}, {ID: tabArtifacts, Label: "Artifacts", Count: len(arts)}},
-		RightHint: "tab · h rail",
+		Tabs:      tabs,
+		RightHint: rightHint,
 	}
 	if p.det.known() {
 		pane := p.det.pane()
