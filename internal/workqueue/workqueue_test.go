@@ -61,19 +61,36 @@ func TestIdleWorkQueueWaitsFor30mThenPollsEveryMinuteAndPlansWithSubitems(t *tes
 	st := openWorkQueueTestStore(t)
 	m := &fakeMux{}
 
-	parent, err := st.Create(ctx, "task", "t-idle-root", map[string]any{
-		"title":  "Refactor caching layer",
-		"status": "todo",
-		"tags":   []string{"queue:idle"},
+	cl, err := st.Create(ctx, "checklist", "cl-idle", map[string]any{
+		"title":  "Backend Cleanup",
+		"states": []string{"open", "done"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Create(ctx, "task", "t-idle-sub", map[string]any{
-		"title":    "Add cache invalidation metrics",
-		"status":   "todo",
-		"parentId": parent.ID,
-		"tags":     []string{"idle"}, // child also tagged: must NOT double-dispatch!
+	parent, err := st.Create(ctx, "checklist_item", "ci-idle-root", map[string]any{
+		"title":       "Refactor caching layer",
+		"checklistId": cl.ID,
+		"state":       "open",
+		"tags":        []string{"queue:idle"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Create(ctx, "checklist_item", "ci-idle-sub", map[string]any{
+		"title":       "Add cache invalidation metrics",
+		"checklistId": cl.ID,
+		"state":       "open",
+		"parentId":    parent.ID,
+		"tags":        []string{"idle"}, // child also tagged: must NOT double-dispatch!
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Legacy task tagged #idle must NOT be pulled under default checklist-only sourceKinds.
+	if _, err := st.Create(ctx, "task", "t-legacy-ignored", map[string]any{
+		"title":  "Legacy task should not be pulled",
+		"status": "todo",
+		"tags":   []string{"idle"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +99,7 @@ func TestIdleWorkQueueWaitsFor30mThenPollsEveryMinuteAndPlansWithSubitems(t *tes
 	r := NewRunner(st, m, func(_ context.Context, args map[string]any) (domain.Record, error) {
 		spawned = append(spawned, args)
 		id := "pane-idle-1"
-		m.panes = append(m.panes, mux.PaneInfo{ID: id, Harness: "claude", Status: "running", Alive: true, TaskID: domain.FormatValue(args["taskId"])})
+		m.panes = append(m.panes, mux.PaneInfo{ID: id, Harness: "claude", Status: "running", Alive: true})
 		return domain.Record{Kind: "pane", ID: id}, nil
 	})
 	r.SetStatsFunc(healthyStats)
@@ -99,7 +116,7 @@ func TestIdleWorkQueueWaitsFor30mThenPollsEveryMinuteAndPlansWithSubitems(t *tes
 		t.Fatalf("expected 0 pulled while only 10m idle, got %+v", sum)
 	}
 
-	// 2. 31 min idle (>= 30m) and 1 min later: pulls parent with sub-item and planning-first protocol.
+	// 2. 31 min idle (>= 30m) and 1 min later: pulls parent checklist_item with sub-item and planning-first protocol.
 	r.SetIdleFunc(func(context.Context) (time.Duration, bool) { return 31 * time.Minute, true })
 	sum, err = r.TickWorkQueues(ctx, t0.Add(time.Minute), "queue-idle", false)
 	if err != nil {
@@ -112,22 +129,25 @@ func TestIdleWorkQueueWaitsFor30mThenPollsEveryMinuteAndPlansWithSubitems(t *tes
 	if !strings.Contains(prompt, "Refactor caching layer") || !strings.Contains(prompt, "Add cache invalidation metrics") {
 		t.Fatalf("prompt missing parent or sub-item:\n%s", prompt)
 	}
-	if !strings.Contains(prompt, "Planning Session First") {
-		t.Fatalf("prompt missing planning-first section:\n%s", prompt)
+	if !strings.Contains(prompt, "Planning Session First") || !strings.Contains(prompt, "mabu checklist_item pick_state --id <id> --state done") {
+		t.Fatalf("prompt missing planning-first or checklist_item completion command:\n%s", prompt)
+	}
+	if strings.Contains(prompt, "mabu task complete") {
+		t.Fatalf("checklist_item prompt must not reference mabu task complete:\n%s", prompt)
 	}
 
-	// 3. Next 1-minute tick: child must NOT be dispatched separately while parent is taken.
+	// 3. Next 1-minute tick: child and legacy task must NOT be dispatched.
 	sum, err = r.TickWorkQueues(ctx, t0.Add(2*time.Minute), "queue-idle", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if sum.Pulled != 0 || len(spawned) != 1 {
-		t.Fatalf("expected no duplicate child pull, got pulled=%d spawned=%d", sum.Pulled, len(spawned))
+		t.Fatalf("expected no duplicate child or legacy task pull, got pulled=%d spawned=%d", sum.Pulled, len(spawned))
 	}
 
-	// 4. Mark both tasks done -> next tick reconciles queue_entry to done.
-	_, _ = st.SetProperty(ctx, parent.Ref(), "status", "done")
-	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "task", ID: "t-idle-sub"}, "status", "done")
+	// 4. Mark both checklist_items done -> next tick reconciles queue_entry to done.
+	_, _ = st.SetProperty(ctx, parent.Ref(), "state", "done")
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "checklist_item", ID: "ci-idle-sub"}, "state", "done")
 	if _, err := r.TickWorkQueues(ctx, t0.Add(3*time.Minute), "queue-idle", false); err != nil {
 		t.Fatal(err)
 	}
@@ -150,10 +170,10 @@ func TestReadyQueueHonorsSlotsSystemResourcesAndChecklists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Create(ctx, "task", "t-cl-item", map[string]any{
+	if _, err := st.Create(ctx, "checklist_item", "ci-cl-item", map[string]any{
 		"title":       "Ship ready checklist item",
 		"checklistId": cl.ID,
-		"status":      "open",
+		"state":       "open",
 	}); err != nil {
 		t.Fatal(err)
 	}

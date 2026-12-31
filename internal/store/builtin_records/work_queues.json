@@ -10,23 +10,23 @@
           "tag_work"
         ],
         "default": "pipeline",
-        "description": "pipeline: branch/pipeline release queue. tag_work: autonomous agent queue pulling open tasks and checklists matching matchTags"
+        "description": "pipeline: branch/pipeline release queue. tag_work: autonomous agent queue pulling open checklists and checklist items matching matchTags"
       },
       {
         "name": "matchTags",
         "label": "Match Tags",
         "type": "json",
-        "description": "Tags that route open tasks, checklist items, and checklists into this work queue (e.g. [\"idle\", \"queue:idle\"] or [\"ready\", \"queue:ready\"])"
+        "description": "Tags that route open checklists and checklist items into this work queue (e.g. [\"idle\", \"queue:idle\"] or [\"ready\", \"queue:ready\"])"
       },
       {
         "name": "sourceKinds",
         "label": "Source Kinds",
         "type": "json",
         "default": [
-          "task",
-          "checklist"
+          "checklist",
+          "checklist_item"
         ],
-        "description": "Record kinds scanned by this tag work queue (default: [\"task\", \"checklist\"])"
+        "description": "Record kinds scanned by this tag work queue (default: [\"checklist\", \"checklist_item\"])"
       },
       {
         "name": "requireIdle",

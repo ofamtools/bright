@@ -1,6 +1,7 @@
 package workqueue
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -19,7 +20,7 @@ func IsTagWorkQueue(q domain.Record) bool {
 }
 
 // QueueMatchTags returns the normalized tags (lowercase, no leading '#') that route
-// tasks, checklist items, and checklists into q.
+// checklists and checklist items into q.
 func QueueMatchTags(q domain.Record) []string {
 	if q.Props == nil {
 		return nil
@@ -33,11 +34,11 @@ func QueueMatchTags(q domain.Record) []string {
 	return NormalizeTags(raw)
 }
 
-// QueueSourceKinds returns the record kinds scanned by q (defaults to task and checklist).
+// QueueSourceKinds returns the record kinds scanned by q (defaults to checklist and checklist_item).
 func QueueSourceKinds(q domain.Record) []string {
 	raw := domain.Strings(q.Props["sourceKinds"])
 	if len(raw) == 0 {
-		return []string{"task", "checklist"}
+		return []string{"checklist", "checklist_item"}
 	}
 	var out []string
 	for _, k := range raw {
@@ -47,7 +48,7 @@ func QueueSourceKinds(q domain.Record) []string {
 		}
 	}
 	if len(out) == 0 {
-		return []string{"task", "checklist"}
+		return []string{"checklist", "checklist_item"}
 	}
 	return out
 }
@@ -104,12 +105,16 @@ func EligibleItems(ctx context.Context, st *store.Store, q domain.Record, livePa
 				activeRefs[(domain.Ref{Kind: "task", ID: tid}).String()] = true
 			}
 			if cid := strings.TrimSpace(e.StringProp("checklistId")); cid != "" {
-				activeRefs[(domain.Ref{Kind: "checklist", ID: cid}).String()] = true
+				// Only block the whole checklist when the queue entry itself tracks the checklist.
+				sr := strings.TrimSpace(e.StringProp("sourceRef"))
+				if sr == "" || strings.HasPrefix(sr, "checklist:") {
+					activeRefs[(domain.Ref{Kind: "checklist", ID: cid}).String()] = true
+				}
 			}
 		}
 	}
 
-	// Build set of tasks/checklists already owned by a live non-shell agent pane.
+	// Build set of tasks already owned by a live non-shell agent pane.
 	busyTasks := map[string]bool{}
 	for _, p := range livePanes {
 		if !p.Alive || strings.EqualFold(p.Harness, "shell") {
@@ -121,31 +126,60 @@ func EligibleItems(ctx context.Context, st *store.Store, q domain.Record, livePa
 	}
 
 	allChecklists, _ := st.List(ctx, domain.Query{Kind: "checklist", Limit: 500})
-	clByID := make(map[string]domain.Record, len(allChecklists))
 	statesByList := make(map[string][]domain.ListState, len(allChecklists))
 	for _, cl := range allChecklists {
 		if cl.BoolProp("archived") {
 			continue
 		}
-		clByID[cl.ID] = cl
 		statesByList[cl.ID] = domain.ChecklistStates(cl, true)
 	}
 	ranks := domain.TaskOrderRanks(allChecklists)
 
-	allTasksRaw, err := st.List(ctx, domain.Query{Kind: "task", Limit: 5000})
-	if err != nil {
-		return nil, err
-	}
-	activeTasks := make([]domain.Record, 0, len(allTasksRaw))
-	for _, tk := range allTasksRaw {
-		if !tk.BoolProp("archived") {
-			activeTasks = append(activeTasks, tk)
+	needChecklistItems := slices.Contains(sourceKinds, "checklist") || slices.Contains(sourceKinds, "checklist_item")
+	var itemTree domain.TaskTreeIndex
+	if needChecklistItems {
+		allItemsRaw, err := st.List(ctx, domain.Query{Kind: "checklist_item", Limit: 5000})
+		if err != nil {
+			return nil, err
 		}
+		activeItems := make([]domain.Record, 0, len(allItemsRaw))
+		for _, it := range allItemsRaw {
+			if !it.BoolProp("archived") {
+				activeItems = append(activeItems, it)
+			}
+		}
+		itemTree = domain.BuildTaskTree(activeItems, ranks)
 	}
-	tree := domain.BuildTaskTree(activeTasks, ranks)
+
+	needTasks := slices.Contains(sourceKinds, "task") || slices.Contains(sourceKinds, "checklist")
+	var taskTree domain.TaskTreeIndex
+	if needTasks {
+		allTasksRaw, err := st.List(ctx, domain.Query{Kind: "task", Limit: 5000})
+		if err != nil {
+			return nil, err
+		}
+		activeTasks := make([]domain.Record, 0, len(allTasksRaw))
+		for _, tk := range allTasksRaw {
+			if !tk.BoolProp("archived") {
+				activeTasks = append(activeTasks, tk)
+			}
+		}
+		taskTree = domain.BuildTaskTree(activeTasks, ranks)
+	}
+
+	isChecklistItemOpen := func(it domain.Record) bool {
+		if isBlankItem(it) {
+			return false
+		}
+		states := statesByList[strings.TrimSpace(it.StringProp("checklistId"))]
+		if len(states) == 0 {
+			states = domain.DefaultTaskStates()
+		}
+		return !domain.IsTerminalState(states, itemStateName(it))
+	}
 
 	isTaskOpen := func(tk domain.Record) bool {
-		if isBlankTask(tk) {
+		if isBlankItem(tk) {
 			return false
 		}
 		states := statesByList[domain.TaskChecklistID(tk)]
@@ -165,29 +199,61 @@ func EligibleItems(ctx context.Context, st *store.Store, q domain.Record, livePa
 				continue
 			}
 			refStr := cl.Ref().String()
-			if activeRefs[refStr] || checklistHasLiveAgent(ctx, st, cl.Ref(), livePanes) {
+			if activeRefs[refStr] || recordHasLiveAgent(ctx, st, cl.Ref(), livePanes) {
 				continue
 			}
-			if checklistHasOpenItem(cl, tree.Records(), statesByList[cl.ID]) {
+			if checklistHasOpenItem(cl, itemTree.Records(), taskTree.Records(), statesByList[cl.ID]) {
 				candidates = append(candidates, cl)
 				matchedChecklists[cl.ID] = true
 			}
 		}
-		// Avoid double-pulling individual tasks whose parent checklist was already queued here.
+		// Avoid double-pulling individual items whose parent checklist was already queued here.
 		for cid := range matchedChecklists {
 			activeRefs["checklist:"+cid] = true
 		}
 	}
 
-	// 2. Tasks / checklist items tagged with matchTags (skip subtasks whose ancestor also matched).
+	// 2. Checklist items tagged with matchTags (skip sub-items whose ancestor also matched).
+	if slices.Contains(sourceKinds, "checklist_item") {
+		matchedItemIDs := map[string]bool{}
+		for _, it := range itemTree.Records() {
+			if RecordMatchesTags(it, wantTags) {
+				matchedItemIDs[it.ID] = true
+			}
+		}
+		for _, it := range itemTree.Records() {
+			if !matchedItemIDs[it.ID] || !isChecklistItemOpen(it) {
+				continue
+			}
+			if activeRefs[it.Ref().String()] || recordHasLiveAgent(ctx, st, it.Ref(), livePanes) {
+				continue
+			}
+			if cid := strings.TrimSpace(it.StringProp("checklistId")); cid != "" && activeRefs["checklist:"+cid] {
+				continue
+			}
+			hasMatchedAncestor := false
+			for pid := itemTree.Parent(it.ID); pid != ""; pid = itemTree.Parent(pid) {
+				if matchedItemIDs[pid] {
+					hasMatchedAncestor = true
+					break
+				}
+			}
+			if hasMatchedAncestor {
+				continue
+			}
+			candidates = append(candidates, it)
+		}
+	}
+
+	// 3. Tasks tagged with matchTags (only when explicitly enabled in sourceKinds).
 	if slices.Contains(sourceKinds, "task") {
 		matchedTaskIDs := map[string]bool{}
-		for _, tk := range tree.Records() {
+		for _, tk := range taskTree.Records() {
 			if RecordMatchesTags(tk, wantTags) {
 				matchedTaskIDs[tk.ID] = true
 			}
 		}
-		for _, tk := range tree.Records() {
+		for _, tk := range taskTree.Records() {
 			if !matchedTaskIDs[tk.ID] || !isTaskOpen(tk) {
 				continue
 			}
@@ -197,9 +263,8 @@ func EligibleItems(ctx context.Context, st *store.Store, q domain.Record, livePa
 			if activeRefs["checklist:"+domain.TaskChecklistID(tk)] {
 				continue
 			}
-			// Skip if an ancestor is also tagged for this queue (ancestor pulls the whole subtree).
 			hasMatchedAncestor := false
-			for pid := tree.Parent(tk.ID); pid != ""; pid = tree.Parent(pid) {
+			for pid := taskTree.Parent(tk.ID); pid != ""; pid = taskTree.Parent(pid) {
 				if matchedTaskIDs[pid] {
 					hasMatchedAncestor = true
 					break
@@ -238,17 +303,31 @@ func candidatePriority(rec domain.Record) int {
 	return score
 }
 
-func isBlankTask(t domain.Record) bool {
+func itemStateName(rec domain.Record) string {
+	return cmp.Or(strings.TrimSpace(rec.StringProp("state")), strings.TrimSpace(rec.StringProp("status")))
+}
+
+func isBlankItem(t domain.Record) bool {
 	return t.BoolProp("spacer") || (strings.TrimSpace(t.StringProp("title")) == "" && strings.TrimSpace(t.StringProp("body")) == "")
 }
 
-func checklistHasOpenItem(cl domain.Record, tasks []domain.Record, states []domain.ListState) bool {
+func checklistHasOpenItem(cl domain.Record, items, tasks []domain.Record, states []domain.ListState) bool {
 	if len(states) == 0 {
 		states = domain.DefaultTaskStates()
 	}
+	for _, it := range items {
+		if it.BoolProp("archived") || isBlankItem(it) {
+			continue
+		}
+		if strings.TrimSpace(it.StringProp("checklistId")) == cl.ID {
+			if !domain.IsTerminalState(states, itemStateName(it)) {
+				return true
+			}
+		}
+	}
 	isDefault := cl.ID == domain.DefaultTasksChecklistID || cl.BoolProp("isDefault")
 	for _, tk := range tasks {
-		if tk.BoolProp("archived") || isBlankTask(tk) {
+		if tk.BoolProp("archived") || isBlankItem(tk) {
 			continue
 		}
 		cid := strings.TrimSpace(tk.StringProp("checklistId"))
@@ -261,7 +340,7 @@ func checklistHasOpenItem(cl domain.Record, tasks []domain.Record, states []doma
 	return false
 }
 
-func checklistHasLiveAgent(ctx context.Context, st *store.Store, clRef domain.Ref, livePanes []mux.PaneInfo) bool {
+func recordHasLiveAgent(ctx context.Context, st *store.Store, ref domain.Ref, livePanes []mux.PaneInfo) bool {
 	if len(livePanes) == 0 || st == nil {
 		return false
 	}
@@ -271,7 +350,7 @@ func checklistHasLiveAgent(ctx context.Context, st *store.Store, clRef domain.Re
 			alive[p.ID] = true
 		}
 	}
-	rels, err := st.Related(ctx, clRef, "works_on")
+	rels, err := st.Related(ctx, ref, "works_on")
 	if err != nil {
 		return false
 	}
@@ -283,7 +362,7 @@ func checklistHasLiveAgent(ctx context.Context, st *store.Store, clRef domain.Re
 	return false
 }
 
-// SourceItemStillOpen reports whether a previously pulled task or checklist still has open work.
+// SourceItemStillOpen reports whether a previously pulled checklist, checklist_item, or task still has open work.
 func SourceItemStillOpen(ctx context.Context, st *store.Store, ref domain.Ref) bool {
 	if st == nil || ref.IsZero() {
 		return false
@@ -293,6 +372,30 @@ func SourceItemStillOpen(ctx context.Context, st *store.Store, ref domain.Ref) b
 		return false
 	}
 	switch ref.Kind {
+	case "checklist_item":
+		cid := strings.TrimSpace(rec.StringProp("checklistId"))
+		states := domain.DefaultTaskStates()
+		var cl domain.Record
+		if cid != "" {
+			if fetched, cerr := st.Get(ctx, domain.Ref{Kind: "checklist", ID: cid}); cerr == nil {
+				cl = fetched
+				states = domain.ChecklistStates(cl, true)
+			}
+		}
+		if !domain.IsTerminalState(states, itemStateName(rec)) {
+			return true
+		}
+		subtree := checklistItemSubtree(ctx, st, rec, cl)
+		for _, sub := range subtree[1:] {
+			if !sub.BoolProp("archived") && !isBlankItem(sub) && !domain.IsTerminalState(states, itemStateName(sub)) {
+				return true
+			}
+		}
+		return false
+	case "checklist":
+		items, _ := st.List(ctx, domain.Query{Kind: "checklist_item", Limit: 5000})
+		tasks, _ := st.List(ctx, domain.Query{Kind: "task", Limit: 5000})
+		return checklistHasOpenItem(rec, items, tasks, domain.ChecklistStates(rec, true))
 	case "task":
 		listID := domain.TaskChecklistID(rec)
 		states := domain.DefaultTaskStates()
@@ -307,18 +410,42 @@ func SourceItemStillOpen(ctx context.Context, st *store.Store, ref domain.Ref) b
 			return false
 		}
 		for _, sub := range tree[1:] {
-			if !sub.BoolProp("archived") && !isBlankTask(sub) && !domain.IsTerminalState(states, sub.StringProp("status")) {
+			if !sub.BoolProp("archived") && !isBlankItem(sub) && !domain.IsTerminalState(states, sub.StringProp("status")) {
 				return true
 			}
 		}
 		return false
-	case "checklist":
-		all, err := st.List(ctx, domain.Query{Kind: "task", Limit: 5000})
-		if err != nil {
-			return false
-		}
-		return checklistHasOpenItem(rec, all, domain.ChecklistStates(rec, true))
 	default:
 		return false
 	}
+}
+
+func checklistItemSubtree(ctx context.Context, st *store.Store, root, cl domain.Record) []domain.Record {
+	if st == nil {
+		return []domain.Record{root}
+	}
+	cid := strings.TrimSpace(root.StringProp("checklistId"))
+	q := domain.Query{Kind: "checklist_item", Limit: 5000}
+	if cid != "" {
+		q.Filters = map[string]string{"checklistId": cid}
+	}
+	all, err := st.List(ctx, q)
+	if err != nil || len(all) == 0 {
+		return []domain.Record{root}
+	}
+	active := make([]domain.Record, 0, len(all))
+	for _, it := range all {
+		if !it.BoolProp("archived") {
+			active = append(active, it)
+		}
+	}
+	var ranks map[string]int
+	if cl.ID != "" {
+		ranks = domain.TaskOrderRanks([]domain.Record{cl})
+	}
+	tree := domain.BuildTaskTree(active, ranks)
+	if sub := tree.Subtree(root.ID); len(sub) > 0 {
+		return sub
+	}
+	return []domain.Record{root}
 }
