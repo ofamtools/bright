@@ -1,4 +1,14 @@
 [
+{"version":"v0.3.317","since":"v0.3.316",
+"settings":[
+{"what":"new","now":{"id":"agent_tasks.auto_extract","title":"Find Agent Tasks Automatically","value":true}}
+,{"what":"new","now":{"id":"agent_tasks.batch_max_turns","title":"Agent Task Turns per Call","value":8}}
+,{"what":"new","now":{"id":"agent_tasks.calls_per_hour","title":"Agent Task Calls per Hour","value":60}}
+,{"what":"new","now":{"id":"agent_tasks.interval_sec","title":"Agent Task Check Interval","value":60}}
+],
+"nouns":[
+{"what":"new","now":{"id":"agent_task","title":"Agent Tasks"}}
+]},
 {"version":"v0.3.316","since":"v0.3.315",
 "keys":[
 {"what":"new","now":{"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity","when":"page==activity"}}

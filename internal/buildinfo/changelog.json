@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.317",
+  "date": "2026-12-30",
+  "summary": "AgentTask Wave 1: agent_task noun schema & background extractor worker",
+  "changes": [
+    {
+      "text": "AgentTask Wave 1: agent_task noun schema & background extractor worker",
+      "look": "Added the first-class agent_task noun (Request, Context+Evidence w/ highlights, Agent Status Updates w/ latest status badge) and a staggered background extractor worker wired into the daemon."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.316",
   "date": "2026-12-30",
   "summary": "SSOT Wave 2A: move Go page keys into minor.page.* & ratchet archtest gate",

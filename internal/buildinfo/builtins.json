@@ -1,4 +1,4 @@
-{"version":"v0.3.316",
+{"version":"v0.3.317",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity","when":"page==activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"page==activity && disabled==true"}
@@ -510,6 +510,10 @@
 ,{"id":"agent.off_limits","title":"Off Limits","value":""}
 ,{"id":"agent.trust_folders","title":"Pre-Spawn Trusted Folders Scope","value":"projects"}
 ,{"id":"agent.trust_worktrees","title":"Trust the Worktrees of Trusted Repos","value":true}
+,{"id":"agent_tasks.auto_extract","title":"Find Agent Tasks Automatically","value":true}
+,{"id":"agent_tasks.batch_max_turns","title":"Agent Task Turns per Call","value":8}
+,{"id":"agent_tasks.calls_per_hour","title":"Agent Task Calls per Hour","value":60}
+,{"id":"agent_tasks.interval_sec","title":"Agent Task Check Interval","value":60}
 ,{"id":"audio.dictation_backend","title":"Dictation: Speech-to-Text Backend","value":"auto"}
 ,{"id":"audio.dictation_default_route","title":"Dictation: Default Destination","value":"focused"}
 ,{"id":"audio.dictation_language","title":"Dictation: Language Code","value":"en"}
@@ -1722,7 +1726,8 @@
 ,{"id":"repos","title":"Repos"}
 ],
 "nouns":[
-{"id":"answer","title":"Answers"}
+{"id":"agent_task","title":"Agent Tasks"}
+,{"id":"answer","title":"Answers"}
 ,{"id":"attachment","title":"Attachments"}
 ,{"id":"binding","title":"Keybindings"}
 ,{"id":"change","title":"Changes"}
