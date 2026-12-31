@@ -825,7 +825,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if err != nil {
 			return errResp(err)
 		}
-		res := s.signals.IngestHook(context.Background(), ev)
+		res := s.signals.IngestHook(store.Capturing(context.Background()), ev)
 		if res.TookPrompt {
 			s.mux.PromptTaken(res.PaneID)
 		} else if res.EndedSession {
@@ -946,7 +946,7 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	s.updateTurn(ctx, info, plainText)
 
 	if s.signals != nil && plainText != "" {
-		s.signals.ScanScreen(ctx, info.ID, taskID, plainText, signals.NewTyping(info.Unsent, info.Box == mux.BoxUnsure))
+		s.signals.ScanScreen(store.Capturing(ctx), info.ID, taskID, plainText, signals.NewTyping(info.Unsent, info.Box == mux.BoxUnsure))
 	}
 	if statusOrMetaChanged || termChanged || info.Status == "running" {
 		s.broadcast(pushEvent{Event: "panes", PaneID: info.ID, Panes: s.mux.List()})

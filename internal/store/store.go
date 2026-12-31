@@ -604,9 +604,8 @@ func (s *Store) Relate(ctx context.Context, from domain.Ref, edge string, to dom
 		s.mu.Unlock()
 		return domain.Relation{}, err
 	}
-	s.moveEpochLocked(linked(from))
 	rel := domain.Relation{From: from, Edge: edge, To: to, Meta: meta, CreatedAt: now}
-	ev, err := s.appendEventTx(ctx, tx, "relation.created", from, map[string]any{
+	ev, err := s.logRelationTx(ctx, tx, linkKey{from, edge, to}, "relation.created", map[string]any{
 		"relation": rel,
 	})
 	if err != nil {
@@ -647,8 +646,7 @@ func (s *Store) Unrelate(ctx context.Context, from domain.Ref, edge string, to d
 		s.mu.Unlock()
 		return err
 	}
-	s.moveEpochLocked(linked(from))
-	ev, err := s.appendEventTx(ctx, tx, "relation.deleted", from, map[string]any{
+	ev, err := s.logRelationTx(ctx, tx, linkKey{from, edge, to}, "relation.deleted", map[string]any{
 		"edge": edge,
 		"to":   to,
 	})

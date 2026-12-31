@@ -11,6 +11,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/gittrack"
 	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // handleWorktreeRegister records a worktree for a pipeline run or an agent. Git says what the
@@ -82,8 +83,8 @@ func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string
 					"worktreeId": wtRec.ID,
 					"repoId":     repoRec.ID,
 				})
-				_, _ = d.store.Relate(ctx, wtRec.Ref(), EdgeHasArtifact, doc.Ref(), nil)
-				_, _ = d.store.Relate(ctx, repoRec.Ref(), EdgeHasArtifact, doc.Ref(), nil)
+				_, _ = d.store.Relate(store.Capturing(ctx), wtRec.Ref(), EdgeHasArtifact, doc.Ref(), nil)
+				_, _ = d.store.Relate(store.Capturing(ctx), repoRec.Ref(), EdgeHasArtifact, doc.Ref(), nil)
 			}
 		}
 	}

@@ -1,0 +1,23 @@
+{
+  "settings": {
+    "store.dedupe_capture_edges": {
+      "category": "system",
+      "title": "Keep One Link per Artifact Capture",
+      "description": "When a capture link already connects an artifact to the same record as a reference property, keep the named capture link. Turn off to store both links on new captures.",
+      "capture": {
+        "kinds": ["document", "code_file"],
+        "links": [
+          {"target": "pane", "property": "paneId", "edge": "captured", "incoming": true},
+          {"target": "task", "property": "taskId", "edge": "has_artifact", "incoming": true},
+          {"target": "project", "property": "projectId", "edge": "in_project"},
+          {"target": "run", "property": "runId", "edge": "produced", "incoming": true},
+          {"target": "repo", "property": "repoId", "edge": "has_artifact", "incoming": true},
+          {"target": "worktree", "property": "worktreeId", "edge": "has_artifact", "incoming": true},
+          {"target": "turn", "property": "turnId", "edge": "has_artifact", "incoming": true}
+        ]
+      },
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

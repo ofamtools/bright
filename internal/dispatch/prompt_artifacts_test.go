@@ -93,7 +93,32 @@ func TestDispatchPromptScanningAcrossAllPromptEntrypoints(t *testing.T) {
 		t.Fatalf("pane.send: %v", err)
 	}
 	assertPromptArtifactCaptured(t, f, "link", "url", "https://pane-send.example.com/spec", tk.ID, proj.ID)
-	assertPromptArtifactCaptured(t, f, "document", "path", "docs/pane-send.md", tk.ID, proj.ID)
+	doc := assertPromptArtifactCaptured(t, f, "document", "path", "docs/pane-send.md", tk.ID, proj.ID)
+	links, err := f.st.Related(ctx, doc.Ref(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for target, edge := range map[domain.Ref]string{paneRec.Ref(): "captured", tk.Ref(): "has_artifact", proj.Ref(): "in_project"} {
+		count := 0
+		for _, link := range links {
+			if link.From == target || link.To == target {
+				count++
+				if link.Edge != edge {
+					t.Errorf("extra link to %s: %+v", target, link)
+				}
+			}
+		}
+		if count != 1 {
+			t.Errorf("got %d links to %s", count, target)
+		}
+	}
+	if seen, err := f.st.EverLinked(ctx, paneRec.Ref(), "captured"); err != nil || !seen {
+		// The URL above is a link record and keeps its own history.
+		t.Fatalf("link history: %v %v", seen, err)
+	}
+	if seen, err := f.st.EverLinked(ctx, doc.Ref(), "in_project"); err != nil || seen {
+		t.Fatalf("automatic document history: %v %v", seen, err)
+	}
 
 	// 2. task.send_prompt (existing live pane)
 	if _, err := f.disp.Execute(ctx, "task.send_prompt", map[string]any{

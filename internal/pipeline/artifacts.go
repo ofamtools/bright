@@ -265,6 +265,7 @@ func RegisterArtifacts(ctx context.Context, st *store.Store, runID, taskID, pane
 		seen[p] = true
 	}
 
+	capture := store.Capturing(ctx)
 	var registered []string
 	for _, rawPath := range paths {
 		p := strings.TrimSpace(rawPath)
@@ -308,16 +309,16 @@ func RegisterArtifacts(ctx context.Context, st *store.Store, runID, taskID, pane
 			continue
 		}
 		if hasRun {
-			_, _ = st.Relate(ctx, runRec.Ref(), "produced", docRec.Ref(), nil)
+			_, _ = st.Relate(capture, runRec.Ref(), "produced", docRec.Ref(), nil)
 		}
 		if worktreeID != "" {
-			_, _ = st.Relate(ctx, domain.Ref{Kind: "worktree", ID: worktreeID}, "has_artifact", docRec.Ref(), nil)
+			_, _ = st.Relate(capture, domain.Ref{Kind: "worktree", ID: worktreeID}, "has_artifact", docRec.Ref(), nil)
 		}
 		if repoID != "" {
-			_, _ = st.Relate(ctx, domain.Ref{Kind: "repo", ID: repoID}, "has_artifact", docRec.Ref(), nil)
+			_, _ = st.Relate(capture, domain.Ref{Kind: "repo", ID: repoID}, "has_artifact", docRec.Ref(), nil)
 		}
 		if projID != "" {
-			_, _ = st.Relate(ctx, docRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: projID}, nil)
+			_, _ = st.Relate(capture, docRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: projID}, nil)
 		}
 		registered = append(registered, p)
 		if !seen[p] {

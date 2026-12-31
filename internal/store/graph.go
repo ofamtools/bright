@@ -58,6 +58,22 @@ func refEdgesForRecord(schema domain.NounSchema, rec domain.Record) []refEdge {
 // writes only the ones that came, went or have other data, so that the others keep their time and
 // the memory has nothing to do for them. It never takes away a relation that somebody made by hand.
 func syncRefRelationsTx(ctx context.Context, tx *sql.Tx, rec domain.Record, schema domain.NounSchema, now time.Time) error {
+	var rules captureSpec
+	if slices.Contains(captureDefaults.Kinds, rec.Kind) {
+		var dedupe bool
+		var err error
+		rules, dedupe, err = (tables{from: tx}).captureRules(ctx)
+		if err != nil {
+			return err
+		}
+		if !dedupe {
+			rules = captureSpec{}
+		}
+	}
+	return syncRefsTx(ctx, tx, rec, schema, now, rules)
+}
+
+func syncRefsTx(ctx context.Context, tx *sql.Tx, rec domain.Record, schema domain.NounSchema, now time.Time, rules captureSpec) error {
 	if rec.Kind == "noun" {
 		return nil
 	}
@@ -67,18 +83,24 @@ func syncRefRelationsTx(ctx context.Context, tx *sql.Tx, rec domain.Record, sche
 	}
 	ts := now.UTC().Format(time.RFC3339Nano)
 	for _, e := range refEdgesForRecord(schema, rec) {
-		meta, err := json.Marshal(map[string]any{"auto": true, "prop": e.prop})
-		if err != nil {
-			return err
+		if link, ok := rules.named(rec.Ref(), e); ok {
+			covered, err := (tables{from: tx}).covers(ctx, link)
+			if err != nil {
+				return err
+			}
+			if covered {
+				continue // a saved automatic twin, if any, is removed below
+			}
 		}
+		meta := refMeta(e.prop)
 		have, ok := saved[e]
 		delete(saved, e)
-		if ok && sameJSON(json.RawMessage(have), meta) {
+		if ok && sameJSON(json.RawMessage(have), json.RawMessage(meta)) {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT OR REPLACE INTO relations(from_kind, from_id, edge, to_kind, to_id, meta_json, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)`,
-			rec.Kind, rec.ID, e.prop, e.target.Kind, e.target.ID, string(meta), ts,
+			rec.Kind, rec.ID, e.prop, e.target.Kind, e.target.ID, meta, ts,
 		); err != nil {
 			return err
 		}
@@ -144,11 +166,17 @@ func (s *Store) BackfillRefRelations(ctx context.Context) error {
 		return err
 	}
 	now := time.Now().UTC()
+	rules, dedupe, err := (tables{from: tx}).captureRules(ctx)
+	if err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return err
+	}
+	if !dedupe {
+		rules = captureSpec{}
+	}
 	for _, rec := range all {
-		if rec.Kind == "noun" {
-			continue
-		}
-		if err := syncRefRelationsTx(ctx, tx, rec, schemaByKind[rec.Kind], now); err != nil {
+		if err := syncRefsTx(ctx, tx, rec, schemaByKind[rec.Kind], now, rules); err != nil {
 			_ = tx.Rollback()
 			s.mu.Unlock()
 			return err

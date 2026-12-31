@@ -164,7 +164,7 @@ func (d *Dispatcher) scanUserPrompt(ctx context.Context, paneID, taskID, text st
 	if ext == nil {
 		return
 	}
-	ext.ScanUserPrompt(ctx, strings.TrimSpace(paneID), strings.TrimSpace(taskID), text)
+	ext.ScanUserPrompt(store.Capturing(ctx), strings.TrimSpace(paneID), strings.TrimSpace(taskID), text)
 }
 
 // SetFocusProvider attaches an optional callback returning the currently focused
