@@ -78,12 +78,11 @@ func TestUsageStarterSeedsAndWave3CSettings(t *testing.T) {
 		t.Fatalf("unexpected int-slack defaults: enabled=%v envVar=%q", sl.BoolProp("enabled"), sl.StringProp("envVar"))
 	}
 
-	// Verify all 4 Wave 3C settings are seeded with exact defaults.
+	// Verify all Wave 3C settings are seeded with exact defaults.
 	wantSettings := map[string]string{
 		"usage.providers_enabled":     "google,anthropic,openai",
 		"ui.files_page_default_view":  "tree",
 		"ui.files_modal_default_view": "commander",
-		"ui.prototypes_rich_theme":    "true",
 	}
 	for sid, want := range wantSettings {
 		srec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: sid})

@@ -214,6 +214,7 @@ func TestMirrorSeesOutsideWritesThatGotTheNumbersOfARollback(t *testing.T) {
 		for _, end := range []string{"rollback", "failed commit"} {
 			t.Run(tc.name+" after a "+end, func(t *testing.T) {
 				mine, file := ledgerStore(t)
+				save(t, mine, domain.Ref{Kind: "setting", ID: WindowLazyKindsSetting}, map[string]any{"value": ""})
 				other := openStore(t, file)
 				a, b, c := domain.Ref{Kind: "pane", ID: "a"}, domain.Ref{Kind: "pane", ID: "b"}, domain.Ref{Kind: "pane", ID: "c"}
 				for _, ref := range []domain.Ref{a, b, c} {

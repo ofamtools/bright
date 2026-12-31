@@ -144,6 +144,7 @@ type countingShowSnapshot struct {
 }
 
 func (s *countingShowSnapshot) Epoch() int64                           { return s.epoch }
+func (s *countingShowSnapshot) Version() int64                         { return 0 }
 func (s *countingShowSnapshot) Flag(string, bool) bool                 { return true }
 func (s *countingShowSnapshot) Style(string) (string, string)          { return "◆", "cyan" }
 func (s *countingShowSnapshot) Label(ref domain.Ref) string            { return ref.ID }

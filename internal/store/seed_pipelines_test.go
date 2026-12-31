@@ -107,9 +107,15 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 		s = startMabuchii(t, path)
 		after := allRecords(t, s)
 		expected := map[domain.Ref]bool{
-			{Kind: "tag", ID: "tag-agy"}:  true,
-			{Kind: "tag", ID: "tag-neon"}: true,
-			{Kind: "tag", ID: "tag-ask"}:  true,
+			{Kind: "tag", ID: "tag-agy"}:         true,
+			{Kind: "tag", ID: "tag-neon"}:        true,
+			{Kind: "tag", ID: "tag-ask"}:         true,
+			{Kind: "tag", ID: "tag-idle"}:        true,
+			{Kind: "tag", ID: "tag-queue-idle"}:  true,
+			{Kind: "tag", ID: "tag-ready"}:       true,
+			{Kind: "tag", ID: "tag-queue-ready"}: true,
+			{Kind: "queue", ID: "queue-idle"}:    true,
+			{Kind: "queue", ID: "queue-ready"}:   true,
 		}
 		for id, want := range additions {
 			pipe := domain.Ref{Kind: "pipeline", ID: id}
@@ -133,6 +139,12 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 			}
 			// A view that nobody edited gets the parts that a new version adds to it.
 			if ref.Kind == "view" && there && catalog.ViewMark(old.Props) == old.StringProp("seeded") {
+				continue
+			}
+			if ref.Kind == "setting" && ref.ID == "ui.dot_scroll_margin" {
+				if there {
+					t.Errorf("start %d: legacy setting %s should be removed", start, ref)
+				}
 				continue
 			}
 			// A new version says more about a program, and explains a setting in other words. What stood there stays.
@@ -160,18 +172,48 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 			if ref.ID == "prompt-summary-turn" && old.StringProp("body") == turnPromptTextOld && now.StringProp("body") == turnPromptText {
 				continue
 			}
-			// A built-in key of one page went from normal into the mode of that page. Only its mode and
-			// its rank may differ, and only by what this version ships.
-			if b, ok := pageKeys[ref.ID]; ok && there && ref.Kind == "binding" && old.BoolProp("builtin") && old.StringProp("mode") == "normal" {
+			// A built-in key may move from normal into its minor.page.* mode and lose a redundant
+			// mode guard (page==<page> or focusedKind==<noun>). Only those fields may differ, and
+			// only by what this version ships.
+			if there && ref.Kind == "binding" && old.BoolProp("builtin") {
 				want := maps.Clone(old.Props)
-				want["mode"] = b.Mode
-				if now.IntProp("priority") == b.Priority {
-					want["priority"] = now.Props["priority"]
+				migrated := false
+				if b, ok := pageKeys[ref.ID]; ok && old.StringProp("mode") == "normal" {
+					want["mode"] = b.Mode
+					if now.IntProp("priority") == b.Priority {
+						want["priority"] = now.Props["priority"]
+					}
+					migrated = true
 				}
-				if !reflect.DeepEqual(want, now.Props) {
-					t.Errorf("start %d: %s has %v, want %v", start, ref, now.Props, want)
+				if def, ok := Default(ref); ok && now.StringProp("mode") == def.Mode && withoutModeGuard(def.Mode, old.StringProp("when")) == def.When && old.StringProp("when") != def.When {
+					want["when"] = def.When
+					migrated = true
 				}
-				continue
+				// Explicit built-in guard/key migrations from seed.go & seed_coordination.go.
+				switch ref.ID {
+				case "spec.lane.archive_finished":
+					if old.StringProp("when") == "page==pipelines" {
+						want["when"] = "page==lanes || page==pipelines"
+						migrated = true
+					}
+				case "spec.pane.attach":
+					if slices.Contains([]string{"focusedKind==pane", "!dotFocused", "focusedKind==pane && !dotFocused"}, old.StringProp("when")) {
+						want["when"] = "termVisible && !dotFocused"
+						migrated = true
+					}
+				case "bind.filter.mode.normal", "bind.modal.filter_mode.picker", "bind.modal.filter_mode.insert":
+					want["when"] = "filterByMode"
+					if old.StringProp("key") == "ctrl+r" && old.StringProp("action") == "ui.filter_mode.cycle" {
+						want["key"] = "ctrl+m"
+					}
+					migrated = true
+				}
+				if migrated {
+					if !reflect.DeepEqual(want, now.Props) {
+						t.Errorf("start %d: %s has %v, want %v", start, ref, now.Props, want)
+					}
+					continue
+				}
 			}
 			if !there || !reflect.DeepEqual(old.Props, now.Props) || !old.UpdatedAt.Equal(now.UpdatedAt) {
 				t.Errorf("start %d: %s was changed or is gone", start, ref)

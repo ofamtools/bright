@@ -26,7 +26,7 @@ func TestDispatchBindingGaps(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected keymap.GapReport data, got %T", res.Data)
 	}
-	if len(report.OpenLower) == 0 || len(report.OpenCtrl) == 0 || len(report.OpenFunction) == 0 {
+	if len(report.OpenLower)+len(report.MinorOnlyLower) == 0 || len(report.OpenCtrl) == 0 || len(report.OpenFunction) == 0 || len(report.PrefixBudgets) == 0 {
 		t.Fatalf("expected non-empty open key budget, got %+v", report)
 	}
 	if !strings.Contains(res.Message, "Open normal-mode keys") {

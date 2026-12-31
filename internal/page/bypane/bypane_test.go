@@ -278,9 +278,8 @@ func TestStablePanesSectionCopiesCursorAndOptOut(t *testing.T) {
 		t.Fatalf("expected exactly 1 focus bar for PANES copy, got %d:\n%s", bars, screen)
 	}
 
-	// Updating UpdatedAt flips WORKING order, while PANES order stays fixed and cursor stays on panes:pane-1.
-	d.live[0].UpdatedAt = noon.Add(10 * time.Minute)
-	d.epoch++
+	// A newer prompt turn flips WORKING order, while PANES order stays fixed and cursor stays on panes:pane-1.
+	d.add("turn", "turn-p1-new", 10*time.Minute, map[string]any{"paneId": "pane-1", "prompt": "Check the tests"})
 	p.builtAt = time.Time{}
 	p.Do(page.Settle{W: 132, H: 36}, d)
 	wantAfterTick := []string{"working:pane-1", "working:pane-3", "panes:pane-1", "panes:pane-2", "panes:pane-3"}
@@ -373,6 +372,7 @@ func TestOnlyRealQuestionsCount(t *testing.T) {
 // is marked and f hides it, and a new exchange does not take the owner away from an older one.
 func TestConversationShowsOneExchangeAtATime(t *testing.T) {
 	d := shop()
+	d.disable(domain.NestedPaneNavSetting)
 	p := open(d, 132, 40)
 	show := func() string { return strings.Join(frame(p, d, 132, 40), "\n") }
 	if got := show(); !strings.Contains(got, "3 of 3") || !strings.Contains(got, "May guests pay?") || strings.Contains(got, "Rebase onto main") {
@@ -396,6 +396,7 @@ func TestConversationShowsOneExchangeAtATime(t *testing.T) {
 // Down and up go to the next thing on the right side. Inside a long answer they scroll first.
 func TestFocusMovesThroughTheRightSide(t *testing.T) {
 	d := shop()
+	d.disable(domain.NestedPaneNavSetting)
 	d.disable(sections.BadgeSectionSetting)
 	d.disable(sections.DocRowsSetting)
 	p := open(d, 132, 30)
@@ -431,6 +432,7 @@ func TestFocusMovesThroughTheRightSide(t *testing.T) {
 // its task and its lane.
 func TestBadgesAndKeysOpenTheRightPlace(t *testing.T) {
 	d := shop()
+	d.disable(domain.NestedPaneNavSetting)
 	d.disable(sections.BadgeSectionSetting)
 	d.disable(sections.DocRowsSetting)
 	p := open(d, 132, 30)

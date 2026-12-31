@@ -420,12 +420,21 @@ func TestTaskOverviewArtifactsAndQuestionsWrapDetailsAlignedWithTitle(t *testing
 	if dp1Col != dTitleCol {
 		t.Fatalf("expected document path col=%d to match title col=%d\ntitle: %q\npath:  %q", dTitleCol, dp1Col, rows[dY], rows[dp1Y])
 	}
-	dp2Y, _ := findRow("must-wrap.md")
+	dp2Y, _ := findRow("wrap.md")
 	if dp2Y <= dp1Y {
 		t.Fatalf("expected long document path to wrap onto line 2+ (line1=%d, line2=%d):\n%s", dp1Y, dp2Y, strings.Join(rows[dY:min(sh, dY+6)], "\n"))
 	}
-	path2Trim := strings.TrimLeft(rows[dp2Y], " │")
-	if idx := strings.Index(rows[dp2Y], path2Trim); len([]rune(rows[dp2Y][:idx])) != dTitleCol {
-		t.Fatalf("wrapped document path line 2 start col=%d, want %d\nline: %q", len([]rune(rows[dp2Y][:idx])), dTitleCol, rows[dp2Y])
+	var joinedPath strings.Builder
+	for y := dp1Y; y <= dp2Y; y++ {
+		trimmed := strings.TrimSpace(strings.TrimLeft(rows[y], " │"))
+		if y > dp1Y {
+			if idx := strings.Index(rows[y], trimmed); len([]rune(rows[y][:idx])) != dTitleCol {
+				t.Fatalf("wrapped document path line %d start col=%d, want %d\nline: %q", y-dp1Y+1, len([]rune(rows[y][:idx])), dTitleCol, rows[y])
+			}
+		}
+		joinedPath.WriteString(trimmed)
+	}
+	if !strings.Contains(joinedPath.String(), "must-wrap.md") {
+		t.Fatalf("wrapped document path missing filename %q, joined=%q", "must-wrap.md", joinedPath.String())
 	}
 }

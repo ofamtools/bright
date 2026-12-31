@@ -420,6 +420,7 @@ func TestACommitIsFinishedOnlyInItsOwnWorktree(t *testing.T) {
 }
 
 func TestOnlyGitItselfCountsAsAtWork(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "")
 	top := filepath.Join(t.TempDir(), "caf\u00e9")
 	if err := os.Mkdir(top, 0o755); err != nil {
 		t.Fatal(err)

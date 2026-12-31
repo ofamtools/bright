@@ -64,6 +64,10 @@ func (s *countedSnapshot) NounVersion(kinds ...string) (n int64) {
 	return n
 }
 
+func (s *countedSnapshot) Schemas() []domain.NounSchema {
+	return []domain.NounSchema{{Kind: "task"}, {Kind: "turn"}, {Kind: "setting"}, {Kind: "lane"}, {Kind: "checklist"}}
+}
+
 // An agent that goes on writing, and a setting of another page, leave the list of tasks alone.
 func TestOtherNounsDoNotExpireTheTasks(t *testing.T) {
 	s := &countedSnapshot{&taskReadSnapshot{searchFakeSnap: &searchFakeSnap{fakeSnap: newFakeSnap()}}, map[string]int64{}}

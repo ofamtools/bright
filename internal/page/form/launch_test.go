@@ -56,6 +56,7 @@ func (s *launchSnap) Schemas() []domain.NounSchema { return nil }
 func (s *launchSnap) Flag(string, bool) bool       { return true }
 func (s *launchSnap) Now() time.Time               { return s.now }
 func (s *launchSnap) Version() int64               { return s.ver }
+func (s *launchSnap) Epoch() int64                 { return 0 }
 
 func screenText(sc *render.Screen) string {
 	w, h := sc.Size()

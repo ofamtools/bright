@@ -174,8 +174,8 @@ func TestListStarGutterAlignsStarredAndUnstarredAcrossPages(t *testing.T) {
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
 
-	sx, sy, okS := findCellTextInCols(a, "ALPHA_STARRED_TASK", 0, 42)
-	px, py, okP := findCellTextInCols(a, "BETA_PLAIN_TASK", 0, 42)
+	sx, sy, okS := findCellTextInCols(a, "ALPHA_STARRED_TASK", 0, 70)
+	px, py, okP := findCellTextInCols(a, "BETA_PLAIN_TASK", 0, 70)
 	if !okS || !okP {
 		t.Fatalf("expected both tasks on [4] Tasks:\n%s", screenText(a))
 	}

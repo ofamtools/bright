@@ -262,7 +262,7 @@ func TestUnifiedLeftRailActivePageSideNavProviders(t *testing.T) {
 	})
 
 	t.Run("Data_Explorer_nouns_without_duplicate_sidebar", func(t *testing.T) {
-		u := newSideTabsUI(t, 180, 70)
+		u := newSideTabsUI(t, 180, 85)
 		u.add("task", "t-1", map[string]any{"title": "Inspect data", "status": "todo"})
 		u.a.switchPage(pageData)
 		u.a.togglePagesAccordion()

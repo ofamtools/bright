@@ -511,6 +511,7 @@ func TestTasksOutlinerAndModalJumpRootAndViewport(t *testing.T) {
 
 	// Scrolled viewport check on both full outliner and modal (30 tasks, small height).
 	s2 := newFakeSnap()
+	s2.version = 1
 	s2.h = 14
 	for i := range 30 {
 		s2.records["task"] = append(s2.records["task"], rec("task", "t"+string(rune('A'+i/10))+string(rune('0'+i%10)), map[string]any{"title": "Task", "status": "todo", "level": 1}))

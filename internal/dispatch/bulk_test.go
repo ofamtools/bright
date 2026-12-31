@@ -317,10 +317,16 @@ func TestBulkArchiveIsOneBatch(t *testing.T) {
 	if sum := res.Done.(BulkSummary); sum.Count != 3 || len(sum.Errors) != 0 {
 		t.Fatalf("summary = %+v", sum)
 	}
+	originallyMarked := map[domain.Ref]bool{
+		{Kind: "lane", ID: "root"}:  true,
+		{Kind: "lane", ID: "other"}: true,
+		{Kind: "task", ID: "top"}:   true,
+	}
 	check := func(when string, archived bool) {
 		t.Helper()
 		for _, ref := range []domain.Ref{{Kind: "lane", ID: "root"}, {Kind: "lane", ID: "kid"}, {Kind: "lane", ID: "other"}, {Kind: "task", ID: "top"}, {Kind: "task", ID: "sub"}} {
-			if rec, err := st.Get(ctx, ref); err != nil || rec.BoolProp("archived") != archived || rec.BoolProp("marked") {
+			wantMarked := !archived && originallyMarked[ref]
+			if rec, err := st.Get(ctx, ref); err != nil || rec.BoolProp("archived") != archived || rec.BoolProp("marked") != wantMarked {
 				t.Errorf("%s: %s is %v (%v)", when, ref, rec.Props, err)
 			}
 		}

@@ -215,7 +215,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.signalsView {
 		sc := p.signalsHost.Facts(s).Cursor
-		sigs := p.sigData
+		sigs := p.signalRecords(s)
+		p.sigData = sigs
 		cur := clamp(p.cursor, len(sigs))
 		f := page.Facts{
 			Cursor: page.Cursor{

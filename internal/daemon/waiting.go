@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/store"
 )
@@ -220,6 +221,8 @@ func (w *waiting) reply(req rpcReq) (resp rpcResp, ok bool) {
 		out = map[string]any{"stopping": true}
 	case "mux.list":
 		out = w.mux.List()
+	case "mux.subagents":
+		out = []domain.Subagent{}
 	case "agent.hook", "agent.event", "subscribe", "subscribe_app": // who sends these does not read an error
 		<-w.next
 		return resp, false

@@ -40,9 +40,10 @@ import (
 // A frame takes what the window has: it asks no table and no daemon (TestFramesReadNoTables and
 // TestDrawingNeverWaitsForTheDaemon). It is written in one go, and only the cells that changed.
 type App struct {
-	projecting     bool    // this window has an event loop to receive background results
-	savesLater     bool    // it also shows what came of a write; without one, whoever writes waits
-	projectionSize *[3]int // main width, height and full width captured for a worker
+	projecting     bool      // this window has an event loop to receive background results
+	savesLater     bool      // it also shows what came of a write; without one, whoever writes waits
+	liveOut        io.Writer // non-nil only while Run() owns the terminal stdout
+	projectionSize *[3]int   // main width, height and full width captured for a worker
 
 	daemonBlockerSince time.Time
 
@@ -350,8 +351,8 @@ func (a *App) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("enter raw mode: %w", err)
 	}
-	a.projecting, a.savesLater = true, true
-	defer func() { a.projecting, a.savesLater = false, false }()
+	a.projecting, a.savesLater, a.liveOut = true, true, os.Stdout
+	defer func() { a.projecting, a.savesLater, a.liveOut = false, false, nil }()
 	kbProtocolEnabled := false
 	defer func() {
 		a.saveComposerDraft()

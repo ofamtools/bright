@@ -49,7 +49,7 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 		key  string
 		page pageID
 		text string
-	}{{")", pageQueues, "There is no queue yet"}, {")", pageDirty, "could not be read"}, {")", pageWorktrees, "◇ waiting"}, {")", pageRepos, "└ "}, {")", pageWhatsNew, "New and broken"}, {")", pageCoordination, "New cart"}, {"(", pageWhatsNew, "New and broken"}, {"(", pageRepos, "└ "}, {"(", pageWorktrees, "NOT MERGED"}} {
+	}{{")", pageQueues, "Idle Work Queue"}, {")", pageDirty, "could not be read"}, {")", pageWorktrees, "◇ waiting"}, {")", pageRepos, "└ "}, {")", pageWhatsNew, "New and broken"}, {")", pageCoordination, "New cart"}, {"(", pageWhatsNew, "New and broken"}, {"(", pageRepos, "└ "}, {"(", pageWorktrees, "NOT MERGED"}} {
 		u.press(step.key)
 		on(step.page, step.text)
 		if !strings.Contains(top(), "Coordination") || !strings.Contains(top(), "Worktrees") || !strings.Contains(top(), "Repos") {

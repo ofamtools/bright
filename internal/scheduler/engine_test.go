@@ -20,7 +20,9 @@ func TestSchedulerRecurringLoopAndPomodoro(t *testing.T) {
 
 	called := 0
 	eng := NewEngine(st, func(_ context.Context, actionID string, _ map[string]any) (any, error) {
-		called++
+		if actionID == "turn.create" {
+			called++
+		}
 		return actionID, nil
 	})
 

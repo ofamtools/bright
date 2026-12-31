@@ -49,6 +49,7 @@ func wants(t *testing.T, screen string, has []string, hasNot ...string) {
 // questions (each a query), its project (a value through a reference), then every property.
 func TestTaskShowIsDrawnFromItsViewRecord(t *testing.T) {
 	a, _ := viewRig(t)
+	a.SetSize(140, 56)
 	wants(t, frame(a), []string{
 		"Ship the view record", " in_progress ", " p0 ", " Alpha ", "Layouts are data, and one renderer draws them all.",
 		"SUBTASKS (1)", "Write the renderer", "LANES (2)", "second lane", "feat/view-record",

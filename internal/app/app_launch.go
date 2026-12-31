@@ -260,18 +260,21 @@ func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, 
 		return
 	}
 	a.reloadCache()
+	target := a.ui.panesPage()
 	if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
-		a.tell(pageAgents, agents.Jump(rec.ID))
+		a.tell(target, agents.Jump(rec.ID))
 	}
 	if a.stayOnTasksOnSpawn() {
-		a.ui.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 42)+" ("+a.wayToPage(pageAgents)+": Agents)", false)
+		a.ui.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 42)+" ("+a.wayToPage(target)+": "+pageName(target)+")", false)
 		return
 	}
-	if !a.ui.onPage(pageAgents) {
+	if !a.ui.onPage(target) {
 		a.pushNavHistory()
-		a.ui.standOn(pageAgents)
+		a.ui.standOn(target)
 	}
-	a.tell(pageAgents, agents.Terminals())
+	if target == pageAgents {
+		a.tell(pageAgents, agents.Terminals())
+	}
 	a.ui.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 48), false)
 }
 

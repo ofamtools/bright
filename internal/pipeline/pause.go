@@ -90,7 +90,9 @@ func (e *Engine) waitIfPaused(ctx context.Context, runRef domain.Ref, nextStepNa
 			return nil
 		}
 
-		e.persistRun(ctx, runRef, "paused", nextStepName, "Paused before "+nextStepName+" — press P or run pipeline.resume to continue", logs)
+		if e.IsPaused(runID) {
+			e.persistRun(ctx, runRef, "paused", nextStepName, "Paused before "+nextStepName+" — press P or run pipeline.resume to continue", logs)
+		}
 
 		// Also listen for external store status transitions back to "running" (cross-process resume).
 		storeWake := make(chan struct{}, 1)
@@ -108,6 +110,7 @@ func (e *Engine) waitIfPaused(ctx context.Context, runRef domain.Ref, nextStepNa
 		ticker := time.NewTicker(250 * time.Millisecond)
 
 		var waitErr error
+		resumed := false
 		doneWait := false
 		for !doneWait {
 			select {
@@ -115,11 +118,13 @@ func (e *Engine) waitIfPaused(ctx context.Context, runRef domain.Ref, nextStepNa
 				waitErr = ctx.Err()
 				doneWait = true
 			case <-waitCh:
+				resumed = true
 				doneWait = true
 			case <-storeWake:
 				if e.store != nil {
 					if rec, err := e.store.Get(ctx, runRef); err == nil && rec.StringProp("status") == "running" {
 						e.Resume(runID)
+						resumed = true
 						doneWait = true
 					}
 				}
@@ -127,6 +132,7 @@ func (e *Engine) waitIfPaused(ctx context.Context, runRef domain.Ref, nextStepNa
 				if e.store != nil {
 					if rec, err := e.store.Get(ctx, runRef); err == nil && rec.StringProp("status") == "running" {
 						e.Resume(runID)
+						resumed = true
 						doneWait = true
 					}
 				}
@@ -138,6 +144,9 @@ func (e *Engine) waitIfPaused(ctx context.Context, runRef domain.Ref, nextStepNa
 		}
 		if waitErr != nil {
 			return waitErr
+		}
+		if resumed && !e.IsPaused(runID) {
+			return nil
 		}
 	}
 }

@@ -136,12 +136,28 @@ func TestAnOldSummaryComesBackFromTheHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cur, err := r.st.Get(t.Context(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answerOf := func(rec domain.Record) string {
+		if rec.StringProp("prompt") == "" {
+			rec = rec.Clone()
+			rec.Props["prompt"] = cur.Props["prompt"]
+		}
+		return domain.SummaryAnswer(rec)
+	}
+	undid := false
 	for _, step := range steps {
-		if domain.SummaryAnswer(step.After) == "New" && domain.SummaryAnswer(step.Before) == "Old" {
+		if answerOf(step.After) == "New" && answerOf(step.Before) == "Old" {
 			if _, err := r.st.UndoFieldChange(t.Context(), ref, step.Seq, "summary"); err != nil {
 				t.Fatal(err)
 			}
+			undid = true
 		}
+	}
+	if !undid {
+		t.Fatalf("did not find Old -> New summary change in history: %+v", steps)
 	}
 	r.patch("t", map[string]any{"response": "It went on."})
 	if r.after(0); r.summary("t") != "Old" {

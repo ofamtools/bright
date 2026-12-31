@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -364,7 +363,9 @@ func (a *App) sayWorking(sp catalog.ActionSpec) {
 	a.ui.setStatus(sp.Title+"…", false)
 	if w, h := a.screen.Size(); h > 0 {
 		a.drawBottomBar(w, h-1, a.ui.currentPalette(), a.currentFacts())
-		a.screen.Flush(os.Stdout)
+		if a.liveOut != nil {
+			a.screen.Flush(a.liveOut)
+		}
 	}
 }
 

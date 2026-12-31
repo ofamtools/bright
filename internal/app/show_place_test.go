@@ -44,8 +44,13 @@ func TestADotOpensWhereItsNounSays(t *testing.T) {
 		h.focusDot(dotsPeer)
 		h.press("enter")
 		h.wantNoDot()
-		if rec, _ := h.a.focusedRecord(); h.a.ui.currentPage() != pageID(place) || rec.Ref() != dotsPeer {
-			t.Fatalf("on %s with %s, want the task on %s", h.a.ui.currentPage(), rec.Ref(), place)
+		got := h.a.showRef()
+		if place != domain.HomeShow {
+			rec, _ := h.a.focusedRecord()
+			got = rec.Ref()
+		}
+		if h.a.ui.currentPage() != pageID(place) || got != dotsPeer {
+			t.Fatalf("on %s with %s, want the task on %s", h.a.ui.currentPage(), got, place)
 		}
 	}
 }
