@@ -75,9 +75,6 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedHelperHelp(ctx, s); err != nil {
 		return err
 	}
-	if err := seedTagPrograms(ctx, s); err != nil {
-		return err
-	}
 	if err := seedCodeFileDefaults(ctx, s); err != nil {
 		return err
 	}

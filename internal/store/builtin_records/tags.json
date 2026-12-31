@@ -65,6 +65,31 @@
   },
   "records": {
     "tag": {
+      "tag-agy": {
+        "color": "violet",
+        "description": "Agents for this start with Antigravity",
+        "name": "agy",
+        "profileId": "agy-neon"
+      },
+      "tag-neon": {
+        "color": "cyan",
+        "description": "Agents for this start with Antigravity Neon",
+        "name": "neon",
+        "profileId": "agy-neon"
+      },
+      "tag-ask": {
+        "color": "amber",
+        "description": "Also saves the text under My Questions",
+        "makes": "question",
+        "makesWith": {
+          "direction": "from_user",
+          "questionKind": "my_question",
+          "status": "open"
+        },
+        "name": "ask",
+        "spawnsPane": true,
+        "worksOn": "task,checklist_item"
+      },
       "tag-ask-small": {
         "color": "amber",
         "description": "Creates a small My Question and spawns an agent pane to answer it",
