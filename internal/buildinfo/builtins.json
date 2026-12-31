@@ -1,4 +1,4 @@
-{"version":"v0.3.369",
+{"version":"v0.3.370",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -227,7 +227,6 @@
 ,{"id":"bind.data.scope","title":"next scope","action":"ui.page.command","key":"m","mode":"minor.page.data.table"}
 ,{"id":"bind.data.sort","title":"sort","action":"ui.page.command","key":"~","mode":"minor.page.data.table"}
 ,{"id":"bind.data.sort_alt","title":"sort","action":"ui.page.command","key":"alt+s","mode":"minor.page.data.table"}
-,{"id":"bind.data.table.open","title":"open record","action":"ui.page.command","key":"enter","mode":"minor.page.data.table"}
 ,{"id":"bind.data.to_nouns","title":"to the nouns","action":"ui.page.command","key":"tab","mode":"minor.page.data.table"}
 ,{"id":"bind.data.to_table","title":"to the table","action":"ui.page.command","key":"tab","mode":"minor.page.data.nouns"}
 ,{"id":"bind.data.widen_column","title":"widen column","action":"ui.page.command","key":"+","mode":"minor.page.data.table"}

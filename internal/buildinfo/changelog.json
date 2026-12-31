@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.370",
+  "date": "2026-12-31",
+  "summary": "Fix CI App tests panic, 10m timeout (4.6x faster seeding), and 8 production bugs",
+  "changes": [
+    {
+      "text": "Fix CI App tests panic, 10m timeout (4.6x faster seeding), and 8 production bugs",
+      "look": "Fixes the Part 3 nil-pointer panic, speeds up SeedDefaults 3.4-4.6x to eliminate the 10-minute CI timeout, and fixes 8 production bugs plus Wave 1-3 test expectations across internal/app and internal/"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.369",
   "date": "2026-12-31",
   "summary": "Fix CI archtest (TestPageSwitchBindingHygiene + v0.3.367 ratchets re-baseline)",
