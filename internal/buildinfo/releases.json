@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.376","since":"v0.3.375",
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_fit_cards_to_viewport","title":"Dashboard Fit Cards & Pagers to Screen","value":true}}
+]},
 {"version":"v0.3.375","since":"v0.3.374"},
 {"version":"v0.3.374","since":"v0.3.373",
 "keys":[

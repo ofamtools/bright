@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.376",
+  "date": "2026-12-31",
+  "summary": "Keep Dashboard cards and bottom pagers visible on phone/short viewports",
+  "changes": [
+    {
+      "text": "Keep Dashboard cards and bottom pagers visible on phone/short viewports",
+      "look": "On short viewports, Dashboard now shortens card page sizes to fit the screen and frames the focused card near the top (1 line padding) when paging Next/Prev so bottom pagers stay visible (opt-out: ui."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.375",
   "date": "2026-12-31",
   "summary": "Delete obsolete cmd/bright entrypoint and legacy bright binary probes (Wave B2)",
