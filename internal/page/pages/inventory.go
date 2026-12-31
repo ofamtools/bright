@@ -15,7 +15,20 @@ type item struct {
 	pinned, unread, hidden                          bool
 }
 
-func (r item) custom() bool { return r.record.Kind == "page" }
+func (r item) custom() bool        { return r.record.Kind == "page" }
+func (r item) rec() domain.Record  { return r.record }
+func (r item) key() string         { return r.name }
+func (r item) titleText() string   { return r.title }
+func (r item) summaryText() string { return r.summary }
+func (r item) bodyText() string    { return r.body }
+func (r item) slugText() string    { return r.slug }
+func (r item) kindText() string    { return r.kind }
+func (r item) settingKey() string  { return r.setting }
+func (r item) isPinned() bool      { return r.pinned }
+func (r item) isUnread() bool      { return r.unread }
+func (r item) isHidden() bool      { return r.hidden }
+func (r item) markHidden() item    { r.hidden = true; return r }
+
 func (r item) matches(i int) bool {
 	switch i {
 	case 1:
@@ -30,6 +43,49 @@ func (r item) matches(i int) bool {
 		return r.hidden
 	}
 	return true
+}
+
+func (r item) matchesSearch(matcher domain.FilterMatcher) bool {
+	if matcher.IsEmpty() {
+		return true
+	}
+	// A whole status word selects that state, even in substring and fuzzy modes.
+	for i, negative := range []string{labels.Unpinned, labels.Read, labels.Visible} {
+		if strings.EqualFold(matcher.Query(), labels.Facets[i+3]) && !r.matches(i+3) ||
+			strings.EqualFold(matcher.Query(), negative) && r.matches(i+3) {
+			return false
+		}
+	}
+	states := []string{r.title, r.name, r.slug, r.summary, r.body, r.kind, r.record.StringProp("pageKind")}
+	for i, negative := range []string{labels.Unpinned, labels.Read, labels.Visible} {
+		if r.matches(i + 3) {
+			states = append(states, labels.Facets[i+3])
+		} else {
+			states = append(states, negative)
+		}
+	}
+	_, ok := matcher.MatchFields(r.title, r.name, strings.Join(states, " "))
+	return ok
+}
+
+func (r item) compare(other item, sortMode int) int {
+	if sortMode == 0 && r.pinned != other.pinned {
+		if r.pinned {
+			return -1
+		}
+		return 1
+	}
+	if sortMode <= 1 {
+		if n := other.record.UpdatedAt.Compare(r.record.UpdatedAt); n != 0 {
+			return n
+		}
+	}
+	if sortMode == 3 {
+		if n := cmp.Compare(r.kind, other.kind); n != 0 {
+			return n
+		}
+	}
+	return cmp.Or(cmp.Compare(strings.ToLower(r.title), strings.ToLower(other.title)), cmp.Compare(r.name, other.name))
 }
 
 func setting(s page.Snapshot, id string) string {
@@ -53,26 +109,11 @@ func (p *Page) refresh(s page.Snapshot, keep bool) {
 	on := func(id string) bool { return s.Flag(id, true) }
 	matcher := p.search.Matcher(s, "page")
 	add := func(r item) {
-		r.hidden = r.hidden || order.IsHidden(r.name)
-		if !matcher.IsEmpty() {
-			// A whole status word selects that state, even in substring and fuzzy modes.
-			for i, negative := range []string{labels.Unpinned, labels.Read, labels.Visible} {
-				if strings.EqualFold(matcher.Query(), labels.Facets[i+3]) && !r.matches(i+3) ||
-					strings.EqualFold(matcher.Query(), negative) && r.matches(i+3) {
-					return
-				}
-			}
-			states := []string{r.title, r.name, r.slug, r.summary, r.body, r.kind, r.record.StringProp("pageKind")}
-			for i, negative := range []string{labels.Unpinned, labels.Read, labels.Visible} {
-				if r.matches(i + 3) {
-					states = append(states, labels.Facets[i+3])
-				} else {
-					states = append(states, negative)
-				}
-			}
-			if _, ok := matcher.MatchFields(r.title, r.name, strings.Join(states, " ")); !ok {
-				return
-			}
+		if order.IsHidden(r.key()) {
+			r = r.markHidden()
+		}
+		if !r.matchesSearch(matcher) {
+			return
 		}
 		for i := range p.counts {
 			if r.matches(i) {
@@ -90,36 +131,18 @@ func (p *Page) refresh(s page.Snapshot, keep bool) {
 	for r := range s.Records("page") {
 		add(item{record: r, name: "page:" + r.ID, slug: cmp.Or(r.StringProp("slug"), r.ID), title: cmp.Or(r.StringProp("title"), r.Title()), summary: r.StringProp("summary"), body: r.StringProp("body"), kind: labels.Facets[1], pinned: r.BoolProp("pinned"), unread: r.BoolProp("unread"), hidden: !domain.PageVisible(r)})
 	}
-	slices.SortFunc(p.rows, func(a, b item) int {
-		if p.sort == 0 && a.pinned != b.pinned {
-			if a.pinned {
-				return -1
-			}
-			return 1
-		}
-		if p.sort <= 1 {
-			if n := b.record.UpdatedAt.Compare(a.record.UpdatedAt); n != 0 {
-				return n
-			}
-		}
-		if p.sort == 3 {
-			if n := cmp.Compare(a.kind, b.kind); n != 0 {
-				return n
-			}
-		}
-		return cmp.Or(cmp.Compare(strings.ToLower(a.title), strings.ToLower(b.title)), cmp.Compare(a.name, b.name))
-	})
+	slices.SortFunc(p.rows, func(a, b item) int { return a.compare(b, p.sort) })
 	at := 0
 	if keep {
 		at = p.at
 	}
 	for i, r := range p.rows {
-		if keep && r.name == before.name {
+		if keep && r.key() == before.key() {
 			at = i
 		}
 	}
 	for name := range p.marked {
-		if !slices.ContainsFunc(p.rows, func(r item) bool { return r.name == name }) {
+		if !slices.ContainsFunc(p.rows, func(r item) bool { return r.key() == name }) {
 			delete(p.marked, name)
 		}
 	}

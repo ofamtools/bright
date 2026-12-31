@@ -58,7 +58,7 @@ func (p *Page) Facts(_ page.Snapshot) page.Facts {
 		Cursor: page.Cursor{At: p.at, Size: len(p.rows), Columns: p.columns, Chrome: p.chrome, RowHeight: p.height, InHistory: true, ViewTop: p.top, ViewBottom: min(len(p.rows), p.top+p.capacity()) - 1, HasViewport: len(p.rows) > 0}}
 	f.SetAcross(p.at % p.columns)
 	if row, ok := p.chosen(); ok && row.custom() {
-		f.Focused, f.HasFocused = row.record, true
+		f.Focused, f.HasFocused = row.rec(), true
 	}
 	return f
 }
@@ -100,7 +100,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.search.Do(page.Search{Op: "clear"})
 			p.refresh(s, false)
 			for i, r := range p.rows {
-				if r.custom() && r.record.ID == e.Record.ID {
+				if r.custom() && r.rec().ID == e.Record.ID {
 					p.selectAt(i)
 					break
 				}
@@ -167,42 +167,42 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
 	case "open":
 		if row.custom() {
-			return []page.Effect{page.Bound{Action: "page.open", Args: map[string]any{"id": row.record.ID}}}
+			return []page.Effect{page.Bound{Action: "page.open", Args: map[string]any{"id": row.rec().ID}}}
 		}
-		return []page.Effect{page.GoTo{Page: row.slug}}
+		return []page.Effect{page.GoTo{Page: row.slugText()}}
 	case "edit":
 		if row.custom() {
-			return []page.Effect{page.Form{Record: row.record}}
+			return []page.Effect{page.Form{Record: row.rec()}}
 		}
-		if r, ok := s.Record(domain.Ref{Kind: "setting", ID: row.setting}); ok {
+		if r, ok := s.Record(domain.Ref{Kind: "setting", ID: row.settingKey()}); ok {
 			return []page.Effect{page.Form{Record: r}}
 		}
 	case "mark":
-		if p.marked[row.name] {
-			delete(p.marked, row.name)
+		if p.marked[row.key()] {
+			delete(p.marked, row.key())
 		} else {
-			p.marked[row.name] = true
+			p.marked[row.key()] = true
 		}
 	case "pin", "hide", "duplicate":
 		var effects []page.Effect
 		for _, r := range p.rows {
-			if len(p.marked) > 0 && !p.marked[r.name] || len(p.marked) == 0 && r.name != row.name {
+			if len(p.marked) > 0 && !p.marked[r.key()] || len(p.marked) == 0 && r.key() != row.key() {
 				continue
 			}
 			if name == "duplicate" {
 				if r.custom() {
-					effects = append(effects, page.Run{Action: "record.duplicate", Args: map[string]any{"kind": "page", "id": r.record.ID}})
+					effects = append(effects, page.Run{Action: "record.duplicate", Args: map[string]any{"kind": "page", "id": r.rec().ID}})
 				}
 				continue
 			}
 			action := name
-			if action == "pin" && r.pinned {
+			if action == "pin" && r.isPinned() {
 				action = "unpin"
 			}
-			if action == "hide" && r.hidden {
+			if action == "hide" && r.isHidden() {
 				action = "show"
 			}
-			effects = append(effects, page.Run{Action: "page." + action, Args: map[string]any{"page": r.name}})
+			effects = append(effects, page.Run{Action: "page." + action, Args: map[string]any{"page": r.key()}})
 		}
 		clear(p.marked)
 		return effects

@@ -306,12 +306,15 @@ func (in PageListInput) OrderRows() []PageRow {
 	return append(PageList(in), in.away...)
 }
 
+func (in PageListInput) awayRows() []PageRow       { return in.away }
+func (in PageListInput) isPinned(name string) bool { return slices.Contains(in.pins, name) }
+
 // PageList is the list of pages in the order in which it is shown.
 func PageList(in PageListInput) []PageRow {
 	rows := make([]PageRow, 0, len(in.Main)+len(in.Pinned)+16)
 	// Both sets belong in the same section; the pin is an attribute of a row.
 	seen := make(map[string]bool, len(in.Main)+len(in.Pinned))
-	for _, row := range in.away {
+	for _, row := range in.awayRows() {
 		if row.Kind == "builtin" {
 			seen[RowName(row)] = true
 		}
@@ -323,7 +326,7 @@ func PageList(in PageListInput) []PageRow {
 		}
 		seen[token] = true
 		row := PageRow{Group: PagesMain, Kind: "builtin", ID: p.ID, Title: p.Title, Icon: p.Icon, Key: p.Key, Token: p.Token}
-		row.Pinned = i >= len(in.Main) || slices.Contains(in.pins, RowName(row))
+		row.Pinned = i >= len(in.Main) || in.isPinned(RowName(row))
 		switch p.ID {
 		case "agents":
 			row.Working, row.Waiting = countPanes(in.Panes, func(PaneWork) bool { return true })
@@ -344,9 +347,9 @@ func PageList(in PageListInput) []PageRow {
 			rows = append(rows, taskRows(in)...)
 		}
 	}
-	fresh := newPageRows(in)
+	fresh := in.newPageRows()
 	rows = append(rows, fresh...)
-	rows = append(rows, customPageRows(in, fresh)...)
+	rows = append(rows, in.customPageRows(fresh)...)
 	return rows
 }
 
@@ -356,7 +359,7 @@ func PageVisible(rec Record) bool {
 }
 
 // customPageRows fills the optional section only after reserving the agent tabs.
-func customPageRows(in PageListInput, fresh []PageRow) []PageRow {
+func (in PageListInput) customPageRows(fresh []PageRow) []PageRow {
 	if in.CustomMode != "pinned_only" && in.CustomMode != "pinned_then_recent" {
 		return nil
 	}
@@ -404,7 +407,7 @@ func customRow(group string, rec Record, signs bool) PageRow {
 }
 
 // newPageRows are the pages of agents: what you have not opened first, the newest on top.
-func newPageRows(in PageListInput) []PageRow {
+func (in PageListInput) newPageRows() []PageRow {
 	if !in.NewTabs {
 		return nil
 	}

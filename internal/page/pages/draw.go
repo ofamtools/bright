@@ -100,21 +100,22 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 func (p *Page) card(c page.Canvas, b render.Rect, i int, now time.Time) {
 	sc, pal, r := c.Screen, c.Palette, p.rows[i]
+	rec := r.rec()
 	edge, bg := pal.Border, pal.Surface
 	if i == p.at {
 		edge, bg = pal.Focus, pal.FocusBg
 	}
-	sc.AddHit(render.HitZone{Rect: b, Scope: "page", Kind: "pages.card", ID: r.name, Index: i})
+	sc.AddHit(render.HitZone{Rect: b, Scope: "page", Kind: "pages.card", ID: r.key(), Index: i})
 	gutter := "  "
-	if r.record.BoolProp("starred") {
+	if rec.BoolProp("starred") {
 		gutter = "★ "
 	}
-	if p.marked[r.name] {
+	if p.marked[r.key()] {
 		gutter = "✓ "
 	}
 	age := ""
-	if !r.record.UpdatedAt.IsZero() {
-		age = domain.ShortAge(now.Sub(r.record.UpdatedAt))
+	if !rec.UpdatedAt.IsZero() {
+		age = domain.ShortAge(now.Sub(rec.UpdatedAt))
 	}
 	x, y, end := b.X+1, b.Y+1, b.X+b.W-1
 	if b.H == 1 {
@@ -122,35 +123,36 @@ func (p *Page) card(c page.Canvas, b render.Rect, i int, now time.Time) {
 		if i == p.at {
 			sc.DrawText(b.X, b.Y, 1, "▎", edge, bg, vt.AttrBold)
 		}
-		sc.DrawTruncated(x, b.Y, b.W/2, gutter+r.title, pal.Text, bg, vt.AttrBold)
+		sc.DrawTruncated(x, b.Y, b.W/2, gutter+r.titleText(), pal.Text, bg, vt.AttrBold)
 		x += b.W / 2
 		y = b.Y
 	} else {
 		sc.DrawBox(b, edge, bg, true)
-		sc.DrawTruncated(x, y, end-x, gutter+r.title, pal.Text, bg, vt.AttrBold)
-		sc.DrawTruncated(x, y+2, end-x, strings.Join(strings.Fields(cmp.Or(r.summary, r.body)), " "), pal.TextDim, bg, 0)
-		sc.DrawTruncated(x, y+4, end-x-5, r.slug, pal.Muted, bg, 0)
+		sc.DrawTruncated(x, y, end-x, gutter+r.titleText(), pal.Text, bg, vt.AttrBold)
+		sc.DrawTruncated(x, y+2, end-x, strings.Join(strings.Fields(cmp.Or(r.summaryText(), r.bodyText())), " "), pal.TextDim, bg, 0)
+		sc.DrawTruncated(x, y+4, end-x-5, r.slugText(), pal.Muted, bg, 0)
 		sc.DrawTruncated(end-4, y+4, 4, age, pal.Cyan, bg, 0)
 		y++
 	}
-	pos := sc.DrawBadgeHitZone(x, y, end, r.kind, pal.Bg, pal.Sky, true, "page", "pages.badge", "open", i) + 1
-	if r.pinned {
+	pos := sc.DrawBadgeHitZone(x, y, end, r.kindText(), pal.Bg, pal.Sky, true, "page", "pages.badge", "open", i) + 1
+	if r.isPinned() {
 		pos = sc.DrawBadgeHitZone(pos, y, end, labels.Pinned, pal.Bg, pal.Amber, true, "page", "pages.badge", "pin", i) + 1
 	}
 	if b.H > 1 {
 		pos = x
 		y += 2
 	}
-	if r.unread {
+	if r.isUnread() {
 		pos = sc.DrawBadgeHitZone(pos, y, end, labels.New, pal.Bg, pal.Emerald, true, "page", "pages.badge", "open", i) + 1
 	}
-	if r.hidden {
+	if r.isHidden() {
 		sc.DrawBadgeHitZone(pos, y, end, labels.Facets[5], pal.Bg, pal.TextDim, true, "page", "pages.badge", "hide", i)
 	}
 }
 
 func (p *Page) inspector(c page.Canvas, b render.Rect, r item) {
 	sc, pal := c.Screen, c.Palette
+	rec := r.rec()
 	if b.H < 3 {
 		return
 	}
@@ -162,7 +164,7 @@ func (p *Page) inspector(c page.Canvas, b render.Rect, r item) {
 			y++
 		}
 	}
-	line(r.title, pal.Cyan)
+	line(r.titleText(), pal.Cyan)
 	ids := []string{"open", "pin", "hide", "edit", "mark"}
 	if r.custom() {
 		ids = append(ids, "duplicate")
@@ -173,11 +175,11 @@ func (p *Page) inspector(c page.Canvas, b render.Rect, r item) {
 		}
 		key := id
 		switch {
-		case id == "pin" && r.pinned:
+		case id == "pin" && r.isPinned():
 			key = "unpin"
-		case id == "hide" && r.hidden:
+		case id == "hide" && r.isHidden():
 			key = "show"
-		case id == "mark" && p.marked[r.name]:
+		case id == "mark" && p.marked[r.key()]:
 			key = "unmark"
 		}
 		col := i % 3
@@ -191,27 +193,27 @@ func (p *Page) inspector(c page.Canvas, b render.Rect, r item) {
 		}
 	}
 	meta := func(k, v string) { line(fmt.Sprintf("%-9s %s", k, v), pal.TextDim) }
-	meta(labels.Kind, cmp.Or(r.record.StringProp("pageKind"), r.kind))
-	meta(labels.Slug, r.slug)
-	if !r.record.CreatedAt.IsZero() {
-		meta(labels.Created, r.record.CreatedAt.Local().Format("2006-01-02 15:04"))
+	meta(labels.Kind, cmp.Or(rec.StringProp("pageKind"), r.kindText()))
+	meta(labels.Slug, r.slugText())
+	if !rec.CreatedAt.IsZero() {
+		meta(labels.Created, rec.CreatedAt.Local().Format("2006-01-02 15:04"))
 	}
-	if !r.record.UpdatedAt.IsZero() {
-		meta(labels.Updated, r.record.UpdatedAt.Local().Format("2006-01-02 15:04"))
+	if !rec.UpdatedAt.IsZero() {
+		meta(labels.Updated, rec.UpdatedAt.Local().Format("2006-01-02 15:04"))
 	}
 	if r.custom() {
 		for _, key := range []string{"author", "source", "status", "url"} {
-			if v := r.record.StringProp(key); v != "" {
+			if v := rec.StringProp(key); v != "" {
 				meta(key, v)
 			}
 		}
 	}
-	for _, text := range render.Wrap(r.summary, end-x) {
+	for _, text := range render.Wrap(r.summaryText(), end-x) {
 		line(text, pal.Text)
 	}
-	if r.body != "" && y < bottom {
+	if r.bodyText() != "" && y < bottom {
 		line(labels.Preview, pal.Emerald)
-		for _, text := range render.Wrap(r.body, end-x) {
+		for _, text := range render.Wrap(r.bodyText(), end-x) {
 			line(text, pal.TextDim)
 			if y >= bottom {
 				break

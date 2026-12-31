@@ -85,7 +85,7 @@ func TestSideTabsFollowTheSizeOfTheWindow(t *testing.T) {
 
 	u.press("g", "\\")
 	u.wantWidth(0) // it lies over the page
-	for h := 29; h <= 32; h++ {
+	for h := 30; h <= 33; h++ {
 		u.resize(80, h)
 		u.a.screen.Invalidate()
 		u.wantSide(22, "1 Focus", "● Audit")
