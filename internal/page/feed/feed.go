@@ -506,7 +506,7 @@ func (p *Page) column(step int, s page.Snapshot) []page.Effect {
 		return nil
 	}
 	if rec.Kind == "turn" {
-		if _, status, ok := p.pageTurn(rec, step, s); ok {
+		if _, status, ok := p.pageTurn(rec, step, nil, s); ok {
 			return []page.Effect{page.Status{Text: status}}
 		}
 	}
@@ -732,13 +732,17 @@ func (p *Page) setExpanded(id string, on bool) {
 	}
 }
 
-func (p *Page) pageTurn(rec domain.Record, delta int, s page.Snapshot) (domain.Record, string, bool) {
+func (p *Page) pageTurn(rec domain.Record, delta int, turns []domain.Record, s page.Snapshot) (domain.Record, string, bool) {
 	pid := rec.StringProp("paneId")
 	if pid == "" {
 		return rec, "", false
 	}
-	turns, cur := p.cardTurns(rec, s)
-	if len(turns) <= 1 {
+	listed := p.turnGroups(s).of(pid)
+	if turns == nil {
+		turns = listed
+	}
+	cur := turnOffset(turns, rec)
+	if cur < 0 || len(turns) <= 1 {
 		return rec, "", false
 	}
 	next := cur
@@ -747,7 +751,9 @@ func (p *Page) pageTurn(rec domain.Record, delta int, s page.Snapshot) (domain.R
 	} else if delta > 0 {
 		next = clamp(cur-1, len(turns))
 	}
-	p.paneTurnIdx[pid] = next
+	if at := turnOffset(listed, turns[next]); at >= 0 {
+		p.paneTurnIdx[pid] = at
+	}
 	msg := fmt.Sprintf("Turn %d/%d (h/l page)", len(turns)-next, len(turns))
 	return turns[next], msg, true
 }

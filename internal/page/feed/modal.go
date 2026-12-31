@@ -24,17 +24,20 @@ import (
 // Card is the 70%x70% expanded card/pane modal with its independent 3-view cycle
 // (Summary / Turns / Live PTY), zoom toggle, and side-shell focus.
 type Card struct {
-	previews   page.Previews[previewKey, modalPreview]
-	host       *declarative.Host
-	page       *Page
-	ref        domain.Ref
-	view       int
-	scroll     int
-	atEnd      bool
-	focusShell bool
-	zoom       bool
-	leader     bool
-	lastW      int
+	previews    page.Previews[previewKey, modalPreview]
+	host        *declarative.Host
+	page        *Page
+	ref         domain.Ref
+	history     []domain.Record
+	turnPane    string
+	turnVersion int64
+	view        int
+	scroll      int
+	atEnd       bool
+	focusShell  bool
+	zoom        bool
+	leader      bool
+	lastW       int
 }
 
 func newCard(p *Page) *Card {
@@ -138,6 +141,7 @@ func (m *Card) resetState() {
 		m.page.setExpanded(m.ref.ID, false)
 	}
 	m.ref = domain.Ref{}
+	m.turnPane, m.history = "", nil
 	m.view = viewSummary
 	m.scroll = 0
 	m.atEnd = false
@@ -156,10 +160,9 @@ func markReadEffects(rec domain.Record, base ...page.Effect) []page.Effect {
 func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if show, ok := in.(page.Show); ok {
 		rec := show.Record
-		if rec.Kind == "pane" { // its newest turn stands for it; only a pane without turns stays a pane
-			if turns := turnsForCard(rec, s); len(turns) > 0 {
-				rec = turns[0]
-			}
+		m.refreshTurns(rec, s)
+		if rec.Kind == "pane" && len(m.history) > 0 {
+			rec = m.history[0]
 		}
 		m.ref = rec.Ref()
 		m.view = m.page.cardViewMode(rec)
@@ -201,9 +204,11 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 
 	switch in := in.(type) {
 	case page.Settle:
+		m.refreshTurns(rec, s)
 		m.previews.Swap()
 		m.settle(in, rec, s)
 	case page.Command:
+		m.refreshTurns(rec, s)
 		return m.command(in, rec, s)
 	case page.Click:
 		switch in.Kind {
@@ -351,7 +356,7 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 			return []page.Effect{page.StepDots{Delta: 1}}
 		}
 		if rec.Kind == "turn" {
-			if nextRec, status, paged := m.page.pageTurn(rec, 1, s); paged {
+			if nextRec, status, paged := m.page.pageTurn(rec, 1, m.history, s); paged {
 				m.ref = nextRec.Ref()
 				m.scroll = 0
 				m.atEnd = false
@@ -363,7 +368,7 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 			return []page.Effect{page.StepDots{Delta: -1}}
 		}
 		if rec.Kind == "turn" {
-			if nextRec, status, paged := m.page.pageTurn(rec, -1, s); paged {
+			if nextRec, status, paged := m.page.pageTurn(rec, -1, m.history, s); paged {
 				m.ref = nextRec.Ref()
 				m.scroll = 0
 				m.atEnd = false
@@ -461,9 +466,9 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 	titleStr := render.Truncate("▸ "+title, max(8, iw-hx-38))
 	hx += runewidth.StringWidth(titleStr) + 1
 	statusPill := badge(strings.ToUpper(status))
-	if rec.Kind == "turn" {
-		if pTurns, pOff := m.page.cardTurns(rec, s); len(pTurns) > 1 {
-			pagerPill = badge(fmt.Sprintf("‹%d/%d› h/l", len(pTurns)-pOff, len(pTurns)))
+	if rec.Kind == "turn" && len(m.history) > 1 {
+		if off := turnOffset(m.history, rec); off >= 0 {
+			pagerPill = badge(fmt.Sprintf("‹%d/%d› h/l", len(m.history)-off, len(m.history)))
 		}
 	}
 	statusTone := "dim"

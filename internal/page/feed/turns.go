@@ -206,18 +206,27 @@ func (p *Page) paneTurns(tr domain.Record, s page.Snapshot) ([]domain.Record, in
 	return group, p.turnIdx(pid, group, s)
 }
 
-// cardTurns is the turns that h and l page through from rec, and which of them rec is: those
-// that Feed lists or, when its filters leave rec out, all turns of the pane. Do not change the slice.
-func (p *Page) cardTurns(rec domain.Record, s page.Snapshot) ([]domain.Record, int) {
-	isRec := func(t domain.Record) bool { return t.ID == rec.ID }
-	if pid := rec.StringProp("paneId"); pid != "" {
-		listed := p.turnGroups(s).of(pid)
-		if at := slices.IndexFunc(listed, isRec); at >= 0 {
-			return listed, at
-		}
+// Expanded cards page through the whole pane, even if Feed has only a
+// filtered subset or has not been opened yet. Refresh before painting.
+func (m *Card) refreshTurns(rec domain.Record, s page.Snapshot) {
+	pid := cardPaneID(rec)
+	if pid == "" || (rec.Kind != "turn" && rec.Kind != "pane") {
+		m.turnPane, m.history = "", nil
+		return
 	}
-	all := turnsForCard(rec, s)
-	return all, max(0, slices.IndexFunc(all, isRec))
+	reads, ok := s.(TurnReads)
+	if !ok {
+		reads = coarseReads{s}
+	}
+	version := reads.RecordsVersion("turn")
+	if m.turnPane != pid || m.turnVersion != version {
+		m.turnPane, m.turnVersion = pid, version
+		m.history = turnsForCard(rec, s)
+	}
+}
+
+func turnOffset(turns []domain.Record, rec domain.Record) int {
+	return slices.IndexFunc(turns, func(t domain.Record) bool { return t.ID == rec.ID })
 }
 
 // filteredTurns is the turn of each card, in order.

@@ -435,11 +435,11 @@ func TestSideShellsAreOpenShellsOnly(t *testing.T) {
 	others := []domain.Record{
 		kid("w1", "claude", "running", false), kid("w2", "codex", "idle", false), kid("w3", "antigravity", "running", false),
 		kid("w4", "opencode", "needs_input", false), kid("w5", "claude", "exited", false),
-		kid("gone", "shell", "exited", false), kid("put-away", "shell", "idle", true),
+		kid("gone", "shell", "exited", false), kid("disconnected", "shell", "idle", false), kid("put-away", "shell", "idle", true),
 	}
 	fullSpec, _ := Specs(composer.New())
 	p := fullSpec.New().(*Page)
-	s := fakeSnap{children: map[string][]domain.Record{"p-a": others}}
+	s := fakeSnap{children: map[string][]domain.Record{"p-a": others}, alive: map[string]bool{"sh": true, "gone": true, "w1": true, "put-away": true}}
 	if first, extra := p.childPanes("p-a", s); first != nil || len(extra) != 0 {
 		t.Fatalf("without an open shell: %v and %d more, want none", first, len(extra))
 	}

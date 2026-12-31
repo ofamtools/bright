@@ -254,12 +254,19 @@ func TestFlipCardClearsUnreadOnShowAndTurnPaging(t *testing.T) {
 		t.Fatalf("paging right to unread turn = %+v, want Patch{Ref: %s, unread: false}", effs, trNewUnread.Ref())
 	}
 
-	// Opening an already-read turn or a non-turn pane record must NOT emit Patch.
+	// Opening an already-read turn must not emit a patch.
 	if effs := m.Do(page.Show{Record: trMidRead}, s); func() bool { _, ok := findPatchEffect(effs); return ok }() {
 		t.Fatalf("opening read turn must not emit Patch, got %+v", effs)
 	}
-	if effs := m.Do(page.Show{Record: paneRec}, s); func() bool { _, ok := findPatchEffect(effs); return ok }() {
-		t.Fatalf("opening pane record must not emit Patch, got %+v", effs)
+	// A pane opens on its newest turn. A pane without turns stays a pane.
+	effs = m.Do(page.Show{Record: paneRec}, s)
+	if patch, ok := findPatchEffect(effs); !ok || patch.Ref != trNewUnread.Ref() || patch.Props["unread"] != false {
+		t.Fatalf("opening pane must mark the newest turn read, got %+v", effs)
+	}
+	delete(s.records, "turn")
+	effs = m.Do(page.Show{Record: paneRec}, s)
+	if _, ok := findPatchEffect(effs); ok || m.Facts(s).Focused.Ref() != paneRec.Ref() {
+		t.Fatalf("pane without turns must keep pane focus without a patch, got %+v", effs)
 	}
 }
 

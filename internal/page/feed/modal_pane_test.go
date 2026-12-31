@@ -100,13 +100,15 @@ func TestCardOnAPanePagesItsTurns(t *testing.T) {
 	newer := domain.Record{ID: "tr-new", Kind: "turn", CreatedAt: at.Add(time.Minute), Props: map[string]any{
 		"prompt": "Newest question", "response": "Newest reply", "paneId": "pane-1", "status": "done", "unread": true}}
 	for _, tc := range []struct {
-		name  string
-		flags map[string]bool
-		paged int
+		name   string
+		flags  map[string]bool
+		paged  int
+		filter string
 	}{
-		{"listed", nil, 0},
-		{"feed on the older turn", nil, 1},
-		{"left out by the live filter", map[string]bool{"feed.hide_exited_panes": true}, 0},
+		{"listed", nil, 0, ""},
+		{"feed on the older turn", nil, 1, ""},
+		{"left out by the live filter", map[string]bool{"feed.hide_exited_panes": true}, 0, ""},
+		{"older turn filtered out", nil, 0, "unread"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := dotOwners{asked: map[domain.Ref]bool{}, fakeSnap: fakeSnap{
@@ -115,6 +117,9 @@ func TestCardOnAPanePagesItsTurns(t *testing.T) {
 			}}
 			full, spec := Specs(composer.New())
 			p, m := full.New(), spec.New()
+			if tc.filter != "" {
+				p.Do(Filter(tc.filter), s)
+			}
 			for range tc.paged {
 				p.Do(page.Column{Step: -1}, s)
 			}

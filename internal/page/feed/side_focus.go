@@ -55,10 +55,9 @@ func (p *Page) baseChildPanes(parentPaneID string, s page.Snapshot) []domain.Rec
 		return nil
 	}
 	all := family.ChildPanes(parentPaneID)
-	liveOnly := p.isLiveOnly(s)
 	var kids []domain.Record
 	for _, rec := range all {
-		if !isSideShell(rec) || liveOnly && !s.PaneAlive(rec.ID) {
+		if !isSideShell(rec) || !s.PaneAlive(rec.ID) {
 			continue
 		}
 		kids = append(kids, rec)
