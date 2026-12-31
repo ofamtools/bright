@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.348",
+  "date": "2026-12-31",
+  "summary": "SSOT kindOpen cleanup: eliminate 21 per-kind open switches (-115 net Go LOC)",
+  "changes": [
+    {
+      "text": "SSOT kindOpen cleanup: eliminate 21 per-kind open switches (-115 net Go LOC)",
+      "look": "Collapses duplicated per-kind record editor and artifact open switches onto opensOn/openRecordForm SSOT and refines kindOpen AST detection (33 -> 12)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.347",
   "date": "2026-12-31",
   "summary": "SSOT Wave 5B: migrate 6 KeysFirst pages to minor.page.* bindings (-6 KeysFirst, -116 pageKeys)",

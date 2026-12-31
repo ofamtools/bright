@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.348","since":"v0.3.347"},
 {"version":"v0.3.347","since":"v0.3.346",
 "keys":[
 {"what":"new","now":{"id":"bind.nouns.column_left","title":"previous column","action":"ui.page.command","key":"h","mode":"minor.page.nouns","when":"side==content"}}
