@@ -39,6 +39,7 @@ type projectIndex struct {
 	version   int64
 	projects  map[string]domain.Record
 	records   map[domain.Ref]domain.Record
+	lookupBy  func(domain.Ref) (domain.Record, bool)
 	inProject map[domain.Ref][]domain.Record
 	taskLinks *taskIndex
 	resolved  map[projectResolveKey]domain.ResolvedProject
@@ -111,10 +112,7 @@ func (x *projectIndex) lookup() domain.ProjectLookup {
 			p, ok := x.projects[id]
 			return p, ok
 		},
-		Record: func(ref domain.Ref) (domain.Record, bool) {
-			r, ok := x.records[ref]
-			return r, ok
-		},
+		Record: x.record,
 		InProject: func(ref domain.Ref) []domain.Record {
 			return x.inProject[ref]
 		},
@@ -154,7 +152,7 @@ func (x *projectIndex) resolve(rec domain.Record) domain.ResolvedProject {
 }
 
 func (x *projectIndex) projectsFor(ref domain.Ref) []domain.Record {
-	rec, ok := x.records[ref]
+	rec, ok := x.record(ref)
 	if !ok {
 		rec = domain.Record{Kind: ref.Kind, ID: ref.ID}
 	}

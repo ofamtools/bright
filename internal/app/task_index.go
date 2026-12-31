@@ -10,8 +10,9 @@ import (
 // taskIndex is the tasks each record is linked to. Pages ask for it for every record of
 // every frame, so it is worked out once each time the records are read.
 type taskIndex struct {
-	links map[domain.Ref][]string
-	loads int64
+	links  map[domain.Ref][]string
+	loads  int64
+	source *store.Snapshot // for a worker, resolve just the links it needs
 }
 
 // load takes all relations, of which changed says what is new. Only the records at the ends of
@@ -38,7 +39,13 @@ func (x *taskIndex) load(rels []domain.Relation, changed store.Changes) {
 	x.link(rels, func(ref domain.Ref) bool { return again[ref] })
 }
 
-func (x *taskIndex) of(ref domain.Ref) []string { return slices.Clip(x.links[ref]) }
+func (x *taskIndex) of(ref domain.Ref) []string {
+	if _, ok := x.links[ref]; !ok && x.source != nil {
+		x.links[ref] = nil
+		x.link(x.source.Links(ref), func(at domain.Ref) bool { return at == ref })
+	}
+	return slices.Clip(x.links[ref])
+}
 
 // version changes each time the records are read.
 func (x *taskIndex) version() int64 { return x.loads }

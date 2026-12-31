@@ -81,6 +81,7 @@ type hubGroups [4][]domain.Record
 type hubMemo struct {
 	reads         taskReads
 	built         bool
+	projected     bool
 	index         hubIndex
 	turns         hubTurns
 	data          taskStamp
@@ -111,19 +112,32 @@ type paneConvStats struct {
 	hasPrompt     bool
 }
 
-func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
+func paneStamp(s page.Snapshot) string {
 	var panes strings.Builder
 	for _, wp := range s.Workspace("") {
 		fmt.Fprintf(&panes, "%s|%s|%s|%s|%t|%d\n",
 			wp.Record.ID, wp.Task, wp.Record.StringProp("runStatus"),
 			wp.Record.Title(), wp.Record.BoolProp("alive"), wp.Record.IntProp("waitingMessages"))
 	}
+	return panes.String()
+}
+
+func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
+	// Live pages exchange indexes only at Settle. Facts, keys and drawing must
+	// agree on a single generation, even if a worker finished between calls.
+	if m.projected || projectionHost(s) != nil {
+		if m.strips == nil {
+			m.strips = map[string]view.Bound{}
+		}
+		return m.groups
+	}
+	panes := paneStamp(s)
 	data, turnsAt := m.stamp(s), page.Version(s, "turn")
-	other := !m.built || m.data != data || m.panes != panes.String()
+	other := !m.built || m.data != data || m.panes != panes
 	if !other && m.turnsAt == turnsAt {
 		return m.groups
 	}
-	m.built, m.data, m.turnsAt, m.panes = true, data, turnsAt, panes.String()
+	m.built, m.data, m.turnsAt, m.panes = true, data, turnsAt, panes
 	m.gen++
 	if other {
 		m.index = *readHubIndex(s)
@@ -146,7 +160,12 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 }
 
 // stamp is what the page reads of the records, except the turns.
-func (m *hubMemo) stamp(s page.Snapshot) taskStamp { return m.reads.stamp(s) }
+func (m *hubMemo) stamp(s page.Snapshot) taskStamp {
+	if m.projected {
+		return m.data
+	}
+	return m.reads.stamp(s)
+}
 
 func (m *hubMemo) paneConv(paneID string) paneConvStats { return m.turns.stats(paneID) }
 

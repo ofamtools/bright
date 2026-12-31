@@ -13,6 +13,9 @@ import (
 )
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	if p.cold() {
+		return
+	}
 	if p.modal {
 		p.drawModal(c, s)
 	} else {

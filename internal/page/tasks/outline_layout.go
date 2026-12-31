@@ -109,7 +109,13 @@ func (p *Page) layOut(size value.Size, fv taskFoldView, cur int, covered bool, p
 	if p.b.isEditing() || len(ol.tasks) == 0 {
 		return p.layoutRows(ol, dots, pal, s)
 	}
-	key := layoutStamp{dots: dots, first: &ol.tasks[0], count: len(ol.tasks), size: size, cur: cur, pal: pal, settings: ol.settings, pins: ol.pins,
+	// Reference pills carry their snapshot's dot focus callback. Rebind a
+	// worker layout to the live callback when a dot has the focus.
+	liveDot := false
+	if projectionHost(s) != nil {
+		_, liveDot = s.FocusedDot()
+	}
+	key := layoutStamp{liveDot: liveDot, dots: dots, first: &ol.tasks[0], count: len(ol.tasks), size: size, cur: cur, pal: pal, settings: ol.settings, pins: ol.pins,
 		hub: p.index.rowsShown(), notes: p.notesRevision, covered: covered, split: ol.split, lanes: ol.cols != nil,
 		markdown: ol.markdown, inline: tasksInlineNotesDefault(s), minimal: tasksMinimalAwarenessEnabled(s),
 		comments: tasksCommentGutterEnabled(s), gutter: tasksNotesGutterEnabled(s)}

@@ -101,6 +101,9 @@ type taskForest struct {
 }
 
 func (f *taskForest) of(s page.Snapshot) *taskForest {
+	if f.built && projectionHost(s) != nil {
+		return f
+	}
 	v, at, layout := page.Version(s, "task", "checklist"), page.Version(s, "setting"), f.layout
 	if !f.built || f.settings != at {
 		layout = settingText(s, settingTasksList)

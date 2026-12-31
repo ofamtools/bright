@@ -89,6 +89,26 @@ func (s *State) FailedSeen() uint64 {
 	return s.seen.failedN()
 }
 
+// OverlayRevision moves when an optimistic seen mark appears or leaves.
+func (s *State) OverlayRevision() uint64 { return s.seen.version() }
+
+func (t *seenTracker) version() uint64 { return t.revision.Load() }
+
+// Projection captures pending marks without sharing the mutable tracker.
+func (s *State) Projection() *State {
+	out := New()
+	s.seen.copyTo(&out.seen)
+	return out
+}
+
+func (t *seenTracker) copyTo(out *seenTracker) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out.entries = maps.Clone(t.entries)
+	out.has.Store(len(out.entries) != 0)
+	out.revision.Store(t.version())
+}
+
 // Overlay applies any pending optimistic seenAt timestamp to a decision/question record.
 func (s *State) Overlay(rec domain.Record) domain.Record {
 	if s == nil {
@@ -324,6 +344,7 @@ type seenTracker struct {
 	mu       sync.Mutex
 	has      atomic.Bool
 	failures atomic.Uint64
+	revision atomic.Uint64
 	entries  map[domain.Ref]time.Time
 	failed   cooldown[domain.Ref]
 }
@@ -341,6 +362,7 @@ func (t *seenTracker) mark(ref domain.Ref, at time.Time, persist func(domain.Ref
 		t.entries = map[domain.Ref]time.Time{}
 	}
 	t.entries[ref] = at
+	t.revision.Add(1)
 	t.has.Store(true)
 
 	go func() {
@@ -363,6 +385,7 @@ func (t *seenTracker) forget(ref domain.Ref) {
 	t.has.Store(len(t.entries) > 0)
 	t.failed.start(ref, time.Now())
 	t.failures.Add(1)
+	t.revision.Add(1)
 	t.mu.Unlock()
 }
 
@@ -375,6 +398,7 @@ func (t *seenTracker) overlay(rec domain.Record) domain.Record {
 		t.mu.Lock()
 		if _, ok := t.entries[ref]; ok {
 			delete(t.entries, ref)
+			t.revision.Add(1)
 			t.has.Store(len(t.entries) > 0)
 		}
 		t.mu.Unlock()

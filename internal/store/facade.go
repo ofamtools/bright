@@ -193,6 +193,7 @@ func (s *Store) published(ctx context.Context) { s.memory.took(ctx, s.Epoch()) }
 type Window struct {
 	store     *Store
 	shown     *Snapshot
+	pinned    bool // point lookups follow the displayed lists on a projection worker
 	checks    sideRows[MessageCheck]
 	reads     map[readsOf]sideRows[domain.SourceRead]
 	histories map[pastOf]past
@@ -311,10 +312,20 @@ func (w *Window) Counts(includeArchived bool) map[string]int { return w.shown.Co
 // List is Snapshot.List. Query answers every query.
 func (w *Window) List(q domain.Query) []domain.Record { return w.shown.List(q) }
 
-// What follows is not as the lists are, but as the newest snapshot has it.
+// Projection gives a worker its own window on the displayed snapshot. In this
+// window a single-record read and the lists always see the same publication.
+// The side-table caches belong to the worker, never to the display thread.
+func (w *Window) Projection() *Window {
+	return &Window{store: w.store, shown: w.shown, pinned: true}
+}
 
-// Latest is the newest snapshot.
-func (w *Window) Latest() *Snapshot { return w.store.Latest() }
+// Latest is the newest snapshot available to this window.
+func (w *Window) Latest() *Snapshot {
+	if w.pinned {
+		return w.shown
+	}
+	return w.store.Latest()
+}
 
 // Record is a record as the owner sees it, archived or not.
 func (w *Window) Record(ref domain.Ref) (domain.Record, bool) { return w.Latest().Record(ref) }

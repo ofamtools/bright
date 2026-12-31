@@ -83,9 +83,19 @@ func (p *Page) outlineStamp(s page.Snapshot) outlineStamp {
 		reveal: p.revealedID, date: todayISO(s), today: p.todayDate, todayOnly: p.todayOnly, todayView: p.activeTodayView(s),
 		opened: p.screens.openedID(), whole: p.screens.wholeUnder(), done: p.screens.doneShown(),
 		view: p.view, strict: activeStrict(s), window: activeDoneWindow(s),
-		folding: p.foldingEnabled(s), doneBottom: tasksDoneBottomEnabled(s),
+		folding: p.outlineFolding(s), doneBottom: tasksDoneBottomEnabled(s),
 		subtasks: s.Flag(domain.IncludeSubtasksSetting, true), custom: s.Flag("ui.custom_tag_views", true), scope: s.Flag("ui.scope_enabled", true),
 	}
+}
+
+// Search updates the visible rows and folding together on publication.
+func (k taskStamp) searching() bool { return k.search != "" }
+
+func (p *Page) outlineFolding(s page.Snapshot) bool {
+	if projectionHost(s) != nil {
+		return !p.index.stamp(s).searching() && s.Flag("ui.tasks_tree_folding", true)
+	}
+	return p.foldingEnabled(s)
 }
 
 type taskHeading struct {
@@ -129,6 +139,7 @@ func (p *Page) heading(s page.Snapshot, idx map[string]hubGroups) taskHeading {
 
 type layoutStamp struct {
 	dots                              int
+	liveDot                           bool
 	count                             int
 	first                             *domain.Record
 	size                              value.Size

@@ -6,12 +6,18 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
+// DotSource provides one strip, either from a live Snapshot or from an
+// already projected row. Both use the same measurement and paint path.
+type DotSource interface {
+	Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions)
+}
+
 // minRightDots is the least room that a right-aligned dot strip needs.
 const minRightDots = 3
 
 // rightDots is rec's right-aligned dot strip within avail cells. Its width is 0 when there
 // is nothing to draw: rec has no dots, dots are off, or the room is too tight.
-func rightDots(rec domain.Record, avail int, s Snapshot) ([]domain.DotSpec, render.DotRenderOptions, int) {
+func rightDots(rec domain.Record, avail int, s DotSource) ([]domain.DotSpec, render.DotRenderOptions, int) {
 	if s == nil || rec.Kind == "" || rec.ID == "" || avail < minRightDots {
 		return nil, render.DotRenderOptions{}, 0
 	}
@@ -40,16 +46,16 @@ func RightDotsWidth(recs []domain.Record, maxW int, s Snapshot) int {
 // DrawRightDots right-aligns a compact dot strip for rec ending at rightX without crossing
 // minX, returning the new right boundary (with a 2-cell gap) for preceding row content.
 // When rec has no dots, dots are off, or space is too tight, rightX is returned unchanged.
-func DrawRightDots(scr *render.Screen, minX, rightX, y int, rec domain.Record, bg vt.Color, pal render.Palette, s Snapshot) int {
+func DrawRightDots(scr *render.Screen, minX, rightX, y int, rec domain.Record, bg vt.Color, pal render.Palette, s DotSource) int {
 	return drawRightDots(scr, minX, rightX, y, rec, false, bg, pal, s)
 }
 
 // DrawMutedRightDots is DrawRightDots for a dimmed row.
-func DrawMutedRightDots(scr *render.Screen, minX, rightX, y int, rec domain.Record, bg vt.Color, pal render.Palette, s Snapshot) int {
+func DrawMutedRightDots(scr *render.Screen, minX, rightX, y int, rec domain.Record, bg vt.Color, pal render.Palette, s DotSource) int {
 	return drawRightDots(scr, minX, rightX, y, rec, true, bg, pal, s)
 }
 
-func drawRightDots(scr *render.Screen, minX, rightX, y int, rec domain.Record, muted bool, bg vt.Color, pal render.Palette, s Snapshot) int {
+func drawRightDots(scr *render.Screen, minX, rightX, y int, rec domain.Record, muted bool, bg vt.Color, pal render.Palette, s DotSource) int {
 	dots, opts, w := rightDots(rec, rightX-minX-2, s)
 	if w == 0 {
 		return rightX

@@ -31,6 +31,11 @@ type Page struct {
 	todayView       string
 	area            render.Rect // the size of the last layout
 	index           hubMemo
+	pending         <-chan *Page
+	requested       taskSource
+	published       taskSource
+	pendingActive   uint64
+	pendingReveal   page.Intent
 	days            dayMemo
 	hubFocus        bool
 	revealedID      string // the task that enter went to: listed whatever the filter
@@ -130,6 +135,9 @@ func Specs() (full, modal page.Spec) {
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	if p.cold() {
+		return page.Facts{ModeFor: "*", MarksMatches: true}
+	}
 	extra := map[string]string{}
 	editing := p.b.isEditing()
 	if editing {
@@ -331,6 +339,26 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	if settle, ok := in.(page.Settle); ok {
+		p.project(settle, s)
+		if p.cold() {
+			return nil
+		}
+	} else {
+		p.pendingReveal = nil
+		if projectionHost(s) != nil {
+			switch in.(type) {
+			case page.Show, page.Reveal:
+				p.forest = taskForest{}
+				if p.published == (taskSource{}) || p.pending != nil {
+					p.pendingReveal = in
+				}
+			case page.Created:
+				// Explicit navigation may name a newly inserted task.
+				p.forest = taskForest{}
+			}
+		}
+	}
 	switch in.(type) {
 	case page.Show, page.Reveal, page.Command, page.Select, page.Click:
 		p.uncover(s)

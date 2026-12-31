@@ -11,7 +11,15 @@ import (
 	"ofam.dev/mabuchii/internal/page/tasks"
 )
 
+// ProjectsInBackground lets repeated outline reads check the active host
+// without rebuilding its revision (which includes all live panes).
+func (d pageSnapshot) ProjectsInBackground() bool { return d.app.projectsInBackground() }
+func (a *App) projectsInBackground() bool         { return a.projecting }
+
 func (a *App) mainSize() (w, h, fullW int) {
+	if a.projectionSize != nil {
+		return a.projectionSize[0], a.projectionSize[1], a.projectionSize[2]
+	}
 	sw, sh := a.screen.Size()
 	w = sw - a.sideTabsWidth(sw)
 	if a.ui.isInspectorOpen() && w >= 86 {

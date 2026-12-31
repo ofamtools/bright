@@ -41,6 +41,9 @@ import (
 // It runs zero blocking I/O on the UI loop, coalesces streaming PTY updates at 60Hz,
 // and flushes minimal Mode-2026 cell diffs in a single write syscall per frame.
 type App struct {
+	projecting     bool    // this window has an event loop to receive background results
+	projectionSize *[3]int // main width, height and full width captured for a worker
+
 	frame       frameClock
 	taskIndex   taskIndex
 	projectIdx  projectIndex
@@ -341,6 +344,8 @@ func (a *App) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("enter raw mode: %w", err)
 	}
+	a.projecting = true
+	defer func() { a.projecting = false }()
 	kbProtocolEnabled := false
 	defer func() {
 		a.saveComposerDraft()

@@ -221,6 +221,9 @@ func (c *dataCache) loadedEpoch() int64 { return c.epoch }
 func (c *dataCache) markedRecords() int { return c.marked }
 
 func (c *dataCache) records(kind string, keep func(domain.Record) bool) []domain.Record {
+	if c.dotRecords == nil && c.stored != nil {
+		return keepRecords(c.storedList(kind), keep)
+	}
 	var out []domain.Record
 	for ref, rec := range c.dotRecords {
 		if ref.Kind == kind && keep(rec) {
@@ -257,6 +260,10 @@ func (c *dataCache) setLabel(ref domain.Ref, label string) {
 
 // loaded is a record from memory, whatever the filters of the lists.
 func (c *dataCache) loaded(ref domain.Ref) (domain.Record, bool) {
+	if c.dotRecords == nil && c.stored != nil {
+		rec, ok := c.stored.Record(ref)
+		return rec, ok && !rec.BoolProp("archived")
+	}
 	rec, ok := c.dotRecords[ref]
 	return rec, ok
 }

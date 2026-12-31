@@ -27,12 +27,12 @@ func pageSize(s page.Snapshot) int {
 }
 
 // nounsShown are the nouns of the lists and of the counts above them, and what names their tasks and
-// projects. Turns are not among them: see recentPrompts and titlesStamp.
+// projects. Turns are not among them: see recentPrompts. Turn changes also refresh the visible titles.
 var nounsShown = append([]string{"summary_report", "service", "decision", "question", "run", "document", "pr", "snippet", "link",
 	"slack_message", "video", "scope", "tag", "noun"}, page.ProjectNouns...)
 
 var settingsUsed = []string{"summary.ignored_types", "summary.ignored_sources", "ui.artifacts_by_kind", "ui.collapse_dispatched_subtasks",
-	"ui.scope_*", "ui.project_*", "ui.dot_*", domain.IncludeSubtasksSetting, "scope.active"}
+	"ui.ref_pills", "ui.ref_link_kinds", "ui.scope_*", "ui.project_*", "ui.dot_*", domain.IncludeSubtasksSetting, "scope.active"}
 
 // recentPrompts are the newest turns, the only ones that the list shows. The page is made again
 // for them and not for a write to any older turn.
@@ -53,30 +53,15 @@ func (r *recentPrompts) stamp(s page.Snapshot) string {
 	return r.words
 }
 
-// titlesStamp is about the turns that title the reports on this page of the list.
-func (p *Page) titlesStamp(s page.Snapshot) string {
-	var b strings.Builder
-	from := min(p.pageAt*p.size, len(p.matches))
-	for _, it := range p.matches[from:min(from+p.size, len(p.matches))] {
-		if it.record.Kind != "summary_report" {
-			continue
-		}
-		if turn, about := p.reports.Newest(page.Version(s, "turn"), it.record, s.Records("turn")); about {
-			fmt.Fprintf(&b, "%s:%d ", turn.ID, turn.UpdatedAt.UnixNano())
-		}
-	}
-	return b.String()
-}
-
 // Keep the source list separate from the host's reading. Resizing, moving
 // the cursor, opening an inset and paging all reuse the same matches.
-func (p *Page) refreshMatches(s page.Snapshot) {
+func (p *Page) source(s page.Snapshot) string {
 	mode := s.FilterMode("*")
 	query := s.Search()
 	criteria := fmt.Sprintf("%d|%q|%q", p.filter, query, mode.ID)
 	if p.criteria != "" && criteria != p.criteria {
 		p.pageAt = 0
-		p.host.Reset()
+		p.reset = true
 	}
 	p.criteria = criteria
 	var b strings.Builder
@@ -87,9 +72,17 @@ func (p *Page) refreshMatches(s page.Snapshot) {
 				lp.StringProp("termStatus"), lp.StringProp("taskId"), lp.StringProp("harness"), lp.BoolProp("alive"))
 		}
 	}
-	if key := b.String(); key != p.sourceStamp {
+	if rev, ok := s.(interface{ ProjectionRevision() string }); ok {
+		fmt.Fprintf(&b, "|%q", rev.ProjectionRevision())
+	}
+	return b.String()
+}
+
+func (p *Page) refreshMatches(s page.Snapshot, key string) {
+	if key != p.sourceStamp {
+		query, mode := s.Search(), s.FilterMode("*")
 		p.sourceStamp = key
-		p.countsDate = ""
+
 		p.matches = items(p.filter, s)
 		p.workspaceEmpty = len(p.matches) == 0 && query == "" && (p.filter == showAll || p.filter == showUnread || len(items(showAll, s)) == 0)
 		if query != "" && !mode.KeepsRows() {
@@ -100,7 +93,6 @@ func (p *Page) refreshMatches(s page.Snapshot) {
 			})
 		}
 	}
-	p.size = pageSize(s)
 	if p.size == 0 {
 		p.size = max(1, len(p.matches))
 	}
@@ -110,7 +102,7 @@ func (p *Page) refreshMatches(s page.Snapshot) {
 func (p *Page) pageCount() int { return 1 + max(0, len(p.matches)-1)/p.size }
 
 func (p *Page) indicator() string {
-	return fmt.Sprintf(strings.TrimSpace(pagerFormat), p.pageAt+1, p.pageCount(), len(p.matches))
+	return fmt.Sprintf(strings.TrimSpace(pagerFormat), p.shownPage+1, p.pageCount(), len(p.matches))
 }
 
 func (p *Page) turnTo(at int) {
@@ -118,7 +110,7 @@ func (p *Page) turnTo(at int) {
 	if at != p.pageAt {
 		p.pageAt = at
 		p.filterBar, p.filterInside = false, false
-		p.host.Reset()
+		p.reset = true
 	}
 }
 
