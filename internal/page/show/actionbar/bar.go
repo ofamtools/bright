@@ -12,11 +12,30 @@ import (
 // clickable action badges (default true) or fall back to plain muted hint text.
 const SettingActionBadges = "ui.action_badges"
 
-const (
-	dotsStatus    = "Linked records · enter browse · j/esc leave"
-	dotStepStatus = "h/l step · enter open · esc back"
-	actionsStatus = "Actions · h/l step · enter/space run · j/esc leave"
-)
+func dotsStatus(s page.Snapshot) string {
+	return page.JoinHints(
+		"Linked records",
+		page.Hint("browse", "enter"),
+		page.Hint("leave", page.MotionKey(s, "line", 1, "j"), "esc"),
+	)
+}
+
+func dotStepStatus(s page.Snapshot) string {
+	return page.JoinHints(
+		page.Hint("step", page.MotionKey(s, "col", -1, "h"), page.MotionKey(s, "col", 1, "l")),
+		page.Hint("open", "enter"),
+		page.Hint("back", "esc"),
+	)
+}
+
+func actionsStatus(s page.Snapshot) string {
+	return page.JoinHints(
+		"Actions",
+		page.Hint("step", page.MotionKey(s, "col", -1, "h"), page.MotionKey(s, "col", 1, "l")),
+		page.Hint("run", "enter", "space"),
+		page.Hint("leave", page.MotionKey(s, "line", 1, "j"), "esc"),
+	)
+}
 
 // Bar holds focus state for the head containers (dot strip and action badges) of a Show page.
 type Bar struct {
@@ -114,7 +133,7 @@ func ApplyEdge(f *page.Facts, root domain.Record, v view.Bound, s page.Snapshot)
 	}
 }
 
-func (b *Bar) enterActions(v view.Bound) ([]page.Effect, bool) {
+func (b *Bar) enterActions(s page.Snapshot, v view.Bound) ([]page.Effect, bool) {
 	n := v.HeadActions()
 	if n == 0 {
 		return nil, false
@@ -123,7 +142,7 @@ func (b *Bar) enterActions(v view.Bound) ([]page.Effect, bool) {
 	if b.index >= n {
 		b.index = 0
 	}
-	return append(b.leaveDots(), page.Status{Text: actionsStatus}), true
+	return append(b.leaveDots(), page.Status{Text: actionsStatus(s)}), true
 }
 
 // Command handles keyboard commands for both head containers.
@@ -131,16 +150,16 @@ func (b *Bar) Command(name string, s page.Snapshot, root domain.Record, v view.B
 	switch name {
 	case "reach_dots":
 		b.actions, b.dotBar = false, true
-		return []page.Effect{page.DotMotion(0), page.Status{Text: dotsStatus}}, true
+		return []page.Effect{page.DotMotion(0), page.Status{Text: dotsStatus(s)}}, true
 	case "stay_in_dots":
-		if eff, ok := b.enterActions(v); ok {
+		if eff, ok := b.enterActions(s, v); ok {
 			return eff, true
 		}
 		return nil, true
 	case "leave_dots":
 		return b.leaveDots(), true
 	case "reach_actions":
-		return b.enterActions(v)
+		return b.enterActions(s, v)
 	case "stay_in_actions":
 		return nil, b.onActions(v)
 	case "leave_actions":
@@ -150,7 +169,7 @@ func (b *Bar) Command(name string, s page.Snapshot, root domain.Record, v view.B
 		b.actions = false
 		if HasDots(s, root, v) {
 			b.dotBar = true
-			return []page.Effect{page.DotMotion(0), page.Status{Text: dotsStatus}}, true
+			return []page.Effect{page.DotMotion(0), page.Status{Text: dotsStatus(s)}}, true
 		}
 		return nil, true
 	case "esc":
@@ -173,7 +192,7 @@ func (b *Bar) Command(name string, s page.Snapshot, root domain.Record, v view.B
 			if _, inside := s.FocusedDot(); inside {
 				return nil, true
 			}
-			return []page.Effect{page.DotMotion(1), page.Status{Text: dotStepStatus}}, true
+			return []page.Effect{page.DotMotion(1), page.Status{Text: dotStepStatus(s)}}, true
 		}
 	}
 	return nil, false

@@ -19,6 +19,15 @@ import (
 	"ofam.dev/mabuchii/internal/page/today"
 )
 
+func (a *App) checklistsPageStatus() string {
+	return "Page -> Checklists (" + page.JoinHints(
+		page.Hint("new", a.commandKey(pageChecklists, "new_list", 0, "N")),
+		page.Hint("states", a.commandKey(pageChecklists, "edit_states", 0, "S")),
+		page.Hint("item", a.commandKey(pageChecklists, "insert_item_below", 0, "o")),
+		page.Hint("cycle", a.commandKey(pageChecklists, "cycle_state", 1, "space")),
+	) + ")"
+}
+
 func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {
 	switch actionID {
 	case "ui.message.review":
@@ -29,7 +38,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.viewAction(actionID, args)
 	case "dot.next", "dot.prev":
 		if a.ui.dotStyle() == domain.DotStyleOff {
-			return dispatch.Result{Message: "Dots hidden · g D to change style"}, true, nil
+			return dispatch.Result{Message: page.JoinHints("Dots hidden", page.Hint("to change style", a.actionKey("dot.cycle_style", defaultDotStyleKey)))}, true, nil
 		}
 		if err := a.dots.Error(); err != "" {
 			return dispatch.Result{}, true, fmt.Errorf("dots unavailable: %s", err)
@@ -183,7 +192,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 				return a.openChecklistsPageUnified(), true, nil
 			}
 			a.switchPage(pageChecklists)
-			return dispatch.Result{Message: "Page -> Checklists (N new · S states · o item · space cycle)"}, true, nil
+			return dispatch.Result{Message: a.checklistsPageStatus()}, true, nil
 		}
 		what := strings.TrimSpace(domain.FormatValue(args["page"]))
 		if a.openNamedPage(what) {
@@ -281,22 +290,41 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil
 	case "ui.page.files":
 		a.switchPage(pageFiles)
-		return dispatch.Result{Message: "Page -> Files (tab/v/1-5 view · o mabuchii · O OS · r reveal · space mark)"}, true, nil
+		return dispatch.Result{Message: "Page -> Files (" + page.JoinHints(
+			page.Hint("view", a.actionKeyIn("ui.subtab.cycle", "minor.trait.tabs", "tab"), a.commandKey(pageFiles, "proto_next", 0, "v"), "1-5"),
+			page.Hint("mabuchii", a.actionKeyIn("file.open_mabuchii", "minor.file", "o")),
+			page.Hint("OS", a.actionKeyIn("file.open_os", "minor.file", "O")),
+			page.Hint("reveal", a.actionKeyIn("file.reveal", "minor.file", "r")),
+			page.Hint("mark", a.commandKey(pageFiles, "mark", 0, "space")),
+		) + ")"}, true, nil
 	case "ui.page.replay":
 		a.switchPage(pageReplay)
-		return dispatch.Result{Message: "Page -> Replay Player & Checklist Editor (o setup · e checklist)"}, true, nil
+		return dispatch.Result{Message: "Page -> Replay Player & Checklist Editor (" + page.JoinHints(
+			page.Hint("setup", a.commandKey(pageReplay, "open_setup", 0, "o")),
+			page.Hint("checklist", a.commandKey(pageReplay, "open_editor", 0, "e")),
+		) + ")"}, true, nil
 	case "ui.page.activity":
 		a.switchPage(pageActivity)
-		return dispatch.Result{Message: "Page -> Activity & Background History (f/tab category · / search · enter show · r refresh)"}, true, nil
+		return dispatch.Result{Message: "Page -> Activity & Background History (" + page.JoinHints(
+			page.Hint("category", a.commandKey(pageActivity, "category", 1, "f"), a.actionKeyIn("ui.subtab.cycle", "minor.trait.tabs", "tab")),
+			page.Hint("search", a.actionKey("ui.search.open", "/")),
+			page.Hint("show", "enter"),
+			page.Hint("refresh", a.commandKey(pageActivity, "refresh", 0, "r")),
+		) + ")"}, true, nil
 	case "ui.page.prompts":
 		a.switchPage(pagePrompts)
-		return dispatch.Result{Message: "Page -> Saved Prompts (l/enter drill · h/bksp back · n new · r run)"}, true, nil
+		return dispatch.Result{Message: "Page -> Saved Prompts (" + page.JoinHints(
+			page.Hint("drill", "l", "enter"),
+			page.Hint("back", "h", "bksp"),
+			page.Hint("new", a.actionKey("record.create", "n")),
+			page.Hint("run", a.commandKey(pagePrompts, "run", 0, "r")),
+		) + ")"}, true, nil
 	case "ui.page.checklists", "checklist.open_page":
 		if a.unifiedChecklistsEnabled() {
 			return a.openChecklistsPageUnified(), true, nil
 		}
 		a.switchPage(pageChecklists)
-		return dispatch.Result{Message: "Page -> Checklists (N new · S states · o item · space cycle)"}, true, nil
+		return dispatch.Result{Message: a.checklistsPageStatus()}, true, nil
 	case "checklist.new_modal":
 		return a.openNewChecklistModalAction(args)
 	case "ui.page.pin":
@@ -358,7 +386,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return dispatch.Result{Message: "Tasks modal closed"}, true, nil
 		}
 		a.openTasksModal()
-		return dispatch.Result{Message: "Tasks modal focused (o/O/enter edit · esc/T close)"}, true, nil
+		return dispatch.Result{Message: "Tasks modal focused (" + page.JoinHints(
+			page.Hint("edit", "o", "O", "enter"),
+			page.Hint("close", "esc", a.actionKey("ui.tasks_drawer.toggle", "T")),
+		) + ")"}, true, nil
 	case "ui.search.open":
 		a.ui.setSearchEditing(true)
 		return dispatch.Result{Message: "Filter mode"}, true, nil

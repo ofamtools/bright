@@ -14,10 +14,21 @@ import (
 const (
 	overlayIndicators overlayKind = "indicators"
 
-	indicatorsLitHint = "c clear · esc keep lit & browse"
-	indicatorsFooter  = "j/k move · space/h/enter highlight owners · c clear · esc close"
-	indicatorsNoRows  = "esc / q close"
+	indicatorsNoRows = "esc / q close"
 )
+
+func indicatorsLitHint() string {
+	return page.JoinHints(page.Hint("clear", "c"), page.Hint("keep lit & browse", "esc"))
+}
+
+func indicatorsFooter(s page.Snapshot) string {
+	return page.JoinHints(
+		page.Hint("move", page.MotionKey(s, "line", 1, "j"), page.MotionKey(s, "line", -1, "k")),
+		page.Hint("highlight owners", "space", "h", "enter"),
+		page.Hint("clear", "c"),
+		page.Hint("close", "esc"),
+	)
+}
 
 // indicatorsHighlight is what to highlight on the screen below. Without a key it is nothing.
 type indicatorsHighlight struct {
@@ -49,22 +60,22 @@ func newIndicatorsModalPage(scr *render.Screen) *indicatorsModalPage {
 	return p
 }
 
-func (p *indicatorsModalPage) read(page.Snapshot) declarative.Reading {
+func (p *indicatorsModalPage) read(s page.Snapshot) declarative.Reading {
 	if live := p.screen.AggregateCapturedIndicators(); len(live) > 0 {
 		p.groups = live
 	}
-	return declarative.Reading{Lines: indicators.Lines(p.groups, p.screen.HighlightIndicatorKey()), Values: p.values}
+	return declarative.Reading{Lines: indicators.Lines(p.groups, p.screen.HighlightIndicatorKey()), Values: func() []value.Field { return p.values(s) }}
 }
 
-func (p *indicatorsModalPage) values() []value.Field {
+func (p *indicatorsModalPage) values(s page.Snapshot) []value.Field {
 	at, ok := p.host.Current()
-	footer := indicatorsFooter
+	footer := indicatorsFooter(s)
 	if !ok {
 		at, footer = -1, indicatorsNoRows
 	}
 	w, h := p.host.Size()
 	return indicators.Values(indicators.Shown{
-		Groups: p.groups, Lit: p.screen.HighlightIndicatorKey(), At: at, W: w, H: h, LitHint: indicatorsLitHint, Footer: footer,
+		Groups: p.groups, Lit: p.screen.HighlightIndicatorKey(), At: at, W: w, H: h, LitHint: indicatorsLitHint(), Footer: footer,
 	})
 }
 
@@ -160,7 +171,11 @@ func (a *App) openIndicatorsModal() (string, error) {
 			a.ui.setStatus("Cleared indicator highlight", false)
 			return
 		}
-		a.ui.setStatus(fmt.Sprintf("Highlighting %s (×%d on screen) · c clear · esc browse", to.Label, to.Count), false)
+		a.ui.setStatus(page.JoinHints(
+			fmt.Sprintf("Highlighting %s (×%d on screen)", to.Label, to.Count),
+			page.Hint("clear", "c"),
+			page.Hint("browse", "esc"),
+		), false)
 	})
 	return "Opened rendered indicators help", nil
 }

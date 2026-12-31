@@ -367,7 +367,7 @@ func (p *Page) handleCommand(in page.Command, s page.Snapshot) []page.Effect {
 		}
 		c := p.clashes[0]
 		p.pendingClash = &c
-		return []page.Effect{page.Prompt{Title: fmt.Sprintf("Remap %q (%s)", c.Key, c.Action), Body: fmt.Sprintf("Clashes with %s in %s. Enter new key (live sync):", c.Conflicts, c.Mode), Hint: "Suggested: " + cmp.Or(c.Suggested, "alt+x"), Initial: c.Suggested, Arg: "apply_remap"}}
+		return []page.Effect{page.Prompt{Title: fmt.Sprintf("Remap %q (%s)", c.Key, c.Action), Body: fmt.Sprintf("Clashes with %s in %s. Enter new key (live sync):", c.Conflicts, c.Mode), Hint: "Suggested: " + cmp.Or(c.Suggested, defaultRemapSuggestion), Initial: c.Suggested, Arg: "apply_remap"}}
 	case "apply_remap":
 		return p.applyRemap(in.Arg, s)
 	case "tool_action":
@@ -506,21 +506,40 @@ func (p *Page) readDeclarative(s page.Snapshot) declarative.Reading {
 		}}
 	}
 	return declarative.Reading{Lines: lines, Values: func() []value.Field {
+		remapKey := page.CommandKey(s, "extension_page", "remap_clash", 0, "R")
+		restartKey := page.CommandKey(s, "extension_page", "restart", 0, "r")
 		clash, win := "", ""
 		if len(p.clashes) > 0 {
-			clash = fmt.Sprintf("⚠ %d clash · R remap", len(p.clashes))
+			clash = page.JoinHints(fmt.Sprintf("⚠ %d clash", len(p.clashes)), page.Hint("remap", remapKey))
 		}
 		if p.totalRows > 0 {
 			win = fmt.Sprintf("%d–%d / %d", p.windowOffset+1, p.windowOffset+len(p.visible), p.totalRows)
+		}
+		defaultFooter := page.JoinHints(
+			page.Hint("move", page.MotionKey(s, "line", 1, "j"), page.MotionKey(s, "line", -1, "k")),
+			page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+			page.Hint("fold", page.CommandKey(s, "extension_page", "toggle_fold", 0, "space")),
+			page.Hint("remap", remapKey),
+			page.Hint("restart", restartKey),
+		)
+		if p.pageKind == KindPane {
+			defaultFooter = page.JoinHints(
+				page.Hint("type in the tool", "enter"),
+				page.Hint("remap", remapKey),
+				page.Hint("restart", restartKey),
+			)
 		}
 		return []value.Field{
 			declarative.Text("badge", map[bool]string{true: "PTY", false: "EXT"}[p.pageKind == KindPane]), declarative.Text("mode", p.result.Mode), declarative.Text("clashBadge", clash),
 			declarative.Text("title", cmp.Or(p.result.Header, p.title, p.pageID)), declarative.Text("subtitle", p.toolMode()),
 			declarative.Flag("isPane", p.pageKind == KindPane), declarative.Flag("ptyExited", p.ptyExited), declarative.Flag("loading", p.loading), declarative.Text("exitTitle", cmp.Or(p.title, "Tool")+" exited"),
-			declarative.Flag("hasCanvas", len(p.result.Canvases) > 0), declarative.Text("footer", cmp.Or(p.lastErr, p.result.Footer, p.status, map[bool]string{true: "enter type in the tool · R remap · r restart", false: "j/k move · / search · space fold · R remap · r restart"}[p.pageKind == KindPane])), declarative.Text("window", win),
+			declarative.Flag("hasCanvas", len(p.result.Canvases) > 0), declarative.Text("footer", cmp.Or(p.lastErr, p.result.Footer, p.status, defaultFooter)), declarative.Text("window", win),
 		}
 	}}
 }
+
+const defaultRemapSuggestion = "alt+x"
+
 func (p *Page) paintExtCanvas(at declarative.Place) {
 	fid := ""
 	if row, ok := p.focusedRow(); ok {

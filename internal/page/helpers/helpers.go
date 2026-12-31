@@ -466,17 +466,25 @@ func (p *Page) readList(s page.Snapshot) declarative.Reading {
 			Values: func() []value.Field { return p.rowValues(line, now) },
 		}
 	}
-	return declarative.Reading{Lines: lines, Values: p.listValues}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.listValues(s) }}
 }
 
-func (p *Page) listValues() []value.Field {
+func (p *Page) listValues(s page.Snapshot) []value.Field {
 	w, _ := p.host.Size()
 	w = cmp.Or(w, p.w)
-	hints := "enter open · space hide · f show: " + p.show + " · / find · a what it is about"
+	hk := func(cmd, fb string) string { return page.CommandKey(s, "helpers", cmd, 0, fb) }
+	parts := make([]string, 0, 6)
 	if call, ok := p.focused(); ok && call.State == domain.AIRunning {
-		hints = "x stop · " + hints
+		parts = append(parts, page.Hint("stop", hk("stop", "x")))
 	}
-	return []value.Field{flagField("loaded", p.loaded), p.headField(), textField("hints", fit(hints, max(0, w-6)))}
+	parts = append(parts,
+		page.Hint("open", hk("open", "enter")),
+		page.Hint("hide", hk("fold", "space")),
+		page.Hint("show: "+p.show, hk("show", "f")),
+		page.Hint("find", page.ActionKey(s, "ui.search.open", "/")),
+		page.Hint("what it is about", hk("about", "a")),
+	)
+	return []value.Field{flagField("loaded", p.loaded), p.headField(), textField("hints", fit(page.JoinHints(parts...), max(0, w-6)))}
 }
 
 func (p *Page) headField() value.Field {

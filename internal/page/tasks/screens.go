@@ -575,7 +575,11 @@ func (p *Page) rootCount(t domain.Record, fv taskFoldView, pal render.Palette) (
 	return doneRatio(p.index.subtasksOf(t.ID), pal)
 }
 
-const defaultTasksViewKey = "alt+v"
+const (
+	defaultTasksViewKey     = "alt+v"
+	defaultTodayViewKey     = "alt+y"
+	defaultTasksHubSplitKey = "g H"
+)
 
 // drawEmptyList says, under the heading, why an opened task lists nothing.
 func (p *Page) drawEmptyList(c page.Canvas, list render.Rect, y int, view string, s page.Snapshot) {

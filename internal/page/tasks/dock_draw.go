@@ -104,11 +104,24 @@ func (p *Page) dockHead(rows []activePaneRow, w, inSight, start int, focused boo
 		count(unread, " unread", "gold")
 		count(asks, "?", "orange")
 	}
-	hint := "ctrl+w j focus · g h d hide"
+	actKey := page.CommandKey(s, "tasks", "dock_activate", 0, "enter")
+	colKey := page.CommandKey(s, "tasks", "dock_toggle_collapse", 0, "z")
+	hint := page.JoinHints(
+		page.Hint("focus", page.WinKey("j")),
+		page.Hint("hide", page.ActionKeyIn(s, "task.hub_toggle_dock", "minor.page.tasks", "g h d")),
+	)
 	if focused && p.dockCollapsed {
-		hint = "enter/z expand · ctrl+w k leave"
+		hint = page.JoinHints(
+			page.Hint("expand", actKey, colKey),
+			page.Hint("leave", page.WinKey("k")),
+		)
 	} else if focused {
-		hint = "enter task+thread · v live · z collapse · ctrl+w k leave"
+		hint = page.JoinHints(
+			page.Hint("task+thread", actKey),
+			page.Hint("live", page.CommandKey(s, "tasks", "dock_open_live", 0, "v")),
+			page.Hint("collapse", colKey),
+			page.Hint("leave", page.WinKey("k")),
+		)
 	}
 	if !p.dockCollapsed && inSight > 0 && len(rows) > inSight {
 		hint = fmt.Sprintf("%d-%d/%d · %s", start+1, min(len(rows), start+inSight), len(rows), hint)

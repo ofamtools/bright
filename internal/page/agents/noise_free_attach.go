@@ -45,6 +45,23 @@ func (p *Page) drawNoiseFree(c page.Canvas, inner render.Rect, pane page.Pane, p
 	}
 }
 
+const (
+	defaultAgentsDockScopeKey = "alt+d"
+	defaultSettingsKey        = "g ,"
+)
+
+func noiseFreeShortHints(s page.Snapshot) string {
+	return page.JoinHints(
+		page.Hint("attach", "enter"),
+		page.Hint("terminal", page.CommandKey(s, "agents", "toggle_noise_free", 0, "N")),
+		page.Hint("scroll",
+			page.CommandKey(s, "agents", "noise_free_scroll_down", 0, "J"),
+			page.CommandKey(s, "agents", "noise_free_scroll_up", 0, "K"),
+		),
+		page.Hint("settings", page.ActionKey(s, "ui.contextual_settings", defaultSettingsKey)),
+	)
+}
+
 // noiseFreeHint is the foot line of a clean pane.
 func noiseFreeHint(pane page.Pane, focused bool, pal render.Palette, s page.Snapshot) (text string, fg vt.Color) {
 	if pane.Attached {
@@ -56,5 +73,5 @@ func noiseFreeHint(pane page.Pane, focused bool, pal render.Palette, s page.Snap
 	if focused {
 		fg = pal.TextDim
 	}
-	return "enter attach · N terminal · J/K scroll · g , settings (prompts/responses/artifacts/tools/thinking)", fg
+	return noiseFreeShortHints(s) + " (prompts/responses/artifacts/tools/thinking)", fg
 }

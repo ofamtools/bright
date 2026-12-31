@@ -47,14 +47,14 @@ func (p *Page) stepHubDirection(step int, s page.Snapshot) []page.Effect {
 			p.hubFocus = true
 			if canPaneFilter {
 				p.paneFilterFocus = true
-				return []page.Effect{page.Status{Text: "Panes selector · enter choose · l/j threads · h tasks · esc leave"}}
+				return []page.Effect{page.Status{Text: page.JoinHints("Panes selector", paneFilterHints(s))}}
 			}
 			p.paneFilterFocus = false
 			return nil
 		}
 		if p.paneFilterFocus {
 			p.paneFilterFocus = false
-			return []page.Effect{page.Status{Text: "Threads cards · h/k panes · enter/space expand"}}
+			return []page.Effect{page.Status{Text: threadCardsHints(s)}}
 		}
 		return nil
 	}
@@ -68,10 +68,27 @@ func (p *Page) stepHubDirection(step int, s page.Snapshot) []page.Effect {
 	}
 	if canPaneFilter {
 		p.paneFilterFocus = true
-		return []page.Effect{page.Status{Text: "Panes selector · enter choose · l/j threads · h tasks · esc leave"}}
+		return []page.Effect{page.Status{Text: page.JoinHints("Panes selector", paneFilterHints(s))}}
 	}
 	p.hubFocus = false
 	return nil
+}
+
+func paneFilterHints(s page.Snapshot) string {
+	return page.JoinHints(
+		page.Hint("choose", page.CommandKey(s, "tasks", "hub_activate", 0, "enter")),
+		page.Hint("threads", "l", page.CommandKey(s, "tasks", "leave_pane_filter", 0, "j")),
+		page.Hint("tasks", "h"),
+		page.Hint("leave", "esc"),
+	)
+}
+
+func threadCardsHints(s page.Snapshot) string {
+	return page.JoinHints(
+		"Threads cards",
+		page.Hint("panes", "h", page.CommandKey(s, "tasks", "focus_pane_filter", 0, "k")),
+		page.Hint("expand", page.CommandKey(s, "tasks", "hub_activate", 0, "enter"), page.CommandKey(s, "tasks", "hub_expand", 0, "space")),
+	)
 }
 
 // leaveHubToTree moves the focus from anywhere in the hub straight to the task tree.

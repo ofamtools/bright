@@ -83,17 +83,51 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	if label, fill, ok := scopeChip(s, 18); ok && head.room() > 4 {
 		head.chip(label, "bg", fill).skip(1)
 	}
+	viewKey := page.ActionKeyIn(s, "task.hub_cycle_view", "minor.page.tasks", defaultTasksViewKey)
+	todayKey := page.CommandKey(s, "tasks", "toggle_today", 0, "Y")
+	expandKey := page.CommandKey(s, "tasks", "toggle_expand", 0, "E")
+	msgKey := page.ActionKeyIn(s, "task.hub_compose", "minor.page.tasks", "m")
 	if head.room() > 6 {
-		hints := "· alt+v view · Y today · space fold · zM/zR all · E expand · m msg"
-		if p.lanesLayout(s) {
-			hints = "· enter drawer · space fold · zM/zR all · alt+v view · Y today · m msg"
+		var hintParts string
+		switch {
+		case fv.onlyRoots():
+			hintParts = page.JoinHints(
+				page.Hint("open", page.ActionKeyIn(s, "task.fold", "minor.page.tasks", "l")),
+				page.Hint("hub", page.WinKey("l")),
+				page.Hint("view", viewKey),
+				page.Hint("today", todayKey),
+				page.Hint("msg", msgKey),
+			)
+		case fv.isOpened():
+			hintParts = page.JoinHints(
+				page.Hint("unfold", page.ActionKeyIn(s, "task.fold", "minor.page.tasks", "l")),
+				page.Hint("fold or back", "h"),
+				page.Hint("all tasks", page.ActionKeyIn(s, "task.leave_list", "minor.page.tasks", "backspace")),
+				page.Hint("hub", page.WinKey("l")),
+				page.Hint("view", viewKey),
+			)
+		case p.lanesLayout(s):
+			hintParts = page.JoinHints(
+				page.Hint("drawer", page.CommandKey(s, "tasks", "drawer_enter", 0, "enter")),
+				page.Hint("fold", "space"),
+				page.Hint("all", "zM", "zR"),
+				page.Hint("view", viewKey),
+				page.Hint("today", todayKey),
+				page.Hint("msg", msgKey),
+			)
+		default:
+			hintParts = page.JoinHints(
+				page.Hint("view", viewKey),
+				page.Hint("today", todayKey),
+				page.Hint("fold", "space"),
+				page.Hint("all", "zM", "zR"),
+				page.Hint("expand", expandKey),
+				page.Hint("msg", msgKey),
+			)
 		}
-		if fv.onlyRoots() {
-			hints = "· l open · ctrl+w l hub · alt+v view · Y today · m msg"
-		} else if fv.isOpened() {
-			hints = "· l unfold · h fold or back · backspace all tasks · ctrl+w l hub · alt+v view"
+		if hintParts != "" {
+			head.text("· "+hintParts, "muted", "")
 		}
-		head.text(hints, "muted", "")
 	}
 	p.drawBar(c, r.X, r.Y, r.W, "surface", head, s)
 	if p.showTodayTabs(r.H, s) {
@@ -124,15 +158,25 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	if len(tasks) == 0 {
 		msg := "No tasks yet. Press o or n to create your first task."
 		if fv.onlyRoots() && !p.todayOnly && s.Search() == "" && headings.counts[doneViewIndex] > 0 && activeView == 0 {
-			msg = "No open tasks — alt+v shows the done ones · o adds one"
+			msg = "No open tasks — " + page.JoinHints(
+				page.Hint("shows the done ones", viewKey),
+				page.Hint("adds one", page.CommandKey(s, "tasks", "insert_below", 0, "o")),
+			)
 		} else if p.todayOnly {
 			if todayViewsEnabled(s) {
-				msg = "No tasks in Today · " + todayViewLabel(p.activeTodayView(s)) + " — alt+y switch · Y exit today"
+				todayViewKey := page.ActionKeyIn(s, "task.hub_cycle_today_view", "minor.page.tasks", defaultTodayViewKey)
+				msg = "No tasks in Today · " + todayViewLabel(p.activeTodayView(s)) + " — " + page.JoinHints(
+					page.Hint("switch", todayViewKey),
+					page.Hint("exit today", todayKey),
+				)
 			} else {
-				msg = "No tasks in Today — Y exit today"
+				msg = "No tasks in Today — " + page.Hint("exit today", todayKey)
 			}
 		} else if activeView != 0 || s.Search() != "" || len(all) > 0 {
-			msg = "No tasks in " + views[activeView].label + " view — alt+v switch · esc clear"
+			msg = "No tasks in " + views[activeView].label + " view — " + page.JoinHints(
+				page.Hint("switch", viewKey),
+				page.Hint("clear", "esc"),
+			)
 		}
 		p.say(c, r.X+1, r.Y, r.W-2, msg, s)
 	} else {

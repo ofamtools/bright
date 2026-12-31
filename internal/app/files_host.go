@@ -227,7 +227,7 @@ func (a *App) openDirInFilesPage(rawPath string) {
 // enrichFSShowRoot overlays live path parts and (for text/markdown files) a
 // bounded in-memory content preview onto a Show root without writing large
 // file bodies into SQLite.
-func enrichFSShowRoot(rec domain.Record, plain bool) domain.Record {
+func enrichFSShowRoot(rec domain.Record, plain bool, readFileKey string) domain.Record {
 	if rec.Kind != "file" && rec.Kind != "dir" {
 		return rec
 	}
@@ -251,7 +251,7 @@ func enrichFSShowRoot(rec domain.Record, plain bool) domain.Record {
 	if info.IsDir() {
 		return enriched
 	}
-	if content := readFilePreviewMarkdown(rawPath, info.Size(), plain); content != "" {
+	if content := readFilePreviewMarkdown(rawPath, info.Size(), plain, readFileKey); content != "" {
 		enriched.Props["content"] = content
 	}
 	return enriched
@@ -263,7 +263,7 @@ const (
 	shownFileLines = 200
 )
 
-func readFilePreviewMarkdown(path string, size int64, plain bool) string {
+func readFilePreviewMarkdown(path string, size int64, plain bool, readFileKey string) string {
 	text, cut, err := domain.ReadFSText(path, shownFileBytes)
 	if errors.Is(err, domain.ErrNotText) {
 		return fmt.Sprintf("_Binary file (%s)_", domain.FormatFileSize(size))
@@ -273,7 +273,11 @@ func readFilePreviewMarkdown(path string, size int64, plain bool) string {
 	}
 	out := view.FileBlock(path, text, shownFileLines, plain)
 	if cut {
-		out += "\n\n_The file goes on. g . reads all of it._"
+		if readFileKey != "" {
+			out += "\n\n_The file goes on. " + readFileKey + " reads all of it._"
+		} else {
+			out += "\n\n_The file goes on._"
+		}
 	}
 	return out
 }

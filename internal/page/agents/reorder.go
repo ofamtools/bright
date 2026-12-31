@@ -112,9 +112,19 @@ func (p *Page) swapPane(delta int, s page.Snapshot) []page.Effect {
 		}
 	}
 	p.pane, p.sideDockIdx = target, 0
-	moved, keysHint := reordered[target], "< / > · alt+h/l"
-	if _, isPipe := p.pipelineSlotFor(moved.Record.ID, s); isPipe {
-		keysHint = "alt+h/alt+l"
+	moved := reordered[target]
+	prevAlt := page.OtherCommandKey(s, "agents", "pane_swap_prev", 0, defaultSwapPrevAltKey)
+	nextAlt := page.OtherCommandKey(s, "agents", "pane_swap_next", 0, defaultSwapNextAltKey)
+	keysHint := page.JoinKeys("/", prevAlt, nextAlt)
+	if _, isPipe := p.pipelineSlotFor(moved.Record.ID, s); !isPipe {
+		prevPlain := page.CommandKey(s, "agents", "pane_swap_prev", 0, "<")
+		nextPlain := page.CommandKey(s, "agents", "pane_swap_next", 0, ">")
+		keysHint = page.JoinHints(page.JoinKeys(" / ", prevPlain, nextPlain), keysHint)
 	}
 	return append(effects, page.Status{Text: fmt.Sprintf("Moved %s to slot %d/%d (%s)", paneLabel(moved), target+1, len(reordered), keysHint)})
 }
+
+const (
+	defaultSwapPrevAltKey = "alt+h"
+	defaultSwapNextAltKey = "alt+l"
+)

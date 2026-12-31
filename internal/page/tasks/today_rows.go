@@ -142,7 +142,13 @@ func (p *Page) drawTodayTabsBar(c page.Canvas, r render.Rect, counts map[string]
 		}
 	}
 	if line.room() > 6 {
-		line.text("· alt+y switch · Y exit today", "muted", "")
+		hints := page.JoinHints(
+			page.Hint("switch", page.ActionKeyIn(s, "task.hub_cycle_today_view", "minor.page.tasks", defaultTodayViewKey)),
+			page.Hint("exit today", page.CommandKey(s, "tasks", "toggle_today", 0, "Y")),
+		)
+		if hints != "" {
+			line.text("· "+hints, "muted", "")
+		}
 	}
 	p.drawBar(c, r.X, r.Y+1, r.W, "surface", line, s)
 }

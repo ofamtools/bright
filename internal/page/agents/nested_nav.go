@@ -479,7 +479,11 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	var arts []domain.Record
 	hdr, turns := panenav.StageHeader{ProjectColor: pal.NoProject, State: panenav.StateIdle}, 0
 	if c.Area.W >= 110 {
-		hdr.RightHint = "tab · h rail · z zoom"
+		hdr.RightHint = page.JoinHints(
+			"tab",
+			page.Hint("rail", page.CommandKey(s, "agents", "nested_left", 0, "h")),
+			page.Hint("zoom", page.ActionKeyIn(s, "pane.zoom", "minor.pane", "z")),
+		)
 	}
 	if hasPane {
 		hdr.PaneTitle = paneDisplayName(sel)

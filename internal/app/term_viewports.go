@@ -1,6 +1,7 @@
 package app
 
 import (
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
@@ -403,7 +404,14 @@ func (c *chrome) drawCopyModeViewportHeader(vp termViewport, screenRect, occ ren
 			best = vr
 		}
 	}
-	text := "COPY MODE · hjkl move · v/V select · /? search · y/enter yank · q/esc"
+	text := page.JoinHints(
+		"COPY MODE",
+		page.Hint("move", "hjkl"),
+		page.Hint("select", "v", "V"),
+		page.Hint("search", "/?"),
+		page.Hint("yank", "y", "enter"),
+		page.JoinKeys("/", "q", "esc"),
+	)
 	c.screen.FillRect(best, ' ', pal.Amber, vp.headerBG, 0)
 	c.screen.DrawTruncated(best.X, best.Y, best.W, text, pal.Amber, vp.headerBG, vt.AttrBold)
 }
@@ -414,7 +422,7 @@ func (c *chrome) drawTermViewportHeader(vp termViewport, isOwner bool, ownerReas
 	if len(vis) == 0 {
 		return
 	}
-	text := "NON-LIVE · enter/i/a attach"
+	text := page.JoinHints("NON-LIVE", page.Hint("attach", "enter", "i", "a"))
 	fg := pal.Amber
 	attrs := vt.AttrBold
 	if !isOwner {

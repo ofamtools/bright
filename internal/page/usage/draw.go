@@ -57,11 +57,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		}
 		p.drawSearch = strings.TrimSpace(s.Search())
 	}
-	p.host.Do(page.Settle{W: c.Area.W, H: c.Area.H}, nil)
-	p.host.Draw(c, nil)
+	p.host.Do(page.Settle{W: c.Area.W, H: c.Area.H}, s)
+	p.host.Draw(c, s)
 }
 
-func (p *Page) readPage(_ page.Snapshot) declarative.Reading {
+func (p *Page) readPage(s page.Snapshot) declarative.Reading {
 	return declarative.Reading{Values: func() []value.Field {
 		k := p.kpis
 		statusVal, statusTone := fmt.Sprintf("%d OK", k.OKCount), "emerald"
@@ -88,7 +88,22 @@ func (p *Page) readPage(_ page.Snapshot) declarative.Reading {
 			text("st0", fmt.Sprintf(" All %d ", k.Total)), text("st1", fmt.Sprintf(" OK %d ", k.OKCount)),
 			text("st2", fmt.Sprintf(" Warning %d ", k.WarnCount)), text("st3", fmt.Sprintf(" Exhausted %d ", k.ExhaustCount)),
 			text("st4", fmt.Sprintf(" Unknown %d ", k.UnknownCount)), text("searchBadge", searchBadge),
-			text("hints", "h/j/k/l grid · tab inspector · r/R refresh · f filter · s sort · / search"),
+			text("hints", page.JoinHints(
+				page.Hint("grid",
+					page.MotionKey(s, "col", -1, "h"),
+					page.MotionKey(s, "line", 1, "j"),
+					page.MotionKey(s, "line", -1, "k"),
+					page.MotionKey(s, "col", 1, "l"),
+				),
+				page.Hint("inspector", page.ActionKeyIn(s, "ui.split.cycle", "minor.trait.split", "tab")),
+				page.Hint("refresh",
+					page.CommandKey(s, "usage", "refresh_one", 0, "r"),
+					page.CommandKey(s, "usage", "refresh_all", 0, "R"),
+				),
+				page.Hint("filter", page.CommandKey(s, "usage", "cycle_status", 0, "f")),
+				page.Hint("sort", page.CommandKey(s, "usage", "cycle_sort", 0, "s")),
+				page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+			)),
 		}
 	}}
 }

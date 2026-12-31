@@ -281,8 +281,8 @@ func (a *App) branchesCopy(command string) dispatch.Result {
 	return dispatch.Result{}
 }
 
-func (u *uiState) branchesPickerItems() []picker.Item {
-	return flatbranches.PickerItems(u.branchesInNavigation(), u.flatBranchesInNavigation())
+func (a *App) branchesPickerItems() []picker.Item {
+	return flatbranches.PickerItems(a.ui.branchesInNavigation(), a.ui.flatBranchesInNavigation(), a.pageKeyBadge(pageBranches))
 }
 
 // feedBranches runs before each frame of Compare or Branches: it hands over what was read and

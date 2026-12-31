@@ -239,7 +239,7 @@ func (p *Dirty) dirtyDetail(s page.Snapshot, dr dirtyRow) []value.Field {
 		}
 		lines = append(lines, [3]string{"Lost if", lostText(f), "dim"})
 		w, _ := p.host.Size()
-		return detailFields(strip, filelist.EndOf(f.Path, max(10, w-42)), badges, nil, lines, "enter diff · a agent · t k task · v lane · y p copy path · tab view · / search · r reread · "+readText, 0)
+		return detailFields(strip, filelist.EndOf(f.Path, max(10, w-42)), badges, nil, lines, dirtyHints(s, "diff", true, readText), 0)
 	}
 	var badges []badgeSpec
 	if t.Main {
@@ -259,7 +259,27 @@ func (p *Dirty) dirtyDetail(s page.Snapshot, dr dirtyRow) []value.Field {
 	default:
 		lines = append(lines, [3]string{"Agent", t.AgentText(now), "dim"}, [3]string{"Missing", strings.Join(append(t.List.LeftOut, "ignored files are not listed"), " · "), "dim"})
 	}
-	return detailFields(strip, t.Branch, badges, []string{t.Repo, domain.ShortCwd(t.Path), s.TaskTitle(t.TaskID)}, lines, "enter files · a agent · t k task · v lane · tab view · / search · r reread · "+readText, 0)
+	return detailFields(strip, t.Branch, badges, []string{t.Repo, domain.ShortCwd(t.Path), s.TaskTitle(t.TaskID)}, lines, dirtyHints(s, "files", false, readText), 0)
+}
+
+func dirtyHints(s page.Snapshot, openLabel string, withCopyPath bool, tail string) string {
+	dk := func(cmd, fb string) string { return page.CommandKey(s, "dirty", cmd, 0, fb) }
+	parts := []string{
+		page.Hint(openLabel, dk("open", "enter")),
+		page.Hint("agent", dk("agent", "a")),
+		page.Hint("task", dk("task", "t k")),
+		page.Hint("lane", dk("lane", "v")),
+	}
+	if withCopyPath {
+		parts = append(parts, page.Hint("copy path", page.ActionKey(s, "ui.files.copy_path", "y p")))
+	}
+	parts = append(parts,
+		page.Hint("view", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")),
+		page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+		page.Hint("reread", dk("refresh", "r")),
+		tail,
+	)
+	return page.JoinHints(parts...)
 }
 
 func (p *Dirty) readOne(s page.Snapshot) declarative.Reading {

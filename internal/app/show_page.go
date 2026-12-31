@@ -204,7 +204,7 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 		}
 	}
 
-	g.Root = enrichFSShowRoot(g.Root, a.ui.settingString("ui.file_reader", "rich") == "plain")
+	g.Root = enrichFSShowRoot(g.Root, a.ui.settingString("ui.file_reader", "rich") == "plain", a.actionKey("record.read_file", defaultReadFileKey))
 
 	hist, _ := a.reads.shown().RecordHistory(ctx, ref, 30)
 	out := page.Graph{
@@ -399,7 +399,10 @@ func (a *App) openRelatePicker(from domain.Record) {
 				Color:  a.ui.nounColorName(r.Kind),
 			})
 		}
-		hint := "Pick target record or type new title to create & relate (Enter / l edge · h nouns)"
+		hint := "Pick target record or type new title to create & relate (" + page.JoinHints(
+			page.HintWith(" / ", "edge", "Enter", "l"),
+			page.Hint("nouns", "h"),
+		) + ")"
 		if len(recItems) == 0 {
 			hint = "No " + nounItem.Label + " yet · pick + New " + toKind + "… or type title (h back to nouns)"
 		}
@@ -417,7 +420,7 @@ func (a *App) openRelatePicker(from domain.Record) {
 				{ID: "orchestrates", Label: "orchestrates", Badge: "edge", Detail: "Orchestrator pane coordinates target lane", Color: "violet"},
 				{ID: "child_of", Label: "child_of", Badge: "edge", Detail: "Sub-pane or child item under parent", Color: "blue"},
 			}
-			a.pushPicker("Choose Relation Edge -> "+chosen.Label, "Pick edge label (Enter confirm · h back to records)", edgeChoices, false, a.ui.isOverlayInsert(), func(edgeIt picker.Item) {
+			a.pushPicker("Choose Relation Edge -> "+chosen.Label, "Pick edge label ("+page.JoinHints(page.Hint("confirm", "Enter"), page.Hint("back to records", "h"))+")", edgeChoices, false, a.ui.isOverlayInsert(), func(edgeIt picker.Item) {
 				a.runAction("relation.add", map[string]any{
 					"fromKind": from.Kind,
 					"fromId":   from.ID,

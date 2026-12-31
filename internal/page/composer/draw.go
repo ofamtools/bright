@@ -54,7 +54,10 @@ func (b *Box) toOInfo(info Info, pal render.Palette) ocomposer.Info {
 		DisableCompactFields: !flagEnabled(info.Snapshot, "ui.multiline_compact_fields"),
 		DisableVisualLines:   !flagEnabled(info.Snapshot, "ui.readline_visual_lines"),
 		Pills:                PillsFor(info.Snapshot),
-		Placeholder:          "compose prompt (auto-includes task & subtasks) — i insert · enter sends",
+		Placeholder: "compose prompt (auto-includes task & subtasks) — " + page.JoinHints(
+			page.Hint("insert", "i"),
+			page.Hint("sends", "enter"),
+		),
 		FooterPills: []ocomposer.FooterPill{
 			{Prefix: "K Task ", Value: info.TaskLabel, Fallback: "none", Limit: 16, Color: pal.Amber},
 			{Prefix: "t p Target ", Value: tgt, Fallback: "New pane", Color: tgtCol},

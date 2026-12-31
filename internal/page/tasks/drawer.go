@@ -54,7 +54,12 @@ func (p *Page) enterDrawer(s page.Snapshot) []page.Effect {
 	p.hubFocus = true
 	p.dockFocus = false
 	p.paneFilterFocus = false
-	return []page.Effect{page.Status{Text: "Task drawer · esc close · ctrl+w h list · -/+ width"}}
+	return []page.Effect{page.Status{Text: page.JoinHints(
+		"Task drawer",
+		page.Hint("close", "esc"),
+		page.Hint("list", page.WinKey("h")),
+		page.Hint("width", page.CommandKey(s, "tasks", "drawer_shrink", 0, "-"), page.CommandKey(s, "tasks", "drawer_grow", 0, "+")),
+	)}}
 }
 
 // resizeDrawer moves the edge between list and hub by steps of five percent. The setting
@@ -321,7 +326,10 @@ func (p *Page) drawDrawerHead(c page.Canvas, lay hubLayout, y int, t domain.Reco
 		lay.body[lay.bodyTop+i].Draw(c.Screen, x, by+i, w, lay.pills, refpill.Look{FG: pal.Text, BG: pal.Bg, Live: true, Cut: true, Scope: "page"}, pal)
 	}
 	if more := len(lay.body) - lay.bodyTop - lay.bodyShown; more > 0 && lay.bodyGap > 0 {
-		p.say(c, x, by+lay.bodyShown, w, fmt.Sprintf("↓ %d more lines · j scrolls", more), s)
+		p.say(c, x, by+lay.bodyShown, w, page.JoinHints(
+			fmt.Sprintf("↓ %d more lines", more),
+			page.Hint("scrolls", page.MotionKey(s, "line", 1, "j")),
+		), s)
 	}
 }
 

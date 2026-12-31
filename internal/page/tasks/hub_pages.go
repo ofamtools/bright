@@ -489,7 +489,7 @@ func (p *Page) drawFilterBar(c page.Canvas, x, y, w int, taskID string, artifact
 		}
 		p.searchChip(line.skip(1))
 		if focused && line.room() > 6 {
-			line.text("enter choose · l/j threads · h tasks · esc leave", "focus", "")
+			line.text(paneFilterHints(s), "focus", "")
 		}
 		return
 	}
@@ -545,7 +545,7 @@ func (p *Page) drawPager(c page.Canvas, x, y, w int, l hubPage, s page.Snapshot)
 	if p.jumping != "" {
 		typed, tail := p.jumpBuf.String(), fmt.Sprintf(" of %d", l.count())
 		if room >= 40 {
-			tail += " · enter go · esc cancel"
+			tail = page.JoinHints(tail, page.Hint("go", "enter"), page.Hint("cancel", "esc"))
 		}
 		boxW := max(5, len(typed)+2)
 		line.skip(1+max(0, (room-5-boxW-runewidth.StringWidth(tail))/2)).text("Page ", "text", "")

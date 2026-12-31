@@ -245,10 +245,24 @@ func (p *Page) headWords(all []row, s page.Snapshot) []declarative.Word {
 	for _, w := range out {
 		used += len([]rune(w.Text))
 	}
-	for _, hint := range []string{
-		"b by " + setting(s, domain.PullsGroupSetting, domain.PullsByAccount) + " · s S sort " + setting(s, domain.PullsSortSetting, "need") + " · d archive · z snooze · space mark · R read",
-		"b group · s sort · d archive · z snooze",
-	} {
+	pk := func(cmd, fb string) string { return page.CommandKey(s, "prs", cmd, 0, fb) }
+	groupKey, sortKey, revKey := pk("group", "b"), pk("sort", "s"), pk("reverse", "S")
+	archKey, snoozeKey, markKey, readKey := pk("archive", "d"), pk("snooze", "z"), pk("mark", "space"), pk("read", "R")
+	longHint := page.JoinHints(
+		page.Hint("by "+setting(s, domain.PullsGroupSetting, domain.PullsByAccount), groupKey),
+		page.HintWith(" ", "sort "+setting(s, domain.PullsSortSetting, "need"), sortKey, revKey),
+		page.Hint("archive", archKey),
+		page.Hint("snooze", snoozeKey),
+		page.Hint("mark", markKey),
+		page.Hint("read", readKey),
+	)
+	shortHint := page.JoinHints(
+		page.Hint("group", groupKey),
+		page.Hint("sort", sortKey),
+		page.Hint("archive", archKey),
+		page.Hint("snooze", snoozeKey),
+	)
+	for _, hint := range []string{longHint, shortHint} {
 		if p.width-3-used > len([]rune(hint))+4 {
 			return append(out, declarative.Word{Text: "   " + hint, Tone: "muted"})
 		}

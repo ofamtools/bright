@@ -153,7 +153,14 @@ func (p *Page) computeWidths(s page.Snapshot, t tab, rows []domain.Record, avail
 func (p *Page) moveCell(step int, s page.Snapshot) []page.Effect {
 	p.colIdx = grid.Clamp(p.colIdx+step, 0, numCols-1)
 	t := tabs()[p.tab]
-	return []page.Effect{page.Status{Text: fmt.Sprintf("Column: %s (%d/%d · O edit · E expand · +/- resize)", p.colName(t, p.colIdx), p.colIdx+1, numCols)}}
+	ck := func(cmd, fb string) string { return page.CommandKey(s, "config", cmd, 0, fb) }
+	meta := page.JoinHints(
+		fmt.Sprintf("%d/%d", p.colIdx+1, numCols),
+		page.Hint("edit", ck("edit_cell", "O")),
+		page.Hint("expand", ck("toggle_expand_col", "E")),
+		page.Hint("resize", ck("widen_col", "+"), ck("narrow_col", "-")),
+	)
+	return []page.Effect{page.Status{Text: fmt.Sprintf("Column: %s (%s)", p.colName(t, p.colIdx), meta)}}
 }
 
 func (p *Page) cycleScope(s page.Snapshot) []page.Effect {
@@ -174,7 +181,12 @@ func (p *Page) toggleExpandCol(s page.Snapshot) []page.Effect {
 	p.expandedCols[t.kind][p.colIdx] = next
 	name := p.colName(t, p.colIdx)
 	if next {
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded column %s (E collapse · +/- resize)", name)}}
+		ck := func(cmd, fb string) string { return page.CommandKey(s, "config", cmd, 0, fb) }
+		meta := page.JoinHints(
+			page.Hint("collapse", ck("toggle_expand_col", "E")),
+			page.Hint("resize", ck("widen_col", "+"), ck("narrow_col", "-")),
+		)
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded column %s (%s)", name, meta)}}
 	}
 	return []page.Effect{page.Status{Text: fmt.Sprintf("Collapsed column %s", name)}}
 }

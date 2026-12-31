@@ -51,8 +51,25 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 	cs, recTitle := p.change, title(p.change, s)
 	crumb := fmt.Sprintf("← esc / backspace back  ·  show › %s › change set #%d", recTitle, cs.Seq)
 	head := fmt.Sprintf("DIFF · Change Set #%d · %s (%s) · %s · %d field change(s)", cs.Seq, cs.Ref.String(), recTitle, render.Clock(cs.Timestamp), len(cs.Changes))
-	hints := "u/enter undo field · e edit old value & apply · E edit all old values · U undo change set · esc back"
-	foot := "j/k select field · u/enter undo this field · e edit old & apply · E edit all old · U undo set · esc/backspace back"
+	dk := func(cmd, fb string) string { return page.CommandKey(s, "diff", cmd, 0, fb) }
+	undoKey, undoEnter := dk("undo", "u"), page.OtherCommandKey(s, "diff", "undo", 0, "enter")
+	editKey, editAllKey := dk("edit", "e"), dk("edit all", "E")
+	undoAllKey, backKey := dk("undo all", "U"), dk("back", "backspace")
+	hints := page.JoinHints(
+		page.Hint("undo field", undoKey, undoEnter),
+		page.Hint("edit old value & apply", editKey),
+		page.Hint("edit all old values", editAllKey),
+		page.Hint("undo change set", undoAllKey),
+		page.Hint("back", "esc"),
+	)
+	foot := page.JoinHints(
+		page.Hint("select field", page.MotionKey(s, "line", 1, "j"), page.MotionKey(s, "line", -1, "k")),
+		page.Hint("undo this field", undoKey, undoEnter),
+		page.Hint("edit old & apply", editKey),
+		page.Hint("edit all old", editAllKey),
+		page.Hint("undo set", undoAllKey),
+		page.Hint("back", "esc", backKey),
+	)
 	lines := make([]declarative.Line, len(cs.Changes))
 	for i, fc := range cs.Changes {
 		fc, badge := fc, " CHANGED "

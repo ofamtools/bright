@@ -351,7 +351,7 @@ func (p *Page) pageValues(tl timeline) []value.Field {
 	}
 	return []value.Field{
 		declarative.Flag("disabled", false), declarative.Text("cat", p.category.key()), declarative.Text("summary", summary),
-		declarative.Flag("searching", q != ""), declarative.Text("filterBadge", fmt.Sprintf(" FILTER: %s · esc clear ", q)),
+		declarative.Flag("searching", q != ""), declarative.Text("filterBadge", " "+page.JoinHints("FILTER: "+q, page.Hint("clear", "esc"))+" "),
 		declarative.Text("emptyMsg", emptyMsg),
 		tab("tabAll", catAll), tab("tabSummaries", catSummaries), tab("tabTurns", catTurns), tab("tabRuns", catRuns), tab("tabSignals", catSignals),
 	}

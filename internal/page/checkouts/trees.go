@@ -235,7 +235,18 @@ func (p *Trees) pageValues(s page.Snapshot, rows []domain.WorkTree) []value.Fiel
 	}
 	fields = append(fields, chipFields(max(0, w-6), startX, labels, p.view)...)
 	if i, ok := p.host.Current(); ok && i < len(rows) {
-		fields = append(fields, treeDetailFields(s, p.pal, rows[i], "enter worktree · a agent · t k task · v lane · tab view · o all removed · / search · r reread")...)
+		wk := func(cmd, fb string) string { return page.CommandKey(s, "worktrees", cmd, 0, fb) }
+		hint := page.JoinHints(
+			page.Hint("worktree", "enter"),
+			page.Hint("agent", wk("agent", "a")),
+			page.Hint("task", wk("task", "t k")),
+			page.Hint("lane", wk("lane", "v")),
+			page.Hint("view", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")),
+			page.Hint("all removed", wk("all_removed", "o")),
+			page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+			page.Hint("reread", wk("refresh", "r")),
+		)
+		fields = append(fields, treeDetailFields(s, p.pal, rows[i], hint)...)
 	}
 	return fields
 }
@@ -347,11 +358,16 @@ func (p *Trees) summary(s page.Snapshot) string {
 		disk++
 	}
 	text := fmt.Sprintf("%s on disk · %d done and waiting for a merge · %d merged and still on disk", count(disk, "worktree"), merge, stale)
+	allKey := page.CommandKey(s, "worktrees", "all_removed", 0, "o")
 	switch {
 	case p.all && old > 0:
-		text += "  ·  o hides the older removed ones"
+		if h := page.Hint("hides the older removed ones", allKey); h != "" {
+			text += "  ·  " + h
+		}
 	case old > 0:
-		text += fmt.Sprintf("  ·  o shows all %d removed", gone)
+		if h := page.Hint(fmt.Sprintf("shows all %d removed", gone), allKey); h != "" {
+			text += "  ·  " + h
+		}
 	}
 	return text
 }

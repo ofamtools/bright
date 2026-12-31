@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/buildinfo"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
@@ -247,7 +248,7 @@ func (a *App) drawStepsStrip(sw, sh int, pal render.Palette) {
 	}
 	foot := "_ closes · the keys still go to the page"
 	if a.steps.finished() {
-		foot = "All steps done · _ closes"
+		foot = page.JoinHints("All steps done", page.Hint("closes", "_"))
 	}
 	a.screen.DrawTruncated(x, r.Y+r.H-2, inner, foot, pal.Muted, pal.Surface, 0)
 }

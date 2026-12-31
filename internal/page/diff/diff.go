@@ -65,12 +65,20 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	return p.host.Do(in, s)
 }
 
-func (p *Page) do(in page.Intent, _ page.Snapshot) ([]page.Effect, bool) {
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.ShowChange:
 		p.change = in.Change
 		p.host.Reset()
-		return status(fmt.Sprintf("Diff #%d (%s) · %d change(s) · u undo field · e edit old value · U undo all · esc back", in.Change.Seq, in.Change.Ref, len(in.Change.Changes))), true
+		dk := func(cmd, fb string) string { return page.CommandKey(s, "diff", cmd, 0, fb) }
+		return status(page.JoinHints(
+			fmt.Sprintf("Diff #%d (%s)", in.Change.Seq, in.Change.Ref),
+			fmt.Sprintf("%d change(s)", len(in.Change.Changes)),
+			page.Hint("undo field", dk("undo", "u")),
+			page.Hint("edit old value", dk("edit", "e")),
+			page.Hint("undo all", dk("undo all", "U")),
+			page.Hint("back", "esc"),
+		)), true
 	case page.Click:
 		if in.Kind == "crumb" && in.ID == "back" {
 			return p.command("back"), true

@@ -316,7 +316,7 @@ func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
 		mode.label, mode.short = ptyModeLabels(a.ui.muxLeader())
 		mode.fg, mode.bg = pal.Bg, pal.Amber
 	case facts.MajorMode == "live":
-		mode.label, mode.fg, mode.bg = "LIVE (ctrl+g)", pal.Bg, pal.Focus
+		mode.label, mode.fg, mode.bg = "LIVE ("+defaultLiveEscapeKey+")", pal.Bg, pal.Focus
 	}
 	out := []topBadge{mode}
 	if show == "minimal" {

@@ -498,19 +498,22 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Status{Text: "Agents dock shown (press D to hide)"}}
 	case "toggle_side_dock_scope":
 		p.sideDockIdx = 0
+		scopeKey := page.CommandKey(s, "agents", "toggle_side_dock_scope", 0, defaultAgentsDockScopeKey)
+		hideKey := page.CommandKey(s, "agents", "toggle_side_dock", 0, "D")
+		tail := page.JoinHints(page.Hint("switches", scopeKey), page.Hint("hides", hideKey))
 		if p.dockScope(s) == dockScopeAll {
 			p.sideDockScope = dockScopeChildren
 			p.sideDockFocus = p.sideDockFocus && len(p.activeSideDockPanes(s)) > 0
-			return []page.Effect{page.Status{Text: "Agents dock -> Side panes only (alt+d switches · D hides)"}}
+			return []page.Effect{page.Status{Text: "Agents dock -> Side panes only (" + tail + ")"}}
 		}
 		p.sideDockScope = dockScopeAll
-		return []page.Effect{page.Status{Text: "Agents dock -> All active panes (alt+d switches · D hides)"}}
+		return []page.Effect{page.Status{Text: "Agents dock -> All active panes (" + tail + ")"}}
 	case "toggle_noise_free":
 		if panes := p.workspacePanes(s); len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
 			if p.toggleNoiseFree(panes[clamp(p.pane, len(panes))].Record.ID, s) {
-				return []page.Effect{page.Status{Text: "Noise-Free view on (enter attach · N terminal · J/K scroll · g , settings)"}}
+				return []page.Effect{page.Status{Text: "Noise-Free view on (" + noiseFreeShortHints(s) + ")"}}
 			}
-			return []page.Effect{page.Status{Text: "Live terminal view (N noise-free)"}}
+			return []page.Effect{page.Status{Text: "Live terminal view (" + page.Hint("noise-free", page.CommandKey(s, "agents", "toggle_noise_free", 0, "N")) + ")"}}
 		}
 	case "noise_free_scroll_up", "noise_free_scroll_down":
 		if panes := p.workspacePanes(s); len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {

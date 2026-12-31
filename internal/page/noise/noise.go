@@ -255,7 +255,14 @@ func (p *Page) pageValues(s page.Snapshot, needs, fresh int, multi bool) []value
 	if fresh > 0 {
 		freshText = "● " + strconv.Itoa(fresh) + " new"
 	}
-	hint := "tab next · d archive · z snooze · space mark · R read"
+	nk := func(cmd, fb string) string { return page.CommandKey(s, "noise", cmd, 0, fb) }
+	hint := page.JoinHints(
+		page.Hint("next", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")),
+		page.Hint("archive", nk("archive", "d")),
+		page.Hint("snooze", nk("snooze", "z")),
+		page.Hint("mark", nk("mark", "space")),
+		page.Hint("read", nk("read", "R")),
+	)
 	used := runewidth.StringWidth(title) + runewidth.StringWidth(wantsTab) + 1 + runewidth.StringWidth(freshText) + 2 + len(" Reading ") + 2
 	if p.width-3-used <= len(hint)+2 {
 		hint = ""

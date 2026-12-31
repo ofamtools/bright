@@ -70,11 +70,11 @@ func ResolveRepo(repos, trees []domain.Record, repoID, dir, aboutDir string, ste
 }
 
 // PickerItems returns the page-picker entries for Compare and Branches.
-func PickerItems(showCompare, showFlat bool) []picker.Item {
+func PickerItems(showCompare, showFlat bool, compareBadge string) []picker.Item {
 	var out []picker.Item
 	if showCompare {
 		out = append(out, picker.Item{
-			ID: "page:branches", Label: "⑃ Compare (Commits & Branch Graph)", Badge: "g G",
+			ID: "page:branches", Label: "⑃ Compare (Commits & Branch Graph)", Badge: cmp.Or(compareBadge, "page"),
 			Detail: "Walk along the commits, compare branches, and see the files between two points", Color: "blue",
 		})
 	}

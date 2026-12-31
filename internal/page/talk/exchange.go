@@ -180,9 +180,9 @@ func StepNote(at, n int) string {
 	case n < 2:
 		return ""
 	case at == n-1:
-		return "newest · h older"
+		return page.JoinHints("newest", page.Hint("older", "h"))
 	case at == 0:
-		return "oldest · l newer"
+		return page.JoinHints("oldest", page.Hint("newer", "l"))
 	}
-	return "h older · l newer"
+	return page.JoinHints(page.Hint("older", "h"), page.Hint("newer", "l"))
 }

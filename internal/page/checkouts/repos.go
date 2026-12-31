@@ -260,7 +260,18 @@ func (p *Repos) pageValues(s page.Snapshot, rows []line) []value.Field {
 		declarative.Text("emptyText", emptyMsg(s, p.src.trouble(), "Mabuchii knows no repo yet. It learns one when an agent works in it.")),
 	}
 	if at, ok := p.host.Current(); ok && at < len(rows) {
-		hint := "enter record · a agent · t k task · v lane · tab repo · space h l fold · o all removed · / search · r reread"
+		rk := func(cmd, fb string) string { return page.CommandKey(s, "repos", cmd, 0, fb) }
+		hint := page.JoinHints(
+			page.Hint("record", "enter"),
+			page.Hint("agent", rk("agent", "a")),
+			page.Hint("task", rk("task", "t k")),
+			page.Hint("lane", rk("lane", "v")),
+			page.Hint("repo", page.ActionKeyIn(s, "ui.subtab.cycle", "minor.trait.tabs", "tab")),
+			page.HintWith(" ", "fold", rk("fold", "space"), "h", "l"),
+			page.Hint("all removed", rk("all_removed", "o")),
+			page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+			page.Hint("reread", rk("refresh", "r")),
+		)
 		if t := rows[at].tree; t != nil {
 			fields = append(fields, treeDetailFields(s, p.pal, *t, hint)...)
 		} else {

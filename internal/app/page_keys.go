@@ -1,11 +1,13 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
 )
@@ -14,6 +16,15 @@ const (
 	motionAction     = "ui.motion"
 	previewKeysPage  = "focus.preview"
 	motionKeysPrefix = "motion:"
+
+	defaultCycleLayoutKey = "g L"
+	defaultDotStyleKey    = "g D"
+	defaultBulkKey        = "g B"
+	defaultClearMarksKey  = "g X"
+	defaultToggleMarkKey  = "g M"
+	defaultNavBackKey     = "ctrl+o"
+	defaultReadFileKey    = "g ."
+	defaultLiveEscapeKey  = "ctrl+g"
 )
 
 // boundKeys indexes the keymap by what a binding sends, so that a frame can name many keys
@@ -111,6 +122,43 @@ func (a *App) motionKey(unit string, delta int) string {
 		return keys[0]
 	}
 	return ""
+}
+
+func (a *App) commandKey(id pageID, command string, step int, fallback string) string {
+	if a == nil || a.keymap == nil {
+		return fallback
+	}
+	if keys := a.commandKeys(id, command, step); len(keys) > 0 {
+		return keys[0]
+	}
+	return ""
+}
+
+func (a *App) actionKey(action, fallback string) string {
+	if a == nil || a.keymap == nil {
+		return fallback
+	}
+	return a.normalKeyOf(action)
+}
+
+func (a *App) actionKeyIn(action, mode, fallback string) string {
+	if a == nil || a.keymap == nil {
+		return fallback
+	}
+	return a.keyForMode(action, mode)
+}
+
+// pageKeyBadge returns the live direct normal-mode key for id, or "page" when unbound.
+func (a *App) pageKeyBadge(id pageID) string {
+	if a == nil || a.keymap == nil {
+		return "page"
+	}
+	for _, b := range a.keymap.AllBindings() {
+		if b.Mode == "normal" && b.When == "" && (b.Action == "ui.page."+string(id) || id == pageSandbox && b.Action == "ui.sandbox.open" || b.Action == "ui.page.goto" && domain.FormatValue(b.Args["page"]) == string(id)) {
+			return cmp.Or(b.Key, "page")
+		}
+	}
+	return "page"
 }
 
 func (d pageSnapshot) CommandKeys(id, command string, step int) []string {

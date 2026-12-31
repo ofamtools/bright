@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/picker"
 )
@@ -25,12 +26,16 @@ func (l *library) markedSet() *domain.MarkSet {
 
 // markedBadge says in the bottom bar how many records are marked, or "" when none are.
 // It asks the cache, never the store: it is drawn with every frame.
-func (u *uiState) markedBadge() string {
+func (u *uiState) markedBadge(bulkKey, clearKey string) string {
 	n := u.cache.markedRecords()
 	if n == 0 || !u.bulkMarksEnabled() {
 		return ""
 	}
-	return fmt.Sprintf("✓ %d marked · g B bulk · g X clear", n)
+	return page.JoinHints(
+		fmt.Sprintf("✓ %d marked", n),
+		page.Hint("bulk", bulkKey),
+		page.Hint("clear", clearKey),
+	)
 }
 
 // toggleFocusedMark toggles `marked` on the currently focused record across any noun.
@@ -70,7 +75,12 @@ func (a *App) openBulkActionsPicker() {
 	}
 	ms := a.lib.markedSet()
 	if ms.Count() == 0 {
-		a.ui.setStatus("No marked records — press g M to mark records first", true)
+		markKey := a.actionKey("record.toggle_mark", defaultToggleMarkKey)
+		msg := "No marked records"
+		if markKey != "" {
+			msg += " — press " + markKey + " to mark records first"
+		}
+		a.ui.setStatus(msg, true)
 		return
 	}
 	summary := ms.Summary()

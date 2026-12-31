@@ -422,7 +422,7 @@ func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {
 	r := f.Focused
 	switch r.Kind {
 	case "turn":
-		return p.toggleHubRow(r)
+		return p.toggleHubRow(r, s)
 	case "lane", "run", "pane":
 		id := hubPaneID(r)
 		if live, ok := livePaneByID(id, s); ok && live.BoolProp("alive") {
@@ -453,7 +453,7 @@ func (p *Page) expandHubRow(s page.Snapshot) []page.Effect {
 	}
 	tk, ok := p.hubTask(s)
 	if !ok {
-		return p.toggleHubRow(f.Focused)
+		return p.toggleHubRow(f.Focused, s)
 	}
 	switch p.hubGroupOf(tk.ID, f.Focused.Ref(), s) {
 	case 0:
@@ -461,7 +461,7 @@ func (p *Page) expandHubRow(s page.Snapshot) []page.Effect {
 	case 1, 3:
 		return readNow(f.Focused, page.OpenModal{Kind: "card", Record: f.Focused})
 	}
-	return p.toggleHubRow(f.Focused)
+	return p.toggleHubRow(f.Focused, s)
 }
 
 // readNow adds to effects that a turn is not unread any more.
@@ -472,16 +472,24 @@ func readNow(r domain.Record, effects ...page.Effect) []page.Effect {
 	return effects
 }
 
-func (p *Page) toggleHubRow(r domain.Record) []page.Effect {
+func (p *Page) toggleHubRow(r domain.Record, s page.Snapshot) []page.Effect {
 	open := !p.expanded[r.Ref()]
 	p.expanded[r.Ref()] = open
+	actKey := page.CommandKey(s, "tasks", "hub_activate", 0, "enter")
+	expKey := page.CommandKey(s, "tasks", "hub_expand", 0, "space")
 	switch {
 	case r.Kind == "turn" && open:
-		return readNow(r, page.Status{Text: "Card view -> Turns (enter summary · space big card · v open live pane)"})
+		hints := page.JoinHints(
+			page.Hint("summary", actKey),
+			page.Hint("big card", expKey),
+			page.Hint("open live pane", page.ActionKeyIn(s, "turn.open_pane", "minor.turn", "v")),
+		)
+		return readNow(r, page.Status{Text: "Card view -> Turns (" + hints + ")"})
 	case r.Kind == "turn":
 		return []page.Effect{page.Status{Text: "Card view -> Summary"}}
 	case open:
-		return []page.Effect{page.Status{Text: "Expanded " + r.ID + " (space collapse · enter open)"}}
+		hints := page.JoinHints(page.Hint("collapse", expKey), page.Hint("open", actKey))
+		return []page.Effect{page.Status{Text: "Expanded " + r.ID + " (" + hints + ")"}}
 	}
 	return []page.Effect{page.Status{Text: "Collapsed " + r.ID}}
 }

@@ -67,8 +67,8 @@ func (p *Page) hubHints(list hubList, w int, s page.Snapshot) []declarative.Word
 	}
 	if p.lanesLayout(s) && p.hubFocused(s) {
 		hint("esc", "close")
-		hint("ctrl+w h", "list")
-		hint("-/+", "width")
+		hint(page.WinKey("h"), "list")
+		hint(page.JoinKeys("/", page.CommandKey(s, "tasks", "drawer_shrink", 0, "-"), page.CommandKey(s, "tasks", "drawer_grow", 0, "+")), "width")
 	}
 	_, onDot := s.FocusedDot()
 	if r, ok := list.focused(); ok && p.hubFocused(s) && !onDot {

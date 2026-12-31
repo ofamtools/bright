@@ -215,7 +215,12 @@ func (b *Box) Draw(c page.Canvas, to string, fresh bool) {
 	}
 	if rows >= 2 {
 		rows--
-		s.DrawTruncated(x, r.Y+r.H-2, w, "enter send · alt+enter newline · esc close", pal.Muted, pal.Surface, 0)
+		hint := page.JoinHints(
+			page.Hint("send", "enter"),
+			page.Hint("newline", "alt+enter"),
+			page.Hint("close", "esc"),
+		)
+		s.DrawTruncated(x, r.Y+r.H-2, w, hint, pal.Muted, pal.Surface, 0)
 	}
 	if rows < 1 {
 		return

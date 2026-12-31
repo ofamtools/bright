@@ -22,9 +22,27 @@ var (
 )
 
 func (p *Page) pageValues(allCount int, sum summaryMetrics, s page.Snapshot) []value.Field {
+	rk := func(cmd string, step int, fb string) string {
+		return page.CommandKey(s, "release_timing", cmd, step, fb)
+	}
+	filterKey := rk("filter", 1, "f")
 	empty := "No releases recorded yet. Releases run through Mabuchii queues appear here with timing history."
 	if allCount > 0 {
-		empty = pickStr(s.Search() != "", fmt.Sprintf("No release matches %q under %s filter · f cycle · esc clear", s.Search(), filterLabels[p.filter]), fmt.Sprintf("No releases match %s filter · press f or click All (%d total)", filterLabels[p.filter], allCount))
+		empty = pickStr(s.Search() != "",
+			page.JoinHints(fmt.Sprintf("No release matches %q under %s filter", s.Search(), filterLabels[p.filter]), page.Hint("cycle", filterKey), page.Hint("clear", "esc")),
+			fmt.Sprintf("No releases match %s filter · press %s or click All (%d total)", filterLabels[p.filter], cmp.Or(filterKey, "f"), allCount))
+	}
+	hintParts := []string{
+		page.Hint("select", page.MotionKey(s, "line", 1, "j"), page.MotionKey(s, "line", -1, "k")),
+		page.Hint("release", "enter"),
+		page.Hint("run", rk("open_run", 0, "r")),
+		page.Hint("record", rk("open_record", 0, "o")),
+		page.Hint("filter", filterKey),
+		page.Hint("sort", rk("sort", 1, "s")),
+		page.Hint("search", page.ActionKey(s, "ui.search.open", "/")),
+	}
+	if len(p.book.Repos()) > 1 {
+		hintParts = append(hintParts, page.Hint("repo", rk("repo", 0, "R")))
 	}
 	return append(sum.cardFields(),
 		declarative.Words("head", sum.headWords(cmp.Or(p.book.Repo(p.repo), p.repo, "All repos"))...),
@@ -36,7 +54,7 @@ func (p *Page) pageValues(allCount int, sum summaryMetrics, s page.Snapshot) []v
 			declarative.Word{Text: "─ ", Tone: "muted"}, declarative.Word{Text: "Wait (hand-in → out)", Tone: "muted"},
 		),
 		text("activeFilter", filterIDs[p.filter]), text("activeSort", sortIDs[p.sortBy]), text("empty", empty),
-		text("hints", "j/k select · enter release · r run · o record · f filter · s sort · / search"+pickStr(len(p.book.Repos()) > 1, " · R repo", "")),
+		text("hints", page.JoinHints(hintParts...)),
 	)
 }
 
@@ -258,7 +276,8 @@ func (p *Page) drawDetail(at declarative.Place) {
 		}
 	}
 	if shown < len(e.steps) && r.H > 5 {
-		scr.DrawTruncated(r.X, maxY-1, r.W, fmt.Sprintf("+%d more steps · enter opens Release page", len(e.steps)-shown), pal.Muted, bg, 0)
+		moreText := page.JoinHints(fmt.Sprintf("+%d more steps", len(e.steps)-shown), page.Hint("opens Release page", "enter"))
+		scr.DrawTruncated(r.X, maxY-1, r.W, moreText, pal.Muted, bg, 0)
 	}
 }
 

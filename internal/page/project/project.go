@@ -185,7 +185,7 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 				declarative.Text("tTracked", fmt.Sprintf(" Tracked (%d) ", c.Tracked())),
 				declarative.Text("tRules", fmt.Sprintf(" Ignore Rules (%d) ", c.Rules())),
 				declarative.Text("tOverview", fmt.Sprintf(" Overview (%d) ", c.Overview())),
-				declarative.Text("hint", hintForTab(p.tab)),
+				declarative.Text("hint", hintForTab(p.tab, s)),
 			}
 		},
 	}

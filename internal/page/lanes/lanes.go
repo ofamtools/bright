@@ -406,7 +406,11 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 	if s.Search() != "" {
 		emptyText = "No lane has “" + s.Search() + "” in it."
 	}
-	headText := fmt.Sprintf("WORKSTREAMS (%d) — space/enter expand · j/k navigate · {/} roots", rootCount)
+	headText := fmt.Sprintf("WORKSTREAMS (%d) — ", rootCount) + page.JoinHints(
+		page.Hint("expand", page.CommandKey(s, "lanes", "toggle_lane", 0, "space"), page.OtherCommandKey(s, "lanes", "toggle_lane", 0, "enter")),
+		page.Hint("navigate", page.MotionKey(s, "line", 1, "j"), page.MotionKey(s, "line", -1, "k")),
+		page.Hint("roots", "{", "}"),
+	)
 	archiveKey := cmp.Or(page.KeyForMode(s, "lane.archive_finished", "minor.lane"), "A")
 	values := func() []value.Field {
 		return []value.Field{

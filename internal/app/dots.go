@@ -10,6 +10,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/dotorder"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/store"
@@ -246,7 +247,7 @@ func (d *DotStrip) Summary() string {
 		return fmt.Sprintf("DOT %d/%d · %s · %s", d.focusIdx+1, len(d.items), dot.Kind, dot.Label)
 	}
 	if d.ContainerFocused() {
-		return fmt.Sprintf("DOTS (%d) · enter browse · esc leave", len(d.items))
+		return page.JoinHints(fmt.Sprintf("DOTS (%d)", len(d.items)), page.Hint("browse", "enter"), page.Hint("leave", "esc"))
 	}
 	return ""
 }

@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/brandicon"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
@@ -335,10 +336,11 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.drawChordBadge(x, y, sw, pending, pal, facts) + 2
 	}
 	if a.ui.isLeaderPending() || a.cardModalLeader() {
-		x = a.screen.DrawBadge(x, y, sw, "LEADER "+a.ui.muxLeader()+" … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
+		leaderHints := page.JoinHints(page.Hint("detach", "d"), page.Hint("zoom", "z"), page.Hint("copy", "["))
+		x = a.screen.DrawBadge(x, y, sw, "LEADER "+a.ui.muxLeader()+" … ("+leaderHints+" | any outside key)", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.isWinPrefixPending() {
-		x = a.screen.DrawBadge(x, y, sw, "WIN ctrl+w … (h/j/k/l/w focus)", pal.Bg, pal.Cyan, true) + 2
+		x = a.screen.DrawBadge(x, y, sw, "WIN "+page.WinPrefix+" … ("+page.Hint("focus", "h", "j", "k", "l", "w")+")", pal.Bg, pal.Cyan, true) + 2
 	}
 	if a.triggers != nil && a.triggers.active() {
 		x = a.screen.DrawBadge(x, y, sw, a.triggers.badgeText(), pal.Bg, pal.Violet, true) + 2
@@ -346,7 +348,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	if a.regs != nil && a.regs.hasPending() {
 		x = a.screen.DrawBadge(x, y, sw, a.regs.badgeText(), pal.Bg, pal.Emerald, true) + 2
 	}
-	if marked := a.ui.markedBadge(); marked != "" {
+	if marked := a.ui.markedBadge(a.actionKey("bulk.apply", defaultBulkKey), a.actionKey("record.clear_marks", defaultClearMarksKey)); marked != "" {
 		x = a.screen.DrawBadge(x, y, sw, marked, pal.Bg, pal.Emerald, true) + 2
 	}
 	x = a.drawActiveFilterBar(x, y, sw, pal)

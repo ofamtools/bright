@@ -126,8 +126,14 @@ func counts(s page.Snapshot) string {
 	if s.Flag(domain.SchedulesShowServicesSetting, false) {
 		svc = fmt.Sprintf(" · %d running services", len(domain.RunningServices(s.Records("service"))))
 	}
-	return fmt.Sprintf("%d/%d schedules active%s · %d live panes · space toggle · r run now · n new · enter edit",
-		enabled, all, svc, panes)
+	return page.JoinHints(
+		fmt.Sprintf("%d/%d schedules active%s", enabled, all, svc),
+		fmt.Sprintf("%d live panes", panes),
+		page.Hint("toggle", page.ActionKeyIn(s, "schedule.toggle", "minor.schedule", "space")),
+		page.Hint("run now", page.ActionKeyIn(s, "schedule.run_now", "minor.schedule", "r")),
+		page.Hint("new", page.ActionKey(s, "record.create", "n")),
+		page.Hint("edit", page.CommandKey(s, "schedules", "edit", 0, "enter")),
+	)
 }
 
 var names = map[string]value.Field{
@@ -163,8 +169,13 @@ func detail(rec domain.Record, s page.Snapshot) string {
 		return fmt.Sprintf("[%s] %s · %s · runs=%d · last=%s",
 			en, cadence, rec.StringProp("action"), rec.IntProp("runCount"), cmp.Or(rec.StringProp("lastStatus"), "idle"))
 	case "service":
-		return fmt.Sprintf("[%s] %s · pane=%s · o open · x stop · X ask",
-			strings.ToUpper(rec.StringProp("status")), cmp.Or(rec.StringProp("url"), rec.StringProp("command")), s.PaneTitle(rec.StringProp("paneId")))
+		return page.JoinHints(
+			fmt.Sprintf("[%s] %s", strings.ToUpper(rec.StringProp("status")), cmp.Or(rec.StringProp("url"), rec.StringProp("command"))),
+			"pane="+s.PaneTitle(rec.StringProp("paneId")),
+			page.Hint("open", page.ActionKeyIn(s, "service.open", "minor.service", "o")),
+			page.Hint("stop", page.ActionKeyIn(s, "service.stop", "minor.service", "x")),
+			page.Hint("ask", page.ActionKeyIn(s, "service.ask_stop", "minor.service", "X")),
+		)
 	case "run":
 		return fmt.Sprintf("[%s] step=%s · %s", rec.StringProp("status"), rec.StringProp("currentStep"), rec.StringProp("summary"))
 	}

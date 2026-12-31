@@ -196,7 +196,11 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		} else {
 			count = fmt.Sprint(len(a.dotsForRecord(rec)))
 		}
-		a.screen.DrawTruncated(x, y, w, "DOTS ("+count+")   ,/. focus · g D style", pal.Blue, pal.Surface, vt.AttrBold)
+		dotHints := page.JoinHints(
+			page.Hint("focus", a.actionKey("dot.prev", ","), a.actionKey("dot.next", ".")),
+			page.Hint("style", a.actionKey("dot.cycle_style", defaultDotStyleKey)),
+		)
+		a.screen.DrawTruncated(x, y, w, "DOTS ("+count+")   "+dotHints, pal.Blue, pal.Surface, vt.AttrBold)
 		y++
 		dotBudget := max(1, r.Y+r.H-y-4)
 		y += a.drawRecordDotStrip(x, y, w, dotBudget, rec, dotsMatch, pal.Surface, pal, "No linked dots (g r to relate)")

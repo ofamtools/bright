@@ -1,6 +1,7 @@
 package files
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -212,7 +213,10 @@ func (p *Page) shellValues(s page.Snapshot, items []entry) []value.Field {
 		listTitle = fmt.Sprintf(" Table · %d entries ", len(items))
 	}
 	q := p.st.searchText()
-	telePrompt := "press / to fuzzy-filter · R toggles recursive"
+	telePrompt := page.JoinHints(
+		"press "+cmp.Or(page.ActionKey(s, "ui.search.open", "/"), "/")+" to fuzzy-filter",
+		page.Hint("toggles recursive", page.CommandKey(s, "files", "toggle_recursive", 0, "R")),
+	)
 	if q != "" {
 		telePrompt = q
 	}
@@ -405,7 +409,22 @@ func (p *Page) paintInspector(at declarative.Place) {
 		s.DrawTruncated(inner.X, inner.Y+3, inner.W, meta, pal.Muted, pal.Surface, 0)
 	}
 	if inner.H >= 5 {
-		s.DrawTruncated(inner.X, inner.Y+4, inner.W, "o mabuchii · O OS · r reveal · Y path · D dir · B base · space mark", pal.TextDim, pal.Surface, vt.AttrItalic)
+		snap := at.Snapshot
+		mode := "minor.file"
+		prefix := "file."
+		if isDir {
+			mode, prefix = "minor.dir", "dir."
+		}
+		hints := page.JoinHints(
+			page.Hint("mabuchii", page.ActionKeyIn(snap, prefix+"open_mabuchii", mode, "o")),
+			page.Hint("OS", page.ActionKeyIn(snap, prefix+"open_os", mode, "O")),
+			page.Hint("reveal", page.ActionKeyIn(snap, prefix+"reveal", mode, "r")),
+			page.Hint("path", page.ActionKeyIn(snap, prefix+"copy_path", mode, "Y")),
+			page.Hint("dir", page.ActionKeyIn(snap, prefix+"copy_dirname", mode, "D")),
+			page.Hint("base", page.ActionKeyIn(snap, prefix+"copy_basename", mode, "B")),
+			page.Hint("mark", page.CommandKey(snap, "files", "mark", 0, "space")),
+		)
+		s.DrawTruncated(inner.X, inner.Y+4, inner.W, hints, pal.TextDim, pal.Surface, vt.AttrItalic)
 	}
 }
 
@@ -484,9 +503,16 @@ func (p *Page) paintPreview(at declarative.Place) {
 		text.Draw(s, off+row, inner.X, startY+row, inner.W, pal.TextDim, pal.Bg, pal)
 	}
 	if atRow := text.Len() - off; pv.IsCut() && atRow < avail {
-		s.DrawTruncated(inner.X, startY+atRow, inner.W, "… the file goes on: g . reads it", pal.Muted, pal.Bg, 0)
+		readKey := page.ActionKey(at.Snapshot, "record.read_file", defaultReadFileKey)
+		more := "… the file goes on"
+		if readKey != "" {
+			more += ": " + readKey + " reads it"
+		}
+		s.DrawTruncated(inner.X, startY+atRow, inner.W, more, pal.Muted, pal.Bg, 0)
 	}
 }
+
+const defaultReadFileKey = "g ."
 
 func (p *Page) paintBasket(at declarative.Place) {
 	r, s, pal := at.Rect, at.Canvas.Screen, at.Canvas.Palette

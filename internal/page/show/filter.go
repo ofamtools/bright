@@ -27,11 +27,14 @@ func (p *Page) filtered(b view.Bound, crumb string, s page.Snapshot) (shown view
 	}
 	m := p.search.Matcher(s, p.ref.Kind)
 	shown, kept = b.Only(func(text string) bool { _, ok := m.MatchText(text); return ok })
+	clearHint := page.Hint("shows all", "esc")
 	if s == nil || s.Flag(domain.UnifiedFilterModesSetting, true) {
 		badge, _ := m.PillBadge(page.FilterModeKey(s, "normal"))
-		return shown, fmt.Sprintf("[ %s ] / %s  %d of %d · esc shows all  ·  %s", badge, p.search.Text(), shown.Len(), b.Len(), crumb), kept
+		head := page.JoinHints(fmt.Sprintf("[ %s ] / %s  %d of %d", badge, p.search.Text(), shown.Len(), b.Len()), clearHint)
+		return shown, head + "  ·  " + crumb, kept
 	}
-	return shown, fmt.Sprintf("/ %s  %d of %d · esc shows all  ·  %s", p.search.Text(), shown.Len(), b.Len(), crumb), kept
+	head := page.JoinHints(fmt.Sprintf("/ %s  %d of %d", p.search.Text(), shown.Len(), b.Len()), clearHint)
+	return shown, head + "  ·  " + crumb, kept
 }
 
 func (p *Page) filterFacts(extra map[string]string, s page.Snapshot) {

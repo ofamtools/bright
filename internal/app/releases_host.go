@@ -48,17 +48,17 @@ func (u *uiState) releaseTimingInNavigation() bool {
 	return u.settingBool(domain.ReleaseTimingPageSetting, true)
 }
 
-func (u *uiState) releasesPickerItems() []picker.Item {
+func (a *App) releasesPickerItems() []picker.Item {
 	var out []picker.Item
-	if u.releasesInNavigation() {
+	if a.ui.releasesInNavigation() {
 		out = append(out, picker.Item{
-			ID: "page:" + string(pageReleases), Label: "⬢ Releases (Each Version and What It Brought)", Badge: "g Z",
+			ID: "page:" + string(pageReleases), Label: "⬢ Releases (Each Version and What It Brought)", Badge: a.pageKeyBadge(pageReleases),
 			Detail: "How far the next version is, what is not out yet and why, and all versions before", Color: "sky",
 		})
 	}
-	if u.releaseTimingInNavigation() {
+	if a.ui.releaseTimingInNavigation() {
 		out = append(out, picker.Item{
-			ID: "page:" + string(pageReleaseTiming), Label: "⏱ Release timing (Duration, Wait vs Work & Retries)", Badge: "page",
+			ID: "page:" + string(pageReleaseTiming), Label: "⏱ Release timing (Duration, Wait vs Work & Retries)", Badge: a.pageKeyBadge(pageReleaseTiming),
 			Detail: "Release & full-test timing history, wait vs work ratios, and step retry waterfall", Color: "amber",
 		})
 	}

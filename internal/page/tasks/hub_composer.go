@@ -102,7 +102,7 @@ func (b composerBox) above() int { return b.top }
 func (b composerBox) ruleRow() int { return b.rule }
 
 // drawn hands out what the composer shows, and at which y.
-func (b composerBox) drawn(hints []declarative.Word, target string, draw func(y int, ground string, line *bar)) {
+func (b composerBox) drawn(hints []declarative.Word, target string, s page.Snapshot, draw func(y int, ground string, line *bar)) {
 	if b.text < 0 {
 		return
 	}
@@ -126,7 +126,7 @@ func (b composerBox) drawn(hints []declarative.Word, target string, draw func(y 
 		draw(b.text, "surface", newBar(b.w).text("> ", "cyan", "bold").text("Message ", "muted", "").text(target, tone, "").text("…", "muted", ""))
 		return
 	}
-	draw(b.badge, "surface", b.badgeLine())
+	draw(b.badge, "surface", b.badgeLine(s))
 	start := max(0, b.cursorRow-b.rows+1)
 	for i := range b.rows {
 		line := newBar(b.w)
@@ -159,13 +159,22 @@ func (b composerBox) caret() (x, y int, on bool) {
 	return b.x + 2 + min(b.cursorCol, max(0, b.textW()-1)), b.text + b.cursorRow - max(0, b.cursorRow-b.rows+1), true
 }
 
-func (b composerBox) badgeLine() *bar {
-	label, tone, fill, hint, count := "NORMAL", "cyan", "surfaceHi", "m compose · W target", "draft (%d chars)"
+func (b composerBox) badgeLine(s page.Snapshot) *bar {
+	label, tone, fill, count := "NORMAL", "cyan", "surfaceHi", "draft (%d chars)"
+	hint := page.JoinHints(
+		page.Hint("compose", page.ActionKeyIn(s, "task.hub_compose", "minor.page.tasks", "m")),
+		page.Hint("target", page.ActionKeyIn(s, "task.hub_pick_target", "minor.page.tasks", "W")),
+	)
 	if b.hints >= 0 {
 		hint = ""
 	}
 	if b.composing {
-		label, tone, fill, hint, count = "INSERT · FOCUSED", "bg", "focus", "enter send · shift+enter / alt+enter newline · esc save draft", "%d chars"
+		label, tone, fill, count = "INSERT · FOCUSED", "bg", "focus", "%d chars"
+		hint = page.JoinHints(
+			page.Hint("send", "enter"),
+			page.HintWith(" / ", "newline", "shift+enter", "alt+enter"),
+			page.Hint("save draft", "esc"),
+		)
 	}
 	if n := len([]rune(b.draft)); n > 0 {
 		hint = joinParts(fmt.Sprintf(count, n), hint)
@@ -174,7 +183,7 @@ func (b composerBox) badgeLine() *bar {
 }
 
 func (p *Page) drawComposer(c page.Canvas, b composerBox, hints []declarative.Word, target string, s page.Snapshot) {
-	b.drawn(hints, target, func(y int, ground string, line *bar) { p.drawBar(c, b.left(), y, b.width(), ground, line, s) })
+	b.drawn(hints, target, s, func(y int, ground string, line *bar) { p.drawBar(c, b.left(), y, b.width(), ground, line, s) })
 	if x, y, on := b.caret(); on {
 		c.Screen.SetCursor(x, y, true)
 	}

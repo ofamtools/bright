@@ -315,7 +315,7 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	rowsH := min(len(p.rows), max(1, (p.innerH-4-len(hints)-noteLines-1)/2))
 	bodyH, body := p.innerH-4-len(hints)-noteLines-rowsH, ""
 	if _, cur, ok := p.current(); ok && bodyH > 0 {
-		body = p.bodyText(cur.rec, max(4, w-2), bodyH)
+		body = p.bodyText(cur.rec, max(4, w-2), bodyH, s)
 	}
 	return []value.Field{
 		text("title", p.title(s)), text("runs", p.ask.Runs), flag("warnRuns", p.ask.Shell || p.ask.Nowhere),
@@ -418,7 +418,7 @@ func (p *Page) text(rec domain.Record) string {
 	return t
 }
 
-func (p *Page) bodyText(rec domain.Record, w, h int) string {
+func (p *Page) bodyText(rec domain.Record, w, h int, s page.Snapshot) string {
 	lines := render.Wrap(strings.ReplaceAll(domain.ShowControls(p.text(rec)), "\t", "    "), w)
 	p.last = max(0, len(lines)-h)
 	if !p.reading {
@@ -426,13 +426,15 @@ func (p *Page) bodyText(rec domain.Record, w, h int) string {
 	}
 	p.top = max(0, min(p.top, p.last))
 	vis := make([]string, min(h, max(0, len(lines)-p.top)))
+	readKey := page.CommandKey(s, "messages", "read", 0, "enter")
 	for i := range vis {
 		vis[i] = lines[p.top+i]
 		if i == h-1 && p.top+h < len(lines) {
-			vis[i] = fmt.Sprintf("… %d more lines", len(lines)-p.top-h+1)
+			more := fmt.Sprintf("… %d more lines", len(lines)-p.top-h+1)
 			if !p.reading {
-				vis[i] += " · enter to read"
+				more = page.JoinHints(more, page.Hint("to read", readKey))
 			}
+			vis[i] = more
 		}
 	}
 	if len(vis) == 0 {

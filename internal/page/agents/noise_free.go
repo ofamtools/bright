@@ -530,7 +530,9 @@ func formatChat(pane page.Pane, width int, pal render.Palette, s page.Snapshot, 
 	}
 	if !opts.prompts && !opts.responses && !opts.artifacts && !opts.tools && !opts.thinking {
 		lines = append(lines, nfLine{bg: pal.Bg})
-		for _, wl := range render.Wrap("All Noise-Free content blocks are hidden — press g , to enable prompts, responses, artifacts, tools, or thinking.", contentW) {
+		cfgKey := page.ActionKey(s, "ui.contextual_settings", defaultSettingsKey)
+		msg := "All Noise-Free content blocks are hidden — press " + cfgKey + " to enable prompts, responses, artifacts, tools, or thinking."
+		for _, wl := range render.Wrap(msg, contentW) {
 			lines = append(lines, nfLine{bg: pal.Bg, text: wl, textFG: pal.Muted, textAttr: vt.AttrItalic})
 		}
 		return lines

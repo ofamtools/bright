@@ -175,9 +175,9 @@ func (a *App) drawModalTerminal(t page.Terminal, pal render.Palette) {
 	headerRect := render.Rect{X: inner.X, Y: inner.Y, W: inner.W, H: 1}
 	vtRect := render.Rect{X: inner.X, Y: inner.Y + 1, W: inner.W, H: inner.H - 1}
 	if vtRect.H < 1 {
-		hint := "NON-LIVE · enter/i/a attach"
+		hint := page.JoinHints("NON-LIVE", page.Hint("attach", "enter", "i", "a"))
 		if live {
-			hint = "LIVE PTY · " + a.ui.muxLeader() + " d detach"
+			hint = page.JoinHints("LIVE PTY", page.Hint("detach", a.ui.muxLeader()+" d"))
 		}
 		a.screen.DrawTruncated(inner.X, inner.Y, inner.W, hint, pal.Amber, pal.Bg, vt.AttrBold)
 		return

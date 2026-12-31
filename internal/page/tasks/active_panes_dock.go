@@ -299,7 +299,11 @@ func (p *Page) stepDockVertical(step int, s page.Snapshot) []page.Effect {
 	}
 	if step > 0 {
 		if !activePanesDockEnabled(s) {
-			return []page.Effect{page.Status{Text: "Active Panes dock is hidden (g h d to show)"}}
+			dockKey := page.ActionKeyIn(s, "task.hub_toggle_dock", "minor.page.tasks", "g h d")
+			if dockKey == "" {
+				return []page.Effect{page.Status{Text: "Active Panes dock is hidden"}}
+			}
+			return []page.Effect{page.Status{Text: "Active Panes dock is hidden (" + dockKey + " to show)"}}
 		}
 		rows := p.activePaneRows(s)
 		if len(rows) == 0 {
@@ -311,10 +315,22 @@ func (p *Page) stepDockVertical(step int, s page.Snapshot) []page.Effect {
 			p.paneFilterFocus = false
 			p.dockIdx = clamp(p.dockIdx, len(rows))
 		}
+		actKey := page.CommandKey(s, "tasks", "dock_activate", 0, "enter")
+		colKey := page.CommandKey(s, "tasks", "dock_toggle_collapse", 0, "z")
 		if p.dockCollapsed {
-			return []page.Effect{page.Status{Text: "Active Panes dock (collapsed) · enter/z expand · ctrl+w k leave"}}
+			return []page.Effect{page.Status{Text: page.JoinHints(
+				"Active Panes dock (collapsed)",
+				page.Hint("expand", actKey, colKey),
+				page.Hint("leave", page.WinKey("k")),
+			)}}
 		}
-		return []page.Effect{page.Status{Text: "Active Panes dock · enter task+thread · v live pane · z collapse · ctrl+w k leave"}}
+		return []page.Effect{page.Status{Text: page.JoinHints(
+			"Active Panes dock",
+			page.Hint("task+thread", actKey),
+			page.Hint("live pane", page.CommandKey(s, "tasks", "dock_open_live", 0, "v")),
+			page.Hint("collapse", colKey),
+			page.Hint("leave", page.WinKey("k")),
+		)}}
 	}
 	// step < 0 (ctrl+w k / up): leave dock back to previous upper region
 	if !p.dockFocus {
@@ -400,7 +416,9 @@ func (p *Page) dockJumpToTaskAndThread(row activePaneRow, s page.Snapshot) []pag
 	}
 	if !p.canSplit(s) || !hasTK {
 		p.hubFocus = false
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Focused task %s (open split g H for thread, or ctrl+w j -> v for live pane)", taskLabel)}}
+		splitKey := page.ActionKeyIn(s, "task.hub_toggle_split", "minor.page.tasks", defaultTasksHubSplitKey)
+		liveKey := page.CommandKey(s, "tasks", "dock_open_live", 0, "v")
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Focused task %s (open split %s for thread, or %s -> %s for live pane)", taskLabel, splitKey, page.WinKey("j"), liveKey)}}
 	}
 
 	p.hubFocus = true

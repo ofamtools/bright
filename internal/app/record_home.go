@@ -159,7 +159,11 @@ func (a *App) openOnPage(id pageID, rec domain.Record) (string, bool) {
 	}
 	a.switchPage(id)
 	a.revealed.landed()
-	a.ui.setStatus(fmt.Sprintf("%s on %s%s · ctrl+o back · g o opens it as itself", truncateTitle(firstText(rec.Title(), a.nounName(rec.Kind)), 40), pageName(id), searched), false)
+	a.ui.setStatus(page.JoinHints(
+		fmt.Sprintf("%s on %s%s", truncateTitle(firstText(rec.Title(), a.nounName(rec.Kind)), 40), pageName(id), searched),
+		page.Hint("back", a.actionKey("ui.nav.back", defaultNavBackKey)),
+		page.Hint("opens it as itself", a.actionKey("record.show", "g o")),
+	), false)
 	return pageName(id), true
 }
 
@@ -180,7 +184,11 @@ func (a *App) openOnCustomPage(id string, rec domain.Record) (string, bool) {
 	}
 	a.openCustomPage(id)
 	a.tell(pageCustom, page.Reveal{Record: rec})
-	a.ui.setStatus(fmt.Sprintf("%s on %s · ctrl+o back · g o opens it as itself", truncateTitle(firstText(rec.Title(), a.nounName(rec.Kind)), 40), name), false)
+	a.ui.setStatus(page.JoinHints(
+		fmt.Sprintf("%s on %s", truncateTitle(firstText(rec.Title(), a.nounName(rec.Kind)), 40), name),
+		page.Hint("back", a.actionKey("ui.nav.back", defaultNavBackKey)),
+		page.Hint("opens it as itself", a.actionKey("record.show", "g o")),
+	), false)
 	return name, true
 }
 

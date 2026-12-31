@@ -584,12 +584,12 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if p.canFocusPaneFilter(s) {
 			p.hubFocus = true
 			p.paneFilterFocus = true
-			return []page.Effect{page.Status{Text: "Panes selector · enter choose · l/j threads · h tasks · esc leave"}}
+			return []page.Effect{page.Status{Text: page.JoinHints("Panes selector", paneFilterHints(s))}}
 		}
 	case "leave_pane_filter":
 		if p.paneFilterFocus {
 			p.paneFilterFocus = false
-			return []page.Effect{page.Status{Text: "Threads cards · h/k panes · enter/space expand"}}
+			return []page.Effect{page.Status{Text: threadCardsHints(s)}}
 		}
 	case "close":
 		effects := p.b.commitEditWithTrim(p.visible(s), true)
@@ -627,7 +627,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return p.activateHubRow(s)
 	case "flip_card":
 		if r := p.Facts(s).Focused; r.Kind == "turn" && r.ID == c.Arg {
-			return p.toggleHubRow(r)
+			return p.toggleHubRow(r, s)
 		}
 		return []page.Effect{page.Status{Text: "Put the cursor on that thread first (g h t)"}}
 	case "hub_expand":

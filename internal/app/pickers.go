@@ -53,7 +53,11 @@ func (a *App) openLayoutPicker() {
 			Color:  col,
 		})
 	}
-	a.openPicker("Pick Multiplexer Layout", "Select layout directly (g L cycles)", items, func(it picker.Item) {
+	layoutHint := "Select layout directly"
+	if k := a.actionKey("pane.cycle_layout", defaultCycleLayoutKey); k != "" {
+		layoutHint += " (" + k + " cycles)"
+	}
+	a.openPicker("Pick Multiplexer Layout", layoutHint, items, func(it picker.Item) {
 		a.ui.setMuxLayout(it.ID)
 		a.tell(pageAgents, agents.Unzoom())
 		a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": it.ID})
@@ -227,18 +231,18 @@ func (a *App) openPageJumpPicker() {
 	}
 	items = append(items, a.search.workPickerItems()...)
 	items = append(items, picker.Item{
-		ID: "page:" + string(pageMyQuestions), Label: "? My questions (What You Asked)", Badge: "g Q",
+		ID: "page:" + string(pageMyQuestions), Label: "? My questions (What You Asked)", Badge: a.pageKeyBadge(pageMyQuestions),
 		Detail: "Your questions in your own words, with the answers", Color: "cyan",
 	})
 	if a.ui.pullsInNavigation() {
 		items = append(items, picker.Item{
-			ID: "page:" + string(pagePulls), Label: "⑂ Pull requests (Yours and To Review)", Badge: "g h",
+			ID: "page:" + string(pagePulls), Label: "⑂ Pull requests (Yours and To Review)", Badge: a.pageKeyBadge(pagePulls),
 			Detail: "Your pull requests: what needs you first", Color: "pink",
 		})
 	}
 	if a.ui.noiseInNavigation() {
 		items = append(items, picker.Item{
-			ID: "page:" + string(pageNoise), Label: "◉ " + a.ui.noiseTitle() + " (What Others Want From You)", Badge: "g J",
+			ID: "page:" + string(pageNoise), Label: "◉ " + a.ui.noiseTitle() + " (What Others Want From You)", Badge: a.pageKeyBadge(pageNoise),
 			Detail: "Noise, urusai, うるさい: reviews that others ask of you, what needs you first, and every read that Mabuchii made", Color: "orange",
 		})
 	}
@@ -267,7 +271,7 @@ func (a *App) openPageJumpPicker() {
 		}
 	}
 	items = append(items, a.ui.tagsPickerItems()...)
-	items = append(items, a.ui.branchesPickerItems()...)
+	items = append(items, a.branchesPickerItems()...)
 	items = append(items, a.ui.dashboardPickerItems()...)
 	items = append(items, a.ui.undoTreePickerItems()...)
 	items = append(items, a.ui.topicsPickerItems()...)
@@ -279,7 +283,7 @@ func (a *App) openPageJumpPicker() {
 			Detail: "Active workstream lane trees, segmented status progress bars, linked panes, and dossiers", Color: "emerald",
 		})
 	}
-	items = append(items, a.ui.releasesPickerItems()...)
+	items = append(items, a.releasesPickerItems()...)
 	items = append(items, a.ui.resultPickerItems()...)
 	items = append(items, a.ui.systemPickerItems()...)
 	items = append(items, a.ui.writesPickerItems()...)
@@ -289,35 +293,35 @@ func (a *App) openPageJumpPicker() {
 		picker.Item{
 			ID:     "page:" + string(pageReplay),
 			Label:  "▶ Replay (Player & Checklist Editor)",
-			Badge:  "g R",
+			Badge:  a.pageKeyBadge(pageReplay),
 			Detail: "Dot-stepper prompt player, checklist editor, auto-play & output capture",
 			Color:  "emerald",
 		},
 		picker.Item{
 			ID:     "page:" + string(pageActivity),
 			Label:  "≡ Activity (Background History)",
-			Badge:  "g x",
+			Badge:  a.pageKeyBadge(pageActivity),
 			Detail: "Reverse-chronological timeline of summaries, runs, turns & signals",
 			Color:  "cyan",
 		},
 		picker.Item{
 			ID:     "page:" + string(pagePrompts),
 			Label:  "✦ Prompts (Saved Prompts & Summarize)",
-			Badge:  "g S",
+			Badge:  a.pageKeyBadge(pagePrompts),
 			Detail: "Nested-nav saved prompts & summarization templates by kind/project",
 			Color:  "violet",
 		},
 		picker.Item{
 			ID:     "page:" + string(pageChecklists),
 			Label:  "☑ Checklists (Custom Lists & Per-List States)",
-			Badge:  "g O",
+			Badge:  a.pageKeyBadge(pageChecklists),
 			Detail: "Multiple named/unnamed checklists with custom per-list states & outliner editing",
 			Color:  "emerald",
 		},
 		picker.Item{
 			ID:     "page:" + string(pageFiles),
 			Label:  "▤ Files (Picker Prototypes)",
-			Badge:  "g f",
+			Badge:  a.pageKeyBadge(pageFiles),
 			Detail: "5 switchable file picker prototypes (tab/v/1-5)",
 			Color:  "cyan",
 		},

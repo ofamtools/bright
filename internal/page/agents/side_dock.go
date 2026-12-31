@@ -220,7 +220,7 @@ func (p *Page) drawSideDockRect(c page.Canvas, r render.Rect, kids []domain.Reco
 	p.sideDockHost.Draw(c, s)
 }
 
-func (p *Page) readSideDock(_ page.Snapshot) declarative.Reading {
+func (p *Page) readSideDock(s page.Snapshot) declarative.Reading {
 	lines := make([]declarative.Line, len(p.sideDockRows))
 	for i, r := range p.sideDockRows {
 		lines[i] = declarative.Line{
@@ -239,12 +239,25 @@ func (p *Page) readSideDock(_ page.Snapshot) declarative.Reading {
 			},
 		}
 	}
-	label, hint := "ACTIVE PANES", "ctrl+w j focus · alt+d scope · D hide"
+	scopeKey := page.CommandKey(s, "agents", "toggle_side_dock_scope", 0, defaultAgentsDockScopeKey)
+	hideKey := page.CommandKey(s, "agents", "toggle_side_dock", 0, "D")
+	label := "ACTIVE PANES"
+	hint := page.JoinHints(
+		page.Hint("focus", page.WinKey("j")),
+		page.Hint("scope", scopeKey),
+		page.Hint("hide", hideKey),
+	)
 	if p.sideDockScopeMode == dockScopeChildren {
 		label = "SIDE PANES"
 	}
 	if p.sideDockFocused {
-		hint = "j/k select · enter attach · alt+d scope · ctrl+w k panes · D hide"
+		hint = page.JoinHints(
+			page.Hint("select", page.MotionKey(s, "line", 1, "j"), page.MotionKey(s, "line", -1, "k")),
+			page.Hint("attach", "enter"),
+			page.Hint("scope", scopeKey),
+			page.Hint("panes", page.WinKey("k")),
+			page.Hint("hide", hideKey),
+		)
 	}
 	return declarative.Reading{
 		Lines: lines,

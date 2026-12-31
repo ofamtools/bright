@@ -178,7 +178,7 @@ func Draw(s *render.Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, pal 
 
 // DrawBar draws the strip as Draw does, on the bar that shows that the strip as a whole has the focus.
 func DrawBar(s *render.Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, pal render.Palette, opts render.DotRenderOptions) int {
-	const hint = "enter browse · esc leave"
+	hint := page.JoinHints(page.Hint("browse", "enter"), page.Hint("leave", "esc"))
 	rows := Rows(dots, opts)
 	if opts.ErrMsg != "" || (len(dots) == 0 && opts.EmptyHint != "") {
 		rows = 1

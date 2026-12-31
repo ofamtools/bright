@@ -286,9 +286,9 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.listsFocus = !p.listsFocus
 		p.settle(s)
 		if p.listsFocus {
-			return status("Checklists sidebar · N new · r rename · S states · enter items")
+			return status("%s", page.JoinHints("Checklists sidebar", checklistsSidebarHints(s, false)))
 		}
-		return status("%s · o item · tab/S-tab indent · space cycle · za fold · S states", ChecklistTitle(active))
+		return status("%s", page.JoinHints(ChecklistTitle(active), checklistsItemsHints(s, false)))
 	case "focus_items":
 		p.listsFocus = false
 		p.settle(s)

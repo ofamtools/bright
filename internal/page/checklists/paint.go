@@ -17,14 +17,56 @@ func inside(panel **declarative.Host) declarative.Painter {
 	}
 }
 
+func checklistsSidebarHints(s page.Snapshot, withL bool) string {
+	ck := func(cmd, fb string) string { return page.CommandKey(s, "checklists", cmd, 0, fb) }
+	itemsKeys := []string{ck("focus_items", "enter")}
+	if withL {
+		itemsKeys = append(itemsKeys, "l")
+	}
+	return page.JoinHints(
+		page.Hint("new", ck("new_list", "N")),
+		page.Hint("rename", ck("rename_list", "r")),
+		page.Hint("states", ck("edit_states", "S")),
+		page.Hint("items", itemsKeys...),
+	)
+}
+
+func checklistsItemsHints(s page.Snapshot, narrow bool) string {
+	ck := func(cmd string, step int, fb string) string { return page.CommandKey(s, "checklists", cmd, step, fb) }
+	indent := page.Hint("indent", ck("indent_item", 0, "tab"), ck("outdent_item", 0, "S-tab"))
+	if narrow {
+		indent = page.Hint("indent", ck("indent_item", 0, "tab"))
+	}
+	parts := []string{
+		page.Hint("item", ck("insert_item_below", 0, "o")),
+		indent,
+		page.Hint("cycle", ck("cycle_state", 1, "space")),
+		page.Hint("fold", "za"),
+		page.Hint("states", ck("edit_states", 0, "S")),
+	}
+	if narrow {
+		parts = append(parts, page.Hint("lists", "h"))
+	}
+	return page.JoinHints(parts...)
+}
+
 // drawHints draws the dots of the list on the right of the first line, and the keys in what is left.
 func (p *Page) drawHints(at declarative.Place) {
 	c, s, x, end := at.Canvas, at.Snapshot, at.Rect.X, at.Rect.X+at.Rect.W
 	lists := p.visibleLists(s)
-	hints := "N new list · S states · o item · tab/S-tab indent · space cycle · za fold · h/l panel"
+	ck := func(cmd string, step int, fb string) string { return page.CommandKey(s, "checklists", cmd, step, fb) }
+	hints := page.JoinHints(
+		page.Hint("new list", ck("new_list", 0, "N")),
+		page.Hint("states", ck("edit_states", 0, "S")),
+		page.Hint("item", ck("insert_item_below", 0, "o")),
+		page.Hint("indent", ck("indent_item", 0, "tab"), ck("outdent_item", 0, "S-tab")),
+		page.Hint("cycle", ck("cycle_state", 1, "space")),
+		page.Hint("fold", "za"),
+		page.Hint("panel", "h", "l"),
+	)
 	if c.Area.W < 64 || !s.Flag("ui.checklists_split", true) {
-		if hints = "o item · tab indent · space cycle · za fold · S states · h lists"; p.isListsFocused(lists) {
-			hints = "N new · r rename · S states · enter/l items"
+		if hints = checklistsItemsHints(s, true); p.isListsFocused(lists) {
+			hints = checklistsSidebarHints(s, true)
 		}
 	}
 	if active, ok := p.activeList(lists); ok {

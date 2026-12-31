@@ -125,15 +125,16 @@ func (a *App) waitNote(paneID string) string {
 		return ""
 	}
 	name := a.paneTitleByID(paneID)
+	lookAgain := page.Hint("to look again", a.actionKey("ui.message.review", "g n"))
 	for _, rec := range recs {
 		if !isWaiting(rec) {
-			return fmt.Sprintf("Not sent yet to %s: %s · g n to look again", name, rec.StringProp("note"))
+			return page.JoinHints(fmt.Sprintf("Not sent yet to %s: %s", name, rec.StringProp("note")), lookAgain)
 		}
 	}
 	if paneID == "" {
 		name = "an agent"
 	}
-	return fmt.Sprintf("%s for %s · g n to look again", countMessages(len(recs), "waits", "wait"), name)
+	return page.JoinHints(fmt.Sprintf("%s for %s", countMessages(len(recs), "waits", "wait"), name), lookAgain)
 }
 
 func (a *App) returnToTerminal(paneID string) {

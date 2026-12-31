@@ -30,7 +30,13 @@ func (a *App) openAboutModal() {
 	a.ui.setOverlayInsert(false)
 	a.about.notes().Restart()
 	a.refreshVersionStatusAsync()
-	a.ui.setStatus("About mabuchii · enter opens an entry · u updates · r checks again · esc closes", false)
+	a.ui.setStatus(page.JoinHints(
+		"About mabuchii",
+		page.Hint("opens an entry", "enter"),
+		page.Hint("updates", "u"),
+		page.Hint("checks again", "r"),
+		page.Hint("closes", "esc"),
+	), false)
 }
 
 // leaveAbout closes About when something that was chosen there opens a page.
@@ -321,10 +327,20 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 	}
 
 	f := a.guide.aboutFacts(st, a.about.diskStats(), pal)
-	facts, keys := longFacts(f), "u updates · r checks again · esc q close"
+	facts := longFacts(f)
+	keys := page.JoinHints(
+		page.Hint("updates", "u"),
+		page.Hint("checks again", "r"),
+		page.HintWith(" ", "close", "esc", "q"),
+	)
 	if list = list && foot-y >= whatsnew.LeastRows; list {
 		facts = shortFacts(f, foot-y-1-aboutListRows, pal)
-		keys = "u updates · r checks again · g G first and last · esc q close"
+		keys = page.JoinHints(
+			page.Hint("updates", "u"),
+			page.Hint("checks again", "r"),
+			page.HintWith(" ", "first and last", "g", "G"),
+			page.HintWith(" ", "close", "esc", "q"),
+		)
 	}
 	if !list || len(facts) > 0 {
 		rule()

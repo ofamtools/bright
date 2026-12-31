@@ -194,18 +194,25 @@ func (p *Page) lastScroll() int {
 	return max(0, longest-p.callLines())
 }
 
-func (p *Page) callHints() string {
-	hints := "o all of the texts · a what it is about · esc back"
-	if p.whole {
-		hints = "o less · a what it is about · esc back"
+func (p *Page) callHints(s page.Snapshot) string {
+	hk := func(cmd, fb string) string { return page.CommandKey(s, "helpers", cmd, 0, fb) }
+	parts := make([]string, 0, 5)
+	if p.call.State == domain.AIRunning {
+		parts = append(parts, page.Hint("stop", hk("stop", "x")))
 	}
 	if p.lastScroll() > 0 {
-		hints = "j k scroll · " + hints
+		parts = append(parts, page.HintWith(" ", "scroll", page.MotionKey(s, "line", 1, "j"), page.MotionKey(s, "line", -1, "k")))
 	}
-	if p.call.State == domain.AIRunning {
-		hints = "x stop · " + hints
+	wholeLabel := "all of the texts"
+	if p.whole {
+		wholeLabel = "less"
 	}
-	return hints
+	parts = append(parts,
+		page.Hint(wholeLabel, hk("whole", "o")),
+		page.Hint("what it is about", hk("about", "a")),
+		page.Hint("back", "esc"),
+	)
+	return page.JoinHints(parts...)
 }
 
 func (p *Page) readCall(s page.Snapshot) declarative.Reading {
@@ -248,7 +255,7 @@ func (p *Page) readCall(s page.Snapshot) declarative.Reading {
 			out := []value.Field{
 				flagField("waiting", waiting), flagField("twoCols", twoCols),
 				textField("waitText", strings.TrimSpace("Reading… "+p.err)),
-				textField("hints", fit(p.callHints(), max(0, p.w-6))),
+				textField("hints", fit(p.callHints(s), max(0, p.w-6))),
 			}
 			if waiting {
 				return out

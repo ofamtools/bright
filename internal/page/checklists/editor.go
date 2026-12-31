@@ -107,7 +107,11 @@ func (p *Page) startStatesEdit(rec domain.Record) []page.Effect {
 	p.editBuf.Set(formatted)
 	return []page.Effect{
 		page.Mode{Insert: true},
-		page.Status{Text: "Edit states (comma-separated, e.g. todo, doing, blocked, done) · enter save · esc cancel"},
+		page.Status{Text: page.JoinHints(
+			"Edit states (comma-separated, e.g. todo, doing, blocked, done)",
+			page.Hint("save", "enter"),
+			page.Hint("cancel", "esc"),
+		)},
 	}
 }
 

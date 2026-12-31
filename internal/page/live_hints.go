@@ -97,5 +97,16 @@ func HintWith(sep, label string, keys ...string) string {
 	return joined + " " + label
 }
 
+// WinPrefix begins the shell window-focus chords (ctrl+w h/j/k/l/w).
+const WinPrefix = "ctrl+w"
+
+// WinKey formats a shell window-focus chord such as "ctrl+w h".
+func WinKey(sub string) string {
+	if sub == "" {
+		return WinPrefix
+	}
+	return WinPrefix + " " + sub
+}
+
 // JoinHints joins the hints that are not empty into one strip.
 func JoinHints(parts ...string) string { return JoinKeys(" · ", parts...) }

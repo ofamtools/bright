@@ -407,7 +407,11 @@ func (p *Page) readSidebar(s page.Snapshot) declarative.Reading {
 				out = append(out, flagField("hasTRest", true), textField("tRest", rest))
 			}
 			if taskTop+len(tLines) < h-3 {
-				out = append(out, flagField("hasSubtasks", true), textField("subtasks", fmt.Sprintf("%d subtask(s) · A reassign", subtasks)))
+				subLabel := page.JoinHints(
+					fmt.Sprintf("%d subtask(s)", subtasks),
+					page.Hint("reassign", page.ActionKeyIn(s, "pane.assign_task", "minor.pane", "A")),
+				)
+				out = append(out, flagField("hasSubtasks", true), textField("subtasks", subLabel))
 			}
 			return out
 		},
