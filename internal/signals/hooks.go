@@ -81,6 +81,11 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			e.clearHookSubagents(paneID)
 		}
 	}
+	// Refresh the hook timestamp when ingestion finishes (after deferred syncs) so
+	// contention during store writes never expires the recent-hook grace window early.
+	if paneID != "" {
+		defer func() { e.recordHookTime(paneID, e.now()) }()
+	}
 
 	// 1. Update pane record with structured hook status & summary (preserving user title/taskId).
 	if paneID != "" {

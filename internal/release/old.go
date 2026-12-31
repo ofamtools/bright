@@ -335,8 +335,7 @@ func (b *Book) fromProgram(ctx context.Context, repoID string, again bool) error
 						return err
 					}
 					rel = made
-				}
-				if err := b.fill(ctx, rel, inProgram(entry)); err != nil {
+				} else if err := b.fill(ctx, rel, inProgram(entry)); err != nil {
 					return err
 				}
 				for _, c := range of[entry.Version] {

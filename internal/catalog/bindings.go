@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"sync"
 
 	"ofam.dev/mabuchii/internal/defs"
 )
@@ -100,11 +101,21 @@ func (c *Catalog) DefaultBinding(id string) (DefaultBinding, bool) {
 //go:embed bindings.json
 var defaultBindingsJSON []byte
 
-// BuiltinBindings decodes the default binding records shared with SQLite.
-func BuiltinBindings() []DefaultBinding {
+var cachedBuiltinBindings = sync.OnceValue(func() []DefaultBinding {
 	rows, probs := defs.DecodeStrict[[]DefaultBinding]("bindings.json", defaultBindingsJSON)
 	if len(probs) > 0 {
 		panic(probs[0].Message)
 	}
 	return rows
+})
+
+// BuiltinBindings returns fresh copies of the default binding records shared with SQLite.
+func BuiltinBindings() []DefaultBinding {
+	src := cachedBuiltinBindings()
+	out := make([]DefaultBinding, len(src))
+	for i, b := range src {
+		b.Args = maps.Clone(b.Args)
+		out[i] = b
+	}
+	return out
 }

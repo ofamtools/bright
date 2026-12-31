@@ -71,28 +71,30 @@ func newBuiltinRecords() builtinRecords {
 	}
 }
 
-func readBuiltinFile(name string) builtinRecords {
-	raw, err := builtinRecordFiles.ReadFile("builtin_records/" + name)
-	if err != nil {
-		panic(err)
-	}
-	one, probs := defs.DecodeStrict[builtinRecords](name, raw)
-	if len(probs) > 0 {
-		panic(fmt.Sprintf("%s: %s", name, probs[0].Message))
-	}
-	return one
+type builtinRecordsCache struct {
+	byFile map[string]builtinRecords
+	all    builtinRecords
 }
 
-// readBuiltinRecords returns fresh decoded values from every builtin_records/*.json file.
-func readBuiltinRecords() builtinRecords {
-	all := newBuiltinRecords()
+var cachedBuiltins = sync.OnceValue(func() builtinRecordsCache {
 	const folder = "builtin_records"
 	entries, err := builtinRecordFiles.ReadDir(folder)
 	if err != nil {
 		panic(err)
 	}
+	byFile := make(map[string]builtinRecords, len(entries))
+	all := newBuiltinRecords()
 	for _, e := range entries {
-		one := readBuiltinFile(e.Name())
+		name := e.Name()
+		raw, err := builtinRecordFiles.ReadFile(folder + "/" + name)
+		if err != nil {
+			panic(err)
+		}
+		one, probs := defs.DecodeStrict[builtinRecords](name, raw)
+		if len(probs) > 0 {
+			panic(fmt.Sprintf("%s: %s", name, probs[0].Message))
+		}
+		byFile[name] = one
 		maps.Copy(all.Settings, one.Settings)
 		all.Nouns = append(all.Nouns, one.Nouns...)
 		for kind, fields := range one.Fields {
@@ -105,7 +107,106 @@ func readBuiltinRecords() builtinRecords {
 		mergeInto(all.StarterRecords, one.StarterRecords)
 		mergeInto(all.Types, one.Types)
 	}
-	return all
+	return builtinRecordsCache{byFile: byFile, all: all}
+})
+
+func cloneJSONValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		return cloneAnyMap(x)
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = cloneJSONValue(item)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func cloneAnyMap(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = cloneJSONValue(v)
+	}
+	return out
+}
+
+func cloneRecordMaps(src map[string]map[string]any) map[string]map[string]any {
+	out := make(map[string]map[string]any, len(src))
+	for id, props := range src {
+		out[id] = cloneAnyMap(props)
+	}
+	return out
+}
+
+func cloneKindRecordMaps(src map[string]map[string]map[string]any) map[string]map[string]map[string]any {
+	out := make(map[string]map[string]map[string]any, len(src))
+	for kind, recs := range src {
+		out[kind] = cloneRecordMaps(recs)
+	}
+	return out
+}
+
+func cloneFieldMaps(src map[string][]map[string]any) map[string][]map[string]any {
+	out := make(map[string][]map[string]any, len(src))
+	for kind, items := range src {
+		copied := make([]map[string]any, len(items))
+		for i, item := range items {
+			copied[i] = cloneAnyMap(item)
+		}
+		out[kind] = copied
+	}
+	return out
+}
+
+func cloneNounSchemas(src []domain.NounSchema) []domain.NounSchema {
+	out := make([]domain.NounSchema, len(src))
+	for i, n := range src {
+		out[i] = cloneNounSchema(n)
+	}
+	return out
+}
+
+func cloneTypeMaps(src map[string]map[string]domain.PropertyType) map[string]map[string]domain.PropertyType {
+	out := make(map[string]map[string]domain.PropertyType, len(src))
+	for kind, types := range src {
+		out[kind] = maps.Clone(types)
+	}
+	return out
+}
+
+func cloneBuiltinRecords(src builtinRecords) builtinRecords {
+	return builtinRecords{
+		Settings:       cloneRecordMaps(src.Settings),
+		Nouns:          cloneNounSchemas(src.Nouns),
+		Fields:         cloneFieldMaps(src.Fields),
+		Modes:          cloneRecordMaps(src.Modes),
+		Themes:         cloneRecordMaps(src.Themes),
+		EnsureRecords:  cloneKindRecordMaps(src.EnsureRecords),
+		Records:        cloneKindRecordMaps(src.Records),
+		StarterRecords: cloneKindRecordMaps(src.StarterRecords),
+		Types:          cloneTypeMaps(src.Types),
+	}
+}
+
+func readBuiltinFile(name string) builtinRecords {
+	one, ok := cachedBuiltins().byFile[name]
+	if !ok {
+		if _, err := builtinRecordFiles.ReadFile("builtin_records/" + name); err != nil {
+			panic(err)
+		}
+	}
+	return cloneBuiltinRecords(one)
+}
+
+// readBuiltinRecords returns fresh cloned values from every builtin_records/*.json file.
+func readBuiltinRecords() builtinRecords {
+	return cloneBuiltinRecords(cachedBuiltins().all)
 }
 
 func mergeInto[V any](all, more map[string]map[string]V) {
@@ -117,11 +218,13 @@ func mergeInto[V any](all, more map[string]map[string]V) {
 	}
 }
 
-func nounsInFiles() []domain.NounSchema          { return readBuiltinRecords().Nouns }
-func settingsInFiles() map[string]map[string]any { return readBuiltinRecords().Settings }
-func fieldsInFiles() map[string][]map[string]any { return readBuiltinRecords().Fields }
-func modesInFiles() map[string]map[string]any    { return readBuiltinRecords().Modes }
-func themesInFiles() map[string]map[string]any   { return readBuiltinRecords().Themes }
+func nounsInFiles() []domain.NounSchema { return cloneNounSchemas(cachedBuiltins().all.Nouns) }
+func settingsInFiles() map[string]map[string]any {
+	return cloneRecordMaps(cachedBuiltins().all.Settings)
+}
+func fieldsInFiles() map[string][]map[string]any { return cloneFieldMaps(cachedBuiltins().all.Fields) }
+func modesInFiles() map[string]map[string]any    { return cloneRecordMaps(cachedBuiltins().all.Modes) }
+func themesInFiles() map[string]map[string]any   { return cloneRecordMaps(cachedBuiltins().all.Themes) }
 
 func nounInFiles(kind string) domain.NounSchema {
 	for _, n := range nounsInFiles() {
@@ -197,10 +300,11 @@ var builtinNounDefaults = sync.OnceValue(func() map[string]domain.NounSchema {
 func clonePropertySpec(p domain.PropertySpec) domain.PropertySpec {
 	p.Options = slices.Clone(p.Options)
 	p.Suggestions = slices.Clone(p.Suggestions)
+	p.Default = cloneJSONValue(p.Default)
 	if len(p.FieldVisibility) > 0 {
 		vis := make([]map[string]any, len(p.FieldVisibility))
 		for i, m := range p.FieldVisibility {
-			vis[i] = maps.Clone(m)
+			vis[i] = cloneAnyMap(m)
 		}
 		p.FieldVisibility = vis
 	}
@@ -357,14 +461,14 @@ func MergeBuiltinNounSchema(noun domain.Record) domain.NounSchema {
 
 // BuiltinSystemSource is a source as Mabuchii brings it, whatever the record says now.
 func BuiltinSystemSource(id string) (domain.SystemSource, bool) {
-	props, ok := readBuiltinFile("system.json").EnsureRecords[domain.SystemSourceKind][id]
-	return domain.ParseSystemSource(domain.Record{Kind: domain.SystemSourceKind, ID: id, Props: props}), ok
+	props, ok := cachedBuiltins().byFile["system.json"].EnsureRecords[domain.SystemSourceKind][id]
+	return domain.ParseSystemSource(domain.Record{Kind: domain.SystemSourceKind, ID: id, Props: cloneAnyMap(props)}), ok
 }
 
 // ensureRecordsInFiles ensures declarative default records that ship with Mabuchii exist.
 func ensureRecordsInFiles(ctx context.Context, s *Store) error {
 	now := time.Now()
-	for kind, recs := range readBuiltinRecords().EnsureRecords {
+	for kind, recs := range cloneKindRecordMaps(cachedBuiltins().all.EnsureRecords) {
 		items := make([]seedItem, 0, len(recs))
 		for id, props := range recs {
 			if err := fillTimes(props, now); err != nil {
@@ -382,7 +486,7 @@ func ensureRecordsInFiles(ctx context.Context, s *Store) error {
 // seedStarterRecordsInFiles creates one-time starter records tracked under starter-defaults-v1.
 func seedStarterRecordsInFiles(ctx context.Context, s *Store) (int, error) {
 	created := 0
-	for kind, recs := range readBuiltinRecords().StarterRecords {
+	for kind, recs := range cloneKindRecordMaps(cachedBuiltins().all.StarterRecords) {
 		for id, props := range recs {
 			added, err := ensureCounted(ctx, s, kind, id, props)
 			if err != nil {
@@ -398,7 +502,7 @@ func seedStarterRecordsInFiles(ctx context.Context, s *Store) (int, error) {
 
 // seedRecordsInFiles makes the one-time records of the files, each once in the life of a database.
 func seedRecordsInFiles(ctx context.Context, s *Store) error {
-	for kind, recs := range readBuiltinRecords().Records {
+	for kind, recs := range cloneKindRecordMaps(cachedBuiltins().all.Records) {
 		for id, props := range recs {
 			if err := fillTimes(props, time.Now()); err != nil {
 				return fmt.Errorf("%s:%s: %w", kind, id, err)

@@ -12,7 +12,7 @@ import (
 func seedFieldTypes(ctx context.Context, s *Store) error {
 	_, err := ApplySeedBatchOnce(ctx, s, "field-types-v1", "Properties Say What They Hold", "1", func() (int, error) {
 		changed := 0
-		for noun, types := range readBuiltinRecords().Types {
+		for noun, types := range cachedBuiltins().all.Types {
 			rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: noun})
 			if errors.Is(err, ErrNotFound) {
 				continue // the user removed this noun

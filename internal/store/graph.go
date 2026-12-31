@@ -81,8 +81,19 @@ func syncRefsTx(ctx context.Context, tx *sql.Tx, rec domain.Record, schema domai
 	if err != nil {
 		return err
 	}
+	return syncRefsWithSavedTx(ctx, tx, rec, schema, now, rules, saved)
+}
+
+func syncRefsWithSavedTx(ctx context.Context, tx *sql.Tx, rec domain.Record, schema domain.NounSchema, now time.Time, rules captureSpec, saved map[refEdge]string) error {
+	if rec.Kind == "noun" || rec.Kind == "binding" {
+		return nil
+	}
+	edges := refEdgesForRecord(schema, rec)
+	if len(edges) == 0 && len(saved) == 0 {
+		return nil
+	}
 	ts := now.UTC().Format(time.RFC3339Nano)
-	for _, e := range refEdgesForRecord(schema, rec) {
+	for _, e := range edges {
 		if link, ok := rules.named(rec.Ref(), e); ok {
 			covered, err := (tables{from: tx}).covers(ctx, link)
 			if err != nil {
@@ -114,6 +125,30 @@ func syncRefsTx(ctx context.Context, tx *sql.Tx, rec domain.Record, schema domai
 		}
 	}
 	return nil
+}
+
+func allAutoEdgesTx(ctx context.Context, tx *sql.Tx) (map[domain.Ref]map[refEdge]string, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT from_kind, from_id, edge, to_kind, to_id, meta_json FROM relations WHERE meta_json LIKE '%"auto":true%'`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[domain.Ref]map[refEdge]string{}
+	for rows.Next() {
+		var from domain.Ref
+		var e refEdge
+		var meta string
+		if err := rows.Scan(&from.Kind, &from.ID, &e.prop, &e.target.Kind, &e.target.ID, &meta); err != nil {
+			return nil, err
+		}
+		if out[from] == nil {
+			out[from] = map[refEdge]string{}
+		}
+		out[from][e] = meta
+	}
+	return out, rows.Err()
 }
 
 // autoEdgesTx reads the automatic relations that start at a record, with their data as it is stored.
@@ -175,8 +210,14 @@ func (s *Store) BackfillRefRelations(ctx context.Context) error {
 	if !dedupe {
 		rules = captureSpec{}
 	}
+	autoByFrom, err := allAutoEdgesTx(ctx, tx)
+	if err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return err
+	}
 	for _, rec := range all {
-		if err := syncRefsTx(ctx, tx, rec, schemaByKind[rec.Kind], now, rules); err != nil {
+		if err := syncRefsWithSavedTx(ctx, tx, rec, schemaByKind[rec.Kind], now, rules, autoByFrom[rec.Ref()]); err != nil {
 			_ = tx.Rollback()
 			s.mu.Unlock()
 			return err
