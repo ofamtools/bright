@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.306",
+  "date": "2026-12-30",
+  "summary": "SSOT Wave 1: global enter -> record.open, dot SSOT & archtest gate",
+  "changes": [
+    {
+      "text": "SSOT Wave 1: global enter -> record.open, dot SSOT & archtest gate",
+      "look": "Added global enter -> record.open binding, unified openDotTarget onto noun.opensOn SSOT, removed redundant page enter handlers, and added a shrinking-debt archtest SSOT gate."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.305",
   "date": "2026-12-30",
   "summary": "Unify r reply box across Panes, Dashboard, and expanded cards",

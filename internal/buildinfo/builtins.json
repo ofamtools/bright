@@ -1,4 +1,4 @@
-{"version":"v0.3.305",
+{"version":"v0.3.306",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -21,6 +21,7 @@
 ,{"id":"bind.feed.empty.pick_target","title":"pick target","action":"feed.pick_target","key":"t p","mode":"minor.page.feed","when":"page==feed && !hasFocus"}
 ,{"id":"bind.feed.empty.pick_task","title":"pick task","action":"feed.pick_task","key":"K","mode":"minor.page.feed","when":"page==feed && !hasFocus"}
 ,{"id":"bind.filter.mode.normal","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+m","mode":"normal","when":"filterByMode"}
+,{"id":"bind.global.open.enter","title":"open","action":"record.open","key":"enter","mode":"normal","when":"hasFocused && !dotFocused"}
 ,{"id":"bind.input.submode.insert","title":"insert actions","action":"input.submode","key":"ctrl+x","mode":"insert"}
 ,{"id":"bind.input.submode.picker","title":"modal actions","action":"input.submode","key":"ctrl+x","mode":"picker"}
 ,{"id":"bind.modal.copy.picker","title":"copy","action":"record.copy","key":"y y","mode":"picker","when":"overlayKind==input || overlayKind==form"}
@@ -1268,6 +1269,7 @@
 ,{"id":"record.find_release","title":"Which release has this"}
 ,{"id":"record.graph","title":"Inspect connected record graph"}
 ,{"id":"record.list","title":"List records"}
+,{"id":"record.open","title":"Open record"}
 ,{"id":"record.paste","title":"Paste copied record or text","key":"p"}
 ,{"id":"record.read_file","title":"Read file","key":"g ."}
 ,{"id":"record.redo","title":"Redo undone change","key":"ctrl+r"}
