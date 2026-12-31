@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.372","since":"v0.3.371"},
 {"version":"v0.3.371","since":"v0.3.370",
 "settings":[
 {"what":"new","now":{"id":"prompt.strip_phrases","title":"Prompt: Strip Noise Phrases","value":"Your trial has ended. Upgrade to VoiceInk Pro at tryvoiceink.com/buy"}}

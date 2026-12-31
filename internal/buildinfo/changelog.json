@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.372",
+  "date": "2026-12-31",
+  "summary": "Rename Bright to Mabuchii across UI, docs, builtin copy, and non-runtime code (Wave A)",
+  "changes": [
+    {
+      "text": "Rename Bright to Mabuchii across UI, docs, builtin copy, and non-runtime code (Wave A)",
+      "look": "Replaces Bright/bright references across 533 repo files (UI copy, docs, AGENTS.md, builtin descriptions, comments, and non-runtime identifiers) while keeping live DB/socket/env paths untouched for Wav"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.371",
   "date": "2026-12-31",
   "summary": "Strip configured noise phrases (e.g. VoiceInk trial text) from prompts and pastes",
