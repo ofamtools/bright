@@ -11,6 +11,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/agents"
 	"ofam.dev/mabuchii/internal/page/branches"
 	"ofam.dev/mabuchii/internal/page/checklists"
+	"ofam.dev/mabuchii/internal/page/dashboard"
 	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/page/filelist"
 	"ofam.dev/mabuchii/internal/page/sandbox"
@@ -565,6 +566,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.tellModal(overlayToday, today.Fold(state, taskID))
 		case a.ui.onPage(pageToday) && !a.ui.tasksModalOpen():
 			a.tell(pageToday, today.Fold(state, taskID))
+		case a.ui.onPage(pageDashboard) && !a.ui.tasksModalOpen():
+			a.tell(pageDashboard, dashboard.Fold(state, taskID))
 		default:
 			a.tellTasks(tasks.Fold(state, taskID))
 		}

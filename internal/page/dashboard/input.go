@@ -67,6 +67,7 @@ func (p *Page) reveal(rec domain.Record) {
 // settle fits the page to its size, takes a board that is ready, and scrolls on.
 func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.W, p.view.H, p.smooth = in.W, in.H, s.Flag(domain.DashboardSmoothSetting, true)
+	p.view.Gap = number(s, domain.DashboardRowGapSetting, 1, 0, 3)
 	p.prepare(s)
 	p.view = p.view.Arranged()
 	view := p.view.ViewHeight()
@@ -197,6 +198,8 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.view.Inspect = 0
 	case "inspect_scroll":
 		p.view.Inspect = max(0, p.view.Inspect+in.N)
+	case "fold":
+		return p.fold(foldArgs(in.Arg))
 	case "add":
 		return p.add(s)
 	case "leave":
@@ -257,6 +260,9 @@ func (p *Page) nextFilter(by int) {
 
 func (p *Page) filterBy(section, filter string) {
 	p.view.Places[section] = sheet.Place{Filter: filter}
+	if section == board.Tasks {
+		p.forgetFolded()
+	}
 	p.view.Section, p.view.OnGauges, p.wheeling, p.view.Inspect = section, false, false, 0
 }
 
@@ -377,7 +383,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	if p.edit != nil {
 		out = p.leave()
 	}
-	if in.Kind == sheet.ZoneRow || in.Kind == sheet.ZoneTick {
+	if in.Kind == sheet.ZoneRow || in.Kind == sheet.ZoneTick || in.Kind == sheet.ZoneFold {
 		if at, ok := p.view.SectionOf(in.ID); ok {
 			p.moveTo(sheet.Stop{Section: at, Row: in.Index})
 		}
@@ -394,6 +400,8 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			action = "task.cycle_status"
 		}
 		out = append(out, page.Run{Action: action, Args: map[string]any{"id": row.Record.ID}})
+	case sheet.ZoneFold:
+		out = append(out, p.fold("toggle", row.Record.ID)...)
 	case sheet.ZoneCard:
 		out = append(out, p.command(page.Command{Name: "focus_list", Arg: in.ID}, s)...)
 	case sheet.ZoneGauge:

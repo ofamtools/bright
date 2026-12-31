@@ -18,6 +18,7 @@ const (
 	Panes     = "panes"
 	Flows     = "flows"
 	Links     = "links"
+	Prompts   = "prompts"
 	Helpers   = "helpers"
 	Noise     = "noise"
 )
@@ -31,6 +32,7 @@ const (
 	Done     = "done"
 	Answered = "answered"
 	Pinned   = "pinned"
+	Starred  = "starred"
 	Open     = "open"
 	Idle     = "idle"
 	Active   = "active"
@@ -41,15 +43,28 @@ const (
 	New      = "new"
 )
 
-// Query is what the page asks for. Show is a record to turn to, whatever page it is on.
+// Query is what the page asks for. Show is a record to turn to, whatever page it is on. Open has
+// the tasks that were unfolded or folded; "" stands for all of them.
 type Query struct {
 	Filters map[string]string
 	Pages   map[string]int
-	Size    int
+	Sizes   Sizes
+	Open    map[string]bool
 	Noise   bool
 	Show    domain.Ref
 	Calls   []domain.AICall
 	CallErr string
+}
+
+// Sizes are how many rows a list has on one page. What is unfolded comes on top, up to Tree rows.
+type Sizes struct{ List, Helpers, Tree int }
+
+// Of is the size of one list.
+func (s Sizes) Of(list string) int {
+	if list == Helpers {
+		return max(1, s.Helpers)
+	}
+	return max(1, s.List)
 }
 
 // Board is all that the page draws.
@@ -58,6 +73,7 @@ type Board struct {
 	Sections []Section
 	DotNouns []string
 	DotStamp int64
+	Opened   []string // the tasks that had to unfold for Query.Show
 }
 
 // Gauge is one tile of the strip at the top. A click goes to Section with Filter.
@@ -104,6 +120,14 @@ type Row struct {
 	Body                []Line
 	Dots                []domain.DotSpec
 	Style               render.DotRenderOptions
+	Branch              Branch
+}
+
+// Branch is where a row stands in a tree. Lead has the lines that connect it to the row above it.
+type Branch struct {
+	Lead        string
+	Depth       int
+	Folds, Open bool // it has rows below it, and they show
 }
 
 // Pill is a short label with the name of its colour.

@@ -260,6 +260,7 @@ const bindingJSON = `[
   {"id":"bind.tasks.list_back","key":"h","mode":"minor.page.tasks","action":"task.leave_list","label":"all tasks","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused","priority":50},
   {"id":"bind.tasks.list_back_arrow","key":"left","mode":"minor.page.tasks","action":"task.leave_list","label":"all tasks","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused","priority":50},
   {"id":"bind.tasks.list_back_now","key":"backspace","mode":"minor.page.tasks","action":"task.leave_list","label":"all tasks","when":"page==tasks && tasksList==one","priority":50},
+  {"id":"bind.dashboard.reply","key":"r","mode":"minor.page.dashboard","action":"ui.dashboard.prompt_pane","label":"reply","when":"page==dashboard && rowPane==true && focusedKind!=turn","priority":50},
   {"id":"bind.task.fold_toggle","key":"z a","mode":"minor.task","action":"task.fold","label":"toggle fold","when":"focusedKind==task","args":{"state":"toggle"},"priority":10},
   {"id":"bind.task.fold_close","key":"z c","mode":"minor.task","action":"task.fold","label":"collapse tree","when":"focusedKind==task","args":{"state":"collapse"},"priority":10},
   {"id":"bind.task.fold_open","key":"z o","mode":"minor.task","action":"task.fold","label":"expand tree","when":"focusedKind==task","args":{"state":"expand"},"priority":10},

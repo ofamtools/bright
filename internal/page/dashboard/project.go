@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +16,7 @@ import (
 
 // The nouns that the lists read. What the dots read is stamped apart, by the board itself.
 var readNouns = append([]string{"turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
-	"link", "pr", "document", "page", "noun", "scope"}, page.ProjectNouns...)
+	"link", "pr", "document", "prompt", "page", "noun", "scope"}, page.ProjectNouns...)
 
 var readSettings = []string{"ui.dashboard_*", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, "scope.active"}
 
@@ -24,7 +25,7 @@ const frame = 16 * time.Millisecond
 // controlsNow is what the owner chose, and dataNow the state of what the lists read.
 func (p *Page) controlsNow(s page.Snapshot) string {
 	filters, pages := p.controls()
-	return fmt.Sprint(filters, pages, p.size, " ", searchbox.Mode(s, "*"), " ", s.Search(), " ", p.show)
+	return fmt.Sprint(filters, pages, p.sizes, p.unfolded, " ", searchbox.Mode(s, "*"), " ", s.Search(), " ", p.show)
 }
 
 func (p *Page) dataNow(s page.Snapshot) string {
@@ -53,8 +54,9 @@ func (p *Page) prepare(s page.Snapshot) {
 			at.Page, at.Row = 0, 0
 			p.view.Places[id] = at
 		}
+		p.forgetFolded()
 	}
-	p.size = pageSize(s)
+	p.sizes = sizesOf(s)
 	if p.pending != nil {
 		select {
 		case done := <-p.pending:
@@ -71,7 +73,7 @@ func (p *Page) prepare(s page.Snapshot) {
 		return
 	}
 	filters, pages := p.controls()
-	query := board.Query{Filters: filters, Pages: pages, Size: p.size, Noise: s.Flag(domain.DashboardShowNoiseSetting, false),
+	query := board.Query{Filters: filters, Pages: pages, Sizes: p.sizes, Open: maps.Clone(p.unfolded), Noise: s.Flag(domain.DashboardShowNoiseSetting, false),
 		Show: p.show, Calls: p.calls.View.Calls}
 	if p.calls.Err != nil {
 		query.CallErr = p.calls.Err.Error()
@@ -103,6 +105,9 @@ func (p *Page) adopt(done *board.Board, controls, data string, s page.Snapshot) 
 		at.Row = max(0, min(at.Row, len(sec.Rows)-1))
 		if sec.At >= 0 {
 			p.show = domain.Ref{}
+			for _, id := range done.Opened {
+				p.unfolded[id] = true
+			}
 			at.Row, p.view.Section, p.view.OnGauges, p.wheeling = sec.At, sec.ID, false, false
 		}
 		p.view.Places[sec.ID] = at
@@ -113,11 +118,19 @@ func (p *Page) adopt(done *board.Board, controls, data string, s page.Snapshot) 
 	p.madeFor, p.madeData = p.controlsNow(s), data
 }
 
-func pageSize(s page.Snapshot) int {
-	setting, _ := s.Record(domain.Ref{Kind: "setting", ID: domain.DashboardPageSizeSetting})
-	size, err := strconv.Atoi(strings.TrimSpace(domain.FormatValue(setting.Props["value"])))
-	if err != nil {
-		size = 6
+func sizesOf(s page.Snapshot) board.Sizes {
+	return board.Sizes{
+		List:    number(s, domain.DashboardPageSizeSetting, 6, 1, 50),
+		Helpers: number(s, domain.DashboardHelpersPageSizeSetting, 3, 1, 50),
+		Tree:    number(s, domain.DashboardTasksOpenRowsSetting, 40, 1, 200),
 	}
-	return max(1, min(size, 50))
+}
+
+func number(s page.Snapshot, id string, fallback, least, most int) int {
+	setting, _ := s.Record(domain.Ref{Kind: "setting", ID: id})
+	n, err := strconv.Atoi(strings.TrimSpace(domain.FormatValue(setting.Props["value"])))
+	if err != nil {
+		n = fallback
+	}
+	return max(least, min(n, most))
 }

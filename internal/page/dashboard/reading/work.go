@@ -137,42 +137,6 @@ func (x *reader) questions() list {
 	return l
 }
 
-// tasks has the open ones first. A task is unread while an answer to it is.
-func (x *reader) tasks() list {
-	l := list{id: board.Tasks, title: "Tasks", tone: "emerald", newKind: "task", add: "+ Add a task", empty: "Nothing on the list",
-		chips: []board.Filter{{ID: board.Open, Label: "Open"}, {ID: board.Unread, Label: "Unread"}, {ID: board.Done, Label: "Done"}}}
-	order := []string{"in_progress", "review", "blocked", "todo"}
-	for rec := range x.snap.Records("task") {
-		if rec.BoolProp("archived") || !x.found(rec.Title(), rec.StringProp("body"), rec.StringProp("description")) {
-			continue
-		}
-		e := entry{rec: rec, at: rec.UpdatedAt, status: cmp.Or(rec.StringProp("status"), "todo"), unread: x.taskNews[rec.ID] > 0}
-		if e.status == "done" || e.status == "cancelled" {
-			e.rank, e.in = len(order), append(e.in, board.Done)
-		} else {
-			e.rank, e.in = max(0, slices.Index(order, e.status)), append(e.in, board.Open)
-		}
-		if e.unread {
-			e.in = append(e.in, board.Unread)
-		}
-		l.entries = append(l.entries, e)
-	}
-	l.row = func(e entry) board.Row {
-		row := board.Row{Record: e.rec, Title: e.rec.Title(), Status: e.status, Since: e.at, Unread: e.unread, Share: -1, Done: e.rank == len(order)}
-		_, row.Tone = look(e.status)
-		row.Glyph = "☐"
-		if row.Done {
-			row.Glyph = "☑"
-		}
-		if n := x.taskNews[e.rec.ID]; n > 0 {
-			row.Pills = append(row.Pills, board.Pill{Text: fmt.Sprintf("%d unread", n), Tone: "gold"})
-		}
-		row.Body = append(body("Task", "emerald", e.rec.TaskBody()), body("Description", "muted", e.rec.StringProp("description"))...)
-		return row
-	}
-	return l
-}
-
 // panes are the terminals that run, those that need the owner first.
 func (x *reader) panes() list {
 	l := list{id: board.Panes, title: "Panes", tone: "blue", newKind: "pane", add: "+ New pane", empty: "No terminal is open",

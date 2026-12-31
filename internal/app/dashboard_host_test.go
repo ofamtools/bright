@@ -49,7 +49,7 @@ func TestDashboardStepsDownInsideItsColumn(t *testing.T) {
 		t.Errorf("down goes through %v, want %v", seen, want)
 	}
 	u.press("l")
-	if at := section(); at != "links" && at != "flows" {
+	if at := section(); at != "links" && at != "flows" && at != "prompts" {
 		t.Errorf("l goes to %q", at)
 	}
 }

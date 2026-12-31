@@ -27,6 +27,7 @@ type entry struct {
 	in     []string // the filters that show it
 	unread bool
 	status string
+	branch board.Branch
 }
 
 // list is one module while it is worked out. row makes the whole row, only for those shown.
@@ -35,13 +36,14 @@ type list struct {
 	chips                                []board.Filter
 	entries                              []entry
 	row                                  func(entry) board.Row
+	grow                                 func(shown []entry, filter string) []entry // turns them into a tree
 }
 
 // Read makes the board from a frozen snapshot. It runs on the worker of the page.
 func Read(s page.Snapshot, q board.Query) *board.Board {
 	x := newReader(s)
-	lists := []list{x.agents(), x.questions(), x.tasks(), x.flows(), x.panes(), x.links(), helpers(q.Calls, q.CallErr)}
-	b := &board.Board{Gauges: x.gauges(lists, q.Calls)}
+	lists := []list{x.agents(), x.questions(), x.tasks(q), x.flows(), x.panes(), x.links(), helpers(q.Calls, q.CallErr), x.prompts()}
+	b := &board.Board{Gauges: x.gauges(lists, q.Calls), Opened: x.above(q.Show)}
 	if q.Noise {
 		lists = append(lists, x.noise())
 	}
@@ -75,44 +77,70 @@ func (x *reader) section(l list, q board.Query) board.Section {
 		f.Count = counts[f.ID]
 		out.Filters = append(out.Filters, f)
 	}
-	slices.SortStableFunc(l.entries, func(a, b entry) int {
-		return cmp.Or(cmp.Compare(a.rank, b.rank), b.at.Compare(a.at), cmp.Compare(a.rec.ID, b.rec.ID))
-	})
-	shown := l.entries
-	if !q.Show.IsZero() && !slices.ContainsFunc(l.entries, func(e entry) bool { return shows(e, q.Show) && passes(e, out.Filter) }) &&
-		slices.ContainsFunc(l.entries, func(e entry) bool { return shows(e, q.Show) }) {
+	slices.SortStableFunc(l.entries, before)
+	wanted := func(e entry) bool { return !q.Show.IsZero() && e.rec.Ref() == q.Show }
+	shown := l.filtered(out.Filter)
+	at := slices.IndexFunc(shown, wanted)
+	if at < 0 && slices.ContainsFunc(l.entries, wanted) {
 		out.Filter = board.All
+		shown = l.filtered(board.All)
+		at = slices.IndexFunc(shown, wanted)
 	}
-	if out.Filter != board.All {
-		shown = nil
-		for _, e := range l.entries {
-			if passes(e, out.Filter) {
-				shown = append(shown, e)
-			}
-		}
-	}
-	size := max(1, q.Size)
-	out.Total, out.Pages = len(shown), max(1, (len(shown)+size-1)/size)
+	pages := cut(shown, q.Sizes.Of(l.id), q.Sizes.Tree)
+	out.Total, out.Pages = len(shown), len(pages)
 	out.Page = min(max(0, q.Pages[l.id]), out.Pages-1)
-	at := -1
-	if !q.Show.IsZero() {
-		at = slices.IndexFunc(shown, func(e entry) bool { return shows(e, q.Show) })
+	for i, rows := range pages {
+		if at >= 0 && at < len(rows) {
+			out.Page, out.At = i, at
+			break
+		}
+		at -= len(rows)
 	}
-	if at >= 0 {
-		out.Page, out.At = at/size, at%size
-	}
-	from := out.Page * size
-	for _, e := range shown[from:min(from+size, len(shown))] {
+	for _, e := range pages[out.Page] {
 		out.Rows = append(out.Rows, x.linked(l.row(e)))
 	}
 	return out
 }
 
+func before(a, b entry) int {
+	return cmp.Or(cmp.Compare(a.rank, b.rank), b.at.Compare(a.at), cmp.Compare(a.rec.ID, b.rec.ID))
+}
+
+// filtered are the entries that a filter leaves, as a tree where the list is one.
+func (l list) filtered(filter string) []entry {
+	var out []entry
+	for _, e := range l.entries {
+		if passes(e, filter) {
+			out = append(out, e)
+		}
+	}
+	if l.grow != nil {
+		return l.grow(out, filter)
+	}
+	return out
+}
+
+// cut makes the pages, at least one. A page has size rows, and what is unfolded below them comes on
+// top, so a list grows when it unfolds. After most rows even a tree goes on with the next page.
+func cut(shown []entry, size, most int) [][]entry {
+	most = max(size, most)
+	var out [][]entry
+	from, roots := 0, 0
+	for i, e := range shown {
+		root := e.branch.Depth == 0
+		if root && roots == size || i-from == most {
+			out, from, roots = append(out, shown[from:i]), i, 0
+		}
+		if root {
+			roots++
+		}
+	}
+	return append(out, shown[from:])
+}
+
 func passes(e entry, filter string) bool {
 	return filter == board.All || slices.Contains(e.in, filter)
 }
-
-func shows(e entry, ref domain.Ref) bool { return e.rec.Ref() == ref }
 
 func (x *reader) linked(row board.Row) board.Row {
 	if row.Record.ID == "" {
@@ -139,6 +167,7 @@ type reader struct {
 	taskNews map[string]int
 	pipeline map[string]string
 	forest   domain.LaneForest
+	tree     domain.TaskTreeIndex
 }
 
 func newReader(s page.Snapshot) *reader {
@@ -163,6 +192,7 @@ func newReader(s page.Snapshot) *reader {
 		x.pipeline[rec.ID] = rec.Title()
 	}
 	x.forest = domain.BuildLaneForest(slices.Collect(s.Records("lane")))
+	x.tree = taskTree(s)
 	x.readTurns()
 	return x
 }

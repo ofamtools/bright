@@ -11,6 +11,7 @@ const Mode = "minor.page.dashboard"
 type View struct {
 	Board    *board.Board
 	W, H     int
+	Gap      int              // the free lines below each row
 	Places   map[string]Place // where the owner is in each list
 	Section  string           // the list that has the focus
 	OnGauges bool             // the gauges have it instead

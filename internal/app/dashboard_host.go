@@ -65,6 +65,6 @@ func (u *uiState) dashboardPickerItems() []picker.Item {
 	}
 	return []picker.Item{{
 		ID: "page:" + string(pageDashboard), Label: "◈ Dashboard (Everything on One Page)", Badge: "page",
-		Detail: "Gauges, agent tasks, questions, tasks, panes, pipelines, links and helpers", Color: "teal",
+		Detail: "Gauges, agent tasks, questions, tasks, panes, pipelines, links, helpers and prompts", Color: "teal",
 	}}
 }

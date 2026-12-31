@@ -5,7 +5,7 @@
       "noun": "ui",
       "verb": "page_dashboard",
       "title": "Open Dashboard",
-      "description": "Open the Dashboard: gauges, agent tasks, questions, tasks, panes, pipelines, links and helpers on one page.",
+      "description": "Open the Dashboard: gauges, agent tasks, questions, tasks, panes, pipelines, links, helpers and prompts on one page.",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "dashboard",
@@ -78,7 +78,7 @@
           "name": "filter",
           "type": "string",
           "required": true,
-          "description": "The filter: all, or one that the list has, such as unread, running, needs, done, answered, pinned, open, idle, active, blocked, prs, docs, failed or new"
+          "description": "The filter: all, or one that the list has, such as unread, running, needs, done, answered, pinned, open, idle, active, blocked, prs, docs, failed, starred or new"
         },
         {
           "name": "list",
@@ -103,7 +103,7 @@
           "name": "list",
           "type": "string",
           "required": true,
-          "description": "agents, questions, tasks, panes, flows, links, helpers or noise"
+          "description": "agents, questions, tasks, panes, flows, links, helpers, prompts or noise"
         }
       ],
       "surface": "window"

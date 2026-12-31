@@ -2,7 +2,6 @@ package sheet
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +21,7 @@ const (
 	ZoneCard      = "dash_card"
 	ZoneRow       = "dash_row"
 	ZoneTick      = "dash_tick"
+	ZoneFold      = "dash_fold"
 	ZoneGauge     = "dash_gauge"
 	ZoneFilter    = "dash_filter"
 	ZonePage      = "dash_page"
@@ -36,13 +36,18 @@ const (
 	twoColumns = 100
 	shareCols  = 14
 	dotCols    = 18
+	countCols  = 8
+	signCols   = 4 // the star and the unread mark before a row
+	leadCols   = 3 // one level of a tree
 )
 
-// rightColumn are the lists of the second column, when there is room for two.
-var rightColumn = []string{board.Questions, board.Flows, board.Links, board.Noise}
-
-// roomy lists have a second line for each row, and a free one below it.
-func roomy(id string) bool { return id == board.Agents || id == board.Questions }
+// rowLines is how many lines of text a row has. Agents and questions have a second one.
+func rowLines(id string) int {
+	if id == board.Agents || id == board.Questions {
+		return 2
+	}
+	return 1
+}
 
 // ViewHeight is how much of the sheet shows at once.
 func (v View) ViewHeight() int { return max(1, v.sheetArea().H) }
@@ -60,7 +65,8 @@ func (v View) sheetArea() render.Rect {
 	return render.Rect{Y: HeaderRows, W: max(1, w), H: max(1, h)}
 }
 
-// Arranged is the view with the cards on the sheet, each below the last one of its column.
+// Arranged is the view with the cards on the sheet, each below the last one of its column. With two
+// columns the lists take turns, left and right, so the next list is always the next one to read.
 func (v View) Arranged() View {
 	v.Cards = make([]Card, 0, len(v.Sections()))
 	area := v.sheetArea()
@@ -71,12 +77,9 @@ func (v View) Arranged() View {
 	w := (area.W - 2*(columns-1)) / columns
 	next := []int{v.gaugeRows() + 1, v.gaugeRows() + 1}
 	for i, sec := range v.Sections() {
-		c := Card{Section: i, W: w, RowY: titleRows, RowStep: 1}
-		if columns == 2 && slices.Contains(rightColumn, sec.ID) {
+		c := Card{Section: i, W: w, RowY: titleRows, RowStep: rowLines(sec.ID) + v.Gap}
+		if columns == 2 && i%2 == 1 {
 			c.Col, c.X = 1, w+2
-		}
-		if roomy(sec.ID) {
-			c.RowStep = 3
 		}
 		c.Y, c.H = next[c.Col], titleRows+max(1, len(sec.Rows)*c.RowStep)+1
 		if sec.Pages > 1 {
@@ -225,7 +228,15 @@ func (d painter) drawCard(v View, c Card) {
 		d.text(left+2, y+c.RowY, right-left-2, empty, d.pal.Muted, vt.AttrItalic)
 	}
 	for i, row := range sec.Rows {
-		d.row(sec, row, i, here && i == v.Places[sec.ID].Row, render.Rect{X: x + 1, Y: y + c.RowY + i*c.RowStep, W: w - 2, H: min(c.RowStep, 2)})
+		at := render.Rect{X: x + 1, Y: y + c.RowY + i*c.RowStep, W: w - 2, H: rowLines(sec.ID)}
+		d.row(sec, row, i, here && i == v.Places[sec.ID].Row, at)
+		var next board.Row
+		if i+1 < len(sec.Rows) {
+			next = sec.Rows[i+1]
+		}
+		for line := at.Y + at.H; line < at.Y+c.RowStep; line++ {
+			d.gap(sec, next, i, render.Rect{X: at.X, Y: line, W: at.W, H: 1})
+		}
 	}
 	if sec.Pages > 1 {
 		d.pager(sec, v.Places[sec.ID].Page, left, y+c.H-2, right)
@@ -243,6 +254,35 @@ func (d painter) drawDraft(x, y, w int, text string, caret int, tone vt.Color) {
 	if line, ok := d.at(y); ok {
 		d.scr.SetCursor(at, line, true)
 	}
+}
+
+// gap is a free line below a row. It belongs to the row for a click, and the lines of a tree go on in it.
+func (d painter) gap(sec board.Section, next board.Row, i int, r render.Rect) {
+	d.link(r.X, r.Y, r.W, strings.Repeat(" ", r.W), d.pal.Text, 0, render.HitZone{Kind: ZoneRow, ID: sec.ID, Index: i})
+	if lead := lead(next, r.W); lead != "" {
+		d.text(r.X+1+signCols, r.Y, r.W-signCols-1, strings.NewReplacer("├─", "│ ", "└─", "│ ").Replace(lead), d.pal.Border, 0)
+	}
+}
+
+// lead has the lines of the tree before a row. In a narrow card only the last levels show.
+func lead(row board.Row, w int) string {
+	r := []rune(row.Branch.Lead)
+	return string(r[max(0, len(r)-w/3/leadCols*leadCols):])
+}
+
+// fold draws the lines of the tree and the sign that folds it, and says where the row goes on.
+func (d painter) fold(sec board.Section, row board.Row, i, x int, r render.Rect) int {
+	if lead := lead(row, r.W); lead != "" {
+		x = d.text(x, r.Y, r.W, lead, d.pal.Border, 0)
+	}
+	if row.Branch.Folds {
+		sign := "▸"
+		if row.Branch.Open {
+			sign = "▾"
+		}
+		d.link(x, r.Y, 2, sign+" ", d.color(sec.Tone), vt.AttrBold, render.HitZone{Kind: ZoneFold, ID: sec.ID, Index: i})
+	}
+	return x + 2
 }
 
 // row draws one row. Age, dots and progress have a column each, so they line up down the card.
@@ -270,6 +310,9 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 		d.text(x, r.Y, 2, "●", d.pal.Gold, vt.AttrBold)
 	}
 	x += 2
+	if sec.ID == board.Tasks {
+		x = d.fold(sec, row, i, x, r)
+	}
 	if tone := d.color(row.Tone); sec.ID == board.Tasks {
 		d.link(x, r.Y, 2, row.Glyph, tone, vt.AttrBold, render.HitZone{Kind: ZoneTick, ID: sec.ID, Index: i})
 	} else {
@@ -280,6 +323,12 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 	d.text(right-4, r.Y, 4, fmt.Sprintf("%4s", domain.Since(row.Since, d.now)), d.pal.Muted, 0)
 	right -= 6
 	wide := r.H > 1
+	if sec.ID == board.Tasks && r.W >= 40 {
+		if row.Count != "" {
+			d.pill(right-textWidth(row.Count)-2, r.Y, right, board.Pill{Text: row.Count, Tone: sec.Tone})
+		}
+		right -= countCols + 1
+	}
 	if dots := min(dotCols, r.W/4); dots >= 6 && !wide {
 		d.dots(row, right-dots, r.Y, right)
 		right -= dots + 2

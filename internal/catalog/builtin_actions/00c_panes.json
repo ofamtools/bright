@@ -303,7 +303,7 @@
       "mode": "minor.pane",
       "defaultKey": "r",
       "shortLabel": "prompt pane",
-      "when": "focusedKind==pane",
+      "when": "focusedKind==pane && page!=dashboard || focusedKind==pane && overlayOpen",
       "params": [
         {
           "targetKind": "pane",

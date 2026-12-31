@@ -78,7 +78,7 @@ const WritesPageSetting = "ui.writes_page"
 // MorePages are the pages without a number. They can be pinned.
 func MorePages() []BuiltinPage {
 	return []BuiltinPage{
-		{Token: "dashboard", ID: "dashboard", Title: "Dashboard", Icon: "◈", Color: "teal", Hint: "Gauges, agent tasks, questions, tasks, panes, pipelines, links and helpers on one page", Setting: DashboardPageSetting},
+		{Token: "dashboard", ID: "dashboard", Title: "Dashboard", Icon: "◈", Color: "teal", Hint: "Gauges, agent tasks, questions, tasks, panes, pipelines, links, helpers and prompts on one page", Setting: DashboardPageSetting},
 		{Token: "pages", ID: "pages", Title: "Pages", Icon: "▤", Color: "cyan", Hint: "Browse, pin, hide and restore built-in and custom pages", Setting: PagesPageSetting},
 		{Token: "replay", ID: "replay", Title: "Replay", Icon: "▶", Color: "emerald", Hint: "Prompt Replay Player & Checklist Editor (g R)"},
 		{Token: "activity", ID: "activity", Title: "Activity", Icon: "≡", Color: "cyan", Hint: "Unified Chronological Activity & Background History (g x)"},

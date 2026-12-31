@@ -1,8 +1,18 @@
 {
   "settings": {
+    "ui.dashboard_helpers_page_size": {
+      "category": "layout",
+      "description": "How many calls the Helpers list of the Dashboard shows on one page, from 1 to 50.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Helpers Per Page",
+      "value": 3,
+      "valueType": "int"
+    },
     "ui.dashboard_page": {
       "category": "navigation",
-      "description": "Show the Dashboard (gauges, agent tasks, questions, tasks, panes, pipelines, links and helpers on one page) in the list of pages, the page picker and the page pins. Off: the page is hidden.",
+      "description": "Show the Dashboard (gauges, agent tasks, questions, tasks, panes, pipelines, links, helpers and prompts on one page) in the list of pages, the page picker and the page pins. Off: the page is hidden.",
       "pages": [
         "dashboard"
       ],
@@ -20,6 +30,16 @@
       "value": 6,
       "valueType": "int"
     },
+    "ui.dashboard_row_gap": {
+      "category": "layout",
+      "description": "How many free lines are below each row in the lists of the Dashboard, from 0 to 3.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Space Between Rows",
+      "value": 1,
+      "valueType": "int"
+    },
     "ui.dashboard_smooth_scroll": {
       "category": "layout",
       "description": "Let the Dashboard glide to where it scrolls. Off: it jumps there at once.",
@@ -29,6 +49,16 @@
       "title": "Dashboard Smooth Scrolling",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.dashboard_tasks_open_rows": {
+      "category": "layout",
+      "description": "How many rows the Tasks list of the Dashboard shows at most on one page once tasks are unfolded, from 1 to 200. It never shows less than Dashboard Rows Per List.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Unfolded Task Rows",
+      "value": 40,
+      "valueType": "int"
     }
   }
 }

@@ -1,9 +1,10 @@
 // Package dashboard is the page that shows everything at once: gauges on top, and below them the
-// agents, questions, tasks, panes, pipelines, links, helpers and the noise as cards in columns.
+// agents, questions, tasks, pipelines, panes, links, helpers, prompts and the noise as cards in columns.
 package dashboard
 
 import (
 	"encoding/json"
+	"maps"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -22,7 +23,9 @@ type Page struct {
 	// What the pending and the shown board were asked for: the choices, and the state of the data.
 	askedFor, askedData, madeFor, madeData string
 
-	size, target     int // the rows of a list on one page, and the line that the view scrolls to
+	sizes            board.Sizes
+	unfolded         map[string]bool // the tasks that the owner unfolded or folded; "" stands for all
+	target           int             // the line that the view scrolls to
 	smooth, wheeling bool
 	wake             time.Time
 	calls            page.ShowHelpers
@@ -52,7 +55,7 @@ func Spec() page.Spec {
 }
 
 func newPage() *Page {
-	return &Page{view: sheet.View{Places: map[string]sheet.Place{}, Section: board.Agents}, size: 6}
+	return &Page{view: sheet.View{Places: map[string]sheet.Place{}, Section: board.Agents}, unfolded: map[string]bool{}}
 }
 
 // WakeAt asks for the next picture while the page scrolls.
@@ -92,6 +95,9 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 		f.NewKind = sec.NewKind
 	}
 	if row, ok := p.view.Row(); ok {
+		if row.Pane != "" {
+			f.Guards = map[string]string{"rowPane": "true"}
+		}
 		if f.Focused, f.HasFocused = row.Record, row.Record.ID != ""; !f.HasFocused {
 			f.About = &page.About{Title: row.Title, Line: row.Detail, Color: row.Tone, Facts: [][2]string{{"State", row.Status}}}
 		}
@@ -117,12 +123,13 @@ type kept struct {
 	Section string            `json:"section"`
 	Filters map[string]string `json:"filters"`
 	Pages   map[string]int    `json:"pages"`
+	Open    map[string]bool   `json:"open,omitempty"`
 	Hidden  bool              `json:"inspectorHidden"`
 }
 
 func (p *Page) Keep(page.Snapshot) any {
 	filters, pages := p.controls()
-	return kept{Section: p.view.Section, Filters: filters, Pages: pages, Hidden: p.view.Hidden}
+	return kept{Section: p.view.Section, Filters: filters, Pages: pages, Open: maps.Clone(p.unfolded), Hidden: p.view.Hidden}
 }
 
 func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
@@ -138,6 +145,9 @@ func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
 	}
 	for id, n := range was.Pages {
 		p.view.Places[id] = sheet.Place{Filter: was.Filters[id], Page: max(0, n)}
+	}
+	if was.Open != nil {
+		p.unfolded = was.Open
 	}
 	p.view.Hidden = was.Hidden
 }
@@ -161,6 +171,12 @@ func Act(name, arg string) page.Intent { return page.Command{Name: name, Arg: ar
 
 // Turn goes on or back by pages in the list with the focus.
 func Turn(by int) page.Intent { return page.Command{Name: "turn", N: by} }
+
+// Fold folds or unfolds a task: toggle, expand, collapse, expand_all or collapse_all. Without an ID
+// it is the one at the cursor.
+func Fold(state, taskID string) page.Intent {
+	return page.Command{Name: "fold", Arg: state + ":" + taskID}
+}
 
 // ScrollInspector moves the text in the inspector.
 func ScrollInspector(lines int) page.Intent { return page.Command{Name: "inspect_scroll", N: lines} }
