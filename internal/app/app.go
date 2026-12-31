@@ -111,6 +111,7 @@ type App struct {
 	run         *actionRun
 	resume      resumeHost
 	brand       brandBadge
+	navAnim     navActivity
 	brandIcon   brandicon.Icon
 	updates     *updateWatch
 	calls       *windowCalls
@@ -505,6 +506,7 @@ func (a *App) Run(ctx context.Context) error {
 				needsRender = false
 			}
 			a.tickBrand(os.Stdout, now)
+			a.tickNavActivity(os.Stdout, now)
 		}
 	}
 	if exePath, ok := a.ReloadExecPath(); ok {

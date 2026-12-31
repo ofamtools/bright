@@ -1,5 +1,19 @@
 {
   "settings": {
+    "ui.nav_activity_animation": {
+      "category": "appearance",
+      "description": "Animate navigation links when their page has active running work (pipelines, agent panes, releases, lanes, tasks).",
+      "title": "Nav Activity Animation",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.nav_status_gutter": {
+      "category": "appearance",
+      "description": "Show a dedicated status gutter on navigation links for waiting items (amber) and completed items when nothing is active (emerald).",
+      "title": "Nav Status Gutter",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.side_tabs_fold_from": {
       "category": "navigation",
       "description": "From this many columns on a window counts as middle, below it as small.",

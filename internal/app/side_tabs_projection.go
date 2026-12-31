@@ -32,6 +32,7 @@ type sideStamp struct {
 	here, reading, search, project, tag, workspace string
 	activeMinute                                   int64
 	runs, dirty, asks                              int
+	paneActive, paneWaiting, paneDone              int
 	actions                                        string
 }
 
@@ -113,12 +114,15 @@ func (a *App) plannedSideTabs(w, h int, actions []sideAction) sideFrame {
 	for _, act := range actions {
 		buttons += act.id + "\x00"
 	}
+	paneActive, paneWaiting, paneDone := a.livePaneStatusCounts()
 	key := sideStamp{
 		snapshot: a.reads.shown().Projection().Latest(), pid: pid, width: w, height: h,
 		open: open, tasks: tasks, unified: unified, unread: unread, held: held, workspace: workspace, activeMinute: activeMinute,
 		order: view.Text, numbers: view.Numbers, revision: a.projectionRevision(), closed: strings.Join(view.Closed, "\n"),
 		here: in.Here, reading: in.Reading, search: a.ui.pageSearch(), project: a.ui.activeProject(), tag: a.ui.activeTag(),
-		runs: in.Runs, dirty: in.Dirty, asks: in.NewAsks, actions: buttons,
+		runs: in.Runs, dirty: in.Dirty, asks: in.NewAsks,
+		paneActive: paneActive, paneWaiting: paneWaiting, paneDone: paneDone,
+		actions: buttons,
 	}
 	return a.sidePlan.request(key, nav, in.Now, func(result chan<- sideFrame) {
 		worker := a.projectionHost(in.Now)

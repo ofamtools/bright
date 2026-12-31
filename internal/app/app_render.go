@@ -41,6 +41,7 @@ func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 	a.screen.BeginFrame(pal.Bg)
 	a.terms.reset()
 	a.brand.begin()
+	a.navAnim.begin()
 	if a.splashActive(start) {
 		a.brandIcon.Begin(false)
 		useImage := w == os.Stdout && a.splashUsesImage()

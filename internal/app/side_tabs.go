@@ -228,6 +228,7 @@ func (a *App) pageListInput(in domain.PageListInput, tasks bool) domain.PageList
 			in.Panes = append(in.Panes, domain.PaneWork{Task: p.TaskID, Status: p.Status})
 		}
 	}
+	in.NavStatuses = a.computeNavStatuses(in)
 	return in
 }
 
@@ -256,6 +257,9 @@ func planSideRows(l domain.PageLayout, view domain.PageOrderView, tasks bool) []
 					head.page.Sign = cmp.Or(head.page.Sign, p.Sign)
 					if p.Kind != "task" {
 						head.page.Waiting += p.Waiting
+						head.page.Status.Active += p.Status.Active
+						head.page.Status.Waiting += p.Status.Waiting
+						head.page.Status.Done += p.Status.Done
 					}
 				}
 			}

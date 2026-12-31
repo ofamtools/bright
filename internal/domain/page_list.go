@@ -23,6 +23,8 @@ const (
 	SideTabsMiddleSetting        = "ui.side_tabs_middle"
 	SideTabsSmallSetting         = "ui.side_tabs_small"
 	ZoomCoversSetting            = "ui.zoom_covers"
+	NavActivityAnimationSetting  = "ui.nav_activity_animation"
+	NavStatusGutterSetting       = "ui.nav_status_gutter"
 
 	TabsAtSide = "side"
 	TabsAtTop  = "top"
@@ -228,24 +230,33 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 	return append(main, last...), pinned
 }
 
+// NavStatus summarizes live lifecycle state for a navigation page:
+// Active drives activity animation; Waiting and Done drive the status gutter.
+type NavStatus struct {
+	Active  int `json:"active,omitempty"`
+	Waiting int `json:"waiting,omitempty"`
+	Done    int `json:"done,omitempty"`
+}
+
 // PageRow is one row of the list of pages. Sign says what an agent did that you have not looked
 // at. Working and Waiting count panes, or on Decisions what waits for your answer, on Pipelines
 // the runs that need you, and on Work the dirty files that nobody is working on.
 type PageRow struct {
-	Group   string `json:"group"`
-	ID      string `json:"id"`
-	Kind    string `json:"kind"` // page (made in Bright), builtin or task
-	Title   string `json:"title"`
-	Icon    string `json:"icon,omitempty"`
-	Key     string `json:"key,omitempty"`
-	Token   string `json:"pin,omitempty"` // the name of its pin
-	Pinned  bool   `json:"pinned,omitempty"`
-	Sign    string `json:"sign,omitempty"`
-	Working int    `json:"working,omitempty"`
-	Waiting int    `json:"waiting,omitempty"`
-	New     int    `json:"new,omitempty"`   // how many of Waiting you have not seen
-	From    string `json:"from,omitempty"`  // the group that it is in without your own order
-	Later   bool   `json:"later,omitempty"` // it came with a later release, and you have not placed it
+	Group   string    `json:"group"`
+	ID      string    `json:"id"`
+	Kind    string    `json:"kind"` // page (made in Bright), builtin or task
+	Title   string    `json:"title"`
+	Icon    string    `json:"icon,omitempty"`
+	Key     string    `json:"key,omitempty"`
+	Token   string    `json:"pin,omitempty"` // the name of its pin
+	Pinned  bool      `json:"pinned,omitempty"`
+	Sign    string    `json:"sign,omitempty"`
+	Working int       `json:"working,omitempty"`
+	Waiting int       `json:"waiting,omitempty"`
+	Status  NavStatus `json:"status,omitempty"`
+	New     int       `json:"new,omitempty"`   // how many of Waiting you have not seen
+	From    string    `json:"from,omitempty"`  // the group that it is in without your own order
+	Later   bool      `json:"later,omitempty"` // it came with a later release, and you have not placed it
 }
 
 // PaneWork is what the list needs to know of a pane.
@@ -263,6 +274,7 @@ type PageListInput struct {
 	Wants, NewWants int // what others want that needs you
 	Runs            int // of pipelines, that need you
 	Dirty           int // files that nobody is working on
+	NavStatuses     map[string]NavStatus
 	Now             time.Time
 	Keep            time.Duration
 	NewTabs         bool
@@ -347,6 +359,15 @@ func PageList(in PageListInput) []PageRow {
 		}
 		if p.Token == "coordination" {
 			row.Waiting = in.Dirty
+		}
+		if st, ok := in.NavStatuses[p.ID]; ok {
+			row.Status = st
+		}
+		if row.Working > row.Status.Active {
+			row.Status.Active = row.Working
+		}
+		if row.Waiting > row.Status.Waiting {
+			row.Status.Waiting = row.Waiting
 		}
 		rows = append(rows, row)
 		if p.ID == "agents" && in.TaskTitle != nil {
@@ -449,6 +470,11 @@ func taskRows(in PageListInput) []PageRow {
 		}
 		row := PageRow{Group: PagesTask, Kind: "task", ID: pane.Task, Title: cmp.Or(in.TaskTitle(pane.Task), pane.Task)}
 		row.Working, row.Waiting = countPanes(in.Panes, func(p PaneWork) bool { return p.Task == pane.Task })
+		row.Status = NavStatus{
+			Active:  row.Working,
+			Waiting: row.Waiting,
+			Done:    countDonePanes(in.Panes, func(p PaneWork) bool { return p.Task == pane.Task }),
+		}
 		rows = append(rows, row)
 	}
 	return rows
@@ -465,4 +491,17 @@ func countPanes(panes []PaneWork, of func(PaneWork) bool) (working, waiting int)
 		}
 	}
 	return working, waiting
+}
+
+func countDonePanes(panes []PaneWork, of func(PaneWork) bool) (done int) {
+	for _, p := range panes {
+		if !of(p) {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(p.Status)) {
+		case "idle", "done", "completed":
+			done++
+		}
+	}
+	return done
 }

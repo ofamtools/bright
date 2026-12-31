@@ -320,12 +320,14 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 			icon, mark = "●", pal.Emerald
 		}
 	}
+	releaseAlert := false
 	if !on && !open && p.Kind == "builtin" {
 		switch pageID(p.ID) {
 		case pageQueues, pageReleases, pagePipelines, pageCoordination:
 			if _, blocked := a.releaseBlocker(); blocked {
 				mark, name, attr = pal.Crimson, pal.Rose, vt.AttrBold
 				count, countFG = "!", pal.Crimson
+				releaseAlert = true
 			}
 		}
 	}
@@ -359,15 +361,42 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 		a.chrome.drawSideHead(r, row, folded, open || on, bg, name, pal)
 		return
 	}
+	active := max(p.Status.Active, p.Working)
+	waiting := max(p.Status.Waiting, p.Waiting)
+	done := p.Status.Done
+	animOn := active > 0 && !releaseAlert && a.ui.settingBool(domain.NavActivityAnimationSetting, true)
+	gutterOn := a.ui.settingBool(domain.NavStatusGutterSetting, true)
+	gutterGlyph, gutterFG := navStatusGutter(active, waiting, done, open, pal)
+	now := a.frameTime()
+	if now.IsZero() {
+		now = time.Now()
+	}
+	phaseOff := float64(r.Y%7) * 0.14
+
 	x := r.X + 1
 	if folded {
-		x = a.screen.DrawText(x, r.Y, 1, icon, mark, bg, attr)
+		if !on && gutterOn && gutterGlyph != "" {
+			a.screen.DrawText(r.X, r.Y, 1, gutterGlyph, gutterFG, bg, vt.AttrBold)
+		}
+		nextX := a.screen.DrawText(x, r.Y, 1, icon, mark, bg, attr)
+		animW := max(1, nextX-x)
 		if p.Group == domain.PagesMain {
-			a.screen.DrawTruncated(x+1, r.Y, 2, count, countFG, bg, vt.AttrBold)
+			a.screen.DrawTruncated(nextX+1, r.Y, 2, count, countFG, bg, vt.AttrBold)
 		} else {
-			a.screen.DrawText(x, r.Y, 3, runewidth.Truncate(p.Title, 2, ""), name, bg, attr)
+			a.screen.DrawText(nextX, r.Y, 3, runewidth.Truncate(p.Title, 2, ""), name, bg, attr)
+			animW = min(3, max(1, r.X+r.W-x))
+		}
+		if animOn {
+			a.dressNavActivity(render.Rect{X: x, Y: r.Y, W: animW, H: 1}, bg, name, attr, open, phaseOff, pal, now)
 		}
 		return
+	}
+	if gutterOn && r.W >= 8 {
+		gutterX := end - 1
+		if gutterGlyph != "" {
+			a.screen.DrawText(gutterX, r.Y, 1, gutterGlyph, gutterFG, bg, vt.AttrBold)
+		}
+		end -= 2
 	}
 	if p.Kind == "task" {
 		x += 2
@@ -377,7 +406,21 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 		end -= runewidth.StringWidth(count) + 1
 		a.screen.DrawText(end+1, r.Y, r.W, count, countFG, bg, vt.AttrBold)
 	}
-	a.screen.DrawTruncated(x+2, r.Y, end-x-2, p.Title, name, bg, attr)
+	titleStart := x + 2
+	titleW := max(0, end-titleStart)
+	a.screen.DrawTruncated(titleStart, r.Y, titleW, p.Title, name, bg, attr)
+	if animOn && titleW > 0 {
+		animStart := x
+		if on {
+			// Keep focus icon in pal.Focus; animate the nav link label cleanly.
+			animStart = titleStart
+		}
+		renderedTitleW := min(titleW, runewidth.StringWidth(p.Title))
+		animEnd := min(end, titleStart+renderedTitleW)
+		if animEnd > animStart {
+			a.dressNavActivity(render.Rect{X: animStart, Y: r.Y, W: animEnd - animStart, H: 1}, bg, name, attr, open, phaseOff, pal, now)
+		}
+	}
 }
 
 func (c *chrome) drawSideHead(r render.Rect, row sideRow, folded, lit bool, bg, litFG vt.Color, pal render.Palette) {
