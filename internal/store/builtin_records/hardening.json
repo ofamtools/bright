@@ -9,7 +9,7 @@
     },
     "history.max_events": {
       "category": "system",
-      "description": "How many events the history keeps at most. The oldest ones beyond this number are removed in small batches during background tidy, whatever their age; the step that undo stands on stays. 0: no limit. Keep Every Change in the History turns this off too.",
+      "description": "How many events the history keeps at most. The oldest ones beyond this number are removed in small batches during background tidy, whatever their age; the step that undo stands on stays, and what was deleted stays until Event Ledger Retention Days is over, so that nothing you removed comes back. 0: no limit. Keep Every Change in the History turns this off too.",
       "title": "Most Events Kept in the History",
       "value": 50000,
       "valueType": "int"

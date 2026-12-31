@@ -26,6 +26,9 @@ func addTasks(t *testing.T, st *Store, name string, n int) {
 	}
 }
 
+// cappedEvents counts those that the cap is about: what was deleted goes by age only.
+const cappedEvents = `SELECT COUNT(*) FROM events WHERE kind NOT IN ('record.deleted', 'relation.deleted')`
+
 // tidy goes on for as many passes as there is something to remove.
 func tidy(t *testing.T, st *Store) (removed int64) {
 	t.Helper()
@@ -43,11 +46,11 @@ func tidy(t *testing.T, st *Store) (removed int64) {
 func TestTheHistoryKeepsOnlyTheNewestEvents(t *testing.T) {
 	st := cappedStore(t)
 	save(t, st, domain.Ref{Kind: "setting", ID: EventPruneBatchSetting}, map[string]any{"value": 7}) // several batches in one pass
-	rows, newest := number(t, st, `SELECT COUNT(*) FROM events`), number(t, st, `SELECT MAX(seq) FROM events`)
+	rows, newest := number(t, st, cappedEvents), number(t, st, `SELECT MAX(seq) FROM events`)
 	if n := tidy(t, st); int(n) != rows-10 {
 		t.Errorf("removed %d of %d", n, rows)
 	}
-	if n := number(t, st, `SELECT COUNT(*) FROM events`); n != 10 {
+	if n := number(t, st, cappedEvents); n != 10 {
 		t.Errorf("%d events are left", n)
 	}
 	if n := number(t, st, `SELECT MAX(seq) FROM events`); n != newest {
@@ -88,7 +91,7 @@ func TestTheCapLeavesTheWholeStepThatUndoStandsOn(t *testing.T) {
 		t.Fatalf("undo moved from %d to %d", at, now)
 	}
 	tidy(t, st)
-	if n := number(t, st, `SELECT COUNT(*) FROM events`); n != 10+len(refs) {
+	if n := number(t, st, cappedEvents); n != 10+len(refs) {
 		t.Errorf("%d events are left", n)
 	}
 	if _, err := st.Undo(t.Context()); err != nil {
@@ -99,4 +102,43 @@ func TestTheCapLeavesTheWholeStepThatUndoStandsOn(t *testing.T) {
 			t.Errorf("%s did not come back: %v", ref, err)
 		}
 	}
+}
+
+// Bright asks the history what the owner removed, so that it does not bring it back.
+func TestTheCapLeavesWhatWasDeletedUntilItIsTooOld(t *testing.T) {
+	st := cappedStore(t)
+	gone, from, to := domain.Ref{Kind: "task", ID: "new-1"}, domain.Ref{Kind: "task", ID: "new-2"}, domain.Ref{Kind: "task", ID: "new-3"}
+	if err := st.Delete(t.Context(), gone); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Relate(t.Context(), from, "related", to, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Unrelate(t.Context(), from, "related", to); err != nil {
+		t.Fatal(err)
+	}
+	addTasks(t, st, "later", 30)
+	remembers := func(want bool) {
+		t.Helper()
+		deleted, err := st.WasDeleted(t.Context(), gone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unlinked, err := st.WasUnlinked(t.Context(), from, to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if deleted != want || unlinked != want {
+			t.Errorf("deleted %v, unlinked %v, want %v", deleted, unlinked, want)
+		}
+	}
+	tidy(t, st)
+	remembers(true)
+	if n := number(t, st, cappedEvents); n != 10 {
+		t.Errorf("%d other events are left", n)
+	}
+	if _, err := st.TidyEvents(t.Context(), time.Now().AddDate(0, 0, defaultEventRetentionDays+1)); err != nil {
+		t.Fatal(err)
+	}
+	remembers(false)
 }

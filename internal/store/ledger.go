@@ -227,10 +227,11 @@ func (s *Store) redactPropsLocked(ctx context.Context, kind string, props map[st
 
 // TidyEvents removes the events that are older than history.event_retention_days or beyond
 // history.max_events, and gives free pages back to the disk. history.keep_all keeps every event.
+// What was deleted goes by age only, so that Bright does not bring back what the owner removed.
 // It removes about EventPruneBatchLimit events and says how many: at least that many means that
 // there can be more. Other writes get their turn between the batches.
 func (s *Store) TidyEvents(ctx context.Context, now time.Time) (int64, error) {
-	upTo, err := s.expiredUpTo(ctx, now)
+	tooOld, tooMany, err := s.expiredUpTo(ctx, now)
 	if err != nil {
 		return 0, err
 	}
@@ -242,8 +243,8 @@ func (s *Store) TidyEvents(ctx context.Context, now time.Time) (int64, error) {
 		batch = EventPruneBatchLimit
 	}
 	var pruned int64
-	for upTo > 0 && pruned < EventPruneBatchLimit {
-		n, err := s.pruneEvents(ctx, upTo, batch)
+	for max(tooOld, tooMany) > 0 && pruned < EventPruneBatchLimit {
+		n, err := s.pruneEvents(ctx, tooOld, tooMany, batch)
 		pruned += n
 		if err != nil {
 			return pruned, err
@@ -255,32 +256,32 @@ func (s *Store) TidyEvents(ctx context.Context, now time.Time) (int64, error) {
 	return pruned, s.releasePages(ctx)
 }
 
-// expiredUpTo is the newest event that may go, or 0. A setting that cannot be read removes nothing.
-func (s *Store) expiredUpTo(ctx context.Context, now time.Time) (int64, error) {
+// expiredUpTo is the newest event that is too old, and the newest one beyond the cap, or 0. A
+// setting that cannot be read removes nothing.
+func (s *Store) expiredUpTo(ctx context.Context, now time.Time) (tooOld, tooMany int64, err error) {
 	keepAll, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: KeepAllHistorySetting})
 	if err != nil && !errors.Is(err, ErrNotFound) || keepAll.BoolProp("value") {
-		return 0, err
+		return 0, 0, err
 	}
 	days, err := s.numberSetting(ctx, EventRetentionDaysSetting, defaultEventRetentionDays)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	most, err := s.numberSetting(ctx, MaxEventsSetting, defaultMaxEvents)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	var tooOld, tooMany int64
 	if days > 0 {
 		if tooOld, err = s.lastEntryBefore(ctx, now.UTC().AddDate(0, 0, -days)); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 	}
 	if most > 0 {
 		if tooMany, err = s.lastEntryBeyond(ctx, most); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 	}
-	return max(tooOld, tooMany), nil
+	return tooOld, tooMany, nil
 }
 
 func (s *Store) numberSetting(ctx context.Context, id string, fallback int) (int, error) {
@@ -309,7 +310,7 @@ func (s *Store) lastEntryBeyond(ctx context.Context, newest int) (int64, error) 
 
 // pruneEvents removes one batch of the oldest events. All events of the step that undo stands on
 // stay, also when that step is a batch of many.
-func (s *Store) pruneEvents(ctx context.Context, upTo int64, limit int) (int64, error) {
+func (s *Store) pruneEvents(ctx context.Context, tooOld, tooMany int64, limit int) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	db, err := s.openDBLocked()
@@ -319,15 +320,16 @@ func (s *Store) pruneEvents(ctx context.Context, upTo int64, limit int) (int64, 
 	res, err := db.ExecContext(ctx, `
 DELETE FROM events WHERE seq IN (
 	SELECT e.seq FROM events e
-	WHERE e.seq <= ?
+	WHERE e.seq <= max(?1, ?2)
+	  AND (e.seq <= ?1 OR e.kind NOT IN ('record.deleted', 'relation.deleted'))
 	  AND NOT EXISTS (
 		SELECT 1 FROM undo_state st JOIN undo_nodes u ON u.id = st.current_node_id
 		WHERE st.id = 1 AND (u.event_seq = e.seq
 			OR u.batch_id <> '' AND json_extract(e.payload_json, '$.batchId') = u.batch_id)
 	  )
 	ORDER BY e.seq ASC
-	LIMIT ?
-)`, upTo, limit)
+	LIMIT ?3
+)`, tooOld, tooMany, limit)
 	if err != nil {
 		return 0, err
 	}
