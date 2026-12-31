@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.350",
+  "date": "2026-12-31",
+  "summary": "Mode-first sub-page minor modes & strip 144 redundant when guards",
+  "changes": [
+    {
+      "text": "Mode-first sub-page minor modes & strip 144 redundant when guards",
+      "look": "Wires o-tui v0.8.0 ring precedence, adds 10 JSON sub-page minor modes, removes redundant liveAttach and ring-dodge when guards."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.349",
   "date": "2026-12-31",
   "summary": "SSOT Wave 5C: migrate final 6 hosted KeysFirst pages (0 hosted KeysFirst left!)",
