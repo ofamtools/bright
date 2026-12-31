@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.421","since":"v0.3.420"},
 {"version":"v0.3.420","since":"v0.3.419",
 "settings":[
 {"what":"new","now":{"id":"cache.find_max_entries","title":"Search Query Cache Entries","value":64}}

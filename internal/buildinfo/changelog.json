@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.421",
+  "date": "2026-12-31",
+  "summary": "SSOT: Unify 47 duplicated typed setting-getter helpers (-429 lines)",
+  "changes": [
+    {
+      "text": "SSOT: Unify 47 duplicated typed setting-getter helpers (-429 lines)",
+      "look": "Adds canonical domain.Setting* parsers and nil-safe store.Setting* helpers and deletes 20 duplicate setting-getter helpers plus 27 inline parse blocks across all backend packages."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.420",
   "date": "2026-12-31",
   "summary": "Perf: Trim TUI RAM/RES dual store.Window + dataCache copies",
