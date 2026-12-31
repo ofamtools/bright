@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.362","since":"v0.3.361"},
 {"version":"v0.3.361","since":"v0.3.360",
 "settings":[
 {"what":"new","now":{"id":"ui.dot_subagents","title":"Live Subagent Dots","value":true}}

@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.362",
+  "date": "2026-12-31",
+  "summary": "Wave 3B3: migrate qareview/diff/talk to view.json",
+  "changes": [
+    {
+      "text": "Wave 3B3: migrate qareview/diff/talk to view.json",
+      "look": "Moves qareview cards/tiles/rail, diff grid/badges/clicks, and talk exchange chrome into embedded declarative view.json templates."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.361",
   "date": "2026-12-31",
   "summary": "Ephemeral live subagent dots (hooks, transcripts, child panes)",
