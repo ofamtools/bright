@@ -1,4 +1,12 @@
 [
+{"version":"v0.3.380","since":"v0.3.379",
+"keys":[
+{"what":"new","now":{"id":"bind.picker.facet_next","title":"next facet","action":"ui.page.command","key":"tab","mode":"picker","when":"overlayKind==picker && hasFacets==true"}}
+,{"what":"new","now":{"id":"bind.picker.facet_prev","title":"previous facet","action":"ui.page.command","key":"backtab","mode":"picker","when":"overlayKind==picker && hasFacets==true"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.ref_picker_card_grid","title":"Ref Picker Visual Card Grid","value":true}}
+]},
 {"version":"v0.3.379","since":"v0.3.378",
 "keys":[
 {"what":"new","now":{"id":"bind.trait.filter_bar.focus","title":"focus search","action":"ui.page.command","key":"/","mode":"minor.trait.filter_bar","when":"filterField==true"}}

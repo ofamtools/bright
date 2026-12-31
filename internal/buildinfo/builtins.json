@@ -1,4 +1,4 @@
-{"version":"v0.3.379",
+{"version":"v0.3.380",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -462,6 +462,8 @@
 ,{"id":"bind.pane.live.dictate","title":"dictate","action":"dictation.open","key":"ctrl+a '","mode":"minor.pane.live"}
 ,{"id":"bind.pane.live.prompt_send","title":"send prompt/dictation","action":"prompt.send","key":"ctrl+a p","mode":"minor.pane.live"}
 ,{"id":"bind.pane.live.zoom","title":"zoom/unzoom","action":"pane.zoom","key":"ctrl+a z","mode":"minor.pane.live"}
+,{"id":"bind.picker.facet_next","title":"next facet","action":"ui.page.command","key":"tab","mode":"picker","when":"overlayKind==picker && hasFacets==true"}
+,{"id":"bind.picker.facet_prev","title":"previous facet","action":"ui.page.command","key":"backtab","mode":"picker","when":"overlayKind==picker && hasFacets==true"}
 ,{"id":"bind.picker.noun_view","title":"by noun","action":"picker.toggle_noun_view","key":"tab","mode":"picker","when":"overlayKind==palette || overlayKind==actions || overlayKind==help"}
 ,{"id":"bind.picker.open","title":"universal picker","action":"picker.open","key":"g :","mode":"normal"}
 ,{"id":"bind.picker.open.record","title":"open picker","action":"picker.open","key":"o","mode":"minor.picker"}
@@ -1483,6 +1485,7 @@
 ,{"id":"ui.record_time_format","title":"Record Time Overlay: Format","value":"relative"}
 ,{"id":"ui.record_time_prop","title":"Record Time Overlay: Property","value":""}
 ,{"id":"ui.ref_link_kinds","title":"Nouns Whose Text Makes Links","value":"task, checklist_item, document"}
+,{"id":"ui.ref_picker_card_grid","title":"Ref Picker Visual Card Grid","value":true}
 ,{"id":"ui.ref_pills","title":"References as Pills","value":true}
 ,{"id":"ui.registers_enabled","title":"Vim Registers & Multi-Register Yank/Paste","value":true}
 ,{"id":"ui.relate_top_nouns","title":"Relate Picker Top Nouns","value":"task,project,pane,lane,document,pr,question,command"}

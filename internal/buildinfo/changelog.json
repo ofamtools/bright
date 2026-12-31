@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.380",
+  "date": "2026-12-31",
+  "summary": "Upgrade Ref Picker to Glyph-style 2D card grid with centered search, facets & aligned detail bar",
+  "changes": [
+    {
+      "text": "Upgrade Ref Picker to Glyph-style 2D card grid with centered search, facets & aligned detail bar",
+      "look": "Ref Pickers (Profiles, Tasks, Pipelines, etc.) now open as a 2D bordered card grid with centered Google-style search (shared o-tui/searchbox.DrawCentered, / via minor.trait.filter_bar), schema facet c"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.379",
   "date": "2026-12-31",
   "summary": "Expand Glyph Picker with 496 emojis/glyphs, centered Google search & filter_bar / routing",
