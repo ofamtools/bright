@@ -173,3 +173,16 @@ func TestUndoTreeManualFilterHidesBackgroundDaemonNoise(t *testing.T) {
 		t.Fatalf("n3 parent after compressing n2 = %q, want n1", idx.parentOf["n3"])
 	}
 }
+
+func TestRetentionClicksUseCatalogFormAndConfirmation(t *testing.T) {
+	p := Spec().New()
+	s := fakeSnap{tree: sampleBranchingTree()}
+	prune := p.Do(page.Click{Kind: "action", ID: "prune"}, s)
+	if len(prune) != 1 || prune[0].(page.Ask).Action != "undo.prune" {
+		t.Fatalf("prune: %#v", prune)
+	}
+	clear := p.Do(page.Click{Kind: "action", ID: "clear"}, s)
+	if len(clear) != 1 || clear[0].(page.Bound).Action != "undo.clear" {
+		t.Fatalf("clear: %#v", clear)
+	}
+}

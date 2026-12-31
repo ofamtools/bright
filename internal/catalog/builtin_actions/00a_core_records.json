@@ -907,6 +907,41 @@
       ]
     },
     {
+      "id": "undo.prune",
+      "noun": "undo",
+      "verb": "prune",
+      "title": "Prune undo tree",
+      "shortLabel": "Prune",
+      "description": "Permanently remove older undo steps. Keep the newest steps and protect the current step. Leave the count blank to use store.undo_max_nodes (unlimited removes nothing). Records and audit events stay intact.",
+      "tier": "atomic",
+      "mode": "normal",
+      "when": "page==undo_tree",
+      "slow": true,
+      "destructive": true,
+      "confirmTarget": "Older undo and redo steps",
+      "params": [
+        {
+          "name": "keep",
+          "type": "int",
+          "description": "Positive number of recent steps to keep. Defaults to store.undo_max_nodes."
+        }
+      ]
+    },
+    {
+      "id": "undo.clear",
+      "noun": "undo",
+      "verb": "clear",
+      "title": "Clear undo tree",
+      "shortLabel": "Clear",
+      "description": "Permanently remove all undo and redo steps across every branch. This cannot be undone. Records and audit events stay intact.",
+      "tier": "atomic",
+      "mode": "normal",
+      "when": "page==undo_tree",
+      "slow": true,
+      "destructive": true,
+      "confirmTarget": "All undo and redo steps"
+    },
+    {
       "id": "relation.add",
       "noun": "relation",
       "verb": "add",

@@ -78,7 +78,7 @@ func (a *App) allActions() []catalog.ActionSpec {
 }
 
 func (u *uiState) asksFirst(sp catalog.ActionSpec, records int) bool {
-	return sp.Destructive && u.settingBool("ui.confirm_destructive", true) || sp.Sends && records > 1
+	return sp.ConfirmTarget != "" || sp.Destructive && u.settingBool("ui.confirm_destructive", true) || sp.Sends && records > 1
 }
 
 // withoutRecord is the action without the arguments that name its record.

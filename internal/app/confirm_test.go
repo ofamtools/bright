@@ -425,3 +425,19 @@ func TestArchiveMergedKeyOnLanesAndFromPalette(t *testing.T) {
 		t.Errorf("running lane must remain active, got archived=%v err=%v", rec.BoolProp("archived"), err)
 	}
 }
+
+func TestUndoClearConfirmsFromPaletteWithDestructivePromptsOff(t *testing.T) {
+	a, st, _ := newConfirmTestApp(t)
+	if _, err := st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.confirm_destructive"}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+	sp, ok := a.actionSpec("undo.clear")
+	if !ok {
+		t.Fatal("missing undo.clear")
+	}
+	a.paletteAction(sp)
+	if dialog := confirmPage(a); dialog == nil || dialog.Choice() != 0 {
+		t.Fatal("clear should offer cancellation by default")
+	}
+}

@@ -18,8 +18,7 @@ import (
 	"ofam.dev/mabuchii/internal/pipeline"
 )
 
-// confirmOrRunAction gates every destructive catalog action behind the single
-// reusable modal confirmation dialog unless the user opts out via `ui.confirm_destructive`.
+// confirmOrRunAction uses the shared confirmation dialog for destructive actions.
 func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 	sp, ok := a.catalog.Get(actionID)
 	if ok && sp.AlwaysAsks { // it opens its own question, with the facts of that moment
@@ -53,7 +52,7 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 			return
 		}
 	}
-	if ok && sp.Destructive && a.ui.settingBool("ui.confirm_destructive", true) {
+	if ok && a.ui.asksFirst(sp, 1) {
 		a.openConfirmForAction(sp, args)
 		return
 	}
@@ -98,7 +97,18 @@ func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 
 // confirmOptions are the words of the question for one target.
 func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetKind, targetID string) confirm.Options {
-	targetLabel, targetMeta, targetIcon, targetColor := a.describeConfirmTarget(targetKind, targetID)
+	targetLabel, targetMeta, targetIcon, targetColor := sp.ConfirmTarget, "", "◆", "amber"
+	if targetLabel == "" {
+		targetLabel, targetMeta, targetIcon, targetColor = a.describeConfirmTarget(targetKind, targetID)
+	} else {
+		var params []string
+		for _, param := range sp.Params {
+			if value := domain.FormatValue(args[param.Name]); value != "" {
+				params = append(params, domain.HumanName(param.Name)+" "+value)
+			}
+		}
+		targetMeta = strings.Join(params, " · ")
+	}
 
 	title := "Confirm " + sp.Title
 	badge := "CONFIRM"
@@ -107,7 +117,7 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		confirmLabel = strings.ToUpper(sp.ShortLabel[:1]) + sp.ShortLabel[1:]
 	}
 	body := sp.Description
-	hardDanger := false
+	hardDanger := sp.Destructive && sp.ConfirmTarget != ""
 
 	switch sp.ID {
 	case "record.delete":

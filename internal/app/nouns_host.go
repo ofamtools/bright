@@ -20,6 +20,17 @@ func (u *uiState) nounsInNavigation() bool {
 	return u.settingBool(domain.NounsPageSetting, true)
 }
 
+// ActionLabel reads one button label without copying the catalog on every frame.
+func (d pageSnapshot) ActionLabel(id string) string { return d.guide.actionLabel(id) }
+
+func (g *actionGuide) actionLabel(id string) string {
+	if g == nil || g.catalog == nil {
+		return ""
+	}
+	sp, _ := g.catalog.Get(id)
+	return sp.ShortLabel
+}
+
 // Actions exposes all registered catalog actions to pages implementing ActionCatalog lookup.
 func (d pageSnapshot) Actions() []page.Action {
 	if d.app == nil {

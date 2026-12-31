@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -354,6 +355,29 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		}
 		d.applyInheritedProjects(ctx, pasted, parseStringListArg(args["projectId"]), pasteParents...)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Pasted %s: %s", pasted.Kind, pasted.Title()), Done: pasted}, true, nil
+
+	case "undo.prune", "undo.clear":
+		// Only the explicit clear action may pass zero to the store.
+		keep := 0
+		if actionID == "undo.prune" {
+			if raw, supplied := args["keep"]; supplied {
+				n, err := strconv.Atoi(strings.TrimSpace(domain.FormatValue(raw)))
+				if err != nil || n <= 0 {
+					return Result{}, true, errors.New("keep must be a positive integer")
+				}
+				keep = n
+			} else {
+				keep = d.store.UndoMaxNodes(ctx)
+				if keep <= 0 {
+					return Result{ActionID: actionID, Message: "Undo history is unlimited. Specify a positive count to prune.", Done: int64(0)}, true, nil
+				}
+			}
+		}
+		removed, err := d.store.PruneUndoTree(ctx, keep)
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Undo steps removed: %d", removed), Done: removed}, true, nil
 
 	case "record.undo":
 		msg, err := d.store.Undo(ctx)

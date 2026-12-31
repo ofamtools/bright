@@ -58,6 +58,9 @@ type ActionSpec struct {
 	Destructive bool              `json:"destructive,omitempty"`
 	// Single means that it runs on one record at a time, not on a selection.
 	Single bool `json:"single,omitempty"`
+	// ConfirmTarget requests explicit confirmation for this named target, independent
+	// of the focused record and the user's default for destructive actions.
+	ConfirmTarget string `json:"confirmTarget,omitempty"`
 	// Sends means that it gives work or words to somebody: for several records it asks first.
 	Sends bool `json:"sends,omitempty"`
 	// AlwaysAsks marks an action that asks its own question each time, whatever the settings say.

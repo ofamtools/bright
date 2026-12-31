@@ -238,5 +238,26 @@ func (p *Page) drawFooter(scr *render.Screen, pal render.Palette, s page.Snapsho
 		page.KeyHint{Action: "record.undo", Mode: "normal", Label: "undo"},
 		page.KeyHint{Action: "record.redo", Mode: "normal", Label: "redo"},
 	)
-	scr.DrawTruncated(pl.x, pl.foot, pl.w, hint, pal.Muted, pal.Bg, 0)
+	right := pl.x + pl.w
+	if labels, ok := s.(interface{ ActionLabel(string) string }); ok {
+		for _, command := range []string{"clear", "prune"} {
+			label := labels.ActionLabel("undo." + command)
+			if label == "" {
+				continue
+			}
+			left := right - render.StringWidth(label) - 2
+			if left < pl.x {
+				continue
+			}
+			color := pal.Amber
+			if command == "clear" {
+				color = pal.Rose
+			}
+			scr.DrawBadgeHit(left, pl.foot, right, label, color, pal.Surface, true, render.HitZone{
+				Scope: "page", Kind: "action", ID: command,
+			})
+			right = left - 1
+		}
+	}
+	scr.DrawTruncated(pl.x, pl.foot, right-pl.x, hint, pal.Muted, pal.Bg, 0)
 }

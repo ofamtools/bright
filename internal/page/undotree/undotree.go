@@ -284,6 +284,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			return []page.Effect{page.Status{Text: "Select a change node to re-apply individually"}}
 		}
 		return []page.Effect{page.Run{Action: "record.redo_node", Args: map[string]any{"nodeId": node.ID}}}
+	case "prune":
+		return []page.Effect{page.Ask{Action: "undo.prune"}}
+	case "clear":
+		return []page.Effect{page.Bound{Action: "undo.clear"}}
 	case "step_undo":
 		return []page.Effect{page.Run{Action: "record.undo"}}
 	case "step_redo":
