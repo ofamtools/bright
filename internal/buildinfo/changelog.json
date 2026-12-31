@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.319",
+  "date": "2026-12-30",
+  "repairOf": "v0.3.316",
+  "summary": "Repairs v0.3.316: Dashboard full-width titles, checklist progress bars & repair v0.3.316 guards",
+  "changes": [
+    {
+      "text": "Dashboard full-width titles, checklist progress bars & repair v0.3.316 guards",
+      "look": "Dashboard rows now only reserve space for pills/dots/bars actually present so titles stop truncating early, checklists show pretty shaded progress bars, and Lanes/Activity set Facts.Guards for Enter."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.318",
   "date": "2026-12-30",
   "summary": "SSOT Wave 2B: migrate next batch of Go page keys into minor.page.*",

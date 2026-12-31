@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.319","since":"v0.3.318",
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_checklist_bars","title":"Dashboard Checklist Progress Bars","value":true}}
+]},
 {"version":"v0.3.318","since":"v0.3.317",
 "keys":[
 {"what":"new","now":{"id":"bind.checklists.open_items","title":"open list","action":"ui.page.command","key":"enter","mode":"minor.page.checklists","when":"page==checklists && listsFocus==true && hasList==true && !dotFocused"}}

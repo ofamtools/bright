@@ -1,4 +1,4 @@
-{"version":"v0.3.318",
+{"version":"v0.3.319",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity","when":"page==activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"page==activity && disabled==true"}
@@ -790,6 +790,7 @@
 ,{"id":"ui.copy_mode_inline","title":"Inline Terminal Copy Mode","value":true}
 ,{"id":"ui.custom_page_keys","title":"Custom Pages Take Keys","value":true}
 ,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
+,{"id":"ui.dashboard_checklist_bars","title":"Dashboard Checklist Progress Bars","value":true}
 ,{"id":"ui.dashboard_helpers_page_size","title":"Dashboard Helpers Per Page","value":3}
 ,{"id":"ui.dashboard_links_include_documents","title":"Documents in Dashboard Links","value":false}
 ,{"id":"ui.dashboard_page","title":"Dashboard Page","value":true}
