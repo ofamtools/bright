@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.413","since":"v0.3.412"},
 {"version":"v0.3.412","since":"v0.3.411",
 "keys":[
 {"what":"new","now":{"id":"bind.checklists.insert.commit_item","title":"commit item","action":"ui.page.command","key":"enter","mode":"insert","when":"page==checklists && pageEditing && itemEditing==true && !pasting || checklistModal==true && itemEditing==true && !pasting"}}

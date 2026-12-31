@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.413",
+  "date": "2026-12-31",
+  "summary": "Inspector Wave 2a+2b: Focused ai_call, source_read, file & noun records",
+  "changes": [
+    {
+      "text": "Inspector Wave 2a+2b: Focused ai_call, source_read, file & noun records",
+      "look": "Helpers (ai_call), Noise > Reading (source_read), Editor (file across all lenses), and Data left rail (noun) now expose truthful focused records for Inspector, contextual ; Actions, and y* yanks."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.412",
   "date": "2026-12-31",
   "summary": "SSOT: Burn 41 bespoke Enter handlers (ssot_debt.enter 53 -> 12, pageKeys -36)",
