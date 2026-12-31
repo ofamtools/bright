@@ -358,3 +358,42 @@ func TestListingsPrintTheirRows(t *testing.T) {
 		}
 	}
 }
+
+func TestBindingBindTermKeyReservationWarningsAndOptOut(t *testing.T) {
+	ctx := context.Background()
+	st, cat := setupStore(t)
+
+	// Binding a reserved super+ key succeeds (never blocked) and attaches a non-blocking warning.
+	out, err := Run(ctx, st, cat, "binding.bind", map[string]any{"key": "super+w", "action": "setting.diff", "mode": "normal"})
+	if err != nil {
+		t.Fatalf("binding.bind super+w must not block: %v", err)
+	}
+	rec := out.Done.(domain.Record)
+	if rec.StringProp("key") != "super+w" || rec.StringProp("action") != "setting.diff" {
+		t.Fatalf("unexpected bound record: %+v", rec.Props)
+	}
+	if len(out.Warnings) == 0 || !strings.Contains(out.Warnings[0], "super+w") {
+		t.Fatalf("expected non-blocking termkey warning for super+w, got %q", out.Warnings)
+	}
+
+	// Updating an existing reserved binding also carries the warning.
+	upd, err := Run(ctx, st, cat, "binding.bind", map[string]any{"key": "super+w", "action": "mode.list", "mode": "normal"})
+	if err != nil || len(upd.Warnings) == 0 {
+		t.Fatalf("expected update of super+w to succeed with warning, err=%v warnings=%q", err, upd.Warnings)
+	}
+
+	// Non-reserved key emits zero warnings.
+	plain, err := Run(ctx, st, cat, "binding.bind", map[string]any{"key": "f15", "action": "mode.list", "mode": "normal"})
+	if err != nil || len(plain.Warnings) != 0 {
+		t.Fatalf("expected no warnings for f15, err=%v warnings=%q", err, plain.Warnings)
+	}
+
+	// Opt-out setting ui.bindings_termkey_warnings=false suppresses warnings.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.BindingsTermkeyWarningsSetting}, "value", false); err != nil {
+		t.Fatalf("disable %s: %v", domain.BindingsTermkeyWarningsSetting, err)
+	}
+	muted, err := Run(ctx, st, cat, "binding.bind", map[string]any{"key": "super+c", "action": "mode.list", "mode": "normal"})
+	if err != nil || len(muted.Warnings) != 0 {
+		t.Fatalf("expected zero warnings when %s=false, err=%v warnings=%q", domain.BindingsTermkeyWarningsSetting, err, muted.Warnings)
+	}
+}

@@ -99,13 +99,14 @@ func (a *App) handleSandboxAction(actionID string, args map[string]any) (dispatc
 		mode := strings.TrimSpace(domain.FormatValue(args["mode"]))
 		action := strings.TrimSpace(domain.FormatValue(args["action"]))
 		if key != "" && mode != "" && action != "" {
-			rec, err := a.upsertSandboxBinding(key, mode, action)
+			rec, warnings, err := a.upsertSandboxBinding(key, mode, action)
 			if err != nil {
 				return dispatch.Result{}, true, err
 			}
 			return dispatch.Result{
-				Message: fmt.Sprintf("Bound %s in %s -> %s", key, mode, action),
-				Data:    rec,
+				Message:  fmt.Sprintf("Bound %s in %s -> %s", key, mode, action),
+				Data:     rec,
+				Warnings: warnings,
 			}, true, nil
 		}
 		if key == "" && action != "" {
@@ -116,7 +117,7 @@ func (a *App) handleSandboxAction(actionID string, args map[string]any) (dispatc
 				"",
 				func(val string) {
 					if k := strings.TrimSpace(val); k != "" {
-						_, _ = a.upsertSandboxBinding(k, chosenMode, action)
+						_, _, _ = a.upsertSandboxBinding(k, chosenMode, action)
 					}
 				},
 			)
@@ -168,6 +169,26 @@ func sandboxMouseKind(k keymap.MouseKind) string {
 	}
 }
 
+func (a *App) termkeyWarningsFor(key string) []string {
+	if !a.ui.settingBool(domain.BindingsTermkeyWarningsSetting, true) {
+		return nil
+	}
+	if warn := keymap.TermKeyWarning(key, keymap.ReservedTermKeys()); warn != "" {
+		return []string{warn}
+	}
+	return nil
+}
+
+func (a *App) termkeyHintFor(key string) string {
+	if !a.ui.settingBool(domain.BindingsTermkeyWarningsSetting, true) {
+		return ""
+	}
+	if res, ok := keymap.CheckTermKey(key, keymap.ReservedTermKeys()); ok {
+		return " · ⚠ " + keymap.TermKeyReason(res)
+	}
+	return ""
+}
+
 // openSandboxBindFlow launches the 2-step Mode Picker -> Action Picker for a
 // captured keypress from the Binding Sandbox history.
 func (a *App) openSandboxBindFlow(capturedKey string) {
@@ -181,7 +202,7 @@ func (a *App) openSandboxBindFlow(capturedKey string) {
 	items := sandboxModePickerItems(modes)
 	a.openPicker(
 		fmt.Sprintf("Bind %s (1/2) · Pick Mode", key),
-		"Choose major or minor mode for this keybinding",
+		"Choose major or minor mode for this keybinding"+a.termkeyHintFor(key),
 		items,
 		func(it picker.Item) {
 			a.openSandboxActionPicker(key, it.ID)
@@ -199,24 +220,24 @@ func (a *App) openSandboxActionPicker(capturedKey, chosenMode string) {
 	items := sandboxActionPickerItems(specs, chosenMode)
 	a.openPicker(
 		fmt.Sprintf("Bind %s in %s (2/2) · Pick Action", capturedKey, chosenMode),
-		"Pick catalog action to bind (fuzzy search across all actions)",
+		"Pick catalog action to bind (fuzzy search across all actions)"+a.termkeyHintFor(capturedKey),
 		items,
 		func(it picker.Item) {
-			_, _ = a.upsertSandboxBinding(capturedKey, chosenMode, it.ID)
+			_, _, _ = a.upsertSandboxBinding(capturedKey, chosenMode, it.ID)
 		},
 	)
 }
 
 // upsertSandboxBinding creates or updates a first-class `binding` record in SQLite
 // and immediately reloads the live keymap resolver.
-func (a *App) upsertSandboxBinding(capturedKey, chosenMode, chosenAction string) (domain.Record, error) {
+func (a *App) upsertSandboxBinding(capturedKey, chosenMode, chosenAction string) (domain.Record, []string, error) {
 	key := strings.Join(strings.Fields(strings.TrimSpace(capturedKey)), " ")
 	mode := strings.TrimSpace(chosenMode)
 	action := strings.TrimSpace(chosenAction)
 	if key == "" {
 		err := fmt.Errorf("binding key is required")
 		a.ui.setStatus(err.Error(), true)
-		return domain.Record{}, err
+		return domain.Record{}, nil, err
 	}
 	if mode == "" {
 		mode = "normal"
@@ -224,7 +245,7 @@ func (a *App) upsertSandboxBinding(capturedKey, chosenMode, chosenAction string)
 	if action == "" {
 		err := fmt.Errorf("binding action is required")
 		a.ui.setStatus(err.Error(), true)
-		return domain.Record{}, err
+		return domain.Record{}, nil, err
 	}
 
 	label := action
@@ -248,11 +269,16 @@ func (a *App) upsertSandboxBinding(capturedKey, chosenMode, chosenAction string)
 	rec, err := a.store.Upsert(context.Background(), "binding", id, props)
 	if err != nil {
 		a.ui.setStatus("Bind failed: "+err.Error(), true)
-		return domain.Record{}, err
+		return domain.Record{}, nil, err
 	}
 	a.reloadCache()
-	a.ui.setStatus(fmt.Sprintf("Bound %s in %s -> %s", key, mode, action), false)
-	return rec, nil
+	warnings := a.termkeyWarningsFor(key)
+	status := fmt.Sprintf("Bound %s in %s -> %s", key, mode, action)
+	if len(warnings) > 0 {
+		status += " · " + warnings[0]
+	}
+	a.ui.setStatus(status, false)
+	return rec, warnings, nil
 }
 
 func (l *library) loadSandboxModeRecords() []domain.Record {

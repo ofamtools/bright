@@ -913,3 +913,33 @@ func TestFilterPrevClickableSimPillsAndLiveKeycapHints(t *testing.T) {
 		t.Errorf("ui.chrome_key_hints=false must keep mode pill clickable")
 	}
 }
+
+func TestSandboxKeyBoxesTermKeyInspectorAndOptOut(t *testing.T) {
+	p := New()
+	s := fakeSnap{}
+	p.Do(page.Settle{W: 140, H: 32, Scrolloff: 2}, s)
+
+	// Toggle CMD modifier so keys become super+a..super+z; focus super+w (always reserved in macOS baseline).
+	p.Do(page.Click{Kind: "sandbox_mod", ID: "cmd"}, s)
+	p.Do(page.Click{Kind: "keybox_pill", ID: "super+w"}, s)
+
+	sc := render.NewScreen(140, 32)
+	pal := render.DefaultPalette()
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 140, H: 32}, Palette: pal, Live: true}, s)
+	txt := screenText(sc)
+	for _, want := range []string{"super+w", "⚠", "reserves super+w"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("expected CMD Key Boxes inspector to contain %q, got:\n%s", want, txt)
+		}
+	}
+
+	// Opt-out ui.bindings_termkey_warnings=false removes reservation warnings & glyphs.
+	off := fakeSnap{flags: map[string]bool{domain.BindingsTermkeyWarningsSetting: false}}
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 140, H: 32}, Palette: pal, Live: true}, off)
+	offTxt := screenText(sc)
+	if strings.Contains(offTxt, "reserves super+w") || strings.Contains(offTxt, "⚠") {
+		t.Errorf("expected ui.bindings_termkey_warnings=false to suppress terminal reservation annotations, got:\n%s", offTxt)
+	}
+}

@@ -296,3 +296,55 @@ func TestBindingRefPickersAndDashboardDefaultKey(t *testing.T) {
 		t.Fatalf("dispatcher binding.bind with action/mode refs failed: %v", err)
 	}
 }
+
+func TestSandboxBindTermKeyWarningsAndOptOut(t *testing.T) {
+	h := newUI(t)
+
+	// Direct sandbox bind of reserved super+w succeeds (non-blocking) and surfaces a warning.
+	res, handled, err := h.a.handleSandboxAction(sandbox.BindAction, map[string]any{
+		"key":    "super+w",
+		"mode":   "normal",
+		"action": "ui.help.open",
+	})
+	if err != nil || !handled {
+		t.Fatalf("handleSandboxAction(super+w) handled=%v err=%v", handled, err)
+	}
+	if len(res.Warnings) == 0 || !strings.Contains(res.Warnings[0], "super+w") {
+		t.Fatalf("expected termkey warning in Result.Warnings, got %q", res.Warnings)
+	}
+	if !strings.Contains(h.a.ui.statusMsg, "super+w") || !strings.Contains(h.a.ui.statusMsg, "Warning:") {
+		t.Fatalf("expected TUI status notice to include warning, got %q", h.a.ui.statusMsg)
+	}
+
+	// Dispatcher binding.bind also forwards metaactions warnings into dispatch.Result.Warnings.
+	dres, err := h.a.dispatcher.Execute(context.Background(), "binding.bind", map[string]any{
+		"key":    "super+c",
+		"mode":   "normal",
+		"action": "ui.help.open",
+	})
+	if err != nil || len(dres.Warnings) == 0 || !strings.Contains(dres.Warnings[0], "super+c") {
+		t.Fatalf("dispatcher binding.bind super+c: err=%v warnings=%q", err, dres.Warnings)
+	}
+
+	// Opt-out setting suppresses warnings on both sandbox bind and binding.bind.
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.BindingsTermkeyWarningsSetting}, "value", false); err != nil {
+		t.Fatalf("disable %s: %v", domain.BindingsTermkeyWarningsSetting, err)
+	}
+	h.a.reloadCache()
+	offRes, handled, err := h.a.handleSandboxAction(sandbox.BindAction, map[string]any{
+		"key":    "super+q",
+		"mode":   "normal",
+		"action": "ui.help.open",
+	})
+	if err != nil || !handled || len(offRes.Warnings) != 0 {
+		t.Fatalf("expected opt-out sandbox bind to have 0 warnings, handled=%v err=%v warnings=%q", handled, err, offRes.Warnings)
+	}
+	offDisp, err := h.a.dispatcher.Execute(context.Background(), "binding.bind", map[string]any{
+		"key":    "super+q",
+		"mode":   "normal",
+		"action": "ui.help.open",
+	})
+	if err != nil || len(offDisp.Warnings) != 0 {
+		t.Fatalf("expected opt-out binding.bind to have 0 warnings, err=%v warnings=%q", err, offDisp.Warnings)
+	}
+}

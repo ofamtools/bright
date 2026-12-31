@@ -17,9 +17,10 @@ import (
 
 // Outcome is the dispatch result payload mapped into dispatch.Result.
 type Outcome struct {
-	Message string
-	Done    any
-	Data    any
+	Message  string
+	Done     any
+	Data     any
+	Warnings []string
 }
 
 // listing is an answer with rows. In --json and over MCP it is its fields, the CLI prints its cells.

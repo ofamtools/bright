@@ -97,7 +97,7 @@ func wrapPills(pills []Pill, startX, startY, innerW, cardRow, cardCol int) ([]Pl
 	out := make([]PlacedPill, 0, len(pills))
 	cx, row := 0, 0
 	for _, pl := range pills {
-		pw := min(innerW, render.StringWidth(pl.Label)+2)
+		pw := min(innerW, render.StringWidth(pillBadgeLabel(pl))+2)
 		if cx > 0 && cx+pw > innerW {
 			cx, row = 0, row+1
 		}

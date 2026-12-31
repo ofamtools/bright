@@ -58,7 +58,7 @@ func Render(sc *render.Screen, area render.Rect, pal render.Palette, lay GridLay
 				continue
 			}
 			fg, bg, bold := pillColors(pp.Pill, live && pp.Pill.FlatIdx == focusFlat, pal)
-			sc.DrawBadgeHitZone(area.X+pp.Rect.X, py, cardRight, pp.Pill.Label, fg, bg, bold, "page", "keybox_pill", pp.Pill.Key, pp.Pill.FlatIdx)
+			sc.DrawBadgeHitZone(area.X+pp.Rect.X, py, cardRight, pillBadgeLabel(pp.Pill), fg, bg, bold, "page", "keybox_pill", pp.Pill.Key, pp.Pill.FlatIdx)
 		}
 	}
 }
@@ -171,6 +171,9 @@ func pillColors(pl Pill, focused bool, pal render.Palette) (fg, bg vt.Color, bol
 		return pal.Violet, pal.Bg, !pl.Upper
 	case PillUsed:
 		// Visually dimmed to show the slot is taken, while staying 100% clickable & inspectable.
+		if pl.TermReserved != nil {
+			return pal.Amber, pal.Surface, false
+		}
 		return pal.Muted, pal.Surface, false
 	default:
 		return pal.Cyan, pal.Bg, !pl.Upper

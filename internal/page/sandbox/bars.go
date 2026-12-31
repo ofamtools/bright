@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/sandbox/audit"
@@ -39,7 +40,7 @@ func (p *Page) gridViewportSize() (w, h int) {
 
 func (p *Page) gridLayout(s page.Snapshot) keyboxes.GridLayout {
 	w, _ := p.gridViewportSize()
-	return keyboxes.ComputeLayout(keyboxes.BuildCardsWithMods(audit.LoadBindings(s), p.simContext(), p.gridFilter, p.gridMods, queryOf(s)), w)
+	return keyboxes.ComputeLayout(keyboxes.BuildCardsWithReserved(audit.LoadBindings(s), p.simContext(), p.gridFilter, p.gridMods, queryOf(s), reservedTermKeys(s)), w)
 }
 
 func (p *Page) handleClick(in page.Click, s page.Snapshot) ([]page.Effect, bool) {
@@ -263,7 +264,7 @@ func (p *Page) paintLegend(at declarative.Place) {
 
 func (p *Page) paintKeyboxGrid(at declarative.Place) {
 	s := at.Snapshot
-	lay := keyboxes.ComputeLayout(keyboxes.BuildCardsWithMods(audit.LoadBindings(s), p.simContext(), p.gridFilter, p.gridMods, queryOf(s)), at.Rect.W)
+	lay := keyboxes.ComputeLayout(keyboxes.BuildCardsWithReserved(audit.LoadBindings(s), p.simContext(), p.gridFilter, p.gridMods, queryOf(s), reservedTermKeys(s)), at.Rect.W)
 	keyboxes.Render(at.Canvas.Screen, at.Rect, at.Canvas.Palette, lay, p.gridPillIdx, p.gridScrollY, at.Canvas.Live, p.gridFilter, queryOf(s))
 }
 
@@ -296,16 +297,40 @@ func (p *Page) readKeyboxGrid(s page.Snapshot) declarative.Reading {
 			cardLabel = "Prefix " + card.Prefix
 		}
 		ev := audit.Simulate(all, pp.Pill.Key, p.simContext())
+		inspRaw := declarative.Toned("inspRaw", ev.StatusText, audit.EvalTone(ev))
+		if pp.Pill.TermReserved != nil {
+			if ev.Winner == nil && len(ev.SubChords) == 0 {
+				inspRaw = declarative.Toned("inspRaw", "⚠ "+keymap.TermKeyWarningFor(pp.Pill.Key, *pp.Pill.TermReserved), "amber")
+			} else {
+				inspRaw = declarative.Words("inspRaw",
+					declarative.Word{Text: ev.StatusText, Tone: audit.EvalTone(ev)},
+					declarative.Word{Text: " · ", Tone: "muted"},
+					declarative.Word{Text: "⚠ " + keymap.TermKeyReason(*pp.Pill.TermReserved), Tone: "amber", Bold: true},
+				)
+			}
+		}
 		out = append(out,
 			declarative.Flag("hasGridPill", true), declarative.Text("inspKey", pp.Pill.Key),
 			declarative.Text("inspTs", cardLabel+" · "+pp.Pill.Summary),
-			declarative.Toned("inspRaw", ev.StatusText, audit.EvalTone(ev)),
+			inspRaw,
 			declarative.Toned("inspDetails", fmt.Sprintf("Context %s · h/j/k/l move · {/} card · enter/b bind · u toggle · x unbind · R reset", cmp.Or(p.simLabel(), "all")), "dim"),
 		)
 		matches := keyfmt.MatchBindings(s, pp.Pill.Key)
 		if len(matches) == 0 {
-			return append(out, declarative.Flag("hasB0", true),
+			out = append(out, declarative.Flag("hasB0", true),
 				declarative.Toned("bind0", "✦ AVAILABLE slot — press Enter, b, or double-click to bind "+pp.Pill.Key, "emerald"))
+			if pp.Pill.TermReserved != nil {
+				out = append(out, declarative.Flag("hasB1", true),
+					declarative.Toned("bind1", "⚠ "+keymap.TermKeyWarningFor(pp.Pill.Key, *pp.Pill.TermReserved), "amber"))
+			}
+			return out
+		}
+		if pp.Pill.TermReserved != nil {
+			out = append(out,
+				declarative.Flag("hasB0", true), keyfmt.BindingLineWords("bind0", matches[0]),
+				declarative.Flag("hasB1", true), declarative.Toned("bind1", "⚠ "+keymap.TermKeyWarningFor(pp.Pill.Key, *pp.Pill.TermReserved), "amber"),
+			)
+			return out
 		}
 		for i := 0; i < len(matches) && i < 2; i++ {
 			out = append(out, declarative.Flag(fmt.Sprintf("hasB%d", i), true), keyfmt.BindingLineWords(fmt.Sprintf("bind%d", i), matches[i]))

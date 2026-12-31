@@ -27,6 +27,34 @@ func boundTo(rec domain.Record, key, mode string) bool {
 	return cmp.Or(rec.StringProp("mode"), "normal") == mode && slices.Equal(strings.Fields(rec.StringProp("key")), strings.Fields(key))
 }
 
+func termkeyWarningsEnabled(ctx context.Context, st *store.Store) bool {
+	if st == nil {
+		return true
+	}
+	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.BindingsTermkeyWarningsSetting})
+	if err != nil {
+		return true
+	}
+	v, ok := rec.Prop("value")
+	if !ok {
+		return true
+	}
+	if b, ok := v.(bool); ok {
+		return b
+	}
+	return !strings.EqualFold(strings.TrimSpace(fmt.Sprint(v)), "false")
+}
+
+func termkeyBindWarnings(ctx context.Context, st *store.Store, key string) []string {
+	if !termkeyWarningsEnabled(ctx, st) {
+		return nil
+	}
+	if warn := keymap.TermKeyWarning(key, keymap.ReservedTermKeys()); warn != "" {
+		return []string{warn}
+	}
+	return nil
+}
+
 func runBindingBind(ctx context.Context, st *store.Store, cat *catalog.Catalog, args map[string]any) (Outcome, error) {
 	key, action := strArg(args, "key"), strArg(args, "action")
 	if key == "" || action == "" {
@@ -43,6 +71,7 @@ func runBindingBind(ctx context.Context, st *store.Store, cat *catalog.Catalog, 
 	if err != nil {
 		return Outcome{}, err
 	}
+	warnings := termkeyBindWarnings(ctx, st, key)
 	for _, rec := range existing {
 		if boundTo(rec, key, mode) && rec.StringProp("when") == when {
 			patch := map[string]any{"action": action, "enabled": true}
@@ -53,7 +82,10 @@ func runBindingBind(ctx context.Context, st *store.Store, cat *catalog.Catalog, 
 				patch["priority"] = prio
 			}
 			updated, err := st.Patch(ctx, rec.Ref(), patch)
-			return Outcome{Message: fmt.Sprintf("Updated binding %s: %s -> %s (%s)", updated.ID, key, action, mode), Done: updated, Data: updated}, err
+			if err != nil {
+				return Outcome{}, err
+			}
+			return Outcome{Message: fmt.Sprintf("Updated binding %s: %s -> %s (%s)", updated.ID, key, action, mode), Done: updated, Data: updated, Warnings: warnings}, nil
 		}
 	}
 	props := map[string]any{"key": key, "mode": mode, "action": action, "when": when, "label": cmp.Or(label, action), "enabled": true, "builtin": false}
@@ -61,7 +93,10 @@ func runBindingBind(ctx context.Context, st *store.Store, cat *catalog.Catalog, 
 		props["priority"] = prio
 	}
 	created, err := st.Create(ctx, "binding", "", props)
-	return Outcome{Message: fmt.Sprintf("Bound %s -> %s in %s (%s)", key, action, mode, created.ID), Done: created, Data: created}, err
+	if err != nil {
+		return Outcome{}, err
+	}
+	return Outcome{Message: fmt.Sprintf("Bound %s -> %s in %s (%s)", key, action, mode, created.ID), Done: created, Data: created, Warnings: warnings}, nil
 }
 
 func runBindingUnbind(ctx context.Context, st *store.Store, _ *catalog.Catalog, args map[string]any) (Outcome, error) {

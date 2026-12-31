@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
@@ -157,6 +159,17 @@ func (p *Page) activeView(s page.Snapshot) int {
 		return 0
 	}
 	return p.view
+}
+
+func termkeyWarningsEnabled(s page.Snapshot) bool {
+	return s == nil || s.Flag(domain.BindingsTermkeyWarningsSetting, true)
+}
+
+func reservedTermKeys(s page.Snapshot) map[string]keymap.TermReservation {
+	if !termkeyWarningsEnabled(s) {
+		return nil
+	}
+	return keymap.ReservedTermKeys()
 }
 
 func queryOf(s page.Snapshot) string {
@@ -675,12 +688,20 @@ func (p *Page) readBoxes(s page.Snapshot) declarative.Reading {
 				declarative.Toned("inspRaw", ev.StatusText, audit.EvalTone(ev)),
 				declarative.Toned("inspDetails", fmt.Sprintf("Context %s · enter/b bind · x unbind · R reset", cmp.Or(p.simLabel(), "all")), "dim"),
 			)
-			for i := 0; i < len(sl.Matches) && i < 5; i++ {
-				out = append(out, declarative.Flag(fmt.Sprintf("hasB%d", i), true),
-					keyfmt.BindingLineWords(fmt.Sprintf("bind%d", i), keyfmt.Match{Binding: sl.Matches[i], Exact: true}))
+			res, hasTermRes := keymap.CheckTermKey(sl.Key, reservedTermKeys(s))
+			slotIdx := 0
+			for i := 0; i < len(sl.Matches) && slotIdx < 5; i++ {
+				out = append(out, declarative.Flag(fmt.Sprintf("hasB%d", slotIdx), true),
+					keyfmt.BindingLineWords(fmt.Sprintf("bind%d", slotIdx), keyfmt.Match{Binding: sl.Matches[i], Exact: true}))
+				slotIdx++
 			}
 			if len(sl.Matches) == 0 {
 				out = append(out, declarative.Flag("hasB0", true), declarative.Toned("bind0", "✦ AVAILABLE slot — press Enter or b to bind", "emerald"))
+				slotIdx = 1
+			}
+			if hasTermRes && slotIdx < 5 {
+				out = append(out, declarative.Flag(fmt.Sprintf("hasB%d", slotIdx), true),
+					declarative.Toned(fmt.Sprintf("bind%d", slotIdx), "⚠ "+keymap.TermKeyWarningFor(sl.Key, res), "amber"))
 			}
 			return out
 		},
@@ -767,10 +788,16 @@ func (p *Page) values(s page.Snapshot, getMatches func(string) []keyfmt.Match) [
 		declarative.Flag("hasTs", hasTs), keyfmt.RawWords(ev.Raw), p.inspDetailWithSim(ev, s),
 	)
 	matches := getMatches(ev.Name)
+	termRes, hasTermRes := keymap.CheckTermKey(ev.Name, reservedTermKeys(s))
 	availRows := max(0, inspectorHeight(h)-5)
 	if len(matches) == 0 {
-		return append(out, declarative.Flag("hasB0", true),
+		out = append(out, declarative.Flag("hasB0", true),
 			declarative.Toned("bind0", fmt.Sprintf("None match %q · press esc esc (or ctrl+g) then Enter to bind", ev.Name), "muted"))
+		if hasTermRes && availRows > 1 {
+			out = append(out, declarative.Flag("hasB1", true),
+				declarative.Toned("bind1", "⚠ "+keymap.TermKeyWarningFor(ev.Name, termRes), "amber"))
+		}
+		return out
 	}
 	if availRows <= 0 {
 		return out
@@ -791,6 +818,11 @@ func (p *Page) values(s page.Snapshot, getMatches func(string) []keyfmt.Match) [
 	if overflow > 0 && slot < 5 {
 		out = append(out, declarative.Flag(fmt.Sprintf("hasB%d", slot), true),
 			declarative.Toned(fmt.Sprintf("bind%d", slot), fmt.Sprintf("+%d more matching binding(s)", overflow), "muted"))
+		slot++
+	}
+	if hasTermRes && slot < 5 {
+		out = append(out, declarative.Flag(fmt.Sprintf("hasB%d", slot), true),
+			declarative.Toned(fmt.Sprintf("bind%d", slot), "⚠ "+keymap.TermKeyWarningFor(ev.Name, termRes), "amber"))
 	}
 	return out
 }

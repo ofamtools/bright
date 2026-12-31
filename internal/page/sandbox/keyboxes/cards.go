@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page/sandbox/audit"
 )
 
@@ -156,8 +157,16 @@ type Pill struct {
 	Key, Label, Summary       string
 	Status                    PillStatus
 	Upper                     bool
+	TermReserved              *keymap.TermReservation
 	Matches                   []audit.Binding
 	CardIdx, PillIdx, FlatIdx int
+}
+
+func pillBadgeLabel(pl Pill) string {
+	if pl.TermReserved != nil {
+		return pl.Label + "⚠"
+	}
+	return pl.Label
 }
 
 // Card is one bordered group card in the responsive Key Boxes grid.
@@ -177,12 +186,8 @@ var (
 	shellCtrlWSubs = []string{"h", "j", "k", "l", "w", "ctrl+w", "left", "down", "up", "right"}
 	shellCtrlASubs = []string{"d", "z", "[", "esc", "ctrl+a"}
 	vtAliases      = map[string]bool{"ctrl+c": true, "ctrl+h": true, "ctrl+j": true, "ctrl+m": true}
-	macOSCmdKeys   = map[string]bool{
-		"c": true, "v": true, "x": true, "a": true, "z": true,
-		"q": true, "w": true, "t": true, "n": true, "h": true, "m": true,
-	}
-	ctrlOpenPool = slices.DeleteFunc(slices.Clone(audit.CtrlKeys), func(k string) bool { return vtAliases[k] })
-	altLowerPool = func() []string {
+	ctrlOpenPool   = slices.DeleteFunc(slices.Clone(audit.CtrlKeys), func(k string) bool { return vtAliases[k] })
+	altLowerPool   = func() []string {
 		out := make([]string, len(audit.LowerKeys))
 		for i, k := range audit.LowerKeys {
 			out[i] = "alt+" + k
@@ -208,15 +213,17 @@ type keyIndex struct {
 	prefixes     map[string]map[string]bool
 	prefixChords map[string]map[string]bool
 	shellSub     map[string]bool
+	reserved     map[string]keymap.TermReservation
 }
 
-func indexBindings(all []audit.Binding, ctx audit.SimContext) keyIndex {
+func indexBindings(all []audit.Binding, ctx audit.SimContext, reserved map[string]keymap.TermReservation) keyIndex {
 	ix := keyIndex{
 		otherMajor:  !audit.IsNormalMode(ctx.Mode),
 		globalTaken: map[string]bool{}, globalSingle: map[string]string{},
 		minorByKey: map[string][]audit.Binding{}, byKey: map[string][]audit.Binding{},
 		subChords: map[string][]audit.Binding{}, prefixes: map[string]map[string]bool{},
 		prefixChords: map[string]map[string]bool{}, shellSub: map[string]bool{},
+		reserved: reserved,
 	}
 	ensurePref := func(p string) {
 		if ix.prefixes[p] == nil {
@@ -272,10 +279,15 @@ func indexBindings(all []audit.Binding, ctx audit.SimContext) keyIndex {
 	return ix
 }
 
-func (ix keyIndex) classifyBase(key, label string, upper bool, mods Mods) Pill {
+func (ix keyIndex) classifyBase(key, label string, upper bool, _ Mods) Pill {
 	ms, subs := ix.byKey[key], len(ix.subChords[key])
 	occluder, lost := audit.Occlusion(ix.byKey[key], ix.subChords[key])
 	p := Pill{Key: key, Label: label, Upper: upper, Matches: ms}
+	res, isTermRes := keymap.CheckTermKey(key, ix.reserved)
+	if isTermRes {
+		rCopy := res
+		p.TermReserved = &rCopy
+	}
 	switch {
 	case hasClash(ms):
 		p.Status, p.Summary = PillClash, "CLASH: "+ms[0].Action+" | "+ms[1].Action
@@ -294,27 +306,38 @@ func (ix keyIndex) classifyBase(key, label string, upper bool, mods Mods) Pill {
 		} else if subs > 0 {
 			p.Summary = fmt.Sprintf("prefix (%d chords)", subs)
 		}
+		if isTermRes {
+			p.Summary += " · ⚠ " + keymap.TermKeyReason(res)
+		}
 	case len(ix.minorByKey[key]) > 0:
 		mbs := ix.minorByKey[key]
 		p.Status, p.Matches, p.Summary = PillMinorOnly, mbs, mbs[0].Mode+" -> "+mbs[0].Action
 		if len(mbs) > 1 {
 			p.Summary += fmt.Sprintf(" (+%d minor)", len(mbs)-1)
 		}
+		if isTermRes {
+			p.Summary += " · ⚠ " + keymap.TermKeyReason(res)
+		}
 	case vtAliases[key]:
 		p.Status, p.Summary = PillWarn, "AVAILABLE (VT alias; Kitty CSI-u separates it)"
-	case mods == ModCmd && macOSCmdKeys[label]:
-		p.Status, p.Summary = PillWarn, fmt.Sprintf("AVAILABLE (macOS/Rex may intercept ⌘%s)", label)
+	case isTermRes:
+		p.Status, p.Summary = PillWarn, fmt.Sprintf("AVAILABLE (⚠ %s)", keymap.TermKeyReason(res))
 	default:
 		p.Status, p.Summary = PillOpen, "AVAILABLE (global)"
 	}
 	return p
 }
 
-func (ix keyIndex) classifyChord(prefix, sub, label string, upper bool, mods Mods) Pill {
+func (ix keyIndex) classifyChord(prefix, sub, label string, upper bool, _ Mods) Pill {
 	seq := prefix + " " + sub
 	ms, subs := ix.byKey[seq], len(ix.subChords[seq])
 	occluder, lost := audit.Occlusion(ix.byKey[seq], ix.subChords[seq])
 	p := Pill{Key: seq, Label: label, Upper: upper, Matches: ms}
+	res, isTermRes := keymap.CheckTermKey(seq, ix.reserved)
+	if isTermRes {
+		rCopy := res
+		p.TermReserved = &rCopy
+	}
 	switch {
 	case hasClash(ms):
 		p.Status, p.Summary = PillClash, "CLASH: "+ms[0].Action+" | "+ms[1].Action
@@ -325,12 +348,18 @@ func (ix keyIndex) classifyChord(prefix, sub, label string, upper bool, mods Mod
 		if !ix.otherMajor && !slices.ContainsFunc(ms, func(b audit.Binding) bool { return !strings.HasPrefix(b.Mode, "minor.") }) {
 			p.Status = PillMinorOnly
 		}
+		if isTermRes {
+			p.Summary += " · ⚠ " + keymap.TermKeyReason(res)
+		}
 	case subs > 0:
 		p.Status, p.Summary = PillUsed, fmt.Sprintf("sub-prefix (%d chords)", subs)
+		if isTermRes {
+			p.Summary += " · ⚠ " + keymap.TermKeyReason(res)
+		}
 	case ix.shellSub[seq] || ix.prefixes[prefix][sub]:
 		p.Status, p.Summary = PillUsed, "shell built-in"
-	case mods == ModCmd && macOSCmdKeys[label]:
-		p.Status, p.Summary = PillWarn, fmt.Sprintf("AVAILABLE (%s chord; macOS/Rex may intercept ⌘%s)", prefix, label)
+	case isTermRes:
+		p.Status, p.Summary = PillWarn, fmt.Sprintf("AVAILABLE (%s chord; ⚠ %s)", prefix, keymap.TermKeyReason(res))
 	default:
 		p.Status, p.Summary = PillOpen, fmt.Sprintf("AVAILABLE (%s chord)", prefix)
 	}
@@ -350,7 +379,7 @@ func hasClash(ms []audit.Binding) bool {
 
 // OpenCount returns the number of globally open single keys for the Key Boxes tab badge.
 func OpenCount(all []audit.Binding, ctx audit.SimContext) int {
-	ix, n := indexBindings(all, ctx), 0
+	ix, n := indexBindings(all, ctx, nil), 0
 	for _, ks := range [][]string{audit.LowerKeys, audit.UpperKeys, audit.SymbolKeys, ctrlOpenPool, altLowerPool, fnPool} {
 		for _, k := range ks {
 			if ix.classifyBase(k, k, false, 0).Status == PillOpen {
@@ -361,16 +390,16 @@ func OpenCount(all []audit.Binding, ctx audit.SimContext) int {
 	return n
 }
 
-func keepByFilter(f Filter, st PillStatus) bool {
+func keepByFilter(f Filter, pl Pill) bool {
 	switch f {
 	case FilterOpen:
-		return st == PillOpen || st == PillWarn
+		return pl.Status == PillOpen || pl.Status == PillWarn
 	case FilterMinorOnly:
-		return st == PillMinorOnly
+		return pl.Status == PillMinorOnly
 	case FilterUsed:
-		return st == PillUsed || st == PillWarn || st == PillClash
+		return pl.Status == PillUsed || pl.Status == PillWarn || pl.Status == PillClash
 	case FilterClashes:
-		return st == PillClash || st == PillWarn
+		return pl.Status == PillClash || pl.Status == PillWarn || pl.TermReserved != nil
 	default:
 		return true
 	}
@@ -423,7 +452,7 @@ func (ix keyIndex) prefixCards(filter Filter, mods Mods) []Card {
 			} else if pl.Status == PillUsed || pl.Status == PillClash {
 				usedN++
 			}
-			if keepByFilter(filter, pl.Status) {
+			if keepByFilter(filter, pl) {
 				pills = append(pills, pl)
 			}
 		}
@@ -445,9 +474,16 @@ func BuildCards(all []audit.Binding, ctx audit.SimContext, filter Filter, query 
 }
 
 // BuildCardsWithMods constructs the complete Key Box cards with every key listed (a–z / A–Z,
-// symbols, F1–F20, and all prefixes) transformed by active modifier toggles (C, A, S, CMD).
+// symbols, F1–F20, and all prefixes) transformed by active modifier toggles (C, A, S, CMD),
+// annotating OS- and terminal-reserved keys from keymap.ReservedTermKeys().
 func BuildCardsWithMods(all []audit.Binding, ctx audit.SimContext, filter Filter, mods Mods, query string) []Card {
-	ix := indexBindings(all, ctx)
+	return BuildCardsWithReserved(all, ctx, filter, mods, query, keymap.ReservedTermKeys())
+}
+
+// BuildCardsWithReserved constructs Key Box cards using an explicit reservation map.
+// Passing nil disables OS/terminal reservation annotations (used when ui.bindings_termkey_warnings=false).
+func BuildCardsWithReserved(all []audit.Binding, ctx audit.SimContext, filter Filter, mods Mods, query string, reserved map[string]keymap.TermReservation) []Card {
+	ix := indexBindings(all, ctx, reserved)
 	modTag := mods.Display()
 	var cards []Card
 	addCard := func(id, title string, keys, labels []string, uppers []bool) {
@@ -460,7 +496,7 @@ func BuildCardsWithMods(all []audit.Binding, ctx audit.SimContext, filter Filter
 			} else if pl.Status == PillUsed || pl.Status == PillClash {
 				usedN++
 			}
-			if keepByFilter(filter, pl.Status) {
+			if keepByFilter(filter, pl) {
 				pills = append(pills, pl)
 			}
 		}
@@ -505,7 +541,7 @@ func BuildCardsWithMods(all []audit.Binding, ctx audit.SimContext, filter Filter
 				mk, ml, mu := alphabetKeys(m.bit)
 				var pills []Pill
 				for i, k := range mk {
-					if pl := ix.classifyBase(k, ml[i], mu[i], m.bit); keepByFilter(filter, pl.Status) {
+					if pl := ix.classifyBase(k, ml[i], mu[i], m.bit); keepByFilter(filter, pl) {
 						pills = append(pills, pl)
 					}
 				}
@@ -539,8 +575,11 @@ func filterByQuery(cards []Card, q string) []Card {
 		}
 		var kept []Pill
 		for _, pl := range c.Pills {
-			parts := make([]string, 0, 3+len(pl.Matches)*4)
+			parts := make([]string, 0, 5+len(pl.Matches)*4)
 			parts = append(parts, pl.Key, pl.Label, pl.Summary)
+			if pl.TermReserved != nil {
+				parts = append(parts, pl.TermReserved.Terminal, pl.TermReserved.Action)
+			}
 			for _, b := range pl.Matches {
 				parts = append(parts, b.Action, b.Label, b.Mode, b.When)
 			}

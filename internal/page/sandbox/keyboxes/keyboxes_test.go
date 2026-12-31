@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page/sandbox/audit"
 	"ofam.dev/mabuchii/internal/render"
 )
@@ -394,6 +395,90 @@ func TestDrawLegendColorsHitsActiveAndNarrow(t *testing.T) {
 		}
 		if w == 38 && strings.Contains(got, "Legend:") {
 			t.Errorf("expected tight width 38 to omit 'Legend:' prefix so swatches fit, got %q", got)
+		}
+	}
+}
+
+func TestTermKeyReservationsBadgeInspectorAndOptOut(t *testing.T) {
+	reserved := map[string]keymap.TermReservation{
+		"super+w":      {Key: "super+w", Terminal: "macos", Action: "close window"},
+		"super+c":      {Key: "super+c", Terminal: "ghostty", Action: "copy_to_clipboard:mixed"},
+		"super+,":      {Key: "super+,", Terminal: "ghostty", Action: "open_config:os_open"},
+		"ctrl+super+f": {Key: "ctrl+super+f", Terminal: "ghostty", Action: "toggle_fullscreen"},
+	}
+	bs := append(sampleBindings(), audit.Binding{
+		ID: "b.super.w", Key: "super+w", Mode: "normal", Action: "tab.close", Enabled: true,
+	})
+
+	cards := BuildCardsWithReserved(bs, audit.SimContext{}, FilterAll, ModCmd, "", reserved)
+	findPill := func(cs []Card, key string) (Pill, bool) {
+		for _, c := range cs {
+			for _, pl := range c.Pills {
+				if pl.Key == key {
+					return pl, true
+				}
+			}
+		}
+		return Pill{}, false
+	}
+
+	// Unbound reserved super+c carries PillWarn, TermReserved metadata, and ⚠ badge glyph.
+	plC, ok := findPill(cards, "super+c")
+	if !ok || plC.Status != PillWarn || plC.TermReserved == nil || plC.TermReserved.Terminal != "ghostty" {
+		t.Fatalf("unexpected super+c pill: %+v (ok=%v)", plC, ok)
+	}
+	if got := pillBadgeLabel(plC); got != "c⚠" {
+		t.Errorf("pillBadgeLabel(super+c) = %q, want c⚠", got)
+	}
+
+	// Bound reserved super+w stays interactive/used while preserving TermReserved + ⚠ + subtle amber surface tint.
+	plW, ok := findPill(cards, "super+w")
+	if !ok || plW.Status != PillUsed || plW.TermReserved == nil || !strings.Contains(plW.Summary, "close window") {
+		t.Fatalf("unexpected bound super+w pill: %+v (ok=%v)", plW, ok)
+	}
+	pal := render.DefaultPalette()
+	fg, bg, _ := pillColors(plW, false, pal)
+	if fg != pal.Amber || bg != pal.Surface || fg == pal.Focus || bg == pal.Focus {
+		t.Errorf("bound reserved pill colors = (%v,%v), want subtle (Amber, Surface) without Focus", fg, bg)
+	}
+
+	// Symbols card & prefix chords under CMD also surface reservations.
+	if plComma, ok := findPill(cards, "super+,"); !ok || plComma.Status != PillWarn || plComma.TermReserved == nil {
+		t.Fatalf("expected super+, in Symbols card to carry PillWarn + TermReserved, got %+v (ok=%v)", plComma, ok)
+	}
+	if plChord, ok := findPill(cards, "g super+c"); !ok || plChord.Status != PillWarn || plChord.TermReserved == nil {
+		t.Fatalf("expected g super+c chord to carry PillWarn + TermReserved, got %+v (ok=%v)", plChord, ok)
+	}
+
+	// Combined modifier C+CMD detects ctrl+super+f.
+	combo := BuildCardsWithReserved(bs, audit.SimContext{}, FilterAll, ModCtrl|ModCmd, "", reserved)
+	if plF, ok := findPill(combo, "ctrl+super+f"); !ok || plF.Status != PillWarn || plF.TermReserved == nil {
+		t.Fatalf("expected ctrl+super+f to carry PillWarn + TermReserved, got %+v (ok=%v)", plF, ok)
+	}
+
+	// Search by terminal name or action finds matching reserved pills.
+	searched := BuildCardsWithReserved(bs, audit.SimContext{}, FilterAll, ModCmd, "open_config", reserved)
+	if _, ok := findPill(searched, "super+,"); !ok {
+		t.Errorf("expected search 'open_config' to match super+,")
+	}
+
+	// Opt-out (nil reserved map) removes reservation annotations and restores PillOpen.
+	off := BuildCardsWithReserved(bs, audit.SimContext{}, FilterAll, ModCmd, "", nil)
+	if plOff, ok := findPill(off, "super+c"); !ok || plOff.Status != PillOpen || plOff.TermReserved != nil || pillBadgeLabel(plOff) != "c" {
+		t.Fatalf("opt-out super+c = %+v (ok=%v), want PillOpen without reservation", plOff, ok)
+	}
+
+	// Render fits w⚠/c⚠ pills cleanly inside card bounds and keeps pal.Focus exclusive to focused pill.
+	lay := ComputeLayout(cards, 140)
+	sc := render.NewScreen(140, 30)
+	sc.BeginFrame(pal.Bg)
+	Render(sc, render.Rect{W: 140, H: 30}, pal, lay, 0, 0, true, FilterAll, "")
+	if hit, ok := sc.FindHit("page", "keybox_pill", "super+c", plC.FlatIdx); !ok {
+		t.Fatalf("expected clickable HitZone for reserved super+c pill")
+	} else {
+		cell := sc.CellAt(hit.Rect.X+1, hit.Rect.Y)
+		if cell.FG == pal.Focus || cell.BG == pal.Focus {
+			t.Errorf("unfocused reserved pill must never use pal.Focus")
 		}
 	}
 }

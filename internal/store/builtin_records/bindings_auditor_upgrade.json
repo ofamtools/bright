@@ -40,6 +40,14 @@
       "title": "Confirm Before Unbinding or Resetting in Sandbox",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.bindings_termkey_warnings": {
+      "category": "input",
+      "pages": ["sandbox", "config"],
+      "description": "Annotate OS- and terminal-reserved Super/CMD keys in Key Boxes and attach non-blocking conflict warnings when binding them via binding.bind or Binding Sandbox. Turn it off to disable terminal reservation badges and warnings.",
+      "title": "Terminal & OS Key Reservation Warnings",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }
