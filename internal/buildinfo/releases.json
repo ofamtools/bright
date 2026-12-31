@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.443","since":"v0.3.442",
+"settings":[
+{"what":"new","now":{"id":"daemon.store_broadcast_coalesce_ms","title":"Daemon Store Broadcast Coalesce (ms)","value":25}}
+,{"what":"new","now":{"id":"signals.seen_max_entries","title":"Signal Seen Cache Max Entries","value":4096}}
+]},
 {"version":"v0.3.442","since":"v0.3.441"},
 {"version":"v0.3.441","since":"v0.3.440"},
 {"version":"v0.3.440","since":"v0.3.439",

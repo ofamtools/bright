@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.443",
+  "date": "2026-12-31",
+  "summary": "Perf Wave 4: Daemon coalesced broadcasts, signal map bounds & -24 declarative Stamp: debt",
+  "changes": [
+    {
+      "text": "Perf Wave 4: Daemon coalesced broadcasts, signal map bounds & -24 declarative Stamp: debt",
+      "look": "Switches daemon PTY dirty pushes to lightweight delta events, coalesces store broadcasts (daemon.store_broadcast_coalesce_ms), bounds signals.Extractor.seen (signals.seen_max_entries) and prunes dead "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.442",
   "date": "2026-12-31",
   "summary": "Policy & Setup: enforce ofam.dev/* module ownership & reviewer REVISE checklist",
