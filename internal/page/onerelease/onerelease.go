@@ -37,17 +37,14 @@ type Page struct {
 	width int            // of the page that is drawn
 }
 
-// Spec registers the page. J and K are taken by minor.task on source rows, and w and b are taken by
-// normal-mode word motion in the shell. The other keys are in minor.page.release.
+// Spec registers the page. J and K are taken by minor.task on source rows; all other keys
+// (including w and b) are in minor.page.release.
 func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page { return newPage() },
 		Keys: []page.Key{
 			{Name: "J", Mode: "normal", When: "!dotFocused && !counting", EndsCount: true, Intent: page.Command{Name: "older"}},
 			{Name: "K", Mode: "normal", When: "!dotFocused && !counting", EndsCount: true, Intent: page.Command{Name: "newer"}},
-			{Name: "w", Mode: "normal", When: "!dotFocused && !counting && on==change", EndsCount: true, Intent: page.Command{Name: "works"}},
-			{Name: "b", Mode: "normal", When: "!dotFocused && !counting && on==change || !dotFocused && !counting && on==thing", EndsCount: true, Intent: page.Command{Name: "broken"}},
-			{Name: "b", Mode: "normal", When: "!dotFocused && !counting && on==branch && back==true", EndsCount: true, Intent: page.Command{Name: "give_back"}},
 		},
 	}
 }
@@ -113,8 +110,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	atWork := fmt.Sprint(rel.State() == domain.ReleaseAtWork)
 	f.Extra["atWork"], f.Guards["atWork"] = atWork, atWork
 	if r, ok := p.current(); ok {
-		f.Extra["on"], f.Extra["back"] = string(r.is), fmt.Sprint(goesBack(r, p.book))
-		f.Guards["on"] = string(r.is)
+		back := fmt.Sprint(goesBack(r, p.book))
+		f.Extra["on"], f.Extra["back"] = string(r.is), back
+		f.Guards["on"], f.Guards["back"] = string(r.is), back
 	}
 	return f
 }

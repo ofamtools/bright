@@ -567,9 +567,15 @@ func (a *App) handleNormalKey(k keymap.Key) {
 
 		switch k.Name {
 		case "w":
+			if a.pageBinds(k.Name) {
+				break // minor.page.<id> has it, so the keymap runs it
+			}
 			a.moveCursor(a.ui.takeVimCount(1) * 3)
 			return
 		case "b":
+			if a.pageBinds(k.Name) {
+				break // minor.page.<id> has it, so the keymap runs it
+			}
 			a.moveCursor(-a.ui.takeVimCount(1) * 3)
 			return
 		case "tab":

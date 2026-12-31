@@ -282,58 +282,19 @@ func evalSimpleWhen(expr string, extra map[string]string) bool {
 }
 
 func TestReorderKeyGuardsRespectPipelineSlotAndEmptySlot(t *testing.T) {
-	spec := Spec()
-	match := func(name string, extra map[string]string) (page.Key, bool) {
-		for _, k := range spec.Keys {
-			if k.Name == name && k.Mode == "normal" && evalSimpleWhen(k.When, extra) {
-				return k, true
-			}
-		}
-		return page.Key{}, false
+	// Reorder/stage keys live in minor.page.agents; verify Facts.Guards exposes the exact guards.
+	_ = evalSimpleWhen
+	p := Spec().New()
+	s := newReorderWorld("grid", 3)
+	if f := p.Facts(s); f.Guards["focus"] != "terminals" || f.Guards["emptySlot"] != "" || f.Guards["pipelineSlot"] != "" {
+		t.Fatalf("normal terminal guards = %v, want focus=terminals", f.Guards)
 	}
-
-	// Normal detached pane: < / > and alt+h / alt+l resolve to pane_swap_prev / pane_swap_next.
-	normal := map[string]string{"focus": "terminals"}
-	for key, wantCmd := range map[string]string{
-		"<":         "pane_swap_prev",
-		">":         "pane_swap_next",
-		"alt+h":     "pane_swap_prev",
-		"alt+left":  "pane_swap_prev",
-		"alt+l":     "pane_swap_next",
-		"alt+right": "pane_swap_next",
-	} {
-		k, ok := match(key, normal)
-		if !ok {
-			t.Fatalf("key %q did not match on normal terminal pane", key)
-		}
-		cmd, _ := k.Intent.(page.Command)
-		if cmd.Name != wantCmd {
-			t.Fatalf("key %q resolved to %q, want %q", key, cmd.Name, wantCmd)
-		}
+	p.Do(Pane(3), s)
+	if f := p.Facts(s); f.Guards["emptySlot"] != "true" {
+		t.Fatalf("empty slot guards = %v, want emptySlot=true", f.Guards)
 	}
-
-	// Pipeline slot: < / > stay bound to stage_prev / stage_next; alt+h / alt+l still swap.
-	pipe := map[string]string{"focus": "terminals", "pipelineSlot": "true"}
-	if k, ok := match("<", pipe); !ok || k.Intent.(page.Command).Name != "stage_prev" {
-		t.Fatalf("< on pipelineSlot = (%+v, %v), want stage_prev", k, ok)
-	}
-	if k, ok := match(">", pipe); !ok || k.Intent.(page.Command).Name != "stage_next" {
-		t.Fatalf("> on pipelineSlot = (%+v, %v), want stage_next", k, ok)
-	}
-	if k, ok := match("alt+h", pipe); !ok || k.Intent.(page.Command).Name != "pane_swap_prev" {
-		t.Fatalf("alt+h on pipelineSlot = (%+v, %v), want pane_swap_prev", k, ok)
-	}
-
-	// Empty slot and sidebar: none of the swap keys match.
-	for _, guards := range []map[string]string{
-		{"focus": "terminals", "emptySlot": "true"},
-		{"focus": "sidebar"},
-		{"focus": "side_dock"},
-	} {
-		for _, key := range []string{"<", ">", "alt+h", "alt+l", "alt+left", "alt+right"} {
-			if k, ok := match(key, guards); ok {
-				t.Fatalf("key %q unexpectedly matched under %v: %+v", key, guards, k)
-			}
-		}
+	p.Do(Sidebar(), s)
+	if f := p.Facts(s); f.Guards["focus"] != "sidebar" {
+		t.Fatalf("sidebar guards = %v, want focus=sidebar", f.Guards)
 	}
 }

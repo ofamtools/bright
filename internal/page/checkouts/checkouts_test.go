@@ -167,12 +167,12 @@ func TestKeysOpenAndNeverChange(t *testing.T) {
 			}
 		}
 	}
-	// x and d change a worktree elsewhere in Bright: here they are taken, and only say something.
+	// x changes a worktree elsewhere in Bright: here it is taken, and only says something (d lives in minor.page.*).
 	treeSpec, repoSpec := Specs()
 	for _, spec := range []page.Spec{treeSpec, repoSpec} {
 		taken := 0
 		for _, k := range spec.Keys {
-			if k.Name == "x" || k.Name == "d" {
+			if k.Name == "x" {
 				taken++
 				out := trees.Do(k.Intent, s)
 				if _, ok := out[0].(page.Status); len(out) != 1 || !ok {
@@ -180,8 +180,8 @@ func TestKeysOpenAndNeverChange(t *testing.T) {
 				}
 			}
 		}
-		if taken != 2 {
-			t.Errorf("%d of x and d are taken", taken)
+		if taken != 1 {
+			t.Errorf("%d of x is taken, want 1", taken)
 		}
 	}
 }

@@ -39,19 +39,15 @@ const (
 
 var filterNames = [filterCount]string{"local", "remote", "both"}
 
-// Spec registers the flat Branches page and its normal-mode keys.
+// Spec registers the flat Branches page. F (chord prefix) and x (minor.worktree) stay in Go;
+// all other keys (including L and d) are in minor.page.flat_branches.
 func Spec() page.Spec {
-	key := func(name string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
-	}
 	return page.Spec{
 		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "tab"), cycles.Stepping(cycles.View, "filter")),
 		Keys: []page.Key{
-			key("F", page.Command{Name: "filter", N: -1}),
-			key("L", page.Command{Name: "set_filter", Arg: "local"}),
-			key("x", page.Command{Name: "only_reads"}),
-			key("d", page.Command{Name: "only_reads"}),
+			{Name: "F", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "filter", N: -1}},
+			{Name: "x", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "only_reads"}},
 		},
 	}
 }

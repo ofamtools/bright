@@ -60,13 +60,12 @@ type Page struct {
 	wake      time.Time
 }
 
-// Spec registers the page. b is taken by normal-mode word motion in the shell, and o, r and a
-// are claimed by some nouns shown under a queue or run. The other keys are in minor.page.queues.
+// Spec registers the page. o, r and a are claimed by some nouns shown under a queue or run;
+// all other keys (including b) are in minor.page.queues.
 func Spec() page.Spec {
 	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
 		{Name: "o", Mode: "normal", When: "!counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "output"}},
 		{Name: "r", Mode: "normal", When: "view==queue && !counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "start_now"}},
-		{Name: "b", Mode: "normal", When: "on==queue_entry && !counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "give_back"}},
 		{Name: "a", Mode: "normal", When: "!counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: "its_agent"}},
 	}}
 }

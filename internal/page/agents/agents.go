@@ -92,7 +92,8 @@ type kept struct {
 	NavKey    string            `json:"navKey,omitempty"`
 }
 
-// Spec registers the page and its empty-slot enter key.
+// Spec registers the page. Normal-mode commands live in minor.page.agents; nestedKeys keeps only
+// enter/i/o where minor.pane or artifact nouns also claim the key.
 func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page {
@@ -106,22 +107,7 @@ func Spec() page.Spec {
 			p.initHosts()
 			return p
 		},
-		Keys: appendNestedKeys([]page.Key{
-			{Name: "enter", Mode: "normal", When: "emptySlot==true", EndsCount: true, Intent: page.Command{Name: "spawn_terminal"}},
-			{Name: "<", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_prev"}},
-			{Name: ">", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_next"}},
-			{Name: "<", Mode: "normal", When: "focus==terminals && emptySlot!=true && pipelineSlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_prev"}},
-			{Name: ">", Mode: "normal", When: "focus==terminals && emptySlot!=true && pipelineSlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_next"}},
-			{Name: "alt+h", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_prev"}},
-			{Name: "alt+left", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_prev"}},
-			{Name: "alt+l", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_next"}},
-			{Name: "alt+right", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_next"}},
-			{Name: "D", Mode: "normal", When: "focus!=sidebar", EndsCount: true, Intent: page.Command{Name: "toggle_side_dock"}},
-			{Name: "alt+d", Mode: "normal", When: "focus!=sidebar", EndsCount: true, Intent: page.Command{Name: "toggle_side_dock_scope"}},
-			{Name: "N", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "toggle_noise_free"}},
-			{Name: "J", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_down"}},
-			{Name: "K", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_up"}},
-		}),
+		Keys: nestedKeys(),
 	}
 }
 
@@ -300,11 +286,27 @@ type Tiling interface{ PaneLayout() string }
 
 // Facts puts the workspace's task in Extra["workspace"], and the selected pane in
 // Extra["pane"], whichever part of the page has the focus.
+var guardKeys = []string{
+	"focus", "emptySlot", "pipelineSlot", "noiseFree",
+	"nestedNav", "nestedFocus", "stageTab", "canLeft", "stageAtTop",
+}
+
+func withGuards(f page.Facts) page.Facts {
+	g := make(map[string]string, len(guardKeys))
+	for _, k := range guardKeys {
+		if v := f.Extra[k]; v != "" {
+			g[k] = v
+		}
+	}
+	f.Guards = g
+	return f
+}
+
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if nestedNavEnabled(s) {
-		return p.nestedFacts(s)
+		return withGuards(p.nestedFacts(s))
 	}
-	return p.classicFacts(s)
+	return withGuards(p.classicFacts(s))
 }
 
 func (p *Page) classicFacts(s page.Snapshot) page.Facts {

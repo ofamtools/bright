@@ -18,21 +18,14 @@ func nestedNavEnabled(s page.Snapshot) bool {
 	return s != nil && s.Flag(domain.NestedPaneNavSetting, true)
 }
 
-func appendNestedKeys(base []page.Key) []page.Key {
-	for _, r := range [][3]string{
-		{"tab", "nestedNav==true", "stage_tab_next"}, {"backtab", "nestedNav==true", "stage_tab_prev"}, {"esc", "nestedNav==true", "esc"},
-		{"enter", "nestedNav==true && nestedFocus==nav", "nested_enter"}, {"h left", "nestedNav==true && canLeft==true", "nested_left"},
-		{"l right", "nestedNav==true && nestedFocus!=stage", "nested_right"}, {"j down enter", "nestedNav==true && nestedFocus==tabbar", "nested_down"},
-		{"k up", "nestedNav==true && nestedFocus==stage && stageAtTop==true", "nested_up"},
-		{"enter i", "nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true", "stage_attach"},
-		{"enter o", "nestedNav==true && nestedFocus==stage && stageTab==artifacts", "open_artifact"},
-		{"J", "nestedNav==true && nestedFocus==stage && stageTab==overview", "overview_down"}, {"K", "nestedNav==true && nestedFocus==stage && stageTab==overview", "overview_up"},
-	} {
-		for _, k := range strings.Fields(r[0]) {
-			base = append(base, page.Key{Name: k, Mode: "normal", When: r[1], EndsCount: true, Intent: page.Command{Name: r[2]}})
-		}
+// nestedKeys keeps only enter, i, and o where minor.pane or artifact nouns claim the same key;
+// tab/backtab/hjkl/arrows/J/K live in minor.page.agents and esc routes via nestedNav.
+func nestedKeys() []page.Key {
+	return []page.Key{
+		{Name: "enter", Mode: "normal", When: "nestedNav==true && nestedFocus!=stage || nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true || nestedNav==true && nestedFocus==stage && stageTab==artifacts", EndsCount: true, Intent: page.Command{Name: "nested_enter"}},
+		{Name: "i", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "stage_attach"}},
+		{Name: "o", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==artifacts", EndsCount: true, Intent: page.Command{Name: "open_artifact"}},
 	}
-	return base
 }
 
 // nounsListed are the panes and turns of the rail, what waits for the owner, and what names them.
@@ -299,7 +292,14 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 				setFocus(panestage.FocusStage)
 			}
 		case "nested_enter", "stage_attach":
-			if in.Name == "nested_enter" && rowIdx >= 0 && rowIdx < len(list.Items) {
+			if in.Name == "nested_enter" && focus == panestage.FocusTabBar {
+				setFocus(panestage.FocusStage)
+				return nil
+			}
+			if in.Name == "nested_enter" && focus == panestage.FocusStage && tab == "artifacts" {
+				return openArt()
+			}
+			if in.Name == "nested_enter" && focus == panestage.FocusNav && rowIdx >= 0 && rowIdx < len(list.Items) {
 				it := list.Items[rowIdx]
 				if it.IsPage() {
 					return []page.Effect{page.GoTo{Page: it.PageID}}

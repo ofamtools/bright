@@ -54,18 +54,14 @@ type Page struct {
 	now                                                  time.Time
 }
 
-// Spec registers the Nouns page. Keys that conflict with focused task rows or shell word-jumps
-// stay here; the others are in minor.page.nouns.
+// Spec registers the Nouns page. Keys claimed by minor.task on wish rows stay here; the others
+// (including w and b) are in minor.page.nouns.
 func Spec() page.Spec {
-	var keys []page.Key
-	for _, k := range [][3]string{
-		{"c", "", "edit_color"}, {"s", "", "toggle_sort"},
-		{"w", "", "add_wish"}, {"a", "", "add_binding"},
-		{"b", "side==content && stop==actions", "rebind"},
-	} {
-		keys = append(keys, page.Key{Name: k[0], Mode: "normal", When: k[1], EndsCount: true, Intent: page.Command{Name: k[2]}})
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys}
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
+		{Name: "c", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit_color"}},
+		{Name: "s", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_sort"}},
+		{Name: "a", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "add_binding"}},
+	}}
 }
 
 func newPage() *Page {

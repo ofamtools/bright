@@ -4,8 +4,6 @@ package pages
 import (
 	_ "embed"
 	"encoding/json"
-	"maps"
-	"slices"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
@@ -18,7 +16,7 @@ var view []byte
 var labels struct {
 	Title, Empty, Preview, New, Pinned, Visible, Unpinned, Read, Updated, Created, Marked, Kind, Slug string
 	Metrics, Facets, Sorts                                                                            []string
-	Actions, Keys                                                                                     map[string]string
+	Actions                                                                                           map[string]string
 }
 
 func init() {
@@ -38,14 +36,9 @@ type Page struct {
 	marked                                                            map[string]bool
 }
 
-// Spec registers the page. The keys in view.json are those that mean something else elsewhere. The
-// others are in minor.page.pages.
+// Spec registers the page; all normal-mode keys live in minor.page.pages.
 func Spec() page.Spec {
-	spec := page.Spec{New: func() page.Page { return &Page{search: searchbox.New(), columns: 1, marked: make(map[string]bool)} }}
-	for _, key := range slices.Sorted(maps.Keys(labels.Keys)) {
-		spec.Keys = append(spec.Keys, page.Key{Name: key, Mode: "normal", EndsCount: true, Intent: page.Command{Name: labels.Keys[key]}})
-	}
-	return spec
+	return page.Spec{New: func() page.Page { return &Page{search: searchbox.New(), columns: 1, marked: make(map[string]bool)} }}
 }
 
 func (p *Page) chosen() (item, bool) {

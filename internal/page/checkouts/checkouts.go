@@ -48,16 +48,11 @@ func Specs() (trees, repos page.Spec) {
 	return trees, repos
 }
 
-func key(name string, in page.Intent) page.Key {
-	return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
-}
-
-// keys are x and d, which change a worktree elsewhere. The others are in minor.page.worktrees
-// and minor.page.repos.
+// keys keeps x (claimed by minor.worktree); all other keys (including d) are in
+// minor.page.worktrees and minor.page.repos.
 func keys() []page.Key {
 	return []page.Key{
-		key("x", page.Command{Name: "only_reads"}),
-		key("d", page.Command{Name: "only_reads"}),
+		{Name: "x", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "only_reads"}},
 	}
 }
 

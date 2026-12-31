@@ -131,12 +131,9 @@ func changesIn(s page.Snapshot, search string) []domain.Record {
 	return s.Find("change", search)
 }
 
-// Spec registers the page. Its other keys are in minor.page.whatsnew: the shell has u, w and b
-// for itself, and t opens its chords.
+// Spec registers the page. Only t (chord prefix inside About) stays in Go; all other keys
+// (including w, b, and u) are in minor.page.whatsnew.
 func Spec() page.Spec {
-	key := func(name string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
-	}
 	return page.Spec{
 		New: func() page.Page {
 			p := &Page{relShelf: NewShelf()}
@@ -146,9 +143,6 @@ func Spec() page.Spec {
 		Cycles: cycles.All(cycles.Stepping(cycles.View, "filter")),
 		Keys: []page.Key{
 			{Name: "t", Mode: "normal", When: "inside", EndsCount: true, Intent: page.Command{Name: "try"}},
-			key("w", page.Command{Name: "works"}),
-			key("b", page.Command{Name: "broken"}),
-			key("u", page.Command{Name: "new"}),
 		},
 	}
 }

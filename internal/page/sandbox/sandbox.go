@@ -94,16 +94,10 @@ func New() *Page {
 func (p *Page) Keep(page.Snapshot) any                      { return p.capturing }
 func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) { page.ReadKept(raw, &p.capturing) }
 
-// Spec registers the Binding Sandbox page with the app shell. Only b stays here (the shell handles
-// b as a word jump before the keymap); all other browse keys are in minor.page.sandbox.
+// Spec registers the Binding Sandbox page with the app shell; all browse keys live in
+// minor.page.sandbox.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return New() }, Keys: keys()}
-}
-
-func keys() []page.Key {
-	return []page.Key{
-		{Name: "b", Mode: "normal", When: "!capturing", EndsCount: true, Intent: page.Command{Name: "rebind"}},
-	}
+	return page.Spec{New: func() page.Page { return New() }}
 }
 
 // RecordKey creates an intent that feeds a decoded terminal KeyEvent into the Sandbox page.

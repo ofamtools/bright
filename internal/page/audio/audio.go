@@ -51,11 +51,10 @@ type Page struct {
 	recs    []domain.Record
 }
 
-// Spec registers the Audio & Media Control Center page with the shell. b is intercepted by
-// normal-mode word motion and y would occlude normal y-chords; all other keys are in minor.page.audio.
+// Spec registers the Audio & Media Control Center page with the shell. Only y (which would
+// occlude normal y-chords) stays in Go; all other keys (including b) are in minor.page.audio.
 func Spec() page.Spec {
 	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
-		{Name: "b", Mode: "normal", When: "part == media", Intent: page.Command{Name: "media_prev"}},
 		{Name: "y", Mode: "normal", When: "side == rows && part == bank", Intent: page.Command{Name: "copy_dictation"}},
 	}}
 }
