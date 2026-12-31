@@ -182,7 +182,7 @@ func TestOmniRouterTagProgramsAndSlashCommands(t *testing.T) {
 		}
 	})
 
-	t.Run("DetectInputPrefix supports /new and #new noun completion", func(t *testing.T) {
+	t.Run("DetectInputPrefix supports /new, #new, and #re: completion", func(t *testing.T) {
 		m, ok := DetectInputPrefix("/new ag", true)
 		if !ok || m.Kind != PrefixCommand || m.Query != "new ag" || m.TokenLen != 7 {
 			t.Fatalf("DetectInputPrefix('/new ag') = (%+v, %v)", m, ok)
@@ -193,6 +193,37 @@ func TestOmniRouterTagProgramsAndSlashCommands(t *testing.T) {
 		}
 		if _, ok := DetectInputPrefix("/new tag ", true); ok {
 			t.Fatal("trailing space after completed noun should dismiss prefix popup")
+		}
+		m3, ok := DetectInputPrefix("#re:mega", true)
+		if !ok || m3.Kind != PrefixTag || m3.Query != "re:mega" || m3.TokenLen != 8 {
+			t.Fatalf("DetectInputPrefix('#re:mega') = (%+v, %v)", m3, ok)
+		}
+		if q, isRe := CutReplyPrefixQuery(m3.Query); !isRe || q != "mega" {
+			t.Fatalf("CutReplyPrefixQuery(%q) = (%q, %v), want (mega, true)", m3.Query, q, isRe)
+		}
+	})
+
+	t.Run("/profiles modal route and #re:<agent> reply routing", func(t *testing.T) {
+		rp := ParseOmniPrompt("/profiles", programs, pages, nouns)
+		if rp.Kind != OmniRouteSlash || rp.SlashKind != OmniSlashModal || rp.SlashCommand != "profiles" || rp.TargetKind != "profile" {
+			t.Fatalf("/profiles = %+v", rp)
+		}
+		rp2 := ParseOmniPrompt("/profile", programs, pages, nouns)
+		if rp2.Kind != OmniRouteSlash || rp2.SlashKind != OmniSlashModal || rp2.SlashCommand != "profiles" {
+			t.Fatalf("/profile = %+v", rp2)
+		}
+
+		rr := ParseOmniPrompt("#re:pane-42 looks great, go ahead", programs, pages, nouns)
+		if rr.Kind != OmniRouteReply || rr.TargetPane != "pane-42" || rr.CleanText != "looks great, go ahead" {
+			t.Fatalf("#re:pane-42 route = %+v", rr)
+		}
+		if !strings.Contains(rr.SummaryBadge, "↩ Reply → pane-42") {
+			t.Errorf("#re badge = %q, want ↩ Reply → pane-42", rr.SummaryBadge)
+		}
+
+		rrEmpty := ParseOmniPrompt("#re:pane-42", programs, pages, nouns)
+		if rrEmpty.Kind != OmniRouteReply || rrEmpty.TargetPane != "pane-42" || rrEmpty.CleanText != "" {
+			t.Fatalf("#re:pane-42 empty body = %+v", rrEmpty)
 		}
 	})
 }

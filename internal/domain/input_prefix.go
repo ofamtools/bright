@@ -20,7 +20,19 @@ const (
 	PrefixCommand InputPrefixKind = "/" // /command / saved prompt / slash action
 	PrefixSkill   InputPrefixKind = "$" // $skill autocomplete
 	PrefixTag     InputPrefixKind = "#" // #tag autocomplete
+
+	// ReplyTagPrefix is the sigil prefix for replying directly to an agent pane (#re:<agent>).
+	ReplyTagPrefix = "#re:"
 )
+
+// CutReplyPrefixQuery reports whether a '#' tag prefix query targets #re:<agent> autocomplete
+// and returns the query portion typed after "re:".
+func CutReplyPrefixQuery(query string) (string, bool) {
+	if len(query) >= 3 && strings.EqualFold(query[:3], "re:") {
+		return query[3:], true
+	}
+	return "", false
+}
 
 // InputPrefixMatch describes an active prefix token strictly before the caret.
 type InputPrefixMatch struct {

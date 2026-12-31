@@ -80,6 +80,7 @@ const (
 	overlayReader    overlayKind = "reader"
 	overlayCopyMode  overlayKind = "copy_mode"
 	overlayMessages  overlayKind = "messages"
+	overlayPage      overlayKind = "page"
 )
 
 type dataCache struct {
@@ -161,10 +162,13 @@ type uiState struct {
 	muxLayout string // grid, columns, stack, focus
 
 	// The top overlay. Only showOverlays sets it, together with the session; the locked tests read and set it.
-	overlay       overlayKind
-	overlayBuf    *textedit.Buffer
-	overlayIdx    int
-	overlayInsert bool
+	overlay           overlayKind
+	overlayBuf        *textedit.Buffer
+	overlayIdx        int
+	overlayInsert     bool
+	modalPageID       pageID // hosted page shown inside the reusable overlayPage modal
+	modalPageTitle    string // header title for overlayPage
+	omniReturnPending bool   // auto-return focus to Dashboard Omni-Composer when current modal closes
 
 	// Cached snapshot data reloaded when store epoch advances
 	cache       dataCache
@@ -344,7 +348,7 @@ func (u *uiState) focusModal() (overlayKind, bool) {
 	if u.showsCommandList() {
 		kind = u.overlayUnder()
 	}
-	return kind, kind == overlayTasks || kind == overlayToday || kind == overlaySummary || kind == overlayChecklist
+	return kind, kind == overlayTasks || kind == overlayToday || kind == overlaySummary || kind == overlayChecklist || kind == overlayPage
 }
 func (u *uiState) takeOverlayUnder() overlayKind {
 	k := u.overlayUnder()

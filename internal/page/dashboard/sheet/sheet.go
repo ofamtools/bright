@@ -21,6 +21,7 @@ type View struct {
 	ActiveFlowsMax  int                // maximum rows shown in the active flows strip (fallback 4)
 	ShowUpdateBadge bool               // opt-out: ui.dashboard_update_badge
 	ShowComposer    bool               // opt-out: ui.dashboard_omni_composer
+	ComposerLines   int                // ui.dashboard_omni_composer_lines (fallback 4)
 	Expandable      bool               // opt-out: ui.dashboard_expanded_card
 	Update          page.PendingUpdate // cached pending update snapshot
 	UpdateExpanded  bool               // inline expanded per-release details card under Update row

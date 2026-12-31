@@ -223,6 +223,19 @@
         }
       ],
       "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.focus_composer",
+      "noun": "ui",
+      "verb": "dashboard_focus_composer",
+      "title": "Focus Dashboard Omni-Composer",
+      "description": "Jump to the Dashboard One-Prompt Omni-Composer from anywhere and enter Insert mode.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "ctrl+k",
+      "shortLabel": "composer",
+      "surface": "window",
+      "effect": "ui"
     }
   ]
 }

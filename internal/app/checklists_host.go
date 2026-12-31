@@ -30,7 +30,7 @@ func (u *uiState) checklistModalOpen() bool { return u.showsOverlay(overlayCheck
 func (u *uiState) inlineModalOpen() bool    { return u.inlineModal() != overlayNone }
 func (u *uiState) inlineModal() overlayKind {
 	switch u.currentOverlay() {
-	case overlayTasks, overlayChecklist:
+	case overlayTasks, overlayChecklist, overlayPage:
 		return u.currentOverlay()
 	}
 	return overlayNone
@@ -41,6 +41,8 @@ func (a *App) closeInlineModal() {
 		a.closeTasksModal()
 	} else if a.ui.checklistModalOpen() {
 		a.tellModal(overlayChecklist, page.Command{Name: "close"})
+	} else if a.ui.showsOverlay(overlayPage) {
+		a.closeModal()
 	}
 }
 

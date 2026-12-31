@@ -199,6 +199,8 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	switch a.ui.currentOverlay() {
 	case overlayTasks, overlayChecklist:
 		return a.modalMotion(a.ui.currentOverlay(), tasks.ModalBox(render.Rect{X: 0, Y: 1, W: sw, H: body}, newPageSnapshot(a)).H)
+	case overlayPage:
+		return a.modalMotion(overlayPage, max(4, pageModalBox(render.Rect{X: 0, Y: 1, W: sw, H: body}).H-2))
 	}
 	return a.hostedMotion(body)
 }
@@ -275,7 +277,7 @@ func (a *App) moveColumn(step int) {
 		a.tellOpenModal(page.Column{Step: step})
 		return
 	}
-	if ov := a.ui.currentOverlay(); ov == overlayTasks || ov == overlayChecklist {
+	if ov := a.ui.currentOverlay(); ov == overlayTasks || ov == overlayChecklist || ov == overlayPage {
 		a.tellModal(ov, page.Column{Step: step})
 		return
 	}

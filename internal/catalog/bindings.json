@@ -117,6 +117,7 @@
   {"id":"bind.tabs.move_right","key":"L","mode":"minor.side_tabs","action":"ui.tabs.move","label":"move right","when":"tabsAt==top && ownOrder","args":{"delta":1}},
   {"id":"bind.tabs.move_left","key":"H","mode":"minor.side_tabs","action":"ui.tabs.move","label":"move left","when":"tabsAt==top && ownOrder","args":{"delta":-1}},
   {"id":"bind.page.topics","key":"g I","mode":"normal","action":"ui.page.topics","label":"topics","priority":10},
+  {"id":"bind.normal.focus_omni_composer","key":"ctrl+k","mode":"normal","action":"ui.dashboard.focus_composer","label":"composer","priority":25},
   {"id":"bind.pane.attach_i","key":"i","mode":"minor.pane","action":"pane.attach","label":"attach","when":"!dotFocused","priority":60},
   {"id":"bind.pane.attach_a","key":"a","mode":"minor.pane","action":"pane.attach","label":"attach","when":"!dotFocused","priority":60},
   {"id":"bind.pane.live.zoom","key":"ctrl+a z","mode":"minor.pane.live","action":"pane.zoom","label":"zoom/unzoom","priority":75},

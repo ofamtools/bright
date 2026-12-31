@@ -198,6 +198,7 @@ func (p *Page) pageValues(v sheet.View, s page.Snapshot) []value.Field {
 }
 
 func (p *Page) drawSheet(at declarative.Place) {
+	p.sheetArea = at.Rect
 	sub := at.Canvas
 	sub.Area = at.Rect
 	p.drawView().DrawSheet(sub, at.Snapshot)

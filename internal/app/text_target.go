@@ -154,12 +154,15 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 		return textTarget{}, false
 	}
 
-	// 6. Tasks / Checklist modal inline editor
+	// 6. Tasks / Checklist / Reusable Page modal inline editor
 	if kind := a.ui.inlineModal(); kind != overlayNone {
 		if f, ok := a.modalFacts(kind); ok && f.Editing {
 			name := "tasks_modal"
-			if kind == overlayChecklist {
+			switch kind {
+			case overlayChecklist:
 				name = "checklist_modal"
+			case overlayPage:
+				name = "page_modal"
 			}
 			return a.modalEditTarget(kind, name, true), true
 		}

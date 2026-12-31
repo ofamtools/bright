@@ -70,6 +70,9 @@ const (
 	// DashboardOmniComposerSetting renders the centered One-Prompt Omni-Composer directly
 	// underneath Active Releases & Pipelines and above the 2-column split cards on Dashboard.
 	DashboardOmniComposerSetting = "ui.dashboard_omni_composer"
+	// DashboardOmniComposerLinesSetting is the minimum visible body line height of the centered
+	// Dashboard One-Prompt Omni-Composer textarea, from 1 to 12.
+	DashboardOmniComposerLinesSetting = "ui.dashboard_omni_composer_lines"
 	// DashboardOmniFocusOnOpenSetting automatically focuses the Dashboard Omni-Composer in
 	// Insert mode whenever opening the Dashboard page.
 	DashboardOmniFocusOnOpenSetting = "ui.dashboard_omni_focus_on_open"

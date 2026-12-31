@@ -75,6 +75,7 @@ type pageHost struct {
 	keys      map[pageID][]page.Key
 	modals    map[overlayKind]page.Page
 	modalKeys map[overlayKind][]page.Key
+	pageModal pageID          // hosted page rendered inside the single reusable overlayPage modal
 	first     map[pageID]bool // pages whose keys win over the shell's
 	specs     map[pageID]page.Spec
 	queues    queuesHost
@@ -213,6 +214,9 @@ func (h *pageHost) activeKeys(id pageID, mode string, guards map[string]string) 
 func (h *pageHost) modalKey(kind overlayKind, name, mode string, guards map[string]string) (page.Key, bool) {
 	if d, ok := h.dialogs.top(kind); ok {
 		return matchKey(d.keys(), name, mode, guards)
+	}
+	if kind == overlayPage && h.pageModal != "" {
+		return matchKey(h.keys[h.pageModal], name, mode, guards)
 	}
 	return matchKey(h.modalKeys[kind], name, mode, guards)
 }
@@ -573,7 +577,7 @@ func (a *App) openModal(kind overlayKind, start page.Show) {
 // or for modals that use shell bindings.
 func (a *App) modalKey(name, mode string) bool {
 	kind := a.ui.currentOverlay()
-	if a.replyFocused() || kind == overlayTasks || kind == overlayChecklist {
+	if a.replyFocused() || kind == overlayTasks || kind == overlayChecklist || kind == overlayPage {
 		return false
 	}
 	p, ok := a.hosted.modal(kind)
@@ -636,6 +640,9 @@ func (u *uiState) confirmBox(r render.Rect, d *confirm.Dialog) render.Rect {
 // drawHostedModal is false when no hosted modal is open.
 func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 	kind := a.ui.currentOverlay()
+	if kind == overlayPage {
+		return a.drawPageModal(r, pal)
+	}
 	p, ok := a.hosted.modal(kind)
 	if !ok {
 		return false
@@ -907,6 +914,9 @@ func wakeDue(p page.Page, now time.Time) bool {
 // openHostedPage goes to a page and tells it what to show.
 func (a *App) openHostedPage(id pageID, in page.Intent) {
 	id = a.ui.shownPage(id)
+	if id != pageDashboard {
+		a.clearOmniReturnAndPageModal()
+	}
 	a.ui.standOn(id)
 	a.tell(id, in)
 }

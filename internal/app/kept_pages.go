@@ -79,6 +79,9 @@ func (h *pageHost) page(id pageID) (page.Page, bool) {
 
 // standingModal is a modal that is not made anew each time it opens.
 func (h *pageHost) standingModal(kind overlayKind) (page.Page, bool) {
+	if kind == overlayPage && h.pageModal != "" {
+		return h.page(h.pageModal)
+	}
 	p, ok := h.modals[kind]
 	if ok {
 		if id, shares := sharedWith[kind]; shares {

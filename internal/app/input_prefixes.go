@@ -268,27 +268,37 @@ func (a *App) prefixCandidates(tgt textTarget, m domain.InputPrefixMatch) []pref
 	case domain.PrefixSkill:
 		return a.skillPrefixCandidates(m.Query)
 	case domain.PrefixTag:
+		if reQ, isRe := domain.CutReplyPrefixQuery(m.Query); isRe {
+			return a.omniReplyPaneCandidates(reQ)
+		}
 		if nounQ, isNew := cutNewPrefixQuery(m.Query); isNew {
 			return a.omniNewNounCandidates("#", nounQ)
 		}
 		items := a.lib.tagPrefixCandidates(m.Query)
 		q := strings.ToLower(strings.TrimSpace(m.Query))
-		if q != "" && strings.HasPrefix("new", q) {
-			items = append([]prefixItem{{
-				label:  "#new",
-				next:   "#new ",
-				badge:  "create",
-				detail: "Create any noun record (#new <noun>)",
-				color:  "cyan",
-			}}, items...)
+		reItem := prefixItem{
+			label:  domain.ReplyTagPrefix,
+			next:   domain.ReplyTagPrefix,
+			badge:  "reply",
+			detail: "Reply directly to an agent pane (most recently replied first)",
+			color:  "cyan",
+		}
+		newItem := prefixItem{
+			label:  "#new",
+			next:   "#new ",
+			badge:  "create",
+			detail: "Create any noun record (#new <noun>)",
+			color:  "cyan",
+		}
+		if q != "" && strings.HasPrefix("re:", q) {
+			items = append([]prefixItem{reItem}, items...)
 		} else if q == "" {
-			items = append(items, prefixItem{
-				label:  "#new",
-				next:   "#new ",
-				badge:  "create",
-				detail: "Create any noun record (#new <noun>)",
-				color:  "cyan",
-			})
+			items = append(items, reItem)
+		}
+		if q != "" && strings.HasPrefix("new", q) {
+			items = append([]prefixItem{newItem}, items...)
+		} else if q == "" {
+			items = append(items, newItem)
 		}
 		return items
 	default:
@@ -743,23 +753,8 @@ func (a *App) drawInputPrefixPopup(sw, sh int, pal render.Palette) {
 	if !ok || sw < 32 || sh < 10 {
 		return
 	}
-	maxVisible := min(8, len(items))
-	boxW := min(sw-4, max(48, sw*55/100))
-	boxH := maxVisible + 4
-	x := max(2, (sw-boxW)/2)
-	y := max(2, sh-boxH-2)
-	if or := a.ui.currentOverlayRect(); a.ui.hasOverlay() && or.W > 0 {
-		x = max(2, min(sw-boxW-2, or.X+2))
-		if or.Y+or.H+boxH <= sh-1 {
-			y = or.Y + or.H
-		} else if or.Y-boxH >= 1 {
-			y = or.Y - boxH
-		} else {
-			y = max(2, or.Y+or.H-boxH-1)
-		}
-	}
-
-	box := render.Rect{X: x, Y: y, W: boxW, H: boxH}
+	box := a.inputPrefixPopupRect(sw, sh, len(items))
+	maxVisible := min(len(items), max(1, box.H-4))
 	a.screen.DrawBox(box, pal.Border, pal.Surface, true)
 	ix := box.X + 2
 	iw := box.W - 4
@@ -777,6 +772,9 @@ func (a *App) drawInputPrefixPopup(sw, sh int, pal render.Palette) {
 		title, badgeColor = "$ SKILLS", "violet"
 	case domain.PrefixTag:
 		title, badgeColor = "# TAGS", "emerald"
+		if _, isRe := domain.CutReplyPrefixQuery(m.Query); isRe {
+			title, badgeColor = "#re: REPLY TO AGENT", "cyan"
+		}
 	}
 	hx := a.screen.DrawBadge(ix, box.Y+1, ix+iw, title, pal.Bg, pal.SemanticColor(badgeColor), true) + 1
 	qLabel := string(m.Kind) + m.Query

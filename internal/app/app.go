@@ -575,6 +575,9 @@ func (a *App) spawnDemoPanes() {
 func (a *App) switchPage(id pageID) {
 	from := a.currentPageToken()
 	id = a.ui.shownPage(id)
+	if id != pageDashboard {
+		a.clearOmniReturnAndPageModal()
+	}
 	if !a.ui.onPage(id) {
 		a.pushNavHistory()
 		if id == pageWhatsNew {

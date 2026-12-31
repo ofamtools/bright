@@ -55,6 +55,14 @@ func (p *Page) syncComposerRoute(s page.Snapshot) domain.OmniRoute {
 		schemas = s.Schemas()
 	}
 	route := domain.ParseOmniPrompt(text, programs, dashboardBuiltinPages, schemas)
+	if route.Kind == domain.OmniRouteReply && route.TargetPane != "" && s != nil {
+		if label := resolveDashboardReplyTitle(s, route.TargetPane); label != "" {
+			route.SummaryBadge = "↩ Reply → " + label
+			if route.ProfileTag != "" {
+				route.SummaryBadge += " · #" + route.ProfileTag
+			}
+		}
+	}
 	p.routeCacheValid = true
 	p.routeCacheText = text
 	p.routeCacheBoard = p.view.Board
@@ -62,6 +70,25 @@ func (p *Page) syncComposerRoute(s page.Snapshot) domain.OmniRoute {
 	p.view.ComposerRoute = route.SummaryBadge
 	p.view.ComposerTone = route.SummaryTone
 	return route
+}
+
+func resolveDashboardReplyTitle(s page.Snapshot, target string) string {
+	if title := strings.TrimSpace(s.PaneTitle(target)); title != "" && title != target {
+		return title
+	}
+	low := strings.ToLower(strings.TrimSpace(target))
+	if low == "" {
+		return ""
+	}
+	for pane := range s.LivePanes() {
+		if strings.EqualFold(pane.ID, low) || strings.HasPrefix(strings.ToLower(pane.Title()), low) {
+			if title := strings.TrimSpace(pane.Title()); title != "" {
+				return title
+			}
+			return pane.ID
+		}
+	}
+	return ""
 }
 
 func (p *Page) submitComposer(s page.Snapshot) []page.Effect {
@@ -86,8 +113,8 @@ func (p *Page) composerAbout(s page.Snapshot) *page.About {
 	route := p.syncComposerRoute(s)
 	facts := [][2]string{
 		{"Route", route.SummaryBadge},
-		{"Tags", "#ask #ask:medium #agent #task #queue:ready #queue:idle #handoff"},
-		{"Commands", "/tasks /usage /unread /new <noun> /config /queues /panes /ci /housekeeping"},
+		{"Tags", "#ask #ask:medium #agent #re:<agent> #task #queue:ready #queue:idle #handoff"},
+		{"Commands", "/tasks /profiles /usage /unread /new <noun> /config /queues /panes /ci /housekeeping"},
 	}
 	if route.ProfileID != "" {
 		facts = append(facts, [2]string{"Profile", route.ProfileID})

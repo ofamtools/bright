@@ -252,7 +252,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.openDashboard(), true, nil
 	case "ui.dashboard.quick_add", "ui.dashboard.open", "ui.dashboard.next_page", "ui.dashboard.prev_page", "ui.dashboard.filter", "ui.dashboard.focus_list", "ui.dashboard.toggle_noise",
 		"ui.dashboard.toggle_read", "ui.dashboard.toggle_inspector", "ui.dashboard.inspector_down", "ui.dashboard.inspector_up", "ui.dashboard.prompt_pane", "ui.dashboard.cancel", "ui.dashboard.retry",
-		"ui.dashboard.omni_submit":
+		"ui.dashboard.omni_submit", "ui.dashboard.focus_composer":
 		return a.dashboardAction(actionID, args), true, nil
 	case "ui.page.helpers":
 		return a.openHelpers(), true, nil

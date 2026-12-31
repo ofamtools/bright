@@ -177,7 +177,7 @@ func (a *App) pushDialog(kind overlayKind, spec page.Spec, answer func(any)) {
 }
 
 func isPreservedModal(kind overlayKind) bool {
-	return kind == overlayAbout || kind == overlayTasks || kind == overlayToday || kind == overlayChecklist
+	return kind == overlayAbout || kind == overlayTasks || kind == overlayToday || kind == overlayChecklist || kind == overlayPage
 }
 
 func isPickerOverlay(kind overlayKind) bool {
@@ -296,7 +296,14 @@ func (a *App) closeModal() {
 		a.popDialogOverlay()
 		a.refreshRevealedPicker()
 	} else {
+		if a.ui.showsOverlay(overlayPage) {
+			a.hosted.clearPageModal()
+			a.ui.clearModalPage()
+		}
 		a.ui.clearOverlay()
+	}
+	if !a.ui.hasOverlay() {
+		a.maybeReturnToOmniComposer()
 	}
 }
 
@@ -496,6 +503,9 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 			} else {
 				a.refreshRevealedPicker()
 				popped.runSaved()
+				if !a.ui.hasOverlay() {
+					a.maybeReturnToOmniComposer()
+				}
 			}
 		case form.OpenDropdown:
 			a.openFieldDropdown(answer.FieldIdx, answer.Field, answer.Multi)

@@ -47,6 +47,9 @@ func (a *App) dashboardAction(action string, args map[string]any) dispatch.Resul
 	if action == "ui.dashboard.omni_submit" {
 		return a.executeDashboardOmni(domain.FormatValue(args["text"]))
 	}
+	if action == "ui.dashboard.focus_composer" {
+		return a.focusDashboardOmniComposer()
+	}
 	if !a.ui.onPage(pageDashboard) {
 		if res := a.openDashboard(); !a.ui.onPage(pageDashboard) {
 			return res

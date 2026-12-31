@@ -196,6 +196,9 @@ func (a *App) tellPageKey(in page.Intent) bool {
 }
 
 func (a *App) goToFromPage(id pageID) {
+	if id != pageDashboard {
+		a.closeOverlayFromDeeplink()
+	}
 	from := a.currentPageToken()
 	a.pushNavHistory()
 	a.ui.standOn(id)
@@ -206,6 +209,7 @@ func (a *App) openFromPageTracked(e page.Open) {
 	if e.Ref.IsZero() {
 		return
 	}
+	a.closeOverlayFromDeeplink()
 	from := a.currentPageToken()
 	if !e.NoHistory {
 		a.ui.setVimCount(0)

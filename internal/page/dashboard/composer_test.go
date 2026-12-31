@@ -176,4 +176,33 @@ func TestDashboardComposerCenteredPlacementNavClickFocusAndOptOut(t *testing.T) 
 			t.Errorf("opted-out frame still emitted ZoneComposer hits: %v", hits)
 		}
 	})
+
+	t.Run("4-line default height via ui.dashboard_omni_composer_lines and rendered ComposerRect", func(t *testing.T) {
+		snapDefault := makeSnap(true)
+		p := newPage()
+		p.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snapDefault)
+		if got := p.view.ComposerRect().H; got != 6 {
+			t.Fatalf("default empty composer box height = %d, want 6 (4 body lines + 2 borders)", got)
+		}
+
+		// Drawing populates the screen-space ComposerRect on dashboard.Page.
+		renderFrame(p, snapDefault, 160, 44)
+		screenRect := p.ComposerRect()
+		if screenRect.W < 48 || screenRect.H != 6 || screenRect.X <= 0 || screenRect.Y < sheet.HeaderRows {
+			t.Fatalf("unexpected rendered ComposerRect: %+v", screenRect)
+		}
+
+		// Custom ui.dashboard_omni_composer_lines=6 expands visible body lines to 6 (height 8).
+		snapTall := makeSnap(true)
+		snapTall.recs = append(append([]domain.Record{}, baseRecs...), domain.Record{
+			Kind:  "setting",
+			ID:    domain.DashboardOmniComposerLinesSetting,
+			Props: map[string]any{"value": 6},
+		})
+		pTall := newPage()
+		pTall.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snapTall)
+		if got := pTall.view.ComposerRect().H; got != 8 {
+			t.Fatalf("6-line composer box height = %d, want 8 (6 body lines + 2 borders)", got)
+		}
+	})
 }

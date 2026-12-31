@@ -110,6 +110,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.dashboard_omni_composer_lines": {
+      "category": "layout",
+      "description": "Minimum visible body line height of the centered Dashboard One-Prompt Omni-Composer textarea, from 1 to 12. Text longer than this scrolls internally.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Omni-Composer Textarea Lines",
+      "value": 4,
+      "valueType": "int"
+    },
     "ui.dashboard_omni_focus_on_open": {
       "category": "layout",
       "description": "Automatically focus the Dashboard One-Prompt Omni-Composer in Insert mode whenever opening the Dashboard page. Off: keep Normal-mode card focus on open.",

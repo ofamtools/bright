@@ -96,6 +96,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.ActiveFlowsMax = number(s, domain.DashboardActivePipelinesMaxSetting, 4, 1, 12)
 	p.view.ShowUpdateBadge = s.Flag(domain.DashboardUpdateBadgeSetting, true)
 	p.view.ShowComposer = s.Flag(domain.DashboardOmniComposerSetting, true)
+	p.view.ComposerLines = number(s, domain.DashboardOmniComposerLinesSetting, 4, 1, 12)
 	p.view.VisibleSections = settingString(s, domain.DashboardVisibleSectionsSetting)
 	p.view.SectionOrder = settingString(s, domain.DashboardSectionOrderSetting)
 	if !p.view.ShowComposer {

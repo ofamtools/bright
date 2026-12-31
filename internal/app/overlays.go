@@ -361,5 +361,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 	switch curOverlay := a.ui.currentOverlay(); curOverlay {
 	case overlayTasks, overlayChecklist:
 		a.hostedModalKey(curOverlay, k.Name, a.ui.dialogMode())
+	case overlayPage:
+		a.handlePageModalKey(k)
 	}
 }

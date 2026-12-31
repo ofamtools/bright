@@ -142,15 +142,16 @@ func (a *App) handleLeftClick(x, y int) {
 		rect := a.ui.currentOverlayRect()
 		if rect.W > 0 && rect.H > 0 && !rect.Contains(x, y) {
 			a.over.dismissOverlayOnMouse()
+			a.maybeReturnToOmniComposer()
 			return
 		}
-		// Prefer modal-scoped hits inside the overlay.
+		// Prefer modal-scoped hits inside the overlay (and page-scoped hits when overlayPage hosts a page).
 		for _, z := range hits {
 			if z.Scope == "modal" && z.Kind == "filter_mode" {
 				a.clickFilterModeHit(z)
 				return
 			}
-			if z.Scope == "modal" {
+			if z.Scope == "modal" || (ov == overlayPage && z.Scope == "page") {
 				dbl := a.mouse.recordClick(z, time.Now())
 				if ov == overlayAbout {
 					a.clickAbout(z, dbl)
@@ -358,6 +359,10 @@ func (o *overlays) dismissOverlayOnMouse() {
 			break
 		}
 		o.hosted.popDialog()
+	}
+	if o.ui.showsOverlay(overlayPage) {
+		o.hosted.clearPageModal()
+		o.ui.clearModalPage()
 	}
 	o.ui.clearOverlay()
 }

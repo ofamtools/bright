@@ -12,8 +12,8 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard"
-	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -48,6 +48,106 @@ func (a *App) dashboardOmniPages() []domain.BuiltinPage {
 	return base
 }
 
+func (a *App) focusDashboardOmniComposer() dispatch.Result {
+	if !a.ui.dashboardInNavigation() {
+		msg := "The Dashboard is off (" + domain.DashboardPageSetting + ")"
+		a.ui.setStatus(msg, true)
+		return dispatch.Result{Message: msg}
+	}
+	if !a.ui.settingBool(domain.DashboardOmniComposerSetting, true) {
+		msg := "Dashboard Omni-Composer is off (" + domain.DashboardOmniComposerSetting + ")"
+		a.ui.setStatus(msg, true)
+		return dispatch.Result{Message: msg}
+	}
+	if a.ui.hasOverlay() {
+		ov := a.ui.currentOverlay()
+		if ov == overlayConfirm || (ov == overlayForm && a.ui.isOverlayInsert()) {
+			return dispatch.Result{}
+		}
+		a.ui.setOmniReturn(false)
+		a.over.dismissOverlayOnMouse()
+	}
+	a.ui.setOmniReturn(false)
+	a.sideTabs.Leave()
+	a.dots.ClearFocus()
+	a.ui.exitTransientModes()
+	a.resetPrefixes()
+	if !a.ui.onPage(pageDashboard) {
+		a.switchPage(pageDashboard)
+	}
+	a.tell(pageDashboard, dashboard.Act("compose", ""))
+	a.closeInputPrefixPopup()
+	msg := "Dashboard Omni-Composer"
+	a.ui.setStatus(msg, false)
+	return dispatch.Result{Message: msg}
+}
+
+func (a *App) dashboardComposerEditing() bool {
+	if !a.ui.onPage(pageDashboard) || a.ui.hasOverlay() {
+		return false
+	}
+	f, ok := a.factsOf(pageDashboard)
+	return ok && f.Extra["composerEditing"] == "true"
+}
+
+func (a *App) dashboardComposerScreenRect() render.Rect {
+	if !a.ui.onPage(pageDashboard) || a.ui.hasOverlay() {
+		return render.Rect{}
+	}
+	p, ok := a.hosted.page(pageDashboard)
+	if !ok {
+		return render.Rect{}
+	}
+	dp, ok := p.(*dashboard.Page)
+	if !ok {
+		return render.Rect{}
+	}
+	return dp.ComposerRect()
+}
+
+// inputPrefixPopupRect positions the sigil autocomplete popup. When editing the Dashboard
+// Omni-Composer, it anchors directly underneath the Composer's bottom border (matching its
+// width and flipping above only when too few rows remain below). All other textboxes retain
+// their existing placement.
+func (a *App) inputPrefixPopupRect(sw, sh, itemCount int) render.Rect {
+	maxVisible := min(8, max(1, itemCount))
+	boxH := maxVisible + 4
+
+	if tgt, ok := a.activeTextTarget(false); ok && tgt.label() == "dashboard" && a.dashboardComposerEditing() {
+		if cr := a.dashboardComposerScreenRect(); cr.W > 0 && cr.H > 0 {
+			boxW := max(24, min(sw-2, cr.W))
+			x := max(1, min(sw-boxW-1, cr.X))
+			belowY := cr.Y + cr.H
+			availBelow := (sh - 1) - belowY
+			availAbove := cr.Y - 1
+			if availBelow >= boxH {
+				return render.Rect{X: x, Y: belowY, W: boxW, H: boxH}
+			}
+			if availBelow >= 5 || availBelow >= availAbove {
+				clampedH := max(4, min(boxH, availBelow))
+				return render.Rect{X: x, Y: belowY, W: boxW, H: clampedH}
+			}
+			clampedH := max(4, min(boxH, availAbove))
+			return render.Rect{X: x, Y: max(1, cr.Y-clampedH), W: boxW, H: clampedH}
+		}
+	}
+
+	boxW := min(sw-4, max(48, sw*55/100))
+	x := max(2, (sw-boxW)/2)
+	y := max(2, sh-boxH-2)
+	if or := a.ui.currentOverlayRect(); a.ui.hasOverlay() && or.W > 0 {
+		x = max(2, min(sw-boxW-2, or.X+2))
+		if or.Y+or.H+boxH <= sh-1 {
+			y = or.Y + or.H
+		} else if or.Y-boxH >= 1 {
+			y = or.Y - boxH
+		} else {
+			y = max(2, or.Y+or.H-boxH-1)
+		}
+	}
+	return render.Rect{X: x, Y: y, W: boxW, H: boxH}
+}
+
 func (a *App) executeDashboardOmni(text string) dispatch.Result {
 	programs := a.dashboardOmniPrograms()
 	pages := a.dashboardOmniPages()
@@ -59,6 +159,8 @@ func (a *App) executeDashboardOmni(text string) dispatch.Result {
 		return dispatch.Result{}
 	case domain.OmniRouteSlash:
 		return a.executeOmniSlash(route)
+	case domain.OmniRouteReply:
+		return a.executeOmniReply(route)
 	case domain.OmniRouteTagMake:
 		return a.executeOmniTagMake(route)
 	case domain.OmniRouteQueue:
@@ -73,56 +175,64 @@ func (a *App) executeDashboardOmni(text string) dispatch.Result {
 func (a *App) executeOmniSlash(route domain.OmniRoute) dispatch.Result {
 	switch route.SlashKind {
 	case domain.OmniSlashModal:
-		if route.SlashCommand == "tasks" {
+		switch route.SlashCommand {
+		case "tasks":
 			a.openTasksModal()
+			a.ui.setOmniReturn(true)
 			msg := "Opened Tasks tree modal"
 			a.ui.setStatus(msg, false)
 			return dispatch.Result{Message: msg}
+		case "profiles":
+			return a.openOmniProfilesModal()
 		}
 		return dispatch.Result{}
 
 	case domain.OmniSlashNew:
 		if route.TargetKind == "" {
 			a.openOmniNewNounPicker()
+			a.ui.setOmniReturn(true)
 			return dispatch.Result{Message: "Choose a noun to create"}
 		}
 		a.createFormWith(route.TargetKind, "", nil, nil)
+		a.ui.setOmniReturn(true)
 		msg := "New " + route.TargetKind
 		a.ui.setStatus(msg, false)
 		return dispatch.Result{Message: msg}
 
 	case domain.OmniSlashPage:
-		if route.TargetPage == "unread" {
-			a.switchPage(pageFeed)
-			if a.feedFacts().Extra["unread"] != "true" {
-				a.tell(pageFeed, feed.Filter("unread"))
+		if id, title, ok := a.resolveOmniPageTarget(route.TargetPage); ok {
+			if a.openPageModal(id, title) {
+				a.ui.setOmniReturn(true)
+				msg := "Opened " + title + " modal"
+				a.ui.setStatus(msg, false)
+				return dispatch.Result{Message: msg}
 			}
-			msg := "Page -> Unread Feed"
-			a.ui.setStatus(msg, false)
-			return dispatch.Result{Message: msg}
 		}
-		if err := a.runAction("ui.page.goto", map[string]any{"page": route.TargetPage}); err != nil {
-			// Fall back to executing a live catalog action matching the slash command.
-			if a.catalog != nil {
-				if _, ok := a.catalog.Get(route.SlashCommand); ok {
-					a.executeBoundAction(route.SlashCommand, nil)
-					return dispatch.Result{Message: "Ran /" + route.SlashCommand}
+		if a.catalog != nil {
+			if _, ok := a.catalog.Get(route.SlashCommand); ok {
+				a.executeBoundAction(route.SlashCommand, nil)
+				if a.ui.onPage(pageDashboard) && a.ui.hasOverlay() {
+					a.ui.setOmniReturn(true)
 				}
+				return dispatch.Result{Message: "Ran /" + route.SlashCommand}
 			}
-			a.ui.setStatus(err.Error(), true)
-			return dispatch.Result{Message: err.Error()}
 		}
-		return dispatch.Result{Message: "Page -> " + route.TargetPage}
+		errMsg := fmt.Sprintf("Unknown command or page /%s", cmp.Or(route.SlashCommand, route.TargetPage))
+		a.ui.setStatus(errMsg, true)
+		return dispatch.Result{Message: errMsg}
 
 	case domain.OmniSlashAction:
 		if route.TargetAction == "" {
 			return dispatch.Result{}
 		}
 		a.executeBoundAction(route.TargetAction, nil)
+		if a.ui.onPage(pageDashboard) && a.ui.hasOverlay() {
+			a.ui.setOmniReturn(true)
+		}
 		return dispatch.Result{Message: "Ran " + route.TargetAction}
 
 	default:
-		a.ui.setStatus("Type a command: /tasks, /usage, /unread, or /new <noun>", false)
+		a.ui.setStatus("Type a command: /tasks, /profiles, /usage, /unread, or /new <noun>", false)
 		return dispatch.Result{}
 	}
 }
@@ -140,7 +250,86 @@ func (a *App) openOmniNewNounPicker() {
 		Insert: true,
 	}, false, false, func(chosen picker.Item) {
 		a.createFormWith(chosen.ID, "", nil, nil)
+		a.ui.setOmniReturn(true)
 	})
+}
+
+func (a *App) openOmniProfilesModal() dispatch.Result {
+	items := a.omniProfilePickerItems()
+	a.openPickerWith(picker.Ask{
+		Title:      "Model & Agent Profiles (/profiles)",
+		Hint:       "Pick a profile to insert its #tag or inspect/edit; create or edit profiles inline",
+		Items:      items,
+		Insert:     true,
+		TargetKind: "profile",
+		Reload:     func() []picker.Item { return a.omniProfilePickerItems() },
+	}, false, false, func(chosen picker.Item) {
+		if tagName := a.profileTagForID(chosen.ID); tagName != "" {
+			a.ui.setOmniReturn(false)
+			a.tell(pageDashboard, dashboard.Act("compose", ""))
+			a.tell(pageDashboard, page.ReplaceText{Back: 0, Text: "#" + tagName + " "})
+			a.ui.setStatus("Selected profile #"+tagName, false)
+			return
+		}
+		if rec, ok := a.recordFor(domain.Ref{Kind: "profile", ID: chosen.ID}); ok {
+			a.openRecordForm(rec)
+			a.ui.setOmniReturn(true)
+		}
+	})
+	a.ui.setOmniReturn(true)
+	msg := "Opened Profiles modal"
+	a.ui.setStatus(msg, false)
+	return dispatch.Result{Message: msg}
+}
+
+func (a *App) omniProfilePickerItems() []picker.Item {
+	recs := a.lib.latestRecords("profile", 200)
+	col := cmp.Or(a.ui.nounColorName("profile"), "violet")
+	out := make([]picker.Item, 0, len(recs))
+	for _, rec := range recs {
+		if rec.BoolProp("archived") {
+			continue
+		}
+		harness := strings.TrimSpace(rec.StringProp("harness"))
+		model := strings.TrimSpace(rec.StringProp("model"))
+		effort := strings.TrimSpace(rec.StringProp("effort"))
+		var parts []string
+		if harness != "" {
+			parts = append(parts, harness)
+		}
+		if model != "" {
+			parts = append(parts, model)
+		}
+		if effort != "" {
+			parts = append(parts, effort)
+		}
+		if desc := strings.TrimSpace(rec.StringProp("description")); desc != "" {
+			parts = append(parts, desc)
+		}
+		if tagName := a.profileTagForID(rec.ID); tagName != "" {
+			parts = append(parts, "#"+tagName)
+		}
+		out = append(out, picker.Item{
+			ID:     rec.ID,
+			Label:  cmp.Or(rec.Title(), rec.ID),
+			Badge:  cmp.Or(harness, "profile"),
+			Detail: strings.Join(parts, " · "),
+			Color:  col,
+		})
+	}
+	return out
+}
+
+func (a *App) profileTagForID(profileID string) string {
+	if profileID == "" {
+		return ""
+	}
+	for _, tp := range a.dashboardOmniPrograms() {
+		if tp.Profile() == profileID && tp.Name() != "" {
+			return domain.NormalizeTagName(tp.Name())
+		}
+	}
+	return ""
 }
 
 func (a *App) omniUserCtx() context.Context {
@@ -475,7 +664,7 @@ func (a *App) omniSlashCandidates(query string) []prefixItem {
 		// which drills into `/new <noun>`), close the popup so Enter immediately executes it.
 		if low != "new" {
 			switch low {
-			case "tasks", "usage", "unread", "queues", "panes", "config", "ci", "housekeeping", "undo", "update", "upgrade":
+			case "tasks", "profiles", "profile", "usage", "unread", "queues", "panes", "config", "ci", "housekeeping", "undo", "update", "upgrade":
 				return nil
 			}
 			for _, p := range a.dashboardOmniPages() {
@@ -514,11 +703,12 @@ func (a *App) omniSlashCandidates(query string) []prefixItem {
 	// Primary Omni-Composer slash routes.
 	add(prefixItem{label: "/tasks", insert: "/tasks", badge: "modal", detail: "Open Tasks tree modal", color: "emerald"}, 500)
 	add(prefixItem{label: "/new", next: "/new ", badge: "create", detail: "Create any noun record (/new <noun>)", color: "cyan"}, 490)
-	add(prefixItem{label: "/usage", insert: "/usage", badge: "page", detail: "Open Usage & quota dashboard", color: "cyan"}, 480)
-	add(prefixItem{label: "/unread", insert: "/unread", badge: "feed", detail: "Open unread Feed items", color: "amber"}, 475)
-	add(prefixItem{label: "/queues", insert: "/queues", badge: "page", detail: "Open Queues tab", color: "violet"}, 460)
-	add(prefixItem{label: "/panes", insert: "/panes", badge: "page", detail: "Open Panes workspace", color: "cyan"}, 455)
-	add(prefixItem{label: "/config", insert: "/config", badge: "page", detail: "Open Config & Settings", color: "sky"}, 450)
+	add(prefixItem{label: "/profiles", insert: "/profiles", badge: "modal", detail: "Manage & pick model/agent profiles", color: "violet"}, 485)
+	add(prefixItem{label: "/usage", insert: "/usage", badge: "modal", detail: "Open Usage & quota dashboard modal", color: "cyan"}, 480)
+	add(prefixItem{label: "/unread", insert: "/unread", badge: "modal", detail: "Open unread Feed items modal", color: "amber"}, 475)
+	add(prefixItem{label: "/queues", insert: "/queues", badge: "modal", detail: "Open Queues modal", color: "violet"}, 460)
+	add(prefixItem{label: "/panes", insert: "/panes", badge: "modal", detail: "Open Panes workspace modal", color: "cyan"}, 455)
+	add(prefixItem{label: "/config", insert: "/config", badge: "modal", detail: "Open Config & Settings modal", color: "sky"}, 450)
 	add(prefixItem{label: "/ci", insert: "/ci", badge: "action", detail: "Run CI check (ci.check)", color: "amber"}, 445)
 	add(prefixItem{label: "/housekeeping", insert: "/housekeeping", badge: "action", detail: "Run housekeeping scan", color: "amber"}, 440)
 	add(prefixItem{label: "/undo", insert: "/undo", badge: "action", detail: "Undo last change (record.undo)", color: "violet"}, 435)

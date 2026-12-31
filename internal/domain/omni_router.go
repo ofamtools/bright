@@ -13,6 +13,7 @@ type OmniRouteKind string
 const (
 	OmniRouteEmpty   OmniRouteKind = "empty"
 	OmniRouteSlash   OmniRouteKind = "slash"
+	OmniRouteReply   OmniRouteKind = "reply"
 	OmniRouteTagMake OmniRouteKind = "tag_make"
 	OmniRouteQueue   OmniRouteKind = "queue"
 	OmniRoutePrompt  OmniRouteKind = "prompt"
@@ -117,7 +118,7 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 	if trimmed == "" {
 		return OmniRoute{
 			Kind:         OmniRouteEmpty,
-			SummaryBadge: "Ready · #ask #agent #task #queue:ready · /tasks /usage /unread /new",
+			SummaryBadge: "Ready · #ask #agent #re: #queue:ready · /tasks /profiles /usage /unread /new",
 			SummaryTone:  "muted",
 		}
 	}
@@ -151,6 +152,20 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 			route.ProfileTag = tag
 			break
 		}
+	}
+
+	// 1b. Direct agent reply via #re:<agent> (pane ID, slug, or title prefix).
+	if replyTarget, replyTag := extractOmniReplyMention(trimmed); replyTarget != "" {
+		route.Kind = OmniRouteReply
+		route.TargetPane = replyTarget
+		route.CleanText = cleanOmniReplyText(trimmed, replyTag, byTag, route.ProfileTag)
+		badge := "↩ Reply → " + replyTarget
+		if route.ProfileTag != "" {
+			badge += " · #" + route.ProfileTag
+		}
+		route.SummaryBadge = badge
+		route.SummaryTone = "cyan"
+		return route
 	}
 
 	// 2. Check acting tags for a tag_make program (user-configured TagProgram first, then built-in defaults).
@@ -254,6 +269,17 @@ func parseOmniSlash(afterSlash string, pages []BuiltinPage, nouns []NounSchema, 
 			RawText:      raw,
 			SummaryBadge: "/tasks → Tasks tree modal",
 			SummaryTone:  "emerald",
+		}
+	case "profiles", "profile":
+		return OmniRoute{
+			Kind:         OmniRouteSlash,
+			SlashKind:    OmniSlashModal,
+			SlashCommand: "profiles",
+			SlashArg:     arg,
+			TargetKind:   "profile",
+			RawText:      raw,
+			SummaryBadge: "/profiles → Profiles modal",
+			SummaryTone:  "violet",
 		}
 	case "new":
 		return buildOmniNewRoute(arg, nouns, raw)
@@ -436,6 +462,48 @@ func extractOmniPaneMention(text string) string {
 		}
 	}
 	return ""
+}
+
+func extractOmniReplyMention(text string) (target, rawToken string) {
+	for _, tag := range InlineTags(text) {
+		if tag.Quoted {
+			continue
+		}
+		if _, ok := CutReplyPrefixQuery(tag.Name); !ok {
+			continue
+		}
+		raw := text[tag.Start:tag.End]
+		trimmed := strings.TrimPrefix(raw, "#!")
+		trimmed = strings.TrimPrefix(trimmed, "#")
+		if after, has := CutReplyPrefixQuery(trimmed); has && after != "" {
+			return after, raw
+		}
+	}
+	return "", ""
+}
+
+func cleanOmniReplyText(raw, replyToken string, byTag map[string]TagProgram, profileTag string) string {
+	cleaned := StripInlineTags(raw, func(tag InlineTag) bool {
+		if tag.Quoted {
+			return false
+		}
+		if _, isRe := CutReplyPrefixQuery(tag.Name); isRe {
+			return true
+		}
+		if tag.Drop || (profileTag != "" && tag.Name == profileTag) {
+			return true
+		}
+		if tp, ok := byTag[tag.Name]; ok && tp.Strips() {
+			return true
+		}
+		return false
+	})
+	// StripInlineTags preserves the input when the text consists solely of stripped tags;
+	// for #re:<agent> with no message yet, CleanText must be empty so we don't send "#re:<agent>" as text.
+	if strings.EqualFold(strings.TrimSpace(cleaned), strings.TrimSpace(replyToken)) {
+		return ""
+	}
+	return strings.TrimSpace(cleaned)
 }
 
 func cleanOmniText(raw string, byTag map[string]TagProgram, routeTag, profileTag, targetPane string) string {

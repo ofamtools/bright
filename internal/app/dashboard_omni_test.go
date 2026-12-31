@@ -4,9 +4,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 func typeOmni(u *hubUI, text string) {
@@ -121,12 +124,11 @@ func TestDashboardOmniComposerRoutesInlineTagsAndSlashModals(t *testing.T) {
 		t.Fatalf("#handoff did not create singleUse handoff; handoffs=%+v", handoffs)
 	}
 
-	// 6. /tasks opens the existing overlayTasks modal; Esc snaps back cleanly.
+	// 6. /tasks opens the existing overlayTasks modal; Esc closes it and auto-returns to composer in Insert mode.
 	submit("/tasks")
 	if !u.a.ui.tasksModalOpen() {
 		t.Fatalf("/tasks did not open overlayTasks modal (overlay=%q)", u.a.ui.currentOverlay())
 	}
-	// Close the form dialog cleanly back to Dashboard (form starts in insert mode on its first field).
 	for range 3 {
 		if !u.a.ui.hasOverlay() {
 			break
@@ -135,14 +137,16 @@ func TestDashboardOmniComposerRoutesInlineTagsAndSlashModals(t *testing.T) {
 		u.screen()
 	}
 	if u.a.ui.hasOverlay() {
-		t.Fatalf("expected form dialog to close on Esc, still open: %q", u.a.ui.currentOverlay())
+		t.Fatalf("expected tasks modal to close on Esc, still open: %q", u.a.ui.currentOverlay())
 	}
 	if u.a.ui.tasksModalOpen() || !u.a.ui.onPage(pageDashboard) {
 		t.Fatalf("Esc did not snap back to Dashboard (overlay=%q page=%q)", u.a.ui.currentOverlay(), u.a.ui.currentPage())
 	}
+	if u.a.inputMode() != "insert" || !u.a.dashboardComposerEditing() {
+		t.Fatalf("expected Esc from /tasks modal to auto-return to composer in insert mode (mode=%q editing=%v)", u.a.inputMode(), u.a.dashboardComposerEditing())
+	}
 
 	// 7. /new <noun> autocompletes every noun in the live registry and `/new agent_profile` opens its form dialog.
-	u.press("i")
 	typeOmni(u, "/new ")
 	if !u.a.prefixes.isActive() {
 		t.Fatalf("expected /new sigil autocomplete popup to open")
@@ -167,7 +171,7 @@ func TestDashboardOmniComposerRoutesInlineTagsAndSlashModals(t *testing.T) {
 	if !strings.Contains(strings.ToLower(fp.Record().Title()), "profile") {
 		t.Fatalf("/new agent_profile opened form for %q, want profile", fp.Record().Title())
 	}
-	// Close the form dialog cleanly back to Dashboard (form starts in insert mode on its first field).
+	// Close the form dialog cleanly back to Dashboard (auto-returns to composer in insert mode).
 	for range 3 {
 		if !u.a.ui.hasOverlay() {
 			break
@@ -178,19 +182,187 @@ func TestDashboardOmniComposerRoutesInlineTagsAndSlashModals(t *testing.T) {
 	if u.a.ui.hasOverlay() {
 		t.Fatalf("expected form dialog to close on Esc, still open: %q", u.a.ui.currentOverlay())
 	}
-
-	// 8. /usage opens Usage page; /unread opens Feed filtered to unread.
-	submit("/usage")
-	if !u.a.ui.onPage(pageUsage) {
-		t.Fatalf("/usage landed on %q, want %q", u.a.ui.currentPage(), pageUsage)
+	if !u.a.dashboardComposerEditing() {
+		t.Fatalf("expected form Esc to auto-return to composer in insert mode")
 	}
-	if err := u.a.runAction("ui.page.dashboard", nil); err != nil {
+
+	// 8. /usage opens Usage in reusable overlayPage modal over Dashboard; /unread opens Unread Feed modal.
+	typeOmni(u, "/usage")
+	u.press("enter")
+	u.screen()
+	if !u.a.ui.onPage(pageDashboard) || u.a.ui.currentOverlay() != overlayPage || u.a.ui.modalPage() != pageUsage {
+		t.Fatalf("/usage = page=%q overlay=%q modalPage=%q, want dashboard/page/usage", u.a.ui.currentPage(), u.a.ui.currentOverlay(), u.a.ui.modalPage())
+	}
+	u.press("esc")
+	u.screen()
+	if u.a.ui.hasOverlay() || !u.a.dashboardComposerEditing() {
+		t.Fatalf("Esc from /usage modal did not auto-return to composer: overlay=%q editing=%v", u.a.ui.currentOverlay(), u.a.dashboardComposerEditing())
+	}
+
+	typeOmni(u, "/unread")
+	u.press("enter")
+	u.screen()
+	if !u.a.ui.onPage(pageDashboard) || u.a.ui.currentOverlay() != overlayPage || u.a.ui.modalPage() != pageFeed || u.a.feedFacts().Extra["unread"] != "true" {
+		t.Fatalf("/unread = page=%q overlay=%q modalPage=%q unread=%q", u.a.ui.currentPage(), u.a.ui.currentOverlay(), u.a.ui.modalPage(), u.a.feedFacts().Extra["unread"])
+	}
+}
+
+func TestDashboardOmniComposerPolish(t *testing.T) {
+	u := newHub(t, 160, 48)
+
+	// 1. Global ctrl+k jumps from any non-Dashboard page straight to Dashboard Omni-Composer in Insert mode.
+	u.a.switchPage(pageConfig)
+	u.screen()
+	if !u.a.ui.onPage(pageConfig) {
+		t.Fatalf("expected config page, got %q", u.a.ui.currentPage())
+	}
+	u.press("ctrl+k")
+	u.screen()
+	if !u.a.ui.onPage(pageDashboard) || u.a.inputMode() != "insert" || !u.a.dashboardComposerEditing() {
+		t.Fatalf("ctrl+k from Config = page=%q mode=%q editing=%v, want dashboard/insert/true", u.a.ui.currentPage(), u.a.inputMode(), u.a.dashboardComposerEditing())
+	}
+
+	// Also works from pageTasks.
+	u.press("esc")
+	u.a.switchPage(pageTasks)
+	u.screen()
+	u.press("ctrl+k")
+	u.screen()
+	if !u.a.ui.onPage(pageDashboard) || !u.a.dashboardComposerEditing() {
+		t.Fatalf("ctrl+k from Tasks failed: page=%q editing=%v", u.a.ui.currentPage(), u.a.dashboardComposerEditing())
+	}
+
+	// 2. Autocomplete popup anchors directly underneath the rendered ComposerRect.
+	compRect := u.a.dashboardComposerScreenRect()
+	if compRect.W < 48 || compRect.H != 6 {
+		t.Fatalf("unexpected dashboard ComposerRect: %+v (want W>=48, H=6 for 4-line default)", compRect)
+	}
+	typeOmni(u, "/")
+	if !u.a.prefixes.isActive() {
+		t.Fatalf("expected / autocomplete popup active")
+	}
+	_, items, _, _ := u.a.prefixes.snapshot()
+	popupRect := u.a.inputPrefixPopupRect(160, 48, len(items))
+	if popupRect.X != compRect.X || popupRect.Y != compRect.Y+compRect.H || popupRect.W != compRect.W {
+		t.Fatalf("autocomplete popup rect %+v not anchored directly under composer %+v", popupRect, compRect)
+	}
+	u.press("esc") // dismiss popup
+	u.press("ctrl+u")
+
+	// 3. /profiles opens the Profiles picker modal; Esc auto-returns to composer in Insert mode.
+	if _, err := u.st.Create(t.Context(), "profile", "prof-fast", map[string]any{
+		"title": "Fast Claude", "harness": "claude", "model": "sonnet", "effort": "medium",
+	}); err != nil {
 		t.Fatal(err)
 	}
+	u.a.reloadCache()
+	typeOmni(u, "/profiles")
+	u.press("enter")
 	u.screen()
-	submit("/unread")
-	if !u.a.ui.onPage(pageFeed) || u.a.feedFacts().Extra["unread"] != "true" {
-		t.Fatalf("/unread landed on page=%q unread=%q, want feed with unread=true", u.a.ui.currentPage(), u.a.feedFacts().Extra["unread"])
+	if u.a.ui.currentOverlay() != overlayPicker || !u.a.ui.onPage(pageDashboard) {
+		t.Fatalf("/profiles = page=%q overlay=%q, want dashboard/picker", u.a.ui.currentPage(), u.a.ui.currentOverlay())
+	}
+	for range 3 {
+		if !u.a.ui.hasOverlay() {
+			break
+		}
+		u.press("esc")
+		u.screen()
+	}
+	if u.a.ui.hasOverlay() || !u.a.dashboardComposerEditing() {
+		t.Fatalf("Esc from /profiles did not auto-return to composer: overlay=%q editing=%v", u.a.ui.currentOverlay(), u.a.dashboardComposerEditing())
+	}
+
+	// 4. Deeplink from an Omni-opened modal clears auto-return and navigates away cleanly.
+	typeOmni(u, "/usage")
+	u.press("enter")
+	u.screen()
+	if u.a.ui.currentOverlay() != overlayPage || u.a.ui.modalPage() != pageUsage {
+		t.Fatalf("expected overlayPage/usage, got %q/%q", u.a.ui.currentOverlay(), u.a.ui.modalPage())
+	}
+	u.a.openFromPage(page.Open{Ref: domain.Ref{Kind: "profile", ID: "prof-fast"}})
+	u.screen()
+	if u.a.ui.hasOverlay() || u.a.ui.onPage(pageDashboard) || u.a.ui.omniReturn() {
+		t.Fatalf("deeplink did not close modal and navigate away: page=%q overlay=%q omniReturn=%v", u.a.ui.currentPage(), u.a.ui.currentOverlay(), u.a.ui.omniReturn())
+	}
+
+	// 5. #re: autocompletes agent panes ordered strictly from most recently replied to oldest,
+	// and submitting #re:<pane> routes the reply directly to that pane with no modal.
+	now := time.Now().UTC()
+	seedPane := func(id, title, harness string, updatedAt time.Time) {
+		if _, err := u.st.Upsert(t.Context(), "pane", id, map[string]any{
+			"title": title, "harness": harness, "model": "opus",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		ts := updatedAt.Format(time.RFC3339Nano)
+		if _, err := u.st.Patch(t.Context(), domain.Ref{Kind: "pane", ID: id}, map[string]any{
+			"createdAt": ts, "updatedAt": ts,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		u.mux.panes = append(u.mux.panes, mux.PaneInfo{
+			ID: id, Title: title, Harness: harness, Model: "opus",
+			Status: "running", Alive: true, StartedAt: updatedAt, LastOutput: updatedAt,
+		})
+	}
+	seedTurn := func(id, paneID string, replyAt time.Time) {
+		ts := replyAt.Format(time.RFC3339Nano)
+		if _, err := u.st.Upsert(t.Context(), "turn", id, map[string]any{
+			"paneId": paneID, "prompt": "hi", "response": "done", "status": "done", "respondedAt": ts,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := u.st.Patch(t.Context(), domain.Ref{Kind: "turn", ID: id}, map[string]any{
+			"createdAt": ts, "updatedAt": ts,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seedPane("pane-old", "Old Agent", "claude", now.Add(-40*time.Minute))
+	seedPane("pane-mid", "Mid Agent", "codex", now.Add(-20*time.Minute))
+	seedPane("pane-new", "Newest Agent", "gemini", now.Add(-2*time.Minute))
+	seedPane("pane-noturn", "Quiet Agent", "claude", now.Add(-60*time.Minute))
+	seedTurn("turn-old", "pane-old", now.Add(-30*time.Minute))
+	seedTurn("turn-mid", "pane-mid", now.Add(-10*time.Minute))
+	seedTurn("turn-new", "pane-new", now.Add(-1*time.Minute))
+	u.a.reloadCache()
+
+	u.press("ctrl+k")
+	u.screen()
+	typeOmni(u, "#re:")
+	if !u.a.prefixes.isActive() {
+		t.Fatalf("expected #re: autocomplete popup active")
+	}
+	_, reItems, _, _ := u.a.prefixes.snapshot()
+	gotOrder := make([]string, 0, len(reItems))
+	for _, it := range reItems {
+		gotOrder = append(gotOrder, it.label)
+	}
+	wantPrefix := []string{"#re:pane-new", "#re:pane-mid", "#re:pane-old", "#re:pane-noturn"}
+	if len(gotOrder) < len(wantPrefix) || !slices.Equal(gotOrder[:len(wantPrefix)], wantPrefix) {
+		t.Fatalf("#re: order = %v, want prefix %v", gotOrder, wantPrefix)
+	}
+
+	// Dismiss popup and submit a direct reply to pane-mid.
+	u.press("esc")
+	typeOmni(u, "pane-mid ship the polish")
+	u.press("enter")
+	u.screen()
+	if u.a.ui.hasOverlay() {
+		t.Fatalf("#re: reply opened unexpected overlay %q", u.a.ui.currentOverlay())
+	}
+	if !slices.Contains(u.mux.sent, "pane-mid|ship the polish") {
+		t.Fatalf("#re:pane-mid did not deliver reply to mux; sent=%v status=%q", u.mux.sent, u.a.ui.statusMsg)
+	}
+	turns, err := u.st.List(t.Context(), domain.Query{Kind: "turn", Filters: map[string]string{"paneId": "pane-mid"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(turns, func(r domain.Record) bool {
+		return strings.Contains(r.StringProp("prompt"), "ship the polish") && !strings.Contains(r.StringProp("prompt"), "#re:")
+	}) {
+		t.Fatalf("#re:pane-mid did not create reply turn on pane-mid; turns=%+v", turns)
 	}
 }
 

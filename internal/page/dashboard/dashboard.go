@@ -49,6 +49,7 @@ type Page struct {
 	openedAt time.Time
 
 	pageHost, inspectHost *declarative.Host
+	sheetArea             render.Rect
 	inspectArea           render.Rect
 
 	cardOpen      bool
@@ -74,13 +75,18 @@ func Spec() page.Spec {
 func newPage() *Page {
 	return (&Page{
 		view: sheet.View{
-			BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, ShowComposer: true, Expandable: true,
+			BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, ShowComposer: true, ComposerLines: 4, Expandable: true,
 			ActiveFlowsMax: 4, Places: map[string]sheet.Place{}, Section: board.Agents,
 		},
 		unfolded:      map[string]bool{},
 		composer:      textedit.New(""),
 		expandEnabled: true,
 	}).withHosts()
+}
+
+// ComposerRect returns the last rendered screen rectangle of the centered Dashboard Omni-Composer.
+func (p *Page) ComposerRect() render.Rect {
+	return p.view.ComposerScreenRect(p.sheetArea)
 }
 
 // WakeAt asks for the next picture while the page scrolls.

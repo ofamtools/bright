@@ -16,10 +16,19 @@ const ZoneComposer = "dash_composer"
 const (
 	composerMinWidth      = 48
 	composerNarrowCutoff  = 52
-	composerMaxBodyLines  = 4
-	composerPlaceholder   = "Ask #ask:medium, dispatch #agent, queue #queue:ready, or /tasks /usage /unread /new..."
-	composerDefaultHeader = "Ready · #ask #agent #task #queue:ready · /tasks /usage /unread /new"
+	defaultComposerLines  = 4
+	composerMinLines      = 1
+	composerMaxLines      = 12
+	composerPlaceholder   = "Ask #ask:medium, dispatch #agent, reply #re:agent, queue #queue:ready, or /tasks /profiles /usage /new..."
+	composerDefaultHeader = "Ready · #ask #agent #re: #queue:ready · /tasks /profiles /usage /unread /new"
 )
+
+func (v View) composerBodyLines() int {
+	if v.ComposerLines > 0 {
+		return max(composerMinLines, min(v.ComposerLines, composerMaxLines))
+	}
+	return defaultComposerLines
+}
 
 // composerTop is the sheet Y coordinate where the centered Omni-Composer begins:
 // immediately underneath ACTIVE RELEASES & PIPELINES (or the gauges when idle).
@@ -42,8 +51,7 @@ func (v View) composerBox(availW int) render.Rect {
 		boxW = min(boxW, availW)
 		boxX = (availW - boxW) / 2
 	}
-	lines, _, _ := wrapComposerLines(v.ComposerText, v.ComposerCursor, max(8, boxW-6))
-	bodyH := max(1, min(composerMaxBodyLines, len(lines)))
+	bodyH := v.composerBodyLines()
 	return render.Rect{
 		X: boxX,
 		Y: v.composerTop(),
@@ -64,6 +72,27 @@ func (v View) composerRows() int {
 // ComposerRect exposes the laid-out sheet-relative composer rect for layout verification.
 func (v View) ComposerRect() render.Rect {
 	return v.composerBox(v.sheetArea().W)
+}
+
+// ComposerScreenRect returns the rendered screen-space rectangle of the centered Omni-Composer box
+// given the sheet's rendered viewport area on screen, or an empty rect if hidden or scrolled out.
+func (v View) ComposerScreenRect(sheetArea render.Rect) render.Rect {
+	if !v.ShowComposer || sheetArea.W <= 0 || sheetArea.H <= 0 {
+		return render.Rect{}
+	}
+	rel := v.composerBox(sheetArea.W)
+	if rel.W < 10 || rel.H < 3 {
+		return render.Rect{}
+	}
+	if rel.Y+rel.H <= v.Scroll || rel.Y >= v.Scroll+sheetArea.H {
+		return render.Rect{}
+	}
+	return render.Rect{
+		X: sheetArea.X + rel.X,
+		Y: sheetArea.Y + rel.Y - v.Scroll,
+		W: rel.W,
+		H: rel.H,
+	}
 }
 
 func (d painter) drawComposer(v View) {
