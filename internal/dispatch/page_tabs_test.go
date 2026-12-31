@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,7 +29,7 @@ func TestPageTabsAreReadableByAgents(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := st.Patch(ctx, domain.Ref{Kind: "page", ID: "roadmap"}, map[string]any{"pinned": true}); err != nil {
+	if _, err := d.Execute(ctx, "page.pin", map[string]any{"page": "page:roadmap"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.KeepChosen(ctx, "ui.side_tabs_wide", "folded"); err != nil {
@@ -42,11 +43,68 @@ func TestPageTabsAreReadableByAgents(t *testing.T) {
 	if !ok || list.Place != "side" || list.Wide != "folded" || list.Middle != "folded" || list.Small != "hidden" {
 		t.Fatalf("page.tabs answered %+v", res.Data)
 	}
+	for _, row := range list.Tabs {
+		if row.ID == "roadmap" {
+			t.Fatal("custom pin appeared before the section was enabled")
+		}
+	}
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SideNavCustomPagesSetting}, "value", "pinned_only"); err != nil {
+		t.Fatal(err)
+	}
+	list, err = d.pageTabs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var got []string
-	for _, row := range list.Tabs[len(list.Tabs)-2:] {
+	for _, row := range list.Tabs {
+		if row.Kind != "page" {
+			continue
+		}
 		got = append(got, row.Group+" "+row.ID+" "+row.Sign)
 	}
 	if text := strings.Join(got, ", "); text != "new audit new, pinned roadmap new" {
 		t.Errorf("the last rows are %q", text)
+	}
+}
+
+func TestPageVisibilityAndPinsAreIndependent(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("BRIGHT_PANE_ID", "")
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	d := New(st, catalog.NewDefault(), nil, nil)
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.PageOwnOrderSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Create(ctx, "page", "roadmap", map[string]any{"title": "Roadmap", "body": "keep me"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"focus", "undo_tree", "page:roadmap"} {
+		for _, action := range []string{"page.pin", "page.hide", "page.show", "page.unpin"} {
+			if _, err := d.Execute(ctx, action, map[string]any{"page": name}); err != nil {
+				t.Fatalf("%s %s: %v", action, name, err)
+			}
+			pinned := slices.Contains(domain.PinTokens(d.settingText(ctx, "ui.pinned_pages")), name)
+			hidden := slices.Contains(domain.PinTokens(d.settingText(ctx, domain.HiddenPagesSetting)), name)
+			switch name {
+			case "undo_tree":
+				hidden = d.settingText(ctx, domain.UndoTreePageSetting) == "false"
+			case "page:roadmap":
+				rec, err := st.Get(ctx, domain.Ref{Kind: "page", ID: "roadmap"})
+				if err != nil || rec.StringProp("body") != "keep me" {
+					t.Fatalf("lost page after %s: %v", action, err)
+				}
+				pinned, hidden = rec.BoolProp("pinned"), rec.BoolProp("hidden")
+			}
+			if pinned != (action != "page.unpin") || hidden != (action == "page.hide") {
+				t.Fatalf("%s %s: pinned %t, hidden %t", action, name, pinned, hidden)
+			}
+		}
 	}
 }

@@ -294,22 +294,22 @@ func (a *App) hideSideTab(row sideRow) string {
 	return res.Message
 }
 
-// pinOwnTab is p in the list. u takes it back like a move.
+// pinOwnTab changes only the pin, independent of the page order.
 func (a *App) pinOwnTab(row sideRow) string {
-	var res dispatch.Result
-	var err error
-	switch row.page.From {
-	case domain.PagesNew:
-		res, err = a.changePages("page.unhide", map[string]any{"page": orderedName(row)})
-		a.goToPage(orderedName(row))
-	case domain.PagesPinned:
-		res, err = a.changePages("page.hide", map[string]any{"page": orderedName(row)})
-	default:
-		return "Only new and pinned pages can be pinned here. - hides any page"
+	name := orderedName(row)
+	if name == "" || row.head {
+		return "Select a page to pin"
 	}
+	action := "page.pin"
+	if row.page.Pinned {
+		action = "page.unpin"
+	}
+	res, err := a.changePages(action, map[string]any{"page": name})
 	if err != nil {
 		a.ui.setStatus(err.Error(), true)
+		return ""
 	}
+	a.goToPage(name)
 	return res.Message
 }
 
@@ -389,7 +389,7 @@ func hiddenRow(l domain.PageLayout) (sideRow, bool) {
 
 // pageOrderAction are the keys that change the list.
 func (a *App) pageOrderAction(actionID string, row sideRow, args map[string]any) dispatch.Result {
-	if !a.ui.ownPageOrder() {
+	if !a.ui.ownPageOrder() && actionID != "ui.tabs.hide" {
 		return dispatch.Result{Message: fixedOrder}
 	}
 	if actionID != "ui.tabs.move" {

@@ -77,6 +77,11 @@ func (a *App) currentPinToken() (token, label string) {
 			return aux.token, aux.label
 		}
 	}
+	for _, p := range domain.MainPages() {
+		if a.ui.onPage(pageID(p.ID)) {
+			return p.ID, p.Title
+		}
+	}
 	return "", ""
 }
 
@@ -107,7 +112,7 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 		token = tok
 	}
 	if token == "" {
-		return false, "Core tabs are always pinned (open Replay, Files, Today, Schedules, or a custom page to pin)", nil
+		return false, "Select a page to pin", nil
 	}
 
 	ctx := context.Background()
@@ -136,40 +141,12 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 		return false, "Unpinned page " + rec.Title() + " from top bar", nil
 	}
 
-	// Built-in auxiliary page token stored in setting:ui.pinned_pages.
-	tokens := a.ui.pinnedPageTokens()
-	next := make([]string, 0, len(tokens)+1)
-	removed := false
-	for _, t := range tokens {
-		if t == token {
-			removed = true
-			continue
-		}
-		next = append(next, t)
+	action := "page.pin"
+	if a.lib.isPageTokenPinned(token) {
+		action = "page.unpin"
 	}
-	pinned := !removed
-	if pinned {
-		next = append(next, token)
-	}
-	val := strings.Join(next, ",")
-	if _, err := a.store.Upsert(ctx, "setting", "ui.pinned_pages", map[string]any{
-		"value":       val,
-		"valueType":   "string",
-		"category":    "navigation",
-		"title":       "Pinned Top-Bar Pages",
-		"description": "Comma-separated page IDs or page:<id> refs pinned permanently to the top bar",
-	}); err != nil {
-		return false, "", err
-	}
-	a.refreshCacheIfNeeded()
-	label := token
-	if aux, ok := auxPageByToken(token); ok {
-		label = aux.label
-	}
-	if pinned {
-		return true, "Pinned " + label + " to top bar", nil
-	}
-	return false, "Unpinned " + label + " from top bar", nil
+	res, err := a.changePages(action, map[string]any{"page": token})
+	return action == "page.pin" && err == nil, res.Message, err
 }
 
 // topBarTabs returns the ordered list of permanent top-bar tabs: core pages followed by
@@ -184,19 +161,32 @@ func (a *App) topBarTabs() []topTab {
 
 // lastingTabs are the tabs that stay: core pages and pins.
 func (q *searching) lastingTabs() []topTab {
+	off := domain.PinTokens(q.ui.settingString(domain.HiddenPagesSetting, ""))
+	pins := q.ui.pinnedPageTokens()
+	disabled := map[string]bool{}
+	for _, p := range append(domain.MainPages(), domain.MorePages()...) {
+		disabled[cmp.Or(p.Token, p.ID)] = !p.Visible(off, func(id string) bool { return q.ui.settingBool(id, true) })
+	}
 	core := q.ui.standardMainPages()
 	tabs := make([]topTab, 0, len(core)+4)
 	seenAux := map[pageID]bool{}
 	for _, p := range core {
+		if disabled[string(p.id)] {
+			continue
+		}
 		seenAux[p.id] = true
 		tabs = append(tabs, topTab{
-			id:    p.id,
-			num:   p.num,
-			label: q.ui.mainLabel(p.id, p.label),
-			color: "accent",
+			id:     p.id,
+			pinned: slices.Contains(pins, string(p.id)),
+			num:    p.num,
+			label:  q.ui.mainLabel(p.id, p.label),
+			color:  "accent",
 		})
 	}
-	for _, tok := range q.ui.pinnedPageTokens() {
+	for _, tok := range pins {
+		if disabled[tok] {
+			continue
+		}
 		for _, aux := range pinnableAuxPages {
 			aux, shown := q.ui.workEntry(aux)
 			if tok == aux.token && !seenAux[aux.id] && shown {
@@ -210,7 +200,7 @@ func (q *searching) lastingTabs() []topTab {
 			}
 		}
 	}
-	pages := slices.DeleteFunc(slices.Clone(q.findRecords("page", "")), func(rec domain.Record) bool { return !rec.BoolProp("pinned") })
+	pages := slices.DeleteFunc(slices.Clone(q.findRecords("page", "")), func(rec domain.Record) bool { return !domain.PageVisible(rec) || !rec.BoolProp("pinned") })
 	domain.SortPinnedPages(pages)
 	for _, rec := range pages {
 		tabs = append(tabs, q.ui.pageTab(rec, true, 16))

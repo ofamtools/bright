@@ -2455,6 +2455,7 @@
         "pageKind",
         "summary",
         "pinned",
+        "hidden",
         "taskId"
       ],
       "properties": [
@@ -2505,6 +2506,11 @@
         {
           "name": "blocks",
           "type": "json"
+        },
+        {
+          "name": "hidden",
+          "type": "bool",
+          "default": false
         },
         {
           "name": "pinned",

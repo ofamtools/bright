@@ -46,7 +46,7 @@ func (l pageTabList) summary() string {
 
 // pageRows are the pages of the list in Bright's own order.
 func (d *Dispatcher) pageRows(ctx context.Context) ([]domain.PageRow, error) {
-	pages, err := d.store.List(ctx, domain.Query{Kind: "page", Limit: 500})
+	pages, err := d.store.List(ctx, domain.Query{Kind: "page"})
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +64,7 @@ func (d *Dispatcher) pageRows(ctx context.Context) ([]domain.PageRow, error) {
 	}
 	pins := domain.PinTokens(d.settingText(ctx, "ui.pinned_pages"))
 	in.Main, in.Pinned = domain.ListedPages(pins, on)
+	in.ConfigureNavigation(pins, func(id string) string { return d.settingText(ctx, id) })
 	if d.settingText(ctx, domain.TabsPlaceSetting) == domain.TabsAtTop {
 		domain.SortAsPinned(in.Pinned, pins)
 	}
@@ -93,7 +94,7 @@ func (d *Dispatcher) pageRows(ctx context.Context) ([]domain.PageRow, error) {
 			in.Panes = append(in.Panes, domain.PaneWork{Task: task, Status: pane.Status})
 		}
 	}
-	return domain.PageList(in), nil
+	return in.OrderRows(), nil
 }
 
 func (d *Dispatcher) pageTabs(ctx context.Context) (pageTabList, error) {

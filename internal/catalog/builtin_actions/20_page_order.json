@@ -51,7 +51,7 @@
       "noun": "page",
       "verb": "hide",
       "title": "Hide a page of the list",
-      "description": "Take a page out of the list. It still opens by its own key and by search, and its place is kept. A pinned page loses its pin, a new page of an agent its tab, and a group of the owner its head. Change the order only when the owner asks for it.",
+      "description": "Take a page out of the list. It still opens by its own key and by search, and its place is kept. Pins are kept. Hiding a group removes its heading. Change the order only when the owner asks for it.",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "hide page",
@@ -61,6 +61,60 @@
           "type": "string",
           "required": true,
           "description": "A page or a group of the list: its title, or its ID as page.tabs gives it."
+        }
+      ]
+    },
+    {
+      "id": "page.show",
+      "noun": "page",
+      "verb": "show",
+      "title": "Show a hidden page",
+      "description": "Restore navigation visibility without changing the pin or custom page section preferences.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "show page",
+      "params": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "A built-in or custom page title, ID, or page:<id> reference."
+        }
+      ]
+    },
+    {
+      "id": "page.pin",
+      "noun": "page",
+      "verb": "pin",
+      "title": "Pin a page",
+      "description": "Pin a built-in or custom page without changing its visibility.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "pin page",
+      "params": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "A built-in or custom page title, ID, or page:<id> reference."
+        }
+      ]
+    },
+    {
+      "id": "page.unpin",
+      "noun": "page",
+      "verb": "unpin",
+      "title": "Unpin a page",
+      "description": "Remove the pin from a built-in or custom page without hiding it.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "unpin page",
+      "params": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "A built-in or custom page title, ID, or page:<id> reference."
         }
       ]
     },
@@ -278,7 +332,7 @@
       "noun": "ui",
       "verb": "tabs_hide",
       "title": "Hide a page of the list",
-      "description": "Take the row that has the keys out of the list. A pinned page loses its pin, a new page its tab, a group of yours its head.",
+      "description": "Take the row that has the keys out of the list. The page keeps its pin. Hiding a group removes its heading.",
       "tier": "atomic",
       "mode": "minor.side_tabs",
       "defaultKey": "-",

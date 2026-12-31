@@ -129,11 +129,7 @@ func pinned(pin pinEdit, tokens string) (ref domain.Ref, prop string, value any)
 	if id, ok := strings.CutPrefix(pin.token, "page:"); ok {
 		return domain.Ref{Kind: "page", ID: id}, "pinned", pin.on
 	}
-	all := slices.DeleteFunc(domain.PinTokens(tokens), func(t string) bool { return t == pin.token })
-	if pin.on {
-		all = append(all, pin.token)
-	}
-	return domain.Ref{Kind: "setting", ID: "ui.pinned_pages"}, "value", strings.Join(all, ",")
+	return domain.Ref{Kind: "setting", ID: "ui.pinned_pages"}, "value", pageTokenList(tokens, pin.token, pin.on)
 }
 
 // takeBackOrder takes back your own last change of the list. ok is false when there is none.
@@ -150,6 +146,19 @@ func (d *Dispatcher) takeBackOrder(ctx context.Context) (res Result, ok bool, er
 		return Result{}, false, nil
 	}
 	c := changes[at]
+	// Pin and visibility edits live on their own records. Delegate a newer
+	// such edit to the normal undo stack before taking back an older move.
+	if d.ownersHand(ctx) {
+		tree, err := d.store.UndoTree(ctx, 1)
+		if err != nil {
+			return Result{}, false, err
+		}
+		for _, n := range tree.Nodes {
+			if n.ID == tree.CurrentID && n.Seq > c.Seq && navigationChange(n) {
+				return Result{}, false, nil
+			}
+		}
+	}
 	text := c.Before.StringProp("value")
 	if now := view.Text; now != c.After.StringProp("value") {
 		o := domain.ParsePageOrder(now)
@@ -236,10 +245,8 @@ func (d *Dispatcher) dispatchPageOrder(ctx context.Context, actionID string, arg
 	switch actionID {
 	case "page.move":
 		return done(d.movePage(ctx, what, args))
-	case "page.hide":
-		return done(d.hidePage(ctx, what))
-	case "page.unhide":
-		return done(d.unhidePage(ctx, what, strArg(args, "after")))
+	case "page.hide", "page.show", "page.unhide", "page.pin", "page.unpin":
+		return done(d.changePage(ctx, actionID, what, strArg(args, "after")))
 	case "page.group":
 		return done(d.groupPages(ctx, args))
 	case "page.ungroup":
@@ -341,28 +348,7 @@ func (d *Dispatcher) movePage(ctx context.Context, what string, args map[string]
 	})
 }
 
-func (d *Dispatcher) hidePage(ctx context.Context, what string) (Result, error) {
-	rows, err := d.pageRows(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-	l := d.pageOrderView(ctx).Layout(rows)
-	name, err := orderName(l, what)
-	if err != nil {
-		return Result{}, err
-	}
-	title := l.Title(name)
-	if row, ok := l.Row(name); ok {
-		switch row.From {
-		case domain.PagesNew:
-			if err := d.store.NoteOnPage(ctx, row.ID, domain.PageTabClosed(time.Now())); err != nil {
-				return Result{}, err
-			}
-			return Result{Message: "Closed the tab of " + title + ". The page is still in g v"}, nil
-		case domain.PagesPinned:
-			return d.pinPage(ctx, name, title, false, "")
-		}
-	}
+func (d *Dispatcher) hideGroup(ctx context.Context, name, title string) (Result, error) {
 	return d.changeOrder(ctx, nil, func(o *domain.PageOrder, _ domain.PageLayout) (orderEdit, error) {
 		if !o.Hide(name, true) {
 			return orderEdit{say: said(title + " is hidden already")}, nil
@@ -428,12 +414,13 @@ func (d *Dispatcher) unhidePage(ctx context.Context, what, after string) (Result
 
 // unpinnedPage finds a page that is not in the list because it has no pin.
 func (d *Dispatcher) unpinnedPage(ctx context.Context, what string) (token, title string, ok bool) {
-	for _, p := range domain.MorePages() {
-		if (p.Token == what || strings.EqualFold(p.Title, what)) && (p.Setting == "" || d.settingText(ctx, p.Setting) != "false") {
-			return p.Token, p.Title, true
+	for _, p := range append(domain.MainPages(), domain.MorePages()...) {
+		token := cmp.Or(p.Token, p.ID)
+		if (token == what || strings.EqualFold(p.Title, what)) && (p.Setting == "" || d.settingText(ctx, p.Setting) != "false") {
+			return token, p.Title, true
 		}
 	}
-	pages, _ := d.store.List(ctx, domain.Query{Kind: "page", Limit: 500})
+	pages, _ := d.store.List(ctx, domain.Query{Kind: "page"})
 	for _, rec := range pages {
 		if rec.ID == strings.TrimPrefix(what, "page:") || strings.EqualFold(rec.Title(), what) {
 			return "page:" + rec.ID, cmp.Or(rec.Title(), rec.ID), true

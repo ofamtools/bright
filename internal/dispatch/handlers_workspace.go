@@ -200,7 +200,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		list, err := d.pageTabs(ctx)
 		return Result{ActionID: actionID, Message: list.summary(), Data: list}, true, err
 
-	case "page.move", "page.hide", "page.unhide", "page.group", "page.ungroup", "page.order", "page.take_back":
+	case "page.move", "page.hide", "page.show", "page.pin", "page.unpin", "page.unhide", "page.group", "page.ungroup", "page.order", "page.take_back":
 		return d.dispatchPageOrder(ctx, actionID, args)
 
 	case "page.close_tab":

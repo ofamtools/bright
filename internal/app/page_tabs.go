@@ -126,7 +126,7 @@ func (a *App) agentPageTabs() []topTab {
 	var tabs []topTab
 	for _, id := range a.pageTabs.shown() {
 		rec, ok := a.search.pageByID(id)
-		if _, open := domain.PageTabUntil(rec, time.Now(), a.ui.pageTabsKeep()); ok && !rec.BoolProp("pinned") && (open || id == a.openPageID()) {
+		if _, open := domain.PageTabUntil(rec, time.Now(), a.ui.pageTabsKeep()); ok && domain.PageVisible(rec) && !rec.BoolProp("pinned") && (open || id == a.openPageID()) {
 			tabs = append(tabs, a.ui.pageTab(rec, false, pageTabName))
 		}
 	}
@@ -157,7 +157,7 @@ func (a *App) pagesForTabs() (pages []domain.Record, ends time.Time) {
 	now, keep, here := time.Now(), a.ui.pageTabsKeep(), a.openPageID()
 	for _, rec := range a.search.findRecords("page", "") {
 		until, shown := domain.PageTabUntil(rec, now, keep)
-		if rec.BoolProp("pinned") || !shown && (rec.ID != here || domain.PageNewsAt(rec).IsZero()) {
+		if !domain.PageVisible(rec) || rec.BoolProp("pinned") || !shown && (rec.ID != here || domain.PageNewsAt(rec).IsZero()) {
 			continue
 		}
 		if a.ui.pageSign(rec) == "" && shown && (ends.IsZero() || until.Before(ends)) {

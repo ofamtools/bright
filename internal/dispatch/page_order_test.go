@@ -35,7 +35,7 @@ func TestPageOrderForAgents(t *testing.T) {
 		{"page.group", map[string]any{"name": "Every day", "rename": "Daily"}, "Daily is now Every day"},
 		{"page.hide", map[string]any{"page": "Data"}, "Data is hidden"},
 		{"page.unhide", map[string]any{"page": "Data"}, "Data is under Tasks"},
-		{"page.unhide", map[string]any{"page": "Files"}, "Files is first in Pinned"},
+		{"page.unhide", map[string]any{"page": "Files"}, "Files is under"},
 		{"page.ungroup", map[string]any{"group": "Every day"}, "is gone"},
 		{"page.take_back", nil, "nothing"}, // these were not the owner's
 		{"page.order", map[string]any{"reset": true}, "own order"},
