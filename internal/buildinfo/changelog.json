@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.395",
+  "date": "2026-12-31",
+  "summary": "Switch tag work queues & prompts from tasks to checklists + checklist_items",
+  "changes": [
+    {
+      "text": "Switch tag work queues & prompts from tasks to checklists + checklist_items",
+      "look": "Ready/Idle work queues now pull tagged checklists and checklist_items by default (ignoring legacy tasks) and prompt agents to mark items done with mabu checklist_item pick_state."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.394",
   "date": "2026-12-31",
   "summary": "Perf: SQL filter pushdown, auto_vacuum upgrade, About store size, off-UI-loop caches",
