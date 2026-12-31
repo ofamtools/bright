@@ -2,7 +2,6 @@ package release
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -134,14 +133,14 @@ type did struct {
 	taken  struct{ EntryIDs, Titles, Branches, Commits []string }
 	merged mergeAnswer
 	number struct{ Tag string }
-	pushed struct{ Tag, Commit string }
+	pushed struct{ Tag, Commit, Program string }
 	blamed struct{ Breaking []string }
 }
 
 type mergeAnswer struct {
-	Base    string
-	Merged  []string
-	Clashes []struct {
+	Base, Tag string
+	Merged    []string
+	Clashes   []struct {
 		Branch, With, Why string
 		Files             []string
 	}
@@ -210,15 +209,27 @@ func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, tries int
 	for _, s := range steps {
 		action[s.ID] = s.Action
 	}
+	prep, ship := shellRelease(steps)
 	logs := pipeline.ParseStepLogs(run)
 	for i, log := range logs {
 		into := d.answerOf(action[log.ID], log.Status)
+		if log.Status == "passed" && log.ID != "" {
+			switch log.ID {
+			case prep:
+				into = &d.merged
+			case ship:
+				into = &d.pushed
+			}
+		}
 		if into == nil {
 			continue
 		}
-		if json.Unmarshal([]byte(log.Output), into) != nil { // the record keeps only the beginning
-			_ = json.Unmarshal([]byte(pipeline.ReadStepOutput(run.StringProp("artifactsDir"), i, log.ID, log.Name)), into)
+		if !pipeline.DecodeOutput(log.Output, into) { // the record keeps only the beginning
+			pipeline.DecodeOutput(pipeline.ReadStepOutput(run.StringProp("artifactsDir"), i, log.ID, log.Name), into)
 		}
+	}
+	if prep != "" {
+		d.number.Tag = d.merged.Tag
 	}
 	return d, triesIn(steps, logs), true
 }

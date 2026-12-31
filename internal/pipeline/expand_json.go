@@ -9,13 +9,20 @@ import (
 // diagnostic or stderr lines before a trailing JSON block (e.g. scripts combining stderr
 // warnings ahead of a final `{"commit": "..."}` payload).
 func parseJSONOutput(trimmed string) (any, bool) {
+	var decoded any
+	ok := DecodeOutput(trimmed, &decoded)
+	return decoded, ok
+}
+
+// DecodeOutput reads the final JSON result, ignoring any diagnostics before it.
+func DecodeOutput(output string, into any) bool {
+	trimmed := strings.TrimSpace(output)
 	if trimmed == "" {
-		return nil, false
+		return false
 	}
 	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
-		var decoded any
-		if err := json.Unmarshal([]byte(trimmed), &decoded); err == nil {
-			return decoded, true
+		if err := json.Unmarshal([]byte(trimmed), into); err == nil {
+			return true
 		}
 	}
 	for i := len(trimmed) - 1; i >= 0; i-- {
@@ -26,10 +33,9 @@ func parseJSONOutput(trimmed string) (any, bool) {
 		if c != '{' && c != '[' {
 			continue
 		}
-		var decoded any
-		if err := json.Unmarshal([]byte(trimmed[i+1:]), &decoded); err == nil {
-			return decoded, true
+		if err := json.Unmarshal([]byte(trimmed[i+1:]), into); err == nil {
+			return true
 		}
 	}
-	return nil, false
+	return false
 }

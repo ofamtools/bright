@@ -130,6 +130,7 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 	d.guardStarts()
 	d.UseMachine(sysmon.Host{})
 	if eng, ok := pipe.(*pipeline.Engine); ok && eng != nil {
+		eng.SetStepObserver(d.book.StepPassed)
 		eng.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
 			res, err := d.Execute(ctx, actionID, args)
 			return res.Data, err // what came of it also when it failed

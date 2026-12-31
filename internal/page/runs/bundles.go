@@ -30,6 +30,18 @@ func (g *bundle) begun() []run  { return g.ready }
 func (g *bundle) has(runID string) bool {
 	return slices.ContainsFunc(g.all(), func(r run) bool { return r.id() == runID })
 }
+func (g *bundle) tookNothing() bool {
+	if !g.isGroup() || len(g.ready) == 0 {
+		return false
+	}
+	for _, r := range g.ready {
+		if !r.tookNothing() {
+			return false
+		}
+	}
+	return true
+}
+
 func (g *bundle) busy() bool { return slices.ContainsFunc(g.all(), run.live) }
 func (g *bundle) meta() dispatched.RunGroup {
 	if g.isGroup() {

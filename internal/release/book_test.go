@@ -4,14 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -431,5 +434,70 @@ func TestATakeThatFindsNothingIsNoTry(t *testing.T) {
 	l.settle()
 	if rel := l.one(); rel.IntProp("tries") != 1 || l.parts(rel) != "a1 went_back" {
 		t.Errorf("tries=%d parts=%s", rel.IntProp("tries"), l.parts(rel))
+	}
+}
+
+func TestShellReleaseTracksTheQueueAndOnlyShipsAfterPush(t *testing.T) {
+	l, ctx := newLab(t), t.Context()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "scripts", "release", "pipelines.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := store.ParsePipelineFile(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records []domain.Record
+	for _, pipe := range file.Pipelines {
+		if pipe.Ref.ID != "release-what-is-ready" {
+			continue
+		}
+		for _, id := range pipe.Steps {
+			records = append(records, domain.Record{Kind: "step", ID: id, Props: file.Described[id].Props})
+		}
+	}
+	plan := pipeline.StepSpecs(records)
+	prep, ship := shellRelease(plan)
+	if prep != "out-prep" || ship != "out-ship" {
+		t.Fatalf("release contract: %q %q", prep, ship)
+	}
+	l.run("one", map[string]any{"steps": plan})
+	l.b.Took(ctx, "basket", "one", nil)
+	if len(l.all(kindRelease)) != 0 {
+		t.Fatal("empty take opened a release")
+	}
+	l.entry("a", "one", domain.EntryTaken)
+	l.b.Took(ctx, "basket", "one", []string{"a"})
+	run := l.all("run")[0]
+	if run.StringProp("branch") != "fix/a" || run.StringProp("releaseId") != l.one().ID {
+		t.Fatal(run.Props)
+	}
+	index := func(id string) int {
+		return slices.IndexFunc(plan, func(s pipeline.StepSpec) bool { return s.ID == id })
+	}
+	prepared := "fetching\n" + `{"tag":"v1.0.1","base":"base","merged":["fix/a"],"commit":"before-news"}`
+	l.b.StepPassed(ctx, "one", plan, index(prep), prepared)
+	if rel := l.one(); rel.Title() != "v1.0.1: About a" || rel.StringProp("state") != domain.ReleaseAtWork || rel.StringProp("base") != "base" {
+		t.Fatal(rel.Props)
+	}
+	logs := []pipeline.StepResult{{ID: prep, Status: "passed", Output: prepared}, {ID: ship, Status: "running"}}
+	l.set("run", "one", map[string]any{"stepLogs": logs})
+	l.set("queue_entry", "a", map[string]any{"state": domain.EntryDone})
+	l.b.Done(ctx, "one", []string{"a"})
+	if got := l.parts(l.one()); got != "a1 taken" {
+		t.Fatal(got)
+	}
+	program := filepath.Join(l.dir, "program")
+	if err := os.WriteFile(program, []byte("binary"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	shipped := "pushing\n{}\n" + fmt.Sprintf(`{"tag":"v1.0.1","commit":"after-news","program":%q}`, program)
+	l.b.StepPassed(ctx, "one", plan, index(ship), shipped)
+	logs[1].Status, logs[1].Output = "passed", shipped
+	l.set("run", "one", map[string]any{"stepLogs": logs})
+	l.b.StepPassed(ctx, "one", plan, index("out-install"), "installed\n"+`{"version":"v1.0.1"}`)
+	rel := l.one()
+	if rel.StringProp("state") != domain.ReleaseOut || rel.StringProp("tag") != "v1.0.1" || rel.StringProp("commit") != "after-news" || rel.StringProp("installedAt") == "" || l.parts(rel) != "a1 went_out" {
+		t.Fatalf("%v %s", rel.Props, l.parts(rel))
 	}
 }

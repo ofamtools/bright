@@ -210,9 +210,10 @@ func (b *Book) partsOf(ctx context.Context, rel domain.Record, try int) ([]domai
 	return slices.DeleteFunc(parts, func(p domain.Record) bool { return try > 0 && p.IntProp("try") != try }), err
 }
 
-// makesReleases is true for steps that give out a version. What a queue is for stands nowhere else.
+// makesReleases recognizes both catalog actions and a queue that ships a prepared tag.
 func makesReleases(steps []pipeline.StepSpec) bool {
-	return slices.ContainsFunc(steps, func(s pipeline.StepSpec) bool {
+	_, ship := shellRelease(steps)
+	return ship != "" || slices.ContainsFunc(steps, func(s pipeline.StepSpec) bool {
 		return s.Action == "branch.next_tag" || s.Action == "branch.push" && domain.FormatValue(s.Args["tag"]) != ""
 	})
 }

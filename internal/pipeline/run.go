@@ -27,6 +27,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 	e.mu.Lock()
 	wtCreator := e.worktreeCreator
 	gitRunner := e.gitRunner
+	stepPassed := e.stepPassed
 	e.mu.Unlock()
 
 	// Automatic git worktree isolation when enabled and not already running inside a worktree.
@@ -301,6 +302,9 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 					} else {
 						logs[i].AttemptLog = append(logs[i].AttemptLog, fmt.Sprintf("attempt %d: passed", logs[i].Attempts))
 						recordAttempt(&logs[i], "passed", stepWait, nil, cmp.Or(next.answer, "passed"))
+						if stepPassed != nil {
+							stepPassed(ctx, runRec.ID, steps, i, outcome.Output)
+						}
 					}
 					manifest.Steps[i].Status = "passed"
 					WriteManifest(artifactsDir, manifest)

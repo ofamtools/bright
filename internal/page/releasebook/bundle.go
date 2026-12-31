@@ -81,6 +81,14 @@ func (x Bundle) Kind() string {
 	return "Branch"
 }
 
+// SinglePart gives the one branch of a release while it is being made or after it went out.
+func (x Bundle) SinglePart() (domain.Record, bool) {
+	if parts := x.rel.In(); len(parts) == 1 {
+		return parts[0].Record(), true
+	}
+	return domain.Record{}, false
+}
+
 // Finds is every text of it that a search looks through.
 func (x Bundle) Finds() string {
 	if x.Whole() {

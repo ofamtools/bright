@@ -116,7 +116,10 @@
                           {"use": "box"},
                           {"use": "text", "args": {"prop": "count", "tone": "dim", "cut": true}},
                           {"use": "box"},
-                          {"use": "text", "args": {"prop": "says"}}
+                          {"use": "box", "children": [
+                            {"use": "text", "when": "tookNothing", "args": {"text": "Nothing ready in the queue", "tone": "dim"}},
+                            {"use": "text", "when": "!tookNothing", "args": {"prop": "says"}}
+                          ]}
                         ]}
                       ]}
                     ]},
@@ -145,7 +148,10 @@
                       {"use": "box"},
                       {"use": "text", "args": {"prop": "count", "tone": "dim", "cut": true}},
                       {"use": "box"},
-                      {"use": "text", "args": {"prop": "says"}},
+                      {"use": "box", "children": [
+                        {"use": "text", "when": "tookNothing", "args": {"text": "Nothing ready in the queue", "tone": "dim"}},
+                        {"use": "text", "when": "!tookNothing", "args": {"prop": "says"}}
+                      ]},
                       {"use": "box"},
                       {"use": "text", "args": {"prop": "age", "tone": "dim", "cut": true}}
                     ]}

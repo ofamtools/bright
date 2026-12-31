@@ -88,6 +88,7 @@ type Engine struct {
 	store           *store.Store
 	mux             mux.Backend
 	invoker         ActionInvoker
+	stepPassed      func(context.Context, string, []StepSpec, int, string)
 	worktreeCreator WorktreeCreator
 	gitRunner       GitRunner
 	cancels         map[string]context.CancelCauseFunc
@@ -135,6 +136,13 @@ func (e *Engine) SetInvoker(inv ActionInvoker) {
 	e.mu.Lock()
 	e.invoker = inv
 	e.mu.Unlock()
+}
+
+// SetStepObserver receives the original plan and full output of each successful step.
+func (e *Engine) SetStepObserver(fn func(context.Context, string, []StepSpec, int, string)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.stepPassed = fn
 }
 
 // SetWorktreeCreator overrides the git worktree creation command (useful for tests/dry-run).

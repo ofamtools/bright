@@ -2,6 +2,7 @@ package runs
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -285,6 +286,20 @@ func (r run) waitsFor() string {
 		return why
 	}
 	return "starts soon"
+}
+
+// tookNothing distinguishes an empty queue check from a run that shipped something.
+func (r run) tookNothing() bool {
+	if r.st != done || r.rec.StringProp("releaseId") != "" {
+		return false
+	}
+	for i, step := range r.steps {
+		if step.Status == "passed" && r.planned(i).Action == "queue.take" {
+			var result struct{ Answer string }
+			return json.Unmarshal([]byte(step.Output), &result) == nil && result.Answer == "nothing"
+		}
+	}
+	return false
 }
 
 // sentence says in one line how the run is doing.

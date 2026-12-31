@@ -256,6 +256,15 @@ func (p *Page) readList(s page.Snapshot) declarative.Reading {
 					)
 				}
 				v := rowOf(row, p.data)
+				if g, ok := row.ofBundle(); ok && g.whole() && (v.st == done || v.st == working) {
+					if part, ok := g.of.SinglePart(); ok {
+						width := contentW - nameW - pipeW - barW - 21
+						if tall {
+							width = contentW - barW - 12
+						}
+						v.says = v.releaseSentence(s, part, width)
+					}
+				}
 				if g, ok := row.ofBundle(); ok && g.isGroup() {
 					v.name = dispatched.FoldPrefix(p.open[row.id()]) + v.name
 				}
@@ -283,7 +292,7 @@ func (p *Page) readList(s page.Snapshot) declarative.Reading {
 					pipeVal = runewidth.Truncate(pipeVal, pipeW, "…")
 				}
 				return append(base,
-					text("kind", "run"), toned("sign", sign, signTone),
+					text("kind", "run"), flag("tookNothing", v.tookNothing), toned("sign", sign, signTone),
 					flag("hasLabel", v.label != ""), text("label", runewidth.Truncate(v.label, labelledW, "…")),
 					text("title", runewidth.Truncate(v.name, titleW, "…")), text("pipe", pipeVal),
 					declarative.Words("bar", barWords(bar, barW, unit, useGap)...),
@@ -385,8 +394,38 @@ type rowView struct {
 	label, name, kind, says string
 	steps                   []page.StepResult
 	stepLook                func(page.StepResult) (string, string)
+	tookNothing             bool
 	passed                  int
 	last                    time.Time
+}
+
+// Leave room for progress even when the branch or lane has a long name.
+func (v rowView) releaseSentence(s page.Snapshot, part domain.Record, width int) string {
+	branch := part.StringProp("branch")
+	laneName := ""
+	if id := part.StringProp("laneId"); id != "" {
+		if lane, ok := s.Record(domain.Ref{Kind: "lane", ID: id}); ok && lane.Title() != id {
+			laneName = oneLine(lane.Title())
+		}
+	}
+	if branch == v.name {
+		branch = ""
+	}
+	if laneName == v.name {
+		laneName = ""
+	}
+	if width < 1 || branch == "" && laneName == "" {
+		return v.says
+	}
+	var fields []string
+	cell := max(1, (width-6)/3)
+	for _, text := range []string{branch, laneName} {
+		if text != "" {
+			text = runewidth.Truncate(text, cell, "…")
+			fields = append(fields, text+strings.Repeat(" ", max(0, cell-runewidth.StringWidth(text))))
+		}
+	}
+	return strings.Join(append(fields, v.says), " · ")
 }
 
 func rowOf(l line, b board) rowView {
@@ -395,11 +434,12 @@ func rowOf(l line, b board) rowView {
 	if isGroup {
 		r, _ = g.main()
 	}
-	v := rowView{st: r.state(), name: r.name(), kind: r.pipeline(), says: r.sentence(), steps: r.parts(), stepLook: r.stepLookTone, passed: r.passed(), last: r.last()}
+	v := rowView{tookNothing: !isGroup && r.tookNothing(), st: r.state(), name: r.name(), kind: r.pipeline(), says: r.sentence(), steps: r.parts(), stepLook: r.stepLookTone, passed: r.passed(), last: r.last()}
 	if b.grouped() {
 		progress := b.progress(r)
 		v.steps = progress.Steps()
 		if isGroup {
+			v.tookNothing = g.tookNothing()
 			m := g.meta()
 			v.st, v.label, v.name, v.kind, v.says, v.last = g.state(), m.Label, m.Name, m.Kind, g.sentence(progress), g.last()
 		}

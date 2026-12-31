@@ -35,8 +35,10 @@ func (b *Book) took(ctx context.Context, queueID, runID string, entryIDs []strin
 	if err != nil || len(runs) == 0 {
 		return rel, false, err
 	}
+	steps := pipeline.StepsOfRun(ctx, b.store, runs[0])
 	q, err := b.store.Get(ctx, domain.Ref{Kind: "queue", ID: queueID})
-	if err != nil || q.StringProp("repoId") == "" || !makesReleases(pipeline.StepsOfRun(ctx, b.store, runs[0])) {
+	_, ship := shellRelease(steps)
+	if err != nil || q.StringProp("repoId") == "" || !makesReleases(steps) || ship != "" && q.StringProp("runPipelineId") != runs[0].StringProp("pipelineId") {
 		return rel, false, err
 	}
 	rel, known, err := b.ofChain(ctx, runs)
@@ -80,6 +82,16 @@ func (b *Book) took(ctx context.Context, queueID, runID string, entryIDs []strin
 	}
 	if rel, err = b.patch(ctx, rel, repairOf(taken)); err != nil {
 		return rel, false, err
+	}
+	if ship != "" && len(taken) == 1 && rel.StringProp("state") != domain.ReleaseOut {
+		if rel, err = b.patch(ctx, rel, words{summary: taken[0].Title()}.over(rel)); err != nil {
+			return rel, false, err
+		}
+		if runs[0].StringProp("worktreeId") == "" && runs[0].StringProp("worktreePath") == "" && runs[0].StringProp("branch") == "" {
+			if _, err = b.patch(ctx, runs[0], map[string]any{"branch": taken[0].StringProp("branch")}); err != nil {
+				return rel, false, err
+			}
+		}
 	}
 	return rel, true, b.link(ctx, runs[0].Ref(), rel.ID)
 }
@@ -414,6 +426,18 @@ func (b *Book) Done(ctx context.Context, runID string, entryIDs []string) {
 		}
 		if rel, err = b.askGit(ctx, rel); err != nil {
 			return err
+		}
+		// The shipping command calls queue.done before it returns the pushed commit.
+		// A queue.done during preparation still means main already had this branch.
+		if rel.StringProp("state") != domain.ReleaseOut {
+			run, err := b.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
+			if err != nil {
+				return err
+			}
+			_, ship := shellRelease(pipeline.StepsOfRun(ctx, b.store, run))
+			if ship != "" && slices.ContainsFunc(pipeline.ParseStepLogs(run), func(log pipeline.StepResult) bool { return log.ID == ship && log.Status == "running" }) {
+				return nil
+			}
 		}
 		outcome, reason := domain.PartWentOut, ""
 		if rel.StringProp("state") != domain.ReleaseOut {
