@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.411",
+  "date": "2026-12-31",
+  "summary": "Inspector Wave 1a+1c: sideTabs Inspector rows + NounSchema defaults & synthetic records",
+  "changes": [
+    {
+      "text": "Inspector Wave 1a+1c: sideTabs Inspector rows + NounSchema defaults & synthetic records",
+      "look": "Left-rail built-in page rows now inspect as real page records with accurate minor modes, NounSchema automatically merges built-in defaults under persisted customizations, and synthetic live-pane/virtu"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.410",
   "date": "2026-12-31",
   "summary": "Product-Readiness: Fix & clear 3 known-failures tests (4 -> 1)",
