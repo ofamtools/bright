@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.337",
+  "date": "2026-12-31",
+  "summary": "Extraction Wave 4: o-archtest v0.2.0 helpers and duplication guard",
+  "changes": [
+    {
+      "text": "Extraction Wave 4: o-archtest v0.2.0 helpers and duplication guard",
+      "look": "internal/archtest now delegates WalkPackages, SourcePath, ImportNames, Selected, and SortViolations to ofam.dev/o-archtest v0.2.0 (-68 LOC) and guards newly extracted files."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.336",
   "date": "2026-12-31",
   "summary": "Extraction Wave 3: o-tui v0.5.0 keymap resolver, gaps, CanMeet, KeyFor",
