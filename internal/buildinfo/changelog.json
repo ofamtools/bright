@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.340",
+  "date": "2026-12-31",
+  "summary": "Extract Wave 5A libraries (webauth/tls, dedup, motion/nearest/md, kittyimage, github)",
+  "changes": [
+    {
+      "text": "Extract Wave 5A libraries (webauth/tls, dedup, motion/nearest/md, kittyimage, github)",
+      "look": "Deletes ~3.4k LOC of trapped Bright packages now served by o-mdweb v0.2.0, o-hostkit v0.3.0, o-tui v0.6.0, o-term v0.2.0, and o-agentkit v0.4.0 with identical behavior and keys."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.339",
   "date": "2026-12-31",
   "repairOf": "v0.3.338",
