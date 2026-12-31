@@ -409,11 +409,11 @@ func (p *Page) opens() bool {
 func (p *Page) foldHint() string {
 	switch {
 	case p.stop == stopTopics && p.chip == chipAll:
-		return "enter every topic"
+		return "every topic"
 	case p.stop == stopTopics && p.chip == p.topic || p.more != "" && p.more == p.focusedRow():
-		return "enter close it"
+		return "close it"
 	}
-	return "enter open it here"
+	return "open it here"
 }
 
 func (p *Page) focusedRow() string {

@@ -83,7 +83,7 @@ func (v *Preview) record(s page.Snapshot) (domain.Record, bool) {
 func (v *Preview) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if show, ok := in.(page.Show); ok {
 		v.ref, v.scroll, v.maxScroll, v.settled, v.dotBar = show.Record.Ref(), 0, 0, false, false
-		return []page.Effect{page.Status{Text: "Summary preview (space/esc close · enter deep-link · U toggle read · D don't care)"}}
+		return []page.Effect{page.Status{Text: summaryStatus(s)}}
 	}
 	rec, ok := v.record(s)
 	if !ok {
@@ -105,7 +105,7 @@ func (v *Preview) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if in.Kind == "region" {
 			if in.ID == "dots" && v.hasFocusableDots(rec, s) {
 				v.dotBar = true
-				return []page.Effect{page.Status{Text: "Linked items · enter browse · k/esc leave"}}
+				return []page.Effect{page.Status{Text: linkedStatus(s)}}
 			}
 			v.dotBar = false
 			if _, onDot := s.FocusedDot(); onDot {
@@ -134,7 +134,7 @@ func (v *Preview) command(in page.Command, rec domain.Record, s page.Snapshot) [
 			}
 			if v.settled && v.scroll >= v.maxScroll && v.hasFocusableDots(rec, s) {
 				v.dotBar = true
-				return []page.Effect{page.Status{Text: "Linked items · enter browse · k/esc leave"}}
+				return []page.Effect{page.Status{Text: linkedStatus(s)}}
 			}
 			v.scroll = max(0, v.scroll+in.N)
 			return nil
@@ -143,7 +143,7 @@ func (v *Preview) command(in page.Command, rec domain.Record, s page.Snapshot) [
 	case "back":
 		if onDot {
 			if v.dotBar {
-				return []page.Effect{page.DotMotion(0), page.Status{Text: "Linked items · enter browse · k/esc leave"}}
+				return []page.Effect{page.DotMotion(0), page.Status{Text: linkedStatus(s)}}
 			}
 			return []page.Effect{page.DotMotion(0)}
 		}
@@ -173,7 +173,7 @@ func (v *Preview) command(in page.Command, rec domain.Record, s page.Snapshot) [
 			return []page.Effect{page.Close{}, page.OpenDot{Ref: dot.Ref}}
 		}
 		if v.dotBar && v.hasFocusableDots(rec, s) {
-			return []page.Effect{page.DotMotion(1), page.Status{Text: "Linked items inside · h/l step · enter open · esc back"}}
+			return []page.Effect{page.DotMotion(1), page.Status{Text: insideStatus(s)}}
 		}
 		return []page.Effect{page.Close{}, page.Open{Ref: rec.Ref()}}
 	case "read":
@@ -310,7 +310,7 @@ func talkLines(rec domain.Record, w int, s page.Snapshot) []talkLine {
 	if svcs := servicesOf(rec.StringProp("paneId"), s); len(svcs) > 0 {
 		out = append(out, talkLine{}, talkLine{text: "## Running Services"})
 		for _, svc := range svcs {
-			out = append(out, talkLine{text: fmt.Sprintf("- %s: %s (x stop · X ask agent)", svc.Title(), cmp.Or(svc.StringProp("url"), svc.StringProp("command")))})
+			out = append(out, talkLine{text: serviceLine(svc, s)})
 		}
 	}
 	return out
@@ -337,7 +337,7 @@ func bodyLines(rec domain.Record, w int, s page.Snapshot, pills refpill.Set) []t
 	if svcs := servicesOf(rec.StringProp("paneId"), s); len(svcs) > 0 && !strings.Contains(text, "Running Services") {
 		text += "\n\n## Running Services\n"
 		for _, svc := range svcs {
-			text += fmt.Sprintf("- %s: %s (x stop · X ask agent)\n", svc.Title(), cmp.Or(svc.StringProp("url"), svc.StringProp("command")))
+			text += serviceLine(svc, s) + "\n"
 		}
 	}
 	var out []talkLine
@@ -399,14 +399,17 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 		})
 		c.Screen.DrawHLine(f.x, f.dots-1, f.w, pal.Border, pal.Surface)
 		containerFocus := v.dotBar && !onDot
-		hdr, hdrColor, stripBG := "LINKED ITEMS  (,/. step · enter open)", pal.Blue, pal.Surface
+		hdr, hdrColor, stripBG := "LINKED ITEMS"+parens(page.JoinHints(page.Hint("step", dotKeys(s)), page.Hint("open", previewKey(s, "open", 0, "enter")))), pal.Blue, pal.Surface
 		if containerFocus {
-			hdr, hdrColor, stripBG = "LINKED ITEMS · FOCUSED  (enter browse · k/esc leave)", pal.Focus, pal.FocusBg
+			hdr, hdrColor, stripBG = "LINKED ITEMS · FOCUSED"+parens(browseHints(s)), pal.Focus, pal.FocusBg
 			c.Screen.FillRect(render.Rect{X: f.x - 1, Y: f.dots, W: f.w + 1, H: 2}, ' ', pal.Text, pal.FocusBg, 0)
 			c.Screen.SetCell(f.x-1, f.dots, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
 			c.Screen.SetCell(f.x-1, f.dots+1, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
 		} else if onDot {
-			hdr = "LINKED ITEMS · INSIDE  (h/l or ,/. step · enter open · esc leave)"
+			hdr = "LINKED ITEMS · INSIDE" + parens(page.JoinHints(
+				page.HintWith(" or ", "step", stepKeys(s), dotKeys(s)),
+				page.Hint("open", previewKey(s, "open", 0, "enter")),
+				page.Hint("leave", previewKey(s, "back", 0, "esc"))))
 		}
 		c.Screen.DrawTruncated(f.x, f.dots, f.w, hdr, hdrColor, stripBG, vt.AttrBold)
 		dots, opts := s.Dots(rec)
@@ -417,11 +420,87 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 		}
 	}
 
-	footer := "enter deep-link · U toggle read · D don't care · E its view · j/k scroll · ,/. dots · space/esc close"
-	if rec.Kind == "service" {
-		footer = "o open URL · x stop service · X ask agent to stop · enter show · space/esc close"
-	}
+	footer := previewFooter(rec, s)
 	c.Screen.DrawTruncated(f.x, f.footer, f.w, footer, pal.Muted, pal.Surface, 0)
+}
+
+func previewKey(s page.Snapshot, command string, step int, fallback string) string {
+	return page.CommandKey(s, "focus.preview", command, step, fallback)
+}
+
+func dotKeys(s page.Snapshot) string {
+	return page.JoinKeys("/", previewKey(s, "dot", -1, ","), previewKey(s, "dot", 1, "."))
+}
+
+func stepKeys(s page.Snapshot) string {
+	return page.JoinKeys("/", previewKey(s, "step_left", 0, "h"), previewKey(s, "step_right", 0, "l"))
+}
+
+func closeHint(s page.Snapshot) string {
+	return page.Hint("close", previewKey(s, "close", 0, "space"), previewKey(s, "back", 0, "esc"))
+}
+
+func browseHints(s page.Snapshot) string {
+	return page.JoinHints(
+		page.Hint("browse", previewKey(s, "open", 0, "enter")),
+		page.Hint("leave", previewKey(s, "scroll", -1, "k"), previewKey(s, "back", 0, "esc")))
+}
+
+func parens(hints string) string {
+	if hints == "" {
+		return ""
+	}
+	return "  (" + hints + ")"
+}
+
+func summaryStatus(s page.Snapshot) string {
+	hints := page.JoinHints(closeHint(s),
+		page.Hint("deep-link", previewKey(s, "open", 0, "enter")),
+		page.Hint("toggle read", previewKey(s, "read", 0, "U")),
+		page.Hint("don't care", previewKey(s, "ignore", 0, "D")))
+	if hints == "" {
+		return "Summary preview"
+	}
+	return "Summary preview (" + hints + ")"
+}
+
+func linkedStatus(s page.Snapshot) string { return page.JoinHints("Linked items", browseHints(s)) }
+
+func insideStatus(s page.Snapshot) string {
+	return page.JoinHints("Linked items inside",
+		page.Hint("step", stepKeys(s)),
+		page.Hint("open", previewKey(s, "open", 0, "enter")),
+		page.Hint("back", previewKey(s, "back", 0, "esc")))
+}
+
+func serviceLine(svc domain.Record, s page.Snapshot) string {
+	line := fmt.Sprintf("- %s: %s", svc.Title(), cmp.Or(svc.StringProp("url"), svc.StringProp("command")))
+	hints := page.JoinHints(
+		page.Hint("stop", previewKey(s, "stop", 0, "x")),
+		page.Hint("ask agent", previewKey(s, "ask", 0, "X")))
+	if hints == "" {
+		return line
+	}
+	return line + " (" + hints + ")"
+}
+
+func previewFooter(rec domain.Record, s page.Snapshot) string {
+	if rec.Kind == "service" {
+		return page.JoinHints(
+			page.Hint("open URL", previewKey(s, "visit", 0, "o")),
+			page.Hint("stop service", previewKey(s, "stop", 0, "x")),
+			page.Hint("ask agent to stop", previewKey(s, "ask", 0, "X")),
+			page.Hint("show", previewKey(s, "open", 0, "enter")),
+			closeHint(s))
+	}
+	return page.JoinHints(
+		page.Hint("deep-link", previewKey(s, "open", 0, "enter")),
+		page.Hint("toggle read", previewKey(s, "read", 0, "U")),
+		page.Hint("don't care", previewKey(s, "ignore", 0, "D")),
+		page.Hint("its view", previewKey(s, "its_view", 0, "E")),
+		page.Hint("scroll", previewKey(s, "scroll", 1, "j"), previewKey(s, "scroll", -1, "k")),
+		page.Hint("dots", dotKeys(s)),
+		closeHint(s))
 }
 
 func lineStyle(line string, pal render.Palette) (vt.Color, vt.Attr) {

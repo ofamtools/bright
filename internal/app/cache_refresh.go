@@ -53,6 +53,7 @@ func (a *App) refreshCacheIfNeeded() {
 	c.loadPalette(themed, a.ui.settingBool("ui.project_theme", true), pomo)
 	if keys, news := c.newKeys(changed, a.guide.applyMuxLeaderBindings(a.keysForThisVersion(ctx, c.list("binding")))); news {
 		a.keymap.Reload(a.catalog, keys)
+		a.bound.forget()
 	}
 }
 

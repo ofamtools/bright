@@ -543,35 +543,48 @@ func (p *Page) count(s page.Snapshot) string {
 }
 
 func (p *Page) hint(s page.Snapshot) string {
+	key := func(command string, step int, fallback string) string {
+		return page.CommandKey(s, "result", command, step, fallback)
+	}
 	home, run := "", ""
 	if _, name := p.home(s); name != "" {
-		home = " · O all on " + name
+		home = page.Hint("all on "+name, key("home", 0, "O"))
 	}
 	if p.answer.Action != "" {
-		run = " · N run again"
+		run = page.Hint("run again", key("again", 0, "N"))
 		if p.answer.Asks {
-			run += " · V other values"
+			run = page.JoinHints(run, page.Hint("other values", key("values", 0, "V")))
 		}
 	}
+	scroll := page.Hint("scroll", key("scroll", 1, "j"), key("scroll", -1, "k"))
+	find := page.Hint("find", page.ActionKey(s, "ui.search.open", "/"))
+	copied := page.Hint("copy", key("copy", 0, "y"))
 	switch {
 	case p.ask.isOpen():
-		return "The form is for " + p.target + " · esc keeps the list"
+		return page.JoinHints("The form is for "+p.target, page.Hint("keeps the list", "esc"))
 	case p.choice.running() && !p.choice.stopping():
 		return "esc stops the rest · it goes on when you leave this page"
 	case p.view == viewRow || p.reading() && p.body.size() > 0:
-		return "j/k scroll · y copy · esc back to the list"
+		return page.JoinHints(scroll, copied, page.Hint("back to the list", "esc"))
 	case p.reading():
-		return "j/k scroll · / find · y copy" + run + " · esc back"
+		return page.JoinHints(scroll, find, copied, run, page.Hint("back", "esc"))
 	case p.acting():
-		return "h/l choose · enter run · tab back to the rows"
+		return page.JoinHints(
+			page.Hint("choose", key("strip-step", -1, "h"), key("strip-step", 1, "l")),
+			page.Hint("run", key("act", 0, "enter")),
+			page.Hint("back to the rows", key("strip", 0, "tab")))
 	}
-	esc := " · esc back"
+	esc := page.Hint("back", "esc")
 	if p.choice.size() > 0 {
-		esc = fmt.Sprintf(" · esc clears the %d selected", p.choice.size())
+		esc = page.Hint(fmt.Sprintf("clears the %d selected", p.choice.size()), "esc")
 	} else if len(p.past) > 0 {
-		esc = " · esc to " + p.past[len(p.past)-1].answer.Title
+		esc = page.Hint("to "+p.past[len(p.past)-1].answer.Title, "esc")
 	}
-	return "enter open · space select · tab actions · / find" + run + " · J as text" + home + esc
+	return page.JoinHints(
+		page.Hint("open", key("open", 0, "enter")),
+		page.Hint("select", key("select", 0, "space")),
+		page.Hint("actions", key("strip", 0, "tab")),
+		find, run, page.Hint("as text", key("text", 0, "J")), home, esc)
 }
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {

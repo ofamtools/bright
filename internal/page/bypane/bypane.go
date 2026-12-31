@@ -79,6 +79,9 @@ type Page struct {
 	badgeRowsCache           []sections.DocRow
 }
 
+// keysPage names the page to the live keymap.
+const keysPage = "by_pane"
+
 // Spec registers the page. Keys claimed by minor.pane, minor.turn, or focused work/artifact nouns
 // stay in Go; navigation, tab, drawer, and esc keys are in minor.page.by_pane and nestedNav.
 func Spec() page.Spec {

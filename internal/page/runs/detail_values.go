@@ -43,23 +43,27 @@ func (p *Page) readRunView(s page.Snapshot) declarative.Reading {
 		standing += ", " + long(s.Now().Sub(r.last())) + " ago"
 	}
 	dotRows := max(1, dotstrip.RecordRows(r.record(), s))
-	hint := "enter all it said · tab what now"
+	enter := commandKey(s, "enter", "enter")
+	said := page.Hint("all it said", enter)
+	hint := page.JoinHints(said, page.Hint("what now", commandKey(s, "focus", "tab")))
 	if p.side == sideRight {
-		hint = "enter does what is marked · tab steps · o all it said"
+		hint = page.JoinHints(page.Hint("does what is marked", enter),
+			page.Hint("steps", commandKey(s, "focus", "tab")), page.Hint("all it said", commandKey(s, "output", "o")))
 	} else if len(r.choices()) == 0 {
-		hint = "enter all it said"
+		hint = said
 	}
 	if r.agentOpen() {
-		hint += " · v its agent"
+		hint = page.JoinHints(hint, page.Hint("its agent", commandKey(s, "agent", "v")))
 	}
 	if r.live() {
-		hint += " · P pause · x stop"
+		hint = page.JoinHints(hint, page.Hint("pause", commandKey(s, "pause", "P")), page.Hint("stop", commandKey(s, "stop", "x")))
 	}
+	hint = page.JoinHints(hint, page.Hint("change the pipeline", commandKey(s, "change", "e")), page.Hint("back", "esc"))
 	return declarative.Reading{Values: func() []value.Field {
 		return []value.Field{
 			text("runName", r.name()), flag("hasPipe", r.pipeline() != ""), text("pipeName", r.pipeline()),
 			toned("standing", standing, stTone), text("origin", r.origin(s)),
-			text("dotsPad", padLines(dotRows)), text("hint", hint+" · e change the pipeline · esc back"),
+			text("dotsPad", padLines(dotRows)), text("hint", hint),
 		}
 	}}
 }
@@ -224,7 +228,7 @@ func (p *Page) readRunSide(s page.Snapshot) declarative.Reading {
 		add(text("kind", "blank"))
 	}
 	if last, all := p.out.tail(8); p.out.step() == i && all > 0 {
-		addHead("LAST LINES", fmt.Sprintf("%d of %d · o shows all", len(last), all))
+		addHead("LAST LINES", page.JoinHints(fmt.Sprintf("%d of %d", len(last), all), page.Hint("shows all", commandKey(s, "output", "o"))))
 		for _, tl := range last {
 			add(text("kind", "text"), toned("text", tl, "dim"))
 		}
@@ -257,14 +261,17 @@ func wrapCapped(val string, w, most int) []string {
 	return lines
 }
 
-func (p *Page) readOutput(_ page.Snapshot) declarative.Reading {
+func (p *Page) readOutput(s page.Snapshot) declarative.Reading {
 	r, ok := p.onRun()
 	if !ok || p.out.step() >= len(r.parts()) {
 		return declarative.Reading{}
 	}
-	wrapped, hint := p.out.wrapped(), "esc back"
+	wrapped, hint := p.out.wrapped(), page.Hint("back", "esc")
 	if len(wrapped) > 0 {
-		hint = "j k scroll · gg first · G last · esc back"
+		hint = page.JoinHints(
+			page.HintWith(" ", "scroll", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+			page.Hint("first", page.MotionKey(s, "first", 1, "gg")),
+			page.Hint("last", page.MotionKey(s, "last", 1, "G")), hint)
 	}
 	lines := make([]declarative.Line, len(wrapped))
 	for i, l := range wrapped {
@@ -331,7 +338,7 @@ func (p *Page) readChange(s page.Snapshot) declarative.Reading {
 		headH += settingHeight(set, max(10, contentW-labelW-2))
 	}
 	return declarative.Reading{Values: func() []value.Field {
-		return []value.Field{text("pipeName", e.target().name()), text("story", strings.Join(storyLines, "\n")), text("headPad", padLines(headH)), text("starts", starts(e.pipeline(), s)), text("hint", p.changeHint())}
+		return []value.Field{text("pipeName", e.target().name()), text("story", strings.Join(storyLines, "\n")), text("headPad", padLines(headH)), text("starts", starts(e.pipeline(), s)), text("hint", p.changeHint(s))}
 	}}
 }
 
@@ -440,22 +447,32 @@ func (p *Page) readChangeSide(_ page.Snapshot) declarative.Reading {
 	return declarative.Reading{Lines: lines}
 }
 
-func (p *Page) changeHint() string {
+func (p *Page) changeHint(s page.Snapshot) string {
 	e := p.edit
+	enter := commandKey(s, "enter", "enter")
+	back := page.Hint("back", "esc")
 	if set, ok := e.focused(); ok {
-		out := "enter changes it"
+		out := page.Hint("changes it", enter)
 		if len(set.options()) > 0 {
-			out = "h l choices · space sets"
+			out = page.JoinHints(
+				page.HintWith(" ", "choices", page.MotionKey(s, "column", -1, "h"), page.MotionKey(s, "column", 1, "l")),
+				page.Hint("sets", commandKey(s, "space", "space")))
 		}
 		if e.onRight() {
-			return out + " · tab steps · esc back to the steps"
+			return page.JoinHints(out, page.Hint("steps", commandKey(s, "focus", "tab")), page.Hint("back to the steps", "esc"))
 		}
-		return out + " · j k down to the steps · r start it · esc back"
+		return page.JoinHints(out,
+			page.HintWith(" ", "down to the steps", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+			page.Hint("start it", commandKey(s, "again", "r")), back)
 	}
 	if _, ok := e.step(); ok {
-		return "enter its settings · a add a step · J K move it · d take it out · e everything about it · esc back"
+		return page.JoinHints(page.Hint("its settings", enter),
+			page.Hint("add a step", commandKey(s, "add-guided", "a")),
+			page.HintWith(" ", "move it", page.CommandKey(s, keysPage, "move", 1, "J"), page.CommandKey(s, keysPage, "move", -1, "K")),
+			page.Hint("take it out", commandKey(s, "take-out", "d")),
+			page.Hint("everything about it", page.ActionKey(s, "record.set", "e")), back)
 	}
-	return "enter add a step · o add with every field · esc back"
+	return page.JoinHints(page.Hint("add a step", enter), page.Hint("add with every field", commandKey(s, "add", "o")), back)
 }
 
 func starts(id string, s page.Snapshot) string {

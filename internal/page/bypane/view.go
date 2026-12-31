@@ -107,48 +107,77 @@ func (d detail) facts(most int) []fact {
 
 func stateName(state int) string { return [...]string{"needs you", "working", "idle", "closed"}[state] }
 
-func (p *Page) hint() string {
+func (p *Page) hint(s page.Snapshot) string {
+	key := func(command string, step int, fallback string) string {
+		return page.CommandKey(s, keysPage, command, step, fallback)
+	}
+	open := key("open", 0, "enter")
 	if p.side == sideTerminal {
-		return "enter/i attach · [ copy mode · j/k scroll · z zoom · v close · esc panes"
+		return page.JoinHints(
+			page.Hint("attach", open, key("drawer_attach", 0, "i")),
+			page.Hint("copy mode", key("drawer_copy", 0, "[")),
+			page.Hint("scroll", key("drawer_scroll", 1, "j"), key("drawer_scroll", -1, "k")),
+			page.Hint("zoom", key("drawer_zoom", 0, "z")),
+			page.Hint("close", key("toggle_drawer", 0, "v")),
+			page.Hint("panes", "esc"),
+		)
 	}
-	drawer := ""
+	drawer, topics := "", ""
 	if p.drawerAllowed {
-		drawer = " · v terminal"
+		label := "terminal"
 		if p.drawerOpen {
-			drawer = " · v close terminal"
+			label = "close terminal"
 		}
+		drawer = page.Hint(label, key("toggle_drawer", 0, "v"))
 	}
-	rest := drawer + " · a go to pane · t k task · L lane · f " + map[bool]string{true: "every text", false: "only my texts"}[p.mine]
 	if len(p.chips()) > 0 {
-		rest = " · o topics" + rest
+		topics = page.Hint("topics", key("topics", 0, "o"))
 	}
+	rest := page.JoinHints(topics, drawer,
+		page.Hint("go to pane", key("pane", 0, "a")),
+		page.Hint("task", key("task", 0, "t k")),
+		page.Hint("lane", key("lane", 0, "L")),
+		page.Hint(map[bool]string{true: "every text", false: "only my texts"}[p.mine], key("mine", 0, "f")))
 	if p.side == sidePanes {
-		return "j/k pane · enter look inside" + rest
+		return page.JoinHints(
+			page.Hint("pane", page.MotionKey(s, "row", 1, "j"), page.MotionKey(s, "row", -1, "k")),
+			page.Hint("look inside", open), rest)
 	}
-	esc := " · esc panes"
+	esc := page.Hint("panes", "esc")
 	if p.stacked() {
-		esc = " · esc close the topic"
+		esc = page.Hint("close the topic", "esc")
 	} else if p.topic != "" {
-		esc = " · esc every topic"
+		esc = page.Hint("every topic", "esc")
+	}
+	upDown := page.Hint("up, down", key("move", 1, "j"), key("move", -1, "k"))
+	sideways := func(label string) string {
+		return page.Hint(label, key("column", -1, "h"), key("column", 1, "l"))
 	}
 	switch p.stop {
 	case stopTalk:
-		return "h/l older, newer · j/k scroll · space expand" + map[bool]string{true: " · c change topic"}[p.topicsOn()] + esc + rest
+		change := ""
+		if p.topicsOn() {
+			change = page.Hint("change topic", key("fix", 0, "c"))
+		}
+		return page.JoinHints(sideways("older, newer"),
+			page.Hint("scroll", key("move", 1, "j"), key("move", -1, "k")),
+			page.Hint("expand", page.OtherCommandKey(s, keysPage, "open", 0, "space")),
+			change, esc, rest)
 	case stopBadges:
 		if p.det.badgeSectionOn() {
-			return "h/l switch section · enter browse · j/k up, down" + esc + rest
+			return page.JoinHints(sideways("switch section"), page.Hint("browse", open), upDown, esc, rest)
 		}
-		return "h/l badge · enter open it · j/k up, down" + esc + rest
+		return page.JoinHints(sideways("badge"), page.Hint("open it", open), upDown, esc, rest)
 	case stopTopics:
 		if p.asRows() {
-			return p.foldHint() + " · j/k up, down" + esc + rest
+			return page.JoinHints(page.Hint(p.foldHint(), open), upDown, esc, rest)
 		}
-		return "h/l topic · enter show only that · j/k up, down" + esc + rest
+		return page.JoinHints(sideways("topic"), page.Hint("show only that", open), upDown, esc, rest)
 	}
 	if p.opens() {
-		return p.foldHint() + " · j/k up, down" + esc + rest
+		return page.JoinHints(page.Hint(p.foldHint(), open), upDown, esc, rest)
 	}
-	return "enter open it · j/k up, down" + esc + rest
+	return page.JoinHints(page.Hint("open it", open), upDown, esc, rest)
 }
 
 func (p *Page) readPanes(s page.Snapshot) declarative.Reading {
@@ -181,7 +210,7 @@ func (p *Page) pageValues(s page.Snapshot, rows []paneRow) []value.Field {
 	lay := columns(w)
 	fields := []value.Field{
 		text("emptyText", emptyText), flag("single", lay.single), text("side", p.side),
-		text("openCount", fmt.Sprintf("%d open", openCount)), text("hint", p.hint()), text("paneID", p.paneID),
+		text("openCount", fmt.Sprintf("%d open", openCount)), text("hint", p.hint(s)), text("paneID", p.paneID),
 	}
 	if p.det.known() {
 		d := p.det
@@ -532,7 +561,7 @@ func (p *Page) drawStoryLine(at declarative.Place) {
 	p.storyLines[idx].Line().Draw(at.Canvas.Screen, x, at.Rect.Y, w, p.det.about().Color(p.topic, at.Canvas.Palette), at.Canvas.Palette)
 }
 
-func (p *Page) readTalk(page.Snapshot) declarative.Reading {
+func (p *Page) readTalk(s page.Snapshot) declarative.Reading {
 	list, others := p.shown(), len(p.det.said())-len(p.mineOnly())
 	showZoom := p.convoZoomAllowed && p.hasTurns()
 	zoomLabel := " ⤢ Zoom "
@@ -559,7 +588,7 @@ func (p *Page) readTalk(page.Snapshot) declarative.Reading {
 		head = append(head, declarative.Word{Text: fmt.Sprintf("   %d of %d", at+1, len(list)), Tone: "text"})
 		note := talk.StepNote(at, len(list))
 		if p.topic != "" {
-			note = strings.TrimPrefix(note+" · esc every topic", " · ")
+			note = page.JoinHints(note, page.Hint("every topic", "esc"))
 		}
 		if others > 0 {
 			note = strings.TrimPrefix(note+" · ", " · ") + fmt.Sprintf("%d not from you hidden", others)

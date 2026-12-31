@@ -56,6 +56,7 @@ type App struct {
 	store       *store.Store
 	catalog     *catalog.Catalog
 	keymap      *keymap.Resolver
+	bound       boundKeys
 	mux         mux.Backend
 	pipeline    pipeline.Runner
 	scheduler   *scheduler.Engine

@@ -185,9 +185,9 @@ func (p *Page) readList(s page.Snapshot) declarative.Reading {
 		if s.Search() != "" {
 			emptyText = "Nothing has “" + s.Search() + "” in it."
 		}
-		hint := "n new pipeline · / find"
+		hint := page.JoinHints(page.Hint("new pipeline", page.ActionKey(s, "record.create", "n")), findHint(s))
 		if l, ok := p.current(); ok {
-			hint = p.listHint(l)
+			hint = p.listHint(l, s)
 		}
 		return []value.Field{
 			declarative.Words("head", head...), text("emptyText", emptyText), text("hint", hint),
@@ -474,52 +474,71 @@ func rowOf(l line, b board) rowView {
 	return v
 }
 
-func (p *Page) listHint(l line) string {
+// keysPage names the page to the live keymap.
+const keysPage = "pipelines"
+
+func commandKey(s page.Snapshot, command, fallback string) string {
+	return page.CommandKey(s, keysPage, command, 0, fallback)
+}
+
+func findHint(s page.Snapshot) string {
+	return page.Hint("find", page.ActionKey(s, "ui.search.open", "/"))
+}
+
+func (p *Page) listHint(l line, s page.Snapshot) string {
+	hint := func(label, command, fallback string) string {
+		return page.Hint(label, commandKey(s, command, fallback))
+	}
+	space := func(label string) string { return hint(label, "space", "space") }
 	if _, ok := l.ofStep(); ok {
-		return "enter inspect step · space close steps · h parent · / find"
+		return page.JoinHints(hint("inspect step", "enter", "enter"), space("close steps"),
+			page.Hint("parent", page.MotionKey(s, "column", -1, "h")), findHint(s))
 	}
-	fold := "space its steps"
+	fold := space("its steps")
 	if p.open[l.id()] {
-		fold = "space close"
+		fold = space("close")
 	}
+	create := page.Hint("new", page.ActionKey(s, "record.create", "n"))
+	away := page.Hint("put away", page.ActionKey(s, "record.delete", "d"))
 	if g, ok := p.onBundle(); ok {
 		if !p.open[l.id()] {
-			fold = "space its runs"
+			fold = space("its runs")
 		}
-		out := "enter open it · "
+		out := hint("open it", "enter", "enter")
 		if l.isSet() {
 			out = ""
 		}
-		if out += fold; !l.isSet() && g.state() == working {
-			out += " · v its agent · P pause · x stop"
+		out = page.JoinHints(out, fold)
+		if !l.isSet() && g.state() == working {
+			out = page.JoinHints(out, hint("its agent", "agent", "v"), hint("pause", "pause", "P"), hint("stop", "stop", "x"))
 		}
-		return out + " · / find"
+		return page.JoinHints(out, findHint(s))
 	}
 	if r, ok := l.ofRun(); ok {
-		out := "enter open · " + fold
+		out := page.JoinHints(hint("open", "enter", "enter"), fold)
 		switch r.state() {
 		case asking:
-			out += " · a it is good"
+			out = page.JoinHints(out, hint("it is good", "yes", "a"))
 		case stuck:
 			if r.mayNotStart() {
-				out += " · a go on without this step"
+				out = page.JoinHints(out, hint("go on without this step", "yes", "a"))
 			} else {
-				out += " · v answer the agent"
+				out = page.JoinHints(out, hint("answer the agent", "agent", "v"))
 			}
 		case paused:
-			out += " · P go on"
+			out = page.JoinHints(out, hint("go on", "pause", "P"))
 		case working, queued:
-			out += " · v its agent · P pause"
+			out = page.JoinHints(out, hint("its agent", "agent", "v"), hint("pause", "pause", "P"))
 		}
 		if r.live() {
-			out += " · x stop"
+			out = page.JoinHints(out, hint("stop", "stop", "x"))
 		} else {
-			out += " · r run again · d put away"
+			out = page.JoinHints(out, hint("run again", "again", "r"), away)
 		}
-		return out + " · e change · n new · / find"
+		return page.JoinHints(out, hint("change", "change", "e"), create, findHint(s))
 	}
 	if _, ok := l.ofPipe(); ok {
-		return "enter change it · " + fold + " · r start it · n new · d put away · / find"
+		return page.JoinHints(hint("change it", "enter", "enter"), fold, hint("start it", "again", "r"), create, away, findHint(s))
 	}
-	return "enter show or fold them"
+	return hint("show or fold them", "enter", "enter")
 }
