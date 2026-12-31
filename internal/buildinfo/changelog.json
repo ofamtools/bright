@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.366",
+  "date": "2026-12-31",
+  "summary": "Fix Dashboard/AgentTask tests, 10-group settings, agents panic & UI key debt",
+  "changes": [
+    {
+      "text": "Fix Dashboard/AgentTask tests, 10-group settings, agents panic & UI key debt",
+      "look": "Fixes AgentTask inspector hasRead button, Dashboard/Agents test failures, 10-group categories for terminal.guard_agent_escape and store.undo_max_nodes, and tightens ui_key_debt.json."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.365",
   "date": "2026-12-31",
   "summary": "Fix Codex pane.stop leak: bump o-term v0.3.1 (detached process-tree cleanup)",
