@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.390","since":"v0.3.389",
+"settings":[
+{"what":"new","now":{"id":"ui.sandbox_color_legend","title":"Color Code Legend in Binding Sandbox","value":true}}
+,{"what":"new","now":{"id":"ui.sandbox_confirm_destructive","title":"Confirm Before Unbinding or Resetting in Sandbox","value":true}}
+]},
 {"version":"v0.3.389","since":"v0.3.388"},
 {"version":"v0.3.388","since":"v0.3.387",
 "settings":[

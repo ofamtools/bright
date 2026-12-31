@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.390",
+  "date": "2026-12-31",
+  "summary": "Clickable Key Boxes color code legend and destructive reset/unbind confirm",
+  "changes": [
+    {
+      "text": "Clickable Key Boxes color code legend and destructive reset/unbind confirm",
+      "look": "Key Boxes (g ;) now has 5 distinct pill colors with a clickable Color Code Legend bar above the cards (ui.sandbox_color_legend) and asks for confirmation naming the exact key, mode, and action before "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.389",
   "date": "2026-12-31",
   "summary": "Group Contextual Actions and Contextual Palette with sectionhead headers",

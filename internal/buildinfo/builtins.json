@@ -1,4 +1,4 @@
-{"version":"v0.3.389",
+{"version":"v0.3.390",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -1510,6 +1510,8 @@
 ,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
 ,{"id":"ui.runs_stable_pane_order","title":"Pipelines: Stable At Work Order","value":true}
 ,{"id":"ui.sandbox_base_and_overlaps","title":"Base Bindings & Minor Mode Overlaps in Sandbox","value":true}
+,{"id":"ui.sandbox_color_legend","title":"Color Code Legend in Binding Sandbox","value":true}
+,{"id":"ui.sandbox_confirm_destructive","title":"Confirm Before Unbinding or Resetting in Sandbox","value":true}
 ,{"id":"ui.sandbox_keybox_grid","title":"Key Boxes Card Grid in Binding Sandbox","value":true}
 ,{"id":"ui.sandbox_start_view","title":"Binding Sandbox Default View","value":"keyboxes"}
 ,{"id":"ui.schedules_show_services","title":"Show Services on Schedules","value":false}
