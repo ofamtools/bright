@@ -75,3 +75,25 @@ func TestListsSidebarOrderingScopingAndDisplayKnobs(t *testing.T) {
 		t.Fatalf("expected patch on %s, got %#v", lists.SettingSidebar, eff[0])
 	}
 }
+
+func TestListsSidebarFollowsChecklistAtRemovedIndex(t *testing.T) {
+	s := newFakeSnap()
+	for _, id := range []string{"a", "b", "c", "d"} {
+		s.records["checklist"] = append(s.records["checklist"], rec("checklist", id, map[string]any{"title": id}))
+	}
+	spec, _ := Specs()
+	p := spec.New()
+	size := page.Settle{W: 120, H: 24}
+	p.Do(size, s)
+	p.Do(FocusLists(), s)
+	p.Do(page.Select{Index: 2}, s)
+	for _, want := range []string{"d", "b"} {
+		rows := s.records["checklist"]
+		s.records["checklist"] = append(rows[:2:2], rows[3:]...)
+		s.version++
+		p.Do(size, s)
+		if f := p.Facts(s); f.Focused.ID != want || f.Extra["checklistId"] != want {
+			t.Fatalf("after removal focused %s, checklist %s, want %s", f.Focused.ID, f.Extra["checklistId"], want)
+		}
+	}
+}

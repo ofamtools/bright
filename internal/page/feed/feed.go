@@ -219,7 +219,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		cur := clamp(p.cursor, len(sigs))
 		f := page.Facts{
 			Cursor: page.Cursor{
-				At: p.cursor, Size: len(sigs), Chrome: 12, RowHeight: 1,
+				At: cur, Size: len(sigs), Chrome: 12, RowHeight: 1,
 				ViewTop: sc.ViewTop, ViewBottom: sc.ViewBottom, HasViewport: true, InHistory: true,
 			},
 			Editing: p.composing, Caret: at, TextLen: textLen, EditText: p.composer.Text(),
@@ -245,7 +245,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	f := page.Facts{
 		Cursor: page.Cursor{
-			At: p.cursor, Size: len(turns), Chrome: 10, RowHeight: 5,
+			At: cur, Size: len(turns), Chrome: 10, RowHeight: 5,
 			ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
 		},
 		Editing: p.composing, Caret: at, TextLen: textLen, EditText: p.composer.Text(),
@@ -608,6 +608,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) applyFilter(name string, s page.Snapshot) {
+	wasSignals := p.signalsView
 	p.target = domain.Record{}
 	switch name {
 	case "signals":
@@ -638,9 +639,9 @@ func (p *Page) applyFilter(name string, s page.Snapshot) {
 		p.taskOnly = false
 		p.signalsView = false
 	}
-	p.cursor = 0
-	p.scroll = 0
-	p.viewBottom = 0
+	if p.signalsView != wasSignals {
+		p.cursor, p.scroll, p.viewBottom = 0, 0, 0
+	}
 	p.resetSideFocus()
 	if p.lastW >= 30 && p.lastH >= 12 {
 		p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)

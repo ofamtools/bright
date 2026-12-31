@@ -81,13 +81,14 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 
 	if p.signalsView {
 		sigs := p.signalRecords(s)
+		p.cursor = clamp(p.cursor, len(sigs))
 		if len(sigs) == 0 {
 			p.signalsHost.Reset()
 			return
 		}
 		if !replying {
 			p.signalsHost.Do(page.Settle{W: contentW, H: max(4, in.H-yOff), Scrolloff: in.Scrolloff}, s)
-			p.signalsHost.Do(page.Select{Index: clamp(p.cursor, len(sigs))}, s)
+			p.signalsHost.Do(page.Select{Index: p.cursor}, s)
 		}
 		return
 	}
@@ -96,6 +97,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 		yOff += 2
 	}
 	turns := p.filteredTurns(s)
+	p.cursor = clamp(p.cursor, len(turns))
 	if len(turns) == 0 {
 		p.scroll = 0
 		p.viewBottom = 0
@@ -104,7 +106,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	if replying {
 		return
 	}
-	curIdx := clamp(p.cursor, len(turns))
+	curIdx := p.cursor
 	availH := in.H - yOff
 	columns := feedLayoutMode(s) == "columns"
 	cardBoxW := ComputeRowCols(3, yOff, contentW, 6).Card.W

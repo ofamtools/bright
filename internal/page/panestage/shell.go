@@ -39,6 +39,7 @@ type Shell struct {
 	seq         int
 	focus       string
 	navKey      string
+	navIndex    int
 	paneID      string
 	stageTab    string
 	defaultTab  string
@@ -57,6 +58,7 @@ func New(tabIDs ...string) *Shell {
 	s := &Shell{
 		chrome:     panenav.NewChrome(),
 		focus:      FocusNav,
+		navIndex:   -1,
 		stageTab:   def,
 		defaultTab: def,
 		tabIDs:     slices.Clone(tabIDs),
@@ -137,24 +139,30 @@ func (s *Shell) ScrollOver(delta int) { s.overScroll = max(0, s.overScroll+delta
 // Sync reconciles navKey and paneID against list and returns the current row index (-1 if empty).
 func (s *Shell) Sync(list panenav.List) int {
 	if len(list.Items) == 0 {
-		s.navKey, s.paneID = "", ""
+		s.navKey, s.paneID, s.navIndex = "", "", -1
 		return -1
 	}
 	if i := list.RowOfKey(s.navKey); i >= 0 {
+		s.navIndex = i
 		if it := list.Items[i]; !it.IsPage() {
 			s.paneID = it.PaneID
 		}
 		return i
 	}
 	if i := list.RowOfPane(s.paneID); i >= 0 {
-		s.navKey = list.Items[i].Key
+		s.navKey, s.navIndex = list.Items[i].Key, i
 		return i
 	}
-	// A missing selection should not make the unread shortcut the default.
+	// A removed pane leaves the cursor on its successor, or the last row.
+	if s.navIndex >= 0 && s.navKey != "" {
+		s.SelectIndex(s.navIndex, list)
+		return s.navIndex
+	}
+	// Initial selection skips the unread shortcut.
 	i := max(0, slices.IndexFunc(list.Items, func(it panenav.Item) bool {
 		return it.Section != panenav.SecUnread && !it.IsPage()
 	}))
-	s.navKey, s.paneID = list.Items[i].Key, list.Items[i].PaneID
+	s.navKey, s.paneID, s.navIndex = list.Items[i].Key, list.Items[i].PaneID, i
 	return i
 }
 
@@ -165,7 +173,7 @@ func (s *Shell) SelectIndex(idx int, list panenav.List) (panenav.Item, bool) {
 	}
 	idx = max(0, min(idx, len(list.Items)-1))
 	it := list.Items[idx]
-	s.navKey = it.Key
+	s.navKey, s.navIndex = it.Key, idx
 	if !it.IsPage() && it.PaneID != s.paneID {
 		s.paneID = it.PaneID
 		s.overScroll = 0

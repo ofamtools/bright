@@ -8,6 +8,7 @@ import (
 
 func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effect {
 	idx := p.index.of(s)
+	p.settleLists(s)
 	p.settleScreens(modalOpen, s)
 	p.followActive(modalOpen, s)
 	var fv taskFoldView

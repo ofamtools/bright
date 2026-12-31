@@ -228,12 +228,12 @@ func clampVariableTop(top, cursor, total, lines, scrolloff int, pastEnd bool, he
 	return top
 }
 
-// refits says that the rows or the room changed since the last settle. Rows that fit now are then not left
-// out of sight above, also when the list was scrolled past its end.
+// Refit after a resize or growth. On removal keep the viewport, letting the
+// normal past-end clamp move it only as far as the new cursor requires.
 func (l *List) refits(n, lines int) bool {
 	was := [2]int{l.fitRows, l.fitLines}
 	l.fitRows, l.fitLines = n, lines
-	return l.scrollPastEnd && was != [2]int{n, lines}
+	return l.scrollPastEnd && (n > was[0] || lines != was[1])
 }
 
 // Settle fits the list to n rows with room for visible, and keeps the cursor in view

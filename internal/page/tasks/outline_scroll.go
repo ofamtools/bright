@@ -52,7 +52,7 @@ func (o outlineScroll) present(rows outlineLines, pins int) presenter.Collection
 
 // settle brings the task under the cursor into sight.
 func (o *outlineScroll) settle(rows outlineLines, size value.Size, pins int) {
-	if o.pastEnd && (rows.Len() != o.rows || size.H != o.size.H) { // tasks that fit now are not left out of sight above
+	if o.pastEnd && (rows.Len() > o.rows || size.H != o.size.H) { // tasks that fit now are not left out of sight above
 		o.pastEnd = false
 		next, _, _ := o.present(rows, pins).Transition(value.UIMotion{Kind: value.MotionMove, Height: size.H})
 		o.state, o.pastEnd = next.State(), true

@@ -364,3 +364,34 @@ func TestFeedReusesCardsAndRefreshesLiveText(t *testing.T) {
 		t.Fatal("new signal missed")
 	}
 }
+
+func TestFeedKeepsPlaceWhenFocusedCardLeaves(t *testing.T) {
+	turns := make([]domain.Record, 30)
+	for i := range turns {
+		id := fmt.Sprintf("turn-%02d", i)
+		turns[i] = domain.Record{Kind: "turn", ID: id, Props: map[string]any{
+			"prompt": id, "paneId": id, "status": "done", "unread": i != 15,
+		}}
+	}
+	s := fakeSnap{records: map[string][]domain.Record{"turn": turns}, dotFocus: -1}
+	spec, _ := Specs(composer.New())
+	p := spec.New()
+	size := page.Settle{W: 100, H: 30}
+	p.Do(size, s)
+	p.Do(page.Select{Index: 15}, s)
+	top := p.Facts(s).Cursor.ViewTop
+	p.Do(Filter("unread"), s)
+	if f := p.Facts(s); top == 0 || f.Cursor.ViewTop != top || f.Cursor.At != 15 || f.Focused.ID != turns[16].ID {
+		t.Fatalf("filter from top %d: cursor %+v on %s", top, f.Cursor, f.Focused.ID)
+	}
+	p.Do(page.Select{Index: 28}, s)
+	s.records["turn"] = turns[:29]
+	p.Do(size, s)
+	if f := p.Facts(s); f.Cursor.At != 27 || f.Cursor.ViewTop == 0 || f.Focused.ID != turns[28].ID {
+		t.Fatalf("last removed: cursor %+v on %s", f.Cursor, f.Focused.ID)
+	}
+	p.Do(page.Wheel{Delta: -1}, s)
+	if f := p.Facts(s); f.Cursor.At != 26 {
+		t.Fatalf("wheel up after last removed: cursor %+v", f.Cursor)
+	}
+}

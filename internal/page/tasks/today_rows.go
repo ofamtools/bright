@@ -87,8 +87,6 @@ func (p *Page) todayRows(s page.Snapshot, date string) []domain.Record {
 
 func (p *Page) toggleToday(s page.Snapshot) []page.Effect {
 	p.todayOnly = !p.todayOnly
-	p.b.setRawIdx(0)
-	p.oScroll.reset()
 	if !p.todayOnly {
 		return []page.Effect{page.Status{Text: "Tasks Today filter cleared"}}
 	}
@@ -117,7 +115,6 @@ func (p *Page) cycleTodayView(arg string, s page.Snapshot) []page.Effect {
 	}
 	vis := p.visible(s)
 	p.b.selectAt(p.b.at(len(vis)), len(vis))
-	p.oScroll.reset()
 	p.focusHubRow(0)
 	date := cmp.Or(p.todayDate, todayISO(s))
 	view := p.activeTodayView(s)

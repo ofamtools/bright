@@ -217,9 +217,14 @@ func (p *Page) pageOf(taskID string, groups hubGroups, s page.Snapshot) hubPage 
 	return p.openPage(taskID, groups[p.hubTab-1], s)
 }
 
-func (p *Page) turnTo(taskID string, n int) {
-	p.pages[p.pageKey(taskID)] = n
-	p.focusHubRow(0)
+// A new tab starts at the first row. Within the tab, followHubRow keeps
+// the selected record or clamps its previous index after filtering.
+func (p *Page) filterTab(taskID string, tab int) {
+	if p.hubTab != tab {
+		p.hubTab = tab
+		p.focusHubRow(0)
+	}
+	p.pages[p.pageKey(taskID)] = 0
 }
 
 // goToPage opens the next page, the prev one or a page number for the focused section's
@@ -367,9 +372,8 @@ func (p *Page) filterArtifacts(to string, s page.Snapshot) []page.Effect {
 			return []page.Effect{page.Status{Text: "This task has no " + nounPlural(to, s)}}
 		}
 	}
-	p.hubTab = artifactTab
 	p.artifactNoun[t.ID] = nouns[at].kind
-	p.turnTo(t.ID, 0)
+	p.filterTab(t.ID, artifactTab)
 	return nil
 }
 
@@ -393,8 +397,7 @@ func (p *Page) filterThreads(arg string, s page.Snapshot) []page.Effect {
 		panes = nil
 	}
 	p.threadPanes[t.ID] = panes
-	p.hubTab = threadTab
-	p.turnTo(t.ID, 0)
+	p.filterTab(t.ID, threadTab)
 	return []page.Effect{page.Status{Text: "Threads: " + p.threadPanesLabel(t.ID, s)}}
 }
 

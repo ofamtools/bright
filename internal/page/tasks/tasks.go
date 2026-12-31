@@ -22,6 +22,7 @@ type Page struct {
 	b               *board
 	modal           bool
 	activeListID    string
+	listIndex       int
 	listsFocus      bool
 	modalScoped     bool
 	oScroll         outlineScroll

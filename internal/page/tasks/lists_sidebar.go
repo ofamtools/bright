@@ -138,13 +138,33 @@ func (p *Page) selectListID(id string) {
 		return
 	}
 	p.activeListID, p.revealedID, p.screens = id, "", screens{}
+	p.listIndex = -1
 	p.b.selectAt(0, 0)
 	p.oScroll.reset()
 }
 
 func (p *Page) selectListAt(idx int, s page.Snapshot) {
 	if entries := p.listsEntries(s); len(entries) > 0 {
-		p.selectListID(entries[clamp(idx, len(entries))].ID)
+		idx = clamp(idx, len(entries))
+		p.selectListID(entries[idx].ID)
+		p.listIndex = idx
+	}
+}
+
+// Keep the sidebar and task scope on the same checklist after removal.
+func (p *Page) settleLists(s page.Snapshot) {
+	if !p.listsFocus || p.b.isEditing() {
+		return
+	}
+	entries := p.listsEntries(s)
+	if len(entries) == 0 {
+		return
+	}
+	id := p.selectedListID()
+	if i := lists.IndexOf(entries, id); entries[i].ID == id {
+		p.listIndex = i
+	} else if p.listIndex >= 0 && p.activeListID != "" {
+		p.selectListAt(p.listIndex, s)
 	}
 }
 

@@ -374,7 +374,6 @@ func (p *Page) cycleLaneTag(arg string, s page.Snapshot) []page.Effect {
 	switch strings.ToLower(arg) {
 	case everything:
 		delete(p.laneTagFilter, tk.ID)
-		p.focusHubRow(0)
 		return []page.Effect{page.Status{Text: "Lanes tag filter: All"}}
 	case "", "next", "prev":
 		options := append([]string{""}, tags...)
@@ -387,21 +386,17 @@ func (p *Page) cycleLaneTag(arg string, s page.Snapshot) []page.Effect {
 		next := options[cycle(at, cycles.Step(arg), len(options))]
 		if next == "" {
 			delete(p.laneTagFilter, tk.ID)
-			p.focusHubRow(0)
 			return []page.Effect{page.Status{Text: "Lanes tag filter: All"}}
 		}
 		p.laneTagFilter[tk.ID] = next
-		p.focusHubRow(0)
 		return []page.Effect{page.Status{Text: "Lanes tag filter: #" + next}}
 	default:
 		norm := domain.NormalizeTagName(arg)
 		if norm == "" {
 			delete(p.laneTagFilter, tk.ID)
-			p.focusHubRow(0)
 			return []page.Effect{page.Status{Text: "Lanes tag filter: All"}}
 		}
 		p.laneTagFilter[tk.ID] = norm
-		p.focusHubRow(0)
 		return []page.Effect{page.Status{Text: "Lanes tag filter: #" + norm}}
 	}
 }

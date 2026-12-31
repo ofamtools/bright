@@ -603,3 +603,26 @@ func TestScrollPastGoesOnOnlyFromTheLastRow(t *testing.T) {
 		}
 	}
 }
+
+func TestRemovalKeepsPastEndViewport(t *testing.T) {
+	for _, variable := range []bool{false, true} {
+		var l List
+		l.SetScrollPastEnd(true)
+		settle := func(n int) {
+			if variable {
+				l.SettleHeights(n, 10, nil)
+			} else {
+				l.Settle(n, 10)
+			}
+		}
+		l.Select(29, 30)
+		settle(30)
+		l.ScrollPast(5, 30)
+		settle(30)
+		top := l.Top()
+		settle(29)
+		if top != 25 || l.Top() != top || l.At(29) != 28 {
+			t.Fatalf("variable=%t: from top %d to %d, cursor %d", variable, top, l.Top(), l.At(29))
+		}
+	}
+}
