@@ -1,0 +1,69 @@
+{
+  "ID": "splash",
+  "Shape": "page",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "box",
+    "args": {"fill": "bg"},
+    "children": [
+      {
+        "use": "rows",
+        "when": "mode==minimal",
+        "args": {"tracks": ["*", 1, "*"]},
+        "children": [
+          {"use": "box"},
+          {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+            {"use": "box"},
+            {"use": "text", "args": {"text": "✦ mabuchii ✦", "tone": "gold", "weight": "bold", "cut": true}},
+            {"use": "box"}
+          ]},
+          {"use": "box"}
+        ]
+      },
+      {
+        "use": "rows",
+        "when": "mode==compact",
+        "args": {"tracks": ["*", 5, 1, 1, 1, 1, "*"]},
+        "children": [
+          {"use": "box"},
+          {"use": "canvas", "args": {"name": "compact_lantern"}},
+          {"use": "box"},
+          {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+            {"use": "box"}, {"use": "text", "args": {"text": "m a b u c h i i", "tone": "gold", "weight": "bold", "cut": true}}, {"use": "box"}
+          ]},
+          {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+            {"use": "box"}, {"use": "text", "args": {"prop": "bar", "cut": true}}, {"use": "box"}
+          ]},
+          {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+            {"use": "box"}, {"use": "text", "args": {"prop": "status", "tone": "dim", "weight": "italic", "cut": true}}, {"use": "box"}
+          ]},
+          {"use": "box"}
+        ]
+      },
+      {
+        "use": "rows",
+        "when": "mode==full",
+        "args": {"tracks": ["auto", 1, 1, 1, "*"]},
+        "children": [
+          {"use": "box", "args": {"minH": "footerY"}, "children": [{"use": "canvas", "args": {"name": "scene"}}]},
+          {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+            {"use": "box"},
+            {"use": "line", "children": [
+              {"use": "text", "args": {"text": "─ ", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": "✦  m a b u c h i i  ✦", "tone": "gold", "weight": "bold", "cut": true}},
+              {"use": "text", "args": {"text": " ─", "tone": "muted", "cut": true}}
+            ]},
+            {"use": "box"}
+          ]},
+          {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+            {"use": "box"}, {"use": "text", "args": {"prop": "bar", "cut": true}}, {"use": "box"}
+          ]},
+          {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+            {"use": "box"}, {"use": "text", "args": {"prop": "status", "tone": "dim", "weight": "italic", "cut": true}}, {"use": "box"}
+          ]},
+          {"use": "box"}
+        ]
+      }
+    ]
+  }
+}

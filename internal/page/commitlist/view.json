@@ -1,0 +1,43 @@
+{
+  "ID": "commitlist",
+  "Shape": "card",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "grid",
+    "args": {"tracks": [2, "*"]},
+    "children": [
+      {"use": "text", "args": {"prop": "sign", "tone": "orange", "weight": "bold", "cut": true}},
+      {
+        "use": "box",
+        "children": [
+          {
+            "use": "grid",
+            "when": "isHeads",
+            "args": {"gap": 2, "tracks": [7, "*", "0/18@120", "0/14@60", "0/9@96", 4]},
+            "children": [
+              {"use": "text", "args": {"text": "COMMIT", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": "MESSAGE", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": "ON IT", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": "AUTHOR", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": "KIND", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": " AGE", "tone": "muted", "cut": true}}
+            ]
+          },
+          {
+            "use": "grid",
+            "when": "!isHeads",
+            "args": {"gap": 2, "tracks": [7, "*", "0/18@120", "0/14@60", "0/9@96", 4]},
+            "children": [
+              {"use": "text", "args": {"prop": "hash", "tone": "cyan", "cut": true}},
+              {"use": "text", "args": {"prop": "subject", "tone": "text", "weight": {"bold": "bold"}}},
+              {"use": "text", "args": {"prop": "names", "tone": "violet"}},
+              {"use": "text", "args": {"prop": "author", "tone": "dim"}},
+              {"use": "text", "args": {"prop": "kind"}},
+              {"use": "text", "args": {"prop": "age", "tone": "dim", "cut": true}}
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

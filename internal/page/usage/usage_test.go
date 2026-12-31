@@ -28,6 +28,7 @@ func (f fakeSnap) Records(kind string) iter.Seq[domain.Record] {
 func (f fakeSnap) Search() string                          { return f.search }
 func (f fakeSnap) Now() time.Time                          { return f.now }
 func (f fakeSnap) Starred(rec domain.Record) bool          { return rec.BoolProp("starred") }
+func (f fakeSnap) Flag(_ string, fallback bool) bool       { return fallback }
 func (f fakeSnap) FilterMode(string) domain.FilterModeSpec { return domain.FilterModeSpec{} }
 
 func sampleRecords() []domain.Record {

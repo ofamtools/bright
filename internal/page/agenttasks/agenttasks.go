@@ -13,6 +13,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/agenttasks/nested"
 	"ofam.dev/mabuchii/internal/page/cycles"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 )
@@ -39,11 +40,16 @@ const (
 
 // Page holds where the cursor is, what the list leaves out, and what was made of the records.
 type Page struct {
+	host           *declarative.Host
 	rows           list.List
 	filter, sortBy string
 	selected       string
 	side           int
-	w, h           int
+	w, h, listW    int
+	drawAt         int
+	drawHas        bool
+	drawLive       bool
+	drawTask       task
 	detail         [sides]nested.Box // of the lists beside the first one
 
 	stamp, choice string // what tasks and shown were made from
@@ -53,7 +59,7 @@ type Page struct {
 // Spec registers the page. Its keys are the bindings of minor.page.agent_tasks.
 func Spec() page.Spec {
 	return page.Spec{
-		New:    func() page.Page { return &Page{filter: filterAll, sortBy: sortRecent} },
+		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Stepping(cycles.View, "cycle_filter")),
 	}
 }
@@ -132,7 +138,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.side = sideList
 		}
 		p.rows.SetScrollPastEnd(page.ScrollsPastEnd(s))
-		p.rows.SettleWithScrolloff(len(p.shown), max(1, p.places().list.H/cardHeight), in.Scrolloff)
+		p.rows.SettleWithScrolloff(len(p.shown), max(1, p.listHeight()/cardHeight), in.Scrolloff)
 	case page.Select:
 		p.selectRow(in.Index, s)
 	case page.Column:

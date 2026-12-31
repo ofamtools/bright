@@ -1,150 +1,159 @@
 package agenttasks
 
 import (
+	_ "embed"
 	"fmt"
+	"strconv"
 	"strings"
+
+	"github.com/mattn/go-runewidth"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/agenttasks/nested"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
-	"ofam.dev/o-term/vt"
-
-	"github.com/mattn/go-runewidth"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
+
+//go:embed view.json
+var viewRaw []byte
 
 const (
-	cardHeight = 5
-	wideEnough = 90  // for the detail beside the list
-	twoColumns = 104 // for the prompts beside the updates
+	cardHeight  = 5
+	wideEnough  = 90  // for the detail beside the list
+	twoColumns  = 104 // for the prompts beside the updates
+	statusWidth = 9
 )
 
-// areas are where things stand, from the top left of the page. A narrow page has either the list
-// or the detail.
-type areas struct {
-	tiles, chips int
-	list, detail render.Rect
+var text, flag = declarative.Text, declarative.Flag
+
+func newPage() *Page {
+	p := &Page{filter: filterAll, sortBy: sortRecent}
+	p.host = declarative.New(declarative.Spec{
+		View: viewRaw, Arrange: presenter.NewList, MinW: 30, MinH: 12,
+		Read: p.readView, Do: func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false },
+		Painters: map[string]declarative.Painter{
+			"context": func(at declarative.Place) { p.paintNested(at, sideContext) },
+			"updates": func(at declarative.Place) { p.paintNested(at, sideUpdates) },
+		},
+	})
+	return p
 }
 
-func (p *Page) places() areas {
-	a := areas{tiles: -1, chips: 1}
+func (p *Page) listHeight() int {
 	if p.h >= 26 && p.w >= 60 {
-		a.tiles, a.chips = 0, 3
+		return max(0, p.h-5)
 	}
-	top := a.chips + 2
-	body := render.Rect{X: 1, Y: top, W: max(0, p.w-2), H: max(0, p.h-top)}
-	a.list, a.detail = body, render.Rect{}
-	if p.w >= wideEnough {
-		a.list.W = max(40, min(body.W*2/5, 64))
-		a.detail = render.Rect{X: a.list.X + a.list.W + 1, Y: top, W: body.W - a.list.W - 1, H: body.H}
-	} else if p.side != sideList {
-		a.list, a.detail = render.Rect{}, body
-	}
-	return a
+	return max(0, p.h-3)
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	p.w, p.h = c.Area.W, c.Area.H
-	sc, pal := c.Screen, c.Palette
-	sc.FillRect(c.Area, ' ', pal.Text, pal.Bg, 0)
-	if p.w < 30 || p.h < 12 {
-		sc.DrawTruncated(c.Area.X+1, c.Area.Y, p.w-2, "Agent tasks needs more room", pal.Muted, pal.Bg, 0)
-		return
+	p.w, p.h, p.drawLive = c.Area.W, c.Area.H, c.Live
+	p.drawTask, p.drawAt, p.drawHas = p.current(s)
+	p.listW = max(0, p.w-2)
+	if p.w >= wideEnough {
+		p.listW = max(40, min((p.w-2)*2/5, 64))
 	}
-	t, at, ok := p.current(s)
-	a := p.places()
-	at0 := func(r render.Rect) render.Rect { r.X, r.Y = r.X+c.Area.X, r.Y+c.Area.Y; return r }
-	p.drawFilters(sc, c.Area, a, pal)
-	if !ok {
-		why := "No agent task yet. They are found in what you ask agents, once an exchange is over."
-		if len(p.tasks) > 0 {
-			why = "No agent task matches this filter and search."
-		}
-		x := c.Area.X + 2
-		sc.DrawTruncated(x, c.Area.Y+a.list.Y+1, p.w-4, why, pal.Muted, pal.Bg, vt.AttrItalic)
-		sc.DrawBadgeHitZone(x, c.Area.Y+a.list.Y+3, x+p.w-4, "+ New", pal.Text, pal.SurfaceHi, false, "page", zoneDo, "create", 0)
-		return
-	}
-	if a.list.W > 0 {
-		p.drawList(sc, at0(a.list), at, c.Live, s, pal)
-	}
-	if a.detail.W > 0 {
-		p.drawDetail(sc, at0(a.detail), t, a.list.W, c.Live, s, pal)
-	}
+	p.host.Do(page.Settle{W: c.Area.W, H: c.Area.H}, s)
+	p.host.ScrollTop(p.rows.Top())
+	p.host.Draw(c, s)
 }
 
-func (p *Page) drawFilters(sc *render.Screen, area render.Rect, a areas, pal render.Palette) {
-	x, end := area.X+1, area.X+area.W-1
+func (p *Page) readView(s page.Snapshot) declarative.Reading {
+	lines := make([]declarative.Line, len(p.shown))
+	for i, t := range p.shown {
+		idx, item := i, t
+		lines[i] = declarative.Line{
+			Key: item.id(), Height: cardHeight, Record: item.record(),
+			Values: func() []value.Field {
+				glyph, stTone := item.status().Look()
+				paneBadge, paneID, projBadge := "", item.pane(), ""
+				if paneID != "" {
+					paneBadge = " ▸ " + runewidth.Truncate(s.PaneTitle(paneID), max(8, (p.listW-8)/2), "…") + " "
+				}
+				if mark := s.ProjectMark(item.record()); mark.Assigned {
+					projBadge = " " + runewidth.Truncate(mark.Title, max(1, (p.listW-8)/2), "…") + " "
+				}
+				chosen := idx == p.drawAt
+				return []value.Field{
+					flag("cardSel", chosen), flag("cardFocus", chosen && p.drawLive && p.side == sideList),
+					text("cardID", item.id()), flag("starred", item.star()), flag("unread", item.unread()),
+					text("firstLine", domain.FirstLine(item.request())),
+					text("statusBadge", fmt.Sprintf(" %s %-*s ", glyph, statusWidth, item.status().Label())),
+					text("stTone", stTone),
+					text("prompts", fmt.Sprintf("%2d %s", len(item.from()), plural(len(item.from()), "prompt"))),
+					text("age", domain.AgeSince(item.since(), s.Now())),
+					text("paneBadge", paneBadge), text("paneID", paneID), text("projBadge", projBadge),
+				}
+			},
+		}
+	}
+	return declarative.Reading{Lines: lines, Values: p.pageValues}
+}
+
+func (p *Page) pageValues() []value.Field {
 	counts := make([]int, len(filters))
-	figures := 0
 	for i, f := range filters {
 		for _, t := range p.tasks {
 			if t.in(f.id) {
 				counts[i]++
 			}
 		}
-		if f.figure != "" {
-			figures++
-		}
 	}
-	if a.tiles >= 0 {
-		w := (end - x + 1) / figures
-		for i, f := range filters {
-			if f.figure == "" {
-				continue
+	why := "No agent task yet. They are found in what you ask agents, once an exchange is over."
+	if len(p.tasks) > 0 {
+		why = "No agent task matches this filter and search."
+	}
+	detailW, detailH := max(1, p.w-2), max(1, p.listHeight())
+	if p.w >= wideEnough {
+		detailW = max(1, p.w-2-p.listW-1)
+	}
+	fullReq := ""
+	if p.drawHas {
+		if req := p.drawTask.request(); strings.Contains(req, "\n") || runewidth.StringWidth(req) > p.listW-8 {
+			wrapped := render.Wrap(req, max(1, detailW-1))
+			if room := max(1, detailH/4); len(wrapped) > room {
+				wrapped = append(wrapped[:room-1], runewidth.Truncate(wrapped[room-1], max(1, detailW-3), "")+" …")
 			}
-			tile := render.Rect{X: x + i*w, Y: area.Y + a.tiles, W: w - 1, H: 3}
-			sc.DrawCardBoxHitClipped(tile, area, pal.Border, pal.Surface, "page", zoneFilter, f.id, i)
-			sc.DrawTruncated(tile.X+2, tile.Y+1, tile.W-4, fmt.Sprintf("%d %s", counts[i], f.figure), pal.SemanticColor(f.tone), pal.Surface, vt.AttrBold)
+			fullReq = strings.Join(wrapped, "\n")
 		}
 	}
-	y := area.Y + a.chips
+	availH := max(6, detailH-2)
+	if fullReq != "" {
+		availH = max(6, availH-strings.Count(fullReq, "\n")-1)
+	}
+	fields := []value.Field{
+		flag("showTiles", p.h >= 26 && p.w >= 60), text("filter", p.filter), text("sortLabel", " ⇅ "+p.sortBy+" "),
+		flag("empty", !p.drawHas), text("emptyText", why), flag("wide", p.w >= wideEnough), flag("showList", p.side == sideList),
+		flag("showDetail", p.w >= wideEnough || p.side != sideList),
+		flag("hasFullReq", fullReq != ""), text("fullReq", fullReq),
+		text("readLabel", map[bool]string{true: " Mark read ", false: " Mark unread "}[p.drawHas && p.drawTask.unread()]),
+		text("starLabel", map[bool]string{true: " Unstar ", false: " Star "}[p.drawHas && p.drawTask.star()]),
+		flag("twoCols", detailW >= twoColumns),
+		{Name: "updatesH", Value: value.IntOf(max(5, min(availH/2, 4+3*len(p.drawTask.said()))))},
+	}
 	for i, f := range filters {
-		x = sc.DrawFilterChipHitZone(x, y, end, fmt.Sprintf("%s %d", f.label, counts[i]), f.id == p.filter, pal, "page", zoneFilter, f.id, i) + 1
-	}
-	sc.DrawBadgeHitZone(x+1, y, end, "⇅ "+p.sortBy, pal.Text, pal.SurfaceHi, false, "page", zoneDo, "sort", 0)
-}
-
-func (p *Page) drawList(sc *render.Screen, r render.Rect, at int, live bool, s page.Snapshot, pal render.Palette) {
-	for i := p.rows.Top(); i < len(p.shown); i++ {
-		card := render.Rect{X: r.X, Y: r.Y + (i-p.rows.Top())*cardHeight, W: r.W, H: cardHeight}
-		if card.Y+card.H > r.Y+r.H && i > p.rows.Top() {
-			break
-		}
-		p.drawCard(sc, card, r, p.shown[i], i, i == at, live && p.side == sideList, s, pal)
-	}
-}
-
-// drawCard is one request, in the words of the owner, with what its agent said last.
-func (p *Page) drawCard(sc *render.Screen, r, clip render.Rect, t task, i int, chosen, focused bool, s page.Snapshot, pal render.Palette) {
-	border, bg := pal.Border, pal.Surface
-	if chosen {
-		bg = pal.SurfaceHi
-		if border = pal.TextDim; focused {
-			border = pal.Focus
+		fields = append(fields, text("f"+strconv.Itoa(i), fmt.Sprintf(" %s %d ", f.label, counts[i])))
+		if f.figure != "" {
+			fields = append(fields, text("t"+strconv.Itoa(i), fmt.Sprintf("%d %s", counts[i], f.figure)))
 		}
 	}
-	sc.DrawCardBoxHitClipped(r, clip, border, bg, "page", zoneCard, t.id(), i)
-	x, end, y := r.X+2, r.X+r.W-2, r.Y+1
-	sc.DrawStarGutter(x, y, t.star(), bg, pal)
-	if t.unread() {
-		sc.DrawTruncated(x+2, y, 1, "•", pal.Gold, bg, vt.AttrBold)
+	return fields
+}
+
+func (p *Page) paintNested(at declarative.Place, side int) {
+	style := view.StyleOf(at.Snapshot)
+	key := fmt.Sprint(p.stamp, "\n", p.drawTask.id(), style)
+	if side == sideContext {
+		p.detail[side].Draw(at.Canvas.Screen, at.Rect, "CONTEXT & EVIDENCE", zoneContext,
+			at.Canvas.Live && p.side == side, key, nested.Context(p.drawTask.from(), at.Snapshot.PaneTitle, style), at.Canvas.Palette)
+		return
 	}
-	sc.DrawTruncated(x+4, y, end-x-4, domain.FirstLine(t.request()), pal.Text, bg, vt.AttrBold)
-	next := nested.DrawStatus(sc, x+4, y+1, end, t.status(), pal) + 1
-	next = sc.DrawTruncated(next, y+1, end-next, fmt.Sprintf("%2d %s", len(t.from()), plural(len(t.from()), "prompt")), pal.TextDim, bg, 0)
-	if age := domain.AgeSince(t.since(), s.Now()); age != "" && next+1+runewidth.StringWidth(age) <= end {
-		sc.DrawTruncated(end-runewidth.StringWidth(age), y+1, runewidth.StringWidth(age), age, pal.Muted, bg, 0)
-	}
-	next = x + 4
-	if id := t.pane(); id != "" {
-		name := runewidth.Truncate(s.PaneTitle(id), max(8, (end-next)/2), "…")
-		next = sc.DrawBadgeHitZone(next, y+2, end, "▸ "+name, pal.Cyan, pal.Bg, false, "page", zonePane, id, i) + 1
-	}
-	if mark := s.ProjectMark(t.record()); mark.Assigned && next < end {
-		sc.DrawBadge(next, y+2, end, runewidth.Truncate(mark.Title, max(1, end-next-2), "…"), mark.Color, pal.Bg, false)
-	}
+	p.detail[side].Draw(at.Canvas.Screen, at.Rect, "AGENT STATUS UPDATES", zoneUpdates,
+		at.Canvas.Live && p.side == side, key, nested.Updates(p.drawTask.status(), p.drawTask.said()), at.Canvas.Palette)
 }
 
 func plural(n int, word string) string {
@@ -152,48 +161,4 @@ func plural(n int, word string) string {
 		return word
 	}
 	return word + "s"
-}
-
-// drawDetail has what is nested in a request. The request itself stands in the list, so it is
-// written here only where the card cuts it off, or where there is no list beside it.
-func (p *Page) drawDetail(sc *render.Screen, r render.Rect, t task, cardW int, live bool, s page.Snapshot, pal render.Palette) {
-	y, end := r.Y, r.X+r.W
-	if text := t.request(); strings.Contains(text, "\n") || runewidth.StringWidth(text) > cardW-8 {
-		lines := render.Wrap(text, r.W-1)
-		room := max(1, r.H/4)
-		for i, line := range lines[:min(len(lines), room)] {
-			if i == room-1 && len(lines) > room {
-				line = runewidth.Truncate(line, max(1, r.W-3), "") + " …"
-			}
-			sc.DrawTruncated(r.X+1, y, r.W-1, line, pal.Text, pal.Bg, vt.AttrBold)
-			y++
-		}
-	}
-	x := r.X
-	for i, b := range []struct{ do, label string }{
-		{"reply", "Reply"}, {"open_pane", "Open pane"}, {"open_turn", "Open turn"},
-		{"read", map[bool]string{true: "Mark read", false: "Mark unread"}[t.unread()]},
-		{"star", map[bool]string{true: "Unstar", false: "Star"}[t.star()]},
-		{"edit", "Edit"}, {"delete", "Delete"}, {"create", "+ New"},
-	} {
-		fg, bg := pal.Text, pal.SurfaceHi
-		if i == 0 {
-			fg, bg = pal.Bg, pal.Accent
-		}
-		x = sc.DrawBadgeHitZone(x, y, end, b.label, fg, bg, i == 0, "page", zoneDo, b.do, i) + 1
-	}
-	y += 2
-	context, updates := render.Rect{X: r.X, Y: y, W: r.W, H: r.Y + r.H - y}, render.Rect{}
-	if r.W >= twoColumns {
-		context.W = r.W * 3 / 5
-		updates = render.Rect{X: r.X + context.W + 1, Y: y, W: r.W - context.W - 1, H: context.H}
-	} else { // the updates take what they need, at most half, so both are always in sight
-		h := max(5, min(context.H/2, 4+3*len(t.said())))
-		context.H -= h
-		updates = render.Rect{X: r.X, Y: y + context.H, W: r.W, H: h}
-	}
-	style := view.StyleOf(s)
-	key := fmt.Sprint(p.stamp, "\n", t.id(), style)
-	p.detail[sideContext].Draw(sc, context, "CONTEXT & EVIDENCE", zoneContext, live && p.side == sideContext, key, nested.Context(t.from(), s.PaneTitle, style), pal)
-	p.detail[sideUpdates].Draw(sc, updates, "AGENT STATUS UPDATES", zoneUpdates, live && p.side == sideUpdates, key, nested.Updates(t.status(), t.said()), pal)
 }

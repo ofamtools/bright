@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 )
 
@@ -27,6 +29,13 @@ var (
 
 // Page holds private interactive state for the Provider Usage web dashboard.
 type Page struct {
+	host, cardHost, inspHost                      *declarative.Host
+	drawCard                                      domain.UsageCard
+	drawCardW, drawInspW, drawInspH, drawW        int
+	drawCardSel, drawCardFocus, drawStar, drawLiv bool
+	drawNow                                       time.Time
+	drawSearch                                    string
+	starred                                       map[string]bool
 	pane, cursor, cardScroll, inspScroll, inspMax int
 	cols, gridW, gridH                            int
 	statusFilter, sortBy, focusID                 string
@@ -37,7 +46,7 @@ type Page struct {
 
 // Spec registers the Usage page and its normal-mode keys.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return &Page{cols: 1, statusFilter: "all", sortBy: "provider"} }}
+	return page.Spec{New: func() page.Page { return newPage() }}
 }
 
 func (p *Page) WakeAt() time.Time { return p.wake }
@@ -164,15 +173,23 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		}
 	case "card", "card_action":
 		p.pane = paneCards
+		if in.Kind == "card" {
+			if !p.selectID(in.ID) && in.Index >= 0 && in.Index < len(p.items) {
+				p.setCursor(in.Index)
+			}
+			if in.Double && len(p.items) > 0 {
+				return []page.Effect{page.Open{Ref: p.items[p.cursor].Rec.Ref()}}
+			}
+			return nil
+		}
+		if act, id, ok := strings.Cut(in.ID, ":"); ok {
+			p.selectID(id)
+			return p.runRecordAction(act)
+		}
 		if in.Index >= 0 && in.Index < len(p.items) {
 			p.setCursor(in.Index)
 		}
-		if in.Kind == "card_action" {
-			return p.runRecordAction(in.ID)
-		}
-		if in.Double && len(p.items) > 0 {
-			return []page.Effect{page.Open{Ref: p.items[p.cursor].Rec.Ref()}}
-		}
+		return p.runRecordAction(in.ID)
 	case "action":
 		return p.runRecordAction(in.ID)
 	case "inspector":
@@ -214,9 +231,17 @@ func (p *Page) sync(s page.Snapshot) {
 		return
 	}
 	p.all = p.all[:0]
+	if p.starred == nil {
+		p.starred = map[string]bool{}
+	} else {
+		clear(p.starred)
+	}
 	for rec := range s.Records("provider_usage") {
 		if !rec.BoolProp("archived") {
 			p.all = append(p.all, domain.ParseUsageCard(rec))
+			if s.Starred(rec) {
+				p.starred[rec.ID] = true
+			}
 		}
 	}
 	p.kpis = domain.ComputeUsageKPIs(p.all)

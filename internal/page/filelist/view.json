@@ -1,0 +1,137 @@
+{
+  "ID": "filelist",
+  "Shape": "card",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "box",
+    "children": [
+      {
+        "use": "grid",
+        "when": "part==heads",
+        "args": {"tracks": [2, "*"]},
+        "children": [
+          {"use": "box"},
+          {
+            "use": "grid",
+            "when": "!narrow",
+            "args": {"gap": 2, "tracks": ["*", "0/8@88", 6, 5, "0/6@96", "0/16@76/21@110/26@140", "0/12@56", 4]},
+            "children": [
+              {"use": "text", "args": {"text": "FILE", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": "CHANGE", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": " ADDED", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": " GONE", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": "STAGED", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": "CHANGED BY", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": "ONLY HERE", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"text": " AGE", "tone": "muted", "cut": true}}
+            ]
+          }
+        ]
+      },
+      {
+        "use": "grid",
+        "when": "part==row",
+        "args": {"tracks": [2, "*"]},
+        "children": [
+          {"use": "text", "args": {"prop": "sign", "weight": "bold", "cut": true}},
+          {
+            "use": "box",
+            "children": [
+              {
+                "use": "grid",
+                "when": "narrow",
+                "args": {"gap": 2, "tracks": ["*", 6, 5, "1/6@58"]},
+                "children": [
+                  {"use": "text", "args": {"prop": "file", "weight": {"bold": "bold"}, "cut": true}},
+                  {"use": "text", "args": {"prop": "added", "cut": true}},
+                  {"use": "text", "args": {"prop": "removed", "tone": "rose", "cut": true}},
+                  {"use": "text", "args": {"prop": "staged", "tone": "teal", "cut": true}}
+                ]
+              },
+              {
+                "use": "grid",
+                "when": "!narrow",
+                "args": {"gap": 2, "tracks": ["*", "0/8@88", 6, 5, "0/6@96", "0/16@76/21@110/26@140", "0/12@56", 4]},
+                "children": [
+                  {"use": "text", "args": {"prop": "file", "weight": {"bold": "bold"}, "cut": true}},
+                  {"use": "text", "args": {"prop": "change", "cut": true}},
+                  {"use": "text", "args": {"prop": "added", "cut": true}},
+                  {"use": "text", "args": {"prop": "removed", "tone": "rose", "cut": true}},
+                  {"use": "text", "args": {"prop": "staged", "tone": "teal", "cut": true}},
+                  {"use": "text", "args": {"prop": "who"}},
+                  {"use": "text", "args": {"prop": "here"}},
+                  {"use": "text", "args": {"prop": "age", "tone": "dim", "cut": true}}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "use": "box",
+        "when": "part==list_row",
+        "args": {"fill": "focusBg"},
+        "children": [
+          {"use": "text", "args": {"text": "▌", "tone": "focus", "cut": true}}
+        ]
+      },
+      {
+        "use": "box",
+        "when": "part==diff",
+        "args": {"hit": "region", "hitID": "diff"},
+        "children": [
+          {
+            "use": "rows",
+            "args": {"tracks": [1, 1, "*", 1, 1]},
+            "children": [
+              {
+                "use": "grid",
+                "args": {"gap": 2, "tracks": ["*", "auto"]},
+                "children": [
+                  {
+                    "use": "line",
+                    "args": {"gap": 1},
+                    "children": [
+                      {"use": "text", "args": {"prop": "path", "tone": "text", "weight": "bold", "cut": true}},
+                      {"use": "text", "when": "added", "args": {"prop": "added", "tone": "emerald", "cut": true}},
+                      {"use": "text", "when": "removed", "args": {"prop": "removed", "tone": "rose", "cut": true}}
+                    ]
+                  },
+                  {"use": "text", "args": {"prop": "since", "tone": "muted", "cut": true}}
+                ]
+              },
+              {"use": "box"},
+              {
+                "use": "box",
+                "children": [
+                  {"use": "text", "when": "statusMsg", "args": {"prop": "statusMsg", "tone": "muted"}},
+                  {"use": "canvas", "when": "!statusMsg", "args": {"name": "diff_lines"}}
+                ]
+              },
+              {"use": "box"},
+              {"use": "text", "args": {"prop": "footer", "tone": "muted"}}
+            ]
+          }
+        ]
+      },
+      {
+        "use": "box",
+        "when": "part==diff_line",
+        "children": [
+          {"use": "text", "when": "isTitle", "args": {"prop": "title", "tone": "violet"}},
+          {
+            "use": "grid",
+            "when": "!isTitle",
+            "args": {"tracks": [5, 5, 2, "*"]},
+            "children": [
+              {"use": "text", "args": {"prop": "oldNum", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"prop": "newNum", "tone": "muted", "cut": true}},
+              {"use": "text", "args": {"prop": "sign", "cut": true}},
+              {"use": "text", "args": {"prop": "code"}}
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

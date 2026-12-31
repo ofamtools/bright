@@ -1,0 +1,305 @@
+{
+  "page": {
+    "ID": "usage.page",
+    "Shape": "page",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "args": {"fill": "bg"},
+      "children": [
+        {
+          "use": "rows",
+          "when": "!small",
+          "args": {"tracks": [4, 2, "*"]},
+          "children": [
+            {
+              "use": "grid",
+              "args": {"gap": 1, "tracks": ["*", "*", "*", "*"]},
+              "children": [
+                {
+                  "use": "box",
+                  "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1]},
+                  "children": [
+                    {"use": "rows", "args": {"tracks": [1, 1]}, "children": [
+                      {"use": "text", "args": {"text": "TOTAL TOKENS", "tone": "muted", "weight": "bold", "cut": true}},
+                      {"use": "text", "args": {"prop": "kpi0Val", "tone": "cyan", "weight": "bold", "cut": true}}
+                    ]}
+                  ]
+                },
+                {
+                  "use": "box",
+                  "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1]},
+                  "children": [
+                    {"use": "rows", "args": {"tracks": [1, 1]}, "children": [
+                      {"use": "text", "args": {"text": "TURNS (TOTAL / TODAY)", "tone": "muted", "weight": "bold", "cut": true}},
+                      {"use": "text", "args": {"prop": "kpi1Val", "tone": "violet", "weight": "bold", "cut": true}}
+                    ]}
+                  ]
+                },
+                {
+                  "use": "box",
+                  "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1]},
+                  "children": [
+                    {"use": "rows", "args": {"tracks": [1, 1]}, "children": [
+                      {"use": "text", "args": {"text": "PROVIDERS STATUS", "tone": "muted", "weight": "bold", "cut": true}},
+                      {"use": "text", "args": {"prop": "kpi2Val", "weight": "bold", "cut": true}}
+                    ]}
+                  ]
+                },
+                {
+                  "use": "box",
+                  "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1]},
+                  "children": [
+                    {"use": "rows", "args": {"tracks": [1, 1]}, "children": [
+                      {"use": "text", "args": {"text": "LAST SYNCED", "tone": "muted", "weight": "bold", "cut": true}},
+                      {"use": "grid", "args": {"gap": 1, "tracks": ["*", "auto"]}, "children": [
+                        {"use": "text", "args": {"prop": "kpi3Val", "tone": "sky", "weight": "bold", "cut": true}},
+                        {"use": "box", "when": "showRefreshAll", "args": {"fill": "cyan", "hit": "action", "hitID": "refresh_all"}, "children": [
+                          {"use": "text", "args": {"text": " r Refresh All ", "tone": "bg", "weight": "bold", "cut": true}}
+                        ]}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]
+            },
+            {
+              "use": "rows",
+              "args": {"tracks": [1, 1]},
+              "children": [
+                {
+                  "use": "line",
+                  "args": {"gap": 1},
+                  "children": [
+                    {"use": "box", "args": {"hit": "status", "hitID": "all", "fill": {"statusFilter==all": "accent", "": "surface"}}, "children": [{"use": "text", "args": {"prop": "st0", "tone": {"statusFilter==all": "bg", "": "dim"}, "weight": {"statusFilter==all": "bold"}, "cut": true}}]},
+                    {"use": "box", "args": {"hit": "status", "hitID": "ok", "fill": {"statusFilter==ok": "accent", "": "surface"}}, "children": [{"use": "text", "args": {"prop": "st1", "tone": {"statusFilter==ok": "bg", "": "dim"}, "weight": {"statusFilter==ok": "bold"}, "cut": true}}]},
+                    {"use": "box", "args": {"hit": "status", "hitID": "warning", "fill": {"statusFilter==warning": "accent", "": "surface"}}, "children": [{"use": "text", "args": {"prop": "st2", "tone": {"statusFilter==warning": "bg", "": "dim"}, "weight": {"statusFilter==warning": "bold"}, "cut": true}}]},
+                    {"use": "box", "args": {"hit": "status", "hitID": "exhausted", "fill": {"statusFilter==exhausted": "accent", "": "surface"}}, "children": [{"use": "text", "args": {"prop": "st3", "tone": {"statusFilter==exhausted": "bg", "": "dim"}, "weight": {"statusFilter==exhausted": "bold"}, "cut": true}}]},
+                    {"use": "box", "args": {"hit": "status", "hitID": "unknown", "fill": {"statusFilter==unknown": "accent", "": "surface"}}, "children": [{"use": "text", "args": {"prop": "st4", "tone": {"statusFilter==unknown": "bg", "": "dim"}, "weight": {"statusFilter==unknown": "bold"}, "cut": true}}]},
+                    {"use": "box", "when": "searchBadge", "args": {"fill": "amber"}, "children": [{"use": "text", "args": {"prop": "searchBadge", "tone": "bg", "weight": "bold", "cut": true}}]}
+                  ]
+                },
+                {
+                  "use": "line",
+                  "args": {"gap": 1},
+                  "children": [
+                    {"use": "text", "args": {"text": "Sort:", "tone": "muted", "weight": "bold", "cut": true}},
+                    {"use": "box", "args": {"hit": "sort", "hitID": "provider", "fill": {"sortBy==provider": "accent", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Provider ", "tone": {"sortBy==provider": "bg", "": "dim"}, "weight": {"sortBy==provider": "bold"}, "cut": true}}]},
+                    {"use": "box", "args": {"hit": "sort", "hitID": "quota", "fill": {"sortBy==quota": "accent", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Quota % ", "tone": {"sortBy==quota": "bg", "": "dim"}, "weight": {"sortBy==quota": "bold"}, "cut": true}}]},
+                    {"use": "box", "args": {"hit": "sort", "hitID": "tokens", "fill": {"sortBy==tokens": "accent", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Tokens ", "tone": {"sortBy==tokens": "bg", "": "dim"}, "weight": {"sortBy==tokens": "bold"}, "cut": true}}]},
+                    {"use": "box", "args": {"hit": "sort", "hitID": "turns", "fill": {"sortBy==turns": "accent", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Turns ", "tone": {"sortBy==turns": "bg", "": "dim"}, "weight": {"sortBy==turns": "bold"}, "cut": true}}]},
+                    {"use": "text", "when": "width>=80", "args": {"prop": "hints", "tone": "muted"}}
+                  ]
+                }
+              ]
+            },
+            {
+              "use": "box",
+              "children": [
+                {
+                  "use": "grid",
+                  "when": "width>=100",
+                  "args": {"tracks": ["*", 1, "40<42%<999"]},
+                  "children": [
+                    {
+                      "use": "box",
+                      "children": [
+                        {"use": "box", "when": "empty", "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [1, 1, 0, 1]}, "children": [{"use": "text", "args": {"text": "No matching provider usage records. Press f to reset filter or R to refresh.", "tone": "muted"}}]},
+                        {"use": "canvas", "when": "!empty", "args": {"name": "cards"}}
+                      ]
+                    },
+                    {"use": "box"},
+                    {"use": "canvas", "args": {"name": "inspector"}}
+                  ]
+                },
+                {
+                  "use": "rows",
+                  "when": "width<100",
+                  "args": {"tracks": ["11<52%<999", "*"]},
+                  "children": [
+                    {
+                      "use": "box",
+                      "children": [
+                        {"use": "box", "when": "empty", "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [1, 1, 0, 1]}, "children": [{"use": "text", "args": {"text": "No matching provider usage records. Press f to reset filter or R to refresh.", "tone": "muted"}}]},
+                        {"use": "canvas", "when": "!empty", "args": {"name": "cards"}}
+                      ]
+                    },
+                    {"use": "canvas", "args": {"name": "inspector"}}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "card": {
+    "ID": "usage.card",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "args": {
+        "border": "rounded",
+        "tone": {"cardFocus": "focus", "cardSel": "cyan", "": "border"},
+        "fill": {"cardFocus": "focusBg", "cardSel": "surfaceHi", "": "surface"},
+        "hit": "card",
+        "hitID": "cardID",
+        "pad": [0, 1, 0, 1]
+      },
+      "children": [
+        {
+          "use": "rows",
+          "args": {"tracks": [1, 1, 1, 1, 1, 1, 1, 1]},
+          "children": [
+            {
+              "use": "grid",
+              "args": {"tracks": [2, "*", 1, "auto"]},
+              "children": [
+                {"use": "star"},
+                {"use": "text", "args": {"prop": "title", "tone": "text", "weight": "bold"}},
+                {"use": "box"},
+                {"use": "box", "args": {"fill": {"stTone==emerald": "emerald", "stTone==amber": "amber", "stTone==rose": "rose", "stTone==crimson": "crimson", "stTone==cyan": "cyan", "stTone==blue": "blue", "": "muted"}}, "children": [
+                  {"use": "text", "args": {"prop": "statusBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                ]}
+              ]
+            },
+            {
+              "use": "line",
+              "args": {"gap": 1},
+              "children": [
+                {"use": "box", "when": "planBadge", "args": {"fill": "violet"}, "children": [{"use": "text", "args": {"prop": "planBadge", "tone": "bg", "cut": true}}]},
+                {"use": "text", "args": {"prop": "meta", "tone": "muted"}}
+              ]
+            },
+            {
+              "use": "grid",
+              "args": {"tracks": [5, "*", 1, 5]},
+              "children": [
+                {"use": "text", "args": {"text": "Sess", "tone": "dim", "cut": true}},
+                {"use": "text", "args": {"prop": "barSess", "cut": true}},
+                {"use": "box"},
+                {"use": "text", "args": {"prop": "pctSess", "weight": "bold", "cut": true}}
+              ]
+            },
+            {
+              "use": "grid",
+              "args": {"tracks": [5, "*", 1, 5]},
+              "children": [
+                {"use": "text", "args": {"text": "Week", "tone": "dim", "cut": true}},
+                {"use": "text", "args": {"prop": "barWeek", "cut": true}},
+                {"use": "box"},
+                {"use": "text", "args": {"prop": "pctWeek", "weight": "bold", "cut": true}}
+              ]
+            },
+            {
+              "use": "grid",
+              "args": {"tracks": [5, "*", 1, 5]},
+              "children": [
+                {"use": "text", "args": {"text": "Day ", "tone": "dim", "cut": true}},
+                {"use": "text", "args": {"prop": "barDay", "cut": true}},
+                {"use": "box"},
+                {"use": "text", "args": {"prop": "pctDay", "weight": "bold", "cut": true}}
+              ]
+            },
+            {"use": "text", "args": {"prop": "stats", "tone": "cyan", "weight": "bold"}},
+            {"use": "text", "args": {"prop": "resetSync", "tone": "muted"}},
+            {
+              "use": "line",
+              "args": {"gap": 1},
+              "children": [
+                {"use": "box", "args": {"fill": "surfaceHi", "hit": "card_action", "hitID": "actRefresh"}, "children": [{"use": "text", "args": {"text": " r Refresh ", "tone": "text", "cut": true}}]},
+                {"use": "box", "args": {"fill": "surfaceHi", "hit": "card_action", "hitID": "actEdit"}, "children": [{"use": "text", "args": {"text": " e Edit ", "tone": "text", "cut": true}}]},
+                {"use": "box", "args": {"fill": "surfaceHi", "hit": "card_action", "hitID": "actOpen"}, "children": [{"use": "text", "args": {"text": " ↵ Open ", "tone": "text", "cut": true}}]}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "inspector": {
+    "ID": "usage.inspector",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "args": {
+        "border": "rounded",
+        "tone": {"inspFocus": "focus", "": "border"},
+        "fill": "surface",
+        "hit": "inspector",
+        "hitID": "inspector",
+        "pad": [0, 1, 0, 1]
+      },
+      "children": [
+        {"use": "box", "when": "!hasItem", "args": {"pad": [1, 0, 0, 0]}, "children": [
+          {"use": "text", "args": {"text": "Select a provider card to inspect full usage metrics.", "tone": "muted"}}
+        ]},
+        {
+          "use": "rows",
+          "when": "hasItem",
+          "args": {"tracks": [1, 1, "*", 1]},
+          "children": [
+            {
+              "use": "grid",
+              "args": {"tracks": ["*", 1, "auto"]},
+              "children": [
+                {"use": "text", "args": {"prop": "inspTitle", "tone": "text", "weight": "bold"}},
+                {"use": "box"},
+                {"use": "box", "args": {"fill": {"stTone==emerald": "emerald", "stTone==amber": "amber", "stTone==rose": "rose", "stTone==crimson": "crimson", "stTone==cyan": "cyan", "stTone==blue": "blue", "": "muted"}}, "children": [
+                  {"use": "text", "args": {"prop": "statusBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                ]}
+              ]
+            },
+            {
+              "use": "box",
+              "children": [
+                {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+                {"use": "canvas", "args": {"name": "scroll"}}
+              ]
+            },
+            {
+              "use": "list",
+              "args": {"of": "rows"},
+              "children": [
+                {
+                  "use": "box",
+                  "each": "rows",
+                  "when": "!partial",
+                  "children": [
+                    {
+                      "use": "grid",
+                      "when": "isBar",
+                      "args": {"tracks": [12, "*", 1, 15]},
+                      "children": [
+                        {"use": "text", "args": {"prop": "label", "tone": "dim", "cut": true}},
+                        {"use": "text", "args": {"prop": "bar", "cut": true}},
+                        {"use": "box"},
+                        {"use": "text", "args": {"prop": "right", "weight": "bold", "cut": true}}
+                      ]
+                    },
+                    {"use": "text", "when": "!isBar", "args": {"prop": "line", "weight": {"bold": "bold"}}}
+                  ]
+                }
+              ]
+            },
+            {
+              "use": "line",
+              "args": {"gap": 1},
+              "children": [
+                {"use": "box", "args": {"fill": "surfaceHi", "hit": "action", "hitID": "refresh_one"}, "children": [{"use": "text", "args": {"text": " r Refresh ", "tone": "text", "cut": true}}]},
+                {"use": "box", "args": {"fill": "surfaceHi", "hit": "action", "hitID": "refresh_all"}, "children": [{"use": "text", "args": {"text": " R All ", "tone": "text", "cut": true}}]},
+                {"use": "box", "args": {"fill": "surfaceHi", "hit": "action", "hitID": "edit"}, "children": [{"use": "text", "args": {"text": " e Edit ", "tone": "text", "cut": true}}]},
+                {"use": "box", "args": {"fill": "surfaceHi", "hit": "action", "hitID": "new"}, "children": [{"use": "text", "args": {"text": " n New ", "tone": "text", "cut": true}}]},
+                {"use": "box", "args": {"fill": "surfaceHi", "hit": "action", "hitID": "archive"}, "children": [{"use": "text", "args": {"text": " d Archive ", "tone": "text", "cut": true}}]},
+                {"use": "box", "args": {"fill": "surfaceHi", "hit": "action", "hitID": "open"}, "children": [{"use": "text", "args": {"text": " ↵ Show ", "tone": "text", "cut": true}}]}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

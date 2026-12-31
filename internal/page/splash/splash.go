@@ -1,23 +1,32 @@
 // Package splash renders the animated Mabuchii chōchin lantern splash screen
-// with an optional Kitty-graphics hero lantern icon.
+// with an optional Kitty-graphics hero lantern icon. Layout chrome lives in view.json
+// while the swaying lantern and volumetric braille aura paint onto named canvases.
 package splash
 
 import (
+	"cmp"
+	_ "embed"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mattn/go-runewidth"
 
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
+//go:embed view.json
+var viewRaw []byte
+
 const (
-	// FrameCount is the number of frames in one wind-sway and twinkle cycle.
-	FrameCount = len(poses)
-	// FrameInterval is the pacing between animation frames.
-	FrameInterval = 110 * time.Millisecond
+	FrameCount    = len(poses)             // frames in one wind-sway and twinkle cycle
+	FrameInterval = 110 * time.Millisecond // pacing between animation frames
 )
 
 // Style selects the visual preset for the startup splash screen (`ui.splash_style`).
@@ -42,33 +51,16 @@ type swayPose struct {
 	glowPct            int
 }
 
-// The tassel leads the body into each swing. Stagger the changes by a
-// cell and ease the light through both turnarounds and the loop seam.
+// The tassel leads the body into each swing.
 var poses = [...]swayPose{
-	{0, 0, "││", "│  │", "┃  ┃", 100},
-	{0, 0, "││", "│  │", "╲  ╲", 98},
-	{0, 1, "││", "╲  ╲", "╲  ╲", 93},
-	{0, 1, "╲╲", "╲  ╲", "┃  ┃", 85},
-	{1, 1, "╲╲", "│  │", "┃  ┃", 75},
-	{1, 1, "╲╲", "│  │", "┃  ┃", 63},
-	{1, 1, "╲╲", "│  │", "┃  ┃", 50},
-	{1, 1, "╲╲", "│  │", "╱  ╱", 37},
-	{1, 0, "╲╲", "╱  ╱", "╱  ╱", 25},
-	{0, 0, "╲╲", "│  │", "╱  ╱", 15},
-	{0, 0, "││", "│  │", "┃  ┃", 7},
-	{0, 0, "││", "│  │", "┃  ┃", 2},
-	{0, 0, "││", "│  │", "┃  ┃", 0},
-	{0, 0, "││", "│  │", "╱  ╱", 2},
-	{0, -1, "││", "╱  ╱", "╱  ╱", 7},
-	{0, -1, "╱╱", "╱  ╱", "┃  ┃", 15},
-	{-1, -1, "╱╱", "│  │", "┃  ┃", 25},
-	{-1, -1, "╱╱", "│  │", "┃  ┃", 37},
-	{-1, -1, "╱╱", "│  │", "┃  ┃", 50},
-	{-1, -1, "╱╱", "│  │", "╲  ╲", 63},
-	{-1, 0, "╱╱", "╲  ╲", "╲  ╲", 75},
-	{0, 0, "╱╱", "│  │", "╲  ╲", 85},
-	{0, 0, "││", "│  │", "┃  ┃", 93},
-	{0, 0, "││", "│  │", "┃  ┃", 98},
+	{0, 0, "││", "│  │", "┃  ┃", 100}, {0, 0, "││", "│  │", "╲  ╲", 98}, {0, 1, "││", "╲  ╲", "╲  ╲", 93},
+	{0, 1, "╲╲", "╲  ╲", "┃  ┃", 85}, {1, 1, "╲╲", "│  │", "┃  ┃", 75}, {1, 1, "╲╲", "│  │", "┃  ┃", 63},
+	{1, 1, "╲╲", "│  │", "┃  ┃", 50}, {1, 1, "╲╲", "│  │", "╱  ╱", 37}, {1, 0, "╲╲", "╱  ╱", "╱  ╱", 25},
+	{0, 0, "╲╲", "│  │", "╱  ╱", 15}, {0, 0, "││", "│  │", "┃  ┃", 7}, {0, 0, "││", "│  │", "┃  ┃", 2},
+	{0, 0, "││", "│  │", "┃  ┃", 0}, {0, 0, "││", "│  │", "╱  ╱", 2}, {0, -1, "││", "╱  ╱", "╱  ╱", 7},
+	{0, -1, "╱╱", "╱  ╱", "┃  ┃", 15}, {-1, -1, "╱╱", "│  │", "┃  ┃", 25}, {-1, -1, "╱╱", "│  │", "┃  ┃", 37},
+	{-1, -1, "╱╱", "│  │", "┃  ┃", 50}, {-1, -1, "╱╱", "│  │", "╲  ╲", 63}, {-1, 0, "╱╱", "╲  ╲", "╲  ╲", 75},
+	{0, 0, "╱╱", "│  │", "╲  ╲", 85}, {0, 0, "││", "│  │", "┃  ┃", 93}, {0, 0, "││", "│  │", "┃  ┃", 98},
 }
 
 type particle struct {
@@ -99,6 +91,56 @@ type seg struct {
 	attrs vt.Attr
 }
 
+type splashFrame struct {
+	host      *declarative.Host
+	fields    []value.Field
+	frameIdx  int
+	pose      swayPose
+	useImage  bool
+	topY      int
+	imageSlot render.Rect
+}
+
+func (sf *splashFrame) init() {
+	sf.host = declarative.New(declarative.Spec{
+		View: viewRaw, Arrange: presenter.NewList,
+		Do: func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false },
+		Read: func(page.Snapshot) declarative.Reading {
+			return declarative.Reading{Values: func() []value.Field { return sf.fields }}
+		},
+		Painters: map[string]declarative.Painter{"compact_lantern": sf.paintCompactLantern, "scene": sf.paintScene},
+	})
+}
+
+var framePool = sync.Pool{New: func() any { sf := &splashFrame{}; sf.init(); return sf }}
+
+func (sf *splashFrame) paintCompactLantern(at declarative.Place) {
+	scr, area, pal, p := at.Canvas.Screen, at.Rect, at.Canvas.Palette, sf.pose
+	cx, left, bgInner := area.X+area.W/2, area.X+area.W/2-5+p.bodyDx, render.BlendColor(pal.Bg, pal.Amber, 40+6*p.glowPct/100, pal.Bg)
+	drawSegs(scr, area, cx-1, area.Y, pal.Bg, seg{p.cord, pal.Amber, pal.Bg, vt.AttrBold})
+	drawSegs(scr, area, left, area.Y+1, pal.Bg, seg{"╭────────╮", pal.Crimson, pal.Bg, vt.AttrBold})
+	drawSegs(scr, area, left, area.Y+2, pal.Bg,
+		seg{"│", pal.Crimson, pal.Bg, vt.AttrBold}, seg{" ══", pal.Amber, bgInner, vt.AttrBold},
+		seg{"灯", pal.Gold, bgInner, vt.AttrBold}, seg{"══ ", pal.Amber, bgInner, vt.AttrBold}, seg{"│", pal.Crimson, pal.Bg, vt.AttrBold})
+	drawSegs(scr, area, left, area.Y+3, pal.Bg, seg{"╰────────╯", pal.Crimson, pal.Bg, vt.AttrBold})
+	drawSegs(scr, area, cx-2+p.tailDx, area.Y+4, pal.Bg, seg{p.tail1, pal.Rose, pal.Bg, vt.AttrBold})
+}
+
+func (sf *splashFrame) paintScene(at declarative.Place) {
+	scr, area, pal, p := at.Canvas.Screen, at.Rect, at.Canvas.Palette, sf.pose
+	cx := area.X + area.W/2
+	if sf.useImage {
+		drawLanternAura(scr, area, sf.imageSlot, pal, p.glowPct)
+		drawEmbers(scr, area, cx, sf.imageSlot.Y+1, sf.imageSlot, pal, sf.frameIdx, p.glowPct)
+		scr.FillRect(sf.imageSlot, ' ', pal.Text, pal.Bg, 0)
+		return
+	}
+	lanternBox := render.Rect{X: cx - 10 + p.bodyDx, Y: sf.topY + 2, W: 20, H: 9}
+	drawLanternAura(scr, area, lanternBox, pal, p.glowPct)
+	drawEmbers(scr, area, cx, sf.topY, lanternBox, pal, sf.frameIdx, p.glowPct)
+	drawHeroLantern(scr, area, cx, sf.topY, pal, p)
+}
+
 // ParseStyle normalizes a ui.splash_style setting string into a Style value.
 func ParseStyle(raw string) Style {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
@@ -112,70 +154,77 @@ func ParseStyle(raw string) Style {
 }
 
 // Draw paints one centered frame of the Mabuchii lantern splash into area.
-// progress is in [0, 1] and drives the subtle bottom glow indicator.
 func Draw(scr *render.Screen, area render.Rect, pal render.Palette, frame int, progress float64) {
 	DrawWith(scr, area, pal, frame, progress, Options{Style: StyleAuto})
 }
 
 // DrawWith paints one frame of the splash screen using opts. When opts.UseImage is true
-// and the terminal is large enough, it reserves a clean blank rectangle for the custom
-// Kitty-graphics lantern PNG and returns (slot, true).
+// and the terminal is large enough, it reserves a clean blank rectangle for the Kitty PNG.
 func DrawWith(scr *render.Screen, area render.Rect, pal render.Palette, frame int, progress float64, opts Options) (render.Rect, bool) {
 	if scr == nil || area.W <= 0 || area.H <= 0 {
 		return render.Rect{}, false
 	}
-	scr.FillRect(area, ' ', pal.Text, pal.Bg, 0)
-	if area.W < 22 || area.H < 10 {
-		drawCentered(scr, area, area.Y+area.H/2, pal.Bg, seg{"✦ mabuchii ✦", pal.Gold, pal.Bg, vt.AttrBold})
-		return render.Rect{}, false
-	}
+	sf := framePool.Get().(*splashFrame)
+	defer framePool.Put(sf)
+	return sf.draw(scr, area, pal, frame, progress, opts)
+}
+
+func (sf *splashFrame) draw(scr *render.Screen, area render.Rect, pal render.Palette, frame int, progress float64, opts Options) (render.Rect, bool) {
+	defer func() { sf.fields = nil }()
 	f := ((frame % FrameCount) + FrameCount) % FrameCount
 	p := poses[f]
-	style := ParseStyle(string(opts.Style))
-	if area.H < 20 || area.W < 42 {
-		drawCompact(scr, area, pal, p, progress, opts.Status)
-		return render.Rect{}, false
-	}
-
-	cx := area.X + area.W/2
-	if opts.UseImage && style == StyleAuto {
-		imgH := 12
-		if area.H >= 24 && area.W >= 64 {
-			imgH = 13
+	sf.frameIdx, sf.pose, sf.useImage, sf.imageSlot = f, p, false, render.Rect{}
+	status, clamped := cmp.Or(strings.TrimSpace(opts.Status), "press any key or click to continue"), max(0.0, min(1.0, progress))
+	switch {
+	case area.W < 22 || area.H < 10:
+		sf.fields = []value.Field{declarative.Text("mode", "minimal")}
+	case area.H < 20 || area.W < 42:
+		barW := min(18, max(8, area.W-12))
+		lit := int(clamped*float64(barW) + 0.5)
+		sf.fields = []value.Field{
+			declarative.Text("mode", "compact"), declarative.Text("status", status),
+			declarative.Words("bar", declarative.Word{Text: strings.Repeat("━", lit), Tone: "amber", Bold: true, Cut: true}, declarative.Word{Text: strings.Repeat("─", barW-lit), Tone: "border", Cut: true}),
 		}
-		imgW := imgH * 2
-		imgTop := area.Y + max(0, (area.H-(imgH+4))/2)
-		slot := render.Rect{X: cx - imgW/2 + p.bodyDx, Y: imgTop, W: imgW, H: imgH}
-		drawLanternAura(scr, area, slot, pal, p.glowPct)
-		drawEmbers(scr, area, cx, imgTop+1, slot, pal, f, p.glowPct)
-		scr.FillRect(slot, ' ', pal.Text, pal.Bg, 0)
-		drawBrandFooter(scr, area, imgTop+imgH+1, pal, progress, opts.Status)
-		return slot, true
+	default:
+		cx, footerY := area.X+area.W/2, 0
+		if opts.UseImage && ParseStyle(string(opts.Style)) == StyleAuto {
+			imgH := 12
+			if area.H >= 24 && area.W >= 64 {
+				imgH = 13
+			}
+			imgW, imgTop := imgH*2, area.Y+max(0, (area.H-(imgH+4))/2)
+			sf.useImage, sf.imageSlot = true, render.Rect{X: cx - imgW/2 + p.bodyDx, Y: imgTop, W: imgW, H: imgH}
+			footerY = imgTop + imgH + 1 - area.Y
+		} else {
+			sf.topY = area.Y + max(0, (area.H-18)/2)
+			footerY = sf.topY + 15 - area.Y
+		}
+		barW, barTone := min(26, max(10, area.W-18)), "amber"
+		if clamped >= 1.0 {
+			barTone = "gold"
+		}
+		lit := int(clamped*float64(barW) + 0.5)
+		sf.fields = []value.Field{
+			declarative.Text("mode", "full"), {Name: "footerY", Value: value.IntOf(max(0, footerY))}, declarative.Text("status", status),
+			declarative.Words("bar",
+				declarative.Word{Text: strings.Repeat("━", lit), Tone: barTone, Bold: true, Cut: true},
+				declarative.Word{Text: strings.Repeat("─", barW-lit), Tone: "border", Cut: true},
+				declarative.Word{Text: fmt.Sprintf(" %3d%%", int(clamped*100+0.5)), Tone: "dim", Cut: true},
+			),
+		}
 	}
-
-	topY := area.Y + max(0, (area.H-18)/2)
-	lanternBox := render.Rect{X: cx - 10 + p.bodyDx, Y: topY + 2, W: 20, H: 9}
-	drawLanternAura(scr, area, lanternBox, pal, p.glowPct)
-	drawEmbers(scr, area, cx, topY, lanternBox, pal, f, p.glowPct)
-	drawHeroLantern(scr, area, cx, topY, pal, p)
-	drawBrandFooter(scr, area, topY+15, pal, progress, opts.Status)
-	return render.Rect{}, false
+	sf.host.Draw(page.Canvas{Screen: scr, Area: area, Palette: pal, Live: true}, nil)
+	return sf.imageSlot, sf.useImage
 }
 
 // drawHeroLantern paints the 20-cell wide, 14-row tall glowing chōchin lantern.
-// Every single row has an even display width centered on [cx-1, cx] so the
-// double-width `灯` crest sits at dead center with zero right-side drift.
 func drawHeroLantern(scr *render.Screen, area render.Rect, cx, topY int, pal render.Palette, p swayPose) {
 	lacquer, rib := pal.Crimson, pal.Orange
 	capFill := render.BlendColor(pal.Bg, pal.Crimson, 72, pal.Crimson)
 	glow := render.BlendColor(pal.Amber, pal.Gold, p.glowPct, pal.Gold)
 	core := render.BlendColor(pal.Gold, pal.Text, p.glowPct, pal.Gold)
-	innerPct, heartPct := 48+6*p.glowPct/100, 56+10*p.glowPct/100
-	bgEdge := render.BlendColor(pal.Bg, pal.Crimson, 24, pal.Bg)
-	bgMid := render.BlendColor(pal.Bg, pal.Orange, 36, pal.Bg)
-	bgInner := render.BlendColor(pal.Bg, pal.Amber, innerPct, pal.Bg)
-	bgHeart := render.BlendColor(pal.Bg, pal.Gold, heartPct, pal.Bg)
-
+	bgEdge, bgMid := render.BlendColor(pal.Bg, pal.Crimson, 24, pal.Bg), render.BlendColor(pal.Bg, pal.Orange, 36, pal.Bg)
+	bgInner, bgHeart := render.BlendColor(pal.Bg, pal.Amber, 48+6*p.glowPct/100, pal.Bg), render.BlendColor(pal.Bg, pal.Gold, 56+10*p.glowPct/100, pal.Bg)
 	row := func(x, dy int, parts ...seg) { drawSegs(scr, area, x, topY+dy, pal.Bg, parts...) }
 	left, tx := cx-10+p.bodyDx, cx-2+p.tailDx
 
@@ -203,14 +252,12 @@ func drawHeroLantern(scr *render.Screen, area render.Rect, cx, topY int, pal ren
 	row(tx, 13, seg{p.tail2, pal.Rose, pal.Bg, 0})
 }
 
-func drawEmbers(scr *render.Screen, area render.Rect, cx, topY int, avoid render.Rect, pal render.Palette, f int, glowPct int) {
+func drawEmbers(scr *render.Screen, area render.Rect, cx, topY int, avoid render.Rect, pal render.Palette, f, glowPct int) {
 	warm := render.BlendColor(pal.Amber, pal.Gold, glowPct, pal.Gold)
 	for _, pt := range windParticles[f*len(windParticles)/FrameCount] {
 		px, py := cx+pt.dx, topY+pt.dy
-		if px < area.X || px >= area.X+area.W || py < area.Y || py >= area.Y+area.H {
-			continue
-		}
-		if px >= avoid.X && px < avoid.X+avoid.W && py >= avoid.Y && py < avoid.Y+avoid.H {
+		if px < area.X || px >= area.X+area.W || py < area.Y || py >= area.Y+area.H ||
+			(px >= avoid.X && px < avoid.X+avoid.W && py >= avoid.Y && py < avoid.Y+avoid.H) {
 			continue
 		}
 		fg := pal.TextDim
@@ -219,65 +266,6 @@ func drawEmbers(scr *render.Screen, area render.Rect, cx, topY int, avoid render
 		}
 		putRune(scr, px, py, pt.ch, fg, pal.Bg, 0)
 	}
-}
-
-func drawBrandFooter(scr *render.Screen, area render.Rect, y int, pal render.Palette, progress float64, status string) {
-	drawCentered(scr, area, y, pal.Bg,
-		seg{"─ ", pal.Muted, pal.Bg, 0}, seg{"✦", pal.Gold, pal.Bg, vt.AttrBold}, seg{"  ", pal.Bg, pal.Bg, 0},
-		seg{"m a b u c h i i", pal.Gold, pal.Bg, vt.AttrBold},
-		seg{"  ", pal.Bg, pal.Bg, 0}, seg{"✦", pal.Gold, pal.Bg, vt.AttrBold}, seg{" ─", pal.Muted, pal.Bg, 0},
-	)
-	clamped := max(0.0, min(1.0, progress))
-	barW := min(26, max(10, area.W-18))
-	lit := int(clamped*float64(barW) + 0.5)
-	barCol := pal.Amber
-	if clamped >= 1.0 {
-		barCol = pal.Gold
-	}
-	pct := fmt.Sprintf(" %3d%%", int(clamped*100+0.5))
-	drawCentered(scr, area, y+1, pal.Bg,
-		seg{strings.Repeat("━", lit), barCol, pal.Bg, vt.AttrBold},
-		seg{strings.Repeat("─", barW-lit), pal.Border, pal.Bg, 0},
-		seg{pct, pal.TextDim, pal.Bg, 0},
-	)
-	if strings.TrimSpace(status) == "" {
-		status = "press any key or click to continue"
-	}
-	drawCentered(scr, area, y+2, pal.Bg, seg{status, pal.TextDim, pal.Bg, vt.AttrItalic})
-}
-
-func drawCompact(scr *render.Screen, area render.Rect, pal render.Palette, p swayPose, progress float64, status string) {
-	cx := area.X + area.W/2
-	topY := area.Y + max(0, (area.H-9)/2)
-	bgInner := render.BlendColor(pal.Bg, pal.Amber, 40+6*p.glowPct/100, pal.Bg)
-	left := cx - 5 + p.bodyDx
-	drawSegs(scr, area, cx-1, topY, pal.Bg, seg{p.cord, pal.Amber, pal.Bg, vt.AttrBold})
-	drawSegs(scr, area, left, topY+1, pal.Bg, seg{"╭────────╮", pal.Crimson, pal.Bg, vt.AttrBold})
-	drawSegs(scr, area, left, topY+2, pal.Bg,
-		seg{"│", pal.Crimson, pal.Bg, vt.AttrBold}, seg{" ══", pal.Amber, bgInner, vt.AttrBold},
-		seg{"灯", pal.Gold, bgInner, vt.AttrBold}, seg{"══ ", pal.Amber, bgInner, vt.AttrBold}, seg{"│", pal.Crimson, pal.Bg, vt.AttrBold})
-	drawSegs(scr, area, left, topY+3, pal.Bg, seg{"╰────────╯", pal.Crimson, pal.Bg, vt.AttrBold})
-	drawSegs(scr, area, cx-2+p.tailDx, topY+4, pal.Bg, seg{p.tail1, pal.Rose, pal.Bg, vt.AttrBold})
-	drawCentered(scr, area, topY+6, pal.Bg, seg{"m a b u c h i i", pal.Gold, pal.Bg, vt.AttrBold})
-	clamped := max(0.0, min(1.0, progress))
-	barW := min(18, max(8, area.W-12))
-	lit := int(clamped*float64(barW) + 0.5)
-	drawCentered(scr, area, topY+7, pal.Bg,
-		seg{strings.Repeat("━", lit), pal.Amber, pal.Bg, vt.AttrBold},
-		seg{strings.Repeat("─", barW-lit), pal.Border, pal.Bg, 0},
-	)
-	if strings.TrimSpace(status) == "" {
-		status = "press any key or click to continue"
-	}
-	drawCentered(scr, area, topY+8, pal.Bg, seg{status, pal.TextDim, pal.Bg, vt.AttrItalic})
-}
-
-func drawCentered(scr *render.Screen, area render.Rect, y int, fallbackBG vt.Color, parts ...seg) {
-	w := 0
-	for _, s := range parts {
-		w += runewidth.StringWidth(s.text)
-	}
-	drawSegs(scr, area, area.X+(area.W-w)/2, y, fallbackBG, parts...)
 }
 
 func drawSegs(scr *render.Screen, area render.Rect, x, y int, fallbackBG vt.Color, parts ...seg) {
@@ -307,10 +295,7 @@ func drawSegs(scr *render.Screen, area render.Rect, x, y int, fallbackBG vt.Colo
 }
 
 func putRune(scr *render.Screen, x, y int, r rune, fg, bg vt.Color, attrs vt.Attr) {
-	w := runewidth.RuneWidth(r)
-	if w <= 0 {
-		w = 1
-	}
+	w := max(1, runewidth.RuneWidth(r))
 	scr.SetCell(x, y, vt.Cell{Rune: r, Width: uint8(w), FG: fg, BG: bg, Attrs: attrs})
 	if w == 2 {
 		scr.SetCell(x+1, y, vt.Cell{Rune: 0, Width: 0, FG: fg, BG: bg, Attrs: attrs})

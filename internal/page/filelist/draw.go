@@ -1,19 +1,30 @@
 package filelist
 
 import (
+	_ "embed"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
+
+	"github.com/mattn/go-runewidth"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
-
-	"github.com/mattn/go-runewidth"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
+//go:embed view.json
+var viewRaw []byte
+
 const signWidth = 2
+
+var text, toned, flag, words = declarative.Text, declarative.Toned, declarative.Flag, declarative.Words
 
 // Pen is where a file is drawn: a line of the screen with its background.
 type Pen struct {
@@ -24,8 +35,7 @@ type Pen struct {
 	Selected bool
 }
 
-// Columns are the columns of a list of files in w cells. A narrow one keeps what a list beside a
-// diff needs. x is where the names start; the sign is before it.
+// Columns are the columns of a list of files in w cells.
 func Columns(x, w int, narrow bool) list.Columns {
 	if narrow {
 		staged := list.Column{ID: "staged", W: 1}
@@ -41,80 +51,96 @@ func Columns(x, w int, narrow bool) list.Columns {
 		who = 21
 	}
 	return list.FitColumns(x, w, []list.Column{
-		{ID: "file", Head: "FILE"},
-		{ID: "change", Head: "CHANGE", W: 8, Need: 88},
-		{ID: "added", Head: "ADDED", W: 6, Right: true},
-		{ID: "removed", Head: "GONE", W: 5, Right: true},
-		{ID: "staged", Head: "STAGED", W: 6, Need: 96},
-		{ID: "who", Head: "CHANGED BY", W: who, Need: 76},
-		{ID: "here", Head: "ONLY HERE", W: 12, Need: 56},
-		{ID: "age", Head: "AGE", W: 4, Right: true},
+		{ID: "file", Head: "FILE"}, {ID: "change", Head: "CHANGE", W: 8, Need: 88},
+		{ID: "added", Head: "ADDED", W: 6, Right: true}, {ID: "removed", Head: "GONE", W: 5, Right: true},
+		{ID: "staged", Head: "STAGED", W: 6, Need: 96}, {ID: "who", Head: "CHANGED BY", W: who, Need: 76},
+		{ID: "here", Head: "ONLY HERE", W: 12, Need: 56}, {ID: "age", Head: "AGE", W: 4, Right: true},
 	})
+}
+
+type viewSlot struct {
+	host      *declarative.Host
+	fields    []value.Field
+	diffPaint declarative.Painter
+}
+
+var hostPool = sync.Pool{New: func() any {
+	s := &viewSlot{}
+	s.host = declarative.New(declarative.Spec{
+		View: viewRaw, Arrange: presenter.NewList,
+		Read: func(page.Snapshot) declarative.Reading {
+			return declarative.Reading{Values: func() []value.Field { return s.fields }}
+		},
+		Do: func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false },
+		Painters: map[string]declarative.Painter{"diff_lines": func(at declarative.Place) {
+			if s.diffPaint != nil {
+				s.diffPaint(at)
+			}
+		}},
+	})
+	return s
+}}
+
+func drawView(scr *render.Screen, area render.Rect, pal render.Palette, bg vt.Color, onDiff declarative.Painter, fields ...value.Field) {
+	if scr == nil || area.W <= 0 || area.H <= 0 {
+		return
+	}
+	s := hostPool.Get().(*viewSlot)
+	pal.Bg, s.fields, s.diffPaint = bg, fields, onDiff
+	s.host.Draw(page.Canvas{Screen: scr, Area: area, Palette: pal, Live: true}, nil)
+	s.fields, s.diffPaint = nil, nil
+	hostPool.Put(s)
+}
+
+func spanOf(cols list.Columns, y int) (render.Rect, bool) {
+	if len(cols) == 0 {
+		return render.Rect{}, false
+	}
+	x0 := cols[0].X - signWidth
+	w := cols[len(cols)-1].X + cols[len(cols)-1].W - x0
+	return render.Rect{X: x0, Y: y, W: w, H: 1}, w > 0
 }
 
 // Heads draws the names of the columns.
 func Heads(p Pen, cols list.Columns) {
-	for _, col := range cols {
-		p.cell(col, col.Head, p.Palette.Muted, 0)
+	if area, ok := spanOf(cols, p.Y); ok {
+		drawView(p.Screen, area, p.Palette, p.BG, nil, text("part", "heads"), flag("narrow", cols.Of("age").W == 0))
 	}
-}
-
-func (p Pen) cell(col list.Column, text string, fg vt.Color, attr vt.Attr) {
-	if col.W <= 0 || text == "" {
-		return
-	}
-	x := col.X
-	if col.Right {
-		x += max(0, col.W-runewidth.StringWidth(text))
-	}
-	p.Screen.DrawTruncated(x, p.Y, col.X+col.W-x, text, fg, p.BG, attr)
 }
 
 // Draw draws one file. Its sign is before the first column.
 func Draw(p Pen, cols list.Columns, f domain.ChangedFile, now time.Time) {
-	pal := p.Palette
-	tone := letterColor(pal, f.Letter)
-	name := cols.Of("file")
-	p.Screen.DrawText(name.X-signWidth, p.Y, 1, f.Sign(), tone, p.BG, vt.AttrBold)
-	attr := vt.Attr(0)
-	if p.Selected {
-		attr = vt.AttrBold
+	area, ok := spanOf(cols, p.Y)
+	if !ok {
+		return
 	}
-	room := name.W
+	tone, room := letterTone(f.Letter), cols.Of("file").W
 	if len(f.Also) > 0 {
 		room -= 2
 	}
-	x := p.Screen.DrawText(name.X, p.Y, room, EndOf(f.Path, room), pal.Text, p.BG, attr)
+	fileWords := []declarative.Word{{Text: EndOf(f.Path, max(1, room)), Tone: "text", Bold: p.Selected}}
 	if len(f.Also) > 0 {
-		p.Screen.DrawText(x+1, p.Y, 1, "⚠", pal.Orange, p.BG, 0)
+		fileWords = append(fileWords, declarative.Word{Text: " ⚠", Tone: "orange", Cut: true})
 	}
-	p.cell(cols.Of("change"), f.Word(), tone, 0)
+	added, removed := toned("added", rightPad(signed("+", f.Added), 6), "emerald"), rightPad(signed("−", f.Removed), 5)
 	if f.Uncounted != "" {
-		p.cell(cols.Of("added"), short(f.Uncounted), pal.Muted, 0)
-	} else {
-		p.cell(cols.Of("added"), signed("+", f.Added), pal.Emerald, 0)
-		p.cell(cols.Of("removed"), signed("−", f.Removed), pal.Rose, 0)
+		why := f.Uncounted
+		if len(why) > 6 {
+			why = "?"
+		}
+		added, removed = toned("added", rightPad(why, 6), "muted"), ""
 	}
-	if staged := cols.Of("staged"); f.Staged != "" && staged.W == 1 {
-		p.cell(staged, "s", pal.Teal, 0)
-	} else {
-		p.cell(staged, f.Staged, pal.Teal, 0)
+	staged := f.Staged
+	if f.Staged != "" && cols.Of("staged").W == 1 {
+		staged = "s"
 	}
-	p.cell(cols.Of("who"), f.By.Short(), WhoColor(pal, f.By), 0)
-	here := pal.TextDim
-	if f.IsNew() {
-		here = pal.Orange
-	}
-	p.cell(cols.Of("here"), f.OnlyHere(), here, 0)
-	p.cell(cols.Of("age"), domain.AgeSince(f.ChangedAt, now), pal.TextDim, 0)
-}
-
-// short is a reason that fits where the number of lines would be.
-func short(why string) string {
-	if len(why) > 6 {
-		return "?"
-	}
-	return why
+	drawView(p.Screen, area, p.Palette, p.BG, nil,
+		text("part", "row"), flag("narrow", cols.Of("age").W == 0), toned("sign", f.Sign(), tone),
+		words("file", fileWords...), flag("bold", p.Selected), toned("change", f.Word(), tone), added,
+		text("removed", removed), text("staged", staged), toned("who", f.By.Short(), whoTone(f.By)),
+		toned("here", f.OnlyHere(), map[bool]string{true: "orange", false: "dim"}[f.IsNew()]),
+		text("age", rightPad(domain.AgeSince(f.ChangedAt, now), 4)),
+	)
 }
 
 func signed(sign string, n int) string {
@@ -124,14 +150,24 @@ func signed(sign string, n int) string {
 	return sign + strconv.Itoa(n)
 }
 
-func letterColor(pal render.Palette, letter string) vt.Color {
+func letterTone(letter string) string {
 	switch letter {
 	case domain.LetterNew, domain.LetterAdded:
-		return pal.Emerald
+		return "emerald"
 	case domain.LetterDeleted, domain.LetterConflict:
-		return pal.Rose
+		return "rose"
 	}
-	return pal.Amber
+	return "amber"
+}
+
+func whoTone(by domain.ChangedBy) string {
+	switch by.Sureness {
+	case domain.WhoSeveral:
+		return "yellow"
+	case domain.WhoLikely:
+		return "dim"
+	}
+	return "muted"
 }
 
 // WhoColor is quiet for a guess, and yellow where one of several did it.
@@ -153,15 +189,17 @@ func EndOf(path string, w int) string {
 	return runewidth.TruncateLeft(path, runewidth.StringWidth(path)-w+1, "…")
 }
 
-// Place is the part of a page that a list gets. X and W are for the columns; the cursor line is
-// wider by the gutter before them.
+func rightPad(s string, w int) string {
+	return strings.Repeat(" ", max(0, w-runewidth.StringWidth(s))) + s
+}
+
+// Place is the part of a page that a list gets.
 type Place struct{ X, Y, W, H, Gutter int }
 
 // Draw draws the rows. own draws a line of the page, and above the lines over a row.
 func (l *List) Draw(c page.Canvas, at Place, rows []Row, cols list.Columns, now time.Time, above func(r Row, y int, first bool), own func(r Row, p Pen)) (drawn int) {
-	pal, cur := c.Palette, l.cursor.At(len(rows))
+	pal, cur, y, bottom := c.Palette, l.cursor.At(len(rows)), at.Y, at.Y+at.H
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: at.X - at.Gutter, Y: at.Y, W: at.W + at.Gutter, H: at.H}, Scope: "page", Kind: "region", ID: "list"})
-	y, bottom := at.Y, at.Y+at.H
 	for i := l.cursor.Top(); i < len(rows); i++ {
 		r, first := rows[i], i == l.cursor.Top()
 		if y+r.lines(first) > bottom {
@@ -171,12 +209,10 @@ func (l *List) Draw(c page.Canvas, at Place, rows []Row, cols list.Columns, now 
 			above(r, y, first)
 		}
 		y += r.lines(first) - 1
-		p := Pen{Screen: c.Screen, Palette: pal, BG: pal.Bg, Y: y, Selected: i == cur && c.Live}
-		area := render.Rect{X: at.X - at.Gutter, Y: y, W: at.W + at.Gutter + 1, H: 1}
+		p, area := Pen{Screen: c.Screen, Palette: pal, BG: pal.Bg, Y: y, Selected: i == cur && c.Live}, render.Rect{X: at.X - at.Gutter, Y: y, W: at.W + at.Gutter + 1, H: 1}
 		if p.Selected {
 			p.BG = pal.FocusBg
-			c.Screen.FillRect(area, ' ', pal.Text, p.BG, 0)
-			c.Screen.SetCell(area.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: p.BG, Width: 1})
+			drawView(c.Screen, area, pal, pal.Bg, nil, text("part", "list_row"))
 		}
 		c.Screen.AddHit(render.HitZone{Rect: area, Scope: "page", Kind: "row", ID: r.name(), Index: i})
 		if f, ok := r.File(); ok {
