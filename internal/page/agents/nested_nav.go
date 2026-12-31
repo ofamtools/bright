@@ -133,6 +133,61 @@ func (p *Page) resolveNested(list panenav.List, panes []page.Pane) (int, int, pa
 	return rowIdx, -1, page.Pane{}, false
 }
 
+func (p *Page) simplifyTabs(s page.Snapshot) bool {
+	return s == nil || s.Flag(domain.AgentsSimplifyTabsSetting, true)
+}
+
+func (p *Page) isPureShellPane(sel page.Pane, s page.Snapshot) bool {
+	if sel.Record.ID == "" {
+		return false
+	}
+	return panestage.IsPureShellPane(sel.Record, p.paneHasMessage(sel.Record.ID, s), p.paneTurnsChronological(sel.Record.ID, s))
+}
+
+func (p *Page) stageTabDefs(s page.Snapshot, sel page.Pane, hasPane bool, panes []page.Pane, turns, artCount int, state panenav.State) ([]string, []panenav.Tab) {
+	liveDot := state == panenav.StateWorking || state == panenav.StateNeedsYou
+	gridCount := map[bool]int{true: len(panes)}[len(panes) > 1]
+	if !p.simplifyTabs(s) {
+		return []string{"live", "overview", "artifacts", "grid"}, []panenav.Tab{
+			{ID: "live", Label: "Live", Dot: liveDot},
+			{ID: "overview", Label: "Overview", Count: turns},
+			{ID: "artifacts", Label: "Artifacts", Count: artCount},
+			{ID: "grid", Label: "Grid", Count: gridCount},
+		}
+	}
+	var ids []string
+	var tabs []panenav.Tab
+	if !hasPane || p.isPureShellPane(sel, s) {
+		ids = []string{"live"}
+		tabs = []panenav.Tab{{ID: "live", Label: "Live", Dot: liveDot}}
+	} else {
+		ids = []string{"overview"}
+		tabs = []panenav.Tab{{ID: "overview", Label: "Overview", Count: turns}}
+	}
+	if len(panes) > 1 || p.shell.Tab() == "grid" {
+		ids = append(ids, "grid")
+		tabs = append(tabs, panenav.Tab{ID: "grid", Label: "Grid", Count: gridCount})
+	}
+	return ids, tabs
+}
+
+func (p *Page) syncStageTabs(s page.Snapshot, sel page.Pane, hasPane bool, panes []page.Pane) {
+	ids, _ := p.stageTabDefs(s, sel, hasPane, panes, 0, 0, panenav.StateIdle)
+	p.shell.SetTabs(ids...)
+}
+
+func (p *Page) enterTerminalTab(s page.Snapshot, sel page.Pane, hasPane bool, panes []page.Pane) {
+	if p.shell.SetTab("live") || p.shell.SetTab("grid") {
+		return
+	}
+	ids, _ := p.stageTabDefs(s, sel, hasPane, panes, 0, 0, panenav.StateIdle)
+	if !slices.Contains(ids, "grid") {
+		ids = append(ids, "grid")
+	}
+	p.shell.SetTabs(ids...)
+	p.shell.SetTab("grid")
+}
+
 func (p *Page) syncNavToPane(paneID string, s page.Snapshot) {
 	if paneID == "" {
 		return
@@ -141,18 +196,23 @@ func (p *Page) syncNavToPane(paneID string, s page.Snapshot) {
 		p.sideDockIdx = 0
 	}
 	p.stay = paneID
-	if i := slices.IndexFunc(p.workspacePanes(s), func(wp page.Pane) bool { return wp.Record.ID == paneID }); i >= 0 {
+	panes := p.workspacePanes(s)
+	if i := slices.IndexFunc(panes, func(wp page.Pane) bool { return wp.Record.ID == paneID }); i >= 0 {
 		p.pane = i
 	}
-	if !p.shell.SelectPane(paneID, p.nestedList(s, render.DefaultPalette())) {
+	list := p.nestedList(s, render.DefaultPalette())
+	if !p.shell.SelectPane(paneID, list) {
 		p.shell.SetPaneID(paneID)
 	}
+	_, _, sel, hasPane := p.resolveNested(list, panes)
+	p.syncStageTabs(s, sel, hasPane, panes)
 }
 
 func (p *Page) nestedFacts(s page.Snapshot) page.Facts {
 	panes, list := p.workspacePanes(s), p.nestedList(s, render.DefaultPalette())
-	focus, tab := p.nestedFocus(s, list, panes), p.shell.Tab()
 	rowIdx, paneIdx, sel, hasPane := p.resolveNested(list, panes)
+	p.syncStageTabs(s, sel, hasPane, panes)
+	focus, tab := p.nestedFocus(s, list, panes), p.shell.Tab()
 	if focus == panestage.FocusStage && tab == "grid" {
 		p.sidebar = false
 		f := p.classicFacts(s)
@@ -189,7 +249,7 @@ func (p *Page) nestedFacts(s page.Snapshot) page.Facts {
 			f.Extra["emptySlot"] = "true"
 		}
 	case focus == panestage.FocusTabBar:
-		f.Cursor = page.Cursor{At: p.shell.TabIndex(), Size: 4, Chrome: 2, RowHeight: 1, Columns: 1}
+		f.Cursor = page.Cursor{At: p.shell.TabIndex(), Size: max(1, p.shell.TabCount()), Chrome: 2, RowHeight: 1, Columns: 1}
 	case tab == "live":
 		f.Extra["focus"], f.Extra["stageAtTop"] = "terminals", "true"
 		if !hasPane {
@@ -225,8 +285,9 @@ func (p *Page) nestedFacts(s page.Snapshot) page.Facts {
 
 func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 	panes, list := p.workspacePanes(s), p.nestedList(s, render.DefaultPalette())
-	focus, tab := p.nestedFocus(s, list, panes), p.shell.Tab()
 	rowIdx, _, sel, hasPane := p.resolveNested(list, panes)
+	p.syncStageTabs(s, sel, hasPane, panes)
+	focus, tab := p.nestedFocus(s, list, panes), p.shell.Tab()
 	setFocus := func(f string) { p.shell.SetFocus(f); p.shell.MarkInitialized() }
 	leave := func() []page.Effect {
 		if p.nestedRailShown() && !panestage.HideRail(s) {
@@ -308,7 +369,8 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 					if effs := panenav.NeedJumpEffects(s, it); len(effs) > 0 {
 						p.syncNavToPane(it.PaneID, s)
 						if it.Record.StringProp("runStatus") == "needs_input" {
-							p.shell.SetTab("live")
+							_, _, nextSel, nextHas := p.resolveNested(list, panes)
+							p.enterTerminalTab(s, nextSel, nextHas, panes)
 						}
 						return effs
 					}
@@ -332,10 +394,14 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 				return leave()
 			}
 			return []page.Effect{page.FocusNav{}}
-		case "terminals", "sidebar":
+		case "terminals":
 			p.sidebar, p.sideDockFocus = false, false
 			setFocus(panestage.FocusStage)
-			p.shell.SetTab(map[bool]string{true: "artifacts", false: "live"}[in.Name == "sidebar"])
+			p.enterTerminalTab(s, sel, hasPane, panes)
+		case "sidebar":
+			p.sidebar, p.sideDockFocus = false, false
+			setFocus(panestage.FocusStage)
+			p.shell.SetTab("artifacts")
 		case "toggle_closed_panes":
 			p.includeClosed = !p.includeClosed
 		default:
@@ -448,7 +514,7 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 		if in.Record.Kind == "pane" {
 			p.syncNavToPane(in.Record.ID, s)
 			setFocus(panestage.FocusStage)
-			if tab != "grid" {
+			if p.shell.Tab() != "grid" {
 				p.shell.SetTab("live")
 			}
 		}
@@ -478,13 +544,6 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	_, paneIdx, sel, hasPane := p.resolveNested(list, panes)
 	var arts []domain.Record
 	hdr, turns := panenav.StageHeader{ProjectColor: pal.NoProject, State: panenav.StateIdle}, 0
-	if c.Area.W >= 110 {
-		hdr.RightHint = page.JoinHints(
-			"tab",
-			page.Hint("rail", page.CommandKey(s, "agents", "nested_left", 0, "h")),
-			page.Hint("zoom", page.ActionKeyIn(s, "pane.zoom", "minor.pane", "z")),
-		)
-	}
 	if hasPane {
 		hdr.PaneTitle = paneDisplayName(sel)
 		if mark := projectMarkOf(s, sel, pal); mark.Assigned {
@@ -506,10 +565,17 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 		}
 		hdr.Subtitle = strings.Trim(strings.Join(parts, " · "), " ·")
 	}
-	hdr.Tabs = []panenav.Tab{
-		{ID: "live", Label: "Live", Dot: hdr.State == panenav.StateWorking || hdr.State == panenav.StateNeedsYou},
-		{ID: "overview", Label: "Overview", Count: turns}, {ID: "artifacts", Label: "Artifacts", Count: len(arts)},
-		{ID: "grid", Label: "Grid", Count: map[bool]int{true: len(panes)}[len(panes) > 1]},
+	ids, tabs := p.stageTabDefs(s, sel, hasPane, panes, turns, len(arts), hdr.State)
+	p.shell.SetTabs(ids...)
+	hdr.Tabs = tabs
+	if c.Area.W >= 110 {
+		railHint := page.Hint("rail", page.CommandKey(s, "agents", "nested_left", 0, "h"))
+		zoomHint := page.Hint("zoom", page.ActionKeyIn(s, "pane.zoom", "minor.pane", "z"))
+		if len(tabs) > 1 {
+			hdr.RightHint = page.JoinHints("tab", railHint, zoomHint)
+		} else {
+			hdr.RightHint = page.JoinHints(railHint, zoomHint)
+		}
 	}
 	body, _ := p.shell.DrawChrome(c, s, list, "Live Panes", s != nil && s.Flag("ui.by_pane_stable_panes", true), hdr, p.zoomed || hideRail)
 	if body.W < 4 || body.H < 2 {

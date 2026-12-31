@@ -3,7 +3,7 @@ package domain
 import "strings"
 
 // Settings controlling border-crossing motions, nested pane navigation, dispatched slot collapsing,
-// and automatic read-state clearing.
+// simplified stage tabs, closed pane card view collapsing, and automatic read-state clearing.
 const (
 	MotionCrossBordersSetting            = "ui.motion_cross_borders"
 	NestedPaneNavSetting                 = "ui.nested_pane_nav"
@@ -11,6 +11,8 @@ const (
 	SideNavPagesAccordionSetting         = "ui.side_nav_pages_accordion"
 	SideTabsPreviewSetting               = "ui.side_tabs_preview"
 	AgentsCollapseDispatchedPanesSetting = "ui.agents_collapse_dispatched_panes"
+	AgentsSimplifyTabsSetting            = "agents.simplify_tabs"
+	PaneCardSkipClosedViewSetting        = "ui.pane_card_skip_closed_view"
 	LivePaneAutoReadSetting              = "ui.live_pane_auto_read"
 	ViewAutoReadSetting                  = "ui.view_auto_read"
 )

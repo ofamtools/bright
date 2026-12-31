@@ -242,6 +242,7 @@ func sampleNestedWorld() nestedWorld {
 
 func TestNestedNavSelectionMotionsAndFocusNav(t *testing.T) {
 	s := sampleNestedWorld()
+	s.flags = map[string]bool{domain.AgentsSimplifyTabsSetting: false}
 	p := Spec().New()
 
 	// Initial render on wide screen: default focus is "nav", right stage shows p1 Live PTY unfocused.
@@ -338,6 +339,7 @@ func TestNestedNavSelectionMotionsAndFocusNav(t *testing.T) {
 
 func TestNestedNavStageTabSwitchingAndTabs(t *testing.T) {
 	s := sampleNestedWorld()
+	s.flags = map[string]bool{domain.AgentsSimplifyTabsSetting: false}
 	p := Spec().New()
 	draw(p, s, 120, 30)
 
@@ -454,6 +456,7 @@ func TestNestedNavOptOutZoomEmptyAndKeepResume(t *testing.T) {
 
 	// 2. Zoom hides the left rail and focuses the full-width active terminal.
 	s := sampleNestedWorld()
+	s.flags = map[string]bool{domain.AgentsSimplifyTabsSetting: false}
 	p := Spec().New()
 	p.Do(Zoom(), s)
 	scZ, termsZ := draw(p, s, 120, 30)
@@ -559,6 +562,7 @@ func (previewedWorld) HideNestedRail() bool { return true }
 // forgets nothing.
 func TestPreviewedAgentsShowsNoFocusAndKeepsIt(t *testing.T) {
 	s := sampleNestedWorld()
+	s.flags = map[string]bool{domain.AgentsSimplifyTabsSetting: false}
 	for _, focus := range []string{panestage.FocusNav, panestage.FocusTabBar, panestage.FocusStage} {
 		p := Spec().New().(*Page)
 		p.shell.SetFocus(focus)
@@ -633,5 +637,181 @@ func TestAgentsReuseRailAndPaneTurns(t *testing.T) {
 	s.turns++
 	if got := p.paneTurnsChronological("p1", s); len(got) != 2 || got[0].ID != "earlier" {
 		t.Fatal(got)
+	}
+}
+
+// Simplify Agents stage tabs (agents.simplify_tabs):
+// (a) single pure shell pane -> Live tab only,
+// (b) single agent pane -> Overview tab only (with terminals command entering Grid for attach),
+// (c) multi-pane workspace -> keeps Grid alongside Live (shell) or Overview (agent),
+// (d) pure shell that gains an agent harness or agent turn -> dynamically upgrades to Overview,
+// (e) agents.simplify_tabs=false restores all 4 tabs (Live, Overview, Artifacts, Grid).
+func TestAgentsSimplifyTabsShellAgentUpgradeGridAndOptOut(t *testing.T) {
+	now := time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC)
+	makePane := func(id, title, harness, status string) page.Pane {
+		return page.Pane{
+			Record: domain.Record{
+				Kind: "pane", ID: id, CreatedAt: now, UpdatedAt: now,
+				Props: map[string]any{"title": title, "harness": harness, "runStatus": status},
+			},
+		}
+	}
+
+	// (a) Single pure shell pane -> Live tab only; right hint omits "tab · "; stage_tab_next stays on live.
+	sShell := nestedWorld{
+		now:   now,
+		panes: []page.Pane{makePane("p-shell", "zsh", "shell", "idle")},
+		pages: [][2]string{{"1", "Focus"}, {"4", "Agents"}},
+	}
+	pShell := Spec().New()
+	scShell, termsShell := draw(pShell, sShell, 132, 30)
+	if f := pShell.Facts(sShell); f.Extra["stageTab"] != "live" {
+		t.Fatalf("single shell initial stageTab = %q, want live", f.Extra["stageTab"])
+	}
+	if len(termsShell) != 1 || termsShell[0].Pane != "p-shell" {
+		t.Fatalf("single shell should render live terminal, got %+v", termsShell)
+	}
+	shellText := screenText(scShell)
+	if !strings.Contains(shellText, "Live") {
+		t.Fatalf("single shell missing Live tab:\n%s", shellText)
+	}
+	for _, hidden := range []string{"Overview", "Artifacts", "Grid", "tab · h rail"} {
+		if strings.Contains(shellText, hidden) {
+			t.Fatalf("single shell must hide %q:\n%s", hidden, shellText)
+		}
+	}
+	pShell.Do(page.Command{Name: "stage_tab_next"}, sShell)
+	if got := pShell.Facts(sShell).Extra["stageTab"]; got != "live" {
+		t.Fatalf("stage_tab_next on single shell moved to %q, want live", got)
+	}
+
+	// (b) Single agent pane -> Overview tab only; terminals command enters Grid so attach still works.
+	sAgent := nestedWorld{
+		now:   now,
+		panes: []page.Pane{makePane("p-agent", "Claude", "claude", "running")},
+		pages: [][2]string{{"1", "Focus"}, {"4", "Agents"}},
+	}
+	pAgent := Spec().New()
+	scAgent, _ := draw(pAgent, sAgent, 132, 30)
+	if f := pAgent.Facts(sAgent); f.Extra["stageTab"] != "overview" {
+		t.Fatalf("single agent initial stageTab = %q, want overview", f.Extra["stageTab"])
+	}
+	agentText := screenText(scAgent)
+	if !strings.Contains(agentText, "Overview") {
+		t.Fatalf("single agent missing Overview tab:\n%s", agentText)
+	}
+	for _, hidden := range []string{"● Live", "Artifacts", "Grid"} {
+		if strings.Contains(agentText, hidden) {
+			t.Fatalf("single agent must hide %q:\n%s", hidden, agentText)
+		}
+	}
+	pAgent.Do(page.Command{Name: "stage_tab_next"}, sAgent)
+	if got := pAgent.Facts(sAgent).Extra["stageTab"]; got != "overview" {
+		t.Fatalf("stage_tab_next on single agent moved to %q, want overview", got)
+	}
+	pAgent.Do(Terminals(), sAgent)
+	if f := pAgent.Facts(sAgent); f.Extra["stageTab"] != "grid" || f.Extra["focus"] != "terminals" {
+		t.Fatalf("Terminals() on single simplified agent = %+v, want stageTab=grid focus=terminals", f.Extra)
+	}
+
+	// (c) Multi-pane workspace: shell gets Live + Grid; agent gets Overview + Grid.
+	sMulti := nestedWorld{
+		now: now,
+		panes: []page.Pane{
+			makePane("p-shell", "zsh", "shell", "idle"),
+			makePane("p-agent", "Claude", "claude", "running"),
+			makePane("p-zsh-turns", "zsh-2", "zsh", "idle"),
+		},
+		records: map[string][]domain.Record{},
+		pages:   [][2]string{{"1", "Focus"}, {"4", "Agents"}},
+	}
+	pMulti := Spec().New().(*Page)
+	selectPane := func(id string) {
+		t.Helper()
+		list := pMulti.nestedList(sMulti, render.DefaultPalette())
+		row := list.RowOfPane(id)
+		if row < 0 {
+			t.Fatalf("pane %q missing from rail", id)
+		}
+		pMulti.Do(page.Select{Index: row}, sMulti)
+	}
+
+	selectPane("p-shell")
+	scMultiShell, _ := draw(pMulti, sMulti, 132, 30)
+	if got := pMulti.Facts(sMulti).Extra["stageTab"]; got != "live" {
+		t.Fatalf("multi-pane shell tab = %q, want live", got)
+	}
+	multiShellText := screenText(scMultiShell)
+	for _, want := range []string{"Live", "Grid"} {
+		if !strings.Contains(multiShellText, want) {
+			t.Fatalf("multi-pane shell missing %q:\n%s", want, multiShellText)
+		}
+	}
+	for _, hidden := range []string{"Overview", "Artifacts"} {
+		if strings.Contains(multiShellText, hidden) {
+			t.Fatalf("multi-pane shell must hide %q:\n%s", hidden, multiShellText)
+		}
+	}
+	pMulti.Do(page.Command{Name: "stage_tab_next"}, sMulti)
+	if got := pMulti.Facts(sMulti).Extra["stageTab"]; got != "grid" {
+		t.Fatalf("multi-pane shell tab next = %q, want grid", got)
+	}
+	pMulti.Do(page.Command{Name: "stage_tab_next"}, sMulti)
+	if got := pMulti.Facts(sMulti).Extra["stageTab"]; got != "live" {
+		t.Fatalf("multi-pane shell tab wrap = %q, want live", got)
+	}
+
+	selectPane("p-agent")
+	scMultiAgent, _ := draw(pMulti, sMulti, 132, 30)
+	if got := pMulti.Facts(sMulti).Extra["stageTab"]; got != "overview" {
+		t.Fatalf("multi-pane agent tab = %q, want overview", got)
+	}
+	multiAgentText := screenText(scMultiAgent)
+	for _, want := range []string{"Overview", "Grid"} {
+		if !strings.Contains(multiAgentText, want) {
+			t.Fatalf("multi-pane agent missing %q:\n%s", want, multiAgentText)
+		}
+	}
+	for _, hidden := range []string{"● Live", "Artifacts"} {
+		if strings.Contains(multiAgentText, hidden) {
+			t.Fatalf("multi-pane agent must hide %q:\n%s", hidden, multiAgentText)
+		}
+	}
+
+	// (d1) Dynamic upgrade: shell pane switches harness "shell" -> "claude" -> upgrades to Overview.
+	selectPane("p-shell")
+	if got := pMulti.Facts(sMulti).Extra["stageTab"]; got != "live" {
+		t.Fatalf("pre-upgrade shell tab = %q, want live", got)
+	}
+	sMulti.panes[0].Record.Props["harness"] = "claude"
+	if got := pMulti.Facts(sMulti).Extra["stageTab"]; got != "overview" {
+		t.Fatalf("post-harness-upgrade shell tab = %q, want overview", got)
+	}
+
+	// (d2) Dynamic upgrade: zsh pane gains an agent turn -> upgrades to Overview.
+	selectPane("p-zsh-turns")
+	if got := pMulti.Facts(sMulti).Extra["stageTab"]; got != "live" {
+		t.Fatalf("pre-turn zsh tab = %q, want live", got)
+	}
+	sMulti.records["turn"] = append(sMulti.records["turn"], domain.Record{
+		Kind: "turn", ID: "tr-shell-agent", CreatedAt: now.Add(time.Minute),
+		Props: map[string]any{"paneId": "p-zsh-turns", "harness": "claude", "prompt": "hi", "response": "hello"},
+	})
+	if got := pMulti.Facts(sMulti).Extra["stageTab"]; got != "overview" {
+		t.Fatalf("post-turn zsh tab = %q, want overview", got)
+	}
+
+	// (e) Opt-out (agents.simplify_tabs=false) restores all 4 tabs on both shell and agent panes.
+	sMulti.panes[0].Record.Props["harness"] = "shell"
+	sMulti.flags = map[string]bool{domain.AgentsSimplifyTabsSetting: false}
+	for _, id := range []string{"p-shell", "p-agent"} {
+		selectPane(id)
+		scOptOut, _ := draw(pMulti, sMulti, 132, 30)
+		optText := screenText(scOptOut)
+		for _, want := range []string{"Live", "Overview", "Artifacts", "Grid"} {
+			if !strings.Contains(optText, want) {
+				t.Fatalf("opt-out on %s missing %q:\n%s", id, want, optText)
+			}
+		}
 	}
 }

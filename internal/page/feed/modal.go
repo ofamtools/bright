@@ -91,7 +91,7 @@ func cardKeys() []page.Key {
 }
 
 func (m *Card) viewCount(rec domain.Record, s page.Snapshot) int {
-	if isClosedPane(rec, s) {
+	if skipClosedPaneView(s) && isClosedPane(rec, s) {
 		return 1
 	}
 	return expandedViewCount
@@ -743,7 +743,7 @@ func (v modalPreview) exchange() []turnViewLine     { return v.exchangeLines }
 func (v modalPreview) conversation() []turnViewLine { return v.turns }
 
 func (m *Card) body(rec domain.Record, width int, pal render.Palette, s page.Snapshot) (modalPreview, bool) {
-	closed := isClosedPane(rec, s)
+	closed := skipClosedPaneView(s) && isClosedPane(rec, s)
 	conversation := m.effectiveView(rec, s) == viewTurns
 	key := previewKey{ref: rec.Ref(), width: width, pal: pal, conversation: conversation}
 	format := func(frozen page.Snapshot) modalPreview {

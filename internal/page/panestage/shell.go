@@ -3,8 +3,11 @@
 package panestage
 
 import (
+	"path/filepath"
 	"slices"
+	"strings"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/panenav"
@@ -111,6 +114,38 @@ func (s *Shell) SetTab(id string) bool {
 		return false
 	}
 	s.stageTab = id
+	return true
+}
+
+// TabCount returns the number of stage tabs currently configured on this shell.
+func (s *Shell) TabCount() int { return len(s.tabIDs) }
+
+// IsPureShellPane reports whether rec is an interactive shell/terminal pane
+// without any agent harness, agent session metadata, or agent turns/messages.
+func IsPureShellPane(rec domain.Record, hasMessage bool, turns []domain.Record) bool {
+	h := strings.TrimSpace(rec.StringProp("harness"))
+	shellHarness := domain.IsShellHarness(h)
+	if !shellHarness && h == "" {
+		if fields := strings.Fields(rec.StringProp("command")); len(fields) > 0 {
+			shellHarness = domain.IsShellHarness(filepath.Base(fields[0]))
+		}
+	}
+	if !shellHarness {
+		return false
+	}
+	for _, prop := range []string{"agent", "model", "profileId", "sessionId", "transcriptPath"} {
+		if strings.TrimSpace(rec.StringProp(prop)) != "" {
+			return false
+		}
+	}
+	if hasMessage {
+		return false
+	}
+	for _, tr := range turns {
+		if !domain.IsShellHarness(tr.StringProp("harness")) {
+			return false
+		}
+	}
 	return true
 }
 

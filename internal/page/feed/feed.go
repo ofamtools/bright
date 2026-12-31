@@ -704,7 +704,7 @@ func (p *Page) isLiveOnly(s page.Snapshot) bool {
 }
 
 func (p *Page) cardViewCount(rec domain.Record, s page.Snapshot) int {
-	if isClosedPane(rec, s) {
+	if skipClosedPaneView(s) && isClosedPane(rec, s) {
 		return 1
 	}
 	return collapsedViewCount

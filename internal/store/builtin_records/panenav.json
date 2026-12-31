@@ -29,6 +29,16 @@
     ]
   },
   "settings": {
+    "agents.simplify_tabs": {
+      "category": "navigation",
+      "description": "Show only the Live tab for shell/terminal panes and only the Overview tab for agent panes on Agents (keeping Grid available in multi-pane workspaces and dynamically upgrading a shell to Overview if an agent harness or turns appear). Off: show Live, Overview, Artifacts, and Grid tabs on every pane.",
+      "pages": [
+        "agents"
+      ],
+      "title": "Simplify Agents Stage Tabs",
+      "value": true,
+      "valueType": "bool"
+    },
     "pane.rotate_poll_ms": {
       "category": "agents",
       "description": "Polling interval in milliseconds while pane.rotate waits for a live agent pane to settle to idle.",

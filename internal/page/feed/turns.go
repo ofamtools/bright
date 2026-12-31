@@ -117,6 +117,10 @@ func effectiveCardStatus(tr domain.Record, s paneSource) string {
 	return cmp.Or(tr.StringProp("status"), "idle")
 }
 
+func skipClosedPaneView(s page.Snapshot) bool {
+	return s == nil || s.Flag(domain.PaneCardSkipClosedViewSetting, true)
+}
+
 // isClosedPane reports whether rec belongs to a pane that is closed/exited and has no live PTY.
 func isClosedPane(rec domain.Record, s page.Snapshot) bool {
 	pid := cardPaneID(rec)
@@ -126,11 +130,15 @@ func isClosedPane(rec domain.Record, s page.Snapshot) bool {
 	if s.PaneAlive(pid) {
 		return false
 	}
+	isClosedStatus := func(st string) bool {
+		st = strings.ToLower(strings.TrimSpace(st))
+		return st == "exited" || st == "closed"
+	}
 	hasLive := false
 	for lp := range s.LivePanes() {
 		hasLive = true
 		if lp.ID == pid {
-			return strings.EqualFold(strings.TrimSpace(lp.StringProp("runStatus")), "exited")
+			return isClosedStatus(lp.StringProp("runStatus"))
 		}
 	}
 	if !hasLive {
@@ -139,8 +147,10 @@ func isClosedPane(rec domain.Record, s page.Snapshot) bool {
 		}
 	}
 	checkPane := func(p domain.Record) bool {
-		if strings.EqualFold(strings.TrimSpace(p.StringProp("runStatus")), "exited") ||
-			strings.EqualFold(strings.TrimSpace(p.StringProp("status")), "exited") {
+		if isClosedStatus(p.StringProp("runStatus")) || isClosedStatus(p.StringProp("status")) {
+			return true
+		}
+		if strings.TrimSpace(p.StringProp("exitedAt")) != "" {
 			return true
 		}
 		if v, ok := p.Props["alive"]; ok && v == false {
@@ -148,8 +158,8 @@ func isClosedPane(rec domain.Record, s page.Snapshot) bool {
 		}
 		return hasLive
 	}
-	if rec.Kind == "pane" {
-		return checkPane(rec)
+	if rec.Kind == "pane" && checkPane(rec) {
+		return true
 	}
 	if saved, ok := savedPane(pid, s); ok {
 		return checkPane(saved)

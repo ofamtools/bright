@@ -262,6 +262,38 @@ func chronologicalTurns(s page.Snapshot) map[string][]domain.Record {
 	return groups
 }
 
+func (p *Page) paneHasMessage(paneID string, s page.Snapshot) bool {
+	if s == nil || paneID == "" {
+		return false
+	}
+	if _, ok := page.Background(s); ok {
+		return p.hasMsgByPane[paneID]
+	}
+	versions, cacheable := s.(recordVersions)
+	if cacheable {
+		epoch, version := page.Version(s, "message"), versions.RecordsVersion("message")
+		if p.hasMsgByPane != nil && epoch == p.msgEpoch && version == p.msgVersion {
+			return p.hasMsgByPane[paneID]
+		}
+		p.msgEpoch, p.msgVersion = epoch, version
+	}
+	msgs := paneMessages(s)
+	if cacheable {
+		p.hasMsgByPane = msgs
+	}
+	return msgs[paneID]
+}
+
+func paneMessages(s page.Snapshot) map[string]bool {
+	out := make(map[string]bool)
+	for rec := range s.Records("message") {
+		if id := strings.TrimSpace(rec.StringProp("paneId")); id != "" {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 func extractThinkingAndCleanResponse(tr domain.Record) (cleanResp, thinking string, inlineTools []nfToolEntry) {
 	raw := strings.TrimSpace(tr.StringProp("response"))
 	var thoughts []string

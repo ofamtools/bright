@@ -297,3 +297,84 @@ func TestClosedPaneCardCollapsesViewCycleToOne(t *testing.T) {
 		t.Fatalf("live modal 3rd f = %q, want 0", got)
 	}
 }
+
+func TestClosedPaneCardSkipViewOptOutAndStatusAliases(t *testing.T) {
+	area := render.Rect{W: 110, H: 32}
+	at := time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC)
+
+	closedPane := domain.Record{ID: "pane-closed", Kind: "pane", Props: map[string]any{"title": "Closed Worker", "harness": "claude", "runStatus": "closed"}}
+	exitedStampPane := domain.Record{ID: "pane-stamped", Kind: "pane", Props: map[string]any{"title": "Stamped Shell", "harness": "shell", "exitedAt": at.Format(time.RFC3339)}}
+	closedTurn := domain.Record{ID: "tr-closed", Kind: "turn", CreatedAt: at, Props: map[string]any{
+		"prompt": "Closed prompt", "response": "Closed reply", "paneId": "pane-closed", "status": "done",
+	}}
+
+	// 1. Default (ui.pane_card_skip_closed_view=true): "closed" status, exitedAt timestamp, and
+	//    minimal pane ref without props all collapse to 1/1 Answer.
+	sDefault := fakeSnap{
+		records: map[string][]domain.Record{
+			"pane": {closedPane, exitedStampPane},
+			"turn": {closedTurn},
+		},
+		latest:   map[string]time.Time{"pane-closed": closedTurn.CreatedAt},
+		dotFocus: -1,
+	}
+	fullSpec, modalSpec := Specs(composer.New())
+	p, m := fullSpec.New(), modalSpec.New()
+	p.Do(page.Settle{W: 140, H: 36}, sDefault)
+	p.Do(CycleCardView(domain.Record{Kind: "pane", ID: "pane-closed"}), sDefault)
+	if f := p.Facts(sDefault); f.Extra["viewCount"] != "1" || f.Extra["view"] != "0" || f.Extra["lastLabel"] != "1/1 Answer" {
+		t.Fatalf("closed pane default minimal ref cycle = %+v, want viewCount=1 view=0 1/1 Answer", f.Extra)
+	}
+	m.Do(page.Show{Record: exitedStampPane}, sDefault)
+	if f := m.Facts(sDefault); f.Extra["viewCount"] != "1" || f.Extra["viewLabel"] != "1/1 Answer" {
+		t.Fatalf("exitedAt pane default modal facts = %+v, want 1/1 Answer", f.Extra)
+	}
+
+	// 2. Opt-out (ui.pane_card_skip_closed_view=false): restores 2 inline / 3 modal views on closed panes.
+	sOptOut := sDefault
+	sOptOut.flags = map[string]bool{domain.PaneCardSkipClosedViewSetting: false}
+	pOff, mOff := fullSpec.New(), modalSpec.New()
+	pOff.Do(page.Settle{W: 140, H: 36}, sOptOut)
+	if f := pOff.Facts(sOptOut); f.Extra["viewCount"] != "2" || f.Extra["view"] != "0" {
+		t.Fatalf("opt-out closed inline facts = %+v, want viewCount=2 view=0", f.Extra)
+	}
+	pOff.Do(CycleView(), sOptOut)
+	if f := pOff.Facts(sOptOut); f.Extra["view"] != "1" || f.Extra["lastLabel"] != "2/2 Turns" {
+		t.Fatalf("opt-out closed inline after f = %+v, want view=1 / 2/2 Turns", f.Extra)
+	}
+
+	mOff.Do(page.Show{Record: closedPane}, sOptOut)
+	if f := mOff.Facts(sOptOut); f.Extra["viewCount"] != "3" || f.Extra["view"] != "1" {
+		t.Fatalf("opt-out closed modal initial facts = %+v, want viewCount=3 view=1", f.Extra)
+	}
+	mOff.Do(CycleView(), sOptOut)
+	if got := mOff.Facts(sOptOut).Extra["view"]; got != "2" {
+		t.Fatalf("opt-out closed modal cycled to %q, want 2 (PTY)", got)
+	}
+	mOff.Do(page.Settle{W: area.W, H: area.H}, sOptOut)
+	scr := render.NewScreen(area.W, area.H)
+	mOff.Draw(page.Canvas{Screen: scr, Area: area, Palette: render.DefaultPalette(), Live: true}, sOptOut)
+	var rows []string
+	for y := range area.H {
+		rows = append(rows, renderFeedRow(scr, y))
+	}
+	body := strings.Join(rows, "\n")
+	for _, want := range []string{"1 Answer", "2 Turns", "3 PTY"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("opt-out closed modal missing %q:\n%s", want, body)
+		}
+	}
+
+	// Empty closed pane under opt-out restores the 3 PTY hint.
+	mOff.Do(page.Show{Record: exitedStampPane}, sOptOut)
+	mOff.Do(page.Settle{W: area.W, H: area.H}, sOptOut)
+	scrEmpty := render.NewScreen(area.W, area.H)
+	mOff.Draw(page.Canvas{Screen: scrEmpty, Area: area, Palette: render.DefaultPalette(), Live: true}, sOptOut)
+	var emptyRows []string
+	for y := range area.H {
+		emptyRows = append(emptyRows, renderFeedRow(scrEmpty, y))
+	}
+	if emptyBody := strings.Join(emptyRows, "\n"); !strings.Contains(emptyBody, "No turns yet — switch to 3 PTY") {
+		t.Fatalf("opt-out empty closed pane missing 3 PTY hint:\n%s", emptyBody)
+	}
+}

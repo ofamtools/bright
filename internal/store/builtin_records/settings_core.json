@@ -833,6 +833,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.pane_card_skip_closed_view": {
+      "category": "feed",
+      "description": "Collapse the f view cycle on closed/exited pane cards (inline and expanded modal) to a single Answer view so dead Turns/PTY states are skipped. Off: keep the full 2-view inline and 3-view expanded cycle on closed pane cards.",
+      "pages": [
+        "feed"
+      ],
+      "title": "Skip Duplicate Closed Pane Card Views",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.pane_on_exit": {
       "category": "agents",
       "description": "When a terminal or agent process exits: remove (auto-detach, close/hide pane, focus next) or detach (auto-detach and keep visible).",

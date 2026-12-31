@@ -3,7 +3,6 @@ package bypane
 import (
 	"cmp"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -45,30 +44,7 @@ func (p *Page) isPureShellPane() bool {
 		return false
 	}
 	rec := p.det.pane().rec
-	h := strings.TrimSpace(rec.StringProp("harness"))
-	shellHarness := domain.IsShellHarness(h)
-	if !shellHarness && h == "" {
-		if fields := strings.Fields(rec.StringProp("command")); len(fields) > 0 {
-			shellHarness = domain.IsShellHarness(filepath.Base(fields[0]))
-		}
-	}
-	if !shellHarness {
-		return false
-	}
-	for _, prop := range []string{"agent", "model", "profileId", "sessionId", "transcriptPath"} {
-		if strings.TrimSpace(rec.StringProp(prop)) != "" {
-			return false
-		}
-	}
-	if p.data.paneHasMessage(rec.ID) {
-		return false
-	}
-	for _, tr := range p.data.paneTurns(rec.ID) {
-		if !domain.IsShellHarness(tr.StringProp("harness")) {
-			return false
-		}
-	}
-	return true
+	return panestage.IsPureShellPane(rec, p.data.paneHasMessage(rec.ID), p.data.paneTurns(rec.ID))
 }
 
 func (p *Page) stageTabDefs(s page.Snapshot, artCount int) ([]string, []panenav.Tab) {
