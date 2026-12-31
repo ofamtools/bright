@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.412",
+  "date": "2026-12-31",
+  "summary": "SSOT: Burn 41 bespoke Enter handlers (ssot_debt.enter 53 -> 12, pageKeys -36)",
+  "changes": [
+    {
+      "text": "SSOT: Burn 41 bespoke Enter handlers (ssot_debt.enter 53 -> 12, pageKeys -36)",
+      "look": "Zeroes out 14 files in ssot_debt.enter (53 -> 12) and lowers pageKeys by 36 by moving Enter handlers into declarative minor.page.*, insert, picker, and mode:paste bindings."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.411",
   "date": "2026-12-31",
   "summary": "Inspector Wave 1a+1c: sideTabs Inspector rows + NounSchema defaults & synthetic records",
