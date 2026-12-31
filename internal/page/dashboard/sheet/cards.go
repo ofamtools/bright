@@ -37,7 +37,7 @@ const (
 	twoColumns = 100
 	shareCols  = 14
 	dotCols    = 18
-	countCols  = 8
+	meterCols  = 8 // the bar beside the count of a task or a checklist
 	signCols   = 4 // the star and the unread mark before a row
 	textCols   = 7 // what stands before the title of a row: the edge, its signs and its glyph
 	leadCols   = 3 // one level of a tree
@@ -123,6 +123,7 @@ type painter struct {
 	shift int
 	now   time.Time
 	live  bool
+	bars  bool // a bar beside the count of a task or a checklist
 	snap  page.Snapshot
 	bg    vt.Color
 }
@@ -169,6 +170,29 @@ func (d painter) bar(x, y, w, share int, tone vt.Color) {
 	}
 }
 
+// meter is a bar of blocks that fills by eighths of a cell: green once all is done.
+func (d painter) meter(x, y, w, share int) {
+	at, ok := d.at(y)
+	if !ok {
+		return
+	}
+	tone := d.color("cyan")
+	if share >= 100 {
+		tone = d.color("emerald")
+	}
+	eighths := min(share, 100) * w * 8 / 100
+	if share > 0 {
+		eighths = max(1, eighths)
+	}
+	for i := range w {
+		cell := vt.Cell{Rune: '░', FG: d.pal.Muted, BG: d.bg, Width: 1}
+		if part := min(8, eighths-8*i); part > 0 {
+			cell.Rune, cell.FG = []rune("▏▎▍▌▋▊▉█")[part-1], tone
+		}
+		d.scr.SetCell(x+i, at, cell)
+	}
+}
+
 // box draws a card. Only the one with the focus gets a border that shows.
 func (d painter) box(r render.Rect, border vt.Color, kind, id string, index int) {
 	r.Y += d.view.Y - d.shift
@@ -182,7 +206,7 @@ func (v View) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	at := v.sheetArea()
-	painter{scr: c.Screen, pal: c.Palette, shift: v.Scroll, now: s.Now(), live: c.Live, snap: s, bg: c.Palette.Bg,
+	painter{scr: c.Screen, pal: c.Palette, shift: v.Scroll, now: s.Now(), live: c.Live, bars: v.Bars, snap: s, bg: c.Palette.Bg,
 		view: render.Rect{X: c.Area.X, Y: c.Area.Y + at.Y, W: min(at.W, c.Area.W), H: min(at.H, c.Area.H-at.Y)}}.drawAll(v, c.Area)
 }
 
@@ -313,8 +337,33 @@ func (d painter) fold(sec board.Section, row board.Row, i, x int, r render.Rect)
 	return x + 2
 }
 
-// row draws one row, with its preview below. Age, dots and progress have a column each, so they
-// line up down the card.
+// countWidth is the room of the widest count in a list, so that the bars beside them line up.
+func countWidth(sec board.Section) int {
+	w := 0
+	for _, row := range sec.Rows {
+		if row.Count != "" {
+			w = max(w, textWidth(row.Count)+2)
+		}
+	}
+	return w
+}
+
+// pillsThatFit leaves out each pill that has no room after those before it, and says how wide the rest is.
+func pillsThatFit(pills []board.Pill, room int) (fit []board.Pill, w int) {
+	for _, pill := range pills {
+		next := w + textWidth(pill.Text) + 2
+		if len(fit) > 0 {
+			next++
+		}
+		if next <= room {
+			fit, w = append(fit, pill), next
+		}
+	}
+	return fit, w
+}
+
+// row draws one row, with its preview below. What a row does not have takes no room, so its title
+// goes on until it meets something.
 func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r render.Rect, preview []board.Line) {
 	if focused {
 		d.bg = d.pal.FocusBg
@@ -362,27 +411,34 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 	if sec.ID == board.Tasks && r.W >= 40 {
 		if row.Count != "" {
 			d.pill(right-textWidth(row.Count)-2, r.Y, right, board.Pill{Text: row.Count, Tone: sec.Tone})
+			if d.bars && row.Share >= 0 && r.W >= 48 {
+				right -= countWidth(sec) + meterCols
+				d.meter(right, r.Y, meterCols, row.Share)
+				right -= 2
+			} else {
+				right -= textWidth(row.Count) + 3
+			}
 		}
-		right -= countCols + 1
 	}
-	if dots := min(dotCols, r.W/4); dots >= 6 && !wide {
-		d.dots(row, right-dots, r.Y, right)
-		right -= dots + 2
-	}
-	if !wide && sec.ID == board.Flows && r.W >= 64 {
+	if !wide && sec.ID == board.Flows && r.W >= 64 && row.Share >= 0 {
 		d.share(right-shareCols, r.Y, row)
 		right -= shareCols + 2
+	}
+	if dots := min(dotCols, r.W/4); dots >= 6 && !wide {
+		right = d.dots(row, right-dots, r.Y, right)
 	}
 	least, room := 78, 24
 	if sec.Lists { // what is unread in a list shows in a narrow card too
 		least, room = 56, 11
 	}
 	if !wide && r.W >= least {
-		pills := right - room
-		for i, end := 0, pills; i < len(row.Pills); i++ {
-			end = d.pill(end, r.Y, right, row.Pills[i])
+		if pills, w := pillsThatFit(row.Pills, room); w > 0 {
+			end := right - w
+			for _, pill := range pills {
+				end = d.pill(end, r.Y, right, pill)
+			}
+			right -= w + 1
 		}
-		right = pills - 1
 	}
 	fg, attrs := d.pal.Text, vt.Attr(0)
 	switch {
@@ -412,20 +468,20 @@ func (d painter) second(sec board.Section, row board.Row, x, y, right int) {
 		}
 	}
 	if dots := min(dotCols, (right-x)/2); dots >= 6 && len(row.Dots) > 0 {
-		d.dots(row, right-dots, y, right)
-		right -= dots + 2
+		right = d.dots(row, right-dots, y, right)
 	}
 	d.text(x, y, right-x, row.Detail, d.pal.TextDim, 0)
 }
 
-// dots draws the strip that the worker made. The row that the owner steps through has the live one.
-func (d painter) dots(row board.Row, left, y, right int) {
+// dots draws the strip that the worker made, and says where the room before it ends. The row that
+// the owner steps through has the live one.
+func (d painter) dots(row board.Row, left, y, right int) int {
 	at, ok := d.at(y)
 	if !ok || row.Record.ID == "" {
-		return
+		return right
 	}
 	strip, style := d.strip(row)
-	page.DrawRightDots(d.scr, left-2, right, at, row.Record, d.bg, d.pal, stripOf{dots: strip, style: style})
+	return page.DrawRightDots(d.scr, left-2, right, at, row.Record, d.bg, d.pal, stripOf{dots: strip, style: style})
 }
 
 func (d painter) strip(row board.Row) ([]domain.DotSpec, render.DotRenderOptions) {

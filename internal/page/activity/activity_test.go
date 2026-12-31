@@ -454,8 +454,8 @@ func TestOptOutFeatureFlag(t *testing.T) {
 	p.Do(page.Settle{W: 120, H: 24}, s)
 
 	f := p.Facts(s)
-	if f.HasFocused || f.Cursor.Size != 0 || f.Extra["disabled"] != "true" {
-		t.Fatalf("disabled facts = focused:%v size:%d extra:%v", f.HasFocused, f.Cursor.Size, f.Extra)
+	if f.HasFocused || f.Cursor.Size != 0 || f.Extra["disabled"] != "true" || f.Guards["disabled"] != "true" {
+		t.Fatalf("disabled facts = focused:%v size:%d extra:%v guards:%v", f.HasFocused, f.Cursor.Size, f.Extra, f.Guards)
 	}
 
 	// Draw renders the opt-out notice

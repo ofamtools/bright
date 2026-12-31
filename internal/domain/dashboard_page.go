@@ -24,6 +24,9 @@ const (
 	DashboardTasksModeSetting = "ui.dashboard_tasks_mode"
 	// DashboardLinksDocumentsSetting adds the saved documents to the links of the Dashboard.
 	DashboardLinksDocumentsSetting = "ui.dashboard_links_include_documents"
+	// DashboardChecklistBarsSetting draws a bar beside the count of a checklist, and of a task with
+	// others below it.
+	DashboardChecklistBarsSetting = "ui.dashboard_checklist_bars"
 )
 
 const (

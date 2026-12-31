@@ -94,6 +94,15 @@ func TestStandaloneLanesAccordionExpandRevealAndKeep(t *testing.T) {
 		t.Fatalf("child should start collapsed:\n%s", out)
 	}
 
+	// The binding of enter reads the guard, and only a lane with others below it has it.
+	for i, want := range []string{"true", ""} {
+		p.Do(page.Select{Index: i}, s)
+		if got := p.Facts(s).Guards["laneHasChildren"]; got != want {
+			t.Errorf("lane %d: laneHasChildren = %q, want %q", i, got, want)
+		}
+	}
+	p.Do(page.Select{Index: 0}, s)
+
 	// Expand with Column(+1) / l and check child + pane title appear.
 	p.Do(page.Column{Step: 1}, s)
 	out = renderText(p, s, 120, 24)

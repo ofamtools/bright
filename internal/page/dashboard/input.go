@@ -68,6 +68,7 @@ func (p *Page) reveal(rec domain.Record) {
 func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.W, p.view.H, p.smooth = in.W, in.H, s.Flag(domain.DashboardSmoothSetting, true)
 	p.view.Gap = number(s, domain.DashboardRowGapSetting, 1, 0, 3)
+	p.view.Bars = s.Flag(domain.DashboardChecklistBarsSetting, true)
 	p.prepare(s)
 	p.view = p.view.Arranged()
 	view := p.view.ViewHeight()

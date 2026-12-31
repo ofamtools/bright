@@ -1,5 +1,15 @@
 {
   "settings": {
+    "ui.dashboard_checklist_bars": {
+      "category": "layout",
+      "description": "Show a shaded progress bar beside the done/total count of each checklist on the Dashboard, and of each task that has others below it. Off: only the count shows.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Checklist Progress Bars",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.dashboard_helpers_page_size": {
       "category": "layout",
       "description": "How many calls the Helpers list of the Dashboard shows on one page, from 1 to 50.",

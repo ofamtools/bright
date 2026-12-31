@@ -46,6 +46,23 @@ func TestTasksAreFoldedUntilTheyAreOpened(t *testing.T) {
 	}
 }
 
+// Only a task with others below it says how far it is.
+func TestATaskSaysHowFarThoseBelowItAre(t *testing.T) {
+	task := func(id, parent, status string) domain.Record {
+		return domain.Record{Kind: "task", ID: id, Props: map[string]any{"title": id, "parentId": parent, "status": status}}
+	}
+	x := &reader{tree: domain.BuildTaskTree([]domain.Record{task("a", "", "todo"), task("a1", "a", "done"), task("a2", "a", "todo")}, nil)}
+	for _, rec := range x.tree.Records() {
+		share, count := -1, ""
+		if rec.ID == "a" {
+			share, count = 50, "1/2"
+		}
+		if row := x.taskRow(x.taskEntry(rec)); row.Share != share || row.Count != count {
+			t.Errorf("%s: %d%% %q, want %d%% %q", rec.ID, row.Share, row.Count, share, count)
+		}
+	}
+}
+
 // A page has so many tasks at the top, and what is below them comes on top of that.
 func TestAPageGrowsWithWhatIsUnfolded(t *testing.T) {
 	var rows []entry

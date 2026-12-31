@@ -90,6 +90,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f.Focused, f.HasFocused = rows[idx].lane, true
 	if rows[idx].hasChildren {
 		f.Extra["laneHasChildren"] = "true"
+		if f.Guards == nil {
+			f.Guards = map[string]string{}
+		}
+		f.Guards["laneHasChildren"] = "true" // the binding of enter reads it
 	}
 	return f
 }

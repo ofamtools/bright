@@ -163,6 +163,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		return page.Facts{
 			Badge: page.Badge{Text: "≡ Activity (off)", Color: "muted"}, Search: p.searchFacts(), ModeFor: "*",
 			Cursor: page.Cursor{Chrome: listChrome, RowHeight: 1, HasViewport: true, InHistory: true}, Extra: extra,
+			Guards: map[string]string{"disabled": "true"}, // the binding of enter reads it
 		}
 	}
 	f := p.host.Facts(s)

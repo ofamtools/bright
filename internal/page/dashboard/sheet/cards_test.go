@@ -3,7 +3,10 @@ package sheet
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
 	"ofam.dev/mabuchii/internal/render"
 )
@@ -49,5 +52,79 @@ func TestAPreviewEndsWhereItIsCut(t *testing.T) {
 	}
 	if whole := board.Preview(board.Row{Said: "one\ntwo"}, 20, 3); len(whole) != 2 || whole[1].Text != "two" {
 		t.Errorf("a short answer = %+v", whole)
+	}
+}
+
+type drawSnapshot struct{ page.Snapshot }
+
+func (drawSnapshot) Now() time.Time                 { return time.Unix(1000, 0) }
+func (drawSnapshot) Flag(_ string, other bool) bool { return other }
+
+// drawn are the lines of a card with these rows, one line for each.
+func drawn(sec board.Section, bars bool) []string {
+	const w = 90
+	v := View{W: w, H: 40, Hidden: true, Bars: bars, Places: map[string]Place{}, Section: sec.ID,
+		Board: &board.Board{Sections: []board.Section{sec}}}.Arranged()
+	scr, pal := render.NewScreen(w, 40), render.DefaultPalette()
+	scr.BeginFrame(pal.Bg)
+	v.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: w, H: 40}, Palette: pal}, drawSnapshot{})
+	var out []string
+	for i := range sec.Rows {
+		var b strings.Builder
+		for x := range w {
+			b.WriteRune(max(' ', scr.CellAt(x, HeaderRows+v.Cards[0].Y+v.Cards[0].Rows[i].Y).Rune))
+		}
+		out = append(out, b.String())
+	}
+	return out
+}
+
+func TestATitleHasTheRoomThatNothingElseTakes(t *testing.T) {
+	title := strings.Repeat("x", 200)
+	dots := []domain.DotSpec{{Ref: domain.Ref{Kind: "pr", ID: "1"}, Kind: "pr", Glyph: "o"}}
+	style := render.DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: -1}
+	for _, list := range []string{board.Tasks, board.Flows, board.Links} {
+		lines := drawn(board.Section{ID: list, Rows: []board.Row{
+			{Title: title, Share: -1},
+			{Title: title, Share: -1, Pills: []board.Pill{{Text: "lane"}}},
+			{Title: title, Share: -1, Record: domain.Record{Kind: "task", ID: "a"}, Dots: dots, Style: style},
+		}}, true)
+		bare := strings.Count(lines[0], "x")
+		if bare < 90-20 {
+			t.Errorf("%s: a title alone has only %d cells: %q", list, bare, lines[0])
+		}
+		if got := bare - strings.Count(lines[1], "x"); got != len(" lane ")+1 || !strings.Contains(lines[1], " lane ") {
+			t.Errorf("%s: one pill takes %d cells: %q", list, got, lines[1])
+		}
+		if got := bare - strings.Count(lines[2], "x"); got < 3 || got > 5 {
+			t.Errorf("%s: one dot takes %d cells: %q", list, got, lines[2])
+		}
+	}
+}
+
+func TestACountHasABarBesideIt(t *testing.T) {
+	sec := board.Section{ID: board.Tasks, Lists: true, Rows: []board.Row{
+		{Title: "none", Share: 0, Count: "0/4"},
+		{Title: "some", Share: 45, Count: "45/100"},
+		{Title: "all", Share: 100, Count: "4/4"},
+		{Title: "empty", Share: -1, Count: "0/0"},
+	}}
+	bars := []string{"░░░░░░░░", "███▌░░░░", "████████", ""}
+	at := map[int]bool{}
+	for i, line := range drawn(sec, true) {
+		if !strings.Contains(line, " "+sec.Rows[i].Count+" ") || !strings.Contains(line, bars[i]) || bars[i] == "" && strings.ContainsAny(line, "█░") {
+			t.Errorf("%s: %q, want the bar %q", sec.Rows[i].Title, line, bars[i])
+		}
+		if bars[i] != "" {
+			at[textWidth(line[:strings.Index(line, bars[i])])] = true
+		}
+	}
+	if len(at) != 1 {
+		t.Errorf("the bars begin at %v, want one column", at)
+	}
+	for i, line := range drawn(sec, false) {
+		if !strings.Contains(line, " "+sec.Rows[i].Count+" ") || strings.ContainsAny(line, "█░") {
+			t.Errorf("without bars %s: %q", sec.Rows[i].Title, line)
+		}
 	}
 }
