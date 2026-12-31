@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.335",
+  "date": "2026-12-31",
+  "summary": "Extraction Wave 2: o-tui v0.4.0 screen widgets, Palette, and defs FieldValue",
+  "changes": [
+    {
+      "text": "Extraction Wave 2: o-tui v0.4.0 screen widgets, Palette, and defs FieldValue",
+      "look": "Screen hit-zone widgets, progress/slanted bars, Palette StatusTable, and defs FieldValue now use ofam.dev/o-tui v0.4.0 directly (-422 LOC)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.334",
   "date": "2026-12-31",
   "summary": "Extraction Waves 0-1: o-hostkit v0.2.2, o-agentkit v0.3.0, o-edit v0.1.1",
