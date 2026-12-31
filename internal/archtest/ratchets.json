@@ -120,7 +120,6 @@
     "internal/shelltest": 30,
     "internal/signals": 4829,
     "internal/store": 11987,
-    "internal/sysmon": 2221,
     "internal/topics": 417,
     "internal/transcript/faketalk": 72,
     "internal/tui/fb": 120,

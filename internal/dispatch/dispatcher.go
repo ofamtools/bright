@@ -25,9 +25,9 @@ import (
 	"ofam.dev/mabuchii/internal/scheduler"
 	"ofam.dev/mabuchii/internal/signals"
 	"ofam.dev/mabuchii/internal/store"
-	"ofam.dev/mabuchii/internal/sysmon"
 	"ofam.dev/mabuchii/internal/workqueue"
 	"ofam.dev/o-hostkit/audio"
+	"ofam.dev/o-hostkit/sysmon"
 )
 
 // Result is the immutable structured response returned by every catalog action.

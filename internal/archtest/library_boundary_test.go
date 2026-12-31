@@ -22,6 +22,8 @@ func TestExtractedLibrariesAreNotDuplicatedLocally(t *testing.T) {
 		"mux/keyboard.go", "mux/shell_init.go",
 		"gitwork/merge_folder.go", "gitwork/bring_in.go", "gitwork/breaking.go",
 		"gitwork/checkouts.go", "gitwork/move_on.go", "gitwork/push.go",
+		"sysmon", "page/list/columns.go", "page/list/kept.go",
+		"page/declarative/heading.go", "page/declarative/lines.go", "page/declarative/screen.go",
 	}
 	for _, rel := range extracted {
 		if _, err := os.Stat(filepath.Join("..", rel)); err == nil {

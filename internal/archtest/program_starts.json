@@ -26,7 +26,6 @@
     "internal/dispatch/handlers.go openOSAsync": "the system's opener, for a file or a folder",
     "internal/dispatch/handlers.go revealExternalAsync": "the system's file browser",
     "internal/dispatch/show_in_finder.go openPlace": "the system's file browser",
-    "internal/dispatch/views_editor.go editInTerminal": "the person's own editor, in the person's terminal",
-    "internal/sysmon/machine.go run": "commands of system tools such as docker, which the person allowed one by one on the System page"
+    "internal/dispatch/views_editor.go editInTerminal": "the person's own editor, in the person's terminal"
   }
 }

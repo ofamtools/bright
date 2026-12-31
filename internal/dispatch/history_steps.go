@@ -8,7 +8,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
-	"ofam.dev/mabuchii/internal/sysmon"
+	"ofam.dev/o-hostkit/sysmon"
 )
 
 const (

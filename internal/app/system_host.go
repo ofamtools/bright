@@ -12,7 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/confirm"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/render"
-	"ofam.dev/mabuchii/internal/sysmon"
+	"ofam.dev/o-hostkit/sysmon"
 	"ofam.dev/o-hostkit/sysstats/meters"
 )
 

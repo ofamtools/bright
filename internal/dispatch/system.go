@@ -17,7 +17,7 @@ import (
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/store"
-	"ofam.dev/mabuchii/internal/sysmon"
+	"ofam.dev/o-hostkit/sysmon"
 	"ofam.dev/o-hostkit/sysstats"
 )
 
@@ -174,6 +174,7 @@ func (d *Dispatcher) systemLook(ctx context.Context) (sysmon.Look, error) {
 		Quiet:       set(domain.SystemQuietSetting, 10) * time.Minute,
 		LeftoverAge: set(domain.SystemLeftoverSetting, 60) * time.Minute,
 		StopWait:    max(1, set(domain.SystemWaitSetting, 8)) * time.Second,
+		HideSecrets: domain.HideSecrets,
 	}
 	for name := range strings.SplitSeq(strings.ToLower(d.settingText(ctx, domain.SystemWaitsSetting)), ",") {
 		if name = strings.TrimSpace(name); name != "" {
@@ -496,7 +497,7 @@ func (d *Dispatcher) listSystem(ctx context.Context, args map[string]any) (Resul
 		return Result{}, err
 	}
 	limit := cmp.Or(intArg(args, "limit"), systemRows)
-	list := domain.SystemList{SystemView: view, Parts: map[string][]domain.SystemRow{}}
+	list := domain.SystemList{View: view, Parts: map[string][]domain.SystemRow{}}
 	for _, p := range []string{domain.PartCPU, domain.PartMemory, domain.PartDisk} {
 		if part == "" || part == p {
 			rows := view.Of(p)
