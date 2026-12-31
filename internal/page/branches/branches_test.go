@@ -451,3 +451,28 @@ func TestNoFoldDisablesAutoFoldAndObeysScrolloff(t *testing.T) {
 		t.Fatalf("ScrolledWith(scrolloff=0) = %d, want %d", sx0, mid.X)
 	}
 }
+
+func TestLiveWalkHeaderIncludesCommitFirstLine(t *testing.T) {
+	p := newPage()
+	snap := stubSnap{now: time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)}
+	p.Do(page.Settle{W: 120, H: 36}, snap)
+	p.Do(page.ShowGraph{
+		RepoID: "repo-1", Repo: "bright", Place: 1, Repos: 1, Folder: "/r",
+		Graph: repo(t, 0), Lines: 8, Comparisons: domain.ParseComparisons(""),
+	}, snap)
+	// Drop a pin and walk left one commit to enter LIVE range mode.
+	p.Do(page.Command{Name: "pin"}, snap)
+	p.Do(page.Column{Step: -1}, snap)
+	wantSubj := domain.FirstLine(domain.OthersText(p.walk.Commit(p.walk.Cursor()).Subject))
+	if wantSubj == "" {
+		t.Fatal("expected non-empty commit subject at cursor")
+	}
+	words, _ := p.stateWords(snap.now)
+	var b strings.Builder
+	for _, wd := range words {
+		b.WriteString(wd.Text)
+	}
+	if !strings.Contains(b.String(), wantSubj) {
+		t.Fatalf("LIVE walk header = %q, want it to include commit first line %q", b.String(), wantSubj)
+	}
+}

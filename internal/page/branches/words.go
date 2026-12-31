@@ -52,6 +52,33 @@ func (w *Walker) EndName(node int) string {
 	return name
 }
 
+// RangeCommitSubject returns the first-line commit subject for the active commit when walking
+// a LIVE/LOCKED range (preferring the commit under the cursor, or an unnamed SHA endpoint).
+func (w *Walker) RangeCommitSubject(r domain.CommitRange) string {
+	subjectOf := func(node int) string {
+		if node < 0 {
+			return ""
+		}
+		if _, unsaved := w.graph.Unsaved(node); unsaved {
+			return ""
+		}
+		return domain.FirstLine(domain.OthersText(w.graph.Commit(node).Subject))
+	}
+	if w.cursor >= 0 && (w.cursor == r.From || w.cursor == r.To) {
+		if s := subjectOf(w.cursor); s != "" {
+			return s
+		}
+	}
+	for _, node := range []int{r.From, r.To} {
+		if node >= 0 && w.EndName(node) == w.graph.Commit(node).Short() {
+			if s := subjectOf(node); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
 // Title is the name before a line. The first one is just the default branch, unless the one here
 // has work of its own and so a line of its own.
 func (w *Walker) Title(line int) string {

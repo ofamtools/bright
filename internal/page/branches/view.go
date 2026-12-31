@@ -173,6 +173,9 @@ func (p *Page) stateWords(now time.Time) ([]word, bool) {
 		words = append(words, wd(" "+text+" ·", "gold"))
 	}
 	words = append(words, dimW(" in "), loudW(w.EndName(r.To)), dimW(" and not in "), loudW(w.EndName(r.From)))
+	if subj := w.RangeCommitSubject(r); subj != "" {
+		words = append(words, softW(" · "+subj))
+	}
 	if note := w.about(r); note != "" {
 		words = append(words, dimW(" · "), wd(note, "orange"))
 	}
