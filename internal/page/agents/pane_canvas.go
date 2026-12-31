@@ -120,12 +120,21 @@ func (p *Page) initHosts() {
 
 func (p *Page) stampPage(s page.Snapshot) string {
 	ver := int64(0)
+	var layout string
+	var panes []page.Pane
 	if s != nil {
 		ver = page.Version(s)
+		layout = p.effectiveLayout(s)
+		panes = p.workspacePanes(s)
 	}
-	return fmt.Sprintf("%d %d %d %t %q %t %d %t %d %q %t %q",
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d %d %d %t %q %t %d %t %d %q %t %q %s %d",
 		ver, p.drawW, p.drawH, p.drawLive, p.task, p.zoomed,
-		p.pane, p.sidebar, p.sideDockOverride, p.sideDockScope, p.sideDockFocus, p.stay)
+		p.pane, p.sidebar, p.sideDockOverride, p.sideDockScope, p.sideDockFocus, p.stay, layout, len(panes))
+	for _, pn := range panes {
+		fmt.Fprintf(&b, "|%s:%s", pn.Record.ID, pn.Task)
+	}
+	return b.String()
 }
 
 func (p *Page) stampEmptySlot(s page.Snapshot) string {

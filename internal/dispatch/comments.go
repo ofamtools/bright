@@ -46,6 +46,9 @@ type commentDraft struct {
 // about is the record that it is on, and task the one that it was made for.
 func (c commentDraft) about() domain.Ref { return c.target }
 func (c commentDraft) task() string      { return c.taskID }
+func (c *commentDraft) rewriteBody(fn func(string) string) {
+	c.body = fn(c.body)
+}
 
 // answers is the comment that it replies to, if it is a reply.
 func (c commentDraft) answers() (domain.Ref, bool) {
@@ -79,7 +82,7 @@ func (c commentDraft) props(find finder, paneID string, args map[string]any, def
 }
 
 func (d *Dispatcher) createCommentRecord(ctx context.Context, args map[string]any, draft commentDraft) (domain.Record, error) {
-	draft.body = d.rewriteMarkdownLinks(ctx, draft.body)
+	draft.rewriteBody(func(body string) string { return d.rewriteMarkdownLinks(ctx, body) })
 	props := draft.props(d.saved(ctx), d.callerPaneID(ctx, args), args, store.IsByAgent(ctx))
 	targetRef, taskID := draft.about(), draft.task()
 	parent, isReply := draft.answers()

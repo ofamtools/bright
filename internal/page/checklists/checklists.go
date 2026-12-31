@@ -84,9 +84,9 @@ func newPage(modal bool) page.Page {
 }
 
 func (p *Page) assemble() {
-	view, painters := frameView, map[string]declarative.Painter{"lists": inside(&p.lists), "items": inside(&p.items), "hints": p.drawHints}
+	view, painters := frameView, map[string]declarative.Painter{"lists": p.inside(&p.lists), "items": p.inside(&p.items), "hints": p.drawHints}
 	if p.modal {
-		view, painters = modalView, map[string]declarative.Painter{"items": inside(&p.items), "field": p.drawField}
+		view, painters = modalView, map[string]declarative.Painter{"items": p.inside(&p.items), "field": p.drawField}
 	}
 	p.frame = declarative.New(declarative.Spec{View: view, Arrange: presenter.NewList, Stamp: p.stampFrame, Read: p.readFrame, Painters: painters})
 	p.lists = declarative.New(declarative.Spec{

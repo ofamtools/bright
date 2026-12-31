@@ -370,8 +370,8 @@ func TestExpandedCardScrollingAndDismissal(t *testing.T) {
 	p.Do(page.Command{Name: "expand_card"}, snap)
 	if effs := p.Do(page.Click{Kind: sheet.ZoneDo, ID: "edit_record"}, snap); len(effs) != 1 {
 		t.Fatalf("edit_record click = %+v, want 1 Bound effect", effs)
-	} else if b, ok := effs[0].(page.Bound); !ok || b.Action != "record.edit" {
-		t.Fatalf("edit_record click = %#v, want record.edit", effs[0])
+	} else if b, ok := effs[0].(page.Bound); !ok || b.Action != "record.set" {
+		t.Fatalf("edit_record click = %#v, want record.set", effs[0])
 	}
 	if effs := p.Do(page.Click{Kind: sheet.ZoneDo, ID: "star_record"}, snap); len(effs) != 1 {
 		t.Fatalf("star_record click = %+v, want 1 Run effect", effs)

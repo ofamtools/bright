@@ -394,7 +394,7 @@ func FooterHints(s page.Snapshot, hasRec, hasDots bool) string {
 	downK := page.MotionKey(s, "row", 1, "j")
 	upK := page.MotionKey(s, "row", -1, "k")
 	openK := page.CommandKey(s, "dashboard", "activate", 0, "enter")
-	editK := page.ActionKey(s, "record.edit", "e")
+	editK := page.ActionKey(s, "record.set", "e")
 	starK := page.ActionKey(s, "record.toggle_star", "*")
 	dotK := page.ActionKey(s, "dot.next", ".")
 	collapseK := page.CommandKey(s, "dashboard", "collapse_card", 0, "space")

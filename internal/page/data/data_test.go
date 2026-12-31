@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -19,6 +20,10 @@ type world struct {
 	n             int
 }
 
+var testSnapVer atomic.Int64
+
+func (world) Version() int64 { return testSnapVer.Add(1) }
+func (world) Epoch() int64   { return 0 }
 func (world) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
 }
@@ -144,6 +149,8 @@ type treeWorld struct {
 	treeDef bool
 }
 
+func (treeWorld) Version() int64 { return testSnapVer.Add(1) }
+func (treeWorld) Epoch() int64   { return 0 }
 func (treeWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
 }

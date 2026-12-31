@@ -8,9 +8,12 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
-// inside draws one panel on its canvas in the frame.
-func inside(panel **declarative.Host) declarative.Painter {
+// inside draws one panel on its canvas in the frame, syncing panel size if it changed.
+func (p *Page) inside(panel **declarative.Host) declarative.Painter {
 	return func(at declarative.Place) {
+		if w, h := (*panel).Size(); w != at.Rect.W || h != at.Rect.H {
+			(*panel).Do(page.Settle{W: at.Rect.W, H: at.Rect.H, Scrolloff: p.scrolloff}, at.Snapshot)
+		}
 		c := at.Canvas
 		c.Area = at.Rect
 		(*panel).Draw(c, at.Snapshot)

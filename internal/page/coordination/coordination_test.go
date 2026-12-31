@@ -3,6 +3,7 @@ package coordination
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,6 +18,10 @@ type data struct {
 	search string
 }
 
+var testSnapVer atomic.Int64
+
+func (data) Version() int64                          { return testSnapVer.Add(1) }
+func (data) Epoch() int64                            { return 0 }
 func (d data) Search() string                        { return d.search }
 func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
 

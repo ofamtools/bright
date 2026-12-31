@@ -4,6 +4,7 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +19,11 @@ type fakeSnap struct {
 	search  string
 	now     time.Time
 }
+
+var testSnapVer atomic.Int64
+
+func (fakeSnap) Version() int64 { return testSnapVer.Add(1) }
+func (fakeSnap) Epoch() int64   { return 0 }
 
 func (f fakeSnap) Records(kind string) iter.Seq[domain.Record] {
 	if kind != "provider_usage" {

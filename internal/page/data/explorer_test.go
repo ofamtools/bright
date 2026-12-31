@@ -21,6 +21,8 @@ type explorerWorld struct {
 	labels  map[string]string
 }
 
+func (explorerWorld) Version() int64 { return testSnapVer.Add(1) }
+func (explorerWorld) Epoch() int64   { return 0 }
 func (explorerWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
 }

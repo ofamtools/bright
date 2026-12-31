@@ -280,7 +280,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.closeExpandedCard()
 	case "edit_record":
 		if r, _, ok := p.expandedCardRow(s); ok && r.Record.ID != "" {
-			return []page.Effect{page.Bound{Action: "record.edit"}}
+			return []page.Effect{page.Bound{Action: "record.set"}}
 		}
 	case "star_record":
 		if r, _, ok := p.expandedCardRow(s); ok && r.Record.ID != "" {

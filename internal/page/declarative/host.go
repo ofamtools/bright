@@ -106,8 +106,9 @@ type Spec struct {
 // Host is the state of one declarative Mabuchii page, delegating layout, scrolling,
 // folding, hit zones, and persistence to ofam.dev/o-tui/host.
 type Host struct {
-	core    *host.Host
-	records []domain.Record
+	core     *host.Host
+	records  []domain.Record
+	hasStamp bool
 }
 
 type mabuchiiSnapshot struct {
@@ -152,6 +153,7 @@ func New(spec Spec) *Host {
 		Scope:        spec.Scope,
 	}
 	if spec.Stamp != nil {
+		h.hasStamp = true
 		hs.Stamp = func(s host.Snapshot) string { return spec.Stamp(unwrapSnap(s)) }
 	}
 	if spec.Read != nil {
@@ -250,11 +252,27 @@ func (h *Host) Resume(raw json.RawMessage, s page.Snapshot) {
 }
 
 func (h *Host) Do(in page.Intent, s page.Snapshot) []page.Effect {
-	return fromHostEffects(h.core.Do(toHostIntent(in), wrapSnap(s)))
+	ws := wrapSnap(s)
+	var oldW, oldH int
+	_, isSettle := in.(page.Settle)
+	if isSettle && h.hasStamp {
+		oldW, oldH = h.core.Size()
+	}
+	out := fromHostEffects(h.core.Do(toHostIntent(in), ws))
+	if isSettle && h.hasStamp {
+		if newW, newH := h.core.Size(); newW != oldW || newH != oldH {
+			h.core.Do(toHostIntent(in), ws)
+		}
+	}
+	return out
 }
 
 func (h *Host) Facts(s page.Snapshot) page.Facts {
-	hf := h.core.Facts(wrapSnap(s))
+	ws := wrapSnap(s)
+	if h.hasStamp {
+		h.core.Refresh(ws)
+	}
+	hf := h.core.Facts(ws)
 	f := page.Facts{
 		Cursor: page.Cursor{
 			At:          hf.Cursor.At,
@@ -287,7 +305,11 @@ func (h *Host) Draw(c page.Canvas, s page.Snapshot) {
 		},
 		User: c,
 	}
-	h.core.Draw(hc, wrapSnap(s))
+	ws := wrapSnap(s)
+	if h.hasStamp {
+		h.core.Refresh(ws)
+	}
+	h.core.Draw(hc, ws)
 }
 
 // Record is what a line of the last Reading stands for.

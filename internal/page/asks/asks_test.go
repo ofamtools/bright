@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +23,10 @@ type data struct {
 	dots          []domain.DotSpec
 }
 
+var testSnapVer atomic.Int64
+
+func (data) Version() int64                          { return testSnapVer.Add(1) }
+func (data) Epoch() int64                            { return 0 }
 func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
 
 func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {

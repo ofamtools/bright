@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"path/filepath"
 	"slices"
@@ -41,6 +42,11 @@ func (f *fakeDesk) List() []mux.PaneInfo {
 		return f.panes
 	}
 	return []mux.PaneInfo{{ID: "p1", Title: "Worker", Alive: true}}
+}
+func (f *fakeDesk) Spawn(opts mux.SpawnOptions) (mux.PaneInfo, error) {
+	info := mux.PaneInfo{ID: cmp.Or(opts.ID, "p-spawned"), Title: opts.Title, Harness: opts.Harness, Model: opts.Model, Command: opts.Command, Cwd: opts.Cwd, Status: "running", Alive: true}
+	f.panes = append(f.List(), info)
+	return info, nil
 }
 func (f *fakeDesk) Close(id string) error {
 	f.panes = slices.DeleteFunc(f.List(), func(p mux.PaneInfo) bool { return p.ID == id })

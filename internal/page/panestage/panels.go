@@ -184,7 +184,11 @@ func (s *Shell) DrawOverview(c page.Canvas, snap page.Snapshot, paneRec domain.R
 		if len(turns) == 0 {
 			recent := snap.RecentLines(paneRec.ID, 20)
 			if len(recent) == 0 {
-				rows = append(rows, rowSpec{"muted", "No turns recorded yet. Switch to ● Live to interact."})
+				msg := "No turns recorded yet."
+				if slices.Contains(s.tabIDs, "live") {
+					msg = "No turns recorded yet. Switch to ● Live to interact."
+				}
+				rows = append(rows, rowSpec{"muted", msg})
 			} else {
 				for _, ln := range recent {
 					rows = append(rows, rowSpec{"body", ln})

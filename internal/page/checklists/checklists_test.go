@@ -4,6 +4,7 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -21,6 +22,10 @@ type stubSnap struct {
 	flags    map[string]bool
 }
 
+var testSnapVer atomic.Int64
+
+func (stubSnap) Version() int64 { return testSnapVer.Add(1) }
+func (stubSnap) Epoch() int64   { return 0 }
 func (stubSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
 }

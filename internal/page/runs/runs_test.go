@@ -543,7 +543,7 @@ func TestRunsFactsExposeFocusedStepRecord(t *testing.T) {
 	p, do := newPage(t, d)
 
 	// Open run detail view: left side focuses step 0 -> exposes step:s-check record.
-	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "activate"})
 	f := p.Facts(d)
 	if f.Extra["view"] != viewRun || !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "step", ID: "s-check"}) {
 		t.Fatalf("viewRun step focus = %v (has=%v) extra=%v, want step:s-check", f.Focused.Ref(), f.HasFocused, f.Extra)

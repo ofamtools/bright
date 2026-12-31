@@ -102,7 +102,7 @@ func newRunsPage() *Page {
 	p.outputHost = pageHost("output", 5, p.outputStamp, p.readOutput, nil)
 	p.changeHost = pageHost("change", 0, p.changeStamp, p.readChange, map[string]declarative.Painter{"change_head": p.drawChangeHead, "change_body": p.drawChangeBody})
 	p.changeHeadHost = sub("settings", 0, p.changeHeadStamp, p.readChangeHead, nil)
-	p.changeStepsHost = sub("change_steps", 1, p.changeStamp, p.readChangeSteps, nil)
+	p.changeStepsHost = sub("change_steps", 1, p.changeStepsStamp, p.readChangeSteps, nil)
 	p.changeSideHost = sub("settings", 0, p.changeSideStamp, p.readChangeSide, nil)
 	return p
 }
@@ -157,13 +157,18 @@ func (p *Page) changeStamp(s page.Snapshot) string {
 }
 
 func (p *Page) changeHeadStamp(s page.Snapshot) string {
-	w, _ := p.changeHeadHost.Size()
-	return fmt.Sprintf("%s|%d", p.changeStamp(s), w)
+	w, h := p.changeHeadHost.Size()
+	return fmt.Sprintf("%s|%d|%d", p.changeStamp(s), w, h)
+}
+
+func (p *Page) changeStepsStamp(s page.Snapshot) string {
+	w, h := p.changeStepsHost.Size()
+	return fmt.Sprintf("%s|%d|%d", p.changeStamp(s), w, h)
 }
 
 func (p *Page) changeSideStamp(s page.Snapshot) string {
-	w, _ := p.changeSideHost.Size()
-	return fmt.Sprintf("%s|%d", p.changeStamp(s), w)
+	w, h := p.changeSideHost.Size()
+	return fmt.Sprintf("%s|%d|%d", p.changeStamp(s), w, h)
 }
 
 func (p *Page) WakeAt() time.Time { return p.wake }

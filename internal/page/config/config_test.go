@@ -4,6 +4,7 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -20,6 +21,11 @@ type world struct {
 	highlightOff  bool
 	mode          string
 }
+
+var testSnapVer atomic.Int64
+
+func (world) Version() int64 { return testSnapVer.Add(1) }
+func (world) Epoch() int64   { return 0 }
 
 func (w world) Records(kind string) iter.Seq[domain.Record] {
 	if w.byKind != nil {

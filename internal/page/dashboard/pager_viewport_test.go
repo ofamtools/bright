@@ -31,6 +31,7 @@ func (pagerSnap) FilterMode(string) domain.FilterModeSpec {
 }
 func (pagerSnap) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
 func (pagerSnap) Starred(domain.Record) bool         { return false }
+func (pagerSnap) Style(string) (string, string)      { return "•", "cyan" }
 func (pagerSnap) TaskTitle(string) string            { return "" }
 func (pagerSnap) PaneTitle(id string) string         { return id }
 func (pagerSnap) Label(ref domain.Ref) string        { return ref.ID }
