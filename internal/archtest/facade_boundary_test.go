@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -21,39 +22,27 @@ const (
 	aroundEpoch    = "epoch"    // moves the epoch without saying what was written
 	aroundOpen     = "open"     // the window, a page or an action opens a store of its own
 	aroundLeak     = "leak"     // internal/store itself gives the database or the memory away
+	aroundClient   = "client"   // talks to the daemon without daemon.Client
 )
 
 const (
 	storePackage = "ofam.dev/mabuchii/internal/store"
-	storeFolder  = "internal/store/"
+	storeFolder  = "internal/store" // without the folders below it, which ask the Store as all others do
+	daemonFolder = "internal/daemon"
+	daemonPipe   = "ofam.dev/o-hostkit/rpcpipe"
 )
 
-// facadeDebt is facade_boundary_debt.json: the ways around the Store that were there before the
-// gate, by file and kind. A number has to be exactly what is found, so it can only fall.
-type facadeDebt struct {
-	Note string                    `json:"note"`
-	Uses map[string]map[string]int `json:"uses"`
-}
-
 // Everybody outside of internal/store asks the Store (see internal/store/facade.go). For a frame
-// that is a store.Window, and for anything else the Store itself. No new way around it gets in.
+// that is a store.Window, and for anything else the Store itself. There is no list of exceptions:
+// a way around it is a mistake, and stops a release (scripts/release/failure-rules.json).
 func TestStoreFacadeBoundary(t *testing.T) {
-	var debt facadeDebt
-	readStrict(t, "facade_boundary_debt.json", &debt)
 	found, err := storeBypasses(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := maps.Clone(found)
-	maps.Copy(files, debt.Uses)
-	for _, file := range slices.Sorted(maps.Keys(files)) {
-		for _, kind := range []string{aroundDatabase, aroundMirror, aroundEpoch, aroundOpen, aroundLeak} {
-			switch has, known := found[file][kind], debt.Uses[file][kind]; {
-			case has > known:
-				t.Errorf("%s goes around the Store (%s): %d places, %d known. Ask the Store, or a store.Window in a frame; never raise the number", file, kind, has, known)
-			case has < known:
-				t.Errorf("%s goes around the Store (%s) in %d places and facade_boundary_debt.json says %d: lower the number", file, kind, has, known)
-			}
+	for _, file := range slices.Sorted(maps.Keys(found)) {
+		for _, kind := range slices.Sorted(maps.Keys(found[file])) {
+			t.Errorf("%s goes around the Store (%s) in %d places. Ask the Store, or a store.Window in a frame", file, kind, found[file][kind])
 		}
 	}
 }
@@ -72,6 +61,7 @@ func main() { st, _ := store.Open("x"); _ = st.Close() }
 import (
 	db "database/sql"
 	_ "modernc.org/sqlite"
+	"ofam.dev/o-hostkit/rpcpipe"
 	saved "ofam.dev/mabuchii/internal/store"
 )
 
@@ -80,6 +70,21 @@ var _ *saved.Mirror
 
 func f(a *saved.Store) { a.NewMirror(); a.BumpEpoch(); saved.OpenReadOnly("x") }
 func ok(a *saved.Store) { a.NewWindow(); a.Get(nil, ref) }
+`,
+		"internal/store/below/below.go": `package below
+
+import "database/sql"
+
+func Count(db *sql.DB) {}
+`,
+		"internal/store/tables.go": `package store
+
+import "database/sql"
+
+type tables struct { from querier }
+type querier interface { Query(string) *sql.Rows }
+type cached struct { from *tables }
+type plain struct { n int }
 `,
 		"internal/store/store.go": `package store
 
@@ -92,12 +97,17 @@ func (s *Store) Raw() (*sql.DB, error) { return s.db, nil }
 func (s *Store) Look(mirror int) *mirror { return nil }
 func (s *Store) inside() *sql.DB { return s.db }
 func (m *memory) Inside() *sql.DB { return nil }
+func (s *Store) Each(scan func(rows *sql.Rows) error) error { return nil }
+func (s *Store) Helper() *cached { return nil }
+func (s *Store) Number() plain { return plain{} }
+func Within(run func(t tables)) {}
 `,
 	})
 	got, err := storeBypasses(root)
 	want := map[string]map[string]int{
-		"internal/app/raw.go":     {aroundDatabase: 2, aroundMirror: 2, aroundEpoch: 1, aroundOpen: 1},
-		"internal/store/store.go": {aroundLeak: 3},
+		"internal/app/raw.go":           {aroundDatabase: 2, aroundMirror: 2, aroundEpoch: 1, aroundOpen: 1, aroundClient: 1},
+		"internal/store/below/below.go": {aroundDatabase: 1},
+		"internal/store/store.go":       {aroundLeak: 6},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v (%v), want %v", got, err, want)
@@ -110,25 +120,90 @@ var getsAStore = []string{"internal/app/", "internal/dispatch/", "internal/page/
 // storeBypasses counts the ways around the Store in each file that has one, tests left out.
 func storeBypasses(root string) (map[string]map[string]int, error) {
 	found := map[string]map[string]int{}
-	err := eachSource(root, func(rel string, src []byte) error {
-		file, err := parser.ParseFile(token.NewFileSet(), rel, src, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		note := func(kind string) {
+	noteIn := func(rel string) func(kind string) {
+		return func(kind string) {
 			if found[rel] == nil {
 				found[rel] = map[string]int{}
 			}
 			found[rel][kind]++
 		}
-		if strings.HasPrefix(rel, storeFolder) {
-			storeLeaks(file, note)
+	}
+	own := map[string]*ast.File{}
+	err := eachSource(root, func(rel string, src []byte) error {
+		file, err := parser.ParseFile(token.NewFileSet(), rel, src, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		if path.Dir(rel) == storeFolder {
+			own[rel] = file
 		} else {
-			storeDetours(rel, file, note)
+			storeDetours(rel, file, noteIn(rel))
 		}
 		return nil
 	})
+	private := storePrivate(own)
+	for rel, file := range own {
+		storeLeaks(file, private, noteIn(rel))
+	}
 	return found, err
+}
+
+// storePrivate are the unexported types of internal/store through which one gets to the database
+// or to what it has in memory: those that name either, and those that name one of them.
+func storePrivate(files map[string]*ast.File) map[string]bool {
+	private := map[string]bool{"mirror": true, "memory": true, "linkIndex": true}
+	for grown := true; grown; {
+		grown = false
+		for _, file := range files {
+			packages := importNames(file)
+			for _, decl := range file.Decls {
+				decl, ok := decl.(*ast.GenDecl)
+				if !ok {
+					continue
+				}
+				for _, spec := range decl.Specs {
+					spec, ok := spec.(*ast.TypeSpec)
+					if !ok || spec.Name.IsExported() || private[spec.Name.Name] {
+						continue
+					}
+					eachType(spec.Type, func(t ast.Expr) {
+						if givesAway(t, packages, private) && !private[spec.Name.Name] {
+							private[spec.Name.Name], grown = true, true
+						}
+					})
+				}
+			}
+		}
+	}
+	return private
+}
+
+func givesAway(t ast.Expr, packages map[string]string, private map[string]bool) bool {
+	switch t := t.(type) {
+	case *ast.SelectorExpr:
+		pkg, ok := t.X.(*ast.Ident)
+		return ok && isDatabase(packages[pkg.Name])
+	case *ast.Ident:
+		return private[t.Name]
+	}
+	return false
+}
+
+// eachType calls do for every type that is named in one, but not for the names of fields.
+func eachType(what ast.Node, do func(ast.Expr)) {
+	ast.Inspect(what, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Field:
+			eachType(n.Type, do)
+			return false
+		case *ast.SelectorExpr:
+			do(n)
+			return false
+		case *ast.Ident:
+			do(n)
+		}
+		return true
+	})
 }
 
 func isDatabase(path string) bool {
@@ -136,10 +211,12 @@ func isDatabase(path string) bool {
 }
 
 func storeDetours(rel string, file *ast.File, note func(kind string)) {
-	packages := importNames(file)
+	packages, folder := importNames(file), path.Dir(rel)
 	for _, imp := range file.Imports { // not packages: two of them can have the name _
-		if path, _ := strconv.Unquote(imp.Path.Value); isDatabase(path) {
+		if from, _ := strconv.Unquote(imp.Path.Value); isDatabase(from) {
 			note(aroundDatabase)
+		} else if from == daemonPipe && folder != daemonFolder {
+			note(aroundClient)
 		}
 	}
 	handed := slices.ContainsFunc(getsAStore, func(folder string) bool { return strings.HasPrefix(rel, folder) })
@@ -167,24 +244,28 @@ func storeDetours(rel string, file *ast.File, note func(kind string)) {
 }
 
 // storeLeaks looks at everything that other packages can name.
-func storeLeaks(file *ast.File, note func(kind string)) {
+func storeLeaks(file *ast.File, private map[string]bool, note func(kind string)) {
 	packages := importNames(file)
+	count := func(t ast.Expr) {
+		if givesAway(t, packages, private) {
+			note(aroundLeak)
+		}
+	}
+	// look leaves out the fields that only internal/store can name. What a function takes and gives
+	// can be had by everybody, whatever its parameters are called.
 	look := func(what ast.Node) {
 		ast.Inspect(what, func(n ast.Node) bool {
 			switch n := n.(type) {
+			case *ast.FuncType:
+				eachType(n, count)
+				return false
 			case *ast.Field:
-				if len(n.Names) > 0 && !slices.ContainsFunc(n.Names, (*ast.Ident).IsExported) {
-					return false
-				}
+				return len(n.Names) == 0 || slices.ContainsFunc(n.Names, (*ast.Ident).IsExported)
 			case *ast.SelectorExpr:
-				if pkg, ok := n.X.(*ast.Ident); ok && isDatabase(packages[pkg.Name]) {
-					note(aroundLeak)
-				}
+				count(n)
 				return false
 			case *ast.Ident:
-				if n.Name == "mirror" || n.Name == "memory" || n.Name == "linkIndex" {
-					note(aroundLeak)
-				}
+				count(n)
 			}
 			return true
 		})

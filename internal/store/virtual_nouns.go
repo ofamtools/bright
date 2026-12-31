@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strings"
 
-	"ofam.dev/mabuchii/internal/actionhistory"
 	"ofam.dev/mabuchii/internal/domain"
 )
 
@@ -238,7 +237,7 @@ func (s *Store) ListKinds(ctx context.Context) ([]string, error) {
 
 // sideSchema is every table beside the records.
 const sideSchema = signalSchema + messageSchema + checkSchema + topicSortSchema + summaryCallSchema + summaryAskSchema +
-	aiCallSchema + historyRunSchema + sourceReadSchema + sourceDetailSchema + actionhistory.Schema
+	aiCallSchema + historyRunSchema + sourceReadSchema + sourceDetailSchema + actionHistorySchema
 
 // updateSideTables brings the side tables of an older database up to date.
 func updateSideTables(db *sql.DB) error {

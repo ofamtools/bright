@@ -28,7 +28,7 @@ func (a *App) runsIn(paneID string) string {
 	if paneID == "" {
 		return "It is not certain which agent asked. Choose who gets the answer."
 	}
-	info, ok := a.mux.Get(paneID)
+	info, ok := a.livePane(paneID)
 	switch {
 	case !ok || !info.Alive:
 		return "That pane has ended. Choose another pane."
@@ -51,7 +51,7 @@ func (l *library) harnessName(id string) string {
 
 func (a *App) askAboutMessages(paneID string, recs []domain.Record, back string) {
 	a.queue.noteAsked(recs)
-	info, ok := a.mux.Get(paneID)
+	info, ok := a.livePane(paneID)
 	name := cmp.Or(a.paneTitleByID(paneID), "this pane")
 	if paneID == "" {
 		name = "an agent"

@@ -117,17 +117,6 @@ func (s *Store) Epoch() int64 {
 	return s.epoch.Load()
 }
 
-// BumpEpoch advances the local store epoch when an out-of-process writer (e.g. bright daemon)
-// notifies this client that SQLite WAL state has changed. Nobody knows then what is another, so
-// who shows the data reads all of them again.
-func (s *Store) BumpEpoch() int64 {
-	s.mu.Lock()
-	epoch := s.moveEpochBlindLocked()
-	s.mu.Unlock()
-	s.published(context.Background())
-	return epoch
-}
-
 // Subscribe registers a callback invoked after every committed mutation event.
 // It returns an unsubscribe function.
 func (s *Store) Subscribe(fn func(domain.Event)) func() {

@@ -111,7 +111,7 @@ func (r *Refresher) pass(ctx context.Context) {
 		return
 	}
 	if r.data.catchUp(ctx) {
-		r.publish(r.data.shown())
+		r.hand(ctx)
 		tell(asked, nil)
 		if len(r.wake) == 0 {
 			r.data.shown().Relations() // so that no frame has to make the list
@@ -123,7 +123,7 @@ func (r *Refresher) pass(ctx context.Context) {
 	if len(patient) > 0 || r.data.shown().Epoch() != r.store.Epoch() {
 		_, err := r.data.Refresh(ctx)
 		if ctx.Err() == nil {
-			r.publish(r.data.shown())
+			r.hand(ctx)
 		}
 		tell(patient, err)
 		if err != nil && r.data.shown().Epoch() != r.store.Epoch() {
@@ -131,6 +131,13 @@ func (r *Refresher) pass(ctx context.Context) {
 		}
 	}
 	r.rest()
+}
+
+// hand publishes what was read, after the rows that go with it.
+func (r *Refresher) hand(ctx context.Context) {
+	next := r.data.shown()
+	r.store.renewSide(ctx, next)
+	r.publish(next)
 }
 
 func (r *Refresher) asked() []waiter {

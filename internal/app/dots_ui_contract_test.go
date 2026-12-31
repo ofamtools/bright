@@ -976,7 +976,9 @@ func TestDotsReportAStoreFailureAndRecover(t *testing.T) {
 		if _, err := raw.Exec("ALTER TABLE " + from + " RENAME TO " + to); err != nil {
 			t.Fatal(err)
 		}
-		st.BumpEpoch()
+		if err := wroteEverything(ctx, raw, st); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	rename("relations", "relations_away")

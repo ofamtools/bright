@@ -194,9 +194,8 @@ func (s *Store) execMessage(ctx context.Context, query string, args ...any) (int
 // CheckOutside saw of others.
 type sideState struct{ own, outside int64 }
 
-// sideNow is false when nobody looks for the writes of other processes.
-func (s *Store) sideNow() (sideState, bool) {
+func (s *Store) sideNow() sideState {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return sideState{own: s.sideWrites, outside: s.outside.seen()}, s.outside.looked()
+	return sideState{own: s.sideWrites, outside: s.outside.seen()}
 }

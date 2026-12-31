@@ -46,7 +46,7 @@ Owner's rule (2026-12-30): only a real problem sends a branch back. Everything e
 
 | | What it is | What happens |
 |---|---|---|
-| **Real problem** | no build, vet or gofmt; a crash; no disk space; damaged data, a race or a lock; anything unclear | the branch goes back (no disk space: the run fails) |
+| **Real problem** | no build, vet or gofmt; a crash; no disk space; damaged data, a race or a lock; a way around the Store, or a frame that reads tables or waits for the daemon (`critical_gate`); anything unclear | the branch goes back (no disk space: the run fails) |
 | **Minor** | a small test that fails (`minor_test_failure`), or a crossed ceiling, budget or debt (`limit_crossed`) | it goes out, a page says what failed and where, and an agent repairs it on `repair/<tag>` |
 
 - `scripts/release/classify-failure.sh` decides, by the names in `scripts/release/failure-rules.json`. `queue.forward_moving_release` off: every failure gives the branch back.
@@ -57,7 +57,7 @@ Owner's rule (2026-12-30): only a real problem sends a branch back. Everything e
 ### Who tests what, and when
 
 Owner's rules (2026-12-25 / 2026-12-27 / **2026-12-29**):
-- **Targeted tests only locally — GitHub Actions runs the full gate (2026-12-29).** Never run the full `go test ./...` or `gate.sh`/`app-tests.sh` suite on the local laptop. Local release verification (`scripts/release/test.sh`) runs `gofmt`, `go build ./...`, `go vet`, and `go test` **only on packages touched by the diff plus `./internal/archtest`**. Full test gates run on GitHub Actions after push — if GitHub CI fails after release, fix forward in a follow-up commit.
+- **Targeted tests only locally — GitHub Actions runs the full gate (2026-12-29).** Never run the full `go test ./...` or `gate.sh`/`app-tests.sh` suite on the local laptop. Local release verification (`scripts/release/test.sh`) runs `gofmt`, `go build ./...`, `go vet`, and `go test` **only on packages touched by the diff plus `./internal/archtest`**, and `TestFramesReadNoTables` when what a frame draws can be another. Full test gates run on GitHub Actions after push — if GitHub CI fails after release, fix forward in a follow-up commit.
 - **When Bright is running, agents and orchestrators do NOT run test suites or releases** — hand off to Bright as soon as code is done (`bright queue add --handoff FILE`), and let Bright handle final code review, targeted release testing, and releasing. Agents only run a targeted test if Bright sends the branch back with a specific failure. (Reviewing diffs is fine; running test suites is not.)
 
 | | While building | When code is done | Full test |

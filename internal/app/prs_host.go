@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -88,7 +89,9 @@ func (a *App) feedPulls() {
 	archived := slices.DeleteFunc(all, func(rec domain.Record) bool { return !rec.BoolProp("archived") })
 	a.tell(on, page.ShowReads{Reads: reads, Err: err, Archived: archived})
 	if err == nil && opening && a.ui.settingInt(domain.PullsReadEverySetting, 5) > 0 && a.pulls.stale(reads, now) {
-		_ = a.store.AskSourceRead(a.ctxBG(), domain.PullsSource, now, false)
+		a.inBackground(func(ctx context.Context) { // it writes, and this is a frame
+			_ = a.store.AskSourceRead(ctx, domain.PullsSource, now, false)
+		})
 	}
 }
 

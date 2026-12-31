@@ -222,6 +222,14 @@ func (s *Snapshot) writtenAt(ref domain.Ref) int64 {
 	return max(s.loaded, at)
 }
 
+// linkedAt moves when a saved relation that starts at a record of the noun is another.
+func (s *Snapshot) linkedAt(kind string) int64 {
+	if s.base != nil {
+		return s.base.linkedAt(kind)
+	}
+	return s.Version(kind)
+}
+
 func (s *Snapshot) lists() rowLists { return s.rows }
 
 // look is what Store.Get gives for a record of the table, or for the noun of a side table. A whole

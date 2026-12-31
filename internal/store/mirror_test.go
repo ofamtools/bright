@@ -85,7 +85,11 @@ func TestMirrorReadsOnlyWhatAWriteTouched(t *testing.T) {
 				patch(other, doc, map[string]any{"body": fmt.Sprint(i)})
 			}
 		}, true, 0},
-		{"an epoch without a name", func(_ context.Context, mine, _ *Store) { mine.BumpEpoch() }, true, 0},
+		{"an epoch without a name", func(_ context.Context, mine, _ *Store) {
+			mine.mu.Lock()
+			mine.moveEpochBlindLocked()
+			mine.mu.Unlock()
+		}, true, 0},
 		{"an epoch past the log", func(_ context.Context, mine, _ *Store) {
 			mine.epoch.Add(1)
 			patch(mine, doc, map[string]any{"body": "new"})

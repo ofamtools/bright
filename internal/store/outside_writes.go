@@ -139,8 +139,12 @@ const maxOutsideEvents = 500
 // notifying subscribers without holding Store.mu exclusively across SQLite queries.
 func (s *Store) CheckOutside(ctx context.Context) (bool, error) {
 	events, fresh, err := s.outsideEvents(ctx)
-	if err != nil || !fresh {
+	if err != nil {
 		return false, err
+	}
+	if !fresh {
+		s.sideWritten(ctx) // that has no event
+		return false, nil
 	}
 	for _, ev := range events {
 		s.notify(ev)

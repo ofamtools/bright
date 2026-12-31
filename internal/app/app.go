@@ -39,8 +39,8 @@ import (
 )
 
 // App is the strictly encapsulated interactive TUI runtime.
-// It runs zero blocking I/O on the UI loop, coalesces streaming PTY updates at 60Hz,
-// and flushes minimal Mode-2026 cell diffs in a single write syscall per frame.
+// A frame takes what the window has: it asks no table and no daemon (TestFramesReadNoTables and
+// TestDrawingNeverWaitsForTheDaemon). It is written in one go, and only the cells that changed.
 type App struct {
 	projecting     bool    // this window has an event loop to receive background results
 	savesLater     bool    // it also shows what came of a write; without one, whoever writes waits
@@ -478,7 +478,7 @@ func (a *App) Run(ctx context.Context) error {
 					return nil
 				}
 			}
-			// Immediate sub-millisecond render on every keypress for zero input lag!
+			// What a key did is drawn at once, without waiting for the next tick.
 			a.renderAndFlush(os.Stdout)
 			needsRender = false
 		case keys := <-a.remoteKeyCh:

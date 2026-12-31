@@ -110,12 +110,7 @@ func (a *App) activeTagCounts() map[string]int {
 	if a.store == nil {
 		return counts
 	}
-	ctx := a.ctxBG()
-	rows, err := a.store.List(ctx, domain.Query{IncludeArchived: false})
-	if err != nil {
-		return counts
-	}
-	for _, r := range rows {
+	for _, r := range a.reads.shown().List(domain.Query{}) {
 		if r.Kind == "tag" {
 			continue
 		}

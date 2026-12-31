@@ -145,6 +145,41 @@ func TestAWindowShowsAFrozenListAndEveryOwnWrite(t *testing.T) {
 	}
 }
 
+func TestAWindowLearnsOfReadsAndLinksThatWere(t *testing.T) {
+	mine, other, w := warmStore(t)
+	ctx := t.Context()
+	pipe, step := domain.Ref{Kind: "pipeline", ID: "p1"}, domain.Ref{Kind: "step", ID: "s1"}
+	save(t, mine, pipe, map[string]any{"title": "one"})
+	save(t, mine, step, map[string]any{"title": "one"})
+	for i, st := range []*Store{mine, other, mine} {
+		if err := st.AddSourceRead(ctx, domain.SourceRead{Source: domain.PullsSource, Items: i}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := mine.CheckOutside(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if reads, err := w.SourceReads(ctx, domain.PullsSource, 2); err != nil || len(reads) != min(i+1, 2) || reads[0].Items != i {
+			t.Errorf("after read %d the window has %v (%v)", i, reads, err)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		write func() error
+		want  bool
+	}{
+		{"never linked", func() error { return nil }, false},
+		{"linked", func() error { _, err := mine.Relate(ctx, pipe, "has_step", step, nil); return err }, true},
+		{"taken out", func() error { return mine.Unrelate(ctx, pipe, "has_step", step) }, true},
+	} {
+		if err := tc.write(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := w.EverLinked(ctx, pipe, "has_step"); err != nil || got != tc.want {
+			t.Errorf("%s: %v (%v), want %v", tc.name, got, err, tc.want)
+		}
+	}
+}
+
 func TestAWindowKeepsSideRowsAndHistoryUntilTheyChange(t *testing.T) {
 	mine, _, w := warmStore(t)
 	ctx := t.Context()

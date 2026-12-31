@@ -1,5 +1,5 @@
 {
-  "note": "What classify-failure.sh goes by. A new failure of a test is minor unless one of critical fits. limits only gives a minor one its name: a budget, ceiling or debt was crossed, and nothing stopped working. All are regular expressions of jq.",
+  "note": "What classify-failure.sh goes by. A new failure of a test is minor unless one of critical fits: tests are about damaged data, gates about what must never go out (critical_gate), such as a way around the Store or a frame that waits. limits only gives a minor one its name: a budget, ceiling or debt was crossed, and nothing stopped working. All are regular expressions of jq.",
   "limits": [
     "^TestNoGodFiles$",
     "^TestRatchets",
@@ -23,6 +23,16 @@
       {
         "package": "internal/(store|queue|daemon)$",
         "name": "Corrupt|Migrat|Lossless|Loses|Lost|Lock|Atomic|Concurren|Integrity|Persists|PreservesData|PreservesDataRelations"
+      }
+    ],
+    "gates": [
+      {
+        "package": "internal/archtest$",
+        "name": "^(TestStoreFacadeBoundary|TestANewWayAroundTheStoreIsFound|TestMuxKnowsNoStoreAndNoPage|TestAWayFromMuxToThePagesIsFound|TestDrawingNeverWaitsForTheDaemon|TestAFrameThatWaitsForTheDaemonIsFound)$"
+      },
+      {
+        "package": "internal/app$",
+        "name": "^TestFramesReadNoTables$"
       }
     ]
   }

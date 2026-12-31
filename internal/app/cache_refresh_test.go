@@ -16,6 +16,15 @@ import (
 	"ofam.dev/mabuchii/internal/store"
 )
 
+// wroteEverything is what another process says that wrote more than it can name.
+func wroteEverything(ctx context.Context, raw *sql.DB, st *store.Store) error {
+	if _, err := raw.ExecContext(ctx, `INSERT OR REPLACE INTO record_signals(ref_kind, ref_id) VALUES('*', '*')`); err != nil {
+		return err
+	}
+	_, err := st.CheckOutside(ctx)
+	return err
+}
+
 // shownOf is all that the refresh makes, without how it keeps count.
 func shownOf(a *App) map[string]any {
 	out := map[string]any{
@@ -182,8 +191,7 @@ func TestRefreshAfterWritesEqualsAFullLoad(t *testing.T) {
 			done = append(done, fmt.Sprintf("look at tag %q project %q search %q", tag, project, search))
 			a.ui.cache.epoch = -1 // as the tag filter does
 		case n == 19:
-			mine.BumpEpoch()
-			done = append(done, "an epoch without a name")
+			done = append(done, fmt.Sprintf("an epoch without a name (%v)", mine.BackfillRefRelations(ctx)))
 		}
 		if r.IntN(8) == 0 {
 			project = "" // with one, every list is made again
@@ -296,6 +304,10 @@ func BenchmarkRefresh(b *testing.B) {
 		b.Fatal(err)
 	}
 	defer st.Close()
+	if raw, err = sql.Open("sqlite", path); err != nil {
+		b.Fatal(err)
+	}
+	defer raw.Close()
 	rels, _ := st.AllRelations(ctx)
 	if len(rels) < 22000 {
 		b.Fatalf("only %d relations", len(rels))
@@ -308,7 +320,7 @@ func BenchmarkRefresh(b *testing.B) {
 		project string
 		write   func() error
 	}{
-		{"everything", "", func() error { st.BumpEpoch(); return nil }},
+		{"everything", "", func() error { return wroteEverything(ctx, raw, st) }},
 		{"document updated", "", func() error {
 			_, err := st.Patch(ctx, domain.Ref{Kind: "document", ID: "b-101"}, map[string]any{"body": fmt.Sprint(n)})
 			return err

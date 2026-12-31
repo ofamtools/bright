@@ -348,7 +348,7 @@ func (a *App) describeConfirmTarget(kind, id string) (label, meta, icon, color s
 			return label, meta, icon, color
 		}
 		if kind == "pane" && a.mux != nil {
-			if p, ok := a.mux.Get(id); ok {
+			if p, ok := a.livePane(id); ok {
 				label = p.Title
 				if label == "" {
 					label = "Live Pane"

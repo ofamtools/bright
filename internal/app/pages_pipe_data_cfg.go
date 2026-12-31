@@ -11,7 +11,6 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/pipeline"
-	"ofam.dev/mabuchii/internal/store"
 )
 
 func runTaskLabel(run domain.Record, tasks []domain.Record) (string, string) {
@@ -64,22 +63,22 @@ func (k *pipeStepCache) steps(epoch int64, pipeID string, read func() []pipeline
 }
 
 // stepsOf asks what a run asks too, with what the page has read already.
-func (c *dataCache) stepsOf(st *store.Store, pipe domain.Record) []pipeline.StepSpec {
-	return c.pipeSteps.steps(c.epoch, pipe.ID, func() []pipeline.StepSpec { return c.readSteps(st, pipe) })
+func (c *dataCache) stepsOf(pipe domain.Record) []pipeline.StepSpec {
+	return c.pipeSteps.steps(c.epoch, pipe.ID, func() []pipeline.StepSpec { return c.readSteps(pipe) })
 }
 
-func (u *uiState) stepsOf(st *store.Store, pipe domain.Record) []pipeline.StepSpec {
-	return u.cache.stepsOf(st, pipe)
+func (u *uiState) stepsOf(pipe domain.Record) []pipeline.StepSpec {
+	return u.cache.stepsOf(pipe)
 }
 
-func (c *dataCache) readSteps(st *store.Store, pipe domain.Record) []pipeline.StepSpec {
+func (c *dataCache) readSteps(pipe domain.Record) []pipeline.StepSpec {
 	return pipeline.StepsOf(pipe, pipeline.StepSource{
 		Links: c.dotRels,
 		Step: func(ref domain.Ref) (domain.Record, bool) {
 			if rec, ok := c.dotRecords[ref]; ok {
 				return rec, true
 			}
-			rec, err := st.Get(context.Background(), ref) // an archived one, which runs too
+			rec, err := c.stored.Get(context.Background(), ref) // an archived one, which runs too
 			return rec, err == nil
 		},
 		Named: func() (named []domain.Record) {
@@ -91,7 +90,7 @@ func (c *dataCache) readSteps(st *store.Store, pipe domain.Record) []pipeline.St
 			return named
 		},
 		EverLinked: func() bool {
-			ever, _ := st.EverLinked(context.Background(), pipe.Ref(), "has_step")
+			ever, _ := c.stored.EverLinked(context.Background(), pipe.Ref(), "has_step")
 			return ever
 		},
 	})
@@ -99,7 +98,7 @@ func (c *dataCache) readSteps(st *store.Store, pipe domain.Record) []pipeline.St
 
 // pipelineSteps is what a pipeline runs, as the page shows it.
 func (l *library) pipelineSteps(pipe domain.Record) []page.Step {
-	specs := l.ui.stepsOf(l.store, pipe)
+	specs := l.ui.stepsOf(pipe)
 	out := make([]page.Step, len(specs))
 	for i, spec := range specs {
 		rec, _ := l.ui.loaded(domain.Ref{Kind: "step", ID: spec.ID})
@@ -121,11 +120,25 @@ func (a *App) runInfo(run domain.Record) page.RunInfo {
 }
 
 func (l *library) stepRecords(pipe domain.Record) []domain.Record {
-	recs, err := pipeline.LoadStepRecords(context.Background(), l.store, pipe)
-	if err != nil {
+	w, ctx := l.shown(), context.Background()
+	if w == nil {
 		return nil
 	}
-	return recs
+	return pipeline.StepRecordsOf(pipe, pipeline.StepSource{
+		Links: w.Links(pipe.Ref()),
+		Step: func(ref domain.Ref) (domain.Record, bool) {
+			rec, err := w.Get(ctx, ref)
+			return rec, err == nil
+		},
+		Named: func() []domain.Record {
+			recs, _ := w.Query(ctx, domain.Query{Kind: "step", Filters: map[string]string{"pipelineId": pipe.ID}})
+			return recs
+		},
+		EverLinked: func() bool {
+			ever, _ := w.EverLinked(ctx, pipe.Ref(), "has_step")
+			return ever
+		},
+	})
 }
 
 // pipelineChoice is the ID of the "pipeline" or "run" selected on the Pipelines page.

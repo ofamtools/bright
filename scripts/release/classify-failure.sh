@@ -3,9 +3,9 @@
 # test.sh left said, failed and rest.log, STATUS its exit status. Prints one JSON object, and writes it
 # to OUT: {"severity": "real" or "minor", "classification", "reason", "failures": [{"kind", "name",
 # "package", "location", "message"}]}.
-# real stops a release: it does not build, vet or gofmt, it crashed, there is no room on the disk, or
-# data can be damaged. minor does not: a test failed (minor_test_failure), or only a limit was crossed
-# (limit_crossed). What cannot be told apart is real. The names and words stand in failure-rules.json.
+# real stops a release: it does not build, vet or gofmt, it crashed, there is no room on the disk,
+# data can be damaged, or a boundary that must hold is broken (critical_gate). minor does not: a test
+# failed (minor_test_failure), or only a limit was crossed (limit_crossed). What cannot be told apart is real. The names and words stand in failure-rules.json.
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n '2,9s/^# //p' "$0" >&2; exit 2; }
 logs=$1 status=$2 out=${3:-}
@@ -61,13 +61,16 @@ failures=$(awk '$1 == "test" { print $2 "\t" $3 }' "$failed" | jq -Rcn --arg lin
 	| [inputs | split("\t") | {package: (.[0] | sub("^.*?/(?<p>(internal|cmd)/)"; "\(.p)") | sub("^\\./"; "")), name: .[1]}
 		| . as $t | ($said[$t.name] // {}) as $s
 		| {kind: (if any($r.critical.tests[]; . as $c | ($t.package | test($c.package)) and ($t.name | test($c.name))) then "critical_data"
+				elif any($r.critical.gates[]?; . as $c | ($t.package | test($c.package)) and ($t.name | test($c.name))) then "critical_gate"
 				elif any($r.limits[]; . as $l | $t.name | test($l)) then "limit_crossed"
 				else "minor_test_failure" end),
 			name: $t.name, package: $t.package,
 			location: (if $s.where then (if $s.where | contains("/") then $s.where else "\($t.package)/\($s.where)" end) else $t.package end),
 			message: ($s.text // "")}]')
 [ "$(jq length <<<"$failures")" -gt 0 ] || answer real unknown "No single test is named"
-critical=$(jq -r '[.[] | select(.kind == "critical_data") | .name] | join(", ")' <<<"$failures")
+named() { jq -r --arg kind "$1" '[.[] | select(.kind == $kind) | .name] | join(", ")' <<<"$failures"; }
+critical=$(named critical_data) gates=$(named critical_gate)
 [ -z "$critical" ] || answer real critical_data "Data can be damaged: $critical" "$failures"
+[ -z "$gates" ] || answer real critical_gate "A boundary that must hold is broken: $gates" "$failures"
 kind=$(jq -r 'if all(.[]; .kind == "limit_crossed") then "limit_crossed" else "minor_test_failure" end' <<<"$failures")
 answer minor "$kind" "$(jq -r 'map(.name) | join(", ")' <<<"$failures")" "$failures"

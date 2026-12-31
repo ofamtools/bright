@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -26,6 +25,8 @@ import (
 //     process wrote meanwhile. To know that costs one small question to SQLite.
 //   - A Window does not ask even that. It shows what this process knows, and learns of the writes
 //     of others from CheckOutside. That is what a frame needs, and it reads no table.
+//   - The rows of side tables that a window shows, and the past that it asked for, are renewed
+//     before the next Snapshot is published (side_view.go).
 //
 // Store.Get and its like give what is saved, also to whoever checks before a write. What the owner
 // sees, open writes included, is what a Window and Latest give.
@@ -37,6 +38,7 @@ import (
 type memory struct {
 	saved atomic.Pointer[Snapshot]  // nil until a Window wants it, and after Close
 	view  shownView                 // what the windows show: saved, and the open writes
+	side  sideView                  // and what is in no snapshot
 	work  atomic.Pointer[Refresher] // the same
 	mu    sync.Mutex                // guards closed, and that only one Refresher starts
 	over  bool
@@ -80,6 +82,14 @@ func (m *memory) dismiss(id optimistic.OpID) {
 }
 func (m *memory) writes() []optimistic.PendingOp { return m.view.list() }
 func (m *memory) drawn()                         { m.view.drawn() }
+
+func (m *memory) renewSide(ctx context.Context, s *Store, now *Snapshot) { m.side.renew(ctx, s, now) }
+func (m *memory) openChecks() ([]MessageCheck, bool)                     { return m.side.openChecks() }
+func (m *memory) sourceReads(source string, limit int) ([]domain.SourceRead, bool) {
+	return m.side.sourceReads(source, limit)
+}
+func (m *memory) past(of pastOf, at int64) (past, bool) { return m.side.past(of, at) }
+func (m *memory) keepPast(of pastOf, p past)            { m.side.keep(of, p) }
 
 // nudge is for whoever moves the epoch.
 func (m *memory) nudge() {
@@ -200,52 +210,10 @@ func (s *Store) published(ctx context.Context) { s.memory.took(ctx, s.Epoch()) }
 // Its records and relations are shared with everybody else, so nobody may write to their
 // properties. Whoever wants to, asks the Store, which gives away copies.
 type Window struct {
-	store     *Store
-	shown     *Snapshot
-	pinned    bool // point lookups follow the displayed lists on a projection worker
-	checks    sideRows[MessageCheck]
-	reads     map[readsOf]sideRows[domain.SourceRead]
-	histories map[pastOf]past
+	store  *Store
+	shown  *Snapshot
+	pinned bool // point lookups follow the displayed lists on a projection worker
 }
-
-// sideRows are rows of a side table, with the state of the tables that they are of.
-type sideRows[T any] struct {
-	known bool
-	at    sideState
-	list  []T
-}
-
-func (r sideRows[T]) of(at sideState) bool { return r.known && r.at == at }
-func (r sideRows[T]) rows() []T            { return slices.Clone(r.list) }
-
-// shown gives the rows that it has, or reads them again when some may be others.
-func (r sideRows[T]) shown(s *Store, read func() ([]T, error)) (sideRows[T], error) {
-	at, sure := s.sideNow()
-	if sure && r.of(at) {
-		return r, nil
-	}
-	list, err := read()
-	return sideRows[T]{known: sure && err == nil, at: at, list: list}, err
-}
-
-type readsOf struct {
-	source string
-	limit  int
-}
-
-type pastOf struct {
-	ref   domain.Ref
-	limit int
-}
-
-// past is the history of a record, with the snapshot after its last write.
-type past struct {
-	at   int64
-	sets []domain.ChangeSet
-}
-
-func (p past) of(at int64) bool            { return p.at == at }
-func (p past) changes() []domain.ChangeSet { return p.sets }
 
 // NewWindow makes one that shows nothing yet.
 func (s *Store) NewWindow() *Window { return &Window{store: s, shown: noSnapshot} }
@@ -323,7 +291,6 @@ func (w *Window) List(q domain.Query) []domain.Record { return w.shown.List(q) }
 
 // Projection gives a worker its own window on the displayed snapshot. In this
 // window a single-record read and the lists always see the same publication.
-// The side-table caches belong to the worker, never to the display thread.
 func (w *Window) Projection() *Window {
 	return &Window{store: w.store, shown: w.shown, pinned: true}
 }
@@ -373,42 +340,41 @@ func (w *Window) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth in
 // SavedBy is Store.SavedBy with what this process knows of.
 func (w *Window) SavedBy(ctx context.Context) (string, error) { return savedBy(ctx, w.Get, w.Query) }
 
-// OpenChecks is Store.OpenChecks. They are read again when some may be others.
-func (w *Window) OpenChecks(ctx context.Context) (_ []MessageCheck, err error) {
-	w.checks, err = w.checks.shown(w.store, func() ([]MessageCheck, error) { return w.store.OpenChecks(ctx) })
-	return w.checks.rows(), err
+// OpenChecks is Store.OpenChecks with what this process knows of.
+func (w *Window) OpenChecks(ctx context.Context) ([]MessageCheck, error) {
+	if checks, known := w.store.knownChecks(); known {
+		return checks, nil
+	}
+	return w.store.OpenChecks(ctx)
 }
 
-// SourceReads is Store.SourceReads. They are read again when some may be others.
+// SourceReads is Store.SourceReads with what this process knows of.
 func (w *Window) SourceReads(ctx context.Context, source string, limit int) ([]domain.SourceRead, error) {
-	key := readsOf{source: source, limit: limit}
-	now, err := w.reads[key].shown(w.store, func() ([]domain.SourceRead, error) { return w.store.SourceReads(ctx, source, limit) })
-	if w.reads == nil {
-		w.reads = map[readsOf]sideRows[domain.SourceRead]{}
+	if reads, known := w.store.knownReads(source, limit); known {
+		return reads, nil
 	}
-	w.reads[key] = now
-	return now.rows(), err
+	return w.store.SourceReads(ctx, source, limit)
 }
 
-// mostHistories is how many are kept: enough for the records that a page shows at once.
-const mostHistories = 64
-
-// RecordHistory is Store.RecordHistory. It is read again when a write named the record.
+// RecordHistory is Store.RecordHistory. The first look at a record reads the table; after that the
+// history is renewed with each write that names the record.
 func (w *Window) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([]domain.ChangeSet, error) {
-	now, key := w.Latest(), pastOf{ref: ref, limit: limit}
-	known, at := now.whole(), max(now.writtenAt(ref), now.writtenAt(now.follow(ref)))
-	if had, ok := w.histories[key]; ok && known && had.of(at) {
-		return had.changes(), nil
+	p, err := w.past(ctx, pastOf{ref: ref, limit: limit})
+	return p.changes(), err
+}
+
+// EverLinked is Store.EverLinked, kept in the same way.
+func (w *Window) EverLinked(ctx context.Context, from domain.Ref, edge string) (bool, error) {
+	p, err := w.past(ctx, pastOf{ref: from, edge: edge})
+	return p.everLinked(), err
+}
+
+func (w *Window) past(ctx context.Context, of pastOf) (past, error) {
+	now := w.Latest()
+	if !now.whole() {
+		return of.read(ctx, w.store, 0)
 	}
-	sets, err := w.store.RecordHistory(ctx, ref, limit)
-	if err != nil || !known {
-		return sets, err
-	}
-	if w.histories == nil || len(w.histories) >= mostHistories {
-		w.histories = map[pastOf]past{}
-	}
-	w.histories[key] = past{at: at, sets: sets}
-	return sets, nil
+	return w.store.pastAt(ctx, of, of.writtenAt(now))
 }
 
 // recall is a snapshot with all that is saved, also by other processes, or nil when the tables have

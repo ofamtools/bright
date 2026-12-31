@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -39,6 +40,7 @@ func (s *Store) AddSourceRead(ctx context.Context, r domain.SourceRead) error {
 		return err
 	}
 	_, err = s.execMessage(ctx, `DELETE FROM source_reads WHERE source=? AND asked=0 AND id <= (SELECT id FROM source_reads WHERE source=? AND asked=0 ORDER BY id DESC LIMIT 1 OFFSET ?)`, r.Source, r.Source, sourceReadsKept)
+	s.sideWritten(ctx)
 	return err
 }
 
@@ -56,6 +58,7 @@ func (s *Store) AskSourceRead(ctx context.Context, source string, at time.Time, 
 		}
 	}
 	_, err := s.execMessage(ctx, `INSERT INTO source_reads(source, at, asked, note) SELECT ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM source_reads WHERE source=? AND asked=1)`, source, at.UTC().Format(checkTime), note, source)
+	s.sideWritten(ctx)
 	return err
 }
 
@@ -67,33 +70,37 @@ func (s *Store) TakeSourceAsk(ctx context.Context, source string) (asked, byHand
 		return false, false, err
 	}
 	m, err := s.execMessage(ctx, `DELETE FROM source_reads WHERE source=? AND asked=1`, source)
+	if n+m > 0 {
+		s.sideWritten(ctx)
+	}
 	return n+m > 0, n > 0, err
 }
 
 // SourceReads are the last reads of a source, the newest first. A read that somebody asked for
 // and that has not started is among them.
 func (s *Store) SourceReads(ctx context.Context, source string, limit int) ([]domain.SourceRead, error) {
-	db, done, err := s.beginRead(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer done()
-	rows, err := db.QueryContext(ctx, `SELECT id, account, at, took_ms, items, changed, used, left, most, error, note, asked FROM source_reads WHERE source=? ORDER BY id DESC LIMIT ?`, source, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []domain.SourceRead
-	for rows.Next() {
-		r := domain.SourceRead{Source: source}
+	found, err := s.sourceReads(ctx, `WHERE source=? ORDER BY id DESC LIMIT ?`, source, limit)
+	return found[source], err
+}
+
+// allSourceReads are those of every source, the newest first.
+func (s *Store) allSourceReads(ctx context.Context) (map[string][]domain.SourceRead, error) {
+	return s.sourceReads(ctx, `ORDER BY id DESC`)
+}
+
+func (s *Store) sourceReads(ctx context.Context, which string, args ...any) (map[string][]domain.SourceRead, error) {
+	out := map[string][]domain.SourceRead{}
+	err := s.eachRow(ctx, `SELECT source, id, account, at, took_ms, items, changed, used, left, most, error, note, asked FROM source_reads `+which, func(rows *sql.Rows) error {
+		var r domain.SourceRead
 		var at string
 		var ms int64
-		if err := rows.Scan(&r.ID, &r.Account, &at, &ms, &r.Items, &r.Changed, &r.Used, &r.Left, &r.Max, &r.Error, &r.Note, &r.Asked); err != nil {
-			return nil, err
+		if err := rows.Scan(&r.Source, &r.ID, &r.Account, &at, &ms, &r.Items, &r.Changed, &r.Used, &r.Left, &r.Max, &r.Error, &r.Note, &r.Asked); err != nil {
+			return err
 		}
 		r.At, _ = time.Parse(checkTime, at)
 		r.Took = time.Duration(ms) * time.Millisecond
-		out = append(out, r)
-	}
-	return out, rows.Err()
+		out[r.Source] = append(out[r.Source], r)
+		return nil
+	}, args...)
+	return out, err
 }

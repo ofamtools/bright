@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -216,6 +217,29 @@ func installFrameTrace(tls *libc.TLS, db, _, _ uintptr) int32 {
 var frameCaller atomic.Uintptr
 var frameSQL atomic.Int64
 
+// frameWaits counts the requests to the daemon for which the measured frame itself waited. It is nil
+// in the benchmark, because looking for that stops all goroutines.
+var frameWaits atomic.Pointer[atomic.Int64]
+
+// noteFrameWait looks who waits for the answer: the server calls it before it gives one.
+func noteFrameWait() {
+	waits := frameWaits.Load()
+	if waits == nil || frameCaller.Load() == 0 {
+		return
+	}
+	buf := make([]byte, 1<<20)
+	n := runtime.Stack(buf, true)
+	for ; n == len(buf); n = runtime.Stack(buf, true) {
+		buf = make([]byte, 2*len(buf))
+	}
+	for stack := range strings.SplitSeq(string(buf[:n]), "\n\n") {
+		if strings.Contains(stack, "app.countFrameCalls(") && strings.Contains(stack, "daemon.(*Client).callOn(") {
+			waits.Add(1)
+			return
+		}
+	}
+}
+
 func countFrameSQL(_ *libc.TLS, _ uint32, _, _, _ uintptr) int32 {
 	if pc := frameCaller.Load(); pc != 0 {
 		var buf [64]uintptr
@@ -308,6 +332,7 @@ func serveFrameRPC(conn net.Conn, panes []mux.PaneInfo, calls *atomic.Int64) {
 		var data any
 		if req.ID != 0 {
 			calls.Add(1)
+			noteFrameWait()
 		}
 		switch req.Method {
 		case "mux.list":

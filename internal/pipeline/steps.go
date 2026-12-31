@@ -113,8 +113,13 @@ func LoadStepRecords(ctx context.Context, st *store.Store, pipeRec domain.Record
 	if err != nil {
 		return nil, err
 	}
-	recs, _ := stepRecordsOf(pipeRec, from)
-	return recs, nil
+	return StepRecordsOf(pipeRec, from), nil
+}
+
+// StepRecordsOf is LoadStepRecords for who has read of them already.
+func StepRecordsOf(pipe domain.Record, from StepSource) []domain.Record {
+	recs, _ := stepRecordsOf(pipe, from)
+	return recs
 }
 
 // RelationOrder resolves step order from a pipeline edge.

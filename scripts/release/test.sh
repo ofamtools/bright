@@ -91,6 +91,10 @@ else
 	if printf '%s\n' "$changed" | grep -qE '^(cmd|internal)/.*\.(go|json)$|^go\.(mod|sum)$'; then
 		pkgs="$pkgs"$'\n'"./internal/archtest"
 	fi
+	# What a frame draws comes from these, so internal/app looks at every page then (see below).
+	if printf '%s\n' "$changed" | grep -qE '^internal/(app|page|store|daemon|mux|pipeline)/.*\.(go|json)$'; then
+		pkgs="$pkgs"$'\n'"./internal/app"
+	fi
 	pkgs=$(printf '%s\n' "$pkgs" | awk 'NF' | sort -u)
 
 	export GOWORK=off GOFLAGS=-trimpath
@@ -115,6 +119,7 @@ else
 				go vet $PKGS >"$L/vet.log" 2>&1 && echo "vet ok" || { echo "vet FAILED"; cat "$L/vet.log"; exit 1; }
 				# Split giant monolith packages (internal/app, internal/dispatch) to only Test* functions
 				# in changed *_test.go files locally — GitHub Actions runs the full suite after push.
+				# TestFramesReadNoTables runs always: no page that reads or waits in a frame goes out.
 				SMALL_PKGS=$(printf "%s\n" "$PKGS" | grep -vE "^\./internal/(app|dispatch)$" || true)
 				: >"$L/rest.log"
 				rc=0
@@ -124,8 +129,10 @@ else
 				for big in ./internal/app ./internal/dispatch; do
 					printf "%s\n" "$PKGS" | grep -qx "$big" || continue
 					tfiles=$(printf "%s\n" "$CHANGED" | grep "^${big#./}/.*_test\.go$" || true)
-					if [ -n "$tfiles" ]; then
-						tnames=$(for tf in $tfiles; do [ -f "$tf" ] && sed -n "s/^func \(Test[A-Za-z0-9_]*\)(.*/\1/p" "$tf"; done | sort -u | paste -sd "|" -)
+					always=
+					[ "$big" != ./internal/app ] || always=TestFramesReadNoTables
+					if [ -n "$tfiles$always" ]; then
+						tnames=$({ echo "$always"; for tf in $tfiles; do [ -f "$tf" ] && sed -n "s/^func \(Test[A-Za-z0-9_]*\)(.*/\1/p" "$tf"; done; } | sed "/^$/d" | sort -u | paste -sd "|" -)
 						if [ -n "$tnames" ]; then
 							go test -v -count=1 -run "^(${tnames})$" "$big" >>"$L/rest.log" 2>&1 || rc=$?
 						else

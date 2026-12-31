@@ -458,7 +458,7 @@ func (a *App) openPaneNeed(paneID string) bool {
 	}
 	// 3. Live terminal waiting for input in the pane itself.
 	if a.mux != nil {
-		if info, ok := a.mux.Get(paneID); ok && info.Alive && info.Status == "needs_input" && !domain.IsShellHarness(info.Harness) {
+		if info, ok := a.livePane(paneID); ok && info.Alive && info.Status == "needs_input" && !domain.IsShellHarness(info.Harness) {
 			if a.ui.onPage(pageAgents) {
 				a.tell(pageAgents, page.SideNavSelect{ID: "needs:" + paneID, Preview: false})
 				a.tell(pageAgents, page.Command{Name: "terminals"})

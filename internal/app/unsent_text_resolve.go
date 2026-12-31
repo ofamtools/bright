@@ -44,7 +44,7 @@ func (a *App) resolveUnsentTextIfBlocked(res dispatch.Result) {
 	if paneID == "" || a.paneInLiveMode(paneID) {
 		return
 	}
-	info, ok := a.mux.Get(paneID)
+	info, ok := a.livePane(paneID)
 	if !ok || !info.Alive || info.Box == mux.BoxEmpty {
 		return
 	}
@@ -61,7 +61,7 @@ func (a *App) resolveUnsentTextMessages(recs []domain.Record, back string) bool 
 	if paneID == "" || a.paneInLiveMode(paneID) {
 		return false
 	}
-	info, ok := a.mux.Get(paneID)
+	info, ok := a.livePane(paneID)
 	if !ok || !info.Alive || info.Box == mux.BoxEmpty {
 		return false
 	}
@@ -81,7 +81,7 @@ func (a *App) openUnsentTextResolver(recs []domain.Record, back string) {
 	if paneID == "" || a.paneInLiveMode(paneID) {
 		return
 	}
-	info, ok := a.mux.Get(paneID)
+	info, ok := a.livePane(paneID)
 	if !ok || !info.Alive {
 		return
 	}
