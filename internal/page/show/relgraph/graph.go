@@ -132,7 +132,7 @@ func (p *Panel) visibleNodes() []Node {
 	case ScopeDirect:
 		out := make([]Node, 0, p.directCount)
 		for _, n := range p.allNodes {
-			if n.hop == 1 {
+			if n.Hop() == 1 {
 				out = append(out, n)
 			}
 		}
@@ -140,7 +140,7 @@ func (p *Panel) visibleNodes() []Node {
 	case ScopeTwoHop:
 		out := make([]Node, 0, p.indirectCount)
 		for _, n := range p.allNodes {
-			if n.hop == 2 {
+			if n.Hop() == 2 {
 				out = append(out, n)
 			}
 		}
@@ -245,9 +245,9 @@ func (p *Panel) ApplyFacts(f *page.Facts) bool {
 		return false
 	}
 	f.Extra["inRelGraph"], f.Extra["hubFocus"] = "true", "true"
-	f.Extra["relEdge"], f.Extra["relDirection"] = node.edge, node.direction
+	f.Extra["relEdge"], f.Extra["relDirection"] = node.Edge(), node.Direction()
 	f.SetAcross(p.nodeIdx)
-	f.Focused, f.HasFocused = node.record, true
+	f.Focused, f.HasFocused = node.Record(), true
 	delete(f.Extra, "property")
 	return true
 }

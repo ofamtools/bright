@@ -42,6 +42,16 @@ type linkKey struct {
 	to   domain.Ref
 }
 
+// source is the record that the relation starts at, target the one that it leads to.
+func (k linkKey) source() domain.Ref { return k.from }
+func (k linkKey) target() domain.Ref { return k.to }
+func (k linkKey) name() string       { return k.edge }
+
+// columns are the values of from_kind, from_id, edge, to_kind and to_id.
+func (k linkKey) columns() []any {
+	return []any{k.from.Kind, k.from.ID, k.edge, k.to.Kind, k.to.ID}
+}
+
 func (k linkKey) compare(other linkKey) int {
 	return cmp.Or(compareRefs(k.from, other.from), strings.Compare(k.edge, other.edge), compareRefs(k.to, other.to))
 }

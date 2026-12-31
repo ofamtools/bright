@@ -92,8 +92,8 @@ func (b *Book) StepPassed(ctx context.Context, runID string, steps []pipeline.St
 			return
 		}
 		d, _, _ := b.whatDid(ctx, run)
-		if d.tag() == result.Version && d.pushed.Program != "" {
-			b.Installed(ctx, runID, d.pushed.Program)
+		if d.tag() == result.Version && d.program() != "" {
+			b.Installed(ctx, runID, d.program())
 		}
 	}
 }

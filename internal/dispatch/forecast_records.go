@@ -5,7 +5,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"ofam.dev/mabuchii/internal/dedup"
 	"ofam.dev/mabuchii/internal/domain"
@@ -218,7 +217,7 @@ func forecastArchive(now shownNow, args map[string]any) (Forecast, bool) {
 	if !ok || rec.Kind == "pane" || boolArg(args, "permanent", false) {
 		return Forecast{}, false
 	}
-	set := map[string]any{"archived": true, "archivedAt": now.at.UTC().Format(time.RFC3339)}
+	set := map[string]any{"archived": true, "archivedAt": now.stamp()}
 	change := optimistic.Setting(rec, set)
 	below := now.below(rec)
 	for _, sub := range below {
@@ -367,7 +366,7 @@ func forecastComment(now shownNow, args map[string]any) (Forecast, bool) {
 	if err != nil {
 		return Forecast{}, false
 	}
-	about, ok := now.Record(draft.target)
+	about, ok := now.Record(draft.about())
 	if !ok {
 		return Forecast{}, false
 	}
@@ -386,12 +385,14 @@ func forecastReply(now shownNow, args map[string]any) (Forecast, bool) {
 func (n shownNow) commented(draft commentDraft, args map[string]any, did string) (Forecast, bool) {
 	ref := domain.Ref{Kind: "comment", ID: domain.NewID("comment")}
 	change := optimistic.Making(ref, draft.props(n.Record, strArg(args, "paneId"), args))
-	if draft.parentComment != "" {
-		change = change.Link(ref, edgeReplyTo, domain.Ref{Kind: "comment", ID: draft.parentComment})
+	parent, isReply := draft.answers()
+	if isReply {
+		change = change.Link(ref, edgeReplyTo, parent)
 	}
-	change = change.Link(ref, edgeCommentOn, draft.target)
-	if draft.parentComment == "" && draft.target.Kind == "task" {
-		change = change.Link(ref, edgeDirectComment, draft.target)
+	about := draft.about()
+	change = change.Link(ref, edgeCommentOn, about)
+	if !isReply && about.Kind == "task" {
+		change = change.Link(ref, edgeDirectComment, about)
 	}
 	args = maps.Clone(args)
 	args[newIDArg] = ref.ID

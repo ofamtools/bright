@@ -93,11 +93,11 @@ func (p *Panel) Draw(scr *render.Screen, area render.Rect, pal render.Palette, l
 			for idx := starts[r]; idx < starts[r]+lens[r]; idx++ {
 				node := vis[idx]
 				focused := p.Active() && live && idx == p.nodeIdx
-				fg, bg, bold := pal.SemanticColor(node.color), pal.SurfaceHi, false
+				fg, bg, bold := pal.SemanticColor(node.Color()), pal.SurfaceHi, false
 				if focused {
 					fg, bg, bold = pal.Bg, pal.Focus, true
 				}
-				cx = scr.DrawBadgeHitZone(cx, ry, innerRight, p.nodeBadgeLabel(node, innerW), fg, bg, bold, "page", "rel_node", node.record.Ref().String(), idx) + 1
+				cx = scr.DrawBadgeHitZone(cx, ry, innerRight, p.nodeBadgeLabel(node, innerW), fg, bg, bold, "page", "rel_node", node.Record().Ref().String(), idx) + 1
 				if cx >= innerRight {
 					break
 				}
@@ -114,18 +114,18 @@ func (p *Panel) Draw(scr *render.Screen, area render.Rect, pal render.Palette, l
 		}
 		node := vis[idx]
 		parts := []string{"↳ " + node.PillText()}
-		if node.edge != "" {
+		if node.Edge() != "" {
 			dir := "→"
-			if node.direction == "in" {
+			if node.Direction() == "in" {
 				dir = "←"
 			}
-			parts = append(parts, dir+" "+node.edge)
+			parts = append(parts, dir+" "+node.Edge())
 		}
-		if st := cmp.Or(strings.TrimSpace(node.record.StringProp("status")), strings.TrimSpace(node.record.StringProp("runStatus"))); st != "" {
+		if st := cmp.Or(strings.TrimSpace(node.Record().StringProp("status")), strings.TrimSpace(node.Record().StringProp("runStatus"))); st != "" {
 			parts = append(parts, st)
 		}
-		if node.hop == 2 && node.viaLabel != "" {
-			parts = append(parts, "via "+node.viaLabel)
+		if node.Hop() == 2 && node.ViaLabel() != "" {
+			parts = append(parts, "via "+node.ViaLabel())
 		}
 		fg := pal.TextDim
 		if p.Active() && live {
@@ -138,7 +138,7 @@ func (p *Panel) Draw(scr *render.Screen, area render.Rect, pal render.Palette, l
 
 func (p *Panel) nodeBadgeLabel(n Node, innerW int) string {
 	if p.Mode() == ModeDots {
-		return strings.TrimSpace(n.icon)
+		return strings.TrimSpace(n.Icon())
 	}
 	maxPill := min(34, max(16, (innerW-2)/2))
 	return render.Truncate(n.PillText(), maxPill)

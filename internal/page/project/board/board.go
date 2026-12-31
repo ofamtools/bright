@@ -425,10 +425,10 @@ func (b *Board) Activate(snap model.Snapshot) ([]page.Effect, bool) {
 		ch := b.chips(snap)
 		if b.chipIdx >= 0 && b.chipIdx < len(ch) {
 			c := ch[b.chipIdx]
-			if c.isGroup {
-				b.SetGroup(c.id)
+			if c.IsGroup() {
+				b.SetGroup(c.ID())
 			} else {
-				b.SetFilter(c.id)
+				b.SetFilter(c.ID())
 			}
 		}
 		return nil, true

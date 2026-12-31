@@ -221,7 +221,7 @@ func (c *dataCache) loadLists(stale staleLists, belongs func(domain.Record) bool
 		}
 		c.load(l.key(), l.noun(), func() []domain.Record {
 			recs := l.arranged(c.stored.List(c.from.query(l)), belongs, func(kind string) []domain.Record { return c.list(cache.CacheKey(kind)) })
-			if l.kind == "task" {
+			if l.noun() == "task" {
 				return orderTaskTreeWith(recs, taskRanks())
 			}
 			return recs

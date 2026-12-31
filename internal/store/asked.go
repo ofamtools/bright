@@ -112,7 +112,11 @@ func (a *askedWrite) done(ref domain.Ref) {
 
 // madeAt is when the owner made this record, or now when no open write asked for it.
 func madeAt(ctx context.Context, ref domain.Ref, now time.Time) time.Time {
-	if a := askedIn(ctx); a != nil && a.want.Makes(ref) {
+	return askedIn(ctx).madeAt(ref, now)
+}
+
+func (a *askedWrite) madeAt(ref domain.Ref, now time.Time) time.Time {
+	if a != nil && a.want.Makes(ref) {
 		return a.want.At()
 	}
 	return now
@@ -120,7 +124,11 @@ func madeAt(ctx context.Context, ref domain.Ref, now time.Time) time.Time {
 
 // linkedAt is the same for a relation.
 func linkedAt(ctx context.Context, from domain.Ref, edge string, to domain.Ref, now time.Time) time.Time {
-	if a := askedIn(ctx); a != nil && a.want.Links(from, edge, to) {
+	return askedIn(ctx).linkedAt(from, edge, to, now)
+}
+
+func (a *askedWrite) linkedAt(from domain.Ref, edge string, to domain.Ref, now time.Time) time.Time {
+	if a != nil && a.want.Links(from, edge, to) {
 		return a.want.At()
 	}
 	return now

@@ -120,7 +120,7 @@ func (p *Page) listStamp(s page.Snapshot) string {
 	search := p.search(s)
 	return fmt.Sprintf("%d|%t|%t|%q|%s|%s|%t|%d",
 		page.Version(s, "change", "release", "binding", "task", "setting", "noun"), p.onlyToTry, p.inside, search, p.shown.String(),
-		win.version(), win.highlight, len(changesIn(s, search)))
+		win.version(), win.highlights(), len(changesIn(s, search)))
 }
 
 // changesIn are the change records, with those that only the installed program has yet.

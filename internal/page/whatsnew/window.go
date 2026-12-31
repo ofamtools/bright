@@ -34,6 +34,7 @@ func (w window) key() string               { return w.at.Key() }
 func (w window) known() bool               { return w.at.Known() }
 func (w window) runs(version string) bool  { return w.at.Runs(version) }
 func (w window) newer(version string) bool { return w.at.Newer(version) }
+func (w window) highlights() bool          { return w.highlight }
 func (w window) hasBar(ver string) bool    { return w.highlight && w.newer(ver) }
 
 // border is the first row that this window has, below the newer ones; len(recs) when it has

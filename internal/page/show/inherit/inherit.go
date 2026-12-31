@@ -33,6 +33,15 @@ func (s Suggestion) SourceRef() domain.Ref { return s.sourceRef }
 func (s Suggestion) SourceKind() string    { return s.sourceKind }
 func (s Suggestion) SourceTitle() string   { return s.sourceTitle }
 
+func (s Suggestion) complete() bool { return s.field != "" && s.value != "" }
+func (s Suggestion) key() string    { return s.field + "=" + s.value }
+
+// labelled falls back to the value when the suggestion has no label.
+func (s Suggestion) labelled() Suggestion {
+	s.label = cmp.Or(s.label, s.value)
+	return s
+}
+
 // PatchEffect returns the page.Patch + status message that applies s to root.
 func (s Suggestion) PatchEffect(root domain.Ref) []page.Effect {
 	return []page.Effect{
@@ -143,12 +152,12 @@ func (b *Bar) Draw(scr *render.Screen, area render.Rect, pal render.Palette, liv
 		if cx+6 >= right {
 			break
 		}
-		lbl := fmt.Sprintf("+ %s: %s (%s)", sug.field, render.Truncate(sug.label, 18), render.Truncate(sug.sourceKind, 10))
+		lbl := fmt.Sprintf("+ %s: %s (%s)", sug.Field(), render.Truncate(sug.Label(), 18), render.Truncate(sug.SourceKind(), 10))
 		fg, chipBG, bold := pal.Amber, pal.SurfaceHi, false
 		if b.Active() && live && i == b.index {
 			fg, chipBG, bold = pal.Bg, pal.Focus, true
 		}
-		cx = scr.DrawBadgeHitZone(cx, y, right, lbl, fg, chipBG, bold, "page", "inherit_chip", sug.field+"="+sug.value, i) + 1
+		cx = scr.DrawBadgeHitZone(cx, y, right, lbl, fg, chipBG, bold, "page", "inherit_chip", sug.key(), i) + 1
 	}
 	return min(area.H, 2)
 }
@@ -162,12 +171,11 @@ func Compute(g page.Graph, sc domain.NounSchema, labelOf func(domain.Ref) string
 	var out []Suggestion
 	seen := map[string]bool{}
 	add := func(c Suggestion) {
-		if c.field == "" || c.value == "" || len(out) >= 3 || seen[c.field+"\x00"+c.value] {
+		if !c.complete() || len(out) >= 3 || seen[c.key()] {
 			return
 		}
-		seen[c.field+"\x00"+c.value] = true
-		c.label = cmp.Or(c.label, c.value)
-		out = append(out, c)
+		seen[c.key()] = true
+		out = append(out, c.labelled())
 	}
 	resolve := func(kind, id string) string {
 		if labelOf != nil {

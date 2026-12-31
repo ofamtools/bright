@@ -53,7 +53,7 @@ func forecastToday(now shownNow, args map[string]any) (Forecast, bool) {
 	}
 	date := strArg(args, "date")
 	if date == "" {
-		date = now.at.Local().Format("2006-01-02")
+		date = now.today()
 	}
 	args = maps.Clone(args)
 	args["date"] = date

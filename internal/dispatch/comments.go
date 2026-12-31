@@ -42,6 +42,15 @@ type commentDraft struct {
 	taskID, projectID, parentComment string
 }
 
+// about is the record that it is on, and task the one that it was made for.
+func (c commentDraft) about() domain.Ref { return c.target }
+func (c commentDraft) task() string      { return c.taskID }
+
+// answers is the comment that it replies to, if it is a reply.
+func (c commentDraft) answers() (domain.Ref, bool) {
+	return domain.Ref{Kind: "comment", ID: c.parentComment}, c.parentComment != ""
+}
+
 // props are the properties of it. It asks find only, so that a window comes to the same.
 func (c commentDraft) props(find finder, paneID string, args map[string]any) map[string]any {
 	author := strings.TrimSpace(strArg(args, "author"))
@@ -70,24 +79,25 @@ func (c commentDraft) props(find finder, paneID string, args map[string]any) map
 
 func (d *Dispatcher) createCommentRecord(ctx context.Context, args map[string]any, draft commentDraft) (domain.Record, error) {
 	props := draft.props(d.saved(ctx), d.callerPaneID(ctx, args), args)
-	targetRef, taskID, parentID := draft.target, draft.taskID, draft.parentComment
+	targetRef, taskID := draft.about(), draft.task()
+	parent, isReply := draft.answers()
 	rec, err := d.store.Create(ctx, "comment", strArg(args, newIDArg), props)
 	if err != nil {
 		return domain.Record{}, err
 	}
-	if parentID != "" {
-		_, _ = d.store.Relate(ctx, rec.Ref(), edgeReplyTo, domain.Ref{Kind: "comment", ID: parentID}, nil)
+	if isReply {
+		_, _ = d.store.Relate(ctx, rec.Ref(), edgeReplyTo, parent, nil)
 	}
 	if !targetRef.IsZero() {
 		_, _ = d.store.Relate(ctx, rec.Ref(), edgeCommentOn, targetRef, nil)
 	}
-	if parentID == "" && targetRef.Kind == "task" {
+	if !isReply && targetRef.Kind == "task" {
 		_, _ = d.store.Relate(ctx, rec.Ref(), edgeDirectComment, targetRef, nil)
 		return rec, nil
 	}
 	var relatedTasks []string
-	if parentID != "" {
-		relatedTasks = d.collectRelatedTasksForComment(ctx, domain.Ref{Kind: "comment", ID: parentID}, taskID)
+	if isReply {
+		relatedTasks = d.collectRelatedTasksForComment(ctx, parent, taskID)
 	}
 	if !targetRef.IsZero() {
 		for _, tid := range d.collectRelatedTasksForComment(ctx, targetRef, taskID) {
@@ -163,7 +173,7 @@ func (d *Dispatcher) commentAdd(ctx context.Context, args map[string]any) (Resul
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{ActionID: "comment.add", Message: fmt.Sprintf("Added comment %s on %s", rec.ID, draft.target), Done: rec}, nil
+	return Result{ActionID: "comment.add", Message: fmt.Sprintf("Added comment %s on %s", rec.ID, draft.about()), Done: rec}, nil
 }
 
 func (d *Dispatcher) commentReply(ctx context.Context, args map[string]any) (Result, error) {

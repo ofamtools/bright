@@ -30,6 +30,10 @@ func (g *bundle) begun() []run  { return g.ready }
 func (g *bundle) has(runID string) bool {
 	return slices.ContainsFunc(g.all(), func(r run) bool { return r.id() == runID })
 }
+
+// singlePart is the only part of a release that has just one.
+func (g *bundle) singlePart() (domain.Record, bool) { return g.of.SinglePart() }
+
 func (g *bundle) tookNothing() bool {
 	if !g.isGroup() || len(g.ready) == 0 {
 		return false

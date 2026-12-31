@@ -122,7 +122,7 @@ func (d *Dispatcher) Forecast(actionID string, args map[string]any, now Shown) (
 		}
 	}
 	f, ok := of(shownNow{from: now, at: time.Now()}, given)
-	if !ok || f.change.Empty() || !d.ShownFirst(f.change, now) {
+	if !ok || f.Change().Empty() || !d.ShownFirst(f.Change(), now) {
 		return Forecast{}, false
 	}
 	return f, true
@@ -210,6 +210,10 @@ type shownNow struct {
 func (n shownNow) Record(ref domain.Ref) (domain.Record, bool) { return n.from.Record(ref) }
 func (n shownNow) Links(ref domain.Ref) []domain.Relation      { return n.from.Links(ref) }
 func (n shownNow) List(kind string) []domain.Record            { return n.from.List(domain.Query{Kind: kind}) }
+
+// today is the date of the owner, and stamp the moment as records have it.
+func (n shownNow) today() string { return n.at.Local().Format("2006-01-02") }
+func (n shownNow) stamp() string { return n.at.UTC().Format(time.RFC3339) }
 
 // on is a setting that is on unless the owner turned it off.
 func (n shownNow) on(setting string) bool {

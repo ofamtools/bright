@@ -112,14 +112,14 @@ func (l *library) scopeJoin(rec domain.Record, withoutProject bool) scopeJoin {
 	}
 	patch, project, bind := autofill.ScopePatch(spec, rec)
 	delete(patch, "projectId") // the project comes with the one in_project edge
-	join := scopeJoin{task: rec.Ref(), patch: patch}
-	if !withoutProject {
-		join.project = project
+	if withoutProject {
+		project = ""
 	}
+	scope := ""
 	if bind {
-		join.scope = spec.ID
+		scope = spec.ID
 	}
-	return join
+	return scopeJoin{task: rec.Ref(), patch: patch, project: project, scope: scope}
 }
 
 func (j scopeJoin) isEmpty() bool { return len(j.patch) == 0 && j.project == "" && j.scope == "" }

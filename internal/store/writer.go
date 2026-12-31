@@ -180,7 +180,7 @@ func (w *writer) replace(later optimistic.Change) (optimistic.OpID, bool) {
 	defer w.mu.Unlock()
 	for i, o := range slices.Backward(w.waiting) {
 		if o.gives(later) {
-			want, ok := w.store.memory.amend(o.id(), later, time.Now())
+			want, ok := w.store.amend(o.id(), later, time.Now())
 			if ok {
 				w.waiting[i] = o.again(want)
 			}

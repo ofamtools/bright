@@ -38,9 +38,7 @@ func (c Change) Follow(rec domain.Record, set map[string]any) Change {
 // Note adds what the owner did with a record, such as looking at it. That does not make the record
 // newer, and nobody has to be asked about it.
 func (c Change) Note(rec domain.Record, set map[string]any) Change {
-	p := newPart(rec, set, false)
-	p.quiet = true
-	return c.with(p)
+	return c.with(newPart(rec, set, false).noted())
 }
 
 // Make adds a new record.
@@ -259,6 +257,12 @@ func (p part) Patch() map[string]any { return maps.Clone(p.set) }
 func (p part) on() domain.Ref  { return p.ref }
 func (p part) isNew() bool     { return p.made }
 func (p part) names() []string { return slices.Sorted(maps.Keys(p.set)) }
+
+// noted is the same as a mere note.
+func (p part) noted() part {
+	p.quiet = true
+	return p
+}
 
 func (p part) value(name string) (any, bool) {
 	v, ok := p.set[name]

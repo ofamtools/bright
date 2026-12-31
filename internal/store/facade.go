@@ -203,6 +203,11 @@ func (s *Store) OnSnapshot(fn func()) (stop func()) { return s.memory.hear(fn) }
 // refresher starts one when there is none yet.
 func (s *Store) refresher() (*Refresher, error) { return s.memory.open(s) }
 
+// amend puts a later change in the place of an open write that waits.
+func (s *Store) amend(id optimistic.OpID, later optimistic.Change, now time.Time) (optimistic.Request, bool) {
+	return s.memory.amend(id, later, now)
+}
+
 // published waits until everything that this process wrote so far is in the newest snapshot.
 func (s *Store) published(ctx context.Context) { s.memory.took(ctx, s.Epoch()) }
 

@@ -78,11 +78,11 @@ func (spec captureSpec) named(artifact domain.Ref, e refEdge) (linkKey, bool) {
 // reference returns the auto edge covered by a named link. Match the direction and both kinds.
 func (spec captureSpec) reference(key linkKey) (linkKey, bool) {
 	for _, rule := range spec.Links {
-		artifact, target := key.from, key.to
+		artifact, target := key.source(), key.target()
 		if rule.Incoming {
 			artifact, target = target, artifact
 		}
-		if rule.Edge == key.edge && rule.Target == target.Kind && slices.Contains(spec.Kinds, artifact.Kind) {
+		if rule.Edge == key.name() && rule.Target == target.Kind && slices.Contains(spec.Kinds, artifact.Kind) {
 			return linkKey{artifact, rule.Property, target}, true
 		}
 	}
@@ -108,7 +108,7 @@ func (t tables) settingBool(ctx context.Context, id string, fallback bool) (bool
 func (t tables) covers(ctx context.Context, k linkKey) (bool, error) {
 	var found bool
 	err := t.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM relations WHERE from_kind=? AND from_id=? AND edge=? AND to_kind=? AND to_id=?)`,
-		k.from.Kind, k.from.ID, k.edge, k.to.Kind, k.to.ID).Scan(&found)
+		k.columns()...).Scan(&found)
 	return found, err
 }
 
@@ -121,20 +121,21 @@ func refMeta(prop string) string {
 // put the reference back only if the property still points at this exact target.
 func reconcileCaptureTx(ctx context.Context, tx *sql.Tx, key linkKey, adding bool) (bool, error) {
 	db := tables{from: tx}
-	args := []any{key.from.Kind, key.from.ID, key.edge, key.to.Kind, key.to.ID, refMeta(key.edge)}
+	source, edge := key.source(), key.name()
+	args := append(key.columns(), refMeta(edge))
 	var res sql.Result
 	var err error
 	if adding {
 		res, err = tx.ExecContext(ctx, `DELETE FROM relations WHERE from_kind=? AND from_id=? AND edge=? AND to_kind=? AND to_id=? AND meta_json=?`, args...)
 	} else {
-		rec, getErr := db.get(ctx, key.from)
+		rec, getErr := db.get(ctx, source)
 		if errors.Is(getErr, ErrNotFound) {
 			return false, nil
 		}
 		if getErr != nil {
 			return false, getErr
 		}
-		noun, getErr := db.get(ctx, domain.Ref{Kind: "noun", ID: key.from.Kind})
+		noun, getErr := db.get(ctx, domain.Ref{Kind: "noun", ID: source.Kind})
 		if getErr != nil && !errors.Is(getErr, ErrNotFound) {
 			return false, getErr
 		}
@@ -142,7 +143,7 @@ func reconcileCaptureTx(ctx context.Context, tx *sql.Tx, key linkKey, adding boo
 			field, err := db.get(ctx, ref)
 			return field, err == nil
 		})
-		if !slices.Contains(slices.Collect(domain.PropertyRefs(schema, rec, key.edge)), key.to) {
+		if !slices.Contains(slices.Collect(domain.PropertyRefs(schema, rec, edge)), key.target()) {
 			return false, nil
 		}
 		res, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO relations(from_kind,from_id,edge,to_kind,to_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)`, append(args, time.Now().UTC().Format(time.RFC3339Nano))...)
@@ -157,10 +158,10 @@ func reconcileCaptureTx(ctx context.Context, tx *sql.Tx, key linkKey, adding boo
 // logRelationTx tells both local and outside snapshots about every changed source.
 // Only automatic capture creation may use a coalesced signal instead of history.
 func (s *Store) logRelationTx(ctx context.Context, tx *sql.Tx, key linkKey, kind string, payload map[string]any) (domain.Event, error) {
-	adding := kind == "relation.created"
+	adding, source := kind == "relation.created", key.source()
 	var rules captureSpec
 	var dedupe bool
-	if slices.Contains(captureDefaults.Kinds, key.from.Kind) || slices.Contains(captureDefaults.Kinds, key.to.Kind) {
+	if slices.Contains(captureDefaults.Kinds, source.Kind) || slices.Contains(captureDefaults.Kinds, key.target().Kind) {
 		var err error
 		rules, dedupe, err = (tables{from: tx}).captureRules(ctx)
 		if err != nil {
@@ -174,15 +175,15 @@ func (s *Store) logRelationTx(ctx context.Context, tx *sql.Tx, key linkKey, kind
 		if err != nil {
 			return domain.Event{}, err
 		}
-		if changed && ref.from != key.from {
-			s.moveEpochLocked(linked(ref.from))
-			if err := s.signalTx(ctx, tx, ref.from); err != nil {
+		if holder := ref.source(); changed && holder != source {
+			s.moveEpochLocked(linked(holder))
+			if err := s.signalTx(ctx, tx, holder); err != nil {
 				return domain.Event{}, err
 			}
 		}
 	}
 	if adding && (ctx.Value(captureKey{}) != nil || ctx.Value(automaticKey{}) != nil) {
-		_, property := rules.named(key.from, refEdge{key.edge, key.to})
+		_, property := rules.named(source, refEdge{key.name(), key.target()})
 		if named || property {
 			all, err := (tables{from: tx}).settingBool(ctx, KeepAllHistorySetting, false)
 			if err != nil {
@@ -192,13 +193,13 @@ func (s *Store) logRelationTx(ctx context.Context, tx *sql.Tx, key linkKey, kind
 			ctx = Automatic(ctx)
 		}
 	}
-	s.moveEpochLocked(linked(key.from))
+	s.moveEpochLocked(linked(source))
 	if !quiet {
-		return s.appendEventTx(ctx, tx, kind, key.from, payload)
+		return s.appendEventTx(ctx, tx, kind, source, payload)
 	}
-	if err := s.signalTx(ctx, tx, key.from); err != nil {
+	if err := s.signalTx(ctx, tx, source); err != nil {
 		return domain.Event{}, err
 	}
 	markAutomatic(ctx, payload)
-	return domain.Event{Kind: kind, Ref: key.from, Timestamp: time.Now().UTC(), Payload: payload}, nil
+	return domain.Event{Kind: kind, Ref: source, Timestamp: time.Now().UTC(), Payload: payload}, nil
 }

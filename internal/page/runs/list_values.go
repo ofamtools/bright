@@ -256,49 +256,22 @@ func (p *Page) readList(s page.Snapshot) declarative.Reading {
 					)
 				}
 				v := rowOf(row, p.data)
-				if g, ok := row.ofBundle(); ok && g.whole() && (v.st == done || v.st == working) {
-					if part, ok := g.of.SinglePart(); ok {
+				if g, ok := row.ofBundle(); ok && g.whole() && v.runsWell() {
+					if part, ok := g.singlePart(); ok {
 						width := contentW - nameW - pipeW - barW - 21
 						if tall {
 							width = contentW - barW - 12
 						}
-						v.says = v.releaseSentence(s, part, width)
+						v = v.saying(v.releaseSentence(s, part, width))
 					}
 				}
 				if g, ok := row.ofBundle(); ok && g.isGroup() {
-					v.name = dispatched.FoldPrefix(p.open[row.id()]) + v.name
+					v = v.folded(p.open[row.id()])
 				}
-				sign, signTone := lookTone(v.st)
-				unit, useGap := render.SegmentUnit(p.data.segments(), barW)
-				bar := barSpecs(v.steps, v.stepLook)
-				if p.data.grouped() {
-					bar = squeezeSpecs(bar, barW)
-					unit, useGap = render.SegmentUnit(len(bar), barW)
-				}
-				cnt := ""
-				if len(v.steps) > 0 || !isGroup {
-					cnt = fmt.Sprintf("%*s", countW, fmt.Sprintf("%d/%d", v.passed, len(v.steps)))
-				}
-				sayTone := "dim"
-				if row.section() == needsYou || isGroup && v.st == working {
-					sayTone = signTone
-				}
-				titleW := max(6, nameW-dotsW)
-				if v.label != "" {
-					titleW = max(6, nameW-labelledW-1-dotsW)
-				}
-				pipeVal := v.kind
-				if !tall {
-					pipeVal = runewidth.Truncate(pipeVal, pipeW, "…")
-				}
-				return append(base,
-					text("kind", "run"), flag("tookNothing", v.tookNothing), toned("sign", sign, signTone),
-					flag("hasLabel", v.label != ""), text("label", runewidth.Truncate(v.label, labelledW, "…")),
-					text("title", runewidth.Truncate(v.name, titleW, "…")), text("pipe", pipeVal),
-					declarative.Words("bar", barWords(bar, barW, unit, useGap)...),
-					text("count", cnt), toned("says", v.says, sayTone),
-					text("age", fmt.Sprintf("%*s", ageW, domain.AgeSince(v.last, s.Now()))),
-				)
+				return append(base, v.values(rowLayout{
+					nameW: nameW - dotsW, pipeW: pipeW, barW: barW, segments: p.data.segments(), tall: tall,
+					grouped: p.data.grouped(), bundled: isGroup, urgent: row.section() == needsYou, now: s.Now(),
+				})...)
 			},
 		}
 	}
@@ -397,6 +370,60 @@ type rowView struct {
 	tookNothing             bool
 	passed                  int
 	last                    time.Time
+}
+
+// rowLayout is the room that a row has and how the list shows it.
+type rowLayout struct {
+	nameW, pipeW, barW, segments   int
+	tall, grouped, bundled, urgent bool
+	now                            time.Time
+}
+
+// runsWell is true for what is done or at work.
+func (v rowView) runsWell() bool { return v.st == done || v.st == working }
+
+func (v rowView) saying(says string) rowView {
+	v.says = says
+	return v
+}
+
+func (v rowView) folded(open bool) rowView {
+	v.name = dispatched.FoldPrefix(open) + v.name
+	return v
+}
+
+func (v rowView) values(at rowLayout) []value.Field {
+	sign, signTone := lookTone(v.st)
+	unit, useGap := render.SegmentUnit(at.segments, at.barW)
+	bar := barSpecs(v.steps, v.stepLook)
+	if at.grouped {
+		bar = squeezeSpecs(bar, at.barW)
+		unit, useGap = render.SegmentUnit(len(bar), at.barW)
+	}
+	cnt := ""
+	if len(v.steps) > 0 || !at.bundled {
+		cnt = fmt.Sprintf("%*s", countW, fmt.Sprintf("%d/%d", v.passed, len(v.steps)))
+	}
+	sayTone := "dim"
+	if at.urgent || at.bundled && v.st == working {
+		sayTone = signTone
+	}
+	titleW := max(6, at.nameW)
+	if v.label != "" {
+		titleW = max(6, at.nameW-labelledW-1)
+	}
+	pipeVal := v.kind
+	if !at.tall {
+		pipeVal = runewidth.Truncate(pipeVal, at.pipeW, "…")
+	}
+	return []value.Field{
+		text("kind", "run"), flag("tookNothing", v.tookNothing), toned("sign", sign, signTone),
+		flag("hasLabel", v.label != ""), text("label", runewidth.Truncate(v.label, labelledW, "…")),
+		text("title", runewidth.Truncate(v.name, titleW, "…")), text("pipe", pipeVal),
+		declarative.Words("bar", barWords(bar, at.barW, unit, useGap)...),
+		text("count", cnt), toned("says", v.says, sayTone),
+		text("age", fmt.Sprintf("%*s", ageW, domain.AgeSince(v.last, at.now))),
+	}
 }
 
 // Leave room for progress even when the branch or lane has a long name.

@@ -165,9 +165,24 @@ func (d *did) answerOf(action, status string) any {
 	return nil
 }
 
+// answerOfShell is the same for the steps prep and ship of a release that only runs commands.
+func (d *did) answerOfShell(step, prep, ship string) any {
+	switch step {
+	case prep:
+		return &d.merged
+	case ship:
+		return &d.pushed
+	}
+	return nil
+}
+
+// numberAsMerged is for a release that has its number from the merge and not from a step of its own.
+func (d *did) numberAsMerged() { d.number.Tag = d.merged.Tag }
+
 func (d did) base() string      { return d.merged.Base }
 func (d did) tag() string       { return d.pushed.Tag }
 func (d did) commit() string    { return d.pushed.Commit }
+func (d did) program() string   { return d.pushed.Program }
 func (d did) version() string   { return d.number.Tag }
 func (d did) entries() []string { return d.taken.EntryIDs }
 
@@ -214,11 +229,8 @@ func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, tries int
 	for i, log := range logs {
 		into := d.answerOf(action[log.ID], log.Status)
 		if log.Status == "passed" && log.ID != "" {
-			switch log.ID {
-			case prep:
-				into = &d.merged
-			case ship:
-				into = &d.pushed
+			if shell := d.answerOfShell(log.ID, prep, ship); shell != nil {
+				into = shell
 			}
 		}
 		if into == nil {
@@ -229,7 +241,7 @@ func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, tries int
 		}
 	}
 	if prep != "" {
-		d.number.Tag = d.merged.Tag
+		d.numberAsMerged()
 	}
 	return d, triesIn(steps, logs), true
 }

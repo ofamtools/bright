@@ -34,7 +34,9 @@
       "params": [
         {
           "name": "id",
-          "type": "string",
+          "type": "ref",
+          "targetKind": "write",
+          "allowNew": true,
           "description": "The write, as write.list tells it. Without it: the oldest that failed"
         }
       ],
@@ -52,7 +54,9 @@
       "params": [
         {
           "name": "id",
-          "type": "string",
+          "type": "ref",
+          "targetKind": "write",
+          "allowNew": true,
           "description": "The write, as write.list tells it. Without it: the oldest that failed"
         }
       ],
@@ -70,7 +74,9 @@
       "params": [
         {
           "name": "id",
-          "type": "string",
+          "type": "ref",
+          "targetKind": "write",
+          "allowNew": true,
           "description": "The write, as write.list tells it. Without it: the oldest that failed"
         }
       ],

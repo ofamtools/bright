@@ -331,8 +331,8 @@ func ApplyTaskSiblingOrder(listTasks []Record, existingOrder []string, parentID 
 		}
 	}
 	tree := buildTaskTreeWithOverride(merged, existingRanks, parentID, overrideIDs)
-	out := make([]string, len(tree.records))
-	for i, r := range tree.records {
+	out := make([]string, tree.Len())
+	for i, r := range tree.Records() {
 		out[i] = r.ID
 	}
 	return out
