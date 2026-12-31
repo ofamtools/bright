@@ -6,6 +6,11 @@ import (
 	"strings"
 )
 
+// ConfigSpatialAtlasSetting renders the Config Settings view as a Spatial Atlas
+// with a Left Navigation Rail and adaptive tactile control cards. Off restores
+// the compact table layout.
+const ConfigSpatialAtlasSetting = "ui.config_spatial_atlas"
+
 // SettingCategory describes one canonical group in the 10-category Settings taxonomy.
 type SettingCategory struct {
 	ID    string

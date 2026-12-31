@@ -80,7 +80,7 @@ func (p *Page) SideNav(s page.Snapshot) page.SideNav {
 	}
 }
 
-func (p *Page) selectSideNav(in page.SideNavSelect) {
+func (p *Page) selectSideNav(in page.SideNavSelect, s page.Snapshot) {
 	if kind, ok := strings.CutPrefix(in.ID, sideNavTabPrefix); ok {
 		if idx := slices.IndexFunc(tabs(), func(t tab) bool { return t.kind == kind }); idx >= 0 {
 			p.show(idx)
@@ -90,8 +90,8 @@ func (p *Page) selectSideNav(in page.SideNavSelect) {
 	if cat, ok := strings.CutPrefix(in.ID, sideNavCatPrefix); ok {
 		if idx := slices.IndexFunc(tabs(), func(t tab) bool { return t.kind == "setting" }); idx >= 0 {
 			p.tab = idx
-			p.categoryFilter = cat
-			p.host.Reset()
+			p.railFocused = false
+			p.selectAtlasSection(cat, s)
 		}
 	}
 }

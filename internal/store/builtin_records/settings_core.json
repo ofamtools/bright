@@ -547,6 +547,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.config_spatial_atlas": {
+      "category": "appearance",
+      "description": "Render Config Settings as a Spatial Atlas with a Left Navigation Rail, live modified badges, and responsive tactile control cards (bool switches, enum pills, int steppers, color swatches). Off: use the compact table layout.",
+      "pages": [
+        "config"
+      ],
+      "title": "Config Spatial Atlas Layout",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.confirm_destructive": {
       "category": "system",
       "description": "Show a confirmation dialog before archiving/deleting records, stopping panes, cancelling runs, or cleaning up worktrees.",

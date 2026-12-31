@@ -74,22 +74,24 @@ func (p *Page) paintTabs(at declarative.Place) {
 		tx = c.Screen.DrawBadge(tx, y, right, page.FormatKeyHint(at.Snapshot, " · ", hints...), pal.Bg, pal.Amber, true) + 1
 	}
 	s := at.Snapshot
-	ck := func(cmd, fb string) string { return page.CommandKey(s, "config", cmd, 0, fb) }
-	parts := make([]string, 0, 7)
-	if marksOffLimits(t.kind) {
-		parts = append(parts, page.Hint("off limits", page.ActionKey(s, "record.toggle_off_limits", "x")))
-	}
-	parts = append(parts,
-		page.Hint("tabs", page.MotionKey(s, "col", -1, "h"), page.MotionKey(s, "col", 1, "l")),
-		page.Hint("cell", ck("cell_left", "<"), ck("cell_right", ">")),
-		page.Hint("mode", ck("cycle_scope", "m")),
-		page.Hint("edit", ck("edit_cell", "O")),
-		page.Hint("expand", ck("toggle_expand_col", "E")),
-		page.Hint("filter", page.ActionKey(s, "ui.search.open", "/")),
-	)
-	hint := page.JoinHints(parts...)
-	if hintX := right - utf8.RuneCountInString(hint); hintX > tx+1 {
-		c.Screen.DrawTruncated(hintX, y, len(hint), hint, pal.Muted, pal.Bg, 0)
+	if !p.atlasActive(s) {
+		ck := func(cmd, fb string) string { return page.CommandKey(s, "config", cmd, 0, fb) }
+		parts := make([]string, 0, 7)
+		if marksOffLimits(t.kind) {
+			parts = append(parts, page.Hint("off limits", page.ActionKey(s, "record.toggle_off_limits", "x")))
+		}
+		parts = append(parts,
+			page.Hint("tabs", page.MotionKey(s, "col", -1, "h"), page.MotionKey(s, "col", 1, "l")),
+			page.Hint("cell", ck("cell_left", "<"), ck("cell_right", ">")),
+			page.Hint("mode", ck("cycle_scope", "m")),
+			page.Hint("edit", ck("edit_cell", "O")),
+			page.Hint("expand", ck("toggle_expand_col", "E")),
+			page.Hint("filter", page.ActionKey(s, "ui.search.open", "/")),
+		)
+		hint := page.JoinHints(parts...)
+		if hintX := right - utf8.RuneCountInString(hint); hintX > tx+1 {
+			c.Screen.DrawTruncated(hintX, y, len(hint), hint, pal.Muted, pal.Bg, 0)
+		}
 	}
 }
 
