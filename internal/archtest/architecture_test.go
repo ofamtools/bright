@@ -97,16 +97,19 @@ func TestSurfaceParity(t *testing.T) {
 	}
 }
 
-// TestPageSwitchBindingHygiene ensures `[` and `]` are exclusively bound to page switching.
+// TestPageSwitchBindingHygiene ensures `[` and `]` remain bound to page switching
+// globally and in normal/noun modes, while allowing guarded page-subsurface bindings
+// (such as `by_pane` terminal-drawer copy mode `[` when `side==terminal`).
 func TestPageSwitchBindingHygiene(t *testing.T) {
 	cat := catalog.NewDefault()
 	res := keymap.NewResolver(cat, nil)
 	for _, b := range res.AllBindings() {
-		if b.Key == "[" && b.Action != "ui.page.prev" {
-			t.Errorf("`[` bound to %q instead of ui.page.prev", b.Action)
+		guardedPageSubsurface := strings.HasPrefix(b.Mode, "minor.page.") && strings.TrimSpace(b.When) != ""
+		if b.Key == "[" && b.Action != "ui.page.prev" && !guardedPageSubsurface {
+			t.Errorf("`[` bound to %q in mode %q instead of ui.page.prev", b.Action, b.Mode)
 		}
-		if b.Key == "]" && b.Action != "ui.page.next" {
-			t.Errorf("`]` bound to %q instead of ui.page.next", b.Action)
+		if b.Key == "]" && b.Action != "ui.page.next" && !guardedPageSubsurface {
+			t.Errorf("`]` bound to %q in mode %q instead of ui.page.next", b.Action, b.Mode)
 		}
 		if len(b.Key) > 0 && b.Key[0] == '\\' {
 			t.Errorf("binding %q (%s) must not start with backslash", b.Key, b.Action)
