@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.363",
+  "date": "2026-12-31",
+  "summary": "Wave 3B4: migrate themepick/colorpick/glyphs to view.json",
+  "changes": [
+    {
+      "text": "Wave 3B4: migrate themepick/colorpick/glyphs to view.json",
+      "look": "Moves modal frames, responsive layouts, category tabs, preview panels, and clickable hit zones for themepick, colorpick, and glyphs into embedded declarative view.json templates."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.362",
   "date": "2026-12-31",
   "summary": "Wave 3B3: migrate qareview/diff/talk to view.json",
