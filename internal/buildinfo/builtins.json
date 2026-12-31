@@ -1,4 +1,4 @@
-{"version":"v0.3.443",
+{"version":"v0.3.444",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -188,6 +188,9 @@
 ,{"id":"bind.cycle.subtab_next","title":"next subtab","action":"ui.subtab.cycle","key":"t s","mode":"normal"}
 ,{"id":"bind.cycle.view_back","title":"previous view","action":"ui.view.cycle","key":"t V","mode":"normal"}
 ,{"id":"bind.cycle.view_next","title":"next view","action":"ui.view.cycle","key":"t v","mode":"normal"}
+,{"id":"bind.dashboard.card_close_esc","title":"collapse card","action":"ui.page.command","key":"esc","mode":"minor.page.dashboard","when":"dashCardExpanded==true && !dotFocused"}
+,{"id":"bind.dashboard.card_collapse","title":"collapse card","action":"ui.page.command","key":"space","mode":"minor.page.dashboard","when":"dashCardExpanded==true && !dotFocused"}
+,{"id":"bind.dashboard.card_expand","title":"expand card","action":"ui.page.command","key":"space","mode":"minor.page.dashboard","when":"dashExpandable==true && !dotFocused"}
 ,{"id":"bind.dashboard.checklist.fold","title":"toggle fold","action":"ui.page.command","key":"space","mode":"minor.page.dashboard.checklist","when":"dashItem==true"}
 ,{"id":"bind.dashboard.checklist.tick","title":"toggle done","action":"ui.page.command","key":"x","mode":"minor.page.dashboard.checklist","when":"dashTick==true"}
 ,{"id":"bind.dashboard.checklist_back","title":"all checklists","action":"ui.dashboard.focus_list","key":"h","mode":"minor.page.dashboard","when":"dashList==one && !dotFocused"}
@@ -1480,6 +1483,7 @@
 ,{"id":"ui.dashboard_big_digits","title":"Dashboard Scoreboard Big Digits","value":true}
 ,{"id":"ui.dashboard_checklist_bars","title":"Dashboard Checklist Progress Bars","value":true}
 ,{"id":"ui.dashboard_checklist_tree_parity","title":"Dashboard Checklist Tree Parity","value":true}
+,{"id":"ui.dashboard_expanded_card","title":"Dashboard Universal Expanded Card","value":true}
 ,{"id":"ui.dashboard_fit_cards_to_viewport","title":"Dashboard Fit Cards & Pagers to Screen","value":true}
 ,{"id":"ui.dashboard_helpers_page_size","title":"Dashboard Helpers Per Page","value":3}
 ,{"id":"ui.dashboard_inspector_prev_turn_while_waiting","title":"Dashboard Inspector Previous Turn While Waiting","value":true}

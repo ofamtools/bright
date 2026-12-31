@@ -1,4 +1,13 @@
 [
+{"version":"v0.3.444","since":"v0.3.443",
+"keys":[
+{"what":"new","now":{"id":"bind.dashboard.card_close_esc","title":"collapse card","action":"ui.page.command","key":"esc","mode":"minor.page.dashboard","when":"dashCardExpanded==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.dashboard.card_collapse","title":"collapse card","action":"ui.page.command","key":"space","mode":"minor.page.dashboard","when":"dashCardExpanded==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.dashboard.card_expand","title":"expand card","action":"ui.page.command","key":"space","mode":"minor.page.dashboard","when":"dashExpandable==true && !dotFocused"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_expanded_card","title":"Dashboard Universal Expanded Card","value":true}}
+]},
 {"version":"v0.3.443","since":"v0.3.442",
 "settings":[
 {"what":"new","now":{"id":"daemon.store_broadcast_coalesce_ms","title":"Daemon Store Broadcast Coalesce (ms)","value":25}}

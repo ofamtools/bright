@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.444",
+  "date": "2026-12-31",
+  "summary": "Dashboard: universal Expanded Card view across all sections",
+  "changes": [
+    {
+      "text": "Dashboard: universal Expanded Card view across all sections",
+      "look": "Adds one reusable, scrollable Expanded Card overlay (space / esc) for every Dashboard section — Agent Tasks, My Questions, Tasks, Lanes & Pipelines, Prompts, Links, and Active Releases/Pipelines — mat"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.443",
   "date": "2026-12-31",
   "summary": "Perf Wave 4: Daemon coalesced broadcasts, signal map bounds & -24 declarative Stamp: debt",
