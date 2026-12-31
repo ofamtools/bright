@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.324","since":"v0.3.323"},
 {"version":"v0.3.323","since":"v0.3.322",
 "keys":[
 {"what":"changed","now":{"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"},"was":{"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity","when":"page==activity"}}

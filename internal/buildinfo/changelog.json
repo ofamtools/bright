@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.324",
+  "date": "2026-12-30",
+  "summary": "SSOT Wave 3B: collapse page.Follow into page.Open + clean StepDots hijacks",
+  "changes": [
+    {
+      "text": "SSOT Wave 3B: collapse page.Follow into page.Open + clean StepDots hijacks",
+      "look": "Unifies page.Follow into page.Open across all pages, cleans up StepDots hijacks in modal/preview/actionbar, and lowers ssot_debt.json ceilings."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.323",
   "date": "2026-12-30",
   "summary": "SSOT Wave 3A: strip 352 redundant mode guards + archtest gate",
