@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.284","since":"v0.3.283"},
 {"version":"v0.3.283","since":"v0.3.282",
 "settings":[
 {"what":"new","now":{"id":"store.checkpoint_idle_ms","title":"Tidy Database When Idle","value":2000}}
