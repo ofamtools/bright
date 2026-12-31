@@ -683,10 +683,14 @@ func (m *Card) paintModalBody(at declarative.Place) {
 		if primaryShell != nil && mainBody.W >= 60 {
 			leftW := (mainBody.W - 2) / 2
 			rightW := mainBody.W - leftW - 2
-			c.Terminal(page.Terminal{Pane: paneID, Area: render.Rect{X: mainBody.X, Y: mainBody.Y, W: leftW, H: mainBody.H}, Focused: !m.focusShell})
+			if c.Terminal != nil {
+				c.Terminal(page.Terminal{Pane: paneID, Area: render.Rect{X: mainBody.X, Y: mainBody.Y, W: leftW, H: mainBody.H}, Focused: !m.focusShell})
+			}
 			c.Screen.DrawVLine(mainBody.X+leftW+1, mainBody.Y, mainBody.H, pal.Border, pal.Surface)
-			c.Terminal(page.Terminal{Pane: primaryShell.ID, Area: render.Rect{X: mainBody.X + leftW + 2, Y: mainBody.Y, W: rightW, H: mainBody.H}, Focused: m.focusShell})
-		} else {
+			if c.Terminal != nil {
+				c.Terminal(page.Terminal{Pane: primaryShell.ID, Area: render.Rect{X: mainBody.X + leftW + 2, Y: mainBody.Y, W: rightW, H: mainBody.H}, Focused: m.focusShell})
+			}
+		} else if c.Terminal != nil {
 			c.Terminal(page.Terminal{Pane: activePID, Area: mainBody, Focused: true})
 		}
 	}

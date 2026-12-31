@@ -936,7 +936,7 @@
   {"id":"bind.feed.side_cycle_child_prev","key":"<","mode":"minor.page.feed","action":"ui.page.command","label":"previous side pane","when":"sideFocusEnabled==true","args":{"command":"side_cycle_child","step":-1},"priority":50},
   {"id":"bind.feed.vim_i","key":"i","mode":"minor.page.feed","action":"ui.page.command","label":"compose","when":"!sideFocused","args":{"command":"vim:i"},"priority":50},
   {"id":"bind.feed.vim_a","key":"a","mode":"minor.page.feed","action":"ui.page.command","label":"append","when":"!sideFocused","args":{"command":"vim:a"},"priority":50},
-  {"id":"bind.feed.vim_A","key":"A","mode":"minor.page.command","label":"append end","when":"!sideFocused","args":{"command":"vim:A"},"priority":50},
+  {"id":"bind.feed.vim_A","key":"A","mode":"minor.page.feed","action":"ui.page.command","label":"append end","when":"!sideFocused","args":{"command":"vim:A"},"priority":50},
   {"id":"bind.feed.vim_C","key":"C","mode":"minor.page.feed","action":"ui.page.command","label":"change line","when":"!sideFocused","args":{"command":"vim:C"},"priority":50},
   {"id":"bind.feed.vim_D","key":"D","mode":"minor.page.feed","action":"ui.page.command","label":"delete to end","when":"hasText==true && signals!=true","args":{"command":"vim:D"},"priority":50},
   {"id":"bind.feed.vim_w","key":"w","mode":"minor.page.feed","action":"ui.page.command","label":"next word","args":{"command":"vim:w"},"priority":50},
