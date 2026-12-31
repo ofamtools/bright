@@ -1,4 +1,4 @@
-{"version":"v0.3.437",
+{"version":"v0.3.438",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -200,6 +200,7 @@
 ,{"id":"bind.dashboard.insert.save","title":"save quick add","action":"ui.page.command","key":"enter","mode":"insert","when":"page==dashboard && pageEditing && !pasting"}
 ,{"id":"bind.dashboard.paste.space","title":"paste space","action":"ui.page.command","key":"enter","mode":"paste","when":"page==dashboard && pageEditing"}
 ,{"id":"bind.dashboard.reply","title":"reply","action":"ui.dashboard.prompt_pane","key":"r","mode":"minor.page.dashboard","when":"rowPane==true"}
+,{"id":"bind.dashboard.update_toggle","title":"toggle update details","action":"ui.page.command","key":"space","mode":"minor.page.dashboard","when":"dashUpdate==true && !dotFocused"}
 ,{"id":"bind.data.all_columns","title":"all columns","action":"ui.page.command","key":"W","mode":"minor.page.data.table"}
 ,{"id":"bind.data.edit_cell","title":"edit cell","action":"ui.page.command","key":"ctrl+e","mode":"minor.page.data.table"}
 ,{"id":"bind.data.expand_column","title":"expand column","action":"ui.page.command","key":"E","mode":"minor.page.data.table"}

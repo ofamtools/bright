@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.438",
+  "date": "2026-12-31",
+  "summary": "Dashboard Update Row: expandable per-version details card & inspector breakdown",
+  "changes": [
+    {
+      "text": "Dashboard Update Row: expandable per-version details card & inspector breakdown",
+      "look": "Lets you expand the folded Dashboard top-bar Update row inline (space or clicking the chevron/versions) to see every pending release version and its changelog details like a card, and shows the full p"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.437",
   "date": "2026-12-31",
   "summary": "Hooks & Helpers: OMP/Pi .ts extensions, o-* library bumps & agent_tasks.harness/model",
