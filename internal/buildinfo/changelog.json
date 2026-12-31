@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.310",
+  "date": "2026-12-30",
+  "summary": "Off-loop bulk writes, single-tx bulk.archive & lazy cold lists",
+  "changes": [
+    {
+      "text": "Off-loop bulk writes, single-tx bulk.archive & lazy cold lists",
+      "look": "Moved bulk.archive/apply/lane.archive_finished off the UI render loop with optimistic forecasts and single-tx ArchiveBatch, and unpinned document/code_file/summary_report from eager startup caching."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.309",
   "date": "2026-12-30",
   "summary": "Fix by_pane unread bleed & stop list cursor jumping to top on removal",
