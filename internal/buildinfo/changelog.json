@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.402",
+  "date": "2026-12-31",
+  "summary": "Fix stuck bracketed-paste state breaking Enter in Run Shell Command & input modals",
+  "changes": [
+    {
+      "text": "Fix stuck bracketed-paste state breaking Enter in Run Shell Command & input modals",
+      "look": "Ensures paste_end always clears ui.pasting even across terminal/sandbox/splash transitions and adds a ui.paste_timeout_ms (2000ms) safety expiry so Enter in input modals never gets stuck inserting new"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.401",
   "date": "2026-12-31",
   "repairOf": "v0.3.399",
