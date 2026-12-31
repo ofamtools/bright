@@ -46,10 +46,12 @@ func TestColorPickerDeclarativeGridPreviewAndClickHits(t *testing.T) {
 	p := Spec(Ask{Title: "Project Color", Current: "cyan", HexMode: false}).New().(*Page)
 	p.Do(page.Settle{W: 80, H: 24}, nil)
 
-	before := *p
+	beforeCursor := p.core.Cursor()
+	beforeTop := p.core.TopRow()
+	beforeCols := p.core.Columns()
 	sc := render.NewScreen(80, 24)
 	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 80, H: 24}, Palette: render.DefaultPalette(), Live: true}, nil)
-	if p.cursor != before.cursor || p.topRow != before.topRow || p.cols != before.cols || p.lastW != before.lastW || p.lastH != before.lastH {
+	if p.core.Cursor() != beforeCursor || p.core.TopRow() != beforeTop || p.core.Columns() != beforeCols {
 		t.Fatal("Draw mutated colorpick page state")
 	}
 

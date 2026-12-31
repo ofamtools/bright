@@ -8,8 +8,10 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
+	oeditor "ofam.dev/o-tui/editor"
 )
 
 // desk is the editor with a file, and with what the shell does for it.
@@ -65,18 +67,22 @@ func (d *desk) at(path string) *desk {
 
 func (d *desk) want(text string) *desk {
 	d.t.Helper()
-	if got := d.p.cur.text(); got != text {
+	if got := d.p.core.Text(); got != text {
 		d.t.Fatalf("the text is\n%s\nand not\n%s", got, text)
 	}
 	return d
 }
 
-func (d *desk) view(want view) *desk {
+func (d *desk) view(want oeditor.View) *desk {
 	d.t.Helper()
-	if got := d.p.cur.lens().view(); got != want {
+	if got := d.p.core.View(); got != want {
 		d.t.Fatalf("the view is %s, not %s", got, want)
 	}
 	return d
+}
+
+func (d *desk) dirty() bool {
+	return d.p.Facts(nil).Extra["changed"] == "true"
 }
 
 func (d *desk) screen() string {
@@ -118,13 +124,13 @@ const orders = `{
 `
 
 func TestTreeChangesValuesAndKeepsTheRest(t *testing.T) {
-	d := open(t, "orders.json", orders).view(viewTree).shows("shop", "north", "orders", "$ · object")
+	d := open(t, "orders.json", orders).view(oeditor.ViewTree).shows("shop", "north", "orders", "$ · object")
 	d.at("orders[1].state").cmd("edit").answer("open").want(strings.Replace(orders, "done", "open", 1))
 	d.cmd("undo").want(orders)
 	d.at("shop").cmd("rename").answer("store").want(strings.Replace(orders, "shop", "store", 1)).cmd("undo")
 	d.at("orders[0]").cmd("remove").want("{\n  \"shop\": \"north\",\n  \"orders\": [\n    {\"id\": 8, \"state\": \"done\"}\n  ]\n}\n")
 	d.at("orders[0]").cmd("put")
-	if d.p.cur.dirty() == false {
+	if !d.dirty() {
 		t.Fatal("a changed file has to say so")
 	}
 	d.at("orders[1].id").cmd("copy_path")
@@ -146,14 +152,14 @@ func TestTreeAddsAKeyAndAValue(t *testing.T) {
 		t.Fatalf("a key that is there already has to be refused: %#v", d.last)
 	}
 	d.at("a").cmd("edit").answer(`"no`)
-	if !strings.HasPrefix(d.p.cur.text(), `{"a": "\"no"`) {
-		t.Fatalf("a text that is no JSON is a string: %s", d.p.cur.text())
+	if !strings.HasPrefix(d.p.core.Text(), `{"a": "\"no"`) {
+		t.Fatalf("a text that is no JSON is a string: %s", d.p.core.Text())
 	}
 }
 
 func TestTreeFoldsAndSearches(t *testing.T) {
 	d := open(t, "orders.json", orders).at("orders").cmd("fold")
-	if n := len(d.p.cur.lens().(*treeLens).shown); n != 3 {
+	if n := d.p.Facts(nil).Cursor.Size; n != 3 {
 		t.Fatalf("%d rows with the orders closed, want 3", n)
 	}
 	d.do(page.Search{Paste: "done"})
@@ -162,46 +168,56 @@ func TestTreeFoldsAndSearches(t *testing.T) {
 	}
 }
 
+type filterModeSnap struct {
+	page.Snapshot
+	mode domain.FilterModeSpec
+}
+
+func (f filterModeSnap) Flag(_ string, fallback bool) bool       { return fallback }
+func (f filterModeSnap) FilterMode(string) domain.FilterModeSpec { return f.mode }
+
 // alt+/ changes between hiding rows and only marking them, with the same text typed.
 func TestTheRowsFollowTheSearchStyle(t *testing.T) {
 	mode := domain.ResolveFilterMode(nil, "substring")
-	filter, search := domain.CompileFilterMode(mode, "done"), domain.CompileFilterMode(mode.KeepingRows(), "done")
-	d := open(t, "orders.json", orders)
-	tree := d.p.cur.lens().(*treeLens)
-	all := len(tree.shown)
-	d.at("orders[1].state").cmd("next_view").view(viewTable)
-	table := d.p.cur.lens().(*sheetLens)
+	filterSnap, searchSnap := filterModeSnap{mode: mode}, filterModeSnap{mode: mode.KeepingRows()}
+
+	treeDesk := open(t, "orders.json", orders)
+	allTree := treeDesk.p.Facts(nil).Cursor.Size
+	treeDesk.p.Do(page.Search{Paste: "done"}, filterSnap)
+
+	tableDesk := open(t, "orders.json", orders).at("orders[1].state").cmd("next_view").view(oeditor.ViewTable)
+	tableDesk.p.Do(page.Search{Paste: "done"}, filterSnap)
+
 	for _, step := range []struct {
-		matcher    domain.FilterMatcher
+		snap       filterModeSnap
 		tree, rows int
-	}{{filter, 4, 1}, {search, all, 2}, {filter, 4, 1}} {
-		tree.settle(step.matcher)
-		table.settle(step.matcher)
-		if len(tree.shown) != step.tree || len(table.shown) != step.rows {
+	}{{filterSnap, 4, 1}, {searchSnap, allTree, 2}, {filterSnap, 4, 1}} {
+		treeDesk.p.Do(page.Search{Op: searchbox.OpModeChanged}, step.snap)
+		tableDesk.p.Do(page.Search{Op: searchbox.OpModeChanged}, step.snap)
+		gotTree := treeDesk.p.Facts(step.snap).Cursor.Size
+		gotTable := tableDesk.p.Facts(step.snap).Cursor.Size
+		if gotTree != step.tree || gotTable != step.rows {
 			t.Fatalf("%s: %d rows in the tree and %d in the table, want %d and %d",
-				step.matcher.Spec().ID, len(tree.shown), len(table.shown), step.tree, step.rows)
+				step.snap.mode.ID, gotTree, gotTable, step.tree, step.rows)
 		}
 	}
 }
 
 func TestTheSameJSONIsATableAndText(t *testing.T) {
 	d := open(t, "orders.json", orders).at("orders[1].state")
-	d.cmd("next_view").view(viewTable).shows("id", "state", "done", "row 2 of 2")
+	d.cmd("next_view").view(oeditor.ViewTable).shows("id", "state", "done", "row 2 of 2")
 	d.cmd("edit").answer("sent").want(strings.Replace(orders, "done", "sent", 1)).cmd("undo")
-	d.cmd("next_view").view(viewText)
-	if at := d.p.cur.ed.Cursor(); at.Line != 4 {
+	d.cmd("next_view").view(oeditor.ViewText)
+	if at := d.p.core.CursorPos(); at.Line != 4 {
 		t.Fatalf("the text is at line %d and not at the cell", at.Line+1)
 	}
-	d.cmd("next_view").view(viewTree)
-	if got := d.p.cur.lens().where(); !strings.HasPrefix(got, "orders[1]") {
-		t.Fatalf("the tree is at %s", got)
-	}
+	d.cmd("next_view").view(oeditor.ViewTree).shows("orders[1]")
 }
 
 const people = "name,city\nAda,\"London, UK\"\nBob,Oslo\n"
 
 func TestTableEditsCSV(t *testing.T) {
-	d := open(t, "people.csv", people).view(viewTable).shows("name", "city", "London, UK", "Oslo")
+	d := open(t, "people.csv", people).view(oeditor.ViewTable).shows("name", "city", "London, UK", "Oslo")
 	d.do(page.Column{Step: 1})
 	if at := d.p.Facts(nil).Extra["across"]; at != "1" {
 		t.Fatalf("the shell must see the step to column 1, got across=%q", at)
@@ -216,18 +232,18 @@ func TestTableEditsCSV(t *testing.T) {
 }
 
 func TestTheOutlineMovesSections(t *testing.T) {
-	d := open(t, "notes.md", "# A\n\none\n\n# B\n\ntwo\n").view(viewText)
-	d.cmd("next_view").view(viewOutline).cmd("down").want("# B\n\ntwo\n\n# A\n\none\n").cmd("undo")
+	d := open(t, "notes.md", "# A\n\none\n\n# B\n\ntwo\n").view(oeditor.ViewText)
+	d.cmd("next_view").view(oeditor.ViewOutline).cmd("down").want("# B\n\ntwo\n\n# A\n\none\n").cmd("undo")
 	d.cmd("deeper").want("## A\n\none\n\n# B\n\ntwo\n").cmd("undo")
-	d.do(page.Select{Index: 1}).cmd("open").view(viewText)
-	if at := d.p.cur.ed.Cursor(); at.Line != 4 {
+	d.do(page.Select{Index: 1}).cmd("open").view(oeditor.ViewText)
+	if at := d.p.core.CursorPos(); at.Line != 4 {
 		t.Fatalf("enter goes to line %d", at.Line+1)
 	}
-	d.cmd("prev_view").view(viewPreview).shows("two")
+	d.cmd("prev_view").view(oeditor.ViewPreview).shows("two")
 }
 
 func TestTextHasVimKeysAndGivesTheOthersBack(t *testing.T) {
-	d := open(t, "a.txt", "one two\n").view(viewText)
+	d := open(t, "a.txt", "one two\n").view(oeditor.ViewText)
 	d.keys("dw").want("two\n").keys("ihello ")
 	if !d.p.Facts(nil).Editing {
 		t.Fatal("i starts to type")
@@ -240,8 +256,8 @@ func TestTextHasVimKeysAndGivesTheOthersBack(t *testing.T) {
 }
 
 func TestBrokenJSONOpensWhereItIsWrong(t *testing.T) {
-	d := open(t, "a.json", "{\n  \"a\": 1,\n  oops\n}\n").view(viewText).shows("line 3", "oops")
-	d.keys("kA").do(page.Edit{Op: "backspace"}).cmd("normal").keys("jdd").cmd("next_view").view(viewTree)
+	d := open(t, "a.json", "{\n  \"a\": 1,\n  oops\n}\n").view(oeditor.ViewText).shows("line 3", "oops")
+	d.keys("kA").do(page.Edit{Op: "backspace"}).cmd("normal").keys("jdd").cmd("next_view").view(oeditor.ViewTree)
 }
 
 func TestSavingAsksWhenTheFileHasChanged(t *testing.T) {
@@ -252,7 +268,7 @@ func TestSavingAsksWhenTheFileHasChanged(t *testing.T) {
 	}
 	d.do(page.FileWritten{Path: "/work/a.txt", Changed: true})
 	pick, ok := d.last[0].(page.Pick)
-	if !ok || !d.p.cur.dirty() {
+	if !ok || !d.dirty() {
 		t.Fatalf("a changed file has to ask: %#v", d.last)
 	}
 	d.do(page.Command{Name: pick.Arg, Arg: "mine"})
@@ -260,7 +276,7 @@ func TestSavingAsksWhenTheFileHasChanged(t *testing.T) {
 		t.Fatal("the answer saves over it")
 	}
 	d.do(page.FileWritten{Path: "/work/a.txt", Stamp: "two"})
-	if d.p.cur.dirty() || len(d.p.Dirty()) != 0 {
+	if d.dirty() || len(d.p.Dirty()) != 0 {
 		t.Fatal("a saved file has no changes")
 	}
 	if k, ok := d.last[len(d.last)-1].(page.KeepDraft); !ok || !k.Forget {
@@ -318,7 +334,7 @@ func TestSaveAndQuitLeavesOnlyOnceSaved(t *testing.T) {
 		if d.do(page.Command{Name: "which_one", Arg: "broken"}); left(d) {
 			t.Fatalf("%s left before the file was saved", line)
 		}
-		if d.do(failed); left(d) || !d.p.cur.dirty() {
+		if d.do(failed); left(d) || !d.dirty() {
 			t.Fatalf("%s left although saving failed", line)
 		}
 		if d.do(saved); left(d) {

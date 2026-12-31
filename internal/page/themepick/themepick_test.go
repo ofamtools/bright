@@ -121,12 +121,13 @@ func TestStackedListKeepsTheCursorVisibleAndDrawChangesNothing(t *testing.T) {
 	p.Do(page.Settle{W: 44, H: 18}, nil)
 	p.Do(page.Command{Name: "last"}, nil)
 	f := p.Facts(nil).Cursor
-	if want := listHeight(44, 18-bodyChrome, 20) - 1; f.At != 19 || f.ViewBottom != 19 || f.ViewBottom-f.ViewTop+1 != want {
-		t.Fatalf("cursor %d in view %d..%d, want %d rows that end at the cursor", f.At, f.ViewTop, f.ViewBottom, want)
+	const wantRows = 5 // bodyH=12, stacked listH=min(12, max(3, min(6, 21)))=6, minus 1 header row
+	if f.At != 19 || f.ViewBottom != 19 || f.ViewBottom-f.ViewTop+1 != wantRows {
+		t.Fatalf("cursor %d in view %d..%d, want %d rows that end at the cursor", f.At, f.ViewTop, f.ViewBottom, wantRows)
 	}
-	before := *p
+	before := p.Facts(nil).Cursor
 	p.Draw(page.Canvas{Screen: render.NewScreen(90, 24), Area: render.Rect{W: 90, H: 24}, Palette: render.DefaultPalette()}, nil)
-	if p.rows != before.rows || p.lastW != before.lastW || p.lastH != before.lastH {
-		t.Fatal("Draw changed the state of the page")
+	if after := p.Facts(nil).Cursor; after != before {
+		t.Fatalf("Draw changed the state of the page: before=%+v after=%+v", before, after)
 	}
 }
