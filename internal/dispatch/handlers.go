@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -324,7 +325,21 @@ func copyClipboardAsync(text string, done ...chan error) {
 	go func() { _ = run() }()
 }
 
+func (d *Dispatcher) webInfoSnapshot() (string, string) {
+	d.mu.RLock()
+	fn := d.webInfo
+	d.mu.RUnlock()
+	if fn == nil {
+		return "", ""
+	}
+	u, tok := fn()
+	return strings.TrimSpace(u), strings.TrimSpace(tok)
+}
+
 func (d *Dispatcher) activeWebURL() string {
+	if u, _ := d.webInfoSnapshot(); u != "" {
+		return u
+	}
 	if d.mux != nil {
 		if wp, ok := d.mux.(interface{ WebURL() string }); ok {
 			if u := strings.TrimSpace(wp.WebURL()); u != "" {
@@ -336,10 +351,8 @@ func (d *Dispatcher) activeWebURL() string {
 }
 
 func (d *Dispatcher) activeWebToken() string {
-	if d.store != nil {
-		if tok := webauth.ReadAuthToken(d.store.Path()); tok != "" {
-			return tok
-		}
+	if _, tok := d.webInfoSnapshot(); tok != "" {
+		return tok
 	}
 	if d.mux != nil {
 		if tp, ok := d.mux.(interface{ WebToken() string }); ok {
@@ -348,11 +361,86 @@ func (d *Dispatcher) activeWebToken() string {
 			}
 		}
 	}
+	if d.store != nil {
+		if tok := webauth.ReadAuthToken(d.store.Path()); tok != "" {
+			return tok
+		}
+	}
 	return ""
 }
 
+// RetargetLocalWebURL rewrites a loopback Mabuchii web URL that points at a stale
+// local port (e.g. from an earlier daemon run or default :7420) or mismatched scheme
+// onto activeWebURL's scheme and host, while leaving external URLs and unrelated
+// local services untouched.
+func RetargetLocalWebURL(targetURL, activeWebURL string) string {
+	rawTarget := strings.TrimSpace(targetURL)
+	rawActive := strings.TrimSpace(activeWebURL)
+	if rawTarget == "" || rawActive == "" {
+		return targetURL
+	}
+	tu, err := url.Parse(rawTarget)
+	if err != nil || (tu.Scheme != "http" && tu.Scheme != "https") || tu.Host == "" {
+		return targetURL
+	}
+	if !webauth.IsLoopbackHost(tu.Hostname()) {
+		return targetURL
+	}
+	au, aerr := url.Parse(rawActive)
+	if aerr != nil || (au.Scheme != "http" && au.Scheme != "https") || au.Host == "" {
+		return targetURL
+	}
+	if !webauth.IsLoopbackHost(au.Hostname()) {
+		return targetURL
+	}
+	if webauth.IsLocalWebURL(rawTarget, rawActive) {
+		if !strings.EqualFold(tu.Scheme, au.Scheme) || !strings.EqualFold(tu.Host, au.Host) {
+			tu.Scheme = au.Scheme
+			tu.Host = au.Host
+			return tu.String()
+		}
+		return targetURL
+	}
+	if !isRetargetableMabuchiiPath(tu.Path, effectiveURLPort(tu)) {
+		return targetURL
+	}
+	tu.Scheme = au.Scheme
+	tu.Host = au.Host
+	return tu.String()
+}
+
+func effectiveURLPort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if strings.EqualFold(u.Scheme, "https") {
+		return "443"
+	}
+	return "80"
+}
+
+func isRetargetableMabuchiiPath(path, port string) bool {
+	if path == "/md" || strings.HasPrefix(path, "/md/") {
+		return true
+	}
+	if port == webauth.DefaultPort {
+		return path == "" || path == "/" ||
+			strings.HasPrefix(path, "/page/") ||
+			path == "/files" || strings.HasPrefix(path, "/files/") ||
+			path == "/upload"
+	}
+	return false
+}
+
+// AuthenticateLocalWebURL retargets stale loopback Mabuchii web URLs to activeWebURL
+// and appends ?token=<token> only when targeting the running local Web server.
+func AuthenticateLocalWebURL(targetURL, activeWebURL, token string) string {
+	retargeted := RetargetLocalWebURL(targetURL, activeWebURL)
+	return webauth.AuthenticateLocalURL(retargeted, activeWebURL, token)
+}
+
 func (d *Dispatcher) authLocalWebURL(target string) string {
-	return webauth.AuthenticateLocalURL(target, d.activeWebURL(), d.activeWebToken())
+	return AuthenticateLocalWebURL(target, d.activeWebURL(), d.activeWebToken())
 }
 
 func (d *Dispatcher) resolveWebAuthInfo(ctx context.Context) map[string]any {

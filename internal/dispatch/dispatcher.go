@@ -84,6 +84,7 @@ type Dispatcher struct {
 	registers     *domain.RegisterBank
 	book          *release.Book
 	workQueues    *workqueue.Runner
+	webInfo       func() (url, token string)
 }
 
 // Registers returns the shared Vim-style register bank used by TUI, CLI, and MCP.
@@ -173,6 +174,15 @@ func (d *Dispatcher) scanUserPrompt(ctx context.Context, paneID, taskID, text st
 func (d *Dispatcher) SetFocusProvider(fn func() any) {
 	d.mu.Lock()
 	d.focusProvider = fn
+	d.mu.Unlock()
+}
+
+// SetWebInfo attaches a live local Web UI URL and auth token provider (e.g. from
+// daemon.Server, app.App, or standalone `mabu web serve`) so dispatch always knows
+// the active Web server port and token even when d.mux is a local *mux.Multiplexer.
+func (d *Dispatcher) SetWebInfo(fn func() (url, token string)) {
+	d.mu.Lock()
+	d.webInfo = fn
 	d.mu.Unlock()
 }
 

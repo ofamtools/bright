@@ -235,8 +235,9 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			u = d.activeWebURL()
 		}
 		if u != "" {
-			openExternalAsync(d.authLocalWebURL(u))
-			return Result{ActionID: actionID, Message: "Opened Web UI -> " + u, Done: map[string]any{"url": u}, UIEffect: "web.open"}, true, nil
+			cleanURL := RetargetLocalWebURL(u, d.activeWebURL())
+			openExternalAsync(d.authLocalWebURL(cleanURL))
+			return Result{ActionID: actionID, Message: "Opened Web UI -> " + cleanURL, Done: map[string]any{"url": cleanURL}, UIEffect: "web.open"}, true, nil
 		}
 		return Result{ActionID: actionID, Message: "Web UI not running (run `mabu web open` or `mabu web serve`)", UIEffect: "web.open"}, true, nil
 

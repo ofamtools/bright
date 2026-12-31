@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
+	"ofam.dev/mabuchii/internal/daemon"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/optimistic"
@@ -92,40 +94,61 @@ func (a *App) stayOnTasksOnSpawn() bool {
 	return (a.baseFacts().Page == string(pageTasks) || a.ui.tasksModalOpen()) && a.ui.settingBool("ui.tasks_stay_on_spawn", true)
 }
 
-func (a *App) activeWebInfo() (webURL, lanURL, shareURL, token string, tlsOn, hasWebPW, hasUploadPW bool) {
+func (a *App) probeWebInfo() (webURL, lanURL, shareURL, token string, tlsOn, remoteMux bool, remoteErr error) {
 	if a.mux != nil {
-		if wp, ok := a.mux.(interface{ WebURL() string }); ok {
-			webURL = strings.TrimSpace(wp.WebURL())
-		}
-		if lp, ok := a.mux.(interface{ WebLANURL() string }); ok {
-			lanURL = strings.TrimSpace(lp.WebLANURL())
-		}
-		if tp, ok := a.mux.(interface{ WebToken() string }); ok {
-			token = strings.TrimSpace(tp.WebToken())
-		}
-		if sp, ok := a.mux.(interface {
-			WebShareStatus() (webshare.Status, error)
-		}); ok {
-			if st, err := sp.WebShareStatus(); err == nil && st.Active {
-				shareURL = st.PublicURL
+		remoteMux = a.mux.IsRemote()
+		if sc, ok := a.mux.(interface{ Status() (daemon.Status, error) }); ok {
+			st, err := sc.Status()
+			if err != nil {
+				remoteErr = err
+			} else {
+				webURL = strings.TrimSpace(st.WebURL)
+				lanURL = strings.TrimSpace(st.WebLANURL)
+				shareURL = strings.TrimSpace(st.WebShareURL)
+				tlsOn = st.WebTLSEnabled
+				token = cmp.Or(web.ReadAuthToken(st.DBPath), web.ReadAuthToken(st.SocketPath))
+			}
+		} else {
+			if wp, ok := a.mux.(interface{ WebURL() string }); ok {
+				webURL = strings.TrimSpace(wp.WebURL())
+			}
+			if lp, ok := a.mux.(interface{ WebLANURL() string }); ok {
+				lanURL = strings.TrimSpace(lp.WebLANURL())
+			}
+			if tp, ok := a.mux.(interface{ WebToken() string }); ok {
+				token = strings.TrimSpace(tp.WebToken())
+			}
+			if sp, ok := a.mux.(interface {
+				WebShareStatus() (webshare.Status, error)
+			}); ok {
+				if st, err := sp.WebShareStatus(); err == nil && st.Active {
+					shareURL = st.PublicURL
+				}
 			}
 		}
 	}
-	if a.localWebSrv != nil {
+	if local := a.localWebSrv.Load(); local != nil {
 		if webURL == "" {
-			webURL = a.localWebSrv.URL()
+			webURL = local.URL()
 		}
 		if lanURL == "" {
-			lanURL = a.localWebSrv.LANURL()
+			lanURL = local.LANURL()
 		}
 		if token == "" {
-			token = a.localWebSrv.AuthToken()
+			token = local.AuthToken()
 		}
-		tlsOn = a.localWebSrv.TLSEnabled()
+		if !tlsOn {
+			tlsOn = local.TLSEnabled()
+		}
 	}
 	if token == "" && a.store != nil {
 		token = web.ReadAuthToken(a.store.Path())
 	}
+	return webURL, lanURL, shareURL, token, tlsOn, remoteMux, remoteErr
+}
+
+func (a *App) activeWebInfo() (webURL, lanURL, shareURL, token string, tlsOn, hasWebPW, hasUploadPW bool) {
+	webURL, lanURL, shareURL, token, tlsOn, _, _ = a.probeWebInfo()
 	ctx := context.Background()
 	if a.store != nil {
 		if rec, err := a.stored(ctx, domain.Ref{Kind: "setting", ID: web.SettingWebTLSEnabled}); err == nil && rec.BoolProp("value") {
@@ -142,21 +165,35 @@ func (a *App) activeWebInfo() (webURL, lanURL, shareURL, token string, tlsOn, ha
 }
 
 func (a *App) openWebUI() {
-	webURL, _, _, tok, _, _, _ := a.activeWebInfo()
+	webURL, _, _, tok, _, remoteMux, remoteErr := a.probeWebInfo()
+	if webURL == "" && remoteMux && remoteErr != nil {
+		// Retry once on transient daemon miss (e.g. during upgrade/reload) rather
+		// than spawning a competing localWebSrv on a different port.
+		time.Sleep(150 * time.Millisecond)
+		webURL, _, _, tok, _, remoteMux, remoteErr = a.probeWebInfo()
+		if webURL == "" && remoteErr != nil {
+			a.ui.setStatus("Daemon Web UI unavailable (reconnecting): "+remoteErr.Error(), true)
+			return
+		}
+	}
 	if webURL == "" {
-		if a.localWebSrv == nil {
+		local := a.localWebSrv.Load()
+		if local == nil {
 			ws := web.NewServer(a.store, a.catalog, a.mux, a.dispatcher, domain.Env("WEB_ADDR"))
+			if remoteMux {
+				ws.SetPreserveToken(true)
+			}
 			u, err := ws.Start()
 			if err != nil {
 				a.ui.setStatus("Start Web UI failed: "+err.Error(), true)
 				return
 			}
-			a.localWebSrv = ws
+			a.localWebSrv.Store(ws)
 			webURL = u
 			tok = ws.AuthToken()
 		} else {
-			webURL = a.localWebSrv.URL()
-			tok = a.localWebSrv.AuthToken()
+			webURL = local.URL()
+			tok = local.AuthToken()
 		}
 	}
 	openURL := web.AuthenticateLocalURL(webURL, webURL, tok)

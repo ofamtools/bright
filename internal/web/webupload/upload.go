@@ -84,6 +84,11 @@ func (h *Handler) isAuthorized(r *http.Request, formPassword string) bool {
 		if tok, _ := h.deps.ExtractToken(r); h.deps.ValidToken(tok) {
 			return true
 		}
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if qtok := strings.TrimSpace(r.URL.Query().Get("token")); h.deps.ValidToken(qtok) {
+				return true
+			}
+		}
 	}
 	if c, err := r.Cookie(uploadCookieName); err == nil && webauth.ConstantTimeEqual(strings.TrimSpace(c.Value), h.uploadCookieValue()) {
 		return true

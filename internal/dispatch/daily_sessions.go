@@ -7,7 +7,7 @@ import (
 )
 
 func (d *Dispatcher) dispatchDailySessions(ctx context.Context, actionID string, args map[string]any) (Result, error) {
-	out, err := nightly.RunAction(ctx, d.store, d.mux, actionID, args)
+	out, err := nightly.RunActionWithWebBase(ctx, d.store, d.mux, actionID, args, d.activeWebURL())
 	if err != nil {
 		return Result{}, err
 	}

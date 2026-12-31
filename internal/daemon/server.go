@@ -119,6 +119,15 @@ func newServer(st *store.Store, sockPath string, m *mux.Multiplexer) *Server {
 		upgradeDone: make(chan error, 1),
 	}
 
+	disp.SetWebInfo(func() (string, string) {
+		s.mu.RLock()
+		ws := s.webSrv
+		s.mu.RUnlock()
+		if ws == nil {
+			return "", ""
+		}
+		return ws.URL(), ws.AuthToken()
+	})
 	m.SetDirtyCallback(func(paneID string) {
 		s.broadcast(pushEvent{Event: "dirty", PaneID: paneID, Panes: m.List()})
 	})

@@ -62,9 +62,16 @@ type Outcome struct {
 
 // RunAction executes report.daily_sessions or pane.archive_done from raw catalog args.
 func RunAction(ctx context.Context, st *store.Store, m mux.Backend, actionID string, args map[string]any) (Outcome, error) {
-	webBase := ""
-	if wp, ok := m.(interface{ WebURL() string }); ok {
-		webBase = strings.TrimSpace(wp.WebURL())
+	return RunActionWithWebBase(ctx, st, m, actionID, args, "")
+}
+
+// RunActionWithWebBase executes report.daily_sessions or pane.archive_done with an explicit active Web base URL.
+func RunActionWithWebBase(ctx context.Context, st *store.Store, m mux.Backend, actionID string, args map[string]any, webBase string) (Outcome, error) {
+	webBase = strings.TrimSpace(webBase)
+	if webBase == "" {
+		if wp, ok := m.(interface{ WebURL() string }); ok {
+			webBase = strings.TrimSpace(wp.WebURL())
+		}
 	}
 	if actionID == "report.daily_sessions" {
 		res, rerr := dailysessions.GenerateReport(ctx, st, m, dailysessions.ReportOptions{

@@ -91,8 +91,9 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return Result{}, true, errors.New("that is no web address, so nothing is opened")
 		}
-		openExternalAsync(d.authLocalWebURL(u.String()))
-		return Result{ActionID: actionID, Message: "Opened " + domain.OthersText(u.String()), Done: u.String()}, true, nil
+		cleanURL := RetargetLocalWebURL(u.String(), d.activeWebURL())
+		openExternalAsync(d.authLocalWebURL(cleanURL))
+		return Result{ActionID: actionID, Message: "Opened " + domain.OthersText(cleanURL), Done: cleanURL}, true, nil
 
 	case "slack.promote_task":
 		ref := domain.Ref{Kind: "slack_message", ID: strArg(args, "id")}

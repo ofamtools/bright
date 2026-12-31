@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/ofamtools/o-mdweb/webauth"
+	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 )
 
@@ -89,9 +90,10 @@ func ReadAuthToken(dbOrSockPath string) string { return webauth.ReadAuthToken(db
 // WithAuthToken appends the local auth token as ?token=... for browser handoff.
 func WithAuthToken(targetURL, token string) string { return webauth.WithAuthToken(targetURL, token) }
 
-// AuthenticateLocalURL appends ?token=<token> only when targetURL targets the running local Mabuchii Web server.
+// AuthenticateLocalURL retargets stale loopback Mabuchii web URLs to activeWebURL
+// and appends ?token=<token> only when targeting the running local Mabuchii Web server.
 func AuthenticateLocalURL(targetURL, activeWebURL, token string) string {
-	return webauth.AuthenticateLocalURL(targetURL, activeWebURL, token)
+	return dispatch.AuthenticateLocalWebURL(targetURL, activeWebURL, token)
 }
 
 func isWebSecuritySettingMutation(action string, args map[string]any) bool {
@@ -240,9 +242,25 @@ func (s *Server) withSecurity(next http.Handler) http.Handler {
 		}
 		if strings.HasPrefix(path, "/api/") || webauth.IsMDPath(path) {
 			tok, fromQuery := extractRequestToken(r)
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				if qtok := strings.TrimSpace(r.URL.Query().Get("token")); qtok != "" {
+					if s.validToken(qtok) {
+						// A valid ?token= handoff must always supersede a stale session cookie
+						// and strip ?token= from browser navigation URLs.
+						tok, fromQuery = qtok, true
+					} else if !s.validToken(tok) {
+						if webauth.IsMDPath(path) && webauth.WantsHTML(r) {
+							s.serveLoginPage(w, r, http.StatusUnauthorized, webauth.StripTokenQuery(r.URL), "Invalid authentication token")
+							return
+						}
+						writeErr(w, http.StatusUnauthorized, errors.New("invalid authentication token"))
+						return
+					}
+				}
+			}
 			if !s.validToken(tok) {
 				if webauth.IsMDPath(path) && webauth.WantsHTML(r) {
-					s.serveLoginPage(w, r, http.StatusUnauthorized, r.URL.RequestURI(), "")
+					s.serveLoginPage(w, r, http.StatusUnauthorized, webauth.StripTokenQuery(r.URL), "")
 					return
 				}
 				writeErr(w, http.StatusUnauthorized, errors.New("authentication required"))

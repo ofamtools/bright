@@ -256,27 +256,50 @@ function toast(msg, isErr=false) {
 
 let authToken = '';
 
-function consumeHashToken() {
-  const hash = location.hash || '';
-  const m = hash.match(/(?:^|[#&])token=([0-9a-fA-F]{16,})/);
-  if (!m) return;
-  authToken = m[1];
-  const cleaned = hash.replace(/(?:^#|&)token=[0-9a-fA-F]{16,}/, '').replace(/^&/, '#');
-  try { history.replaceState(null, '', location.pathname + location.search + (cleaned === '#' ? '' : cleaned)); } catch {}
+function consumeURLToken() {
+  let changed = false;
+  let search = location.search || '';
+  if (search) {
+    const qs = new URLSearchParams(search);
+    const qtok = (qs.get('token') || '').trim();
+    if (qtok) {
+      authToken = qtok;
+      qs.delete('token');
+      const nextQ = qs.toString();
+      search = nextQ ? '?' + nextQ : '';
+      changed = true;
+    }
+  }
+  let hash = location.hash || '';
+  const m = hash.match(/(?:^|[#&])token=([^&#\s]+)/);
+  if (m) {
+    if (!authToken) authToken = decodeURIComponent(m[1]).trim();
+    const cleaned = hash.replace(/(?:^#|&)token=[^&#\s]+/, '').replace(/^&/, '#');
+    hash = cleaned === '#' ? '' : cleaned;
+    changed = true;
+  }
+  if (changed) {
+    try { history.replaceState(null, '', location.pathname + search + hash); } catch {}
+  }
 }
 
 async function ensureAuthSession() {
-  consumeHashToken();
+  consumeURLToken();
   if (!authToken) return;
-  await fetch('/api/auth/session', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + authToken,
-    },
-    body: '{}',
-  }).catch(() => {});
+  try {
+    const res = await fetch('/api/auth/session', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + authToken,
+      },
+      body: JSON.stringify({token: authToken}),
+    });
+    // Once exchanged for the HttpOnly cookie (or if rejected/stale), clear the
+    // in-memory bearer token so stale URL tokens never shadow a valid cookie.
+    if (res.ok || res.status === 401) authToken = '';
+  } catch {}
 }
 
 let authModalOpen = false;
@@ -803,8 +826,25 @@ async function renderFeed(put) {
 
 function safeHref(url) {
   const u = String(url || '').trim();
-  if (/^(https?:\/\/|mailto:|#|\/)/i.test(u)) return u;
-  return '';
+  if (!/^(https?:\/\/|mailto:|#|\/)/i.test(u)) return '';
+  if (/^https?:\/\//i.test(u)) {
+    try {
+      const parsed = new URL(u);
+      const host = (parsed.hostname || '').toLowerCase();
+      const isLoopback = host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+      const path = parsed.pathname || '/';
+      const effPort = u => u.port || (u.protocol === 'https:' ? '443' : '80');
+      const isMabPath = path === '/md' || path.startsWith('/md/') ||
+        ((effPort(parsed) === effPort(location) || parsed.port === '7420') &&
+          (path === '/' || path.startsWith('/page/') || path === '/files' || path.startsWith('/files/') || path === '/upload'));
+      if (isLoopback && isMabPath) {
+        parsed.searchParams.delete('token');
+        const q = parsed.searchParams.toString();
+        return path + (q ? '?' + q : '') + (parsed.hash || '');
+      }
+    } catch {}
+  }
+  return u;
 }
 
 function renderInlineMarkdown(text) {
@@ -1325,27 +1365,31 @@ function openRunShellModal() {
 
 // A browser allows only six connections to one site, shared by all its tabs. So only a tab
 // that is in view keeps one for live updates; else the seventh tab would load forever.
-function connectSSE() {
-  let es = null, debounce = null, missed = false;
-  const follow = () => {
-    if (document.hidden) {
-      if (es) { es.close(); es = null; missed = true; }
-      return;
-    }
-    if (es) return;
-    es = new EventSource('/api/live');
-    es.onopen = () => {
-      live.connection(true);
-      if (missed) { missed = false; live.event(); }
-    };
-    es.onerror = () => live.connection(false);
-    es.addEventListener('store', () => {
-      clearTimeout(debounce);
-      debounce = setTimeout(live.event, 250);
-    });
+let sseSource = null, sseDebounce = null, sseMissed = false, sseBound = false;
+function followSSE() {
+  if (document.hidden) {
+    if (sseSource) { sseSource.close(); sseSource = null; sseMissed = true; }
+    return;
+  }
+  if (sseSource) return;
+  sseSource = new EventSource('/api/live');
+  sseSource.onopen = () => {
+    live.connection(true);
+    if (sseMissed) { sseMissed = false; live.event(); }
   };
-  document.addEventListener('visibilitychange', follow);
-  follow();
+  sseSource.onerror = () => live.connection(false);
+  sseSource.addEventListener('store', () => {
+    clearTimeout(sseDebounce);
+    sseDebounce = setTimeout(live.event, 250);
+  });
+}
+function connectSSE() {
+  if (!sseBound) {
+    sseBound = true;
+    document.addEventListener('visibilitychange', followSSE);
+  }
+  if (sseSource) { sseSource.close(); sseSource = null; }
+  followSSE();
 }
 
 document.querySelectorAll('.nav-btn').forEach(b => b.onclick = () => setView(b.dataset.view));
@@ -1366,11 +1410,13 @@ window.addEventListener('popstate', () => {
   renderView();
 });
 
-ensureAuthSession().then(() => {
+ensureAuthSession().then(async () => {
   applyRouteFromLocation();
   updateNavChrome();
-  connectSSE();
-  refreshAll().catch(() => {});
+  try {
+    await refreshAll();
+    connectSSE();
+  } catch {}
 });
 </script>
 </body>

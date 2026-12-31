@@ -784,3 +784,113 @@ func TestWebSelfSignedTLSAndLANHostOrigin(t *testing.T) {
 		t.Fatalf("expected 403 for cross-origin LAN request, got %d", badLAN.StatusCode)
 	}
 }
+
+func TestWebSecondaryServerPreservesExistingAuthToken(t *testing.T) {
+	t.Setenv("MABUCHII_NO_EXEC", "1")
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bright.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("open file store: %v", err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+	// Even with web.persist_auth_token=false, a secondary server must never clobber
+	// or delete a live primary server's web-auth.token on disk.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: SettingWebPersistAuthToken}, "value", false); err != nil {
+		t.Fatalf("disable persist_auth_token: %v", err)
+	}
+
+	primary := NewServer(st, nil, nil, nil, "127.0.0.1:0")
+	if _, err := primary.Start(); err != nil {
+		t.Fatalf("start primary: %v", err)
+	}
+	defer primary.Stop(ctx)
+	wantTok := primary.AuthToken()
+
+	secondary := NewServer(st, nil, nil, nil, "127.0.0.1:0")
+	secondary.SetPreserveToken(true)
+	if _, err := secondary.Start(); err != nil {
+		t.Fatalf("start secondary: %v", err)
+	}
+	if got := secondary.AuthToken(); got != wantTok {
+		t.Fatalf("secondary token = %q, want primary token %q", got, wantTok)
+	}
+	if got := ReadAuthToken(dbPath); got != wantTok {
+		t.Fatalf("token file after secondary Start = %q, want %q", got, wantTok)
+	}
+	if err := secondary.Stop(ctx); err != nil {
+		t.Fatalf("stop secondary: %v", err)
+	}
+	if got := ReadAuthToken(dbPath); got != wantTok {
+		t.Fatalf("token file after secondary Stop = %q, want primary token %q preserved", got, wantTok)
+	}
+}
+
+func TestWebQueryTokenSupersedesStaleCookieOnMDPath(t *testing.T) {
+	t.Setenv("MABUCHII_NO_EXEC", "1")
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+	dir := t.TempDir()
+	mdFile := filepath.Join(dir, "guide.md")
+	if err := os.WriteFile(mdFile, []byte("# Stale Cookie Recovery\n\nIt works!\n"), 0o644); err != nil {
+		t.Fatalf("write guide.md: %v", err)
+	}
+	if _, err := st.Create(ctx, "project", "proj-stale-cookie", map[string]any{"title": "Stale Cookie", "cwd": dir}); err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+
+	srv := NewServer(st, catalog.NewDefault(), nil, nil, "127.0.0.1:0")
+	baseURL, err := srv.Start()
+	if err != nil {
+		t.Fatalf("start server: %v", err)
+	}
+	defer srv.Stop(ctx)
+
+	mdPath := mdweb.PathURL("/md", mdFile, false)
+	noFollow := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+
+	// Browser navigation carrying a stale cookie AND a fresh valid ?token= must
+	// accept ?token=, overwrite the stale cookie, and 303-redirect to the clean path.
+	req, _ := http.NewRequest(http.MethodGet, WithAuthToken(baseURL+mdPath, srv.AuthToken()), nil)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml")
+	req.AddCookie(&http.Cookie{Name: authCookieName, Value: "stale-token-from-previous-daemon"})
+	resp, err := noFollow.Do(req)
+	if err != nil {
+		t.Fatalf("GET md with stale cookie + valid token: %v", err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != mdPath {
+		t.Fatalf("expected 303 -> %q, got %d -> %q", mdPath, resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if sc := resp.Header.Get("Set-Cookie"); !strings.Contains(sc, authCookieName+"="+srv.AuthToken()) {
+		t.Fatalf("expected Set-Cookie with fresh token, got %q", sc)
+	}
+
+	// Invalid ?token= with stale cookie must still reject with 401 and strip token from next.
+	badReq, _ := http.NewRequest(http.MethodGet, WithAuthToken(baseURL+mdPath, "wrong-token"), nil)
+	badReq.Header.Set("Accept", "text/html,application/xhtml+xml")
+	badReq.AddCookie(&http.Cookie{Name: authCookieName, Value: "stale-token-from-previous-daemon"})
+	badResp, err := noFollow.Do(badReq)
+	if err != nil {
+		t.Fatalf("GET md with invalid token: %v", err)
+	}
+	badBody, _ := io.ReadAll(badResp.Body)
+	_ = badResp.Body.Close()
+	if badResp.StatusCode != http.StatusUnauthorized || strings.Contains(string(badBody), "wrong-token") {
+		t.Fatalf("expected 401 without leaking invalid token in login form, got status=%d", badResp.StatusCode)
+	}
+}

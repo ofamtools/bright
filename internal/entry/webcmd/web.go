@@ -472,7 +472,7 @@ func runWebOpenOrURL(dbPath, sockPath string, spec webCmdSpec, stdout io.Writer)
 	tok := cmp.Or(web.ReadAuthToken(st.DBPath), web.ReadAuthToken(dbPath), web.ReadAuthToken(st.SocketPath), web.ReadAuthToken(sockPath))
 	targetURL := buildWebTargetURL(st.WebURL, absPath, isDir)
 	if rawURLArg {
-		targetURL = strings.TrimSpace(spec.path)
+		targetURL = dispatch.RetargetLocalWebURL(strings.TrimSpace(spec.path), st.WebURL)
 	}
 	outURL := targetURL
 	if spec.sub == "url" && spec.auth {
@@ -615,6 +615,8 @@ func runWebServeDashboard(ctx context.Context, dbPath, sockPath string, spec web
 		defer disp.StartCourier(localMux).Stop()
 	}
 	srv := web.NewServer(st, cat, m, disp, resolveServeAddr(spec))
+	srv.SetPreserveToken(true)
+	disp.SetWebInfo(func() (string, string) { return srv.URL(), srv.AuthToken() })
 	u, err := srv.Start()
 	if err != nil {
 		return err

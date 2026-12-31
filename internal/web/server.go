@@ -59,6 +59,8 @@ type Server struct {
 	tlsOverride    *bool
 	token          string
 	tokenPath      string
+	preserveToken  bool
+	ownsTokenFile  bool
 	attachmentsDir string
 	listener       net.Listener
 	httpSrv        *http.Server
@@ -120,6 +122,15 @@ func (s *Server) SetTLSEnabled(on bool) {
 	s.mu.Unlock()
 }
 
+// SetPreserveToken marks this server as a secondary/auxiliary Web server so Start
+// reuses any existing valid token file on disk without overwriting it, and Stop
+// never removes another server's token file.
+func (s *Server) SetPreserveToken(on bool) {
+	s.mu.Lock()
+	s.preserveToken = on
+	s.mu.Unlock()
+}
+
 // Start binds the TCP listener (loopback or LAN when web.listen_lan is enabled,
 // with optional self-signed TLS when web.tls_enabled is enabled) and serves HTTP(S).
 func (s *Server) Start() (string, error) {
@@ -132,6 +143,7 @@ func (s *Server) Start() (string, error) {
 	addr := s.wantAddr
 	tok := s.token
 	tokenPath := s.tokenPath
+	preserveToken := s.preserveToken
 	tlsOverride := s.tlsOverride
 	s.mu.Unlock()
 
@@ -142,30 +154,37 @@ func (s *Server) Start() (string, error) {
 			addr = DefaultAddr
 		}
 	}
-	persistToken := s.settingBool(context.Background(), SettingWebPersistAuthToken, true)
-	if tokenPath != "" && persistToken {
-		if existing := webauth.ReadTokenFile(tokenPath); existing != "" {
-			tok = existing
-		}
-	}
-	if tok == "" {
-		var terr error
-		tok, terr = webauth.GenerateAuthToken()
-		if terr != nil {
-			return "", terr
-		}
-	}
 
 	ln, err := net.Listen("tcp", addr)
+	usedFallbackPort := false
 	if err != nil && (addr == DefaultAddr || addr == DefaultLANAddr) {
 		fallback := "127.0.0.1:0"
 		if addr == DefaultLANAddr {
 			fallback = "0.0.0.0:0"
 		}
 		ln, err = net.Listen("tcp", fallback)
+		usedFallbackPort = err == nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("web listen %s: %w", addr, err)
+	}
+
+	persistToken := s.settingBool(context.Background(), SettingWebPersistAuthToken, true)
+	existingToken := ""
+	if tokenPath != "" {
+		existingToken = webauth.ReadTokenFile(tokenPath)
+	}
+	reuseExisting := existingToken != "" && (persistToken || preserveToken || usedFallbackPort)
+	ownsTokenFile := existingToken == "" || (!preserveToken && !usedFallbackPort)
+	if reuseExisting {
+		tok = existingToken
+	} else if tok == "" {
+		var terr error
+		tok, terr = webauth.GenerateAuthToken()
+		if terr != nil {
+			_ = ln.Close()
+			return "", terr
+		}
 	}
 
 	useTLS := s.settingBool(context.Background(), SettingWebTLSEnabled, false)
@@ -194,7 +213,7 @@ func (s *Server) Start() (string, error) {
 		scheme = "https"
 	}
 
-	if tokenPath != "" {
+	if tokenPath != "" && !reuseExisting {
 		if err := webauth.WriteTokenFile(tokenPath, tok); err != nil {
 			_ = ln.Close()
 			return "", fmt.Errorf("write web auth token: %w", err)
@@ -215,6 +234,7 @@ func (s *Server) Start() (string, error) {
 
 	s.mu.Lock()
 	s.token = tok
+	s.ownsTokenFile = ownsTokenFile
 	s.listener = ln
 	s.httpSrv = httpSrv
 	s.url = u
@@ -242,17 +262,19 @@ func (s *Server) Stop(ctx context.Context) error {
 		md := s.mdWeb
 		tokenPath := s.tokenPath
 		tok := s.token
+		ownsTokenFile := s.ownsTokenFile
 		s.httpSrv = nil
 		s.listener = nil
 		s.url = ""
 		s.lanURL = ""
 		s.tlsActive = false
+		s.ownsTokenFile = false
 		for ch := range s.subs {
 			close(ch)
 			delete(s.subs, ch)
 		}
 		s.mu.Unlock()
-		if !s.settingBool(context.Background(), SettingWebPersistAuthToken, true) {
+		if ownsTokenFile && !s.settingBool(context.Background(), SettingWebPersistAuthToken, true) {
 			webauth.RemoveTokenFileIfMatch(tokenPath, tok)
 		}
 		if md != nil {

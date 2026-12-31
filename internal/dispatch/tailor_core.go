@@ -70,12 +70,8 @@ func (d *Dispatcher) tailorEnv() tailorkit.Env {
 		},
 		OpenExternal: func(target string) { openExternalAsync(d.authLocalWebURL(target)) },
 		WebBaseURL: func(ctx context.Context) string {
-			if d.mux != nil {
-				if wp, ok := d.mux.(interface{ WebURL() string }); ok {
-					if u := strings.TrimSpace(wp.WebURL()); u != "" {
-						return u
-					}
-				}
+			if u := d.activeWebURL(); u != "" {
+				return u
 			}
 			return strings.TrimSpace(d.settingText(ctx, "web.url"))
 		},
