@@ -1,4 +1,4 @@
-{"version":"v0.3.436",
+{"version":"v0.3.437",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1236,7 +1236,9 @@
 ,{"id":"agent_tasks.auto_extract","title":"Find Agent Tasks Automatically","value":true}
 ,{"id":"agent_tasks.batch_max_turns","title":"Agent Task Turns per Call","value":8}
 ,{"id":"agent_tasks.calls_per_hour","title":"Agent Task Calls per Hour","value":60}
+,{"id":"agent_tasks.harness","title":"Program That Finds Agent Tasks","value":"auto"}
 ,{"id":"agent_tasks.interval_sec","title":"Agent Task Check Interval","value":60}
+,{"id":"agent_tasks.model","title":"Model That Finds Agent Tasks","value":""}
 ,{"id":"agent_tasks.owner_turns_only","title":"Only Owner-Initiated Turns","value":true}
 ,{"id":"agents.simplify_tabs","title":"Simplify Agents Stage Tabs","value":true}
 ,{"id":"audio.dictation_backend","title":"Dictation: Speech-to-Text Backend","value":"auto"}
@@ -1280,7 +1282,7 @@
 ,{"id":"git.main_folder_notice","title":"Ask About a Main Folder That Is Stuck","value":true}
 ,{"id":"git.track_repos","title":"Track Git Repos","value":true}
 ,{"id":"helpers.keep_text_days","title":"Helpers: Keep Texts for Days","value":30}
-,{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,gemini,antigravity,omp"}
+,{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,gemini,antigravity,omp,pi"}
 ,{"id":"helpers.stagger_overlap_sec","title":"Helpers: Seconds Between Overlapping Starts","value":45}
 ,{"id":"helpers.stagger_sec","title":"Helpers: Seconds Between Starts","value":60}
 ,{"id":"history.event_retention_days","title":"Event Ledger Retention Days","value":30}

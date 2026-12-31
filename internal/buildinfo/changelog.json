@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.437",
+  "date": "2026-12-31",
+  "summary": "Hooks & Helpers: OMP/Pi .ts extensions, o-* library bumps & agent_tasks.harness/model",
+  "changes": [
+    {
+      "text": "Hooks & Helpers: OMP/Pi .ts extensions, o-* library bumps & agent_tasks.harness/model",
+      "look": "Bumps o-agentkit v0.5.0, o-term v0.3.2, and o-tui v0.13.1; adds Oh-My-Pi (omp) and Pi (pi) .ts extension hook installation and signal event mapping; adds configurable agent_tasks.harness and agent_tas"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.436",
   "date": "2026-12-31",
   "summary": "Perf Wave 1: Store indexes, P0 scan fixes & static/SQL perf guardrails",

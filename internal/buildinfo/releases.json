@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.437","since":"v0.3.436",
+"settings":[
+{"what":"new","now":{"id":"agent_tasks.harness","title":"Program That Finds Agent Tasks","value":"auto"}}
+,{"what":"new","now":{"id":"agent_tasks.model","title":"Model That Finds Agent Tasks","value":""}}
+,{"what":"changed","now":{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,gemini,antigravity,omp,pi"},"was":{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,gemini,antigravity,omp"}}
+]},
 {"version":"v0.3.436","since":"v0.3.435"},
 {"version":"v0.3.435","since":"v0.3.434",
 "settings":[
