@@ -13,25 +13,13 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
-
-	"github.com/mattn/go-runewidth"
+	"ofam.dev/o-tui/pill"
 )
 
 // HitKind is the hit zone of a pill. Its ID is the reference, as kind:id.
 const HitKind = "ref_pill"
 
 const maxLabel = 32
-
-// The marks have no width on the screen. After opens come the bits of the number of the pill,
-// up to the first rune that is no bit. A file has no number, but fileMark in its place.
-const (
-	bitZero = '\u206a'
-	bitOne  = '\u206b'
-	opens   = '\u206c'
-	closes  = '\u206d'
-
-	fileMark = '\u206e'
-)
 
 // Target is a record that a text refers to.
 type Target struct {
@@ -117,15 +105,12 @@ func (t Set) Show(text string) string {
 	at := 0
 	for _, tok := range tokens {
 		out.WriteString(text[at:tok.Start])
-		out.WriteRune(opens)
+		idx := 0
 		if t.targets != nil {
-			for n := len(*t.targets); n > 0; n >>= 1 {
-				out.WriteRune(rune(bitZero + n&1))
-			}
+			idx = len(*t.targets)
 			*t.targets = append(*t.targets, tok.Target.Ref)
 		}
-		out.WriteString(tok.Target.Label)
-		out.WriteRune(closes)
+		out.WriteString(pill.EncodeInline(idx, false, tok.Target.Label))
 		at = tok.End
 	}
 	out.WriteString(text[at:])
@@ -134,42 +119,7 @@ func (t Set) Show(text string) string {
 
 // Carry closes a pill that a line leaves open, and opens it again on the next one, so that each
 // line can be drawn by itself.
-func Carry(lines []string) []string {
-	open := ""
-	for i, line := range lines {
-		if open != "" {
-			lines[i] = open + line
-		}
-		if at := strings.LastIndexFunc(line, func(r rune) bool { return r == opens || r == closes }); at >= 0 {
-			open = ""
-			if strings.HasPrefix(line[at:], string(opens)) {
-				_, _, label := mark(line[at+len(string(opens)):])
-				open = line[at : len(line)-len(label)]
-			}
-		}
-		if open != "" {
-			lines[i] += string(closes)
-		}
-	}
-	return lines
-}
-
-// mark splits what opens a pill from the text after it: the number of its record, or that it
-// is a file.
-func mark(s string) (number int, file bool, rest string) {
-	if rest, file := strings.CutPrefix(s, string(fileMark)); file {
-		return 0, true, rest
-	}
-	bit := 0
-	for i, r := range s {
-		if r != bitZero && r != bitOne {
-			return number, false, s[i:]
-		}
-		number |= int(r-bitZero) << bit
-		bit++
-	}
-	return number, false, ""
-}
+func Carry(lines []string) []string { return pill.CarryInline(lines) }
 
 // Look is how a line is drawn apart from its pills. Live is set for the record that has the
 // focus: a pill in it is highlighted while the dot focus is on its record. Cut ends a line that
@@ -185,49 +135,41 @@ type Look struct {
 }
 
 // Has reports whether a line that came out of Show has a pill.
-func Has(line string) bool { return strings.ContainsRune(line, opens) }
+func Has(line string) bool { return pill.HasInline(line) }
 
 // Unmarked is a line that came out of Show without the marks of its pills.
-func Unmarked(line string) string {
-	return strings.Map(func(r rune) rune {
-		if r >= bitZero && r <= fileMark {
-			return -1
-		}
-		return r
-	}, line)
-}
+func Unmarked(line string) string { return pill.StripInline(line) }
 
 // Draw paints a line that came out of Show in w columns, and returns the column after it.
 func (t Set) Draw(scr *render.Screen, x, y, w int, line string, look Look, pal render.Palette) int {
-	if look.Cut && runewidth.StringWidth(line) > w {
-		line = runewidth.Truncate(line, w, "…")
+	if scr == nil {
+		return x
 	}
-	right := x + w
-	for line != "" && x < right {
-		plain, rest, found := strings.Cut(line, string(opens))
-		if look.Plain != nil {
-			x = look.Plain(x, y, right-x, plain)
-		} else {
-			x = scr.DrawText(x, y, right-x, plain, look.FG, look.BG, look.Attrs)
-		}
-		if !found || x >= right {
-			break
-		}
-		number, file, rest := mark(rest)
-		label, after, _ := strings.Cut(rest, string(closes))
-		line = after
-		if file {
-			fg, bg := FileColors(pal)
-			x = scr.DrawText(x, y, right-x, label, fg, bg, vt.AttrBold)
-			continue
-		}
-		from := x
-		x = t.drawPill(scr, x, y, right-x, label, number, look, pal)
-		if ref, ok := t.target(number); ok && look.Scope != "" {
-			scr.AddHit(render.HitZone{Rect: render.Rect{X: from, Y: y, W: x - from, H: 1}, Scope: look.Scope, Kind: HitKind, ID: ref.String()})
-		}
-	}
-	return x
+	return pill.DrawInline(scr.Core(), x, y, w, line, pill.InlineLook{
+		FG:    look.FG,
+		BG:    look.BG,
+		Attrs: look.Attrs,
+		Cut:   look.Cut,
+		Plain: look.Plain,
+		Resolve: func(index int, alt bool, _ string, pal render.Palette) (vt.Color, vt.Color, vt.Attr, render.HitZone) {
+			if alt {
+				fg, bg := pill.AccentColors(pal)
+				return fg, bg, vt.AttrBold, render.HitZone{}
+			}
+			fg, bg, attrs := pal.Cyan, pal.SurfaceHi, vt.AttrBold|vt.AttrUnderline
+			ref, ok := t.target(index)
+			if ok && look.Live && t.focus != nil {
+				if dot, on := t.focus(); on && dot.Ref == ref {
+					fg, bg = pal.Bg, pal.Focus
+				}
+			}
+			var hit render.HitZone
+			if ok && look.Scope != "" {
+				hit = render.HitZone{Scope: look.Scope, Kind: HitKind, ID: ref.String()}
+			}
+			return fg, bg, attrs, hit
+		},
+	}, pal)
 }
 
 func (t Set) target(number int) (domain.Ref, bool) {
@@ -235,16 +177,4 @@ func (t Set) target(number int) (domain.Ref, bool) {
 		return domain.Ref{}, false
 	}
 	return (*t.targets)[number], true
-}
-
-func (t Set) drawPill(scr *render.Screen, x, y, w int, label string, number int, look Look, pal render.Palette) int {
-	fg, bg, attrs := pal.Cyan, pal.SurfaceHi, vt.AttrBold|vt.AttrUnderline
-	if look.Live && t.focus != nil {
-		if ref, ok := t.target(number); ok {
-			if dot, on := t.focus(); on && dot.Ref == ref {
-				fg, bg = pal.Bg, pal.Focus
-			}
-		}
-	}
-	return scr.DrawText(x, y, w, label, fg, bg, attrs)
 }

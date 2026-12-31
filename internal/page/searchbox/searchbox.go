@@ -8,57 +8,32 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/o-edit/textedit"
+	osearch "ofam.dev/o-tui/searchbox"
 )
 
 // OpModeChanged tells a page that its search now filters by another mode.
-const OpModeChanged = "mode-changed"
+const OpModeChanged = osearch.OpModeChanged
 
 // Box holds a page's search text.
-type Box struct{ buf *textedit.Buffer }
+type Box struct{ core *osearch.Box }
 
-func New() *Box { return &Box{buf: textedit.New("")} }
+func New() *Box { return &Box{core: osearch.New()} }
 
 // TypeRune edits a filter, ignoring a repeated search opener on an empty
 // buffer. At the start, \/ enters one literal slash.
-func TypeRune(buf *textedit.Buffer, r rune) bool {
-	if r == '/' {
-		if buf.Len() == 0 {
-			return false
-		}
-		if buf.Cursor() == 1 && strings.HasPrefix(buf.String(), `\`) {
-			buf.ReplaceBeforeCaret(1, "/")
-			return true
-		}
-	}
-	buf.TypeRune(r)
-	return true
-}
+func TypeRune(buf *textedit.Buffer, r rune) bool { return osearch.TypeRune(buf, r) }
 
 // Do reports whether other rows can match now, so that the page can go back to its first row.
 // Clearing the text or pasting into it does not count.
 func (b *Box) Do(in page.Search) bool {
-	switch {
-	case in.Rune != 0:
-		return TypeRune(b.buf, in.Rune)
-	case in.Paste != "":
-		b.buf.InsertText(in.Paste)
-		return false
-	case in.Op == "clear":
-		b.buf.Clear()
-		return false
-	case in.Op == "newline":
-		return false
-	case in.Op == OpModeChanged:
-		return true
-	}
-	return b.buf.ApplyReadline(in.Op)
+	return b.core.Do(osearch.Input{Rune: in.Rune, Paste: in.Paste, Op: in.Op})
 }
 
-func (b *Box) Text() string { return b.buf.String() }
+func (b *Box) Text() string { return b.core.Text() }
 
 // Matcher matches records of a kind with the text and the app's filter mode.
 func (b *Box) Matcher(s page.Snapshot, kind string) domain.FilterMatcher {
-	return domain.CompileFilterMode(Mode(s, kind), b.buf.String())
+	return domain.CompileFilterMode(Mode(s, kind), b.core.Text())
 }
 
 // Mode is the app's filter mode for a kind, "" and "*" being any.
@@ -82,11 +57,9 @@ func Highlights(s page.Snapshot) bool {
 
 // Facts describes the box to the shell, which draws it.
 func (b *Box) Facts() *page.SearchBox {
-	return &page.SearchBox{Text: b.buf.String(), Caret: b.buf.Cursor()}
+	st := b.core.State()
+	return &page.SearchBox{Text: st.Text, Caret: st.Caret}
 }
 
 // Return puts a kept text in the box, with the caret behind it.
-func (b *Box) Return(text string) {
-	b.buf.Clear()
-	b.buf.InsertText(text)
-}
+func (b *Box) Return(text string) { b.core.Return(text) }

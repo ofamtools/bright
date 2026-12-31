@@ -11,10 +11,9 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/pill"
 )
 
-// group is a run of dots of one kind. Start is the place of its first dot in the whole strip,
-// which is what the focus counts.
 type group struct {
 	Kind  string
 	Start int
@@ -23,14 +22,60 @@ type group struct {
 
 func groupByKind(dots []domain.DotSpec) []group {
 	var groups []group
-	start := 0
-	for i := range dots {
+	for start, i := 0, 0; i < len(dots); i++ {
 		if i+1 == len(dots) || dots[i+1].Kind != dots[i].Kind {
 			groups = append(groups, group{Kind: dots[i].Kind, Start: start, Dots: dots[start : i+1]})
 			start = i + 1
 		}
 	}
 	return groups
+}
+
+func toPills(dots []domain.DotSpec, pal render.Palette, opts render.DotRenderOptions, baseIdx int) ([]pill.Pill, pill.Style, pill.StripOptions) {
+	st := pill.Style{Variant: pill.VariantCompact, RowBG: opts.RowBG, Gap: -1, OverflowFmt: " +%d", ScrollLeft: "‹"}
+	switch {
+	case opts.Style == domain.DotStyleLabels:
+		st.Variant, st.Gap, st.ScrollLeft = pill.VariantBadge, 1, "‹ "
+	case opts.PillBlocks:
+		st.Variant, st.Gap, st.ScrollLeft = pill.VariantBlock, 1, "‹ "
+	}
+	limit := opts.MaxDots
+	if limit <= 0 {
+		limit = 8
+	}
+	items := make([]pill.Pill, len(dots))
+	for i, d := range dots {
+		p := pill.Pill{
+			Icon:       d.Glyph,
+			BG:         pal.DotBlockBg(d.Status, d.Color),
+			Focused:    i == opts.FocusIdx,
+			Emphasized: render.DotStatusEmphasized(d.Status),
+			Muted:      opts.Muted,
+			Hit:        render.HitZone{Scope: "page", Kind: "dot", ID: d.Ref.String(), Index: baseIdx + i},
+		}
+		if opts.Style == domain.DotStyleLabels {
+			p.Icon, p.Label, p.MaxWidth = "●", d.Label, 20
+		}
+		items[i] = p
+	}
+	return items, st, pill.StripOptions{MaxItems: min(limit, 24), FocusIdx: opts.FocusIdx}
+}
+
+func drawRow(s *render.Screen, x, y, maxW int, dots []domain.DotSpec, pal render.Palette, opts render.DotRenderOptions, baseIdx int) int {
+	if s == nil || opts.Style == domain.DotStyleOff || maxW <= 0 {
+		return x
+	}
+	switch {
+	case opts.ErrMsg != "":
+		return s.DrawText(x, y, maxW, "! Dots unavailable: "+opts.ErrMsg, pal.Rose, opts.RowBG, vt.AttrBold)
+	case opts.Loading:
+		return s.DrawText(x, y, maxW, "··· loading dots", pal.Muted, opts.RowBG, vt.AttrItalic)
+	case len(dots) == 0:
+		return s.DrawText(x, y, maxW, opts.EmptyHint, pal.Muted, opts.RowBG, vt.AttrItalic)
+	}
+	items, st, sopts := toPills(dots, pal, opts, baseIdx)
+	endX, _ := pill.DrawStrip(s.Core(), x, y, maxW, items, st, sopts, pal)
+	return endX
 }
 
 // Rows reports how many rows the dot strip itself occupies (excluding any focused
@@ -58,51 +103,38 @@ func Draw(s *render.Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, pal 
 	if opts.Style == domain.DotStyleOff || maxRows <= 0 {
 		return 0
 	}
-	if opts.ErrMsg != "" || opts.Loading {
-		render.DrawDotStrip(s, x, y, maxW, dots, pal, opts)
-		return 1
-	}
-	if len(dots) == 0 {
-		if opts.EmptyHint != "" {
-			render.DrawDotStrip(s, x, y, maxW, dots, pal, opts)
-			return 1
+	if opts.ErrMsg != "" || opts.Loading || len(dots) == 0 {
+		if len(dots) == 0 && opts.ErrMsg == "" && !opts.Loading && opts.EmptyHint == "" {
+			return 0
 		}
-		return 0
+		drawRow(s, x, y, maxW, dots, pal, opts, 0)
+		return 1
 	}
 	if !opts.ByType || maxRows == 1 {
 		rowOpts := opts
 		rowOpts.ByType = false
-		render.DrawDotStrip(s, x, y, maxW, dots, pal, rowOpts)
+		drawRow(s, x, y, maxW, dots, pal, rowOpts, 0)
 		return 1
 	}
 
 	groups := groupByKind(dots)
-	if len(groups) == 0 {
-		return 0
-	}
-	gStart, gEnd := 0, len(groups)
-	hasMore := false
+	gStart, gEnd, hasMore := 0, len(groups), false
 	if len(groups) > maxRows {
-		vis := max(1, maxRows-1)
-		focusGroup := 0
-		if opts.FocusIdx >= 0 && opts.FocusIdx < len(dots) {
-			for i, g := range groups {
-				if opts.FocusIdx >= g.Start && opts.FocusIdx < g.Start+len(g.Dots) {
-					focusGroup = i
-					break
-				}
+		vis, focusGroup := max(1, maxRows-1), 0
+		for i, g := range groups {
+			if opts.FocusIdx >= g.Start && opts.FocusIdx < g.Start+len(g.Dots) {
+				focusGroup = i
+				break
 			}
 		}
 		gStart = max(0, min(focusGroup-vis+1, len(groups)-vis))
-		gEnd = gStart + vis
-		hasMore = true
+		gEnd, hasMore = gStart+vis, true
 	}
 
-	minDotsW := 1
+	minDotsW, gap := 1, 2
 	if opts.Style == domain.DotStyleLabels || opts.PillBlocks {
 		minDotsW = 3
 	}
-	gap := 2
 	if maxW < 20 {
 		gap = 1
 	}
@@ -114,15 +146,12 @@ func Draw(s *render.Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, pal 
 	showLabel := maxW >= 10 && maxW-labelW-gap >= minDotsW
 	if !showLabel && maxW >= 8 {
 		if shrunk := maxW - gap - minDotsW; shrunk >= 4 {
-			labelW = min(labelW, shrunk)
-			showLabel = true
+			labelW, showLabel = min(labelW, shrunk), true
 		}
 	}
 
 	for gi := gStart; gi < gEnd; gi++ {
-		g := groups[gi]
-		rowY := y + (gi - gStart)
-		localFocus := -1
+		g, rowY, localFocus := groups[gi], y+(gi-gStart), -1
 		if opts.FocusIdx >= g.Start && opts.FocusIdx < g.Start+len(g.Dots) {
 			localFocus = opts.FocusIdx - g.Start
 		}
@@ -136,15 +165,12 @@ func Draw(s *render.Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, pal 
 			dotsX = x + labelW + gap
 		}
 		rowOpts := opts
-		rowOpts.ByType = false
-		rowOpts.FocusIdx = localFocus
-		rowOpts.EmptyHint = ""
-		render.DrawDotStrip(s, dotsX, rowY, maxW-(dotsX-x), g.Dots, pal, rowOpts)
+		rowOpts.ByType, rowOpts.FocusIdx, rowOpts.EmptyHint = false, localFocus, ""
+		drawRow(s, dotsX, rowY, maxW-(dotsX-x), g.Dots, pal, rowOpts, g.Start)
 	}
 	drawn := gEnd - gStart
 	if hasMore && drawn < maxRows {
-		hidden := len(groups) - (gEnd - gStart)
-		s.DrawTruncated(x, y+drawn, maxW, "… +"+strconv.Itoa(hidden)+" more", pal.Muted, opts.RowBG, vt.AttrItalic)
+		s.DrawTruncated(x, y+drawn, maxW, "… +"+strconv.Itoa(len(groups)-drawn)+" more", pal.Muted, opts.RowBG, vt.AttrItalic)
 		drawn++
 	}
 	return drawn
@@ -172,26 +198,21 @@ func DrawBar(s *render.Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, p
 		return Draw(s, x, y, maxW, rows, dots, pal, opts)
 	}
 	if rows == 1 {
-		if end := render.DrawDotStrip(s, x, y, maxW, dots, pal, opts); end+2 < x+maxW {
+		if end := drawRow(s, x, y, maxW, dots, pal, opts, 0); end+2 < x+maxW {
 			s.DrawTruncated(end+2, y, x+maxW-(end+2), hint, pal.Focus, pal.FocusBg, vt.AttrBold)
 		}
 	}
 	return max(0, rows)
 }
 
-// RecordRows reports how many vertical lines a record's inline dot strip needs:
-// 0 when hidden/empty/errored, the strip rows (1 in line mode or 1 per noun kind in
-// by_type mode), plus 1 row when a dot on rec is focused.
+// RecordRows reports how many vertical lines a record's inline dot strip needs.
 func RecordRows(rec domain.Record, s page.Snapshot) int {
 	if s == nil || rec.Kind == "" || rec.ID == "" {
 		return 0
 	}
 	dots, opts := s.Dots(rec)
 	strip := Rows(dots, opts)
-	if strip == 0 {
-		return 0
-	}
-	if dotFocused(dots, opts) && !opts.Loading {
+	if strip > 0 && dotFocused(dots, opts) && !opts.Loading {
 		return strip + 1
 	}
 	return strip
@@ -205,8 +226,7 @@ func PadLines(rows int) string {
 	return strings.Repeat("\n", rows-1)
 }
 
-// HoldsFocus reports whether the focused dot is one of rec's own, so that rec's strip has
-// the line that describes it.
+// HoldsFocus reports whether the focused dot is one of rec's own.
 func HoldsFocus(rec domain.Record, s page.Snapshot) bool {
 	if s == nil || rec.Kind == "" || rec.ID == "" {
 		return false
@@ -215,13 +235,11 @@ func HoldsFocus(rec domain.Record, s page.Snapshot) bool {
 	return dotFocused(dots, opts) && !opts.Loading
 }
 
-// dotFocused reports whether one of these dots has the focus.
 func dotFocused(dots []domain.DotSpec, opts render.DotRenderOptions) bool {
 	return opts.FocusIdx >= 0 && opts.FocusIdx < len(dots)
 }
 
-// DrawRecordStrip paints only rec's dot strip rows (no focused detail line) within
-// maxRows and returns the number of vertical rows drawn.
+// DrawRecordStrip paints only rec's dot strip rows (no focused detail line).
 func DrawRecordStrip(scr *render.Screen, x, y, w, maxRows int, rec domain.Record, bg vt.Color, pal render.Palette, s page.Snapshot) int {
 	if maxRows <= 0 || s == nil || rec.Kind == "" || rec.ID == "" || w < 1 {
 		return 0
@@ -231,8 +249,7 @@ func DrawRecordStrip(scr *render.Screen, x, y, w, maxRows int, rec domain.Record
 	return Draw(scr, x, y, w, maxRows, dots, pal, opts)
 }
 
-// DrawRecord paints rec's dot strip within rows, and when a dot on rec is focused and
-// rows >= 2, paints the focused dot's detail line directly beneath the strip rows.
+// DrawRecord paints rec's dot strip within rows, plus the focused dot's detail line when focused.
 func DrawRecord(scr *render.Screen, x, y, w, rows int, rec domain.Record, bg vt.Color, pal render.Palette, s page.Snapshot) {
 	if rows <= 0 || s == nil || rec.Kind == "" || rec.ID == "" || w < 1 {
 		return
@@ -252,9 +269,7 @@ func DrawRecord(scr *render.Screen, x, y, w, rows int, rec domain.Record, bg vt.
 	}
 }
 
-// DrawRecordIn draws rec's inline dot strip clamped to r.H vertical rows, returning
-// the number of rows consumed. A painter passes its Clip: its Rect is as tall as the whole
-// strip, also where the panel around it is shorter.
+// DrawRecordIn draws rec's inline dot strip clamped to r.H vertical rows.
 func DrawRecordIn(scr *render.Screen, r render.Rect, rec domain.Record, bg vt.Color, pal render.Palette, s page.Snapshot) int {
 	rows := min(r.H, RecordRows(rec, s))
 	if rows <= 0 || r.W < 1 {

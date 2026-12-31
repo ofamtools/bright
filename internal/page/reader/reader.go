@@ -3,7 +3,6 @@
 package reader
 
 import (
-	"fmt"
 	"path/filepath"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -11,6 +10,8 @@ import (
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-term/vt"
+	oreader "ofam.dev/o-tui/reader"
+	oscreen "ofam.dev/o-tui/screen"
 )
 
 // File is what to read. Cut says that the file on the disk goes on after Text.
@@ -20,39 +21,68 @@ type File struct {
 	Cut  bool
 }
 
+type readingContent struct {
+	reading view.Reading
+	screen  **render.Screen
+}
+
+func (rc readingContent) Format() string { return rc.reading.Format() }
+func (rc readingContent) Len() int       { return rc.reading.Len() }
+func (rc readingContent) Draw(_ *oscreen.Screen, i, x, y, w int, fg, bg vt.Color, pal oscreen.Palette) {
+	if rc.screen != nil && *rc.screen != nil {
+		rc.reading.Draw(*rc.screen, i, x, y, w, fg, bg, pal)
+	}
+}
+
 type Page struct {
-	file   File
-	lines  view.Reading
-	w, h   int
-	top    int
-	plain  bool
-	style  view.MarkdownStyle // what the settings say of a file that is not plain
-	chosen bool               // the user switched it here, so the setting no longer counts
+	core  *oreader.View
+	file  File
+	style view.MarkdownStyle
+	scr   *render.Screen
+}
+
+func newPage(file File) *Page {
+	p := &Page{file: file}
+	doc := oreader.Document{
+		Path:      file.Path,
+		Title:     filepath.Base(file.Path),
+		Subtitle:  domain.ShortCwd(filepath.Dir(file.Path)),
+		Text:      file.Text,
+		Truncated: file.Cut,
+	}
+	p.core = oreader.New(doc, oreader.Options{
+		Layout: func(d oreader.Document, width int, plain bool) oreader.Content {
+			style := p.style
+			if plain {
+				style = view.AsWritten
+			}
+			return readingContent{
+				reading: view.Read(filepath.Base(d.Path), d.Text, width, style),
+				screen:  &p.scr,
+			}
+		},
+	})
+	return p
 }
 
 // Spec reads one file. The text is there already, so that drawing reads nothing.
 func Spec(file File) page.Spec {
+	defs := oreader.DefaultKeys()
+	keys := make([]page.Key, len(defs))
+	for i, k := range defs {
+		keys[i] = page.Key{Name: k.Key, Mode: k.Mode, Intent: page.Command{Name: k.Command}}
+	}
 	return page.Spec{
-		New: func() page.Page { return &Page{file: file} },
-		Keys: []page.Key{
-			key("esc", "close"), key("q", "close"), key("v", "switch"), key("y", "copy_path"),
-			key("space", "page_down"), key("o", "record"),
-		},
+		New:  func() page.Page { return newPage(file) },
+		Keys: keys,
 	}
 }
 
-func key(name, cmd string) page.Key {
-	return page.Key{Name: name, Mode: "normal", Intent: page.Command{Name: cmd}}
-}
-
-// rows is how many lines of the file are in view, and last the highest first one.
-func (p *Page) rows() int { return max(1, p.h-5) }
-func (p *Page) last() int { return max(0, p.lines.Len()-p.rows()) }
-
 // Facts makes the first line in view the cursor, so that j, k and all other motions scroll.
 func (p *Page) Facts(page.Snapshot) page.Facts {
+	c := p.core.Cursor()
 	return page.Facts{
-		Cursor: page.Cursor{At: p.top, Size: p.last() + 1, RowHeight: 1},
+		Cursor: page.Cursor{At: c.At, Size: c.Size, RowHeight: c.RowHeight},
 		Places: []string{p.file.Path},
 	}
 }
@@ -60,90 +90,40 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Settle:
-		if !p.chosen {
-			p.setPlain(s)
+		if s != nil && !p.core.Chosen() {
+			rec, _ := s.Record(domain.Ref{Kind: "setting", ID: "ui.file_reader"})
+			p.core.SetPlain(rec.StringProp("value") == "plain")
 		}
-		if style := view.ReadingStyle(s, false); in.W != p.w || style != p.style {
-			p.w, p.style = in.W, style
-			p.lay()
+		style := view.ReadingStyle(s, false)
+		styleChanged := style != p.style
+		p.style = style
+		p.core.Settle(in.W, in.H)
+		if styleChanged {
+			p.core.ForceRelayout()
 		}
-		p.h = in.H
-		p.scrollTo(p.top)
 	case page.Select:
-		p.scrollTo(in.Index)
+		p.core.Select(in.Index)
 	case page.Command:
-		switch in.Name {
-		case "close":
+		switch ev := p.core.Command(in.Name).(type) {
+		case oreader.Close:
 			return []page.Effect{page.Close{}}
-		case "switch":
-			p.plain, p.chosen = !p.plain, true
-			p.lay()
-			p.scrollTo(p.top)
-		case "page_down":
-			p.scrollTo(p.top + p.rows() - 1)
-		case "copy_path":
-			return []page.Effect{page.Run{Action: "file.copy_path", Args: map[string]any{"path": p.file.Path}}}
-		case "record":
-			return []page.Effect{page.Close{}, page.Run{Action: "file.open_bright", Args: map[string]any{"path": p.file.Path}}}
+		case oreader.Action:
+			switch ev.Name {
+			case "copy_path":
+				return []page.Effect{page.Run{Action: "file.copy_path", Args: map[string]any{"path": ev.Path}}}
+			case "open":
+				return []page.Effect{page.Close{}, page.Run{Action: "file.open_bright", Args: map[string]any{"path": ev.Path}}}
+			}
 		}
 	}
 	return nil
 }
 
-func (p *Page) setPlain(s page.Snapshot) {
-	if s == nil {
-		return
-	}
-	rec, _ := s.Record(domain.Ref{Kind: "setting", ID: "ui.file_reader"})
-	if plain := rec.StringProp("value") == "plain"; plain != p.plain {
-		p.plain = plain
-		p.lay()
-	}
-}
-
-func (p *Page) lay() {
-	if p.w <= 0 {
-		return
-	}
-	style := p.style
-	if p.plain {
-		style = view.AsWritten
-	}
-	p.lines = view.Read(filepath.Base(p.file.Path), p.file.Text, p.w-4, style)
-}
-
-func (p *Page) scrollTo(top int) { p.top = max(0, min(top, p.last())) }
-
 func (p *Page) Draw(c page.Canvas, _ page.Snapshot) {
-	scr, r, pal := c.Screen, c.Area, c.Palette
-	scr.DrawBox(r, pal.Focus, pal.Surface, true)
-	x, w := r.X+2, r.W-4
-	if w < 1 || r.H < 6 {
+	if c.Screen == nil {
 		return
 	}
-	how := p.lines.Format()
-	if p.plain {
-		how += ", as it is"
-	}
-	at := scr.DrawBadge(x, r.Y+1, x+w, how, pal.Bg, pal.Cyan, true) + 1
-	at = scr.DrawTruncated(at, r.Y+1, x+w-at, filepath.Base(p.file.Path), pal.Text, pal.Surface, vt.AttrBold) + 2
-	scr.DrawTruncated(at, r.Y+1, x+w-at, domain.ShortCwd(filepath.Dir(p.file.Path)), pal.Muted, pal.Surface, 0)
-	for row := 0; row < p.rows() && p.top+row < p.lines.Len(); row++ {
-		p.lines.Draw(scr, p.top+row, x, r.Y+3+row, w, pal.Text, pal.Surface, pal)
-	}
-
-	foot := r.Y + r.H - 2
-	place := fmt.Sprintf("%d–%d of %d", p.top+1, min(p.lines.Len(), p.top+p.rows()), p.lines.Len())
-	if p.file.Cut {
-		place += ", and the file goes on"
-	}
-	other := "v as it is"
-	if p.plain {
-		other = "v laid out"
-	}
-	placeW := render.StringWidth(place)
-	scr.DrawTruncated(x, foot, max(0, w-placeW-2), "j/k scroll · space page · "+other+" · y copy path · o its page · esc close", pal.Muted, pal.Surface, 0)
-	if placeW < w {
-		scr.DrawText(x+w-placeW, foot, placeW, place, pal.TextDim, pal.Surface, 0)
-	}
+	p.scr = c.Screen
+	defer func() { p.scr = nil }()
+	p.core.Draw(c.Screen.Core(), c.Area, c.Palette)
 }

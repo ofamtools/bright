@@ -62,14 +62,14 @@ func TestSubmitAndCancelGiveTheText(t *testing.T) {
 	p, press := open(Prompt{Title: "Ask", Text: "one"})
 	p.Do(page.Edit{Op: "newline"}, nil)
 	p.Do(page.Type{Rune: 'x'}, nil)
-	want := []page.Effect{page.Close{}, page.Result{Value: Submitted{"one\nx"}}}
+	want := []page.Effect{page.Close{}, page.Result{Value: Submitted{Text: "one\nx"}}}
 	if got := press("insert", "enter"); !reflect.DeepEqual(got, want) {
 		t.Errorf("enter gave %v", got)
 	}
 	if got := press("insert", "esc"); got != nil || p.Facts(nil).Editing {
 		t.Errorf("the first esc should only leave insert mode, got %v", got)
 	}
-	want[1] = page.Result{Value: Cancelled{"one\nx"}}
+	want[1] = page.Result{Value: Cancelled{Text: "one\nx"}}
 	if got := press("normal", "esc"); !reflect.DeepEqual(got, want) {
 		t.Errorf("the second esc gave %v", got)
 	}
@@ -81,8 +81,8 @@ func TestVimMotionsMoveTheCaret(t *testing.T) {
 	p.Do(page.Caret{Key: "0", Count: 1}, nil)
 	press("normal", "w", "x", "i")
 	p.Do(page.Type{Rune: 'T'}, nil)
-	if f := p.Facts(nil); p.text.String() != "one Two" || !f.Editing || f.Caret != 5 {
-		t.Errorf("text %q, facts %+v", p.text.String(), f)
+	if f := p.Facts(nil); p.Text() != "one Two" || !f.Editing || f.Caret != 5 {
+		t.Errorf("text %q, facts %+v", p.Text(), f)
 	}
 }
 
@@ -182,7 +182,7 @@ func TestInputBracketedPastePreservesNewlines(t *testing.T) {
 		t.Fatalf("pasting enter should not close dialog, got %+v", eff)
 	}
 	p.Do(page.Type{Rune: '2'}, nil)
-	if got := p.text.String(); got != "first\n2" {
+	if got := p.Text(); got != "first\n2" {
 		t.Fatalf("pasted text = %q, want %q (newlines must not be collapsed to space)", got, "first\n2")
 	}
 }
