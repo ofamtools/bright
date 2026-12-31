@@ -219,7 +219,7 @@ func TestModalEnterPickResultDirNavigationAndClose(t *testing.T) {
 	modal.SetDir(root)
 	modal.Do(page.Settle{W: 100, H: 26}, nil)
 
-	// Verify modal keys include esc, q, tab, v, 1-5 (enter routes via dialog==files in bindings.json).
+	// Verify modal keys keep esc and 1-5 in Go (q, tab, v, enter, etc. route via dialog==files in bindings.json).
 	hasKey := func(name, mode string) bool {
 		for _, k := range modalSpec.Keys {
 			if k.Name == name && k.Mode == mode {
@@ -228,10 +228,13 @@ func TestModalEnterPickResultDirNavigationAndClose(t *testing.T) {
 		}
 		return false
 	}
-	for _, k := range []string{"esc", "q", "tab", "v", "1", "2", "3", "4", "5"} {
+	for _, k := range []string{"esc", "1", "2", "3", "4", "5"} {
 		if !hasKey(k, "normal") {
 			t.Errorf("modalSpec.Keys missing normal key %q", k)
 		}
+	}
+	if !hasKey("esc", "insert") {
+		t.Errorf("modalSpec.Keys missing insert key %q", "esc")
 	}
 	if got := modal.Facts(nil).Guards["dialog"]; got != "files" {
 		t.Errorf("modal Facts.Guards[dialog] = %q, want files", got)

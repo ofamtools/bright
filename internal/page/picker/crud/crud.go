@@ -67,15 +67,7 @@ func (o Options) Target(createKinds []string, rowID string) (Edit, bool) {
 	return Edit{Kind: kind, ID: rowID}, kind != ""
 }
 
-// Keys are the normal mode keys of the badges. They go before the other keys of a picker.
-func Keys() []page.Key {
-	return []page.Key{
-		{Name: "n", Mode: "normal", When: "canNew", Intent: page.Command{Name: newCommand}},
-		{Name: "e", Mode: "normal", When: "canEdit", Intent: page.Command{Name: editCommand}},
-	}
-}
-
-// Facts says which of the keys work on the row with this ID.
+// Facts says which of the keys work on the row with this ID (their bindings live in bindings.json under dialog==picker).
 func (o Options) Facts(extra map[string]string, createKinds []string, rowID string) {
 	if o.NewKind(createKinds) != "" {
 		extra["canNew"] = "true"

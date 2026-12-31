@@ -189,29 +189,14 @@ func (p *Page) initFocus(startIdx int) {
 	p.settle(nil)
 }
 
+// keys keeps only esc (all other dialog==form keys live in bindings.json and minor.trait.form,
+// and g g / G route through ui.motion -> page.Select).
 func keys() []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
-	rows := []page.Key{
+	return []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("stop_edit")},
-		{Name: "tab", Mode: "insert", When: "pasting", Intent: page.Type{Rune: '\t'}},
-		{Name: "tab", Mode: "insert", When: "!exMode && !pasting", Intent: cmd("save_and_next")},
-		{Name: "backtab", Mode: "insert", When: "!exMode", Intent: cmd("save_and_prev")},
-		{Name: "ctrl+s", Mode: "insert", When: "!exMode", Intent: cmd("save_and_submit")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
-		{Name: "q", Mode: "normal", Intent: cmd("close")},
-		{Name: ":", Mode: "normal", Intent: cmd("ex_open")},
-		{Name: "g", Mode: "normal", Intent: cmd("first")},
-		{Name: "G", Mode: "normal", Intent: cmd("last")},
-		{Name: "-", Mode: "normal", Intent: cmd("dec")},
-		{Name: "+", Mode: "normal", Intent: cmd("inc")},
-		{Name: "=", Mode: "normal", Intent: cmd("inc")},
 	}
-	for _, name := range []string{"enter", "space", "i", "a", "A", "e"} {
-		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("act:" + name)})
-	}
-	rows = append(rows, page.Key{Name: "alt+v", Mode: "normal", Intent: cmd("layout")},
-		page.Key{Name: "alt+a", Mode: "normal", Intent: cmd("all_fields")})
-	return append(rows, page.Key{Name: "f", Mode: "normal", When: "placeField", Intent: cmd("pick_place")})
 }
 
 func (p *Page) Record() domain.Record { return p.rec }
@@ -268,12 +253,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["draft"] = "true"
 	}
 	if p.exMode {
-		extra["exMode"] = "true"
+		extra["exMode"], guards["formExMode"] = "true", "true"
 	} else if p.editingText {
 		extra["editing"] = "true"
 	} else if _, onAction := p.nav.AtAction(); !onAction {
 		if _, ok := p.placeField(s); ok {
-			extra["placeField"] = "true"
+			extra["placeField"], guards["placeField"] = "true", "true"
 		}
 	}
 	editing := p.editingText || p.exMode
@@ -479,6 +464,13 @@ func (p *Page) command(name, arg string, s page.Snapshot) []page.Effect {
 		}
 		p.editBuf.InsertText("\n")
 		p.syncNav()
+	case "paste_tab":
+		if p.exMode {
+			p.exBuf.TypeRune('\t')
+		} else if p.editingText {
+			p.editBuf.TypeRune('\t')
+			p.syncNav()
+		}
 	case "save_edit":
 		return p.saveEdit(false, s)
 	case "save_and_submit":

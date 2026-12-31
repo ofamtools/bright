@@ -98,14 +98,11 @@ func live(s page.Snapshot, rec domain.Record) domain.Record {
 	return rec
 }
 
-func keys() (out []page.Key) {
-	for _, k := range [][2]string{
-		{"space", "check"}, {"s", "send"}, {"n", "now"}, {"f", "resolve_box"}, {"t", "move"}, {"w", "wait"},
-		{"esc", "wait"}, {"q", "wait"}, {"e", "edit"}, {"x", "drop"},
-	} {
-		out = append(out, page.Key{Name: k[0], Mode: "normal", Intent: page.Command{Name: k[1]}})
+// keys keeps only esc (all other dialog==messages keys live in bindings.json).
+func keys() []page.Key {
+	return []page.Key{
+		{Name: "esc", Mode: "normal", Intent: page.Command{Name: "wait"}},
 	}
-	return out
 }
 
 func (p *Page) current() (int, row, bool) {

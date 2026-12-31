@@ -152,44 +152,16 @@ func UpdateModalTurn(id string) page.Command {
 	return page.Command{Name: "update_turn:" + id}
 }
 
+// feedKeys keeps only keys claimed by minor.pane when sideFocused is true (i, a, s, x)
+// and insert-mode esc; all other Feed normal/insert/paste keys live in bindings.json.
 func feedKeys() []page.Key {
-	keys := []page.Key{
-		// Side-terminal interactive controls (guarded so primary card & composer keys stay untouched).
+	return []page.Key{
 		{Name: "i", Mode: "normal", When: "sideFocused", EndsCount: true, Intent: page.Command{Name: "side_attach"}},
 		{Name: "a", Mode: "normal", When: "sideFocused", EndsCount: true, Intent: page.Command{Name: "side_attach"}},
-		{Name: "alt+l", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: 1}},
-		{Name: "alt+right", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: 1}},
-		{Name: "ctrl+right", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: 1}},
-		{Name: "ctrl+l", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: 1}},
-		{Name: "alt+h", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: -1}},
-		{Name: "alt+left", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: -1}},
-		{Name: "ctrl+left", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: -1}},
-		{Name: "backtab", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus_cycle"}},
-		{Name: "P", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_promote"}},
-		{Name: ">", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_cycle_child", N: 1}},
-		{Name: "<", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_cycle_child", N: -1}},
 		{Name: "s", Mode: "normal", When: "signals!=true", EndsCount: true, Intent: page.Command{Name: "side_spawn"}},
-
-		// Normal-mode composer Vim motions (keep `e` free for record.set).
-		{Name: "i", Mode: "normal", When: "!sideFocused", EndsCount: true, Intent: page.Command{Name: "vim:i"}},
-		{Name: "a", Mode: "normal", When: "!sideFocused", EndsCount: true, Intent: page.Command{Name: "vim:a"}},
-		{Name: "A", Mode: "normal", When: "!sideFocused", EndsCount: true, Intent: page.Command{Name: "vim:A"}},
-		{Name: "C", Mode: "normal", When: "!sideFocused", EndsCount: true, Intent: page.Command{Name: "vim:C"}},
-		{Name: "D", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim:D"}},
 		{Name: "x", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim:x"}},
-		{Name: "w", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:w"}},
-		{Name: "b", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:b"}},
-		{Name: "u", Mode: "normal", When: "canUndo", EndsCount: true, Intent: page.Command{Name: "vim:u"}},
-		{Name: "0", Mode: "normal", When: "!counting && hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim_move:0"}},
-		{Name: "^", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim_move:^"}},
-		{Name: "$", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim_move:$"}},
-		{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "pick_task"}},
-
-		// Insert-mode prompt composer controls.
 		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
-		{Name: "ctrl+s", Mode: "insert", Intent: page.Command{Name: "submit"}},
 	}
-	return keys
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
@@ -203,11 +175,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		"signals":   strconv.FormatBool(p.signalsView),
 		"lastLabel": p.lastCycleLabel,
 	}
+	guards := map[string]string{
+		"signals": strconv.FormatBool(p.signalsView),
+	}
 	if p.composer.Len() > 0 {
-		extra["hasText"] = "true"
+		extra["hasText"], guards["hasText"] = "true", "true"
 	}
 	if p.composer.CanUndo() {
-		extra["canUndo"] = "true"
+		extra["canUndo"], guards["canUndo"] = "true", "true"
 	}
 	if p.signalsView {
 		sc := p.signalsHost.Facts(s).Cursor
@@ -220,7 +195,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 				ViewTop: sc.ViewTop, ViewBottom: sc.ViewBottom, HasViewport: true, InHistory: true,
 			},
 			Editing: p.composing, Caret: at, TextLen: textLen, EditText: p.composer.Text(),
-			Extra: extra,
+			Guards: guards,
+			Extra:  extra,
 		}
 		if len(sigs) > 0 {
 			f.Focused, f.HasFocused = sigs[cur], true
@@ -248,10 +224,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Editing: p.composing, Caret: at, TextLen: textLen, EditText: p.composer.Text(),
 		Insets:  true,
 		ModeFor: "*",
+		Guards:  guards,
 		Extra:   extra,
 	}
 	if p.sideFocusEnabled(s) {
-		extra["sideFocusEnabled"] = "true"
+		extra["sideFocusEnabled"], guards["sideFocusEnabled"] = "true", "true"
 	}
 	if len(turns) > 0 {
 		tr := turns[cur]
@@ -264,8 +241,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["sideFocus"] = sideFocusLabel(effCol)
 		if sideTarget != nil {
 			f.Focused, f.HasFocused = *sideTarget, true
-			extra["sideFocused"] = "true"
-			f.Guards = map[string]string{"sideFocused": "true"}
+			extra["sideFocused"], guards["sideFocused"] = "true", "true"
 			extra["sidePane"] = sideTarget.ID
 			if effCol == colExtra {
 				extra["sideExtraIdx"] = strconv.Itoa(effExtraIdx)

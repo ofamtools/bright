@@ -57,16 +57,12 @@ func openDecisions() *Decisions {
 }
 
 // decisionKeys keeps keys claimed by minor.decision/minor.question (a), digits consumed as vim
-// counts before keymap lookup (1..9), and insert-mode editing keys. All other keys are in
-// minor.page.questions.
+// counts before keymap lookup (1..9), and esc in insert mode. All other normal and insert keys
+// live in minor.page.questions and mode:insert/paste in bindings.json.
 func decisionKeys() []page.Key {
 	keys := []page.Key{
 		{Name: "a", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "notes"}},
 		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
-		{Name: "tab", Mode: "insert", Intent: page.Command{Name: "leave"}},
-		{Name: "shift+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
-		{Name: "alt+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
-		{Name: "ctrl+s", Mode: "insert", Intent: page.Command{Name: "send"}},
 	}
 	for n := 1; n <= 9; n++ {
 		d := strconv.Itoa(n)

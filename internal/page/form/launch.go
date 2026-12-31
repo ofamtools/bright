@@ -146,26 +146,12 @@ func LaunchSpec(ask LaunchAsk) page.Spec {
 	}
 }
 
+// launchKeys keeps only esc (all other dialog==launch keys live in bindings.json).
 func launchKeys() []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
 	return []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("stop_edit")},
-		{Name: "ctrl+s", Mode: "insert", Intent: cmd("save_and_confirm")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
-		{Name: "q", Mode: "normal", Intent: cmd("close")},
-		{Name: "space", Mode: "normal", Intent: cmd("activate")},
-		{Name: "ctrl+s", Mode: "normal", Intent: cmd("confirm")},
-		{Name: "tab", Mode: "normal", Intent: cmd("next_row")},
-		{Name: "backtab", Mode: "normal", Intent: cmd("prev_row")},
-		{Name: "+", Mode: "normal", Intent: cmd("add_current")},
-		{Name: "=", Mode: "normal", Intent: cmd("add_current")},
-		{Name: "0", Mode: "normal", Intent: cmd("strip_first")},
-		{Name: "^", Mode: "normal", Intent: cmd("strip_first")},
-		{Name: "$", Mode: "normal", Intent: cmd("strip_last")},
-		{Name: "backspace", Mode: "normal", Intent: cmd("clear_row")},
-		{Name: "x", Mode: "normal", Intent: cmd("clear_row")},
-		{Name: "i", Mode: "normal", Intent: cmd("edit_prompt")},
-		{Name: "a", Mode: "normal", Intent: cmd("edit_prompt")},
 	}
 }
 
@@ -261,7 +247,7 @@ func (p *Launch) Facts(s page.Snapshot) page.Facts {
 	return f
 }
 
-func launchKeyFor(mode, cmdName string) string {
+func launchKeyFor(s page.Snapshot, mode, cmdName, fallback string) string {
 	for _, k := range launchKeys() {
 		if k.Mode != mode {
 			continue
@@ -270,7 +256,11 @@ func launchKeyFor(mode, cmdName string) string {
 			return k.Name
 		}
 	}
-	return ""
+	owner := "dialog:launch"
+	if mode == "insert" {
+		owner = "dialog:launch:insert"
+	}
+	return page.CommandKey(s, owner, cmdName, 0, fallback)
 }
 
 func (p *Launch) Do(in page.Intent, s page.Snapshot) []page.Effect {

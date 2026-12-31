@@ -149,31 +149,14 @@ func DropdownSpec(ask DropdownAsk) page.Spec {
 	}
 }
 
+// dropdownKeys keeps only esc (all other dialog==dropdown keys live in bindings.json,
+// and h/left/l/right route through ui.motion -> page.Column).
 func dropdownKeys() []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
-	rows := []page.Key{
+	return []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("normal")},
 		{Name: "esc", Mode: "normal", Intent: cmd("cancel")},
-		{Name: "q", Mode: "normal", Intent: cmd("cancel")},
-		{Name: "n", Mode: "normal", When: "canCreate", Intent: cmd("create")},
-		{Name: "space", Mode: "normal", When: "multi", Intent: cmd("toggle")},
-		{Name: "l", Mode: "normal", When: "canDrill", Intent: cmd("drill")},
-		{Name: "right", Mode: "normal", When: "canDrill", Intent: cmd("drill")},
-		{Name: "h", Mode: "normal", When: "hasParent", Intent: cmd("back")},
-		{Name: "left", Mode: "normal", When: "hasParent", Intent: cmd("back")},
-		{Name: "backspace", Mode: "normal", When: "hasParent", Intent: cmd("back")},
 	}
-	for _, mode := range []string{"insert", "normal"} {
-		rows = append(rows,
-			page.Key{Name: "ctrl+s", Mode: mode, When: "canCreate", Intent: cmd("create")},
-			page.Key{Name: "alt+n", Mode: mode, When: "canCreate", Intent: cmd("create")},
-			page.Key{Name: "tab", Mode: mode, When: "multi", Intent: cmd("toggle")},
-		)
-	}
-	for _, name := range []string{"i", "a", "/"} {
-		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("insert")})
-	}
-	return rows
 }
 
 func (d *Dropdown) Title() string                          { return d.title }
@@ -222,17 +205,18 @@ func readlineWrap(s page.Snapshot) bool {
 func (d *Dropdown) Facts(s page.Snapshot) page.Facts {
 	items := d.filtered(s)
 	extra := map[string]string{"dropdown": "true"}
+	guards := map[string]string{"dialog": "dropdown"}
 	if d.multiSelect {
-		extra["multi"] = "true"
+		extra["multi"], guards["multi"] = "true", "true"
 	}
 	if len(d.createKinds) > 0 {
-		extra["canCreate"] = "true"
+		extra["canCreate"], guards["canCreate"] = "true", "true"
 	}
 	if d.canDrill {
-		extra["canDrill"] = "true"
+		extra["canDrill"], guards["canDrill"] = "true", "true"
 	}
 	if len(d.stack) > 0 {
-		extra["hasParent"] = "true"
+		extra["hasParent"], guards["hasParent"] = "true", "true"
 	}
 	vt, vb := d.rows.ViewRange(len(items))
 	return page.Facts{
@@ -250,7 +234,7 @@ func (d *Dropdown) Facts(s page.Snapshot) page.Facts {
 			ViewBottom:  vb,
 			HasViewport: true,
 		},
-		Guards: map[string]string{"dialog": "dropdown"},
+		Guards: guards,
 		Extra:  extra,
 	}
 }

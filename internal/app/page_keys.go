@@ -60,15 +60,23 @@ func (b *boundKeys) add(bind keymap.Binding) {
 	var at string
 	switch bind.Action {
 	case pageCommandAction:
-		owner, ok := keymap.PageMinorModeOwner(bind.Mode)
-		if !ok && bind.Mode == "picker" && strings.Contains(bind.When, "summaryModal==true") {
-			owner, ok = previewKeysPage, true
-		}
 		in, named := pageCommandIntent(bind.Args)
-		if !ok || !named {
+		if !named {
 			return
 		}
-		at = boundAs(owner, in.Name, in.N)
+		if owner, ok := keymap.PageMinorModeOwner(bind.Mode); ok {
+			at = boundAs(owner, in.Name, in.N)
+		} else if bind.Mode == "picker" && strings.Contains(bind.When, "summaryModal==true") {
+			at = boundAs(previewKeysPage, in.Name, in.N)
+		} else if dlg, ok := dialogGuardOwner(bind.When); ok {
+			owner := "dialog:" + dlg
+			if bind.Mode == "insert" {
+				owner += ":insert"
+			}
+			at = boundAs(owner, in.Name, in.N)
+		} else {
+			return
+		}
 	case motionAction:
 		if bind.Mode != "normal" {
 			return
@@ -81,6 +89,15 @@ func (b *boundKeys) add(bind keymap.Binding) {
 	if bind.Key != "" && !slices.Contains(b.by[at], bind.Key) {
 		b.by[at] = append(b.by[at], bind.Key)
 	}
+}
+
+func dialogGuardOwner(when string) (string, bool) {
+	for _, clause := range strings.Split(when, "&&") {
+		if dlg, ok := strings.CutPrefix(strings.TrimSpace(clause), "dialog=="); ok && dlg != "" {
+			return dlg, true
+		}
+	}
+	return "", false
 }
 
 func plainness(key string) int {

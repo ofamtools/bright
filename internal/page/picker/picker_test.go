@@ -35,13 +35,53 @@ func open(ask Ask) (*Page, func(mode string, s page.Snapshot, names ...string) [
 	p := spec.New().(*Page)
 	return p, func(mode string, s page.Snapshot, names ...string) (out []page.Effect) {
 		for _, name := range names {
-			if name == "enter" {
-				if mode == "insert" {
+			guards := p.Facts(s).Guards
+			if mode == "insert" {
+				switch name {
+				case "enter":
 					out = append(out, p.Do(page.Command{Name: "normal"}, s)...)
-				} else {
-					out = append(out, p.Do(page.Command{Name: "confirm"}, s)...)
+					continue
+				case "ctrl+s", "alt+n":
+					if guards["canCreate"] == "true" {
+						out = append(out, p.Do(page.Command{Name: "create"}, s)...)
+					}
+					continue
 				}
-				continue
+			} else if mode == "normal" {
+				switch name {
+				case "enter":
+					out = append(out, p.Do(page.Command{Name: "confirm"}, s)...)
+					continue
+				case "n":
+					if guards["canNew"] == "true" {
+						out = append(out, p.Do(page.Command{Name: "new_record"}, s)...)
+						continue
+					}
+					if guards["canCreate"] == "true" && guards["rowKey.n"] != "true" {
+						out = append(out, p.Do(page.Command{Name: "create"}, s)...)
+						continue
+					}
+				case "e":
+					if guards["canEdit"] == "true" {
+						out = append(out, p.Do(page.Command{Name: "edit_record"}, s)...)
+						continue
+					}
+				case "q":
+					if guards["rowKey.q"] != "true" {
+						out = append(out, p.Do(page.Command{Name: "close"}, s)...)
+						continue
+					}
+				case "i", "a", "A", "/":
+					if guards["rowKey."+name] != "true" {
+						out = append(out, p.Do(page.Command{Name: "insert"}, s)...)
+						continue
+					}
+				case "ctrl+s", "alt+n":
+					if guards["canCreate"] == "true" {
+						out = append(out, p.Do(page.Command{Name: "create"}, s)...)
+						continue
+					}
+				}
 			}
 			for _, k := range spec.Keys {
 				if k.Name == name && k.Mode == mode {

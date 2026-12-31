@@ -156,22 +156,12 @@ func Spec(ask Ask) page.Spec {
 	}
 }
 
+// keys keeps only esc and per-picker dynamic RowKeys (all other dialog==picker keys live in bindings.json).
 func keys(rowKeys []RowKey) []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
-	rows := append(crud.Keys(), []page.Key{
+	rows := []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("normal")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
-		{Name: "q", Mode: "normal", Intent: cmd("close")},
-		{Name: "n", Mode: "normal", When: "canCreate", Intent: cmd("create")},
-	}...)
-	for _, mode := range []string{"insert", "normal"} {
-		rows = append(rows,
-			page.Key{Name: "ctrl+s", Mode: mode, When: "canCreate", Intent: cmd("create")},
-			page.Key{Name: "alt+n", Mode: mode, When: "canCreate", Intent: cmd("create")},
-		)
-	}
-	for _, name := range []string{"i", "a", "A", "/"} {
-		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("insert")})
 	}
 	for _, k := range rowKeys {
 		rows = append(rows, page.Key{Name: k.Key, Mode: "normal", Intent: page.Command{Name: "row_key", Arg: k.Name}})
@@ -354,6 +344,7 @@ func readlineWrap(s page.Snapshot) bool {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	items := p.filtered(s)
 	extra := map[string]string{}
+	guards := map[string]string{"dialog": "picker"}
 	if p.canDrill {
 		extra["canDrill"] = "true"
 	}
@@ -361,9 +352,15 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["hasParent"] = "true"
 	}
 	if len(p.createKinds) > 0 {
-		extra["canCreate"] = "true"
+		extra["canCreate"], guards["canCreate"] = "true", "true"
 	}
 	p.crud.Facts(extra, p.createKinds, p.currentID(s))
+	if extra["canNew"] == "true" {
+		guards["canNew"] = "true"
+	}
+	if extra["canEdit"] == "true" {
+		guards["canEdit"] = "true"
+	}
 	vt, vb := p.rows.ViewRange(len(items))
 	f := page.Facts{
 		Editing:  p.insert,
@@ -372,7 +369,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		TextLen:  p.buf.Len(),
 		EditText: p.buf.String(),
 		Cursor:   page.Cursor{At: p.rows.At(len(items)), Size: len(items), Chrome: 10, RowHeight: 1, ViewTop: vt, ViewBottom: vb, HasViewport: true},
-		Guards:   map[string]string{"dialog": "picker"},
+		Guards:   guards,
 		Extra:    extra,
 	}
 	if len(p.rowKeys) > 0 {

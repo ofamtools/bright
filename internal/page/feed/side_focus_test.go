@@ -178,24 +178,21 @@ func TestFeedSideFocusAttachVsPrimaryExpandAndDrawFocusChrome(t *testing.T) {
 		t.Fatalf("primary enter effects = %+v, want OpenModal card", effs)
 	}
 
-	// Verify key table routes i/a to side_attach when sideFocused, and preserves vim when !sideFocused
-	// (enter routes via minor.page.feed bindings in bindings.json using Facts.Guards["sideFocused"]).
+	// Verify key table routes i/a to side_attach when sideFocused; primary !sideFocused vim i/a
+	// and enter route via minor.page.feed bindings in bindings.json using Facts.Guards["sideFocused"].
 	for _, name := range []string{"i", "a"} {
-		hasSide, hasPrimary := false, false
+		hasSide := false
 		for _, k := range fullSpec.Keys {
-			if k.Mode != "normal" || k.Name != name {
-				continue
-			}
-			if k.When == "sideFocused" && k.Intent == SideAttach() {
+			if k.Mode == "normal" && k.Name == name && k.When == "sideFocused" && k.Intent == SideAttach() {
 				hasSide = true
 			}
-			if k.When == "!sideFocused" && k.Intent != SideAttach() {
-				hasPrimary = true
-			}
 		}
-		if !hasSide || !hasPrimary {
-			t.Fatalf("key %q missing sideFocused (%v) or !sideFocused (%v) binding", name, hasSide, hasPrimary)
+		if !hasSide {
+			t.Fatalf("key %q missing sideFocused binding", name)
 		}
+	}
+	if f := p.Facts(s); f.Guards["sideFocused"] != "" || f.Guards["sideFocusEnabled"] != "true" {
+		t.Fatalf("primary card Facts.Guards = %+v, want sideFocused='' sideFocusEnabled=true", f.Guards)
 	}
 
 	// Focus Side Shell (Col 3) -> SideAttach emits page.Attach{Pane: "p-sh1"}.

@@ -145,34 +145,13 @@ func keys() []page.Key {
 	}
 }
 
+// modalKeys keeps only keys that cannot route via dialog==files in bindings.json:
+// 1..5 (digits), y (normal-mode chord prefix), and esc (app_input skips resolveKey on esc).
 func modalKeys() []page.Key {
-	out := keys()
-	add := func(names, mode, cmd string) {
-		for _, n := range strings.Fields(names) {
-			out = append(out, page.Key{Name: n, Mode: mode, Intent: page.Command{Name: cmd}})
-		}
-	}
-	add("tab v", "normal", "proto_next")
-	add("backtab shift+tab V", "normal", "proto_prev")
-	add("backspace", "normal", "up")
-	add("space", "normal", "mark")
-	add("c", "normal", "clear_marks")
-	add(".", "normal", "toggle_hidden")
-	add("s", "normal", "cycle_sort")
-	add("R", "normal", "toggle_recursive")
-	add("~", "normal", "go_home")
-	add("-", "normal", "go_prev")
-	add("J", "normal", "preview_down")
-	add("K", "normal", "preview_up")
-	add("esc", "normal", "escape")
-	out = append(out, page.Key{Name: "S", Mode: "normal", When: "hasScopeRoot", Intent: page.Command{Name: "go_scope_root"}})
-	add("q", "normal", "close")
-	add("o", "normal", "open_page")
-	add("home", "normal", "top")
-	add("end", "normal", "bottom")
-	add("/", "normal", "start_search")
-	add("esc enter", "insert", "exit_search")
-	return out
+	return append(keys(),
+		page.Key{Name: "esc", Mode: "normal", Intent: page.Command{Name: "escape"}},
+		page.Key{Name: "esc", Mode: "insert", Intent: page.Command{Name: "exit_search"}},
+	)
 }
 
 // SetDir lets tests or callers point the picker at a specific directory.
@@ -255,6 +234,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.modal {
 		extra["modal"] = "true"
 		guards["dialog"] = "files"
+		if p.pick.asks() {
+			guards["filesPick"] = "true"
+			if p.pick.want != domain.PropFile {
+				guards["filesPickDir"] = "true"
+			}
+		}
 	} else {
 		extra["nestedNav"] = "true"
 	}

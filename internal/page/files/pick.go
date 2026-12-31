@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
@@ -75,21 +74,8 @@ func PickerSpec(ask PickAsk) page.Spec {
 			p.syncCursor()
 			return p
 		},
-		Keys: pickKeys(cmp.Or(ask.Want, domain.PropPath)),
+		Keys: modalKeys(),
 	}
-}
-
-func pickKeys(want domain.PropertyType) []page.Key {
-	// One place is asked for, so there is nothing to mark, and nowhere else to go.
-	out := slices.DeleteFunc(modalKeys(), func(k page.Key) bool {
-		c, _ := k.Intent.(page.Command)
-		return slices.Contains([]string{"mark", "clear_marks", "open_page"}, c.Name)
-	})
-	out = append(out, page.Key{Name: "p", Mode: "normal", Intent: page.Command{Name: "pick_focused"}})
-	if want != domain.PropFile {
-		out = append(out, page.Key{Name: "P", Mode: "normal", Intent: page.Command{Name: "pick_here"}})
-	}
-	return out
 }
 
 func (p *Page) answerPick(path string) []page.Effect {

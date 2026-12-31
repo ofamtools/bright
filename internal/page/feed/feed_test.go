@@ -188,26 +188,24 @@ func TestFeedGuardsXAndDByComposerTextAndSignalsView(t *testing.T) {
 		dotFocus: -1,
 	}
 
-	// Verify key table guards for x and D
-	for _, keyName := range []string{"x", "D"} {
-		found := false
-		for _, k := range fullSpec.Keys {
-			if k.Name == keyName && k.Mode == "normal" {
-				found = true
-				if k.When != "hasText && signals!=true" {
-					t.Fatalf("feed key %q When = %q, want %q", keyName, k.When, "hasText && signals!=true")
-				}
+	// Verify key table guard for x (D now routes via minor.page.feed in bindings.json using Facts.Guards).
+	foundX := false
+	for _, k := range fullSpec.Keys {
+		if k.Name == "x" && k.Mode == "normal" {
+			foundX = true
+			if k.When != "hasText && signals!=true" {
+				t.Fatalf("feed key %q When = %q, want %q", "x", k.When, "hasText && signals!=true")
 			}
 		}
-		if !found {
-			t.Fatalf("missing normal-mode key %q in feedKeys", keyName)
-		}
+	}
+	if !foundX {
+		t.Fatalf("missing normal-mode key %q in feedKeys", "x")
 	}
 
 	// Empty composer -> hasText is absent -> x/D not captured
 	f := p.Facts(s)
-	if f.Extra["hasText"] == "true" {
-		t.Fatalf("empty composer must not set hasText, got %+v", f.Extra)
+	if f.Extra["hasText"] == "true" || f.Guards["hasText"] == "true" {
+		t.Fatalf("empty composer must not set hasText, got extra=%+v guards=%+v", f.Extra, f.Guards)
 	}
 
 	// Non-empty composer in cards view -> hasText=="true" && signals=="false" -> D/x captured
@@ -215,15 +213,15 @@ func TestFeedGuardsXAndDByComposerTextAndSignalsView(t *testing.T) {
 		p.Do(page.Type{Rune: r}, s)
 	}
 	f = p.Facts(s)
-	if f.Extra["hasText"] != "true" || f.Extra["signals"] != "false" {
-		t.Fatalf("non-empty cards view extra = %+v, want hasText=true signals=false", f.Extra)
+	if f.Extra["hasText"] != "true" || f.Extra["signals"] != "false" || f.Guards["hasText"] != "true" || f.Guards["signals"] != "false" {
+		t.Fatalf("non-empty cards view extra=%+v guards=%+v, want hasText=true signals=false", f.Extra, f.Guards)
 	}
 
 	// Signals view with non-empty composer -> signals=="true" -> x/D not captured
 	p.Do(Filter("signals"), s)
 	f = p.Facts(s)
-	if f.Extra["signals"] != "true" {
-		t.Fatalf("signals view must set signals=true, got %+v", f.Extra)
+	if f.Extra["signals"] != "true" || f.Guards["signals"] != "true" {
+		t.Fatalf("signals view must set signals=true, got extra=%+v guards=%+v", f.Extra, f.Guards)
 	}
 
 	// Card modal includes ctrl+n / ctrl+p readline motions

@@ -38,11 +38,40 @@ func (f flagSnap) Flag(setting string, fallback bool) bool {
 func openForm(ask Ask) (*Page, func(mode string, names ...string) []page.Effect) {
 	spec := Spec(ask)
 	p := spec.New().(*Page)
+	insertCmds := map[string]string{
+		"enter":   "save_edit",
+		"tab":     "save_and_next",
+		"backtab": "save_and_prev",
+		"ctrl+s":  "save_and_submit",
+	}
+	normalCmds := map[string]string{
+		"q":     "close",
+		":":     "ex_open",
+		"-":     "dec",
+		"+":     "inc",
+		"=":     "inc",
+		"enter": "act:enter",
+		"space": "act:space",
+		"i":     "act:i",
+		"a":     "act:a",
+		"A":     "act:A",
+		"e":     "act:e",
+		"alt+v": "layout",
+		"alt+a": "all_fields",
+		"f":     "pick_place",
+	}
 	return p, func(mode string, names ...string) (out []page.Effect) {
 		for _, name := range names {
-			if mode == "insert" && name == "enter" {
-				out = append(out, p.Do(page.Command{Name: "save_edit"}, nil)...)
-				continue
+			if mode == "insert" {
+				if cmd, ok := insertCmds[name]; ok {
+					out = append(out, p.Do(page.Command{Name: cmd}, nil)...)
+					continue
+				}
+			} else if mode == "normal" {
+				if cmd, ok := normalCmds[name]; ok {
+					out = append(out, p.Do(page.Command{Name: cmd}, nil)...)
+					continue
+				}
 			}
 			for _, k := range spec.Keys {
 				if k.Name == name && k.Mode == mode && k.When != "pasting" {
@@ -685,6 +714,10 @@ func TestDropdownFilterEnterPutsCaretAtEndForEveryKey(t *testing.T) {
 			} else {
 				dd.Do(page.Command{Name: "confirm"}, nil)
 			}
+			return
+		}
+		if mode == "normal" && (key == "i" || key == "a" || key == "/") {
+			dd.Do(page.Command{Name: "insert"}, nil)
 			return
 		}
 		for _, k := range spec.Keys {

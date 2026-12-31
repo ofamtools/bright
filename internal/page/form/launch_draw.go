@@ -87,7 +87,7 @@ func (p *Launch) Draw(c page.Canvas, s page.Snapshot) {
 	if y < footerY {
 		p.drawDetailsArea(sc, s, x, y, iw, max(1, footerY-y), profs, projs, cwds, profIcon, profColName, projIcon, projColName, dirIcon, dirColName, selProjCol, finalPrompt, summary, pal)
 	}
-	p.drawFooterBar(sc, x, footerY, iw, profs, projs, cwds, pal)
+	p.drawFooterBar(sc, s, x, footerY, iw, profs, projs, cwds, pal)
 }
 
 func (p *Launch) drawHeaderBand(sc *render.Screen, x, y, iw int, profIcon, profColName string, pal render.Palette) int {
@@ -263,8 +263,8 @@ func (p *Launch) drawPromptComposer(sc *render.Screen, s page.Snapshot, x, y, iw
 		return boxH
 	}
 	if trimmed == "" {
-		enterK := cmp.Or(launchKeyFor("normal", "activate"), "enter")
-		editK := cmp.Or(launchKeyFor("normal", "edit_prompt"), "i")
+		enterK := launchKeyFor(s, "normal", "activate", "enter")
+		editK := launchKeyFor(s, "normal", "edit_prompt", "i")
 		placeholder := fmt.Sprintf("Compose an initial prompt… (%s or %s to type)", enterK, editK)
 		if hasAutoPrompt {
 			placeholder += " · auto-generated preview below"
@@ -304,9 +304,9 @@ func (p *Launch) drawDetailsArea(
 	userPrompt := strings.TrimSpace(p.promptBuf.String())
 	if p.rowIdx == launchRowPrompt {
 		if finalPrompt == "" {
-			enterK := cmp.Or(launchKeyFor("normal", "activate"), "enter")
-			editK := cmp.Or(launchKeyFor("normal", "edit_prompt"), "i")
-			sendK := cmp.Or(launchKeyFor("normal", "confirm"), "send")
+			enterK := launchKeyFor(s, "normal", "activate", "enter")
+			editK := launchKeyFor(s, "normal", "edit_prompt", "i")
+			sendK := launchKeyFor(s, "normal", "confirm", "send")
 			desc := fmt.Sprintf("Press %s or %s to type an initial prompt, or press %s to launch an interactive session right away.", enterK, editK, sendK)
 			if p.promptRequired {
 				desc = fmt.Sprintf("Press %s or %s to compose the prompt before sending.", enterK, editK)
@@ -390,24 +390,24 @@ func (p *Launch) drawDetailsArea(
 	drawPromptPreviewCard(sc, render.Rect{X: x, Y: y + topH, W: w, H: h - topH}, userPrompt, finalPrompt, nil, pal)
 }
 
-func (p *Launch) drawFooterBar(sc *render.Screen, x, y, iw int, profs, projs []domain.Record, cwds []domain.CwdCandidate, pal render.Palette) {
+func (p *Launch) drawFooterBar(sc *render.Screen, s page.Snapshot, x, y, iw int, profs, projs []domain.Record, cwds []domain.CwdCandidate, pal render.Palette) {
 	sc.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Muted, pal.Surface, 0)
 	if p.errMsg != "" {
 		sc.DrawTruncated(x, y, iw, "⚠ "+p.errMsg, pal.Rose, pal.Surface, vt.AttrBold)
 		return
 	}
-	enterK := cmp.Or(launchKeyFor("normal", "activate"), "enter")
-	sendK := cmp.Or(page.CompactKey(launchKeyFor("normal", "confirm")), "send")
-	addK := cmp.Or(launchKeyFor("normal", "add_current"), "+")
-	escK := cmp.Or(launchKeyFor("normal", "close"), "esc")
+	enterK := launchKeyFor(s, "normal", "activate", "enter")
+	sendK := cmp.Or(page.CompactKey(launchKeyFor(s, "normal", "confirm", "send")), "send")
+	addK := launchKeyFor(s, "normal", "add_current", "+")
+	escK := launchKeyFor(s, "normal", "close", "esc")
 	var hints []launchHint
 	switch {
 	case p.editingPrompt:
 		hints = []launchHint{
-			{cmp.Or(launchKeyFor("insert", "save_edit"), "enter"), "save"},
+			{launchKeyFor(s, "insert", "save_edit", "enter"), "save"},
 			{"shift+enter", "newline"},
-			{cmp.Or(page.CompactKey(launchKeyFor("insert", "save_and_confirm")), "send"), "launch"},
-			{cmp.Or(launchKeyFor("insert", "stop_edit"), "esc"), "back"},
+			{cmp.Or(page.CompactKey(launchKeyFor(s, "insert", "save_and_confirm", "send")), "send"), "launch"},
+			{launchKeyFor(s, "insert", "stop_edit", "esc"), "back"},
 		}
 	case p.onAddSlot(profs, projs, cwds):
 		hints = []launchHint{{enterK, "create"}, {"h/l", "icon"}, {"j/k", "row"}, {sendK, "launch"}, {escK, "cancel"}}
