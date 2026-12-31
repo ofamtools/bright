@@ -19,7 +19,7 @@ import (
 
 const dataVersionKind = "data_version"
 
-func dataVersionRef() domain.Ref { return domain.Ref{Kind: dataVersionKind, ID: "bright"} }
+func dataVersionRef() domain.Ref { return domain.Ref{Kind: dataVersionKind, ID: "mabuchii"} }
 
 func dataVersionNoun() domain.NounSchema {
 	return domain.NounSchema{
@@ -73,7 +73,10 @@ func (s *Store) notedVersion(ctx context.Context) (string, error) { return noted
 func notedVersion(ctx context.Context, get getter) (string, error) {
 	rec, err := get(ctx, dataVersionRef())
 	if errors.Is(err, ErrNotFound) {
-		return "", nil
+		rec, err = get(ctx, domain.Ref{Kind: dataVersionKind, ID: "bright"})
+		if errors.Is(err, ErrNotFound) {
+			return "", nil
+		}
 	}
 	return rec.StringProp("version"), err
 }

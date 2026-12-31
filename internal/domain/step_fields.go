@@ -45,7 +45,7 @@ type StepFields struct {
 	Remember     string                `json:"remember,omitempty"`     // commit or files
 	OnlyWhenSent bool                  `json:"onlyWhenSent,omitempty"` // passed over on the normal way
 	PaneID       string                `json:"paneId,omitempty"`       // an agent step goes to this pane while it is open
-	CleanEnv     bool                  `json:"cleanEnv,omitempty"`     // a command gets no BRIGHT_ values
+	CleanEnv     bool                  `json:"cleanEnv,omitempty"`     // a command gets no MABUCHII_ / MAB_ values
 	Handoff      bool                  `json:"handoff,omitempty"`      // refused without a text for the next agent
 	Model        string                `json:"model,omitempty"`        // that the program of the agent is started with
 	WhenDone     string                `json:"whenDone,omitempty"`     // keep or stop

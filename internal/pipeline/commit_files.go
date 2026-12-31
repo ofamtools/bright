@@ -23,7 +23,7 @@ const commitLockWait = 15 * time.Minute
 // lockCommits lets one commit at a time work in a worktree, also between programs. The lock goes
 // with the program that has it.
 func lockCommits(ctx context.Context, gitDir string) (unlock func(), err error) {
-	f, err := os.OpenFile(filepath.Join(gitDir, "bright-commit.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(filepath.Join(gitDir, "mabuchii-commit.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("commitAfterStep: %w", err)
 	}
@@ -62,7 +62,7 @@ func (c stepCommit) make(ctx context.Context, states map[string]string, msg stri
 	if err := c.settled(); err != nil {
 		return nil, nil, err
 	}
-	tmp, err := os.MkdirTemp("", "bright-step-")
+	tmp, err := os.MkdirTemp("", "mabuchii-step-")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -188,7 +188,7 @@ type openCommit struct {
 
 func (c stepCommit) place() commitPlace { return commitPlace{Top: c.top, GitDir: c.gitDir} }
 
-func (c stepCommit) note() string { return filepath.Join(c.gitDir, "bright-commit.json") }
+func (c stepCommit) note() string { return filepath.Join(c.gitDir, "mabuchii-commit.json") }
 
 func (c stepCommit) isOpen() bool {
 	_, err := os.Lstat(c.note())
@@ -251,7 +251,7 @@ func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err erro
 	if made == "" {
 		notes = []string{"Git did not make that commit in " + c.top + ", so its changes are still on disk, not committed: " + someFiles(open.Files) + "."}
 	} else {
-		tmp, err := os.MkdirTemp("", "bright-step-")
+		tmp, err := os.MkdirTemp("", "mabuchii-step-")
 		if err != nil {
 			return nil, err
 		}
@@ -262,7 +262,7 @@ func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err erro
 		}
 		notes = append([]string{fmt.Sprintf("Git made that commit in %s without Mabuchii: %s, with %s.", c.top, made[:min(len(made), 10)], someFiles(in))}, stays...)
 	}
-	if strings.HasPrefix(filepath.Base(open.Temp), "bright-step-") {
+	if strings.HasPrefix(filepath.Base(open.Temp), "mabuchii-step-") {
 		_ = os.RemoveAll(open.Temp)
 	}
 	return notes, c.close()

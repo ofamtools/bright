@@ -1,5 +1,5 @@
 #!/bin/bash
-# serial-install.sh TAG PROGRAM: atomically install ~/bin/mabu, link mab/mabuchii/bright aliases,
+# serial-install.sh TAG PROGRAM: atomically install ~/bin/mabu, link mab/mabuchii aliases,
 # queue the standalone update-what-runs pipeline (runs=alone) to upgrade the daemon cleanly once
 # this release run finishes, and update the newest-version page.
 # Refuses to overwrite an unreleased -local build unless MAB_ALLOW_OVERWRITE_LOCAL=1.
@@ -9,7 +9,7 @@ tag=$1
 program=$2
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-bin=$(command -v mabu || command -v mab || command -v bright)
+bin=$(command -v mabu || command -v mab)
 
 "$HERE/check-program.sh" "$tag" >/dev/null
 
@@ -31,8 +31,8 @@ if [ "${MAB_ALLOW_OVERWRITE_LOCAL:-0}" != "1" ] && [ -x "$installed_bin" ]; then
 		fi
 		if [ "$already_merged" = "0" ]; then
 			reason="Protected local build $cur_ver (${cur_commit:-unknown}) from being overwritten by $tag"
-			"$bin" queue hold --id bright-goes-out --on true >&2 || true
-			"$bin" record set --kind queue --id bright-goes-out \
+			"$bin" queue hold --id mabuchii-goes-out --on true >&2 || true
+			"$bin" record set --kind queue --id mabuchii-goes-out \
 				--prop "blockReason=$reason" \
 				--prop "blockedTag=$tag" \
 				--prop "blockedProgram=$program" \
@@ -53,7 +53,7 @@ fi
 "$HERE/link-aliases.sh" "$HOME/bin" >/dev/null
 
 # Clear any prior local-overwrite release blocker once install succeeds.
-"$bin" record set --kind queue --id bright-goes-out \
+"$bin" record set --kind queue --id mabuchii-goes-out \
 	--prop "blockReason=" \
 	--prop "blockedTag=" \
 	--prop "blockedProgram=" \

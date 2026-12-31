@@ -42,8 +42,8 @@ func TestLaneVerbsCreateSublaneClaimStatusAttach(t *testing.T) {
 		t.Fatalf("create doc: %v", err)
 	}
 
-	// 1. lane.create auto-defaults orchestratorPaneId from $BRIGHT_PANE_ID and wires task & pane links!
-	t.Setenv("BRIGHT_PANE_ID", orchPane.ID)
+	// 1. lane.create auto-defaults orchestratorPaneId from $MABUCHII_PANE_ID and wires task & pane links!
+	t.Setenv("MABUCHII_PANE_ID", orchPane.ID)
 	createRes, err := disp.Execute(ctx, "lane.create", map[string]any{
 		"id":      "lane-root-4d",
 		"title":   "Wave 4D Root",
@@ -89,8 +89,8 @@ func TestLaneVerbsCreateSublaneClaimStatusAttach(t *testing.T) {
 		t.Fatal("expected sublane -[child_of]-> rootLane relation")
 	}
 
-	// 3. lane.claim defaults paneId from $BRIGHT_PANE_ID and wires lane.paneId + pane.laneId + claims relation!
-	t.Setenv("BRIGHT_PANE_ID", workerPane.ID)
+	// 3. lane.claim defaults paneId from $MABUCHII_PANE_ID and wires lane.paneId + pane.laneId + claims relation!
+	t.Setenv("MABUCHII_PANE_ID", workerPane.ID)
 	claimRes, err := disp.Execute(ctx, "lane.claim", map[string]any{
 		"id": subLane.ID,
 	})

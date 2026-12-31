@@ -22,7 +22,7 @@ import (
 
 const (
 	ratchetsFile = "ratchets.json"
-	tightenEnv   = "BRIGHT_TIGHTEN_RATCHETS"
+	tightenEnv   = "MABUCHII_TIGHTEN_RATCHETS"
 )
 
 // ratchets are the numbers that may only fall. Lines are counted without test files, and
@@ -284,7 +284,7 @@ func (r ratchets) lowered(now ratchets) ratchets {
 
 // Lines, methods, draw calls and seeds may shrink but not grow. A smaller number is only
 // reported, so that branches which begin at the same commit do not fail each other. With
-// BRIGHT_TIGHTEN_RATCHETS=1 the test writes the smaller numbers into ratchets.json.
+// MABUCHII_TIGHTEN_RATCHETS=1 the test writes the smaller numbers into ratchets.json.
 func TestRatchets(t *testing.T) {
 	listed := readRatchets(t)
 	now, err := measureRatchets(filepath.Join("..", ".."), listed)

@@ -7,7 +7,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-func TestBrightSpawnEnvIncludesMabAndBrightVars(t *testing.T) {
+func TestMabuchiiSpawnEnvIncludesMabAndMabuchiiVars(t *testing.T) {
 	got := mabuchiiSpawnEnv(SpawnOptions{
 		ID:        "pane-1",
 		TaskID:    "task-2",
@@ -19,10 +19,10 @@ func TestBrightSpawnEnvIncludesMabAndBrightVars(t *testing.T) {
 		"MAB_TASK_ID=task-2",
 		"MAB_LANE_ID=lane-3",
 		"MAB_PROJECT_ID=proj-4",
-		"BRIGHT_PANE_ID=pane-1",
-		"BRIGHT_TASK_ID=task-2",
-		"BRIGHT_LANE_ID=lane-3",
-		"BRIGHT_PROJECT_ID=proj-4",
+		"MABUCHII_PANE_ID=pane-1",
+		"MABUCHII_TASK_ID=task-2",
+		"MABUCHII_LANE_ID=lane-3",
+		"MABUCHII_PROJECT_ID=proj-4",
 	} {
 		if !slices.Contains(got, want) {
 			t.Errorf("mabuchiiSpawnEnv missing %q in %v", want, got)

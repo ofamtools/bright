@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// With BRIGHT_NO_EXEC=1 no action may open anything on the real machine. The fake
+// With MABUCHII_NO_EXEC=1 no action may open anything on the real machine. The fake
 // openers record what they are asked to open, and the second half proves that they work.
 func TestNoExecNeverOpensLinks(t *testing.T) {
 	st, _, d := newGateway(t, nil)
@@ -41,21 +41,21 @@ func TestNoExecNeverOpensLinks(t *testing.T) {
 	open("document", "document.open", "path")
 	time.Sleep(300 * time.Millisecond) // links open in the background
 	if got, err := os.ReadFile(opened); err == nil {
-		t.Fatalf("opened with BRIGHT_NO_EXEC=1: %s", got)
+		t.Fatalf("opened with MABUCHII_NO_EXEC=1: %s", got)
 	}
 
-	// Even when BRIGHT_NO_EXEC is unset, running under `go test` must never open real links.
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	// Even when MABUCHII_NO_EXEC is unset, running under `go test` must never open real links.
+	t.Setenv("MABUCHII_NO_EXEC", "")
 	if _, err := d.Execute(ctx, "pr.open", map[string]any{"id": "noexec-pr"}); err != nil {
-		t.Fatalf("pr.open with unset BRIGHT_NO_EXEC: %v", err)
+		t.Fatalf("pr.open with unset MABUCHII_NO_EXEC: %v", err)
 	}
 	time.Sleep(250 * time.Millisecond)
 	if got, err := os.ReadFile(opened); err == nil {
-		t.Fatalf("opened inside go test with BRIGHT_NO_EXEC unset: %s", got)
+		t.Fatalf("opened inside go test with MABUCHII_NO_EXEC unset: %s", got)
 	}
 
-	// Explicit BRIGHT_NO_EXEC=0 lets tests verify the real opener against the fake PATH script.
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	// Explicit MABUCHII_NO_EXEC=0 lets tests verify the real opener against the fake PATH script.
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	if _, err := d.Execute(ctx, "service.open", map[string]any{"id": "noexec-service"}); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestNoExecNeverOpensLinks(t *testing.T) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("service.open must open its link when BRIGHT_NO_EXEC=0")
+			t.Fatal("service.open must open its link when MABUCHII_NO_EXEC=0")
 		}
 	}
 }

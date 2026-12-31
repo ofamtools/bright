@@ -103,9 +103,9 @@ func TestAppAllSevenPagesOverlaysAndZeroLagPerf(t *testing.T) {
 	}
 
 	// Benchmark steady-state incremental dashboard render budget at 200x56.
-	// Enforce strict <5ms when BRIGHT_STRICT_PERF=1; allow scheduler headroom under parallel test load.
+	// Enforce strict <5ms when MABUCHII_STRICT_PERF=1; allow scheduler headroom under parallel test load.
 	budget := 25 * time.Millisecond
-	if os.Getenv("BRIGHT_STRICT_PERF") == "1" {
+	if os.Getenv("MABUCHII_STRICT_PERF") == "1" {
 		budget = 5 * time.Millisecond
 	}
 	const frames = 60

@@ -15,7 +15,7 @@ const (
 	SettingLinksTag    = "setup.links_tag"
 )
 
-// Saved is the options that the data of this Bright ask for.
+// Saved is the options that the data of this Mabuchii ask for.
 func Saved(ctx context.Context, st *store.Store) Options {
 	hooks, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: SettingHooks})
 	autoRec, autoErr := st.Get(ctx, domain.Ref{Kind: "setting", ID: SettingAutoSync})

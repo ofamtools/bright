@@ -432,8 +432,8 @@ func TestProjectInheritanceOnNewRecords(t *testing.T) {
 		}
 	}
 
-	// $BRIGHT_PROJECT_ID env var is inherited even when no taskId/projectId is explicitly passed.
-	t.Setenv("BRIGHT_PROJECT_ID", proj.ID)
+	// $MABUCHII_PROJECT_ID env var is inherited even when no taskId/projectId is explicitly passed.
+	t.Setenv("MABUCHII_PROJECT_ID", proj.ID)
 	envTaskRes, err := disp.Execute(ctx, "task.create", map[string]any{"title": "Env Inherited Task"})
 	if err != nil {
 		t.Fatalf("env task.create: %v", err)
@@ -501,8 +501,8 @@ func TestProjectSavedContextItemsAndCapture(t *testing.T) {
 		t.Fatalf("project.capture: %v", err)
 	}
 
-	// Fetch full project context with auto-resolution via $BRIGHT_PROJECT_ID (no explicit id arg!).
-	t.Setenv("BRIGHT_PROJECT_ID", proj.ID)
+	// Fetch full project context with auto-resolution via $MABUCHII_PROJECT_ID (no explicit id arg!).
+	t.Setenv("MABUCHII_PROJECT_ID", proj.ID)
 	bundleRes, err := disp.Execute(ctx, "project.context", map[string]any{})
 	if err != nil {
 		t.Fatalf("project.context: %v", err)

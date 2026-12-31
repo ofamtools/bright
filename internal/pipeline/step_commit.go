@@ -142,7 +142,7 @@ func gitTrouble(command, out string, err error) error {
 // git that is not known, which is not the same as none.
 func CountUncommitted(ctx context.Context, top string) (int, error) {
 	if domain.Env("NO_EXEC") == "1" {
-		return 0, errors.New("BRIGHT_NO_EXEC=1 keeps Mabuchii from running git")
+		return 0, errors.New("MABUCHII_NO_EXEC=1 keeps Mabuchii from running git")
 	}
 	u, err := readUncommitted(ctx, top, defaultGitRunner)
 	return len(u.files) + len(u.repos), err
@@ -243,7 +243,7 @@ type runFiles struct {
 }
 
 // newRunFiles takes over what the run has noted already. A run without a step that commits notes
-// nothing, and so does one that BRIGHT_NO_EXEC=1 keeps from running git.
+// nothing, and so does one that MABUCHII_NO_EXEC=1 keeps from running git.
 func newRunFiles(st *store.Store, run domain.Ref, steps []StepSpec, runner GitRunner) (*runFiles, error) {
 	r := &runFiles{store: st, run: run, known: knownFolders{Shared: map[string]*sharedFolder{}, Branches: map[string]string{}}}
 	if !slices.ContainsFunc(steps, func(s StepSpec) bool { return s.CommitAfterStep }) {

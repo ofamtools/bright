@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	resumeEnv     = "BRIGHT_RESUME" // the file with where the owner was, for the program after an update
-	resumePrefix  = "bright-resume-"
+	resumeEnv     = "MABUCHII_RESUME" // the file with where the owner was, for the program after an update
+	resumePrefix  = "mabuchii-resume-"
 	resumeMost    = 16 << 20
 	resumeFreshIn = 10 * time.Minute
 )

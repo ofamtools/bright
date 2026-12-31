@@ -89,7 +89,7 @@ func TestAPageNeverRunsACommandWithoutShowingItAndAYes(t *testing.T) {
 // newHubOnDisk keeps the workspace in a file, so that a test can open it a second time.
 func newHubOnDisk(t *testing.T, w, h int) *hubUI {
 	t.Helper()
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	st, err := store.Open(filepath.Join(t.TempDir(), "wash.db"))
 	if err != nil {
 		t.Fatal(err)

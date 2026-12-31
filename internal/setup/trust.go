@@ -31,17 +31,17 @@ const trustPatience = 2 * time.Second
 // that program trusts the main folder of the repo already.
 type Trust struct{ store *store.Store }
 
-// NewTrust makes one that writes wherever the environment of a program points. Bright itself
+// NewTrust makes one that writes wherever the environment of a program points. Mabuchii itself
 // asks InstalledTrust.
 func NewTrust(st *store.Store) *Trust { return &Trust{store: st} }
 
 // InstalledTrust is nil unless this is the installed release and the user opted
-// into agent config updates (via setup.auto_sync or a prior `mab setup sync`).
+// into agent config updates (via setup.auto_sync or a prior `mabu setup sync`).
 // A test, development build, or unconfigured fresh install must never silently
 // write to the user's agent config files.
 func InstalledTrust(st *store.Store) *Trust {
 	home, _ := os.UserHomeDir()
-	if st == nil || home == "" || buildinfo.Current().Version == "dev" || installedBright(home) == "" {
+	if st == nil || home == "" || buildinfo.Current().Version == "dev" || installedMabuchii(home) == "" {
 		return nil
 	}
 	if !setupOptedIn(context.Background(), st, home) {
@@ -54,7 +54,7 @@ func setupOptedIn(ctx context.Context, st *store.Store, home string) bool {
 	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: SettingAutoSync}); err == nil && rec.BoolProp("value") {
 		return true
 	}
-	stateDir := filepath.Join(home, ".local", "share", "bright")
+	stateDir := filepath.Join(home, ".local", "share", "mabuchii")
 	if p := st.Path(); p != "" && p != ":memory:" && !strings.HasPrefix(p, "file:") {
 		stateDir = filepath.Dir(p)
 	}
@@ -103,7 +103,7 @@ func isSafeAutoTrustFolder(folder, home string) bool {
 }
 
 // configuredFolderRoot reports whether folder matches or lies inside a non-archived
-// Bright project (cwd/dirs), dir, repo, or worktree folder.
+// Mabuchii project (cwd/dirs), dir, repo, or worktree folder.
 func (t *Trust) configuredFolderRoot(ctx context.Context, folder, home string) (string, bool) {
 	if t.store == nil {
 		return "", false
@@ -156,7 +156,7 @@ func (t *Trust) configuredFolderRoot(ctx context.Context, folder, home string) (
 
 // BeforeStart is the single pre-spawn folder-trust path for every harness about to start.
 // Depending on agent.trust_folders ("worktrees" | "projects" | "all" | "off"), it trusts
-// linked worktrees of already-trusted repos, configured Bright project/dir/repo folders, or
+// linked worktrees of already-trusted repos, configured Mabuchii project/dir/repo folders, or
 // any non-home spawned folder. Failures are recorded on Trusted Folders without blocking spawn.
 func (t *Trust) BeforeStart(start domain.ProgramStart, cwd string, env []string) {
 	ctx, cancel := context.WithTimeout(store.Automatic(context.Background()), 10*time.Second)
@@ -235,8 +235,8 @@ func startsProgram(start domain.ProgramStart, l trustList) bool {
 }
 
 var (
-	errTrustedByOther = errors.New("something else added it while Bright was about to, so it is not Bright's to take off")
-	errMainNotTrusted = errors.New("the program stopped trusting the main folder while Bright was about to write, so nothing was written")
+	errTrustedByOther = errors.New("something else added it while Mabuchii was about to, so it is not Mabuchii's to take off")
+	errMainNotTrusted = errors.New("the program stopped trusting the main folder while Mabuchii was about to write, so nothing was written")
 )
 
 // add writes one entry requiring the main repo folder to be trusted already.
@@ -245,10 +245,10 @@ func (t *Trust) add(ctx context.Context, l trustList, at gittrack.LinkedFolder, 
 }
 
 // addWithPolicy writes one entry. The record says first what is about to happen, so that nothing is
-// ever written unseen, and says that the entry is Bright's only once the file has it from Bright.
+// ever written unseen, and says that the entry is Mabuchii's only once the file has it from Mabuchii.
 func (t *Trust) addWithPolicy(ctx context.Context, l trustList, at gittrack.LinkedFolder, file, home string, requireTrustedMain bool) {
 	if !utf8.ValidString(at.Folder) || strings.ContainsFunc(at.Folder, unicode.IsControl) {
-		t.failed(ctx, l, at, file, errors.New("the name of the folder has characters that Bright does not write there"))
+		t.failed(ctx, l, at, file, errors.New("the name of the folder has characters that Mabuchii does not write there"))
 		return
 	}
 	planned, before, notNow := false, "", error(nil)
@@ -308,33 +308,33 @@ func trustRef(l trustList, folder, file string) domain.Ref {
 	return domain.Ref{Kind: domain.TrustedFolderKind, ID: "trust-" + hex.EncodeToString(sum[:])[:10]}
 }
 
-// plan notes what is about to be written. The entry is not Bright's yet.
+// plan notes what is about to be written. The entry is not Mabuchii's yet.
 func (t *Trust) plan(ctx context.Context, l trustList, at gittrack.LinkedFolder, file, before string) error {
-	props := t.describe(ctx, l, at, file, domain.TrustAdding, "Bright is about to write it. If this stays, Bright was stopped in the middle, and does not take the entry off")
+	props := t.describe(ctx, l, at, file, domain.TrustAdding, "Mabuchii is about to write it. If this stays, Mabuchii was stopped in the middle, and does not take the entry off")
 	props["before"], props["addedAt"], props["takenOffAt"] = before, "", ""
 	ref := trustRef(l, at.Folder, file)
 	_, err := t.store.Upsert(ctx, ref.Kind, ref.ID, props)
 	return err
 }
 
-// confirm makes the entry Bright's, to be taken off with the worktree.
+// confirm makes the entry Mabuchii's, to be taken off with the worktree.
 func (t *Trust) confirm(ctx context.Context, ref domain.Ref) {
 	_, _ = t.store.Patch(ctx, ref, map[string]any{"state": domain.TrustAdded, "note": "", "addedAt": time.Now().UTC().Format(time.RFC3339)})
 }
 
 var errOtherState = errors.New("the record is in another state")
 
-// brightAdded reports whether the entry is one that Bright wrote and did not take off yet.
-func brightAdded(rec domain.Record) bool {
+// mabuchiiAdded reports whether the entry is one that Mabuchii wrote and did not take off yet.
+func mabuchiiAdded(rec domain.Record) bool {
 	return slices.Contains([]string{domain.TrustAdded, domain.TrustStuck}, rec.StringProp("state"))
 }
 
-// retire ends what Bright owned, now that the file was read well and does not have the entry. One
-// that comes later is somebody else's, until Bright writes it again.
+// retire ends what Mabuchii owned, now that the file was read well and does not have the entry. One
+// that comes later is somebody else's, until Mabuchii writes it again.
 func (t *Trust) retire(ctx context.Context, ref domain.Ref) error {
-	props := map[string]any{"state": domain.TrustNotAdded, "before": "", "note": "something else took the entry off, so one that comes later is not Bright's to take off"}
+	props := map[string]any{"state": domain.TrustNotAdded, "before": "", "note": "something else took the entry off, so one that comes later is not Mabuchii's to take off"}
 	_, err := t.store.PatchIf(ctx, ref, props, func(rec domain.Record) error {
-		if !brightAdded(rec) {
+		if !mabuchiiAdded(rec) {
 			return errOtherState
 		}
 		return nil
@@ -345,13 +345,13 @@ func (t *Trust) retire(ctx context.Context, ref domain.Ref) error {
 	return err
 }
 
-// failed notes why nothing was written. An entry that Bright added earlier stays Bright's, with
+// failed notes why nothing was written. An entry that Mabuchii added earlier stays Mabuchii's, with
 // what was there before it: only the note changes.
 func (t *Trust) failed(ctx context.Context, l trustList, at gittrack.LinkedFolder, file string, why error) {
 	ref := trustRef(l, at.Folder, file)
 	only := func(added bool) func(domain.Record) error {
 		return func(rec domain.Record) error {
-			if brightAdded(rec) != added {
+			if mabuchiiAdded(rec) != added {
 				return errOtherState
 			}
 			return nil
@@ -391,7 +391,7 @@ func (t *Trust) describe(ctx context.Context, l trustList, at gittrack.LinkedFol
 	return props
 }
 
-// TakeOffTrust takes off the entries that Bright added for a worktree that it removed, and those
+// TakeOffTrust takes off the entries that Mabuchii added for a worktree that it removed, and those
 // that it could not take off earlier. It says what it did, for the message of the removal.
 func TakeOffTrust(ctx context.Context, st *store.Store, worktree string) string {
 	recs, err := st.List(ctx, domain.Query{Kind: domain.TrustedFolderKind, IncludeArchived: true})
@@ -418,7 +418,7 @@ func TakeOffTrust(ctx context.Context, st *store.Store, worktree string) string 
 		})
 		props := map[string]any{"state": domain.TrustTakenOff, "note": "", "takenOffAt": time.Now().UTC().Format(time.RFC3339)}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			props = map[string]any{"state": domain.TrustStuck, "note": err.Error() + ". Bright tries again when it removes the next worktree"}
+			props = map[string]any{"state": domain.TrustStuck, "note": err.Error() + ". Mabuchii tries again when it removes the next worktree"}
 			stuck = append(stuck, l.program())
 		} else {
 			off = append(off, l.program())
@@ -469,7 +469,7 @@ func changeTrustFile(ctx context.Context, l trustList, file string, change func(
 	}
 }
 
-// lockTrustFile keeps out another start, also of another Bright, and the program itself if it
+// lockTrustFile keeps out another start, also of another Mabuchii, and the program itself if it
 // uses a lock. A lock that somebody else left is never taken away.
 func lockTrustFile(ctx context.Context, l trustList, file string) (unlock func(), err error) {
 	target, err := filepath.EvalSymlinks(file)

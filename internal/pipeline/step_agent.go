@@ -142,13 +142,13 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 			"  git fetch origin; git worktree add --no-track -b <branch> <worktree-path> origin/<main branch>\n" +
 			"  (start at HEAD instead when the checkout has commits that origin does not have and the work needs them, or when there is no origin)\n" +
 			"  mabu worktree register --path <worktree-path> --branch <branch>\n" +
-			"(auto-reads $BRIGHT_RUN_ID and $BRIGHT_TASK_ID; all downstream stages will run inside that worktree and attach their artifacts to it)."
+			"(auto-reads $MABUCHII_RUN_ID and $MABUCHII_TASK_ID; all downstream stages will run inside that worktree and attach their artifacts to it)."
 	}
 	if block := FormatHandoffPrompt(handoff.manifest, handoff.manifestPath, handoff.stepIndex); block != "" {
 		prompt += "\n\n" + block
 	}
 	how := fmt.Sprintf(
-		"\n\nStage identity env vars are set: BRIGHT_RUN_ID=%s BRIGHT_STEP_ID=%s BRIGHT_STEP_TOKEN=%s BRIGHT_ARTIFACTS_DIR=%s (plus BRIGHT_PANE_ID, BRIGHT_TASK_ID, BRIGHT_MANIFEST).\n"+
+		"\n\nStage identity env vars are set: MABUCHII_RUN_ID=%s MABUCHII_STEP_ID=%s MABUCHII_STEP_TOKEN=%s MABUCHII_ARTIFACTS_DIR=%s (plus MABUCHII_PANE_ID, MABUCHII_TASK_ID, MABUCHII_MANIFEST).\n"+
 			"When this stage is complete, report completion + any created file paths via CLI:\n"+
 			"  mabu pipeline complete_step --summary \"<summary>\" --artifacts \"<path1>,<path2>\"\n"+
 			"(or report files mid-stage with `mabu pipeline report_artifact --path <file>`).",

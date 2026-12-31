@@ -115,7 +115,7 @@ func ExpandValue(v any, scope Scope) any {
 
 // ExpandString interpolates legacy {{key}} placeholders and typed $args/$task/$last/$record/$focus
 // expressions (both $root.a.b and ${root.a.b}) into a string. Unknown shell variables such as
-// $HOME or $BRIGHT_RUN_ID are preserved verbatim, and $$ escapes a literal '$'.
+// $HOME or $MABUCHII_RUN_ID are preserved verbatim, and $$ escapes a literal '$'.
 func ExpandString(s string, scope Scope) string {
 	if s == "" {
 		return ""

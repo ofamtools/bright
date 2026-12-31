@@ -23,8 +23,8 @@ const (
 type Touch struct {
 	Pane string
 	Task string   // from the pane's environment; the task on the pane record comes first
-	Lane string   // BRIGHT_LANE_ID of the pane
-	Run  string   // BRIGHT_RUN_ID of the pane
+	Lane string   // MABUCHII_LANE_ID of the pane
+	Run  string   // MABUCHII_RUN_ID of the pane
 	Dir  string   // the folder it worked in
 	Adds []string // names of worktrees it added
 	Made bool     // git made Dir for the pane: it added the worktree, but does not work in it yet
@@ -76,7 +76,7 @@ func (r *Reconciler) link(ctx context.Context, from domain.Ref, edge string, to 
 			return false
 		}
 		if !removed {
-			if _, err := r.store.Relate(ctx, from, edge, to, map[string]any{"by": store.SetByBright}); err != nil {
+			if _, err := r.store.Relate(ctx, from, edge, to, map[string]any{"by": store.SetByMabuchii}); err != nil {
 				return false
 			}
 			r.settled[key] = true
@@ -300,7 +300,7 @@ func (l *linker) settleWorkDone(ctx context.Context, wt domain.Record, defaultBr
 		}
 		done = finished > 0 && open == 0
 	}
-	if _, wrote, err := writeChanges(ctx, l.store, wt.Ref(), wt, map[string]any{"workDone": done, "workDoneSetBy": store.SetByBright}); err == nil && wrote {
+	if _, wrote, err := writeChanges(ctx, l.store, wt.Ref(), wt, map[string]any{"workDone": done, "workDoneSetBy": store.SetByMabuchii}); err == nil && wrote {
 		l.added++
 	}
 }

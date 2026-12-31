@@ -18,7 +18,7 @@ func TestAttachmentDirXDGAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("xdg dir err: %v", err)
 	}
-	want := filepath.Join("/custom/xdg/data", "bright", "attachments")
+	want := filepath.Join("/custom/xdg/data", "mabuchii", "attachments")
 	if dir != want {
 		t.Fatalf("xdg dir = %q, want %q", dir, want)
 	}
@@ -30,7 +30,7 @@ func TestAttachmentDirXDGAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fallback dir err: %v", err)
 	}
-	wantFallback := filepath.Join("/Users/alice", ".local", "share", "bright", "attachments")
+	wantFallback := filepath.Join("/Users/alice", ".local", "share", "mabuchii", "attachments")
 	if fallback != wantFallback {
 		t.Fatalf("fallback dir = %q, want %q", fallback, wantFallback)
 	}

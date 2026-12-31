@@ -12,7 +12,7 @@ import (
 
 var (
 	errNotReadable = errors.New("the file cannot be read as what it should be, so nothing was written")
-	errOtherForm   = errors.New("the file says it in a form that Bright does not know, so nothing was written")
+	errOtherForm   = errors.New("the file says it in a form that Mabuchii does not know, so nothing was written")
 	errSaysNo      = errors.New("the program's own list says that this folder is not trusted; that stays")
 )
 

@@ -99,8 +99,8 @@ Mabuchii composes standalone, reusable Go libraries from the o-family:
 
 ## Environment & Data Paths
 
-- **Database:** `~/.local/share/mabuchii/mabuchii.db` on fresh installs (automatically preserves an existing `~/.local/share/bright/bright.db` on upgrade).
-- **Environment variables:** `MAB_DB`, `MAB_SOCKET`, `MAB_PANE_ID`, `MAB_TASK_ID`, `MAB_LANE_ID`, `MAB_PROJECT_ID` (with full backward-compatible fallback to `BRIGHT_*`).
+- **Database:** `~/.local/share/mabuchii/mabuchii.db`.
+- **Environment variables:** `MABUCHII_DB`, `MABUCHII_SOCKET`, `MABUCHII_PANE_ID`, `MABUCHII_TASK_ID`, `MABUCHII_LANE_ID`, `MABUCHII_PROJECT_ID` (with short aliases `MAB_*`).
 
 ## In the o-family
 

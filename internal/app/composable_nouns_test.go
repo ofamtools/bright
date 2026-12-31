@@ -170,7 +170,7 @@ func TestPropertyModesStayOutOfTheSideTabs(t *testing.T) {
 }
 
 func TestComposableFileAndDirNounsInheritMinorModesAndActions(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	a, st, _ := newFeedTestRig(t)
 
@@ -214,8 +214,8 @@ func TestComposableFileAndDirNounsInheritMinorModesAndActions(t *testing.T) {
 		{
 			rec:         cf,
 			wantModes:   []string{"minor.file"},
-			wantActions: []string{"file.open_bright", "file.open_os", "file.reveal", "file.copy_path", "file.edit"},
-			wantKeyO:    "file.open_bright",
+			wantActions: []string{"file.open_mabuchii", "file.open_os", "file.reveal", "file.copy_path", "file.edit"},
+			wantKeyO:    "file.open_mabuchii",
 		},
 		{
 			rec:         vid,
@@ -226,14 +226,14 @@ func TestComposableFileAndDirNounsInheritMinorModesAndActions(t *testing.T) {
 		{
 			rec:         wt,
 			wantModes:   []string{"minor.worktree", "minor.dir"},
-			wantActions: []string{"dir.open_bright", "dir.open_files", "dir.open_os", "dir.reveal", "dir.copy_path"},
-			wantKeyO:    "dir.open_bright",
+			wantActions: []string{"dir.open_mabuchii", "dir.open_files", "dir.open_os", "dir.reveal", "dir.copy_path"},
+			wantKeyO:    "dir.open_mabuchii",
 		},
 		{
 			rec:         repo,
 			wantModes:   []string{"minor.dir"},
-			wantActions: []string{"dir.open_bright", "dir.open_files", "dir.open_os", "dir.reveal", "dir.copy_path"},
-			wantKeyO:    "dir.open_bright",
+			wantActions: []string{"dir.open_mabuchii", "dir.open_files", "dir.open_os", "dir.reveal", "dir.copy_path"},
+			wantKeyO:    "dir.open_mabuchii",
 		},
 	}
 
@@ -287,7 +287,7 @@ func TestComposableFileAndDirNounsInheritMinorModesAndActions(t *testing.T) {
 		t.Errorf("context must not compose minor.file or minor.dir, got %v", ctxFacts.MinorModes)
 	}
 
-	// Verify dir.open_bright ('o') and dir.reveal ('r') stay out of the way on worktrees/repos/dirty pages.
+	// Verify dir.open_mabuchii ('o') and dir.reveal ('r') stay out of the way on worktrees/repos/dirty pages.
 	for _, tc := range []struct {
 		page string
 		kind string
@@ -314,7 +314,7 @@ func TestComposableFileAndDirNounsInheritMinorModesAndActions(t *testing.T) {
 }
 
 func TestComposableURLModeActivatesViaHasPropURL(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	a, st, _ := newFeedTestRig(t)
 

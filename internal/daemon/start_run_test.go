@@ -32,7 +32,7 @@ func TestAStartThroughTheDaemon(t *testing.T) {
 	}
 	srv := serve()
 	c := &Client{sockPath: sock}
-	t.Setenv("BRIGHT_RUN_ID", "")
+	t.Setenv("MABUCHII_RUN_ID", "")
 
 	type answer struct {
 		run domain.Record

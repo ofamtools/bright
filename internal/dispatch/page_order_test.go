@@ -12,7 +12,7 @@ import (
 // An agent orders the pages by name, and gets an answer it can use when a name is wrong.
 func TestPageOrderForAgents(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("BRIGHT_PANE_ID", "")
+	t.Setenv("MABUCHII_PANE_ID", "")
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)

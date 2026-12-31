@@ -1,12 +1,12 @@
 #!/bin/bash
 # set-up.sh: read the pipelines and the queue from pipelines.json, and say where this repo is. Run it
-# anywhere in the repo, again after the file changed: then what nobody edited in Bright follows the
+# anywhere in the repo, again after the file changed: then what nobody edited in Mabuchii follows the
 # file. What was edited there stays, and is named.
 set -eo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE"
 root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
-bin=$(command -v mab || command -v bright)
+bin=$(command -v mabu || command -v mab)
 "$bin" pipeline read_file --path "$HERE/pipelines.json" --sync
 repo=$("$bin" record list --kind repo --json | jq -r --arg path "$root" '.data[]? | select(.props.path == $path).id' | head -1)
 [ -n "$repo" ] || { "$bin" repo sync --path "$root" >/dev/null; repo=$("$bin" record list --kind repo --json | jq -r --arg path "$root" '.data[]? | select(.props.path == $path).id' | head -1); }

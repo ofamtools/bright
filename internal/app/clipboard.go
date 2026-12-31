@@ -495,7 +495,7 @@ func readMacOSImage(ctx context.Context) ([]byte, bool) {
 			return out, true
 		}
 	}
-	tmp, err := os.CreateTemp("", "bright-clip-*.png")
+	tmp, err := os.CreateTemp("", "mabuchii-clip-*.png")
 	if err != nil {
 		return nil, false
 	}

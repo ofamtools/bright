@@ -433,5 +433,5 @@ func copiedElsewhere(t *testing.T, text string) {
 		t.Fatalf("the script of the clipboard gives %q: %v", out, err)
 	}
 	t.Setenv("PATH", dir)
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 }

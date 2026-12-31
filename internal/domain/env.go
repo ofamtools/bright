@@ -6,20 +6,20 @@ import (
 	"strings"
 )
 
-// Env returns the trimmed value of MAB_<suffix>, falling back to BRIGHT_<suffix>.
+// Env returns the trimmed value of MABUCHII_<suffix>, falling back to MAB_<suffix>.
 func Env(suffix string) string { return EnvFrom(os.Getenv, suffix) }
 
-// EnvFrom returns the trimmed value of MAB_<suffix>, falling back to BRIGHT_<suffix>, using getenv.
+// EnvFrom returns the trimmed value of MABUCHII_<suffix>, falling back to MAB_<suffix>, using getenv.
 func EnvFrom(getenv func(string) string, suffix string) string {
-	if v := strings.TrimSpace(getenv("MAB_" + suffix)); v != "" {
+	if v := strings.TrimSpace(getenv("MABUCHII_" + suffix)); v != "" {
 		return v
 	}
-	return strings.TrimSpace(getenv("BRIGHT_" + suffix))
+	return strings.TrimSpace(getenv("MAB_" + suffix))
 }
 
-// DualEnv returns both MAB_<suffix>=val and BRIGHT_<suffix>=val pairs for spawned child processes.
+// DualEnv returns both MAB_<suffix>=val and MABUCHII_<suffix>=val pairs for spawned child processes.
 func DualEnv(suffix, val string) []string {
-	return []string{"MAB_" + suffix + "=" + val, "BRIGHT_" + suffix + "=" + val}
+	return []string{"MAB_" + suffix + "=" + val, "MABUCHII_" + suffix + "=" + val}
 }
 
 // DefaultDBPath returns the Mabuchii SQLite path for home, preserving an existing legacy

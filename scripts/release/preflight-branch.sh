@@ -11,7 +11,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 [ $# -ge 4 ] && [ $# -le 5 ] || { sed -n '2,9s/^# //p' "$0" >&2; exit 2; }
 branch=$1 earlier_commit=$2 earlier_reason=$3 earlier_handoff=$4 base=${5:-origin/main}
-bin=$(command -v mab || command -v bright)
+bin=$(command -v mabu || command -v mab)
 
 # 1. Came-back check against live HEAD.
 head_sha=$(git rev-parse HEAD)
@@ -132,11 +132,11 @@ if [ -n "$all_go_changes" ]; then
 			fi
 		fi
 
-		# Strip BRIGHT_*, MAB_*, GIT_* inside the heavy test invocation so tests run in a clean env.
+		# Strip MABUCHII_*, MAB_*, BRIGHT_*, GIT_* inside the heavy test invocation so tests run in a clean env.
 		if ! "$HERE/limit.sh" 300 ~/bin/heavy bash -c '
 			set -euo pipefail
 			# Names only: the values of the run are in the environment too, and have several lines.
-			for v in $(compgen -v BRIGHT_ || true) $(compgen -v MAB_ || true) $(compgen -v GIT_ || true); do
+			for v in $(compgen -v MABUCHII_ || true) $(compgen -v MAB_ || true) $(compgen -v BRIGHT_ || true) $(compgen -v GIT_ || true); do
 				unset "$v"
 			done
 			export GOWORK=off GOFLAGS=-trimpath

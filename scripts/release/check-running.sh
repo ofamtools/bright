@@ -3,7 +3,6 @@
 # It prints {"version": ...}.
 bin=~/bin/mabu
 [ -x "$bin" ] || bin=~/bin/mab
-[ -x "$bin" ] || bin=~/bin/bright
 is=$("$bin" version --json 2>/dev/null | jq -r '(.data.version // "") + " " + (.data.commit // "")')
 [ -n "${is// /}" ] || { echo "Failed to read installed mabuchii version" >&2; exit 1; }
 status=$("$bin" daemon status --json 2>/dev/null || true)

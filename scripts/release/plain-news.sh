@@ -5,7 +5,8 @@
 set -eo pipefail
 [ $# = 2 ] || { sed -n '2,4s/^# //p' "$0"; exit 2; }
 known='{}'
-[ -z "${BRIGHT_ARTIFACTS_DIR:-}" ] || [ ! -s "$BRIGHT_ARTIFACTS_DIR/repair.json" ] || known=$(cat "$BRIGHT_ARTIFACTS_DIR/repair.json")
+artifacts_dir=${MABUCHII_ARTIFACTS_DIR:-${MAB_ARTIFACTS_DIR:-}}
+[ -z "$artifacts_dir" ] || [ ! -s "$artifacts_dir/repair.json" ] || known=$(cat "$artifacts_dir/repair.json")
 jq -n --argjson titles "$1" --argjson texts "$2" --argjson known "$known" '
 	def line: gsub("\\s+"; " ") | gsub("\\bg [1-9]\\b"; "the page") | .[:200];
 	(first(($known.repairOf // empty), ($titles[] | capture("\\brepairs:?\\s+(?<tag>v\\d+\\.\\d+\\.\\d+)\\b"; "i").tag)) // null) as $of

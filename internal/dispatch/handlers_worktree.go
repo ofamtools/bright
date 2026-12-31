@@ -107,7 +107,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 		}
 	}
 
-	// Ensure branch is pushed before opening PR (skip in BRIGHT_NO_EXEC test mode).
+	// Ensure branch is pushed before opening PR (skip in MABUCHII_NO_EXEC test mode).
 	prURL := ""
 	if domain.Env("NO_EXEC") == "1" {
 		prURL = fmt.Sprintf("https://github.com/local/%s/pull/draft", branch)

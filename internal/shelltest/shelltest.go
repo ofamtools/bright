@@ -11,7 +11,7 @@ import (
 
 // Main runs the tests of a package. Call it from TestMain: os.Exit(shelltest.Main(m)).
 func Main(m *testing.M) int {
-	dir, err := os.MkdirTemp("", "bright-shelltest-*")
+	dir, err := os.MkdirTemp("", "mabuchii-shelltest-*")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

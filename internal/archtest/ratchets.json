@@ -1,5 +1,5 @@
 {
-  "note": "Owner-approved re-baseline at v0.3.367 (58b0a580) after forward-moving releases since v0.3.171 (fe07fd1d). A number may only go down. After code went out, BRIGHT_TIGHTEN_RATCHETS=1 go test -run TestRatchets ./internal/archtest writes the smaller numbers here. A new package needs an entry only above headroom.newPackage lines. Seeds are data now: new ones go to internal/store/builtin_records, not into Go.",
+  "note": "Owner-approved re-baseline at v0.3.367 (58b0a580) after forward-moving releases since v0.3.171 (fe07fd1d). A number may only go down. After code went out, MABUCHII_TIGHTEN_RATCHETS=1 go test -run TestRatchets ./internal/archtest writes the smaller numbers here. A new package needs an entry only above headroom.newPackage lines. Seeds are data now: new ones go to internal/store/builtin_records, not into Go.",
   "godFiles": {
     "internal/catalog/builtins.go": 13,
     "internal/store/seed.go": 444,

@@ -30,7 +30,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Agent pane (default: $BRIGHT_PANE_ID)"
+          "description": "Agent pane (default: $MABUCHII_PANE_ID)"
         },
         {
           "targetKind": "lane",
@@ -99,7 +99,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Agent pane (default: $BRIGHT_PANE_ID)"
+          "description": "Agent pane (default: $MABUCHII_PANE_ID)"
         },
         {
           "targetKind": "lane",

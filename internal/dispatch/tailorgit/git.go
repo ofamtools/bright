@@ -178,7 +178,7 @@ func runRepoFetch(ctx context.Context, env tailorkit.Env, args map[string]any) (
 		return tailorkit.Outcome{}, err
 	}
 	prune := tailorkit.BoolArg(args, "prune", true)
-	out := "[BRIGHT_NO_EXEC=1] skipped git fetch"
+	out := "[MABUCHII_NO_EXEC=1] skipped git fetch"
 	if domain.Env("NO_EXEC") != "1" {
 		gitArgs := []string{"fetch", "--all"}
 		if prune {
@@ -372,7 +372,7 @@ func runWorktreePush(ctx context.Context, env tailorkit.Env, args map[string]any
 		return tailorkit.Outcome{}, err
 	}
 	remote := cmp.Or(tailorkit.StrArg(args, "remote"), "origin")
-	out := "[BRIGHT_NO_EXEC=1] skipped git push"
+	out := "[MABUCHII_NO_EXEC=1] skipped git push"
 	if domain.Env("NO_EXEC") != "1" {
 		gitArgs := []string{"push", "-u", remote, "HEAD"}
 		if tailorkit.BoolArg(args, "forceWithLease", false) {

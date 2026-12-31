@@ -13,7 +13,7 @@ import (
 )
 
 func TestYankCopyPasteAndNoSingleYDuplicate(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	a, st, _ := newFeedTestRig(t)
 

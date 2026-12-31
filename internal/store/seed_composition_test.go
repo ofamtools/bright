@@ -102,11 +102,11 @@ func TestSeedNounCompositionFreshAndUpgrade(t *testing.T) {
 	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.file.open_os"}, "when", "focusedKind==file"); err != nil {
 		t.Fatalf("set legacy when on spec.file.open_os: %v", err)
 	}
-	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.file.open_bright"}, "when", ""); err != nil {
-		t.Fatalf("clear when on spec.file.open_bright: %v", err)
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.file.open_mabuchii"}, "when", ""); err != nil {
+		t.Fatalf("clear when on spec.file.open_mabuchii: %v", err)
 	}
-	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.dir.open_bright"}, "when", ""); err != nil {
-		t.Fatalf("clear when on spec.dir.open_bright: %v", err)
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.dir.open_mabuchii"}, "when", ""); err != nil {
+		t.Fatalf("clear when on spec.dir.open_mabuchii: %v", err)
 	}
 	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.dir.reveal"}, "when", "focusedKind==dir"); err != nil {
 		t.Fatalf("set legacy when on spec.dir.reveal: %v", err)
@@ -124,10 +124,10 @@ func TestSeedNounCompositionFreshAndUpgrade(t *testing.T) {
 		}
 	}
 	for id, wantWhen := range map[string]string{
-		"spec.file.open_os":     "",
-		"spec.file.open_bright": "focusedKind!=document && focusedKind!=video",
-		"spec.dir.open_bright":  "page!=worktrees && page!=repos",
-		"spec.dir.reveal":       "page!=worktrees && page!=repos && page!=dirty",
+		"spec.file.open_os":       "",
+		"spec.file.open_mabuchii": "focusedKind!=document && focusedKind!=video",
+		"spec.dir.open_mabuchii":  "page!=worktrees && page!=repos",
+		"spec.dir.reveal":         "page!=worktrees && page!=repos && page!=dirty",
 	} {
 		upgradedBind, err := st.Get(ctx, domain.Ref{Kind: "binding", ID: id})
 		if err != nil {

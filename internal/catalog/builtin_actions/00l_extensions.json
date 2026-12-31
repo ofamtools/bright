@@ -5,7 +5,7 @@
       "noun": "extension",
       "verb": "discover",
       "title": "Discover PATH extensions",
-      "description": "Scan PATH directories for executable bright-* and o-* binaries (plus explicit binaries or configured extension records), invoke '<bin> catalog', and sync extension, cli_action, page, binding, and noun records.",
+      "description": "Scan PATH directories for executable mabuchii-* and o-* binaries (plus explicit binaries or configured extension records), invoke '<bin> catalog', and sync extension, cli_action, page, binding, and noun records.",
       "tier": "mid",
       "mode": "normal",
       "shortLabel": "discover extensions",
@@ -39,7 +39,7 @@
       "noun": "extension",
       "verb": "run",
       "title": "Run extension action",
-      "description": "Execute an action exposed by a bright-* CLI extension, passing JSON arguments and returning stdout or parsed JSON output.",
+      "description": "Execute an action exposed by a mabuchii-* CLI extension, passing JSON arguments and returning stdout or parsed JSON output.",
       "tier": "mid",
       "mode": "normal",
       "shortLabel": "run extension",
@@ -50,7 +50,7 @@
           "name": "extension",
           "type": "ref",
           "required": true,
-          "description": "Extension record ID, name, or binary (e.g. ext-git, git, or bright-git)"
+          "description": "Extension record ID, name, or binary (e.g. ext-git, git, or mabuchii-git)"
         },
         {
           "name": "action",

@@ -120,7 +120,7 @@ func (d *Dispatcher) editInTerminal(ctx context.Context, actionID string, rec do
 // editView lets open change a file with the view, and saves it. After an error the file
 // opens again, unless the answer on in is q. The file goes when the view is saved.
 func (d *Dispatcher) editView(ctx context.Context, actionID string, rec domain.Record, open func(path string) error, in io.Reader, out io.Writer) (Result, error) {
-	f, err := os.CreateTemp("", "bright-view-*.json")
+	f, err := os.CreateTemp("", "mabuchii-view-*.json")
 	if err != nil {
 		return Result{}, err
 	}

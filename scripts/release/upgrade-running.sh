@@ -1,5 +1,5 @@
 #!/bin/bash
-# upgrade-running.sh: ensure mab/mabuchii/bright symlinks point to ~/bin/mabu (falling back to
+# upgrade-running.sh: ensure mab/mabuchii symlinks point to ~/bin/mabu (falling back to
 # ~/bin/mab before the first mabu install), upgrade the daemon in place if it is not yet running
 # the installed version, verify it answers with ready data, and print pure JSON {"version": ...}
 # on stdout.
@@ -17,7 +17,6 @@ fi
 
 bin="$HOME/bin/mabu"
 [ -x "$bin" ] || bin="$HOME/bin/mab"
-[ -x "$bin" ] || bin="$HOME/bin/bright"
 "$bin" daemon upgrade --force >&2 || true
 
 "$HERE/check-running.sh"

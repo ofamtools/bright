@@ -56,13 +56,13 @@ func mabuchiiSpawnEnv(opts SpawnOptions, _ []string) []string {
 		"MAB_TASK_ID=" + opts.TaskID,
 		"MAB_LANE_ID=" + opts.LaneID,
 		"MAB_PROJECT_ID=" + opts.ProjectID,
-		"BRIGHT_PANE_ID=" + opts.ID,
-		"BRIGHT_TASK_ID=" + opts.TaskID,
-		"BRIGHT_LANE_ID=" + opts.LaneID,
-		"BRIGHT_PROJECT_ID=" + opts.ProjectID,
+		"MABUCHII_PANE_ID=" + opts.ID,
+		"MABUCHII_TASK_ID=" + opts.TaskID,
+		"MABUCHII_LANE_ID=" + opts.LaneID,
+		"MABUCHII_PROJECT_ID=" + opts.ProjectID,
 	}
 	if exe, err := os.Executable(); err == nil && exe != "" {
-		extra = append(extra, "MAB_BIN="+exe, "BRIGHT_BIN="+exe)
+		extra = append(extra, "MAB_BIN="+exe, "MABUCHII_BIN="+exe)
 	}
 	return extra
 }

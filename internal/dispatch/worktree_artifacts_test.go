@@ -16,7 +16,7 @@ import (
 )
 
 func TestWorktreeRegisterArtifactsManifestPRCreateAndBabysit(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -56,7 +56,7 @@ func TestWorktreeRegisterArtifactsManifestPRCreateAndBabysit(t *testing.T) {
 
 	// Create a task and a pipeline with:
 	// 1. record: worktree.register
-	// 2. shell: verify cwd automatically switched to wtDir & BRIGHT_WORKTREE_PATH + BRIGHT_ARTIFACTS_DIR are set!
+	// 2. shell: verify cwd automatically switched to wtDir & MABUCHII_WORKTREE_PATH + MABUCHII_ARTIFACTS_DIR are set!
 	// 3. record: pr.create (draft: true)
 	// 4. record: pr.babysit (readyOnGreen: true, reviewers: "teammate")
 	taskRec, _ := st.Create(ctx, "task", "task-wt-1", map[string]any{"title": "Ship PR Flow", "cwd": repoDir, "status": "todo"})
@@ -78,7 +78,7 @@ func TestWorktreeRegisterArtifactsManifestPRCreateAndBabysit(t *testing.T) {
 			},
 			{
 				"id": "w3-shell", "name": "Verify Worktree Cwd & Env", "kind": "shell",
-				"command": "pwd && echo WT=$BRIGHT_WORKTREE_PATH && echo DIR=$BRIGHT_ARTIFACTS_DIR",
+				"command": "pwd && echo WT=$MABUCHII_WORKTREE_PATH && echo DIR=$MABUCHII_ARTIFACTS_DIR",
 			},
 			{
 				"id": "w4-pr", "name": "Create Draft PR", "kind": "record",

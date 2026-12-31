@@ -27,10 +27,10 @@ func apart(text, a, b string) bool {
 }
 
 // TestTopicQuality measures the real model on made-up conversations. It costs money, so it
-// runs only when asked: BRIGHT_TEST_EXEC_SUMMARY=1 go test -run TopicQuality -v. Set
+// runs only when asked: MABUCHII_TEST_EXEC_SUMMARY=1 go test -run TopicQuality -v. Set
 // TOPIC_SAMPLES to another file, and TOPIC_BUNDLE to sort several exchanges in one call.
 func TestTopicQuality(t *testing.T) {
-	if os.Getenv("BRIGHT_TEST_EXEC_SUMMARY") != "1" {
+	if os.Getenv("MABUCHII_TEST_EXEC_SUMMARY") != "1" {
 		t.Skip("asks a real model")
 	}
 	name := os.Getenv("TOPIC_SAMPLES")

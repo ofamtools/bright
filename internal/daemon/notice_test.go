@@ -11,7 +11,7 @@ import (
 )
 
 func TestNoticeReachesTheOpenWindows(t *testing.T) {
-	t.Setenv("BRIGHT_NO_WEB", "1")
+	t.Setenv("MABUCHII_NO_WEB", "1")
 	dir, err := os.MkdirTemp("", "notice") // the path of a socket has to be short
 	if err != nil {
 		t.Fatal(err)
@@ -22,7 +22,7 @@ func TestNoticeReachesTheOpenWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	sock := filepath.Join(dir, "bright.sock")
+	sock := filepath.Join(dir, "mabuchii.sock")
 	srv := NewServer(st, sock)
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)

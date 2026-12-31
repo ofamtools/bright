@@ -21,8 +21,8 @@ func fakeProgram(t *testing.T, dir, name, says string) {
 
 func TestHelpersAskTheNextProgramWhenTheFirstIsOffLimits(t *testing.T) {
 	r, bin := newMessageRig(t), t.TempDir()
-	t.Setenv("BRIGHT_TEST_EXEC_SUMMARY", "1")
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	t.Setenv("MABUCHII_TEST_EXEC_SUMMARY", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "")
 	t.Setenv("PATH", bin)
 	fakeProgram(t, bin, "claude", `{"result":"fine"}`)
 	fakeProgram(t, bin, "codex", `{"type":"item.completed","item":{"type":"agent_message","text":"hold"}}`)

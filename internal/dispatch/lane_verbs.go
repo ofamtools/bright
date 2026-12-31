@@ -12,9 +12,9 @@ import (
 const EdgeClaims = "claims"
 
 // DispatchLaneVerb handles the ergonomic lane.* convenience verbs:
-//   - lane.create  — create a lane, defaulting orchestratorPaneId from $BRIGHT_PANE_ID, wiring task & pane links
+//   - lane.create  — create a lane, defaulting orchestratorPaneId from $MABUCHII_PANE_ID, wiring task & pane links
 //   - lane.sublane — create a child lane inheriting taskId, orchestratorPaneId, wave, and feature from parentId
-//   - lane.claim   — claim a lane for paneId (default $BRIGHT_PANE_ID), wiring lane.paneId + pane.laneId + claims relation
+//   - lane.claim   — claim a lane for paneId (default $MABUCHII_PANE_ID), wiring lane.paneId + pane.laneId + claims relation
 //   - lane.status  — update laneStatus and optional summary
 //   - lane.attach  — relate a dossier document (docId or ref) to the lane via edge (default "plan")
 func (d *Dispatcher) DispatchLaneVerb(ctx context.Context, actionID string, args map[string]any) (Result, error) {
@@ -144,7 +144,7 @@ func (d *Dispatcher) execLaneClaim(ctx context.Context, actionID string, args ma
 	}
 	paneID := cmp.Or(strArg(args, "paneId"), d.callerPaneID(ctx, nil))
 	if paneID == "" {
-		return Result{}, fmt.Errorf("lane.claim requires --pane-id (or $BRIGHT_PANE_ID)")
+		return Result{}, fmt.Errorf("lane.claim requires --pane-id (or $MABUCHII_PANE_ID)")
 	}
 
 	laneRef := domain.Ref{Kind: "lane", ID: laneID}

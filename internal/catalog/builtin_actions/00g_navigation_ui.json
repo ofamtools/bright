@@ -118,7 +118,7 @@
         {
           "name": "kind",
           "type": "enum",
-          "description": "Page renderer: markdown (default), blocks, extension (JSON-RPC --bright-api), or pane (universal PTY fallback)",
+          "description": "Page renderer: markdown (default), blocks, extension (JSON-RPC --mabuchii-api), or pane (universal PTY fallback)",
           "enum": [
             "markdown",
             "blocks",
@@ -183,7 +183,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Optional producing pane ID (defaults to $BRIGHT_PANE_ID if set)"
+          "description": "Optional producing pane ID (defaults to $MABUCHII_PANE_ID if set)"
         },
         {
           "name": "pinned",

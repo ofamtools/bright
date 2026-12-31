@@ -19,7 +19,7 @@ import (
 
 // KeptRefs is where copies are kept in the git store of a repo. They are no branches, and a
 // normal push does not send them. Nothing removes them yet.
-const KeptRefs = "refs/bright/kept/"
+const KeptRefs = "refs/mabuchii/kept/"
 
 const keepTimeout = 5 * time.Minute // for one git command; a large file takes long to pack
 
@@ -544,7 +544,7 @@ func (k keeper) onDisk(path string) bool {
 // commit makes a commit of the worktree as it is on disk. When something was staged, its second
 // parent is the state of the index, as git stash does it.
 func (k keeper) commit(ctx context.Context, files map[string]diskFile, head string) (string, error) {
-	tmp, err := os.MkdirTemp("", "bright-keep-")
+	tmp, err := os.MkdirTemp("", "mabuchii-keep-")
 	if err != nil {
 		return "", err
 	}

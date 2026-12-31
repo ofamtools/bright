@@ -365,7 +365,7 @@ func TestTopBarFrameRateIsLeftmostInRightColumnWithoutShiftingBadges(t *testing.
 }
 
 func TestFeedShowsPaneLogicalStatusAndSummarizesOnlyRealAnswers(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	a, st, m := newFeedTestRig(t)
 	a.SetSize(160, 44)

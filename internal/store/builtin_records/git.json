@@ -4,7 +4,7 @@
       {
         "name": "defaultBranchSetBy",
         "options": [
-          "bright",
+          "mabuchii",
           "hand"
         ],
         "type": "enum"
@@ -33,7 +33,7 @@
       {
         "name": "workDoneSetBy",
         "options": [
-          "bright",
+          "mabuchii",
           "hand"
         ],
         "type": "enum"
@@ -46,7 +46,7 @@
       {
         "name": "mergedSetBy",
         "options": [
-          "bright",
+          "mabuchii",
           "hand"
         ],
         "type": "enum"

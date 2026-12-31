@@ -37,13 +37,13 @@ import (
 //go:embed ui.html
 var uiHTML []byte
 
-// DefaultAddr is the preferred loopback address for the bright local web UI.
+// DefaultAddr is the preferred loopback address for the Mabuchii local web UI.
 const DefaultAddr = "127.0.0.1:7420"
 
 // DefaultLANAddr is the default wildcard bind address when web.listen_lan is enabled.
 const DefaultLANAddr = "0.0.0.0:7420"
 
-// Server hosts the live local bright Web UI and JSON/SSE API over the shared
+// Server hosts the live local Mabuchii Web UI and JSON/SSE API over the shared
 // SQLite store, live multiplexer, and universal catalog dispatcher.
 // Strictly encapsulated: zero exported fields.
 type Server struct {
@@ -314,11 +314,11 @@ func (s *Server) ShareStatus() webshare.Status { return s.share.Status() }
 
 var execAllowed atomic.Bool
 
-// AllowExec lets OpenBrowser start the real browser. Only main of cmd/bright calls it.
+// AllowExec lets OpenBrowser start the real browser. Only main of cmd/mabu calls it.
 func AllowExec() { execAllowed.Store(true) }
 
-// OpenBrowser launches targetURL in the OS default browser (no-op when BRIGHT_NO_EXEC=1
-// or when AllowExec was not called and BRIGHT_NO_EXEC is not "0").
+// OpenBrowser launches targetURL in the OS default browser (no-op when MABUCHII_NO_EXEC=1
+// or when AllowExec was not called and MABUCHII_NO_EXEC is not "0").
 func OpenBrowser(targetURL string) error {
 	targetURL = strings.TrimSpace(targetURL)
 	if targetURL == "" {

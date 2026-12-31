@@ -22,8 +22,8 @@ type pageTabsUI struct {
 }
 
 func newPageTabsUI(t *testing.T, w int) *pageTabsUI {
-	t.Setenv("BRIGHT_PANE_ID", "")
-	t.Setenv("BRIGHT_TASK_ID", "")
+	t.Setenv("MABUCHII_PANE_ID", "")
+	t.Setenv("MABUCHII_TASK_ID", "")
 	u := newHub(t, w, 30)
 	u.set("setting", domain.TabsPlaceSetting, "value", domain.TabsAtTop)
 	return &pageTabsUI{hubUI: u, agent: dispatch.New(u.st, catalog.NewDefault(), nil, nil)}

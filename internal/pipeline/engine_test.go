@@ -268,7 +268,7 @@ func TestPipelineEnvVarsAndSignalStepCompletion(t *testing.T) {
 
 	// Wait briefly for login shell prompt to initialize, then verify BRIGHT_* env vars!
 	time.Sleep(250 * time.Millisecond)
-	_ = m.SendLine(paneID, "echo ENV:$BRIGHT_RUN_ID:$BRIGHT_STEP_ID:$BRIGHT_PANE_ID:$BRIGHT_STEP_TOKEN", true)
+	_ = m.SendLine(paneID, "echo ENV:$MABUCHII_RUN_ID:$MABUCHII_STEP_ID:$MABUCHII_PANE_ID:$MABUCHII_STEP_TOKEN", true)
 	wantLine := "ENV:" + runID + ":st-env:" + paneID + ":" + stepToken
 	sawEnv := false
 	deadline = time.Now().Add(4 * time.Second)

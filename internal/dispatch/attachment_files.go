@@ -221,14 +221,14 @@ func sanitizeExtension(ext string) string {
 }
 
 // AttachmentDir resolves the XDG attachment storage directory:
-// $XDG_DATA_HOME/bright/attachments, falling back to ~/.local/share/bright/attachments.
+// $XDG_DATA_HOME/mabuchii/attachments, falling back to ~/.local/share/mabuchii/attachments.
 func AttachmentDir() (string, error) {
 	return resolveAttachmentDir(os.Getenv, os.UserHomeDir)
 }
 
 func resolveAttachmentDir(getenv func(string) string, homeDir func() (string, error)) (string, error) {
 	if xdg := strings.TrimSpace(getenv("XDG_DATA_HOME")); xdg != "" {
-		return filepath.Join(xdg, "bright", "attachments"), nil
+		return filepath.Join(xdg, "mabuchii", "attachments"), nil
 	}
 	home, err := homeDir()
 	if err != nil {
@@ -238,7 +238,7 @@ func resolveAttachmentDir(getenv func(string) string, homeDir func() (string, er
 	if home == "" {
 		return "", errors.New("empty home directory for attachments")
 	}
-	return filepath.Join(home, ".local", "share", "bright", "attachments"), nil
+	return filepath.Join(home, ".local", "share", "mabuchii", "attachments"), nil
 }
 
 var (

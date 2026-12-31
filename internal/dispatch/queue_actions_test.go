@@ -19,8 +19,8 @@ import (
 // TestAQueueOfBranches goes the way of two branches through the actions, in a real repo.
 func TestAQueueOfBranches(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("BRIGHT_PANE_ID", "")
-	t.Setenv("BRIGHT_RUN_ID", "")
+	t.Setenv("MABUCHII_PANE_ID", "")
+	t.Setenv("MABUCHII_RUN_ID", "")
 	repo, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

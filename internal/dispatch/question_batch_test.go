@@ -15,7 +15,7 @@ func TestQuestionBatchAskAndSubmitMapWithDelivery(t *testing.T) {
 
 	f.pane("pane-wait-1", "Waiting Worker", "parent", true, time.Second)
 	f.create("lane", "lane-qb", map[string]any{"title": "Batch Lane", "taskId": "parent", "paneId": "pane-wait-1"})
-	t.Setenv("BRIGHT_PANE_ID", "pane-wait-1")
+	t.Setenv("MABUCHII_PANE_ID", "pane-wait-1")
 
 	askRes, err := f.disp.Execute(ctx, "question.ask_batch", map[string]any{
 		"title":  "Launch Checklist",

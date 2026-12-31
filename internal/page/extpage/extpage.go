@@ -297,7 +297,7 @@ func (p *Page) startPTYPage(s page.Snapshot) []page.Effect {
 	env := map[string]any{}
 	if p.sideband != nil {
 		sp := p.sideband.State().SocketPath
-		env["MAB_SIDEBAND"], env["BRIGHT_SIDEBAND"], p.sockets[p.pageID] = sp, sp, sp
+		env["MAB_SIDEBAND"], env["MABUCHII_SIDEBAND"], p.sockets[p.pageID] = sp, sp, sp
 	}
 	p.ptyPaneID = "" // the new one is found when it has started
 	return []page.Effect{page.Run{Action: "pane.spawn", Args: map[string]any{"harness": "shell", "title": cmp.Or(p.title, p.pageID), "command": cmd, "pageId": p.pageID, "env": env}}}

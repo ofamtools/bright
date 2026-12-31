@@ -9,18 +9,18 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
-func TestWantedBlocksNestedBrightAndMabPanes(t *testing.T) {
+func TestWantedBlocksNestedMabuchiiAndMabPanes(t *testing.T) {
 	if Wanted("auto", func(k string) string {
 		switch k {
 		case "TERM_PROGRAM":
 			return "ghostty"
-		case "BRIGHT_PANE_ID":
+		case "MABUCHII_PANE_ID":
 			return "pane-1"
 		default:
 			return ""
 		}
 	}) {
-		t.Fatal("nested BRIGHT_PANE_ID should disable kitty image")
+		t.Fatal("nested MABUCHII_PANE_ID should disable kitty image")
 	}
 	if !Wanted("auto", func(k string) string {
 		if k == "TERM_PROGRAM" {

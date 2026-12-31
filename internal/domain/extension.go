@@ -16,7 +16,7 @@ import (
 
 const (
 	// ExtensionBinaryPrefix is the executable filename prefix scanned on PATH.
-	ExtensionBinaryPrefix = "bright-"
+	ExtensionBinaryPrefix = "mabuchii-"
 
 	// Extension status values for first-class `extension` records.
 	ExtensionStatusReady    = "ready"
@@ -30,7 +30,7 @@ const (
 	CLIActionOutputSnippet     = "snippet"
 )
 
-// ExtensionActionSpec describes one action returned by `<bright-*> catalog`.
+// ExtensionActionSpec describes one action returned by `<mabuchii-*> catalog`.
 type ExtensionActionSpec struct {
 	ID          string              `json:"id"`
 	Name        string              `json:"name,omitempty"`
@@ -137,7 +137,7 @@ func ValidateCLIActionOutputMode(raw string) (string, error) {
 }
 
 // ExtensionNameFromBinary derives a normalized extension name from a binary name or path
-// (for example, "/usr/local/bin/bright-git" -> "git").
+// (for example, "/usr/local/bin/mabuchii-git" -> "git").
 func ExtensionNameFromBinary(binary string) string {
 	base := strings.TrimSpace(filepath.Base(strings.TrimSpace(binary)))
 	base = strings.TrimSuffix(base, ".exe")
@@ -190,7 +190,7 @@ func sanitizeExtensionSlug(raw string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// ParseExtensionCatalogJSON parses the JSON stdout returned by `<bright-*> catalog`
+// ParseExtensionCatalogJSON parses the JSON stdout returned by `<mabuchii-*> catalog`
 // into a normalized ExtensionSpec. Accepts either a catalog object
 // (`{name, title, version, description, actions: [...]}`) or a bare JSON array of actions.
 func ParseExtensionCatalogJSON(binary, binPath string, raw []byte) (ExtensionSpec, error) {

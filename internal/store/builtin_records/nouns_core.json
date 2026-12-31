@@ -3550,7 +3550,7 @@
       "plural": "Extensions",
       "icon": "⊕",
       "color": "cyan",
-      "description": "Discovered bright-* CLI extensions on PATH exposing catalog actions across CLI, MCP, and Command Palette.",
+      "description": "Discovered mabuchii-* CLI extensions on PATH exposing catalog actions across CLI, MCP, and Command Palette.",
       "minorMode": "minor.extension",
       "columns": [
         "title",

@@ -53,7 +53,7 @@ func TestGHSettingsSeeded(t *testing.T) {
 }
 
 func TestGHConfigurableBinCwdConfigDirAndHost(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	t.Setenv("GH_TOKEN", "")
 	t.Setenv("GITHUB_TOKEN", "")
 	ctx := context.Background()
@@ -158,7 +158,7 @@ func TestGHConfigurableBinCwdConfigDirAndHost(t *testing.T) {
 }
 
 func TestPRBabysitUsesConfiguredGHAndFallbackCwd(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -218,7 +218,7 @@ fi`)
 }
 
 func TestPRDiffSurfacesGHErrorWarningWithBinAndDir(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
 	if err != nil {

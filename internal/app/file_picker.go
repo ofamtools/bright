@@ -78,7 +78,7 @@ func (a *App) lookForFile(dir string) {
 		if picked, ok := answer.(files.Picked); ok && len(picked.Paths) > 1 {
 			a.openHostedPage(pageFiles, page.Show{})
 		} else if ok {
-			_ = a.runAction("file.open_bright", map[string]any{"path": picked.Path})
+			_ = a.runAction("file.open_mabuchii", map[string]any{"path": picked.Path})
 		}
 	})
 	start := page.Show{}

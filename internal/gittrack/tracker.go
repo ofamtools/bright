@@ -23,7 +23,7 @@ const (
 type Tracker struct {
 	store  *store.Store
 	rec    *Reconciler
-	laneOf func(paneID string) string // BRIGHT_LANE_ID the pane was started with
+	laneOf func(paneID string) string // MABUCHII_LANE_ID the pane was started with
 	report func(error)
 
 	mu    sync.Mutex

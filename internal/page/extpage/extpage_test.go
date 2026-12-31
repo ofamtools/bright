@@ -315,7 +315,7 @@ func TestPTYFallbackPageSpawnTerminalExitRestartAndSideband(t *testing.T) {
 	p := Spec().New().(*Page)
 	defer p.Close()
 
-	// 1. Opening a `pageKind: "pane"` page spawns a shell pane with MAB_SIDEBAND + BRIGHT_SIDEBAND env.
+	// 1. Opening a `pageKind: "pane"` page spawns a shell pane with MAB_SIDEBAND + MABUCHII_SIDEBAND env.
 	fx := p.Do(page.Show{Record: snap.records[domain.Ref{Kind: "page", ID: "pg-htop"}]}, snap)
 	if len(fx) != 1 {
 		t.Fatalf("expected pane.spawn effect, got %#v", fx)
@@ -326,8 +326,8 @@ func TestPTYFallbackPageSpawnTerminalExitRestartAndSideband(t *testing.T) {
 	}
 	envMap, _ := runFx.Args["env"].(map[string]any)
 	sock, _ := envMap["MAB_SIDEBAND"].(string)
-	if sock == "" || envMap["BRIGHT_SIDEBAND"] != sock {
-		t.Fatalf("expected MAB_SIDEBAND and BRIGHT_SIDEBAND socket path, got %+v", envMap)
+	if sock == "" || envMap["MABUCHII_SIDEBAND"] != sock {
+		t.Fatalf("expected MAB_SIDEBAND and MABUCHII_SIDEBAND socket path, got %+v", envMap)
 	}
 
 	// 2. Once pane appears live, Draw invokes Canvas.Terminal for that pane.

@@ -220,11 +220,11 @@ func TestAnEmptyStoreHasTheReleasesOfTheProgram(t *testing.T) {
 	}
 }
 
-// TestTakeoverOfALongHistory measures it, when BRIGHT_LONG_HISTORY says how many runs there are.
+// TestTakeoverOfALongHistory measures it, when MABUCHII_LONG_HISTORY says how many runs there are.
 func TestTakeoverOfALongHistory(t *testing.T) {
-	runs, _ := strconv.Atoi(os.Getenv("BRIGHT_LONG_HISTORY"))
+	runs, _ := strconv.Atoi(os.Getenv("MABUCHII_LONG_HISTORY"))
 	if runs == 0 {
-		t.Skip("set BRIGHT_LONG_HISTORY=3000 to measure it")
+		t.Skip("set MABUCHII_LONG_HISTORY=3000 to measure it")
 	}
 	l, ctx := newLab(t), t.Context()
 	for i := range 170 {

@@ -94,7 +94,7 @@ func (d *Dispatcher) projectsOfRecord(ctx context.Context, ref domain.Ref) []str
 // 1. Explicit project IDs/names
 // 2. Projects of parent/owner refs
 // 3. Projects of the pane that the action comes from
-// 4. $BRIGHT_PROJECT_ID (when that project exists in store)
+// 4. $MABUCHII_PROJECT_ID (when that project exists in store)
 // 5. setting:project.active (when set and exists in store)
 func (d *Dispatcher) resolveInheritedProjects(ctx context.Context, explicit []string, parentRefs ...domain.Ref) []string {
 	var out []string
@@ -234,7 +234,7 @@ func (d *Dispatcher) resolveCurrentProject(ctx context.Context, explicit string)
 			return rec, nil
 		}
 	}
-	return domain.Record{}, errors.New("project id is required (or set $BRIGHT_PROJECT_ID / link current task or pane to a project)")
+	return domain.Record{}, errors.New("project id is required (or set $MABUCHII_PROJECT_ID / link current task or pane to a project)")
 }
 
 func (d *Dispatcher) assignDirToProject(ctx context.Context, projRef domain.Ref, rawPath, title, desc string, forceCwd bool) (domain.Record, error) {

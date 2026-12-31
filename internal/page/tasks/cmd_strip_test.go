@@ -412,7 +412,7 @@ func TestCmdStripSteadyFrameBudget(t *testing.T) {
 		t.Errorf("steady frames triggered %d turn re-reads, want 0 (memo hit)", s.reads-readsBefore)
 	}
 	budget := 25 * time.Millisecond
-	if os.Getenv("BRIGHT_STRICT_PERF") == "1" {
+	if os.Getenv("MABUCHII_STRICT_PERF") == "1" {
 		budget = 5 * time.Millisecond
 	}
 	if avg > budget {

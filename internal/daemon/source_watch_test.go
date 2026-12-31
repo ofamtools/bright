@@ -38,11 +38,11 @@ func TestAServerReadsGitHubOnlyWhenItIsAllowedTo(t *testing.T) {
 	}{
 		{"as a test starts it", "", false, false},
 		{"as the program starts it", "", true, true},
-		{"BRIGHT_NO_EXEC=0", "0", false, true},
-		{"BRIGHT_NO_EXEC=1", "1", true, false},
+		{"MABUCHII_NO_EXEC=0", "0", false, true},
+		{"MABUCHII_NO_EXEC=1", "1", true, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			t.Setenv("BRIGHT_NO_EXEC", c.noExec)
+			t.Setenv("MABUCHII_NO_EXEC", c.noExec)
 			srv := NewServer(st, filepath.Join(dir, "b.sock"))
 			if c.allowed {
 				srv.AllowGitHub()

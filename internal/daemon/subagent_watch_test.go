@@ -12,7 +12,7 @@ import (
 )
 
 func TestDaemonSubagentHookPushClearsWhenStopped(t *testing.T) {
-	t.Setenv("BRIGHT_NO_WEB", "1")
+	t.Setenv("MABUCHII_NO_WEB", "1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

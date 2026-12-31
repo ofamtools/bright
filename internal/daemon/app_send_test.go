@@ -17,10 +17,10 @@ import (
 )
 
 func TestDaemonAppSendRelay(t *testing.T) {
-	t.Setenv("BRIGHT_NO_WEB", "1")
+	t.Setenv("MABUCHII_NO_WEB", "1")
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "bright.db")
-	sockPath := filepath.Join(dir, "bright.sock")
+	sockPath := filepath.Join(dir, "mabuchii.sock")
 
 	st, err := store.Open(dbPath)
 	if err != nil {

@@ -14,7 +14,7 @@ import (
 // Agents read the same list that the owner sees.
 func TestPageTabsAreReadableByAgents(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("BRIGHT_PANE_ID", "")
+	t.Setenv("MABUCHII_PANE_ID", "")
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestPageTabsAreReadableByAgents(t *testing.T) {
 
 func TestPageVisibilityAndPinsAreIndependent(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("BRIGHT_PANE_ID", "")
+	t.Setenv("MABUCHII_PANE_ID", "")
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)

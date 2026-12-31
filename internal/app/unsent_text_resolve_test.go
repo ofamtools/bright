@@ -86,7 +86,7 @@ func (f *resolveFakeMux) ClearAndDeliver(paneID, text string, submit bool) (bool
 
 func newResolveApp(t *testing.T, fm *resolveFakeMux) (*App, *store.Store) {
 	t.Helper()
-	t.Setenv("BRIGHT_PANE_ID", "")
+	t.Setenv("MABUCHII_PANE_ID", "")
 	st, err := store.Open(t.TempDir() + "/b.db")
 	if err != nil {
 		t.Fatal(err)

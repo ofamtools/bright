@@ -51,11 +51,11 @@ func TestExtensionDiscoverPATHAndSyncRecords(t *testing.T) {
 
 	dir1 := t.TempDir()
 	dir2 := t.TempDir()
-	gitBin := writeFakeExecutable(t, dir1, "bright-git", 0o755)
-	_ = writeFakeExecutable(t, dir2, "bright-git", 0o755)     // shadowed by dir1
-	_ = writeFakeExecutable(t, dir1, "bright-nonexec", 0o644) // not executable -> skipped
-	_ = writeFakeExecutable(t, dir1, "other-tool", 0o755)     // wrong prefix -> skipped
-	brokenBin := writeFakeExecutable(t, dir2, "bright-broken", 0o755)
+	gitBin := writeFakeExecutable(t, dir1, "mabuchii-git", 0o755)
+	_ = writeFakeExecutable(t, dir2, "mabuchii-git", 0o755)     // shadowed by dir1
+	_ = writeFakeExecutable(t, dir1, "mabuchii-nonexec", 0o644) // not executable -> skipped
+	_ = writeFakeExecutable(t, dir1, "other-tool", 0o755)       // wrong prefix -> skipped
+	brokenBin := writeFakeExecutable(t, dir2, "mabuchii-broken", 0o755)
 
 	var seenCalls []ExtensionExecRequest
 	restore := SetExtensionExecRunner(func(_ context.Context, req ExtensionExecRequest) (ExtensionExecResult, error) {
@@ -94,7 +94,7 @@ func TestExtensionDiscoverPATHAndSyncRecords(t *testing.T) {
 		t.Fatalf("extension.discover: %v", err)
 	}
 	if len(seenCalls) != 2 {
-		t.Fatalf("expected 2 catalog invocations (deduped bright-git + bright-broken), got %d", len(seenCalls))
+		t.Fatalf("expected 2 catalog invocations (deduped mabuchii-git + mabuchii-broken), got %d", len(seenCalls))
 	}
 	if !strings.Contains(res.Message, "Discovered 2 extension(s), synced 2 CLI action(s)") {
 		t.Fatalf("unexpected discovery message: %q", res.Message)
@@ -105,7 +105,7 @@ func TestExtensionDiscoverPATHAndSyncRecords(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get ext-git: %v", err)
 	}
-	if gitExt.StringProp("binary") != "bright-git" || gitExt.IntProp("actionCount") != 2 || gitExt.StringProp("status") != domain.ExtensionStatusReady {
+	if gitExt.StringProp("binary") != "mabuchii-git" || gitExt.IntProp("actionCount") != 2 || gitExt.StringProp("status") != domain.ExtensionStatusReady {
 		t.Fatalf("unexpected ext-git props: %+v", gitExt.Props)
 	}
 
@@ -139,16 +139,16 @@ func TestExtensionDiscoverPATHAndSyncRecords(t *testing.T) {
 }
 
 func TestExtensionDiscoverSkipsExecUnderBrightNoExec(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	dir := t.TempDir()
-	_ = writeFakeExecutable(t, dir, "bright-demo", 0o755)
+	_ = writeFakeExecutable(t, dir, "mabuchii-demo", 0o755)
 
 	report, err := DiscoverPATHExtensions(context.Background(), []string{dir}, nil)
 	if err != nil {
-		t.Fatalf("DiscoverPATHExtensions under BRIGHT_NO_EXEC: %v", err)
+		t.Fatalf("DiscoverPATHExtensions under MABUCHII_NO_EXEC: %v", err)
 	}
 	if !report.SkippedExec {
-		t.Fatal("expected report.SkippedExec=true when BRIGHT_NO_EXEC=1 and runner is nil")
+		t.Fatal("expected report.SkippedExec=true when MABUCHII_NO_EXEC=1 and runner is nil")
 	}
 	if len(report.Extensions) != 0 {
 		t.Fatalf("expected 0 executed extensions when skipped, got %d", len(report.Extensions))
@@ -163,8 +163,8 @@ func TestExtensionRunPassesJSONArgsAndParsesJSONResult(t *testing.T) {
 		ID:      "ext-deploy",
 		Name:    "deploy",
 		Title:   "Deploy Extension",
-		Binary:  "bright-deploy",
-		Path:    "/usr/local/bin/bright-deploy",
+		Binary:  "mabuchii-deploy",
+		Path:    "/usr/local/bin/mabuchii-deploy",
 		Enabled: true,
 		Status:  domain.ExtensionStatusReady,
 		Actions: []domain.ExtensionActionSpec{
@@ -204,7 +204,7 @@ func TestExtensionRunPassesJSONArgsAndParsesJSONResult(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extension.run: %v", err)
 	}
-	if gotReq.Binary != "/usr/local/bin/bright-deploy" || len(gotReq.Args) != 2 || gotReq.Args[0] != "rollout" {
+	if gotReq.Binary != "/usr/local/bin/mabuchii-deploy" || len(gotReq.Args) != 2 || gotReq.Args[0] != "rollout" {
 		t.Fatalf("unexpected exec request: %+v", gotReq)
 	}
 	if !strings.Contains(gotReq.Args[1], `"env":"staging"`) || !strings.Contains(gotReq.Args[1], `"dryRun":false`) {

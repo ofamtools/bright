@@ -7,7 +7,7 @@
 set -euo pipefail
 [ $# = 1 ] || { sed -n '2,7s/^# //p' "$0" >&2; exit 2; }
 tag=$1
-dir=${BRIGHT_ARTIFACTS_DIR:-}
+dir=${MABUCHII_ARTIFACTS_DIR:-${MAB_ARTIFACTS_DIR:-}}
 file="$dir/deferred-repairs.json"
 [ -n "$dir" ] && [ -s "$file" ] || { echo '{}'; exit 0; }
 # started KEY: what an earlier call for this tag did already. note KEY VALUE writes it down at once.
@@ -19,7 +19,7 @@ if [ -n "$(started page)" ] && [ -n "$(started lane)$(started already)" ]; then
 	jq -c .started "$file"
 	exit 0
 fi
-bin=$(command -v mab || command -v bright)
+bin=$(command -v mabu || command -v mab)
 
 prop() { jq -r --arg key "$1" '.[$key] // ""' <<<"$entry"; }
 entry='{}'
@@ -68,7 +68,7 @@ You are in $folder, on the branch $branch, which begins at $tag. Read AGENTS.md 
 
   mab queue add --title \"Repairs $tag: WHAT YOU REPAIRED\" --text \"WHAT WAS WRONG AND WHAT IS RIGHT NOW\" --handoff FILE --repairOf \"$tag\" --repairRoot \"$root\" --repairAttempt $attempt
 
-- Do not merge, push main, tag or install. Bright does that."
+- Do not merge, push main, tag or install. Mabuchii does that."
 
 # A link to something that is gone would make it fail, so the second try goes without them.
 links=()

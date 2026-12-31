@@ -57,7 +57,7 @@ Every action is declared once as pure data (`catalog.ActionSpec` in `internal/ca
 1. **Keybindings** (`internal/keymap`)
 2. **Command Palette** (`:` / `;`)
 3. **Contextual Help & Inspector** (`?`)
-4. **CLI Subcommands** (`bright <noun> <verb>`)
+4. **CLI Subcommands** (`mabu <noun> <verb>`)
 5. **MCP JSON-RPC 2.0 Tools** (`mabu mcp serve`)
 
 ```go
@@ -171,7 +171,7 @@ You nailed the exact distinction: **bindings are pure config**, whereas **action
 
 | Extension Layer | How It Works | Needs Recompile? |
 |---|---|---|
-| **1. Nouns, Modes, Bindings, Themes** | Pure JSON/SQLite records (`noun`, `mode`, `binding`, `theme`) loaded on startup or via `~/.config/bright/extensions/*.json` | **No** |
+| **1. Nouns, Modes, Bindings, Themes** | Pure JSON/SQLite records (`noun`, `mode`, `binding`, `theme`) loaded on startup or via `~/.config/mabuchii/extensions/*.json` | **No** |
 | **2. Declarative / Shell / Composed Actions** | An `ActionSpec` with `Composes: [...]` (chains existing catalog actions) OR `ExecCommand: "gh pr diff {{id}}"` (template-interpolated command executed off-thread, JSON stdout parsed back into `Result`) | **No** |
 | **3. External Process / MCP Extensions** | An extension manifest points to any local binary or MCP server (`stdio` JSON-RPC 2.0). On startup, `mabu` calls `tools/list` on the extension, registers every tool straight into `catalog.Catalog` with a `remoteAdapter` handler, and forwards `Dispatcher.Execute` calls to `tools/call`! | **No** |
 
@@ -180,7 +180,7 @@ Because `Catalog` already accepts dynamic `Register(ActionSpec)` calls at runtim
 ### 3.4 What Adding a New Action Looks Like Today (In Go)
 1. **Declare metadata once** in `internal/catalog/builtins.go` (`ActionSpec` with `ID`, `Noun`, `Verb`, `Mode`, `DefaultKey`, `When`, `Params`).
 2. **Implement behavior once** in `internal/dispatch/handlers.go` (or compose existing actions via `Composes` / `d.Execute(...)`).
-3. **Done:** Keybindings, Palette (`:`), Inspector Top Actions, Footer hints, `?` Help, CLI (`bright <noun> <verb>`), and MCP (`tools/list` + `tools/call`) all wire themselves automatically.
+3. **Done:** Keybindings, Palette (`:`), Inspector Top Actions, Footer hints, `?` Help, CLI (`mabu <noun> <verb>`), and MCP (`tools/list` + `tools/call`) all wire themselves automatically.
 
 ---
 

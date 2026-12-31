@@ -27,7 +27,7 @@ In the 7-step TDD pipeline, **Step 2 (Red TDD Contract)** authors and locks the 
 
 ### 2.1 New Catalog ActionSpecs (`internal/catalog/builtins.go`)
 
-Register two atomic verbs in `BuiltinActions()` so both automatically gain 5-surface parity (Keymap, Command Palette, `?` Help, CLI `bright ui motion` / `bright ui readline`, and MCP `tools/list` + `tools/call`):
+Register two atomic verbs in `BuiltinActions()` so both automatically gain 5-surface parity (Keymap, Command Palette, `?` Help, CLI `mabu ui motion` / `mabu ui readline`, and MCP `tools/list` + `tools/call`):
 
 1. **`ui.motion`**
    - `ID: "ui.motion"`, `Noun: "ui"`, `Verb: "motion"`, `Tier: "atomic"`, `Mode: "normal"`
@@ -336,7 +336,7 @@ flowchart LR
 
 Every criterion below is deterministic and directly verifiable by automated tests in `task-cb74c1c0`:
 
-1. **AC-1 (Catalog & 5-Surface Parity):** `catalog.NewDefault()` contains `ui.motion` and `ui.readline` with exact required `Params` and `Enum` lists; `TestSurfaceParity` passes (`len(mcpSrv.Tools()) == len(cat.All())`, CLI `bright ui motion` and `bright ui readline` resolve and validate args).
+1. **AC-1 (Catalog & 5-Surface Parity):** `catalog.NewDefault()` contains `ui.motion` and `ui.readline` with exact required `Params` and `Enum` lists; `TestSurfaceParity` passes (`len(mcpSrv.Tools()) == len(cat.All())`, CLI `mabu ui motion` and `mabu ui readline` resolve and validate args).
 2. **AC-2 (Data-Driven Binding Records & SQLite Seeding):** `catalog.BuiltinBindings()` registers all Vim motions (`j`, `k`, `down`, `up`, `g g`, `G`, `ctrl+d`, `ctrl+u`, `pgdn`, `pgup`, `ctrl+f`, `ctrl+b`, `0`, `^`, `$`, `h`, `l`, `left`, `right`, `H`, `M`, `L`) for `normal`, picker motions for `picker`, `g 1..7` / `alt+1..7`, and all Readline chords for `insert`. `store.SeedDefaults` persists every built-in binding as a `kind="binding"` record with non-empty `args`, `enabled=true`, `builtin=true`.
 3. **AC-3 (Live Remapping via SQLite `binding` Record):** Creating or editing a `kind="binding"` record in SQLite (e.g., binding `ctrl+j` or `alt+x` in `insert` to `ui.readline {"operation":"end"}`, or rebinding `bind.motion.normal.down` key from `j` to `J` or `enabled=false`) immediately changes runtime key resolution on the next frame after `Store.Epoch()` advances — proving motions and Readline are genuinely data-driven, not hardcoded switches.
 4. **AC-4 (Counted Motions on Lists):** On Focus, Feed, Tasks, Tasks Drawer, Pipelines, Data, and Config lists:

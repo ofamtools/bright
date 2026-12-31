@@ -51,7 +51,7 @@ var handedOver []*os.File
 // gives the process of the pane.
 func afterUpgrade(t *testing.T) (data *slowData, sock string, pid int, ended chan error) {
 	t.Helper()
-	t.Setenv("BRIGHT_NO_WEB", "1")
+	t.Setenv("MABUCHII_NO_WEB", "1")
 	dir := shortDir(t)
 	sock = filepath.Join(dir, "b.sock")
 	data = &slowData{path: filepath.Join(dir, "b.db"), opens: make(chan error), moves: make(chan error)}

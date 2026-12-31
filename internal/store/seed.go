@@ -35,7 +35,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	if err := errors.Join(ensureRecordsInFiles(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedPlaceTypes(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s), seedTypingAtWork(ctx, s)); err != nil {
+	if err := errors.Join(migrateBrightToMabuchii(ctx, s), ensureRecordsInFiles(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedPlaceTypes(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s), seedTypingAtWork(ctx, s)); err != nil {
 		return err
 	}
 	if err := seedTaskBodies(ctx, s); err != nil {

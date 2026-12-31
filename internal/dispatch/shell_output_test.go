@@ -10,7 +10,7 @@ import (
 )
 
 func TestShellOutputGivesBackWhatACommandWrote(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	t.Setenv("MABUCHII_NO_EXEC", "")
 	d, st, _ := newShellRunnerTestDispatcher(t, false)
 	ctx, dir := context.Background(), t.TempDir()
 	run := func(args map[string]any) (ShellOutput, error) {

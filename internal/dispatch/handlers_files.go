@@ -38,7 +38,7 @@ func (d *Dispatcher) dispatchFileAction(ctx context.Context, actionID string, ar
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s %s", label, rec.Kind, rec.StringProp("basename")), Done: rec}, true, nil
 
-	case "open_bright":
+	case "open_mabuchii":
 		fullPath, rec, err := d.resolveFSPath(ctx, kind, args)
 		if err != nil {
 			return Result{}, true, err

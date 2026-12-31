@@ -225,10 +225,10 @@ func TestEngineLoopBackToRetryAndHardCap(t *testing.T) {
 func TestRequireCleanTreeAndCommitAfterStepHooks(t *testing.T) {
 	ctx := context.Background()
 
-	// BRIGHT_NO_EXEC=1 skips shell-out cleanly when no custom runner is injected.
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	// MABUCHII_NO_EXEC=1 skips shell-out cleanly when no custom runner is injected.
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	if err := CheckCleanTree(ctx, t.TempDir(), nil); err != nil {
-		t.Fatalf("CheckCleanTree under BRIGHT_NO_EXEC=1 should skip cleanly, got %v", err)
+		t.Fatalf("CheckCleanTree under MABUCHII_NO_EXEC=1 should skip cleanly, got %v", err)
 	}
 	// Injectable runner: dirty tree blocks requireCleanTree.
 	dirtyRunner := func(_ context.Context, _ string, args ...string) (string, error) {

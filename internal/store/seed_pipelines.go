@@ -32,7 +32,7 @@ func seedPipelines(ctx context.Context, s *Store) error {
 	}
 	ctx = Automatic(ctx)
 	for _, rec := range slices.Concat(f.Nouns, f.Pipelines, f.Loose, f.Queues) {
-		marker := domain.Ref{Kind: "seed", ID: "came-with-bright." + rec.Ref.Kind + "." + rec.Ref.ID}
+		marker := domain.Ref{Kind: "seed", ID: "came-with-mabuchii." + rec.Ref.Kind + "." + rec.Ref.ID}
 		_, err := ApplySeedBatchOnce(ctx, s, marker.ID, titleInFile(rec)+" (came with Mabuchii)", "1", func() (int, error) {
 			// A version before these seed records can have added it, and the owner can have deleted it since.
 			if known, err := s.everThere(ctx, rec.Ref); err != nil || known {

@@ -28,7 +28,7 @@ const (
 
 // Wanted reports whether the setting ui.brand_icon asks for the picture in this terminal.
 func Wanted(setting string, getenv func(string) string) bool {
-	return kittyimage.Wanted(setting, getenv, "MAB_PANE_ID", "BRIGHT_PANE_ID")
+	return kittyimage.Wanted(setting, getenv, "MABUCHII_PANE_ID", "MAB_PANE_ID")
 }
 
 // Icon is the picture of the lantern: where this frame wants it, and what the terminal has.

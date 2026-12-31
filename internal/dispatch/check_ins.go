@@ -392,7 +392,7 @@ func (d *Dispatcher) answerCheckIn(ctx context.Context, args map[string]any) (Re
 	}
 	switch {
 	case runID == "" || stepID == "" || token == "":
-		return Result{}, errors.New("runId, stepId and token are needed (give them, or run this where BRIGHT_RUN_ID, BRIGHT_STEP_ID and BRIGHT_STEP_TOKEN are set)")
+		return Result{}, errors.New("runId, stepId and token are needed (give them, or run this where MABUCHII_RUN_ID, MABUCHII_STEP_ID and MABUCHII_STEP_TOKEN are set)")
 	case said["doing"] == "":
 		return Result{}, errors.New("doing is needed: what you do now")
 	case said["stuck"] == true && said["holdup"] == "":

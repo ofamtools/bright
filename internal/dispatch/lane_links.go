@@ -32,7 +32,7 @@ func (d *Dispatcher) laneSoftWarningsEnabled(ctx context.Context) bool {
 	return !strings.EqualFold(strings.TrimSpace(fmt.Sprint(v)), "false")
 }
 
-// currentStorePaneID returns $BRIGHT_PANE_ID only when that pane exists in this
+// currentStorePaneID returns $MABUCHII_PANE_ID / $MAB_PANE_ID only when that pane exists in this
 // dispatcher's store, keeping isolated tests hermetic while auto-detecting the
 // caller pane in live Mabuchii sessions.
 func (d *Dispatcher) currentStorePaneID(ctx context.Context) string {

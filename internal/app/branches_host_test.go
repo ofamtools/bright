@@ -97,7 +97,7 @@ func newClipboard(t *testing.T) (copied func(old string) string) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	return func(old string) string {
 		t.Helper()
 		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {

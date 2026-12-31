@@ -109,7 +109,7 @@ func TestTroubleIsSaidInPlainWordsWithoutTheToken(t *testing.T) {
 }
 
 func TestConfiguredBinConfigDirAndHostForWatcher(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	tmp := t.TempDir()
 	binDir := filepath.Join(tmp, "bin")
 	cfgDir := filepath.Join(tmp, "cfg")
@@ -134,7 +134,7 @@ func TestConfiguredBinConfigDirAndHostForWatcher(t *testing.T) {
 }
 
 func TestGitHubIsReadOnlyUntilAllowExec(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	t.Setenv("MABUCHII_NO_EXEC", "")
 	src := New()
 	if _, err := src.Accounts(t.Context()); err == nil || !strings.Contains(err.Error(), "may not run gh") {
 		t.Fatalf("Accounts() of a new Source = %v, want guard error", err)

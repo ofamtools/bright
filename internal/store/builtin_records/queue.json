@@ -561,7 +561,7 @@
         "type": "ref"
       },
       {
-        "description": "A command gets no BRIGHT_ values",
+        "description": "A command gets no MABUCHII_ / MAB_ values",
         "label": "Clean Environment",
         "name": "cleanEnv",
         "type": "bool"

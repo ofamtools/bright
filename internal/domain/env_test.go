@@ -7,17 +7,17 @@ import (
 	"testing"
 )
 
-func TestEnvPrefersMabAndFallsBackToBright(t *testing.T) {
-	env := map[string]string{"BRIGHT_PANE_ID": "pane-old"}
+func TestEnvPrefersMabuchiiAndFallsBackToMab(t *testing.T) {
+	env := map[string]string{"MAB_PANE_ID": "pane-short"}
 	get := func(k string) string { return env[k] }
-	if got := EnvFrom(get, "PANE_ID"); got != "pane-old" {
-		t.Fatalf("fallback = %q, want pane-old", got)
+	if got := EnvFrom(get, "PANE_ID"); got != "pane-short" {
+		t.Fatalf("fallback = %q, want pane-short", got)
 	}
-	env["MAB_PANE_ID"] = "pane-new"
-	if got := EnvFrom(get, "PANE_ID"); got != "pane-new" {
-		t.Fatalf("prefer MAB_ = %q, want pane-new", got)
+	env["MABUCHII_PANE_ID"] = "pane-full"
+	if got := EnvFrom(get, "PANE_ID"); got != "pane-full" {
+		t.Fatalf("prefer MABUCHII_ = %q, want pane-full", got)
 	}
-	if got := DualEnv("TASK_ID", "t-1"); !slices.Equal(got, []string{"MAB_TASK_ID=t-1", "BRIGHT_TASK_ID=t-1"}) {
+	if got := DualEnv("TASK_ID", "t-1"); !slices.Equal(got, []string{"MAB_TASK_ID=t-1", "MABUCHII_TASK_ID=t-1"}) {
 		t.Fatalf("DualEnv = %v", got)
 	}
 }

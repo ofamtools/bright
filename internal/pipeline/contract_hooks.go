@@ -195,7 +195,7 @@ func ResolveLoopBackTarget(steps []StepSpec, currentIdx int, target string) (int
 }
 
 // CheckCleanTree verifies `git status --porcelain` is empty in cwd before running a step.
-// When runner is nil and BRIGHT_NO_EXEC=1 is set, it skips shelling out and succeeds cleanly.
+// When runner is nil and MABUCHII_NO_EXEC=1 is set, it skips shelling out and succeeds cleanly.
 func CheckCleanTree(ctx context.Context, cwd string, runner GitRunner) error {
 	if runner == nil {
 		if domain.Env("NO_EXEC") == "1" {

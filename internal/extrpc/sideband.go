@@ -21,7 +21,7 @@ type SidebandState struct {
 	Row                       *Row
 }
 
-// Sideband serves a Unix socket (MAB_SIDEBAND / BRIGHT_SIDEBAND) for stateful PTY tools.
+// Sideband serves a Unix socket (MABUCHII_SIDEBAND / MAB_SIDEBAND) for stateful PTY tools.
 type Sideband struct {
 	mu                  sync.Mutex
 	path, toolID, title string
@@ -37,7 +37,7 @@ type Sideband struct {
 func ListenSideband(socketPath string) (*Sideband, error) {
 	owned := socketPath == ""
 	if owned {
-		dir, err := os.MkdirTemp("", "bright-sideband-*")
+		dir, err := os.MkdirTemp("", "mabuchii-sideband-*")
 		if err != nil {
 			return nil, err
 		}

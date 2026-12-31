@@ -383,7 +383,7 @@ func TestMarkdownInteractiveLinksAndCheckboxesTabFocusAndClick(t *testing.T) {
 
 	press(t, p, s, "next_tab") // local file link [Guide](docs/guide.md)
 	e = press(t, p, s, "open")
-	if run, ok := e[0].(page.Run); len(e) != 1 || !ok || run.Action != "file.open_bright" || run.Args["path"] != "docs/guide.md" {
+	if run, ok := e[0].(page.Run); len(e) != 1 || !ok || run.Action != "file.open_mabuchii" || run.Args["path"] != "docs/guide.md" {
 		t.Fatalf("enter on local file link gave %v", e)
 	}
 

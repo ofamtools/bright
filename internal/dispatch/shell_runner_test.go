@@ -382,7 +382,7 @@ func TestShellRunPromptSaveCreatesRunnableSavedCommand(t *testing.T) {
 func TestShellRunDefaultSettingAndNoExecAndErrors(t *testing.T) {
 	ctx := context.Background()
 	disp, st, _ := newShellRunnerTestDispatcher(t, false)
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 
 	// Set setting:shell.default_output_mode = temp_artifact.
 	if _, err := st.Upsert(ctx, "setting", SettingShellDefaultOutputMode, map[string]any{
@@ -392,19 +392,19 @@ func TestShellRunDefaultSettingAndNoExecAndErrors(t *testing.T) {
 		t.Fatalf("upsert setting: %v", err)
 	}
 
-	// Without explicit outputMode, setting controls mode, and BRIGHT_NO_EXEC=1 avoids subprocesses.
+	// Without explicit outputMode, setting controls mode, and MABUCHII_NO_EXEC=1 avoids subprocesses.
 	res, err := disp.DispatchShellRun(ctx, map[string]any{
 		"command": "rm -rf /should-never-run",
 	})
 	if err != nil {
-		t.Fatalf("DispatchShellRun with setting + BRIGHT_NO_EXEC: %v", err)
+		t.Fatalf("DispatchShellRun with setting + MABUCHII_NO_EXEC: %v", err)
 	}
 	snip, ok := res.Done.(domain.Record)
 	if !ok || snip.Kind != "snippet" {
 		t.Fatalf("expected snippet from setting default, got %#v", res.Done)
 	}
-	if !strings.Contains(snip.StringProp("body"), "BRIGHT_NO_EXEC=1") {
-		t.Fatalf("expected BRIGHT_NO_EXEC marker in body, got %q", snip.StringProp("body"))
+	if !strings.Contains(snip.StringProp("body"), "MABUCHII_NO_EXEC=1") {
+		t.Fatalf("expected MABUCHII_NO_EXEC marker in body, got %q", snip.StringProp("body"))
 	}
 
 	// Empty command errors in headless mode.

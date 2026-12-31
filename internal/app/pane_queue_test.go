@@ -26,7 +26,7 @@ type queueRig struct {
 
 func newQueueRig(t *testing.T) *queueRig {
 	t.Helper()
-	t.Setenv("BRIGHT_PANE_ID", "")
+	t.Setenv("MABUCHII_PANE_ID", "")
 	st, err := store.Open(filepath.Join(t.TempDir(), "b.db"))
 	if err != nil {
 		t.Fatal(err)

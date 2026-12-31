@@ -59,7 +59,7 @@ func RunArtifactsDir(st *store.Store, runID string) string {
 		}
 	}
 	if base == "" {
-		base = filepath.Join(os.TempDir(), "bright-runs")
+		base = filepath.Join(os.TempDir(), "mabuchii-runs")
 	}
 	dir := filepath.Join(base, slugify(runID))
 	_ = os.MkdirAll(dir, 0o755)

@@ -7,7 +7,7 @@ import (
 )
 
 // Settings files belong to the person and to other tools, so they are edited as text:
-// everything that is not Bright's keeps its bytes. A jsonNode is a value with its place in
+// everything that is not Mabuchii's keeps its bytes. A jsonNode is a value with its place in
 // that text.
 type jsonNode struct {
 	start, end int

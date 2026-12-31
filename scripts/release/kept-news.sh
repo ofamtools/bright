@@ -6,7 +6,7 @@
 set -euo pipefail
 [ $# -ge 2 ] && [ $# -le 5 ] || { sed -n '2,5s/^# //p' "$0" >&2; exit 2; }
 folder=$1 out_file=$2 branches_json=${3:-} commits_json=${4:-} hints_file=${5:-}
-release_work=${RELEASE_WORK:-$HOME/.cache/bright-release}
+release_work=${RELEASE_WORK:-$HOME/.cache/mabuchii-release}
 
 # 1. Exact merged-tree hit.
 tree=$(git -C "$folder" rev-parse 'HEAD^{tree}')

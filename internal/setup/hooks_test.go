@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const testBin = "/opt/my tools/bright"
+const testBin = "/opt/my tools/mabu"
 
 // Settings with other tools' hooks, in styles that people and tools really use.
 var hookFixtures = map[string]string{
@@ -30,7 +30,7 @@ func hookHome(t *testing.T) (home string, opts Options) {
 			}
 		}
 	}
-	return home, Options{HomeDir: home, BrightBin: testBin}
+	return home, Options{HomeDir: home, MabuchiiBin: testBin}
 }
 
 func state(t *testing.T, reps []HookReport, tool string) HookReport {
@@ -77,7 +77,7 @@ func TestHooksInstallBesideOthersAndPurgeGivesTheFileBack(t *testing.T) {
 		t.Fatalf("second sync changed something: %+v", again.Hooks)
 	}
 	// A moved binary is corrected in place.
-	opts.BrightBin = "/usr/local/bin/bright"
+	opts.MabuchiiBin = "/usr/local/bin/mabu"
 	if r := state(t, Status(opts).Hooks, "claude"); r.State != HooksOutdated {
 		t.Fatalf("status with another path: %+v", r)
 	}
@@ -155,6 +155,32 @@ func TestHooksSettingAndAntigravityFlag(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(agy); string(got) != src {
 		t.Fatalf("antigravity after purge:\n%s", got)
+	}
+}
+
+func TestHooksMigrateLegacyBrightNamedOwner(t *testing.T) {
+	home, opts := hookHome(t)
+	agy := hookTools[3].path(home)
+	if err := os.MkdirAll(filepath.Dir(agy), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacy := "{\n  \"bright\": {\n    \"PreInvocation\": [{\"type\": \"command\", \"command\": \"/usr/local/bin/bright hook antigravity; printf '{}\\\\n'\", \"timeout\": 5}],\n    \"Stop\": [{\"type\": \"command\", \"command\": \"/usr/local/bin/bright hook antigravity; printf '{}\\\\n'\", \"timeout\": 5}]\n  }\n}\n"
+	if err := os.WriteFile(agy, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := state(t, Status(opts).Hooks, "antigravity"); r.State != HooksOutdated {
+		t.Fatalf("expected outdated for legacy bright owner, got %+v", r)
+	}
+	rep, err := Sync(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := state(t, rep.Hooks, "antigravity"); r.State != HooksInstalled || !r.Changed {
+		t.Fatalf("expected installed+changed, got %+v", r)
+	}
+	got, _ := os.ReadFile(agy)
+	if strings.Contains(string(got), `"bright"`) || !strings.Contains(string(got), `"mabuchii"`) {
+		t.Fatalf("expected legacy bright owner replaced by mabuchii:\n%s", got)
 	}
 }
 

@@ -54,7 +54,7 @@ var (
 )
 
 // parseTOML splits a text into its headers and keys. ok is false when it is not clear where one
-// ends, so that nothing is written into a text that Bright reads wrongly.
+// ends, so that nothing is written into a text that Mabuchii reads wrongly.
 func parseTOML(src []byte) (parts []tomlPart, ok bool) {
 	if !utf8.Valid(src) {
 		return nil, false

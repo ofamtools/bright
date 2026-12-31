@@ -205,7 +205,7 @@ var broadTopics = []string{
 	"ui", "ux", "tasks", "agents", "agent", "bugs", "bug fix", "bug fixes", "fixes", "general", "misc", "other", "code", "coding", "design",
 	"tests", "testing", "planning", "work", "project", "status", "status update", "progress", "changes", "improvements", "features",
 	"feedback", "question", "questions", "approval", "instructions", "next steps", "settings", "review", "code review", "documentation",
-	"docs", "performance", "refactoring", "release", "git", "terminal", "app", "bright", "conversation", "topic", "unknown", "none",
+	"docs", "performance", "refactoring", "release", "git", "terminal", "app", "mabuchii", "conversation", "topic", "unknown", "none",
 }
 
 // BroadTopicName is true for a name that is too wide to be a topic.

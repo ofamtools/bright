@@ -40,17 +40,17 @@ func In(dir, pushKey string) *Repo {
 	r := worktree.In(dir, pushKey)
 	r.UseLayout(worktree.Layout{
 		ToolName:         "Mabuchii",
-		CommitLock:       "bright-commit.lock",
-		MergeNote:        "bright-merge-set.json",
-		MergeStateDir:    "bright-merge-set",
-		WorktreesDir:     ".bright-worktrees",
+		CommitLock:       "mabuchii-commit.lock",
+		MergeNote:        "mabuchii-merge-set.json",
+		MergeStateDir:    "mabuchii-merge-set",
+		WorktreesDir:     ".mabuchii-worktrees",
 		AsideSuffix:      gittrack.AsideSuffix,
 		KeptRefs:         gittrack.KeptRefs,
-		StripEnvPrefixes: []string{"BRIGHT_", "MAB_"},
+		StripEnvPrefixes: []string{"MABUCHII_", "MAB_", "BRIGHT_"},
 	})
 	r.BeforePush(func(context.Context) error {
 		if domain.Env("NO_EXEC") == "1" {
-			return errors.New("MAB_NO_EXEC=1 / BRIGHT_NO_EXEC=1 keeps Mabuchii from pushing")
+			return errors.New("MABUCHII_NO_EXEC=1 / MAB_NO_EXEC=1 keeps Mabuchii from pushing")
 		}
 		return nil
 	})

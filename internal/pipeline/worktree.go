@@ -200,7 +200,7 @@ func AutoWorktreePath(repoRoot, runID, branch string) string {
 	if leaf == "" {
 		leaf = "run"
 	}
-	return filepath.Join(parent, ".bright-worktrees", repoName+"-"+leaf)
+	return filepath.Join(parent, ".mabuchii-worktrees", repoName+"-"+leaf)
 }
 
 // makeWorktree begins at the newest main branch of the remote, as far as that can be had. repo is
@@ -284,7 +284,7 @@ func prepareAutoWorktree(ctx context.Context, st *store.Store, pipeRec, runRec d
 		if _, err := st.Get(ctx, domain.Ref{Kind: "repo", ID: repoID}); err != nil {
 			// Git tracking finds the real default branch when it looks at the repo.
 			_, _ = st.Upsert(ctx, "repo", repoID, map[string]any{
-				"title": repoTitle, "path": info.RepoRoot, "defaultBranch": "main", "defaultBranchSetBy": store.SetByBright, "status": "active",
+				"title": repoTitle, "path": info.RepoRoot, "defaultBranch": "main", "defaultBranchSetBy": store.SetByMabuchii, "status": "active",
 			})
 		}
 		wtProps := map[string]any{

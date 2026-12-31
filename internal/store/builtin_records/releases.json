@@ -280,7 +280,7 @@
       "description": "The queue that gives out the releases. The alert about a blocked release looks at it and at the pipeline that it starts. When it is not there, the alert takes a queue with release in its name.",
       "targetKind": "queue",
       "title": "Releases: Queue to Watch",
-      "value": "bright-goes-out",
+      "value": "mabuchii-goes-out",
       "valueType": "ref"
     },
     "releases.record": {

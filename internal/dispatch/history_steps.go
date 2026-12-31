@@ -40,7 +40,7 @@ func (d *Dispatcher) stepsRow(ctx context.Context) (domain.SystemRow, error) {
 	}
 	yes, said, counts := d.stepsYes(rule)
 	row := domain.SystemRow{
-		ID: domain.HistoryStepsRow, Source: domain.SystemMabuchii, Part: domain.PartDisk, Name: "Old steps in the history", Group: "bright", Safety: domain.SystemCareful,
+		ID: domain.HistoryStepsRow, Source: domain.SystemMabuchii, Part: domain.PartDisk, Name: "Old steps in the history", Group: "mabuchii", Safety: domain.SystemCareful,
 		Purpose: fmt.Sprintf("Unfinished answers, older than %d days", rule.Days()),
 		Loses:   "Removed entries never come back. The file of the database does not get smaller: Mabuchii uses the room again",
 	}

@@ -145,7 +145,7 @@ func TestClipboardPasteOutsideTextboxSavesDedupedRecordAndToast(t *testing.T) {
 	}
 	rec := recs[0]
 	savedPath := rec.StringProp("path")
-	if !filepath.IsAbs(savedPath) || !strings.Contains(savedPath, filepath.Join("bright", "attachments")) {
+	if !filepath.IsAbs(savedPath) || !strings.Contains(savedPath, filepath.Join("mabuchii", "attachments")) {
 		t.Fatalf("unexpected saved attachment path: %q", savedPath)
 	}
 	diskBytes, err := os.ReadFile(savedPath)

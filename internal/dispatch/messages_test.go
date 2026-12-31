@@ -100,7 +100,7 @@ type messageRig struct {
 
 func newMessageRig(t *testing.T) *messageRig {
 	t.Helper()
-	t.Setenv("BRIGHT_PANE_ID", "")
+	t.Setenv("MABUCHII_PANE_ID", "")
 	st, err := store.Open(filepath.Join(t.TempDir(), "b.db"))
 	if err != nil {
 		t.Fatal(err)

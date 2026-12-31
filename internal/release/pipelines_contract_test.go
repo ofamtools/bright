@@ -123,21 +123,21 @@ func TestReleasePipelinesContract(t *testing.T) {
 	var queue releaseQueueSpec
 	foundQueue := false
 	for _, q := range spec.Queues {
-		if q.ID == "bright-goes-out" {
+		if q.ID == "mabuchii-goes-out" {
 			queue = q
 			foundQueue = true
 			break
 		}
 	}
 	if !foundQueue {
-		t.Fatalf("missing required queue %q", "bright-goes-out")
+		t.Fatalf("missing required queue %q", "mabuchii-goes-out")
 	}
 	if queue.ReadyPipelineID != "" || queue.RunPipelineID != "release-what-is-ready" {
-		t.Errorf("queue bright-goes-out pipelines = (%q, %q), want (\"\", \"release-what-is-ready\") for single serial pipeline",
+		t.Errorf("queue mabuchii-goes-out pipelines = (%q, %q), want (\"\", \"release-what-is-ready\") for single serial pipeline",
 			queue.ReadyPipelineID, queue.RunPipelineID)
 	}
 	if queue.MaxReady != 1 || queue.MaxBatch != 1 || queue.MaxRetries != 1 || queue.ClashLimit != 1 {
-		t.Errorf("queue bright-goes-out serial limits = (maxReady=%d, maxBatch=%d, maxRetries=%d, clashLimit=%d), want (1, 1, 1, 1)",
+		t.Errorf("queue mabuchii-goes-out serial limits = (maxReady=%d, maxBatch=%d, maxRetries=%d, clashLimit=%d), want (1, 1, 1, 1)",
 			queue.MaxReady, queue.MaxBatch, queue.MaxRetries, queue.ClashLimit)
 	}
 
@@ -261,7 +261,7 @@ func TestReleasePipelinesContract(t *testing.T) {
 	// 4. Speedup A & deterministic serial invariants:
 	//    - out-test MUST precede out-write-news and out-ship in release-what-is-ready.
 	//    - release-what-is-ready MUST contain zero LLM agent steps (deterministic plain-news).
-	//    - out-ship MUST keep BRIGHT_* env (cleanEnv=false) for BRIGHT_ARTIFACTS_DIR + BRIGHT_RUN_ID.
+	//    - out-ship MUST keep MABUCHII_* env (cleanEnv=false) for MABUCHII_ARTIFACTS_DIR + MABUCHII_RUN_ID.
 	//    - out-install MUST have zero {{...}} placeholders so nothing/clashed/given_back jumps succeed.
 	//    - serial-*.sh scripts MUST NOT pipe multi-line jq output through `tail -n 1 | jq`.
 	relIdx := func(id string) int {
@@ -285,7 +285,7 @@ func TestReleasePipelinesContract(t *testing.T) {
 		}
 	}
 	if relPipe.Steps[shipIdx].CleanEnv {
-		t.Errorf("out-ship must not set cleanEnv=true (needs BRIGHT_ARTIFACTS_DIR and BRIGHT_RUN_ID)")
+		t.Errorf("out-ship must not set cleanEnv=true (needs MABUCHII_ARTIFACTS_DIR and MABUCHII_RUN_ID)")
 	}
 	if m := contractPlaceholderRe.FindString(relPipe.Steps[installIdx].Command); m != "" {
 		t.Errorf("out-install must not reference placeholder %s (breaks nothing/clashed/given_back jumps)", m)
@@ -306,14 +306,14 @@ func TestReleasePipelinesContract(t *testing.T) {
 	for _, m := range contractPlaceholderRe.FindAllSubmatch(pageRaw, -1) {
 		if root, _, dotted := strings.Cut(string(m[1]), "."); dotted {
 			if relIdx(root) < 0 {
-				t.Errorf("queue bright-goes-out page template references unknown step %q in {{%s}}", root, string(m[1]))
+				t.Errorf("queue mabuchii-goes-out page template references unknown step %q in {{%s}}", root, string(m[1]))
 			}
 		}
 	}
 	if results, ok := queue.Page["results"].(map[string]any); ok {
 		for stepID := range results {
 			if relIdx(stepID) < 0 {
-				t.Errorf("queue bright-goes-out page.results references unknown step %q", stepID)
+				t.Errorf("queue mabuchii-goes-out page.results references unknown step %q", stepID)
 			}
 		}
 	}

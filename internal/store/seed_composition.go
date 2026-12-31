@@ -54,12 +54,12 @@ func seedNounComposition(ctx context.Context, s *Store) error {
 		target string
 	}{
 		{
-			id:     "spec.file.open_bright",
+			id:     "spec.file.open_mabuchii",
 			old:    []string{"", "focusedKind==file"},
 			target: "focusedKind!=document && focusedKind!=video",
 		},
 		{
-			id:     "spec.dir.open_bright",
+			id:     "spec.dir.open_mabuchii",
 			old:    []string{"", "focusedKind==dir"},
 			target: "page!=worktrees && page!=repos",
 		},

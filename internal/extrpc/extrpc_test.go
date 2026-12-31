@@ -127,13 +127,13 @@ func TestStartRespectsStartGateAndNoExec(t *testing.T) {
 	if err == nil || !called {
 		t.Fatalf("expected StartGate rejection, called=%v err=%v", called, err)
 	}
-	if len(gotArgs) != 2 || gotArgs[0] != "--bright-api" || gotArgs[1] != "data.json" {
-		t.Fatalf("expected --bright-api prepended, got %v", gotArgs)
+	if len(gotArgs) != 2 || gotArgs[0] != "--mabuchii-api" || gotArgs[1] != "data.json" {
+		t.Fatalf("expected --mabuchii-api prepended, got %v", gotArgs)
 	}
 
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	if _, err := Start(context.Background(), ClientConfig{Binary: "o-json-v3"}); err == nil {
-		t.Fatal("expected BRIGHT_NO_EXEC=1 to block subprocess start")
+		t.Fatal("expected MABUCHII_NO_EXEC=1 to block subprocess start")
 	}
 }
 

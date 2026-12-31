@@ -20,7 +20,7 @@ import (
 
 // TestMain is also the other program that has a database open.
 func TestMain(m *testing.M) {
-	if path := os.Getenv("BRIGHT_TEST_HOLDS"); path != "" {
+	if path := os.Getenv("MABUCHII_TEST_HOLDS"); path != "" {
 		st, err := store.Open(path)
 		if err != nil {
 			os.Exit(1)
@@ -35,15 +35,15 @@ func TestMain(m *testing.M) {
 
 func TestOnlyTheDaemonMovesTheSavedDataOn(t *testing.T) {
 	ctx := context.Background()
-	dir, err := os.MkdirTemp("/tmp", "bright-saved-*") // short, for the socket
+	dir, err := os.MkdirTemp("/tmp", "mabuchii-saved-*") // short, for the socket
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	path, sock := filepath.Join(dir, "bright.db"), filepath.Join(dir, "b.sock")
 	t.Setenv("HOME", dir)
-	t.Setenv("BRIGHT_DB", path)
-	t.Setenv("BRIGHT_SOCKET", sock)
+	t.Setenv("MABUCHII_DB", path)
+	t.Setenv("MABUCHII_SOCKET", sock)
 	was := buildinfo.Version
 	t.Cleanup(func() { buildinfo.Version = was })
 	buildinfo.Version = buildinfo.Changelog()[0].Version
@@ -74,7 +74,7 @@ func TestOnlyTheDaemonMovesTheSavedDataOn(t *testing.T) {
 		t.Fatal("a command alone did not fill a new database")
 	}
 	change(func(st *store.Store) {
-		if err := st.Delete(ctx, domain.Ref{Kind: "data_version", ID: "bright"}); err != nil {
+		if err := st.Delete(ctx, domain.Ref{Kind: "data_version", ID: "mabuchii"}); err != nil {
 			t.Fatal(err)
 		}
 		recs, err := st.List(ctx, domain.Query{Kind: "change"})
@@ -129,7 +129,7 @@ func TestOnlyTheDaemonMovesTheSavedDataOn(t *testing.T) {
 
 	// Without a daemon, beside another program.
 	other := exec.Command(os.Args[0])
-	other.Env = append(os.Environ(), "BRIGHT_TEST_HOLDS="+path)
+	other.Env = append(os.Environ(), "MABUCHII_TEST_HOLDS="+path)
 	in, _ := other.StdinPipe()
 	out, _ := other.StdoutPipe()
 	if err := other.Start(); err != nil {

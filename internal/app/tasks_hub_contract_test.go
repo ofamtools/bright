@@ -111,7 +111,7 @@ type hubUI struct {
 
 func newHub(t *testing.T, w, h int) *hubUI {
 	t.Helper()
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)

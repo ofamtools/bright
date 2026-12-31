@@ -149,15 +149,15 @@ func NewPipeClient(in io.Writer, out io.Reader, closeFn func() error) *Client {
 	return &Client{in: in, sc: sc, closeFn: closeFn, timeout: defaultCallTimeout, alive: in != nil && out != nil}
 }
 
-// Start spawns `<binary> --bright-api [args...]` with BRIGHT_API=1 and MAB_API=1.
+// Start spawns `<binary> --mabuchii-api [args...]` with MABUCHII_API=1 and MAB_API=1.
 func Start(ctx context.Context, cfg ClientConfig) (*Client, error) {
 	bin := strings.TrimSpace(cfg.Binary)
 	if bin == "" {
 		return nil, errors.New("extrpc: binary is required")
 	}
 	fullArgs := append([]string(nil), cfg.Args...)
-	if !slices.Contains(fullArgs, "--bright-api") {
-		fullArgs = append([]string{"--bright-api"}, fullArgs...)
+	if !slices.Contains(fullArgs, "--mabuchii-api") {
+		fullArgs = append([]string{"--mabuchii-api"}, fullArgs...)
 	}
 	c := &Client{timeout: cmp.Or(cfg.Timeout, defaultCallTimeout), gate: cfg.Gate, cwd: strings.TrimSpace(cfg.Cwd)}
 	if err := c.startProcess(ctx, bin, fullArgs, cfg.Env); err != nil {
@@ -171,7 +171,7 @@ func (c *Client) startProcess(ctx context.Context, bin string, fullArgs []string
 		return err
 	}
 	cmd := exec.CommandContext(ctx, bin, fullArgs...)
-	cmd.Dir, cmd.Env = c.cwd, append(append([]string(nil), os.Environ()...), "BRIGHT_API=1", "MAB_API=1")
+	cmd.Dir, cmd.Env = c.cwd, append(append([]string(nil), os.Environ()...), "MABUCHII_API=1", "MAB_API=1")
 	for k, v := range extraEnv {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
@@ -203,7 +203,7 @@ func (c *Client) mayStart(ctx context.Context, binary string, args []string) err
 		}
 	}
 	if domain.Env("NO_EXEC") == "1" {
-		return fmt.Errorf("extrpc: %s blocked by BRIGHT_NO_EXEC=1", binary)
+		return fmt.Errorf("extrpc: %s blocked by MABUCHII_NO_EXEC=1", binary)
 	}
 	if c.cwd != "" {
 		return domain.CheckCwd(c.cwd)

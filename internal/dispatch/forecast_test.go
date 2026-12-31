@@ -21,7 +21,7 @@ type forecastBench struct {
 func newForecastBench(t *testing.T) forecastBench {
 	t.Helper()
 	for _, name := range []string{"PANE_ID", "PROJECT_ID"} { // the tests can run in a pane
-		for _, prefix := range []string{"MAB_", "BRIGHT_"} {
+		for _, prefix := range []string{"MABUCHII_", "MAB_", "BRIGHT_"} {
 			t.Setenv(prefix+name, "")
 		}
 	}

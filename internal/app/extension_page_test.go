@@ -20,7 +20,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/extpage"
 )
 
-// fakeTool speaks --bright-api. It writes its process ID and each page.do to files.
+// fakeTool speaks --mabuchii-api. It writes its process ID and each page.do to files.
 const fakeTool = `#!/bin/sh
 echo $$ >> "$(dirname "$0")/pids"
 while IFS= read -r l; do
@@ -36,7 +36,7 @@ done
 
 func newToolUI(t *testing.T) *uiHarness {
 	u := newUI(t)
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	u.a = New(Options{Store: u.st, Catalog: u.a.catalog, Mux: u.a.mux, Pipeline: u.a.pipeline, Dispatcher: dispatch.New(u.st, u.a.catalog, u.a.mux, u.a.pipeline)})
 	u.a.SetSize(uiW, uiH)
 	t.Cleanup(u.a.leaveTool)
@@ -135,7 +135,7 @@ func TestPanePageGivesItsSocketTakesKeysAndFindsItsPaneAgain(t *testing.T) {
 	u := newToolUI(t)
 	out := filepath.Join(t.TempDir(), "env")
 	u.save("page", "pg-tty", map[string]any{"title": "Terminal Tool", "pageKind": "pane", "extensionId": "ext-tty",
-		"command": `printf '%s' "$MAB_SIDEBAND $BRIGHT_SIDEBAND" > ` + out + `; exec cat`})
+		"command": `printf '%s' "$MAB_SIDEBAND $MABUCHII_SIDEBAND" > ` + out + `; exec cat`})
 	u.save("binding", "ext.tty.kill", map[string]any{"key": "alt+y", "mode": "minor.tool.tty", "action": "proc.kill", "enabled": true})
 
 	u.a.openCustomPage("pg-tty")

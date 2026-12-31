@@ -20,7 +20,7 @@ import (
 )
 
 func TestTerminalCopyModeLiveAndDetachedWithCtrlABracket(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -177,7 +177,7 @@ func findTextCellInRect(screen *render.Screen, r render.Rect, needle string) (x,
 
 func spawnColoredCopyTestApp(t *testing.T) (*App, *store.Store, *mux.Multiplexer, mux.PaneInfo, domain.Record) {
 	t.Helper()
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatalf("open store: %v", err)

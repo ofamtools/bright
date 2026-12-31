@@ -5,8 +5,8 @@
 set -euo pipefail
 [ $# = 3 ] || { sed -n '2,4s/^# //p' "$0" >&2; exit 2; }
 answer=$1 clashed=$2 clashes=$3
-bin=$(command -v mab || command -v bright)
-run_id=${BRIGHT_RUN_ID:-${MAB_RUN_ID:-}}
+bin=$(command -v mabu || command -v mab)
+run_id=${MABUCHII_RUN_ID:-${MAB_RUN_ID:-}}
 
 clashed_count=$(jq 'if type == "array" then length else 0 end' <<<"$clashed" 2>/dev/null || echo 0)
 if [ "$clashed_count" -gt 0 ]; then

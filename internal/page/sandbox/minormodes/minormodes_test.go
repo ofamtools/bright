@@ -64,7 +64,7 @@ func TestClassifySafeGuardedAndClashedOverlaps(t *testing.T) {
 		},
 	}
 	guardedBindings := []audit.Binding{
-		{ID: "f.open", Key: "o", Mode: "minor.file", Action: "file.open_bright", When: "focusedKind!=document && focusedKind!=video", Enabled: true},
+		{ID: "f.open", Key: "o", Mode: "minor.file", Action: "file.open_mabuchii", When: "focusedKind!=document && focusedKind!=video", Enabled: true},
 		{ID: "d.open", Key: "o", Mode: "minor.document", Action: "document.open", Enabled: true},
 	}
 	_, gRows := Filter(guarded, guardedBindings, 1, 0, "")

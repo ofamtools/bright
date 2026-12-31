@@ -131,7 +131,7 @@ func newServer(st *store.Store, sockPath string, m *mux.Multiplexer) *Server {
 	return s
 }
 
-// SetHandoffPath overrides $BRIGHT_DAEMON_HANDOFF for deterministic tests.
+// SetHandoffPath overrides $MABUCHII_DAEMON_HANDOFF for deterministic tests.
 func (s *Server) SetHandoffPath(path string) {
 	s.mu.Lock()
 	s.handoffPath = path

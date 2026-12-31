@@ -248,7 +248,7 @@ func (s snapshot) differs(now snapshot) string {
 // hash fills in what the files are on disk, with one git process for all. write also puts their
 // content into the git store, to the byte: no filter and no line ending rule touches it.
 func (k keeper) hash(ctx context.Context, files map[string]diskFile, write bool) error {
-	links, err := os.MkdirTemp("", "bright-links-")
+	links, err := os.MkdirTemp("", "mabuchii-links-")
 	if err != nil {
 		return err
 	}

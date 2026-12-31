@@ -12,7 +12,7 @@ import (
 
 func TestTheOwnerHearsOnceOfARepeatedRepair(t *testing.T) {
 	ctx := t.Context()
-	t.Setenv("BRIGHT_PANE_ID", "")
+	t.Setenv("MABUCHII_PANE_ID", "")
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)

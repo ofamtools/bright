@@ -272,7 +272,7 @@ type runFileDTO struct {
 }
 
 // saveRun atomically writes a complete ReplayRun/1 JSON snapshot (including full untruncated
-// output for every step) to ~/.bright/replays/<slug>-<YYYYMMDD-HHMMSS>.json.
+// output for every step) to ~/.mabuchii/replays/<slug>-<YYYYMMDD-HHMMSS>.json.
 func (s *replaySession) saveRun(now time.Time) (string, error) {
 	if now.IsZero() {
 		now = time.Now()
@@ -283,7 +283,7 @@ func (s *replaySession) saveRun(now time.Time) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		dir = filepath.Join(home, ".bright", "replays")
+		dir = filepath.Join(home, ".mabuchii", "replays")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err

@@ -663,7 +663,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Waiting agent pane ID (defaults to $BRIGHT_PANE_ID)"
+          "description": "Waiting agent pane ID (defaults to $MABUCHII_PANE_ID)"
         },
         {
           "targetKind": "lane",

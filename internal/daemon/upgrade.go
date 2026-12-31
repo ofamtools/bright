@@ -23,7 +23,7 @@ import (
 // EnvDaemonHandoff points a freshly exec'd daemon binary at its mode-0600 JSON
 // state handoff file so it inherits the Unix socket listener and every live PTY
 // master FD without killing any running panes or child processes.
-const EnvDaemonHandoff = "BRIGHT_DAEMON_HANDOFF"
+const EnvDaemonHandoff = "MABUCHII_DAEMON_HANDOFF"
 
 // startWithin is how long a new daemon may take until it answers. One that ends is noticed at once.
 const startWithin = 30 * time.Second
@@ -395,6 +395,11 @@ func (s *Server) takeHandoffPath() string {
 	if hp != "" {
 		// Clear immediately so newly spawned child panes never inherit the handoff path.
 		_ = os.Unsetenv(EnvDaemonHandoff)
+		return hp
+	}
+	// Bootstrap fallback for upgrading from v0.3.372, which passes BRIGHT_DAEMON_HANDOFF.
+	if hp = strings.TrimSpace(os.Getenv("BRIGHT_DAEMON_HANDOFF")); hp != "" {
+		_ = os.Unsetenv("BRIGHT_DAEMON_HANDOFF")
 	}
 	return hp
 }
@@ -407,7 +412,7 @@ func loadHandoff(path string) (*daemonHandoff, error) {
 
 func adoptUnixListener(fd int) (net.Listener, error) {
 	syscall.CloseOnExec(fd)
-	f := os.NewFile(uintptr(fd), "bright-unix-listener")
+	f := os.NewFile(uintptr(fd), "mabuchii-unix-listener")
 	if f == nil {
 		return nil, fmt.Errorf("invalid inherited unix listener fd %d", fd)
 	}
@@ -470,7 +475,7 @@ func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, pane
 		return "", nil, 0, fmt.Errorf("marshal daemon handoff: %w", err)
 	}
 
-	handoffPath = filepath.Join(filepath.Dir(sockPath), fmt.Sprintf("bright-handoff-%d-%d.json", os.Getpid(), time.Now().UnixNano()))
+	handoffPath = filepath.Join(filepath.Dir(sockPath), fmt.Sprintf("mabuchii-handoff-%d-%d.json", os.Getpid(), time.Now().UnixNano()))
 	if err := os.WriteFile(handoffPath, raw, 0o600); err != nil {
 		for _, f := range keepFiles {
 			_ = f.Close()
@@ -662,7 +667,7 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 
 	env := make([]string, 0, len(os.Environ())+1)
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, EnvDaemonHandoff+"=") {
+		if strings.HasPrefix(kv, EnvDaemonHandoff+"=") || strings.HasPrefix(kv, "BRIGHT_DAEMON_HANDOFF=") {
 			continue
 		}
 		env = append(env, kv)

@@ -17,7 +17,7 @@ Design: `docs/designs/view-record-design.html`.
 | `shape` | Where it is meant to go: `show` (a record page), `dots` (which linked records become dots), `lanes` (lane squares under a row), `part` (a piece for `use`), `card` (a closed card of Tasks > Turns), `open` (the same record in an open card), `feed`, `line`, `answer` and `title` (see Where a turn is shown), or your own word. |
 | `template` | For the shape `show`: `stack` (one column, the default) or `nav` (its sections in a list on the left, the content beside it, as on the Prototypes page). |
 | `layout` | One node. Everything else is nodes inside it. |
-| `builtin`, `seeded`, `nounDefault` | Set on built-ins. A built-in you have not edited is refreshed when bright changes it; one you have edited is never overwritten. |
+| `builtin`, `seeded`, `nounDefault` | Set on built-ins. A built-in you have not edited is refreshed when Mabuchii changes it; one you have edited is never overwritten. |
 
 Which view draws a record: the place's own `use`, then `noun.views[shape]`, then
 `record.<shape>` if that view exists (e.g. `record.dots` for `dots`), or `record.show`.

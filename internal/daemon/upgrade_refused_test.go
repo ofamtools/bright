@@ -15,9 +15,9 @@ import (
 // Whatever is wrong with the new binary, the programs in the panes go on, and the owner reads
 // why the daemon is the old one.
 func TestFailedUpgradeKeepsThePanes(t *testing.T) {
-	t.Setenv("BRIGHT_NO_WEB", "1")
-	t.Setenv("BRIGHT_NO_EXEC", "1")
-	dir, err := os.MkdirTemp("/tmp", "bright-ref-*") // a socket path has to be short
+	t.Setenv("MABUCHII_NO_WEB", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
+	dir, err := os.MkdirTemp("/tmp", "mabuchii-ref-*") // a socket path has to be short
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestFailedUpgradeKeepsThePanes(t *testing.T) {
 	if err := syscall.Kill(pid, 0); err != nil {
 		t.Fatalf("the program of the pane: %v", err)
 	}
-	if left, _ := filepath.Glob(in("bright-handoff-*")); len(left) > 0 {
+	if left, _ := filepath.Glob(in("mabuchii-handoff-*")); len(left) > 0 {
 		t.Errorf("left on the disk: %v", left)
 	}
 }

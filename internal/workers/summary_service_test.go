@@ -65,7 +65,7 @@ func TestSummaryLoadConfigSettings(t *testing.T) {
 func TestSummaryAgentJSONModeAndLifecycleTracking(t *testing.T) {
 	ctx := context.Background()
 	st := openSummaryTestStore(t)
-	t.Setenv("BRIGHT_TEST_EXEC_SUMMARY", "1")
+	t.Setenv("MABUCHII_TEST_EXEC_SUMMARY", "1")
 	setSummarySetting(t, st, "summary.mode", "agent")
 	setSummarySetting(t, st, "summary.harness", "claude")
 	setSummarySetting(t, st, "summary.model", "haiku")
@@ -140,7 +140,7 @@ func TestSummaryAgentJSONModeAndLifecycleTracking(t *testing.T) {
 func TestSummaryMCPWriteModePreservesDirectWrites(t *testing.T) {
 	ctx := context.Background()
 	st := openSummaryTestStore(t)
-	t.Setenv("BRIGHT_TEST_EXEC_SUMMARY", "1")
+	t.Setenv("MABUCHII_TEST_EXEC_SUMMARY", "1")
 	setSummarySetting(t, st, "summary.mode", "agent")
 	setSummarySetting(t, st, "summary.harness", "codex")
 	setSummarySetting(t, st, "summary.write_mode", "mcp")
@@ -191,7 +191,7 @@ func TestSummaryMCPWriteModePreservesDirectWrites(t *testing.T) {
 func TestSummarySavedPromptLookupAndModelOverride(t *testing.T) {
 	ctx := context.Background()
 	st := openSummaryTestStore(t)
-	t.Setenv("BRIGHT_TEST_EXEC_SUMMARY", "1")
+	t.Setenv("MABUCHII_TEST_EXEC_SUMMARY", "1")
 	setSummarySetting(t, st, "summary.mode", "agent")
 	setSummarySetting(t, st, "summary.harness", "claude")
 	setSummarySetting(t, st, "summary.model", "haiku")
@@ -256,7 +256,7 @@ func TestSummarySavedPromptLookupAndModelOverride(t *testing.T) {
 func TestSummaryFailureAndTimeoutFallbackNeverLoseData(t *testing.T) {
 	ctx := context.Background()
 	st := openSummaryTestStore(t)
-	t.Setenv("BRIGHT_TEST_EXEC_SUMMARY", "1")
+	t.Setenv("MABUCHII_TEST_EXEC_SUMMARY", "1")
 	setSummarySetting(t, st, "summary.mode", "agent")
 	setSummarySetting(t, st, "summary.harness", "claude")
 
@@ -310,7 +310,7 @@ func TestSummaryFailureAndTimeoutFallbackNeverLoseData(t *testing.T) {
 
 func TestSummaryExecAgentCLIHappyTimeoutAndMissingBinary(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	t.Setenv("MABUCHII_NO_EXEC", "")
 
 	binDir := t.TempDir()
 	argsLog := filepath.Join(binDir, "args.log")
@@ -319,7 +319,7 @@ func TestSummaryExecAgentCLIHappyTimeoutAndMissingBinary(t *testing.T) {
 	script := "#!/bin/sh\n" +
 		"[ \"$1\" = auth ] && exit 1\n" +
 		"printf '%s\\n' \"$@\" > '" + argsLog + "'\n" +
-		"printf 'ENV_REPORT=%s\\n' \"$BRIGHT_SUMMARY_REPORT_ID\" >> '" + argsLog + "'\n" +
+		"printf 'ENV_REPORT=%s\\n' \"$MABUCHII_SUMMARY_REPORT_ID\" >> '" + argsLog + "'\n" +
 		"cat <<'EOF'\n" +
 		`{"type":"result","is_error":false,"result":"{\"title\":\"CLI OK\",\"summary\":\"Headless CLI succeeded.\",\"nextStep\":\"Done\"}"}` + "\n" +
 		"EOF\n"
@@ -334,7 +334,7 @@ func TestSummaryExecAgentCLIHappyTimeoutAndMissingBinary(t *testing.T) {
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	st := openSummaryTestStore(t)
-	t.Setenv("BRIGHT_TEST_EXEC_SUMMARY", "1")
+	t.Setenv("MABUCHII_TEST_EXEC_SUMMARY", "1")
 	setSummarySetting(t, st, "summary.mode", "agent")
 	setSummarySetting(t, st, "summary.harness", "claude")
 	setSummarySetting(t, st, "summary.model", "haiku")
@@ -384,17 +384,17 @@ func TestSummaryExecAgentCLIHappyTimeoutAndMissingBinary(t *testing.T) {
 		t.Fatalf("expected missing binary failure fallback, got %+v", resMissing)
 	}
 
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	resNoExec, err := Summarize(ctx, st, SummaryRequest{
 		Scope:    domain.SummaryScopeProject,
 		TargetID: proj.ID,
 		Harness:  "claude",
 	})
 	if err != nil {
-		t.Fatalf("BRIGHT_NO_EXEC fallback failed: %v", err)
+		t.Fatalf("MABUCHII_NO_EXEC fallback failed: %v", err)
 	}
-	if resNoExec.Status != domain.SummaryStatusFailed || !resNoExec.Fallback || !strings.Contains(resNoExec.Error, "BRIGHT_NO_EXEC") {
-		t.Fatalf("expected BRIGHT_NO_EXEC fallback, got %+v", resNoExec)
+	if resNoExec.Status != domain.SummaryStatusFailed || !resNoExec.Fallback || !strings.Contains(resNoExec.Error, "MABUCHII_NO_EXEC") {
+		t.Fatalf("expected MABUCHII_NO_EXEC fallback, got %+v", resNoExec)
 	}
 }
 
@@ -447,7 +447,7 @@ func TestSummaryMultiLevelScopesAndHeuristicOptOut(t *testing.T) {
 func TestSummaryAgentAutoTagsPropagationAndOptOut(t *testing.T) {
 	ctx := context.Background()
 	st := openSummaryTestStore(t)
-	t.Setenv("BRIGHT_TEST_EXEC_SUMMARY", "1")
+	t.Setenv("MABUCHII_TEST_EXEC_SUMMARY", "1")
 	setSummarySetting(t, st, "summary.mode", "agent")
 	setSummarySetting(t, st, "summary.harness", "claude")
 	setSummarySetting(t, st, "summary.auto_tag", true)

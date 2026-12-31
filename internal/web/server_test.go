@@ -29,7 +29,7 @@ import (
 )
 
 func TestWebServerEndpointsAndActions(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -217,7 +217,7 @@ func TestWebServerEndpointsAndActions(t *testing.T) {
 }
 
 func TestWebServerMDWebRoutes(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -366,7 +366,7 @@ func TestWebServerMDWebRoutes(t *testing.T) {
 }
 
 func TestWebServerFileStoreIndexPath(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "bright.db")
 	st, err := store.Open(dbPath)
@@ -423,7 +423,7 @@ func TestWebServerFileStoreIndexPath(t *testing.T) {
 }
 
 func TestWebAuthLoginFormAndPasswordSession(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -497,7 +497,7 @@ func TestWebAuthLoginFormAndPasswordSession(t *testing.T) {
 }
 
 func TestWebAllowedLocalRootsIncludesSavedDocumentsAndAttachments(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -570,7 +570,7 @@ func TestWebAllowedLocalRootsIncludesSavedDocumentsAndAttachments(t *testing.T) 
 }
 
 func TestWebUploadAndBidirectionalDownloadShelf(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -698,7 +698,7 @@ func TestWebUploadAndBidirectionalDownloadShelf(t *testing.T) {
 }
 
 func TestWebSelfSignedTLSAndLANHostOrigin(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "bright.db")
 	st, err := store.Open(dbPath)

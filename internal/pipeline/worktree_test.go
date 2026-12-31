@@ -11,7 +11,7 @@ import (
 
 func TestARunSaysWhereItsWorktreeBegan(t *testing.T) {
 	for name, value := range map[string]string{
-		"BRIGHT_NO_EXEC": "", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
+		"MABUCHII_NO_EXEC": "", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
 		"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@localhost", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@localhost",
 	} {
 		t.Setenv(name, value)

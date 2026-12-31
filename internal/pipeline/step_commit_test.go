@@ -259,7 +259,7 @@ func finished(t *testing.T, repo string) {
 	if got := gitIn(t, repo, "status", "--porcelain"); got != "M  theirs" {
 		t.Errorf("after that: %q", got)
 	}
-	if left, _ := filepath.Glob(filepath.Join(repo, ".git", "bright-commit.json*")); len(left) > 0 {
+	if left, _ := filepath.Glob(filepath.Join(repo, ".git", "mabuchii-commit.json*")); len(left) > 0 {
 		t.Errorf("left are %v", left)
 	}
 }
@@ -420,7 +420,8 @@ func TestACommitIsFinishedOnlyInItsOwnWorktree(t *testing.T) {
 }
 
 func TestOnlyGitItselfCountsAsAtWork(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	t.Setenv("MABUCHII_NO_EXEC", "")
+	t.Setenv("MAB_NO_EXEC", "")
 	top := filepath.Join(t.TempDir(), "caf\u00e9")
 	if err := os.Mkdir(top, 0o755); err != nil {
 		t.Fatal(err)
@@ -487,7 +488,7 @@ func TestACommitWithoutAKnownProcessStaysNoted(t *testing.T) {
 	repo := newRepo(t)
 	c := stepCommit{runner: defaultGitRunner, top: repo, gitDir: filepath.Join(repo, ".git")}
 	for _, began := range []time.Time{time.Now(), time.Now().Add(-commitLockWait - time.Minute)} {
-		if err := c.save(openCommit{Old: c.head(t.Context()), Message: "checkpoint", Temp: "/bright-step-none", Began: began}); err != nil {
+		if err := c.save(openCommit{Old: c.head(t.Context()), Message: "checkpoint", Temp: "/mabuchii-step-none", Began: began}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := c.finishEarlier(t.Context()); err != nil {

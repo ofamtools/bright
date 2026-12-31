@@ -12,7 +12,7 @@ import (
 
 func TestSyncStatusAndPurgeAreIdempotentAndSkipSymlinks(t *testing.T) {
 	home := t.TempDir()
-	stateDir := filepath.Join(home, ".local", "share", "bright")
+	stateDir := filepath.Join(home, ".local", "share", "mabuchii")
 
 	// Create detected tool dirs: .claude (with regular CLAUDE.md), .codex (with symlink AGENTS.md), .gemini (with regular GEMINI.md).
 	claudeDir := filepath.Join(home, ".claude")
@@ -34,7 +34,7 @@ func TestSyncStatusAndPurgeAreIdempotentAndSkipSymlinks(t *testing.T) {
 		t.Fatalf("symlink: %v", err)
 	}
 
-	opts := Options{HomeDir: home, StateDir: stateDir, BrightBin: "/usr/local/bin/bright"}
+	opts := Options{HomeDir: home, StateDir: stateDir, MabuchiiBin: "/usr/local/bin/mabu"}
 
 	// 1. Sync installs SKILL.md into all 4 skill dirs + inserts marker into regular instruction files, skipping symlink.
 	rep1, err := Sync(opts)
@@ -57,7 +57,7 @@ func TestSyncStatusAndPurgeAreIdempotentAndSkipSymlinks(t *testing.T) {
 	if raw, _ := os.ReadFile(symlinkTarget); string(raw) != "# Tracked Hub Rules\n" {
 		t.Fatalf("symlink target was mutated: %q", string(raw))
 	}
-	// Verify user content preserved alongside bright marker.
+	// Verify user content preserved alongside mabuchii marker.
 	if raw, _ := os.ReadFile(claudeMD); !strings.Contains(string(raw), "# User Claude Rules") || !strings.Contains(string(raw), markerBegin) {
 		t.Fatalf("unexpected CLAUDE.md: %q", string(raw))
 	}
@@ -86,7 +86,36 @@ func TestSyncStatusAndPurgeAreIdempotentAndSkipSymlinks(t *testing.T) {
 		t.Fatalf("expected purge changed=true synced=false, got %+v", pRep)
 	}
 	if raw, _ := os.ReadFile(claudeMD); strings.Contains(string(raw), markerBegin) || !strings.Contains(string(raw), "# User Claude Rules") {
-		t.Fatalf("purge should remove only bright block, got %q", string(raw))
+		t.Fatalf("purge should remove only mabuchii block, got %q", string(raw))
+	}
+}
+
+func TestSyncMigratesLegacyBrightMarkerBlockWithoutDuplicates(t *testing.T) {
+	home := t.TempDir()
+	claudeDir := filepath.Join(home, ".claude")
+	if err := os.MkdirAll(claudeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	claudeMD := filepath.Join(claudeDir, "CLAUDE.md")
+	initial := "# User Rules\n\n<!-- bright:begin -->\n## Bright Live Guidance\nold text\n<!-- bright:end -->\n\n# Footer\n"
+	if err := os.WriteFile(claudeMD, []byte(initial), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{HomeDir: home, StateDir: filepath.Join(home, ".local", "share", "mabuchii"), MabuchiiBin: "/usr/local/bin/mabu"}
+	rep, err := Sync(opts)
+	if err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if !rep.Changed {
+		t.Fatalf("expected changed=true on legacy marker migration")
+	}
+	raw, _ := os.ReadFile(claudeMD)
+	got := string(raw)
+	if strings.Contains(got, legacyMarkerBegin) || strings.Contains(got, legacyMarkerEnd) {
+		t.Fatalf("legacy bright marker still present:\n%s", got)
+	}
+	if strings.Count(got, markerBegin) != 1 || !strings.Contains(got, "# User Rules") || !strings.Contains(got, "# Footer") {
+		t.Fatalf("unexpected migrated CLAUDE.md:\n%s", got)
 	}
 }
 
@@ -107,7 +136,7 @@ func TestFormatPrimeIncludesTaskTreeAndLinkedPages(t *testing.T) {
 	})
 
 	out := FormatPrime(ctx, st, "pane-123", tk.ID)
-	for _, want := range []string{"pane-123", "Ship Custom Pages", "Architecture Overview", "bright page create", "bright skill"} {
+	for _, want := range []string{"pane-123", "Ship Custom Pages", "Architecture Overview", "mabu page create", "mabu skill"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("prime output missing %q:\n%s", want, out)
 		}
@@ -115,12 +144,12 @@ func TestFormatPrimeIncludesTaskTreeAndLinkedPages(t *testing.T) {
 }
 
 func TestSkillAndPrimeInformAgentOfCurrentProjectAndContext(t *testing.T) {
-	for _, want := range []string{"$BRIGHT_PROJECT_ID", "bright project context", "project.context", "important context"} {
+	for _, want := range []string{"$MABUCHII_PROJECT_ID", "mabu project context", "project.context", "important context"} {
 		if !strings.Contains(SkillMarkdown, want) {
 			t.Errorf("SkillMarkdown missing %q", want)
 		}
 	}
-	for _, want := range []string{"BRIGHT_PROJECT_ID", "bright project context", "project.context"} {
+	for _, want := range []string{"MABUCHII_PROJECT_ID", "mabu project context", "project.context"} {
 		if !strings.Contains(PrimePointerBlock, want) {
 			t.Errorf("PrimePointerBlock missing %q", want)
 		}
@@ -135,9 +164,9 @@ func TestSkillAndPrimeInformAgentOfCurrentProjectAndContext(t *testing.T) {
 	_ = store.SeedDefaults(ctx, st)
 
 	proj, _ := st.Create(ctx, "project", "proj-core", map[string]any{
-		"title":       "Bright Core",
+		"title":       "Mabuchii Core",
 		"icon":        "◈",
-		"cwd":         "/tmp/bright-core",
+		"cwd":         "/tmp/mabuchii-core",
 		"description": "Zero-lag TUI agent orchestrator",
 	})
 	parentTask, _ := st.Create(ctx, "task", "tk-parent", map[string]any{"title": "Epic", "projectId": proj.ID})
@@ -150,13 +179,13 @@ func TestSkillAndPrimeInformAgentOfCurrentProjectAndContext(t *testing.T) {
 	_, _ = st.Relate(ctx, parentTask.Ref(), "in_project", proj.Ref(), nil)
 	_, _ = st.Relate(ctx, ctxItem.Ref(), "in_project", proj.Ref(), nil)
 
-	// Resolves project through parent task chain even when BRIGHT_PROJECT_ID is unset!
+	// Resolves project through parent task chain even when MABUCHII_PROJECT_ID is unset!
 	out := FormatPrimeFor(ctx, st, "pane-77", childTask.ID, "")
 	for _, want := range []string{
 		"proj-core",
-		"Bright Core",
-		"/tmp/bright-core",
-		"bright project context --id proj-core",
+		"Mabuchii Core",
+		"/tmp/mabuchii-core",
+		"mabu project context --id proj-core",
 		"project.context",
 		"Encapsulation Rules",
 	} {
@@ -168,15 +197,15 @@ func TestSkillAndPrimeInformAgentOfCurrentProjectAndContext(t *testing.T) {
 
 func TestSkillAndPrimeIncludeOwnerQALoggingGuidance(t *testing.T) {
 	for _, want := range []string{
-		"bright decision ask",
+		"mabu decision ask",
 		"--recommended",
 		"exact words",
 		"My Questions",
 		"questionKind",
 		"my_question",
 		"for_me",
-		"bright question ask",
-		"bright record create --kind question",
+		"mabu question ask",
+		"mabu record create --kind question",
 		"question.ask",
 		"never counts as waiting",
 	} {
@@ -184,7 +213,7 @@ func TestSkillAndPrimeIncludeOwnerQALoggingGuidance(t *testing.T) {
 			t.Errorf("SkillMarkdown missing %q", want)
 		}
 	}
-	for _, want := range []string{"My Questions", "my_question", "bright question ask", "bright record create --kind question"} {
+	for _, want := range []string{"My Questions", "my_question", "mabu question ask", "mabu record create --kind question"} {
 		if !strings.Contains(PrimePointerBlock, want) {
 			t.Errorf("PrimePointerBlock missing %q", want)
 		}
@@ -200,11 +229,11 @@ func TestSkillAndPrimeIncludeOwnerQALoggingGuidance(t *testing.T) {
 
 	out := FormatPrime(ctx, st, "pane-qa", "")
 	for _, want := range []string{
-		"bright decision ask",
+		"mabu decision ask",
 		"my_question",
 		"My Questions",
-		"bright question ask",
-		"bright record create --kind question",
+		"mabu question ask",
+		"mabu record create --kind question",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("FormatPrime missing %q:\n%s", want, out)
@@ -214,7 +243,7 @@ func TestSkillAndPrimeIncludeOwnerQALoggingGuidance(t *testing.T) {
 
 func TestSkillAndPrimeIncludeLaneTrackingGuidance(t *testing.T) {
 	for _, want := range []string{
-		"$BRIGHT_LANE_ID",
+		"$MABUCHII_LANE_ID",
 		"Make Sure You Fill Out",
 		"lane.orchestratorPaneId",
 		"lane.paneId",
@@ -249,7 +278,8 @@ func TestSkillAndPrimeIncludeLaneTrackingGuidance(t *testing.T) {
 	})
 	_, _ = st.Create(ctx, "pane", "pane-worker-1", map[string]any{"title": "Worker", "laneId": "lane-prime-sub"})
 
-	t.Setenv("BRIGHT_LANE_ID", "")
+	t.Setenv("MABUCHII_LANE_ID", "")
+	t.Setenv("MAB_LANE_ID", "")
 	out := FormatPrime(ctx, st, "pane-worker-1", "")
 	for _, want := range []string{
 		"lane-prime-sub",

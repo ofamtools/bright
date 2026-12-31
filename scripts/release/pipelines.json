@@ -35,7 +35,7 @@
           "id": "out-prep",
           "name": "Fetch, merge branch, and pick next tag",
           "stepKind": "shell",
-          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && perl -e 'alarm 120; exec @ARGV' git fetch --quiet origin && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release/serial-prep.sh\" {{out-take.entryIds}} {{out-take.branches}} {{out-take.commits}}"
+          "command": "mkdir -p \"$MABUCHII_ARTIFACTS_DIR/from-main\" && perl -e 'alarm 120; exec @ARGV' git fetch --quiet origin && git archive origin/main scripts | tar -x -C \"$MABUCHII_ARTIFACTS_DIR/from-main\" && \"$MABUCHII_ARTIFACTS_DIR/from-main/scripts/release/serial-prep.sh\" {{out-take.entryIds}} {{out-take.branches}} {{out-take.commits}}"
         },
         {
           "id": "out-test",
@@ -47,26 +47,26 @@
           "id": "out-write-news",
           "name": "Build deterministic changelog news",
           "stepKind": "shell",
-          "command": "if [ -f \"$BRIGHT_ARTIFACTS_DIR/given-back\" ]; then printf '{\"summary\": \"\"}\\n'; else \"{{out-prep.scripts}}\"/plain-news.sh {{out-take.titles}} {{out-take.texts}} >\"$BRIGHT_ARTIFACTS_DIR/news.json\" && jq -c '{summary}' \"$BRIGHT_ARTIFACTS_DIR/news.json\"; fi"
+          "command": "if [ -f \"$MABUCHII_ARTIFACTS_DIR/given-back\" ]; then printf '{\"summary\": \"\"}\\n'; else \"{{out-prep.scripts}}\"/plain-news.sh {{out-take.titles}} {{out-take.texts}} >\"$MABUCHII_ARTIFACTS_DIR/news.json\" && jq -c '{summary}' \"$MABUCHII_ARTIFACTS_DIR/news.json\"; fi"
         },
         {
           "id": "out-ship",
           "name": "Commit news, build, sign, and push",
           "stepKind": "shell",
-          "command": "\"{{out-prep.scripts}}\"/serial-ship.sh {{queueId}} {{out-prep.folder}} {{out-prep.commit}} {{out-prep.tag}} \"$BRIGHT_ARTIFACTS_DIR/news.json\" {{out-prep.merged}} {{out-prep.commits}} {{out-take.titles}} {{out-take.texts}}"
+          "command": "\"{{out-prep.scripts}}\"/serial-ship.sh {{queueId}} {{out-prep.folder}} {{out-prep.commit}} {{out-prep.tag}} \"$MABUCHII_ARTIFACTS_DIR/news.json\" {{out-prep.merged}} {{out-prep.commits}} {{out-take.titles}} {{out-take.texts}}"
         },
         {
           "id": "out-install",
           "name": "Install binary and upgrade daemon",
           "stepKind": "shell",
-          "command": "if [ -f \"$BRIGHT_ARTIFACTS_DIR/shipped.json\" ]; then tag=$(jq -r '.tag // \"\"' \"$BRIGHT_ARTIFACTS_DIR/shipped.json\"); program=$(jq -r '.program // \"\"' \"$BRIGHT_ARTIFACTS_DIR/shipped.json\"); scripts=$(jq -r '.scripts // \"\"' \"$BRIGHT_ARTIFACTS_DIR/shipped.json\"); \"$scripts/serial-install.sh\" \"$tag\" \"$program\"; else printf '{\"version\": \"\"}\\n'; fi"
+          "command": "if [ -f \"$MABUCHII_ARTIFACTS_DIR/shipped.json\" ]; then tag=$(jq -r '.tag // \"\"' \"$MABUCHII_ARTIFACTS_DIR/shipped.json\"); program=$(jq -r '.program // \"\"' \"$MABUCHII_ARTIFACTS_DIR/shipped.json\"); scripts=$(jq -r '.scripts // \"\"' \"$MABUCHII_ARTIFACTS_DIR/shipped.json\"); \"$scripts/serial-install.sh\" \"$tag\" \"$program\"; else printf '{\"version\": \"\"}\\n'; fi"
         }
       ]
     },
     {
       "id": "update-what-runs",
       "title": "Update what runs",
-      "description": "Standalone daemon upgrade helper invoked when the owner reloads a window mid-release (daemon.update_pipeline). Ensures mab/mabuchii/bright symlinks, hands panes to the installed daemon, and verifies it answers.",
+      "description": "Standalone daemon upgrade helper invoked when the owner reloads a window mid-release (daemon.update_pipeline). Ensures mab/mabuchii symlinks, hands panes to the installed daemon, and verifies it answers.",
       "runs": "alone",
       "afterRestart": "again",
       "restartTimes": 1,
@@ -76,7 +76,7 @@
           "id": "load-upgrade",
           "name": "Link aliases, upgrade daemon, and verify",
           "stepKind": "shell",
-          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release/upgrade-running.sh\""
+          "command": "mkdir -p \"$MABUCHII_ARTIFACTS_DIR/from-main\" && git archive origin/main scripts | tar -x -C \"$MABUCHII_ARTIFACTS_DIR/from-main\" && \"$MABUCHII_ARTIFACTS_DIR/from-main/scripts/release/upgrade-running.sh\""
         },
         {
           "id": "load-tell",
@@ -103,7 +103,7 @@
           "id": "try-scripts",
           "name": "Scripts of the last release",
           "stepKind": "shell",
-          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && printf '{\"folder\": \"%s\"}' \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release\""
+          "command": "mkdir -p \"$MABUCHII_ARTIFACTS_DIR/from-main\" && git archive origin/main scripts | tar -x -C \"$MABUCHII_ARTIFACTS_DIR/from-main\" && printf '{\"folder\": \"%s\"}' \"$MABUCHII_ARTIFACTS_DIR/from-main/scripts/release\""
         },
         {
           "id": "try-sign",
@@ -117,7 +117,7 @@
   ],
   "queues": [
     {
-      "id": "bright-goes-out",
+      "id": "mabuchii-goes-out",
       "title": "Release Mabuchii",
       "description": "Deterministic 6-step serial release queue: takes 1 branch at a time with zero LLM steps, generates changelog news from hand-ins, and on a merge clash or a real problem gives the branch back with forward-moving instructions before advancing to the next branch. Small failures and crossed limits go out, and are repaired in a later release.",
       "starts": "at_once",

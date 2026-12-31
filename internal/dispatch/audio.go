@@ -26,7 +26,7 @@ func (d *Dispatcher) audioService() *audio.Service {
 			}
 		}
 		if dir == "" {
-			dir = filepath.Join(os.TempDir(), "bright-dictations")
+			dir = filepath.Join(os.TempDir(), "mabuchii-dictations")
 		}
 		d.audio = audio.NewService(dir)
 	}

@@ -117,7 +117,7 @@
         "actionId": "ui.page.goto",
         "actionArgs": {"page": "queues"},
         "order": 60,
-        "steps": "1. Open Queues and inspect 'Release Mabuchii' (bright-goes-out).\n2. Verify the queue is unheld, uses 1-branch serial limits, and completed runs show all 6 deterministic steps passed.",
+        "steps": "1. Open Queues and inspect 'Release Mabuchii' (mabuchii-goes-out).\n2. Verify the queue is unheld, uses 1-branch serial limits, and completed runs show all 6 deterministic steps passed.",
         "expected": "Branches flow through take -> prep -> test -> plain-news -> ship -> install without LLM hangs, and clashes bounce cleanly with forward-moving prompts."
       }
     }

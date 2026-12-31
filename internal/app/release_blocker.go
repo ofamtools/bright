@@ -84,7 +84,7 @@ func (a *App) releaseQueue(id string) (domain.Record, bool) {
 }
 
 // releaseBlocker inspects live cached queues, entries, release runs, and version status to report
-// whether anything is blocking Bright/Mabuchii from releasing.
+// whether anything is blocking Mabuchii from releasing.
 func (a *App) releaseBlocker() (releaseBlocker, bool) {
 	if !a.ui.settingBool(releaseBlockerAlertSetting, true) {
 		a.daemonBlockerSince = time.Time{}
@@ -230,7 +230,7 @@ func (a *App) clearReleaseBlockerProps(queueID string) {
 func (a *App) openReleaseBlockerFix() {
 	b, blocked := a.releaseBlocker()
 	if !blocked {
-		a.ui.setStatus("No active release blocker — Bright/Mabuchii is clear to release", false)
+		a.ui.setStatus("No active release blocker — Mabuchii is clear to release", false)
 		return
 	}
 	if b.kind == "daemon" {
@@ -331,7 +331,7 @@ func (a *App) applyReleaseBlockerFix(b releaseBlocker, choice string) {
 		}
 		a.ui.setStatus(done, false)
 	case "spawn_fix_agent":
-		prompt := fmt.Sprintf("Fix the Mabuchii/Bright release blocker and get releases moving again.\n\nBlocker (%s): %s\nQueue: %s", b.kind, b.reason, b.queueID)
+		prompt := fmt.Sprintf("Fix the Mabuchii release blocker and get releases moving again.\n\nBlocker (%s): %s\nQueue: %s", b.kind, b.reason, b.queueID)
 		if b.runID != "" {
 			prompt += "\nFailed run: " + b.runID
 		}

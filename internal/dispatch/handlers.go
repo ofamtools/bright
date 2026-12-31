@@ -221,12 +221,12 @@ func ParseAppSendArgs(args map[string]any) ([]keymap.Key, error) {
 	return keymap.ParseKeySequence(tokens, text)
 }
 
-// AllowExec lets this process run external OS commands. Only main of cmd/bright calls it, so
+// AllowExec lets this process run external OS commands. Only main of cmd/mabu calls it, so
 // the tests of every package leave the real machine alone.
 func AllowExec() { workers.AllowExec() }
 
 // noExec reports whether external OS commands (open/xdg-open/gh) must be suppressed:
-// BRIGHT_NO_EXEC decides with 1 or 0, and without it only a process that called AllowExec may.
+// MABUCHII_NO_EXEC decides with 1 or 0, and without it only a process that called AllowExec may.
 func noExec() bool { return workers.NoExec() }
 
 func openOSAsync(target string) {

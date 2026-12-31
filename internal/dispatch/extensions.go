@@ -47,10 +47,10 @@ type ExtensionExecResult struct {
 	Duration time.Duration `json:"duration"`
 }
 
-// ExtensionExecRunner executes a bright-* extension binary or a cli_action command.
+// ExtensionExecRunner executes a mabuchii-* extension binary or a cli_action command.
 type ExtensionExecRunner func(ctx context.Context, req ExtensionExecRequest) (ExtensionExecResult, error)
 
-// ExtensionDiscoveryReport summarizes a PATH scan for executable bright-* binaries.
+// ExtensionDiscoveryReport summarizes a PATH scan for executable mabuchii-* binaries.
 type ExtensionDiscoveryReport struct {
 	Extensions   []domain.ExtensionSpec `json:"extensions"`
 	CLIActions   []domain.CLIActionSpec `json:"cliActions,omitempty"`
@@ -102,7 +102,7 @@ func extensionErrorSpec(binary, path, nowStr, errMsg string) domain.ExtensionSpe
 }
 
 // DiscoverPATHExtensions scans pathDirs (defaults to filepath.SplitList(os.Getenv("PATH")))
-// for executable `bright-*` binaries, invokes `<bin> catalog` with a 2s timeout per binary,
+// for executable `mabuchii-*` binaries, invokes `<bin> catalog` with a 2s timeout per binary,
 // and parses the returned JSON action catalog into normalized ExtensionSpec + CLIActionSpec values.
 func DiscoverPATHExtensions(ctx context.Context, pathDirs []string, runner ExtensionExecRunner) (ExtensionDiscoveryReport, error) {
 	return discoverPATHExtensionsWithTimeout(ctx, pathDirs, runner, defaultExtensionDiscoveryTimeout)
@@ -257,7 +257,7 @@ func (d *Dispatcher) CLIActionSpecs(ctx context.Context) []catalog.ActionSpec {
 	return out
 }
 
-// SyncDiscoveredExtensions scans pathDirs for bright-* binaries and upserts `extension` and `cli_action` records.
+// SyncDiscoveredExtensions scans pathDirs for mabuchii-* binaries and upserts `extension` and `cli_action` records.
 func (d *Dispatcher) SyncDiscoveredExtensions(ctx context.Context, pathDirs []string, runner ExtensionExecRunner, syncActions bool) (ExtensionDiscoveryReport, []domain.Record, []domain.Record, error) {
 	return d.syncDiscoveredExtensionsWithTimeout(ctx, pathDirs, runner, syncActions, defaultExtensionDiscoveryTimeout)
 }
@@ -352,7 +352,7 @@ func (d *Dispatcher) handleExtensionDiscover(ctx context.Context, args map[strin
 	}
 	msg := fmt.Sprintf("Discovered %d extension(s), synced %d CLI action(s)", len(extRecs), len(cliRecs))
 	if report.SkippedExec {
-		msg = "Extension discovery skipped execution (BRIGHT_NO_EXEC=1)"
+		msg = "Extension discovery skipped execution (MABUCHII_NO_EXEC=1)"
 	} else if len(report.Errors) > 0 {
 		msg = fmt.Sprintf("%s (%d error(s))", msg, len(report.Errors))
 	}
@@ -505,7 +505,7 @@ func (d *Dispatcher) handleExtensionRun(ctx context.Context, args map[string]any
 		timeout:        resolveTimeoutArg(args, 0),
 		execReq: ExtensionExecRequest{
 			Binary: binExec, Args: []string{execAction, argsJSON}, Cwd: cwd, Stdin: argsJSON,
-			Env: map[string]string{"BRIGHT_EXTENSION_ID": extSpec.ID, "BRIGHT_EXTENSION_ACTION": execAction, "BRIGHT_EXTENSION_ARGS": argsJSON},
+			Env: map[string]string{"MABUCHII_EXTENSION_ID": extSpec.ID, "MABUCHII_EXTENSION_ACTION": execAction, "MABUCHII_EXTENSION_ARGS": argsJSON},
 		},
 		data: map[string]any{"extensionId": extSpec.ID, "binary": extSpec.Binary, "action": execAction, "args": callArgs},
 		meta: map[string]any{"extensionId": extSpec.ID, "action": execAction},
@@ -545,7 +545,7 @@ func (d *Dispatcher) handleCLIActionRun(ctx context.Context, args map[string]any
 		okMsgPrefix:  spec.Title,
 		snippetLabel: spec.Title,
 		timeout:      resolveTimeoutArg(args, spec.TimeoutSeconds),
-		execReq:      ExtensionExecRequest{Command: expandedCmd, Cwd: cwd, Env: map[string]string{"BRIGHT_CLI_ACTION_ID": spec.ActionID}},
+		execReq:      ExtensionExecRequest{Command: expandedCmd, Cwd: cwd, Env: map[string]string{"MABUCHII_CLI_ACTION_ID": spec.ActionID}},
 		data:         map[string]any{"id": rec.ID, "actionId": spec.ActionID, "title": spec.Title, "command": spec.Command, "expandedCommand": expandedCmd},
 		meta:         map[string]any{"cliActionId": rec.ID, "actionId": spec.ActionID, "expandedCommand": expandedCmd},
 	})

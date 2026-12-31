@@ -96,7 +96,7 @@ func commandEnv(step StepSpec, env []string) []string {
 	all := append(os.Environ(), env...)
 	if step.CleanEnv {
 		all = slices.DeleteFunc(all, func(kv string) bool {
-			return strings.HasPrefix(kv, "BRIGHT_") || strings.HasPrefix(kv, "MAB_")
+			return strings.HasPrefix(kv, "MABUCHII_") || strings.HasPrefix(kv, "MAB_") || strings.HasPrefix(kv, "BRIGHT_")
 		})
 	}
 	return append(all, step.ValueEnv...)

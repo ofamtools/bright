@@ -222,7 +222,7 @@ func (q mergeQuestion) hasSamePatches(ctx context.Context, g gitDir, t target, b
 		return true, ""
 	}
 	// Squash: the checks below make objects, so they go to a scratch folder, not to the repo.
-	scratch, err := os.MkdirTemp("", "bright-git-")
+	scratch, err := os.MkdirTemp("", "mabuchii-git-")
 	if err != nil {
 		return false, ""
 	}

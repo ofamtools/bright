@@ -19,7 +19,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Pane that this is about (default: $BRIGHT_PANE_ID)"
+          "description": "Pane that this is about (default: $MABUCHII_PANE_ID)"
         },
         {
           "name": "files",
@@ -90,7 +90,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Pane that this is about (default: $BRIGHT_PANE_ID)"
+          "description": "Pane that this is about (default: $MABUCHII_PANE_ID)"
         },
         {
           "name": "new",
@@ -142,7 +142,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Pane that this is about (default: $BRIGHT_PANE_ID)"
+          "description": "Pane that this is about (default: $MABUCHII_PANE_ID)"
         }
       ]
     },
@@ -170,7 +170,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Pane that this is about (default: $BRIGHT_PANE_ID)"
+          "description": "Pane that this is about (default: $MABUCHII_PANE_ID)"
         }
       ]
     },
@@ -193,7 +193,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Pane that this is about (default: $BRIGHT_PANE_ID)"
+          "description": "Pane that this is about (default: $MABUCHII_PANE_ID)"
         }
       ]
     },

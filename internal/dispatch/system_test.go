@@ -18,7 +18,7 @@ import (
 
 // Right before a worktree goes, git says what is checked out there. The record can be old.
 func TestAWorktreeWithNewWorkStays(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	repo, tree := filepath.Join(t.TempDir(), "repo"), filepath.Join(t.TempDir(), "tree")
 	git := func(dir string, args ...string) {
 		t.Helper()
@@ -68,7 +68,7 @@ func TestAWorktreeWithNewWorkStays(t *testing.T) {
 
 // A pane can have subagents that work in worktrees it is not linked to.
 func TestAMergedWorktreeStaysWhileASubagentWorksInIt(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	dir := t.TempDir()
 	repo, tree := filepath.Join(dir, "repo"), filepath.Join(dir, "tree")
 	git := func(args ...string) {

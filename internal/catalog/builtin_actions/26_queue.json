@@ -61,7 +61,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Default: $BRIGHT_PANE_ID",
+          "description": "Default: $MABUCHII_PANE_ID",
           "mayBeGone": true
         },
         {
@@ -107,7 +107,7 @@
           "targetKind": "run",
           "name": "runId",
           "type": "ref",
-          "description": "Default: $BRIGHT_RUN_ID"
+          "description": "Default: $MABUCHII_RUN_ID"
         }
       ]
     },
@@ -135,7 +135,7 @@
           "targetKind": "run",
           "name": "runId",
           "type": "ref",
-          "description": "The run that took them. Default: $BRIGHT_RUN_ID"
+          "description": "The run that took them. Default: $MABUCHII_RUN_ID"
         },
         {
           "name": "reason",
@@ -175,7 +175,7 @@
           "targetKind": "run",
           "name": "runId",
           "type": "ref",
-          "description": "The run that took them. Default: $BRIGHT_RUN_ID"
+          "description": "The run that took them. Default: $MABUCHII_RUN_ID"
         }
       ]
     },
@@ -203,7 +203,7 @@
           "targetKind": "run",
           "name": "runId",
           "type": "ref",
-          "description": "The run that took them. Default: $BRIGHT_RUN_ID"
+          "description": "The run that took them. Default: $MABUCHII_RUN_ID"
         },
         {
           "name": "reason",

@@ -69,7 +69,7 @@ func runShellExec(ctx context.Context, cwd, command string) (ShellExecResult, er
 func defaultShellExecRunner(ctx context.Context, cwd, command string) (ShellExecResult, error) {
 	if domain.Env("NO_EXEC") == "1" {
 		return ShellExecResult{
-			Output:   "[BRIGHT_NO_EXEC=1] skipped execution of: " + command,
+			Output:   "[MABUCHII_NO_EXEC=1] skipped execution of: " + command,
 			ExitCode: 0,
 			Duration: 0,
 		}, nil

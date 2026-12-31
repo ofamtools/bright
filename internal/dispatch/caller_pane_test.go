@@ -50,7 +50,7 @@ func hasRel(rels []domain.Relation, from domain.Ref, edge string, to domain.Ref)
 func TestAutoAssociateCreatedRecordsWithCallerPane(t *testing.T) {
 	ctx := context.Background()
 	st, disp, pane, lane, turn := newCallerPaneTestEnv(t)
-	t.Setenv("BRIGHT_PANE_ID", pane.ID)
+	t.Setenv("MABUCHII_PANE_ID", pane.ID)
 
 	// 1. Checklist via record.create gets paneId + auto paneId relation + lane/turn has_artifact.
 	clRes, err := disp.Execute(ctx, "record.create", map[string]any{
@@ -134,7 +134,7 @@ func TestAutoAssociateCreatedRecordsWithCallerPane(t *testing.T) {
 		t.Fatalf("command paneId = %q, want %q", got, pane.ID)
 	}
 
-	// 5. Explicit paneId is preserved and not overwritten by $BRIGHT_PANE_ID.
+	// 5. Explicit paneId is preserved and not overwritten by $MABUCHII_PANE_ID.
 	otherPane, err := st.Create(ctx, "pane", "pane-other", map[string]any{"title": "Other Pane"})
 	if err != nil {
 		t.Fatalf("create other pane: %v", err)
@@ -160,7 +160,7 @@ func TestAutoAssociateCreatedRecordsWithCallerPane(t *testing.T) {
 		t.Fatalf("task paneId = %q, want empty", got)
 	}
 
-	// 7. Owner hand (TUI / Web UI) does NOT stamp $BRIGHT_PANE_ID.
+	// 7. Owner hand (TUI / Web UI) does NOT stamp $MABUCHII_PANE_ID.
 	disp.SetOwner(func() bool { return true })
 	ownerRes, err := disp.Execute(ctx, "record.create", map[string]any{
 		"kind":  "checklist",
@@ -184,8 +184,8 @@ func TestAutoAssociateCreatedRecordsWithCallerPane(t *testing.T) {
 		t.Fatalf("web checklist paneId = %q, want empty", got)
 	}
 
-	// 8. Non-existent $BRIGHT_PANE_ID stays hermetic (ignored).
-	t.Setenv("BRIGHT_PANE_ID", "pane-does-not-exist")
+	// 8. Non-existent $MABUCHII_PANE_ID stays hermetic (ignored).
+	t.Setenv("MABUCHII_PANE_ID", "pane-does-not-exist")
 	hermeticRes, err := disp.Execute(ctx, "record.create", map[string]any{
 		"kind":  "checklist",
 		"title": "Hermetic Checklist",
@@ -201,7 +201,7 @@ func TestAutoAssociateCreatedRecordsWithCallerPane(t *testing.T) {
 func TestQuestionsBelongToTheCallerPane(t *testing.T) {
 	ctx := t.Context()
 	st, disp, pane, _, _ := newCallerPaneTestEnv(t)
-	t.Setenv("BRIGHT_PANE_ID", pane.ID)
+	t.Setenv("MABUCHII_PANE_ID", pane.ID)
 	proj, err := st.Create(ctx, "project", "proj-caller", map[string]any{"title": "Caller Project"})
 	if err != nil {
 		t.Fatal(err)
@@ -231,7 +231,7 @@ func TestQuestionsBelongToTheCallerPane(t *testing.T) {
 func TestOnlyArtifactsAreLinkedToTheCallerPane(t *testing.T) {
 	ctx := t.Context()
 	st, disp, pane, lane, _ := newCallerPaneTestEnv(t)
-	t.Setenv("BRIGHT_PANE_ID", pane.ID)
+	t.Setenv("MABUCHII_PANE_ID", pane.ID)
 	// With a pane that is named, these keep it, and are still no artifacts of its lane.
 	for _, kind := range []string{"message", "schedule", "checklist_item", "step_signal", "draft", "run", "topic"} {
 		res, err := disp.Execute(ctx, "record.create", map[string]any{"kind": kind, "title": "Not an artifact", "props": map[string]any{"paneId": pane.ID}})
@@ -260,7 +260,7 @@ func TestOnlyArtifactsAreLinkedToTheCallerPane(t *testing.T) {
 
 func TestARunInTheBackgroundLeavesThePane(t *testing.T) {
 	st, _, pane, _, _ := newCallerPaneTestEnv(t)
-	t.Setenv("BRIGHT_PANE_ID", pane.ID)
+	t.Setenv("MABUCHII_PANE_ID", pane.ID)
 	eng := pipeline.NewEngine(st, nil, nil)
 	disp := New(st, catalog.NewDefault(), nil, eng)
 	defer eng.Stop(10 * time.Second)
@@ -284,8 +284,8 @@ func TestARunInTheBackgroundLeavesThePane(t *testing.T) {
 func TestTheProjectOfTheCallerPaneGoesBeforeTheActiveOne(t *testing.T) {
 	ctx := t.Context()
 	st, disp, pane, _, _ := newCallerPaneTestEnv(t)
-	t.Setenv("BRIGHT_PANE_ID", pane.ID)
-	t.Setenv("BRIGHT_PROJECT_ID", "")
+	t.Setenv("MABUCHII_PANE_ID", pane.ID)
+	t.Setenv("MABUCHII_PROJECT_ID", "")
 	for _, id := range []string{"proj-caller", "proj-active"} {
 		if _, err := st.Create(ctx, "project", id, map[string]any{"title": id}); err != nil {
 			t.Fatal(err)
@@ -329,7 +329,7 @@ func TestTheProjectOfTheCallerPaneGoesBeforeTheActiveOne(t *testing.T) {
 func TestAnUpdateDoesNotTakeARecordIntoTheCallerPane(t *testing.T) {
 	ctx := t.Context()
 	st, disp, pane, _, _ := newCallerPaneTestEnv(t)
-	t.Setenv("BRIGHT_PANE_ID", pane.ID)
+	t.Setenv("MABUCHII_PANE_ID", pane.ID)
 	proj, err := st.Create(ctx, "project", "proj-caller", map[string]any{"title": "Caller Project"})
 	if err != nil {
 		t.Fatal(err)

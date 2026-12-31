@@ -27,13 +27,13 @@ import (
 // The golden recorder writes down what a page draws, what it asks the shell for and which actions
 // its keys run, at four window sizes. A page that moves to a view has to give the same recording:
 //
-//	BRIGHT_GOLDEN_DIR=/tmp/before go test -run TestGoldenRecorder ./internal/app   # on main
-//	BRIGHT_GOLDEN_DIR=/tmp/after  go test -run TestGoldenRecorder ./internal/app   # on the branch
+//	MABUCHII_GOLDEN_DIR=/tmp/before go test -run TestGoldenRecorder ./internal/app   # on main
+//	MABUCHII_GOLDEN_DIR=/tmp/after  go test -run TestGoldenRecorder ./internal/app   # on the branch
 //	diff -r /tmp/before /tmp/after
 //
 // Nothing is compared with a file in the repo, so that a page may still change its look.
 
-const goldenDirEnv = "BRIGHT_GOLDEN_DIR"
+const goldenDirEnv = "MABUCHII_GOLDEN_DIR"
 
 type goldenSize struct{ w, h int }
 
@@ -279,7 +279,7 @@ func steadyMachine(t *testing.T) {
 	t.Chdir(home)
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", home)
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	zone := time.Local
 	time.Local = time.UTC
 	t.Cleanup(func() { time.Local = zone })
@@ -305,7 +305,7 @@ func goldenRecords(t *testing.T, st *store.Store) {
 }
 
 // TestGoldenRecorder records the first pages of Phase 2 twice and wants the same text. With
-// BRIGHT_GOLDEN_DIR it also writes a recording of every page there.
+// MABUCHII_GOLDEN_DIR it also writes a recording of every page there.
 func TestGoldenRecorder(t *testing.T) {
 	steadyMachine(t)
 	base := goldenBase(t, goldenRecords)

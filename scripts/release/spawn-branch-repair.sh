@@ -18,7 +18,7 @@ reason=$4
 hint_dir=${5:-}
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-bin=$(command -v mabu || command -v mab || command -v bright || true)
+bin=$(command -v mabu || command -v mab || true)
 [ -n "$bin" ] || { jq -cn --arg b "$branch" --arg k "$kind" '{lane: "", pane: "", kind: $k, branch: $b, skipped: "no_cli"}'; exit 0; }
 
 if [ "$("$HERE/release-setting.sh" queue.auto_spawn_branch_repair true)" != "true" ]; then
@@ -156,7 +156,7 @@ $reason
    - **DO NOT discard, stash, or overwrite the files.**
    - Reach out to the owner ONCE via \`mab decision ask\` with the list of dirty files, a brief diff summary, and concrete choices (move to a new branch & re-queue blocked releases / commit / stash / keep untouched and pause).
    - Once the owner answers, execute their choice AND re-queue all blocked branches that failed on this dirty checkout.
-6. Never merge into main, push main, tag, sign, or install yourself — Bright handles that."
+6. Never merge into main, push main, tag, sign, or install yourself — Mabuchii handles that."
 	;;
 conflict)
 	lane_title="Repair rebase conflict & release $branch"
@@ -171,14 +171,14 @@ $reason
 2. Fetch \`origin\`, ensure \`main\` is clean and rebased onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
    - If \`main\` or \`$branch\` has unexpected dirty files whose owner is unclear, do NOT discard them — investigate and ask the owner via \`mab decision ask\`.
 3. Resolve every conflict cleanly, preserving upstream changes from \`main\` and the intent of \`$branch\`.
-4. Check **only critical gates** (Bright forward-moving release policy):
+4. Check **only critical gates** (Mabuchii forward-moving release policy):
    - Run \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages.
    - If Conflict Details names a specific critical failure, verify ONLY that exact test/gate.
    - **Never** run huge package test suites such as \`./internal/app\` or \`./internal/dispatch\` for a rebase conflict.
 5. **If nothing critical is broken, commit and hand in immediately:** once build, vet, fmt, crash, race/lock/data-integrity, and Store/mux/frame gates are clean — even if a minor test or \`limit_crossed\` ratchet/debt failure exists — commit cleanly (zero untracked files in the worktree), write a short handoff file outside the repo (e.g. \`/tmp/handoff-repair-${entry_id:-branch}.md\`), and immediately hand \`$branch\` back into the queue so the release ships forward right away:
    \`mab queue add --title \"$orig_title\" --text \"${entry_text:-$orig_title}\" --handoff /tmp/handoff-repair-${entry_id:-branch}.md\`
-   Bright's post-release \`kick-off-repair.sh\` automatically spawns a follow-up \`repair/<tag>\` agent afterward for any minor test or \`limit_crossed\` failures.
-6. Do not merge into main, push main, tag, sign, or install yourself — Bright does that."
+   Mabuchii's post-release \`kick-off-repair.sh\` automatically spawns a follow-up \`repair/<tag>\` agent afterward for any minor test or \`limit_crossed\` failures.
+6. Do not merge into main, push main, tag, sign, or install yourself — Mabuchii does that."
 	;;
 *)
 	lane_title="Repair release blocker & release $branch"
@@ -192,13 +192,13 @@ $reason
 1. Work in \`$folder\` on branch \`$branch\`. Read \`AGENTS.md\` first.
 2. Fetch \`origin\`, ensure \`main\` is clean and rebased onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
 3. Find and fix the root cause of the critical failure reported in Failure Details (build, vet, fmt, crash, race/lock/data-integrity, or Store/mux/frame gate). Never raise limits or add tests to \`known-failures.txt\`.
-4. Check **only critical gates** (Bright forward-moving release policy):
+4. Check **only critical gates** (Mabuchii forward-moving release policy):
    - Run \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages, plus ONLY the specific critical failure reported in Failure Details.
    - **Never** run huge unrelated package test suites such as \`./internal/app\` or \`./internal/dispatch\`.
 5. **If nothing critical is broken, commit and hand in immediately:** once build, vet, fmt, crash, race/lock/data-integrity, and Store/mux/frame gates are clean — even if a minor test or \`limit_crossed\` ratchet/debt failure exists — commit cleanly (zero untracked files in the worktree), write a short handoff file outside the repo (e.g. \`/tmp/handoff-repair-${entry_id:-branch}.md\`), and immediately hand \`$branch\` back into the queue so the release ships forward right away:
    \`mab queue add --title \"$orig_title\" --text \"${entry_text:-$orig_title}\" --handoff /tmp/handoff-repair-${entry_id:-branch}.md\`
-   Bright's post-release \`kick-off-repair.sh\` automatically spawns a follow-up \`repair/<tag>\` agent afterward for any minor test or \`limit_crossed\` failures.
-6. Do not merge into main, push main, tag, sign, or install yourself — Bright does that."
+   Mabuchii's post-release \`kick-off-repair.sh\` automatically spawns a follow-up \`repair/<tag>\` agent afterward for any minor test or \`limit_crossed\` failures.
+6. Do not merge into main, push main, tag, sign, or install yourself — Mabuchii does that."
 	;;
 esac
 

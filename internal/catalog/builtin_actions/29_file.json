@@ -119,9 +119,9 @@
       ]
     },
     {
-      "id": "file.open_bright",
+      "id": "file.open_mabuchii",
       "noun": "file",
-      "verb": "open_bright",
+      "verb": "open_mabuchii",
       "title": "Open file in Mabuchii",
       "description": "Open the file's Mabuchii Show page with full path, dirname, basename, and live content preview (stays in-memory until you perform a real action).",
       "tier": "atomic",
@@ -304,9 +304,9 @@
       ]
     },
     {
-      "id": "dir.open_bright",
+      "id": "dir.open_mabuchii",
       "noun": "dir",
-      "verb": "open_bright",
+      "verb": "open_mabuchii",
       "title": "Open directory in Mabuchii",
       "description": "Track the directory (if needed) and open its Mabuchii Show page with full path, dirname, basename, tracked files, and links.",
       "tier": "atomic",

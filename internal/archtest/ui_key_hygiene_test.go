@@ -313,7 +313,7 @@ func TestNoNewHardcodedUIKeyHints(t *testing.T) {
 		byFile[h.File] = append(byFile[h.File], h)
 	}
 
-	if os.Getenv("BRIGHT_UPDATE_UI_KEY_DEBT") == "1" {
+	if os.Getenv("MABUCHII_UPDATE_UI_KEY_DEBT") == "1" {
 		raw, err := json.MarshalIndent(counts, "", "  ")
 		if err != nil {
 			t.Fatal(err)

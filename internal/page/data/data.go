@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	clearPickToken = "__bright_clear_ref__"
+	clearPickToken = "__mabuchii_clear_ref__"
 	peekExtraH     = 4
 )
 

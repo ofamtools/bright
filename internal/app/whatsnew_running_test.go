@@ -23,7 +23,7 @@ func TestWhatsNewShowsRunningBinaryChangesBeforeDaemonUpdates(t *testing.T) {
 	for i := range newest.Details {
 		_ = u.st.Delete(ctx, domain.Ref{Kind: "change", ID: domain.ChangeID(newest.Version, i)})
 	}
-	if _, err := u.st.Upsert(ctx, "data_version", "bright", map[string]any{"title": "Saved data", "version": older.Version}); err != nil {
+	if _, err := u.st.Upsert(ctx, "data_version", "mabuchii", map[string]any{"title": "Saved data", "version": older.Version}); err != nil {
 		t.Fatal(err)
 	}
 

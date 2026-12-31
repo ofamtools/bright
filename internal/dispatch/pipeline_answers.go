@@ -66,7 +66,7 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		}
 		summary := strArg(args, "summary")
 		if runID == "" || stepID == "" {
-			return Result{}, true, errors.New("runId and stepId are required (pass args or inherit BRIGHT_RUN_ID / BRIGHT_STEP_ID)")
+			return Result{}, true, errors.New("runId and stepId are required (pass args or inherit MABUCHII_RUN_ID / MABUCHII_STEP_ID)")
 		}
 		runRec, err := d.store.RunNow(ctx, runID)
 		if err != nil {

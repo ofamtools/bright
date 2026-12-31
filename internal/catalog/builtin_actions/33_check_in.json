@@ -35,23 +35,23 @@
           "targetKind": "run",
           "name": "runId",
           "type": "ref",
-          "description": "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"
+          "description": "Pipeline run ID (defaults to $MABUCHII_RUN_ID)"
         },
         {
           "name": "stepId",
           "type": "string",
-          "description": "Pipeline step ID (defaults to $BRIGHT_STEP_ID)"
+          "description": "Pipeline step ID (defaults to $MABUCHII_STEP_ID)"
         },
         {
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Agent pane ID (defaults to $BRIGHT_PANE_ID)"
+          "description": "Agent pane ID (defaults to $MABUCHII_PANE_ID)"
         },
         {
           "name": "token",
           "type": "string",
-          "description": "Per-step verification token (defaults to $BRIGHT_STEP_TOKEN)"
+          "description": "Per-step verification token (defaults to $MABUCHII_STEP_TOKEN)"
         }
       ]
     },

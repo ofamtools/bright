@@ -13,8 +13,9 @@ branches_json=$2
 commits_json=$3
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-bin=$(command -v mabu || command -v mab || command -v bright || true)
-release_work=${RELEASE_WORK:-$HOME/.cache/bright-release}
+bin=$(command -v mabu || command -v mab || true)
+release_work=${RELEASE_WORK:-$HOME/.cache/mabuchii-release}
+artifacts_dir=${MABUCHII_ARTIFACTS_DIR:-${MAB_ARTIFACTS_DIR:-}}
 merged_dir="$release_work/merged"
 mkdir -p "$release_work"
 
@@ -44,9 +45,9 @@ skip_with_repair() { # KIND REASON [DIR]
 		# avoiding duplicate notifications to the original pane when a single dirty-tree agent owns main.
 		"$HERE/limit.sh" 120 "$HERE/spawn-branch-repair.sh" "$entry_id" "$branch" "$kind" "$reason" "$dir" >&2 || true
 		"$bin" queue give_back --id "$entry_id" --reason "$reason" >&2 || true
-		if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ]; then
-			mkdir -p "$BRIGHT_ARTIFACTS_DIR"
-			printf '%s\n' "$reason" >"$BRIGHT_ARTIFACTS_DIR/given-back"
+		if [ -n "$artifacts_dir" ]; then
+			mkdir -p "$artifacts_dir"
+			printf '%s\n' "$reason" >"$artifacts_dir/given-back"
 		fi
 	else
 		echo "$kind: $reason" >&2
@@ -75,11 +76,11 @@ skip_with_repair() { # KIND REASON [DIR]
 skip_already_merged() { # REASON
 	local reason=$1
 	if [ -n "$entry_id" ] && [ -n "$bin" ]; then
-		"$bin" queue done --branches "$(jq -cn --arg b "$branch" '[$b]')" --runId "${BRIGHT_RUN_ID:-${MAB_RUN_ID:-}}" >&2 ||
+		"$bin" queue done --branches "$(jq -cn --arg b "$branch" '[$b]')" --runId "${MABUCHII_RUN_ID:-${MAB_RUN_ID:-}}" >&2 ||
 			"$bin" queue close --id "$entry_id" >&2 || true
-		if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ]; then
-			mkdir -p "$BRIGHT_ARTIFACTS_DIR"
-			printf '%s\n' "$reason" >"$BRIGHT_ARTIFACTS_DIR/given-back"
+		if [ -n "$artifacts_dir" ]; then
+			mkdir -p "$artifacts_dir"
+			printf '%s\n' "$reason" >"$artifacts_dir/given-back"
 		fi
 	fi
 	jq -cn \

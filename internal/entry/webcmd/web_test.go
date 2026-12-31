@@ -277,7 +277,7 @@ func TestResolveServeAddr(t *testing.T) {
 }
 
 func TestWebPathResolutionAgainstLiveWebServer(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -402,7 +402,7 @@ func TestRunWebServePath(t *testing.T) {
 func checkRunWebServePath(t *testing.T, indexArgs []string, wantKeptIndex bool) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	dir := t.TempDir()
 	mdFile := filepath.Join(dir, "guide.md")
 	if err := os.WriteFile(mdFile, []byte("# Standalone Serve Guide\n\nWorks!\n"), 0o644); err != nil {

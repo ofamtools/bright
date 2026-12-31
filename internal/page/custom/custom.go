@@ -384,10 +384,10 @@ func (p *Page) openLink(target string, lines []line, s page.Snapshot) []page.Eff
 		if u, err := url.Parse(target); err == nil && u.Path != "" {
 			path = u.Path
 		}
-		return []page.Effect{page.Run{Action: "file.open_bright", Args: map[string]any{"path": path}}}
+		return []page.Effect{page.Run{Action: "file.open_mabuchii", Args: map[string]any{"path": path}}}
 	}
 	if kind, id, ok := strings.Cut(target, ":"); ok && kind != "" && id != "" && !strings.Contains(kind, "/") {
-		if kind == "bright" {
+		if kind == "mabuchii" {
 			return []page.Effect{page.GoTo{Page: id}}
 		}
 		ref := domain.Ref{Kind: kind, ID: id}
@@ -407,7 +407,7 @@ func (p *Page) openLink(target string, lines []line, s page.Snapshot) []page.Eff
 			return []page.Effect{page.Open{Ref: ref}}
 		}
 	}
-	return []page.Effect{page.Run{Action: "file.open_bright", Args: map[string]any{"path": target}}}
+	return []page.Effect{page.Run{Action: "file.open_mabuchii", Args: map[string]any{"path": target}}}
 }
 
 func headingSlug(s string) string {

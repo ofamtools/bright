@@ -322,7 +322,7 @@ func rowValues(r domain.SystemRow, depth int, open bool, part string, disk bool,
 	if n := len(r.Paths); n > 0 {
 		where = domain.ShortCwd(r.Paths[0]) + pick(n > 1, fmt.Sprintf(" and %d more", n-1), "")
 	}
-	sTone, bTone := cmp.Or(map[string]string{domain.SystemSafe: "emerald", domain.SystemCareful: "amber"}[r.Safety], "slate"), cmp.Or(map[string]string{"pane": "violet", "bright": "sky", "leftover": "emerald"}[r.Group], "dim")
+	sTone, bTone := cmp.Or(map[string]string{domain.SystemSafe: "emerald", domain.SystemCareful: "amber"}[r.Safety], "slate"), cmp.Or(map[string]string{"pane": "violet", "mabuchii": "sky", "leftover": "emerald"}[r.Group], "dim")
 	return []value.Field{
 		text("name", name), text("purpose", r.Purpose), toned("belongs", r.Belongs, bTone),
 		text("val", fmt.Sprintf("%6s", val)), text("age", fmt.Sprintf("%4s", domain.AgeSince(since, now))), toned("safety", r.Safety, sTone),

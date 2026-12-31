@@ -33,14 +33,14 @@ func TestExtensionCatalogJSONParsing(t *testing.T) {
 		]
 	}`)
 
-	spec, err := ParseExtensionCatalogJSON("bright-git", "/usr/local/bin/bright-git", raw)
+	spec, err := ParseExtensionCatalogJSON("mabuchii-git", "/usr/local/bin/mabuchii-git", raw)
 	if err != nil {
 		t.Fatalf("ParseExtensionCatalogJSON: %v", err)
 	}
 	if spec.ID != "ext-git" {
 		t.Fatalf("expected ID ext-git, got %q", spec.ID)
 	}
-	if spec.Name != "git" || spec.Binary != "bright-git" || spec.Path != "/usr/local/bin/bright-git" {
+	if spec.Name != "git" || spec.Binary != "mabuchii-git" || spec.Path != "/usr/local/bin/mabuchii-git" {
 		t.Fatalf("unexpected metadata: %+v", spec)
 	}
 	if spec.Status != ExtensionStatusReady || !spec.Enabled || spec.ActionCount != 2 {
@@ -57,7 +57,7 @@ func TestExtensionCatalogJSONParsing(t *testing.T) {
 	}
 
 	// Bare array format is also supported and derives name/title from binary.
-	bare, err := ParseExtensionCatalogJSON("bright-deploy", "/bin/bright-deploy", []byte(`[{"name":"rollout","description":"Deploy release"}]`))
+	bare, err := ParseExtensionCatalogJSON("mabuchii-deploy", "/bin/mabuchii-deploy", []byte(`[{"name":"rollout","description":"Deploy release"}]`))
 	if err != nil {
 		t.Fatalf("bare catalog parse: %v", err)
 	}
@@ -65,14 +65,14 @@ func TestExtensionCatalogJSONParsing(t *testing.T) {
 		t.Fatalf("unexpected bare extension spec: %+v", bare)
 	}
 
-	if _, err := ParseExtensionCatalogJSON("bright-bad", "/bin/bright-bad", []byte(`{not json`)); err == nil {
+	if _, err := ParseExtensionCatalogJSON("mabuchii-bad", "/bin/mabuchii-bad", []byte(`{not json`)); err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}
-	if _, err := ParseExtensionCatalogJSON("bright-empty", "/bin/bright-empty", []byte(`   `)); err == nil {
+	if _, err := ParseExtensionCatalogJSON("mabuchii-empty", "/bin/mabuchii-empty", []byte(`   `)); err == nil {
 		t.Fatal("expected error for empty JSON")
 	}
 
-	// Non-bright-* binary (e.g. o-json-v3) with pages, bindings, and nouns.
+	// Non-mabuchii-* binary (e.g. o-json-v3) with pages, bindings, and nouns.
 	rich, err := ParseExtensionCatalogJSON("o-json-v3", "/usr/local/bin/o-json-v3", []byte(`{
 		"name": "o-json-v3",
 		"title": "JSON Studio",
@@ -161,11 +161,11 @@ func TestCLIActionExpandCommand(t *testing.T) {
 	}
 
 	// $args JSON expansion works when template references $args.
-	jsonExpanded, err := ExpandCLIActionCommand("bright-git sync $args", nil, map[string]any{"branch": "main"})
+	jsonExpanded, err := ExpandCLIActionCommand("mabuchii-git sync $args", nil, map[string]any{"branch": "main"})
 	if err != nil {
 		t.Fatalf("ExpandCLIActionCommand $args: %v", err)
 	}
-	if jsonExpanded != `bright-git sync {"branch":"main"}` {
+	if jsonExpanded != `mabuchii-git sync {"branch":"main"}` {
 		t.Fatalf("unexpected $args expansion: %q", jsonExpanded)
 	}
 }

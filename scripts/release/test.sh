@@ -3,11 +3,11 @@
 # run targeted tests only locally — changed packages + internal/archtest — and
 # leave the full test suite to GitHub Actions). What failed is kept for
 # test-again.sh, and how bad it is in classification.json (classify-failure.sh);
-# what passed is not tested again. Set BRIGHT_FULL_LOCAL_GATE=1
+# what passed is not tested again. Set MABUCHII_FULL_LOCAL_GATE=1
 # to run the legacy full gate.sh locally.
 [ -d "$1" ] || { sed -n '2,7s/^# //p' "$0"; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
-release_work=${RELEASE_WORK:-$HOME/.cache/bright-release}
+release_work=${RELEASE_WORK:-$HOME/.cache/mabuchii-release}
 logs=$release_work/gate
 mkdir -p "$logs" && rm -f "$logs/failed" "$logs/classification.json"
 files=$(git -C "$1" rev-parse 'HEAD^{tree}') && [ -z "$(git -C "$1" status --porcelain)" ] || { echo "Something in $1 is not committed"; exit 1; }
@@ -42,7 +42,7 @@ avail=$(min_avail_kb)
 if [ -n "$avail" ] && [ "$avail" -lt 15728640 ]; then
 	for tmpbase in /tmp "${TMPDIR%/}"; do
 		[ -n "$tmpbase" ] && [ -d "$tmpbase" ] || continue
-		find "$tmpbase" -maxdepth 1 -type d -name 'bright-try-*' -mmin +120 -exec rm -rf {} + 2>/dev/null || true
+		find "$tmpbase" -maxdepth 1 -type d \( -name 'mabuchii-try-*' -o -name 'bright-try-*' \) -mmin +120 -exec rm -rf {} + 2>/dev/null || true
 	done
 	git -C "$1" worktree prune 2>/dev/null || true
 	rm -f "$logs"/*.log "$logs/said"
@@ -63,7 +63,7 @@ if [ -n "$avail" ] && [ "$avail" -lt 8388608 ]; then
 	exit 75
 fi
 
-if [ "${BRIGHT_FULL_LOCAL_GATE:-0}" = "1" ]; then
+if [ "${MABUCHII_FULL_LOCAL_GATE:-0}" = "1" ]; then
 	"$HERE/limit.sh" 3600 "$HERE/../gate.sh" "$1" "$logs" 2>&1 | tee "$logs/said"
 	status=${PIPESTATUS[0]}
 else

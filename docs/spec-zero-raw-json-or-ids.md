@@ -369,7 +369,7 @@ type formDialog struct {
    - For any `ParamSpec` whose `Name` ends in `"Id"` (e.g., `taskId`, `parentId`, `pipelineId`, `paneId`, `runId`, `fromId`, `toId`), the CLI automatically accepts the shorter human flag without `Id` (`--task`, `--parent`, `--pipeline`, `--pane`, `--run`, `--from`, `--to`) whenever the canonical flag is not explicitly set!
    - Also accept `--label` / `--name` as alias for `--title` (and `--title` as alias for `--name` on `step create`) when the spec has one and not the other.
 2. **Positional Target Argument Support:**
-   - If the user passes a leading positional value after `bright <noun> <verb>` (e.g. `mabu task cycle_status "Outliner"` or `mabu pipeline run "7-Step" --task "Mode-2026"` or `mabu pr approve "sync cell"`):
+   - If the user passes a leading positional value after `mabu <noun> <verb>` (e.g. `mabu task cycle_status "Outliner"` or `mabu pipeline run "7-Step" --task "Mode-2026"` or `mabu pr approve "sync cell"`):
      - If `spec` has a primary required `ref` param (`id`, `runId`, or `mode`) that was not provided via flag, bind the first positional arg to that param!
      - If `spec` has a single required non-ref param like `title` (e.g., `mabu task create "Ship v2"`) and `--title` was not passed, bind the first positional arg to it!
 3. **Structured Repeatable `--prop key=value` Flag (Zero Raw JSON Required in CLI):**

@@ -1,7 +1,7 @@
 #!/bin/bash
 # test-again.sh: only what failed in the last test.sh, in the folder you are in. That takes seconds.
 HERE=$(cd "$(dirname "$0")" && pwd)
-failed=${RELEASE_WORK:-$HOME/.cache/bright-release}/gate/failed
+failed=${RELEASE_WORK:-$HOME/.cache/mabuchii-release}/gate/failed
 [ -s "$failed" ] || { echo "The last test failed nowhere"; exit 0; }
 ! grep -qx all "$failed" || exec "$HERE/../gate.sh" "$PWD" "$(mktemp -d)"
 export GOWORK=off GOFLAGS=-trimpath failed

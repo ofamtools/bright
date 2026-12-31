@@ -43,7 +43,7 @@
           "targetKind": "pane",
           "name": "paneId",
           "type": "ref",
-          "description": "Authoring pane ID (auto-filled from $BRIGHT_PANE_ID)"
+          "description": "Authoring pane ID (auto-filled from $MABUCHII_PANE_ID)"
         },
         {
           "targetKind": "project",

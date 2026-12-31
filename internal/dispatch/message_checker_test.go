@@ -23,7 +23,7 @@ func newCheckerRig(t *testing.T, mode, answer string) *checkerRig {
 	if _, err := r.st.Create(t.Context(), "pane", "p2", map[string]any{"title": "Sender"}); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("BRIGHT_PANE_ID", "p2")
+	t.Setenv("MABUCHII_PANE_ID", "p2")
 	r.set("setting", domain.MessageQueueSetting, "value", domain.QueueAway)
 	r.set("setting", domain.CheckerSetting, "value", mode)
 	r.courier.check.judge = func(_ context.Context, input string, _ domain.Record) string {

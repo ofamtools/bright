@@ -27,7 +27,7 @@ type lab struct {
 func newLab(t *testing.T) *lab {
 	t.Helper()
 	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") || strings.HasPrefix(name, "BRIGHT_") || strings.HasPrefix(name, "MAB_") {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") || strings.HasPrefix(name, "MABUCHII_") || strings.HasPrefix(name, "MAB_") || strings.HasPrefix(name, "BRIGHT_") {
 			t.Setenv(name, "")
 			_ = os.Unsetenv(name)
 		}
@@ -141,7 +141,7 @@ func (l *lab) wantFacts(path, want string) {
 
 func TestParseTraceReadsOneCommand(t *testing.T) {
 	events := `{"event":"start","argv":["git","commit","-m","x"]}
-{"event":"def_param","param":"BRIGHT_PANE_ID","value":"pane-1"}
+{"event":"def_param","param":"MABUCHII_PANE_ID","value":"pane-1"}
 {"event":"def_param","param":"core.editor","value":"vi"}
 not json
 {"event":"data","value":"` + strings.Repeat("x", 3*maxTraceLine) + `"}
@@ -168,7 +168,7 @@ not json
 
 func TestTouchPrefersMabVariables(t *testing.T) {
 	c := Command{Env: map[string]string{
-		"MAB_PANE_ID": "pane-new", "BRIGHT_PANE_ID": "pane-old", "MAB_LANE_ID": "lane-1", "BRIGHT_TASK_ID": "task-1", "MAB_RUN_ID": "run-1",
+		"MABUCHII_PANE_ID": "pane-new", "MAB_PANE_ID": "pane-old", "MAB_LANE_ID": "lane-1", "MABUCHII_TASK_ID": "task-1", "MAB_RUN_ID": "run-1",
 	}}
 	if got := c.touch(); got.Pane != "pane-new" || got.Lane != "lane-1" || got.Task != "task-1" || got.Run != "run-1" {
 		t.Errorf("got %+v", got)
@@ -203,7 +203,7 @@ func TestGitCommandsOfAPaneBecomeLinkedRecords(t *testing.T) {
 	tracker.Start(nil)
 	defer tracker.Stop()
 
-	env := append(PaneEnv(nil, socket), "BRIGHT_PANE_ID=pane-1")
+	env := append(PaneEnv(nil, socket), "MABUCHII_PANE_ID=pane-1")
 	path := filepath.Join(l.dir, "wt-pay")
 	l.gitEnv(env, l.repo, "worktree", "add", "-q", "-b", "pay", path)
 

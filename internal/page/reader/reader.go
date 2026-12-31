@@ -112,7 +112,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			case "copy_path":
 				return []page.Effect{page.Run{Action: "file.copy_path", Args: map[string]any{"path": ev.Path}}}
 			case "open":
-				return []page.Effect{page.Close{}, page.Run{Action: "file.open_bright", Args: map[string]any{"path": ev.Path}}}
+				return []page.Effect{page.Close{}, page.Run{Action: "file.open_mabuchii", Args: map[string]any{"path": ev.Path}}}
 			}
 		}
 	}

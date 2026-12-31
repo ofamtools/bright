@@ -17,22 +17,24 @@ import (
 )
 
 const (
-	markerBegin = "<!-- bright:begin -->"
-	markerEnd   = "<!-- bright:end -->"
+	markerBegin       = "<!-- mabuchii:begin -->"
+	markerEnd         = "<!-- mabuchii:end -->"
+	legacyMarkerBegin = "<!-- bright:begin -->"
+	legacyMarkerEnd   = "<!-- bright:end -->"
 )
 
 // Options configures where setup writes skills, instruction markers, and sync state.
 type Options struct {
-	HomeDir   string
-	StateDir  string
-	BrightBin string
-	Force     bool
-	AutoSync  bool           // the setting setup.auto_sync is on (opt-in)
-	SkipHooks bool           // the setting agent.hooks is off
-	AgyHooks  bool           // install hooks for Antigravity too
-	Shortcuts shortcuts.Plan // the tagged Links, see Saved
+	HomeDir     string
+	StateDir    string
+	MabuchiiBin string
+	Force       bool
+	AutoSync    bool           // the setting setup.auto_sync is on (opt-in)
+	SkipHooks   bool           // the setting agent.hooks is off
+	AgyHooks    bool           // install hooks for Antigravity too
+	Shortcuts   shortcuts.Plan // the tagged Links, see Saved
 
-	hookBin string // the bright that hooks run; "" when this is not an installed one
+	hookBin string // the mabu binary that hooks run; "" when this is not an installed one
 }
 
 // Report describes what Sync, Status, or Purge inspected or changed.
@@ -55,16 +57,16 @@ func resolveOpts(opts Options) Options {
 	}
 	opts.Shortcuts.Home = opts.HomeDir
 	if opts.StateDir == "" {
-		opts.StateDir = filepath.Join(opts.HomeDir, ".local", "share", "bright")
+		opts.StateDir = filepath.Join(opts.HomeDir, ".local", "share", "mabuchii")
 	}
-	if opts.hookBin = opts.BrightBin; opts.hookBin == "" {
-		opts.hookBin = installedBright(opts.HomeDir)
+	if opts.hookBin = opts.MabuchiiBin; opts.hookBin == "" {
+		opts.hookBin = installedMabuchii(opts.HomeDir)
 	}
-	if opts.BrightBin == "" {
+	if opts.MabuchiiBin == "" {
 		if exe, err := os.Executable(); err == nil && exe != "" {
-			opts.BrightBin = exe
+			opts.MabuchiiBin = exe
 		} else {
-			opts.BrightBin = "bright"
+			opts.MabuchiiBin = "mabu"
 		}
 	}
 	return opts
@@ -77,7 +79,7 @@ func ContentHash() string {
 }
 
 func skillTargets(home string) []string {
-	out := []string{filepath.Join(home, ".agents", "skills", "bright", "SKILL.md")}
+	out := []string{filepath.Join(home, ".agents", "skills", "mabuchii", "SKILL.md")}
 	for _, rel := range harnesses.SkillDirs() {
 		top, _, _ := strings.Cut(rel, "/")
 		if st, err := os.Stat(filepath.Join(home, top)); err == nil && st.IsDir() {
@@ -116,7 +118,7 @@ func AutoSync(opts Options) (Report, error) {
 	want := hooksHash(opts)
 	if raw, err := os.ReadFile(hashFilePath(opts.StateDir)); err == nil && strings.TrimSpace(string(raw)) == want {
 		// Verify primary skill file still exists before fast-returning.
-		primary := filepath.Join(opts.HomeDir, ".agents", "skills", "bright", "SKILL.md")
+		primary := filepath.Join(opts.HomeDir, ".agents", "skills", "mabuchii", "SKILL.md")
 		if _, serr := os.Stat(primary); serr == nil {
 			rep := status(opts)
 			rep.Shortcuts = shortcuts.Make(opts.Shortcuts)
@@ -127,14 +129,14 @@ func AutoSync(opts Options) (Report, error) {
 	return Sync(opts)
 }
 
-// Sync installs the embedded bright SKILL.md into detected agent skill directories
-// and upserts the compact `<!-- bright:begin -->` pointer in regular global instruction files.
+// Sync installs the embedded mabuchii SKILL.md into detected agent skill directories
+// and upserts the compact `<!-- mabuchii:begin -->` pointer in regular global instruction files.
 func Sync(opts Options) (Report, error) {
 	opts = resolveOpts(opts)
 	want := ContentHash()
 	rep := Report{
 		Hash:            want,
-		MCPServeCommand: opts.BrightBin + " mcp serve",
+		MCPServeCommand: opts.MabuchiiBin + " mcp serve",
 	}
 
 	changed := false
@@ -206,7 +208,7 @@ func status(opts Options) Report {
 	want := ContentHash()
 	rep := Report{
 		Hash:            want,
-		MCPServeCommand: opts.BrightBin + " mcp serve",
+		MCPServeCommand: opts.MabuchiiBin + " mcp serve",
 	}
 	allSkillsOK := true
 	for _, path := range skillTargets(opts.HomeDir) {
@@ -235,13 +237,13 @@ func status(opts Options) Report {
 	return rep
 }
 
-// Purge removes all bright-managed SKILL.md files, marker blocks, hooks, and hash state.
+// Purge removes all mabuchii-managed SKILL.md files, marker blocks, hooks, and hash state.
 // Shortcuts stay.
 func Purge(opts Options) (Report, error) {
 	opts = resolveOpts(opts)
 	rep := Report{
 		Hash:            ContentHash(),
-		MCPServeCommand: opts.BrightBin + " mcp serve",
+		MCPServeCommand: opts.MabuchiiBin + " mcp serve",
 	}
 	for _, path := range skillTargets(opts.HomeDir) {
 		if _, err := os.Stat(path); err == nil {
@@ -281,11 +283,19 @@ func Purge(opts Options) (Report, error) {
 }
 
 func upsertMarkerBlock(src, block string) (string, bool) {
-	start := strings.Index(src, markerBegin)
-	end := strings.Index(src, markerEnd)
+	next := src
+	start := strings.Index(next, markerBegin)
+	end := strings.Index(next, markerEnd)
 	if start >= 0 && end > start {
 		end += len(markerEnd)
-		next := src[:start] + block + src[end:]
+		next = next[:start] + block + next[end:]
+		// Strip any stale legacy bright marker block so no duplicates remain.
+		next, _ = removeMarkerSpan(next, legacyMarkerBegin, legacyMarkerEnd)
+		return next, next != src
+	}
+	if lStart, lEnd := strings.Index(next, legacyMarkerBegin), strings.Index(next, legacyMarkerEnd); lStart >= 0 && lEnd > lStart {
+		lEnd += len(legacyMarkerEnd)
+		next = next[:lStart] + block + next[lEnd:]
 		return next, next != src
 	}
 	trimmed := strings.TrimRight(src, "\n")
@@ -296,12 +306,18 @@ func upsertMarkerBlock(src, block string) (string, bool) {
 }
 
 func removeMarkerBlock(src string) (string, bool) {
-	start := strings.Index(src, markerBegin)
-	end := strings.Index(src, markerEnd)
+	next, mod1 := removeMarkerSpan(src, markerBegin, markerEnd)
+	next, mod2 := removeMarkerSpan(next, legacyMarkerBegin, legacyMarkerEnd)
+	return next, mod1 || mod2
+}
+
+func removeMarkerSpan(src, begin, endMark string) (string, bool) {
+	start := strings.Index(src, begin)
+	end := strings.Index(src, endMark)
 	if start < 0 || end <= start {
 		return src, false
 	}
-	end += len(markerEnd)
+	end += len(endMark)
 	before := strings.TrimRight(src[:start], "\n")
 	after := strings.TrimLeft(src[end:], "\n")
 	switch {
@@ -317,19 +333,19 @@ func removeMarkerBlock(src string) (string, bool) {
 }
 
 // FormatPrime renders live pane, current project, task tree, custom pages, and CLI/MCP context
-// for an agent running inside a bright pane (`bright prime`).
+// for an agent running inside a Mabuchii pane (`mabu prime`).
 func FormatPrime(ctx context.Context, st *store.Store, paneID, taskID string) string {
 	return FormatPrimeFor(ctx, st, paneID, taskID, domain.Env("PROJECT_ID"))
 }
 
-// FormatPrimeFor renders `bright prime` with an explicit projectID override.
+// FormatPrimeFor renders `mabu prime` with an explicit projectID override.
 func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projectID string) string {
 	var b strings.Builder
-	b.WriteString("# bright prime\n\n")
+	b.WriteString("# mabu prime\n\n")
 	if paneID != "" {
 		fmt.Fprintf(&b, "- **Pane:** `%s`\n", paneID)
 	} else {
-		b.WriteString("- **Pane:** (none — set `BRIGHT_PANE_ID` or run inside a bright pane)\n")
+		b.WriteString("- **Pane:** (none — set `MABUCHII_PANE_ID` or run inside a Mabuchii pane)\n")
 	}
 	if taskID == "" && st != nil && paneID != "" {
 		if rec, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
@@ -386,7 +402,7 @@ func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projec
 	if hasProj && st != nil {
 		b.WriteString("\n## Current Project & Important Context\n")
 		fmt.Fprintf(&b, "You are working in project **%s** (`%s`). **Fetch the project for important saved context before starting work:**\n", projRec.Title(), projRec.ID)
-		fmt.Fprintf(&b, "- CLI: `bright project context --id %s` (or `bright project context`)\n", projRec.ID)
+		fmt.Fprintf(&b, "- CLI: `mabu project context --id %s` (or `mabu project context`)\n", projRec.ID)
 		fmt.Fprintf(&b, "- MCP: `project.context` with `{\"id\":\"%s\"}`\n", projRec.ID)
 		if desc := strings.TrimSpace(projRec.StringProp("description")); desc != "" {
 			fmt.Fprintf(&b, "- **About:** %s\n", desc)
@@ -424,21 +440,21 @@ func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projec
 	b.WriteString(offLimits(ctx, st))
 	b.WriteString(primeCoordination(ctx, st))
 	b.WriteString("\n## Quick Commands (CLI & MCP)\n")
-	b.WriteString("- **Full playbook:** `bright skill`\n")
-	b.WriteString("- **Fetch project context:** `bright project context`\n")
-	b.WriteString("- **Save project context:** `bright project add_context --title \"...\" --body \"...\"`\n")
-	b.WriteString("- **Assign dir to project:** `bright project add_dir --path <dir>`\n")
-	b.WriteString("- **Assign anything to project/task:** `bright project assign --kind <k> --id <id> --add <proj>` · `bright task assign --kind <k> --id <id> --add <task>`\n")
-	b.WriteString("- **Put it on a page:** a report, a comparison, a plan, a list to work through, or anything longer than about 10 lines that the owner will read again: `bright page create --title \"Two or three words\" --slug <name> --summary \"the result in one line\" --body \"<Markdown>\"` (or `--kind blocks --blocks '[...]'`). It appears in the owner's tabs by itself, marked as new. Short answers stay in chat.\n")
-	b.WriteString("- **Link files & browser-viewable refs:** write files (`.md`/`.mmd` docs, source files, dirs) and URLs as Markdown links, never as bare backticked filenames. In pages, decisions, answers, context, and comments: `[label](URL)` with the URL that `bright web url <path>` prints, or an `https://...` URL. In a `.md` file on disk: a path relative to that file. Never `file://` or a bare absolute path: `bright web` does not open them.\n")
-	b.WriteString("- **Update that page, do not make a second one:** `bright page update --id <name> --body \"...\"`\n")
-	b.WriteString("- **Ask the owner to decide:** `bright decision ask --title \"...\" --details \"what you ask, in what context, what each option means\" --choices \"A,B\" --recommended \"A\"`\n")
-	b.WriteString("- **Log owner-asked Q&A (`my_question`):** whenever the owner asks an informational question, ALWAYS log it with their exact words as the title to **My Questions** (never counts toward unread badges): `bright question ask --title \"<owner question>\" --question-kind my_question --direction from_user --answer \"<structured Markdown answer>\"` (or `bright record create --kind question --title \"<owner question>\" --props '{\"questionKind\":\"my_question\",\"direction\":\"from_user\",\"status\":\"answered\",\"answer\":\"...\"}'`)\n")
-	b.WriteString("- **Create task / subtask:** `bright task create --title \"...\" --body \"...\"`; when you create or rename a task with a shortened title, put the owner's exact original words in `body`\n")
-	b.WriteString("- **Complete task / subtask:** `bright task complete --id <task-id>`\n")
-	b.WriteString("- **Track lanes & panes (fill out `laneId`, `paneId`, `orchestratorPaneId`):** `bright pane spawn --harness claude --lane-id <lane> --parent-id \"$BRIGHT_PANE_ID\"` · `bright record set --kind lane --id <lane> --key paneId --value \"$BRIGHT_PANE_ID\"` · `bright record set --kind lane --id <lane> --key orchestratorPaneId --value <orch-pane>`\n")
-	b.WriteString("- **Relate records:** `bright relation add --from-kind <k> --from-id <id> --edge <e> --to-kind <k> --to-id <id>`\n")
-	b.WriteString("- **MCP tools:** `bright mcp list` · `bright mcp call <action> '<json>'`\n")
+	b.WriteString("- **Full playbook:** `mabu skill`\n")
+	b.WriteString("- **Fetch project context:** `mabu project context`\n")
+	b.WriteString("- **Save project context:** `mabu project add_context --title \"...\" --body \"...\"`\n")
+	b.WriteString("- **Assign dir to project:** `mabu project add_dir --path <dir>`\n")
+	b.WriteString("- **Assign anything to project/task:** `mabu project assign --kind <k> --id <id> --add <proj>` · `mabu task assign --kind <k> --id <id> --add <task>`\n")
+	b.WriteString("- **Put it on a page:** a report, a comparison, a plan, a list to work through, or anything longer than about 10 lines that the owner will read again: `mabu page create --title \"Two or three words\" --slug <name> --summary \"the result in one line\" --body \"<Markdown>\"` (or `--kind blocks --blocks '[...]'`). It appears in the owner's tabs by itself, marked as new. Short answers stay in chat.\n")
+	b.WriteString("- **Link files & browser-viewable refs:** write files (`.md`/`.mmd` docs, source files, dirs) and URLs as Markdown links, never as bare backticked filenames. In pages, decisions, answers, context, and comments: `[label](URL)` with the URL that `mabu web url <path>` prints, or an `https://...` URL. In a `.md` file on disk: a path relative to that file. Never `file://` or a bare absolute path: `mabu web` does not open them.\n")
+	b.WriteString("- **Update that page, do not make a second one:** `mabu page update --id <name> --body \"...\"`\n")
+	b.WriteString("- **Ask the owner to decide:** `mabu decision ask --title \"...\" --details \"what you ask, in what context, what each option means\" --choices \"A,B\" --recommended \"A\"`\n")
+	b.WriteString("- **Log owner-asked Q&A (`my_question`):** whenever the owner asks an informational question, ALWAYS log it with their exact words as the title to **My Questions** (never counts toward unread badges): `mabu question ask --title \"<owner question>\" --question-kind my_question --direction from_user --answer \"<structured Markdown answer>\"` (or `mabu record create --kind question --title \"<owner question>\" --props '{\"questionKind\":\"my_question\",\"direction\":\"from_user\",\"status\":\"answered\",\"answer\":\"...\"}'`)\n")
+	b.WriteString("- **Create task / subtask:** `mabu task create --title \"...\" --body \"...\"`; when you create or rename a task with a shortened title, put the owner's exact original words in `body`\n")
+	b.WriteString("- **Complete task / subtask:** `mabu task complete --id <task-id>`\n")
+	b.WriteString("- **Track lanes & panes (fill out `laneId`, `paneId`, `orchestratorPaneId`):** `mabu pane spawn --harness claude --lane-id <lane> --parent-id \"$MABUCHII_PANE_ID\"` · `mabu record set --kind lane --id <lane> --key paneId --value \"$MABUCHII_PANE_ID\"` · `mabu record set --kind lane --id <lane> --key orchestratorPaneId --value <orch-pane>`\n")
+	b.WriteString("- **Relate records:** `mabu relation add --from-kind <k> --from-id <id> --edge <e> --to-kind <k> --to-id <id>`\n")
+	b.WriteString("- **MCP tools:** `mabu mcp list` · `mabu mcp call <action> '<json>'`\n")
 	return b.String()
 }
 

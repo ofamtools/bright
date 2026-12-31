@@ -23,7 +23,7 @@ import (
 // SettingHooks turns the installation of agent hooks by setup on or off.
 const SettingHooks = "agent.hooks"
 
-// The states of Bright's hooks in one tool.
+// The states of Mabuchii's hooks in one tool.
 const (
 	HooksInstalled  = "installed"
 	HooksMissing    = "missing"
@@ -32,7 +32,7 @@ const (
 	HooksRefused    = "refused"
 )
 
-// HookReport is the state of Bright's hooks in one agent tool.
+// HookReport is the state of Mabuchii's hooks in one agent tool.
 type HookReport struct {
 	Tool    string `json:"tool"`
 	File    string `json:"file"`
@@ -62,8 +62,11 @@ var hookTools = func() []hookTool {
 	return out
 }()
 
-// hookOwner is Bright's own key in the hooks file of Antigravity.
-const hookOwner = "bright"
+// hookOwner is Mabuchii's own key in the hooks file of Antigravity.
+const (
+	hookOwner       = "mabuchii"
+	legacyHookOwner = "bright"
+)
 
 type hookHandler struct {
 	Type    string `json:"type"`
@@ -115,12 +118,12 @@ func shellQuote(s string) string {
 
 // spec names all that setup writes for the tool.
 func (t hookTool) spec() string {
-	return fmt.Sprintf("|%s %v %v", t.file, t.handler("bright"), t.events)
+	return fmt.Sprintf("|%s %v %v", t.file, t.handler("mabu"), t.events)
 }
 
 // hooksHash changes when the hooks that setup would write change.
 func hooksHash(opts Options) string {
-	raw, _ := json.Marshal([]any{ContentHash(), opts.SkipHooks, opts.hookBin, "agy-auto"})
+	raw, _ := json.Marshal([]any{ContentHash(), opts.SkipHooks, opts.hookBin, "agy-auto", hookOwner})
 	for _, t := range hookTools {
 		raw = append(raw, t.spec()...)
 	}
@@ -128,9 +131,9 @@ func hooksHash(opts Options) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// installedBright is the path of the installed mabu/mab/mabuchii/bright that this process runs from, or "".
+// installedMabuchii is the path of the installed mabu/mab/mabuchii/bright that this process runs from, or "".
 // A build in a worktree or a temporary directory must not end up in the settings of tools.
-func installedBright(home string) string {
+func installedMabuchii(home string) string {
 	exe, err := os.Executable()
 	if err != nil {
 		return ""
@@ -189,7 +192,7 @@ func (t hookTool) sync(opts Options) HookReport {
 		return rep
 	}
 	if opts.hookBin == "" {
-		rep.Note = "this is not the installed bright; run setup with the installed one"
+		rep.Note = "this is not the installed mabu; run setup with the installed one"
 		return rep
 	}
 	src, _ := os.ReadFile(rep.File)
@@ -229,7 +232,7 @@ func (t hookTool) purge(opts Options) HookReport {
 	return rep
 }
 
-// giveBack writes a file without Bright's hooks. When nothing else changed since the first
+// giveBack writes a file without Mabuchii's hooks. When nothing else changed since the first
 // installation, that is the file as it was, and the backup is not needed any more.
 func (t hookTool) giveBack(path string, src, next []byte) error {
 	backups := backupsOf(path)
@@ -299,10 +302,15 @@ func (t hookTool) status(opts Options) HookReport {
 			return rep
 		}
 		found := t.own(src, root)
-		// Without the path of the installed bright, any path is right.
+		// Without the path of the installed mabu, any path is right.
 		current := len(found) == len(t.events)
+		if t.named {
+			if legacy, _ := root.get(legacyHookOwner); legacy != nil {
+				current = false
+			}
+		}
 		for _, h := range found {
-			want := t.handler(cmp.Or(opts.hookBin, "bright"))
+			want := t.handler(cmp.Or(opts.hookBin, "mabu"))
 			if opts.hookBin == "" {
 				want.Command = h.handler.Command
 			}
@@ -315,7 +323,7 @@ func (t hookTool) status(opts Options) HookReport {
 			rep.State = HooksOutdated
 		}
 		if t.name == "codex" && len(found) > 0 && !codexKnows(opts.HomeDir, rep.File, found) {
-			rep.Note = "Codex skips them until you approve: run /hooks in Codex and trust Bright's hooks"
+			rep.Note = "Codex skips them until you approve: run /hooks in Codex and trust Mabuchii's hooks"
 		}
 	}
 	switch {
@@ -326,7 +334,7 @@ func (t hookTool) status(opts Options) HookReport {
 	return rep
 }
 
-// ownHandler is one of Bright's hooks in a file: its event and its place.
+// ownHandler is one of Mabuchii's hooks in a file: its event and its place.
 type ownHandler struct {
 	event        string
 	group, index int
@@ -334,7 +342,7 @@ type ownHandler struct {
 	handler      hookHandler
 }
 
-// own finds Bright's hooks in a settings file.
+// own finds Mabuchii's hooks in a settings file (including legacy bright hooks).
 func (t hookTool) own(src []byte, root *jsonNode) []ownHandler {
 	var out []ownHandler
 	collect := func(event string, group int, list *jsonNode) {
@@ -349,10 +357,12 @@ func (t hookTool) own(src []byte, root *jsonNode) []ownHandler {
 		}
 	}
 	if t.named {
-		mine, _ := root.get(hookOwner)
-		if mine.isObject() {
-			for i, event := range mine.names() {
-				collect(event, 0, mine.items()[i])
+		for _, owner := range []string{hookOwner, legacyHookOwner} {
+			mine, _ := root.get(owner)
+			if mine.isObject() {
+				for i, event := range mine.names() {
+					collect(event, 0, mine.items()[i])
+				}
 			}
 		}
 		return out
@@ -373,7 +383,7 @@ func (t hookTool) own(src []byte, root *jsonNode) []ownHandler {
 	return out
 }
 
-// install returns src with Bright's hooks in it. New ones go to the end of the list of
+// install returns src with Mabuchii's hooks in it. New ones go to the end of the list of
 // their event: Codex knows the approved hooks of other tools by their place in the list.
 func (t hookTool) install(src []byte, want hookHandler) ([]byte, bool) {
 	if len(bytes.TrimSpace(src)) == 0 {
@@ -384,6 +394,13 @@ func (t hookTool) install(src []byte, want hookHandler) ([]byte, bool) {
 		return nil, false
 	}
 	if t.named {
+		if legacy, at := root.get(legacyHookOwner); legacy != nil {
+			src = root.removeChild(src, at)
+			root, ok = parseJSON(src)
+			if !ok || !root.isObject() {
+				return nil, false
+			}
+		}
 		value := namedHooks{PreInvocation: []hookHandler{want}, Stop: []hookHandler{want}}
 		if mine, _ := root.get(hookOwner); mine != nil {
 			return mine.replace(src, root.indentUnit(src), value), true
@@ -438,18 +455,20 @@ func (t hookTool) install(src []byte, want hookHandler) ([]byte, bool) {
 	return src, json.Valid(src)
 }
 
-// remove returns src without Bright's hooks, and without the lists that only held them.
+// remove returns src without Mabuchii's hooks, and without the lists that only held them.
 func (t hookTool) remove(src []byte) (next []byte, removed, ok bool) {
 	root, ok := parseJSON(src)
 	if !ok {
 		return src, false, len(bytes.TrimSpace(src)) == 0
 	}
 	if t.named {
-		mine, at := root.get(hookOwner)
-		if mine == nil {
-			return src, false, true
+		for _, owner := range []string{hookOwner, legacyHookOwner} {
+			if mine, at := root.get(owner); mine != nil {
+				src, removed = root.removeChild(src, at), true
+				root, _ = parseJSON(src)
+			}
 		}
-		return root.removeChild(src, at), true, true
+		return src, removed, true
 	}
 	for {
 		found := t.own(src, root)
@@ -507,9 +526,10 @@ func snake(name string) string {
 
 func backupsOf(path string) []string {
 	all, _ := os.ReadDir(filepath.Dir(path))
+	base := filepath.Base(path)
 	var out []string
 	for _, e := range all {
-		if strings.HasPrefix(e.Name(), filepath.Base(path)+".bright-backup-") {
+		if strings.HasPrefix(e.Name(), base+".mabuchii-backup-") || strings.HasPrefix(e.Name(), base+".bright-backup-") {
 			out = append(out, filepath.Join(filepath.Dir(path), e.Name()))
 		}
 	}
@@ -534,7 +554,7 @@ func replaceFile(path string, was, next []byte, keep bool) (backup string, err e
 		existed, mode = true, st.Mode().Perm()
 	}
 	if existed && keep && len(backupsOf(path)) == 0 {
-		backup = path + ".bright-backup-" + time.Now().Format("20060102-150405")
+		backup = path + ".mabuchii-backup-" + time.Now().Format("20060102-150405")
 		if err := writeSynced(backup, was, mode); err != nil {
 			return "", err
 		}
@@ -569,7 +589,7 @@ func replaceExisting(path string, was, next []byte) error {
 
 // putInPlace writes a file beside the target and renames it, if check still agrees right before.
 func putInPlace(target string, data []byte, mode os.FileMode, check func() error) error {
-	tmp := fmt.Sprintf("%s.bright-tmp-%d", target, os.Getpid())
+	tmp := fmt.Sprintf("%s.mabuchii-tmp-%d", target, os.Getpid())
 	err := writeSynced(tmp, data, mode)
 	if err == nil {
 		err = check()

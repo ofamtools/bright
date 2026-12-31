@@ -89,7 +89,7 @@ The pipelines and the queue stand in `scripts/release/pipelines.json`. `scripts/
 
 ### By hand, when Mabuchii cannot do it
 
-Only when the owner asks for it. Hold the queue first (`mabu queue hold --id bright-goes-out`), and let it go on at the end (`--on false`). Each script says at its top what it does; doing one twice does no harm.
+Only when the owner asks for it. Hold the queue first (`mabu queue hold --id mabuchii-goes-out`), and let it go on at the end (`--on false`). Each script says at its top what it does; doing one twice does no harm.
 
 ```bash
 R=$PWD/scripts/release; TAG=vX.Y.Z; W=/tmp/release-$TAG             # in the repo
@@ -97,10 +97,10 @@ git fetch origin; git worktree add --detach $W origin/main; git -C $W merge --no
 $R/put-news.sh NEWS.json $TAG $W $(git -C $W rev-parse HEAD)        # changelog, comparison, commit
 $R/test.sh $W                                                      # the full test
 $R/build.sh $W $(git -C $W rev-parse HEAD) $TAG                     # prints the program
-$R/sign.sh ~/.cache/bright-release/programs/bright-$TAG
+$R/sign.sh ~/.cache/mabuchii-release/programs/mabu-$TAG
 git -C $W tag -a $TAG -m "$TAG: SUMMARY"; git -C $W push --atomic origin HEAD:main $TAG
-$R/check-program.sh $TAG && bright file replace --path ~/bin/bright --with ~/.cache/bright-release/programs/bright-$TAG
-~/bin/bright daemon upgrade; $R/check-running.sh                    # keeps all panes
+$R/check-program.sh $TAG && mabu file replace --path ~/bin/mabu --with ~/.cache/mabuchii-release/programs/mabu-$TAG
+~/bin/mabu daemon upgrade; $R/check-running.sh                      # keeps all panes
 ```
 
 ## Repo Invariants & Gotchas

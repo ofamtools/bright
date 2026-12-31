@@ -89,9 +89,9 @@ func TestInferContextPrefersRecordsToEnvironment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("BRIGHT_PANE_ID", "p-outside")
-	t.Setenv("BRIGHT_TASK_ID", "t-env")
-	t.Setenv("BRIGHT_PROJECT_ID", "pr-env")
+	t.Setenv("MABUCHII_PANE_ID", "p-outside")
+	t.Setenv("MABUCHII_TASK_ID", "t-env")
+	t.Setenv("MABUCHII_PROJECT_ID", "pr-env")
 	for _, tc := range []struct {
 		name, caller string
 		args         map[string]any

@@ -5,7 +5,7 @@
 # they failed at random beside the others, or have a limit of a few milliseconds. See AGENTS.md.
 export HERE=$(cd "$(dirname "$0")" && pwd); cd "$1" || exit 1; mkdir -p "$2"; L=$(cd "$2" && pwd); rm -f "$L"/*.log "$L"/*.status "$L"/*.names; export GOWORK=off GOFLAGS=-trimpath L
 MOD=$(awk '$1 == "module" { print $2; exit }' go.mod)
-MOD=${MOD:-bright}
+MOD=${MOD:-ofam.dev/mabuchii}
 export ALONE=$HERE/timing-tests.txt
 # Packages, beside internal/app, with tests of that list: once without those tests, once with only them.
 export TIMED=$(awk '$1 != "internal/app" { print "./" $1 }' "$ALONE" | sort -u | while read -r p; do [ ! -d "$p" ] || echo "$p"; done)

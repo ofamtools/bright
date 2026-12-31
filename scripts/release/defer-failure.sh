@@ -3,9 +3,10 @@
 # deferred-repairs.json of this run, beside what stands there already. The release goes on, and
 # kick-off-repair.sh reads it when the tag is known.
 set -euo pipefail
-[ $# = 2 ] && [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] || { sed -n '2,4s/^# //p' "$0" >&2; exit 2; }
-file="$BRIGHT_ARTIFACTS_DIR/deferred-repairs.json"
-mkdir -p "$BRIGHT_ARTIFACTS_DIR"
+artifacts_dir=${MABUCHII_ARTIFACTS_DIR:-${MAB_ARTIFACTS_DIR:-}}
+[ $# = 2 ] && [ -n "$artifacts_dir" ] || { sed -n '2,4s/^# //p' "$0" >&2; exit 2; }
+file="$artifacts_dir/deferred-repairs.json"
+mkdir -p "$artifacts_dir"
 [ -s "$file" ] || echo '{}' >"$file"
 jq --arg step "$2" --arg at "$(date -u +%FT%TZ)" --slurpfile new "$1" '
 	((.failures // []) + ($new[0].failures | map(. + {step: $step})) | unique_by([.package, .name])) as $all

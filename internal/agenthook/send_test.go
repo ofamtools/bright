@@ -12,7 +12,7 @@ import (
 )
 
 func TestHookSendsTheEventOrStaysQuiet(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "bright-hook-*")
+	dir, err := os.MkdirTemp("/tmp", "mabuchii-hook-*")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestHookSendsTheEventOrStaysQuiet(t *testing.T) {
 	event := `{"hook_event_name":"Stop","last_assistant_message":"ok","tool_input":{"secret":"x"}}`
 
 	run(strings.NewReader(event)) // outside a pane
-	env["BRIGHT_PANE_ID"], env["BRIGHT_TASK_ID"] = "p1", "t1"
+	env["MABUCHII_PANE_ID"], env["MABUCHII_TASK_ID"] = "p1", "t1"
 	run(strings.NewReader("{broken"))
 	run(strings.NewReader(event))
 	line := <-got

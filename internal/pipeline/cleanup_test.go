@@ -47,7 +47,7 @@ func writeEarlier(t *testing.T, dir, name, text string) {
 // newRepo is a made-up repo with one commit, away from the settings of the user.
 func newRepo(t *testing.T) string {
 	t.Helper()
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	t.Setenv("MABUCHII_NO_EXEC", "")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
 	repo := filepath.Join(t.TempDir(), "shop")
@@ -125,8 +125,8 @@ func TestForcedCleanupKeepsACopyOrRemovesNothing(t *testing.T) {
 	writeEarlier(t, wt, "idea.md", "one\ntwo\n")
 
 	// The place for the copy is taken by a file, so git cannot make it.
-	blocked := filepath.Join(repo, ".git", "refs", "bright")
-	writeEarlier(t, filepath.Dir(blocked), "bright", "x")
+	blocked := filepath.Join(repo, ".git", "refs", "mabuchii")
+	writeEarlier(t, filepath.Dir(blocked), "mabuchii", "x")
 	_, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true)
 	if err == nil || !strings.Contains(err.Error(), "nothing is removed") {
 		t.Errorf("without a copy: %v", err)
@@ -146,16 +146,16 @@ func TestForcedCleanupKeepsACopyOrRemovesNothing(t *testing.T) {
 	if _, serr := os.Stat(wt); serr == nil {
 		t.Error("the worktree is still there")
 	}
-	for _, want := range []string{"1 file not committed (+2 −0 lines) and 1 commit not merged", "worktree add --detach", " branch work refs/bright/kept/wt-1-"} {
+	for _, want := range []string{"1 file not committed (+2 −0 lines) and 1 commit not merged", "worktree add --detach", " branch work refs/mabuchii/kept/wt-1-"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the message does not say %q:\n%s", want, msg)
 		}
 	}
 	rec, err := st.Get(t.Context(), domain.Ref{Kind: "worktree", ID: "wt-1"})
-	if err != nil || rec.StringProp("status") != "removed" || !strings.Contains(rec.StringProp("keptCopy"), "refs/bright/kept/") {
+	if err != nil || rec.StringProp("status") != "removed" || !strings.Contains(rec.StringProp("keptCopy"), "refs/mabuchii/kept/") {
 		t.Errorf("the record says %v, %v", rec.Props, err)
 	}
-	ref := strings.Fields(gitIn(t, repo, "for-each-ref", "--format=%(refname)", "refs/bright/kept/*/files"))
+	ref := strings.Fields(gitIn(t, repo, "for-each-ref", "--format=%(refname)", "refs/mabuchii/kept/*/files"))
 	if len(ref) != 1 || gitIn(t, repo, "show", ref[0]+":idea.md") != "one\ntwo" {
 		t.Errorf("the copy is %v", ref)
 	}
@@ -185,7 +185,7 @@ func comesBack(t *testing.T, st *store.Store, wt string) {
 			t.Errorf("%s came back as %q, %v", name, got, err)
 		}
 	}
-	for _, gone := range []string{wt, wt + ".bright-removing", wt + ".written-1"} {
+	for _, gone := range []string{wt, wt + ".mabuchii-removing", wt + ".written-1"} {
 		if _, err := os.Lstat(gone); err == nil {
 			t.Errorf("%s is still there", gone)
 		}

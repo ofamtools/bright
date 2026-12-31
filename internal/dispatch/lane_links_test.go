@@ -116,8 +116,8 @@ func TestLaneOrchestratorAndManyToManyPaneRollup(t *testing.T) {
 		t.Fatalf("child2 orchestratorPaneId = %q, want %q", child2.StringProp("orchestratorPaneId"), orchPane.ID)
 	}
 
-	// Spawn two worker panes on the two child lanes with $BRIGHT_PANE_ID = pane-orch.
-	t.Setenv("BRIGHT_PANE_ID", orchPane.ID)
+	// Spawn two worker panes on the two child lanes with $MABUCHII_PANE_ID = pane-orch.
+	t.Setenv("MABUCHII_PANE_ID", orchPane.ID)
 	w1Res, err := disp.Execute(ctx, "pane.spawn", map[string]any{
 		"harness": "claude",
 		"title":   "Worker 1",

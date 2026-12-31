@@ -3,13 +3,14 @@
 # is, or was a moment ago, stays until the next time. Then the main checkout, where this has to run,
 # goes on to the newest main if nothing is in the way. It never fails a release.
 [ -n "$1" ] || { sed -n '2,4s/^# //p' "$0"; exit 2; }
-entries=$(bright record list --kind queue_entry --json 2>/dev/null || echo '{}')
+bin=$(command -v mabu || command -v mab)
+entries=$("$bin" record list --kind queue_entry --json 2>/dev/null || echo '{}')
 out=$(jq -r --arg q "$1" '.data[]?.props | select(.queueId == $q and .state == "done" and (.branch // "") != "" and (.readyCommit // "") != "") | "\(.branch) \(.readyCommit)"' <<<"$entries" |
 	sort -u | while read -r branch commit; do ! git show-ref --verify --quiet "refs/heads/$branch" || echo "$branch $commit"; done)
-[ -z "$out" ] || "$(dirname "$0")/limit.sh" 300 bright worktree cleanup_merged --path "$PWD" --branches "$(cut -d' ' -f1 <<<"$out" | paste -sd, -)" --commits "$(cut -d' ' -f2 <<<"$out" | paste -sd, -)" || true
+[ -z "$out" ] || "$(dirname "$0")/limit.sh" 300 "$bin" worktree cleanup_merged --path "$PWD" --branches "$(cut -d' ' -f1 <<<"$out" | paste -sd, -)" --commits "$(cut -d' ' -f2 <<<"$out" | paste -sd, -)" || true
 
-# Clean stale/orphaned branch worktrees under ~/.cache/bright-release/branches/ and old /tmp/bright-try-* dirs.
-release_work=${RELEASE_WORK:-$HOME/.cache/bright-release}
+# Clean stale/orphaned branch worktrees under ~/.cache/mabuchii-release/branches/ and old /tmp/mabuchii-try-* dirs.
+release_work=${RELEASE_WORK:-$HOME/.cache/mabuchii-release}
 # A branch is finished when its newest entry is, and none of its entries is still on its way.
 finished_branches=$(jq -r --arg q "$1" '[.data[]? | select(.props.queueId == $q and .props.branch)] | group_by(.props.branch)[]
 	| select((max_by(.createdAt).props.state | IN("done", "closed")) and all(.[]; .props.state | IN("getting_ready", "ready", "taken", "waits_for_you") | not))
@@ -41,7 +42,7 @@ if [ -n "$here" ] && [ -d "$release_work/branches" ]; then
 fi
 for tmpbase in /tmp "${TMPDIR%/}"; do
 	[ -n "$tmpbase" ] && [ -d "$tmpbase" ] || continue
-	find "$tmpbase" -maxdepth 1 -type d -name 'bright-try-*' -mmin +120 -exec rm -rf {} + 2>/dev/null || true
+	find "$tmpbase" -maxdepth 1 -type d \( -name 'mabuchii-try-*' -o -name 'bright-try-*' \) -mmin +120 -exec rm -rf {} + 2>/dev/null || true
 done
 git worktree prune 2>/dev/null || true
 

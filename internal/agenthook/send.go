@@ -16,7 +16,7 @@ import (
 
 const (
 	// SocketEnv and MabSocketEnv name the daemon that started the pane. SocketOff means there is none.
-	SocketEnv    = "BRIGHT_HOOK_SOCKET"
+	SocketEnv    = "MABUCHII_HOOK_SOCKET"
 	MabSocketEnv = "MAB_HOOK_SOCKET"
 	SocketOff    = "off"
 
@@ -110,12 +110,17 @@ func socketPath(getenv func(string) string) string {
 	if sock := domain.EnvFrom(getenv, "SOCKET"); sock != "" {
 		return sock
 	}
-	if db := domain.EnvFrom(getenv, "DB"); db != "" && db != ":memory:" {
-		return filepath.Join(filepath.Dir(db), "bright.sock")
+	db := domain.EnvFrom(getenv, "DB")
+	if db == "" || db == ":memory:" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		db = domain.DefaultDBPath(home)
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
+	name := "mabuchii.sock"
+	if filepath.Base(db) == "bright.db" {
+		name = "bright.sock"
 	}
-	return filepath.Join(filepath.Dir(domain.DefaultDBPath(home)), "bright.sock")
+	return filepath.Join(filepath.Dir(db), name)
 }

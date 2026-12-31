@@ -153,7 +153,7 @@ func TestWhatAPersonSays(t *testing.T) {
 
 // TestACommandIsNotRunTwiceForTheSameFiles counts its runs in a file outside of the repo.
 func TestACommandIsNotRunTwiceForTheSameFiles(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	t.Setenv("MABUCHII_NO_EXEC", "")
 	r := newRig(t)
 	repo, count := t.TempDir(), filepath.Join(t.TempDir(), "count")
 	git := func(args ...string) {
@@ -206,7 +206,8 @@ func TestACommandIsNotRunTwiceForTheSameFiles(t *testing.T) {
 // TestFilesOfTheSameSizeAndTimeAreNotTakenForTheSame writes other words of the same length at the time
 // that the index of git has. Git reads such a file again only when its index is not newer.
 func TestFilesOfTheSameSizeAndTimeAreNotTakenForTheSame(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	t.Setenv("MABUCHII_NO_EXEC", "")
+	t.Setenv("MAB_NO_EXEC", "")
 	r, repo := newRig(t), t.TempDir()
 	file, at := filepath.Join(repo, "shirt"), time.Now().Add(-time.Hour).Truncate(time.Second)
 	git := func(args ...string) {

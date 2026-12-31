@@ -15,7 +15,7 @@ import (
 // TestLinksThatAreGone uses panes, lanes and tasks that were closed or deleted, while panes can run.
 func TestLinksThatAreGone(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("BRIGHT_PANE_ID", "pane-0a0b0c0d")
+	t.Setenv("MABUCHII_PANE_ID", "pane-0a0b0c0d")
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)

@@ -214,8 +214,8 @@ func changesOf(before, after map[string]string) map[string]string {
 func TestActions(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir()) // nothing can be started
-	t.Setenv("BRIGHT_NO_EXEC", "1")
-	for _, name := range []string{"BRIGHT_PANE_ID", "BRIGHT_TASK_ID", "BRIGHT_RUN_ID", "BRIGHT_STEP_ID", "BRIGHT_STEP_TOKEN"} {
+	t.Setenv("MABUCHII_NO_EXEC", "1")
+	for _, name := range []string{"MABUCHII_PANE_ID", "MABUCHII_TASK_ID", "MABUCHII_RUN_ID", "MABUCHII_STEP_ID", "MABUCHII_STEP_TOKEN"} {
 		t.Setenv(name, "")
 	}
 	filled := filepath.Join(t.TempDir(), "filled.db")

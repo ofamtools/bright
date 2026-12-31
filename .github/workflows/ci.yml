@@ -14,7 +14,7 @@ concurrency:
 env:
   GOWORK: "off"
   GOFLAGS: "-trimpath"
-  BRIGHT_NO_EXEC: "1"
+  MABUCHII_NO_EXEC: "1"
   APP_PARTS: 4 # as many as the parts of the job app
 
 jobs:
@@ -98,7 +98,6 @@ jobs:
         run: |
           go build -o /dev/null ./cmd/mabu
           go build -o /dev/null ./cmd/mab
-          go build -o /dev/null ./cmd/bright
           go build -o /dev/null .
 
       - name: Architecture & Contract Gates
@@ -139,5 +138,4 @@ jobs:
         run: |
           go build -o /dev/null ./cmd/mabu
           go build -o /dev/null ./cmd/mab
-          go build -o /dev/null ./cmd/bright
           go build -o /dev/null .

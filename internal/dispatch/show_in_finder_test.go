@@ -28,7 +28,7 @@ func (m *noticeMux) SendNotice(text string) error {
 
 func finderGateway(t *testing.T) (*store.Store, *Dispatcher, *noticeMux) {
 	t.Helper()
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +131,7 @@ func TestOpenPlacePassesThePathAsItIs(t *testing.T) {
 	bin, root := t.TempDir(), t.TempDir()
 	said := filepath.Join(bin, "said")
 	t.Setenv("PATH", bin)
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	if _, err := openPlace("linux", root); err == nil || !strings.Contains(err.Error(), "xdg-open is not on this computer") {
 		t.Fatalf("without xdg-open: %v", err)
 	}
@@ -167,7 +167,7 @@ func TestOpenPlacePassesThePathAsItIs(t *testing.T) {
 		}
 	}
 	_ = os.Remove(said)
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	if _, err := openPlace("darwin", file); err != nil {
 		t.Fatal(err)
 	}

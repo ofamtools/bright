@@ -28,7 +28,7 @@ func TestForcedCleanupSaysWhatGoesAndWhereTheCopyIs(t *testing.T) {
 	}
 	sp, _ := h.a.catalog.Get("worktree.cleanup")
 	forced := h.a.confirmOptions(sp, map[string]any{"force": true}, "worktree", "wt-1").Body
-	for _, want := range []string{"1 file not committed (+2 −0 lines)", "refs/bright/kept/", "nothing is removed"} {
+	for _, want := range []string{"1 file not committed (+2 −0 lines)", "refs/mabuchii/kept/", "nothing is removed"} {
 		if !strings.Contains(forced, want) {
 			t.Errorf("the question does not say %q:\n%s", want, forced)
 		}

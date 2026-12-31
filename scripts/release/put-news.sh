@@ -4,7 +4,7 @@
 # both and commit. FOLDER is a checkout at COMMIT. NEWS is a file with {"summary", "changes"}.
 # When TITLES_JSON and TEXTS_JSON are provided and validation fails on a 2nd attempt in the same
 # run, automatically falls back to plain-news.sh. Caches both exact merged-tree news and per-branch
-# commit fragments (Speedup B) under $HOME/.cache/bright-release/news-parts/.
+# commit fragments (Speedup B) under $HOME/.cache/mabuchii-release/news-parts/.
 # The full test ran before this, and nothing tests after it. So what fails here and is not the fault
 # of the news ends the release (75), with nothing committed: neither other news nor a push helps. Only a
 # minor failure (classify-failure.sh) does not: it is repaired in a later release, see defer-failure.sh.
@@ -24,8 +24,9 @@ trap 'rm -rf "$log" "$kept"' EXIT
 tree_sha=$(git -C "$folder" rev-parse "${commit}^{tree}" 2>/dev/null || printf '%s' "$commit")
 attempt=1
 attempt_file=""
-if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ -d "$BRIGHT_ARTIFACTS_DIR" ]; then
-	attempt_file="$BRIGHT_ARTIFACTS_DIR/news-attempts-$tree_sha"
+artifacts_dir=${MABUCHII_ARTIFACTS_DIR:-${MAB_ARTIFACTS_DIR:-}}
+if [ -n "$artifacts_dir" ] && [ -d "$artifacts_dir" ]; then
+	attempt_file="$artifacts_dir/news-attempts-$tree_sha"
 	if [ -f "$attempt_file" ]; then
 		prev=$(cat "$attempt_file" 2>/dev/null || echo 0)
 		case "$prev" in ''|*[!0-9]*) prev=0 ;; esac
@@ -36,14 +37,14 @@ fi
 
 # The release that this one repairs: what the run knows, or what the news say.
 repair_of=""
-[ -z "${BRIGHT_ARTIFACTS_DIR:-}" ] || [ ! -s "$BRIGHT_ARTIFACTS_DIR/repair.json" ] ||
-	repair_of=$(jq -r '.repairOf // ""' "$BRIGHT_ARTIFACTS_DIR/repair.json")
+[ -z "$artifacts_dir" ] || [ ! -s "$artifacts_dir/repair.json" ] ||
+	repair_of=$(jq -r '.repairOf // ""' "$artifacts_dir/repair.json")
 [ -n "$repair_of" ] || repair_of=$(jq -r '.repairOf? // ""' "$news" 2>/dev/null || true)
 
 # goes_on_all_the_same: the tests of the news fail without the news too. Is that minor, and do the news
 # add nothing to it? Then it is written down, the news are put back, and the release goes on.
 goes_on_all_the_same() {
-	[ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ "$("$HERE/release-setting.sh" queue.forward_moving_release true)" = true ] || return 1
+	[ -n "$artifacts_dir" ] && [ "$("$HERE/release-setting.sh" queue.forward_moving_release true)" = true ] || return 1
 	local gate="$kept/gate" names='/^--- FAIL: / { print $3 }' known="$HERE/../known-failures.txt"
 	mkdir -p "$gate"
 	[ -z "$(comm -23 <(awk "$names" "$kept/first.log" | sort -u) <(awk "$names" "$kept/without.log" | sort -u))" ] || return 1
@@ -114,9 +115,9 @@ apply_and_check() {
 	rm -f "$kept/outcome" "$kept/compare.log" "$kept/first.log" "$kept/without.log" "$kept/compare-without.log" "$kept/build.log"
 	export GOWORK=off GOFLAGS=-trimpath tag kept own
 	local rc=0
-	# As in the full test, nothing of Bright is in the environment: a failure here ends the release.
+	# As in the full test, nothing of Mabuchii is in the environment: a failure here ends the release.
 	"$HERE/limit.sh" 1800 ~/bin/heavy bash -c '
-		for v in $(compgen -v BRIGHT_) $(compgen -v MAB_) $(compgen -v GIT_); do
+		for v in $(compgen -v MABUCHII_ || true) $(compgen -v MAB_ || true) $(compgen -v BRIGHT_ || true) $(compgen -v GIT_ || true); do
 			unset "$v"
 		done
 		fits() {
@@ -125,17 +126,17 @@ apply_and_check() {
 			go test -count=1 -run "TestAbout|Changelog|WhatsNew" ./internal/app || bad=1
 			return $bad
 		}
-		if ! go run ./cmd/bright release compare --version "$tag" >"$kept/compare.log" 2>&1; then
+		if ! go run ./cmd/mabu release compare --version "$tag" >"$kept/compare.log" 2>&1; then
 			if grep -qi "no space left on device" "$kept/compare.log" 2>/dev/null; then
 				echo infra_error >"$kept/outcome"
 				exit 75
 			fi
-			if ! go build -o /dev/null ./cmd/bright >"$kept/build.log" 2>&1; then
+			if ! go build -o /dev/null ./cmd/mabu >"$kept/build.log" 2>&1; then
 				echo build_error >"$kept/outcome"
 				exit 75
 			fi
 			git checkout --quiet -- $own
-			if go run ./cmd/bright release compare --version "$tag" >"$kept/compare-without.log" 2>&1; then
+			if go run ./cmd/mabu release compare --version "$tag" >"$kept/compare-without.log" 2>&1; then
 				echo compare_news_failed >"$kept/outcome"
 				exit 1
 			fi
@@ -245,7 +246,7 @@ said=(-m "docs(changelog): $tag")
 $formatted")
 git commit --quiet "${said[@]}" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
 
-release_work=${RELEASE_WORK:-$HOME/.cache/bright-release}
+release_work=${RELEASE_WORK:-$HOME/.cache/mabuchii-release}
 keep="$release_work/news"
 mkdir -p "$keep"
 cp "$use_news" "$keep/$(git rev-parse "$commit^{tree}").json"

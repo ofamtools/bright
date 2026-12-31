@@ -710,7 +710,7 @@ func (e *Engine) workState(ctx context.Context, remember, cwd string) string {
 		return e.git(ctx, cwd, "rev-parse", "--verify", "--quiet", "HEAD^{tree}")
 	}
 	// The files as a commit of all of them would have them, made in a copy of the index.
-	tmp, err := os.MkdirTemp("", "bright-files-")
+	tmp, err := os.MkdirTemp("", "mabuchii-files-")
 	if err != nil {
 		return ""
 	}

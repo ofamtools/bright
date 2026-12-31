@@ -49,7 +49,7 @@ func (d *laundryDesk) Spawn(o mux.SpawnOptions) (mux.PaneInfo, error) {
 		}
 		return value
 	}
-	d.asked <- askedAgent{env("BRIGHT_STEP_ID"), id, env("BRIGHT_RUN_ID"), env("BRIGHT_STEP_TOKEN"), o.InitialPrompt, o.Model}
+	d.asked <- askedAgent{env("MABUCHII_STEP_ID"), id, env("MABUCHII_RUN_ID"), env("MABUCHII_STEP_TOKEN"), o.InitialPrompt, o.Model}
 	return mux.PaneInfo{ID: id, Harness: o.Harness, Status: "running", Alive: true}, nil
 }
 
@@ -96,7 +96,7 @@ type laundryRig struct {
 // a third one decides after the third time.
 func newLaundryRig(t *testing.T) *laundryRig {
 	t.Helper()
-	for _, name := range []string{"BRIGHT_NO_EXEC", "BRIGHT_PANE_ID", "BRIGHT_RUN_ID", "BRIGHT_STEP_ID", "BRIGHT_STEP_TOKEN"} {
+	for _, name := range []string{"MABUCHII_NO_EXEC", "MABUCHII_PANE_ID", "MABUCHII_RUN_ID", "MABUCHII_STEP_ID", "MABUCHII_STEP_TOKEN", "MAB_NO_EXEC", "MAB_PANE_ID", "MAB_RUN_ID", "MAB_STEP_ID", "MAB_STEP_TOKEN"} {
 		t.Setenv(name, "")
 	}
 	st, err := store.Open(filepath.Join(t.TempDir(), "bright.db"))

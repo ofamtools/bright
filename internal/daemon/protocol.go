@@ -14,16 +14,20 @@ import (
 )
 
 // DefaultSocketPath resolves the Unix domain socket path paired with dbPath.
-// Honors MAB_SOCKET / BRIGHT_SOCKET if explicitly set.
+// Honors MABUCHII_SOCKET / MAB_SOCKET if explicitly set.
 func DefaultSocketPath(dbPath string) string {
 	if env := domain.Env("SOCKET"); env != "" {
 		return env
 	}
-	if dbPath != "" && dbPath != ":memory:" {
-		return filepath.Join(filepath.Dir(dbPath), "bright.sock")
+	if dbPath == "" || dbPath == ":memory:" {
+		home, _ := os.UserHomeDir()
+		dbPath = domain.DefaultDBPath(home)
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(filepath.Dir(domain.DefaultDBPath(home)), "bright.sock")
+	name := "mabuchii.sock"
+	if filepath.Base(dbPath) == "bright.db" {
+		name = "bright.sock"
+	}
+	return filepath.Join(filepath.Dir(dbPath), name)
 }
 
 // PIDPath returns the PID file path adjacent to sockPath.

@@ -7,8 +7,8 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 [ $# = 1 ] && [ -n "$1" ] || { sed -n '2,5s/^# //p' "$0" >&2; exit 2; }
 queue_id=$1
-bin=$(command -v mab || command -v bright)
-run_id=${BRIGHT_RUN_ID:-${MAB_RUN_ID:-}}
+bin=$(command -v mabu || command -v mab)
+run_id=${MABUCHII_RUN_ID:-${MAB_RUN_ID:-}}
 
 # 1. Mark any remaining taken entries of this run chain as done (no-op if none).
 if [ -n "$run_id" ]; then

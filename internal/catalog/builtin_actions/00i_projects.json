@@ -179,7 +179,7 @@
           "targetKind": "project",
           "name": "id",
           "type": "ref",
-          "description": "Project ID (defaults to $BRIGHT_PROJECT_ID or current task/pane project)"
+          "description": "Project ID (defaults to $MABUCHII_PROJECT_ID or current task/pane project)"
         },
         {
           "name": "path",
@@ -220,7 +220,7 @@
           "targetKind": "project",
           "name": "id",
           "type": "ref",
-          "description": "Project ID (defaults to $BRIGHT_PROJECT_ID, current task/pane project, or active project)"
+          "description": "Project ID (defaults to $MABUCHII_PROJECT_ID, current task/pane project, or active project)"
         },
         {
           "name": "includeDismissed",
@@ -246,7 +246,7 @@
           "targetKind": "project",
           "name": "id",
           "type": "ref",
-          "description": "Project ID (defaults to $BRIGHT_PROJECT_ID or current task/pane project)"
+          "description": "Project ID (defaults to $MABUCHII_PROJECT_ID or current task/pane project)"
         },
         {
           "name": "title",
@@ -330,7 +330,7 @@
           "targetKind": "project",
           "name": "projectId",
           "type": "ref",
-          "description": "Target project (defaults to active project or $BRIGHT_PROJECT_ID)"
+          "description": "Target project (defaults to active project or $MABUCHII_PROJECT_ID)"
         },
         {
           "name": "selections",
@@ -467,7 +467,7 @@
           "targetKind": "project",
           "name": "id",
           "type": "ref",
-          "description": "Project ID (defaults to active project or $BRIGHT_PROJECT_ID)"
+          "description": "Project ID (defaults to active project or $MABUCHII_PROJECT_ID)"
         }
       ]
     },

@@ -54,10 +54,14 @@ type waiting struct {
 // takenOver has what the daemon before this one handed over. It is nil for a first start.
 func takenOver(sockPath string) (*waiting, error) {
 	path := strings.TrimSpace(os.Getenv(EnvDaemonHandoff))
+	if path != "" {
+		_ = os.Unsetenv(EnvDaemonHandoff) // no pane may inherit it
+	} else if path = strings.TrimSpace(os.Getenv("BRIGHT_DAEMON_HANDOFF")); path != "" {
+		_ = os.Unsetenv("BRIGHT_DAEMON_HANDOFF") // bootstrap fallback for v0.3.372 handoff
+	}
 	if path == "" {
 		return nil, nil
 	}
-	_ = os.Unsetenv(EnvDaemonHandoff) // no pane may inherit it
 	h, err := loadHandoff(path)
 	if err != nil {
 		return nil, err

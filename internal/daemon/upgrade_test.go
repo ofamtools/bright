@@ -278,7 +278,7 @@ func buildBrightBinary(t *testing.T, outPath, version, commit string) {
 		t.Fatalf("resolve repo root: %v", err)
 	}
 	ldflags := fmt.Sprintf("-X ofam.dev/mabuchii/internal/buildinfo.Version=%s -X ofam.dev/mabuchii/internal/buildinfo.Commit=%s", version, commit)
-	cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", outPath, "./cmd/bright")
+	cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", outPath, "./cmd/mabu")
 	cmd.Dir = repoRoot
 	cmd.Env = append(os.Environ(), "GOWORK=off")
 	out, err := cmd.CombinedOutput()

@@ -9,7 +9,7 @@ of() { git worktree list --porcelain | awk -v b="branch refs/heads/$branch" '/^w
 path=$(of)
 if [ ! -d "$path" ]; then
 	git worktree prune
-	path=${RELEASE_WORK:-$HOME/.cache/bright-release}/branches/${branch//\//-}
+	path=${RELEASE_WORK:-$HOME/.cache/mabuchii-release}/branches/${branch//\//-}
 	mkdir -p "$(dirname "$path")"
 	git worktree add --quiet "$path" "$branch" >&2 || exit 1
 fi

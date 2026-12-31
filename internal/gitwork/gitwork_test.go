@@ -44,11 +44,11 @@ func TestNoExecBlocksPush(t *testing.T) {
 	runGit(t, work, "commit", "-m", "init")
 	head := runGit(t, work, "rev-parse", "HEAD")
 
-	t.Setenv("BRIGHT_NO_EXEC", "1")
+	t.Setenv("MABUCHII_NO_EXEC", "1")
 	r := In(work, "")
 	_, err := r.Push(t.Context(), []string{"main"}, "", "", head)
 	if err == nil || !strings.Contains(err.Error(), "NO_EXEC=1") {
-		t.Fatalf("Push with BRIGHT_NO_EXEC=1 = %v, want NO_EXEC guard error", err)
+		t.Fatalf("Push with MABUCHII_NO_EXEC=1 = %v, want NO_EXEC guard error", err)
 	}
 	if refs := runGit(t, remote, "for-each-ref", "refs/heads/main"); refs != "" {
 		t.Fatalf("remote should remain untouched when NO_EXEC=1, got %q", refs)

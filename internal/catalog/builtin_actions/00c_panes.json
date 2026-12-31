@@ -52,7 +52,7 @@
           "targetKind": "lane",
           "name": "laneId",
           "type": "ref",
-          "description": "Optional lane ID this pane is working on (also injected as $BRIGHT_LANE_ID)"
+          "description": "Optional lane ID this pane is working on (also injected as $MABUCHII_LANE_ID)"
         },
         {
           "targetKind": "project",

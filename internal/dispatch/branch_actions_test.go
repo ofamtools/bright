@@ -23,7 +23,7 @@ type branchLab struct {
 func newBranchLab(t *testing.T) *branchLab {
 	t.Helper()
 	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") || strings.HasPrefix(name, "BRIGHT_") || strings.HasPrefix(name, "MAB_") {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") || strings.HasPrefix(name, "MABUCHII_") || strings.HasPrefix(name, "MAB_") || strings.HasPrefix(name, "BRIGHT_") {
 			t.Setenv(name, "")
 			_ = os.Unsetenv(name)
 		}

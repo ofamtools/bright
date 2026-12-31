@@ -157,7 +157,7 @@ func TestReferencesInATaskAreDotsAndPills(t *testing.T) {
 }
 
 func TestTheOutputOfACommandGoesToTheCursor(t *testing.T) {
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	t.Setenv("MABUCHII_NO_EXEC", "")
 	a, _ := refTestApp(t)
 	wait := func() {
 		t.Helper()

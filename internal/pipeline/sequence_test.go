@@ -88,7 +88,7 @@ func TestExpandTypedVariables(t *testing.T) {
 		"mixed":       "Task $task.id ($task.status) -> $last.id on ${focus.branch}.",
 		"legacyCombo": "{{taskId}} / $task.title",
 		"escaped":     "$$args.count",
-		"shellEnv":    "echo $HOME $BRIGHT_RUN_ID $task.id",
+		"shellEnv":    "echo $HOME $MABUCHII_RUN_ID $task.id",
 	}, scope)
 
 	if got, ok := expanded["count"].(int); !ok || got != 7 {
@@ -122,7 +122,7 @@ func TestExpandTypedVariables(t *testing.T) {
 		"mixed":       "Task task-42 (in_progress) -> task-99 on feat/unified-steps.",
 		"legacyCombo": "task-42 / Unify step runner",
 		"escaped":     "$args.count",
-		"shellEnv":    "echo $HOME $BRIGHT_RUN_ID task-42",
+		"shellEnv":    "echo $HOME $MABUCHII_RUN_ID task-42",
 	}
 	for k, want := range checks {
 		if got, _ := expanded[k].(string); got != want {

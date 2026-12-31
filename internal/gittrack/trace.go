@@ -30,8 +30,8 @@ const (
 )
 
 var tracedVars = []string{
+	"MABUCHII_PANE_ID", "MABUCHII_LANE_ID", "MABUCHII_TASK_ID", "MABUCHII_RUN_ID",
 	"MAB_PANE_ID", "MAB_LANE_ID", "MAB_TASK_ID", "MAB_RUN_ID",
-	"BRIGHT_PANE_ID", "BRIGHT_LANE_ID", "BRIGHT_TASK_ID", "BRIGHT_RUN_ID",
 }
 
 const (
@@ -216,7 +216,7 @@ func TraceSocketPath(daemonSocket string) string {
 	if len(path) <= maxSocketPath {
 		return path
 	}
-	return filepath.Join("/tmp", fmt.Sprintf("bright-%d", os.Getuid()), shortHash(path)+traceSuffix)
+	return filepath.Join("/tmp", fmt.Sprintf("mabuchii-%d", os.Getuid()), shortHash(path)+traceSuffix)
 }
 
 // Listen opens the socket, for this user only.
@@ -225,7 +225,7 @@ func Listen(path string, done func(Command)) (*Listener, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	if strings.HasPrefix(dir, "/tmp/bright-") {
+	if strings.HasPrefix(dir, "/tmp/mabuchii-") {
 		// Anyone can make this folder first. Use it only when it is ours alone.
 		fi, err := os.Lstat(dir)
 		if err != nil {

@@ -78,7 +78,7 @@ func (d *Dispatcher) dispatchShellOutput(ctx context.Context, args map[string]an
 func runForOutput(ctx context.Context, cwd, command string) (ShellOutput, error) {
 	out := ShellOutput{Cwd: cwd}
 	if domain.Env("NO_EXEC") == "1" {
-		out.Stdout = "[BRIGHT_NO_EXEC=1] skipped execution of: " + command
+		out.Stdout = "[MABUCHII_NO_EXEC=1] skipped execution of: " + command
 		return out, nil
 	}
 	if cwd != "" {

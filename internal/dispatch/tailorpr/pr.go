@@ -246,7 +246,7 @@ func runPRMerge(ctx context.Context, env tailorkit.Env, args map[string]any) (ta
 	}
 	delBranch := tailorkit.BoolArg(args, "deleteBranch", false)
 	autoMerge := tailorkit.BoolArg(args, "auto", false)
-	out := "[BRIGHT_NO_EXEC=1] skipped gh pr merge"
+	out := "[MABUCHII_NO_EXEC=1] skipped gh pr merge"
 	if domain.Env("NO_EXEC") != "1" {
 		_, ghArgs, err := prTargetArgs(pr, "pr", "merge")
 		if err != nil {

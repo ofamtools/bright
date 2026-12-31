@@ -378,7 +378,7 @@ func discoverReplayFiles() []string {
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		dirs = append(dirs,
-			filepath.Join(home, ".bright", "replays"),
+			filepath.Join(home, ".mabuchii", "replays"),
 			filepath.Join(home, "Downloads", "fml-patched", "docs"),
 		)
 	}

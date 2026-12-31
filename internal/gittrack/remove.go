@@ -14,7 +14,7 @@ import (
 )
 
 // AsideSuffix is added to the name of a folder while it is being removed.
-const AsideSuffix = ".bright-removing"
+const AsideSuffix = ".mabuchii-removing"
 
 // lockReason begins the reason of the lock that git's record of a worktree has meanwhile.
 const lockReason = "Mabuchii is removing it"

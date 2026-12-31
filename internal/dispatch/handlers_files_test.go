@@ -116,24 +116,24 @@ func TestFileAndDirTrackOpenRevealAndCopyActions(t *testing.T) {
 		}
 	}
 
-	// file.open_bright opens an untracked file in Mabuchii in-memory (without persisting to SQLite)
+	// file.open_mabuchii opens an untracked file in Mabuchii in-memory (without persisting to SQLite)
 	// and asks TUI to show it.
-	openBright, err := d.Execute(ctx, "file.open_bright", map[string]any{"path": untrackedPath})
+	openBright, err := d.Execute(ctx, "file.open_mabuchii", map[string]any{"path": untrackedPath})
 	if err != nil {
-		t.Fatalf("file.open_bright: %v", err)
+		t.Fatalf("file.open_mabuchii: %v", err)
 	}
 	if openBright.UIEffect != "record.show" {
-		t.Fatalf("file.open_bright UIEffect = %q, want record.show", openBright.UIEffect)
+		t.Fatalf("file.open_mabuchii UIEffect = %q, want record.show", openBright.UIEffect)
 	}
 	openedRec := openBright.Data.(domain.Record)
 	if openedRec.Kind != "file" || openedRec.StringProp("path") != filepath.Clean(untrackedPath) {
-		t.Fatalf("file.open_bright returned unexpected record: %+v", openedRec)
+		t.Fatalf("file.open_mabuchii returned unexpected record: %+v", openedRec)
 	}
 	if openedRec.BoolProp("tracked") {
-		t.Fatalf("file.open_bright on untracked file must stay in-memory (tracked=false)")
+		t.Fatalf("file.open_mabuchii on untracked file must stay in-memory (tracked=false)")
 	}
 	if _, err := st.Get(ctx, openedRec.Ref()); err == nil {
-		t.Fatalf("file.open_bright must NOT persist untracked file to SQLite before a real user action")
+		t.Fatalf("file.open_mabuchii must NOT persist untracked file to SQLite before a real user action")
 	}
 
 	// dir.open_files asks TUI to open the directory in Files page.
@@ -174,7 +174,7 @@ func TestFileOpenOSAndRevealRespectNoExecAndInvokeOSCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// BRIGHT_NO_EXEC=1 (set by newGateway): must never execute OS commands.
+	// MABUCHII_NO_EXEC=1 (set by newGateway): must never execute OS commands.
 	for _, act := range []string{"file.open_os", "file.reveal", "dir.open_os", "dir.reveal"} {
 		target := fp
 		if strings.HasPrefix(act, "dir.") {
@@ -186,11 +186,11 @@ func TestFileOpenOSAndRevealRespectNoExecAndInvokeOSCommands(t *testing.T) {
 	}
 	time.Sleep(200 * time.Millisecond)
 	if got, err := os.ReadFile(logFile); err == nil && len(got) > 0 {
-		t.Fatalf("executed OS command under BRIGHT_NO_EXEC=1: %s", got)
+		t.Fatalf("executed OS command under MABUCHII_NO_EXEC=1: %s", got)
 	}
 
-	// With BRIGHT_NO_EXEC=0, file.open_os runs `open <path>` and file.reveal runs `open -R <path>` on macOS.
-	t.Setenv("BRIGHT_NO_EXEC", "0")
+	// With MABUCHII_NO_EXEC=0, file.open_os runs `open <path>` and file.reveal runs `open -R <path>` on macOS.
+	t.Setenv("MABUCHII_NO_EXEC", "0")
 	if _, err := d.Execute(ctx, "file.open_os", map[string]any{"path": fp}); err != nil {
 		t.Fatal(err)
 	}

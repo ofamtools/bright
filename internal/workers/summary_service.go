@@ -158,10 +158,10 @@ func LoadSummaryConfig(ctx context.Context, st *store.Store) SummaryConfig {
 // under a strict context timeout and captures structured stdout/stderr.
 func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
 	if domain.Env("NO_EXEC") == "1" {
-		return AgentSummaryResponse{Harness: req.Harness, Model: req.Model}, errors.New("headless summary agent disabled (BRIGHT_NO_EXEC=1)")
+		return AgentSummaryResponse{Harness: req.Harness, Model: req.Model}, errors.New("headless summary agent disabled (MABUCHII_NO_EXEC=1)")
 	}
 	if domain.Env("TEST_EXEC_SUMMARY") != "1" && NoExec() {
-		return AgentSummaryResponse{Harness: req.Harness, Model: req.Model}, errors.New("headless summary agent disabled during go test (set BRIGHT_TEST_EXEC_SUMMARY=1 to enable)")
+		return AgentSummaryResponse{Harness: req.Harness, Model: req.Model}, errors.New("headless summary agent disabled during go test (set MABUCHII_TEST_EXEC_SUMMARY=1 to enable)")
 	}
 	req.Harness = strings.ToLower(strings.TrimSpace(req.Harness))
 	harness := req.Harness
@@ -186,8 +186,8 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	cmd := exec.CommandContext(runCtx, resolvedBin, args...)
 	cmd.Dir = strings.TrimSpace(req.Cwd)
 	cmd.Env = append(os.Environ(),
-		"BRIGHT_SUMMARY_REPORT_ID="+req.ReportID, "BRIGHT_SUMMARY_SCOPE="+req.Scope,
-		"BRIGHT_SUMMARY_TARGET="+req.TargetRef.String(), "BRIGHT_SUMMARY_WRITE_MODE="+req.WriteMode,
+		"MABUCHII_SUMMARY_REPORT_ID="+req.ReportID, "MABUCHII_SUMMARY_SCOPE="+req.Scope,
+		"MABUCHII_SUMMARY_TARGET="+req.TargetRef.String(), "MABUCHII_SUMMARY_WRITE_MODE="+req.WriteMode,
 	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = &stdout, &stderr, time.Second

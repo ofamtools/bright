@@ -17,10 +17,11 @@ titles_json=${8:-"[]"}
 texts_json=${9:-"[]"}
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-bin=$(command -v mab || command -v bright)
-run_id=${BRIGHT_RUN_ID:-${MAB_RUN_ID:-}}
+bin=$(command -v mabu || command -v mab)
+run_id=${MABUCHII_RUN_ID:-${MAB_RUN_ID:-}}
+artifacts_dir=${MABUCHII_ARTIFACTS_DIR:-${MAB_ARTIFACTS_DIR:-}}
 
-if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ -f "$BRIGHT_ARTIFACTS_DIR/given-back" ]; then
+if [ -n "$artifacts_dir" ] && [ -f "$artifacts_dir/given-back" ]; then
 	jq -cn '{tag: "", program: "", commit: ""}'
 	exit 0
 fi
@@ -35,8 +36,8 @@ program=$(printf '%s\n' "$build_out" | jq -rs 'last | .program // ""')
 
 title_msg=$(printf '%s' "$titles_json" | jq -r 'if type == "array" then join("; ") else . end' 2>/dev/null || printf '%s' "$tag")
 tag_words=(-m "$tag: ${title_msg:-release}")
-if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ -s "$BRIGHT_ARTIFACTS_DIR/repair.json" ]; then
-	repair_of=$(jq -r '.repairOf // ""' "$BRIGHT_ARTIFACTS_DIR/repair.json")
+if [ -n "$artifacts_dir" ] && [ -s "$artifacts_dir/repair.json" ]; then
+	repair_of=$(jq -r '.repairOf // ""' "$artifacts_dir/repair.json")
 	[ -z "$repair_of" ] || tag_words+=(-m "Repairs $repair_of")
 fi
 git -C "$folder" tag -f -a "$tag" "${tag_words[@]}" >&2
@@ -48,19 +49,19 @@ if [ -n "$run_id" ]; then
 	"$bin" queue done --branches "$merged_json" --runId "$run_id" >&2 || true
 fi
 # With the tag and rebased commit on the entry, repair chains and tidy-up.sh cleanup_merged stay exact.
-if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ] && [ -s "$BRIGHT_ARTIFACTS_DIR/entries.json" ]; then
+if [ -n "$artifacts_dir" ] && [ -s "$artifacts_dir/entries.json" ]; then
 	rebased_commit=$(printf '%s' "$commits_json" | jq -r 'if type == "array" then (.[0] // "") else . end' 2>/dev/null || true)
-	jq -r 'if type == "array" then .[] else . end' "$BRIGHT_ARTIFACTS_DIR/entries.json" | while IFS= read -r id; do
+	jq -r 'if type == "array" then .[] else . end' "$artifacts_dir/entries.json" | while IFS= read -r id; do
 		"$bin" record set --kind queue_entry --id "$id" --key releaseTag --value "$tag" >&2 </dev/null || true
 		[ -z "$rebased_commit" ] || "$bin" record set --kind queue_entry --id "$id" --key readyCommit --value "$rebased_commit" >&2 </dev/null || true
 	done
 fi
 "$HERE/tidy-up.sh" "$queue_id" >&2 || true
 
-if [ -n "${BRIGHT_ARTIFACTS_DIR:-}" ]; then
-	mkdir -p "$BRIGHT_ARTIFACTS_DIR"
+if [ -n "$artifacts_dir" ]; then
+	mkdir -p "$artifacts_dir"
 	jq -cn --arg tag "$tag" --arg program "$program" --arg scripts "$HERE" \
-		'{tag: $tag, program: $program, scripts: $scripts}' >"$BRIGHT_ARTIFACTS_DIR/shipped.json"
+		'{tag: $tag, program: $program, scripts: $scripts}' >"$artifacts_dir/shipped.json"
 fi
 
 # It is out. Nothing that goes wrong with the report or the repair may undo that.

@@ -26,7 +26,7 @@ func (s *Store) DispatchedParentTask(ctx context.Context, taskID string) (string
 }
 func IsAutomatic(ev domain.Event) bool { return domain.Truthy(ev.Payload["automatic"]) }
 
-const SetByHand, SetByBright = "hand", "bright"
+const SetByHand, SetByMabuchii = "hand", "mabuchii"
 
 // setByProps are the properties Mabuchii works out from git, each with the property that says
 // who set it last. Mabuchii never overwrites a value set by hand.

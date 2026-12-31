@@ -177,7 +177,7 @@ func (run *repoRun) syncRepo(ctx context.Context) error {
 	if hand := run.repo.StringProp("defaultBranch"); run.repo.StringProp("defaultBranchSetBy") == store.SetByHand && hand != "" {
 		run.def = hand
 	} else if run.def != "" {
-		want["defaultBranch"], want["defaultBranchSetBy"] = run.def, store.SetByBright
+		want["defaultBranch"], want["defaultBranchSetBy"] = run.def, store.SetByMabuchii
 	}
 	run.repo, err = run.write(ctx, ref, run.repo, want)
 	return err
@@ -292,7 +292,7 @@ func (run *repoRun) syncWorktree(ctx context.Context, rec domain.Record, c check
 			return synced{}, err
 		}
 		want["title"], want["repoId"], want["status"], want["autoDelete"] = title(c.branch), run.repo.ID, "active", false
-		want["workDone"], want["workDoneSetBy"] = false, store.SetByBright
+		want["workDone"], want["workDoneSetBy"] = false, store.SetByMabuchii
 	} else {
 		if old := rec.StringProp("branch"); old != c.branch && rec.Title() == title(old) {
 			want["title"] = title(c.branch)
@@ -360,7 +360,7 @@ func (run *repoRun) mergeFacts(ctx context.Context, rec domain.Record, branch, h
 	byHand := rec.StringProp("mergedSetBy") == store.SetByHand
 	set := func(merged bool, into, at string) {
 		if !byHand {
-			want["merged"], want["mergedInto"], want["mergedAt"], want["mergedSetBy"] = merged, into, at, store.SetByBright
+			want["merged"], want["mergedInto"], want["mergedAt"], want["mergedSetBy"] = merged, into, at, store.SetByMabuchii
 		}
 	}
 	var targets []target

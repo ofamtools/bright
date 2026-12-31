@@ -653,7 +653,7 @@ func (p *Page) goRight(fromEnter bool, s page.Snapshot) []page.Effect {
 		if pid := activeScopeProjectID(s); pid != "" {
 			args["projectId"] = pid
 		}
-		return []page.Effect{page.Run{Action: "file.open_bright", Args: args}}
+		return []page.Effect{page.Run{Action: "file.open_mabuchii", Args: args}}
 	}
 	return p.pickCurrent(cur)
 }

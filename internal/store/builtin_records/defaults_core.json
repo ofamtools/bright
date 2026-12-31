@@ -193,18 +193,18 @@
   },
   "records": {
     "ignore_rule": {
-      "ignore-bright-runs": {
+      "ignore-mabuchii-runs": {
         "title": "Mabuchii Pipeline Run Artifacts",
         "matchKind": "glob",
-        "pattern": "**/.local/share/bright/runs/**",
+        "pattern": "**/.local/share/mabuchii/runs/**",
         "targetKind": "",
         "enabled": true,
         "reason": "Avoid flooding projects with generated pipeline run reports and manifests"
       },
-      "ignore-bright-release-cache": {
+      "ignore-mabuchii-release-cache": {
         "title": "Mabuchii Release Cache Files",
         "matchKind": "glob",
-        "pattern": "**/.cache/bright-release/**",
+        "pattern": "**/.cache/mabuchii-release/**",
         "targetKind": "",
         "enabled": true,
         "reason": "Skip temporary release build and staging cache outputs"

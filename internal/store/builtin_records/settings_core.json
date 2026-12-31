@@ -17,7 +17,7 @@
     },
     "extensions.enabled": {
       "category": "automation",
-      "description": "Enable bright-* PATH extension discovery and execution of extension and cli_action commands.",
+      "description": "Enable mabuchii-* PATH extension discovery and execution of extension and cli_action commands.",
       "title": "Enable CLI Extensions & Actions",
       "value": true,
       "valueType": "bool"

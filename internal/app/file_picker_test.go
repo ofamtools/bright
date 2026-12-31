@@ -232,7 +232,7 @@ func TestPageOfAFileShowsItLaidOutUnlessPlain(t *testing.T) {
 	a, _, _ := newFeedTestRig(t)
 	path := filepath.Join(fileTree(t), "alpha", "data.json")
 	content := func() string {
-		if err := a.runAction("file.open_bright", map[string]any{"path": path}); err != nil {
+		if err := a.runAction("file.open_mabuchii", map[string]any{"path": path}); err != nil {
 			t.Fatal(err)
 		}
 		a.RenderFrame(io.Discard)
@@ -348,7 +348,7 @@ func TestDirRecordScopesFilePickerAndIndependentStarredTracked(t *testing.T) {
 	pressAll(a, "esc")
 
 	// A folder that is not saved says so on its page.
-	if err := a.runAction("dir.open_bright", map[string]any{"path": root}); err != nil {
+	if err := a.runAction("dir.open_mabuchii", map[string]any{"path": root}); err != nil {
 		t.Fatal(err)
 	}
 	a.RenderFrame(io.Discard)
