@@ -21,8 +21,14 @@ func (s *Store) NewPaneID(ctx context.Context) (string, error) {
 	}
 }
 
+const paneIDUsedQuery = `SELECT
+	EXISTS(SELECT 1 FROM records WHERE kind='pane' AND id=?1)
+	OR EXISTS(SELECT 1 FROM events WHERE ref_kind='pane' AND ref_id=?1)
+	OR EXISTS(SELECT 1 FROM relations WHERE from_kind='pane' AND from_id=?1)
+	OR EXISTS(SELECT 1 FROM relations WHERE to_kind='pane' AND to_id=?1)`
+
 // paneIDUsed reports whether id names a pane record (archived or not), a deleted
-// or renamed pane (from its events), or is mentioned by any relation or record.
+// or renamed pane (from its events), or is referenced by any relation.
 func (s *Store) paneIDUsed(ctx context.Context, id string) (bool, error) {
 	db, done, err := s.beginRead(ctx)
 	if err != nil {
@@ -30,11 +36,6 @@ func (s *Store) paneIDUsed(ctx context.Context, id string) (bool, error) {
 	}
 	defer done()
 	var used bool
-	err = db.QueryRowContext(ctx, `SELECT
-		EXISTS(SELECT 1 FROM records WHERE kind='pane' AND id=?1)
-		OR EXISTS(SELECT 1 FROM events WHERE ref_kind='pane' AND ref_id=?1)
-		OR EXISTS(SELECT 1 FROM relations WHERE from_kind='pane' AND from_id=?1)
-		OR EXISTS(SELECT 1 FROM relations WHERE to_kind='pane' AND to_id=?1)
-		OR EXISTS(SELECT 1 FROM records WHERE instr(props_json, ?1) > 0)`, id).Scan(&used)
+	err = db.QueryRowContext(ctx, paneIDUsedQuery, id).Scan(&used)
 	return used, err
 }

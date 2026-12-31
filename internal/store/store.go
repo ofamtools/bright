@@ -197,6 +197,9 @@ CREATE INDEX IF NOT EXISTS idx_events_undone ON events(seq) WHERE kind = 'record
 	if err := updateSideTables(s.db); err != nil {
 		return err
 	}
+	if err := ensurePerfIndexes(s.db); err != nil {
+		return err
+	}
 	var maxEpoch sql.NullInt64
 	if err := s.db.QueryRow(`SELECT MAX(epoch) FROM records`).Scan(&maxEpoch); err == nil && maxEpoch.Valid {
 		s.epoch.Store(maxEpoch.Int64)
@@ -525,43 +528,23 @@ func (s *Store) countTables(ctx context.Context, includeArchived bool) (map[stri
 		return nil, err
 	}
 	defer done()
-	if includeArchived {
-		rows, err := db.QueryContext(ctx, `SELECT kind, COUNT(*) FROM records GROUP BY kind`)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		counts := map[string]int{}
-		for rows.Next() {
-			var k string
-			var n int
-			if err := rows.Scan(&k, &n); err != nil {
-				return nil, err
-			}
-			counts[k] = n
-		}
-		return counts, rows.Err()
+	query := `SELECT kind, COUNT(*) FROM records GROUP BY kind`
+	if !includeArchived {
+		query = `SELECT kind, COUNT(*) FROM records WHERE ` + activeSQL + ` GROUP BY kind`
 	}
-	rows, err := db.QueryContext(ctx, `SELECT kind, id, props_json, created_at, updated_at, epoch FROM records`)
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	counts := map[string]int{}
 	for rows.Next() {
-		var kind, id, raw, createdStr, updatedStr string
-		var ep int64
-		if err := rows.Scan(&kind, &id, &raw, &createdStr, &updatedStr, &ep); err != nil {
+		var k string
+		var n int
+		if err := rows.Scan(&k, &n); err != nil {
 			return nil, err
 		}
-		rec, err := decodeRecord(kind, id, raw, createdStr, updatedStr, ep)
-		if err != nil {
-			return nil, err
-		}
-		if rec.BoolProp("archived") {
-			continue
-		}
-		counts[kind]++
+		counts[k] = n
 	}
 	return counts, rows.Err()
 }

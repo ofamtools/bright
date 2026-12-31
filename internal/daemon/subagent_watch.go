@@ -1,9 +1,9 @@
 package daemon
 
 import (
-	"cmp"
 	"context"
 	"strings"
+	"sync"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -18,11 +18,17 @@ const subagentWatchInterval = 1500 * time.Millisecond
 type subagentWatch struct {
 	cancel context.CancelFunc
 	ended  chan struct{}
+	mu     sync.Mutex
+	paths  map[string]string
 }
 
 func (s *Server) startSubagentWatch() *subagentWatch {
 	ctx, cancel := context.WithCancel(context.Background())
-	w := &subagentWatch{cancel: cancel, ended: make(chan struct{})}
+	w := &subagentWatch{
+		cancel: cancel,
+		ended:  make(chan struct{}),
+		paths:  make(map[string]string),
+	}
 	go w.run(ctx, s.scanLiveSubagentsOnce)
 	return w
 }
@@ -47,6 +53,47 @@ func (w *subagentWatch) stop() {
 	}
 	w.cancel()
 	<-w.ended
+}
+
+func (w *subagentWatch) prune(alive map[string]bool) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for id := range w.paths {
+		if !alive[id] {
+			delete(w.paths, id)
+		}
+	}
+}
+
+func (w *subagentWatch) lookup(paneID string) (string, bool) {
+	if w == nil {
+		return "", false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p, ok := w.paths[paneID]
+	return p, ok
+}
+
+func (w *subagentWatch) remember(paneID, path string) {
+	if w == nil || path == "" {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.paths == nil {
+		w.paths = make(map[string]string)
+	}
+	w.paths[paneID] = path
+}
+
+func (s *Server) subagentWatcher() *subagentWatch {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.subWatch
 }
 
 func (s *Server) stopSubagentWatch() {
@@ -79,17 +126,25 @@ func (s *Server) scanLiveSubagentsOnce(ctx context.Context) {
 		}
 	}
 	s.signals.PruneSubagentPanes(alive)
+	watch := s.subagentWatcher()
+	watch.prune(alive)
 
 	for _, p := range panes {
 		if !p.Alive || ctx.Err() != nil {
 			continue
 		}
-		harness, txPath := s.paneTranscriptPath(ctx, p.ID, p.Harness)
-		if txPath == "" {
+		tool := transcript.Tool(p.Harness)
+		if tool != "antigravity" && tool != "claude" {
 			continue
 		}
-		tool := transcript.Tool(harness)
-		if tool != "antigravity" && tool != "claude" {
+		txPath, ok := watch.lookup(p.ID)
+		if !ok {
+			txPath = s.paneTranscriptPath(ctx, p.ID)
+			if txPath != "" {
+				watch.remember(p.ID, txPath)
+			}
+		}
+		if txPath == "" {
 			continue
 		}
 		s.signals.ScanTranscriptSubagents(p.ID, tool, txPath)
@@ -99,29 +154,19 @@ func (s *Server) scanLiveSubagentsOnce(ctx context.Context) {
 	}
 }
 
-func (s *Server) paneTranscriptPath(ctx context.Context, paneID, fallbackHarness string) (harness, path string) {
-	harness = fallbackHarness
+func (s *Server) paneTranscriptPath(ctx context.Context, paneID string) string {
 	if rec, err := s.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
-		harness = cmp.Or(strings.TrimSpace(rec.StringProp("harness")), harness)
 		if p := strings.TrimSpace(rec.StringProp("transcriptPath")); p != "" {
-			return harness, p
+			return p
 		}
 	}
-	turns, err := s.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": paneID}})
+	turns, err := s.store.List(ctx, domain.Query{
+		Kind:    "turn",
+		Filters: map[string]string{"paneId": paneID},
+		Limit:   1,
+	})
 	if err != nil || len(turns) == 0 {
-		return harness, ""
+		return ""
 	}
-	var newest domain.Record
-	for _, tr := range turns {
-		if strings.TrimSpace(tr.StringProp("transcriptPath")) == "" {
-			continue
-		}
-		if newest.ID == "" || tr.CreatedAt.After(newest.CreatedAt) {
-			newest = tr
-		}
-	}
-	if newest.ID == "" {
-		return harness, ""
-	}
-	return cmp.Or(strings.TrimSpace(newest.StringProp("harness")), harness), strings.TrimSpace(newest.StringProp("transcriptPath"))
+	return strings.TrimSpace(turns[0].StringProp("transcriptPath"))
 }

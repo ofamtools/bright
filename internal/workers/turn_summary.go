@@ -29,11 +29,15 @@ const (
 // TurnSummarizer gives each finished turn one summary, from the prompt and the answer of the
 // agent. It runs like TopicSorter, next to the panes, so no window needs to be open.
 type TurnSummarizer struct {
-	store *store.Store
-	life  context.Context
-	end   context.CancelFunc
-	done  chan struct{}
-	rests time.Time // until then the model is not asked again, because it had a problem
+	store       *store.Store
+	life        context.Context
+	end         context.CancelFunc
+	done        chan struct{}
+	rests       time.Time // until then the model is not asked again, because it had a problem
+	lastEpoch   int64     // store epoch observed on the last idle Round
+	hasEpoch    bool      // whether lastEpoch has been recorded
+	nextWakeAt  time.Time // earliest quiet/rate-limit/retry deadline while epoch is unchanged
+	nextRetryAt time.Time // earliest retry deadline after a failed summarization attempt
 }
 
 // NewTurnSummarizer creates a background summarizer attached to st.
@@ -43,7 +47,12 @@ func NewTurnSummarizer(st *store.Store) *TurnSummarizer {
 }
 
 // ResetRest clears any backoff timer so the next Round may immediately invoke the model.
-func (t *TurnSummarizer) ResetRest() { t.rests = time.Time{} }
+func (t *TurnSummarizer) ResetRest() {
+	t.rests = time.Time{}
+	t.hasEpoch = false
+	t.nextWakeAt = time.Time{}
+	t.nextRetryAt = time.Time{}
+}
 
 // Start begins periodic background summarization.
 func (t *TurnSummarizer) Start() { t.startAfter(0) }
@@ -73,16 +82,91 @@ func (t *TurnSummarizer) run(delay time.Duration) {
 	}
 }
 
+func (t *TurnSummarizer) canSkipIdle(epoch int64, now time.Time) bool {
+	if !t.hasEpoch || t.lastEpoch != epoch {
+		return false
+	}
+	return t.nextWakeAt.IsZero() || now.Before(t.nextWakeAt)
+}
+
+func (t *TurnSummarizer) recordIdle(epoch int64, wake time.Time) {
+	t.lastEpoch = epoch
+	t.hasEpoch = true
+	t.nextWakeAt = wake
+}
+
+func (t *TurnSummarizer) clearIdle() {
+	t.hasEpoch = false
+	t.nextWakeAt = time.Time{}
+}
+
+func earlierDeadline(a, b time.Time) time.Time {
+	switch {
+	case a.IsZero():
+		return b
+	case b.IsZero():
+		return a
+	case b.Before(a):
+		return b
+	default:
+		return a
+	}
+}
+
+func (t *TurnSummarizer) nextAskWake(ctx context.Context, cfg SummaryConfig, now time.Time) time.Time {
+	if cfg.Mode != domain.SummaryModeAgent {
+		return time.Time{}
+	}
+	asks, err := t.store.SummaryAsks(ctx)
+	if err != nil || len(asks) == 0 {
+		return time.Time{}
+	}
+	var wake time.Time
+	quiet := TurnQuiet(ctx, t.store)
+	for _, ask := range asks {
+		turn, err := t.store.Get(ctx, domain.Ref{Kind: "turn", ID: ask.TurnID})
+		if err != nil {
+			continue
+		}
+		if !domain.TurnIsOver(domain.KnownWhole(turn), now, quiet) {
+			if deadline := turn.UpdatedAt.Add(quiet); deadline.After(now) {
+				wake = earlierDeadline(wake, deadline)
+			}
+		}
+	}
+	return wake
+}
+
 // Round summarizes at most one turn, and says whether it did. Those that somebody asked for come
 // first, also when Mabuchii makes none by itself.
 func (t *TurnSummarizer) Round(ctx context.Context, now time.Time) (bool, error) {
+	if now.Before(t.rests) {
+		return false, nil
+	}
+	epoch := t.store.Epoch()
+	if t.canSkipIdle(epoch, now) {
+		return false, nil
+	}
+	if !t.nextRetryAt.IsZero() && !now.Before(t.nextRetryAt) {
+		t.nextRetryAt = time.Time{}
+	}
+	wake := time.Time{}
+	if t.nextRetryAt.After(now) {
+		wake = t.nextRetryAt
+	}
 	cfg := LoadSummaryConfig(ctx, t.store)
-	if cfg.Mode == domain.SummaryModeOff || now.Before(t.rests) {
+	if cfg.Mode == domain.SummaryModeOff {
+		t.recordIdle(epoch, time.Time{})
 		return false, nil
 	}
 	asked, err := t.asked(ctx, cfg, now)
-	if err != nil || len(asked) == 0 && !cfg.AutoSummarize {
+	if err != nil {
 		return false, err
+	}
+	if len(asked) == 0 && !cfg.AutoSummarize {
+		wake = earlierDeadline(wake, t.nextAskWake(ctx, cfg, now))
+		t.recordIdle(epoch, wake)
+		return false, nil
 	}
 	since, mostCalls, err := t.since(ctx)
 	if err != nil {
@@ -90,18 +174,39 @@ func (t *TurnSummarizer) Round(ctx context.Context, now time.Time) (bool, error)
 	}
 	var waiting []domain.Record
 	if cfg.AutoSummarize {
-		waiting, err = t.waiting(ctx, since, now)
+		var waitWake time.Time
+		waiting, waitWake, err = t.waiting(ctx, since, now)
+		if err != nil {
+			return false, err
+		}
+		wake = earlierDeadline(wake, waitWake)
 	}
-	if err != nil || len(asked)+len(waiting) == 0 {
-		return false, err
+	if len(asked)+len(waiting) == 0 {
+		if len(asked) == 0 {
+			wake = earlierDeadline(wake, t.nextAskWake(ctx, cfg, now))
+		}
+		t.recordIdle(epoch, wake)
+		return false, nil
 	}
 	if cfg.Mode == domain.SummaryModeAgent {
-		if calls, err := t.store.SummaryCallsSince(ctx, now.Add(-time.Hour)); err != nil || calls >= mostCalls {
+		calls, err := t.store.SummaryCallTimes(ctx, now.Add(-time.Hour))
+		if err != nil {
 			return false, err
+		}
+		if len(calls) >= mostCalls {
+			if mostCalls > 0 {
+				wake = earlierDeadline(wake, calls[len(calls)-mostCalls].Add(time.Hour))
+			}
+			t.recordIdle(epoch, wake)
+			return false, nil
 		}
 	}
 	did, blocked, err := t.remakeFirst(ctx, cfg, asked, now)
 	if did || err != nil {
+		if err != nil {
+			t.nextRetryAt = earlierDeadline(t.nextRetryAt, now.Add(summaryRest))
+		}
+		t.clearIdle()
 		return did, err
 	}
 	for _, turn := range waiting {
@@ -113,6 +218,10 @@ func (t *TurnSummarizer) Round(ctx context.Context, now time.Time) (bool, error)
 		case why == "":
 			err := t.summarize(ctx, cfg, job)
 			if !domain.IsOffLimits(err) {
+				if err != nil {
+					t.nextRetryAt = earlierDeadline(t.nextRetryAt, now.Add(summaryRest))
+				}
+				t.clearIdle()
 				return true, err
 			}
 			blocked = err
@@ -127,24 +236,37 @@ func (t *TurnSummarizer) Round(ctx context.Context, now time.Time) (bool, error)
 	}
 	if blocked != nil {
 		t.rests = now.Add(BlockedRest)
+		t.clearIdle()
+		return false, blocked
 	}
-	return false, blocked
+	t.recordIdle(t.store.Epoch(), wake)
+	return false, nil
 }
 
-func (t *TurnSummarizer) waiting(ctx context.Context, since, now time.Time) ([]domain.Record, error) {
+func (t *TurnSummarizer) waiting(ctx context.Context, since, now time.Time) ([]domain.Record, time.Time, error) {
 	turns, err := t.store.TurnsToSummarize(ctx, since, now, summariesAtHand)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	if remakes := t.store.SettingInt(ctx, domain.SummaryRemakesSetting, 0); remakes > 0 {
 		again, err := t.store.TurnsToSummarizeAgain(ctx, since, now, remakes, summariesAtHand)
 		if err != nil {
-			return nil, err
+			return nil, time.Time{}, err
 		}
 		turns = append(turns, again...)
 	}
 	quiet := TurnQuiet(ctx, t.store)
-	return slices.DeleteFunc(turns, func(turn domain.Record) bool { return !domain.TurnIsOver(turn, now, quiet) }), nil
+	var wake time.Time
+	turns = slices.DeleteFunc(turns, func(turn domain.Record) bool {
+		if domain.TurnIsOver(turn, now, quiet) {
+			return false
+		}
+		if deadline := turn.UpdatedAt.Add(quiet); deadline.After(now) {
+			wake = earlierDeadline(wake, deadline)
+		}
+		return true
+	})
+	return turns, wake, nil
 }
 
 func (t *TurnSummarizer) job(ctx context.Context, turn domain.Record, now time.Time) (j summaryJob, why string, err error) {
