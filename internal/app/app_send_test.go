@@ -120,7 +120,7 @@ func TestAPageFromOutsideLeavesTheOwnerAtWhatHeTypes(t *testing.T) {
 		"reply":     func(a *App) { showAt(t, a, pageFeed, "turn-3"); press(a, "r", "h", "e") },
 		"filter":    func(a *App) { a.openReleases(); press(a, "/", "h", "e") },
 		"palette":   func(a *App) { press(a, ":", "h", "e") },
-		"live pane": func(a *App) { a.ui.page, a.ui.majorMode, a.ui.activeTermPaneID = pageAgents, "terminal", "pane-3" },
+		"live pane": func(a *App) { a.ui.page = pageAgents; a.attachLivePane("pane-3") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, ask := askedFromOutside(t)

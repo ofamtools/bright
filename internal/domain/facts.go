@@ -21,6 +21,7 @@ type Facts struct {
 	OverlayOpen  bool              `json:"overlayOpen"`
 	OverlayKind  string            `json:"overlayKind"`
 	LiveAttach   bool              `json:"liveAttach"`
+	TermVisible  bool              `json:"termVisible"` // the live terminal of the focused pane is on the screen
 	Extra        map[string]string `json:"extra,omitempty"`
 }
 

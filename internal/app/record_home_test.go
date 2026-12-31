@@ -158,6 +158,10 @@ func TestFocusedRecordEnterFallback(t *testing.T) {
 		t.Fatalf("on %s with %s, want %s on Tasks", h.a.ui.currentPage(), rec.Ref(), dotsOwner)
 	}
 	facts.FocusedKind, facts.MinorModes = "pane", []string{"minor.pane"}
+	if got := h.a.keymap.Feed("enter", facts); got.Binding.Action != "record.open" {
+		t.Fatalf("Enter on a pane without its terminal resolved to %q", got.Binding.Action)
+	}
+	facts.TermVisible = true
 	if got := h.a.keymap.Feed("enter", facts); got.Binding.Action != "pane.attach" {
 		t.Fatalf("pane Enter resolved to %q", got.Binding.Action)
 	}

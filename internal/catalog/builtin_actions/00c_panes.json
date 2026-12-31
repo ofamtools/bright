@@ -349,7 +349,7 @@
       "mode": "minor.pane",
       "defaultKey": "enter",
       "shortLabel": "attach",
-      "when": "!dotFocused",
+      "when": "termVisible && !dotFocused",
       "params": [
         {
           "targetKind": "pane",

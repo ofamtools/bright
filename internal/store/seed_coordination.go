@@ -44,13 +44,14 @@ func offerFilterModeWhereItWorks(ctx context.Context, s *Store) error {
 	return nil
 }
 
-// respectFocusedDotOnPaneAttach updates the saved builtin `spec.pane.attach` guard
-// from an older database so pressing enter on a focused dot opens the dot instead of
-// attaching the pane. Any user-edited guard is preserved.
+// respectFocusedDotOnPaneAttach updates the saved builtin `spec.pane.attach` guard of an older
+// database: enter attaches only to a terminal that is on the screen, and on a focused dot it
+// opens the dot. Any user-edited guard is preserved.
 func respectFocusedDotOnPaneAttach(ctx context.Context, s *Store) error {
 	rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.pane.attach"})
-	if err == nil && rec.BoolProp("builtin") && rec.StringProp("when") == "focusedKind==pane" {
-		_, err = s.SetProperty(ctx, rec.Ref(), "when", "!dotFocused")
+	older := []string{"focusedKind==pane", "!dotFocused", "focusedKind==pane && !dotFocused"}
+	if err == nil && rec.BoolProp("builtin") && slices.Contains(older, rec.StringProp("when")) {
+		_, err = s.SetProperty(ctx, rec.Ref(), "when", "termVisible && !dotFocused")
 		return lockedOut(err)
 	}
 	return nil

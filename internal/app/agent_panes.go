@@ -1,7 +1,9 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"iter"
 	"slices"
 	"strings"
@@ -194,7 +196,6 @@ func (a *App) quickSpawnAndAttachTerminal(taskID string) {
 	}
 	a.refreshCacheIfNeeded()
 	if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
-		a.tell(pageAgents, agents.Jump(rec.ID))
 		a.attachLivePane(rec.ID)
 		return
 	}
@@ -221,6 +222,141 @@ func (a *App) drawPageTerminal(t page.Terminal, pal render.Palette) {
 		live:       focused && a.ui.inTerminal() && (attached == "" || attached == t.Pane),
 		label:      "pane",
 	})
+}
+
+// errTerminalHidden is why keys do not go to a pane: nobody would see what they type.
+var errTerminalHidden = errors.New("Cannot attach: terminal is hidden")
+
+// cardTerminalView is the view of an expanded card that shows the terminal of its pane.
+const cardTerminalView = "2"
+
+// isTerminalVisible is whether the live terminal of a pane is on the screen. It asks the page
+// or the card, so it is also right between a change and the next frame.
+func (a *App) isTerminalVisible(paneID string) bool {
+	return a.terminalVisible(paneID, a.focusFacts())
+}
+
+// terminalVisible is isTerminalVisible for a caller that has the facts of the page already.
+func (a *App) terminalVisible(paneID string, here page.Facts) bool {
+	if info, live := a.livePane(paneID); !live || info.Status == "exited" {
+		return false
+	}
+	on := a.ui.currentPage()
+	if a.ui.showsOverlay(overlayCard) {
+		card, ok := a.cardModalFacts()
+		return ok && card.Extra["view"] == cardTerminalView && (card.Extra["pane"] == paneID || a.ui.drewTerminal(on, paneID))
+	}
+	if _, modal := a.ui.focusModal(); modal {
+		return false // it lies over the page and takes the keys
+	}
+	return a.pageShowsTerminal(on, here, paneID)
+}
+
+// pageShowsTerminal is whether a page with these facts has room for the terminal of a pane.
+func (a *App) pageShowsTerminal(on pageID, f page.Facts, paneID string) bool {
+	tab := f.Extra["stageTab"]
+	switch on {
+	case pageByPane:
+		drawer := f.Extra["drawer"] == "open"
+		if f.Extra["nested"] == "true" {
+			drawer = tab == "live" || tab == "overview" && drawer
+		}
+		return drawer && f.Extra["pane"] == paneID
+	case pageAgents:
+		if f.Extra["nestedNav"] == "true" && tab != "live" && tab != "grid" {
+			return false
+		}
+		return f.Extra["pane"] == paneID || a.ui.drewTerminal(on, paneID)
+	}
+	return a.ui.drewTerminal(on, paneID)
+}
+
+// focusedTerminalVisible is the fact termVisible: about the focused pane, or on a page that
+// focuses something else, about the terminal that has its focus.
+func (a *App) focusedTerminalVisible(rec domain.Record, here page.Facts) bool {
+	id := rec.ID
+	if a.ui.showsOverlay(overlayCard) {
+		id = a.cardModalTargetPane()
+	} else if rec.Kind != "pane" {
+		id = cmp.Or(here.Extra["pane"], a.ui.focusedTerminal())
+	}
+	return id != "" && a.terminalVisible(id, here)
+}
+
+// revealTerminal puts the terminal of a pane on the screen, on the page of panes if this one
+// does not show it. It is false, and the page stays, when that page cannot show it either.
+func (a *App) revealTerminal(paneID string) bool {
+	if a.isTerminalVisible(paneID) {
+		return true
+	}
+	if a.ui.showsOverlay(overlayCard) {
+		return false
+	}
+	target := a.ui.panesPage()
+	if a.ui.onPage(pageAgents) {
+		target = pageAgents
+	}
+	a.tell(target, agents.Jump(paneID))
+	a.tell(target, agents.Terminals())
+	f, ok := a.factsOf(target)
+	if info, live := a.livePane(paneID); !ok || !live || info.Status == "exited" || !a.pageShowsTerminal(target, f, paneID) {
+		return false
+	}
+	if _, modal := a.ui.focusModal(); modal {
+		a.closeModal() // it would cover the terminal
+	}
+	a.ui.standOn(target)
+	return true
+}
+
+// settleTerminals remembers which terminals this frame shows. Keys that go to one which it
+// does not show any more go to Bright again.
+func (a *App) settleTerminals() {
+	w, h := a.screen.Size()
+	shown, focused := a.terms.shown(render.Rect{W: w, H: h}, a.ui.currentOverlayRect())
+	a.ui.drewTerminals(shown, focused)
+	id, attached := a.ui.attachedTerminal()
+	if !attached || id == "" || shown[id] || a.showsCleanChat(id) {
+		return
+	}
+	a.ui.detachTerminal()
+	a.ui.setStatus("Detached: terminal is hidden", false)
+	a.markDirty()
+}
+
+// showsCleanChat is whether a clean pane is on the screen. Its chat stands for its terminal,
+// also when the setting for the rows of its input box is 0.
+func (a *App) showsCleanChat(paneID string) bool {
+	if !a.ui.onPage(pageAgents) || a.ui.showsOverlay(overlayCard) {
+		return false
+	}
+	f := a.agentsFacts()
+	return f.Extra["noiseFree"] == "true" && f.Extra["pane"] == paneID
+}
+
+// shown gives the panes whose terminals have a cell on the screen that no overlay covers, and
+// the one of them that has the focus.
+func (s *termViewportState) shown(screen, overlay render.Rect) (panes map[string]bool, focused string) {
+	for _, vp := range s.viewports {
+		if !viewportOnScreen(vp, screen, overlay) {
+			continue
+		}
+		if panes == nil {
+			panes = map[string]bool{}
+		}
+		panes[vp.paneID] = true
+		if vp.focused {
+			focused = vp.paneID
+		}
+	}
+	return panes, focused
+}
+
+func viewportOnScreen(vp termViewport, screen, overlay render.Rect) bool {
+	if vp.inOverlay {
+		overlay = render.Rect{}
+	}
+	return len(subtractRect(intersectRect(viewportShown(vp), screen), overlay)) > 0
 }
 
 func (a *App) livePanes() iter.Seq[domain.Record] {

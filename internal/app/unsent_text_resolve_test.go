@@ -150,7 +150,7 @@ func TestUnsentTextBlockedDoesNotInterruptLiveMode(t *testing.T) {
 		},
 	}
 	a, _ := newResolveApp(t, fm)
-	a.attachLivePane("pane-1")
+	a.ui.attachTerminal("pane-1")
 	if !a.paneInLiveMode("pane-1") {
 		t.Fatal("expected pane-1 to be in live mode")
 	}

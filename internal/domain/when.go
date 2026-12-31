@@ -103,6 +103,8 @@ func factBool(name string, f Facts) bool {
 		return f.OverlayOpen || factField(name, f) == "true"
 	case "liveAttach":
 		return f.LiveAttach || factField(name, f) == "true"
+	case "termVisible":
+		return f.TermVisible || factField(name, f) == "true"
 	default:
 		return factField(name, f) != ""
 	}

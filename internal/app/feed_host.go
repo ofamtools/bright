@@ -124,6 +124,7 @@ func (a *App) cardModalBox(r render.Rect) render.Rect {
 	}
 }
 
+// attachLivePane sends the keys to a running pane, once its terminal is on the screen.
 func (a *App) attachLivePane(paneID string) {
 	if a.mux == nil || paneID == "" {
 		a.ui.setStatus("No live pane to attach", true)
@@ -131,6 +132,10 @@ func (a *App) attachLivePane(paneID string) {
 	}
 	if _, ok := a.mux.Get(paneID); !ok {
 		a.ui.setStatus("Pane "+paneID+" is not running", true)
+		return
+	}
+	if !a.revealTerminal(paneID) {
+		a.ui.setStatus(errTerminalHidden.Error(), true)
 		return
 	}
 	a.ui.attachTerminal(paneID)

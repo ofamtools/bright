@@ -30,7 +30,7 @@ func dotFacts(t *testing.T, page, kind string, focused bool) domain.Facts {
 	raw, _ := json.Marshal(map[string]any{
 		"page": page, "majorMode": "normal", "minorModes": []string{"minor." + kind},
 		"focusedKind": kind, "focusedId": "x", "hasFocus": true,
-		"dotFocused": focused, "dotCount": 2, "dotKind": "pr", "dotId": "y",
+		"dotFocused": focused, "termVisible": true, "dotCount": 2, "dotKind": "pr", "dotId": "y",
 	})
 	var f domain.Facts
 	if err := json.Unmarshal(raw, &f); err != nil {
@@ -114,6 +114,10 @@ func TestDotKeysNeverClash(t *testing.T) {
 				}
 				if !focused && (enter == "dot.open" || noun.Kind == "pane" && enter != "pane.attach") {
 					t.Fatalf("%s: enter runs %q", where, enter)
+				}
+				facts.TermVisible = false
+				if enter := press(facts, "enter"); enter == "pane.attach" {
+					t.Fatalf("%s: enter attaches to a terminal that is not on the screen", where)
 				}
 			}
 		}

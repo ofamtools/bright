@@ -6,8 +6,39 @@ import (
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/dashboard/board"
 	"ofam.dev/mabuchii/internal/page/picker"
 )
+
+// The Dashboard shows no terminal, so enter on a pane there opens it on Panes and types nothing
+// into it.
+func TestDashboardEnterOpensAPaneWithoutAttaching(t *testing.T) {
+	u := newAttachHub(t, true)
+	if err := u.a.runAction("ui.page.dashboard", nil); err != nil {
+		t.Fatal(err)
+	}
+	u.waitFor("Alpha")
+	for range 20 {
+		if f, _ := u.a.factsOf(pageDashboard); f.Extra["section"] == board.Panes {
+			break
+		}
+		u.press("tab")
+		u.screen()
+	}
+	pane := u.focused()
+	if pane.Kind != "pane" {
+		t.Fatalf("the focus is on %s:\n%s", pane, u.screen())
+	}
+	if f := u.a.currentFacts(); f.TermVisible {
+		t.Fatal("termVisible on the Dashboard")
+	}
+	u.press("enter")
+	u.screen()
+	if !u.a.ui.onPage(pageByPane) || u.focused() != pane {
+		t.Fatalf("on %q with %s, want %s on Panes", u.a.ui.currentPage(), u.focused(), pane)
+	}
+	u.wantDetached("enter on the Dashboard")
+}
 
 func TestDashboardSettingTakesThePageOutOfTheLists(t *testing.T) {
 	u := newHub(t, 160, 50)

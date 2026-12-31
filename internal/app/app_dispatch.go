@@ -486,8 +486,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 				target = p
 			}
 		}
-		if !a.ui.showsOverlay(overlayCard) && !a.ui.onPage(pageFeed) {
-			a.ui.standOn(a.ui.panesPage())
+		if !a.revealTerminal(target.ID) {
+			return dispatch.Result{}, true, errTerminalHidden
 		}
 		a.terms.clearScroll(target.ID)
 		a.ui.attachTerminal(target.ID)

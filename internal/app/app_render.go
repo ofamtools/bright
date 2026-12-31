@@ -137,6 +137,7 @@ func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 	// and draw visible-only locked overlays over secondary viewports.
 	timing.start()
 	a.renderTermViewports(pal)
+	a.settleTerminals()
 	timing.mark(stageRenderTermViewports)
 	if over > 0 {
 		a.drawSideTabs(over, sh, pal)

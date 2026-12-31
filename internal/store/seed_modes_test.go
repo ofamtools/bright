@@ -34,7 +34,7 @@ func TestInsertFilterModeMigratesLegacyOverlayOpenGuard(t *testing.T) {
 	}
 }
 
-func TestPaneAttachMigratesToRespectFocusedDot(t *testing.T) {
+func TestPaneAttachMigratesToVisibleTerminals(t *testing.T) {
 	s, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -43,8 +43,10 @@ func TestPaneAttachMigratesToRespectFocusedDot(t *testing.T) {
 
 	ref := domain.Ref{Kind: "binding", ID: "spec.pane.attach"}
 	for saved, want := range map[string]string{
-		"focusedKind==pane":          "!dotFocused",
-		"focusedKind==pane && !busy": "focusedKind==pane && !busy",
+		"focusedKind==pane":                "termVisible && !dotFocused",
+		"!dotFocused":                      "termVisible && !dotFocused",
+		"focusedKind==pane && !dotFocused": "termVisible && !dotFocused",
+		"focusedKind==pane && !busy":       "focusedKind==pane && !busy",
 	} {
 		if _, err := s.Upsert(t.Context(), ref.Kind, ref.ID, map[string]any{
 			"key": "enter", "mode": "minor.pane", "action": "pane.attach", "builtin": true, "when": saved,
@@ -90,7 +92,7 @@ func TestSavedKeysLoseTheGuardThatTheirModeAlreadyIs(t *testing.T) {
 		id, saved, want string
 		props           map[string]any
 	}{
-		{id: "spec.pane.attach", saved: "focusedKind==pane && !dotFocused", want: "!dotFocused"},
+		{id: "spec.pane.attach", saved: "focusedKind==pane && !dotFocused", want: "termVisible && !dotFocused"},
 		{id: "bind.task.fold_toggle", saved: "focusedKind==task", want: ""},
 		{id: "bind.tasks.hub_lanes", saved: "page==tasks", want: ""},
 		{id: "bind.tasks.list_back_now", saved: "page==tasks && tasksList==one", want: "tasksList==one", props: map[string]any{"key": "f9"}},

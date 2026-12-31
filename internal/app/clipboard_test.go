@@ -296,7 +296,7 @@ func TestClipboardPasteInAttachedLivePaneCapturesAndForwardsKeys(t *testing.T) {
 		},
 	}
 	a, st := newClipboardTestApp(t, spy)
-	a.attachLivePane("pane-live-1")
+	a.ui.attachTerminal("pane-live-1")
 
 	png := samplePNGBytes()
 	restore := SetClipboardReader(func() (ClipboardPayload, error) {

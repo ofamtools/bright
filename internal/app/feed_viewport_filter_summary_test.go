@@ -602,7 +602,7 @@ func TestLiveTerminalInputAndPaneEditsUpdateFeed(t *testing.T) {
 	a.refreshCacheIfNeeded()
 
 	// 1. Attach to the live terminal and type a new prompt + Enter.
-	a.attachLivePane("pane-live-1")
+	a.ui.attachTerminal("pane-live-1")
 	for _, r := range "follow up from live tty" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r, Raw: []byte(string(r))})
 	}

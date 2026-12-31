@@ -147,6 +147,7 @@ type uiState struct {
 
 	// Live terminal attachment
 	activeTermPaneID string // explicit pane ID when attached from Feed/modal PTY view
+	drawn            drawnTerminals
 	pasting          bool
 	overlayDrafts    map[string]string
 
@@ -375,8 +376,32 @@ func (u *uiState) cachedRecords(kind string, keep func(domain.Record) bool) []do
 func (u *uiState) attachTerminal(paneID string) {
 	u.activeTermPaneID, u.majorMode = paneID, "terminal"
 }
-func (u *uiState) attachedPane() string { return u.activeTermPaneID }
-func (u *uiState) inTerminal() bool     { return u.majorMode == "terminal" }
+
+// drawnTerminals are the terminals that the last frame showed, and what it showed them on.
+type drawnTerminals struct {
+	shown   map[string]bool
+	focused string
+	on      pageID
+	under   overlayKind
+}
+
+func (d drawnTerminals) has(paneID string, on pageID, under overlayKind) bool {
+	return d.shown[paneID] && d.on == on && d.under == under
+}
+func (d drawnTerminals) focusedPane() string { return d.focused }
+
+func (u *uiState) drewTerminals(shown map[string]bool, focused string) {
+	u.drawn = drawnTerminals{shown: shown, focused: focused, on: u.page, under: u.overlay}
+}
+
+// drewTerminal is whether the last frame showed the terminal of a pane on this page. What an
+// earlier page or overlay showed does not count.
+func (u *uiState) drewTerminal(on pageID, paneID string) bool {
+	return u.drawn.has(paneID, on, u.overlay)
+}
+func (u *uiState) focusedTerminal() string { return u.drawn.focusedPane() }
+func (u *uiState) attachedPane() string    { return u.activeTermPaneID }
+func (u *uiState) inTerminal() bool        { return u.majorMode == "terminal" }
 
 // setInsert goes to insert mode or back to normal mode.
 func (u *uiState) setInsert(on bool) {
@@ -573,6 +598,7 @@ func (a *App) baseFacts() domain.Facts {
 			f.Extra["pageModeOff"] = modeID
 		}
 	}
+	f.TermVisible = a.focusedTerminalVisible(rec, here)
 	f.MinorModes = a.ui.minorModesForFacts(f)
 	f.AddMinorModes(here.MinorModes...)
 	return f
