@@ -1,4 +1,4 @@
-{"version":"v0.3.311",
+{"version":"v0.3.312",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -508,6 +508,8 @@
 ,{"id":"history.include_navigation","title":"Include Navigation in Action History","value":false}
 ,{"id":"history.keep_all","title":"Keep Every Change in the History","value":false}
 ,{"id":"history.max_entries","title":"Max Action History Entries","value":1000}
+,{"id":"history.max_events","title":"Most Events Kept in the History","value":50000}
+,{"id":"history.prune_batch_limit","title":"Events Removed at Once","value":2000}
 ,{"id":"history.remove_steps","title":"Remove Old Steps from the History","value":true}
 ,{"id":"history.step_days","title":"Remove Steps Older Than Days","value":4}
 ,{"id":"history.track_actions","title":"Track Action History","value":true}
@@ -665,6 +667,7 @@
 ,{"id":"ui.custom_page_keys","title":"Custom Pages Take Keys","value":true}
 ,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
 ,{"id":"ui.dashboard_helpers_page_size","title":"Dashboard Helpers Per Page","value":3}
+,{"id":"ui.dashboard_links_include_documents","title":"Documents in Dashboard Links","value":false}
 ,{"id":"ui.dashboard_page","title":"Dashboard Page","value":true}
 ,{"id":"ui.dashboard_page_size","title":"Dashboard Rows Per List","value":6}
 ,{"id":"ui.dashboard_pane_response_lines","title":"Dashboard Pane Response Lines","value":3}

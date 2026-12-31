@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.312",
+  "date": "2026-12-30",
+  "summary": "DB Wave 2: clean Dashboard Links, ArchiveBatch unmark & event cap",
+  "changes": [
+    {
+      "text": "DB Wave 2: clean Dashboard Links, ArchiveBatch unmark & event cap",
+      "look": "Stopped code/document capture clutter from appearing in Dashboard Links (also avoids waking 16k lazy documents), cleared marked inside ArchiveBatch, and added setting-backed history.max_events compact"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.311",
   "date": "2026-12-30",
   "summary": "Expanded pane card -> turn pager, live side shells only & Dashboard unread SSOT",

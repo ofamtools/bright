@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.312","since":"v0.3.311",
+"settings":[
+{"what":"new","now":{"id":"history.max_events","title":"Most Events Kept in the History","value":50000}}
+,{"what":"new","now":{"id":"history.prune_batch_limit","title":"Events Removed at Once","value":2000}}
+,{"what":"new","now":{"id":"ui.dashboard_links_include_documents","title":"Documents in Dashboard Links","value":false}}
+]},
 {"version":"v0.3.311","since":"v0.3.310"},
 {"version":"v0.3.310","since":"v0.3.309"},
 {"version":"v0.3.309","since":"v0.3.308"},
