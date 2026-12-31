@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.323",
+  "date": "2026-12-30",
+  "summary": "SSOT Wave 3A: strip 352 redundant mode guards + archtest gate",
+  "changes": [
+    {
+      "text": "SSOT Wave 3A: strip 352 redundant mode guards + archtest gate",
+      "look": "Removes redundant focusedKind==<noun> and page==<page> clauses from minor.<noun> and minor.page.<page> actions/bindings, preserves user edits on SQLite boot, and adds TestNoRedundantModeGuards."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.322",
   "date": "2026-12-30",
   "summary": "AgentTask Wave 2: 3-section Agent Tasks page & Dashboard wiring",
