@@ -1,4 +1,53 @@
 [
+{"version":"v0.3.399","since":"v0.3.398",
+"keys":[
+{"what":"new","now":{"id":"bind.trait.split.next","title":"switch panel","action":"ui.split.cycle","key":"tab","mode":"minor.trait.split","when":"hasSplit==true && !hasSubtabs && !formActive"}}
+,{"what":"new","now":{"id":"bind.trait.split.prev","title":"previous panel","action":"ui.split.cycle","key":"backtab","mode":"minor.trait.split","when":"hasSplit==true && !hasSubtabs && !formActive"}}
+,{"what":"changed","now":{"id":"bind.trait.tabs.next","title":"next tab","action":"ui.subtab.cycle","key":"tab","mode":"minor.trait.tabs","when":"hasSubtabs==true && !formActive"},"was":{"id":"bind.trait.tabs.next","title":"next tab","action":"ui.subtab.cycle","key":"tab","mode":"minor.trait.tabs","when":"hasSubtabs==true"}}
+,{"what":"changed","now":{"id":"bind.trait.tabs.prev","title":"previous tab","action":"ui.subtab.cycle","key":"backtab","mode":"minor.trait.tabs","when":"hasSubtabs==true && !formActive"},"was":{"id":"bind.trait.tabs.prev","title":"previous tab","action":"ui.subtab.cycle","key":"backtab","mode":"minor.trait.tabs","when":"hasSubtabs==true"}}
+,{"what":"removed","now":{"id":"bind.agent_tasks.filter","title":"next filter","action":"ui.page.command","key":"tab","mode":"minor.page.agent_tasks"}}
+,{"what":"removed","now":{"id":"bind.agent_tasks.filter_back","title":"previous filter","action":"ui.page.command","key":"backtab","mode":"minor.page.agent_tasks"}}
+,{"what":"removed","now":{"id":"bind.agents.stage_tab_next","title":"next stage tab","action":"ui.page.command","key":"tab","mode":"minor.page.agents","when":"nestedNav==true"}}
+,{"what":"removed","now":{"id":"bind.agents.stage_tab_prev","title":"previous stage tab","action":"ui.page.command","key":"backtab","mode":"minor.page.agents","when":"nestedNav==true"}}
+,{"what":"removed","now":{"id":"bind.audio.side","title":"parts or rows","action":"ui.page.command","key":"tab","mode":"minor.page.audio"}}
+,{"what":"removed","now":{"id":"bind.audio.side_back","title":"parts or rows","action":"ui.page.command","key":"backtab","mode":"minor.page.audio"}}
+,{"what":"removed","now":{"id":"bind.by_pane.stage_tab_next","title":"next tab","action":"ui.page.command","key":"tab","mode":"minor.page.by_pane","when":"nested==true"}}
+,{"what":"removed","now":{"id":"bind.by_pane.stage_tab_prev","title":"previous tab","action":"ui.page.command","key":"backtab","mode":"minor.page.by_pane","when":"nested==true"}}
+,{"what":"removed","now":{"id":"bind.checklists.to_items","title":"to the items","action":"ui.page.command","key":"tab","mode":"minor.page.checklists.lists","when":"hasList==true"}}
+,{"what":"removed","now":{"id":"bind.checklists.to_lists","title":"to the lists","action":"ui.page.command","key":"tab","mode":"minor.page.checklists.items","when":"hasList==true && !hasItem"}}
+,{"what":"removed","now":{"id":"bind.coordination.next_repo","title":"next repo","action":"ui.page.command","key":"tab","mode":"minor.page.coordination"}}
+,{"what":"removed","now":{"id":"bind.coordination.previous_repo","title":"previous repo","action":"ui.page.command","key":"backtab","mode":"minor.page.coordination"}}
+,{"what":"removed","now":{"id":"bind.dashboard.next_list","title":"next card","action":"ui.page.command","key":"tab","mode":"minor.page.dashboard"}}
+,{"what":"removed","now":{"id":"bind.dashboard.prev_list","title":"previous card","action":"ui.page.command","key":"backtab","mode":"minor.page.dashboard"}}
+,{"what":"removed","now":{"id":"bind.data.to_nouns","title":"to the nouns","action":"ui.page.command","key":"tab","mode":"minor.page.data.table"}}
+,{"what":"removed","now":{"id":"bind.data.to_table","title":"to the table","action":"ui.page.command","key":"tab","mode":"minor.page.data.nouns"}}
+,{"what":"removed","now":{"id":"bind.dirty.next_view","title":"next view","action":"ui.page.command","key":"tab","mode":"minor.page.dirty"}}
+,{"what":"removed","now":{"id":"bind.dirty.previous_view","title":"previous view","action":"ui.page.command","key":"backtab","mode":"minor.page.dirty"}}
+,{"what":"removed","now":{"id":"bind.files.proto_next_tab","title":"next view","action":"ui.page.command","key":"tab","mode":"minor.page.files"}}
+,{"what":"removed","now":{"id":"bind.files.proto_prev_backtab","title":"previous view","action":"ui.page.command","key":"backtab","mode":"minor.page.files"}}
+,{"what":"removed","now":{"id":"bind.nouns.cycle_mode_tab","title":"cycle mode","action":"ui.page.command","key":"tab","mode":"minor.page.nouns","when":"side==content"}}
+,{"what":"removed","now":{"id":"bind.pipelines.focus","title":"switch side","action":"ui.page.command","key":"tab","mode":"minor.page.pipelines","when":"runsView==list || runsView==run || runsView==change"}}
+,{"what":"removed","now":{"id":"bind.prs.others","title":"others want","action":"ui.page.command","key":"tab","mode":"minor.page.prs"}}
+,{"what":"removed","now":{"id":"bind.qa_review.filter","title":"filter","action":"ui.page.command","key":"tab","mode":"minor.page.qa_review"}}
+,{"what":"removed","now":{"id":"bind.questions.next","title":"next decision","action":"ui.page.command","key":"tab","mode":"minor.page.questions"}}
+,{"what":"removed","now":{"id":"bind.questions.prev","title":"previous decision","action":"ui.page.command","key":"backtab","mode":"minor.page.questions"}}
+,{"what":"removed","now":{"id":"bind.queues.next_queue","title":"next queue","action":"ui.page.command","key":"tab","mode":"minor.page.queues","when":"view==queue && !dotFocused"}}
+,{"what":"removed","now":{"id":"bind.queues.previous_queue","title":"previous queue","action":"ui.page.command","key":"backtab","mode":"minor.page.queues","when":"view==queue && !dotFocused"}}
+,{"what":"removed","now":{"id":"bind.repos.next_repo","title":"next repo","action":"ui.page.command","key":"tab","mode":"minor.page.repos"}}
+,{"what":"removed","now":{"id":"bind.repos.previous_repo","title":"previous repo","action":"ui.page.command","key":"backtab","mode":"minor.page.repos"}}
+,{"what":"removed","now":{"id":"bind.show.cycle_panels_next","title":"next panel","action":"ui.page.command","key":"tab","mode":"minor.page.show","when":"hasRelGraph==true || hasInherit==true"}}
+,{"what":"removed","now":{"id":"bind.show.cycle_panels_prev","title":"previous panel","action":"ui.page.command","key":"backtab","mode":"minor.page.show","when":"hasRelGraph==true || hasInherit==true"}}
+,{"what":"removed","now":{"id":"bind.system.side","title":"parts or rows","action":"ui.page.command","key":"tab","mode":"minor.page.system"}}
+,{"what":"removed","now":{"id":"bind.system.side_back","title":"parts or rows","action":"ui.page.command","key":"backtab","mode":"minor.page.system"}}
+,{"what":"removed","now":{"id":"bind.usage.other_side","title":"cards or details","action":"ui.page.command","key":"tab","mode":"minor.page.usage"}}
+,{"what":"removed","now":{"id":"bind.usage.other_side_back","title":"cards or details","action":"ui.page.command","key":"backtab","mode":"minor.page.usage"}}
+,{"what":"removed","now":{"id":"bind.whatsnew.filter","title":"filter","action":"ui.page.command","key":"tab","mode":"minor.page.whatsnew"}}
+,{"what":"removed","now":{"id":"bind.worktrees.next_view","title":"next view","action":"ui.page.command","key":"tab","mode":"minor.page.worktrees"}}
+,{"what":"removed","now":{"id":"bind.worktrees.previous_view","title":"previous view","action":"ui.page.command","key":"backtab","mode":"minor.page.worktrees"}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.split.cycle","title":"Switch split panel"}}
+]},
 {"version":"v0.3.398","since":"v0.3.397"},
 {"version":"v0.3.397","since":"v0.3.396"},
 {"version":"v0.3.396","since":"v0.3.395"},

@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.399",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave C: unify 15 tab stragglers and populate minor.trait.split (-37 bindings)",
+  "changes": [
+    {
+      "text": "SSOT Wave C: unify 15 tab stragglers and populate minor.trait.split (-37 bindings)",
+      "look": "Migrates 15 remaining subtab/filter pages to minor.trait.tabs and 7 split-panel pages to minor.trait.split (adding ui.split.cycle), fixing missing backtab across 7 pages and deleting 39 duplicate per-"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.398",
   "date": "2026-12-31",
   "summary": "SSOT Wave E1: live keymap hints in bypane, result, runs, and focus (-68 ui_key_debt)",
