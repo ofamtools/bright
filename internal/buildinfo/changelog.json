@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.371",
+  "date": "2026-12-31",
+  "summary": "Strip configured noise phrases (e.g. VoiceInk trial text) from prompts and pastes",
+  "changes": [
+    {
+      "text": "Strip configured noise phrases (e.g. VoiceInk trial text) from prompts and pastes",
+      "look": "New input setting prompt.strip_phrases (pre-seeded with the VoiceInk trial line, opt-out by clearing) automatically strips matching text and leading whitespace before prompts reach agents via pane.sen"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.370",
   "date": "2026-12-31",
   "summary": "Fix CI App tests panic, 10m timeout (4.6x faster seeding), and 8 production bugs",

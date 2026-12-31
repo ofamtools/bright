@@ -1,4 +1,4 @@
-{"version":"v0.3.370",
+{"version":"v0.3.371",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -1208,6 +1208,7 @@
 ,{"id":"privacy.redact_persisted_secrets","title":"Redact Likely Secrets Before Persisting","value":true}
 ,{"id":"project.active","title":"Active Default Project","value":""}
 ,{"id":"project.inherit_pane_cwd","title":"Inherit Pane Working Directories Into Project","value":true}
+,{"id":"prompt.strip_phrases","title":"Prompt: Strip Noise Phrases","value":"Your trial has ended. Upgrade to VoiceInk Pro at tryvoiceink.com/buy"}
 ,{"id":"prs.accounts","title":"GitHub Accounts for Pull Requests","value":""}
 ,{"id":"prs.group","title":"Group Pull Requests By","value":"account"}
 ,{"id":"prs.read_every","title":"Read Pull Requests Every (Minutes)","value":5}
