@@ -57,7 +57,7 @@ type Item struct {
 	State                        State
 	Section                      Section
 	Unread                       int
-	At                           time.Time
+	At, StateSince               time.Time
 }
 
 // IsPage reports whether this row jumps to another Bright page.
@@ -241,7 +241,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 		if !open && !opts.IncludeClosed {
 			continue
 		}
-		it := makePaneItem(s, rec, wp, asksByPane[rec.ID], 0, pal, stableSort, fallbackTurns)
+		it := makePaneItem(s, rec, wp, asksByPane[rec.ID], open, pal, stableSort, fallbackTurns)
 		if !open {
 			if matcher.IsEmpty() || matchesSearch(it, matcher) {
 				closedItems = append(closedItems, it)
@@ -264,8 +264,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 			if seen[rec.ID] || live[rec.ID] || isHidden(rec) || !onTask(s, rec, opts.TaskFilter) {
 				continue
 			}
-			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], 0, pal, stableSort, fallbackTurns)
-			it.Open, it.State = false, StateClosed
+			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], false, pal, stableSort, fallbackTurns)
 			if matcher.IsEmpty() || matchesSearch(it, matcher) {
 				closedItems = append(closedItems, it)
 			}
@@ -438,11 +437,7 @@ func latestPromptTimes(s page.Snapshot) map[string]time.Time {
 	return promptAt
 }
 
-func paneSortTime(s page.Snapshot, rec domain.Record, stableSort bool, fallbackTurns map[string]time.Time) time.Time {
-	lt := page.PaneLatestTurn(s, rec.ID)
-	if lt.IsZero() && fallbackTurns != nil {
-		lt = fallbackTurns[rec.ID]
-	}
+func paneSortTime(rec domain.Record, lt time.Time, stableSort bool) time.Time {
 	if stableSort {
 		if !lt.IsZero() {
 			return lt
@@ -462,13 +457,37 @@ func paneSortTime(s page.Snapshot, rec domain.Record, stableSort bool, fallbackT
 	return at
 }
 
-func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount, unreadCount int, pal render.Palette, stableSort bool, fallbackTurns map[string]time.Time) Item {
+// paneStateSince keeps activity independent of the chosen sort order. LastWorkProp
+// records a stop, so a turn from before that stop cannot time new running work.
+func paneStateSince(rec domain.Record, turn time.Time, state State) time.Time {
+	stopped, _ := domain.RecordDateTime(rec, domain.LastWorkProp)
+	fallback := cmp.Or(rec.UpdatedAt, rec.CreatedAt)
+	switch state {
+	case StateClosed:
+		return fallback
+	case StateWorking:
+		if turn.After(stopped) {
+			return turn
+		}
+		return fallback
+	}
+	hook, _ := domain.RecordDateTime(rec, "lastHookAt")
+	if hook.After(stopped) {
+		stopped = hook
+	}
+	if turn.After(stopped) {
+		return turn
+	}
+	return cmp.Or(stopped, fallback)
+}
+
+func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int, open bool, pal render.Palette, stableSort bool, fallbackTurns map[string]time.Time) Item {
 	mark := s.ProjectMark(rec)
 	col := pal.NoProject
 	if mark.Assigned {
 		col = mark.Color
 	}
-	open := rec.StringProp("runStatus") != "exited"
+	unreadCount := 0
 	waiting := max(wp.Waiting.Count, rec.IntProp("waitingMessages"))
 	st, need := StateIdle, ""
 	switch {
@@ -484,13 +503,14 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount, un
 	} else if open && waiting > 0 {
 		st, need = StateNeedsYou, fmt.Sprintf("%d msg", waiting)
 	}
-	if open && st == StateIdle && unreadCount == 0 && rec.BoolProp("unread") {
+	if open && st == StateIdle && rec.BoolProp("unread") {
 		unreadCount = 1
 	}
-	at := paneSortTime(s, rec, stableSort, fallbackTurns)
+	turn := cmp.Or(page.PaneLatestTurn(s, rec.ID), fallbackTurns[rec.ID])
 	return Item{
 		PaneID: rec.ID, Record: rec, Title: cmp.Or(strings.TrimSpace(rec.Title()), strings.TrimSpace(rec.StringProp("harness")), rec.ID),
-		Project: mark.Title, Color: col, Assigned: mark.Assigned, State: st, Open: open, Need: need, Unread: unreadCount, At: at,
+		Project: mark.Title, Color: col, Assigned: mark.Assigned, State: st, Open: open, Need: need, Unread: unreadCount,
+		At: paneSortTime(rec, turn, stableSort), StateSince: paneStateSince(rec, turn, st),
 	}
 }
 

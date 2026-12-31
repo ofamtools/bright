@@ -345,58 +345,7 @@ func (p *Page) SideNav(s page.Snapshot) page.SideNav {
 		return page.SideNav{}
 	}
 	nav := p.navList(s)
-	return paneSideNav("Panes", nav, p.paneID, s.Flag(StablePanesSetting, true), p.pal)
-}
-
-func paneSideNav(title string, list panenav.List, activePaneID string, stable bool, pal render.Palette) page.SideNav {
-	order := []panenav.Section{panenav.SecNeedsYou, panenav.SecWorking, panenav.SecPanes, panenav.SecClosed}
-	tones := map[panenav.Section]string{
-		panenav.SecNeedsYou: "orange",
-		panenav.SecWorking:  "emerald",
-		panenav.SecPanes:    "cyan",
-		panenav.SecClosed:   "muted",
-	}
-	bySec := map[panenav.Section][]page.SideNavItem{}
-	for _, it := range list.Items {
-		if it.IsPage() {
-			continue
-		}
-		mark, markTone := panenav.StateTone(it.State)
-		badge, badgeTone := it.Need, "orange"
-		if badge == "" {
-			badge, badgeTone = "", "muted"
-		}
-		bySec[it.Section] = append(bySec[it.Section], page.SideNavItem{
-			ID:        it.Key,
-			Label:     it.Title,
-			Icon:      mark,
-			Tone:      markTone,
-			BarTone:   panenav.ColorTone(it.Color, pal),
-			Badge:     badge,
-			BadgeTone: badgeTone,
-			Active:    it.PaneID != "" && it.PaneID == activePaneID,
-			Record:    it.Record,
-		})
-	}
-	out := page.SideNav{Title: title}
-	if sec, ok := panenav.UnreadSection(list, activePaneID, pal); ok {
-		out.Sections = append(out.Sections, sec)
-	}
-	for _, sec := range order {
-		items := bySec[sec]
-		if len(items) == 0 {
-			continue
-		}
-		name := panenav.SectionName(sec, stable)
-		out.Sections = append(out.Sections, page.SideNavSection{
-			ID:    strings.ToLower(strings.ReplaceAll(name, " ", "_")),
-			Title: name,
-			Tone:  tones[sec],
-			Count: len(items),
-			Items: items,
-		})
-	}
-	return out
+	return nav.SideNav(s, "Panes", p.paneID, s.Flag(StablePanesSetting, true), p.pal)
 }
 
 func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {

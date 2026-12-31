@@ -63,8 +63,10 @@ type stableSortSnap struct {
 	panes []page.Pane
 	turns []domain.Record
 	flags map[string]bool
+	now   time.Time
 }
 
+func (s stableSortSnap) Now() time.Time               { return s.now }
 func (s stableSortSnap) Workspace(string) []page.Pane { return s.panes }
 func (s stableSortSnap) Records(kind string) iter.Seq[domain.Record] {
 	if kind == "turn" {
@@ -131,4 +133,39 @@ func TestPaneListingSectionsUseStablePromptTimeAndDoNotFlickerOnUpdatedAt(t *tes
 	if want := []string{"p-b", "p-a"}; !slices.Equal(gotOff, want) {
 		t.Fatalf("opt-out working order = %v, want %v", gotOff, want)
 	}
+}
+
+func TestSideNavTimesFollowSnapshotClockAndState(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	pane := func(id, status string) page.Pane {
+		return page.Pane{Record: domain.Record{
+			Kind: "pane", ID: id, CreatedAt: now.Add(-2 * time.Hour), UpdatedAt: now.Add(-time.Minute),
+			Props: map[string]any{"runStatus": status, "harness": "codex", domain.LastWorkProp: now.Add(-12 * time.Minute).Format(time.RFC3339)},
+		}}
+	}
+	s := stableSortSnap{
+		now: now, flags: map[string]bool{StableSortSetting: false},
+		panes: []page.Pane{pane("work", "running"), pane("idle", "idle"), pane("ask", "needs_input"), pane("closed", "exited")},
+		turns: []domain.Record{{Kind: "turn", ID: "t", CreatedAt: now.Add(-4 * time.Minute), Props: map[string]any{"paneId": "work", "prompt": "Start"}}},
+	}
+	pal := render.DefaultPalette()
+	list := Build(s, Options{StablePanes: true, IncludeClosed: true}, pal)
+	check := func(want map[string]string) {
+		t.Helper()
+		for _, sec := range list.SideNav(s, "Panes", "", true, pal).Sections {
+			for _, row := range sec.Items {
+				if badge, ok := want[row.ID]; !ok || row.Badge != badge || row.BadgeTone != row.Tone {
+					t.Errorf("%s got %q (%s), want %q (%s)", row.ID, row.Badge, row.BadgeTone, badge, row.Tone)
+				}
+				delete(want, row.ID)
+			}
+		}
+		if len(want) != 0 {
+			t.Errorf("missing rows %v", want)
+		}
+	}
+	s.now = now.Add(time.Minute)
+	check(map[string]string{"working:work": "5m", "panes:work": "5m/2h", "panes:idle": "13m/2h", "needs:ask": "waits", "panes:ask": "waits", "closed:closed": "2m"})
+	s.flags["ui.pane_list_times"] = false
+	check(map[string]string{"working:work": "", "panes:work": "", "panes:idle": "", "needs:ask": "waits", "panes:ask": "waits", "closed:closed": ""})
 }

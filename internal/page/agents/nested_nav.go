@@ -111,54 +111,7 @@ func (p *Page) SideNav(s page.Snapshot) page.SideNav {
 	_, _, sel, _ := p.resolveNested(list, p.workspacePanes(s))
 	activeID := cmp.Or(p.shell.PaneID(), sel.Record.ID)
 	stable := s != nil && s.Flag("ui.by_pane_stable_panes", true)
-	order := []panenav.Section{panenav.SecNeedsYou, panenav.SecWorking, panenav.SecPanes, panenav.SecClosed}
-	tones := map[panenav.Section]string{
-		panenav.SecNeedsYou: "orange",
-		panenav.SecWorking:  "emerald",
-		panenav.SecPanes:    "cyan",
-		panenav.SecClosed:   "muted",
-	}
-	bySec := map[panenav.Section][]page.SideNavItem{}
-	for _, it := range list.Items {
-		if it.IsPage() {
-			continue
-		}
-		mark, markTone := panenav.StateTone(it.State)
-		badge, badgeTone := it.Need, "orange"
-		if badge == "" {
-			badgeTone = "muted"
-		}
-		bySec[it.Section] = append(bySec[it.Section], page.SideNavItem{
-			ID:        it.Key,
-			Label:     it.Title,
-			Icon:      mark,
-			Tone:      markTone,
-			BarTone:   panenav.ColorTone(it.Color, pal),
-			Badge:     badge,
-			BadgeTone: badgeTone,
-			Active:    it.PaneID != "" && it.PaneID == activeID,
-			Record:    it.Record,
-		})
-	}
-	out := page.SideNav{Title: "Live Panes"}
-	if sec, ok := panenav.UnreadSection(list, activeID, pal); ok {
-		out.Sections = append(out.Sections, sec)
-	}
-	for _, sec := range order {
-		items := bySec[sec]
-		if len(items) == 0 {
-			continue
-		}
-		name := panenav.SectionName(sec, stable)
-		out.Sections = append(out.Sections, page.SideNavSection{
-			ID:    strings.ToLower(strings.ReplaceAll(name, " ", "_")),
-			Title: name,
-			Tone:  tones[sec],
-			Count: len(items),
-			Items: items,
-		})
-	}
-	return out
+	return list.SideNav(s, "Live Panes", activeID, stable, pal)
 }
 
 func (p *Page) resolveNested(list panenav.List, panes []page.Pane) (int, int, page.Pane, bool) {

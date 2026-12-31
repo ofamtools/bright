@@ -42,6 +42,17 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.pane_list_times": {
+      "category": "navigation",
+      "description": "Show elapsed time in each pane state in the unified left rail. The panes list also shows the total age after a slash. Pending requests and unread counts take priority.",
+      "pages": [
+        "by_pane",
+        "agents"
+      ],
+      "title": "Show Pane Times in the Left Rail",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.side_nav_pages_accordion": {
       "category": "navigation",
       "description": "Combine the main PAGES list (collapsible accordion, expanded by default and strictly user-controlled) and the active page's side navigation into one unified left rail that stays visible when focusing the main stage with ctrl+w l. Off: restore the prior nested rail layout.",
