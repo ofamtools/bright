@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.433",
+  "date": "2026-12-31",
+  "summary": "Perf Wave 2: TUI frame memoization, 2GB RSS leak fixes & alloc/memory guardrails",
+  "changes": [
+    {
+      "text": "Perf Wave 2: TUI frame memoization, 2GB RSS leak fixes & alloc/memory guardrails",
+      "look": "Evicts dead pane VT snapshots from daemon.Client.snaps and termViewportState, caps dotViewCache (cache.dots_max_entries), memoizes hostedFacts per frame (7x->1x), precomputes composedKinds on schema r"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.432",
   "date": "2026-12-31",
   "summary": "SSOT: Migrate 119 hidden Go page.Key rows into declarative bindings.json (481 -> 362)",

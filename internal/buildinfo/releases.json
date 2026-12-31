@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.433","since":"v0.3.432",
+"settings":[
+{"what":"new","now":{"id":"cache.dots_max_entries","title":"Dot View Cache Entries","value":512}}
+]},
 {"version":"v0.3.432","since":"v0.3.431",
 "keys":[
 {"what":"new","now":{"id":"bind.dialog.dropdown.back","title":"back","action":"ui.page.command","key":"backspace","mode":"picker","when":"dialog==dropdown && hasParent==true"}}
