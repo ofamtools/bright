@@ -2,7 +2,6 @@ package dispatch
 
 import (
 	"context"
-	"strings"
 
 	"ofam.dev/mabuchii/internal/dispatch/tailordocs"
 	"ofam.dev/mabuchii/internal/dispatch/tailorflow"
