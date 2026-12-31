@@ -258,7 +258,7 @@ func (e *AgentTaskExtractor) record(ctx context.Context, ref domain.Ref, turn do
 	if props == nil {
 		return rec, nil
 	}
-	props["unread"] = true
+	props["unread"] = turn.BoolProp("unread")
 	if props["lastTurnId"] == turn.ID {
 		pane, _ := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID})
 		taskID := cmp.Or(turn.StringProp("taskId"), pane.StringProp("taskId"))

@@ -1,6 +1,7 @@
 package bypane
 
 import (
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/render"
@@ -24,7 +25,7 @@ func (p *Page) closeDrawer() {
 	}
 }
 
-func (p *Page) toggleDrawer() []page.Effect {
+func (p *Page) toggleDrawer(s page.Snapshot) []page.Effect {
 	if !p.drawerAllowed {
 		return []page.Effect{page.Status{Text: "Terminal drawer is disabled (setting: ui.by_pane_terminal_drawer)"}}
 	}
@@ -40,10 +41,15 @@ func (p *Page) toggleDrawer() []page.Effect {
 	}
 	p.drawerOpen = true
 	p.side = sideTerminal
+	status := "Terminal drawer open · enter/i attach · z zoom · v close · esc panes"
 	if !p.det.pane().open {
-		return []page.Effect{page.Status{Text: "Terminal drawer open (this pane is closed · v closes)"}}
+		status = "Terminal drawer open (this pane is closed · v closes)"
 	}
-	return []page.Effect{page.Status{Text: "Terminal drawer open · enter/i attach · z zoom · v close · esc panes"}}
+	effs := []page.Effect{page.Status{Text: status}}
+	if s != nil && s.Flag(domain.LivePaneAutoReadSetting, true) {
+		effs = append(effs, page.PaneReadEffects(s, p.paneID)...)
+	}
+	return effs
 }
 
 func (p *Page) toggleDrawerZoom() []page.Effect {

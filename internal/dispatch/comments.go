@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 const (
@@ -52,7 +53,7 @@ func (c commentDraft) answers() (domain.Ref, bool) {
 }
 
 // props are the properties of it. It asks find only, so that a window comes to the same.
-func (c commentDraft) props(find finder, paneID string, args map[string]any) map[string]any {
+func (c commentDraft) props(find finder, paneID string, args map[string]any, defaultUnread bool) map[string]any {
 	author := strings.TrimSpace(strArg(args, "author"))
 	if author == "" && paneID != "" {
 		if pane, ok := find(domain.Ref{Kind: "pane", ID: paneID}); ok {
@@ -67,7 +68,7 @@ func (c commentDraft) props(find finder, paneID string, args map[string]any) map
 	props := map[string]any{
 		"title": title, "body": c.body, "author": cmp.Or(author, "owner"),
 		"targetKind": c.target.Kind, "targetId": c.target.ID,
-		"relationScope": c.scope, "unread": boolArg(args, "unread", true),
+		"relationScope": c.scope, "unread": boolArg(args, "unread", defaultUnread),
 	}
 	for _, kv := range [][2]string{{"authorPaneId", paneID}, {"taskId", c.taskID}, {"projectId", c.projectID}, {"parentCommentId", c.parentComment}} {
 		if kv[1] != "" {
@@ -78,7 +79,7 @@ func (c commentDraft) props(find finder, paneID string, args map[string]any) map
 }
 
 func (d *Dispatcher) createCommentRecord(ctx context.Context, args map[string]any, draft commentDraft) (domain.Record, error) {
-	props := draft.props(d.saved(ctx), d.callerPaneID(ctx, args), args)
+	props := draft.props(d.saved(ctx), d.callerPaneID(ctx, args), args, store.IsByAgent(ctx))
 	targetRef, taskID := draft.about(), draft.task()
 	parent, isReply := draft.answers()
 	rec, err := d.store.Create(ctx, "comment", strArg(args, newIDArg), props)

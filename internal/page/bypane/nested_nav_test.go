@@ -481,3 +481,62 @@ func TestSimplifyTabsShellAgentUpgradeAndOptOut(t *testing.T) {
 		}
 	}
 }
+
+func TestByPaneAutoMarkReadAndPreviewInvariant(t *testing.T) {
+	d := nestedShop()
+	d.add("turn", "turn-unread", 4*time.Minute, map[string]any{
+		"paneId": "pane-ask", "harness": "claude", "status": "done", "unread": true, "prompt": "Check", "response": "Checked",
+	})
+	p := open(d, 132, 36)
+
+	hasTurnReadPatch := func(effs []page.Effect) bool {
+		for _, e := range effs {
+			if pt, ok := e.(page.Patch); ok && pt.Ref == (domain.Ref{Kind: "turn", ID: "turn-unread"}) && pt.Props["unread"] == false {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Rail preview (SideNavSelect Preview=true and nested Select in sidePanes) MUST NOT emit read patches.
+	if eff := p.Do(page.SideNavSelect{ID: "pane-ask", Preview: true}, d); hasTurnReadPatch(eff) {
+		t.Fatalf("SideNavSelect preview must not mark read: %#v", eff)
+	}
+	if eff := p.Do(page.Select{Index: 0}, d); hasTurnReadPatch(eff) {
+		t.Fatalf("nested rail Select preview must not mark read: %#v", eff)
+	}
+
+	// Opening terminal drawer marks pane read when ui.live_pane_auto_read is true.
+	if eff := p.Do(ToggleDrawer(), d); !hasTurnReadPatch(eff) {
+		t.Fatalf("opening drawer should mark pane-ask finished turn read, got %#v", eff)
+	}
+	p.Do(ToggleDrawer(), d) // close drawer
+
+	// Switching to Live tab (terminals command) marks pane read when ui.live_pane_auto_read is true.
+	if eff := p.Do(page.Command{Name: "terminals"}, d); !hasTurnReadPatch(eff) {
+		t.Fatalf("switching to Live tab should mark pane-ask finished turn read, got %#v", eff)
+	}
+
+	// Clicking a turn activates it and marks it read when ui.view_auto_read is true.
+	if eff := p.Do(page.Click{Kind: "turn", ID: "turn-unread"}, d); !hasTurnReadPatch(eff) {
+		t.Fatalf("clicking unread turn should mark it read, got %#v", eff)
+	}
+
+	// Direct click in ByPane's pane list marks pane read when ui.view_auto_read is true.
+	nav := p.navList(d)
+	askIdx := nav.RowOfPane("pane-ask")
+	if eff := p.Do(page.Click{Kind: "nav_pane", ID: nav.Items[askIdx].Key, Index: askIdx}, d); !hasTurnReadPatch(eff) {
+		t.Fatalf("direct nav_pane click should mark pane-ask read, got %#v", eff)
+	}
+
+	// Opt-outs suppress automatic read patches.
+	d.disable(domain.LivePaneAutoReadSetting)
+	d.disable(domain.ViewAutoReadSetting)
+	p.Do(ToggleDrawer(), d) // close if open
+	if eff := p.Do(page.Command{Name: "terminals"}, d); hasTurnReadPatch(eff) {
+		t.Fatalf("ui.live_pane_auto_read=false must not mark read: %#v", eff)
+	}
+	if eff := p.Do(page.Click{Kind: "turn", ID: "turn-unread"}, d); hasTurnReadPatch(eff) {
+		t.Fatalf("ui.view_auto_read=false must not mark turn read: %#v", eff)
+	}
+}

@@ -247,7 +247,11 @@ func (a *App) sendReply() {
 			a.reply.Clear()
 			a.reloadCache()
 			if updated, ok := a.lib.storedRecord(t.Thread); ok {
-				a.tell(pageFeed, feed.ResetPaneTurn(replyPaneID(updated)))
+				pid := replyPaneID(updated)
+				if pid != "" && (action == "pane.send" || (a.ui.inTerminal() && a.ui.attachedPane() == pid)) {
+					a.markLivePaneRead(pid)
+				}
+				a.tell(pageFeed, feed.ResetPaneTurn(pid))
 			}
 			t.Host = a.replyHost()
 			a.selectThread(t)
@@ -262,7 +266,11 @@ func (a *App) sendReply() {
 	a.reloadCache()
 	// The feed card turns to the new prompt once the box is gone.
 	if rec, ok := a.lib.storedRecord(t.Thread); ok {
-		a.tell(pageFeed, feed.ResetPaneTurn(replyPaneID(rec)))
+		pid := replyPaneID(rec)
+		if pid != "" && (action == "pane.send" || (a.ui.inTerminal() && a.ui.attachedPane() == pid)) {
+			a.markLivePaneRead(pid)
+		}
+		a.tell(pageFeed, feed.ResetPaneTurn(pid))
 	}
 	// A reply can move its thread in the list.
 	t.Host = a.replyHost()

@@ -196,7 +196,7 @@ func (a *App) handleKey(k keymap.Key) {
 func (a *App) handleTerminalKey(k keymap.Key) {
 	pane, found := a.resolveAttachedPane(a.ui.attachedPane())
 	if !found || pane.Status == "exited" {
-		a.ui.detachTerminal()
+		a.detachLivePane()
 		a.reconcileExitedPanes()
 		return
 	}
@@ -213,13 +213,13 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 			return
 		}
 		if k.Name == "esc" {
-			a.ui.detachTerminal()
+			a.detachLivePane()
 			a.resetPrefixes()
 			a.ui.setStatus("Detached from "+pane.Title, false)
 			return
 		}
 		// Universal leader fallthrough: evaluate key as if in outside normal mode!
-		a.ui.detachTerminal()
+		a.detachLivePane()
 		a.handleNormalKey(k)
 		return
 	}
@@ -264,7 +264,7 @@ func (a *App) askAgentEscape(target mux.PaneInfo) {
 	}
 	ask.Insert = a.startsInFilter(ref.ID, false, len(ask.Items))
 	under := a.ui.currentOverlay()
-	a.ui.detachTerminal()
+	a.detachLivePane()
 	a.resetPrefixes()
 	a.openDialog(overlayPicker, picker.Spec(ask), func(answer any) {
 		picked, chosen := answer.(picker.Picked)
@@ -282,6 +282,7 @@ func (a *App) askAgentEscape(target mux.PaneInfo) {
 			return
 		}
 		a.ui.attachTerminal(target.ID)
+		a.markLivePaneRead(target.ID)
 		if picked.Item.ID == "interruptAgent" {
 			a.forwardTerminalKey(pane, keymap.Key{Name: "esc", Raw: []byte{0x1b}})
 		}
@@ -310,7 +311,7 @@ func (a *App) sendPaneInput(paneID string, raw []byte, send func(mux.Backend, st
 func (a *App) runLivePaneAction(pane mux.PaneInfo, leader string, b keymap.Binding) {
 	switch b.Action {
 	case "pane.detach":
-		a.ui.detachTerminal()
+		a.detachLivePane()
 		a.resetPrefixes()
 		a.ui.setStatus("Detached from "+pane.Title, false)
 	case "pane.zoom":
@@ -329,7 +330,7 @@ func (a *App) runLivePaneAction(pane mux.PaneInfo, leader string, b keymap.Bindi
 		// Enter tmux/Vim terminal copy mode from live PTY (returns to live PTY on exit).
 		a.openCopyMode(pane.ID, true, a.ui.showsOverlay(overlayCard))
 	default:
-		a.ui.detachTerminal()
+		a.detachLivePane()
 		a.resetPrefixes()
 		a.executeBoundAction(b.Action, promptbank.LivePaneArgs(b.Action, b.Args, pane.ID))
 	}
@@ -418,6 +419,7 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 	}
 	switch k.Name {
 	case "enter":
+		a.markLivePaneRead(pane.ID)
 		submitted := a.typed.take(pane.ID)
 		if len([]rune(submitted)) < 2 {
 			return
@@ -429,7 +431,7 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 			"status":  "working",
 			"harness": harness,
 			"paneId":  pane.ID,
-			"unread":  !domain.IsShellHarness(harness),
+			"unread":  !domain.IsShellHarness(harness) && !a.livePaneAutoReadOn(),
 		}
 		if pane.TaskID != "" {
 			props["taskId"] = pane.TaskID

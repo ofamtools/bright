@@ -336,7 +336,7 @@ func (d *Dispatcher) execQuestionAnswerBatch(ctx context.Context, actionID strin
 	for _, p := range pairs {
 		patch := p.patch
 		if patch == nil {
-			patch = map[string]any{"answer": p.answer, "status": "answered"}
+			patch = map[string]any{"answer": p.answer, "status": "answered", "unread": false}
 		}
 		rec, err := d.patchWithRules(ctx, domain.Ref{Kind: "question", ID: p.id}, patch)
 		if err != nil {

@@ -88,7 +88,7 @@ func readAnswer(args map[string]any) (string, map[string]any) {
 		text, notes = notes, "" // only notes: they are the answer
 	}
 	// A second answer replaces the whole first one, so nil takes old picks and notes away.
-	patch := map[string]any{"answer": text, "status": "answered", domain.PickedProp: nil, "notes": nil}
+	patch := map[string]any{"answer": text, "status": "answered", "unread": false, domain.PickedProp: nil, "notes": nil}
 	if len(picked) > 0 {
 		patch[domain.PickedProp] = picked
 	}

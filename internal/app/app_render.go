@@ -134,6 +134,7 @@ func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 	timing.start()
 	a.renderTermViewports(pal)
 	a.settleTerminals()
+	a.settleLivePaneRead()
 	timing.mark(stageRenderTermViewports)
 	if over > 0 {
 		a.drawSideTabs(over, sh, pal)

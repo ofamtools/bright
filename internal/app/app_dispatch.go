@@ -490,9 +490,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		a.terms.clearScroll(target.ID)
 		a.ui.attachTerminal(target.ID)
+		a.markLivePaneRead(target.ID)
 		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (" + a.ui.muxLeader() + " d to detach)"}, true, nil
 	case "pane.detach":
-		a.ui.detachTerminal()
+		a.detachLivePane()
 		return dispatch.Result{Message: "Detached from live PTY"}, true, nil
 	case "pane.cycle_view":
 		if a.ui.showsOverlay(overlayCard) {

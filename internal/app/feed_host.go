@@ -139,6 +139,7 @@ func (a *App) attachLivePane(paneID string) {
 		return
 	}
 	a.ui.attachTerminal(paneID)
+	a.markLivePaneRead(paneID)
 	a.ui.setStatus("Attached live PTY "+a.paneTitleByID(paneID)+" ("+a.ui.muxLeader()+" d to detach)", false)
 }
 

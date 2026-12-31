@@ -676,3 +676,62 @@ func TestActivePanesDockStatusAndConversationGutter(t *testing.T) {
 		}
 	}
 }
+
+func TestActivePanesDockAutoMarkReadAndOptOut(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New()
+	s := newFakeSnap()
+	now := time.Date(2026, 12, 24, 14, 0, 0, 0, time.UTC)
+	s.now = now
+	s.w, s.h, s.fw = 140, 36, 140
+	s.flags["ui.tasks_hub_split"] = true
+	s.flags["ui.tasks_active_panes_dock"] = true
+
+	s.records["task"] = []domain.Record{
+		rec("task", "t1", map[string]any{"title": "Ship Dock", "status": "in_progress", "priority": "p1", "level": 1}),
+	}
+	paneRec := domain.Record{
+		Kind: "pane", ID: "p-read",
+		CreatedAt: now.Add(-5 * time.Minute), UpdatedAt: now.Add(-1 * time.Minute),
+		Props: map[string]any{"title": "Worker", "harness": "claude", "runStatus": "idle", "alive": true, "taskId": "t1", "unread": true},
+	}
+	s.panes = []page.Pane{{Record: paneRec, Task: "t1"}}
+	s.records["pane"] = []domain.Record{paneRec}
+	s.records["turn"] = []domain.Record{{
+		Kind: "turn", ID: "tr-done", CreatedAt: now.Add(-2 * time.Minute),
+		Props: map[string]any{"taskId": "t1", "paneId": "p-read", "harness": "claude", "status": "done", "unread": true, "prompt": "Hi", "response": "Done"},
+	}}
+
+	hasTurnPatch := func(effs []page.Effect) bool {
+		for _, e := range effs {
+			if pt, ok := e.(page.Patch); ok && pt.Ref == (domain.Ref{Kind: "turn", ID: "tr-done"}) && pt.Props["unread"] == false {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Focus dock and press v (dock_open_live) -> Attach + unread=false patch.
+	p.Do(page.Window{Step: 1, Vertical: true}, s)
+	if eff := p.Do(page.Command{Name: "dock_open_live"}, s); len(eff) < 2 || !hasTurnPatch(eff) {
+		t.Fatalf("dock_open_live should attach and mark finished turn read, got %#v", eff)
+	}
+
+	// Focus dock and press enter (dock_activate) -> jumps to thread and marks finished turn read.
+	p.Do(page.Window{Step: 1, Vertical: true}, s)
+	if eff := p.Do(page.Command{Name: "dock_activate"}, s); !hasTurnPatch(eff) {
+		t.Fatalf("dock_activate should mark finished turn read, got %#v", eff)
+	}
+
+	// Opt-outs suppress read patches.
+	s.flags[domain.LivePaneAutoReadSetting] = false
+	s.flags[domain.ViewAutoReadSetting] = false
+	p.Do(page.Window{Step: 1, Vertical: true}, s)
+	if eff := p.Do(page.Command{Name: "dock_open_live"}, s); hasTurnPatch(eff) {
+		t.Fatalf("ui.live_pane_auto_read=false must suppress read patch, got %#v", eff)
+	}
+	p.Do(page.Window{Step: 1, Vertical: true}, s)
+	if eff := p.Do(page.Command{Name: "dock_activate"}, s); hasTurnPatch(eff) {
+		t.Fatalf("ui.view_auto_read=false must suppress read patch, got %#v", eff)
+	}
+}

@@ -7,32 +7,47 @@ import (
 
 // revealHere consumes local destinations before the host can open an already
 // focused record on Show.
-func (p *Page) revealHere(e page.Effect, s page.Snapshot) bool {
+func (p *Page) revealHere(e page.Effect, s page.Snapshot) ([]page.Effect, bool) {
 	open, ok := e.(page.Open)
-	return ok && p.activateHere(domain.Record{Kind: open.Ref.Kind, ID: open.Ref.ID}, s)
+	if !ok {
+		return nil, false
+	}
+	return p.activateHere(domain.Record{Kind: open.Ref.Kind, ID: open.Ref.ID}, s)
 }
 
-func (p *Page) activateHere(rec domain.Record, s page.Snapshot) bool {
+func (p *Page) activateHere(rec domain.Record, s page.Snapshot) ([]page.Effect, bool) {
 	switch rec.Kind {
 	case "turn":
-		p.activateTurn(rec, s)
+		return p.activateTurn(rec, s), true
 	case "pane":
 		if rec.ID != p.paneID || p.side != sidePanes {
 			p.reveal(rec, s)
 		}
+		if s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+			return page.PaneReadEffects(s, rec.ID), true
+		}
 	default:
-		return false
+		return nil, false
 	}
-	return true
+	return nil, true
 }
 
 // Keep the topic open when selecting one of its exchanges. Repeated
 // activation of the current exchange also keeps the reading position.
-func (p *Page) activateTurn(rec domain.Record, s page.Snapshot) {
+func (p *Page) activateTurn(rec domain.Record, s page.Snapshot) []page.Effect {
+	if s != nil && (rec.Props == nil || rec.StringProp("paneId") == "") {
+		if full, ok := s.Record(rec.Ref()); ok {
+			rec = full
+		}
+	}
+	var eff []page.Effect
+	if readEff, ok := page.RecordReadEffect(s, rec); ok {
+		eff = []page.Effect{readEff}
+	}
 	if p.activeStageTab() == tabOverview && !p.drawerZoom {
 		if ex, ok := p.reading(); ok && ex.Turn().ID == rec.ID {
 			p.side, p.stop = sideContent, stopTalk
-			return
+			return eff
 		}
 		if p.stacked() {
 			list := p.shown()
@@ -40,17 +55,15 @@ func (p *Page) activateTurn(rec domain.Record, s page.Snapshot) {
 				if ex.Turn().ID == rec.ID {
 					p.side, p.stop = sideContent, stopTalk
 					p.story.Show(list, i)
-					return
+					return eff
 				}
 			}
 		}
 	}
-	if rec.StringProp("paneId") == "" {
-		rec, _ = s.Record(rec.Ref())
-	}
 	if rec.ID != "" {
 		p.reveal(rec, s)
 	}
+	return eff
 }
 
 // reveal chooses a pane, or the pane of a turn, message, or running service with that item in front.

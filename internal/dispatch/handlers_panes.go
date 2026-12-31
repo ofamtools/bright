@@ -182,6 +182,19 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			return sending.result(actionID), true, nil
 		}
 		paneRec, _ := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: id})
+		if d.ownersHand(ctx) && !store.IsByAgent(ctx) {
+			if existing, lerr := d.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": id}}); lerr == nil {
+				turnOwner := turns.For(d.store)
+				for _, tr := range existing {
+					if domain.IsFinishedUnreadTurn(tr) {
+						_, _ = turnOwner.SetProperty(ctx, tr, "unread", false)
+					}
+				}
+			}
+			if paneRec.BoolProp("unread") {
+				_, _ = d.store.SetProperty(ctx, paneRec.Ref(), "unread", false)
+			}
+		}
 		turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
 			Role: "user", Status: "working", Harness: paneRec.StringProp("harness"),
 			Prompt: text, PaneID: id, TaskID: paneRec.StringProp("taskId"), Unread: true,
@@ -306,6 +319,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			if err != nil {
 				return Result{}, true, err
 			}
+		}
+		if orig.BoolProp("unread") {
+			_, _ = turns.For(d.store).SetProperty(ctx, orig, "unread", false)
 		}
 		_, _ = d.store.Relate(ctx, replyRec.Ref(), "replies_to", orig.Ref(), nil)
 		if !spawnedNew || !boolArg(args, withoutProject, false) {

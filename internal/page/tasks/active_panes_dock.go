@@ -343,7 +343,11 @@ func (p *Page) dockOpenLive(s page.Snapshot) []page.Effect {
 	}
 	row := rows[clamp(p.dockIdx, len(rows))]
 	p.dockFocus = false
-	return []page.Effect{page.Attach{Pane: row.pane.ID, OnAgents: true}}
+	effs := []page.Effect{page.Attach{Pane: row.pane.ID, OnAgents: true}}
+	if s != nil && s.Flag(domain.LivePaneAutoReadSetting, true) {
+		effs = append(effs, page.PaneReadEffects(s, row.pane.ID)...)
+	}
+	return effs
 }
 
 func (p *Page) dockActivate(s page.Snapshot) []page.Effect {
@@ -361,14 +365,21 @@ func (p *Page) dockActivate(s page.Snapshot) []page.Effect {
 
 func (p *Page) dockJumpToTaskAndThread(row activePaneRow, s page.Snapshot) []page.Effect {
 	p.dockFocus = false
+	liveAttach := func() []page.Effect {
+		effs := []page.Effect{page.Attach{Pane: row.pane.ID, OnAgents: true}}
+		if s != nil && s.Flag(domain.LivePaneAutoReadSetting, true) {
+			effs = append(effs, page.PaneReadEffects(s, row.pane.ID)...)
+		}
+		return effs
+	}
 	taskID := row.taskID
 	if taskID == "" {
-		return []page.Effect{page.Attach{Pane: row.pane.ID, OnAgents: true}}
+		return liveAttach()
 	}
 	all := allTasks(s)
 	hasTask := slices.ContainsFunc(all, func(t domain.Record) bool { return t.ID == taskID })
 	if !hasTask {
-		return []page.Effect{page.Attach{Pane: row.pane.ID, OnAgents: true}}
+		return liveAttach()
 	}
 	if !slices.ContainsFunc(p.visible(s), func(t domain.Record) bool { return t.ID == taskID }) {
 		p.todayOnly = false
@@ -425,7 +436,11 @@ func (p *Page) dockJumpToTaskAndThread(row activePaneRow, s page.Snapshot) []pag
 		} else {
 			p.focusHubRow(0)
 		}
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Jumped to %s · Thread (%s)", taskLabel, row.name)}}
+		effs := []page.Effect{page.Status{Text: fmt.Sprintf("Jumped to %s · Thread (%s)", taskLabel, row.name)}}
+		if s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+			effs = append(effs, page.PaneReadEffects(s, row.pane.ID)...)
+		}
+		return effs
 	}
 
 	// Pane has a task but no recorded turns yet -> focus its live row on the Panes tab.
@@ -437,7 +452,11 @@ func (p *Page) dockJumpToTaskAndThread(row activePaneRow, s page.Snapshot) []pag
 	} else {
 		p.focusHubRow(0)
 	}
-	return []page.Effect{page.Status{Text: fmt.Sprintf("Jumped to %s · Panes (%s)", taskLabel, row.name)}}
+	effs := []page.Effect{page.Status{Text: fmt.Sprintf("Jumped to %s · Panes (%s)", taskLabel, row.name)}}
+	if s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+		effs = append(effs, page.PaneReadEffects(s, row.pane.ID)...)
+	}
+	return effs
 }
 
 func (p *Page) findPaneTurnInHub(tk domain.Record, paneID string, s page.Snapshot) (domain.Record, bool) {

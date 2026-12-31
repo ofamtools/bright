@@ -384,7 +384,7 @@ func forecastReply(now shownNow, args map[string]any) (Forecast, bool) {
 
 func (n shownNow) commented(draft commentDraft, args map[string]any, did string) (Forecast, bool) {
 	ref := domain.Ref{Kind: "comment", ID: domain.NewID("comment")}
-	change := optimistic.Making(ref, draft.props(n.Record, strArg(args, "paneId"), args))
+	change := optimistic.Making(ref, draft.props(n.Record, strArg(args, "paneId"), args, n.byAgent))
 	parent, isReply := draft.answers()
 	if isReply {
 		change = change.Link(ref, edgeReplyTo, parent)

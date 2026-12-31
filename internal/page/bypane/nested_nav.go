@@ -277,6 +277,9 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 				return []page.Effect{page.GoTo{Page: it.PageID}}, true
 			}
 			p.enterStage()
+			if s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+				return page.PaneReadEffects(s, p.paneID), true
+			}
 		case p.side == sideTabBar:
 			if p.shell.StepTabBar(in.Step) {
 				if page.UnifiedSideNav(s) {
@@ -326,9 +329,15 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			if in.Kind == "nav_pane" {
 				p.side = sidePanes
 				p.applySelected(nav, s)
+				if s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+					eff = append(eff, page.PaneReadEffects(s, p.paneID)...)
+				}
 			}
 			if enter {
 				p.enterStage()
+			}
+			if in.Kind == "stage_tab" && p.activeStageTab() == tabLive && s != nil && s.Flag(domain.LivePaneAutoReadSetting, true) {
+				eff = append(eff, page.PaneReadEffects(s, p.paneID)...)
 			}
 			return eff, true
 		}
@@ -365,26 +374,40 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		case "column":
 			return p.nestedDo(page.Column{Step: in.N}, s)
 		case "stage_tab":
-			if tab := p.shell.StepTab(in.N); p.side == sideContent || p.side == sideTerminal {
+			tab := p.shell.StepTab(in.N)
+			if p.side == sideContent || p.side == sideTerminal {
 				p.side = map[bool]string{true: sideTerminal, false: sideContent}[tab == tabLive]
+			}
+			if tab == tabLive && s != nil && s.Flag(domain.LivePaneAutoReadSetting, true) {
+				return page.PaneReadEffects(s, p.paneID), true
 			}
 			return nil, true
 		case "terminals":
+			opened := false
 			if p.shell.SetTab(tabLive) {
 				p.side = sideTerminal
+				opened = true
 			} else if p.drawerAllowed && p.det.known() {
 				p.drawerOpen, p.side = true, sideTerminal
+				opened = true
+			}
+			if opened && s != nil && s.Flag(domain.LivePaneAutoReadSetting, true) {
+				return page.PaneReadEffects(s, p.paneID), true
 			}
 			return nil, true
 		case "tabbar_col":
 			return p.nestedDo(page.Column{Step: in.N}, s)
 		case "enter_stage", "inside":
-			if p.side == sidePanes {
+			fromPanes := p.side == sidePanes
+			if fromPanes {
 				if it, ok := p.shell.SelectedItem(p.navList(s)); ok && it.IsPage() {
 					return []page.Effect{page.GoTo{Page: it.PageID}}, true
 				}
 			}
 			p.enterStage()
+			if fromPanes && s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+				return page.PaneReadEffects(s, p.paneID), true
+			}
 			return nil, true
 		case "open":
 			if p.side == sidePanes {
@@ -407,7 +430,11 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 				}
 			}
 			if p.side == sidePanes || p.side == sideTabBar {
+				fromPanes := p.side == sidePanes
 				p.enterStage()
+				if fromPanes && s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+					return page.PaneReadEffects(s, p.paneID), true
+				}
 				return nil, true
 			}
 			if onArts {

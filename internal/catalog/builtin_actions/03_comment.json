@@ -59,8 +59,7 @@
         {
           "name": "unread",
           "type": "bool",
-          "description": "Whether the comment starts unread (default true)",
-          "default": true
+          "description": "Whether the comment starts unread (defaults to true for agents, false for the owner)"
         },
         {
           "name": "newId",
@@ -106,8 +105,7 @@
         {
           "name": "unread",
           "type": "bool",
-          "description": "Whether the reply starts unread (default true)",
-          "default": true
+          "description": "Whether the reply starts unread (defaults to true for agents, false for the owner)"
         },
         {
           "name": "newId",

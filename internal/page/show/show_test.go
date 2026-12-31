@@ -4,6 +4,7 @@ import (
 	"iter"
 	"slices"
 	"testing"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
@@ -22,6 +23,7 @@ type world struct {
 
 func (w *world) Epoch() int64   { return w.epoch }
 func (w *world) Version() int64 { return w.epoch }
+func (w *world) Now() time.Time { return time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC) }
 func (w *world) Flag(setting string, fallback bool) bool {
 	if setting == "ui.show_2hop" {
 		return w.twoHop
@@ -258,5 +260,62 @@ func TestClickSpotRowAndBackBreadcrumb(t *testing.T) {
 	eff := p.Do(page.Click{Kind: crumbHit.Kind, ID: crumbHit.ID}, w)
 	if len(eff) == 0 || eff[0] != (page.Back{Page: "tasks"}) {
 		t.Fatalf("clicking back crumb = %#v, want Back{tasks}", eff)
+	}
+}
+
+type viewAutoReadWorld struct {
+	*world
+	viewAutoRead bool
+}
+
+func (v viewAutoReadWorld) Flag(setting string, fallback bool) bool {
+	if setting == domain.ViewAutoReadSetting {
+		return v.viewAutoRead
+	}
+	return v.world.Flag(setting, fallback)
+}
+
+func TestShowAutoMarkReadAndOptOut(t *testing.T) {
+	records := []domain.Record{
+		{Kind: "turn", ID: "tr-1", Props: map[string]any{"title": "Turn", "unread": true}},
+		{Kind: "comment", ID: "cm-1", Props: map[string]any{"title": "Comment", "unread": true}},
+		{Kind: "page", ID: "pg-1", Props: map[string]any{"title": "Page", "unread": true}},
+		{Kind: "agent_task", ID: "at-1", Props: map[string]any{"title": "Agent Task", "unread": true}},
+		{Kind: "question", ID: "q-1", Props: map[string]any{"title": "Question", "status": "open", "unread": true}},
+		{Kind: "decision", ID: "dec-1", Props: map[string]any{"title": "Decision", "status": "open", "unread": true}},
+		{Kind: "slack_message", ID: "sl-1", Props: map[string]any{"title": "Slack", "unread": true}},
+	}
+	graphs := map[domain.Ref]page.Graph{}
+	for _, r := range records {
+		graphs[r.Ref()] = page.Graph{Root: r}
+	}
+	base := &world{epoch: 1, graphs: graphs}
+	on := viewAutoReadWorld{world: base, viewAutoRead: true}
+	off := viewAutoReadWorld{world: base, viewAutoRead: false}
+
+	for _, r := range records {
+		p := Spec().New()
+		eff := p.Do(page.OpenRecord{Ref: r.Ref(), From: "focus"}, on)
+		var patch *page.Patch
+		for _, e := range eff {
+			if pt, ok := e.(page.Patch); ok && pt.Ref == r.Ref() {
+				patch = &pt
+			}
+		}
+		if patch == nil || patch.Props["unread"] != false {
+			t.Fatalf("Show(%s) missing unread=false patch, got %#v", r.Ref(), eff)
+		}
+		if (r.Kind == "page" || r.Kind == "decision") && patch.Props[domain.SeenAtProp] == nil {
+			t.Errorf("Show(%s) should also set seenAt, got %#v", r.Ref(), patch.Props)
+		}
+
+		// Opt-out disables auto-mark-read.
+		pOff := Spec().New()
+		effOff := pOff.Do(page.OpenRecord{Ref: r.Ref(), From: "focus"}, off)
+		for _, e := range effOff {
+			if _, ok := e.(page.Patch); ok {
+				t.Errorf("Show(%s) with ui.view_auto_read=false should emit no Patch, got %#v", r.Ref(), effOff)
+			}
+		}
 	}
 }

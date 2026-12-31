@@ -121,7 +121,7 @@ func (d *Dispatcher) Forecast(actionID string, args map[string]any, now Shown) (
 			}
 		}
 	}
-	f, ok := of(shownNow{from: now, at: time.Now()}, given)
+	f, ok := of(shownNow{from: now, at: time.Now(), byAgent: !d.ownersHand(context.Background())}, given)
 	if !ok || f.Change().Empty() || !d.ShownFirst(f.Change(), now) {
 		return Forecast{}, false
 	}
@@ -203,8 +203,9 @@ func rulesHear(change optimistic.Change, now Shown) bool {
 
 // shownNow answers what the forecasters ask of the records.
 type shownNow struct {
-	from Shown
-	at   time.Time
+	from    Shown
+	at      time.Time
+	byAgent bool
 }
 
 func (n shownNow) Record(ref domain.Ref) (domain.Record, bool) { return n.from.Record(ref) }

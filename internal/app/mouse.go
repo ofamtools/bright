@@ -190,7 +190,7 @@ func (a *App) handleLeftClick(x, y int) {
 			return
 		}
 		if attached {
-			a.ui.detachTerminal()
+			a.detachLivePane()
 		}
 		if a.ui.isSearchEditing() {
 			a.ui.exitTransientModes()

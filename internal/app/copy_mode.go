@@ -189,6 +189,7 @@ func (a *App) closeCopyMode() {
 	if returnLive && a.mux != nil {
 		if p, ok := a.mux.Get(pid); ok && p.Alive {
 			a.ui.attachTerminal(pid)
+			a.markLivePaneRead(pid)
 		}
 	}
 }

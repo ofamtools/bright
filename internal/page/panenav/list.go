@@ -347,17 +347,7 @@ func onTask(s page.Snapshot, rec domain.Record, taskID string) bool {
 // IsFinishedUnreadTurn reports whether a turn record is a completed non-shell agent turn
 // that the owner has not read yet.
 func IsFinishedUnreadTurn(tr domain.Record) bool {
-	if tr.Kind != "turn" || tr.BoolProp("archived") || !tr.BoolProp("unread") || domain.IsShellHarness(tr.StringProp("harness")) {
-		return false
-	}
-	st := strings.ToLower(strings.TrimSpace(tr.StringProp("status")))
-	if st == "working" || st == "running" {
-		return false
-	}
-	if st == "done" || st == "answered" {
-		return true
-	}
-	return domain.TurnHasAnswer(tr)
+	return domain.IsFinishedUnreadTurn(tr)
 }
 
 // UnreadFinishedPanes counts unread completed non-shell turns per pane ID.

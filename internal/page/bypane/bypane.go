@@ -298,7 +298,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	before := p.side
 	var out []page.Effect
 	for _, effect := range p.host.Do(in, s) {
-		if !p.revealHere(effect, s) {
+		if effs, handled := p.revealHere(effect, s); handled {
+			out = append(out, effs...)
+		} else {
 			out = append(out, effect)
 		}
 	}
@@ -326,12 +328,19 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		p.message = ""
 		if p.side == sidePanes {
 			p.choose(in.Index, s)
+			if s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+				return page.PaneReadEffects(s, p.paneID), true
+			}
 		} else {
 			p.toRow(in.Index)
 		}
 		return nil, true
 	case page.Column:
+		fromPanes := p.side == sidePanes
 		p.column(in.Step)
+		if fromPanes && in.Step > 0 && s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+			return page.PaneReadEffects(s, p.paneID), true
+		}
 		return nil, true
 	case page.Window:
 		p.window(in)
@@ -583,6 +592,9 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		if in.Double {
 			p.toSide(true)
 		}
+		if s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+			return page.PaneReadEffects(s, p.paneID)
+		}
 	case "badge":
 		p.side, p.stop = sideContent, stopBadges
 		p.selectBadge(in.ID)
@@ -601,7 +613,9 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			return p.open(s)
 		}
 		if item, ok := p.focusedDoc(); ok && item.Action() == "" {
-			p.activateHere(item.Record(), s)
+			if effs, handled := p.activateHere(item.Record(), s); handled {
+				return effs
+			}
 		}
 	case "work":
 		p.side, p.stop, p.row = sideContent, stopWork, in.ID
@@ -609,10 +623,12 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			return p.open(s)
 		}
 		if item, ok := p.focusedWork(); ok {
-			p.activateHere(item.Record(), s)
+			if effs, handled := p.activateHere(item.Record(), s); handled {
+				return effs
+			}
 		}
 	case "turn":
-		p.activateTurn(domain.Record{Kind: "turn", ID: in.ID}, s)
+		return p.activateTurn(domain.Record{Kind: "turn", ID: in.ID}, s)
 	case "stop":
 		p.side, p.stop = sideContent, in.ID
 	case "term", "drawer":
@@ -620,7 +636,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			p.side = sideTerminal
 		}
 	case "drawer_toggle":
-		return p.toggleDrawer()
+		return p.toggleDrawer(s)
 	case "drawer_zoom":
 		return p.toggleDrawerZoom()
 	case "drawer_close":
@@ -642,7 +658,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if p.nestedOn && p.activeStageTab() != tabOverview {
 			p.shell.SetTab(tabOverview)
 		}
-		return p.toggleDrawer()
+		return p.toggleDrawer(s)
 	case "drawer_zoom":
 		return p.toggleDrawerZoom()
 	case "talk_zoom":
@@ -652,12 +668,19 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "terminals":
 		if p.drawerAllowed && p.det.known() {
 			p.drawerOpen, p.side = true, sideTerminal
+			if s != nil && s.Flag(domain.LivePaneAutoReadSetting, true) {
+				return page.PaneReadEffects(s, p.paneID)
+			}
 		}
 	case "inside":
+		fromPanes := p.side == sidePanes
 		if p.drawerVisible() && p.drawerZoom {
 			p.side = sideTerminal
 		} else {
 			p.toSide(true)
+		}
+		if fromPanes && s != nil && s.Flag(domain.ViewAutoReadSetting, true) {
+			return page.PaneReadEffects(s, p.paneID)
 		}
 	case "panes":
 		p.side = sidePanes

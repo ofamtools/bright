@@ -240,3 +240,41 @@ func TestItComesBackAsItWas(t *testing.T) {
 		t.Errorf("facts %+v", f)
 	}
 }
+
+type flagSnap struct {
+	snap
+	viewAutoRead bool
+}
+
+func (f flagSnap) Flag(name string, fallback bool) bool {
+	if name == domain.ViewAutoReadSetting {
+		return f.viewAutoRead
+	}
+	return f.snap.Flag(name, fallback)
+}
+
+func TestAgentTasksOpenAutoMarksReadAndOptOut(t *testing.T) {
+	s := flagSnap{snap: tasksSnap(), viewAutoRead: true}
+	p := open(s.snap, 120, 40)
+
+	hasReadPatch := func(effs []page.Effect) bool {
+		for _, e := range effs {
+			if pt, ok := e.(page.Patch); ok && pt.Ref == (domain.Ref{Kind: recordKind, ID: "side"}) && pt.Props["unread"] == false {
+				return true
+			}
+		}
+		return false
+	}
+
+	if eff := p.Do(page.Command{Name: "open"}, s); !hasReadPatch(eff) {
+		t.Fatalf("open on unread agent_task should mark unread=false, got %#v", eff)
+	}
+	if eff := p.Do(page.Click{Kind: zoneCard, ID: "side", Double: true}, s); !hasReadPatch(eff) {
+		t.Fatalf("double-click on unread agent_task should mark unread=false, got %#v", eff)
+	}
+
+	s.viewAutoRead = false
+	if eff := p.Do(page.Command{Name: "open"}, s); hasReadPatch(eff) {
+		t.Fatalf("ui.view_auto_read=false must not emit read patch, got %#v", eff)
+	}
+}

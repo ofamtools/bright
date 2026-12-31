@@ -182,25 +182,100 @@ func paneIDFromSideNav(id string) (string, bool) {
 	return "", false
 }
 
-// markPaneRead clears unread status on completed non-shell turns (and any pane-level unread flag)
-// for paneID so selecting a finished pane removes it from the sidebar UNREAD section.
-func (a *App) markPaneRead(paneID string) {
+func (a *App) livePaneAutoReadOn() bool {
+	return a.ui.settingBool(domain.LivePaneAutoReadSetting, true)
+}
+
+func (a *App) viewAutoReadOn() bool {
+	return a.ui.settingBool(domain.ViewAutoReadSetting, true)
+}
+
+// paneReadChange builds the optimistic write clearing unread finished turns, pane unread flag,
+// pane-scoped unread agent_tasks, and pane-scoped unread summary_reports for paneID using only
+// in-memory caches (never synchronous database queries).
+func (a *App) paneReadChange(paneID string, quiet bool) optimistic.Change {
 	if a.store == nil || paneID == "" {
-		return
+		return optimistic.Change{}
 	}
 	var change optimistic.Change
+	add := func(rec domain.Record, props map[string]any) {
+		if quiet {
+			if a.refused(rec.Ref()) {
+				return
+			}
+			change = change.Note(rec, props)
+			return
+		}
+		change = change.Set(rec, props)
+	}
 	read := map[string]any{"unread": false}
 	for _, tr := range a.search.findRecords("turn", "") {
 		if tr.StringProp("paneId") == paneID && panenav.IsFinishedUnreadTurn(tr) {
-			change = change.Set(tr, read)
+			add(tr, read)
 		}
 	}
 	if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "pane", ID: paneID}); ok && rec.BoolProp("unread") {
-		change = change.Set(rec, read)
+		add(rec, read)
 	}
-	if !change.Empty() {
+	for _, rec := range a.search.findRecords("agent_task", "") {
+		if !rec.BoolProp("archived") && rec.StringProp("paneId") == paneID && rec.BoolProp("unread") {
+			add(rec, read)
+		}
+	}
+	readAt := ""
+	for _, rec := range a.search.findRecords("summary_report", "") {
+		if domain.IsUnreadPaneSummaryReport(rec, paneID) {
+			if readAt == "" {
+				readAt = time.Now().UTC().Format(time.RFC3339)
+			}
+			add(rec, map[string]any{"read": true, "readAt": readAt})
+		}
+	}
+	return change
+}
+
+// markPaneRead clears unread status on completed non-shell turns, pane-level unread flag,
+// pane-scoped agent_tasks, and pane-scoped summary_reports for paneID.
+func (a *App) markPaneRead(paneID string) {
+	if change := a.paneReadChange(paneID, false); !change.Empty() {
 		a.saveSoon(change, nil, func(error) {})
 	}
+}
+
+func (a *App) markLivePaneRead(paneID string) {
+	if !a.livePaneAutoReadOn() {
+		return
+	}
+	a.markPaneRead(paneID)
+}
+
+// settlePaneRead clears pane unread state asynchronously using noteSoon so it is safe to invoke
+// inside renderFrame without synchronous database reads.
+func (a *App) settlePaneRead(paneID string) {
+	if change := a.paneReadChange(paneID, true); !change.Empty() {
+		if err := a.noteSoon(change); err == nil {
+			a.markDirty()
+		}
+	}
+}
+
+// settleLivePaneRead keeps the actively attached live pane clear of newly finished unread turns,
+// pane unread flags, pane-scoped agent tasks, and pane-scoped summary reports while the owner is
+// chatting inside it.
+func (a *App) settleLivePaneRead() {
+	if !a.livePaneAutoReadOn() || !a.ui.inTerminal() || a.navPreviewing() {
+		return
+	}
+	if paneID := a.ui.attachedPane(); paneID != "" {
+		a.settlePaneRead(paneID)
+	}
+}
+
+func (a *App) detachLivePane() {
+	if paneID := a.ui.attachedPane(); paneID != "" {
+		a.markLivePaneRead(paneID)
+	}
+	a.ui.detachTerminal()
 }
 
 func (a *App) workOrPipelineSideNav(pid pageID) page.SideNav {
@@ -522,7 +597,9 @@ func (a *App) activateSideNavItem(id string, preview bool) bool {
 			}
 			return false
 		}
-		a.markPaneRead(paneID)
+		if a.viewAutoReadOn() {
+			a.markPaneRead(paneID)
+		}
 		if !a.ui.onPage(pageByPane) && !a.ui.onPage(pageAgents) {
 			a.switchPage(pageByPane)
 		}
@@ -535,7 +612,7 @@ func (a *App) activateSideNavItem(id string, preview bool) bool {
 				return true
 			}
 		}
-		if paneID, ok := paneIDFromSideNav(id); ok {
+		if paneID, ok := paneIDFromSideNav(id); ok && a.viewAutoReadOn() {
 			a.markPaneRead(paneID)
 		}
 	}

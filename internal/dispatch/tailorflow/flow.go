@@ -83,6 +83,7 @@ func runQuestionDismissEnded(ctx context.Context, env tailorkit.Env, args map[st
 	for _, q := range ended {
 		if _, err := env.Store.Patch(ctx, q.Ref(), map[string]any{
 			"status":          "dismissed",
+			"unread":          false,
 			"dismissedReason": "asking pane ended",
 		}); err != nil {
 			return tailorkit.Outcome{}, err

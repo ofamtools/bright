@@ -91,6 +91,24 @@
       "title": "Preview Pages While Traversing Left Nav",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.live_pane_auto_read": {
+      "category": "navigation",
+      "description": "Automatically mark a pane's finished turns, pane unread flag, pane-scoped agent tasks, and pane-scoped summary reports read when attaching to, chatting in, or detaching from a live pane. Off: keep them unread until cleared manually.",
+      "pages": [
+        "by_pane",
+        "agents"
+      ],
+      "title": "Auto-Mark Read in Live Panes",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.view_auto_read": {
+      "category": "navigation",
+      "description": "Automatically mark unread records (turns, comments, agent tasks, questions, decisions, Slack messages, pages) read when opened or focused directly in Show, Panes, Tasks dock, or Agent Tasks (never while previewing in the left rail). Off: keep them unread until cleared manually.",
+      "title": "Auto-Mark Read When Opened",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

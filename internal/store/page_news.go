@@ -16,6 +16,11 @@ func ByAgent(ctx context.Context) context.Context {
 	return context.WithValue(ctx, agentKey{}, true)
 }
 
+// IsByAgent reports whether ctx was marked as an agent (non-owner) context via ByAgent.
+func IsByAgent(ctx context.Context) bool {
+	return ctx != nil && ctx.Value(agentKey{}) != nil
+}
+
 // pageContent are the properties of a page that the owner reads.
 var pageContent = []string{"title", "summary", "body", "blocks", "pageKind"}
 

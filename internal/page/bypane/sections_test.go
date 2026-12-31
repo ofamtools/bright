@@ -355,13 +355,20 @@ func TestUnreadBadgeFrontPoppingNotDefaultAndTurnRows(t *testing.T) {
 	if !strings.Contains(uScr, "UNREAD") || !slices.Equal(sections.DocIDs(p.activeSectionRows()), []string{"turn:turn-1"}) {
 		t.Fatalf("expected only the unread turn in UNREAD:\n%s", uScr)
 	}
-	// Enter on the badge focuses the first unread row; Enter opens it cleanly.
+	// Enter on the badge focuses the first unread row; Enter opens it in place and marks it read.
 	press(p, d, "open")
 	if p.stop != stopDocs {
 		t.Fatalf("enter on unread badge should focus inline unread rows, got stop=%q", p.stop)
 	}
-	if eff := press(p, d, "open"); len(eff) != 0 || p.Facts(d).Focused.ID != "turn-1" {
-		t.Fatalf("enter should open the unread turn in place, got %#v", eff)
+	eff := press(p, d, "open")
+	if p.Facts(d).Focused.ID != "turn-1" {
+		t.Fatalf("enter should open the unread turn in place, focused=%q eff=%#v", p.Facts(d).Focused.ID, eff)
+	}
+	if len(eff) != 1 {
+		t.Fatalf("enter on unread turn should emit 1 read patch (no Open), got %#v", eff)
+	}
+	if pt, ok := eff[0].(page.Patch); !ok || pt.Ref != (domain.Ref{Kind: "turn", ID: "turn-1"}) || pt.Props["unread"] != false {
+		t.Fatalf("expected unread=false patch for turn-1, got %#v", eff[0])
 	}
 
 	// Opt-out (ui.by_pane_unread_badge = false) hides the unread badge.

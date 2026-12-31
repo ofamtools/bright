@@ -319,6 +319,9 @@ func (a *App) settleTerminals() {
 	if !attached || id == "" || shown[id] || a.showsCleanChat(id) {
 		return
 	}
+	if a.livePaneAutoReadOn() {
+		a.settlePaneRead(id)
+	}
 	a.ui.detachTerminal()
 	a.ui.setStatus("Detached: terminal is hidden", false)
 	a.markDirty()

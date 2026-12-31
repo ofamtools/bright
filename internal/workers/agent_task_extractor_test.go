@@ -100,3 +100,42 @@ func TestAgentTaskExtractorSkipsNonWorkAndDisabled(t *testing.T) {
 		t.Fatalf("handled %d, calls %d, error %v", got, calls, err)
 	}
 }
+
+func TestAgentTaskExtractorInheritsTurnUnread(t *testing.T) {
+	st := openSummaryTestStore(t)
+	ctx := t.Context()
+	readTurn, err := st.Create(ctx, "turn", "", agentTurn(map[string]any{
+		"harness": "claude", "prompt": "Live chat fix", "response": "Fixed it", "title": "Live chat fix",
+		"status": "answered", domain.OverByProp: domain.OverByAgent, "paneId": "p", "unread": false,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unreadTurn, err := st.Create(ctx, "turn", "", agentTurn(map[string]any{
+		"harness": "claude", "prompt": "Async fix", "response": "Done async", "title": "Async fix",
+		"status": "answered", domain.OverByProp: domain.OverByAgent, "paneId": "p2", "unread": true,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewAgentTaskExtractor(st)
+	e.SetAsker(func(_ context.Context, _ AgentSummaryRequest) (AgentSummaryResponse, error) {
+		return AgentSummaryResponse{Stdout: `{"tasks":[` +
+			`{"exchange":1,"n":0,"group":"a","title":"Live chat","request":"Live chat fix","highlight":"Live chat fix","status":"done","update":"Fixed it"},` +
+			`{"exchange":2,"n":0,"group":"b","title":"Async work","request":"Async fix","highlight":"Async fix","status":"done","update":"Done async"}` +
+			`]}`}, nil
+	})
+	if got, err := e.Round(ctx, time.Now()); err != nil || got != 2 {
+		t.Fatalf("handled %d turns, want 2: %v", got, err)
+	}
+	byTurn := map[string]domain.Record{}
+	for _, rec := range ListKind(ctx, st, "agent_task") {
+		byTurn[rec.StringProp("lastTurnId")] = rec
+	}
+	if rec, ok := byTurn[readTurn.ID]; !ok || rec.BoolProp("unread") {
+		t.Errorf("agent_task from already-read turn should have unread=false, got ok=%v props=%+v", ok, rec.Props)
+	}
+	if rec, ok := byTurn[unreadTurn.ID]; !ok || !rec.BoolProp("unread") {
+		t.Errorf("agent_task from unread turn should have unread=true, got ok=%v props=%+v", ok, rec.Props)
+	}
+}

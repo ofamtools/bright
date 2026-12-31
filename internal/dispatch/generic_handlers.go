@@ -141,7 +141,7 @@ var patchPropSpecs = map[string]patchPropSpec{
 		msg: func(r domain.Record) string { return fmt.Sprintf("Resolved %s", r.ID) },
 	},
 	"question.dismiss": {
-		kind: "question", static: map[string]any{"status": "dismissed"},
+		kind: "question", static: map[string]any{"status": "dismissed", "unread": false},
 		msg: func(r domain.Record) string { return "Dismissed " + r.ID },
 	},
 	"decision.reopen": {

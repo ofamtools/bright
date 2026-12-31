@@ -155,6 +155,15 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if in.Record.Kind == recordKind && in.Record.ID != "" {
 			p.filter, p.side = filterAll, sideList
 			p.choose(in.Record.ID)
+			rec := in.Record
+			if rec.Props == nil && s != nil {
+				if full, ok := s.Record(rec.Ref()); ok {
+					rec = full
+				}
+			}
+			if readEff, ok := page.RecordReadEffect(s, rec); ok {
+				return []page.Effect{readEff}
+			}
 		}
 	case page.Wheel:
 		p.wheel(in, s)
@@ -215,7 +224,13 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		p.side = sideList
 		p.choose(in.ID)
 		if in.Double {
-			return follow(domain.Ref{Kind: recordKind, ID: in.ID}, s)
+			effs := follow(domain.Ref{Kind: recordKind, ID: in.ID}, s)
+			if t, _, ok := p.current(s); ok && t.id() == in.ID {
+				if readEff, ok := page.RecordReadEffect(s, t.record()); ok {
+					effs = append(effs, readEff)
+				}
+			}
+			return effs
 		}
 	case zoneContext, zoneUpdates:
 		side := map[string]int{zoneContext: sideContext, zoneUpdates: sideUpdates}[in.Kind]
@@ -265,16 +280,34 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		unread := !rec.BoolProp("unread")
 		text := map[bool]string{true: "Marked unread", false: "Marked read"}[unread]
 		return []page.Effect{page.Patch{Ref: rec.Ref(), Props: map[string]any{"unread": unread}, Status: true}, page.Status{Text: text}}
+	case "open":
+		effs := follow(rec.Ref(), s)
+		if readEff, ok := page.RecordReadEffect(s, rec); ok {
+			effs = append(effs, readEff)
+		}
+		return effs
 	case "reply":
 		pane, ok := s.Current(domain.Ref{Kind: "pane", ID: t.pane()})
 		if t.pane() == "" || !ok {
 			return refuse("The pane of this task is gone")
 		}
-		return []page.Effect{page.Reply{Record: pane}}
+		effs := []page.Effect{page.Reply{Record: pane}}
+		if readEff, ok := page.RecordReadEffect(s, rec); ok {
+			effs = append(effs, readEff)
+		}
+		return effs
 	case "open_pane":
-		return follow(domain.Ref{Kind: "pane", ID: t.pane()}, s)
+		effs := follow(domain.Ref{Kind: "pane", ID: t.pane()}, s)
+		if readEff, ok := page.RecordReadEffect(s, rec); ok {
+			effs = append(effs, readEff)
+		}
+		return effs
 	case "open_turn":
-		return follow(domain.Ref{Kind: "turn", ID: t.turn(p.side, p.detail[p.side].At())}, s)
+		effs := follow(domain.Ref{Kind: "turn", ID: t.turn(p.side, p.detail[p.side].At())}, s)
+		if readEff, ok := page.RecordReadEffect(s, rec); ok {
+			effs = append(effs, readEff)
+		}
+		return effs
 	case "edit":
 		return []page.Effect{page.Form{Record: rec}}
 	case "star":

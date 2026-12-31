@@ -643,7 +643,11 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 	p.cursor.Reset()
 	p.refresh(s)
 	lbl := cmp.Or(p.graph.Root.Title(), in.Ref.String())
-	return []page.Effect{page.Status{Text: fmt.Sprintf("Show %s: %s (%d direct · %d 2-hop)", in.Ref.Kind, lbl, len(p.graph.Direct), len(p.graph.Indirect))}}
+	effs := []page.Effect{page.Status{Text: fmt.Sprintf("Show %s: %s (%d direct · %d 2-hop)", in.Ref.Kind, lbl, len(p.graph.Direct), len(p.graph.Indirect))}}
+	if readEff, ok := page.RecordReadEffect(s, p.graph.Root); ok {
+		effs = append(effs, readEff)
+	}
+	return effs
 }
 
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
