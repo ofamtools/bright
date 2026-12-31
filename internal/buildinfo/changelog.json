@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.315",
+  "date": "2026-12-30",
+  "summary": "DB Wave 3: deduplicate artifact capture edges & cut relation event bloat",
+  "changes": [
+    {
+      "text": "DB Wave 3: deduplicate artifact capture edges & cut relation event bloat",
+      "look": "Stopped creating redundant bidirectional mirror relations and event spam on document/code_file artifact capture while preserving all existing relation readers."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.314",
   "date": "2026-12-30",
   "summary": "Unify pane unread counts and open expanded cards on the newest turn",
