@@ -20,6 +20,7 @@ type View struct {
 	ShowActiveFlows bool               // full-width active releases & pipelines strip below gauges
 	ActiveFlowsMax  int                // maximum rows shown in the active flows strip (fallback 4)
 	ShowUpdateBadge bool               // opt-out: ui.dashboard_update_badge
+	ShowComposer    bool               // opt-out: ui.dashboard_omni_composer
 	Expandable      bool               // opt-out: ui.dashboard_expanded_card
 	Update          page.PendingUpdate // cached pending update snapshot
 	UpdateExpanded  bool               // inline expanded per-release details card under Update row
@@ -30,6 +31,12 @@ type View struct {
 	OnUpdate        bool // the pinned Update button badge has focus
 	OnActiveFlows   bool // the active releases & pipelines strip has focus
 	ActiveFlowIdx   int
+	OnComposer      bool   // the centered omni-composer has focus
+	ComposerEditing bool   // insert mode is active inside the centered omni-composer
+	ComposerText    string // live text inside the centered omni-composer
+	ComposerCursor  int    // rune cursor position inside ComposerText
+	ComposerRoute   string // live deterministic route preview blueprint
+	ComposerTone    string // semantic color tone for ComposerRoute
 	Search          string
 
 	Cards          []Card
@@ -67,6 +74,7 @@ const (
 	StopGauge      = -1
 	StopUpdate     = -2
 	StopActiveFlow = -3
+	StopComposer   = -4
 )
 
 // Stop is one place where the cursor can stand: a row, a list without rows, an update button,

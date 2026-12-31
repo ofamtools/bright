@@ -30,7 +30,7 @@ func (v View) Focused() (board.Section, bool) {
 }
 
 // OnStrip is whether keyboard focus is currently on one of the top strips above the card grid.
-func (v View) OnStrip() bool { return v.OnGauges || v.OnUpdate || v.OnActiveFlows }
+func (v View) OnStrip() bool { return v.OnGauges || v.OnUpdate || v.OnActiveFlows || v.OnComposer }
 
 // Row is the row with the cursor.
 func (v View) Row() (board.Row, bool) {
@@ -116,6 +116,14 @@ func (v View) Stops(col int) (out []Stop, at int) {
 				}
 				out = append(out, next)
 			}
+		}
+	}
+	if v.ShowComposer {
+		if r := v.composerBox(v.sheetArea().W); r.H > 0 {
+			if v.OnComposer {
+				at = len(out)
+			}
+			out = append(out, Stop{Section: StopComposer, Row: 0, Top: r.Y, Bottom: r.Y + r.H})
 		}
 	}
 	for _, c := range v.Cards {

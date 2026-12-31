@@ -54,16 +54,25 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Click:
 		return p.click(in, s)
 	case page.Type:
-		if p.edit != nil {
-			p.edit.TypeRune(in.Rune)
+		if ed := p.activeEditor(); ed != nil {
+			ed.TypeRune(in.Rune)
+			if p.composerEditing {
+				p.syncComposerRoute(s)
+			}
 		}
 	case page.Edit:
-		if p.edit != nil {
-			p.edit.ApplyReadline(in.Op)
+		if ed := p.activeEditor(); ed != nil {
+			ed.ApplyReadline(in.Op)
+			if p.composerEditing {
+				p.syncComposerRoute(s)
+			}
 		}
 	case page.ReplaceText:
-		if p.edit != nil {
-			p.edit.ReplaceBeforeCaret(in.Back, in.Text)
+		if ed := p.activeEditor(); ed != nil {
+			ed.ReplaceBeforeCaret(in.Back, in.Text)
+			if p.composerEditing {
+				p.syncComposerRoute(s)
+			}
 		}
 	case page.Command:
 		return p.command(in, s)
@@ -86,6 +95,11 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.ShowActiveFlows = s.Flag(domain.DashboardActivePipelinesStripSetting, true)
 	p.view.ActiveFlowsMax = number(s, domain.DashboardActivePipelinesMaxSetting, 4, 1, 12)
 	p.view.ShowUpdateBadge = s.Flag(domain.DashboardUpdateBadgeSetting, true)
+	p.view.ShowComposer = s.Flag(domain.DashboardOmniComposerSetting, true)
+	if !p.view.ShowComposer {
+		p.view.OnComposer = false
+		p.composerEditing = false
+	}
 	p.expandEnabled = p.expandedCardEnabled(s)
 	p.view.Expandable = p.expandEnabled
 	if !p.expandEnabled {
@@ -93,6 +107,11 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	}
 	p.view.Update = page.PendingUpdateOf(s)
 	p.prepare(s)
+	p.syncComposerRoute(s)
+	if p.composer != nil {
+		p.view.ComposerText, p.view.ComposerCursor = p.composer.String(), p.composer.Cursor()
+	}
+	p.view.ComposerEditing = p.composerEditing
 	if !p.view.HasUpdateButton() {
 		p.view.OnUpdate = false
 		p.view.UpdateExpanded = false
@@ -163,7 +182,8 @@ func (p *Page) moveTo(to sheet.Stop) {
 	p.view.OnGauges = to.Section == sheet.StopGauge
 	p.view.OnUpdate = to.Section == sheet.StopUpdate
 	p.view.OnActiveFlows = to.Section == sheet.StopActiveFlow
-	if p.view.OnGauges || p.view.OnUpdate {
+	p.view.OnComposer = to.Section == sheet.StopComposer
+	if p.view.OnGauges || p.view.OnUpdate || p.view.OnComposer {
 		return
 	}
 	if p.view.OnActiveFlows {
@@ -205,7 +225,7 @@ func (p *Page) across(by int) {
 		}
 		return
 	}
-	if p.view.OnUpdate || p.view.OnActiveFlows {
+	if p.view.OnUpdate || p.view.OnActiveFlows || p.view.OnComposer {
 		return
 	}
 	if p.inTasks() && p.openList != "" && by > 0 {
@@ -264,7 +284,12 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if p.view.OnActiveFlows {
 			return p.openActiveFlow(p.view.ActiveFlowIdx)
 		}
+		if p.view.OnComposer {
+			return p.enterComposer()
+		}
 		return p.open(row)
+	case "compose":
+		return p.enterComposer()
 	case "open":
 		p.closeExpandedCard()
 		if p.view.OnUpdate && p.view.HasUpdateButton() {
@@ -272,6 +297,9 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		}
 		if p.view.OnActiveFlows {
 			return p.openActiveFlow(p.view.ActiveFlowIdx)
+		}
+		if p.view.OnComposer {
+			return p.enterComposer()
 		}
 		return p.open(row)
 	case "expand_card":
@@ -305,7 +333,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if _, ok := p.view.SectionOf(in.Arg); !ok {
 			return refuse("There is no list " + in.Arg + " on the Dashboard now")
 		}
-		p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.view.Inspect = in.Arg, false, false, false, false, 0
+		p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.wheeling, p.view.Inspect = in.Arg, false, false, false, false, false, 0
 	case "next_filter":
 		p.nextFilter(in.N)
 	case "filter":
@@ -331,7 +359,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "leave":
 		return p.leave()
 	case "paste_space":
-		if p.edit != nil {
+		if p.composerEditing && p.composer != nil {
+			p.composer.TypeRune('\n')
+			p.syncComposerRoute(s)
+		} else if p.edit != nil {
 			p.edit.TypeRune(' ')
 		}
 	case "save":
@@ -396,7 +427,7 @@ func (p *Page) nextList(by int) {
 	if at, ok := p.view.SectionOf(p.view.Section); ok {
 		p.view.Section = p.view.Board.Sections[((at+by)%n+n)%n].ID
 	}
-	p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.view.Inspect = false, false, false, false, 0
+	p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.wheeling, p.view.Inspect = false, false, false, false, false, 0
 }
 
 func (p *Page) nextFilter(by int) {
@@ -415,7 +446,7 @@ func (p *Page) filterBy(section, filter string) {
 	if section == board.Tasks {
 		p.forgetFolded()
 	}
-	p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, false, true, 0
+	p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, false, false, true, 0
 }
 
 func (p *Page) turn(section string, by int) {
@@ -427,12 +458,12 @@ func (p *Page) turn(section string, by int) {
 	at := p.view.Places[section]
 	at.Page, at.Row = max(0, min(at.Page+by, p.view.Board.Sections[i].Pages-1)), 0
 	p.view.Places[section] = at
-	p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, false, true, 0
+	p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, false, false, true, 0
 }
 
 // add starts something new in the list with the focus: a line to type on, or a form.
 func (p *Page) add(s page.Snapshot) []page.Effect {
-	p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling = false, false, false, false
+	p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.wheeling = false, false, false, false, false
 	p.addTo = ""
 	if p.inTasks() {
 		if p.addTo = p.openList; p.addTo == "" {
@@ -456,11 +487,18 @@ func (p *Page) add(s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) leave() []page.Effect {
+	if p.composerEditing {
+		p.composerEditing = false
+		return []page.Effect{page.Mode{}}
+	}
 	p.edit, p.view.DraftIn = nil, ""
 	return []page.Effect{page.Mode{}}
 }
 
 func (p *Page) save(s page.Snapshot) []page.Effect {
+	if p.composerEditing {
+		return p.submitComposer(s)
+	}
 	if p.edit == nil {
 		return p.leave()
 	}
@@ -544,7 +582,7 @@ func retry(row board.Row, s page.Snapshot) []page.Effect {
 // click has the zones that the page draws. The last one drawn wins, so a chip wins over its card.
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	var out []page.Effect
-	if p.edit != nil {
+	if (p.edit != nil || p.composerEditing) && in.Kind != sheet.ZoneComposer {
 		out = p.leave()
 	}
 	if in.Kind == sheet.ZoneRow || in.Kind == sheet.ZoneTick || in.Kind == sheet.ZoneFold {
@@ -577,19 +615,24 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		if g, ok := p.view.GaugeAt(in.Index); ok {
 			p.filterBy(g.Section, g.Filter)
 		}
+	case sheet.ZoneComposer:
+		if p.edit != nil {
+			out = append(out, p.leave()...)
+		}
+		out = append(out, p.enterComposer()...)
 	case sheet.ZoneUpdateButton:
 		if p.view.HasUpdateButton() {
-			p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling = false, true, false, false
+			p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.wheeling = false, true, false, false, false
 			out = append(out, page.Bound{Action: "app.upgrade"})
 		}
 	case sheet.ZoneUpdateToggle:
 		if p.view.HasUpdateButton() {
-			p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling, p.view.Inspect = false, true, false, false, 0
+			p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.wheeling, p.view.Inspect = false, true, false, false, false, 0
 			p.view.UpdateExpanded = !p.view.UpdateExpanded
 		}
 	case sheet.ZoneActiveFlow:
 		if flow, ok := p.view.ActiveFlowAt(in.Index); ok {
-			p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.ActiveFlowIdx, p.wheeling = false, false, true, in.Index, false
+			p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.view.ActiveFlowIdx, p.wheeling = false, false, true, false, in.Index, false
 			if flow.Record.ID != "" {
 				out = append(out, page.Open{Ref: flow.Record.Ref()})
 			}

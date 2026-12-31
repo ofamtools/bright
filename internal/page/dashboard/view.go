@@ -60,6 +60,10 @@ func (p *Page) drawView() sheet.View {
 	if p.edit != nil {
 		v.Draft, v.Caret = p.edit.String(), p.edit.Cursor()
 	}
+	v.ComposerEditing = p.composerEditing
+	if p.composer != nil {
+		v.ComposerText, v.ComposerCursor = p.composer.String(), p.composer.Cursor()
+	}
 	return v
 }
 

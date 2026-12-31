@@ -306,6 +306,7 @@ func (v View) DrawSheet(c page.Canvas, s page.Snapshot) {
 func (d painter) drawSheet(v View) {
 	d.drawGauges(v)
 	d.drawActiveFlows(v)
+	d.drawComposer(v)
 	for _, card := range v.Cards {
 		if card.Y+card.H > v.Scroll && card.Y < v.Scroll+d.view.H {
 			d.drawCard(v, card)

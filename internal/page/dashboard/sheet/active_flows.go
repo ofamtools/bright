@@ -127,9 +127,10 @@ func (v View) activeFlowsRows() int {
 	return rows + 3 // top border + header + rows + bottom border
 }
 
-// topStripRows is where the 2-column card grid begins below the scoreboard and active flows strip.
+// topStripRows is where the 2-column card grid begins below the scoreboard, active flows strip,
+// and centered omni-composer.
 func (v View) topStripRows() int {
-	return v.gaugeRows() + v.activeFlowsRows() + 1
+	return v.gaugeRows() + v.activeFlowsRows() + 1 + v.composerRows()
 }
 
 func (d painter) drawActiveFlows(v View) {

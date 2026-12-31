@@ -87,7 +87,7 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 			lists = append(lists, l)
 		}
 	}
-	b := &board.Board{Gauges: x.gauges(lists, q.Calls), ActiveFlows: x.activeFlows(), Opened: x.above(q.Show), Checklist: opened}
+	b := &board.Board{Gauges: x.gauges(lists, q.Calls), ActiveFlows: x.activeFlows(), TagPrograms: readTagPrograms(s), Opened: x.above(q.Show), Checklist: opened}
 	if q.Noise {
 		lists = append(lists, x.noise())
 	}
@@ -102,6 +102,22 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 	}
 	b.DotStamp = page.Version(s, b.DotNouns...)
 	return b
+}
+
+func readTagPrograms(s page.Snapshot) []domain.TagProgram {
+	if s == nil {
+		return nil
+	}
+	var out []domain.TagProgram
+	for rec := range s.Records("tag") {
+		if rec.BoolProp("archived") {
+			continue
+		}
+		if tp := rec.TagProgram(); tp.Name() != "" {
+			out = append(out, tp)
+		}
+	}
+	return out
 }
 
 // section is one page of a list, with what the snapshot knows of the records on it.

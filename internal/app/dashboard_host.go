@@ -20,6 +20,9 @@ func (a *App) openDashboard() dispatch.Result {
 		return dispatch.Result{Message: "The Dashboard is off (" + domain.DashboardPageSetting + ")"}
 	}
 	a.switchPage(pageDashboard)
+	if a.ui.settingBool(domain.DashboardOmniComposerSetting, true) && a.ui.settingBool(domain.DashboardOmniFocusOnOpenSetting, false) {
+		a.tell(pageDashboard, dashboard.Act("compose", ""))
+	}
 	return dispatch.Result{Message: "Page -> Dashboard"}
 }
 
@@ -41,6 +44,9 @@ var dashboardCommands = map[string]page.Intent{
 
 // dashboardAction opens the page first when another program calls the action from elsewhere.
 func (a *App) dashboardAction(action string, args map[string]any) dispatch.Result {
+	if action == "ui.dashboard.omni_submit" {
+		return a.executeDashboardOmni(domain.FormatValue(args["text"]))
+	}
 	if !a.ui.onPage(pageDashboard) {
 		if res := a.openDashboard(); !a.ui.onPage(pageDashboard) {
 			return res

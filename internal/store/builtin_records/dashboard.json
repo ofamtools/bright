@@ -100,6 +100,26 @@
       "value": false,
       "valueType": "bool"
     },
+    "ui.dashboard_omni_composer": {
+      "category": "layout",
+      "description": "Show the centered One-Prompt Omni-Composer directly below Active Releases & Pipelines and above the 2-column split cards on the Dashboard, routing #tags inline without modals and /slash commands to modals and pages. Off: hide the Omni-Composer.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard One-Prompt Omni-Composer",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.dashboard_omni_focus_on_open": {
+      "category": "layout",
+      "description": "Automatically focus the Dashboard One-Prompt Omni-Composer in Insert mode whenever opening the Dashboard page. Off: keep Normal-mode card focus on open.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Omni-Composer Auto-Focus on Open",
+      "value": false,
+      "valueType": "bool"
+    },
     "ui.dashboard_page": {
       "category": "navigation",
       "description": "Show the Dashboard (gauges, agent tasks, questions, tasks, panes, pipelines, links, helpers and prompts on one page) in the list of pages, the page picker and the page pins. Off: the page is hidden.",

@@ -210,6 +210,11 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 		}
 	}
 
+	// 8b. Dashboard One-Prompt Omni-Composer (when allowModalNormal and composer is enabled)
+	if a.ui.currentPage() == pageDashboard && !a.ui.hasOverlay() && !a.pageEditing() && allowModalNormal && a.ui.settingBool(domain.DashboardOmniComposerSetting, true) {
+		return a.dashboardComposerTarget(false), true
+	}
+
 	// 9. Any other hosted page currently editing text (Tasks outline/hub, Checklists, Questions, Decisions)
 	if !a.ui.hasOverlay() && a.pageEditing() {
 		pid := a.ui.currentPage()

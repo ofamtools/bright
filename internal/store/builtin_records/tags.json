@@ -41,7 +41,87 @@
         "name": "makesWith",
         "type": "json"
       }
+    ],
+    "question": [
+      {
+        "description": "Response depth or scope hint (small, medium, large)",
+        "label": "Size",
+        "name": "size",
+        "options": [
+          "small",
+          "medium",
+          "large"
+        ],
+        "type": "enum"
+      }
     ]
+  },
+  "records": {
+    "tag": {
+      "tag-ask-small": {
+        "color": "amber",
+        "description": "Creates a small My Question inline without opening a modal",
+        "makes": "question",
+        "makesWith": {
+          "direction": "from_user",
+          "questionKind": "my_question",
+          "size": "small",
+          "status": "open"
+        },
+        "name": "ask:small",
+        "strip": true
+      },
+      "tag-ask-medium": {
+        "color": "amber",
+        "description": "Creates a medium My Question inline without opening a modal",
+        "makes": "question",
+        "makesWith": {
+          "direction": "from_user",
+          "questionKind": "my_question",
+          "size": "medium",
+          "status": "open"
+        },
+        "name": "ask:medium",
+        "strip": true
+      },
+      "tag-ask-large": {
+        "color": "amber",
+        "description": "Creates a large My Question inline without opening a modal",
+        "makes": "question",
+        "makesWith": {
+          "direction": "from_user",
+          "questionKind": "my_question",
+          "size": "large",
+          "status": "open"
+        },
+        "name": "ask:large",
+        "strip": true
+      },
+      "tag-agent": {
+        "color": "cyan",
+        "description": "Creates an agent task inline (honoring any #profile tag override)",
+        "makes": "agent_task",
+        "name": "agent",
+        "strip": true
+      },
+      "tag-task": {
+        "color": "emerald",
+        "description": "Creates a task silently without opening a modal",
+        "makes": "task",
+        "name": "task",
+        "strip": true
+      },
+      "tag-handoff": {
+        "color": "violet",
+        "description": "Creates a single-use handoff record silently",
+        "makes": "handoff",
+        "makesWith": {
+          "usageMode": "singleUse"
+        },
+        "name": "handoff",
+        "strip": true
+      }
+    }
   },
   "settings": {
     "ui.tag_programs": {

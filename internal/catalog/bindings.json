@@ -661,6 +661,7 @@
   {"id":"bind.today.switch_view","key":"alt+y","mode":"minor.page.today","action":"ui.page.command","label":"switch today view","args":{"command":"switch_view"},"priority":50},
   {"id":"bind.today.checklist","key":"enter","mode":"minor.page.today","action":"ui.page.command","label":"today checklist","args":{"command":"checklist"},"priority":50},
   {"id":"bind.dashboard.enter","key":"enter","mode":"minor.page.dashboard","action":"ui.page.command","label":"open or filter","args":{"command":"activate"},"priority":50},
+  {"id":"bind.dashboard.composer_insert","key":"i","mode":"minor.page.dashboard","action":"ui.page.command","label":"compose","when":"dashComposer==true && !dotFocused","args":{"command":"compose"},"priority":50},
   {"id":"bind.dashboard.update_toggle","key":"space","mode":"minor.page.dashboard","action":"ui.page.command","label":"toggle update details","when":"dashUpdate==true && !dotFocused","args":{"command":"fold","arg":"toggle:"},"priority":50},
   {"id":"bind.dashboard.card_expand","key":"space","mode":"minor.page.dashboard","action":"ui.page.command","label":"expand card","when":"dashExpandable==true && !dotFocused","args":{"command":"expand_card"},"priority":50},
   {"id":"bind.dashboard.card_collapse","key":"space","mode":"minor.page.dashboard","action":"ui.page.command","label":"collapse card","when":"dashCardExpanded==true && !dotFocused","args":{"command":"collapse_card"},"priority":52},

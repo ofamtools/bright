@@ -204,6 +204,25 @@
       "defaultKey": "W",
       "shortLabel": "retry",
       "surface": "window"
+    },
+    {
+      "id": "ui.dashboard.omni_submit",
+      "noun": "ui",
+      "verb": "dashboard_omni_submit",
+      "title": "Submit Dashboard Omni-Composer",
+      "description": "Deterministically route a Dashboard One-Prompt Omni-Composer entry by #tag program, work queue tag, /slash command, or direct prompt.",
+      "tier": "mid",
+      "mode": "minor.page.dashboard",
+      "shortLabel": "omni submit",
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "Raw omni-composer prompt text"
+        }
+      ],
+      "surface": "window"
     }
   ]
 }

@@ -16,7 +16,7 @@ import (
 
 // The nouns that the lists read. What the dots read is stamped apart, by the board itself.
 var readNouns = append([]string{"agent_task", "turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
-	"link", "pr", "document", "prompt", "page", "noun", "scope", "checklist", "checklist_item"}, page.ProjectNouns...)
+	"link", "pr", "document", "prompt", "page", "noun", "scope", "checklist", "checklist_item", "tag"}, page.ProjectNouns...)
 
 var readSettings = []string{"ui.dashboard_*", "ui.checklists_*", "ui.tasks_done_strikethrough", "ui.tasks_focus_plain_title", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, domain.ChromeKeyHintsSetting, "scope.active"}
 
@@ -110,7 +110,7 @@ func (p *Page) adopt(done *board.Board, controls, data string, s page.Snapshot) 
 			for _, id := range done.Opened {
 				p.unfolded[id] = true
 			}
-			at.Row, p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.wheeling = sec.At, sec.ID, false, false, false, false
+			at.Row, p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.wheeling = sec.At, sec.ID, false, false, false, false, false
 		}
 		p.view.Places[sec.ID] = at
 	}

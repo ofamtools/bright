@@ -46,6 +46,11 @@ func DetectInputPrefix(before string, allowSlash bool) (InputPrefixMatch, bool) 
 	if n == 0 {
 		return InputPrefixMatch{}, false
 	}
+	// Support two-part `/new <noun>` and `#new <noun>` creation triggers so typing `/new `
+	// or `#new ` immediately autocompletes every noun in the live registry.
+	if m, ok := detectNewNounPrefix(runes, allowSlash); ok {
+		return m, true
+	}
 	// Walk backward to the start of the current whitespace-delimited token.
 	start := n
 	for start > 0 && !unicode.IsSpace(runes[start-1]) {
@@ -87,6 +92,49 @@ func DetectInputPrefix(before string, allowSlash bool) (InputPrefixMatch, bool) 
 	return InputPrefixMatch{
 		Kind:      kind,
 		Query:     query,
+		TokenLen:  n - start,
+		StartRune: start,
+	}, true
+}
+
+func detectNewNounPrefix(runes []rune, allowSlash bool) (InputPrefixMatch, bool) {
+	n := len(runes)
+	lineStart := n
+	for lineStart > 0 && runes[lineStart-1] != '\n' {
+		lineStart--
+	}
+	start := lineStart
+	for start < n && unicode.IsSpace(runes[start]) {
+		start++
+	}
+	if start >= n {
+		return InputPrefixMatch{}, false
+	}
+	sigil := runes[start]
+	var kind InputPrefixKind
+	switch sigil {
+	case '/':
+		if !allowSlash {
+			return InputPrefixMatch{}, false
+		}
+		kind = PrefixCommand
+	case '#':
+		kind = PrefixTag
+	default:
+		return InputPrefixMatch{}, false
+	}
+	rest := string(runes[start+1:])
+	low := strings.ToLower(rest)
+	if !strings.HasPrefix(low, "new ") {
+		return InputPrefixMatch{}, false
+	}
+	arg := rest[len("new "):]
+	if strings.ContainsAny(arg, " \t\r\n") {
+		return InputPrefixMatch{}, false
+	}
+	return InputPrefixMatch{
+		Kind:      kind,
+		Query:     "new " + arg,
 		TokenLen:  n - start,
 		StartRune: start,
 	}, true

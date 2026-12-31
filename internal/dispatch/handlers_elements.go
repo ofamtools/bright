@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -217,6 +218,14 @@ func (d *Dispatcher) createQuestionRecord(ctx context.Context, item, outer map[s
 	}
 	if groupOrder > 0 {
 		props["groupOrder"] = groupOrder
+	}
+	if sz := cmp.Or(strArg(item, "size"), strArg(outer, "size")); sz != "" {
+		props["size"] = sz
+	}
+	if tags := parseStringListArg(item["tags"]); len(tags) > 0 {
+		props["tags"] = tags
+	} else if tags := parseStringListArg(outer["tags"]); len(tags) > 0 {
+		props["tags"] = tags
 	}
 	waitsForIt(props, outer)
 	rec, err := d.store.Create(ctx, domain.FiledAs("question", "", props), "", props)

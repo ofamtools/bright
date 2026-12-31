@@ -340,6 +340,8 @@ func (a *App) triggerInputPrefix(kind domain.InputPrefixKind) {
 			a.ui.setOverlayInsert(true)
 		} else if a.ui.currentPage() == pageFeed && !a.ui.hasOverlay() {
 			a.tell(pageFeed, page.Command{Name: "compose"})
+		} else if a.ui.currentPage() == pageDashboard && !a.ui.hasOverlay() {
+			a.tell(pageDashboard, page.Command{Name: "compose"})
 		}
 		if next, ok2 := a.activeTextTarget(false); ok2 {
 			tgt = next

@@ -36,6 +36,12 @@ type Page struct {
 	calls                       page.ShowHelpers
 	edit                        *textedit.Buffer // a new task or question that is being typed
 	addTo                       string           // the checklist that a new task goes to
+	composer                    *textedit.Buffer // centered One-Prompt Omni-Composer buffer
+	composerEditing             bool
+	routeCacheValid             bool
+	routeCacheText              string
+	routeCacheBoard             *board.Board
+	routeCache                  domain.OmniRoute
 
 	byList   bool        // the tasks are shown by checklist
 	openList string      // the checklist that is open; "" shows all of them
@@ -66,7 +72,15 @@ func Spec() page.Spec {
 }
 
 func newPage() *Page {
-	return (&Page{view: sheet.View{BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, Expandable: true, ActiveFlowsMax: 4, Places: map[string]sheet.Place{}, Section: board.Agents}, unfolded: map[string]bool{}, expandEnabled: true}).withHosts()
+	return (&Page{
+		view: sheet.View{
+			BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, ShowComposer: true, Expandable: true,
+			ActiveFlowsMax: 4, Places: map[string]sheet.Place{}, Section: board.Agents,
+		},
+		unfolded:      map[string]bool{},
+		composer:      textedit.New(""),
+		expandEnabled: true,
+	}).withHosts()
 }
 
 // WakeAt asks for the next picture while the page scrolls.
@@ -86,8 +100,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Guards: map[string]string{},
 	}
 	f.SetAcross(p.view.Column())
-	if p.edit != nil {
-		f.Editing, f.Caret, f.TextLen, f.EditText = true, p.edit.Cursor(), p.edit.Len(), p.edit.String()
+	if ed := p.activeEditor(); ed != nil {
+		f.Editing, f.Caret, f.TextLen, f.EditText = true, ed.Cursor(), ed.Len(), ed.String()
+	}
+	if p.composerEditing {
+		f.Extra["composerEditing"] = "true"
 	}
 	if p.view.Peek {
 		f.Extra["nestedNav"] = "true"
@@ -109,6 +126,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			f.Focused, f.HasFocused = flow.Record, flow.Record.ID != ""
 			f.About = &page.About{Title: flow.Title, Line: flow.Step, Color: flow.Tone}
 		}
+	case p.view.OnComposer:
+		f.Guards["dashComposer"] = "true"
+		f.About = p.composerAbout(s)
 	default:
 		if sec, ok := p.view.Focused(); ok {
 			f.NewKind = sec.NewKind
@@ -121,6 +141,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 				f.About = &page.About{Title: row.Title, Line: row.Detail, Color: row.Tone, Facts: [][2]string{{"State", row.Status}}}
 			}
 		}
+	}
+	if p.view.ShowComposer && !p.cardOpen && !p.view.OnUpdate && (!f.HasFocused || (f.Focused.Kind != "pane" && f.Focused.Kind != "file")) {
+		f.Guards["dashComposer"] = "true"
 	}
 	p.applyExpandedCardFacts(&f, s)
 	return f

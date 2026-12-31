@@ -86,6 +86,7 @@ func (s Sizes) Of(list string) int {
 type Board struct {
 	Gauges      []Gauge
 	ActiveFlows []ActiveFlow
+	TagPrograms []domain.TagProgram
 	Sections    []Section
 	DotNouns    []string
 	DotStamp    int64

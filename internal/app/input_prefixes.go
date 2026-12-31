@@ -239,8 +239,18 @@ func (a *App) prefixCandidates(tgt textTarget, m domain.InputPrefixMatch) []pref
 		if query, ok := strings.CutPrefix("/"+m.Query, domain.RefTokenPrefix); ok {
 			return a.refPrefixCandidates(query)
 		}
+		if nounQ, isNew := cutNewPrefixQuery(m.Query); isNew {
+			return a.omniNewNounCandidates("/", nounQ)
+		}
 		base := withRefPicker(m.Query, a.lib.commandPrefixCandidates(m.Query))
 		inline := a.inlineSlashCandidates(tgt.label(), m.Query)
+		if tgt.label() == "dashboard" {
+			omni := a.omniSlashCandidates(m.Query)
+			if omni == nil && strings.TrimSpace(m.Query) != "" {
+				return nil // exact slash command completed: Enter executes immediately
+			}
+			inline = append(omni, inline...)
+		}
 		if len(inline) == 0 {
 			return base
 		}
@@ -258,7 +268,29 @@ func (a *App) prefixCandidates(tgt textTarget, m domain.InputPrefixMatch) []pref
 	case domain.PrefixSkill:
 		return a.skillPrefixCandidates(m.Query)
 	case domain.PrefixTag:
-		return a.lib.tagPrefixCandidates(m.Query)
+		if nounQ, isNew := cutNewPrefixQuery(m.Query); isNew {
+			return a.omniNewNounCandidates("#", nounQ)
+		}
+		items := a.lib.tagPrefixCandidates(m.Query)
+		q := strings.ToLower(strings.TrimSpace(m.Query))
+		if q != "" && strings.HasPrefix("new", q) {
+			items = append([]prefixItem{{
+				label:  "#new",
+				next:   "#new ",
+				badge:  "create",
+				detail: "Create any noun record (#new <noun>)",
+				color:  "cyan",
+			}}, items...)
+		} else if q == "" {
+			items = append(items, prefixItem{
+				label:  "#new",
+				next:   "#new ",
+				badge:  "create",
+				detail: "Create any noun record (#new <noun>)",
+				color:  "cyan",
+			})
+		}
+		return items
 	default:
 		return nil
 	}

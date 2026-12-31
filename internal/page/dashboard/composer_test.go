@@ -1,0 +1,179 @@
+package dashboard
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dashboard/sheet"
+	"ofam.dev/mabuchii/internal/render"
+)
+
+func TestDashboardComposerCenteredPlacementNavClickFocusAndOptOut(t *testing.T) {
+	now := time.Unix(1000, 0)
+	baseRecs := []domain.Record{
+		{Kind: "pipeline", ID: "pipe-rel", Props: map[string]any{"title": "Release Train"}},
+		{
+			Kind:      "run",
+			ID:        "run-live-1",
+			CreatedAt: now.Add(-60 * time.Second),
+			UpdatedAt: now.Add(-5 * time.Second),
+			Props:     map[string]any{"title": "Release Train", "pipelineId": "pipe-rel", "status": "running", "currentStep": "Verify"},
+		},
+		{Kind: "task", ID: "task-1", Props: map[string]any{"title": "Ship omni composer", "status": "open"}},
+	}
+
+	makeSnap := func(composerOn bool) activeRunSnap {
+		return activeRunSnap{
+			pagerSnap: pagerSnap{
+				flags: map[string]bool{
+					domain.DashboardSmoothSetting:               false,
+					domain.DashboardActivePipelinesStripSetting: true,
+					domain.DashboardOmniComposerSetting:         composerOn,
+				},
+				recs: baseRecs,
+			},
+		}
+	}
+
+	t.Run("centered directly below Active Releases and above 2-column split cards", func(t *testing.T) {
+		snap := makeSnap(true)
+		p := newPage()
+		p.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snap)
+
+		compRect := p.view.ComposerRect()
+		if compRect.W < 48 || compRect.H < 3 {
+			t.Fatalf("unexpected composer rect: %+v", compRect)
+		}
+		if compRect.X <= 0 {
+			t.Fatalf("expected horizontally centered composer on wide screen, got X=%d (W=%d)", compRect.X, compRect.W)
+		}
+		if len(p.view.Cards) == 0 || compRect.Y+compRect.H >= p.view.Cards[0].Y {
+			t.Fatalf("expected composer (Y=%d..%d) strictly above first card (Y=%d)", compRect.Y, compRect.Y+compRect.H, p.view.Cards[0].Y)
+		}
+
+		scr, text := renderFrame(p, snap, 160, 44)
+		activeIdx := strings.Index(text, "ACTIVE RELEASES & PIPELINES")
+		compIdx := strings.Index(text, "Ask #ask:medium")
+		cardIdx := strings.Index(text, "+ New agent")
+		if activeIdx < 0 || compIdx < 0 || cardIdx < 0 {
+			t.Fatalf("missing expected regions (active=%d comp=%d card=%d):\n%s", activeIdx, compIdx, cardIdx, text)
+		}
+		if !(activeIdx < compIdx && compIdx < cardIdx) {
+			t.Fatalf("wrong vertical order: active=%d comp=%d card=%d (want active < comp < card)", activeIdx, compIdx, cardIdx)
+		}
+
+		// Unfocused composer must NEVER use pal.Focus chrome.
+		pal := render.DefaultPalette()
+		compScreenY := sheet.HeaderRows + compRect.Y
+		for y := compScreenY; y < compScreenY+compRect.H; y++ {
+			for x := compRect.X; x < compRect.X+compRect.W; x++ {
+				cell := scr.CellAt(x, y)
+				if cell.FG == pal.Focus || cell.BG == pal.Focus {
+					t.Fatalf("unfocused composer leaked pal.Focus at (%d,%d): %+v", x, y, cell)
+				}
+			}
+		}
+
+		// Hit zone ZoneComposer is registered across the composer box.
+		hits := findHits(scr, 160, 44, sheet.ZoneComposer)
+		if !hits["composer"] {
+			t.Fatalf("missing ZoneComposer hit zone in rendered frame")
+		}
+	})
+
+	t.Run("StopComposer j/k navigation stays Normal mode; click/Enter/i enters Insert mode", func(t *testing.T) {
+		snap := makeSnap(true)
+		p := newPage()
+		p.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snap)
+
+		stops, _ := p.view.Stops(0)
+		compStop := -1
+		for i, st := range stops {
+			if st.Section == sheet.StopComposer {
+				compStop = i
+				break
+			}
+		}
+		if compStop <= 1 {
+			t.Fatalf("expected StopComposer after StopGauge & StopActiveFlow, got index %d in %+v", compStop, stops)
+		}
+		if stops[compStop-1].Section != sheet.StopActiveFlow || stops[compStop+1].Section < 0 {
+			t.Fatalf("StopComposer should sit between StopActiveFlow and first section card: %+v", stops)
+		}
+
+		// Selecting StopComposer via keyboard motion focuses it in Normal mode (NOT Insert mode!).
+		effs := p.Do(page.Select{Index: compStop}, snap)
+		if len(effs) != 0 || !p.view.OnComposer || p.composerEditing {
+			t.Fatalf("motion to StopComposer must stay in Normal mode: effs=%+v OnComposer=%v editing=%v", effs, p.view.OnComposer, p.composerEditing)
+		}
+
+		// Focused composer DOES use pal.Focus border chrome.
+		focusedScr, _ := renderFrame(p, snap, 160, 44)
+		pal := render.DefaultPalette()
+		compRect := p.view.ComposerRect()
+		if cell := focusedScr.CellAt(compRect.X, sheet.HeaderRows+compRect.Y); cell.FG != pal.Focus {
+			t.Fatalf("focused composer top-left border FG=%v, want pal.Focus=%v", cell.FG, pal.Focus)
+		}
+
+		// Pressing Enter (activate) on StopComposer enters Insert mode.
+		actEff := p.Do(page.Command{Name: "activate"}, snap)
+		if len(actEff) != 1 || actEff[0] != (page.Mode{Insert: true}) || !p.composerEditing {
+			t.Fatalf("activate on StopComposer = %+v (editing=%v), want Mode{Insert:true}", actEff, p.composerEditing)
+		}
+
+		// Typing updates live deterministic route preview immediately.
+		for _, r := range "#ask:medium why?" {
+			p.Do(page.Type{Rune: r}, snap)
+		}
+		if !strings.Contains(p.view.ComposerRoute, "My Question (medium)") {
+			t.Fatalf("live route preview = %q, want My Question (medium)", p.view.ComposerRoute)
+		}
+		_, editText := renderFrame(p, snap, 160, 44)
+		if !strings.Contains(editText, "INSERT") || !strings.Contains(editText, "My Question (medium)") {
+			t.Fatalf("editing frame missing INSERT pill or live route preview:\n%s", editText)
+		}
+
+		// Esc (leave) exits Insert mode while preserving draft text.
+		leaveEff := p.Do(page.Command{Name: "leave"}, snap)
+		if len(leaveEff) != 1 || leaveEff[0] != (page.Mode{Insert: false}) || p.composerEditing {
+			t.Fatalf("leave = %+v (editing=%v), want Mode{Insert:false}", leaveEff, p.composerEditing)
+		}
+
+		// Clicking ZoneComposer re-enters Insert mode immediately.
+		clickEff := p.Do(page.Click{Kind: sheet.ZoneComposer, ID: "composer"}, snap)
+		if len(clickEff) != 1 || clickEff[0] != (page.Mode{Insert: true}) || !p.composerEditing {
+			t.Fatalf("click ZoneComposer = %+v (editing=%v), want Mode{Insert:true}", clickEff, p.composerEditing)
+		}
+	})
+
+	t.Run("opt-out ui.dashboard_omni_composer=false hides composer and removes StopComposer", func(t *testing.T) {
+		snapOn := makeSnap(true)
+		pOn := newPage()
+		pOn.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snapOn)
+		cardYWith := pOn.view.Cards[0].Y
+
+		snapOff := makeSnap(false)
+		pOff := newPage()
+		pOff.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snapOff)
+		cardYWithout := pOff.view.Cards[0].Y
+
+		if cardYWithout >= cardYWith {
+			t.Fatalf("expected cards to move up when composer is opted out: with=%d without=%d", cardYWith, cardYWithout)
+		}
+		for _, st := range func() []sheet.Stop { s, _ := pOff.view.Stops(0); return s }() {
+			if st.Section == sheet.StopComposer {
+				t.Fatalf("StopComposer should not exist when ui.dashboard_omni_composer=false")
+			}
+		}
+		scrOff, textOff := renderFrame(pOff, snapOff, 160, 44)
+		if strings.Contains(textOff, "Ask #ask:medium") {
+			t.Errorf("opted-out frame still rendered composer placeholder:\n%s", textOff)
+		}
+		if hits := findHits(scrOff, 160, 44, sheet.ZoneComposer); len(hits) > 0 {
+			t.Errorf("opted-out frame still emitted ZoneComposer hits: %v", hits)
+		}
+	})
+}

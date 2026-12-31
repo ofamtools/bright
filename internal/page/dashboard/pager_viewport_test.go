@@ -22,10 +22,11 @@ type pagerSnap struct {
 	live     []domain.Record
 }
 
-func (pagerSnap) Now() time.Time { return time.Unix(1000, 0) }
-func (pagerSnap) Search() string { return "" }
-func (pagerSnap) Version() int64 { return 1 }
-func (pagerSnap) Epoch() int64   { return 1 }
+func (pagerSnap) Now() time.Time               { return time.Unix(1000, 0) }
+func (pagerSnap) Search() string               { return "" }
+func (pagerSnap) Version() int64               { return 1 }
+func (pagerSnap) Epoch() int64                 { return 1 }
+func (pagerSnap) Schemas() []domain.NounSchema { return nil }
 func (pagerSnap) FilterMode(string) domain.FilterModeSpec {
 	return domain.FilterModeSpec{}
 }

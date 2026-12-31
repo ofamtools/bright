@@ -63,6 +63,12 @@ const (
 	// DashboardExpandedCardSetting enables the universal scrollable Expanded Card overlay for
 	// non-pane, non-checklist, non-update Dashboard rows on space or expand affordance click.
 	DashboardExpandedCardSetting = "ui.dashboard_expanded_card"
+	// DashboardOmniComposerSetting renders the centered One-Prompt Omni-Composer directly
+	// underneath Active Releases & Pipelines and above the 2-column split cards on Dashboard.
+	DashboardOmniComposerSetting = "ui.dashboard_omni_composer"
+	// DashboardOmniFocusOnOpenSetting automatically focuses the Dashboard Omni-Composer in
+	// Insert mode whenever opening the Dashboard page.
+	DashboardOmniFocusOnOpenSetting = "ui.dashboard_omni_focus_on_open"
 )
 
 const (
