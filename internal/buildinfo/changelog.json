@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.307",
+  "date": "2026-12-30",
+  "summary": "Lazy demand-cached Window & streaming event bloat fix",
+  "changes": [
+    {
+      "text": "Lazy demand-cached Window & streaming event bloat fix",
+      "look": "TUI Window now silently demand-loads cold/archived kinds & capture relations off-thread instead of loading all 43k records and 217k relations into RAM; streaming turn/draft/run updates stop bloating t"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.306",
   "date": "2026-12-30",
   "summary": "SSOT Wave 1: global enter -> record.open, dot SSOT & archtest gate",

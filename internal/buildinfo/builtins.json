@@ -1,4 +1,4 @@
-{"version":"v0.3.306",
+{"version":"v0.3.307",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -566,6 +566,9 @@
 ,{"id":"store.drain_ms","title":"Wait for Saving on Quit","value":5000}
 ,{"id":"store.read_connections","title":"Database Read Connections","value":6}
 ,{"id":"store.undo_max_nodes","title":"Maximum undo entries","value":500}
+,{"id":"store.window_lazy_kinds","title":"Kinds Read When Needed","value":"document,code_file,answer,step_signal,change,comment,summary_report,topic,topic_sort,provider_usage,message,trusted_folder"}
+,{"id":"store.window_lazy_min_records","title":"Always Read Kinds up to This Size","value":200}
+,{"id":"store.window_load_archived","title":"Read Archived Records at the Start","value":false}
 ,{"id":"store.write_batch_ms","title":"Save Changes Together","value":0}
 ,{"id":"summary.again_per_turn","title":"Summaries Made Again per Turn","value":2}
 ,{"id":"summary.auto_summarize","title":"Auto-Summarize Prompts & Completions","value":true}
@@ -1682,6 +1685,7 @@
 ,{"id":"dictation","title":"Dictations"}
 ,{"id":"dir","title":"Directories"}
 ,{"id":"document","title":"Documents & Artifacts"}
+,{"id":"draft","title":"Drafts"}
 ,{"id":"extension","title":"Extensions"}
 ,{"id":"file","title":"Files"}
 ,{"id":"filter_mode","title":"Filter Modes"}

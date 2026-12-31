@@ -1,4 +1,13 @@
 [
+{"version":"v0.3.307","since":"v0.3.306",
+"settings":[
+{"what":"new","now":{"id":"store.window_lazy_kinds","title":"Kinds Read When Needed","value":"document,code_file,answer,step_signal,change,comment,summary_report,topic,topic_sort,provider_usage,message,trusted_folder"}}
+,{"what":"new","now":{"id":"store.window_lazy_min_records","title":"Always Read Kinds up to This Size","value":200}}
+,{"what":"new","now":{"id":"store.window_load_archived","title":"Read Archived Records at the Start","value":false}}
+],
+"nouns":[
+{"what":"new","now":{"id":"draft","title":"Drafts"}}
+]},
 {"version":"v0.3.306","since":"v0.3.305",
 "keys":[
 {"what":"new","now":{"id":"bind.global.open.enter","title":"open","action":"record.open","key":"enter","mode":"normal","when":"hasFocused && !dotFocused"}}
