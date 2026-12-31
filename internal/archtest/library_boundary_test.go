@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Wave 1 extracted packages now live in ofam.dev/* modules; make sure they are not
+// Extracted packages and files now live in ofam.dev/* modules; make sure they are not
 // accidentally re-duplicated under internal/.
 func TestExtractedLibrariesAreNotDuplicatedLocally(t *testing.T) {
 	extracted := []string{
@@ -15,10 +15,11 @@ func TestExtractedLibrariesAreNotDuplicatedLocally(t *testing.T) {
 		"vt", "runlayer", "pipeline/recover", "gitwork/bisect",
 		"sysstats", "daemon/rpcpipe", "shortcuts",
 		"audio", "checker", "ghcli", "defs/harnesses", "agenttasks",
+		"providerusage/enrich.go", "defs/fieldval/value.go", "render/widgets.go",
 	}
-	for _, dir := range extracted {
-		if _, err := os.Stat(filepath.Join("..", dir)); err == nil {
-			t.Errorf("internal/%s was extracted to an ofam.dev/* module and must not be duplicated in Bright", dir)
+	for _, rel := range extracted {
+		if _, err := os.Stat(filepath.Join("..", rel)); err == nil {
+			t.Errorf("internal/%s was extracted to an ofam.dev/* module and must not be duplicated in Bright", rel)
 		}
 	}
 }

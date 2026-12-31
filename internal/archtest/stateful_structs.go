@@ -1,20 +1,11 @@
 package archtest
 
-import (
-	"cmp"
-	"slices"
-
-	oarch "ofam.dev/o-archtest"
-)
+import oarch "ofam.dev/o-archtest"
 
 // EncapsulationViolation describes one structural rule violation found in a Go source file.
 type EncapsulationViolation = oarch.EncapsulationViolation
 
-func sortViolations(v []EncapsulationViolation) {
-	slices.SortFunc(v, func(a, b EncapsulationViolation) int {
-		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Rule, b.Rule), cmp.Compare(a.Message, b.Message))
-	})
-}
+func sortViolations(v []EncapsulationViolation) { oarch.SortViolations(v) }
 
 // StatefulStructs includes state holders even when they have no methods.
 func StatefulStructs() map[string][]string {
@@ -47,7 +38,6 @@ func StatefulStructs() map[string][]string {
 		"internal/dispatch/message_checker.go":         {"messageChecker"},
 		"internal/dispatch/check_ins.go":               {"checkInKeeper"},
 		"internal/dispatch/main_folder.go":             {"mainFolderKeeper"},
-		"internal/workers/stagger.go":                  {"helperStagger"},
 		"internal/workers/topic_sorter.go":             {"TopicSorter"},
 		"internal/workers/turn_summary.go":             {"TurnSummarizer"},
 		"internal/mux/input_box.go":                    {"inputBox"},

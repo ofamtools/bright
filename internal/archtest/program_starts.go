@@ -3,8 +3,6 @@ package archtest
 import (
 	_ "embed"
 	"go/ast"
-	"strconv"
-	"strings"
 
 	oarch "ofam.dev/o-archtest"
 )
@@ -30,27 +28,7 @@ func CheckProgramStarts(root string, known ReviewedStarts) ([]string, error) {
 	})
 }
 
-func importNames(file *ast.File) map[string]string {
-	out := map[string]string{}
-	for _, imp := range file.Imports {
-		path, _ := strconv.Unquote(imp.Path.Value)
-		name := path[strings.LastIndex(path, "/")+1:]
-		if imp.Name != nil {
-			name = imp.Name.Name
-		}
-		out[name] = path
-	}
-	return out
-}
-
+func importNames(file *ast.File) map[string]string { return oarch.ImportNames(file) }
 func selected(expr ast.Expr, packages map[string]string) string {
-	sel, ok := expr.(*ast.SelectorExpr)
-	if !ok {
-		return ""
-	}
-	pkg, ok := sel.X.(*ast.Ident)
-	if !ok || packages[pkg.Name] == "" {
-		return ""
-	}
-	return packages[pkg.Name] + "." + sel.Sel.Name
+	return oarch.Selected(expr, packages)
 }
