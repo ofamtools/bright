@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.409",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave E2: Burn 105 hardcoded ui_key_debt hints across 10 page packages",
+  "changes": [
+    {
+      "text": "SSOT Wave E2: Burn 105 hardcoded ui_key_debt hints across 10 page packages",
+      "look": "Replaces 105 hardcoded UI key hints across data, feed, whatsnew, asks, tasks, nouns, topics, focus, releases, and today with live keymap lookups (ui_key_debt 374 -> 269)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.408",
   "date": "2026-12-31",
   "summary": "Security/Reliability: Quote cli_action shell params & add send idempotency keys",
