@@ -40,19 +40,22 @@ func pick[T any](b bool, t, f T) T {
 	}
 	return f
 }
-func key(name string, in page.Intent) page.Key {
-	return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
-}
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: append([]page.Key{
-		key("enter", page.Command{Name: "open"}), key("R", page.Command{Name: "read"}), key("tab", page.Command{Name: "others"}),
-		key("b", page.Command{Name: "group"}), key("s", page.Command{Name: "sort"}), key("S", page.Command{Name: "reverse"}),
-	}, AwayKeys()...)}
+	// Normal-mode page keys (enter/R/tab/s/S/space/d/z) live in minor.page.prs.
+	// b stays in Go because the shell intercepts b as word-motion before keymap lookup.
+	return page.Spec{
+		New:  func() page.Page { return newPage() },
+		Keys: []page.Key{{Name: "b", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "group"}}},
+	}
 }
 
 // AwayKeys are the keys that put pull requests away in Bright and bring them back. The page for what others want has the same.
 func AwayKeys() []page.Key {
-	return []page.Key{key("space", page.Command{Name: "mark"}), key("d", page.Command{Name: "archive"}), key("z", page.Command{Name: "snooze"})}
+	return []page.Key{
+		{Name: "space", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "mark"}},
+		{Name: "d", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "archive"}},
+		{Name: "z", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "snooze"}},
+	}
 }
 
 // Page keeps the host, archived pull requests and read log.

@@ -38,32 +38,17 @@ type Page struct {
 	openedAt time.Time
 }
 
-// Spec registers the page with the keys that belong to it alone.
+// Spec registers the page with the keys that stay in Go (f is claimed by minor.pane/minor.turn;
+// insert keys handle inline quick-add). Normal-mode page keys live in minor.page.dashboard* and
+// checklist_item folding lives in minor.checklist_item.
 func Spec() page.Spec {
-	key := func(name string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
-	}
-	when := func(guard string, k page.Key) page.Key { k.When = guard; return k }
-	typing := func(name, when string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "insert", When: when, Intent: in}
-	}
 	return page.Spec{
 		New: func() page.Page { return newPage() },
 		Keys: []page.Key{
-			key("enter", Act("enter", "")),
-			key("tab", page.Command{Name: "list", N: 1}),
-			key("backtab", page.Command{Name: "list", N: -1}),
-			key("f", page.Command{Name: "next_filter", N: 1}),
-			when("dashTick==true", key("x", Act("tick", ""))),
-			when("dashItem==true", key("space", Fold("toggle", ""))),
-			when("dashItem==true", key("z a", Fold("toggle", ""))),
-			when("dashItem==true", key("z c", Fold("collapse", ""))),
-			when("dashItem==true", key("z o", Fold("expand", ""))),
-			when("dashItem==true", key("z M", Fold("collapse_all", ""))),
-			when("dashItem==true", key("z R", Fold("expand_all", ""))),
-			typing("esc", "", Act("leave", "")),
-			typing("enter", "pasting", page.Type{Rune: ' '}),
-			typing("enter", "!pasting", Act("save", "")),
+			{Name: "f", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "next_filter", N: 1}},
+			{Name: "esc", Mode: "insert", Intent: Act("leave", "")},
+			{Name: "enter", Mode: "insert", When: "pasting", Intent: page.Type{Rune: ' '}},
+			{Name: "enter", Mode: "insert", When: "!pasting", Intent: Act("save", "")},
 		},
 	}
 }

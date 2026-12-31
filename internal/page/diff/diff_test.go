@@ -142,18 +142,15 @@ func TestMotionsAndEscReachThePage(t *testing.T) {
 	}
 }
 
-func TestReadlineKeysMapped(t *testing.T) {
-	spec := Spec()
-	hasN, hasP := false, false
-	for _, k := range spec.Keys {
-		if k.Name == "ctrl+n" && k.Intent == (page.Command{Name: "next"}) {
-			hasN = true
-		}
-		if k.Name == "ctrl+p" && k.Intent == (page.Command{Name: "previous"}) {
-			hasP = true
-		}
+func TestReadlineCommandsMoveCursor(t *testing.T) {
+	s := data{}
+	p := opened(s)
+	p.Do(page.Command{Name: "next"}, s)
+	if got := p.Facts(s).Cursor.At; got != 1 {
+		t.Fatalf("next command moved cursor to %d, want 1", got)
 	}
-	if !hasN || !hasP {
-		t.Fatalf("diff missing readline keys: ctrl+n=%v ctrl+p=%v", hasN, hasP)
+	p.Do(page.Command{Name: "previous"}, s)
+	if got := p.Facts(s).Cursor.At; got != 0 {
+		t.Fatalf("previous command moved cursor to %d, want 0", got)
 	}
 }

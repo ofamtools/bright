@@ -44,32 +44,21 @@ type Page struct {
 }
 
 // Spec registers the classic Pipelines page (`pipelines_before`).
+// Normal-mode page keys live in minor.page.pipelines_before*; only a (steps, claimed by
+// minor.pipeline when a pipeline has 0 steps) and P (runs, claimed by minor.pipeline) stay in Go.
 func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page { return newPage(false) },
 		Keys: []page.Key{
-			{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "focus"}},
-			{Name: "space", Mode: "normal", When: "focus==lanes", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
-			{Name: "enter", Mode: "normal", When: "focus==lanes && laneHasChildren==true", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
-			{Name: "o", Mode: "normal", When: "focus==steps", EndsCount: true, Intent: AddStep()},
 			{Name: "a", Mode: "normal", When: "focus==steps", EndsCount: true, Intent: PickStepKind()},
-			{Name: "enter", Mode: "normal", When: "focus==steps && !dotFocused", EndsCount: true, Intent: EditStep()},
-			{Name: "J", Mode: "normal", When: "focus==steps", EndsCount: true, Intent: page.Command{Name: "move", N: 1}},
-			{Name: "K", Mode: "normal", When: "focus==steps", EndsCount: true, Intent: page.Command{Name: "move", N: -1}},
 			{Name: "P", Mode: "normal", When: "focus==runs", EndsCount: true, Intent: TogglePause()},
 		},
 	}
 }
 
-// LanesSpec registers the lanes as a page of their own.
+// LanesSpec registers the lanes as a page of their own; keys live in minor.page.lanes.
 func LanesSpec() page.Spec {
-	return page.Spec{
-		New: func() page.Page { return newPage(true) },
-		Keys: []page.Key{
-			{Name: "space", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
-			{Name: "enter", Mode: "normal", When: "laneHasChildren==true", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
-		},
-	}
+	return page.Spec{New: func() page.Page { return newPage(true) }}
 }
 
 func newPage(lanesOnly bool) *Page {
@@ -190,6 +179,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if !p.stepsFocus {
 		f.NewKind = "pipeline"
+	}
+	f.Guards = map[string]string{"focus": f.Extra["focus"]}
+	if f.Extra["laneHasChildren"] != "" {
+		f.Guards["laneHasChildren"] = f.Extra["laneHasChildren"]
 	}
 	return f
 }

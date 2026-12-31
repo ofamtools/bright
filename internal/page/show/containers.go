@@ -67,6 +67,16 @@ func (p *Page) container(in page.Command, s page.Snapshot) ([]page.Effect, bool)
 		}
 		in.Name = "activate"
 	}
+	if in.Name == "reach_head" {
+		if in.N > 0 {
+			return nil, true
+		}
+		if actionbar.HasDots(s, p.graph.Root, p.bound) {
+			eff, _ := p.head.Command("reach_dots", s, p.graph.Root, p.bound)
+			return eff, true
+		}
+		return p.head.Command("reach_actions", s, p.graph.Root, p.bound)
+	}
 	if eff, ok := p.head.Command(in.Name, s, p.graph.Root, p.bound); ok {
 		p.inherit.Leave()
 		p.relGraph.Leave()

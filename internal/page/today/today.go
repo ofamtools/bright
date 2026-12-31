@@ -75,7 +75,9 @@ type Page struct {
 // Specs returns the full page and the modal, which share one board.
 func Specs() (full, modal page.Spec) {
 	b := &board{}
-	full = page.Spec{New: func() page.Page { return newPage(b, false) }, Keys: append(keys(), key("c", "checklist"), key("t d", "toggle")), Cycles: cycles.All(cycles.Stepping(cycles.View, "switch_view"))}
+	// Normal-mode page keys (h/left/l/right/alt+y/enter) live in minor.page.today and R in minor.task.
+	// Keep noun-claimed keys (a/S/c/t d) that differ from minor.task on the full page.
+	full = page.Spec{New: func() page.Page { return newPage(b, false) }, Keys: append(sharedKeys(), key("c", "checklist"), key("t d", "toggle")), Cycles: cycles.All(cycles.Stepping(cycles.View, "switch_view"))}
 	modal = page.Spec{New: func() page.Page { return newPage(b, true) }, Keys: modalKeys()}
 	return full, modal
 }
@@ -99,7 +101,10 @@ func newPage(b *board, modal bool) *Page {
 }
 
 func modalKeys() []page.Key {
-	return append(keys(), key("t", "toggle"),
+	return append(sharedKeys(),
+		key("h", "older"), key("left", "older"), key("l", "newer"), key("right", "newer"),
+		key("alt+y", "switch_view"), key("R", "rollover"), key("enter", "checklist"),
+		key("t", "toggle"),
 		key("esc", "close"), key("q", "close"), key("space", "close"),
 		key("j", "next"), key("down", "next"), key("k", "previous"), key("up", "previous"),
 		key("ctrl+n", "next_wrap"), key("ctrl+p", "previous_wrap"), key("o", "page"),
@@ -111,12 +116,8 @@ func key(name, command string) page.Key {
 	return page.Key{Name: name, Mode: "normal", Intent: page.Command{Name: command}}
 }
 
-func keys() []page.Key {
-	return []page.Key{
-		key("h", "older"), key("left", "older"), key("l", "newer"), key("right", "newer"),
-		key("alt+y", "switch_view"), key("a", "add"),
-		key("R", "rollover"), key("S", "sweep"), key("enter", "checklist"),
-	}
+func sharedKeys() []page.Key {
+	return []page.Key{key("a", "add"), key("S", "sweep")}
 }
 
 func todayViewsEnabled(s page.Snapshot) bool {

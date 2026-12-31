@@ -22,24 +22,15 @@ func Spec() page.Spec {
 	return page.Spec{New: func() page.Page { return &Page{} }, Keys: keys()}
 }
 
-// keys are those that mean something else elsewhere, such as u, which undoes a field here. The
-// others are in minor.page.diff, and j, k and G are the motions of every list.
+// keys keeps only bindings that cannot live in minor.page.diff: g (prefix of normal g-chords),
+// U (claimed by minor.turn/minor.summary_report), and ctrl+o (intercepted by shell navBack).
+// ctrl+n, ctrl+p, u, enter, e, E, and backspace live in minor.page.diff.
 func keys() []page.Key {
-	var out []page.Key
-	for _, k := range []struct{ names, command string }{
-		{"ctrl+n", "next"},
-		{"ctrl+p", "previous"},
-		{"g", "first"},
-		{"u enter", "undo"},
-		{"U", "undo all"},
-		{"e", "edit"},
-		{"ctrl+o", "back"},
-	} {
-		for _, name := range strings.Fields(k.names) {
-			out = append(out, page.Key{Name: name, Mode: "normal", Intent: page.Command{Name: k.command}})
-		}
+	return []page.Key{
+		{Name: "g", Mode: "normal", Intent: page.Command{Name: "first"}},
+		{Name: "U", Mode: "normal", Intent: page.Command{Name: "undo all"}},
+		{Name: "ctrl+o", Mode: "normal", Intent: page.Command{Name: "back"}},
 	}
-	return out
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {

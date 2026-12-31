@@ -598,11 +598,14 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "checklist_item.fold":
 		state := strings.TrimSpace(domain.FormatValue(args["state"]))
 		itemID := strings.TrimSpace(domain.FormatValue(args["id"]))
-		if a.ui.checklistModalOpen() {
+		switch {
+		case a.ui.checklistModalOpen():
 			a.tellModal(overlayChecklist, checklists.Fold(state, itemID))
-		} else if a.ui.tasksModalOpen() {
+		case a.ui.tasksModalOpen():
 			a.tellModal(overlayTasks, tasks.Fold(state, itemID))
-		} else {
+		case a.ui.onPage(pageDashboard):
+			a.tell(pageDashboard, dashboard.Fold(state, itemID))
+		default:
 			a.tell(pageChecklists, checklists.Fold(state, itemID))
 		}
 		return dispatch.Result{}, true, nil

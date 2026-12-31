@@ -110,10 +110,10 @@ func (p *Page) checklistFacts(f *page.Facts) {
 	default:
 		f.Guards["dashList"], f.Extra["nestedNav"] = "one", "true" // esc leaves it
 		if row.Record.Kind == "task" || row.Record.Kind == "checklist_item" {
-			f.Extra["dashTick"] = "true"
+			f.Extra["dashTick"], f.Guards["dashTick"] = "true", "true"
 		}
 		if row.Record.Kind == "checklist_item" {
-			f.Extra["dashItem"] = "true"
+			f.Extra["dashItem"], f.Guards["dashItem"] = "true", "true"
 		}
 	}
 }

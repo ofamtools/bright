@@ -85,34 +85,20 @@ type Page struct {
 	drawEmptyPad int
 }
 
-// Spec registers the Show page and its local keys.
+// Spec registers the Show page and the keys that stay in Go (space is claimed by noun minor modes
+// such as minor.task/minor.pane/minor.turn, and ctrl+o/alt+o/ctrl+shift+o are intercepted by the
+// shell's navBack before keymap lookup). All other keys live in minor.page.show*.
 func Spec() page.Spec {
-	keys := []page.Key{
-		{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},
-		{Name: "space", Mode: "normal", When: "inActionBar || inInheritBar || inRelGraph", EndsCount: true, Intent: page.Command{Name: "activate_space"}},
-		{Name: "tab", Mode: "normal", When: "hasRelGraph || hasInherit", EndsCount: true, Intent: page.Command{Name: "cycle_panels", N: 1}},
-		{Name: "backtab", Mode: "normal", When: "hasRelGraph || hasInherit", EndsCount: true, Intent: page.Command{Name: "cycle_panels", N: -1}},
+	return page.Spec{
+		New: func() page.Page { return newPage() },
+		Keys: []page.Key{
+			{Name: "space", Mode: "normal", When: "inActionBar || inInheritBar || inRelGraph", EndsCount: true, Intent: page.Command{Name: "activate_space"}},
+			{Name: "ctrl+o", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}},
+			{Name: "alt+o", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}},
+			{Name: "ctrl+shift+o", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}},
+		},
+		Cycles: cycles.All(cycles.Stepping(cycles.View, "pick_view")),
 	}
-	for _, name := range []string{"k", "up"} {
-		keys = append(keys,
-			page.Key{Name: name, Mode: "normal", When: "inRelGraph", EndsCount: true, Intent: page.Command{Name: "rel_up"}},
-			page.Key{Name: name, Mode: "normal", When: "inInheritBar", EndsCount: true, Intent: page.Command{Name: "inherit_up"}},
-			page.Key{Name: name, Mode: "normal", When: "atDotEdge && !counting", Intent: page.Command{Name: "reach_dots"}},
-			page.Key{Name: name, Mode: "normal", When: "atActionEdge && !counting", Intent: page.Command{Name: "reach_actions"}},
-			page.Key{Name: name, Mode: "normal", When: "inDotBar", EndsCount: true, Intent: page.Command{Name: "stay_in_dots"}},
-			page.Key{Name: name, Mode: "normal", When: "inActionBar", EndsCount: true, Intent: page.Command{Name: "stay_in_actions"}})
-	}
-	for _, name := range []string{"j", "down"} {
-		keys = append(keys,
-			page.Key{Name: name, Mode: "normal", When: "inRelGraph", EndsCount: true, Intent: page.Command{Name: "rel_down"}},
-			page.Key{Name: name, Mode: "normal", When: "inInheritBar", EndsCount: true, Intent: page.Command{Name: "inherit_down"}},
-			page.Key{Name: name, Mode: "normal", When: "inDotBar", EndsCount: true, Intent: page.Command{Name: "leave_dots"}},
-			page.Key{Name: name, Mode: "normal", When: "inActionBar", EndsCount: true, Intent: page.Command{Name: "leave_actions"}})
-	}
-	for _, name := range []string{"backspace", "ctrl+o", "alt+o", "ctrl+shift+o"} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}})
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, Cycles: cycles.All(cycles.Stepping(cycles.View, "pick_view"))}
 }
 
 func newPage() *Page {
@@ -516,6 +502,15 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Focused, f.HasFocused = g.Root, true
 	}
 	p.containerFacts(&f, g.Root, b, s)
+	f.Guards = map[string]string{}
+	for _, name := range []string{"hasRelGraph", "hasInherit", "inRelGraph", "inInheritBar", "inDotBar", "inActionBar", "atDotEdge", "atActionEdge"} {
+		if v := f.Extra[name]; v != "" {
+			f.Guards[name] = v
+		}
+	}
+	if f.Extra["atDotEdge"] == "true" || f.Extra["atActionEdge"] == "true" {
+		f.Guards["atHeadEdge"] = "true"
+	}
 	return f
 }
 

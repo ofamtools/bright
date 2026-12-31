@@ -543,6 +543,78 @@
       "targetKind": "",
       "title": "What's New Open Release Mode",
       "when": "page==whatsnew && release==open"
+    },
+    "minor.page.dashboard.checklist": {
+      "description": "Sub-page mode active when an open checklist is focused in Tasks on Dashboard.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Dashboard Open Checklist Mode",
+      "when": "page==dashboard && dashList==one"
+    },
+    "minor.page.show.actions": {
+      "description": "Sub-page mode active when the action bar has focus on Record Show.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Show Action Bar Mode",
+      "when": "page==show && inActionBar==true"
+    },
+    "minor.page.show.dots": {
+      "description": "Sub-page mode active when the dot bar has focus on Record Show.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Show Dot Bar Mode",
+      "when": "page==show && inDotBar==true"
+    },
+    "minor.page.show.inherit": {
+      "description": "Sub-page mode active when the inheritance suggestion bar has focus on Record Show.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Show Inheritance Bar Mode",
+      "when": "page==show && inInheritBar==true"
+    },
+    "minor.page.show.relgraph": {
+      "description": "Sub-page mode active when the relationship graph panel has focus on Record Show.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Show Relationship Graph Mode",
+      "when": "page==show && inRelGraph==true"
+    },
+    "minor.page.pipelines_before.lanes": {
+      "description": "Sub-page mode active when the lanes accordion has focus on legacy Pipelines.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Legacy Pipelines Lanes Mode",
+      "when": "page==pipelines_before && focus==lanes"
+    },
+    "minor.page.pipelines_before.steps": {
+      "description": "Sub-page mode active when the step editor has focus on legacy Pipelines.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Legacy Pipelines Steps Mode",
+      "when": "page==pipelines_before && focus==steps"
+    },
+    "minor.page.extension_page.extension": {
+      "description": "Sub-page mode active on JSON-RPC extension pages.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Extension RPC Page Mode",
+      "when": "page==extension_page && pageKind==extension"
+    },
+    "minor.page.extension_page.pane": {
+      "description": "Sub-page mode active on PTY pane extension pages.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "",
+      "title": "Extension PTY Page Mode",
+      "when": "page==extension_page && pageKind==pane"
     }
   },
   "settings": {

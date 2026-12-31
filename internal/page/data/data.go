@@ -63,8 +63,6 @@ func Spec() page.Spec {
 		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Pair(cycles.View, "hasTree==true", "cycle_view", "cycle_view")),
 		Keys: []page.Key{
-			{Name: "enter", Mode: "normal", When: "focus==nouns", EndsCount: true, Intent: page.Command{Name: "table"}},
-			{Name: "enter", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "open"}},
 			{Name: "f", Mode: "normal", When: "hasTree==true", EndsCount: true, Intent: page.Command{Name: "cycle_view"}},
 			{Name: "space", Mode: "normal", When: "focus==table && view==tree", EndsCount: true, Intent: page.Command{Name: "toggle_fold"}},
 			{Name: "O", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "edit_cell"}},

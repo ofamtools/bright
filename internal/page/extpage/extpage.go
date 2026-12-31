@@ -65,16 +65,12 @@ type Page struct {
 }
 
 func Spec() page.Spec {
-	k := func(n, cmd, when string) page.Key {
-		return page.Key{Name: n, Mode: "normal", When: when, EndsCount: true, Intent: page.Command{Name: cmd}}
-	}
 	return page.Spec{
 		New: func() page.Page {
 			p := &Page{search: searchbox.New(), windowLimit: defaultWindowLimit, remapped: map[string]string{}, sockets: map[string]string{}}
 			p.rebuildHost(defaultViewJSON, "")
 			return p
 		},
-		Keys: []page.Key{k("enter", "open", "pageKind==extension"), k("enter", "attach", "pageKind==pane && ptyExited!=true"), k("space", "toggle_fold", "pageKind==extension"), k("r", "restart", ""), k("R", "remap_clash", ""), k("s", "sort", "pageKind==extension")},
 	}
 }
 
@@ -136,6 +132,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Search, f.ModeFor, f.Badge, f.MinorModes = p.search.Facts(), "*", page.Badge{Text: map[bool]string{true: "PTY", false: "EXT"}[p.pageKind == KindPane], Color: "cyan"}, p.minorModes()
 	f.Extra = map[string]string{"pageKind": p.pageKind, "toolId": p.toolName(), "pageId": p.pageID, "hasClashes": fmt.Sprint(len(p.clashes) > 0), "ptyExited": fmt.Sprint(p.ptyExited)}
+	f.Guards = map[string]string{"pageKind": p.pageKind, "ptyExited": fmt.Sprint(p.ptyExited)}
 	if row, ok := p.focusedRow(); ok {
 		f.Focused, f.HasFocused = p.rowRecord(row, s), true
 	} else if p.pageID != "" && s != nil {

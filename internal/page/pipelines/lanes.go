@@ -348,6 +348,7 @@ func (p *Page) laneFacts(s page.Snapshot) page.Facts {
 	f.Focused, f.HasFocused = lanes[idx].lane, true
 	if lanes[idx].hasChildren {
 		f.Extra["laneHasChildren"] = "true"
+		f.Guards = map[string]string{"laneHasChildren": "true"}
 	}
 	return f
 }

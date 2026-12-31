@@ -26,13 +26,18 @@ func TestActionBadgesKeyboardNavigationAndMouseClick(t *testing.T) {
 	p.Do(page.OpenRecord{Ref: task.Ref(), From: "tasks"}, w)
 	p.Do(page.Settle{W: 120, H: 40}, w)
 
-	// Without dots, spot 0 exposes atActionEdge so k/up enters the action bar directly.
-	if f := p.Facts(w); f.Extra["atActionEdge"] != "true" || f.Extra["inActionBar"] != "" {
-		t.Fatalf("at spot 0 without dots: %v", f.Extra)
+	// Without dots, spot 0 exposes atActionEdge and atHeadEdge in Guards so minor.page.show handles k/up.
+	if f := p.Facts(w); f.Extra["atActionEdge"] != "true" || f.Guards["atHeadEdge"] != "true" || f.Extra["inActionBar"] != "" {
+		t.Fatalf("at spot 0 without dots: extra=%v guards=%v", f.Extra, f.Guards)
 	}
-	p.Do(page.Command{Name: "reach_actions"}, w)
-	if f := p.Facts(w); f.Extra["inActionBar"] != "true" || f.Focused.Ref() != task.Ref() {
-		t.Fatalf("in action bar: extra=%v focused=%v", f.Extra, f.Focused.Ref())
+	// A counted k (N > 0) stays on spot 0; uncounted reach_head enters the action bar.
+	p.Do(page.Command{Name: "reach_head", N: 2}, w)
+	if f := p.Facts(w); f.Guards["inActionBar"] != "" {
+		t.Fatalf("counted reach_head must not enter action bar: %v", f.Guards)
+	}
+	p.Do(page.Command{Name: "reach_head"}, w)
+	if f := p.Facts(w); f.Extra["inActionBar"] != "true" || f.Guards["inActionBar"] != "true" || f.Focused.Ref() != task.Ref() {
+		t.Fatalf("in action bar: extra=%v guards=%v focused=%v", f.Extra, f.Guards, f.Focused)
 	}
 	if prop, ok := p.Facts(w).Extra["property"]; ok {
 		t.Fatalf("action bar must clear focused property, got %q", prop)

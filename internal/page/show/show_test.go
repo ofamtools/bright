@@ -20,7 +20,8 @@ type world struct {
 	projects map[domain.Ref][]domain.Record
 }
 
-func (w *world) Epoch() int64 { return w.epoch }
+func (w *world) Epoch() int64   { return w.epoch }
+func (w *world) Version() int64 { return w.epoch }
 func (w *world) Flag(setting string, fallback bool) bool {
 	if setting == "ui.show_2hop" {
 		return w.twoHop
