@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.460",
+  "date": "2026-12-31",
+  "summary": "Dashboard Omni-Composer: 4-line height, anchored autocomplete, ctrl+k global jump, reusable Page…",
+  "changes": [
+    {
+      "text": "Dashboard Omni-Composer: 4-line height, anchored autocomplete, ctrl+k global jump, reusable Page…",
+      "look": "Makes Dashboard Omni-Composer 4 lines tall (ui.dashboard_omni_composer_lines), anchors sigil autocomplete directly under the textarea, adds global ctrl+k (ui.dashboard.focus_composer) jump from anywhe"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.459",
   "date": "2026-12-31",
   "repairOf": "v0.3.456",

@@ -1,4 +1,4 @@
-{"version":"v0.3.459",
+{"version":"v0.3.460",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -508,6 +508,7 @@
 ,{"id":"bind.nav.jump_unread","title":"next unread","action":"ui.nav.jump_unread","key":"g ]","mode":"normal"}
 ,{"id":"bind.noise.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.noise"}
 ,{"id":"bind.noise.read","title":"read now","action":"ui.page.command","key":"R","mode":"minor.page.noise"}
+,{"id":"bind.normal.focus_omni_composer","title":"composer","action":"ui.dashboard.focus_composer","key":"ctrl+k","mode":"normal"}
 ,{"id":"bind.nouns.add_wish","title":"add wish","action":"ui.page.command","key":"w","mode":"minor.page.nouns"}
 ,{"id":"bind.nouns.column_left","title":"previous column","action":"ui.page.command","key":"h","mode":"minor.page.nouns","when":"side==content"}
 ,{"id":"bind.nouns.column_left_arrow","title":"previous column","action":"ui.page.command","key":"left","mode":"minor.page.nouns","when":"side==content"}
@@ -1160,6 +1161,7 @@
 ,{"id":"spec.ui.change.steps_close","title":"close steps","action":"ui.change.steps_close","key":"_","mode":"normal"}
 ,{"id":"spec.ui.contextual_settings","title":"page settings","action":"ui.contextual_settings","key":"g ,","mode":"normal"}
 ,{"id":"spec.ui.dashboard.cancel","title":"cancel","action":"ui.dashboard.cancel","key":"X","mode":"minor.page.dashboard"}
+,{"id":"spec.ui.dashboard.focus_composer","title":"composer","action":"ui.dashboard.focus_composer","key":"ctrl+k","mode":"normal"}
 ,{"id":"spec.ui.dashboard.inspector_down","title":"inspector down","action":"ui.dashboard.inspector_down","key":"ctrl+e","mode":"minor.page.dashboard"}
 ,{"id":"spec.ui.dashboard.inspector_up","title":"inspector up","action":"ui.dashboard.inspector_up","key":"ctrl+y","mode":"minor.page.dashboard"}
 ,{"id":"spec.ui.dashboard.next_page","title":"next page","action":"ui.dashboard.next_page","key":"=","mode":"minor.page.dashboard"}
@@ -1509,6 +1511,7 @@
 ,{"id":"ui.dashboard_inspector_prev_turn_while_waiting","title":"Dashboard Inspector Previous Turn While Waiting","value":true}
 ,{"id":"ui.dashboard_links_include_documents","title":"Documents in Dashboard Links","value":false}
 ,{"id":"ui.dashboard_omni_composer","title":"Dashboard One-Prompt Omni-Composer","value":true}
+,{"id":"ui.dashboard_omni_composer_lines","title":"Dashboard Omni-Composer Textarea Lines","value":4}
 ,{"id":"ui.dashboard_omni_focus_on_open","title":"Dashboard Omni-Composer Auto-Focus on Open","value":false}
 ,{"id":"ui.dashboard_page","title":"Dashboard Page","value":true}
 ,{"id":"ui.dashboard_page_size","title":"Dashboard Rows Per List","value":6}
@@ -2416,6 +2419,7 @@
 ,{"id":"ui.contextual_settings","title":"Contextual settings","key":"g ,"}
 ,{"id":"ui.dashboard.cancel","title":"Stop what the row runs","key":"X"}
 ,{"id":"ui.dashboard.filter","title":"Filter a list"}
+,{"id":"ui.dashboard.focus_composer","title":"Focus Dashboard Omni-Composer","key":"ctrl+k"}
 ,{"id":"ui.dashboard.focus_list","title":"Go to a list"}
 ,{"id":"ui.dashboard.inspector_down","title":"Scroll the inspector down","key":"ctrl+e"}
 ,{"id":"ui.dashboard.inspector_up","title":"Scroll the inspector up","key":"ctrl+y"}
