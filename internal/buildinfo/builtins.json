@@ -1,4 +1,4 @@
-{"version":"v0.3.282",
+{"version":"v0.3.283",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -543,7 +543,10 @@
 ,{"id":"signals.separate_code_files","title":"Separate Code Files Noun","value":true}
 ,{"id":"signals.turn_quiet_minutes","title":"End of a Waiting Turn (min)","value":60}
 ,{"id":"signals.turn_text","title":"Text of Agent Turns","value":"agent"}
+,{"id":"store.checkpoint_idle_ms","title":"Tidy Database When Idle","value":2000}
+,{"id":"store.drain_ms","title":"Wait for Saving on Quit","value":5000}
 ,{"id":"store.read_connections","title":"Database Read Connections","value":6}
+,{"id":"store.write_batch_ms","title":"Save Changes Together","value":0}
 ,{"id":"summary.again_per_turn","title":"Summaries Made Again per Turn","value":2}
 ,{"id":"summary.auto_summarize","title":"Auto-Summarize Prompts & Completions","value":true}
 ,{"id":"summary.auto_tag","title":"Auto-Apply Summarizer Tags","value":true}
@@ -691,6 +694,8 @@
 ,{"id":"ui.noun_default_show_view","title":"Use Per-Noun Default Show View","value":true}
 ,{"id":"ui.nouns_packed_sections","title":"Missing Actions Right Below Actions","value":true}
 ,{"id":"ui.nouns_page","title":"Nouns Page","value":true}
+,{"id":"ui.optimistic_notice_ms","title":"Still Saving Notice","value":1000}
+,{"id":"ui.optimistic_writes","title":"Show Changes Before They Are Saved","value":true}
 ,{"id":"ui.page_groups_closed","title":"Closed Groups of Pages","value":""}
 ,{"id":"ui.page_minor_modes","title":"Per-Page Minor Modes (minor.page.*)","value":true}
 ,{"id":"ui.page_numbers","title":"Numbers of the Pages","value":"place"}

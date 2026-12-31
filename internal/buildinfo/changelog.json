@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.283",
+  "date": "2026-12-30",
+  "summary": "PR 6A: Async Store Writer, internal/optimistic Overlay & Star/Pin/Mark Wiring",
+  "changes": [
+    {
+      "text": "PR 6A: Async Store Writer, internal/optimistic Overlay & Star/Pin/Mark Wiring",
+      "look": "Stars, pins and marks show at once and are saved in the background by one store writer, with conflict checks; they drop when the saved snapshot catches up. A refused save goes back and the status line"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.282",
   "date": "2026-12-30",
   "summary": "PR 5: Background Refresher, Immutable Snapshots & Per-Noun Versions",

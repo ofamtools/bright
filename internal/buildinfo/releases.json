@@ -1,4 +1,12 @@
 [
+{"version":"v0.3.283","since":"v0.3.282",
+"settings":[
+{"what":"new","now":{"id":"store.checkpoint_idle_ms","title":"Tidy Database When Idle","value":2000}}
+,{"what":"new","now":{"id":"store.drain_ms","title":"Wait for Saving on Quit","value":5000}}
+,{"what":"new","now":{"id":"store.write_batch_ms","title":"Save Changes Together","value":0}}
+,{"what":"new","now":{"id":"ui.optimistic_notice_ms","title":"Still Saving Notice","value":1000}}
+,{"what":"new","now":{"id":"ui.optimistic_writes","title":"Show Changes Before They Are Saved","value":true}}
+]},
 {"version":"v0.3.282","since":"v0.3.281"},
 {"version":"v0.3.281","since":"v0.3.280"},
 {"version":"v0.3.280","since":"v0.3.279",
