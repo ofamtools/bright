@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.416",
+  "date": "2026-12-31",
+  "summary": "Inspector Wave 4a+4b: System, Audio, Sandbox & About cards across 9 pages",
+  "changes": [
+    {
+      "text": "Inspector Wave 4a+4b: System, Audio, Sandbox & About cards across 9 pages",
+      "look": "Eliminates remaining blank Inspector states across System, Audio, Sandbox, Prompts, Replay, Result, Topics, Tags, and Releases using real focused records and live-keyed About cards."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.415",
   "date": "2026-12-31",
   "summary": "Web UI: Fix browser auth errors & port consistency (chec-e1670bff)",
