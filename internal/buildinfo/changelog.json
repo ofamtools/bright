@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.404",
+  "date": "2026-12-31",
+  "summary": "Rich y * yank prefix, prop-contract duck-typing traits & live chord hints",
+  "changes": [
+    {
+      "text": "Rich y * yank prefix, prop-contract duck-typing traits & live chord hints",
+      "look": "Press y for live subkey hints: y y (smart copy), y t (title), y i (ID), y r (ref), y m (markdown), y ? (any-prop picker), plus dynamic prop-contract yanks (y u url, y p path, y d dir, y b branch, y s "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.403",
   "date": "2026-12-31",
   "summary": "Wire o-hostkit termkeys CMD/Super reservations into Key Boxes & bind warnings",

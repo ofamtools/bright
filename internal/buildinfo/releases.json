@@ -1,4 +1,39 @@
 [
+{"version":"v0.3.404","since":"v0.3.403",
+"keys":[
+{"what":"new","now":{"id":"spec.branch.copy","title":"branch","action":"branch.copy","key":"y b","mode":"minor.branch"}}
+,{"what":"new","now":{"id":"spec.cmd.copy","title":"command","action":"cmd.copy","key":"y c","mode":"minor.cmd"}}
+,{"what":"new","now":{"id":"spec.commit.copy_sha","title":"commit","action":"commit.copy_sha","key":"y s","mode":"minor.commit"}}
+,{"what":"new","now":{"id":"spec.place.copy_dirname","title":"dirname","action":"place.copy_dirname","key":"y d","mode":"minor.place"}}
+,{"what":"new","now":{"id":"spec.place.copy_path","title":"path","action":"place.copy_path","key":"y p","mode":"minor.place","when":"!changedFile"}}
+,{"what":"new","now":{"id":"spec.record.copy_id","title":"id","action":"record.copy_id","key":"y i","mode":"normal","when":"hasFocus"}}
+,{"what":"new","now":{"id":"spec.record.copy_markdown","title":"markdown","action":"record.copy_markdown","key":"y m","mode":"normal","when":"hasFocus"}}
+,{"what":"new","now":{"id":"spec.record.copy_prop","title":"prop","action":"record.copy_prop","key":"y ?","mode":"normal","when":"hasFocus"}}
+,{"what":"new","now":{"id":"spec.record.copy_ref","title":"ref","action":"record.copy_ref","key":"y r","mode":"normal","when":"hasFocus"}}
+,{"what":"new","now":{"id":"spec.record.copy_title","title":"title","action":"record.copy_title","key":"y t","mode":"normal","when":"hasFocus"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.chord_hints","title":"Live Pending-Chord Subkey Hints","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"branch.copy","title":"Copy git branch","key":"y b"}}
+,{"what":"new","now":{"id":"cmd.copy","title":"Copy command","key":"y c"}}
+,{"what":"new","now":{"id":"cmd.run_in_pane","title":"Run command in pane"}}
+,{"what":"new","now":{"id":"commit.copy_sha","title":"Copy commit SHA","key":"y s"}}
+,{"what":"new","now":{"id":"cwd.open_pane","title":"Open pane in directory"}}
+,{"what":"new","now":{"id":"enabled.toggle","title":"Toggle enabled"}}
+,{"what":"new","now":{"id":"pane_ref.open","title":"Open linked pane"}}
+,{"what":"new","now":{"id":"place.copy_dirname","title":"Copy place directory","key":"y d"}}
+,{"what":"new","now":{"id":"place.copy_path","title":"Copy place path","key":"y p"}}
+,{"what":"new","now":{"id":"place.open","title":"Open place"}}
+,{"what":"new","now":{"id":"place.reveal","title":"Reveal place in file manager"}}
+,{"what":"new","now":{"id":"record.copy_id","title":"Copy record ID","key":"y i"}}
+,{"what":"new","now":{"id":"record.copy_markdown","title":"Copy Markdown link","key":"y m"}}
+,{"what":"new","now":{"id":"record.copy_prop","title":"Copy record property","key":"y ?"}}
+,{"what":"new","now":{"id":"record.copy_ref","title":"Copy record ref","key":"y r"}}
+,{"what":"new","now":{"id":"record.copy_title","title":"Copy record title","key":"y t"}}
+,{"what":"new","now":{"id":"unread.toggle","title":"Toggle read / unread"}}
+]},
 {"version":"v0.3.403","since":"v0.3.402",
 "settings":[
 {"what":"new","now":{"id":"ui.bindings_termkey_warnings","title":"Terminal & OS Key Reservation Warnings","value":true}}
