@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.360",
+  "date": "2026-12-31",
+  "summary": "Wave 3B2: migrate usage/agenttasks/commitlist/filelist/splash to view.json",
+  "changes": [
+    {
+      "text": "Wave 3B2: migrate usage/agenttasks/commitlist/filelist/splash to view.json",
+      "look": "Moves layout chrome, cards, grids, and hit zones for usage, agenttasks, commitlist, filelist, and splash into embedded declarative view.json templates."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.359",
   "date": "2026-12-31",
   "summary": "Wave 3B1: wire 8 local widget packages to o-tui v0.9.0 (-1,376 Go LOC)",
