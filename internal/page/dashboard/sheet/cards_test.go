@@ -109,10 +109,10 @@ func TestACountHasABarBesideIt(t *testing.T) {
 		{Title: "all", Share: 100, Count: "4/4"},
 		{Title: "empty", Share: -1, Count: "0/0"},
 	}}
-	bars := []string{"░░░░░░░░", "███▌░░░░", "████████", ""}
+	bars := []string{"▱▱▱▱▱▱▱▱", "▰▰▰▱▱▱▱▱", "▰▰▰▰▰▰▰▰", ""}
 	at := map[int]bool{}
 	for i, line := range drawn(sec, true) {
-		if !strings.Contains(line, " "+sec.Rows[i].Count+" ") || !strings.Contains(line, bars[i]) || bars[i] == "" && strings.ContainsAny(line, "█░") {
+		if !strings.Contains(line, " "+sec.Rows[i].Count+" ") || !strings.Contains(line, bars[i]) || bars[i] == "" && strings.ContainsAny(line, "▰▱") {
 			t.Errorf("%s: %q, want the bar %q", sec.Rows[i].Title, line, bars[i])
 		}
 		if bars[i] != "" {
@@ -123,7 +123,7 @@ func TestACountHasABarBesideIt(t *testing.T) {
 		t.Errorf("the bars begin at %v, want one column", at)
 	}
 	for i, line := range drawn(sec, false) {
-		if !strings.Contains(line, " "+sec.Rows[i].Count+" ") || strings.ContainsAny(line, "█░") {
+		if !strings.Contains(line, " "+sec.Rows[i].Count+" ") || strings.ContainsAny(line, "▰▱") {
 			t.Errorf("without bars %s: %q", sec.Rows[i].Title, line)
 		}
 	}

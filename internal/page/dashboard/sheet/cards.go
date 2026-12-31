@@ -165,32 +165,32 @@ func (d painter) pill(x, y, right int, pill board.Pill) int {
 }
 
 func (d painter) bar(x, y, w, share int, tone vt.Color) {
-	if at, ok := d.at(y); ok {
-		d.scr.DrawProgressBar(x, at, w, float64(share), tone, d.pal.Border, d.bg)
-	}
-}
-
-// meter is a bar of blocks that fills by eighths of a cell: green once all is done.
-func (d painter) meter(x, y, w, share int) {
 	at, ok := d.at(y)
 	if !ok {
 		return
 	}
+	filled := min(share, 100) * w / 100
+	if share > 0 && filled == 0 {
+		filled = 1
+	}
+	if share >= 100 {
+		filled = w
+	}
+	for i := range w {
+		cell := vt.Cell{Rune: '▱', FG: d.pal.Muted, BG: d.bg, Width: 1}
+		if i < filled {
+			cell.Rune, cell.FG = '▰', tone
+		}
+		d.scr.SetCell(x+i, at, cell)
+	}
+}
+
+func (d painter) meter(x, y, w, share int) {
 	tone := d.color("cyan")
 	if share >= 100 {
 		tone = d.color("emerald")
 	}
-	eighths := min(share, 100) * w * 8 / 100
-	if share > 0 {
-		eighths = max(1, eighths)
-	}
-	for i := range w {
-		cell := vt.Cell{Rune: '░', FG: d.pal.Muted, BG: d.bg, Width: 1}
-		if part := min(8, eighths-8*i); part > 0 {
-			cell.Rune, cell.FG = []rune("▏▎▍▌▋▊▉█")[part-1], tone
-		}
-		d.scr.SetCell(x+i, at, cell)
-	}
+	d.bar(x, y, w, share, tone)
 }
 
 // box draws a card. Only the one with the focus gets a border that shows.
