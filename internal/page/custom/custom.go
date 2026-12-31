@@ -167,9 +167,22 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.id, p.found, p.on, p.itemIdx = in.Record.ID, domain.Ref{}, "", 0
 		p.scroll.Reset()
 		p.rail.Reset()
-		keys := "j/k scroll · e edit · g v switch · ctrl+o back"
+		var keys string
 		if takesKeys(s) {
-			keys = "J/K next place · enter opens · space ticks · g v switch · ctrl+o back"
+			keys = page.FormatKeyHint(s, " · ",
+				page.KeyHint{Key: "J/K", Label: "next place"},
+				page.KeyHint{Key: "enter", Label: "opens"},
+				page.KeyHint{Key: "space", Label: "ticks"},
+				page.KeyHint{Action: "page.open", Mode: "normal", Label: "switch"},
+				page.KeyHint{Action: "ui.nav.back", Mode: "normal", Label: "back"},
+			)
+		} else {
+			keys = page.FormatKeyHint(s, " · ",
+				page.KeyHint{Key: "j/k", Label: "scroll"},
+				page.KeyHint{Action: "record.set", Mode: "normal", Label: "edit"},
+				page.KeyHint{Action: "page.open", Mode: "normal", Label: "switch"},
+				page.KeyHint{Action: "ui.nav.back", Mode: "normal", Label: "back"},
+			)
 		}
 		return []page.Effect{page.Status{Text: "Custom Page · " + in.Record.Title() + " (" + keys + ")"}}
 	case page.Click:
@@ -570,29 +583,44 @@ func scrollStops(lines, visible int) int { return max(0, lines-visible) + 1 }
 // hint names the keys for the line under the cursor.
 func hint(l line, itemIdx int) string {
 	a := lineActiveAction(l, itemIdx)
-	foldSuffix := ""
+	var foldHint *page.KeyHint
 	if a.foldID != "" {
 		if a.closed {
-			foldSuffix = " · l unfolds"
+			foldHint = &page.KeyHint{Key: "l", Label: "unfolds"}
 		} else {
-			foldSuffix = " · h folds"
+			foldHint = &page.KeyHint{Key: "h", Label: "folds"}
 		}
+	}
+	withFold := func(items ...page.KeyHint) string {
+		if foldHint != nil {
+			items = append(items, *foldHint)
+		}
+		return page.FormatKeyHint(nil, " · ", items...)
 	}
 	switch a.kind {
 	case actTick:
 		if a.done {
-			return "space takes the tick away · u undoes"
+			return page.FormatKeyHint(nil, " · ",
+				page.KeyHint{Key: "space", Label: "takes the tick away"},
+				page.KeyHint{Key: "u", Label: "undoes"},
+			)
 		}
-		return "space ticks it · u undoes"
+		return page.FormatKeyHint(nil, " · ",
+			page.KeyHint{Key: "space", Label: "ticks it"},
+			page.KeyHint{Key: "u", Label: "undoes"},
+		)
 	case actRecord:
 		if a.ref.Kind == "task" {
-			return "enter opens it · space marks it done" + foldSuffix
+			return withFold(
+				page.KeyHint{Key: "enter", Label: "opens it"},
+				page.KeyHint{Key: "space", Label: "marks it done"},
+			)
 		}
-		return "enter opens it" + foldSuffix
+		return withFold(page.KeyHint{Key: "enter", Label: "opens it"})
 	case actLink:
-		return "enter opens it in the browser" + foldSuffix
+		return withFold(page.KeyHint{Key: "enter", Label: "opens it in the browser"})
 	case actButton:
-		return "enter shows what it runs, and asks" + foldSuffix
+		return withFold(page.KeyHint{Key: "enter", Label: "shows what it runs, and asks"})
 	case actSection:
 		if a.closed {
 			return "l or enter opens it"
