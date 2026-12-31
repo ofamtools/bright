@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.388","since":"v0.3.387",
+"settings":[
+{"what":"new","now":{"id":"ui.contextual_settings_grouped","title":"Group Contextual Settings","value":true}}
+]},
 {"version":"v0.3.387","since":"v0.3.386",
 "keys":[
 {"what":"changed","now":{"id":"bind.modal.paste.picker","title":"paste","action":"record.paste","key":"p","mode":"picker","when":"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions || overlayKind==picker && !rowKey.p"},"was":{"id":"bind.modal.paste.picker","title":"paste","action":"record.paste","key":"p","mode":"picker","when":"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions"}}

@@ -1,4 +1,4 @@
-{"version":"v0.3.387",
+{"version":"v0.3.388",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -1353,6 +1353,7 @@
 ,{"id":"ui.confirm_first_changes","title":"Changes to Save Before Showing","value":"lane.status, lane.new, run.status, run.new, run.archived, pipeline.status, queue.*, queue_entry.*, release.*, release_part.*, message.*, schedule.enabled, schedule.new, service.status, service.new, check_in.*, pane.new, pane.archived, pane.runStatus, worktree.new, worktree.archived"}
 ,{"id":"ui.contextual_form_fields","title":"Fields That Fit","value":true}
 ,{"id":"ui.contextual_settings","title":"Scope Contextual Settings Modal (g ,)","value":true}
+,{"id":"ui.contextual_settings_grouped","title":"Group Contextual Settings","value":true}
 ,{"id":"ui.coordination_page","title":"Coordination Page","value":true}
 ,{"id":"ui.coordination_stages","title":"Coordination Stage Sections","value":true}
 ,{"id":"ui.copy_mode_inline","title":"Inline Terminal Copy Mode","value":true}

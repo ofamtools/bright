@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.388",
+  "date": "2026-12-31",
+  "summary": "Group Contextual Settings with sectionhead headers in shared picker",
+  "changes": [
+    {
+      "text": "Group Contextual Settings with sectionhead headers in shared picker",
+      "look": "Contextual Settings (g s) now groups settings into THIS RECORD, THIS PAGE, GLOBAL, SCHEMAS, and ACTIONS under roomy o-tui/sectionhead headers with clean descriptions while keeping the search box and b"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.387",
   "date": "2026-12-31",
   "summary": "Fix registers (ctrl+r, g \", \" ?, p) in Palette, Actions, and Picker modals",
