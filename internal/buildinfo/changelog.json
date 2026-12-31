@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.448",
+  "date": "2026-12-31",
+  "summary": "Deterministic Wave B: auto Markdown links, checkbox-preserving pages & task/lane auto-wiring",
+  "changes": [
+    {
+      "text": "Deterministic Wave B: auto Markdown links, checkbox-preserving pages & task/lane auto-wiring",
+      "look": "Auto-rewrites file:// and local paths in Mabuchii Markdown writes to canonical mabu web url (opt-out: web.auto_rewrite_markdown_links), auto-matches slugs and preserves owner-ticked [x] checkboxes on "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.447",
   "date": "2026-12-31",
   "summary": "Deterministic Wave A: SessionStart auto-mabu prime & unified my_question+agent_task extractor",

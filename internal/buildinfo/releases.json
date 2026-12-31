@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.448","since":"v0.3.447",
+"settings":[
+{"what":"new","now":{"id":"pages.preserve_checked_boxes","title":"Preserve Checked Boxes on Page Updates","value":true}}
+,{"what":"new","now":{"id":"web.auto_rewrite_markdown_links","title":"Auto-Rewrite Local Paths to Web Links in Markdown","value":true}}
+]},
 {"version":"v0.3.447","since":"v0.3.446",
 "settings":[
 {"what":"new","now":{"id":"agent_tasks.extract_my_questions","title":"Auto-Log Owner Questions (My Questions)","value":true}}

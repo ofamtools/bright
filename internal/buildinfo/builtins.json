@@ -1,4 +1,4 @@
-{"version":"v0.3.447",
+{"version":"v0.3.448",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1315,6 +1315,7 @@
 ,{"id":"input.chord_timeout_ms","title":"Chord Sequence Timeout (ms)","value":0}
 ,{"id":"mux.layout","title":"Multiplexer Layout","value":"grid"}
 ,{"id":"mux.leader","title":"Terminal Leader Key","value":"ctrl+a"}
+,{"id":"pages.preserve_checked_boxes","title":"Preserve Checked Boxes on Page Updates","value":true}
 ,{"id":"pane.let_messages_through","title":"Let Messages Through Until I Am Back","value":false}
 ,{"id":"pane.message_queue","title":"Messages to Panes","value":"when away"}
 ,{"id":"pane.program_keys","title":"Keys as the Program in a Pane Asks","value":true}
@@ -1756,6 +1757,7 @@
 ,{"id":"usage.refresh_interval_minutes","title":"Usage Auto-Refresh Interval (Minutes)","value":5}
 ,{"id":"web.allow_any_local_file","title":"Web UI Allow Any Local File","value":false}
 ,{"id":"web.allow_exec_actions","title":"Web API Allow Execution Actions","value":false}
+,{"id":"web.auto_rewrite_markdown_links","title":"Auto-Rewrite Local Paths to Web Links in Markdown","value":true}
 ,{"id":"web.listen_lan","title":"Web UI Listen on Local Network (LAN)","value":false}
 ,{"id":"web.max_body_bytes","title":"Web API Max Request Body Bytes","value":1048576}
 ,{"id":"web.password","title":"Web UI Login Password","value":""}
