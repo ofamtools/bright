@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.326",
+  "date": "2026-12-30",
+  "summary": "CI Green Sweep 2: fix write.* ref params and 118 encapsulation violations",
+  "changes": [
+    {
+      "text": "CI Green Sweep 2: fix write.* ref params and 118 encapsulation violations",
+      "look": "Declares ref/targetKind on write.open/retry/dismiss id params and resolves 118 strict encapsulation violations across store, runs, show/relgraph, dispatch, show/inherit, release, project/board, app ca"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.325",
   "date": "2026-12-30",
   "summary": "CI Green Sweep 1: fix render_purity fixture, 4 key hints, and 122 encapsulation violations",
