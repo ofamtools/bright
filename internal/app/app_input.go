@@ -16,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/agents"
 	"ofam.dev/mabuchii/internal/page/bypane"
 	"ofam.dev/mabuchii/internal/page/feed"
+	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/promptbank"
 )
@@ -227,11 +228,60 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		a.runLivePaneAction(pane, leader, b)
 		return
 	}
+	if k.Name == "esc" && strings.TrimSpace(pane.Harness) != "" && !domain.IsShellHarness(pane.Harness) && a.ui.settingBool("terminal.guard_agent_escape", true) {
+		a.askAgentEscape(pane)
+		return
+	}
+	a.forwardTerminalKey(pane, k)
+}
+
+func (a *App) forwardTerminalKey(pane mux.PaneInfo, k keymap.Key) {
 	if k.Name == "paste_start" {
 		a.paste.begin(pane.ID)
 	}
 	a.typeIntoPane(pane.ID, k.Raw)
 	a.trackLiveTerminalTurnInput(pane, k)
+}
+
+// Pause passthrough so the shared picker owns every key, including another
+// Escape. Resume only the original pane, even if the selection has changed.
+func (a *App) askAgentEscape(target mux.PaneInfo) {
+	const name = "escape_to_running_agent"
+	ref := domain.Ref{Kind: "picker", ID: "picker." + name}
+	rec, _ := a.lib.storedRecord(ref)
+	choice := func(id string) picker.Item {
+		return picker.Item{ID: id, Label: cmp.Or(rec.StringProp(id+"Label"), domain.HumanName(id)), Detail: rec.StringProp(id + "Detail")}
+	}
+	ask := picker.Ask{
+		PickerID: ref.ID, StartMode: rec.StringProp("startMode"),
+		Title:  cmp.Or(rec.StringProp("title"), domain.HumanName(name)),
+		Notice: rec.StringProp("description"),
+		Items:  []picker.Item{choice("ok"), choice("detach"), choice("interruptAgent")},
+	}
+	ask.Insert = a.startsInFilter(ref.ID, false, len(ask.Items))
+	under := a.ui.currentOverlay()
+	a.ui.detachTerminal()
+	a.resetPrefixes()
+	a.openDialog(overlayPicker, picker.Spec(ask), func(answer any) {
+		picked, chosen := answer.(picker.Picked)
+		if _, closed := answer.(picker.Closed); !chosen && !closed {
+			return
+		}
+		a.closeModal()
+		a.ui.setOverlay(under)
+		if picked.Item.ID == "detach" {
+			return
+		}
+		pane, ok := a.livePane(target.ID)
+		if !ok || pane.Status == "exited" || !pane.StartedAt.Equal(target.StartedAt) {
+			a.reconcileExitedPanes()
+			return
+		}
+		a.ui.attachTerminal(target.ID)
+		if picked.Item.ID == "interruptAgent" {
+			a.forwardTerminalKey(pane, keymap.Key{Name: "esc", Raw: []byte{0x1b}})
+		}
+	})
 }
 
 // typeIntoPane sends keys, as Bright's own terminal gave them, to the program in a pane.

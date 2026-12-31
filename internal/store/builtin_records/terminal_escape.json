@@ -1,0 +1,27 @@
+{
+  "settings": {
+    "terminal.guard_agent_escape": {
+      "category": "terminal",
+      "title": "Guard Escape in live agent panes",
+      "description": "Ask before sending Escape to a live agent. Turn this off to send it immediately. Shell panes pass it through either way.",
+      "valueType": "bool",
+      "value": true
+    }
+  },
+  "ensureRecords": {
+    "picker": {
+      "picker.escape_to_running_agent": {
+        "pickerKind": "custom",
+        "startMode": "normal",
+        "title": "Escape would go to the running agent",
+        "description": "Nothing was sent. Interrupting may stop the current task.",
+        "okLabel": "OK",
+        "okDetail": "Stay live without sending anything",
+        "detachLabel": "Detach",
+        "detachDetail": "Return to normal mode and leave the agent running",
+        "interruptAgentLabel": "Interrupt Agent",
+        "interruptAgentDetail": "Send Escape once and stay live"
+      }
+    }
+  }
+}
