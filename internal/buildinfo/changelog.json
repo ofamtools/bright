@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.469",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.466",
+  "summary": "Repairs v0.3.466: Fix CI (925c1f50)",
+  "changes": [
+    {
+      "text": "Fix CI (925c1f50)",
+      "look": "Cache embedded builtin/catalog JSON decoding, bulk-load auto edges in BackfillRefRelations, and harden agent.hook RPC timeout & recentHook timing (Repairs v0.3.466)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.468",
   "date": "2026-12-31",
   "summary": "Advance pane and lane cards to latest turn on reply submit",
