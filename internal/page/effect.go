@@ -11,6 +11,15 @@ type Run struct {
 	Args   map[string]any
 }
 
+// Confirm defers an effect until the user accepts the shared confirmation dialog.
+type Confirm struct {
+	Title, Target, Detail, Body string
+	ConfirmLabel, CancelLabel   string
+	Then                        Effect
+}
+
+func (Confirm) effect() {}
+
 // Mode switches between insert and normal.
 type Mode struct{ Insert bool }
 

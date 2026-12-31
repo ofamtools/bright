@@ -1,0 +1,20 @@
+{
+  "cancel": "Cancel",
+  "withoutTask": "Without a task",
+  "unknownTask": "Task unavailable",
+  "unknownPipeline": "Pipeline unavailable",
+  "untitled": "Untitled",
+  "noStep": "No active step",
+  "questions": {
+    "pipeline.advance": {"title": "Advance this run?", "button": "Advance", "body": "Approve the current step and continue the run.\nCurrent step · %s"},
+    "pipeline.cancel": {"title": "Stop this run?", "button": "Stop run", "body": "Cancel the run and skip its remaining steps.\nCurrent step · %s"},
+    "pipeline.run": {"title": "Start this pipeline?", "button": "Start", "body": "Start a new run now.\n%s"},
+    "queue.start": {"title": "Start this queue now?", "button": "Start now", "body": "Start with the ready branches and retry eligible waiting entries.\nReady branches · %d\n%s"},
+    "queue.check": {"title": "Check this queue now?", "button": "Check now", "body": "Check for eligible work now.\nWaiting items · %d\n%s"},
+    "queue.hold": {"title": "Hold this queue?", "button": "Hold", "body": "Put the queue on hold until you resume it."},
+    "queue.resume": {"title": "Resume this queue?", "button": "Resume", "body": "Lift the hold so the queue can continue."},
+    "queue.close": {"title": "Close this entry?", "button": "Close entry", "body": "Remove this entry from the queue and keep its branch."},
+    "queue.put_back": {"title": "Retry this entry?", "button": "Retry", "body": "Put this entry back in the queue for another attempt."},
+    "queue.add": {"title": "Hand in this branch again?", "button": "Hand in", "body": "Submit the branch to the queue again."}
+  }
+}

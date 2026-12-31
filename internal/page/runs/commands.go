@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/pipelineactions"
 )
 
 func say(text string) []page.Effect { return []page.Effect{page.Status{Text: text}} }
@@ -50,7 +51,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if id == withoutTask {
 			id = ""
 		}
-		return start(p.asked, id)
+		return []page.Effect{page.Bound{Action: "pipeline.run", Args: startArgs(p.asked, id)}}
 	case "output":
 		if r, ok := p.onRun(); ok {
 			p.showOutput(p.partIdx(r))
@@ -61,7 +62,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		}
 	case "yes", "stop", "agent", "pause", "resume", "note", "before", "away":
 		if r, ok := p.steered(); ok {
-			return p.steer(c.Name, r)
+			return p.steer(c.Name, r, s)
 		}
 		if g, ok := p.onBundle(); ok {
 			if g.busy() {
@@ -146,20 +147,31 @@ func (p *Page) steered() (run, bool) {
 }
 
 // steer asks the engine for something about a run, or says why that makes no sense now.
-func (p *Page) steer(what string, r run) []page.Effect {
+func (p *Page) steer(what string, r run, s page.Snapshot) []page.Effect {
 	args := map[string]any{"runId": r.id()}
+	confirm := func(action string) []page.Effect {
+		target := r.name()
+		if r.pipeline() != "" {
+			target = r.pipeline() + " · " + target
+		}
+		step := stepName(r.step().Name)
+		if step == "" {
+			step = stepName(r.record().StringProp("currentStep"))
+		}
+		return pipelineactions.Steer(s, page.Run{Action: action, Args: args}, target, r.record().StringProp("branch"), step)
+	}
 	switch what {
 	case "yes":
 		agentWorks := r.state() == working && kindOf(r.step().Kind) == kindAgent
 		if r.state() == asking || r.state() == stuck || agentWorks {
-			return []page.Effect{page.Run{Action: "pipeline.advance", Args: args}}
+			return confirm("pipeline.advance")
 		}
 		return say("Nothing waits for your word here")
 	case "note":
 		return []page.Effect{page.Prompt{Title: "Go on, with a note", Body: r.name(), Hint: "enter goes on · esc leaves it waiting", Action: "pipeline.advance", Arg: "note", Args: args}}
 	case "stop":
 		if r.live() {
-			return []page.Effect{page.Bound{Action: "pipeline.cancel", Args: args}}
+			return confirm("pipeline.cancel")
 		}
 		return say("Nothing runs here any more. d puts it away")
 	case "agent":
@@ -190,12 +202,12 @@ func (p *Page) steer(what string, r run) []page.Effect {
 
 const withoutTask = "none"
 
-func start(pipelineID, taskID string) []page.Effect {
+func startArgs(pipelineID, taskID string) map[string]any {
 	args := map[string]any{"id": pipelineID}
 	if taskID != "" {
 		args["taskId"] = taskID
 	}
-	return []page.Effect{page.Bound{Action: "pipeline.run", Args: args}}
+	return args
 }
 
 // again starts the pipeline of the run in focus on the same task, or the pipeline in focus on
@@ -211,14 +223,14 @@ func (p *Page) again(s page.Snapshot) []page.Effect {
 		if _, ok := p.onPipe(); !ok {
 			return sorry("The pipeline of this run is gone")
 		}
-		return start(r.pipelineID(), r.taskID())
+		return pipelineactions.Start(s, startArgs(r.pipelineID(), r.taskID()))
 	}
 	target, ok := p.onPipe()
 	if !ok {
 		return nil
 	}
 	if target.worksOn() != "" {
-		return start(target.id(), "")
+		return pipelineactions.Start(s, startArgs(target.id(), ""))
 	}
 	p.asked = target.id()
 	first := page.Choice{ID: withoutTask, Label: "Without a task", Detail: "Its steps are not told about any task", Color: "muted"}

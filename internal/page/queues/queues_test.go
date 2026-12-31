@@ -23,10 +23,11 @@ type data struct {
 	found Found
 	steps map[string][]page.StepResult // by run
 	recs  []domain.Record
+	off   string
 	reads int
 }
 
-func (data) Flag(_ string, fallback bool) bool { return fallback }
+func (d data) Flag(key string, fallback bool) bool { return fallback && d.off != key }
 
 func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
@@ -290,6 +291,7 @@ func TestAKeyReadsNothingAgain(t *testing.T) {
 
 func TestKeysAskForActions(t *testing.T) {
 	d := open(t, laundry(), 140, 50)
+	d.s.off = "pipelines.confirm_actions"
 	run := func(action string, args map[string]any) page.Effect { return page.Run{Action: action, Args: args} }
 	for _, c := range []struct {
 		entry, command string
@@ -333,7 +335,15 @@ func TestARetryDoesNotLeaveAnOpenQuestionBehind(t *testing.T) {
 		s.found.Runs = append(s.found.Runs, rec("run", "i1", time.Minute, map[string]any{"title": "Iron", "status": status}))
 		d := open(t, s, 140, 50)
 		d.on("queue_entry", "c")
-		if got := d.do(page.Command{Name: "hand_in_again"}); !reflect.DeepEqual(got, []page.Effect{want}) {
+		got := d.do(page.Command{Name: "hand_in_again"})
+		if status == "cancelled" {
+			q, ok := got[0].(page.Confirm)
+			if !ok || q.Target != "Sock c" || q.Detail != "drawer/c" {
+				t.Fatalf("retry: %+v", got)
+			}
+			got = []page.Effect{q.Then}
+		}
+		if !reflect.DeepEqual(got, []page.Effect{want}) {
 			t.Errorf("%s: %+v, want %+v", status, got, want)
 		}
 		d.do(page.Command{Name: "open"})
@@ -497,5 +507,44 @@ func TestKeptPlacesHaveTheirOldNames(t *testing.T) {
 	raw, err := json.Marshal(d.p.Keep(d.s))
 	if want := `"now":{"open":{"kind":"run","id":"r"},"at":{"kind":"step","id":"r/1"}}`; err != nil || !strings.Contains(string(raw), want) {
 		t.Errorf("kept %s, want %s in it (%v)", raw, want, err)
+	}
+}
+
+func TestConfirmQueueChanges(t *testing.T) {
+	s := laundry()
+	s.found.Entries = append(s.found.Entries, sock("other", "ready", time.Minute, map[string]any{"queueId": "other"}))
+	d := open(t, s, 140, 50)
+	for _, c := range []struct{ entry, command, action, target, detail string }{
+		{"b", "start_now", "queue.start", "Basket", ""},
+		{"b", "hold", "queue.hold", "Basket", ""},
+		{"c", "close_entry", "queue.close", "Sock c", "drawer/c"},
+		{"d", "hand_in_again", "queue.add", "Sock d", "drawer/d"},
+	} {
+		d.on("queue_entry", c.entry)
+		got := d.do(page.Command{Name: c.command})
+		if len(got) != 1 {
+			t.Fatalf("%s: %v", c.command, got)
+		}
+		q, ok := got[0].(page.Confirm)
+		run, _ := q.Then.(page.Run)
+		if !ok || run.Action != c.action || q.Target != c.target || q.Detail != c.detail || q.ConfirmLabel == "" || q.CancelLabel == "" {
+			t.Errorf("%s: %+v", c.command, got)
+		}
+		if c.command == "start_now" && (!strings.Contains(q.Body, "1") || !strings.Contains(q.Body, "A very long name") || !strings.Contains(q.Body, "drawer/b") || strings.Contains(q.Body, "drawer/other")) {
+			t.Errorf("ready list: %q", q.Body)
+		}
+	}
+	d.on("run", "r0")
+	q, _ := d.do(page.Command{Name: "open"})[0].(page.Confirm)
+	start, _ := q.Then.(page.Bound)
+	if q.Target != "Bell" || start.Action != "pipeline.run" || start.Args["id"] != "bell" {
+		t.Errorf("start binding: %+v", q)
+	}
+	s = laundry()
+	s.found.Queues[0].Props["held"] = true
+	q, _ = open(t, s, 140, 50).do(page.Command{Name: "hold"})[0].(page.Confirm)
+	run, _ := q.Then.(page.Run)
+	if q.ConfirmLabel != "Resume" || run.Action != "queue.hold" || run.Args["on"] != false {
+		t.Errorf("resume: %+v", q)
 	}
 }

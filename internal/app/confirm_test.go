@@ -441,3 +441,20 @@ func TestUndoClearConfirmsFromPaletteWithDestructivePromptsOff(t *testing.T) {
 		t.Fatal("clear should offer cancellation by default")
 	}
 }
+
+func TestPageConfirmationOnlyDispatchesOnAcceptance(t *testing.T) {
+	a, _, _ := newConfirmTestApp(t)
+	count := 0
+	for _, key := range []keymap.Key{{Name: "esc"}, {Name: "enter"}, {Name: "y", Rune: 'y'}} {
+		a.applyPageEffects(nil, func(any) { count++ }, []page.Effect{page.Confirm{Title: "Proceed?", Target: "Basket", ConfirmLabel: "Proceed", CancelLabel: "Cancel", Then: page.Result{Value: true}}})
+		if c := confirmPage(a); c == nil || c.Confirming() || count != 0 {
+			t.Fatalf("%s: expected Cancel focused before any dispatch", key.Name)
+		}
+		var out bytes.Buffer
+		a.RenderFrame(&out)
+		a.HandleKeyForTest(key)
+		if confirmPage(a) != nil || (key.Name != "y" && count != 0) || (key.Name == "y" && count != 1) {
+			t.Fatalf("%s: dispatch count %d", key.Name, count)
+		}
+	}
+}

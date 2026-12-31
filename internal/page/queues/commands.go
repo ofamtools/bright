@@ -6,6 +6,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/pipelineactions"
 )
 
 func say(text string) []page.Effect   { return []page.Effect{page.Status{Text: text}} }
@@ -51,7 +52,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "previous_queue":
 		return p.stepQueue(-1)
 	case "start_now", "hold":
-		return p.steer(in.Name)
+		return p.steer(in.Name, s)
 	case "output":
 		if r, ok := p.run(); ok {
 			return []page.Effect{page.Open{Ref: r.record().Ref()}}
@@ -70,15 +71,39 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	return p.onEntry(in.Name, e, s)
 }
 
-func (p *Page) steer(what string) []page.Effect {
+func (p *Page) steer(what string, s page.Snapshot) []page.Effect {
 	q := p.queue()
 	if q.ID == "" {
 		return say("There is no queue yet")
 	}
 	if what == "hold" {
-		return []page.Effect{page.Run{Action: "queue.hold", Args: map[string]any{"id": q.ID, "on": !q.BoolProp("held")}}}
+		hold := !q.BoolProp("held")
+		key := "queue.hold"
+		if !hold {
+			key = "queue.resume"
+		}
+		return pipelineactions.Confirm(s, key, pipelineactions.Title(q), "", page.Run{Action: "queue.hold", Args: map[string]any{"id": q.ID, "on": hold}})
 	}
-	return []page.Effect{page.Run{Action: "queue.start", Args: map[string]any{"id": q.ID}}}
+	action := page.Run{Action: "queue.start", Args: map[string]any{"id": q.ID}}
+	key := action.Action
+	var ready []string
+	if isTagWorkQueue(q) {
+		key = "queue.check"
+		for _, r := range (view{b: p.data, s: s}).tagQueueWaitingRecords(q) {
+			ready = append(ready, pipelineactions.Title(r))
+		}
+	} else {
+		for _, e := range p.data.allEntries() {
+			if e.StringProp("queueId") == q.ID && e.StringProp("state") == domain.EntryReady {
+				label := pipelineactions.Title(e)
+				if branch := e.StringProp("branch"); branch != "" {
+					label += " · " + branch
+				}
+				ready = append(ready, label)
+			}
+		}
+	}
+	return pipelineactions.Confirm(s, key, pipelineactions.Title(q), "", action, len(ready), strings.Join(ready, "\n"))
 }
 
 func (p *Page) steps() []page.Effect {
@@ -98,6 +123,9 @@ func (p *Page) steps() []page.Effect {
 }
 
 func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Effect {
+	confirm := func(action string, args map[string]any) []page.Effect {
+		return pipelineactions.Confirm(s, action, pipelineactions.Title(e), e.StringProp("branch"), page.Run{Action: action, Args: args})
+	}
 	switch what {
 	case "answer":
 		if d, ok := (view{b: p.data, s: s}).decision(e); ok {
@@ -119,17 +147,17 @@ func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Eff
 		if groupOf(e) == "" {
 			return say("It is closed already")
 		}
-		return []page.Effect{page.Run{Action: "queue.close", Args: map[string]any{"id": e.ID}}}
+		return confirm("queue.close", map[string]any{"id": e.ID})
 	case "hand_in_again":
 		if g := p.data.group(e); g == groupWaits {
 			if (view{b: p.data, s: s}).answerFirst(e) {
 				return say("It waits for your answer. Answer the open question first")
 			}
-			return []page.Effect{page.Run{Action: "queue.put_back", Args: map[string]any{"id": e.ID}}}
+			return confirm("queue.put_back", map[string]any{"id": e.ID})
 		} else if g != groupBack && g != groupStopped {
 			return say("It is in the queue already")
 		}
-		return []page.Effect{page.Run{Action: "queue.add", Args: p.again(e, s)}}
+		return confirm("queue.add", p.again(e, s))
 	case "its_agent":
 		if id, ok := (view{b: p.data, s: s}).agentOn(e); ok {
 			return []page.Effect{page.Attach{Pane: id, OnAgents: true}}
@@ -187,11 +215,17 @@ func (p *Page) enterOn(to target, s page.Snapshot) []page.Effect {
 	case onDo:
 		return p.command(page.Command{Name: to.ID}, s)
 	case onKey:
-		if slices.ContainsFunc(p.keys, func(k startKey) bool { return k.id == to.ID }) {
-			b, _ := s.Record(domain.Ref{Kind: "binding", ID: to.ID})
+		if at := slices.IndexFunc(p.keys, func(k startKey) bool { return k.id == to.ID }); at >= 0 {
+			b, ok := s.Record(domain.Ref{Kind: "binding", ID: to.ID})
+			if !ok || b.StringProp("action") != "pipeline.run" || b.StringProp("mode") != "normal" {
+				return nil
+			}
 			args := map[string]any{}
 			readJSON(b, "args", &args)
-			return []page.Effect{page.Bound{Action: b.StringProp("action"), Args: args}}
+			if domain.FormatValue(args["id"]) != p.keys[at].pipeline {
+				return nil
+			}
+			return pipelineactions.Start(s, args)
 		}
 	}
 	return nil

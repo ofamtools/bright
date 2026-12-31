@@ -46,6 +46,7 @@ func (d *store) FilterMode(kind string) domain.FilterModeSpec {
 	return domain.ResolveFilterMode(domain.ApplicableFilterModes(nil, kind), d.mode)
 }
 func (d *store) PaneAlive(string) bool              { return false }
+func (d *store) TaskTree() []domain.Record          { return d.recs["task"] }
 func (d *store) TaskTitle(id string) string         { return "Task " + id }
 func (d *store) Flag(id string, usual bool) bool    { return usual && id != d.off }
 func (d *store) Relations(string) []domain.Relation { return nil }
@@ -245,8 +246,24 @@ func TestARunOffersOnlyWhatCanBeDone(t *testing.T) {
 	d := newStore()
 	d.busy = []string{"waits"}
 	d.run("waits", "needs_input", time.Hour, "Waiting", page.StepResult{ID: "look", Name: "Look", Kind: "gate", Status: "needs_input"})
+	d.recs["run"][0].Props["branch"] = "fix/doors"
 	p, do := newPage(t, d)
 	do(page.Command{Name: "enter"})
+	for command, action := range map[string]string{"enter": "pipeline.advance", "stop": "pipeline.cancel"} {
+		got := do(page.Command{Name: command})
+		if len(got) != 1 {
+			t.Fatalf("%s: %v", command, got)
+		}
+		q, ok := got[0].(page.Confirm)
+		run, _ := q.Then.(page.Run)
+		if !ok || run.Action != action || run.Args["runId"] != "waits" || !strings.Contains(q.Target, "Build and check") || !strings.Contains(q.Target, "Work waits") || q.Detail != "fix/doors" || !strings.Contains(q.Body, "Look") {
+			t.Errorf("%s: %+v", command, got)
+		}
+	}
+	if _, ok := do(page.Command{Name: "note"})[0].(page.Prompt); !ok {
+		t.Error("note should prompt directly")
+	}
+	d.off = "pipelines.confirm_actions"
 	if got := do(page.Command{Name: "enter"}); fmt.Sprint(got) != fmt.Sprint([]page.Effect{page.Run{Action: "pipeline.advance", Args: map[string]any{"runId": "waits"}}}) {
 		t.Errorf("enter on the first choice: %v", got)
 	}
@@ -453,5 +470,42 @@ func TestAtWorkOrderStaysStableAcrossUpdates(t *testing.T) {
 	do(page.Settle{W: 140, H: 40})
 	if got := atWorkIDs(p); !slices.Equal(got, []string{"third", "first", "second"}) {
 		t.Fatalf("opt-out at work order = %v, want [third first second]", got)
+	}
+}
+
+func TestDirectStartsConfirmButTaskPickerAlreadyAsks(t *testing.T) {
+	for _, kind := range []string{"fixed", "again", "picker"} {
+		d := newStore()
+		if kind == "fixed" {
+			d.recs["pipeline"][0].Props["taskId"] = "door"
+		}
+		if kind == "again" {
+			d.run("door", "passed", time.Minute, "", page.StepResult{Name: "Check", Status: "passed"})
+		}
+		_, do := newPage(t, d)
+		if kind == "again" {
+			do(page.Reveal{Record: d.recs["run"][0]})
+		}
+		got := do(page.Command{Name: "again"})
+		if len(got) != 1 {
+			t.Fatalf("%s: %v", kind, got)
+		}
+		if kind == "picker" {
+			pick, ok := got[0].(page.Pick)
+			if !ok {
+				t.Fatalf("expected picker, got %v", got)
+			}
+			got = do(page.Command{Name: pick.Arg, Arg: "door"})
+		} else {
+			q, ok := got[0].(page.Confirm)
+			if !ok || q.Target != "Build and check" || !strings.Contains(q.Body, "Task door") {
+				t.Fatalf("%s: %+v", kind, got)
+			}
+			got = []page.Effect{q.Then}
+		}
+		start, ok := got[0].(page.Bound)
+		if !ok || start.Action != "pipeline.run" || start.Args["id"] != "p" || (kind == "fixed" && start.Args["taskId"] != nil) || (kind != "fixed" && start.Args["taskId"] != "door") {
+			t.Errorf("%s: %+v", kind, got)
+		}
 	}
 }

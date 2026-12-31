@@ -421,9 +421,14 @@ func (a *App) tell(id pageID, in page.Intent) bool {
 }
 
 func (a *App) do(p page.Page, in page.Intent) {
-	answer := a.hosted.dialogAnswer(p) // before Close drops the dialog
-	for _, effect := range p.Do(in, newPageSnapshot(a)) {
+	a.applyPageEffects(p, a.hosted.dialogAnswer(p), p.Do(in, newPageSnapshot(a))) // capture answer before Close
+}
+
+func (a *App) applyPageEffects(p page.Page, answer func(any), effects []page.Effect) {
+	for _, effect := range effects {
 		switch e := effect.(type) {
+		case page.Confirm:
+			a.confirmPageEffect(p, answer, e)
 		case page.Run:
 			a.runPageAction(p, e)
 		case page.Undo:

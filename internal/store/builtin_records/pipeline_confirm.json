@@ -1,0 +1,12 @@
+{
+  "settings": {
+    "pipelines.confirm_actions": {
+      "category": "pipelines",
+      "description": "Ask before advancing or stopping runs, starting pipelines directly, starting or holding queues, resuming queues, closing entries or handing them in again.",
+      "pages": ["pipelines", "queues"],
+      "title": "Confirm pipeline and queue actions",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

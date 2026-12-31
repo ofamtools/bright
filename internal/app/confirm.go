@@ -412,3 +412,14 @@ func (a *App) openRestorePicker() {
 		a.runAction("record.restore", map[string]any{"kind": kind, "id": id})
 	})
 }
+
+func (a *App) confirmPageEffect(p page.Page, answer func(any), e page.Confirm) {
+	a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{
+		Title: e.Title, TargetLabel: e.Target, TargetMeta: e.Detail, Body: e.Body,
+		ConfirmLabel: e.ConfirmLabel, CancelLabel: e.CancelLabel,
+	}), func(result any) {
+		if _, ok := result.(confirm.Accepted); ok {
+			a.applyPageEffects(p, answer, []page.Effect{e.Then})
+		}
+	})
+}
