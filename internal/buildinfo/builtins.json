@@ -1,4 +1,4 @@
-{"version":"v0.3.472",
+{"version":"v0.3.473",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -204,6 +204,7 @@
 ,{"id":"bind.dashboard.checklist_open_space","title":"open checklist","action":"ui.dashboard.focus_list","key":"space","mode":"minor.page.dashboard","when":"dashList==checklists && !dotFocused"}
 ,{"id":"bind.dashboard.composer_insert","title":"compose","action":"ui.page.command","key":"i","mode":"minor.page.dashboard","when":"dashComposer==true && !dotFocused"}
 ,{"id":"bind.dashboard.enter","title":"open or filter","action":"ui.page.command","key":"enter","mode":"minor.page.dashboard"}
+,{"id":"bind.dashboard.insert.codeform_toggle","title":"toggle code edit mode","action":"ui.page.command","key":"tab","mode":"insert","when":"page==dashboard && pageEditing && codedFormActive==true && !pasting"}
 ,{"id":"bind.dashboard.insert.save","title":"save quick add","action":"ui.page.command","key":"enter","mode":"insert","when":"page==dashboard && pageEditing && !pasting"}
 ,{"id":"bind.dashboard.paste.space","title":"paste space","action":"ui.page.command","key":"enter","mode":"paste","when":"page==dashboard && pageEditing"}
 ,{"id":"bind.dashboard.reply","title":"reply","action":"ui.dashboard.prompt_pane","key":"r","mode":"minor.page.dashboard","when":"rowPane==true"}

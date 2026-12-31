@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.473",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.471",
+  "summary": "Repairs v0.3.471: Fix CI (791482e9)",
+  "changes": [
+    {
+      "text": "Fix CI (791482e9)",
+      "look": "Tab toggles coded-form edit mode via declarative insert binding bind.dashboard.insert.codeform_toggle; fixes CI archtest and dashboard opt-out test"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.472",
   "date": "2026-12-31",
   "summary": "Two mouse modes (Buttons & Hover Action-Dots + ··· Menu) and live agent context usage",
