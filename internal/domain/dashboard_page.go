@@ -24,6 +24,13 @@ const (
 	// DashboardPaneStatusBadgeSetting shows a clear status badge pill on each row of the Panes box
 	// on the Dashboard alongside the existing gutter indicators.
 	DashboardPaneStatusBadgeSetting = "ui.dashboard_pane_status_badge"
+	// DashboardAgentTaskStatusBadgeSetting shows a high-contrast status badge pill on line 1 of
+	// each row of the Agent tasks box on the Dashboard.
+	DashboardAgentTaskStatusBadgeSetting = "ui.dashboard_agent_task_status_badge"
+	// DashboardNeedsYouIncludeAgentTasksSetting includes Agent tasks waiting on you (needs_you /
+	// blocked) in the Dashboard top 'need you' scoreboard tile alongside waiting panes and open
+	// decisions.
+	DashboardNeedsYouIncludeAgentTasksSetting = "ui.dashboard_needs_you_include_agent_tasks"
 	// DashboardSectionOrderSetting controls the order of section cards on the Dashboard as a
 	// comma-separated list of section keys. Omitted sections are appended in default fallback order.
 	DashboardSectionOrderSetting = "ui.dashboard_section_order"

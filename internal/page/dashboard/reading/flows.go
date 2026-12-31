@@ -314,11 +314,22 @@ func (x *reader) gauges(lists []list, calls []domain.AICall) []board.Gauge {
 	needs := count(board.Panes, board.NeedsYou)
 	news := count(board.Agents, board.Unread) + count(board.Questions, board.Unread)
 	waits, work := board.Agents, "agents at work"
-	if slices.ContainsFunc(lists, func(l list) bool { return l.is(board.Agents) && l.makes("agent_task") }) {
+	hasAgentTasks := slices.ContainsFunc(lists, func(l list) bool { return l.is(board.Agents) && l.makes("agent_task") })
+	if hasAgentTasks {
 		waits, work = board.Panes, "agent tasks open" // the box has requests then, and not panes
 	}
+	needYou := needs + decisions
+	needDetail := fmt.Sprintf("%d agents · %d decisions", needs, decisions)
+	if hasAgentTasks && x.flag(domain.DashboardNeedsYouIncludeAgentTasksSetting, true) {
+		agentTaskNeeds := count(board.Agents, board.NeedsYou)
+		needYou = needs + agentTaskNeeds + decisions
+		needDetail = fmt.Sprintf("%d panes · %d tasks · %d decisions", needs, agentTaskNeeds, decisions)
+		if needs == 0 && agentTaskNeeds > 0 {
+			waits = board.Agents
+		}
+	}
 	return []board.Gauge{
-		{Figure: figure(needs + decisions), Label: "need you", Detail: fmt.Sprintf("%d agents · %d decisions", needs, decisions), Tone: toneOf(needs+decisions, "gold"), Share: -1, Section: waits, Filter: board.NeedsYou},
+		{Figure: figure(needYou), Label: "need you", Detail: needDetail, Tone: toneOf(needYou, "gold"), Share: -1, Section: waits, Filter: board.NeedsYou},
 		{Figure: figure(count(board.Agents, board.Running)), Label: work, Detail: fmt.Sprintf("in %d panes", len(x.live)), Tone: toneOf(count(board.Agents, board.Running), "cyan"), Share: -1, Section: board.Agents, Filter: board.Running},
 		{Figure: figure(news), Label: "unread", Detail: fmt.Sprintf("%d agents · %d questions", count(board.Agents, board.Unread), count(board.Questions, board.Unread)), Tone: toneOf(news, "gold"), Share: -1, Section: board.Agents, Filter: board.Unread},
 		x.releaseGauge(count(board.Flows, board.Active)),

@@ -108,3 +108,37 @@ func TestAgentTasksBoxCanListTurnsInstead(t *testing.T) {
 		t.Fatalf("rows %+v", rows)
 	}
 }
+
+func TestAgentTaskRowSetsHighContrastStatusBadges(t *testing.T) {
+	want := map[domain.AgentTaskStatus]board.Pill{
+		domain.AgentTaskNeedsYou:  {Text: "needs you", Tone: "needs_input"},
+		domain.AgentTaskBlocked:   {Text: "blocked", Tone: "blocked"},
+		domain.AgentTaskWorking:   {Text: "working", Tone: "working"},
+		domain.AgentTaskInReview:  {Text: "in review", Tone: "review"},
+		domain.AgentTaskHandedIn:  {Text: "handed in", Tone: "sky"},
+		domain.AgentTaskDone:      {Text: "done", Tone: "done"},
+		domain.AgentTaskFailed:    {Text: "failed", Tone: "failed"},
+		domain.AgentTaskCancelled: {Text: "cancelled", Tone: "slate"},
+		domain.AgentTaskRequested: {Text: "requested", Tone: "slate"},
+	}
+	var recs []domain.Record
+	for status := range want {
+		recs = append(recs, domain.Record{Kind: "agent_task", ID: string(status), Props: map[string]any{
+			"title": string(status), "request": "Work on " + string(status), "agentStatus": string(status),
+		}})
+	}
+	x := &reader{snap: agentSnapshot{listSnapshot{records: recs}}, paneByID: map[string]domain.Record{}}
+	rows := x.section(x.agentTasks(), board.Query{Sizes: board.Sizes{List: 20}}).Rows
+	if len(rows) != len(want) {
+		t.Fatalf("got %d rows, want %d", len(rows), len(want))
+	}
+	for _, row := range rows {
+		status := domain.AgentTaskStatus(row.Record.ID)
+		if got, exp := row.StatusBadge, want[status]; got != exp {
+			t.Errorf("%s: StatusBadge = %+v, want %+v", status, got, exp)
+		}
+		if row.StatusBadge.Tone == "focus" || row.StatusBadge.Tone == "" {
+			t.Errorf("%s: invalid StatusBadge.Tone %q", status, row.StatusBadge.Tone)
+		}
+	}
+}

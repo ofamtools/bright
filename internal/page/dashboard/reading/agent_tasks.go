@@ -61,7 +61,11 @@ func (x *reader) agentTasks() list {
 func (x *reader) agentTaskRow(e entry) board.Row {
 	rec, status := e.rec, domain.AgentTaskStatus(e.status)
 	request := cmp.Or(strings.TrimSpace(rec.StringProp("request")), rec.Title())
-	row := board.Row{Record: rec, Pane: rec.StringProp("paneId"), Title: domain.FirstLine(request), Status: e.status, Since: e.at, Unread: e.unread, Share: -1, Done: status.Finished()}
+	row := board.Row{
+		Record: rec, Pane: rec.StringProp("paneId"), Title: domain.FirstLine(request),
+		Status: e.status, StatusBadge: agentTaskStatusBadge(status),
+		Since: e.at, Unread: e.unread, Share: -1, Done: status.Finished(),
+	}
 	row.Glyph, row.Tone = status.Look()
 	evidence, updates := domain.ParseAgentTaskEvidence(rec), domain.ParseAgentTaskUpdates(rec)
 	if n := len(evidence); n > 0 {
@@ -101,4 +105,29 @@ func (x *reader) agentTaskRow(e entry) board.Row {
 		row.Body = append(row.Body, board.Line{Text: text, Tone: tone})
 	}
 	return row
+}
+
+// agentTaskStatusBadge builds the high-contrast Line-1 status badge pill shown on Dashboard
+// Agent tasks rows.
+func agentTaskStatusBadge(status domain.AgentTaskStatus) board.Pill {
+	switch status {
+	case domain.AgentTaskNeedsYou:
+		return board.Pill{Text: "needs you", Tone: "needs_input"}
+	case domain.AgentTaskBlocked:
+		return board.Pill{Text: "blocked", Tone: "blocked"}
+	case domain.AgentTaskWorking:
+		return board.Pill{Text: "working", Tone: "working"}
+	case domain.AgentTaskInReview:
+		return board.Pill{Text: "in review", Tone: "review"}
+	case domain.AgentTaskHandedIn:
+		return board.Pill{Text: "handed in", Tone: "sky"}
+	case domain.AgentTaskDone:
+		return board.Pill{Text: "done", Tone: "done"}
+	case domain.AgentTaskFailed:
+		return board.Pill{Text: "failed", Tone: "failed"}
+	case domain.AgentTaskCancelled:
+		return board.Pill{Text: "cancelled", Tone: "slate"}
+	default:
+		return board.Pill{Text: "requested", Tone: "slate"}
+	}
 }

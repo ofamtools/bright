@@ -20,6 +20,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.dashboard_agent_task_status_badge": {
+      "category": "layout",
+      "description": "Show a high-contrast status badge pill (needs you, blocked, working, in review, handed in, done, failed, cancelled, requested) on the first line of each row in the Dashboard Agent tasks box. Off: show the faint inline status pill on the second line instead.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Agent Task Status Badge",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.dashboard_big_digits": {
       "category": "layout",
       "description": "Render Dashboard scoreboard figures as 3-row half-block big digits when a tile is wide enough. Off: use the compact single-line gauge layout.",
@@ -98,6 +108,16 @@
       ],
       "title": "Documents in Dashboard Links",
       "value": false,
+      "valueType": "bool"
+    },
+    "ui.dashboard_needs_you_include_agent_tasks": {
+      "category": "layout",
+      "description": "Include Agent tasks waiting on you (needs you / blocked) in the Dashboard top 'need you' scoreboard tile alongside waiting panes and open decisions. Off: count only waiting panes and open decisions.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Need You Includes Agent Tasks",
+      "value": true,
       "valueType": "bool"
     },
     "ui.dashboard_omni_composer": {

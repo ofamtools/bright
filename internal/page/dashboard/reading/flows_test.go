@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/dashboard/board"
 )
 
 type linkSnapshot struct {
@@ -61,4 +62,54 @@ func TestLinksLeaveOutCapturedFiles(t *testing.T) {
 			t.Errorf("documents %v: asked for %v", documents, s.asked)
 		}
 	}
+}
+
+func TestGaugeNeedYouIncludesAgentTasksAndRespectsOptOut(t *testing.T) {
+	makeReader := func(flags map[string]bool, recs []domain.Record, live []domain.Record) *reader {
+		return &reader{
+			snap:     listSnapshot{paneSnapshot: paneSnapshot{flags: flags}, records: recs},
+			live:     live,
+			paneByID: map[string]domain.Record{},
+			paneNews: map[string][]string{},
+			taskNews: map[string]int{},
+		}
+	}
+	decision := domain.Record{Kind: "decision", ID: "d1", Props: map[string]any{"title": "Pick one", "status": "open"}}
+	taskNeed := domain.Record{Kind: "agent_task", ID: "at1", Props: map[string]any{"title": "Ask", "agentStatus": "needs_you"}}
+	taskBlocked := domain.Record{Kind: "agent_task", ID: "at2", Props: map[string]any{"title": "Stuck", "agentStatus": "blocked"}}
+	taskWork := domain.Record{Kind: "agent_task", ID: "at3", Props: map[string]any{"title": "Run", "agentStatus": "working"}}
+	paneNeed := domain.Record{Kind: "pane", ID: "p1", Props: map[string]any{"title": "P1", "runStatus": "needs_input"}}
+	paneRun := domain.Record{Kind: "pane", ID: "p2", Props: map[string]any{"title": "P2", "runStatus": "running"}}
+
+	t.Run("includes agent tasks with waiting panes", func(t *testing.T) {
+		x := makeReader(nil, []domain.Record{decision, taskNeed, taskBlocked, taskWork}, []domain.Record{paneNeed, paneRun})
+		g := x.gauges([]list{x.agentTasks(), x.panes()}, nil)[0]
+		if g.Figure != "4" || g.Detail != "1 panes · 2 tasks · 1 decisions" || g.Tone != "gold" || g.Section != board.Panes || g.Filter != board.NeedsYou {
+			t.Fatalf("gauge = %+v, want figure=4 detail='1 panes · 2 tasks · 1 decisions' tone=gold section=panes filter=needs_you", g)
+		}
+	})
+
+	t.Run("targets Agent tasks card when only agent tasks wait", func(t *testing.T) {
+		x := makeReader(nil, []domain.Record{taskNeed, taskBlocked}, []domain.Record{paneRun})
+		g := x.gauges([]list{x.agentTasks(), x.panes()}, nil)[0]
+		if g.Figure != "2" || g.Detail != "0 panes · 2 tasks · 0 decisions" || g.Tone != "gold" || g.Section != board.Agents || g.Filter != board.NeedsYou {
+			t.Fatalf("gauge = %+v, want figure=2 detail='0 panes · 2 tasks · 0 decisions' tone=gold section=agents filter=needs_you", g)
+		}
+	})
+
+	t.Run("opt-out excludes agent tasks and preserves prior subtitle and target", func(t *testing.T) {
+		x := makeReader(map[string]bool{domain.DashboardNeedsYouIncludeAgentTasksSetting: false}, []domain.Record{decision, taskNeed, taskBlocked}, []domain.Record{paneRun})
+		g := x.gauges([]list{x.agentTasks(), x.panes()}, nil)[0]
+		if g.Figure != "1" || g.Detail != "0 agents · 1 decisions" || g.Tone != "gold" || g.Section != board.Panes || g.Filter != board.NeedsYou {
+			t.Fatalf("opt-out gauge = %+v, want figure=1 detail='0 agents · 1 decisions' tone=gold section=panes filter=needs_you", g)
+		}
+	})
+
+	t.Run("turns source preserves prior calculation and target", func(t *testing.T) {
+		x := makeReader(nil, []domain.Record{decision, taskNeed}, []domain.Record{paneNeed})
+		g := x.gauges([]list{x.agents(), x.panes()}, nil)[0]
+		if g.Figure != "2" || g.Detail != "1 agents · 1 decisions" || g.Tone != "gold" || g.Section != board.Agents || g.Filter != board.NeedsYou {
+			t.Fatalf("turns gauge = %+v, want figure=2 detail='1 agents · 1 decisions' tone=gold section=agents filter=needs_you", g)
+		}
+	})
 }

@@ -209,6 +209,10 @@ func (d painter) paneStatusBadgeOn() bool {
 	return d.snap == nil || d.snap.Flag(domain.DashboardPaneStatusBadgeSetting, true)
 }
 
+func (d painter) agentTaskStatusBadgeOn() bool {
+	return d.snap == nil || d.snap.Flag(domain.DashboardAgentTaskStatusBadgeSetting, true)
+}
+
 func (d painter) statusBadge(x, y, right int, pill board.Pill) int {
 	at, ok := d.at(y)
 	if !ok {
@@ -556,7 +560,8 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 		right -= 2
 	}
 	wide := rowLines(sec.ID) > 1
-	if !wide && row.StatusBadge.Text != "" && (sec.ID != board.Panes || d.paneStatusBadgeOn()) {
+	showStatusBadge := row.StatusBadge.Text != "" && ((!wide && (sec.ID != board.Panes || d.paneStatusBadgeOn())) || (sec.ID == board.Agents && d.agentTaskStatusBadgeOn()))
+	if showStatusBadge {
 		bw := textWidth(row.StatusBadge.Text) + 2
 		if right-bw-1 >= x+8 {
 			d.statusBadge(right-bw, r.Y, right, row.StatusBadge)
@@ -685,7 +690,11 @@ func (d painter) second(sec board.Section, row board.Row, x, y, right int) {
 			d.share(x, y, row)
 			x += shareCols + 2
 		}
-		for _, pill := range append([]board.Pill{{Text: strings.ReplaceAll(row.Status, "_", " "), Tone: row.Tone}}, row.Pills...) {
+		pills := row.Pills
+		if row.StatusBadge.Text == "" || !d.agentTaskStatusBadgeOn() {
+			pills = append([]board.Pill{{Text: strings.ReplaceAll(row.Status, "_", " "), Tone: row.Tone}}, row.Pills...)
+		}
+		for _, pill := range pills {
 			x = d.pill(x, y, right, pill)
 		}
 	}

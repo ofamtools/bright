@@ -184,6 +184,82 @@ func TestPaneStatusBadgeRendersOnNarrowCardsAndRespectsOptOut(t *testing.T) {
 	}
 }
 
+func TestAgentTasksStatusBadgeRendersOnLine1AndRespectsOptOut(t *testing.T) {
+	const w = 72
+	sec := board.Section{ID: board.Agents, Title: "Agent tasks", Tone: "teal", Rows: []board.Row{
+		{
+			Title: "Ship dashboard badges", Glyph: "◆", Tone: "amber", Status: "needs_you",
+			StatusBadge: board.Pill{Text: "needs you", Tone: "needs_input"},
+			Pills:       []board.Pill{{Text: "1 prompt", Tone: "violet"}},
+			Detail:      "Waiting for approval", Share: -1,
+		},
+		{
+			Title: "Fix flaky race", Glyph: "✗", Tone: "orange", Status: "blocked",
+			StatusBadge: board.Pill{Text: "blocked", Tone: "blocked"},
+			Pills:       []board.Pill{{Text: "2 prompts", Tone: "violet"}},
+			Detail:      "Needs API key", Share: 50, Count: "1/2",
+		},
+		{
+			Title: "Review PR", Glyph: "◇", Tone: "violet", Status: "in_review",
+			StatusBadge: board.Pill{Text: "in review", Tone: "review"},
+			Detail:      "Diff ready", Share: -1,
+		},
+	}}
+	renderLines := func(snap drawSnapshot) (line1, line2 []string) {
+		v := View{W: w, H: 40, Hidden: true, Places: map[string]Place{}, Section: board.Agents,
+			Board: &board.Board{Sections: []board.Section{sec}}}.Arranged()
+		scr, pal := render.NewScreen(w, 40), render.DefaultPalette()
+		scr.BeginFrame(pal.Bg)
+		v.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: w, H: 40}, Palette: pal}, snap)
+		readRow := func(y int) string {
+			var b strings.Builder
+			for x := range w {
+				cell := scr.CellAt(x, y)
+				if cell.FG == pal.Focus || cell.BG == pal.Focus || cell.BG == pal.FocusBg {
+					t.Errorf("y=%d x=%d leaked Focus color on unfocused Agent tasks card", y, x)
+				}
+				b.WriteRune(max(' ', cell.Rune))
+			}
+			return b.String()
+		}
+		for i := range sec.Rows {
+			y := HeaderRows + v.Cards[0].Y + v.Cards[0].Rows[i].Y
+			line1 = append(line1, readRow(y))
+			line2 = append(line2, readRow(y+1))
+		}
+		return line1, line2
+	}
+
+	l1, l2 := renderLines(drawSnapshot{})
+	for i, wantBadge := range []string{" needs you ", " blocked ", " in review "} {
+		if !strings.Contains(l1[i], wantBadge) {
+			t.Errorf("row %d line 1 = %q, want badge %q", i, l1[i], wantBadge)
+		}
+		if strings.Contains(l2[i], wantBadge) {
+			t.Errorf("row %d line 2 duplicated badge %q: %q", i, wantBadge, l2[i])
+		}
+		if !strings.Contains(l2[i], sec.Rows[i].Detail) {
+			t.Errorf("row %d line 2 lost detail %q: %q", i, sec.Rows[i].Detail, l2[i])
+		}
+	}
+	if !strings.Contains(l2[0], " 1 prompt ") {
+		t.Errorf("row 0 line 2 lost secondary pill: %q", l2[0])
+	}
+	if !strings.Contains(l2[1], " 2 prompts ") || !strings.Contains(l2[1], "1/2") {
+		t.Errorf("row 1 line 2 lost share/pill: %q", l2[1])
+	}
+
+	off1, off2 := renderLines(drawSnapshot{flags: map[string]bool{domain.DashboardAgentTaskStatusBadgeSetting: false}})
+	for i, wantBadge := range []string{" needs you ", " blocked ", " in review "} {
+		if strings.Contains(off1[i], wantBadge) {
+			t.Errorf("opt-out row %d line 1 still shows %q: %q", i, wantBadge, off1[i])
+		}
+		if !strings.Contains(off2[i], wantBadge) {
+			t.Errorf("opt-out row %d line 2 missing fallback status pill %q: %q", i, wantBadge, off2[i])
+		}
+	}
+}
+
 func TestChecklistTreeParityRendersCleanChromeAndDoneDivider(t *testing.T) {
 	const w = 72
 	sec := board.Section{
