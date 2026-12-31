@@ -136,6 +136,92 @@ func ToggleEffects(b audit.Binding, ok bool) []page.Effect {
 	}
 }
 
+// HasMutation reports whether effects include a binding Patch or Delete.
+func HasMutation(effects []page.Effect) bool {
+	for _, eff := range effects {
+		switch eff.(type) {
+		case page.Patch, page.Delete:
+			return true
+		}
+	}
+	return false
+}
+
+// FindBindingByID locates one non-archived binding by ID in s.
+func FindBindingByID(s page.Snapshot, id string) (audit.Binding, bool) {
+	if s == nil || id == "" {
+		return audit.Binding{}, false
+	}
+	for _, b := range audit.LoadBindings(s) {
+		if b.ID == id {
+			return b, true
+		}
+	}
+	return audit.Binding{}, false
+}
+
+// ConfirmBindingEffect builds a specific confirmation dialog for unbinding or resetting one binding.
+func ConfirmBindingEffect(s page.Snapshot, b audit.Binding, reset bool) page.Confirm {
+	isCustom := !b.Builtin || strings.HasPrefix(b.ID, "sandbox.")
+	hasDefault := false
+	if reset {
+		if h, ok := s.(page.ReleaseHistory); ok {
+			_, hasDefault = h.Default(domain.Ref{Kind: "binding", ID: b.ID})
+		}
+	}
+	exactCount := 0
+	for _, other := range audit.LoadBindings(s) {
+		if other.Key == b.Key {
+			exactCount++
+		}
+	}
+
+	var title, lead, confirmLabel, cmdName string
+	if reset {
+		cmdName = "confirm_reset"
+		confirmLabel = "Reset"
+		if isCustom && !hasDefault {
+			title = "Reset custom binding override?"
+			lead = "Remove this custom override and restore any shadowed builtin?"
+		} else {
+			title = "Reset binding to builtin default?"
+			lead = "Restore this binding to its builtin default?"
+		}
+	} else {
+		cmdName = "confirm_unbind"
+		if isCustom {
+			title = "Remove custom binding?"
+			lead = "Delete this custom binding?"
+			confirmLabel = "Remove"
+		} else {
+			title = "Disable builtin binding?"
+			lead = "Disable this builtin binding?"
+			confirmLabel = "Disable"
+		}
+	}
+
+	detail := b.Mode
+	scope := "Affects only this single binding."
+	if exactCount > 1 {
+		detail = fmt.Sprintf("%s · 1 of %d bindings on %q", b.Mode, exactCount, b.Key)
+		scope = fmt.Sprintf("Affects only this binding (1 of %d bindings on %q).", exactCount, b.Key)
+	}
+	body := fmt.Sprintf("%s\nKey: %s\nMode: %s\nAction: %s\n%s", lead, b.Key, b.Mode, b.Action, scope)
+
+	return page.Confirm{
+		Title:        title,
+		Target:       fmt.Sprintf("%s · %s", b.Key, b.Action),
+		Detail:       detail,
+		Body:         body,
+		ConfirmLabel: confirmLabel,
+		CancelLabel:  "Cancel",
+		Then: page.Bound{
+			Action: "ui.page.command",
+			Args:   map[string]any{"page": "sandbox", "command": cmdName, "arg": b.ID},
+		},
+	}
+}
+
 // BindingLineWords renders a Match as styled inline inspector words.
 func BindingLineWords(prop string, m Match) value.Field {
 	enText, enTone := "[ON] ", "emerald"

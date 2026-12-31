@@ -98,6 +98,66 @@ func drawCardHeader(sc *render.Screen, x, y, w int, card Card, pal render.Palett
 	}
 }
 
+type legendItem struct {
+	label, short string
+	status       PillStatus
+	filter       Filter
+	filterID     string
+}
+
+var legendItems = []legendItem{
+	{label: "Open", short: "Open", status: PillOpen, filter: FilterOpen, filterID: "open"},
+	{label: "Minor-only", short: "Minor", status: PillMinorOnly, filter: FilterMinorOnly, filterID: "minor"},
+	{label: "Used", short: "Used", status: PillUsed, filter: FilterUsed, filterID: "used"},
+	{label: "Warn", short: "Warn", status: PillWarn, filter: FilterClashes, filterID: "clashes"},
+	{label: "Clash", short: "Clash", status: PillClash, filter: FilterClashes, filterID: "clashes"},
+}
+
+// DrawLegend paints the clickable Color Code Legend matching pillColors 1:1 across themes.
+func DrawLegend(sc *render.Screen, r render.Rect, pal render.Palette, active Filter) {
+	if sc == nil || r.W < 8 || r.H < 1 {
+		return
+	}
+	x, y, maxX := r.X, r.Y, r.X+r.W
+
+	fullW, compactW := 8, 8
+	for _, it := range legendItems {
+		extra := 3
+		if active == it.filter {
+			extra += 2
+		}
+		fullW += render.StringWidth(it.label) + extra
+		compactW += render.StringWidth(it.short) + extra
+	}
+	compact := r.W < fullW-1
+	if r.W >= compactW-1 {
+		x = sc.DrawTruncated(x, y, maxX-x, "Legend:", pal.Muted, pal.Bg, 0) + 1
+	}
+
+	for _, it := range legendItems {
+		lbl := it.label
+		if compact {
+			lbl = it.short
+		}
+		isActive := active == it.filter
+		if isActive {
+			lbl = "● " + lbl
+		}
+		if x+render.StringWidth(lbl)+2 > maxX {
+			break
+		}
+		fg, bg, bold := pillColors(Pill{Status: it.status}, false, pal)
+		if isActive {
+			bold = true
+		}
+		x = sc.DrawBadgeHitZone(x, y, maxX, lbl, fg, bg, bold, "page", "sandbox_filter", it.filterID, int(it.filter)) + 1
+	}
+
+	if rem := maxX - x; rem >= 18 {
+		sc.DrawTruncated(x+1, y, rem-1, "click to filter", pal.Muted, pal.Bg, 0)
+	}
+}
+
 func pillColors(pl Pill, focused bool, pal render.Palette) (fg, bg vt.Color, bold bool) {
 	if focused {
 		return pal.Bg, pal.Focus, true
@@ -108,18 +168,12 @@ func pillColors(pl Pill, focused bool, pal render.Palette) (fg, bg vt.Color, bol
 	case PillWarn:
 		return pal.Amber, pal.Bg, true
 	case PillMinorOnly:
-		if pl.Upper {
-			return pal.Violet, pal.Bg, false
-		}
-		return pal.Sky, pal.Bg, false
+		return pal.Violet, pal.Bg, !pl.Upper
 	case PillUsed:
 		// Visually dimmed to show the slot is taken, while staying 100% clickable & inspectable.
 		return pal.Muted, pal.Surface, false
 	default:
-		if pl.Upper {
-			return pal.Sky, pal.Bg, false
-		}
-		return pal.Cyan, pal.Bg, true
+		return pal.Cyan, pal.Bg, !pl.Upper
 	}
 }
 

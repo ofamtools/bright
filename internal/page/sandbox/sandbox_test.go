@@ -447,11 +447,11 @@ func TestKeyBoxesCardGridTabsFilters2DNavClickSearchAndOptOut(t *testing.T) {
 		t.Fatalf("expected active Key Boxes grid after tab click, got %+v", f)
 	}
 
-	// Render Key Boxes Card Grid -> modifier toggles, filter chips, full-alphabet cards, and pills have HitZones.
+	// Render Key Boxes Card Grid -> modifier toggles, filter chips, color legend, full-alphabet cards, and pills have HitZones.
 	sc.BeginFrame(pal.Bg)
 	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 36}, Palette: pal, Live: true}, s)
 	txt := screenText(sc)
-	for _, want := range []string{"Mod:", "CMD", "All Keys", "Open", "Minor-Only", "Prefixes", "Global a–z A–Z", "Symbols", "Fn Keys"} {
+	for _, want := range []string{"Mod:", "CMD", "All Keys", "Open", "Minor-Only", "Prefixes", "Legend:", "Minor-only", "Used", "Warn", "Clash", "Global a–z A–Z", "Symbols", "Fn Keys"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("expected Key Boxes grid screen to contain %q", want)
 		}
@@ -509,6 +509,7 @@ func TestKeyBoxesCardGridTabsFilters2DNavClickSearchAndOptOut(t *testing.T) {
 	p.Do(page.Click{Kind: "sandbox_filter", ID: "used", Index: 4}, s)
 	sSearch := s
 	sSearch.search = "filter.all"
+	sSearch.flags = map[string]bool{settingConfirmDestructive: false}
 	if got := p.Facts(sSearch).Extra["selectedKey"]; got != "F a" {
 		t.Fatalf("expected search 'filter.all' to focus 'F a', got %q", got)
 	}
@@ -580,30 +581,170 @@ func TestBaseAndMinorViewsBindUnbindResetAndOptOut(t *testing.T) {
 	// Filter with search "q" -> focuses custom binding sandbox.normal.q.
 	sSearch := s
 	sSearch.search = "ui.help.open"
+	sSearch.flags = map[string]bool{settingConfirmDestructive: false}
 	p.Do(page.Settle{W: 110, H: 28, Scrolloff: 2}, sSearch)
 	// b launches ui.sandbox.bind for key q.
 	eff := p.Do(page.Command{Name: "rebind"}, sSearch)
 	if b, ok := eff[0].(page.Bound); !ok || b.Action != BindAction || b.Args["key"] != "q" {
 		t.Fatalf("expected Bound effect for key q, got %+v", eff)
 	}
-	// x deletes custom binding cleanly.
+	// x deletes custom binding cleanly (direct when confirm opt-out is false).
 	eff = p.Do(page.Command{Name: "clear"}, sSearch)
 	if del, ok := eff[0].(page.Delete); !ok || del.Ref.ID != "sandbox.normal.q" {
 		t.Fatalf("expected Delete effect for custom binding, got %+v", eff)
 	}
-	// R resets custom override cleanly.
+	// R resets custom override cleanly (direct when confirm opt-out is false).
 	eff = p.Do(page.Command{Name: "reset"}, sSearch)
 	if del, ok := eff[0].(page.Delete); !ok || del.Ref.ID != "sandbox.normal.q" {
 		t.Fatalf("expected Delete effect on reset of custom binding, got %+v", eff)
 	}
 
-	// Builtin binding disabled -> x disables via Patch, R resets to default via Patch.
+	// Builtin binding -> x disables via Patch when confirm opt-out is false.
 	sBuiltin := s
 	sBuiltin.search = "ui.motion"
+	sBuiltin.flags = map[string]bool{settingConfirmDestructive: false}
 	p.Do(page.Settle{W: 110, H: 28, Scrolloff: 2}, sBuiltin)
 	eff = p.Do(page.Command{Name: "clear"}, sBuiltin)
 	if pt, ok := eff[0].(page.Patch); !ok || pt.Ref.ID != "bind.motion.normal.down" || pt.Props["enabled"] != false {
 		t.Fatalf("expected Patch enabled=false for builtin binding, got %+v", eff)
+	}
+}
+
+func TestConfirmDestructiveUnbindResetAndNoOpSkip(t *testing.T) {
+	s := fakeSnap{
+		bindings: []domain.Record{
+			{Kind: "binding", ID: "sandbox.normal.a", Props: map[string]any{"key": "a", "mode": "normal", "action": "ui.help.open", "enabled": true, "builtin": false}},
+			{Kind: "binding", ID: "bind.task.add", Props: map[string]any{"key": "a", "mode": "minor.task", "action": "task.add", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "bind.pr.approve", Props: map[string]any{"key": "a", "mode": "minor.pr", "action": "pr.approve", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "bind.motion.down", Props: map[string]any{"key": "j", "mode": "normal", "action": "ui.motion", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "bind.disabled.k", Props: map[string]any{"key": "k", "mode": "normal", "action": "ui.up", "enabled": false, "builtin": true}},
+		},
+		defaults: map[string]domain.Builtin{
+			"bind.motion.down": {ID: "bind.motion.down", Key: "j", Mode: "normal", Action: "ui.motion"},
+			"bind.disabled.k":  {ID: "bind.disabled.k", Key: "k", Mode: "normal", Action: "ui.up"},
+		},
+	}
+
+	p := New()
+	p.Do(page.Settle{W: 140, H: 32, Scrolloff: 2}, s)
+
+	// 1. x on custom 'a' with multiple matches emits Confirm naming Key, Mode, Action, and "1 of 3 bindings on \"a\"".
+	p.Do(page.Click{Kind: "keybox_pill", ID: "a"}, s)
+	eff := p.Do(page.Command{Name: "clear"}, s)
+	if len(eff) != 1 {
+		t.Fatalf("expected 1 Confirm effect for unbind, got %+v", eff)
+	}
+	cf, ok := eff[0].(page.Confirm)
+	if !ok {
+		t.Fatalf("expected page.Confirm for destructive unbind, got %T (%+v)", eff[0], eff[0])
+	}
+	for _, want := range []string{"a", "normal", "ui.help.open", `1 of 3 bindings on "a"`} {
+		if !strings.Contains(cf.Body, want) {
+			t.Errorf("expected unbind Confirm body to contain %q, got:\n%s", want, cf.Body)
+		}
+	}
+	thenBound, ok := cf.Then.(page.Bound)
+	if !ok || thenBound.Action != "ui.page.command" || thenBound.Args["command"] != "confirm_unbind" || thenBound.Args["arg"] != "sandbox.normal.a" {
+		t.Fatalf("unexpected Confirm.Then for unbind: %+v", cf.Then)
+	}
+	// Executing the confirm callback executes the exact Delete + Status.
+	ran := p.Do(page.Command{Name: thenBound.Args["command"].(string), Arg: thenBound.Args["arg"].(string)}, s)
+	if del, ok := ran[0].(page.Delete); !ok || del.Ref.ID != "sandbox.normal.a" {
+		t.Fatalf("expected Delete for sandbox.normal.a on confirm_unbind, got %+v", ran)
+	}
+
+	// 2. R on custom override 'a' emits Confirm and confirm_reset executes Delete.
+	eff = p.Do(page.Command{Name: "reset"}, s)
+	cfR, ok := eff[0].(page.Confirm)
+	if !ok {
+		t.Fatalf("expected page.Confirm for destructive reset, got %+v", eff)
+	}
+	thenR, ok := cfR.Then.(page.Bound)
+	if !ok || thenR.Args["command"] != "confirm_reset" || thenR.Args["arg"] != "sandbox.normal.a" {
+		t.Fatalf("unexpected Confirm.Then for reset: %+v", cfR.Then)
+	}
+	ran = p.Do(page.Command{Name: thenR.Args["command"].(string), Arg: thenR.Args["arg"].(string)}, s)
+	if del, ok := ran[0].(page.Delete); !ok || del.Ref.ID != "sandbox.normal.a" {
+		t.Fatalf("expected Delete for sandbox.normal.a on confirm_reset, got %+v", ran)
+	}
+
+	// 3. No-op skip: R on builtin 'j' already at default returns Status directly (no Confirm).
+	p.Do(page.Click{Kind: "keybox_pill", ID: "j"}, s)
+	eff = p.Do(page.Command{Name: "reset"}, s)
+	if _, isConfirm := eff[0].(page.Confirm); isConfirm {
+		t.Fatalf("expected no Confirm on already-default reset, got %+v", eff)
+	}
+	if st, ok := eff[0].(page.Status); !ok || !strings.Contains(st.Text, "already at builtin default") {
+		t.Fatalf("expected already-at-default Status, got %+v", eff)
+	}
+
+	// 4. No-op skip: x on already-disabled builtin 'k' returns Status directly (no Confirm); R prompts Confirm and re-enables.
+	p.Do(page.Click{Kind: "keybox_pill", ID: "k"}, s)
+	eff = p.Do(page.Command{Name: "clear"}, s)
+	if _, isConfirm := eff[0].(page.Confirm); isConfirm {
+		t.Fatalf("expected no Confirm on already-disabled unbind, got %+v", eff)
+	}
+	eff = p.Do(page.Command{Name: "reset"}, s)
+	cfK, ok := eff[0].(page.Confirm)
+	if !ok {
+		t.Fatalf("expected Confirm on resetting disabled builtin k, got %+v", eff)
+	}
+	thenK := cfK.Then.(page.Bound)
+	ran = p.Do(page.Command{Name: thenK.Args["command"].(string), Arg: thenK.Args["arg"].(string)}, s)
+	if pt, ok := ran[0].(page.Patch); !ok || pt.Ref.ID != "bind.disabled.k" || pt.Props["enabled"] != true {
+		t.Fatalf("expected Patch enabled=true on confirm_reset for k, got %+v", ran)
+	}
+
+	// 5. No-op skip: x on open unbound key 'q' returns Status directly (no Confirm).
+	p.Do(page.Click{Kind: "keybox_pill", ID: "q"}, s)
+	eff = p.Do(page.Command{Name: "clear"}, s)
+	if st, ok := eff[0].(page.Status); !ok || !strings.Contains(st.Text, "already unbound") {
+		t.Fatalf("expected already-unbound Status without Confirm, got %+v", eff)
+	}
+}
+
+func TestColorLegendClickToggleAndOptOut(t *testing.T) {
+	s := fakeSnap{
+		bindings: []domain.Record{
+			{Kind: "binding", ID: "b.minor.a", Props: map[string]any{"key": "a", "mode": "minor.task", "action": "task.add", "enabled": true, "builtin": true}},
+		},
+	}
+
+	p := New()
+	p.Do(page.Settle{W: 160, H: 34, Scrolloff: 2}, s)
+
+	sc := render.NewScreen(160, 34)
+	pal := render.DefaultPalette()
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 34}, Palette: pal, Live: true}, s)
+	txt := screenText(sc)
+	for _, want := range []string{"Legend:", "Open", "Minor-only", "Used", "Warn", "Clash"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("expected Key Boxes grid with ui.sandbox_color_legend=true to render %q", want)
+		}
+	}
+
+	// Clicking a legend/filter pill activates Minor-Only; clicking it again toggles back to All Keys.
+	eff := p.Do(page.Click{Kind: "sandbox_filter", ID: "minor", Index: 2}, s)
+	if st, ok := eff[0].(page.Status); !ok || !strings.Contains(st.Text, "Minor-Only") {
+		t.Fatalf("expected Minor-Only filter status, got %+v", eff)
+	}
+	eff = p.Do(page.Click{Kind: "sandbox_filter", ID: "minor", Index: 2}, s)
+	if st, ok := eff[0].(page.Status); !ok || !strings.Contains(st.Text, "All Keys") {
+		t.Fatalf("expected clicking active legend filter again to toggle back to All Keys, got %+v", eff)
+	}
+
+	// Opt-out ui.sandbox_color_legend=false hides the legend and draws the ─ divider instead.
+	optOut := s
+	optOut.flags = map[string]bool{settingColorLegend: false}
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 34}, Palette: pal, Live: true}, optOut)
+	offTxt := screenText(sc)
+	if strings.Contains(offTxt, "Legend:") {
+		t.Errorf("expected ui.sandbox_color_legend=false to hide Legend, got:\n%s", offTxt)
+	}
+	if !strings.Contains(offTxt, "────────") {
+		t.Errorf("expected ui.sandbox_color_legend=false to fall back to ─ divider line")
 	}
 }
 

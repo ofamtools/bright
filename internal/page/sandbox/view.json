@@ -112,7 +112,8 @@
             "use": "box",
             "args": {"pad": [0, 1, 0, 1]},
             "children": [
-              {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}
+              {"use": "canvas", "when": "showColorLegend", "args": {"name": "legend"}},
+              {"use": "text", "when": "!showColorLegend", "args": {"text": "─", "tone": "border", "repeat": true}}
             ]
           },
           {

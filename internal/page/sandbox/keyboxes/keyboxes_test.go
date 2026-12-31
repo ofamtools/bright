@@ -278,3 +278,122 @@ func TestPillsFollowTheSimulatedModeAndPage(t *testing.T) {
 		}
 	}
 }
+
+func TestPillColorsDisambiguatedAndExclusiveFocus(t *testing.T) {
+	pal := render.DefaultPalette()
+
+	cases := []struct {
+		name     string
+		pill     Pill
+		focused  bool
+		fg, bg   any
+		wantBold bool
+	}{
+		{"open-lower", Pill{Status: PillOpen, Upper: false}, false, pal.Cyan, pal.Bg, true},
+		{"open-upper", Pill{Status: PillOpen, Upper: true}, false, pal.Cyan, pal.Bg, false},
+		{"minor-lower", Pill{Status: PillMinorOnly, Upper: false}, false, pal.Violet, pal.Bg, true},
+		{"minor-upper", Pill{Status: PillMinorOnly, Upper: true}, false, pal.Violet, pal.Bg, false},
+		{"used", Pill{Status: PillUsed}, false, pal.Muted, pal.Surface, false},
+		{"warn", Pill{Status: PillWarn}, false, pal.Amber, pal.Bg, true},
+		{"clash", Pill{Status: PillClash}, false, pal.Rose, pal.Bg, true},
+		{"focused", Pill{Status: PillOpen}, true, pal.Bg, pal.Focus, true},
+	}
+	for _, tc := range cases {
+		fg, bg, bold := pillColors(tc.pill, tc.focused, pal)
+		if fg != tc.fg || bg != tc.bg || bold != tc.wantBold {
+			t.Errorf("%s: got (%v,%v,%v), want (%v,%v,%v)", tc.name, fg, bg, bold, tc.fg, tc.bg, tc.wantBold)
+		}
+		if !tc.focused && (fg == pal.Focus || bg == pal.Focus) {
+			t.Errorf("%s: unfocused pill must never use pal.Focus", tc.name)
+		}
+	}
+
+	openUpFG, _, _ := pillColors(Pill{Status: PillOpen, Upper: true}, false, pal)
+	minorLowFG, _, _ := pillColors(Pill{Status: PillMinorOnly, Upper: false}, false, pal)
+	if openUpFG == minorLowFG {
+		t.Errorf("PillOpen uppercase and PillMinorOnly lowercase must not share foreground color %v", openUpFG)
+	}
+}
+
+func TestDrawLegendColorsHitsActiveAndNarrow(t *testing.T) {
+	pal := render.DefaultPalette()
+
+	rowText := func(sc *render.Screen, y, w int) string {
+		var b strings.Builder
+		for x := range w {
+			c := sc.CellAt(x, y)
+			if c.Width == 0 {
+				continue
+			}
+			if c.Rune == 0 {
+				b.WriteByte(' ')
+			} else {
+				b.WriteRune(c.Rune)
+			}
+		}
+		return b.String()
+	}
+
+	// Full width: all 5 legend pills match pillColors 1:1, register sandbox_filter hits, and never use pal.Focus.
+	sc := render.NewScreen(100, 3)
+	sc.BeginFrame(pal.Bg)
+	DrawLegend(sc, render.Rect{X: 0, Y: 1, W: 100, H: 1}, pal, FilterAll)
+	line := rowText(sc, 1, 100)
+	for _, want := range []string{"Legend:", "Open", "Minor-only", "Used", "Warn", "Clash"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("expected full legend to contain %q, got %q", want, line)
+		}
+	}
+	for x := range 100 {
+		c := sc.CellAt(x, 1)
+		if c.FG == pal.Focus || c.BG == pal.Focus {
+			t.Errorf("legend must never use pal.Focus at x=%d", x)
+		}
+	}
+	for _, wantHit := range []struct {
+		id     string
+		filter Filter
+		status PillStatus
+	}{
+		{"open", FilterOpen, PillOpen},
+		{"minor", FilterMinorOnly, PillMinorOnly},
+		{"used", FilterUsed, PillUsed},
+		{"clashes", FilterClashes, PillWarn},
+	} {
+		hit, ok := sc.FindHit("page", "sandbox_filter", wantHit.id, int(wantHit.filter))
+		if !ok {
+			t.Fatalf("missing sandbox_filter hit for legend %q", wantHit.id)
+		}
+		wantFG, wantBG, _ := pillColors(Pill{Status: wantHit.status}, false, pal)
+		cell := sc.CellAt(hit.Rect.X+1, hit.Rect.Y)
+		if cell.FG != wantFG || cell.BG != wantBG {
+			t.Errorf("legend %q colors = (%v,%v), want pillColors (%v,%v)", wantHit.id, cell.FG, cell.BG, wantFG, wantBG)
+		}
+	}
+
+	// Active filter indicator appears on the active legend swatch.
+	sc.BeginFrame(pal.Bg)
+	DrawLegend(sc, render.Rect{X: 0, Y: 1, W: 100, H: 1}, pal, FilterMinorOnly)
+	if activeLine := rowText(sc, 1, 100); !strings.Contains(activeLine, "● Minor-only") {
+		t.Errorf("expected active indicator on Minor-only, got %q", activeLine)
+	}
+
+	// Narrow widths compact cleanly without clipping or overflowing right bound.
+	for _, w := range []int{46, 38, 24} {
+		scN := render.NewScreen(60, 3)
+		scN.BeginFrame(pal.Bg)
+		DrawLegend(scN, render.Rect{X: 2, Y: 1, W: w, H: 1}, pal, FilterAll)
+		for x := 2 + w; x < 60; x++ {
+			if c := scN.CellAt(x, 1); c.Rune != 0 && c.Rune != ' ' {
+				t.Errorf("width %d overflowed past right edge at x=%d: %q", w, x, c.Rune)
+			}
+		}
+		got := rowText(scN, 1, 2+w)
+		if w == 46 && !strings.Contains(got, "Minor") {
+			t.Errorf("expected compact 'Minor' at width 46, got %q", got)
+		}
+		if w == 38 && strings.Contains(got, "Legend:") {
+			t.Errorf("expected tight width 38 to omit 'Legend:' prefix so swatches fit, got %q", got)
+		}
+	}
+}

@@ -24,6 +24,22 @@
       "value": "keyboxes",
       "valueType": "enum",
       "options": ["keyboxes", "capture", "actions", "base", "minor"]
+    },
+    "ui.sandbox_color_legend": {
+      "category": "input",
+      "pages": ["sandbox"],
+      "description": "Show a clickable color code legend above the Key Boxes grid in Binding Sandbox (g ;) explaining Open, Minor-only, Used, Warn, and Clash pill colors. Turn it off to show a plain divider line instead.",
+      "title": "Color Code Legend in Binding Sandbox",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.sandbox_confirm_destructive": {
+      "category": "input",
+      "pages": ["sandbox"],
+      "description": "Ask for confirmation before unbinding or resetting a keybinding in Binding Sandbox (g ;). Turn it off for immediate 1-key unbind and reset without a confirmation prompt.",
+      "title": "Confirm Before Unbinding or Resetting in Sandbox",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

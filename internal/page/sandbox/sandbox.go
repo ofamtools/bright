@@ -30,9 +30,11 @@ const (
 	// BindAction is the shell action emitted to launch the Mode -> Action picker.
 	BindAction = "ui.sandbox.bind"
 
-	settingBaseAndOverlaps = "ui.sandbox_base_and_overlaps"
-	settingKeyboxGrid      = "ui.sandbox_keybox_grid"
-	maxHistory             = 100
+	settingBaseAndOverlaps    = "ui.sandbox_base_and_overlaps"
+	settingKeyboxGrid         = "ui.sandbox_keybox_grid"
+	settingColorLegend        = "ui.sandbox_color_legend"
+	settingConfirmDestructive = "ui.sandbox_confirm_destructive"
+	maxHistory                = 100
 )
 
 // KeyEvent is an immutable captured terminal key or mouse event delivered to the Sandbox page.
@@ -84,7 +86,7 @@ func New() *Page {
 		View: viewRaw, Arrange: presenter.NewList, MinW: 32, MinH: 12, Chrome: 17, Margin: true,
 		Read: p.read, Do: p.do,
 		Painters: map[string]declarative.Painter{
-			"tabs": p.paintTabs, "filters": p.paintFilters, "keyboxGrid": p.paintKeyboxGrid,
+			"tabs": p.paintTabs, "filters": p.paintFilters, "legend": p.paintLegend, "keyboxGrid": p.paintKeyboxGrid,
 		},
 	})
 	return p
@@ -273,8 +275,7 @@ func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 			p.host.Reset()
 			return []page.Effect{page.Status{Text: "Cleared keypress history"}}
 		}
-		b, ok := p.focusedBinding(s)
-		return keyfmt.UnbindEffects(b, ok)
+		return p.confirmOrApply(s, false)
 	case "bind", "open":
 		if !p.capturing {
 			return p.bindSelected(s, true)
@@ -284,7 +285,12 @@ func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 			return p.bindSelected(s, false)
 		}
 	case "reset":
-		b, ok := p.focusedBinding(s)
+		return p.confirmOrApply(s, true)
+	case "confirm_unbind":
+		b, ok := keyfmt.FindBindingByID(s, cmd.Arg)
+		return keyfmt.UnbindEffects(b, ok)
+	case "confirm_reset":
+		b, ok := keyfmt.FindBindingByID(s, cmd.Arg)
 		return keyfmt.ResetEffects(s, b, ok)
 	case "view_next", "view_prev":
 		n := p.viewCount(s)
@@ -477,6 +483,18 @@ func (p *Page) bindSelected(s page.Snapshot, allowDrill bool) []page.Effect {
 		}
 		return []page.Effect{page.Bound{Action: BindAction, Args: map[string]any{"key": ev.Name}}}
 	}
+}
+
+func (p *Page) confirmOrApply(s page.Snapshot, reset bool) []page.Effect {
+	b, ok := p.focusedBinding(s)
+	eff := keyfmt.UnbindEffects(b, ok)
+	if reset {
+		eff = keyfmt.ResetEffects(s, b, ok)
+	}
+	if !keyfmt.HasMutation(eff) || (s != nil && !s.Flag(settingConfirmDestructive, true)) {
+		return eff
+	}
+	return []page.Effect{keyfmt.ConfirmBindingEffect(s, b, reset)}
 }
 
 func (p *Page) focusedBinding(s page.Snapshot) (audit.Binding, bool) {

@@ -131,12 +131,17 @@ func (p *Page) selectTab(id string, idx int, s page.Snapshot) []page.Effect {
 
 func (p *Page) selectFilterChip(id string, idx int, s page.Snapshot) []page.Effect {
 	if p.inKeyboxGrid(s) {
-		if f, ok := keyboxes.FilterByID(id); ok {
-			p.gridFilter = f
-		} else if idx >= 0 && idx < int(keyboxes.FilterCount) {
-			p.gridFilter = keyboxes.Filter(idx)
+		f, ok := keyboxes.FilterByID(id)
+		if !ok && idx >= 0 && idx < int(keyboxes.FilterCount) {
+			f, ok = keyboxes.Filter(idx), true
 		}
-		p.gridPillIdx, p.gridScrollY = 0, 0
+		if !ok {
+			return nil
+		}
+		if p.gridFilter == f {
+			f = keyboxes.FilterAll
+		}
+		p.gridFilter, p.gridPillIdx, p.gridScrollY = f, 0, 0
 		return []page.Effect{page.Status{Text: "Key Boxes filter -> " + keyboxes.FilterLabel(p.gridFilter)}}
 	}
 	for i, sp := range listFilters {
@@ -324,6 +329,10 @@ func (p *Page) paintFilters(at declarative.Place) {
 	}
 }
 
+func (p *Page) paintLegend(at declarative.Place) {
+	keyboxes.DrawLegend(at.Canvas.Screen, at.Rect, at.Canvas.Palette, p.gridFilter)
+}
+
 func (p *Page) paintKeyboxGrid(at declarative.Place) {
 	s := at.Snapshot
 	lay := keyboxes.ComputeLayout(keyboxes.BuildCardsWithMods(audit.LoadBindings(s), p.simContext(), p.gridFilter, p.gridMods, queryOf(s)), at.Rect.W)
@@ -337,7 +346,9 @@ func (p *Page) readKeyboxGrid(s page.Snapshot) declarative.Reading {
 		title := fmt.Sprintf(" Key Boxes · %s (%d cards · %d keys) ", keyboxes.FilterLabel(p.gridFilter), len(lay.Cards), len(lay.Pills))
 		out := []value.Field{
 			declarative.Flag("capturing", false), declarative.Flag("escPending", false),
-			declarative.Flag("keyboxGrid", true), declarative.Text("inspTitle", title),
+			declarative.Flag("keyboxGrid", true),
+			declarative.Flag("showColorLegend", s == nil || s.Flag(settingColorLegend, true)),
+			declarative.Text("inspTitle", title),
 			declarative.Text("inspLbl0", "Key"), declarative.Text("inspLbl1", "Simulate"),
 			declarative.Text("inspLbl2", "Actions"), declarative.Text("inspLbl3", "Bindings"),
 		}
