@@ -193,11 +193,10 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 			if _, inOld := oldCopy[k]; inOld {
 				continue
 			}
-			if k == "id" && domain.FormatValue(v) == current.ID {
-				continue
-			}
-			if k == "kind" && domain.FormatValue(v) == current.Kind {
-				continue
+			if k == "id" || k == "kind" {
+				if cur, _ := current.Prop(k); domain.FormatValue(v) == domain.FormatValue(cur) {
+					continue
+				}
 			}
 			if !diffValuesEqual(initialValues[k], v) {
 				patch[k] = v

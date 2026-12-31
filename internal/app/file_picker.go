@@ -89,7 +89,7 @@ func (a *App) lookForFile(dir string) {
 }
 
 func (a *App) openScopedFilePicker(rec domain.Record, dirPath string) string {
-	if a.lookForFile(dirPath); dirPath == "" || rec.Kind != "dir" {
+	if a.lookForFile(dirPath); dirPath == "" || rec.Ref().IsZero() {
 		return "File picker"
 	}
 	msg := "File picker · ⊞ " + cmp.Or(rec.Title(), filepath.Base(dirPath)) + " (" + filepick.ScopeChip(rec, a.ui.isRecordStarred(rec))[0] + ")"

@@ -831,11 +831,11 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 	} else if res.UIEffect == "ui.sandbox.open" {
 		a.openSandboxPage()
 	} else if res.UIEffect == "page.open" {
-		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "page" && rec.ID != "" {
-			a.openCustomPage(rec.ID)
-		} else {
-			a.openCustomPage(domain.FormatValue(res.Meta["pageId"])) // without one it opens the picker
+		pageID := domain.FormatValue(res.Meta["pageId"])
+		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+			pageID = rec.ID
 		}
+		a.openCustomPage(pageID) // without one it opens the picker
 	} else if res.UIEffect == "record.show" {
 		if rec, ok := res.Data.(domain.Record); ok && !rec.Ref().IsZero() {
 			a.rememberVirtualFS(rec)
@@ -843,7 +843,7 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 			a.openRecordShow(rec.Ref())
 		}
 	} else if res.UIEffect == "data.apply_query" {
-		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "query" && rec.ID != "" {
+		if rec, ok := res.Data.(domain.Record); ok && !rec.Ref().IsZero() {
 			a.reloadCache()
 			a.pushNavHistory()
 			a.openHostedPage(pageData, data.LoadQuery(rec.ID))

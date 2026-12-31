@@ -4,13 +4,11 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"sort"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/optimistic"
 	"ofam.dev/mabuchii/internal/page"
-	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/picker"
 )
 
@@ -383,90 +381,7 @@ func (a *App) openNounTailoredPicker() {
 	})
 }
 
-// openTailoredRecordEditor opens an editor tailored to rec.Kind instead of forcing every
-// record through the generic Show page or raw Data table, while preserving every property
-// on the record (zero hidden props).
+// openTailoredRecordEditor opens the universal schema-driven record form for rec.
 func (a *App) openTailoredRecordEditor(rec domain.Record) {
-	if fresh, err := a.stored(context.Background(), rec.Ref()); err == nil {
-		rec = fresh
-	}
-	var priority []form.Field
-	switch rec.Kind {
-	case "page":
-		priority = []form.Field{
-			{Name: "pinned", Label: "Pinned to Top Bar", Type: domain.PropBool, Value: rec.BoolProp("pinned")},
-			{Name: "title", Label: "Title", Type: domain.PropString, Value: rec.StringProp("title")},
-			{Name: "summary", Label: "Summary", Type: domain.PropString, Value: rec.StringProp("summary")},
-			{Name: "pageKind", Label: "Page Kind", Type: domain.PropEnum, Options: []string{"markdown", "blocks", "extension", "pane"}, Value: cmp.Or(rec.StringProp("pageKind"), "markdown")},
-			{Name: "body", Label: "Markdown Body", Type: domain.PropMarkdown, Value: rec.StringProp("body")},
-			{Name: "taskId", Label: "Task", Type: domain.PropRef, TargetKind: "task", Value: rec.StringProp("taskId")},
-			{Name: "projectId", Label: "Project", Type: domain.PropRef, TargetKind: "project", Value: rec.StringProp("projectId")},
-			{Name: "unread", Label: "Unread", Type: domain.PropBool, Value: rec.BoolProp("unread")},
-		}
-	case "noun":
-		priority = []form.Field{
-			{Name: "title", Label: "Title", Type: domain.PropString, Value: rec.StringProp("title")},
-			{Name: "plural", Label: "Plural", Type: domain.PropString, Value: rec.StringProp("plural")},
-			{Name: "icon", Label: "Icon", Type: domain.PropString, Value: rec.StringProp("icon")},
-			{Name: "color", Label: "Color", Type: domain.PropString, Value: rec.StringProp("color")},
-			{Name: "description", Label: "Description", Type: domain.PropText, Value: rec.StringProp("description")},
-			{Name: "views", Label: "Views", Type: domain.PropJSON, Value: rec.Props["views"]},
-			{Name: "properties", Label: "Properties", Type: domain.PropJSON, Value: rec.Props["properties"]},
-			{Name: "columns", Label: "Columns", Type: domain.PropJSON, Value: rec.Props["columns"]},
-		}
-	default:
-		a.openRecordForm(rec)
-		return
-	}
-
-	seen := map[string]bool{}
-	fields := make([]form.Field, 0, len(priority)+len(rec.Props)+4)
-	for _, f := range priority {
-		fields = append(fields, f)
-		seen[f.Name] = true
-	}
-	sc := a.ui.schemaFor(rec.Kind)
-	for _, ps := range sc.Properties {
-		if seen[ps.Name] {
-			continue
-		}
-		val, _ := rec.Prop(ps.Name)
-		if val == nil && ps.Default != nil {
-			val = ps.Default
-		}
-		fields = append(fields, form.Field{
-			Name:       ps.Name,
-			Label:      cmp.Or(ps.Label, ps.Name),
-			Type:       effectiveFieldType(ps, val),
-			Options:    ps.Options,
-			TargetKind: ps.TargetKind,
-			Value:      val,
-		})
-		seen[ps.Name] = true
-	}
-	extraKeys := make([]string, 0, len(rec.Props))
-	for k := range rec.Props {
-		if !seen[k] {
-			extraKeys = append(extraKeys, k)
-		}
-	}
-	sort.Strings(extraKeys)
-	for _, k := range extraKeys {
-		val := rec.Props[k]
-		fields = append(fields, form.Field{
-			Name:  k,
-			Label: k,
-			Type:  effectiveFieldType(domain.PropertySpec{Name: k}, val),
-			Value: val,
-		})
-		seen[k] = true
-	}
-	for _, coreKey := range []string{"id", "kind"} {
-		if !seen[coreKey] {
-			val, _ := rec.Prop(coreKey)
-			fields = append(fields, form.Field{Name: coreKey, Label: coreKey, Type: domain.PropString, Value: val})
-		}
-	}
-	fields = append(fields, form.Field{Name: "+add", Label: "+ Add custom property", IsAddRow: true})
-	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: 0}, false, nil)
+	a.openRecordForm(rec)
 }

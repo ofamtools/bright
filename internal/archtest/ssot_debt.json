@@ -47,31 +47,12 @@
     "internal/page/undotree/undotree.go": 1
   },
   "kindOpen": {
-    "internal/app/about.go": 1,
-    "internal/app/app_actions.go": 5,
-    "internal/app/app_launch.go": 1,
-    "internal/app/change_sets.go": 1,
-    "internal/app/file_picker.go": 1,
-    "internal/app/page_pins.go": 1,
+    "internal/app/app_actions.go": 3,
     "internal/app/project_capture.go": 1,
     "internal/app/projects.go": 5,
-    "internal/app/rule_picker.go": 1,
     "internal/app/show_page.go": 1,
-    "internal/page/agents/nested_nav.go": 1,
-    "internal/page/branches/page.go": 1,
-    "internal/page/bypane/bypane.go": 1,
-    "internal/page/bypane/nested_nav.go": 1,
-    "internal/page/dashboard/input.go": 1,
-    "internal/page/feed/feed.go": 1,
-    "internal/page/filelist/filelist.go": 1,
-    "internal/page/nouns/nouns.go": 1,
-    "internal/page/panestage/shell.go": 1,
     "internal/page/queues/commands.go": 1,
-    "internal/page/show/show.go": 1,
-    "internal/page/tasks/hub.go": 1,
-    "internal/page/topics/topics.go": 1,
-    "internal/page/usage/usage.go": 1,
-    "internal/page/whatsnew/whatsnew.go": 1
+    "internal/page/tasks/hub.go": 1
   },
   "pageKeys": {
     "internal/page/activity/activity.go": 4,

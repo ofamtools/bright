@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -353,11 +354,37 @@ func keysFirst(file *ast.File, _ []*ast.File) (sites []token.Pos) {
 	return sites
 }
 
-func testsKind(expr ast.Expr) bool {
+// nonRecordKindType reports whether typ is a UI hit-zone or file-source struct
+// whose Kind field is never a noun/record kind.
+func nonRecordKindType(typ ast.Expr) bool {
+	sel, ok := typ.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	switch ssotName(sel.X) + "." + sel.Sel.Name {
+	case "page.Click", "render.HitZone", "domain.FileSource":
+		return true
+	}
+	return false
+}
+
+func isRecordKindExpr(expr ast.Expr, nonRecord map[string]bool) bool {
+	if ssotName(expr) != "Kind" {
+		return false
+	}
+	if sel, ok := expr.(*ast.SelectorExpr); ok {
+		if id, ok := sel.X.(*ast.Ident); ok && nonRecord[id.Name] {
+			return false
+		}
+	}
+	return true
+}
+
+func testsKind(expr ast.Expr, nonRecord map[string]bool) bool {
 	for n := range ast.Preorder(expr) {
 		if cmp, ok := n.(*ast.BinaryExpr); ok && (cmp.Op == token.EQL || cmp.Op == token.NEQ) {
 			// Validation against an empty or matching kind selects no destination.
-			if ssotName(cmp.X) == "Kind" && isKindValue(cmp.Y) || ssotName(cmp.Y) == "Kind" && isKindValue(cmp.X) {
+			if isRecordKindExpr(cmp.X, nonRecord) && isKindValue(cmp.Y) || isRecordKindExpr(cmp.Y, nonRecord) && isKindValue(cmp.X) {
 				return true
 			}
 		}
@@ -397,8 +424,46 @@ func routesRecord(branch ast.Node) bool {
 	return false
 }
 
+func TestKindOpenersIgnoresClickAndCatchesRecord(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "sample.go", `package sample
+func click(in page.Click, z render.HitZone, from domain.FileSource, rec domain.Record) []page.Effect {
+	switch in.Kind {
+	case "row":
+		return openRow()
+	}
+	if z.Kind == "version" {
+		openRelease(z.ID)
+	}
+	if from.Kind == domain.FilesDirty {
+		return []page.Effect{page.Open{Ref: domain.Ref{Kind: "worktree", ID: from.ID}}}
+	}
+	switch in := any(in).(type) {
+	case page.Click:
+		if in.Kind == "artifact" {
+			return openArt()
+		}
+		if rec.Kind == "document" {
+			return []page.Effect{page.Open{Ref: rec.Ref()}}
+		}
+	}
+	switch rec.Kind {
+	case "task":
+		return []page.Effect{page.GoTo{Page: "tasks"}}
+	}
+	return nil
+}
+`, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(kindOpeners(file, nil)); got != 2 {
+		t.Errorf("found %d kindOpen sites, want 2 (only rec.Kind checks)", got)
+	}
+}
+
 // Kind also selects presentation, filtering and mouse hits. Count a branch
-// only in an opener or when it performs navigation itself.
+// only in an opener or when it performs navigation itself, ignoring Kind fields
+// on mouse hit-zones and file-source descriptors.
 func kindOpeners(file *ast.File, _ []*ast.File) (sites []token.Pos) {
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
@@ -412,27 +477,73 @@ func kindOpeners(file *ast.File, _ []*ast.File) (sites []token.Pos) {
 		opener := openVerb.MatchString(fn.Name.Name) && (fn.Name.Name == "openDotTarget" || slices.ContainsFunc(fn.Type.Params.List, func(p *ast.Field) bool {
 			return ssotName(p.Type) == "Record" || ssotName(p.Type) == "Ref"
 		}))
-		for n := range ast.Preorder(fn.Body) {
-			switch e := n.(type) {
-			case *ast.IfStmt:
-				if !testsKind(e.Cond) {
-					continue
+		nonRecord := map[string]bool{}
+		for _, p := range fn.Type.Params.List {
+			if nonRecordKindType(p.Type) {
+				for _, name := range p.Names {
+					nonRecord[name.Name] = true
 				}
-			case *ast.SwitchStmt:
-				if ssotName(e.Tag) != "Kind" {
-					continue
-				}
-			case *ast.CaseClause:
-				if !slices.ContainsFunc(e.List, testsKind) {
-					continue
-				}
-			default:
-				continue
-			}
-			if opener || routesRecord(n) {
-				sites = append(sites, n.Pos())
 			}
 		}
+		var walk func(node ast.Node, skip map[string]bool)
+		walk = func(node ast.Node, skip map[string]bool) {
+			ast.Inspect(node, func(n ast.Node) bool {
+				if n == nil {
+					return false
+				}
+				if ts, ok := n.(*ast.TypeSwitchStmt); ok {
+					if ts.Init != nil {
+						walk(ts.Init, skip)
+					}
+					var varName string
+					if assign, ok := ts.Assign.(*ast.AssignStmt); ok && len(assign.Lhs) == 1 {
+						varName = ssotName(assign.Lhs[0])
+					}
+					for _, stmt := range ts.Body.List {
+						cc, ok := stmt.(*ast.CaseClause)
+						if !ok {
+							continue
+						}
+						nextSkip := skip
+						if varName != "" {
+							isNonRec := len(cc.List) > 0
+							for _, expr := range cc.List {
+								if !nonRecordKindType(expr) {
+									isNonRec = false
+									break
+								}
+							}
+							if isNonRec || skip[varName] {
+								nextSkip = maps.Clone(skip)
+								if isNonRec {
+									nextSkip[varName] = true
+								} else {
+									delete(nextSkip, varName)
+								}
+							}
+						}
+						for _, bodyStmt := range cc.Body {
+							walk(bodyStmt, nextSkip)
+						}
+					}
+					return false
+				}
+				matched := false
+				switch e := n.(type) {
+				case *ast.IfStmt:
+					matched = testsKind(e.Cond, skip)
+				case *ast.SwitchStmt:
+					matched = isRecordKindExpr(e.Tag, skip)
+				case *ast.CaseClause:
+					matched = slices.ContainsFunc(e.List, func(expr ast.Expr) bool { return testsKind(expr, skip) })
+				}
+				if matched && (opener || routesRecord(n)) {
+					sites = append(sites, n.Pos())
+				}
+				return true
+			})
+		}
+		walk(fn.Body, nonRecord)
 	}
 	return sites
 }

@@ -10,8 +10,8 @@ import (
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/optimistic"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/agents"
-	"ofam.dev/mabuchii/internal/page/data"
 	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/picker"
@@ -635,36 +635,11 @@ func (a *App) openArtifactsPickerForFocused() {
 			Color:  colName,
 		})
 	}
-	a.openPicker("Artifacts · "+truncateTitle(scopeLabel, 32), "Enter to open / answer / copy / inspect", items, func(chosen picker.Item) {
-		art, found := byKey[chosen.ID]
-		if !found {
-			return
+	a.openPicker("Artifacts · "+truncateTitle(scopeLabel, 32), "Enter to open", items, func(chosen picker.Item) {
+		if art, found := byKey[chosen.ID]; found {
+			a.openFromPage(page.Open{Ref: art.Ref()})
 		}
-		a.actOnArtifact(art)
 	})
-}
-
-func (a *App) actOnArtifact(art domain.Record) {
-	switch art.Kind {
-	case "question", "decision":
-		a.answerQuestion(art)
-	case "document":
-		a.runAction("document.open", map[string]any{"id": art.ID})
-	case "pr":
-		a.runAction("pr.open", map[string]any{"id": art.ID})
-	case "link":
-		a.runAction("link.open", map[string]any{"id": art.ID})
-	case "service":
-		a.runAction("service.open", map[string]any{"id": art.ID})
-	case "video":
-		a.runAction("video.play", map[string]any{"id": art.ID})
-	case "snippet":
-		a.runAction("snippet.copy", map[string]any{"id": art.ID})
-	default:
-		// Jump straight to Data explorer focused on this record!
-		a.openHostedPage(pageData, data.Table())
-		a.ui.setStatus("Inspecting "+art.Ref().String(), false)
-	}
 }
 
 func (a *App) loadComposerDraft() {
