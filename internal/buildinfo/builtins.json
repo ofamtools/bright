@@ -1,4 +1,4 @@
-{"version":"v0.3.286",
+{"version":"v0.3.287",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -569,6 +569,7 @@
 ,{"id":"system.waiting_programs","title":"System: Programs That Wait on Purpose","value":"sh,bash,zsh,dash,ksh,fish,csh,tcsh,sleep,tail,caffeinate,watch,node,bun,deno,python,ruby,perl,osascript,screen,tmux,ssh,nc"}
 ,{"id":"task.cascade_archive","title":"Cascade Archive to Subtasks","value":true}
 ,{"id":"task.cascade_done","title":"Cascade Done to Subtasks","value":true}
+,{"id":"terminal.guard_agent_escape","title":"Guard Escape in live agent panes","value":true}
 ,{"id":"topics.calls_per_hour","title":"Topic Calls per Hour","value":60}
 ,{"id":"topics.harness","title":"Program That Sorts by Topic","value":"auto"}
 ,{"id":"topics.model","title":"Model That Sorts by Topic","value":"haiku"}
@@ -707,6 +708,7 @@
 ,{"id":"ui.pages_opened","title":"New Pages of Bright That You Opened","value":""}
 ,{"id":"ui.palette_contextual","title":"Contextual Command Palette Grouping","value":false}
 ,{"id":"ui.pane_list_stable_sort","title":"Stable Sort Time for Pane Lists","value":true}
+,{"id":"ui.pane_list_times","title":"Show Pane Times in the Left Rail","value":true}
 ,{"id":"ui.pane_noise_free_artifacts","title":"Noise-Free: Show Artifacts","value":false}
 ,{"id":"ui.pane_noise_free_default","title":"Noise-Free Pane View Default","value":false}
 ,{"id":"ui.pane_noise_free_input_rows","title":"Noise-Free: Terminal Rows While Attached","value":8}

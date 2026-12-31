@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.287","since":"v0.3.286",
+"settings":[
+{"what":"new","now":{"id":"terminal.guard_agent_escape","title":"Guard Escape in live agent panes","value":true}}
+,{"what":"new","now":{"id":"ui.pane_list_times","title":"Show Pane Times in the Left Rail","value":true}}
+]},
 {"version":"v0.3.286","since":"v0.3.285"},
 {"version":"v0.3.285","since":"v0.3.284"},
 {"version":"v0.3.284","since":"v0.3.283"},
