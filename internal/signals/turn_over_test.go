@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -107,12 +106,14 @@ func TestEachOfTwoMessagesKeepsItsOwnAnswer(t *testing.T) {
 	a.is("t1", map[string]any{"response": "They commit each part.", "overBy": "next", "answeredWith": ""})
 	a.is("t2", map[string]any{"promptId": "step-2", "textState": "whole", "overBy": "agent", "answeredWith": ""})
 
-	// The answer grows when the agent goes on, and holds no part twice.
+	// When the agent goes on, the follow-up becomes a linked continuation sub-turn without duplicating earlier parts.
 	a.hook("PreInvocation", map[string]any{"lastUserInput": "Not the whole thing at once"})
 	a.line("PLANNER_RESPONSE", "All parts are in.", 0)
 	a.hook("Stop", map[string]any{"fullyIdle": true})
-	if got := domain.Replies(a.get("t2").StringProp("response")); strings.Join(got, "|") != "Told them.|All parts are in." {
-		t.Errorf("replies: %q", got)
+	chain := domain.TurnChain(a.ex.paneTurns(context.Background(), "p"), a.get("t2"))
+	if len(chain) != 2 || chain[0].StringProp("response") != "Told them." || chain[1].StringProp("response") != "All parts are in." ||
+		chain[0].StringProp(domain.TurnPhaseProp) != domain.TurnPhaseStart || chain[1].StringProp(domain.TurnPhaseProp) != domain.TurnPhaseEnd {
+		t.Errorf("chain: %+v", chain)
 	}
 }
 
@@ -199,14 +200,16 @@ func TestWaitForHelpersEndsWhenNothingNewComes(t *testing.T) {
 		t.Errorf("after 61 minutes: %v", tr.Props)
 	}
 
-	// Mabuchii was away when the agent went on: the new text is in the file only.
+	// Mabuchii was away when the agent went on: the new text is in the file only and splits into a child sub-turn.
 	prompt("b", "and now the second one")
 	stop("b", "Started.")
 	time.Sleep(2 * time.Millisecond)
 	talk.Answer("m3", "It is up.")
 	tr := after(time.Second)
-	if got := domain.Replies(tr.StringProp("response")); strings.Join(got, "|") != "Started.|It is up." || tr.BoolProp("hookOpen") {
-		t.Errorf("newer text: %v", tr.Props)
+	chain := domain.TurnChain(p.ex.paneTurns(ctx, "p"), tr)
+	if len(chain) != 2 || chain[0].StringProp("response") != "Started." || chain[1].StringProp("response") != "It is up." ||
+		chain[0].BoolProp("hookOpen") || chain[1].BoolProp("hookOpen") {
+		t.Errorf("newer text chain: %+v", chain)
 	}
 
 	// The setting is off. Then the person stops the agent that woke up, before it says anything.

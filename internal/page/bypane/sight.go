@@ -11,19 +11,19 @@ import (
 // sight is all that the right side is made of, besides the time. While it is the same, what was worked out
 // from it still holds, so a frame in which nothing happened works out nothing.
 type sight struct {
-	load, w, h, artIdx                                                        int
-	pane, side, stop, badge, doc, topic, chip, row, more, counted             string
-	stageTab                                                                  string
-	mine, drawer, zoom, allowed, nested, hideRail, talkZoom, convoZoomAllowed bool
-	read, story                                                               talk.Kept
-	pal                                                                       render.Palette
+	load, w, h, artIdx, accordionRev                                                       int
+	pane, side, stop, badge, doc, topic, chip, row, more, counted                          string
+	stageTab                                                                               string
+	mine, drawer, zoom, allowed, nested, hideRail, talkZoom, convoZoomAllowed, accordionOn bool
+	read, story                                                                            talk.Kept
+	pal                                                                                    render.Palette
 }
 
 // seen is a number that changes with the sight.
 func (p *Page) seen() int {
 	now := sight{
-		p.reloadSeq, p.lastW, p.lastH, p.shell.ArtIdx(), p.paneID, p.side, p.stop, p.badge, p.doc, p.topic, p.chip, p.row, p.more, p.counted,
-		p.shell.Tab(), p.mine, p.drawerOpen, p.drawerZoom, p.drawerAllowed, p.nestedOn, p.hideRail, p.talkZoom, p.convoZoomAllowed, p.read.Keep(), p.story.Keep(), p.pal,
+		p.reloadSeq, p.lastW, p.lastH, p.shell.ArtIdx(), p.accordionRev, p.paneID, p.side, p.stop, p.badge, p.doc, p.topic, p.chip, p.row, p.more, p.counted,
+		p.shell.Tab(), p.mine, p.drawerOpen, p.drawerZoom, p.drawerAllowed, p.nestedOn, p.hideRail, p.talkZoom, p.convoZoomAllowed, p.accordionActive(), p.read.Keep(), p.story.Keep(), p.pal,
 	}
 	if now != p.sight {
 		p.sight = now
@@ -53,7 +53,14 @@ func (p *Page) shown() []talk.Exchange {
 
 // bodyIn lays out an exchange in w columns.
 func (p *Page) bodyIn(w int) func(talk.Exchange) []talk.Line {
-	return func(ex talk.Exchange) []talk.Line { return p.laid.Body(ex, p.look(), p.reloadSeq, w, p.pal) }
+	return func(ex talk.Exchange) []talk.Line {
+		if p.accordionActive() {
+			if chain := p.chainFor(ex); len(chain) > 1 {
+				return talk.AccordionBody(chain, p.accordionExpanded, p.look(), w, p.pal)
+			}
+		}
+		return p.laid.Body(ex, p.look(), p.reloadSeq, w, p.pal)
+	}
 }
 
 const dotsFrom = 10 // columns of a title that its dots leave free

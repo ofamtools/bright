@@ -37,6 +37,9 @@ func CutShort(text string) bool { return strings.HasSuffix(strings.TrimSpace(tex
 // Missing reports whether the copy of a finished turn for reading has more, or less, than is
 // stored: the agent's file has more text, or the answer is with another turn.
 func Missing(turn domain.Record) bool {
+	if strings.TrimSpace(turn.StringProp(domain.TurnParentIDProp)) != "" {
+		return false
+	}
 	if turn.StringProp(domain.AnsweredWithProp) != "" {
 		return true
 	}
@@ -52,6 +55,9 @@ func Missing(turn domain.Record) bool {
 // Live reports whether an unfinished turn can read the agent's latest non-final response
 // directly from its saved conversation file.
 func Live(turn domain.Record) bool {
+	if strings.TrimSpace(turn.StringProp(domain.TurnParentIDProp)) != "" {
+		return false
+	}
 	return domain.UnfinishedStatus(turn.StringProp("status")) && transcript.Saves(turn.StringProp("harness"))
 }
 
@@ -84,6 +90,9 @@ func Answered(ctx context.Context, st *store.Store, turns []domain.Record) []dom
 		allowHarnesses = rec.StringProp("value")
 	}
 	for i, turn := range out {
+		if strings.TrimSpace(turn.StringProp(domain.TurnParentIDProp)) != "" {
+			continue
+		}
 		if domain.SeveralReplies(turn.StringProp("response")) && !domain.MatchesHarnessList(turn.StringProp("harness"), allowHarnesses) {
 			if &out[0] == &turns[0] { // not the slice of the caller
 				out = append([]domain.Record(nil), out...)
@@ -192,7 +201,13 @@ func (f *Finder) whole(turn domain.Record) (copied domain.Record, own bool) {
 	}
 	x := found.Exchange()
 	copied.Props["prompt"], copied.Props["promptSource"] = x.Prompt(), domain.FromTranscript
-	switch answer := latestExchangeText(x); {
+	answer := latestExchangeText(x)
+	if domain.TurnPhase(turn) == domain.TurnPhaseStart {
+		if replies := domain.Replies(answer); len(replies) > 0 {
+			answer = replies[0]
+		}
+	}
+	switch {
 	case answer != "":
 		copied.Props["response"], copied.Props["captureSource"] = answer, domain.FromTranscript
 	case !domain.AnswerFromAgent(turn) && turn.StringProp("response") != "":

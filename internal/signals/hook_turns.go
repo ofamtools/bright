@@ -1,6 +1,7 @@
 package signals
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -133,7 +134,36 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		if ev.step == stepFailure && before != "" {
 			ev.Response = ""
 		}
+		splitOn := e.splitContinuations(ctx)
+		if ev.Response != "" && splitOn && hasOwnAnswer(target) {
+			chain := domain.TurnChain(turns, target)
+			if newReplies := filterNewReplies(chain, ev.Response); len(newReplies) > 0 {
+				childStatus := finishedTurnStatus(target, "answered")
+				if ev.State != "" {
+					childStatus = domain.TurnStatus("working", ev.State, 0)
+				}
+				childID, _ := e.appendContinuationTurns(ctx, turns, target, newReplies, continuationSpec{
+					captureSource: domain.FromHook,
+					status:        childStatus,
+					hookEvent:     ev.Event,
+					end:           ending{open: ev.background, final: ev.final},
+					last:          last,
+					extra:         patch,
+				})
+				e.settleOtherHookTurns(ctx, turns, target, owners, ended, ev.Response)
+				return cmp.Or(childID, target.ID), true
+			}
+			// Duplicate continuation text: update lifecycle state only without duplicating response.
+			ev.Response = ""
+		}
+		var splitTail []string
 		if ev.Response != "" {
+			if splitOn && !hasOwnAnswer(target) {
+				if replies := domain.Replies(ev.Response); len(replies) > 1 {
+					ev.Response = clipHookText(replies[0])
+					splitTail = replies[1:]
+				}
+			}
 			patch["response"] = clipHookText(domain.JoinAnswers(before, ev.Response))
 			if joined := patch["response"].(string); joined != before {
 				patch[domain.ReplyTimesProp] = domain.AddReplyTime(target, e.now())
@@ -148,37 +178,29 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		if domain.PromptFromAgent(target) && (before != "" || ev.Response != "") {
 			e.markWhole(patch)
 		}
-		// The tool works on one prompt at a time, so a prompt that it took in on the way
-		// is answered with this one. Its own answer still finds it, if there is one.
-		for _, tr := range turns {
-			if tr.ID == target.ID {
-				continue
+		if len(splitTail) > 0 {
+			patch[domain.TurnPhaseProp] = domain.TurnPhaseStart
+			patch[domain.HookOpenProp] = false
+			patch[domain.OverByProp] = domain.OverByNext
+		}
+		e.settleOtherHookTurns(ctx, turns, target, owners, ended, ev.Response)
+		if len(splitTail) > 0 {
+			if updated, err := e.patchTurn(ctx, target, patch); err == nil {
+				target = updated
 			}
-			lost := owners.lost(tr)
-			if ended.before(tr) && !lost {
-				continue // it has its own answer, or none yet
+			childStatus := finishedTurnStatus(target, "answered")
+			if ev.State != "" {
+				childStatus = domain.TurnStatus("working", ev.State, 0)
 			}
-			patch := map[string]any{}
-			if lost {
-				patch["status"], patch[domain.TextStateProp] = "idle", domain.TextScreen
-			}
-			if tr.BoolProp(domain.HookOpenProp) {
-				patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByNext
-			}
-			open := tr.StringProp(domain.TextStateProp) == domain.TextOpen
-			switch {
-			case hasOwnAnswer(tr):
-				if open && len(patch) > 0 {
-					e.markWhole(patch)
-				}
-			case !lost && owners.sameRun(tr, target) && tr.StringProp(domain.AnsweredWithProp) == "" && ev.Response != "":
-				answeredWith(patch, target.ID)
-				patch[domain.OverByProp] = domain.OverByNext
-				e.markWhole(patch)
-			}
-			if len(patch) > 0 {
-				_, _ = e.patchTurn(ctx, tr, patch)
-			}
+			childID, _ := e.appendContinuationTurns(ctx, turns, target, splitTail, continuationSpec{
+				captureSource: domain.FromHook,
+				status:        childStatus,
+				hookEvent:     ev.Event,
+				end:           ending{open: ev.background, final: ev.final},
+				last:          last,
+				extra:         patch,
+			})
+			return cmp.Or(childID, target.ID), true
 		}
 	case stepInterrupt, stepEnd:
 		patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByAgent
@@ -208,7 +230,8 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 		}
 		return resume()
 	}
-	repeated := hasCurrent && !otherSession && current.StringProp("prompt") == text
+	currentPrompt, _ := domain.StripContinuedPrefix(current.StringProp("prompt"))
+	repeated := hasCurrent && !otherSession && currentPrompt == text
 	typed, found := typedTurn(turns, text, e.now())
 	for waited := time.Duration(0); !found && waited < typedTurnWait; waited += typedTurnPoll {
 		time.Sleep(typedTurnPoll)
@@ -336,7 +359,10 @@ func answeredTurn(turns []domain.Record, ev HookEvent) (domain.Record, bool) {
 	asked := typedPrompt(ev.Prompt)
 	for _, same := range []func(domain.Record) bool{
 		func(tr domain.Record) bool { return ev.PromptID != "" && tr.StringProp("promptId") == ev.PromptID },
-		func(tr domain.Record) bool { return asked != "" && tr.StringProp("prompt") == asked },
+		func(tr domain.Record) bool {
+			prompt, _ := domain.StripContinuedPrefix(tr.StringProp("prompt"))
+			return asked != "" && prompt == asked
+		},
 	} {
 		for _, tr := range slices.Backward(turns) {
 			if domain.PromptFromAgent(tr) && same(tr) {
@@ -390,11 +416,48 @@ func typedTurn(turns []domain.Record, text string, now time.Time) (domain.Record
 }
 
 func promptTitle(text string) string {
+	text, _ = domain.StripContinuedPrefix(text)
 	line, _, _ := strings.Cut(text, "\n")
 	if r := []rune(strings.TrimSpace(line)); len(r) > 64 {
 		return string(r[:63]) + "…"
 	} else {
 		return string(r)
+	}
+}
+
+// settleOtherHookTurns closes or links earlier turns that ran alongside target, skipping
+// sibling turns in target's own continuation chain.
+func (e *Extractor) settleOtherHookTurns(ctx context.Context, turns []domain.Record, target domain.Record, owners *owners, ended *stopped, response string) {
+	rootID := domain.TurnRootID(target)
+	for _, tr := range turns {
+		if tr.ID == target.ID || domain.TurnRootID(tr) == rootID {
+			continue
+		}
+		lost := owners.lost(tr)
+		if ended.before(tr) && !lost {
+			continue // it has its own answer, or none yet
+		}
+		patch := map[string]any{}
+		if lost {
+			patch["status"], patch[domain.TextStateProp] = "idle", domain.TextScreen
+		}
+		if tr.BoolProp(domain.HookOpenProp) {
+			patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByNext
+		}
+		open := tr.StringProp(domain.TextStateProp) == domain.TextOpen
+		switch {
+		case hasOwnAnswer(tr):
+			if open && len(patch) > 0 {
+				e.markWhole(patch)
+			}
+		case !lost && owners.sameRun(tr, target) && tr.StringProp(domain.AnsweredWithProp) == "" && response != "":
+			answeredWith(patch, target.ID)
+			patch[domain.OverByProp] = domain.OverByNext
+			e.markWhole(patch)
+		}
+		if len(patch) > 0 {
+			_, _ = e.patchTurn(ctx, tr, patch)
+		}
 	}
 }
 

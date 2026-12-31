@@ -24,20 +24,23 @@ import (
 // Card is the 70%x70% expanded card/pane modal with its independent 3-view cycle
 // (Summary / Turns / Live PTY), zoom toggle, and side-shell focus.
 type Card struct {
-	previews    page.Previews[previewKey, modalPreview]
-	host        *declarative.Host
-	page        *Page
-	ref         domain.Ref
-	history     []domain.Record
-	turnPane    string
-	turnVersion int64
-	view        int
-	scroll      int
-	atEnd       bool
-	focusShell  bool
-	zoom        bool
-	leader      bool
-	lastW       int
+	previews          page.Previews[previewKey, modalPreview]
+	host              *declarative.Host
+	page              *Page
+	ref               domain.Ref
+	history           []domain.Record
+	turnPane          string
+	turnVersion       int64
+	view              int
+	scroll            int
+	atEnd             bool
+	focusShell        bool
+	zoom              bool
+	leader            bool
+	lastW             int
+	accordionSet      bool
+	accordionOn       bool
+	accordionExpanded map[string]bool
 }
 
 func newCard(p *Page) *Card {
@@ -168,6 +171,9 @@ func (m *Card) resetState() {
 	m.focusShell = false
 	m.zoom = false
 	m.leader = false
+	m.accordionSet = false
+	m.accordionOn = false
+	m.accordionExpanded = nil
 }
 
 func markReadEffects(rec domain.Record, base ...page.Effect) []page.Effect {
@@ -191,6 +197,9 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		m.focusShell = false
 		m.zoom = false
 		m.leader = false
+		m.accordionSet = false
+		m.accordionOn = false
+		m.accordionExpanded = nil
 		m.page.setExpanded(rec.ID, true)
 		cycleHint := ""
 		if m.viewCount(rec, s) > 1 {
@@ -264,6 +273,10 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				m.scroll = 0
 				m.atEnd = false
 			}
+		case "accordion_toggle":
+			m.toggleAccordion(s)
+		case "accordion":
+			m.toggleAccordionTurn(in.ID)
 		}
 	case page.Wheel:
 		curView := m.effectiveView(rec, s)
@@ -523,6 +536,15 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 	v0Show := fitView("1 Answer")
 	v1Show := count > 1 && fitView("2 Turns")
 	v2Show := count > 2 && fitView("3 PTY")
+	accordionOn := m.accordionActive(s)
+	accLabel := accordionPillLabel(accordionOn)
+	showAccordion := false
+	if curView == viewSummary && len(m.turnChain(rec, s)) > 1 {
+		if w := runewidth.StringWidth(accLabel); vx+w <= iw {
+			vx += w + 1
+			showAccordion = true
+		}
+	}
 	cycleK := page.ActionKeyIn(s, "turn.cycle_view", "minor.turn", "f")
 	starHint := page.Hint("star", page.ActionKey(s, "record.toggle_star", "*"))
 	replyHint := page.Hint("reply", page.ActionKeyIn(s, "turn.reply", "minor.turn", "r"))
@@ -573,13 +595,17 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 		declarative.Flag("v0Show", v0Show), declarative.Flag("v0", curView == 0),
 		declarative.Flag("v1Show", v1Show), declarative.Flag("v1", curView == 1),
 		declarative.Flag("v2Show", v2Show), declarative.Flag("v2", curView == 2),
+		declarative.Flag("showAccordion", showAccordion),
+		declarative.Flag("accordionOn", accordionOn),
+		declarative.Text("accordionLabel", accLabel),
 		declarative.Text("viewHint", viewHint), declarative.Text("footer", footer),
 	}
 }
 
 func (m *Card) paintViewHits(at declarative.Place) {
 	count := expandedViewCount
-	if rec, ok := m.record(at.Snapshot); ok {
+	rec, ok := m.record(at.Snapshot)
+	if ok {
 		count = m.viewCount(rec, at.Snapshot)
 	}
 	vx, maxX := at.Rect.X, at.Rect.X+at.Rect.W
@@ -595,6 +621,15 @@ func (m *Card) paintViewHits(at declarative.Place) {
 			Rect: render.Rect{X: vx, Y: at.Rect.Y, W: w, H: 1}, Scope: "modal", Kind: "view", ID: lbl, Index: i,
 		})
 		vx += w + 1
+	}
+	if ok && m.effectiveView(rec, at.Snapshot) == viewSummary && len(m.turnChain(rec, at.Snapshot)) > 1 {
+		accLabel := accordionPillLabel(m.accordionActive(at.Snapshot))
+		w := runewidth.StringWidth(accLabel)
+		if vx+w <= maxX {
+			at.Canvas.Screen.AddHit(render.HitZone{
+				Rect: render.Rect{X: vx, Y: at.Rect.Y, W: w, H: 1}, Scope: "modal", Kind: "accordion_toggle", ID: rec.ID,
+			})
+		}
 	}
 }
 
@@ -640,7 +675,13 @@ func (m *Card) paintModalBody(at declarative.Place) {
 			scroll := max(0, min(m.scroll, max(0, len(lines)-avail)))
 			shown := min(avail, len(lines)-scroll)
 			for row := 0; row < shown; row++ {
-				lines[scroll+row].DrawOn(c.Screen, mainBody.X, rowY+row, mainBody.W, pal.Surface, pal.Blue, pal)
+				line := lines[scroll+row]
+				line.DrawOn(c.Screen, mainBody.X, rowY+row, mainBody.W, pal.Surface, pal.Blue, pal)
+				if kind, id := line.Hit(); kind != "" {
+					c.Screen.AddHit(render.HitZone{
+						Rect: render.Rect{X: mainBody.X, Y: rowY + row, W: mainBody.W, H: 1}, Scope: "modal", Kind: kind, ID: id,
+					})
+				}
 			}
 			c.Screen.DrawScrollBadge(mainBody.X+mainBody.W, rowY, scroll, shown, len(lines), pal, pal.Surface)
 			rowY += shown
@@ -748,7 +789,10 @@ func (v modalPreview) conversation() []turnViewLine { return v.turns }
 func (m *Card) body(rec domain.Record, width int, pal render.Palette, s page.Snapshot) (modalPreview, bool) {
 	closed := skipClosedPaneView(s) && isClosedPane(rec, s)
 	conversation := m.effectiveView(rec, s) == viewTurns
-	key := previewKey{ref: rec.Ref(), width: width, pal: pal, conversation: conversation}
+	key := previewKey{
+		ref: rec.Ref(), width: width, pal: pal, conversation: conversation,
+		accordion: m.accordionActive(s), expanded: expandedAccordionKey(m.accordionExpanded),
+	}
 	format := func(frozen page.Snapshot) modalPreview {
 		if conversation {
 			turns := turnsForCard(rec, frozen)
@@ -759,10 +803,10 @@ func (m *Card) body(rec domain.Record, width int, pal render.Palette, s page.Sna
 		}
 		switch rec.Kind {
 		case "turn":
-			return modalPreview{talkLines: summaryTalkLines(rec, width, pal, frozen)}
+			return modalPreview{talkLines: m.summaryLines(rec, width, pal, frozen)}
 		case "pane":
 			if turns := turnsForCard(rec, frozen); len(turns) > 0 {
-				return modalPreview{talkLines: summaryTalkLines(turns[0], width, pal, frozen)}
+				return modalPreview{talkLines: m.summaryLines(turns[0], width, pal, frozen)}
 			}
 			tail := frozen.RecentLines(rec.ID, paneTailLines)
 			if len(tail) == 0 {

@@ -47,6 +47,9 @@ func (from Senders) Exchange(s page.Snapshot, turn domain.Record) Exchange {
 // of looks only at how the text begins, so what the record holds of it is enough.
 func (from Senders) of(s page.Snapshot, turn domain.Record) string {
 	text := strings.TrimSpace(turn.StringProp("prompt"))
+	if stripped, ok := domain.StripContinuedPrefix(text); ok {
+		text = stripped
+	}
 	if rest, ok := strings.CutPrefix(text, "[From "); ok {
 		if name, _, closed := strings.Cut(rest, "]"); closed && len(name) < 80 {
 			id, role, _ := strings.Cut(name, ",")

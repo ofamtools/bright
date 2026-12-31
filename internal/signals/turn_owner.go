@@ -79,12 +79,15 @@ func (o *owners) of(turn domain.Record, session string, x transcript.Exchange) s
 	if x.With() != "" {
 		with = o.turnOf(session, x.With())
 	}
+	rootID := domain.TurnRootID(turn)
 	for _, tr := range slices.Backward(o.turns) {
 		switch {
 		case tr.ID == turn.ID:
 			if with == "" || fromHook(turn) && x.Run() != "" && !o.given(with, x.Run(), text) {
 				return ""
 			}
+		case domain.TurnRootID(tr) == rootID:
+			continue
 		case tr.ID == with && o.has(tr, text):
 			return with
 		case fromHook(turn) && o.inRun(tr, x.Run()) && (o.has(tr, text) || o.writes(tr, text)):

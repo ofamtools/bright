@@ -48,6 +48,26 @@
       {
         "name": "transcriptPath",
         "type": "file"
+      },
+      {
+        "name": "parentId",
+        "targetKind": "turn",
+        "type": "ref"
+      },
+      {
+        "default": "single",
+        "name": "turnPhase",
+        "options": [
+          "single",
+          "start",
+          "update",
+          "end"
+        ],
+        "type": "enum"
+      },
+      {
+        "name": "replyIndex",
+        "type": "int"
       }
     ]
   },
@@ -58,6 +78,13 @@
       "title": "End of a Waiting Turn (min)",
       "value": 60,
       "valueType": "int"
+    },
+    "signals.turn_split_continuations": {
+      "category": "automation",
+      "description": "On: when an agent sends follow-up progress updates or continuations for the same prompt, store each continuation as its own linked sub-turn (parentId, turnPhase start/update/end, ==CONTINUED== prompt prefix) with a fresh unread indicator. Off: append continuations onto the original turn as one concatenated response.",
+      "title": "Split Turn Continuations into Sub-Turns",
+      "value": true,
+      "valueType": "bool"
     },
     "signals.turn_text": {
       "category": "automation",
@@ -116,6 +143,17 @@
       "unit": "MB",
       "value": 16,
       "valueType": "int"
+    },
+    "turns.thread_accordion_view": {
+      "category": "feed",
+      "description": "On: when viewing a turn that belongs to a split continuation chain, show the original prompt once, collapse intermediate sub-turns into expandable accordion rows between the prompt and final response, and render the final response below. Off: show each sub-turn individually when paging.",
+      "pages": [
+        "feed",
+        "by_pane"
+      ],
+      "title": "Accordion Thread View for Split Turns",
+      "value": false,
+      "valueType": "bool"
     }
   }
 }

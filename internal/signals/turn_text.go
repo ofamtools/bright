@@ -87,13 +87,15 @@ func (e *Extractor) settle(ctx context.Context, paneID string, end *ending) {
 			e.mirrorPaneSession(ctx, paneID, patch)
 			session := patch["sessionId"].(string)
 			owners.note(session, x.ID(), tr.ID)
+			var splitReplies []string
 			if id := owners.of(tr, session, x); id == "" {
-				e.keepAnswer(patch, tr, x)
+				splitReplies = e.keepAnswer(ctx, turns, patch, tr, x)
 			} else if !hasOwnAnswer(tr) {
 				answeredWith(patch, id)
 			}
 			e.markWhole(patch)
-			switch last := found.Last(); {
+			last := found.Last()
+			switch {
 			case over:
 				patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByPane
 			case end != nil || !last:
@@ -102,6 +104,30 @@ func (e *Extractor) settle(ctx context.Context, paneID string, end *ending) {
 				patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByQuiet
 			default:
 				patch[domain.HookOpenProp] = false
+			}
+			if len(splitReplies) > 0 {
+				patch[domain.HookOpenProp] = false
+				patch[domain.OverByProp] = domain.OverByNext
+				if now, err := e.patchTurn(ctx, tr, patch); err == nil {
+					owners.changed(now)
+					tr = now
+				}
+				childEnd := ending{}
+				if end != nil {
+					childEnd = *end
+				}
+				if over || quiet {
+					childEnd.open = false
+				}
+				_, created := e.appendContinuationTurns(ctx, turns, tr, splitReplies, continuationSpec{
+					captureSource: domain.FromTranscript,
+					status:        finishedTurnStatus(tr, "answered"),
+					end:           childEnd,
+					last:          last,
+					extra:         patch,
+				})
+				turns = append(turns, created...)
+				continue
 			}
 		case waits && over:
 			patch = waitedLongEnough(tr, domain.OverByPane)
@@ -143,12 +169,36 @@ func (e *Extractor) mirrorPaneSession(ctx context.Context, paneID string, ptr ma
 	}
 }
 
-func (e *Extractor) keepAnswer(patch map[string]any, turn domain.Record, x transcript.Exchange) {
+func (e *Extractor) keepAnswer(ctx context.Context, turns []domain.Record, patch map[string]any, turn domain.Record, x transcript.Exchange) []string {
 	if turn.StringProp(domain.AnsweredWithProp) != "" && x.Answer() != "" {
 		patch[domain.AnsweredWithProp] = ""
 	}
 	if x.Answer() == "" || !readsStored(turn) && !x.ByRest() {
-		return
+		return nil
+	}
+	if e.splitContinuations(ctx) {
+		replies := domain.Replies(x.Answer())
+		if len(replies) == 0 {
+			return nil
+		}
+		chain := domain.TurnChain(turns, turn)
+		if hasOwnAnswer(turn) {
+			return filterNewReplies(chain, x.Answer())
+		}
+		patch["response"] = clipHookText(replies[0])
+		patch["captureSource"] = domain.FromTranscript
+		patch[domain.ReplyTimesProp] = domain.AddReplyTime(turn, x.End())
+		if len(replies) > 1 {
+			patch[domain.TurnPhaseProp] = domain.TurnPhaseStart
+			var extra []string
+			for _, reply := range replies[1:] {
+				if !chainHasReply(chain, reply) && reply != replies[0] && !slices.Contains(extra, reply) {
+					extra = append(extra, reply)
+				}
+			}
+			return extra
+		}
+		return nil
 	}
 	before := ""
 	if hasOwnAnswer(turn) {
@@ -161,9 +211,10 @@ func (e *Extractor) keepAnswer(patch map[string]any, turn domain.Record, x trans
 		}
 	}
 	if text = clipHookText(text); text == before {
-		return
+		return nil
 	}
 	patch["response"], patch["captureSource"], patch[domain.ReplyTimesProp] = text, domain.FromTranscript, domain.AddReplyTime(turn, x.End())
+	return nil
 }
 
 func (e *Extractor) quietTooLong(ctx context.Context, turn domain.Record, changed time.Time) bool {

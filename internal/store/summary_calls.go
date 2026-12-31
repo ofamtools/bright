@@ -95,6 +95,7 @@ func (s *Store) TurnsToSummarize(ctx context.Context, since, now time.Time, limi
 		WHERE r.kind='turn' AND r.updated_at>=?1 AND r.created_at>=?1
 			AND json_extract(r.props_json,'$.textState')='whole' AND COALESCE(TRIM(json_extract(r.props_json,'$.summary')),'')=''
 			AND COALESCE(json_extract(r.props_json,'$.archived'),0)=0
+			AND COALESCE(json_extract(r.props_json,'$.turnPhase'),'')<>'update'
 			AND (c.turn_id IS NULL OR c.made=0 AND c.failed<?2 AND COALESCE(c.failed_at,'')<?3 AND COALESCE(c.empty_at,'')<r.updated_at)
 		ORDER BY COALESCE(c.tries,0), r.created_at, r.id LIMIT ?4`,
 		since.UTC().Format(time.RFC3339Nano), summaryTries, now.Add(-summaryTryAgain).UTC().Format(checkTime), limit)
@@ -112,6 +113,7 @@ func (s *Store) TurnsToSummarizeAgain(ctx context.Context, since, now time.Time,
 		WHERE (r.created_at>=?1 OR l.asked_at>=?1) AND r.updated_at>l.seen AND l.answer<>'' AND l.n<=?2
 			AND json_extract(r.props_json,'$.textState')='whole' AND TRIM(json_extract(r.props_json,'$.summary'))=TRIM(l.summary)
 			AND COALESCE(json_extract(r.props_json,'$.archived'),0)=0
+			AND COALESCE(json_extract(r.props_json,'$.turnPhase'),'')<>'update'
 			AND COALESCE(l.failed,0)<?3 AND COALESCE(l.failed_at,'')<?4
 			AND NOT EXISTS (SELECT 1 FROM summary_calls h WHERE h.turn_id=r.id AND h.rowid>l.id AND h.result IN ('by hand','stopped'))
 		ORDER BY r.updated_at, r.id LIMIT ?5`,

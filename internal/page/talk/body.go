@@ -3,6 +3,7 @@ package talk
 import (
 	"cmp"
 	_ "embed"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -40,12 +41,16 @@ type Line struct {
 	attr     vt.Attr
 	badge    string // distinct speaker pill drawn before text (e.g. " You ", " Agent ")
 	pillTone string
+	subBadge string // optional secondary pill (e.g. " start ", " update ", " end ")
+	subTone  string
 	indent   int // left indentation for prompt/response body lines
 	md       *view.MarkdownLine
 	dim      bool
 	marked   bool
 	bright   []bool
 	chips    []chip
+	hitKind  string // optional interactive HitZone kind (e.g. "accordion")
+	hitID    string // optional interactive HitZone ID (e.g. turn ID)
 }
 
 type chip struct {
@@ -54,6 +59,9 @@ type chip struct {
 }
 
 func (l Line) Marked() bool { return l.marked }
+
+// Hit returns the optional interactive HitZone kind and ID attached to this line.
+func (l Line) Hit() (kind, id string) { return l.hitKind, l.hitID }
 
 // Look is how to show an exchange: its topics, the chosen one, and where it was said.
 type Look struct {
@@ -78,11 +86,33 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 	if look.Where != "" {
 		meta += "  ·  in " + look.Where
 	}
-	out := []Line{{badge: " " + label + " ", pillTone: tone, text: meta, fgTone: "muted"}}
+	_, continued := domain.StripContinuedPrefix(ex.Turn().StringProp("prompt"))
+	isChild := continued || strings.TrimSpace(ex.Turn().StringProp(domain.TurnParentIDProp)) != ""
+	phase := domain.TurnPhase(ex.Turn())
+	phasePill, phaseTone := turnPhaseBadge(phase)
+	youLine := Line{badge: " " + label + " ", pillTone: tone, text: meta, fgTone: "muted"}
+	if phase == domain.TurnPhaseStart && !isChild {
+		youLine.subBadge, youLine.subTone = phasePill, phaseTone
+	}
+	out := []Line{youLine}
 	if chips := look.chips(ex.Turn().ID, w); len(chips) > 0 {
 		out = append(out, Line{chips: chips})
 	}
 	out = append(out, Line{})
+	if isChild {
+		idxMeta := ""
+		if n := domain.TurnReplyIndex(ex.Turn()); n > 0 {
+			idxMeta = fmt.Sprintf("  ·  update #%d", n)
+		}
+		out = append(out, Line{
+			badge:    " CONTINUED ",
+			pillTone: "amber",
+			subBadge: phasePill,
+			subTone:  phaseTone,
+			text:     idxMeta,
+			fgTone:   "muted",
+		})
+	}
 	parts, about := look.Topics.About(ex.Turn().ID, look.Chosen)
 	about = about && look.Chosen != ""
 	text, answer := domain.SaidText(ex.Turn()), strings.TrimSpace(domain.TurnText(ex.Turn(), "response"))
@@ -99,7 +129,11 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 	case answer == "":
 		agentMeta = "  ·  no answer recorded"
 	}
-	out = append(out, Line{badge: " Agent ", pillTone: "emerald", text: agentMeta, fgTone: "muted"})
+	agentLine := Line{badge: " Agent ", pillTone: "emerald", text: agentMeta, fgTone: "muted"}
+	if phasePill != "" {
+		agentLine.subBadge, agentLine.subTone = phasePill, phaseTone
+	}
+	out = append(out, agentLine)
 	if earlier := ex.Turn().StringProp(domain.EarlierRepliesProp); earlier != "" {
 		out = append(out, Line{text: earlier, fgTone: "muted", indent: bodyIndent})
 	}
@@ -362,7 +396,14 @@ func (l Line) fields(bg, mark vt.Color, pal render.Palette) []value.Field {
 		flagField("indented", l.indent > 0), {Name: "leadW", Value: value.IntOf(max(0, l.indent-1))}, markField,
 		flagField("hasBadge", hasBadge), flagField("pillCyan", l.pillTone == "cyan"),
 		flagField("pillViolet", l.pillTone == "violet"), flagField("pillEmerald", l.pillTone == "emerald"),
-		textField("badge", l.badge), flagField("hasChips", hasChips), declarative.Words("chips", chipWords...),
+		flagField("pillAmber", l.pillTone == "amber"), flagField("pillTeal", l.pillTone == "teal"),
+		textField("badge", l.badge),
+		flagField("hasSubBadge", l.subBadge != ""),
+		flagField("subCyan", l.subTone == "cyan"), flagField("subViolet", l.subTone == "violet"),
+		flagField("subEmerald", l.subTone == "emerald"), flagField("subAmber", l.subTone == "amber"),
+		flagField("subTeal", l.subTone == "teal"), flagField("subMuted", l.subTone == "muted"),
+		textField("subBadge", l.subBadge),
+		flagField("hasChips", hasChips), declarative.Words("chips", chipWords...),
 		flagField("isMD", isMD), flagField("isBright", isBright), flagField("isPlain", isPlain),
 		flagField("bold", l.attr&vt.AttrBold != 0), flagField("italic", l.attr&vt.AttrItalic != 0),
 		tonedField("text", l.text, cmp.Or(l.fgTone, colorTone(l.fg, "text"))),

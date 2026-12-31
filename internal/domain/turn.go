@@ -137,9 +137,12 @@ func TurnText(turn Record, which string) string {
 	return prompt
 }
 
-// SaidText is a turn's text without the note of who sent it.
+// SaidText is a turn's text without any continuation marker or note of who sent it.
 func SaidText(turn Record) string {
 	text := strings.TrimSpace(TurnText(turn, "prompt"))
+	if stripped, ok := StripContinuedPrefix(text); ok {
+		text = stripped
+	}
 	if strings.HasPrefix(text, "[From ") {
 		if _, rest, ok := strings.Cut(text, "]"); ok {
 			text = strings.TrimSpace(rest)

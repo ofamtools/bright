@@ -59,6 +59,7 @@ func (s *Store) TurnsToSort(ctx context.Context, since, now time.Time, limit int
 			FROM records r LEFT JOIN topic_sorts t ON t.turn_id=r.id
 			WHERE r.kind='turn' AND r.updated_at>=?1 AND r.created_at>=?1
 				AND COALESCE(json_extract(r.props_json,'$.archived'),0)=0
+				AND COALESCE(json_extract(r.props_json,'$.turnPhase'),'')<>'update'
 				AND (t.turn_id IS NULL OR t.state='failed' AND t.tries<?2 AND t.sorted_at<?3)
 		),
 		blocked AS (
@@ -79,7 +80,7 @@ func (s *Store) TurnsToSort(ctx context.Context, since, now time.Time, limit int
 // TurnsNotSorted lists the newest turns that were never sorted nor asked for, the oldest first.
 func (s *Store) TurnsNotSorted(ctx context.Context, since time.Time, limit int) ([]domain.Record, error) {
 	ids, err := s.recordIDs(ctx, `SELECT id FROM (SELECT r.id AS id, r.created_at AS at FROM records r LEFT JOIN topic_sorts t ON t.turn_id=r.id
-		WHERE r.kind='turn' AND r.created_at>=? AND (t.turn_id IS NULL OR t.state='failed') ORDER BY r.created_at DESC LIMIT ?) ORDER BY at, id`,
+		WHERE r.kind='turn' AND r.created_at>=? AND COALESCE(json_extract(r.props_json,'$.turnPhase'),'')<>'update' AND (t.turn_id IS NULL OR t.state='failed') ORDER BY r.created_at DESC LIMIT ?) ORDER BY at, id`,
 		since.UTC().Format(time.RFC3339Nano), limit)
 	if err != nil {
 		return nil, err

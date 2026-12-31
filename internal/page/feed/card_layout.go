@@ -64,7 +64,10 @@ func (l *cardLayout) measure(tr domain.Record, innerW int, columns bool, maxResp
 		facts.Extra["@lastResponse"] = lastResp
 		promptLines, respLines = previewWithTail(tr, innerW, s, facts)
 	} else {
-		prompt := tr.StringProp("prompt")
+		prompt, continued := domain.StripContinuedPrefix(tr.StringProp("prompt"))
+		if continued {
+			prompt = "[CONTINUED] " + prompt
+		}
 		promptLines = wrapText(prompt, innerW)
 		if len(promptLines) > 4 {
 			promptLines = promptLines[:4]
@@ -118,6 +121,8 @@ type previewKey struct {
 	ref                   domain.Ref
 	width, limit          int
 	columns, conversation bool
+	accordion             bool
+	expanded              string
 	pal                   render.Palette
 }
 

@@ -372,8 +372,13 @@
                 {"use": "text", "args": {"prop": "talkHead"}},
                 {"use": "canvas", "args": {"name": "talkScroll"}}
               ]},
-              {"use": "box", "when": "showTalkZoom", "args": {"fill": {"talkZoom": "cyan", "": "surfaceHi"}, "hit": "talk_zoom", "hitID": "paneID"}, "children": [
-                {"use": "text", "args": {"prop": "talkZoomLabel", "tone": {"talkZoom": "bg", "": "cyan"}, "weight": {"talkZoom": "bold"}, "cut": true}}
+              {"use": "line", "args": {"gap": 1}, "children": [
+                {"use": "box", "when": "showAccordion", "args": {"fill": {"accordionOn": "cyan", "": "surfaceHi"}, "hit": "accordion_toggle", "hitID": "paneID"}, "children": [
+                  {"use": "text", "args": {"prop": "accordionLabel", "tone": {"accordionOn": "bg", "": "cyan"}, "weight": "bold", "cut": true}}
+                ]},
+                {"use": "box", "when": "showTalkZoom", "args": {"fill": {"talkZoom": "cyan", "": "surfaceHi"}, "hit": "talk_zoom", "hitID": "paneID"}, "children": [
+                  {"use": "text", "args": {"prop": "talkZoomLabel", "tone": {"talkZoom": "bg", "": "cyan"}, "weight": {"talkZoom": "bold"}, "cut": true}}
+                ]}
               ]}
             ]}
           ]},

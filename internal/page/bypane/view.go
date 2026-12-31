@@ -568,6 +568,12 @@ func (p *Page) readTalk(s page.Snapshot) declarative.Reading {
 	if p.talkZoom {
 		zoomLabel = " ← Zoom out "
 	}
+	showAccordion := false
+	if len(list) > 0 {
+		showAccordion = len(p.chainFor(list[p.read.At(list)])) > 1
+	}
+	accordionOn := p.accordionActive()
+	accLabel := p.accordionLabel()
 	return declarative.Reading{Values: func() []value.Field {
 		head := []declarative.Word{{Text: "CONVERSATION", Tone: "cyan", Bold: true, Cut: true}}
 		if len(list) == 0 {
@@ -577,7 +583,8 @@ func (p *Page) readTalk(s page.Snapshot) declarative.Reading {
 			}
 			return []value.Field{
 				words("talkHead", head...), text("emptyTalk", msg), flag("onTalk", false),
-				text("paneID", p.paneID), flag("showTalkZoom", showZoom), flag("talkZoom", p.talkZoom), text("talkZoomLabel", zoomLabel),
+				text("paneID", p.paneID), flag("showAccordion", false), flag("accordionOn", accordionOn), text("accordionLabel", accLabel),
+				flag("showTalkZoom", showZoom), flag("talkZoom", p.talkZoom), text("talkZoomLabel", zoomLabel),
 			}
 		}
 		at := p.read.At(list)
@@ -598,7 +605,8 @@ func (p *Page) readTalk(s page.Snapshot) declarative.Reading {
 		}
 		return []value.Field{
 			words("talkHead", head...), text("emptyTalk", ""), flag("onTalk", p.side == sideContent && p.stop == stopTalk),
-			text("paneID", p.paneID), flag("showTalkZoom", showZoom), flag("talkZoom", p.talkZoom), text("talkZoomLabel", zoomLabel),
+			text("paneID", p.paneID), flag("showAccordion", showAccordion), flag("accordionOn", accordionOn), text("accordionLabel", accLabel),
+			flag("showTalkZoom", showZoom), flag("talkZoom", p.talkZoom), text("talkZoomLabel", zoomLabel),
 		}
 	}}
 }
@@ -631,7 +639,13 @@ func (p *Page) drawTalkBody(at declarative.Place) {
 			drawScrollMoreMarker(at.Canvas.Screen, at.Rect.X, at.Rect.Y+i, at.Rect.W, scrollMoreBelow, at.Canvas.Palette)
 			continue
 		}
-		p.talkLines[scroll+i].Draw(at.Canvas.Screen, at.Rect.X, at.Rect.Y+i, at.Rect.W, mark, at.Canvas.Palette)
+		line := p.talkLines[scroll+i]
+		line.Draw(at.Canvas.Screen, at.Rect.X, at.Rect.Y+i, at.Rect.W, mark, at.Canvas.Palette)
+		if kind, id := line.Hit(); kind != "" {
+			at.Canvas.Screen.AddHit(render.HitZone{
+				Rect: render.Rect{X: at.Rect.X, Y: at.Rect.Y + i, W: at.Rect.W, H: 1}, Scope: "page", Kind: kind, ID: id,
+			})
+		}
 	}
 }
 

@@ -220,13 +220,18 @@ func TestHookAnswersFindTheirTurn(t *testing.T) {
 	p.stop("b", "Two.")
 	p.check(p.turns(2)[1], "second", "Two.", "done")
 
-	// Background work ends: the tool wakes itself up, and the same turn goes on.
+	// Background work ends: the tool wakes itself up, and a linked continuation sub-turn is created.
 	p.prompt("c", "<task-notification>build done</task-notification>")
 	p.check(p.turns(2)[1], "second", "Two.", "working")
 	p.stop("c", "Build passed.")
-	last := p.turns(2)[1]
-	if got := last.StringProp("response"); !strings.HasPrefix(got, "Two.") || !strings.HasSuffix(got, "Build passed.") {
-		t.Fatalf("answer = %q", got)
+	turns = p.turns(3)
+	root, child := turns[1], turns[2]
+	if root.StringProp("response") != "Two." || root.StringProp(domain.TurnPhaseProp) != domain.TurnPhaseStart {
+		t.Fatalf("root = %v", root.Props)
+	}
+	if child.StringProp(domain.TurnParentIDProp) != root.ID || child.StringProp(domain.TurnPhaseProp) != domain.TurnPhaseEnd ||
+		child.StringProp("response") != "Build passed." || !strings.HasPrefix(child.StringProp("prompt"), domain.TurnContinuedPrefix) {
+		t.Fatalf("child = %v", child.Props)
 	}
 }
 

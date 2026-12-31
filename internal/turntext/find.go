@@ -212,7 +212,8 @@ type sought struct {
 }
 
 func soughtFor(turn domain.Record) sought {
-	return sought{words: plainWords(transcript.Typed(turn.StringProp("prompt"))), at: turn.CreatedAt}
+	prompt, _ := domain.StripContinuedPrefix(turn.StringProp("prompt"))
+	return sought{words: plainWords(transcript.Typed(prompt)), at: turn.CreatedAt}
 }
 
 func plainWords(s string) string { return strings.Join(strings.Fields(s), " ") }

@@ -57,6 +57,10 @@ type Page struct {
 
 	drawerOpen, drawerZoom, drawerAllowed bool
 	talkZoom, convoZoomAllowed            bool
+	accordionSetting                      bool
+	accordionSet, accordionOn             bool
+	accordionExpanded                     map[string]bool
+	accordionRev                          int
 	pal                                   render.Palette
 	ruler                                 *render.Screen
 	storyLines                            []talk.Placed
@@ -483,16 +487,17 @@ func (p *Page) refresh(s page.Snapshot, immediate bool) {
 	if !p.convoZoomAllowed && p.talkZoom {
 		p.talkZoom = false
 	}
+	p.accordionSetting = s.Flag(domain.TurnThreadAccordionSetting, false)
 	var live, names strings.Builder
 	for rec := range s.LivePanes() {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + rec.StringProp("harness") + " ")
 		names.WriteString(rec.StringProp("taskId") + rec.StringProp("title") + " ")
 	}
-	stamp := fmt.Sprintf("%d %q %t %t %t %t %t %t %t %t %q %t %q %s|%s",
+	stamp := fmt.Sprintf("%d %q %t %t %t %t %t %t %t %t %t %q %t %q %s|%s",
 		p.reads.Version(s, "setting", "step", "step_signal"), p.settings.Stamp(s, "ui.*", "bypane.*", "scope.active"), s.Flag(StablePanesSetting, true), s.Flag(panenav.StableSortSetting, true),
 		s.Flag(FullPaneInfoSetting, true), s.Flag(sections.AllDotBadgesSetting, true),
 		s.Flag(sections.BadgeSectionSetting, true), s.Flag(sections.DocRowsSetting, true),
-		s.Flag(sections.UnreadBadgeSetting, true), s.Flag(domain.ByPaneSimplifyTabsSetting, true), defaultBadgeSetting(s), p.nestedOn,
+		s.Flag(sections.UnreadBadgeSetting, true), s.Flag(domain.ByPaneSimplifyTabsSetting, true), p.accordionSetting, defaultBadgeSetting(s), p.nestedOn,
 		s.Search(), s.FilterMode("*").ID, live.String())
 	p.linked = stamp + names.String()
 	now := s.Now()
@@ -551,6 +556,7 @@ func (p *Page) moveTo(paneID string) {
 	p.paneID, p.badge, p.doc, p.topic, p.chip, p.row, p.more = paneID, "", "", "", "", "", ""
 	p.shell.SetPaneID(paneID)
 	p.shell.SetArtIdx(0)
+	p.accordionExpanded = nil
 	p.read.Stay("")
 }
 
@@ -649,6 +655,10 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		p.closeDrawer()
 	case "talk_zoom":
 		return p.toggleTalkZoom()
+	case "accordion_toggle":
+		p.toggleAccordion()
+	case "accordion":
+		p.toggleAccordionTurn(in.ID)
 	}
 	return nil
 }

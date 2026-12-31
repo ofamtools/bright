@@ -436,10 +436,23 @@ func buildConversationLines(turns []domain.Record, width int, pal render.Palette
 		if !t.UpdatedAt.IsZero() {
 			ts = t.UpdatedAt.Local().Format("15:04")
 		}
-		hdr := fmt.Sprintf("● %s  %s", st, ts)
+		strippedPrompt, continued := domain.StripContinuedPrefix(t.StringProp("prompt"))
+		phase := domain.TurnPhase(t)
+		phaseTag := ""
+		switch {
+		case continued || strings.TrimSpace(t.StringProp(domain.TurnParentIDProp)) != "":
+			if phase != "" && phase != domain.TurnPhaseSingle {
+				phaseTag = fmt.Sprintf("  [CONTINUED · %s]", phase)
+			} else {
+				phaseTag = "  [CONTINUED]"
+			}
+		case phase == domain.TurnPhaseStart || phase == domain.TurnPhaseUpdate || phase == domain.TurnPhaseEnd:
+			phaseTag = fmt.Sprintf("  [%s]", phase)
+		}
+		hdr := fmt.Sprintf("● %s%s  %s", st, phaseTag, ts)
 		out = append(out, turnViewLine{text: hdr, fg: pal.SemanticColor(t.StringProp("status")), attrs: vt.AttrBold})
 
-		prompt := cmp.Or(strings.TrimSpace(t.StringProp("prompt")), "(empty prompt)")
+		prompt := cmp.Or(strings.TrimSpace(strippedPrompt), "(empty prompt)")
 		promptLines := view.Written(style, pills, prompt, max(w-6, 10), pal, pal.Text)
 		for pi, pl := range promptLines {
 			pref := "      "

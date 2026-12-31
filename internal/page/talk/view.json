@@ -32,9 +32,18 @@
             "children": [
               {
                 "use": "box",
-                "args": {"fill": {"pillCyan": "cyan", "pillViolet": "violet", "pillEmerald": "emerald", "": "muted"}},
+                "args": {"fill": {"pillCyan": "cyan", "pillViolet": "violet", "pillEmerald": "emerald", "pillAmber": "amber", "pillTeal": "teal", "": "muted"}},
                 "children": [
                   {"use": "text", "args": {"prop": "badge", "tone": "bg", "weight": "bold", "cut": true}}
+                ]
+              },
+              {"use": "text", "when": "hasSubBadge", "args": {"text": " ", "cut": true}},
+              {
+                "use": "box",
+                "when": "hasSubBadge",
+                "args": {"fill": {"subCyan": "cyan", "subViolet": "violet", "subEmerald": "emerald", "subAmber": "amber", "subTeal": "teal", "": "surfaceHi"}},
+                "children": [
+                  {"use": "text", "args": {"prop": "subBadge", "tone": {"subMuted": "muted", "": "bg"}, "weight": "bold", "cut": true}}
                 ]
               },
               {"use": "text", "args": {"prop": "text", "tone": "muted", "cut": true}}
