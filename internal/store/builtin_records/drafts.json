@@ -1,0 +1,55 @@
+{
+  "nouns": [
+    {
+      "kind": "draft",
+      "labelProp": "title",
+      "plural": "Drafts",
+      "icon": "✎",
+      "color": "amber",
+      "description": "Text that is typed and not sent yet, and what was sent from the same box before. The history keeps no changes of it, because it is saved while somebody types.",
+      "columns": [
+        "title",
+        "text"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string",
+          "history": "latest",
+          "description": "What the draft is for"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "history": "latest",
+          "description": "What stands in the box now"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "history": "latest",
+          "description": "The long form of a draft with a title of its own"
+        },
+        {
+          "name": "prompt",
+          "type": "text",
+          "history": "latest",
+          "description": "The prompt that the draft is going to be"
+        },
+        {
+          "name": "cursor",
+          "type": "int",
+          "history": "latest",
+          "description": "Where the cursor stands in the text"
+        },
+        {
+          "name": "history",
+          "type": "json",
+          "history": "latest",
+          "description": "What was sent from this box before, the last one at the end",
+          "label": "Sent Before"
+        }
+      ]
+    }
+  ]
+}

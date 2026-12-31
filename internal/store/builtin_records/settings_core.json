@@ -257,6 +257,39 @@
       "value": 6,
       "valueType": "int"
     },
+    "store.window_lazy_kinds": {
+      "category": "system",
+      "description": "Kinds of records that the window does not read at its start, separated by commas. It reads them in the background as soon as a page asks for them, so a large database takes less memory and starts faster. Until they are there, a page shows what it has. Empty: every kind is read at the start. Counts from the next start.",
+      "listOf": "noun",
+      "pages": [
+        "system"
+      ],
+      "title": "Kinds Read When Needed",
+      "value": "document,code_file,answer,step_signal,change,comment,summary_report,topic,topic_sort,provider_usage,message,trusted_folder",
+      "valueType": "string"
+    },
+    "store.window_lazy_min_records": {
+      "category": "system",
+      "description": "A kind with no more records than this is always read at the start, whatever the other two settings say: leaving out a few saves nothing. It is compared with all records of a kind in the list of kinds, and for the others with the archived ones. 0: even one record is left out. Counts from the next start.",
+      "min": 0,
+      "pages": [
+        "system"
+      ],
+      "title": "Always Read Kinds up to This Size",
+      "unit": "records",
+      "value": 200,
+      "valueType": "int"
+    },
+    "store.window_load_archived": {
+      "category": "system",
+      "description": "On: the window reads archived records at its start too. Off: it reads them in the background when a page shows archived records or opens one. Counts from the next start.",
+      "pages": [
+        "system"
+      ],
+      "title": "Read Archived Records at the Start",
+      "value": false,
+      "valueType": "bool"
+    },
     "store.write_batch_ms": {
       "category": "system",
       "description": "How long the background writer waits for more changes to save them together. Each still has its own undo and can fail alone. 0 saves every change by itself, at once.",

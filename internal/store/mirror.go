@@ -17,9 +17,17 @@ import (
 type mirror struct {
 	store *Store
 	last  *Snapshot
+	keep  wants        // what was asked for so far
+	ask   func(demand) // gets what the snapshots lack; nil when nobody reads more
 }
 
 func newMirror(s *Store) *mirror { return &mirror{store: s, last: noSnapshot} }
+
+// asking has the snapshots ask for what they left out.
+func (m *mirror) asking(ask func(demand)) *mirror {
+	m.ask = ask
+	return m
+}
 
 // shown is the last snapshot that it made.
 func (m *mirror) shown() *Snapshot { return m.last }
@@ -30,24 +38,30 @@ func (m *mirror) current() bool { return m.last.has(m.store.Epoch()) }
 // Refresh takes in what was written since the last call. With an error the snapshot has what could
 // be read, or stays as it was when that is nothing, and the next call reads everything again.
 func (m *mirror) Refresh(ctx context.Context) (Changes, error) {
-	got, err := m.store.readSince(ctx, m.last.Epoch(), m.last.whole())
+	got, err := m.store.readSince(ctx, m.last.Epoch(), m.last.whole(), m.keep.after(m.last))
 	if got.failed() {
 		m.last = m.last.doubted()
 		return Changes{}, err
 	}
-	m.last = m.last.next(got, err == nil)
+	m.last = m.last.next(got.asking(m.ask), err == nil)
 	return m.last.Changed(), err
 }
 
-// catchUp is Refresh when that is quick. It is false, and leaves the snapshot as it is, when only
-// reading everything would help.
-func (m *mirror) catchUp(ctx context.Context) bool {
+// catchUp is Refresh when that is quick, and takes in what was read for demands, if anything was. It
+// is false, and shows nothing new, when only reading everything would help. That has the demands too.
+func (m *mirror) catchUp(ctx context.Context, came *warmed) bool {
+	if !came.none() {
+		m.keep = m.keep.and(came.demands())
+	}
 	if !m.last.whole() {
 		return false
 	}
-	got, ok := m.store.readTouchedSince(ctx, m.last.Epoch())
+	// Demands are read beside the writes, so what was written since then is read once more.
+	got, ok := m.store.readTouchedSince(ctx, came.since(m.last.Epoch()))
 	if ok {
-		m.last = m.last.next(got, true)
+		m.last = m.last.next(got.with(came), true)
+	} else if !came.none() {
+		m.last = m.last.doubted()
 	}
 	return ok
 }
@@ -146,6 +160,8 @@ type reading struct {
 	touched map[domain.Ref]touch
 	rows    []storedRow
 	links   []storedLink
+	cold    coldRecords // what a reading of everything left out
+	came    *warmed     // what was read for demands, or nil
 }
 
 func (r reading) upTo() int64            { return r.epoch }
@@ -158,6 +174,24 @@ func (r reading) touchedOnly() (touched map[domain.Ref]touch, some bool) {
 func (r *reading) addRow(row storedRow)    { r.rows = append(r.rows, row) }
 func (r *reading) addLink(link storedLink) { r.links = append(r.links, link) }
 func (r *reading) dropLinks()              { r.links = nil }
+func (r reading) left() coldRecords        { return r.cold }
+func (r reading) demanded() *warmed        { return r.came }
+
+func (r reading) asking(ask func(demand)) reading {
+	r.cold = r.cold.asking(ask)
+	return r
+}
+
+func (r reading) with(came *warmed) reading {
+	r.came = came
+	return r
+}
+
+// sortLinks puts relations of several readings in the order of one, each once.
+func (r *reading) sortLinks() {
+	slices.SortFunc(r.links, storedLink.compare)
+	r.links = slices.CompactFunc(r.links, func(a, b storedLink) bool { return a.key() == b.key() })
+}
 
 // mostTouched is how many records are read one by one. For more, it is quicker to read all.
 const mostTouched = 200
@@ -165,7 +199,8 @@ const mostTouched = 200
 // readSince reads what was written after an epoch, or everything when sound is false or nobody
 // knows what was written. The epoch and the records belong together: who writes holds the lock
 // from before the epoch moves until the write is done, and beginReadAt takes both under that lock.
-func (s *Store) readSince(ctx context.Context, epoch int64, sound bool) (reading, error) {
+// Everything is without what a window leaves out, but with what keep has.
+func (s *Store) readSince(ctx context.Context, epoch int64, sound bool, keep wants) (reading, error) {
 	var now int64
 	var touched map[domain.Ref]touch
 	few := false
@@ -183,24 +218,7 @@ func (s *Store) readSince(ctx context.Context, epoch int64, sound bool) (reading
 			return some, nil
 		}
 	}
-	all := reading{epoch: now}
-	var bad error // one record that can not be read does not take the others away
-	err = db.eachRecord(ctx, `1`, nil, func(row storedRow, err error) error {
-		if err != nil {
-			bad = cmp.Or(bad, err)
-			return nil
-		}
-		all.addRow(row)
-		return nil
-	})
-	if err = cmp.Or(err, bad); err != nil {
-		return all, err
-	}
-	err = db.eachLink(ctx, "", nil, all.addLink)
-	if err != nil {
-		all.dropLinks()
-	}
-	return all, err
+	return db.readAll(ctx, now, keep)
 }
 
 // readTouchedSince is readSince when it is known what was written, and little enough.

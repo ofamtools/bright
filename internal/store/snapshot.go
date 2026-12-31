@@ -20,6 +20,7 @@ type Snapshot struct {
 	byRef    shards[domain.Ref, storedRow]
 	settings map[string]domain.Record // by ID, without the archived ones
 	links    linkIndex
+	cold     coldRecords // what is there and not read
 
 	// A number says which snapshot it was, and not which epoch: after a mistake, everything can be
 	// read again at the same epoch.
@@ -44,10 +45,11 @@ func (s *Snapshot) next(got reading, sound bool) *Snapshot {
 	}
 	n := *s
 	n.epoch, n.sound, n.number = got.upTo(), sound, s.number+1
+	came, linked := n.warm(got.demanded())
 	records := n.takeRows(touched, got.newRows())
-	links, related := s.links.take(touched, got.newLinks())
+	links, related := n.links.take(touched, got.newLinks())
 	n.links = links
-	n.note(records, related)
+	n.note(slices.Concat(came, records), slices.Concat(linked, related))
 	return &n
 }
 
@@ -62,13 +64,13 @@ func (s *Snapshot) note(records []domain.Ref, related []domain.Relation) {
 			s.versions[rel.From.Kind] = s.number
 		}
 	}
-	s.steps = s.steps.and(s.number, Changes{records: records, links: related})
+	s.steps = s.steps.and(s.number, Changes{}.and(Changes{records: records, links: related}))
 }
 
 // anew is a snapshot of all that there is. Everything in it can be another than before.
 func (s *Snapshot) anew(got reading, sound bool) *Snapshot {
 	n := &Snapshot{
-		epoch: got.upTo(), sound: sound, rows: rowLists{}, settings: map[string]domain.Record{}, links: newLinkIndex(got.newLinks()),
+		epoch: got.upTo(), sound: sound, rows: rowLists{}, settings: map[string]domain.Record{}, links: newLinkIndex(got.newLinks()), cold: got.left(),
 		number: s.number + 1, loaded: s.number + 1, moved: s.number + 1, versions: map[string]int64{}, steps: startSteps(s.number + 1),
 	}
 	byRef := n.byRef.edit()
@@ -100,14 +102,22 @@ func (s *Snapshot) takeRows(touched map[domain.Ref]touch, read []storedRow) (cha
 	}
 	byRef, written := s.byRef.edit(), s.written.edit()
 	own := map[string]bool{} // the kinds whose list is a copy already
+	var named, linked, gone []domain.Ref
 	for _, t := range sortedTouches(touched) {
+		ref := t.on()
+		if t.hasAround() {
+			linked = append(linked, ref)
+		}
 		if !t.hasRecord() {
 			continue
 		}
-		ref := t.on()
+		named = append(named, ref)
 		written.set(ref, s.number)
 		old, had := byRef.get(ref)
 		now, has := fresh[ref]
+		if !had && !has && s.cold.has(ref) {
+			gone = append(gone, ref) // the counts are others
+		}
 		if had == has && (!had || old.same(now)) {
 			continue
 		}
@@ -132,7 +142,8 @@ func (s *Snapshot) takeRows(touched map[domain.Ref]touch, read []storedRow) (cha
 		noteSetting(s.settings, ref, now.record(), has)
 	}
 	s.byRef, s.written = byRef.done(), written.done()
-	return changed
+	s.cold = s.cold.without(named, linked)
+	return append(changed, gone...)
 }
 
 // noteSetting keeps the index of settings true to one record.
@@ -168,21 +179,35 @@ func (s *Snapshot) Version(kinds ...string) int64 {
 	return version
 }
 
-// Record is a record, archived or not.
+// Record is a record, archived or not. One that is not read yet is in a later snapshot.
 func (s *Snapshot) Record(ref domain.Ref) (domain.Record, bool) {
 	row, ok := s.byRef.get(ref)
+	if !ok {
+		s.askFor(ref)
+	}
 	return row.record(), ok
 }
 
 // List is what Store.List gives for nouns whose records are in the table of records, and for a
-// query without conditions. The slice is the caller's own.
-func (s *Snapshot) List(q domain.Query) []domain.Record { return s.rows.list(q) }
+// query without conditions. What is not read yet comes with a later snapshot; without a noun, the
+// list has only what is read. The slice is the caller's own.
+func (s *Snapshot) List(q domain.Query) []domain.Record {
+	s.askForList(q)
+	return s.rows.list(q)
+}
 
-// Links are the relations that start or end at a record, the newest first. The slice is the
-// caller's own.
-func (s *Snapshot) Links(ref domain.Ref) []domain.Relation { return s.links.of(ref) }
+// Links are the relations that start or end at a record, the newest first. Those that are not read
+// yet come with a later snapshot. The slice is the caller's own.
+func (s *Snapshot) Links(ref domain.Ref) []domain.Relation {
+	if !s.linksKnown(ref) {
+		s.askFor(ref)
+	}
+	return s.linksOf(ref)
+}
 
-// Relations are all relations, the newest first. Everybody gets the same slice.
+func (s *Snapshot) linksOf(ref domain.Ref) []domain.Relation { return s.links.of(ref) }
+
+// Relations are all relations that are read, the newest first. Everybody gets the same slice.
 func (s *Snapshot) Relations() []domain.Relation { return s.links.all() }
 
 // Setting is a setting that is not archived.
@@ -191,8 +216,12 @@ func (s *Snapshot) Setting(id string) (domain.Record, bool) {
 	return rec, ok
 }
 
-// Counts are the records of each noun.
-func (s *Snapshot) Counts(includeArchived bool) map[string]int { return s.rows.counts(includeArchived) }
+// Counts are the records of each noun, also of those that are not read yet.
+func (s *Snapshot) Counts(includeArchived bool) map[string]int {
+	counts := s.rows.counts(includeArchived)
+	s.cold.addTo(counts, includeArchived)
+	return counts
+}
 
 // Changed is what is another than in the snapshot before.
 func (s *Snapshot) Changed() Changes { return s.steps.after(s.number - 1) }
@@ -233,10 +262,15 @@ func (s *Snapshot) linkedAt(kind string) int64 {
 func (s *Snapshot) lists() rowLists { return s.rows }
 
 // look is what Store.Get gives for a record of the table, or for the noun of a side table. A whole
-// snapshot has every record, so what it does not have is not there: nobody has to ask again.
+// snapshot has the name of every record, so what it does not know is not there: nobody has to ask
+// again. For one that is not read yet the tables have to answer.
 func (s *Snapshot) look(ref domain.Ref) (domain.Record, error) {
-	if rec, ok := s.Record(s.follow(ref)); ok {
-		return rec, nil
+	at := s.follow(ref)
+	if row, ok := s.byRef.get(at); ok {
+		return row.record(), nil
+	}
+	if s.cold.has(at) {
+		return domain.Record{}, ErrStillReading
 	}
 	if ref.Kind == "noun" {
 		return sideNounRecord(ref.ID)
@@ -249,11 +283,11 @@ func (s *Snapshot) follow(ref domain.Ref) domain.Ref {
 	if ref.Kind != "question" {
 		return ref
 	}
-	if _, ok := s.byRef.get(ref); ok {
+	if s.holds(ref) || s.cold.has(ref) {
 		return ref
 	}
 	decision := domain.Ref{Kind: "decision", ID: ref.ID}
-	if _, ok := s.byRef.get(decision); ok {
+	if s.holds(decision) || s.cold.has(decision) {
 		return decision
 	}
 	return ref

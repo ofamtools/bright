@@ -169,7 +169,7 @@ func (s *Snapshot) showing(from, saved *Snapshot, laid []domain.Ref, linked []do
 	for _, ref := range slices.Concat(news.Records(), laid) {
 		old, had := s.byRef.get(ref)
 		now, has := n.byRef.get(ref)
-		if !seen[ref] && (had != has || had && !old.same(now)) {
+		if !seen[ref] && (had != has || had && !old.same(now) || s.cold.has(ref) != n.cold.has(ref)) {
 			records = append(records, ref)
 		}
 		seen[ref] = true

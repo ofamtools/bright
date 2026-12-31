@@ -182,10 +182,10 @@ func (c Changes) and(later Changes) Changes {
 	if c.whole || later.whole || len(c.records)+len(later.records)+len(c.links)+len(later.links) > maxLogged {
 		return Changes{whole: true}
 	}
-	records := slices.Clone(c.records)
-	for _, ref := range later.records {
-		if !slices.Contains(records, ref) {
-			records = append(records, ref)
+	records, seen := make([]domain.Ref, 0, len(c.records)+len(later.records)), map[domain.Ref]bool{}
+	for _, ref := range slices.Concat(c.records, later.records) {
+		if !seen[ref] {
+			seen[ref], records = true, append(records, ref)
 		}
 	}
 	return Changes{records: records, links: append(slices.Clone(c.links), later.links...)}

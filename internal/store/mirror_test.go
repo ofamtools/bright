@@ -108,7 +108,7 @@ func TestMirrorReadsOnlyWhatAWriteTouched(t *testing.T) {
 			if _, err := mine.CheckOutside(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			got, err := mine.readSince(t.Context(), m.shown().Epoch(), true)
+			got, err := mine.readSince(t.Context(), m.shown().Epoch(), true, wants{})
 			if err != nil {
 				t.Fatal(err)
 			}

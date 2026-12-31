@@ -152,7 +152,10 @@ func (s *Store) patchLocked(ctx context.Context, ref domain.Ref, patch map[strin
 	}
 
 	rule := s.historyRuleLocked(ctx, after.Kind)
-	entry := rule.entry(before, after, changed)
+	entry, err := updateEntry(ctx, db, rule, before, after, changed)
+	if err != nil {
+		return domain.Record{}, nil, err
+	}
 	step, err := s.beginStepLocked(ctx)
 	if err != nil {
 		return domain.Record{}, nil, err

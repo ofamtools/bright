@@ -15,6 +15,8 @@ import (
 //
 //   - A program that shows data opens a Window. From its first Refresh on, all records and
 //     relations are in memory, once for the whole Store.
+//     Records of some nouns, and archived ones, come in only when somebody asks a window for them
+//     (window_cold.go). Until then the tables answer for them, and a frame goes on without them.
 //   - Every write says what it touched. The Refresher reads only that again, in the background, and
 //     publishes the next Snapshot. A write is done when that is out, so whoever wrote finds it.
 //   - Who reads a Snapshot takes one pointer. No lock is held, and no write is waited for.
@@ -309,12 +311,13 @@ func (w *Window) Record(ref domain.Ref) (domain.Record, bool) { return w.Latest(
 // Links are the relations that start or end at a record, the newest first.
 func (w *Window) Links(ref domain.Ref) []domain.Relation { return w.Latest().Links(ref) }
 
-// Get is Store.Get with what this process knows of. That a record is not there, it knows too.
-// Only the rows of a side table are always read.
+// Get is Store.Get with what this process knows of. That a record is not there, it knows too. For
+// one that is not read yet it gives ErrStillReading and has it read in the background. Only the rows
+// of a side table are always read.
 func (w *Window) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) {
 	if _, side := virtualNoun(ref.Kind); !side {
 		if now := w.Latest(); now.whole() {
-			return now.look(ref)
+			return now.find(ref)
 		}
 	}
 	return w.store.readTables(ctx, ref)
@@ -332,7 +335,7 @@ func (w *Window) Query(ctx context.Context, q domain.Query) ([]domain.Record, er
 // ConnectedGraph is Store.ConnectedGraph with what this process knows of.
 func (w *Window) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int) (ConnectedGraph, error) {
 	if now := w.Latest(); now.whole() {
-		return connectedGraph(recalled{ctx, w.store, now}, ref, maxDepth)
+		return connectedGraph(recalled{ctx, w.store, now, now.askFor}, ref, maxDepth)
 	}
 	return w.store.graphOfTables(ctx, ref, maxDepth)
 }
@@ -416,8 +419,9 @@ func (s *Store) remembers(ctx context.Context) bool {
 func (s *Store) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) {
 	if _, side := virtualNoun(ref.Kind); !side {
 		if now := s.recall(ctx); now != nil {
-			rec, err := now.look(ref)
-			return ownRecord(rec), err
+			if rec, err := now.look(ref); err != ErrStillReading {
+				return ownRecord(rec), err
+			}
 		}
 	}
 	return s.readTables(ctx, ref)
@@ -427,7 +431,7 @@ func (s *Store) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) 
 // records are the caller's own.
 func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, error) {
 	if listsAnswer(q) {
-		if now := s.recall(ctx); now != nil {
+		if now := s.recall(ctx); now != nil && now.answers(q) {
 			return ownRecords(now.List(q)), nil
 		}
 	}
@@ -444,7 +448,7 @@ func (s *Store) CountByKindOptions(ctx context.Context, includeArchived bool) (m
 
 // Related returns all outgoing and incoming relations touching ref (filtered by optional edge).
 func (s *Store) Related(ctx context.Context, ref domain.Ref, edge string) ([]domain.Relation, error) {
-	if now := s.recall(ctx); now != nil {
+	if now := s.recall(ctx); now != nil && now.linksKnown(now.follow(ref)) {
 		return ownRelations(now.Links(now.follow(ref)), edge), nil
 	}
 	db, done, err := s.beginRead(ctx)
@@ -463,8 +467,11 @@ func (s *Store) Related(ctx context.Context, ref domain.Ref, edge string) ([]dom
 // relation graph around ref across all noun kinds.
 func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int) (ConnectedGraph, error) {
 	if now := s.recall(ctx); now != nil {
-		g, err := connectedGraph(recalled{ctx, s, now}, ref, maxDepth)
-		return g.own(), err
+		whole := true
+		g, err := connectedGraph(recalled{ctx, s, now, func(domain.Ref) { whole = false }}, ref, maxDepth)
+		if whole {
+			return g.own(), err
+		}
 	}
 	return s.graphOfTables(ctx, ref, maxDepth)
 }
@@ -504,21 +511,33 @@ func (a savedAround) related(ref domain.Ref) ([]domain.Relation, error) {
 	return a.db.related(a.ctx, ref)
 }
 
-// recalled has them from one snapshot. Only a row of a side table is read.
+// recalled has them from one snapshot. Only a row of a side table is read. missed gets the records
+// that the snapshot has not read yet, or not all relations of.
 type recalled struct {
 	ctx   context.Context
 	store *Store
 	data  *Snapshot
+
+	missed func(domain.Ref)
 }
 
 func (r recalled) look(ref domain.Ref) (domain.Record, error) {
 	if _, side := virtualNoun(ref.Kind); side {
 		return r.store.readTables(r.ctx, ref)
 	}
-	return r.data.look(ref)
+	rec, err := r.data.look(ref)
+	if err == ErrStillReading {
+		r.missed(ref)
+	}
+	return rec, err
 }
 
-func (r recalled) related(ref domain.Ref) ([]domain.Relation, error) { return r.data.Links(ref), nil }
+func (r recalled) related(ref domain.Ref) ([]domain.Relation, error) {
+	if !r.data.linksKnown(ref) {
+		r.missed(ref)
+	}
+	return r.data.linksOf(ref), nil
+}
 
 // ownRecord is a copy that shares nothing with rec, however deep.
 func ownRecord(rec domain.Record) domain.Record {
