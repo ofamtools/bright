@@ -1,4 +1,4 @@
-{"version":"v0.3.292",
+{"version":"v0.3.293",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -79,6 +79,7 @@
 ,{"id":"bind.motion.picker.vbot","title":"view bottom","action":"ui.motion","key":"L","mode":"picker"}
 ,{"id":"bind.motion.picker.vmid","title":"view mid","action":"ui.motion","key":"M","mode":"picker"}
 ,{"id":"bind.motion.picker.vtop","title":"view top","action":"ui.motion","key":"H","mode":"picker"}
+,{"id":"bind.nav.jump_unread","title":"next unread","action":"ui.nav.jump_unread","key":"g ]","mode":"normal"}
 ,{"id":"bind.page.alt1","title":"page 1","action":"ui.page.place","key":"alt+1","mode":"normal"}
 ,{"id":"bind.page.alt2","title":"page 2","action":"ui.page.place","key":"alt+2","mode":"normal"}
 ,{"id":"bind.page.alt3","title":"page 3","action":"ui.page.place","key":"alt+3","mode":"normal"}
@@ -1454,6 +1455,7 @@
 ,{"id":"ui.motion","title":"Move selection"}
 ,{"id":"ui.nav.back","title":"Navigate history back","key":"g <"}
 ,{"id":"ui.nav.forward","title":"Navigate history forward","key":"g >"}
+,{"id":"ui.nav.jump_unread","title":"Jump to Unread in Nav"}
 ,{"id":"ui.page.activity","title":"Open Activity & Background History","key":"g x"}
 ,{"id":"ui.page.audio","title":"Open Audio & Media Control Center","key":"g &"}
 ,{"id":"ui.page.branches","title":"Open Compare","key":"g G"}

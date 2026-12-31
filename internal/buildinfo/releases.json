@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.293","since":"v0.3.292",
+"keys":[
+{"what":"new","now":{"id":"bind.nav.jump_unread","title":"next unread","action":"ui.nav.jump_unread","key":"g ]","mode":"normal"}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.nav.jump_unread","title":"Jump to Unread in Nav"}}
+]},
 {"version":"v0.3.292","since":"v0.3.291",
 "settings":[
 {"what":"new","now":{"id":"pipelines.confirm_actions","title":"Confirm pipeline and queue actions","value":true}}

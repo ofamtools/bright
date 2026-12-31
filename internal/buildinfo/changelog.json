@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.293",
+  "date": "2026-12-30",
+  "summary": "Nav focus: stop auto-jumping to UNREAD + add jump-to-unread action & binding",
+  "changes": [
+    {
+      "text": "Nav focus: stop auto-jumping to UNREAD + add jump-to-unread action & binding",
+      "look": "Returning focus to the left nav now stays on the pane's main section instead of jumping to UNREAD; adds ui.nav.jump_unread action & keybinding to jump to/cycle UNREAD items on demand."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.292",
   "date": "2026-12-30",
   "summary": "Confirmation dialogs for promoting, starting & steering pipelines and queues",
