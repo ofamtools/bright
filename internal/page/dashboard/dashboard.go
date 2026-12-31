@@ -72,7 +72,6 @@ func Spec() page.Spec {
 		Keys: []page.Key{
 			{Name: "f", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "next_filter", N: 1}},
 			{Name: "esc", Mode: "insert", Intent: Act("leave", "")},
-			{Name: "tab", Mode: "insert", When: "codedFormActive", Intent: Act("codeform_toggle_mode", "")},
 		},
 	}
 }

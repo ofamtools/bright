@@ -823,6 +823,7 @@
   {"id":"bind.questions.paste.newline","key":"enter","mode":"paste","action":"ui.page.command","label":"paste newline","when":"page==questions && pageEditing","args":{"command":"newline"},"priority":50},
   {"id":"bind.dashboard.paste.space","key":"enter","mode":"paste","action":"ui.page.command","label":"paste space","when":"page==dashboard && pageEditing","args":{"command":"paste_space"},"priority":50},
   {"id":"bind.dashboard.insert.save","key":"enter","mode":"insert","action":"ui.page.command","label":"save quick add","when":"page==dashboard && pageEditing && !pasting","args":{"command":"save"},"priority":50},
+  {"id":"bind.dashboard.insert.codeform_toggle","key":"tab","mode":"insert","action":"ui.page.command","label":"toggle code edit mode","when":"page==dashboard && pageEditing && codedFormActive==true && !pasting","args":{"command":"codeform_toggle_mode"},"priority":50},
   {"id":"bind.dialog.form.paste.newline","key":"enter","mode":"paste","action":"ui.page.command","label":"paste newline","when":"dialog==form && formEditing==true","args":{"command":"newline"},"priority":50},
   {"id":"bind.dialog.form.insert.save","key":"enter","mode":"insert","action":"ui.page.command","label":"save field","when":"dialog==form && !pasting","args":{"command":"save_edit"},"priority":50},
   {"id":"bind.dialog.dropdown.insert.normal","key":"enter","mode":"insert","action":"ui.page.command","label":"finish filter","when":"dialog==dropdown","args":{"command":"normal"},"priority":50},

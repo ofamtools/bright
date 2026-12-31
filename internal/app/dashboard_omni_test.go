@@ -570,3 +570,30 @@ func TestDashboardOmniTagProgramsSpawnPanesWithProfileRouting(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardOmniCodedFormTabToggleBinding(t *testing.T) {
+	u := newHub(t, 160, 48)
+	if err := u.a.runAction("ui.page.dashboard", nil); err != nil {
+		t.Fatal(err)
+	}
+	u.waitFor("Ask #ask:medium")
+
+	u.press("i")
+	if u.a.inputMode() != "insert" {
+		t.Fatalf("expected insert mode after pressing i on Dashboard, got %q", u.a.inputMode())
+	}
+	typeOmni(u, "#config ")
+	if out := u.screen(); !strings.Contains(out, "USE") {
+		t.Fatalf("expected coded form USE badge after typing #config, got:\n%s", out)
+	}
+
+	u.press("tab")
+	if out := u.screen(); !strings.Contains(out, "EDIT CODES") {
+		t.Fatalf("expected declarative tab binding to toggle EDIT CODES mode, got:\n%s", out)
+	}
+
+	u.press("tab")
+	if out := u.screen(); strings.Contains(out, "EDIT CODES") || !strings.Contains(out, "USE") {
+		t.Fatalf("expected second tab press to return to USE mode, got:\n%s", out)
+	}
+}

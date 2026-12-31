@@ -64,6 +64,11 @@ func (s pagerSnap) Flag(name string, fallback bool) bool {
 	if v, ok := s.flags[name]; ok {
 		return v
 	}
+	if rec, ok := s.Record(domain.Ref{Kind: "setting", ID: name}); ok {
+		if b, ok := rec.Props["value"].(bool); ok {
+			return b
+		}
+	}
 	return fallback
 }
 func (s pagerSnap) Record(ref domain.Ref) (domain.Record, bool) {
