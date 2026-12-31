@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.379",
+  "date": "2026-12-31",
+  "summary": "Expand Glyph Picker with 496 emojis/glyphs, centered Google search & filter_bar / routing",
+  "changes": [
+    {
+      "text": "Expand Glyph Picker with 496 emojis/glyphs, centered Google search & filter_bar / routing",
+      "look": "Adds 302 terminal-safe emojis + 194 glyphs in embedded catalog.json, a centered Google-style search bar (opt-out: ui.glyphs_centered_search), and routes / to it via minor.trait.filter_bar."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.378",
   "date": "2026-12-31",
   "summary": "Document o-family package ownership, Constitutional Laws & reviewer enforcement",

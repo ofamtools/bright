@@ -1,4 +1,4 @@
-{"version":"v0.3.378",
+{"version":"v0.3.379",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -818,6 +818,7 @@
 ,{"id":"bind.topics.scroll_pgdn","title":"scroll down","action":"ui.page.command","key":"pgdn","mode":"minor.page.topics","when":"side==content && stop==talk"}
 ,{"id":"bind.topics.scroll_pgup","title":"scroll up","action":"ui.page.command","key":"pgup","mode":"minor.page.topics","when":"side==content && stop==talk"}
 ,{"id":"bind.topics.scroll_up","title":"scroll up","action":"ui.page.command","key":"ctrl+u","mode":"minor.page.topics","when":"side==content && stop==talk"}
+,{"id":"bind.trait.filter_bar.focus","title":"focus search","action":"ui.page.command","key":"/","mode":"minor.trait.filter_bar","when":"filterField==true"}
 ,{"id":"bind.undo_tree.down","title":"down","action":"ui.page.command","key":"j","mode":"minor.page.undo_tree","when":"graph==true"}
 ,{"id":"bind.undo_tree.down_arrow","title":"down","action":"ui.page.command","key":"down","mode":"minor.page.undo_tree","when":"graph==true"}
 ,{"id":"bind.undo_tree.first","title":"first","action":"ui.page.command","key":"0","mode":"minor.page.undo_tree","when":"graph==true"}
@@ -1400,6 +1401,7 @@
 ,{"id":"ui.focus_page_size","title":"Focus Page Size","value":50}
 ,{"id":"ui.form_layout","title":"Form Layout","value":"scaffold"}
 ,{"id":"ui.fps_cap","title":"Frame Rate Cap (Hz)","value":60}
+,{"id":"ui.glyphs_centered_search","title":"Glyph Picker Centered Search Bar","value":true}
 ,{"id":"ui.helpers_page","title":"Helpers Page","value":true}
 ,{"id":"ui.hidden_pages","title":"Hidden built-in pages","value":""}
 ,{"id":"ui.indicators_help","title":"Rendered Indicators Help Modal","value":true}
