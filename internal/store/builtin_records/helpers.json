@@ -33,7 +33,7 @@
       "category": "agents",
       "description": "Which program a helper asks when its own setting says auto: the first that is installed, can do it and is not off limits. One that has the model of the setting comes first. Empty: the usual order.",
       "title": "Helpers: Order of Programs",
-      "value": "claude,gemini,antigravity,omp",
+      "value": "claude,gemini,antigravity,omp,pi",
       "valueType": "string"
     },
     "helpers.stagger_sec": {

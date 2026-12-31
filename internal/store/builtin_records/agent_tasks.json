@@ -116,6 +116,29 @@
       "description": "Automatically mark linked handed-in or in-review agent tasks as done when their branch goes out in a release. Off: leave agent task status unchanged on release.",
       "value": true,
       "valueType": "bool"
+    },
+    "agent_tasks.harness": {
+      "category": "agents",
+      "title": "Program That Finds Agent Tasks",
+      "description": "The program that finds agent tasks in finished exchanges. auto: uses the Topics harness if set, else the first allowed program in Helpers: Order of Programs.",
+      "options": [
+        "auto",
+        "claude",
+        "codex",
+        "gemini",
+        "antigravity",
+        "omp",
+        "pi"
+      ],
+      "value": "auto",
+      "valueType": "enum"
+    },
+    "agent_tasks.model": {
+      "category": "agents",
+      "title": "Model That Finds Agent Tasks",
+      "description": "The model that finds agent tasks, without tools. Empty: uses the Topics model if set, else the small model of the program.",
+      "value": "",
+      "valueType": "string"
     }
   }
 }

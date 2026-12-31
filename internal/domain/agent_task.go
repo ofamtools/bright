@@ -13,6 +13,8 @@ const (
 	AgentTasksBatchMaxTurnsSetting     = "agent_tasks.batch_max_turns"
 	AgentTasksOwnerTurnsOnlySetting    = "agent_tasks.owner_turns_only"
 	AgentTasksAutoDoneOnReleaseSetting = "agent_tasks.auto_done_on_release"
+	AgentTasksHarnessSetting           = "agent_tasks.harness"
+	AgentTasksModelSetting             = "agent_tasks.model"
 
 	// AgentTasksPageSetting shows the Agent tasks page in the list of pages, the picker and the pins.
 	AgentTasksPageSetting = "ui.agent_tasks_page"

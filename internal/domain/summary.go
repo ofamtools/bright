@@ -146,9 +146,9 @@ func BuildHeadlessSummaryCommand(harness, binary, model, writeMode, prompt strin
 			args = append(args, "--model", mdl)
 		}
 		return bin, args
-	case "omp":
+	case "omp", "pi":
 		if bin == "" {
-			bin = "omp"
+			bin = h
 		}
 		var args []string
 		if mdl != "" {

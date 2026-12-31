@@ -205,6 +205,8 @@ func runHarnessUpdateCLI(ctx context.Context, env tailorkit.Env, args map[string
 			cmdText = "npm install -g @openai/codex@latest"
 		case "omp":
 			cmdText = "npm install -g @oh-my-pi/pi-coding-agent@latest"
+		case "pi":
+			cmdText = "npm install -g @mariozechner/pi-coding-agent@latest"
 		case "antigravity", "agy":
 			cmdText = "brew upgrade antigravity"
 		default:

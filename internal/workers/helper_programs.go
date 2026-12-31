@@ -203,6 +203,7 @@ func DescribeProgram(ctx context.Context, st *store.Store, k *domain.AIKindState
 		settings = []string{
 			domain.AgentTasksAutoExtractSetting, domain.AgentTasksCallsPerHourSetting,
 			domain.AgentTasksIntervalSecSetting, domain.AgentTasksBatchMaxTurnsSetting,
+			domain.AgentTasksHarnessSetting, domain.AgentTasksModelSetting,
 			domain.TopicsHarnessSetting, domain.TopicsModelSetting, "summary.timeout_sec",
 		}
 	case domain.AIMessageCheck:

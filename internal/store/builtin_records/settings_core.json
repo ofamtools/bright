@@ -2,7 +2,7 @@
   "settings": {
     "agent.default_harness": {
       "category": "agents",
-      "description": "Default harness when composing new prompts (claude, codex, antigravity, omp).",
+      "description": "Default harness when composing new prompts (claude, codex, antigravity, omp, pi).",
       "targetKind": "harness",
       "title": "Default Agent Harness",
       "value": "claude",

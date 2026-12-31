@@ -94,7 +94,7 @@ func TestDefinitionsParity(t *testing.T) {
 			t.Errorf("seeded store missing theme %q: %v", id, err)
 		}
 	}
-	for _, harness := range []string{"claude", "codex", "antigravity", "omp"} {
+	for _, harness := range []string{"claude", "codex", "antigravity", "omp", "pi"} {
 		rec, err := st.Get(ctx, domain.Ref{Kind: "harness", ID: harness})
 		if err != nil {
 			t.Errorf("seeded store missing harness %q: %v", harness, err)
@@ -103,7 +103,7 @@ func TestDefinitionsParity(t *testing.T) {
 		if rec.Props["transcriptFormat"] == nil {
 			t.Errorf("harness %q missing transcriptFormat metadata", harness)
 		}
-		if harness != "omp" {
+		if harness != "omp" && harness != "pi" {
 			if rec.Props["hooks"] == nil {
 				t.Errorf("harness %q missing hooks metadata", harness)
 			}

@@ -13,8 +13,8 @@ const (
 	stepEnd       = "end"
 )
 
-// isToolPayload reports whether m is an event as Claude Code, Codex, Gemini CLI or
-// Antigravity CLI sends it, not one in Mabuchii's own format.
+// isToolPayload reports whether m is an event as Claude Code, Codex, Gemini CLI,
+// Antigravity CLI, Oh My Pi (omp), or Pi sends it, not one in Mabuchii's own format.
 func isToolPayload(m map[string]any) bool {
 	return firstString(m, "hook_event_name", "hookEventName") != ""
 }
@@ -24,8 +24,8 @@ func isToolPayload(m map[string]any) bool {
 func readToolEvent(m map[string]any, ev *HookEvent) {
 	ev.tool = true
 	ev.Event = firstString(m, "hook_event_name", "hookEventName")
-	ev.SessionID = firstString(m, "session_id", "conversationId")
-	ev.PromptID = firstString(m, "prompt_id", "turn_id")
+	ev.SessionID = firstString(m, "session_id", "sessionId", "conversationId")
+	ev.PromptID = firstString(m, "prompt_id", "promptId", "turn_id", "turnId")
 	ev.TranscriptPath = firstString(m, "transcript_path", "transcriptPath")
 	ev.detached, _ = m["detached"].(bool)
 	ev.State, ev.Summary, ev.Response, ev.Prompt = "", "", "", ""
@@ -38,23 +38,36 @@ func readToolEvent(m map[string]any, ev *HookEvent) {
 	}
 
 	switch ev.Event {
-	case "UserPromptSubmit", "BeforeAgent":
+	case "UserPromptSubmit", "BeforeAgent", "before_agent_start":
 		ev.step, ev.State, ev.Prompt = stepPrompt, "running", firstString(m, "prompt")
+	case "agent_start", "turn_start":
+		ev.State = "running"
+		if prompt := firstString(m, "prompt"); prompt != "" {
+			ev.step, ev.Prompt = stepPrompt, prompt
+		}
+	case "turn_end":
+		ev.State = "running"
+		switch firstString(m, "terminationReason") {
+		case "ERROR":
+			ev.step, ev.State = stepFailure, "failed"
+		case "USER_CANCELED":
+			ev.step, ev.State = stepInterrupt, "idle"
+		}
 	case "PreInvocation":
 		// Antigravity runs it before every model call; only the first one follows a prompt.
 		ev.State = "running"
 		if intFromMap(m, "invocationNum") == 0 {
 			ev.step, ev.Prompt = stepPrompt, firstString(m, "lastUserInput")
 		}
-	case "Stop", "AfterAgent":
+	case "Stop", "AfterAgent", "agent_end":
 		ev.step, ev.State = stepAnswer, "done"
-		ev.Response = firstString(m, "last_assistant_message", "prompt_response")
+		ev.Response = firstString(m, "last_assistant_message", "prompt_response", "response")
 		ev.Prompt = firstString(m, "prompt")
 		listed, says := m["background_tasks"]
 		tasks, _ := listed.([]any)
 		idle, told := m["fullyIdle"].(bool)
 		// Antigravity leaves out fullyIdle when it is false.
-		ev.background = len(tasks) > 0 || (ev.Harness == "antigravity" && !(told && idle))
+		ev.background = len(tasks) > 0 || (ev.Harness == "antigravity" && !(told && idle)) || (told && !idle)
 		ev.final = !ev.background && (says || idle) // else only quiet tells that it is over
 		switch firstString(m, "terminationReason") {
 		case "ERROR":
@@ -66,11 +79,17 @@ func readToolEvent(m map[string]any, ev *HookEvent) {
 		ev.step, ev.State, ev.Response = stepFailure, "failed", firstString(m, "last_assistant_message")
 	case "Interrupt":
 		ev.step, ev.State = stepInterrupt, "idle"
-	case "SessionEnd":
+	case "session_start":
+		if busy, _ := m["busy"].(bool); busy {
+			ev.State = "running"
+		} else {
+			ev.State = "idle"
+		}
+	case "SessionEnd", "session_shutdown", "session_end":
 		ev.step, ev.State = stepEnd, "idle"
 		ev.endReason = firstString(m, "reason")
-		ev.goesOn = ev.endReason == "clear" || ev.endReason == "resume"
-	case "PermissionRequest":
+		ev.goesOn = ev.endReason == "clear" || ev.endReason == "resume" || ev.endReason == "new" || ev.endReason == "reload" || ev.endReason == "fork"
+	case "PermissionRequest", "tool_approval_requested", "plan_review_requested":
 		ev.State = "needs_input"
 	case "Notification":
 		switch firstString(m, "notification_type") {
@@ -79,7 +98,8 @@ func readToolEvent(m map[string]any, ev *HookEvent) {
 		case "idle_prompt":
 			ev.State = "idle"
 		}
-	case "PreToolUse", "PostToolUse", "PostToolUseFailure", "BeforeTool", "AfterTool", "PostInvocation":
+	case "PreToolUse", "PostToolUse", "PostToolUseFailure", "BeforeTool", "AfterTool", "PostInvocation",
+		"tool_execution_start", "tool_execution_end", "tool_start", "tool_end", "tool_approval_resolved":
 		ev.State = "running"
 	}
 }

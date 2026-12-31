@@ -83,7 +83,7 @@ type namedHooks struct {
 	Stop          []hookHandler `json:"Stop"`
 }
 
-var ownHook = regexp.MustCompile(`(?:^|[/'"\s])(?:mabu|mab|mabuchii|bright)[\w.-]*['"]? hook (?:claude|codex|gemini|antigravity)\b`)
+var ownHook = regexp.MustCompile(`(?:^|[/'"\s])(?:mabu|mab|mabuchii|bright)[\w.-]*['"]? hook (?:claude|codex|gemini|antigravity|omp|pi)\b`)
 
 func (t hookTool) handler(bin string) hookHandler {
 	command := shellQuote(bin) + " hook " + t.name
@@ -127,6 +127,9 @@ func hooksHash(opts Options) string {
 	for _, t := range hookTools {
 		raw = append(raw, t.spec()...)
 	}
+	for _, t := range extHookTools {
+		raw = append(raw, t.spec()...)
+	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
@@ -160,6 +163,9 @@ func syncHooks(opts Options) []HookReport {
 	for _, t := range hookTools {
 		out = append(out, t.sync(opts))
 	}
+	for _, t := range extHookTools {
+		out = append(out, t.sync(opts))
+	}
 	return out
 }
 
@@ -168,12 +174,18 @@ func hooksStatus(opts Options) []HookReport {
 	for _, t := range hookTools {
 		out = append(out, t.status(opts))
 	}
+	for _, t := range extHookTools {
+		out = append(out, t.status(opts))
+	}
 	return out
 }
 
 func purgeHooks(opts Options) []HookReport {
 	var out []HookReport
 	for _, t := range hookTools {
+		out = append(out, t.purge(opts))
+	}
+	for _, t := range extHookTools {
 		out = append(out, t.purge(opts))
 	}
 	return out

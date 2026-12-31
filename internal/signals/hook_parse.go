@@ -208,7 +208,7 @@ func ParseHookMap(m map[string]any) (HookEvent, error) {
 	ev.Artifacts = append(ev.Artifacts, parseHookArtifacts(m["artifacts"])...)
 
 	// A permission request is about a call that has not run yet.
-	if ev.Event != "PermissionRequest" {
+	if ev.Event != "PermissionRequest" && ev.Event != "tool_approval_requested" {
 		parseClaudeToolPayload(m, &ev)
 	}
 

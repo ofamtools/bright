@@ -37,7 +37,8 @@
         "codex",
         "gemini",
         "antigravity",
-        "omp"
+        "omp",
+        "pi"
       ],
       "title": "Summarization Agent Harness",
       "value": "auto",

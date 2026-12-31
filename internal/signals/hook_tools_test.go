@@ -36,6 +36,22 @@ func TestToolEventsAreRead(t *testing.T) {
 		{name: "agy stop with helpers at work", payload: `{"harness":"antigravity","hookEventName":"Stop"}`, step: stepAnswer, state: "done", background: true},
 		{name: "agy stop", payload: `{"harness":"antigravity","hookEventName":"Stop","fullyIdle":true}`, step: stepAnswer, state: "done", final: true},
 		{name: "agy cancelled", payload: `{"harness":"antigravity","hookEventName":"Stop","terminationReason":"USER_CANCELED","fullyIdle":true}`, step: stepInterrupt, state: "idle", final: true},
+		{name: "omp session start idle", payload: `{"harness":"omp","hook_event_name":"session_start","session_id":"s-omp","busy":false}`, state: "idle"},
+		{name: "omp session start busy", payload: `{"harness":"omp","hook_event_name":"session_start","session_id":"s-omp","busy":true}`, state: "running"},
+		{name: "omp before agent start", payload: `{"harness":"omp","hook_event_name":"before_agent_start","session_id":"s-omp","prompt":"refactor hooks"}`, step: stepPrompt, state: "running", prompt: "refactor hooks"},
+		{name: "omp agent start without prompt", payload: `{"harness":"omp","hook_event_name":"agent_start","session_id":"s-omp"}`, state: "running"},
+		{name: "omp agent start with prompt", payload: `{"harness":"omp","hook_event_name":"agent_start","session_id":"s-omp","prompt":"check diff"}`, step: stepPrompt, state: "running", prompt: "check diff"},
+		{name: "omp turn start", payload: `{"harness":"omp","hook_event_name":"turn_start","turn_id":"0"}`, state: "running"},
+		{name: "omp turn end", payload: `{"harness":"omp","hook_event_name":"turn_end","turn_id":"0"}`, state: "running"},
+		{name: "omp tool start", payload: `{"harness":"omp","hook_event_name":"tool_execution_start"}`, state: "running"},
+		{name: "omp tool end", payload: `{"harness":"omp","hook_event_name":"tool_execution_end"}`, state: "running"},
+		{name: "omp tool approval", payload: `{"harness":"omp","hook_event_name":"tool_approval_requested","tool_name":"Bash","tool_input":{"command":"rm -rf /tmp/x"}}`, state: "needs_input"},
+		{name: "omp agent end final", payload: `{"harness":"omp","hook_event_name":"agent_end","last_assistant_message":"All done.","fullyIdle":true}`, step: stepAnswer, state: "done", response: "All done.", final: true},
+		{name: "omp agent end continuing", payload: `{"harness":"omp","hook_event_name":"agent_end","response":"Step 1.","fullyIdle":false}`, step: stepAnswer, state: "done", response: "Step 1.", background: true},
+		{name: "pi before agent start", payload: `{"harness":"pi","hook_event_name":"before_agent_start","sessionId":"s-pi","prompt":"add pi hooks"}`, step: stepPrompt, state: "running", prompt: "add pi hooks"},
+		{name: "pi agent end aborted", payload: `{"harness":"pi","hook_event_name":"agent_end","terminationReason":"USER_CANCELED","fullyIdle":true}`, step: stepInterrupt, state: "idle", final: true},
+		{name: "pi agent end error", payload: `{"harness":"pi","hook_event_name":"agent_end","last_assistant_message":"rate limit","terminationReason":"ERROR","fullyIdle":true}`, step: stepAnswer, state: "failed", response: "rate limit", final: true},
+		{name: "pi session shutdown quit", payload: `{"harness":"pi","hook_event_name":"session_shutdown","reason":"quit"}`, step: stepEnd, state: "idle"},
 	} {
 		ev, err := ParseHookPayload(json.RawMessage(tc.payload))
 		if err != nil {
@@ -323,5 +339,25 @@ func TestSessionClearCompletesTheTypedCommand(t *testing.T) {
 	}
 	if _, found := typedTurn(turns, "next", time.Now()); found {
 		t.Fatal("the next hook can overwrite the completed command")
+	}
+}
+
+func TestOmpAndPiSessionMetadataAndShutdownReasons(t *testing.T) {
+	ev, err := ParseHookPayload(json.RawMessage(`{"harness":"pi","hook_event_name":"before_agent_start","sessionId":"sess-pi-1","turnId":"t-9","transcriptPath":"/tmp/pi.jsonl","prompt":"hello pi"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.SessionID != "sess-pi-1" || ev.PromptID != "t-9" || ev.TranscriptPath != "/tmp/pi.jsonl" || ev.Prompt != "hello pi" || ev.step != stepPrompt {
+		t.Fatalf("unexpected parsed pi event: %+v", ev)
+	}
+	for reason, wantGoesOn := range map[string]bool{"quit": false, "": false, "new": true, "reload": true, "resume": true, "fork": true} {
+		raw, _ := json.Marshal(map[string]any{"harness": "omp", "hook_event_name": "session_shutdown", "reason": reason})
+		ev, err := ParseHookPayload(raw)
+		if err != nil {
+			t.Fatalf("reason %q: %v", reason, err)
+		}
+		if ev.step != stepEnd || ev.State != "idle" || ev.goesOn != wantGoesOn {
+			t.Errorf("reason %q: got step=%q state=%q goesOn=%v, want end/idle/%v", reason, ev.step, ev.State, ev.goesOn, wantGoesOn)
+		}
 	}
 }

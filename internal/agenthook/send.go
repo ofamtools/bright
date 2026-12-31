@@ -30,13 +30,13 @@ const (
 // tool inputs and outputs, stays in the tool.
 var passed = []string{
 	"hook_event_name", "hookEventName",
-	"session_id", "conversationId", "prompt_id", "turn_id", "agent_id",
+	"session_id", "sessionId", "conversationId", "prompt_id", "promptId", "turn_id", "turnId", "agent_id",
 	"agent_type", "subagent_type", "agent_transcript_path", "description", "name",
 	"transcript_path", "transcriptPath",
 	"prompt", "lastUserInput", "invocationNum",
-	"last_assistant_message", "prompt_response",
+	"last_assistant_message", "prompt_response", "response",
 	"background_tasks", "fullyIdle",
-	"notification_type", "terminationReason",
+	"notification_type", "terminationReason", "reason", "busy",
 }
 
 // Run handles one event and always returns; the caller then exits with 0.

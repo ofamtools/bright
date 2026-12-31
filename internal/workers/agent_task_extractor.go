@@ -57,6 +57,12 @@ func (e *AgentTaskExtractor) Stop() { e.end(); <-e.done }
 
 func agentTaskRequest(ctx context.Context, st *store.Store, input string) AgentSummaryRequest {
 	req := TopicRequest(ctx, st, input)
+	if h := strings.TrimSpace(st.SettingString(ctx, domain.AgentTasksHarnessSetting, "")); !AnyProgram(h) {
+		req.Harness = h
+	}
+	if m := strings.TrimSpace(st.SettingString(ctx, domain.AgentTasksModelSetting, "")); m != "" {
+		req.Model = m
+	}
 	req.Scope, req.System, req.Timeout = domain.AIAgentTasks, agenttasks.SystemPrompt(domain.AgentTaskStatuses()), LoadSummaryConfig(ctx, st).Timeout
 	return req
 }

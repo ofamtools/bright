@@ -200,3 +200,56 @@ func TestAgentTaskExtractorOwnerTurnsOnlyFilter(t *testing.T) {
 		t.Fatalf("owner_turns_only=false handled %d turns, want 4: %v", got, err)
 	}
 }
+
+func TestAgentTaskExtractorHarnessAndModelPrecedence(t *testing.T) {
+	st := openSummaryTestStore(t)
+	ctx := t.Context()
+
+	// Seeded settings expose omp and pi as selectable harnesses.
+	harnessSetting, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.AgentTasksHarnessSetting})
+	if err != nil {
+		t.Fatalf("missing %s: %v", domain.AgentTasksHarnessSetting, err)
+	}
+	opts := domain.RecordStringSlice(harnessSetting.Props["options"])
+	for _, want := range []string{"auto", "omp", "pi"} {
+		found := false
+		for _, o := range opts {
+			if o == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("%s options missing %q: %v", domain.AgentTasksHarnessSetting, want, opts)
+		}
+	}
+
+	// Default agent_tasks.harness="auto" & agent_tasks.model="" fall back to topics.*.
+	setSummarySetting(t, st, domain.TopicsHarnessSetting, "omp")
+	setSummarySetting(t, st, domain.TopicsModelSetting, "sonnet")
+	req := agentTaskRequest(ctx, st, "check")
+	if req.Harness != "omp" || req.Model != "sonnet" {
+		t.Fatalf("fallback to topics.*: got harness=%q model=%q, want omp/sonnet", req.Harness, req.Model)
+	}
+
+	// Explicit agent_tasks.harness overrides topics.harness while blank model still falls back.
+	setSummarySetting(t, st, domain.AgentTasksHarnessSetting, "pi")
+	req = agentTaskRequest(ctx, st, "check")
+	if req.Harness != "pi" || req.Model != "sonnet" {
+		t.Fatalf("harness override: got harness=%q model=%q, want pi/sonnet", req.Harness, req.Model)
+	}
+
+	// Explicit agent_tasks.model overrides topics.model.
+	setSummarySetting(t, st, domain.AgentTasksModelSetting, "opus")
+	req = agentTaskRequest(ctx, st, "check")
+	if req.Harness != "pi" || req.Model != "opus" {
+		t.Fatalf("harness+model override: got harness=%q model=%q, want pi/opus", req.Harness, req.Model)
+	}
+
+	// Setting agent_tasks.harness back to auto falls back to topics.harness while keeping agent_tasks.model.
+	setSummarySetting(t, st, domain.AgentTasksHarnessSetting, "auto")
+	req = agentTaskRequest(ctx, st, "check")
+	if req.Harness != "omp" || req.Model != "opus" {
+		t.Fatalf("auto harness with model override: got harness=%q model=%q, want omp/opus", req.Harness, req.Model)
+	}
+}
