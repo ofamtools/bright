@@ -659,7 +659,7 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 	if f, ok := a.modalFacts(kind); ok && f.Search != nil {
 		a.chrome.markMatches(box, f, terminals, pal)
 	}
-	if a.over.dialogOpen() && kind != overlayForm && kind != overlayConfirm {
+	if a.over.dialogOpen() && ((kind != overlayForm && kind != overlayConfirm) || a.ui.inPasteMode()) {
 		a.drawPrefix(box, pal)
 	}
 	return true

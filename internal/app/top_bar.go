@@ -307,6 +307,9 @@ func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
 	}
 	mode := topBadge{label: strings.ToUpper(a.ui.currentMajorMode()), id: "mode", fg: pal.Cyan, bg: pal.SurfaceHi}
 	switch {
+	case a.ui.inPasteMode():
+		mode.label = a.ui.pasteBadgeText()
+		mode.fg, mode.bg = pal.Bg, pal.Amber
 	case a.ui.typing():
 		mode.fg, mode.bg = pal.Bg, pal.Emerald
 	case a.ui.inTerminal():

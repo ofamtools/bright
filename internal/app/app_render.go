@@ -322,6 +322,9 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.drawBottomLeftSysStats(x, y, max(0, sw-x-24), pal)
 	}
 	a.ui.setStatusRoom(min(sw/2, sw-x))
+	if pasteBadge := a.ui.pasteBadgeText(); pasteBadge != "" {
+		x = a.screen.DrawBadge(x, y, sw, pasteBadge, pal.Bg, pal.Amber, true) + 2
+	}
 	if a.ui.currentVimCount() > 0 {
 		x = a.screen.DrawBadge(x, y, sw, fmt.Sprintf("COUNT: %d", a.ui.currentVimCount()), pal.Bg, pal.Cyan, true) + 2
 	}

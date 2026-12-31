@@ -270,6 +270,14 @@
       "priority": 70,
       "targetKind": "worktree",
       "title": "Git Worktree Mode"
+    },
+    "paste": {
+      "description": "First-class Vim-style paste mode: routes raw text, newlines, and tabs directly into active inputs, forms, and editors without submit-on-Enter, auto-indent, or shortcut keys. Entered automatically on bracketed paste (with safety expiry) or manually via ui.paste_mode.toggle (:set paste); Esc always exits back to the prior mode.",
+      "enabled": true,
+      "priority": 95,
+      "targetKind": "",
+      "title": "Paste Mode",
+      "when": "pasting==true"
     }
   },
   "settings": {

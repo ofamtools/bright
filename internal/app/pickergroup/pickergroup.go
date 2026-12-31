@@ -176,6 +176,8 @@ func FormatHelpModeTitle(modeID string) string {
 		return "Picker Mode"
 	case "terminal":
 		return "Terminal Mode"
+	case "paste":
+		return "Paste Mode"
 	case "search":
 		return "Search Mode"
 	case "dot":

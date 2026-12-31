@@ -88,6 +88,9 @@ func (a *App) inputMode() string {
 	if a.ui.isSearchEditing() {
 		return "insert"
 	}
+	if a.ui.inPasteMode() && a.ui.pastePrior() == "insert" {
+		return "insert"
+	}
 	return a.ui.currentMajorMode()
 }
 

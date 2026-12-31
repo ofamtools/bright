@@ -289,8 +289,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	}
 }
 
-// drawPrefix shows a count, chord, register prefix, or ctrl+x insert sub-mode over the footer of a modal.
+// drawPrefix shows a paste mode badge, count, chord, register prefix, or ctrl+x insert sub-mode over the footer of a modal.
 func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
+	pasteBadge := a.ui.pasteBadgeText()
 	pending := a.keymap.Pending()
 	regBadge, trigBadge := "", ""
 	if a.regs != nil {
@@ -300,11 +301,14 @@ func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
 		trigBadge = a.triggers.badgeText()
 	}
 	cnt := a.ui.currentVimCount()
-	if cnt == 0 && pending == "" && regBadge == "" && trigBadge == "" {
+	if cnt == 0 && pending == "" && regBadge == "" && trigBadge == "" && pasteBadge == "" {
 		return
 	}
 	x, y, maxX := box.X+2, box.Y+box.H-2, box.X+box.W-1
 	a.screen.FillRect(render.Rect{X: x, Y: y, W: box.W - 4, H: 1}, ' ', pal.Text, pal.Surface, 0)
+	if pasteBadge != "" {
+		x = a.screen.DrawBadge(x, y, maxX, pasteBadge, pal.Bg, pal.Amber, true) + 1
+	}
 	if cnt > 0 {
 		x = a.screen.DrawBadge(x, y, maxX, fmt.Sprintf("COUNT: %d", cnt), pal.Bg, pal.Cyan, true) + 1
 	}

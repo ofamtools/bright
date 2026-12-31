@@ -350,6 +350,13 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.paste_mode": {
+      "category": "input",
+      "description": "Enable first-class visible Vim-style paste mode (mode:paste) with a PASTE status and modal badge, Facts/MinorModes visibility, Esc exit, and manual toggle via ui.paste_mode.toggle (:set paste). Turn off for legacy invisible bracketed-paste buffering.",
+      "title": "First-Class Paste Mode (mode:paste)",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.paste_timeout_ms": {
       "category": "input",
       "description": "Automatically clear bracketed-paste mode if no paste_end arrives within this many milliseconds (default 2000), preventing Enter from getting stuck inserting newlines in input modals. 0 disables timeout.",

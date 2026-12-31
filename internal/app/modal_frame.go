@@ -1,6 +1,7 @@
 package app
 
 import (
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-term/vt"
@@ -38,7 +39,12 @@ func (c *chrome) modalBounds() render.Rect {
 }
 
 // Encapsulated uiState accessors used by modal/overlay and form hosts.
-func (u *uiState) currentMajorMode() string         { return u.majorMode }
+func (u *uiState) currentMajorMode() string {
+	if u.majorMode == domain.PasteModeID && !u.pasteModeEnabled() {
+		return u.pastePrior()
+	}
+	return u.majorMode
+}
 func (u *uiState) setOverlayRect(r render.Rect)     { u.overlayRect = r }
 func (u *uiState) isOverlayInsert() bool            { return u.overlayInsert }
 func (u *uiState) overlayBuffer() *textedit.Buffer  { return u.overlayBuf }

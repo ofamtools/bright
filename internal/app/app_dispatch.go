@@ -330,6 +330,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.inspector.toggle":
 		a.ui.toggleInspector()
 		return dispatch.Result{Message: fmt.Sprintf("Inspector=%v", a.ui.isInspectorOpen())}, true, nil
+	case "ui.paste_mode.toggle":
+		return a.togglePasteModeAction(args), true, nil
 	case "ui.inspector.pin":
 		if unpin, _ := args["unpin"].(bool); unpin {
 			a.ui.unpinInspector()

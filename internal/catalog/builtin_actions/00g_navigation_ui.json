@@ -545,6 +545,24 @@
       "surface": "window"
     },
     {
+      "id": "ui.paste_mode.toggle",
+      "noun": "ui",
+      "verb": "paste_mode_toggle",
+      "title": "Toggle paste mode (:set paste)",
+      "description": "Enter or exit first-class Vim-style paste mode (mode:paste) manually so raw text, newlines, and tabs flow into inputs, forms, and editors without submit-on-Enter or shortcuts. Press Esc or run again (:set nopaste) to exit.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "paste mode",
+      "params": [
+        {
+          "name": "enabled",
+          "type": "bool",
+          "description": "Explicitly turn paste mode on (true) or off (false); omit to toggle"
+        }
+      ],
+      "surface": "window"
+    },
+    {
       "id": "attachment.paste",
       "noun": "attachment",
       "verb": "paste",

@@ -195,7 +195,8 @@ func keys() []page.Key {
 		{Name: "esc", Mode: "insert", Intent: cmd("stop_edit")},
 		{Name: "enter", Mode: "insert", When: "pasting", Intent: cmd("newline")},
 		{Name: "enter", Mode: "insert", When: "!pasting", Intent: cmd("save_edit")},
-		{Name: "tab", Mode: "insert", When: "!exMode", Intent: cmd("save_and_next")},
+		{Name: "tab", Mode: "insert", When: "pasting", Intent: page.Type{Rune: '\t'}},
+		{Name: "tab", Mode: "insert", When: "!exMode && !pasting", Intent: cmd("save_and_next")},
 		{Name: "backtab", Mode: "insert", When: "!exMode", Intent: cmd("save_and_prev")},
 		{Name: "ctrl+s", Mode: "insert", When: "!exMode", Intent: cmd("save_and_submit")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
@@ -472,6 +473,9 @@ func (p *Page) command(name, arg string, s page.Snapshot) []page.Effect {
 			return []page.Effect{page.Close{}}
 		}
 	case "newline":
+		if p.exMode {
+			return p.saveEdit(false, s)
+		}
 		p.editBuf.InsertText("\n")
 		p.syncNav()
 	case "save_edit":

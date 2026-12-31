@@ -75,7 +75,7 @@ func (a *App) pasteKey(k keymap.Key) bool {
 	paneID := a.paste.into()
 	switch {
 	case k.Name == keymap.PasteText && paneID == "":
-		a.ui.setPasting(true) // refresh paste timestamp for multi-chunk pastes
+		a.ui.beginBracketedPaste() // refresh paste timestamp for multi-chunk pastes
 		raw := k.Raw
 		if !a.editingSettingRecord() {
 			if stripped := a.stripPromptText(string(raw)); stripped != string(raw) {

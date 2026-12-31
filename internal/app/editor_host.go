@@ -222,14 +222,22 @@ func (a *App) collectPasted(k keymap.Key) bool {
 	if !a.ui.isPasting() || !a.takesKeys() {
 		return false
 	}
+	var ch rune
 	switch {
 	case k.NewLine(), k.Name == "enter":
-		a.keysOf.add('\n')
+		ch = '\n'
 	case k.Name == "tab":
-		a.keysOf.add('\t')
+		ch = '\t'
 	case k.Rune != 0:
-		a.keysOf.add(k.Rune)
+		ch = k.Rune
+	default:
+		return true
 	}
+	if a.ui.isPasteManual() && !a.ui.isPasteBracketed() {
+		a.tellShown(page.Insert{Text: string(ch)})
+		return true
+	}
+	a.keysOf.add(ch)
 	return true
 }
 

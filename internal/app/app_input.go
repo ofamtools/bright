@@ -26,11 +26,11 @@ func (a *App) handleKey(k keymap.Key) {
 	now := time.Now()
 	a.noteUserKey(now)
 	if k.Name == "paste_end" {
-		// Guarantee paste_end always clears pasting even if an early handler consumes it
+		// Guarantee paste_end always clears bracketed paste even if an early handler consumes it
 		// (splash, panePaste, sandbox bind, or attached terminal).
-		defer a.ui.setPasting(false)
+		defer a.ui.endBracketedPaste()
 	} else if k.Name != "paste_start" && k.Name != keymap.PasteText {
-		timeout := time.Duration(a.ui.settingInt("ui.paste_timeout_ms", 2000)) * time.Millisecond
+		timeout := time.Duration(a.ui.settingInt(domain.PasteTimeoutSetting, domain.DefaultPasteTimeoutMS)) * time.Millisecond
 		a.ui.expireStalePaste(now, timeout)
 	}
 	if a.dismissSplash(k) {
@@ -53,7 +53,7 @@ func (a *App) handleKey(k keymap.Key) {
 	if a.strayKey(k) {
 		return
 	}
-	if k.Name == "esc" && a.putSideRowBack() {
+	if k.Name == "esc" && !a.ui.inPasteMode() && a.putSideRowBack() {
 		return
 	}
 	a.steps.saw(k.Name, a.ui.typing())
@@ -83,16 +83,22 @@ func (a *App) handleKey(k keymap.Key) {
 
 	// Track bracketed paste boundaries so pasted newlines never accidentally submit!
 	if k.Name == "paste_start" {
-		a.ui.setPasting(true)
+		a.ui.beginBracketedPaste()
 		a.closeInputPrefixPopup()
 		return
 	}
 	if k.Name == "paste_end" {
-		a.ui.setPasting(false)
+		a.ui.endBracketedPaste()
 		a.insertPasted()
 		if a.ui.onPage(pageFeed) && a.ui.typing() {
 			a.saveComposerDraft()
 		}
+		return
+	}
+
+	// Esc ALWAYS exits first-class mode:paste cleanly back to the prior mode.
+	if k.Name == "esc" && a.ui.inPasteMode() {
+		a.exitPasteModeWithFlush()
 		return
 	}
 
@@ -102,11 +108,13 @@ func (a *App) handleKey(k keymap.Key) {
 
 	// Universal ctrl+x insert/modal trigger sub-mode, Vim register prefix (`"` / insert `ctrl+r`),
 	// and live `@ / $ #` prefix autocomplete popup controls.
-	if a.handleInputSubmodeKey(k) {
-		return
-	}
-	if a.handleRegisterPrefixKey(k) {
-		return
+	if !a.ui.isPasting() {
+		if a.handleInputSubmodeKey(k) {
+			return
+		}
+		if a.handleRegisterPrefixKey(k) {
+			return
+		}
 	}
 	if a.handleInputPrefixKey(k) {
 		return
@@ -138,10 +146,17 @@ func (a *App) handleKey(k keymap.Key) {
 			if cancel {
 				return
 			}
+		} else if a.ui.isPasting() {
+			if a.resolvePasteAllowedKey(k) {
+				return
+			}
 		} else if a.resolveKey(k) {
 			return
 		}
 		k = keymap.Typed(k)
+		if a.ui.isPasting() && k.Name == "tab" && k.Rune == 0 {
+			k.Rune = '\t'
+		}
 		if a.replyFocused() {
 			a.replyKey(k)
 			if !a.ui.isPasting() && k.Rune != 0 {
@@ -161,6 +176,9 @@ func (a *App) handleKey(k keymap.Key) {
 			if !a.ui.isPasting() {
 				a.syncInputPrefixPopup()
 			}
+			return
+		}
+		if mode == domain.PasteModeID {
 			return
 		}
 	}

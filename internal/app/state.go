@@ -148,7 +148,9 @@ type uiState struct {
 	// Live terminal attachment
 	activeTermPaneID string // explicit pane ID when attached from Feed/modal PTY view
 	drawn            drawnTerminals
-	pasting          bool
+	pasteBracketed   bool
+	pasteManual      bool
+	pastePriorMode   string
 	pastingAt        time.Time
 	overlayDrafts    map[string]string
 
@@ -286,33 +288,20 @@ func (u *uiState) tracksOf(ref domain.Ref) []string            { return u.cache.
 func (u *uiState) lists() *dataCache                           { return &u.cache }
 func (u *uiState) forgetLoaded()                               { u.cache.invalidateEpoch() }
 
-func (u *uiState) activeProject() string           { return u.activeProjectFilter }
-func (u *uiState) onPage(id pageID) bool           { return u.page == id }
-func (u *uiState) currentPage() pageID             { return u.page }
-func (u *uiState) typing() bool                    { return u.majorMode == "insert" }
+func (u *uiState) activeProject() string { return u.activeProjectFilter }
+func (u *uiState) onPage(id pageID) bool { return u.page == id }
+func (u *uiState) currentPage() pageID   { return u.page }
+func (u *uiState) typing() bool {
+	return u.majorMode == "insert" || (u.majorMode == domain.PasteModeID && u.pastePriorMode == "insert")
+}
 func (u *uiState) cachedProjects() []domain.Record { return u.listOf(projectsKey) }
 func (u *uiState) cachedTasks() []domain.Record    { return u.listOf("task") }
 func (u *uiState) cachedTaskTree() []domain.Record { return u.listOf(taskTreeKey) }
 
-func (u *uiState) currentVimCount() int     { return u.vimCount }
-func (u *uiState) setVimCount(n int)        { u.vimCount = n }
-func (u *uiState) isLeaderPending() bool    { return u.leaderPending }
-func (u *uiState) setLeaderPending(on bool) { u.leaderPending = on }
-func (u *uiState) setPasting(on bool) {
-	u.pasting = on
-	if on {
-		u.pastingAt = time.Now()
-	} else {
-		u.pastingAt = time.Time{}
-	}
-}
-
-func (u *uiState) expireStalePaste(now time.Time, maxAge time.Duration) {
-	if u.pasting && maxAge > 0 && !u.pastingAt.IsZero() && now.Sub(u.pastingAt) > maxAge {
-		u.pasting = false
-		u.pastingAt = time.Time{}
-	}
-}
+func (u *uiState) currentVimCount() int             { return u.vimCount }
+func (u *uiState) setVimCount(n int)                { u.vimCount = n }
+func (u *uiState) isLeaderPending() bool            { return u.leaderPending }
+func (u *uiState) setLeaderPending(on bool)         { u.leaderPending = on }
 func (u *uiState) setSearchEditing(on bool)         { u.searchEditing = on }
 func (u *uiState) searchBuffer() *textedit.Buffer   { return u.searchBuf }
 func (u *uiState) activeTag() string                { return u.activeTagFilter }
@@ -389,6 +378,8 @@ func (u *uiState) cachedRecords(kind string, keep func(domain.Record) bool) []do
 	return u.cache.records(kind, keep)
 }
 func (u *uiState) attachTerminal(paneID string) {
+	u.pasteManual = false
+	u.pastePriorMode = ""
 	u.activeTermPaneID, u.majorMode = paneID, "terminal"
 }
 
@@ -420,6 +411,14 @@ func (u *uiState) inTerminal() bool        { return u.majorMode == "terminal" }
 
 // setInsert goes to insert mode or back to normal mode.
 func (u *uiState) setInsert(on bool) {
+	if u.majorMode == domain.PasteModeID {
+		if on {
+			u.pastePriorMode = "insert"
+		} else {
+			u.pastePriorMode = "normal"
+		}
+		return
+	}
 	if u.majorMode = "normal"; on {
 		u.majorMode = "insert"
 	}
@@ -438,7 +437,6 @@ func (u *uiState) showsOverlay(kind overlayKind) bool { return u.overlay == kind
 func (u *uiState) currentOverlay() overlayKind        { return u.overlay }
 func (u *uiState) currentOverlayRect() render.Rect    { return u.overlayRect }
 func (u *uiState) setOverlayInsert(on bool)           { u.overlayInsert = on }
-func (u *uiState) isPasting() bool                    { return u.pasting }
 func (u *uiState) setYank(rec *domain.Record, text string) {
 	if rec != nil {
 		cp := rec.Clone()
@@ -453,6 +451,7 @@ func (u *uiState) clearOverlay() {
 	u.overlayInsert = false
 }
 func (u *uiState) exitTransientModes() {
+	u.exitPasteMode()
 	u.detachTerminal()
 	u.searchEditing = false
 	if u.majorMode == "insert" {
@@ -586,6 +585,17 @@ func (a *App) baseFacts() domain.Facts {
 	if a.sideTabsFocused() {
 		// The list has only its own mode. The modes of the record of a row are in its actions (;).
 		f.Page, f.Extra = sideTabsPage, a.sideTabsFacts()
+		if a.ui.inPasteMode() {
+			if f.Extra == nil {
+				f.Extra = map[string]string{}
+			}
+			f.Extra["pasting"] = "true"
+			if a.ui.isPasteManual() {
+				f.Extra["pasteSource"] = "manual"
+			} else {
+				f.Extra["pasteSource"] = "bracketed"
+			}
+		}
 		list := f
 		list.HasFocus, list.FocusedKind, list.FocusedID = false, "", ""
 		list.FocusedProps = nil
@@ -614,6 +624,17 @@ func (a *App) baseFacts() domain.Facts {
 	}
 	if f.MajorMode == "normal" && !f.OverlayOpen && !f.LiveAttach {
 		f.Extra = a.withCycleFacts(f.Extra, here)
+	}
+	if a.ui.inPasteMode() {
+		if f.Extra == nil {
+			f.Extra = map[string]string{}
+		}
+		f.Extra["pasting"] = "true"
+		if a.ui.isPasteManual() {
+			f.Extra["pasteSource"] = "manual"
+		} else {
+			f.Extra["pasteSource"] = "bracketed"
+		}
 	}
 	f.TermVisible = a.focusedTerminalVisible(rec, here)
 	f.MinorModes = a.ui.minorModesForFacts(f)

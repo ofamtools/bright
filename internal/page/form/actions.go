@@ -313,6 +313,12 @@ func (p *Page) runExCommand(raw string, s page.Snapshot) []page.Effect {
 		return p.writeForm(true, s)
 	case "q", "q!":
 		return []page.Effect{page.Close{}}
+	case "set paste":
+		return []page.Effect{page.Bound{Action: "ui.paste_mode.toggle", Args: map[string]any{"enabled": true}}}
+	case "set nopaste":
+		return []page.Effect{page.Bound{Action: "ui.paste_mode.toggle", Args: map[string]any{"enabled": false}}}
+	case "set paste!":
+		return []page.Effect{page.Bound{Action: "ui.paste_mode.toggle"}}
 	default:
 		p.errMsg = "Unknown form command: :" + cmd
 		return []page.Effect{page.Status{Text: p.errMsg, IsErr: true}}
