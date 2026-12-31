@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.332",
+  "date": "2026-12-31",
+  "summary": "Custom page tree/graph block & final mabu web/queues rebrand copy",
+  "changes": [
+    {
+      "text": "Custom page tree/graph block & final mabu web/queues rebrand copy",
+      "look": "Custom blocks pages now support interactive tree/graph blocks (fold with h/l, open refs or AskFirst actions with enter, or live-query any noun via kind+parentKey); remaining web/queues/catalog bright "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.331",
   "date": "2026-12-31",
   "summary": "SSOT Wave 4B: replace bespoke indicators_modal renderer with declarative ViewNode modal",
