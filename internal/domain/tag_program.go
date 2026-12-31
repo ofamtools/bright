@@ -11,14 +11,18 @@ const (
 	TagProgramsSetting = "ui.tag_programs"
 	// TagsPageSetting shows the Tags page in the page picker and the page pins.
 	TagsPageSetting = "ui.tags_page"
+	// AutoAnswerSpawnedQuestionsSetting toggles automatically populating my_question.answer
+	// when an agent pane spawned for an #ask tag finishes a turn with a response.
+	AutoAnswerSpawnedQuestionsSetting = "signals.auto_answer_spawned_questions"
 
 	// Properties of a tag record that say what the tag does.
-	TagStrip     = "strip"
-	TagProfile   = "profileId"
-	TagWorksOn   = "worksOn"
-	TagFillsIn   = "fillsIn"
-	TagMakes     = "makes"
-	TagMakesWith = "makesWith"
+	TagStrip      = "strip"
+	TagProfile    = "profileId"
+	TagWorksOn    = "worksOn"
+	TagFillsIn    = "fillsIn"
+	TagMakes      = "makes"
+	TagMakesWith  = "makesWith"
+	TagSpawnsPane = "spawnsPane"
 	// MentionedTags are the tags that a record has only because a text quotes them, as an
 	// example does. They are there to be found and do nothing.
 	MentionedTags = "mentionedTags"
@@ -72,6 +76,8 @@ func keepsWords(kind string) bool {
 type TagProgram struct {
 	name, profile, makes string
 	strip                bool
+	spawnsPane           bool
+	hasSpawnsPane        bool
 	worksOn              []string
 	fillsIn              map[string]map[string]any
 	makesWith            map[string]any
@@ -82,6 +88,10 @@ func (p *TagProgram) loadRecord(r Record) {
 	p.profile = strings.TrimSpace(r.StringProp(TagProfile))
 	p.makes = strings.TrimSpace(r.StringProp(TagMakes))
 	p.strip = r.BoolProp(TagStrip)
+	if raw, has := r.Props[TagSpawnsPane]; has && raw != nil {
+		p.spawnsPane = Truthy(raw)
+		p.hasSpawnsPane = true
+	}
 	p.fillsIn = map[string]map[string]any{}
 	p.makesWith = maps.Clone(asObject(r.Props[TagMakesWith]))
 	for _, kind := range strings.Split(r.StringProp(TagWorksOn), ",") {
@@ -106,10 +116,12 @@ func asObject(v any) map[string]any {
 	return obj
 }
 
-func (p TagProgram) Name() string    { return p.name }
-func (p TagProgram) Strips() bool    { return p.strip }
-func (p TagProgram) Profile() string { return p.profile }
-func (p TagProgram) Makes() string   { return p.makes }
+func (p TagProgram) Name() string        { return p.name }
+func (p TagProgram) Strips() bool        { return p.strip }
+func (p TagProgram) Profile() string     { return p.profile }
+func (p TagProgram) Makes() string       { return p.makes }
+func (p TagProgram) SpawnsPane() bool    { return p.spawnsPane }
+func (p TagProgram) HasSpawnsPane() bool { return p.hasSpawnsPane }
 
 // MakesWith are the values of the record that the tag makes.
 func (p TagProgram) MakesWith() map[string]any { return maps.Clone(p.makesWith) }

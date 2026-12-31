@@ -336,6 +336,79 @@ func (a *App) omniUserCtx() context.Context {
 	return store.ByUser(a.writeOriginCtx())
 }
 
+func omniResultRecord(res dispatch.Result) (domain.Record, bool) {
+	if rec, ok := res.Done.(domain.Record); ok && rec.ID != "" {
+		return rec, true
+	}
+	if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+		return rec, true
+	}
+	return domain.Record{}, false
+}
+
+func omniSpawnPrompt(route domain.OmniRoute, body string) string {
+	if route.TargetKind != "question" {
+		return body
+	}
+	var guidance string
+	switch strings.ToLower(strings.TrimSpace(domain.FormatValue(route.MakesWith["size"]))) {
+	case "small":
+		guidance = "Answer concisely and directly in a few lines. Read-only question — do not modify files unless explicitly asked."
+	case "medium":
+		guidance = "Give a thorough, clearly structured answer. Read-only question — do not modify files unless explicitly asked."
+	case "large":
+		guidance = "Conduct deep research and provide a detailed, structured breakdown with concrete references. Read-only question — do not modify files unless explicitly asked."
+	default:
+		guidance = "Answer clearly and directly. Read-only question — do not modify files unless explicitly asked."
+	}
+	return guidance + "\n\nQuestion:\n" + body
+}
+
+func (a *App) resolveOmniProfileID(route domain.OmniRoute, fallbackToDefault bool) string {
+	if pid := strings.TrimSpace(route.ProfileID); pid != "" {
+		return pid
+	}
+	if fallbackToDefault {
+		return a.defaultLaunchProfileID("", "")
+	}
+	return ""
+}
+
+func (a *App) spawnOmniPaneForRecord(ctx context.Context, route domain.OmniRoute, created domain.Record, hasCreated bool, body, profileID, projID, taskID string) (domain.Record, error) {
+	spawnArgs := map[string]any{
+		"prompt": omniSpawnPrompt(route, body),
+		"title":  truncateTitle(domain.CompactTaskTitle(body), 32),
+	}
+	if profileID != "" {
+		spawnArgs["profileId"] = profileID
+	}
+	if projID != "" {
+		spawnArgs["projectId"] = projID
+	}
+	if hasCreated && created.Kind == "task" {
+		spawnArgs["taskId"] = created.ID
+	} else if taskID != "" {
+		spawnArgs["taskId"] = taskID
+	}
+	spawnRes, err := a.execute(ctx, "pane.spawn", spawnArgs)
+	if err != nil {
+		return domain.Record{}, err
+	}
+	paneRec, hasPane := omniResultRecord(spawnRes)
+	if hasPane && hasCreated && a.store != nil {
+		linkPatch := map[string]any{"paneId": paneRec.ID}
+		if created.Kind == "agent_task" {
+			linkPatch["agentStatus"] = string(domain.AgentTaskWorking)
+			if profileID != "" && strings.TrimSpace(created.StringProp("profileId")) == "" {
+				linkPatch["profileId"] = profileID
+			}
+		}
+		_, _ = a.store.Patch(ctx, created.Ref(), linkPatch)
+		_, _ = a.store.Relate(ctx, paneRec.Ref(), "works_on", created.Ref(), nil)
+	}
+	return paneRec, nil
+}
+
 func (a *App) executeOmniTagMake(route domain.OmniRoute) dispatch.Result {
 	ctx := a.omniUserCtx()
 	body := cmp.Or(route.CleanText, route.RawText)
@@ -343,6 +416,17 @@ func (a *App) executeOmniTagMake(route domain.OmniRoute) dispatch.Result {
 		return dispatch.Result{}
 	}
 	projID := a.ui.activeProjectID()
+	taskID := ""
+	if a.composer != nil {
+		taskID = strings.TrimSpace(a.composer.Task())
+	}
+	profileID := a.resolveOmniProfileID(route, route.SpawnsPane)
+
+	var (
+		res       dispatch.Result
+		err       error
+		baseLabel string
+	)
 
 	switch route.TargetKind {
 	case "question":
@@ -363,8 +447,11 @@ func (a *App) executeOmniTagMake(route domain.OmniRoute) dispatch.Result {
 		if projID != "" {
 			args["projectId"] = projID
 		}
-		res, err := a.execute(ctx, "question.ask", args)
-		return a.finishOmniWrite(res, err, "Saved My Question: "+domain.CompactTaskTitle(body))
+		if taskID != "" {
+			args["taskId"] = taskID
+		}
+		res, err = a.execute(ctx, "question.ask", args)
+		baseLabel = "Saved My Question: " + domain.CompactTaskTitle(body)
 
 	case "agent_task":
 		args := map[string]any{
@@ -374,15 +461,14 @@ func (a *App) executeOmniTagMake(route domain.OmniRoute) dispatch.Result {
 		if projID != "" {
 			args["projectId"] = projID
 		}
-		res, err := a.execute(ctx, "agent_task.create", args)
+		if taskID != "" {
+			args["taskId"] = taskID
+		}
+		res, err = a.execute(ctx, "agent_task.create", args)
 		if err == nil {
-			a.patchOmniExtra(ctx, res.Data, route, nil)
+			a.patchOmniExtra(ctx, res, route, profileID, nil)
 		}
-		label := "Created agent task: " + domain.CompactTaskTitle(body)
-		if route.ProfileID != "" {
-			label += " · " + route.ProfileID
-		}
-		return a.finishOmniWrite(res, err, label)
+		baseLabel = "Created agent task: " + domain.CompactTaskTitle(body)
 
 	case "task":
 		args := map[string]any{"title": body}
@@ -392,11 +478,11 @@ func (a *App) executeOmniTagMake(route domain.OmniRoute) dispatch.Result {
 		if len(route.Tags) > 0 {
 			args["tags"] = route.Tags
 		}
-		res, err := a.execute(ctx, "task.create", args)
+		res, err = a.execute(ctx, "task.create", args)
 		if err == nil {
-			a.patchOmniExtra(ctx, res.Data, route, nil)
+			a.patchOmniExtra(ctx, res, route, profileID, nil)
 		}
-		return a.finishOmniWrite(res, err, "Created task: "+domain.CompactTaskTitle(body))
+		baseLabel = "Created task: " + domain.CompactTaskTitle(body)
 
 	case "handoff":
 		args := map[string]any{
@@ -410,8 +496,8 @@ func (a *App) executeOmniTagMake(route domain.OmniRoute) dispatch.Result {
 		if len(route.Tags) > 0 {
 			args["tags"] = route.Tags
 		}
-		res, err := a.execute(ctx, "handoff.create", args)
-		return a.finishOmniWrite(res, err, "Created handoff: "+domain.CompactTaskTitle(body))
+		res, err = a.execute(ctx, "handoff.create", args)
+		baseLabel = "Created handoff: " + domain.CompactTaskTitle(body)
 
 	default:
 		schema := a.ui.schemaFor(route.TargetKind)
@@ -437,19 +523,41 @@ func (a *App) executeOmniTagMake(route domain.OmniRoute) dispatch.Result {
 				props["projectId"] = projID
 			}
 		}
-		if route.ProfileID != "" {
+		if profileID != "" {
 			if _, has := schema.PropertySpec("profileId"); has {
-				props["profileId"] = route.ProfileID
+				props["profileId"] = profileID
 			}
 		}
 		book := domain.NewTagBook(a.lib.latestRecords("tag", 200))
 		book.Fill(schema, route.Tags, props, props)
-		res, err := a.execute(ctx, "record.create", map[string]any{
+		res, err = a.execute(ctx, "record.create", map[string]any{
 			"kind":  route.TargetKind,
 			"props": props,
 		})
-		return a.finishOmniWrite(res, err, fmt.Sprintf("Created %s: %s", route.TargetKind, domain.CompactTaskTitle(body)))
+		baseLabel = fmt.Sprintf("Created %s: %s", route.TargetKind, domain.CompactTaskTitle(body))
 	}
+
+	if err != nil {
+		return a.finishOmniWrite(res, err, baseLabel)
+	}
+	if route.SpawnsPane && a.mux != nil {
+		createdRec, hasCreated := omniResultRecord(res)
+		paneRec, spawnErr := a.spawnOmniPaneForRecord(ctx, route, createdRec, hasCreated, body, profileID, projID, taskID)
+		if spawnErr != nil {
+			a.reloadCache()
+			msg := fmt.Sprintf("%s (spawn failed: %v)", baseLabel, spawnErr)
+			a.ui.setStatus(msg, true)
+			res.Message = msg
+			return res
+		}
+		if paneRec.ID != "" {
+			baseLabel += " · spawned " + paneRec.ID
+		}
+	}
+	if profileID != "" && route.ProfileID != "" {
+		baseLabel += " · " + profileID
+	}
+	return a.finishOmniWrite(res, nil, baseLabel)
 }
 
 func (a *App) executeOmniQueue(route domain.OmniRoute) dispatch.Result {
@@ -471,7 +579,7 @@ func (a *App) executeOmniQueue(route domain.OmniRoute) dispatch.Result {
 	}
 	res, err := a.execute(ctx, "task.create", args)
 	if err == nil {
-		a.patchOmniExtra(ctx, res.Data, route, tags)
+		a.patchOmniExtra(ctx, res, route, route.ProfileID, tags)
 	}
 	return a.finishOmniWrite(res, err, fmt.Sprintf("Queued #%s: %s", route.QueueTag, domain.CompactTaskTitle(body)))
 }
@@ -490,9 +598,12 @@ func (a *App) executeOmniPrompt(route domain.OmniRoute) dispatch.Result {
 		return a.finishOmniWrite(res, err, "Sent to "+route.TargetPane)
 	}
 	if a.mux != nil {
-		args := map[string]any{"prompt": body}
-		if route.ProfileID != "" {
-			args["profileId"] = route.ProfileID
+		args := map[string]any{
+			"prompt": body,
+			"title":  truncateTitle(domain.CompactTaskTitle(body), 32),
+		}
+		if profileID := a.resolveOmniProfileID(route, true); profileID != "" {
+			args["profileId"] = profileID
 		}
 		if projID := a.ui.activeProjectID(); projID != "" {
 			args["projectId"] = projID
@@ -509,14 +620,14 @@ func (a *App) executeOmniPrompt(route domain.OmniRoute) dispatch.Result {
 	}
 	res, err := a.execute(ctx, "agent_task.create", args)
 	if err == nil {
-		a.patchOmniExtra(ctx, res.Data, route, nil)
+		a.patchOmniExtra(ctx, res, route, route.ProfileID, nil)
 	}
 	return a.finishOmniWrite(res, err, "Created agent task: "+domain.CompactTaskTitle(body))
 }
 
-func (a *App) patchOmniExtra(ctx context.Context, data any, route domain.OmniRoute, forceTags []string) {
-	rec, ok := data.(domain.Record)
-	if !ok || rec.ID == "" || a.store == nil {
+func (a *App) patchOmniExtra(ctx context.Context, res dispatch.Result, route domain.OmniRoute, profileID string, forceTags []string) {
+	rec, ok := omniResultRecord(res)
+	if !ok || a.store == nil {
 		return
 	}
 	patch := map[string]any{}
@@ -525,8 +636,8 @@ func (a *App) patchOmniExtra(ctx context.Context, data any, route domain.OmniRou
 			patch[k] = v
 		}
 	}
-	if route.ProfileID != "" {
-		patch["profileId"] = route.ProfileID
+	if profileID != "" {
+		patch["profileId"] = profileID
 	}
 	tags := forceTags
 	if len(tags) == 0 {

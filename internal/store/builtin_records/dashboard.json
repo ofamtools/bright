@@ -214,6 +214,20 @@
       "value": "agent_tasks",
       "valueType": "enum"
     },
+    "ui.dashboard_agent_tasks_sort": {
+      "category": "layout",
+      "description": "How active rows in the Dashboard Agent tasks box are ordered: newest (Needs input and Running share rank 1 and sort strictly newest-first so freshly created #agent tasks appear at Row 1 of Page 1) or status (Needs input ahead of Running).",
+      "options": [
+        "newest",
+        "status"
+      ],
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Agent Tasks Sort Order",
+      "value": "newest",
+      "valueType": "enum"
+    },
     "ui.dashboard_tasks_mode": {
       "category": "layout",
       "description": "What the Tasks box of the Dashboard shows: checklists (your checklists, and each one opens into its own tasks and items) or tasks (all tasks as one tree).",

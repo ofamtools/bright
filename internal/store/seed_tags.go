@@ -18,7 +18,8 @@ func seedTagPrograms(ctx context.Context, s *Store) error {
 			"tag-ask": {
 				"name": "ask", "color": "amber", "description": "Also saves the text under My Questions",
 				domain.TagWorksOn: "task,checklist_item", domain.TagMakes: "question",
-				domain.TagMakesWith: map[string]any{"questionKind": "my_question", "direction": "from_user", "status": "open"},
+				domain.TagMakesWith:  map[string]any{"questionKind": "my_question", "direction": "from_user", "status": "open"},
+				domain.TagSpawnsPane: true,
 			},
 		} {
 			added, err := s.addTagProgram(ctx, id, props)

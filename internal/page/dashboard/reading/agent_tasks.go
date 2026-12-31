@@ -14,6 +14,14 @@ func (x *reader) agentTasks() list {
 	l := list{id: board.Agents, title: "Agent tasks", tone: "teal", newKind: "agent_task", add: "+ New agent", empty: "Nothing that you asked an agent for is recorded yet",
 		chips: []board.Filter{{ID: board.Unread, Label: "Unread"}, {ID: board.Running, Label: "Running"}, {ID: board.NeedsYou, Label: "Needs input"}, {ID: board.Done, Label: "Done"}},
 		row:   x.agentTaskRow}
+	sortMode := domain.DashboardAgentTasksSortNewest
+	if x.snap != nil {
+		if setting, ok := x.snap.Record(domain.Ref{Kind: "setting", ID: domain.DashboardAgentTasksSortSetting}); ok {
+			if v := strings.TrimSpace(domain.FormatValue(setting.Props["value"])); v != "" {
+				sortMode = v
+			}
+		}
+	}
 	for rec := range x.snap.Records("agent_task") {
 		if rec.BoolProp("archived") {
 			continue
@@ -34,6 +42,9 @@ func (x *reader) agentTasks() list {
 		switch {
 		case status.WaitsForOwner():
 			e.in = append(e.in, board.NeedsYou)
+			if sortMode != domain.DashboardAgentTasksSortStatus {
+				e.rank = 1
+			}
 		case status.Finished():
 			e.rank, e.in = 3, append(e.in, board.Done)
 		default:

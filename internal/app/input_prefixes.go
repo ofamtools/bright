@@ -732,7 +732,12 @@ func (l *library) tagPrefixCandidates(query string) []prefixItem {
 			continue
 		}
 		name := cmp.Or(rec.StringProp("name"), rec.Title())
-		add(name, rec.StringProp("description"), rec.StringProp("color"), 250)
+		tp := rec.TagProgram()
+		boost := 250
+		if tp.Makes() != "" || tp.Profile() != "" || tp.SpawnsPane() {
+			boost += 60
+		}
+		add(name, rec.StringProp("description"), rec.StringProp("color"), boost)
 	}
 	for _, tk := range l.latestRecords("task", 120) {
 		for _, tg := range tk.Tags() {
@@ -740,6 +745,22 @@ func (l *library) tagPrefixCandidates(query string) []prefixItem {
 		}
 	}
 
+	if q := strings.TrimSpace(query); q != "" {
+		lowQ := strings.ToLower(domain.NormalizeTagName(q))
+		exact := false
+		hasLongerName := false
+		for _, h := range hits {
+			name := strings.ToLower(strings.TrimPrefix(h.item.label, "#"))
+			if name == lowQ {
+				exact = true
+			} else if strings.HasPrefix(name, lowQ) {
+				hasLongerName = true
+			}
+		}
+		if exact && !hasLongerName {
+			return nil
+		}
+	}
 	return topPrefixItems(hits, 30)
 }
 

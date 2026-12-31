@@ -23,6 +23,7 @@
         {"name": "evidence", "type": "json", "label": "Context & Evidence", "description": "Original prompts and highlighted excerpts from each exchange."},
         {"name": "updates", "type": "json", "label": "Agent Status Updates", "description": "What the agent reported, in chronological order."},
         {"name": "paneId", "type": "ref", "targetKind": "pane"},
+        {"name": "profileId", "type": "ref", "targetKind": "profile"},
         {"name": "taskId", "type": "ref", "targetKind": "task"},
         {"name": "projectId", "type": "ref", "targetKind": "project"},
         {"name": "laneId", "type": "ref", "targetKind": "lane"},

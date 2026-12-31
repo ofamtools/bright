@@ -132,8 +132,10 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 			defer func() { e.settle(ctx, pane.ID, &ending{open: ev.background, final: ev.final}) }()
 		}
 		ev.Response = clipHookText(ev.Response)
-		if ev.step == stepAnswer && strings.TrimSpace(ev.Response) != "" {
+		fullResponse := strings.TrimSpace(ev.Response)
+		if ev.step == stepAnswer && fullResponse != "" {
 			defer e.consumePendingSingleUseHandoff(ctx, pane)
+			defer e.autoAnswerSpawnedQuestions(ctx, pane, fullResponse, target.ID)
 		}
 		if ev.step == stepFailure && before != "" {
 			ev.Response = ""
@@ -356,6 +358,67 @@ func (e *Extractor) consumePendingSingleUseHandoff(ctx context.Context, pane dom
 		return
 	}
 	_, _ = store.ConsumeHandoff(store.Automatic(ctx), e.store, handoffID, pane.ID)
+}
+
+// autoAnswerSpawnedQuestions populates answer & status on any open My Question linked to
+// pane (via paneId or a relation) once the spawned #ask agent finishes a turn with a reply.
+func (e *Extractor) autoAnswerSpawnedQuestions(ctx context.Context, pane domain.Record, response, turnID string) {
+	response = strings.TrimSpace(response)
+	if e.store == nil || pane.ID == "" || response == "" {
+		return
+	}
+	if !e.store.SettingBool(ctx, domain.AutoAnswerSpawnedQuestionsSetting, true) {
+		return
+	}
+	seen := map[string]bool{}
+	var candidates []domain.Record
+	add := func(rec domain.Record) {
+		if rec.Kind != "question" || rec.ID == "" || seen[rec.ID] || rec.BoolProp("archived") {
+			return
+		}
+		seen[rec.ID] = true
+		candidates = append(candidates, rec)
+	}
+	if byPane, err := e.store.List(ctx, domain.Query{Kind: "question", Filters: map[string]string{"paneId": pane.ID}}); err == nil {
+		for _, q := range byPane {
+			add(q)
+		}
+	}
+	if rels, err := e.store.Related(ctx, domain.Ref{Kind: "pane", ID: pane.ID}, ""); err == nil {
+		for _, rel := range rels {
+			other := rel.To
+			if other.Kind == "pane" && other.ID == pane.ID {
+				other = rel.From
+			}
+			if other.Kind != "question" || other.ID == "" || seen[other.ID] {
+				continue
+			}
+			if q, gerr := e.store.Get(ctx, other); gerr == nil {
+				add(q)
+			}
+		}
+	}
+	autoCtx := store.Automatic(ctx)
+	for _, q := range candidates {
+		if q.StringProp("questionKind") != "my_question" {
+			continue
+		}
+		if strings.TrimSpace(q.StringProp("status")) != "open" {
+			continue
+		}
+		if strings.TrimSpace(q.StringProp("answer")) != "" {
+			continue
+		}
+		patch := map[string]any{
+			"answer": response,
+			"status": "answered",
+			"unread": true,
+		}
+		if turnID != "" && strings.TrimSpace(q.StringProp("turnId")) == "" {
+			patch["turnId"] = turnID
+		}
+		_, _ = e.store.Patch(autoCtx, q.Ref(), patch)
+	}
 }
 
 func (e *Extractor) patchTurn(ctx context.Context, turn domain.Record, patch map[string]any) (domain.Record, error) {

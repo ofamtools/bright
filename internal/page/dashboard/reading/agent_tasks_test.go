@@ -32,9 +32,11 @@ func agentReader() *reader {
 }
 
 func TestAgentTasksBoxListsTheRecords(t *testing.T) {
+	// Default sort ("newest"): active Needs input & Running share rank 1 and sort newest-first,
+	// with finished items below at rank 3 and Needs input chip still filtering directly to waiting items.
 	x := agentReader()
 	for filter, want := range map[string][]string{
-		board.All: {"stuck", "handed", "work", "over"}, board.Running: {"handed", "work"},
+		board.All: {"handed", "stuck", "work", "over"}, board.Running: {"handed", "work"},
 		board.NeedsYou: {"stuck"}, board.Done: {"over"}, board.Unread: {"stuck"},
 	} {
 		var got []string
@@ -43,10 +45,48 @@ func TestAgentTasksBoxListsTheRecords(t *testing.T) {
 			got = append(got, row.Record.ID)
 		}
 		if !slices.Equal(got, want) {
-			t.Errorf("filter %s: %v, want %v", filter, got, want)
+			t.Errorf("newest filter %s: %v, want %v", filter, got, want)
 		}
 	}
-	row := x.section(x.agentTasks(), board.Query{Sizes: board.Sizes{List: 1}}).Rows[0]
+
+	// Verify a freshly created working task beats an older blocked (Needs input) task under default "newest",
+	// and preserves legacy Needs-input-first ordering under ui.dashboard_agent_tasks_sort="status".
+	makeTimed := func(id, status, at string, unread bool) domain.Record {
+		return domain.Record{Kind: "agent_task", ID: id, Props: map[string]any{
+			"title": id, "request": "Do " + id, "agentStatus": status, "unread": unread, "paneId": "a",
+			"updates": []domain.AgentTaskUpdate{{TurnID: "t1", At: at, Status: domain.AgentTaskStatus(status), Summary: "Said about " + id}},
+		}}
+	}
+	timedRecs := []domain.Record{
+		makeTimed("old-stuck", "blocked", "2026-12-30T09:00:00Z", true),
+		makeTimed("fresh-work", "working", "2026-12-30T11:00:00Z", true),
+		makeTimed("fresh-done", "done", "2026-12-30T12:00:00Z", false),
+	}
+	xNewest := &reader{snap: agentSnapshot{listSnapshot{records: timedRecs}}, paneByID: x.paneByID}
+	rowsNewest := xNewest.section(xNewest.agentTasks(), board.Query{Sizes: board.Sizes{List: 10}}).Rows
+	var gotNewest []string
+	for _, r := range rowsNewest {
+		gotNewest = append(gotNewest, r.Record.ID)
+	}
+	if !slices.Equal(gotNewest, []string{"fresh-work", "old-stuck", "fresh-done"}) {
+		t.Errorf("default newest sort = %v, want [fresh-work old-stuck fresh-done]", gotNewest)
+	}
+
+	// Legacy "status" mode puts Needs input (rank 0) ahead of Running (rank 1).
+	xStatus := &reader{snap: agentSnapshot{listSnapshot{
+		paneSnapshot: paneSnapshot{settings: map[string]string{domain.DashboardAgentTasksSortSetting: domain.DashboardAgentTasksSortStatus}},
+		records:      timedRecs,
+	}}, paneByID: x.paneByID}
+	rowsStatus := xStatus.section(xStatus.agentTasks(), board.Query{Sizes: board.Sizes{List: 10}}).Rows
+	var gotStatus []string
+	for _, r := range rowsStatus {
+		gotStatus = append(gotStatus, r.Record.ID)
+	}
+	if !slices.Equal(gotStatus, []string{"old-stuck", "fresh-work", "fresh-done"}) {
+		t.Errorf("status sort = %v, want [old-stuck fresh-work fresh-done]", gotStatus)
+	}
+
+	row := x.section(x.agentTasks(), board.Query{Filters: map[string]string{board.Agents: board.NeedsYou}, Sizes: board.Sizes{List: 1}}).Rows[0]
 	if row.Title != "Do stuck" || row.Status != "blocked" || row.Detail != "Said about stuck" || row.Pane != "a" || len(row.Pills) != 1 || row.Pills[0].Text != "1 prompt" {
 		t.Errorf("row %+v", row)
 	}

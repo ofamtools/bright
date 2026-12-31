@@ -63,6 +63,12 @@ func (p *Page) syncComposerRoute(s page.Snapshot) domain.OmniRoute {
 			}
 		}
 	}
+	if route.ProfileTag != "" && route.ProfileID != "" && s != nil {
+		if label := resolveDashboardProfileTitle(s, route.ProfileID); label != "" {
+			token := " · #" + route.ProfileTag
+			route.SummaryBadge = strings.Replace(route.SummaryBadge, token, token+" ("+label+")", 1)
+		}
+	}
 	p.routeCacheValid = true
 	p.routeCacheText = text
 	p.routeCacheBoard = p.view.Board
@@ -70,6 +76,21 @@ func (p *Page) syncComposerRoute(s page.Snapshot) domain.OmniRoute {
 	p.view.ComposerRoute = route.SummaryBadge
 	p.view.ComposerTone = route.SummaryTone
 	return route
+}
+
+func resolveDashboardProfileTitle(s page.Snapshot, profileID string) string {
+	if s == nil || profileID == "" {
+		return ""
+	}
+	for rec := range s.Records("profile") {
+		if rec.ID == profileID {
+			if title := strings.TrimSpace(rec.Title()); title != "" && title != profileID {
+				return title
+			}
+			return ""
+		}
+	}
+	return ""
 }
 
 func resolveDashboardReplyTitle(s page.Snapshot, target string) string {

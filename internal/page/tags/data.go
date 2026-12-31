@@ -100,6 +100,9 @@ func (r tagRow) describe(s page.Snapshot) tagRow {
 	if kind := r.rec.StringProp(domain.TagMakes); kind != "" {
 		out = append(out, "makes "+strings.ToLower(nounTitle(s, kind)))
 	}
+	if r.rec.BoolProp(domain.TagSpawnsPane) {
+		out = append(out, "spawns pane")
+	}
 	n := 0
 	for noun := range fillsInObject(r.rec) {
 		n += len(r.rec.TagPart(domain.TagFills, noun))

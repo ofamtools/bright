@@ -46,6 +46,7 @@ type OmniRoute struct {
 	ProfileTag   string
 	MakeTag      string
 	MakesWith    map[string]any
+	SpawnsPane   bool
 	CleanText    string
 	RawText      string
 	Tags         []string
@@ -54,29 +55,35 @@ type OmniRoute struct {
 }
 
 type builtinOmniMake struct {
-	kind      string
-	makesWith map[string]any
+	kind       string
+	makesWith  map[string]any
+	spawnsPane bool
 }
 
 var builtinOmniMakes = map[string]builtinOmniMake{
 	"ask": {
-		kind:      "question",
-		makesWith: map[string]any{"questionKind": "my_question", "direction": "from_user", "status": "open"},
+		kind:       "question",
+		makesWith:  map[string]any{"questionKind": "my_question", "direction": "from_user", "status": "open"},
+		spawnsPane: true,
 	},
 	"ask:small": {
-		kind:      "question",
-		makesWith: map[string]any{"questionKind": "my_question", "direction": "from_user", "status": "open", "size": "small"},
+		kind:       "question",
+		makesWith:  map[string]any{"questionKind": "my_question", "direction": "from_user", "status": "open", "size": "small"},
+		spawnsPane: true,
 	},
 	"ask:medium": {
-		kind:      "question",
-		makesWith: map[string]any{"questionKind": "my_question", "direction": "from_user", "status": "open", "size": "medium"},
+		kind:       "question",
+		makesWith:  map[string]any{"questionKind": "my_question", "direction": "from_user", "status": "open", "size": "medium"},
+		spawnsPane: true,
 	},
 	"ask:large": {
-		kind:      "question",
-		makesWith: map[string]any{"questionKind": "my_question", "direction": "from_user", "status": "open", "size": "large"},
+		kind:       "question",
+		makesWith:  map[string]any{"questionKind": "my_question", "direction": "from_user", "status": "open", "size": "large"},
+		spawnsPane: true,
 	},
 	"agent": {
-		kind: "agent_task",
+		kind:       "agent_task",
+		spawnsPane: true,
 	},
 	"task": {
 		kind: "task",
@@ -175,8 +182,14 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 			route.TargetKind = tp.Makes()
 			route.MakeTag = tag
 			route.MakesWith = tp.MakesWith()
-			if fallback, has := builtinOmniMakes[tag]; has && len(route.MakesWith) == 0 && len(fallback.makesWith) > 0 {
-				route.MakesWith = maps.Clone(fallback.makesWith)
+			route.SpawnsPane = tp.SpawnsPane()
+			if fallback, has := builtinOmniMakes[tag]; has {
+				if len(route.MakesWith) == 0 && len(fallback.makesWith) > 0 {
+					route.MakesWith = maps.Clone(fallback.makesWith)
+				}
+				if !tp.HasSpawnsPane() && fallback.spawnsPane {
+					route.SpawnsPane = true
+				}
 			}
 			route.CleanText = cleanOmniText(trimmed, byTag, tag, route.ProfileTag, "")
 			route.SummaryBadge, route.SummaryTone = formatOmniTagMakePreview(route)
@@ -186,6 +199,7 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 			route.Kind = OmniRouteTagMake
 			route.TargetKind = fallback.kind
 			route.MakeTag = tag
+			route.SpawnsPane = fallback.spawnsPane
 			if len(fallback.makesWith) > 0 {
 				route.MakesWith = maps.Clone(fallback.makesWith)
 			}
@@ -542,6 +556,9 @@ func formatOmniTagMakePreview(r OmniRoute) (string, string) {
 		badge, tone = "⇄ Handoff", "violet"
 	default:
 		badge, tone = "◆ "+HumanName(r.TargetKind), "teal"
+	}
+	if r.SpawnsPane {
+		badge += " + Spawn"
 	}
 	if r.ProfileTag != "" {
 		badge += " · #" + r.ProfileTag

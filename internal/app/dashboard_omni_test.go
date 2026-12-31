@@ -383,3 +383,177 @@ func TestDashboardOmniFocusOnOpenSetting(t *testing.T) {
 		t.Fatalf("expected composerEditing=true, got %+v", f.Extra)
 	}
 }
+
+func TestDashboardOmniTagProgramsSpawnPanesWithProfileRouting(t *testing.T) {
+	u := newHub(t, 160, 48)
+	if err := u.a.runAction("ui.page.dashboard", nil); err != nil {
+		t.Fatal(err)
+	}
+	u.waitFor("Ask #ask:medium")
+
+	// Seed #opus -> claude-opus and #astra -> codex-astra profile + tags, plus a custom spawnsPane tag and a plain tag.
+	if _, err := u.st.Create(t.Context(), "profile", "codex-astra", map[string]any{
+		"title":   "Codex · Astra 6.3",
+		"harness": "codex",
+		"model":   "astra-6.3",
+		"effort":  "high",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for id, props := range map[string]map[string]any{
+		"tag-opus": {
+			"name": "opus", "strip": true, "profileId": "claude-opus", "description": "Use Claude Opus",
+		},
+		"tag-astra": {
+			"name": "astra", "strip": true, "profileId": "codex-astra", "description": "Use Codex Astra 6.3",
+		},
+		"tag-ship-spawn": {
+			"name": "shipit", "strip": true, "makes": "task", "spawnsPane": true, "description": "Create task and spawn agent",
+		},
+		"tag-zz-plain": {
+			"name": "zz-plain", "description": "Plain tag without program",
+		},
+	} {
+		if _, err := u.st.Create(t.Context(), "tag", id, props); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u.a.reloadCache()
+
+	submit := func(text string) {
+		t.Helper()
+		u.press("i")
+		typeOmni(u, text)
+		u.press("enter")
+		u.screen()
+	}
+
+	// 1. #agent fix CI #opus creates agent_task AND spawns live pane with profileId=claude-opus and links paneId back.
+	beforeSpawns := len(u.mux.spawned)
+	submit("#agent fix CI #opus")
+	if len(u.mux.spawned) != beforeSpawns+1 {
+		_, items, _, active := u.a.prefixes.snapshot()
+		f, _ := u.a.factsOf(pageDashboard)
+		t.Fatalf("#agent spawned %d panes, want 1 (status=%q mode=%q editing=%v text=%q prefixActive=%v prefixItems=%+v)", len(u.mux.spawned)-beforeSpawns, u.a.ui.statusMsg, u.a.inputMode(), u.a.dashboardComposerEditing(), f.EditText, active, items)
+	}
+	agentSpawn := u.mux.spawned[len(u.mux.spawned)-1]
+	if agentSpawn.Harness != "claude" || agentSpawn.Model != "opus" {
+		t.Fatalf("#agent #opus spawn options = harness:%q model:%q, want claude/opus", agentSpawn.Harness, agentSpawn.Model)
+	}
+	if !strings.Contains(agentSpawn.InitialPrompt, "fix CI") {
+		t.Fatalf("#agent prompt = %q, want 'fix CI'", agentSpawn.InitialPrompt)
+	}
+	agentTasks, err := u.st.List(t.Context(), domain.Query{Kind: "agent_task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := slices.IndexFunc(agentTasks, func(r domain.Record) bool {
+		return strings.Contains(r.Title(), "fix CI")
+	})
+	if idx < 0 {
+		t.Fatalf("#agent did not create agent_task; got %+v", agentTasks)
+	}
+	at := agentTasks[idx]
+	if at.StringProp("profileId") != "claude-opus" {
+		t.Errorf("agent_task profileId = %q, want claude-opus", at.StringProp("profileId"))
+	}
+	if at.StringProp("paneId") == "" {
+		t.Fatalf("agent_task paneId not back-linked: %+v", at.Props)
+	}
+	paneRec, err := u.st.Get(t.Context(), domain.Ref{Kind: "pane", ID: at.StringProp("paneId")})
+	if err != nil {
+		t.Fatalf("spawned pane %q missing from store: %v", at.StringProp("paneId"), err)
+	}
+	if paneRec.StringProp("profileId") != "claude-opus" {
+		t.Errorf("spawned pane profileId = %q, want claude-opus", paneRec.StringProp("profileId"))
+	}
+	if rels, err := u.st.Related(t.Context(), at.Ref(), "works_on"); err != nil || len(rels) == 0 {
+		t.Errorf("expected works_on relation between pane and agent_task, got rels=%+v err=%v", rels, err)
+	}
+
+	// 2. #ask:medium why is CI slow? #astra creates my_question (size=medium) AND spawns pane with codex-astra + depth framing.
+	beforeSpawns = len(u.mux.spawned)
+	submit("#ask:medium why is CI slow? #astra")
+	if len(u.mux.spawned) != beforeSpawns+1 {
+		t.Fatalf("#ask:medium spawned %d panes, want 1", len(u.mux.spawned)-beforeSpawns)
+	}
+	askSpawn := u.mux.spawned[len(u.mux.spawned)-1]
+	if askSpawn.Harness != "codex" || askSpawn.Model != "astra-6.3" {
+		t.Fatalf("#ask:medium #astra spawn options = harness:%q model:%q, want codex/astra-6.3", askSpawn.Harness, askSpawn.Model)
+	}
+	if !strings.Contains(askSpawn.InitialPrompt, "why is CI slow?") || !strings.Contains(askSpawn.InitialPrompt, "Read-only question") || !strings.Contains(askSpawn.InitialPrompt, "structured answer") {
+		t.Fatalf("#ask:medium prompt missing depth framing or question: %q", askSpawn.InitialPrompt)
+	}
+	questions, err := u.st.List(t.Context(), domain.Query{Kind: "question"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	qIdx := slices.IndexFunc(questions, func(r domain.Record) bool {
+		return strings.Contains(r.Title(), "why is CI slow?")
+	})
+	if qIdx < 0 {
+		t.Fatalf("#ask:medium did not create question; got %+v", questions)
+	}
+	qRec := questions[qIdx]
+	if qRec.StringProp("questionKind") != "my_question" || qRec.StringProp("size") != "medium" || qRec.StringProp("status") != "open" {
+		t.Errorf("#ask:medium props unexpected: %+v", qRec.Props)
+	}
+	if qRec.StringProp("paneId") == "" {
+		t.Fatalf("#ask:medium paneId not back-linked: %+v", qRec.Props)
+	}
+	qPane, err := u.st.Get(t.Context(), domain.Ref{Kind: "pane", ID: qRec.StringProp("paneId")})
+	if err != nil || qPane.StringProp("profileId") != "codex-astra" {
+		t.Errorf("#ask:medium spawned pane = %+v err=%v, want profileId=codex-astra", qPane.Props, err)
+	}
+	if rels, err := u.st.Related(t.Context(), qRec.Ref(), "works_on"); err != nil || len(rels) == 0 {
+		t.Errorf("expected works_on relation between pane and question, got rels=%+v err=%v", rels, err)
+	}
+
+	// 3. #task buy milk creates ONLY the task record and spawns ZERO panes!
+	beforeSpawns = len(u.mux.spawned)
+	submit("#task buy milk")
+	if len(u.mux.spawned) != beforeSpawns {
+		t.Fatalf("#task spawned %d panes, want 0", len(u.mux.spawned)-beforeSpawns)
+	}
+	tasks, err := u.st.List(t.Context(), domain.Query{Kind: "task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(tasks, func(r domain.Record) bool { return strings.Contains(r.Title(), "buy milk") }) {
+		t.Fatalf("#task did not create 'buy milk'")
+	}
+
+	// 4. Plain prompt with #astra passes codex-astra profileId cleanly into pane.spawn.
+	beforeSpawns = len(u.mux.spawned)
+	submit("#astra check release health")
+	if len(u.mux.spawned) != beforeSpawns+1 {
+		t.Fatalf("plain #astra prompt spawned %d panes, want 1", len(u.mux.spawned)-beforeSpawns)
+	}
+	plainSpawn := u.mux.spawned[len(u.mux.spawned)-1]
+	if plainSpawn.Harness != "codex" || plainSpawn.Model != "astra-6.3" || !strings.Contains(plainSpawn.InitialPrompt, "check release health") {
+		t.Fatalf("plain #astra prompt spawn = %+v", plainSpawn)
+	}
+
+	// 5. Custom tag with spawnsPane=true spawns a pane without any hardcoded Go tag name.
+	beforeSpawns = len(u.mux.spawned)
+	submit("#shipit cut release notes #opus")
+	if len(u.mux.spawned) != beforeSpawns+1 {
+		t.Fatalf("custom spawnsPane tag spawned %d panes, want 1", len(u.mux.spawned)-beforeSpawns)
+	}
+
+	// 6. Programmable tags (#agent, #ask*, #opus, #astra) rank above plain tags in # autocomplete.
+	items := u.a.lib.tagPrefixCandidates("")
+	pos := func(label string) int {
+		return slices.IndexFunc(items, func(it prefixItem) bool { return it.label == label })
+	}
+	plainPos := pos("#zz-plain")
+	if plainPos < 0 {
+		t.Fatalf("#zz-plain missing from tagPrefixCandidates: %+v", items)
+	}
+	for _, wantAbove := range []string{"#agent", "#ask:medium", "#opus", "#astra"} {
+		p := pos(wantAbove)
+		if p < 0 || p > plainPos {
+			t.Errorf("expected programmable tag %s (pos=%d) to rank above plain #zz-plain (pos=%d)", wantAbove, p, plainPos)
+		}
+	}
+}

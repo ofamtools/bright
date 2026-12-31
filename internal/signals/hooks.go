@@ -160,6 +160,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			}
 			if bestResp := cmp.Or(response, summary); bestResp != "" {
 				patch["response"] = bestResp
+				defer e.autoAnswerSpawnedQuestions(ctx, domain.Record{Kind: "pane", ID: paneID}, bestResp, tr.ID)
 			}
 			if len(ev.TouchedFiles) > 0 {
 				patch["touchedFiles"] = ev.TouchedFiles

@@ -40,6 +40,13 @@
         "label": "Makes It With",
         "name": "makesWith",
         "type": "json"
+      },
+      {
+        "default": false,
+        "description": "When used in the Omni-Composer, also spawns a live agent pane for the created record using any tagged #profile",
+        "label": "Spawns Agent Pane",
+        "name": "spawnsPane",
+        "type": "bool"
       }
     ],
     "question": [
@@ -60,7 +67,7 @@
     "tag": {
       "tag-ask-small": {
         "color": "amber",
-        "description": "Creates a small My Question inline without opening a modal",
+        "description": "Creates a small My Question and spawns an agent pane to answer it",
         "makes": "question",
         "makesWith": {
           "direction": "from_user",
@@ -69,11 +76,12 @@
           "status": "open"
         },
         "name": "ask:small",
+        "spawnsPane": true,
         "strip": true
       },
       "tag-ask-medium": {
         "color": "amber",
-        "description": "Creates a medium My Question inline without opening a modal",
+        "description": "Creates a medium My Question and spawns an agent pane to answer it",
         "makes": "question",
         "makesWith": {
           "direction": "from_user",
@@ -82,11 +90,12 @@
           "status": "open"
         },
         "name": "ask:medium",
+        "spawnsPane": true,
         "strip": true
       },
       "tag-ask-large": {
         "color": "amber",
-        "description": "Creates a large My Question inline without opening a modal",
+        "description": "Creates a large My Question and spawns an agent pane to answer it",
         "makes": "question",
         "makesWith": {
           "direction": "from_user",
@@ -95,13 +104,15 @@
           "status": "open"
         },
         "name": "ask:large",
+        "spawnsPane": true,
         "strip": true
       },
       "tag-agent": {
         "color": "cyan",
-        "description": "Creates an agent task inline (honoring any #profile tag override)",
+        "description": "Creates an agent task and spawns a live agent pane (honoring any #profile tag override)",
         "makes": "agent_task",
         "name": "agent",
+        "spawnsPane": true,
         "strip": true
       },
       "tag-task": {
@@ -109,6 +120,7 @@
         "description": "Creates a task silently without opening a modal",
         "makes": "task",
         "name": "task",
+        "spawnsPane": false,
         "strip": true
       },
       "tag-handoff": {
@@ -119,6 +131,7 @@
           "usageMode": "singleUse"
         },
         "name": "handoff",
+        "spawnsPane": false,
         "strip": true
       }
     }
@@ -135,6 +148,13 @@
       "category": "navigation",
       "description": "Show the Tags page (what each tag does, with the fields of the noun it works on) in the page picker and the page pins. Off: only the palette opens it.",
       "title": "Tags Page",
+      "value": true,
+      "valueType": "bool"
+    },
+    "signals.auto_answer_spawned_questions": {
+      "category": "automation",
+      "description": "Automatically populate a linked open My Question's answer when its spawned #ask agent pane finishes a turn with a response. Off: keep spawned questions open until answered manually.",
+      "title": "Auto-Answer Spawned #ask Questions",
       "value": true,
       "valueType": "bool"
     }

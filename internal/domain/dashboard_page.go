@@ -41,6 +41,10 @@ const (
 	// DashboardAgentTasksSourceSetting is what the Agent tasks box of the Dashboard lists:
 	// DashboardAgentTaskRecords or DashboardTurns.
 	DashboardAgentTasksSourceSetting = "ui.dashboard_agent_tasks_source"
+	// DashboardAgentTasksSortSetting controls how active Agent tasks sort on the Dashboard:
+	// DashboardAgentTasksSortNewest ("newest": active Needs input & Running share rank 1 sorted
+	// newest-first) or DashboardAgentTasksSortStatus ("status": Needs input rank 0 ahead of Running).
+	DashboardAgentTasksSortSetting = "ui.dashboard_agent_tasks_sort"
 	// DashboardLinksDocumentsSetting adds the saved documents to the links of the Dashboard.
 	DashboardLinksDocumentsSetting = "ui.dashboard_links_include_documents"
 	// DashboardChecklistBarsSetting draws a bar beside the count of a checklist, and of a task with
@@ -92,6 +96,11 @@ const (
 	DashboardAgentTaskRecords = "agent_tasks"
 	// DashboardTurns lists the newest exchange of each pane.
 	DashboardTurns = "turns"
+
+	// DashboardAgentTasksSortNewest sorts all active agent tasks strictly newest-first.
+	DashboardAgentTasksSortNewest = "newest"
+	// DashboardAgentTasksSortStatus sorts Needs input ahead of Running (legacy).
+	DashboardAgentTasksSortStatus = "status"
 )
 
 var defaultDashboardSections = []string{"agents", "questions", "panes", "flows", "tasks", "links", "helpers", "prompts"}

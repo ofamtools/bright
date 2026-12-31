@@ -128,12 +128,30 @@ func TestDashboardComposerCenteredPlacementNavClickFocusAndOptOut(t *testing.T) 
 		for _, r := range "#ask:medium why?" {
 			p.Do(page.Type{Rune: r}, snap)
 		}
-		if !strings.Contains(p.view.ComposerRoute, "My Question (medium)") {
-			t.Fatalf("live route preview = %q, want My Question (medium)", p.view.ComposerRoute)
+		if !strings.Contains(p.view.ComposerRoute, "My Question (medium) + Spawn") {
+			t.Fatalf("live route preview = %q, want My Question (medium) + Spawn", p.view.ComposerRoute)
 		}
 		_, editText := renderFrame(p, snap, 160, 44)
-		if !strings.Contains(editText, "INSERT") || !strings.Contains(editText, "My Question (medium)") {
+		if !strings.Contains(editText, "INSERT") || !strings.Contains(editText, "My Question (medium) + Spawn") {
 			t.Fatalf("editing frame missing INSERT pill or live route preview:\n%s", editText)
+		}
+
+		// Live route preview also resolves #profile title alongside + Spawn.
+		snapProf := makeSnap(true)
+		snapProf.recs = append(append([]domain.Record{}, baseRecs...),
+			domain.Record{Kind: "profile", ID: "claude-opus", Props: map[string]any{"title": "Claude · Opus"}},
+			domain.Record{Kind: "tag", ID: "tag-opus", Props: map[string]any{"name": "opus", "strip": true, "profileId": "claude-opus"}},
+			domain.Record{Kind: "tag", ID: "tag-agent", Props: map[string]any{"name": "agent", "strip": true, "makes": "agent_task", "spawnsPane": true}},
+		)
+		pProf := newPage()
+		pProf.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snapProf)
+		pProf.Do(page.Command{Name: "compose"}, snapProf)
+		for _, r := range "#agent fix the test #opus" {
+			pProf.Do(page.Type{Rune: r}, snapProf)
+		}
+		wantBadge := "⚡ Agent Task + Spawn · #opus (Claude · Opus)"
+		if pProf.view.ComposerRoute != wantBadge {
+			t.Fatalf("profile-enriched route preview = %q, want %q", pProf.view.ComposerRoute, wantBadge)
 		}
 
 		// Esc (leave) exits Insert mode while preserving draft text.
