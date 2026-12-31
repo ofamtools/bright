@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.288",
+  "date": "2026-12-30",
+  "summary": "PR 6B: Optimistic Wiring for Tasks, Checklists, Properties, Comments + Failure Banner & Pending …",
+  "changes": [
+    {
+      "text": "PR 6B: Optimistic Wiring for Tasks, Checklists, Properties, Comments + Failure Banner & Pending …",
+      "look": "All safe UI writes (property edits, task toggles/creates, checklist edits, non-launching status changes, comments, tags/links, archive/restore, prompt drafts) execute via async Writer + OptimisticOver"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.287",
   "date": "2026-12-30",
   "summary": "Slash /clear done status & live-mode Esc agent guard modal",

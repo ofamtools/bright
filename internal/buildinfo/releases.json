@@ -1,4 +1,21 @@
 [
+{"version":"v0.3.288","since":"v0.3.287",
+"settings":[
+{"what":"new","now":{"id":"ui.confirm_first_changes","title":"Changes to Save Before Showing","value":"lane.status, lane.new, run.status, run.new, run.archived, pipeline.status, queue.*, queue_entry.*, release.*, release_part.*, message.*, schedule.enabled, schedule.new, service.status, service.new, check_in.*, pane.new, pane.archived, pane.runStatus, worktree.new, worktree.archived"}}
+,{"what":"new","now":{"id":"ui.failed_write_banner","title":"Not Saved Banner","value":true}}
+,{"what":"new","now":{"id":"ui.working_notice","title":"Working Notice","value":true}}
+,{"what":"new","now":{"id":"ui.writes_page","title":"Pending Writes Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.page.writes","title":"Open Pending writes"}}
+,{"what":"new","now":{"id":"write.dismiss","title":"Give a failed write up"}}
+,{"what":"new","now":{"id":"write.list","title":"List pending writes"}}
+,{"what":"new","now":{"id":"write.open","title":"Open the record of a write"}}
+,{"what":"new","now":{"id":"write.retry","title":"Save a failed write again"}}
+],
+"pages":[
+{"what":"new","now":{"id":"writes","title":"Pending writes"}}
+]},
 {"version":"v0.3.287","since":"v0.3.286",
 "settings":[
 {"what":"new","now":{"id":"terminal.guard_agent_escape","title":"Guard Escape in live agent panes","value":true}}
