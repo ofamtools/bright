@@ -209,7 +209,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		p.side = sideList
 		p.choose(in.ID)
 		if in.Double {
-			return []page.Effect{page.Open{Ref: domain.Ref{Kind: recordKind, ID: in.ID}}}
+			return follow(domain.Ref{Kind: recordKind, ID: in.ID}, s)
 		}
 	case zoneContext, zoneUpdates:
 		side := map[string]int{zoneContext: sideContext, zoneUpdates: sideUpdates}[in.Kind]
