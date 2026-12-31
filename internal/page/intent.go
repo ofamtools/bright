@@ -101,6 +101,14 @@ type Finished struct {
 // Created reports a record created by an InsertTask effect.
 type Created struct{ Record domain.Record }
 
+// PaneReplied reports that the owner just submitted a reply or prompt to PaneID
+// (creating TurnID when known). Pages that track per-pane turn offsets or
+// conversation cursors advance that pane's card or view to its newest turn.
+type PaneReplied struct {
+	PaneID string
+	TurnID string
+}
+
 // ReplayConfigured delivers the chosen replay setup (optional file, target pane/harness, submit template).
 type ReplayConfigured struct {
 	File     string
@@ -164,6 +172,7 @@ func (Caret) intent()            {}
 func (Settle) intent()           {}
 func (Finished) intent()         {}
 func (Created) intent()          {}
+func (PaneReplied) intent()      {}
 func (Search) intent()           {}
 func (ReplayConfigured) intent() {}
 func (ReplayStepEdited) intent() {}

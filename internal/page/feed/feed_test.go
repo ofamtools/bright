@@ -395,3 +395,61 @@ func TestFeedKeepsPlaceWhenFocusedCardLeaves(t *testing.T) {
 		t.Fatalf("wheel up after last removed: cursor %+v", f.Cursor)
 	}
 }
+
+func TestPaneRepliedAdvancesFeedAndCardModalToLatestTurn(t *testing.T) {
+	t0 := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	mkTurn := func(id, pane, prompt string, mins int) domain.Record {
+		return domain.Record{
+			ID: id, Kind: "turn", CreatedAt: t0.Add(time.Duration(mins) * time.Minute),
+			Props: map[string]any{"prompt": prompt, "paneId": pane, "status": "done"},
+		}
+	}
+	trA1 := mkTurn("tr-a1", "p-a", "First", 1)
+	trA2 := mkTurn("tr-a2", "p-a", "Second", 2)
+	trA3 := mkTurn("tr-a3", "p-a", "Third", 3)
+	trB1 := mkTurn("tr-b1", "p-b", "Other", 2)
+	s := fakeSnap{
+		records:  map[string][]domain.Record{"turn": {trA1, trA2, trA3, trB1}},
+		alive:    map[string]bool{"p-a": true, "p-b": true},
+		latest:   map[string]time.Time{"p-a": trA3.CreatedAt, "p-b": trB1.CreatedAt},
+		dotFocus: -1,
+	}
+
+	fullSpec, modalSpec := Specs(composer.New())
+	fp := fullSpec.New().(*Page)
+	modal := modalSpec.New().(*Card)
+
+	// Page back on p-a to oldest turn (offset 2 -> tr-a1), and open Card modal on tr-a1.
+	fp.Do(SetPaneTurn("p-a", 2), s)
+	if got := fp.Facts(s).Focused.ID; got != "tr-a1" {
+		t.Fatalf("expected feed focused on tr-a1 at offset 2, got %s", got)
+	}
+	modal.Do(page.Show{Record: trA1}, s)
+	if got := modal.Facts(s).Focused.ID; got != "tr-a1" {
+		t.Fatalf("expected modal focused on tr-a1, got %s", got)
+	}
+
+	// Unrelated pane reply must leave p-a's offset and modal untouched.
+	fp.Do(page.PaneReplied{PaneID: "p-b", TurnID: "tr-b2"}, s)
+	modal.Do(page.PaneReplied{PaneID: "p-b", TurnID: "tr-b2"}, s)
+	if fp.paneTurnIdx["p-a"] != 2 || modal.Facts(s).Focused.ID != "tr-a1" {
+		t.Fatalf("unrelated PaneReplied disturbed p-a: idx=%d modal=%s", fp.paneTurnIdx["p-a"], modal.Facts(s).Focused.ID)
+	}
+
+	// Submit reply to p-a -> new tr-a4 arrives and both Feed card & Card modal advance to tr-a4.
+	trA4 := mkTurn("tr-a4", "p-a", "Just submitted", 4)
+	s.records["turn"] = append(s.records["turn"], trA4)
+	s.latest["p-a"] = trA4.CreatedAt
+	fp.Do(page.PaneReplied{PaneID: "p-a", TurnID: "tr-a4"}, s)
+	modal.Do(page.PaneReplied{PaneID: "p-a", TurnID: "tr-a4"}, s)
+
+	if fp.paneTurnIdx["p-a"] != 0 {
+		t.Fatalf("expected paneTurnIdx[p-a] reset to 0, got %d", fp.paneTurnIdx["p-a"])
+	}
+	if got := fp.Facts(s).Focused.ID; got != "tr-a4" {
+		t.Fatalf("expected feed card to show newest turn tr-a4, got %s", got)
+	}
+	if got := modal.Facts(s).Focused.ID; got != "tr-a4" {
+		t.Fatalf("expected card modal to advance to tr-a4, got %s", got)
+	}
+}

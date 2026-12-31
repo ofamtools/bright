@@ -33,3 +33,15 @@ func TestNoiseFreeShowsTheAnswerNotTheSummary(t *testing.T) {
 		t.Errorf("noise free view:\n%s", text)
 	}
 }
+
+func TestPaneRepliedResetsNoiseFreeScrollToLatestTurn(t *testing.T) {
+	p := Spec().New().(*Page)
+	p.noiseFreeScroll = map[string]int{"p0": 14, "p1": 7}
+	p.Do(page.PaneReplied{PaneID: "p0", TurnID: "tr-new"}, nfWorld{})
+	if p.noiseFreeScroll["p0"] != 0 {
+		t.Fatalf("expected p0 noise-free scroll reset to 0, got %d", p.noiseFreeScroll["p0"])
+	}
+	if p.noiseFreeScroll["p1"] != 7 {
+		t.Fatalf("expected unrelated p1 noise-free scroll preserved at 7, got %d", p.noiseFreeScroll["p1"])
+	}
+}

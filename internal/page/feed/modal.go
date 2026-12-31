@@ -184,6 +184,10 @@ func markReadEffects(rec domain.Record, base ...page.Effect) []page.Effect {
 }
 
 func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	if replied, ok := in.(page.PaneReplied); ok {
+		m.advanceToLatestTurn(replied, s)
+		return nil
+	}
 	if show, ok := in.(page.Show); ok {
 		rec := show.Record
 		m.refreshTurns(rec, s)
@@ -285,6 +289,34 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	}
 	return nil
+}
+
+func (m *Card) advanceToLatestTurn(in page.PaneReplied, s page.Snapshot) {
+	if in.PaneID == "" || m.ref.IsZero() {
+		return
+	}
+	rec, ok := m.record(s)
+	if !ok || cardPaneID(rec) != in.PaneID {
+		return
+	}
+	m.turnPane = ""
+	m.refreshTurns(rec, s)
+	var nextRef domain.Ref
+	if in.TurnID != "" {
+		nextRef = domain.Ref{Kind: "turn", ID: in.TurnID}
+	} else if len(m.history) > 0 {
+		nextRef = m.history[0].Ref()
+	}
+	if nextRef.IsZero() || nextRef == m.ref {
+		return
+	}
+	if m.ref.ID != "" {
+		m.page.setExpanded(m.ref.ID, false)
+	}
+	m.ref = nextRef
+	m.page.setExpanded(nextRef.ID, true)
+	m.scroll = 0
+	m.atEnd = false
 }
 
 func (m *Card) cycleView(count int) int {

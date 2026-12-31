@@ -15,6 +15,7 @@ const (
 	PaneCardSkipClosedViewSetting        = "ui.pane_card_skip_closed_view"
 	LivePaneAutoReadSetting              = "ui.live_pane_auto_read"
 	ViewAutoReadSetting                  = "ui.view_auto_read"
+	ReplyAdvancesToLatestTurnSetting     = "ui.reply_advances_to_latest_turn"
 )
 
 // IsFinishedUnreadTurn reports whether a turn record is a completed non-shell agent turn

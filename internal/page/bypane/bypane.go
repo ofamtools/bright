@@ -302,6 +302,17 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if s != nil {
 		p.now = s.Now()
 	}
+	if replied, ok := in.(page.PaneReplied); ok {
+		if replied.PaneID != "" && p.paneID == replied.PaneID {
+			p.read.Stay("")
+			p.story = talk.NewStack()
+			if s != nil {
+				p.refresh(s, true)
+			}
+			p.settle()
+		}
+		return nil
+	}
 	if !p.loaded && s != nil {
 		p.refresh(s, false)
 	}

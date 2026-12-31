@@ -473,6 +473,8 @@ func (p *Page) react(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.created(in.Record, s)
 	case page.Finished:
 		return p.finished(in, s)
+	case page.PaneReplied:
+		p.onPaneReplied(in, s)
 	}
 	return nil
 }

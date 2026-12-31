@@ -506,11 +506,15 @@ func (a *App) completeDictationSubmit(ans audio.DictationSubmit) {
 		}
 	case domain.DictationRoutePane:
 		if targetPaneID != "" && a.dispatcher != nil {
-			if _, err := a.execute(a.ctxBG(), "pane.send", map[string]any{"id": targetPaneID, "text": txt}); err != nil {
+			sendArgs := map[string]any{"id": targetPaneID, "text": txt}
+			if res, err := a.execute(a.ctxBG(), "pane.send", sendArgs); err != nil {
 				a.ui.setStatus("Could not send to pane: "+err.Error(), true)
 				route = domain.DictationRouteBank
 			} else {
 				targetLabel = cmp.Or(a.paneTitleByID(targetPaneID), targetPaneID)
+				a.reloadCache()
+				pid, turnID := replyResultPaneAndTurn("pane.send", sendArgs, res)
+				a.advancePaneCardsToLatestTurn(cmp.Or(pid, targetPaneID), turnID)
 			}
 		} else {
 			route, targetLabel = domain.DictationRouteBank, "Dictation Bank (no pane selected)"
@@ -636,9 +640,14 @@ func (a *App) sendTextToPane(paneID, txt, label string, submit bool) (string, er
 	if a.dispatcher == nil {
 		return "", errors.New("could not send to pane: nothing runs actions here")
 	}
-	if _, err := a.execute(a.ctxBG(), "pane.send", map[string]any{"id": paneID, "text": txt, "submit": submit}); err != nil {
+	sendArgs := map[string]any{"id": paneID, "text": txt, "submit": submit}
+	res, err := a.execute(a.ctxBG(), "pane.send", sendArgs)
+	if err != nil {
 		return "", fmt.Errorf("could not send to pane: %w", err)
 	}
+	a.reloadCache()
+	pid, turnID := replyResultPaneAndTurn("pane.send", sendArgs, res)
+	a.advancePaneCardsToLatestTurn(cmp.Or(pid, paneID), turnID)
 	return "Sent " + label + " to pane " + cmp.Or(a.paneTitleByID(paneID), paneID), nil
 }
 

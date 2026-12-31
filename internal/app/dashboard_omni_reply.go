@@ -251,5 +251,10 @@ func (a *App) executeOmniReply(route domain.OmniRoute) dispatch.Result {
 		args["profileId"] = route.ProfileID
 	}
 	res, err := a.execute(ctx, act, args)
-	return a.finishOmniWrite(res, err, "Replied to "+paneLabel)
+	out := a.finishOmniWrite(res, err, "Replied to "+paneLabel)
+	if err == nil {
+		pid, turnID := replyResultPaneAndTurn(act, args, res)
+		a.advancePaneCardsToLatestTurn(cmp.Or(pid, paneID), turnID)
+	}
+	return out
 }

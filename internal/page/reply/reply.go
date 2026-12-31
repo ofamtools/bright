@@ -126,6 +126,15 @@ func (b *Box) Tick(now time.Time) bool {
 // Target is false when no box is open.
 func (b *Box) Target() (Target, bool) { return b.target, b.open }
 
+// Retarget moves an open (typically closing) box to a replacement record ref, such as the
+// newly submitted turn on a pane card.
+func (b *Box) Retarget(thread domain.Ref) {
+	if !b.open || thread.IsZero() {
+		return
+	}
+	b.target.Thread = thread
+}
+
 // Under is true while the box is open below this thread.
 func (b *Box) Under(thread domain.Ref) bool { return b.open && b.target.Thread == thread }
 

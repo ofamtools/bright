@@ -191,6 +191,9 @@ func (g *turnGroups) update(f turnFilter, s page.Snapshot) {
 // of is the listed turns of a pane, the newest first.
 func (g *turnGroups) of(paneID string) []domain.Record { return g.byPane[paneID] }
 
+// resetOrder drops the cached card order so the next cards() call recomputes offsets cleanly.
+func (g *turnGroups) resetOrder() { g.ordered = nil }
+
 // cards is one turn of each pane, which pick chooses, and every turn without a pane. The
 // pane with the newest turn is first, whichever of its turns is shown.
 func (g *turnGroups) cards(offsets map[string]int, reply domain.Ref, pick func(paneID string, group []domain.Record) int) []domain.Record {

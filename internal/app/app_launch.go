@@ -730,7 +730,8 @@ func (a *App) submitFeedPrompt() {
 			a.ui.setStatus("Nothing typed to send (clear Target with t p to launch a blank pane)", false)
 			return
 		}
-		res, err := a.execute(context.Background(), "pane.send", map[string]any{"id": tgt, "text": text})
+		sendArgs := map[string]any{"id": tgt, "text": text}
+		res, err := a.execute(context.Background(), "pane.send", sendArgs)
 		if err != nil {
 			// Target pane may have exited — KEEP the prompt intact and reset stale target!
 			a.composer.SetTarget("")
@@ -738,7 +739,9 @@ func (a *App) submitFeedPrompt() {
 			a.ui.setStatus("Send failed ("+err.Error()+") — prompt kept! Press Enter to launch fresh pane", true)
 			return
 		}
-		a.tell(pageFeed, feed.ResetPaneTurn(tgt))
+		a.reloadCache()
+		pid, turnID := replyResultPaneAndTurn("pane.send", sendArgs, res)
+		a.advancePaneCardsToLatestTurn(cmp.Or(pid, tgt), turnID)
 		a.composer.ResetAfterSubmit(true)
 		a.tell(pageFeed, feed.ResetAfterSubmit())
 		a.saveComposerDraft()

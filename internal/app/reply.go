@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
+	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
-	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/page/reply"
@@ -241,36 +241,91 @@ func (a *App) sendReply() {
 			Cwd:           cwd,
 		}, func(chosen form.LaunchConfirmed) {
 			a.lib.applyChosenLaunchArgs(args, chosen)
-			if a.runAction(action, args) != nil {
+			res, err := a.runActionResult(action, args, "tui")
+			if err != nil {
 				return
 			}
 			a.reply.Clear()
 			a.reloadCache()
-			if updated, ok := a.lib.storedRecord(t.Thread); ok {
-				pid := replyPaneID(updated)
-				if pid != "" && (action == "pane.send" || (a.ui.inTerminal() && a.ui.attachedPane() == pid)) {
-					a.markLivePaneRead(pid)
-				}
-				a.tell(pageFeed, feed.ResetPaneTurn(pid))
-			}
-			t.Host = a.replyHost()
-			a.selectThread(t)
+			a.finishReplySubmit(t, action, args, res)
 		})
 		return
 	}
-	if a.runAction(action, args) != nil {
+	res, err := a.runActionResult(action, args, "tui")
+	if err != nil {
 		return // the text stays in the box
 	}
 	a.reply.Clear()
 	a.closeReply()
 	a.reloadCache()
-	// The feed card turns to the new prompt once the box is gone.
-	if rec, ok := a.lib.storedRecord(t.Thread); ok {
-		pid := replyPaneID(rec)
-		if pid != "" && (action == "pane.send" || (a.ui.inTerminal() && a.ui.attachedPane() == pid)) {
-			a.markLivePaneRead(pid)
+	a.finishReplySubmit(t, action, args, res)
+}
+
+func replyResultPaneAndTurn(actionID string, args map[string]any, res dispatch.Result) (paneID, turnID string) {
+	switch actionID {
+	case "pane.send":
+		if tr, ok := res.Done.(domain.Record); ok && tr.Kind == "turn" {
+			return cmp.Or(tr.StringProp("paneId"), domain.FormatValue(args["id"])), tr.ID
 		}
-		a.tell(pageFeed, feed.ResetPaneTurn(pid))
+		return domain.FormatValue(args["id"]), ""
+	case "turn.reply":
+		if tr, ok := res.Done.(domain.Record); ok && tr.Kind == "turn" {
+			return tr.StringProp("paneId"), tr.ID
+		}
+	case "task.send_prompt":
+		if m, ok := res.Done.(map[string]any); ok {
+			return domain.FormatValue(m["paneId"]), domain.FormatValue(m["turnId"])
+		}
+	case "pane.spawn":
+		if pRec, ok := res.Data.(domain.Record); ok && pRec.Kind == "pane" {
+			return pRec.ID, ""
+		}
+	}
+	return "", ""
+}
+
+// advancePaneCardsToLatestTurn notifies hosted pages (and an open expanded card modal) that
+// the owner just submitted a reply/prompt to paneID, so pane and lane cards advance to the
+// newly started latest turn unless ui.reply_advances_to_latest_turn is disabled.
+func (a *App) advancePaneCardsToLatestTurn(paneID, turnID string) {
+	if paneID == "" || !a.ui.settingBool(domain.ReplyAdvancesToLatestTurnSetting, true) {
+		return
+	}
+	in := page.PaneReplied{PaneID: paneID, TurnID: turnID}
+	for _, id := range []pageID{pageFeed, pageTasks, pageByPane, pageAgents} {
+		a.tell(id, in)
+	}
+	if a.ui.showsOverlay(overlayCard) {
+		a.tellModal(overlayCard, in)
+	}
+}
+
+func (a *App) finishReplySubmit(t reply.Target, action string, args map[string]any, res dispatch.Result) {
+	pid, turnID := replyResultPaneAndTurn(action, args, res)
+	if pid == "" {
+		if rec, ok := a.lib.storedRecord(t.Thread); ok {
+			pid = replyPaneID(rec)
+		}
+	}
+	if pid != "" && (action == "pane.send" || (a.ui.inTerminal() && a.ui.attachedPane() == pid)) {
+		a.markLivePaneRead(pid)
+	}
+	a.advancePaneCardsToLatestTurn(pid, turnID)
+	if a.ui.settingBool(domain.ReplyAdvancesToLatestTurnSetting, true) && turnID != "" {
+		nextRef := domain.Ref{Kind: "turn", ID: turnID}
+		if t.Place == replyInCard && a.ui.showsOverlay(overlayCard) {
+			a.reply.Retarget(nextRef)
+			return
+		}
+		if a.ui.onPage(pageFeed) || a.ui.onPage(pageTasks) {
+			next := t
+			next.Host = a.replyHost()
+			next.Thread = nextRef
+			if a.selectThread(next) {
+				a.reply.Retarget(nextRef)
+				return
+			}
+		}
 	}
 	// A reply can move its thread in the list.
 	t.Host = a.replyHost()

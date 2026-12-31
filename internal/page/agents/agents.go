@@ -419,6 +419,12 @@ func (p *Page) paneCursor(n, slots int, layout string) page.Cursor {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	if replied, ok := in.(page.PaneReplied); ok {
+		if replied.PaneID != "" {
+			delete(p.noiseFreeScroll, replied.PaneID)
+		}
+		return nil
+	}
 	// Show already widens the workspace when the target pane is elsewhere.
 	if reveal, ok := in.(page.Reveal); ok {
 		in = page.Show{Record: reveal.Record}

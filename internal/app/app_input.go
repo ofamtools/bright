@@ -458,10 +458,7 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 			props["taskId"] = pane.TaskID
 		}
 		if tr, err := a.store.Create(a.writeOriginCtx(), "turn", "", props); err == nil {
-			a.tell(pageFeed, feed.ResetPaneTurn(pane.ID))
-			if a.ui.showsOverlay(overlayCard) {
-				a.tellModal(overlayCard, feed.UpdateModalTurn(tr.ID))
-			}
+			a.advancePaneCardsToLatestTurn(pane.ID, tr.ID)
 		}
 		return
 	case "backspace":

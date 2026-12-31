@@ -713,10 +713,15 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 }
 
 func (a *App) runActionWithSurface(actionID string, args map[string]any, surface string) error {
+	_, err := a.runActionResult(actionID, args, surface)
+	return err
+}
+
+func (a *App) runActionResult(actionID string, args map[string]any, surface string) (dispatch.Result, error) {
 	actionID = a.presentActionID(actionID)
 	if handled, err := a.HandleSafePaneArchive(actionID, args); handled {
 		a.history().Record(actionID, args, surface, err)
-		return err
+		return dispatch.Result{}, err
 	}
 	if td := a.activeTodayFilterDate(); td != "" {
 		switch actionID {
@@ -754,20 +759,20 @@ func (a *App) runActionWithSurface(actionID string, args map[string]any, surface
 	}
 	args = a.stampActiveChecklistArgs(actionID, args)
 	if a.systemAway(actionID, args) {
-		return nil
+		return dispatch.Result{}, nil
 	}
 	if a.savesSoon(actionID, args, surface) { // also a slow one, when it is known what comes of it
-		return nil
+		return dispatch.Result{}, nil
 	}
 	if sp, ok := a.actionSpec(actionID); ok && sp.Slow {
 		a.ui.setStatus(sp.Title+"…", false)
 		a.runAway(actionID, args, slowActionLimit)
-		return nil
+		return dispatch.Result{}, nil
 	}
 	if actionID == "shell.output" { // it can take long, and stops by itself
 		a.ui.setStatus("Running…", false)
 		a.runAway(actionID, args, time.Hour)
-		return nil
+		return dispatch.Result{}, nil
 	}
 	res, err := a.execute(actionhistory.WithSurface(context.Background(), surface), actionID, args)
 	if err == nil && (actionID == "task.create" || actionID == "task.add_subtask" || actionID == "record.create") {
@@ -777,7 +782,7 @@ func (a *App) runActionWithSurface(actionID string, args map[string]any, surface
 			a.applyActiveScopeToTaskRecord(a.writeOriginCtx(), created, domain.Truthy(args["withoutProject"]))
 		}
 	}
-	return a.finished(actionID, args, res, err)
+	return res, a.finished(actionID, args, res, err)
 }
 
 // finished shows the owner what came of an action that he started. The actions that he waits for
@@ -804,6 +809,12 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 	}
 	if res.Message != "" {
 		a.ui.setStatus(res.Message, false)
+	}
+	if !a.reply.Editing() && (actionID == "pane.send" || actionID == "turn.reply" || actionID == "task.send_prompt") {
+		if pid, turnID := replyResultPaneAndTurn(actionID, args, res); pid != "" {
+			a.reloadCache()
+			a.advancePaneCardsToLatestTurn(pid, turnID)
+		}
 	}
 	a.showAnswer(actionID, args, res)
 	a.chooseAsker(res)

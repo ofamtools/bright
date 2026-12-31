@@ -130,7 +130,16 @@ func TestReplyBoxOpensBelowItsThreadOnEveryPage(t *testing.T) {
 			if want := fmt.Sprintf("pane-%d|go on", tc.thread); len(m.sent) != 1 || m.sent[0] != want {
 				t.Errorf("sent %v, want %s", m.sent, want)
 			}
-			if rec, _ := a.focusedRecord(); a.ui.page != tc.page || rec.ID != id {
+			rec, _ := a.focusedRecord()
+			if a.ui.page != tc.page {
+				t.Errorf("after sending: page=%s, want %s", a.ui.page, tc.page)
+			}
+			if tc.page == pageFeed || tc.page == pageTasks {
+				wantPane := fmt.Sprintf("pane-%d", tc.thread)
+				if rec.Kind != "turn" || rec.ID == id || rec.StringProp("paneId") != wantPane || rec.StringProp("prompt") != "go on" {
+					t.Errorf("after sending on %s: cursor on %s (pane=%q prompt=%q), want newly submitted turn on %s", tc.page, rec.Ref(), rec.StringProp("paneId"), rec.StringProp("prompt"), wantPane)
+				}
+			} else if rec.ID != id {
 				t.Errorf("after sending: page=%s cursor on %s, want %s", a.ui.page, rec.Ref(), id)
 			}
 		})
@@ -345,6 +354,140 @@ func TestShiftEnterMatchesAltEnterAcrossTextBoxes(t *testing.T) {
 		}
 		if got := fp.EditText(); !strings.HasSuffix(got, "\nnote1\nnote2\nnote3") {
 			t.Fatalf("form field text = %q, want multiline suffix", got)
+		}
+	})
+}
+
+func TestReplySubmitAndOmniAdvanceCardsToLatestTurnWithOptOut(t *testing.T) {
+	setupMultiTurn := func(t *testing.T) (*App, *store.Store, *hubMux) {
+		t.Helper()
+		a, st, m := newFeedTestRig(t)
+		mustCreate(t, st, "task", "task-1", map[string]any{"title": "Ship replies", "status": "in_progress"})
+		m.add("pane-0", "Builder 0", "task-1", "idle")
+		mustCreate(t, st, "pane", "pane-0", map[string]any{"title": "Builder 0", "harness": "claude", "taskId": "task-1"})
+		for i := range 3 {
+			mustCreate(t, st, "turn", fmt.Sprintf("turn-%d", i), map[string]any{
+				"prompt": fmt.Sprintf("Prompt %d", i), "response": fmt.Sprintf("Answer %d", i),
+				"status": "answered", "paneId": "pane-0", "taskId": "task-1", "harness": "claude",
+			})
+			time.Sleep(2 * time.Millisecond)
+		}
+		a.SetSize(160, 44)
+		a.ui.inspectorOpen = false
+		a.refreshCacheIfNeeded()
+		return a, st, m
+	}
+
+	t.Run("reply textarea advances Feed, Tasks, ByPane and Card modal", func(t *testing.T) {
+		a, _, m := setupMultiTurn(t)
+
+		// Page back to oldest turn (turn-0) on Feed and Tasks.
+		a.ui.page = pageFeed
+		a.tell(pageFeed, feed.SetPaneTurn("pane-0", 2))
+		if rec, _ := a.focusedRecord(); rec.ID != "turn-0" {
+			t.Fatalf("feed precondition: focused on %s, want turn-0", rec.Ref())
+		}
+		a.ui.page = pageTasks
+		a.tell(pageTasks, tasks.FocusHub(4))
+		press(a, "h", "h")
+		if rec, _ := a.focusedRecord(); rec.ID != "turn-0" {
+			t.Fatalf("tasks precondition: focused on %s, want turn-0", rec.Ref())
+		}
+
+		// Submit reply via reply textarea on Tasks > Threads while viewing older turn-0.
+		press(a, "r")
+		typeText(a, "Fresh reply from tasks")
+		press(a, "enter")
+		if len(m.sent) != 1 || m.sent[0] != "pane-0|Fresh reply from tasks" {
+			t.Fatalf("sent = %v, want [pane-0|Fresh reply from tasks]", m.sent)
+		}
+		if rec, _ := a.focusedRecord(); rec.Kind != "turn" || rec.StringProp("prompt") != "Fresh reply from tasks" {
+			t.Fatalf("tasks card did not advance to latest turn: got %s prompt=%q", rec.Ref(), rec.StringProp("prompt"))
+		}
+
+		// Feed card for pane-0 must ALSO have advanced to the newly submitted turn.
+		a.ui.page = pageFeed
+		if rec, _ := a.focusedRecord(); rec.Kind != "turn" || rec.StringProp("prompt") != "Fresh reply from tasks" {
+			t.Fatalf("feed card did not advance to latest turn: got %s prompt=%q", rec.Ref(), rec.StringProp("prompt"))
+		}
+
+		// Expanded Card modal opened on older turn-0 advances when replying inside it.
+		oldTurn, _ := a.lib.storedRecord(domain.Ref{Kind: "turn", ID: "turn-0"})
+		a.openCardModal(oldTurn)
+		if got := a.cardModalRef(); got != oldTurn.Ref() {
+			t.Fatalf("modal precondition: ref=%s, want %s", got, oldTurn.Ref())
+		}
+		press(a, "r")
+		typeText(a, "Reply inside modal")
+		press(a, "enter")
+		if rec, _ := a.focusedRecord(); rec.Kind != "turn" || rec.StringProp("prompt") != "Reply inside modal" {
+			t.Fatalf("card modal did not advance to latest turn: got %s prompt=%q", rec.Ref(), rec.StringProp("prompt"))
+		}
+	})
+
+	t.Run("Omni-Composer #re advances Feed and Tasks cards to latest turn", func(t *testing.T) {
+		a, _, m := setupMultiTurn(t)
+
+		// Page both Feed and Tasks back to oldest turn-0.
+		a.ui.page = pageFeed
+		a.tell(pageFeed, feed.SetPaneTurn("pane-0", 2))
+		a.ui.page = pageTasks
+		a.tell(pageTasks, tasks.FocusHub(4))
+		press(a, "h", "h")
+		if rec, _ := a.focusedRecord(); rec.ID != "turn-0" {
+			t.Fatalf("tasks precondition: focused on %s, want turn-0", rec.Ref())
+		}
+
+		// Submit #re:pane-0 from Dashboard Omni-Composer.
+		a.executeDashboardOmni("#re:pane-0 Omni follow up")
+		if len(m.sent) != 1 || m.sent[0] != "pane-0|Omni follow up" {
+			t.Fatalf("omni sent = %v, want [pane-0|Omni follow up]", m.sent)
+		}
+
+		a.ui.page = pageFeed
+		if rec, _ := a.focusedRecord(); rec.Kind != "turn" || rec.StringProp("prompt") != "Omni follow up" {
+			t.Fatalf("feed card did not advance after omni #re: got %s prompt=%q", rec.Ref(), rec.StringProp("prompt"))
+		}
+		a.ui.page = pageTasks
+		if rec, _ := a.focusedRecord(); rec.Kind != "turn" || rec.StringProp("prompt") != "Omni follow up" {
+			t.Fatalf("tasks card did not advance after omni #re: got %s prompt=%q", rec.Ref(), rec.StringProp("prompt"))
+		}
+	})
+
+	t.Run("opt-out ui.reply_advances_to_latest_turn=false preserves older turn offset", func(t *testing.T) {
+		a, st, _ := setupMultiTurn(t)
+		if _, err := st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.ReplyAdvancesToLatestTurnSetting}, "value", false); err != nil {
+			t.Fatal(err)
+		}
+		a.reloadCache()
+
+		// Page Feed and Tasks back to oldest turn-0 (offset 2).
+		a.ui.page = pageFeed
+		a.tell(pageFeed, feed.SetPaneTurn("pane-0", 2))
+		a.ui.page = pageTasks
+		a.tell(pageTasks, tasks.FocusHub(4))
+		press(a, "h", "h")
+
+		// Reply via Omni-Composer #re: with opt-out off -> cards must NOT jump to newest turn.
+		a.executeDashboardOmni("#re:pane-0 Stay on older turn")
+		a.ui.page = pageFeed
+		if rec, _ := a.focusedRecord(); rec.StringProp("prompt") == "Stay on older turn" {
+			t.Fatalf("opt-out failed on feed: unexpectedly advanced to %s (%q)", rec.Ref(), rec.StringProp("prompt"))
+		}
+		a.ui.page = pageTasks
+		if rec, _ := a.focusedRecord(); rec.StringProp("prompt") == "Stay on older turn" {
+			t.Fatalf("opt-out failed on tasks: unexpectedly advanced to %s (%q)", rec.Ref(), rec.StringProp("prompt"))
+		}
+
+		// Reply via reply textarea with opt-out off -> stays pinned to older turn.
+		a.ui.page = pageFeed
+		a.tell(pageFeed, feed.SetPaneTurn("pane-0", 2))
+		before, _ := a.focusedRecord()
+		press(a, "r")
+		typeText(a, "Reply opt-out")
+		press(a, "enter")
+		if rec, _ := a.focusedRecord(); rec.ID != before.ID {
+			t.Fatalf("opt-out failed on reply textarea: focused on %s, want %s", rec.Ref(), before.Ref())
 		}
 	})
 }

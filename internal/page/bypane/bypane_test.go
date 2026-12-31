@@ -606,3 +606,25 @@ func TestByPaneOverviewShowsFullPaneMetadataAndOptOut(t *testing.T) {
 		}
 	}
 }
+
+func TestPaneRepliedAdvancesByPaneToLatestTurn(t *testing.T) {
+	d := talkShop()
+	p := open(d, 132, 44)
+	// Step into conversation and page back to an older turn on pane-ask.
+	p.Do(page.Command{Name: "inside"}, d)
+	p.Do(page.Column{Step: -1}, d)
+	p.Do(page.Column{Step: -1}, d)
+	older := p.Facts(d).Focused.ID
+	said := p.det.said()
+	newestBefore := said[len(said)-1].Turn().ID
+	if older == "" || older == newestBefore {
+		t.Fatalf("expected bypane paged back to older turn, got %q (newest=%q)", older, newestBefore)
+	}
+
+	// Add a newly submitted turn and deliver PaneReplied for pane-ask (within sortEvery window).
+	d.add("turn", "turn-latest", 20*time.Minute, map[string]any{"paneId": "pane-ask", "prompt": "Just replied", "status": "working"})
+	p.Do(page.PaneReplied{PaneID: "pane-ask", TurnID: "turn-latest"}, d)
+	if got := p.Facts(d).Focused.ID; got != "turn-latest" {
+		t.Fatalf("expected bypane to advance immediately to turn-latest, got %q", got)
+	}
+}

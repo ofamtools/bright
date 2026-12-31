@@ -367,6 +367,9 @@ func (a *App) replyingThread() (domain.Ref, bool) {
 	if !open {
 		return domain.Ref{}, false
 	}
+	if !a.reply.Editing() && a.ui.settingBool(domain.ReplyAdvancesToLatestTurnSetting, true) {
+		return domain.Ref{}, false
+	}
 	return t.Thread, true
 }
 

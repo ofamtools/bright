@@ -1005,6 +1005,19 @@
       "value": "task,project,pane,lane,document,pr,question,command",
       "valueType": "string"
     },
+    "ui.reply_advances_to_latest_turn": {
+      "category": "feed",
+      "description": "Advance pane and lane cards to the newest turn when you submit a reply from the reply box or Omni-Composer. Turn off to stay on the older turn you replied from.",
+      "pages": [
+        "feed",
+        "tasks",
+        "by_pane",
+        "dashboard"
+      ],
+      "title": "Advance Card to Latest Turn on Reply",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.reply_slide": {
       "category": "feed",
       "description": "Animate the reply box that opens below a thread. Turn it off to open it at once.",

@@ -272,6 +272,31 @@ func (p *Page) pageFocusedThreadCard(step int, s page.Snapshot) ([]page.Effect, 
 	return []page.Effect{page.Status{Text: msg}}, true
 }
 
+func (p *Page) onPaneReplied(in page.PaneReplied, s page.Snapshot) {
+	if p.modal || in.PaneID == "" {
+		return
+	}
+	delete(p.paneTurnIdx, in.PaneID)
+	delete(p.turnsBefore, in.PaneID)
+	if p.hubAt.IsZero() {
+		return
+	}
+	matched := p.hubAt.Kind == "pane" && p.hubAt.ID == in.PaneID
+	if !matched && p.hubAt.Kind == "turn" && s != nil {
+		if prev, ok := s.Record(p.hubAt); ok && strings.TrimSpace(prev.StringProp("paneId")) == in.PaneID {
+			matched = true
+		}
+	}
+	if !matched {
+		return
+	}
+	if in.TurnID != "" {
+		p.hubAt = domain.Ref{Kind: "turn", ID: in.TurnID}
+	} else {
+		p.hubAt = domain.Ref{}
+	}
+}
+
 func effectiveThreadStatus(card threadCard, s page.Snapshot) string {
 	if card.paneID != "" {
 		if lp, ok := livePaneByID(card.paneID, s); ok && lp.BoolProp("alive") {

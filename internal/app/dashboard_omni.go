@@ -591,11 +591,17 @@ func (a *App) executeOmniPrompt(route domain.OmniRoute) dispatch.Result {
 		return dispatch.Result{}
 	}
 	if route.TargetPane != "" && a.paneAlive(route.TargetPane) {
-		res, err := a.execute(ctx, "pane.send", map[string]any{
+		args := map[string]any{
 			"id":   route.TargetPane,
 			"text": body,
-		})
-		return a.finishOmniWrite(res, err, "Sent to "+route.TargetPane)
+		}
+		res, err := a.execute(ctx, "pane.send", args)
+		out := a.finishOmniWrite(res, err, "Sent to "+route.TargetPane)
+		if err == nil {
+			pid, turnID := replyResultPaneAndTurn("pane.send", args, res)
+			a.advancePaneCardsToLatestTurn(cmp.Or(pid, route.TargetPane), turnID)
+		}
+		return out
 	}
 	if a.mux != nil {
 		args := map[string]any{

@@ -297,8 +297,25 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.settle(in, s)
 	case page.Finished:
 		p.handleSideSpawnFinished(in, s)
+	case page.PaneReplied:
+		p.resetPaneTurn(in.PaneID, in.TurnID, s)
 	}
 	return nil
+}
+
+func (p *Page) resetPaneTurn(pid, turnID string, s page.Snapshot) {
+	if pid == "" {
+		return
+	}
+	delete(p.paneTurnIdx, pid)
+	if p.groups != nil {
+		p.groups.resetOrder()
+	}
+	if turnID != "" && p.shown.Kind == "turn" && s != nil {
+		if prev, ok := s.Record(p.shown); ok && prev.StringProp("paneId") == pid {
+			p.shown = domain.Ref{Kind: "turn", ID: turnID}
+		}
+	}
 }
 
 func (p *Page) exitComposer() []page.Effect {
@@ -517,8 +534,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.lastCycleLabel = collapsedViewLabelCount(next, count)
 		return nil
 	case strings.HasPrefix(c.Name, "reset_turn:"):
-		pid := strings.TrimPrefix(c.Name, "reset_turn:")
-		delete(p.paneTurnIdx, pid)
+		p.resetPaneTurn(strings.TrimPrefix(c.Name, "reset_turn:"), "", s)
 		return nil
 	case strings.HasPrefix(c.Name, "set_turn:"):
 		pid := strings.TrimPrefix(c.Name, "set_turn:")
