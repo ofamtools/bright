@@ -311,3 +311,19 @@ func TestGroupedPickerKeyCapSublinePreviewAndPreservedFilterOrder(t *testing.T) 
 		}
 	}
 }
+
+func TestGroupedPickerContiguousMatchGroupBeatsScatteredFuzzyGroup(t *testing.T) {
+	items := []Item{
+		{ID: "ui.tasks_lane_grouping", Label: "Tasks > Lanes Grouping Mode", Detail: "Default parent grouping on Tasks > Lanes: auto picks wave whenever any lane is running · ui.tasks_lane_grouping", Group: "Tasks Settings", GroupRing: "THIS PAGE"},
+		{ID: "__contextual_noun__:lane", Label: "═ Lanes (lane)", Detail: "Work streams · 12 props · noun:lane", Group: "Rendered Noun Schemas", GroupRing: "SCHEMAS"},
+	}
+	s := groupedSnapWithStyle("roomy")
+	p, _ := open(Ask{Title: "Settings · tasks", Items: items, Insert: true, Grouped: true})
+	for _, r := range "noun:lane" {
+		p.Do(page.Type{Rune: r}, s)
+	}
+	got := p.Filtered(s)
+	if len(got) == 0 || got[0].ID != "__contextual_noun__:lane" {
+		t.Fatalf("expected contiguous noun:lane match first over scattered fuzzy match, got %+v", got)
+	}
+}

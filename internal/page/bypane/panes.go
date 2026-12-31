@@ -64,7 +64,6 @@ type detail struct {
 type records struct {
 	rows                                                            []paneRow
 	turns, questions, documents, prs, services                      map[string][]domain.Record
-	hasMsg                                                          map[string]bool
 	extraByPane, extraByTask                                        map[string]map[string][]domain.Record
 	links                                                           []domain.Relation
 	work                                                            worklinks.Links
@@ -126,15 +125,6 @@ func load(s page.Snapshot, k shelf) records {
 	}
 	r := records{
 		turns: kept(k, "turn", versionOf(s, "turn"), func() lists { return oldestFirst(byPane(s.Records("turn"), nil)) }),
-		hasMsg: kept(k, "message", versionOf(s, "message"), func() map[string]bool {
-			out := map[string]bool{}
-			for rec := range s.Records("message") {
-				if id := rec.StringProp("paneId"); id != "" {
-					out[id] = true
-				}
-			}
-			return out
-		}),
 		questions: kept(k, "asks", versionOf(s, "decision", "question"), func() lists {
 			return oldestFirst(byPane(page.Asks(s), domain.NeedsAnswer))
 		}),
@@ -194,7 +184,6 @@ func (r records) names() refpill.Set            { return r.pills }
 func (r records) writtenIn() view.MarkdownStyle { return r.style }
 func (r records) stable() bool                  { return r.stablePanes }
 func (r records) panes() []paneRow              { return r.rows }
-func (r records) paneHasMessage(id string) bool { return r.hasMsg[id] }
 func (r records) paneTurns(id string) []domain.Record {
 	return r.turns[id]
 }

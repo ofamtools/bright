@@ -121,8 +121,9 @@ func (s *Shell) SetTab(id string) bool {
 func (s *Shell) TabCount() int { return len(s.tabIDs) }
 
 // IsPureShellPane reports whether rec is an interactive shell/terminal pane
-// without any agent harness, agent session metadata, or agent turns/messages.
-func IsPureShellPane(rec domain.Record, hasMessage bool, turns []domain.Record) bool {
+// without any agent harness, agent session metadata, or agent turns.
+// Queued inter-pane messages do not convert a shell pane into an agent pane.
+func IsPureShellPane(rec domain.Record, turns []domain.Record) bool {
 	h := strings.TrimSpace(rec.StringProp("harness"))
 	shellHarness := domain.IsShellHarness(h)
 	if !shellHarness && h == "" {
@@ -138,9 +139,6 @@ func IsPureShellPane(rec domain.Record, hasMessage bool, turns []domain.Record) 
 		if v == "" || (prop == "model" && strings.EqualFold(v, "local")) {
 			continue
 		}
-		return false
-	}
-	if hasMessage {
 		return false
 	}
 	for _, tr := range turns {

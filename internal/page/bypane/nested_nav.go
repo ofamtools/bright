@@ -38,13 +38,13 @@ func (p *Page) simplifyTabs(s page.Snapshot) bool {
 }
 
 // isPureShellPane reports whether the selected pane is an interactive shell/terminal pane
-// without any agent harness, agent session metadata, or agent turns/messages.
+// without any agent harness, agent session metadata, or agent turns.
 func (p *Page) isPureShellPane() bool {
 	if !p.det.known() {
 		return false
 	}
 	rec := p.det.pane().rec
-	return panestage.IsPureShellPane(rec, p.data.paneHasMessage(rec.ID), p.data.paneTurns(rec.ID))
+	return panestage.IsPureShellPane(rec, p.data.paneTurns(rec.ID))
 }
 
 func (p *Page) stageTabDefs(s page.Snapshot, artCount int) ([]string, []panenav.Tab) {

@@ -180,26 +180,39 @@ func CoalesceOrder(n int, groupAt func(int) string) []int {
 	return order
 }
 
-// FilterOrder filters indices 0..n-1 with scoreAt while preserving the original
-// group appearance order. Inside each group, when subGroupAt yields non-empty
-// keys, subgroups stay contiguous and rank by their best score.
+// FilterOrder filters indices 0..n-1 with scoreAt while keeping each group contiguous.
+// Groups with a contiguous match (score >= domain.ScoreLabelSubstring) rank ahead of
+// groups with only scattered fuzzy-subsequence matches; within each tier, original
+// group appearance order is preserved. Inside each group, when subGroupAt yields
+// non-empty keys, subgroups stay contiguous and rank by their best score.
 func FilterOrder(n int, groupAt, subGroupAt func(int) string, scoreAt func(int) (int, bool)) []int {
 	type hit struct{ idx, score int }
-	var groups [][]hit
+	type groupBucket struct {
+		maxScore int
+		hits     []hit
+	}
+	var groups []groupBucket
 	byGroup := make(map[string]int, 8)
 	for i := range n {
 		g := strings.TrimSpace(groupAt(i))
 		gi, ok := byGroup[g]
 		if !ok {
 			gi, byGroup[g] = len(groups), len(groups)
-			groups = append(groups, nil)
+			groups = append(groups, groupBucket{})
 		}
 		if sc, matched := scoreAt(i); matched {
-			groups[gi] = append(groups[gi], hit{i, sc})
+			if len(groups[gi].hits) == 0 || sc > groups[gi].maxScore {
+				groups[gi].maxScore = sc
+			}
+			groups[gi].hits = append(groups[gi].hits, hit{i, sc})
 		}
 	}
+	sort.SliceStable(groups, func(i, j int) bool {
+		return groups[i].maxScore >= domain.ScoreLabelSubstring && groups[j].maxScore < domain.ScoreLabelSubstring
+	})
 	out := make([]int, 0, n)
-	for _, hits := range groups {
+	for _, gb := range groups {
+		hits := gb.hits
 		if len(hits) == 0 {
 			continue
 		}

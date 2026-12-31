@@ -114,7 +114,7 @@ func TestDoneRootTaskLeavesAndComesBack(t *testing.T) {
 	u.a.runAction("task.complete", map[string]any{"id": "garden"})
 	u.wantOn("trip")
 	u.wantTasks("Website", "Closed too early", "Trip")
-	u.press("u")
+	u.press("u", "y")
 	u.wantTasks("Website", "Closed too early", "Garden", "Trip")
 	u.wantOn("trip")
 	u.press("k")

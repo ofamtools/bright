@@ -84,7 +84,7 @@ func TestPullRequestsAreArchivedSnoozedAndGrouped(t *testing.T) {
 	if scr = h.screen(); !strings.Contains(scr, "#412") {
 		t.Fatalf("enter on the folded line shows them:\n%s", scr)
 	}
-	h.press("u")
+	h.press("u", "y")
 	if scr = h.screen(); strings.Contains(scr, "ARCHIVED  ") || !strings.Contains(scr, "#412") {
 		t.Fatalf("u takes the archiving back:\n%s", scr)
 	}

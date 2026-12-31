@@ -754,7 +754,7 @@ func TestDotStyleCyclesLive(t *testing.T) {
 	h.wantNoDot()
 	h.press("g", "D")
 	wantStyle("blocks")
-	h.press("u")
+	h.press("u", "y")
 	wantStyle("off")
 }
 

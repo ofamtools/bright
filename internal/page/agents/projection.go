@@ -27,7 +27,7 @@ func (p *Page) refreshProjection(s page.Snapshot) {
 		case work := <-p.pendingRail:
 			p.pendingRail = nil
 			if key.sameView(work.rail) {
-				p.rail, p.turnsByPane, p.hasMsgByPane, p.navLists = work.rail, work.turnsByPane, work.hasMsgByPane, work.navLists
+				p.rail, p.turnsByPane, p.navLists = work.rail, work.turnsByPane, work.navLists
 				// Page shortcuts belong to the live host, not the worker.
 				for palette, list := range p.navLists {
 					items := panenav.BuildPageItems(s, "agents", palette)
@@ -47,7 +47,6 @@ func (p *Page) refreshProjection(s page.Snapshot) {
 	if host.BackgroundProjection(func(frozen page.Snapshot) {
 		work := &Page{rail: key, navLists: map[render.Palette]panenav.List{}}
 		work.turnsByPane = chronologicalTurns(frozen)
-		work.hasMsgByPane = paneMessages(frozen)
 		if key.hasRail() {
 			opts := key.options(frozen)
 			for _, palette := range []render.Palette{render.DefaultPalette(), pal} {

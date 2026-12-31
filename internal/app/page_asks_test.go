@@ -26,7 +26,7 @@ func TestTicksOfTwoWritersAreBothSavedAndUndone(t *testing.T) {
 	if got := body(); got != "- [x] Socks\n- [ ] Shirts" {
 		t.Fatalf("space saved %q", got)
 	}
-	u.press("u")
+	u.press("u", "y")
 	if got := body(); got != "- [ ] Socks\n- [ ] Shirts" {
 		t.Fatalf("u left %q", got)
 	}

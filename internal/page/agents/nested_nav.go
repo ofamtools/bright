@@ -140,7 +140,7 @@ func (p *Page) isPureShellPane(sel page.Pane, s page.Snapshot) bool {
 	if sel.Record.ID == "" {
 		return false
 	}
-	return panestage.IsPureShellPane(sel.Record, p.paneHasMessage(sel.Record.ID, s), p.paneTurnsChronological(sel.Record.ID, s))
+	return panestage.IsPureShellPane(sel.Record, p.paneTurnsChronological(sel.Record.ID, s))
 }
 
 func (p *Page) stageTabDefs(s page.Snapshot, sel page.Pane, hasPane bool, panes []page.Pane, turns, artCount int, state panenav.State) ([]string, []panenav.Tab) {

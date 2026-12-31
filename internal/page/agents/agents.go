@@ -57,8 +57,6 @@ type Page struct {
 	navLists                 map[render.Palette]panenav.List
 	turnsEpoch, turnsVersion int64
 	turnsByPane              map[string][]domain.Record
-	msgEpoch, msgVersion     int64
-	hasMsgByPane             map[string]bool
 
 	// Per-frame declarative sub-host view state.
 	drawW, drawH      int
