@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.353","since":"v0.3.352",
+"settings":[
+{"what":"new","now":{"id":"ui.nav_activity_animation","title":"Nav Activity Animation","value":true}}
+,{"what":"new","now":{"id":"ui.nav_status_gutter","title":"Nav Status Gutter","value":true}}
+]},
 {"version":"v0.3.352","since":"v0.3.351",
 "keys":[
 {"what":"new","now":{"id":"spec.url.copy","title":"copy URL","action":"url.copy","key":"y u","mode":"minor.url"}}

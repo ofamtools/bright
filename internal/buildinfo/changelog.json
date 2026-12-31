@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.353",
+  "date": "2026-12-31",
+  "summary": "Nav activity shimmer animation & waiting/done status gutter",
+  "changes": [
+    {
+      "text": "Nav activity shimmer animation & waiting/done status gutter",
+      "look": "Animates active nav links with a smooth shimmer wave and adds a dedicated status gutter (amber waiting / emerald done when idle), with ui.nav_activity_animation and ui.nav_status_gutter opt-outs."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.352",
   "date": "2026-12-31",
   "summary": "Wire safe composable nouns (also) and hasProp:url minor mode",
