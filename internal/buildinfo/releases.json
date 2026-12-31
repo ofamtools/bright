@@ -1,4 +1,27 @@
 [
+{"version":"v0.3.338","since":"v0.3.337",
+"keys":[
+{"what":"removed","now":{"id":"bind.page.gm","title":"prototypes","action":"ui.page.goto","key":"g m","mode":"normal"}}
+,{"what":"removed","now":{"id":"bind.prototype.leave","title":"back to browsing","action":"ui.prototype.live","key":"ctrl+g","mode":"live"}}
+,{"what":"removed","now":{"id":"bind.prototype.model_next","title":"next model","action":"ui.motion","key":"L","mode":"minor.page.prototypes","when":"!hasFocus"}}
+,{"what":"removed","now":{"id":"bind.prototype.model_prev","title":"prev model","action":"ui.motion","key":"H","mode":"minor.page.prototypes","when":"!hasFocus"}}
+,{"what":"removed","now":{"id":"spec.ui.prototype.full","title":"full stage","action":"ui.prototype.full","key":"f","mode":"minor.page.prototypes","when":"!hasFocus"}}
+,{"what":"removed","now":{"id":"spec.ui.prototype.live","title":"play","action":"ui.prototype.live","key":"enter","mode":"minor.page.prototypes","when":"!hasFocus"}}
+,{"what":"removed","now":{"id":"spec.ui.prototype.reset","title":"reset","action":"ui.prototype.reset","key":"r","mode":"minor.page.prototypes","when":"!hasFocus"}}
+],
+"settings":[
+{"what":"removed","now":{"id":"ui.prototypes_rich_theme","title":"Prototypes Rich Theme","value":true}}
+,{"what":"removed","now":{"id":"ui.prototypes_work_pages_first","title":"Work Pages First on Prototypes","value":true}}
+],
+"actions":[
+{"what":"removed","now":{"id":"ui.prototype.full","title":"Toggle full stage","key":"f"}}
+,{"what":"removed","now":{"id":"ui.prototype.live","title":"Play with prototype","key":"enter"}}
+,{"what":"removed","now":{"id":"ui.prototype.reset","title":"Reset prototype","key":"r"}}
+,{"what":"removed","now":{"id":"ui.prototype.show","title":"Show prototype"}}
+],
+"pages":[
+{"what":"removed","now":{"id":"prototypes","title":"Prototypes"}}
+]},
 {"version":"v0.3.337","since":"v0.3.336"},
 {"version":"v0.3.336","since":"v0.3.335"},
 {"version":"v0.3.335","since":"v0.3.334"},

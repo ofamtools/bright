@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.338",
+  "date": "2026-12-31",
+  "summary": "Retire internal/proto and Prototypes showcase (-53k LOC)",
+  "changes": [
+    {
+      "text": "Retire internal/proto and Prototypes showcase (-53k LOC)",
+      "look": "Archived internal/proto/* at tag archive/proto-2026-12-31 and removed the prototype shelf and Prototypes showcase page (~53k Go LOC deleted)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.337",
   "date": "2026-12-31",
   "summary": "Extraction Wave 4: o-archtest v0.2.0 helpers and duplication guard",
