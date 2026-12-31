@@ -11,7 +11,6 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
-	"ofam.dev/o-term/vt"
 )
 
 // A text typed after / filters: it hides the rows that do not match. Or it searches: all rows
@@ -58,10 +57,6 @@ func (a *App) runSearchStyle(args map[string]any) dispatch.Result {
 	return dispatch.Result{Message: "Filter: only the rows that match show"}
 }
 
-func (u *uiState) paletteText() (text string, typing bool) {
-	return u.overlayBuf.String(), u.overlayInsert
-}
-
 func (u *uiState) leaveSearch() { u.searchEditing = false }
 
 // typedFilter is the text of the filter that is open, and whether keys go into it now. It is
@@ -75,9 +70,6 @@ func (a *App) typedFilter() (text string, typing, on bool) {
 		return text, f.Editing, f.ModeFor != ""
 	}
 	switch a.ui.currentOverlay() {
-	case overlayPalette, overlayActions:
-		text, typing = a.ui.paletteText()
-		return text, typing, true
 	case overlayFiles:
 		if f, ok := a.modalFacts(overlayFiles); ok && f.Search != nil {
 			return f.Search.Text, f.Editing, true
@@ -103,8 +95,6 @@ func (a *App) leaveFilter(k keymap.Key) bool {
 	switch {
 	case a.over.dialogOpen():
 		a.tellOpenModal(page.Command{Name: "normal"})
-	case a.ui.currentOverlay() == overlayPalette, a.ui.currentOverlay() == overlayActions:
-		a.ui.setOverlayInsert(false)
 	case a.ui.currentOverlay() == overlayFiles:
 		a.tellModal(overlayFiles, page.Command{Name: "exit_search"})
 	default:
@@ -184,14 +174,6 @@ func nextMatch(rows []int, pos, delta int) int {
 // cannot say so at once.
 func (a *App) matchingRows(matcher domain.FilterMatcher) (rows []int, known bool) {
 	over := a.ui.currentOverlay()
-	if !a.over.dialogOpen() && (over == overlayPalette || over == overlayActions) {
-		for i, e := range a.overlayActionItems(a.currentFacts()) {
-			if _, ok := matcher.MatchFields(e.spec.Title, e.spec.ID, actionHaystack(e.spec, e.key)); ok {
-				rows = append(rows, i)
-			}
-		}
-		return rows, true
-	}
 	p, ok := a.hosted.modal(over)
 	if !ok {
 		p, ok = a.hosted.page(a.ui.currentPage())
@@ -263,15 +245,4 @@ func leftOut(into *[]render.Rect, draw func(page.Terminal)) func(page.Terminal) 
 		*into = append(*into, t.Area)
 		draw(t)
 	}
-}
-
-// paletteMatcher marks what was typed in the palette.
-func (q *searching) paletteMatcher() domain.FilterMatcher {
-	text, _ := q.ui.paletteText()
-	return domain.CompileFilterMode(q.filterModeFor("*"), text)
-}
-
-// drawFound draws a text of the shell's own lists with its matches marked.
-func (c *chrome) drawFound(x, y, w int, text string, fg, bg vt.Color, attrs vt.Attr, match domain.FilterMatcher, pal render.Palette) {
-	searchbox.DrawHighlighted(c.screen, x, y, w, text, fg, bg, attrs, match.Spans(text), pal, c.ui.settingBool("ui.filter_highlight", true))
 }

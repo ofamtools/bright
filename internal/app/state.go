@@ -353,7 +353,7 @@ func (u *uiState) takeOverlayUnder() overlayKind {
 }
 
 func (u *uiState) showsCommandList() bool {
-	return u.overlay == overlayPalette || u.overlay == overlayActions
+	return u.overlay == overlayPalette || u.overlay == overlayActions || u.overlay == overlayHelp
 }
 func (u *uiState) cachedContexts() []domain.Record    { return u.listOf("context") }
 func (u *uiState) cachedDirs() []domain.Record        { return u.listOf("dir") }

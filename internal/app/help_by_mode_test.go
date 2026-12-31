@@ -8,6 +8,8 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/picker/grouped"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/sectionhead"
 )
@@ -123,7 +125,7 @@ func TestHelpGroupsByExactContextChainModeOrder(t *testing.T) {
 	if globalIdx < 0 {
 		t.Fatalf("missing global entry")
 	}
-	*h.a.ui.overlayCursor() = globalIdx
+	h.a.tellOpenModal(page.Select{Index: globalIdx})
 	globalScr := h.screen()
 	for _, want := range []string{"▸ Global", "global", "GLOBAL", "▸ Insert Mode", "insert", "OTHER"} {
 		if !strings.Contains(globalScr, want) {
@@ -188,12 +190,10 @@ func TestHelpSectionHeaderSettingAndVariants(t *testing.T) {
 	}
 
 	// Verify exact row heights for first vs subsequent headers across all variants.
-	sampleRows := []helpDisplayRow{
-		{isHeader: true, header: helpModeHeader{modeID: "minor.task", title: "Task Mode", ringCue: "THIS RECORD", count: 2, tone: "cyan"}},
-		{entryIdx: 0},
-		{entryIdx: 1},
-		{isHeader: true, header: helpModeHeader{modeID: "normal", title: "Normal Mode", ringCue: "MAJOR", count: 1, tone: "cyan"}},
-		{entryIdx: 2},
+	sampleItems := []grouped.Entry{
+		{ID: "a", Label: "task.a", Group: "Task Mode", GroupSubtitle: "minor.task", GroupRing: "THIS RECORD", GroupTone: "cyan"},
+		{ID: "b", Label: "task.b", Group: "Task Mode", GroupSubtitle: "minor.task", GroupRing: "THIS RECORD", GroupTone: "cyan"},
+		{ID: "c", Label: "ui.c", Group: "Normal Mode", GroupSubtitle: "normal", GroupRing: "MAJOR", GroupTone: "cyan"},
 	}
 	pal := render.DefaultPalette()
 	for _, tc := range []struct {
@@ -206,10 +206,10 @@ func TestHelpSectionHeaderSettingAndVariants(t *testing.T) {
 		{sectionhead.VariantRule, 1, 2, 6},
 		{sectionhead.VariantCompact, 1, 1, 5},
 	} {
-		placed, total := layoutHelpDisplayRows(sampleRows, tc.variant, pal)
-		if placed[0].height != tc.firstH || placed[3].height != tc.secondH || total != tc.totalLine {
+		lay := grouped.Build(sampleItems, 0, tc.variant, pal)
+		if lay.Placed[0].Height != tc.firstH || lay.Placed[3].Height != tc.secondH || lay.TotalLines != tc.totalLine {
 			t.Errorf("variant %q: got firstH=%d secondH=%d total=%d, want %d %d %d",
-				tc.variant, placed[0].height, placed[3].height, total, tc.firstH, tc.secondH, tc.totalLine)
+				tc.variant, lay.Placed[0].Height, lay.Placed[3].Height, lay.TotalLines, tc.firstH, tc.secondH, tc.totalLine)
 		}
 	}
 
@@ -325,5 +325,93 @@ func TestHelpMultiRowHeaderScrollingInShortViewport(t *testing.T) {
 	first := entries[0].binding
 	if !strings.Contains(topScr, first.Action) {
 		t.Errorf("top-scrolled short viewport missing first binding %q:\n%s", first.Action, topScr)
+	}
+}
+
+func TestHelpIsLiveSearchableFilterableAndSupportsRegisters(t *testing.T) {
+	h := newDotsUI(t)
+	ctx := context.Background()
+	h.on(pageTasks, dotsOwner)
+	h.resize(140, 42)
+
+	if _, err := h.a.dispatcher.Execute(ctx, "register.set", map[string]any{"register": "a", "text": "cycle_status", "kind": "text"}); err != nil {
+		t.Fatalf("register.set a: %v", err)
+	}
+
+	// 1. `?` Help opens on the unified picker engine in default normal browse mode.
+	h.press("?")
+	if h.a.ui.currentOverlay() != overlayHelp || !h.a.over.dialogOpen() {
+		t.Fatalf("expected dialog-hosted overlayHelp, got overlay=%q dialog=%v", h.a.ui.currentOverlay(), h.a.over.dialogOpen())
+	}
+	if h.a.ui.isOverlayInsert() {
+		t.Fatal("picker.help default startMode=normal must open in normal mode")
+	}
+	allCount := len(h.a.filteredPickerItems())
+	if allCount < 15 {
+		t.Fatalf("expected full binding list in `?` Help, got %d", allCount)
+	}
+
+	// 2. `/` enters live filter mode; typing narrows bindings and updates group counts in place.
+	h.press("/")
+	if !h.a.ui.isOverlayInsert() {
+		t.Fatal("`/` in `?` Help must enter insert/filter mode")
+	}
+	h.text("cycle_status")
+	filtered := h.a.filteredPickerItems()
+	if len(filtered) == 0 || len(filtered) >= allCount {
+		t.Fatalf("filtering `?` Help by 'cycle_status' got %d items (total %d)", len(filtered), allCount)
+	}
+	scr := h.screen()
+	if !strings.Contains(scr, "task.cycle_status") || !strings.Contains(scr, "▸ Task Mode") {
+		t.Errorf("filtered `?` Help screen missing task.cycle_status or group header:\n%s", scr)
+	}
+
+	// 3. `ctrl+m` cycles filter modes inside `?` Help.
+	beforeMode := h.a.search.activeModalFilterMode()
+	h.press("ctrl+m")
+	if h.a.search.activeModalFilterMode() == beforeMode {
+		t.Fatalf("ctrl+m in `?` Help did not cycle filter mode (stayed %q)", beforeMode)
+	}
+
+	// 4. `esc` leaves insert mode while keeping the filter; `ctrl+u` clears query back to full list.
+	h.press("esc")
+	if h.a.ui.currentOverlay() != overlayHelp || h.a.ui.isOverlayInsert() {
+		t.Fatalf("first esc must leave filter mode without closing Help: overlay=%q insert=%v", h.a.ui.currentOverlay(), h.a.ui.isOverlayInsert())
+	}
+	h.press("/")
+	h.press("ctrl+u")
+	if got := len(h.a.filteredPickerItems()); got != allCount {
+		t.Fatalf("clearing `?` Help filter gave %d items, want %d", got, allCount)
+	}
+
+	// 5. Registers (`ctrl+r a` and `g "`) insert directly into `?` Help's filter bar.
+	h.press("ctrl+r")
+	h.press("a")
+	if f, ok := h.a.dialogFacts(); !ok || f.EditText != "cycle_status" || h.a.ui.currentOverlay() != overlayHelp {
+		t.Fatalf("ctrl+r a in `?` Help: overlay=%q edit=%q ok=%v", h.a.ui.currentOverlay(), f.EditText, ok)
+	}
+	h.press("ctrl+u", "esc")
+	h.press("g", `"`)
+	if h.a.ui.currentOverlay() != overlayPicker || !strings.Contains(dialogTitle(h.a), "Registers") {
+		t.Fatalf("g \" in `?` Help must open nested Register Picker, got overlay=%q title=%q", h.a.ui.currentOverlay(), dialogTitle(h.a))
+	}
+	if !h.a.ui.isOverlayInsert() {
+		h.press("/")
+	}
+	h.text("cycle_status")
+	pickFocused(h.a)
+	if f, ok := h.a.dialogFacts(); !ok || h.a.ui.currentOverlay() != overlayHelp || f.EditText != "cycle_status" {
+		t.Fatalf("register pick must return to `?` Help with text: overlay=%q edit=%q ok=%v", h.a.ui.currentOverlay(), f.EditText, ok)
+	}
+
+	// 6. `S` cycles picker.help startMode (normal -> filter) and persists for next open.
+	h.press("S")
+	h.press("esc")
+	if h.a.ui.currentOverlay() != overlayNone {
+		t.Fatalf("esc in normal mode must close `?` Help, got %q", h.a.ui.currentOverlay())
+	}
+	h.press("?")
+	if h.a.ui.currentOverlay() != overlayHelp || !h.a.ui.isOverlayInsert() {
+		t.Fatalf("after cycling picker.help startMode to filter, `?` must open in insert mode: overlay=%q insert=%v", h.a.ui.currentOverlay(), h.a.ui.isOverlayInsert())
 	}
 }

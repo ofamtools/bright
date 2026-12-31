@@ -16,14 +16,15 @@ import (
 
 // Item is one selectable row of a picker or dropdown.
 type Item struct {
-	ID, Label, Detail, Badge, Color, Link string
-	Group, GroupSubtitle, GroupTone       string
-	GroupRing                             string
-	Dim                                   bool
+	ID, Label, Detail, Badge, Color, Link      string
+	KeyCap, KeyCapTone, SearchText, SubGroup   string
+	PreviewHead, PreviewBody                   string
+	Group, GroupSubtitle, GroupTone, GroupRing string
+	Dim                                        bool
 }
 
 func haystack(it Item) string {
-	return it.Label + " " + it.ID + " " + it.Detail + " " + it.Badge + " " + it.Group + " " + it.GroupSubtitle + " " + it.GroupRing
+	return it.Label + " " + it.ID + " " + it.Detail + " " + it.Badge + " " + it.KeyCap + " " + it.SearchText + " " + it.Group + " " + it.GroupSubtitle + " " + it.GroupRing
 }
 
 // Found are the rows that match, also while the mode hides nothing.

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/picker/grouped"
 	"ofam.dev/mabuchii/internal/render"
 )
 
@@ -29,8 +30,8 @@ func TestPickerPathLayoutAndOSC8Links(t *testing.T) {
 	sc.BeginFrame(pal.Bg)
 	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 140, H: 24}, Palette: pal, Live: true}, nil)
 
-	// 1. Check formatDetailPath preserves trailing filename even in narrow columns.
-	narrow := formatDetailPath("@"+path, 48, "/Users/demo")
+	// 1. Check FormatDetailPath preserves trailing filename even in narrow columns.
+	narrow := grouped.FormatDetailPath("@"+path, 48, "/Users/demo")
 	if !strings.HasSuffix(narrow, "clipboard-20261229-204033-393aec1a.png") {
 		t.Fatalf("narrow formatDetailPath dropped filename: %q", narrow)
 	}

@@ -127,7 +127,8 @@ func TestAPageFromOutsideLeavesTheOwnerAtWhatHeTypes(t *testing.T) {
 			begin(a)
 			a.RenderFrame(io.Discard)
 			state := func() string {
-				return fmt.Sprint(a.ui.page, a.inputMode(), a.ui.overlay, a.ui.activeTermPaneID, a.reply.Text(), a.ui.pageSearch(), a.ui.overlayBuf.String())
+				f, _ := a.dialogFacts()
+				return fmt.Sprint(a.ui.page, a.inputMode(), a.ui.overlay, a.ui.activeTermPaneID, a.reply.Text(), a.ui.pageSearch(), f.EditText)
 			}
 			before := state()
 			if a.takesPage() || name != "live pane" && !strings.Contains(before, "he") {

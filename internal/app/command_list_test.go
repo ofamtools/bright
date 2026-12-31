@@ -9,6 +9,8 @@ import (
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/picker/grouped"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/sectionhead"
 )
@@ -408,12 +410,10 @@ func TestFilteringPreservesScopeAndPrefixOrderInPlace(t *testing.T) {
 
 func TestContextualActionsSectionHeaderVariantsAndWhitespace(t *testing.T) {
 	// Verify exact row heights for first and subsequent scope headers across all variants.
-	sampleRows := []actionDisplayRow{
-		{isHeader: true, header: actionScopeHeader{scope: keymap.ScopeNoun, title: "Dots owner", subtitle: "task", cue: "THIS RECORD", count: 2, tone: "amber"}},
-		{entryIdx: 0},
-		{entryIdx: 1},
-		{isHeader: true, header: actionScopeHeader{scope: keymap.ScopePage, title: "Tasks", subtitle: "tasks", cue: "THIS PAGE", count: 1, tone: "blue"}},
-		{entryIdx: 2},
+	sampleItems := []grouped.Entry{
+		{ID: "a", Label: "Action A", Group: "Dots owner", GroupSubtitle: "task", GroupRing: "THIS RECORD", GroupTone: "amber"},
+		{ID: "b", Label: "Action B", Group: "Dots owner", GroupSubtitle: "task", GroupRing: "THIS RECORD", GroupTone: "amber"},
+		{ID: "c", Label: "Action C", Group: "Tasks", GroupSubtitle: "tasks", GroupRing: "THIS PAGE", GroupTone: "blue"},
 	}
 	pal := render.DefaultPalette()
 	for _, tc := range []struct {
@@ -426,10 +426,10 @@ func TestContextualActionsSectionHeaderVariantsAndWhitespace(t *testing.T) {
 		{sectionhead.VariantRule, 2, 2, 7},
 		{sectionhead.VariantCompact, 1, 1, 5},
 	} {
-		placed, total := layoutActionDisplayRows(sampleRows, tc.variant, pal)
-		if placed[0].height != tc.firstH || placed[3].height != tc.secondH || total != tc.totalLine {
+		lay := grouped.BuildWith(sampleItems, 0, tc.variant, pal, false)
+		if lay.Placed[0].Height != tc.firstH || lay.Placed[3].Height != tc.secondH || lay.TotalLines != tc.totalLine {
 			t.Errorf("variant %q: got firstH=%d secondH=%d total=%d, want %d %d %d",
-				tc.variant, placed[0].height, placed[3].height, total, tc.firstH, tc.secondH, tc.totalLine)
+				tc.variant, lay.Placed[0].Height, lay.Placed[3].Height, lay.TotalLines, tc.firstH, tc.secondH, tc.totalLine)
 		}
 	}
 
@@ -502,14 +502,14 @@ func TestContextualActionsSectionHeaderVariantsAndWhitespace(t *testing.T) {
 	if globalIdx < 0 {
 		t.Fatalf("missing global action in `;`")
 	}
-	*h.a.ui.overlayCursor() = globalIdx
+	h.a.tellOpenModal(page.Select{Index: globalIdx})
 	globalScr := h.screen()
 	for _, want := range []string{"▸ Global", "GLOBAL ·"} {
 		if !strings.Contains(globalScr, want) {
 			t.Errorf("global-scrolled `;` screen missing %q:\n%s", want, globalScr)
 		}
 	}
-	*h.a.ui.overlayCursor() = 0
+	h.a.tellOpenModal(page.Select{Index: 0})
 
 	// Switch to rule variant: draws subtle horizontal hairline '─'.
 	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SectionHeaderStyleSetting}, "value", "rule"); err != nil {
@@ -643,7 +643,7 @@ func TestContextualPaletteSectionHeadersVsFlatDefault(t *testing.T) {
 		if idx < 0 {
 			t.Fatalf("contextual `:` palette missing scope %v", tc.scope)
 		}
-		*h.a.ui.overlayCursor() = idx
+		h.a.tellOpenModal(page.Select{Index: idx})
 		scr := h.screen()
 		for _, want := range tc.want {
 			if !strings.Contains(scr, want) {
@@ -674,7 +674,7 @@ func TestContextualActionsRelatedScopeSectionHeader(t *testing.T) {
 		if idx < 0 {
 			t.Fatalf("`;` on turn missing scope %v", tc.scope)
 		}
-		*a.ui.overlayCursor() = idx
+		a.tellOpenModal(page.Select{Index: idx})
 		scrolled := strings.Join(frameRows(a), "\n")
 		for _, want := range tc.want {
 			if !strings.Contains(scrolled, want) {

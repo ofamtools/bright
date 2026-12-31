@@ -265,3 +265,49 @@ func TestGroupedPickerDisabledFallsBackToFlatRows(t *testing.T) {
 		t.Fatalf("flat fallback missing items:\n%s", frame)
 	}
 }
+
+func TestGroupedPickerKeyCapSublinePreviewAndPreservedFilterOrder(t *testing.T) {
+	items := []Item{
+		{ID: "task.cycle_status", KeyCap: "s", Label: "Cycle status", Detail: "task.cycle_status", SearchText: "task.cycle_status s cycle", PreviewHead: "task.cycle_status · This Record · key s", PreviewBody: "Cycle status\nRotate task status forward.", Group: "Dots owner", GroupSubtitle: "task", GroupRing: "THIS RECORD", GroupTone: "amber", SubGroup: "task"},
+		{ID: "task.complete", KeyCap: "x", Label: "Complete task", Detail: "task.complete", SearchText: "task.complete x done", PreviewHead: "task.complete · This Record · key x", PreviewBody: "Complete task\nMark task done.", Group: "Dots owner", GroupSubtitle: "task", GroupRing: "THIS RECORD", GroupTone: "amber", SubGroup: "task"},
+		{ID: "ui.toggle", KeyCap: "t", Label: "Toggle inspector", Detail: "ui.toggle", SearchText: "ui.toggle t inspector", PreviewHead: "ui.toggle · Global · key t", PreviewBody: "Toggle inspector", Group: "Global", GroupSubtitle: "anywhere", GroupRing: "GLOBAL", GroupTone: "emerald", SubGroup: "ui"},
+		{ID: "record.tag", KeyCap: "T", Label: "Tag record", Detail: "record.tag", SearchText: "record.tag T tag", PreviewHead: "record.tag · Global · key T", PreviewBody: "Tag record", Group: "Global", GroupSubtitle: "anywhere", GroupRing: "GLOBAL", GroupTone: "emerald", SubGroup: "record"},
+	}
+	s := groupedSnapWithStyle("roomy")
+	pal := render.DefaultPalette()
+	p, _ := open(Ask{
+		Title:   "Contextual Actions",
+		Items:   items,
+		Insert:  true,
+		Grouped: true,
+		Subline: func(it Item) Subline {
+			return Subline{Prefix: "Acts on", Text: "Dots owner", Tag: "task", Tone: "emerald", Bold: true}
+		},
+	})
+	p.Do(page.Settle{W: 100, H: 32}, s)
+	sc := render.NewScreen(100, 32)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 32}, Palette: pal, Live: true}, s)
+	frame := screenText(sc, 100, 32)
+
+	for _, want := range []string{"Acts on", "Dots owner", "▸ Dots owner", "THIS RECORD · 2", "▸ Global", "GLOBAL · 2", "task.cycle_status · This Record · key s", "Rotate task status forward."} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("grouped picker frame missing %q:\n%s", want, frame)
+		}
+	}
+
+	// Filtering with "t" matches both groups; THIS RECORD must remain strictly before GLOBAL.
+	p.Do(page.Type{Rune: 't'}, s)
+	got := p.Filtered(s)
+	if len(got) < 3 {
+		t.Fatalf("expected >=3 matches for 't', got %d", len(got))
+	}
+	seenGlobal := false
+	for _, it := range got {
+		if it.GroupRing == "GLOBAL" {
+			seenGlobal = true
+		} else if seenGlobal && it.GroupRing == "THIS RECORD" {
+			t.Fatalf("filtered grouped picker broke group order: %+v", got)
+		}
+	}
+}

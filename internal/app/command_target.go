@@ -6,8 +6,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
-	"ofam.dev/mabuchii/internal/render"
-	"ofam.dev/o-term/vt"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // commandArgs is what choosing a command from a list fills in from the selected record: its
@@ -180,17 +179,25 @@ func (a *App) commandTarget(sp catalog.ActionSpec) (target domain.Ref, asks stri
 	return domain.Ref{}, ""
 }
 
-// drawCommandTarget says what the selected command will act on.
-func (a *App) drawCommandTarget(x, y, w int, sp catalog.ActionSpec, pal render.Palette) {
+// commandTargetSubline formats what the selected command will act on for the picker subline bar.
+func (a *App) commandTargetSubline(sp catalog.ActionSpec) picker.Subline {
 	target, asks := a.commandTarget(sp)
 	switch {
 	case target.ID != "":
-		kind := strings.ReplaceAll(target.Kind, "_", " ")
-		a.screen.DrawTruncated(x, y, 8, "Acts on", pal.Muted, pal.Surface, 0)
-		a.screen.DrawTruncated(x+8, y, max(w-len(kind)-10, 8), strings.Join(strings.Fields(a.labelForRef(target)), " "), pal.Emerald, pal.Surface, vt.AttrBold)
-		a.screen.DrawTruncated(x+w-len(kind), y, len(kind), kind, pal.Muted, pal.Surface, 0)
+		return picker.Subline{
+			Prefix: "Acts on",
+			Text:   strings.Join(strings.Fields(a.labelForRef(target)), " "),
+			Tag:    strings.ReplaceAll(target.Kind, "_", " "),
+			Tone:   "emerald",
+			Bold:   true,
+		}
 	case asks != "":
-		a.screen.DrawTruncated(x, y, w, "Asks for: "+asks, pal.Muted, pal.Surface, 0)
+		return picker.Subline{
+			Text: "Asks for: " + asks,
+			Tone: "muted",
+		}
+	default:
+		return picker.Subline{}
 	}
 }
 

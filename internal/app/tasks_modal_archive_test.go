@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 func TestTasksModalArchiveKeepsModalOpenAndClampsCursor(t *testing.T) {
@@ -164,10 +165,11 @@ func TestCommandListsOverTasksModalKeepItsTask(t *testing.T) {
 	for _, r := range "today.open_page" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.ui.overlayIdx = slices.IndexFunc(a.overlayActionsList(a.currentFacts()), func(sp catalog.ActionSpec) bool { return sp.ID == "today.open_page" })
-	if a.ui.overlayIdx < 0 {
+	idx := slices.IndexFunc(a.overlayActionsList(a.currentFacts()), func(sp catalog.ActionSpec) bool { return sp.ID == "today.open_page" })
+	if idx < 0 {
 		t.Fatal("today.open_page is not in the palette")
 	}
+	a.tellOpenModal(page.Select{Index: idx})
 	pickFocused(a)
 	if a.ui.currentPage() != pageToday || a.ui.hasOverlay() {
 		t.Fatalf("page = %q, overlay = %q, want Today with no modal", a.ui.currentPage(), a.ui.currentOverlay())

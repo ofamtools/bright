@@ -173,18 +173,18 @@ func TestLaneMotionsReadlineNormalModeAndPickerWrapAround(t *testing.T) {
 		t.Fatalf("expected palette items, got %d", n)
 	}
 	pressKeys(a, "ctrl+p")
-	if a.ui.overlayIdx != n-1 {
-		t.Fatalf("palette ctrl+p on open = %d, want %d", a.ui.overlayIdx, n-1)
+	if got := pickerCursor(a); got != n-1 {
+		t.Fatalf("palette ctrl+p on open = %d, want %d", got, n-1)
 	}
 	pressKeys(a, "ctrl+n")
-	if a.ui.overlayIdx != 0 {
-		t.Fatalf("palette ctrl+n from bottom = %d, want 0", a.ui.overlayIdx)
+	if got := pickerCursor(a); got != 0 {
+		t.Fatalf("palette ctrl+n from bottom = %d, want 0", got)
 	}
 
 	// Switch to picker normal mode (esc): ctrl+p wraps to bottom too!
 	pressKeys(a, "esc", "ctrl+p")
-	if a.ui.overlayIdx != n-1 {
-		t.Fatalf("palette picker-mode ctrl+p = %d, want %d", a.ui.overlayIdx, n-1)
+	if got := pickerCursor(a); got != n-1 {
+		t.Fatalf("palette picker-mode ctrl+p = %d, want %d", got, n-1)
 	}
 	pressKeys(a, "esc")
 
@@ -255,8 +255,8 @@ func TestUniversalReadlineNewlineInTasksAndAllTextFields(t *testing.T) {
 
 	// Single-line palette filter ignores newline without corrupting the query.
 	pressKeys(a, ":", "a", "shift+enter", "alt+enter", "b")
-	if q := a.ui.overlayBuf.String(); q != "ab" {
-		t.Fatalf("palette single-line buffer = %q, want %q", q, "ab")
+	if f, ok := a.dialogFacts(); !ok || f.EditText != "ab" {
+		t.Fatalf("palette single-line buffer = %q, want %q (ok=%v)", f.EditText, "ab", ok)
 	}
 	pressKeys(a, "esc", "esc")
 

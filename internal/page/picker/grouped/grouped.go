@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/mattn/go-runewidth"
@@ -21,9 +22,71 @@ import (
 // Entry mirrors picker.Item for grouped layout and rendering.
 type Entry struct {
 	ID, Label, Detail, Badge, Color, Link string
+	KeyCap, KeyCapTone                    string
 	Group, GroupSubtitle, GroupTone       string
 	GroupRing                             string
 	Dim                                   bool
+}
+
+// Subline is an optional 1-row contextual info bar drawn under the filter bar.
+type Subline struct {
+	Prefix, Text, Tag, Tone string
+	Bold                    bool
+}
+
+// Empty reports whether the subline has nothing to display.
+func (s Subline) Empty() bool {
+	return strings.TrimSpace(s.Prefix) == "" && strings.TrimSpace(s.Text) == "" && strings.TrimSpace(s.Tag) == ""
+}
+
+// DrawSubline renders a 1-row contextual bar under the filter input.
+func DrawSubline(sc *render.Screen, r render.Rect, sub Subline, pal render.Palette) {
+	if sc == nil || r.W <= 0 || r.H <= 0 || sub.Empty() {
+		return
+	}
+	fg, attr := pal.SemanticColor(cmp.Or(sub.Tone, "muted")), vt.Attr(0)
+	if sub.Bold {
+		attr = vt.AttrBold
+	}
+	if sub.Prefix == "" {
+		sc.DrawTruncated(r.X, r.Y, r.W, sub.Text, fg, pal.Surface, attr)
+		return
+	}
+	pfxW := runewidth.StringWidth(sub.Prefix) + 1
+	sc.DrawTruncated(r.X, r.Y, min(r.W, pfxW), sub.Prefix, pal.Muted, pal.Surface, 0)
+	if tagW := runewidth.StringWidth(sub.Tag); tagW > 0 && r.W > pfxW+tagW+2 {
+		sc.DrawTruncated(r.X+r.W-tagW, r.Y, tagW, sub.Tag, pal.Muted, pal.Surface, 0)
+		sc.DrawTruncated(r.X+pfxW, r.Y, max(r.W-pfxW-tagW-2, 4), sub.Text, fg, pal.Surface, attr)
+	} else if rem := r.W - pfxW; rem > 0 {
+		sc.DrawTruncated(r.X+pfxW, r.Y, rem, sub.Text, fg, pal.Surface, attr)
+	}
+}
+
+// PreviewLines wraps preview text into at most avail lines, preferring custom body when set.
+func PreviewLines(label, detail, body string, avail, w int) (lines []string, detailStart int) {
+	if body != "" {
+		for _, para := range strings.Split(body, "\n") {
+			if strings.TrimSpace(para) == "" {
+				continue
+			}
+			lines = append(lines, render.Wrap(para, w)...)
+		}
+		detailStart = len(lines)
+	} else {
+		lines = render.Wrap(label, w)
+		detailStart = len(lines)
+		if detail != "" {
+			lines = append(lines, render.Wrap(detail, w)...)
+		}
+	}
+	if avail <= 0 || len(lines) <= avail {
+		return lines, detailStart
+	}
+	out := make([]string, avail)
+	copy(out, lines[:avail])
+	more := fmt.Sprintf(" (+%d more lines)", len(lines)-avail)
+	out[avail-1] = render.Truncate(out[avail-1], max(w-len(more), 4)) + more
+	return out, detailStart
 }
 
 // PlacedRow is one display line or multi-row section header in the virtual scroll space.
@@ -117,8 +180,77 @@ func CoalesceOrder(n int, groupAt func(int) string) []int {
 	return order
 }
 
+// FilterOrder filters indices 0..n-1 with scoreAt while preserving the original
+// group appearance order. Inside each group, when subGroupAt yields non-empty
+// keys, subgroups stay contiguous and rank by their best score.
+func FilterOrder(n int, groupAt, subGroupAt func(int) string, scoreAt func(int) (int, bool)) []int {
+	type hit struct{ idx, score int }
+	var groups [][]hit
+	byGroup := make(map[string]int, 8)
+	for i := range n {
+		g := strings.TrimSpace(groupAt(i))
+		gi, ok := byGroup[g]
+		if !ok {
+			gi, byGroup[g] = len(groups), len(groups)
+			groups = append(groups, nil)
+		}
+		if sc, matched := scoreAt(i); matched {
+			groups[gi] = append(groups[gi], hit{i, sc})
+		}
+	}
+	out := make([]int, 0, n)
+	for _, hits := range groups {
+		if len(hits) == 0 {
+			continue
+		}
+		hasSub := false
+		for _, h := range hits {
+			if subGroupAt(h.idx) != "" {
+				hasSub = true
+				break
+			}
+		}
+		if !hasSub {
+			sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
+			for _, h := range hits {
+				out = append(out, h.idx)
+			}
+			continue
+		}
+		type subBucket struct {
+			maxScore int
+			hits     []hit
+		}
+		var subs []subBucket
+		bySub := make(map[string]int, 8)
+		for _, h := range hits {
+			sg := subGroupAt(h.idx)
+			si, ok := bySub[sg]
+			if !ok {
+				si, bySub[sg] = len(subs), len(subs)
+				subs = append(subs, subBucket{maxScore: h.score})
+			}
+			subs[si].maxScore = max(subs[si].maxScore, h.score)
+			subs[si].hits = append(subs[si].hits, h)
+		}
+		sort.SliceStable(subs, func(i, j int) bool { return subs[i].maxScore > subs[j].maxScore })
+		for _, sb := range subs {
+			sort.SliceStable(sb.hits, func(i, j int) bool { return sb.hits[i].score > sb.hits[j].score })
+			for _, h := range sb.hits {
+				out = append(out, h.idx)
+			}
+		}
+	}
+	return out
+}
+
 // Build constructs placed display rows and multi-row sectionhead headers for items.
 func Build(items []Entry, cur int, variant sectionhead.Variant, pal render.Palette) Layout {
+	return BuildWith(items, cur, variant, pal, true)
+}
+
+// BuildWith constructs placed display rows, optionally keeping top padding above the first header.
+func BuildWith(items []Entry, cur int, variant sectionhead.Variant, pal render.Palette, omitFirstTop bool) Layout {
 	if len(items) == 0 {
 		return Layout{}
 	}
@@ -146,7 +278,7 @@ func Build(items []Entry, cur int, variant sectionhead.Variant, pal render.Palet
 				SubtitleTone: "muted",
 				RightTone:    "muted",
 				BG:           pal.Surface,
-				OmitTop:      len(placed) == 0,
+				OmitTop:      omitFirstTop && len(placed) == 0,
 			}
 			h := sectionhead.Height(hdr)
 			placed = append(placed, PlacedRow{IsHeader: true, EntryIdx: i, Header: hdr, StartY: y, Height: h})
@@ -234,7 +366,7 @@ func Draw(sc *render.Screen, r render.Rect, pal render.Palette, layout Layout, i
 	if r.W < 10 {
 		rowX, rowW = r.X+1, max(1, r.W-2)
 	}
-	lblW, badgeW := columnWidths(items, rowW)
+	keyW, lblW, badgeW := columnWidths(items, rowW)
 	y, rendered := r.Y, 0
 	for _, p := range layout.Placed {
 		if rendered >= r.H {
@@ -254,16 +386,19 @@ func Draw(sc *render.Screen, r render.Rect, pal render.Palette, layout Layout, i
 		if p.EntryIdx < 0 || p.EntryIdx >= len(items) {
 			continue
 		}
-		drawItemRow(sc, r.X, r.W, rowX, rowW, y, lblW, badgeW, items[p.EntryIdx], p.EntryIdx, p.EntryIdx == cur, pal, opts)
+		drawItemRow(sc, r.X, r.W, rowX, rowW, y, keyW, lblW, badgeW, items[p.EntryIdx], p.EntryIdx, p.EntryIdx == cur, pal, opts)
 		y++
 		rendered++
 	}
 	return rendered
 }
 
-func columnWidths(items []Entry, rowW int) (lblW, badgeW int) {
-	maxLbl, maxBadge, anyDetail := 0, 0, false
+func columnWidths(items []Entry, rowW int) (keyW, lblW, badgeW int) {
+	maxKey, maxLbl, maxBadge, anyDetail := 0, 0, 0, false
 	for _, it := range items {
+		if it.KeyCap != "" {
+			maxKey = max(maxKey, runewidth.StringWidth(it.KeyCap))
+		}
 		maxLbl = max(maxLbl, runewidth.StringWidth(it.Label))
 		if it.Badge != "" {
 			maxBadge = max(maxBadge, min(16, runewidth.StringWidth(it.Badge)))
@@ -272,19 +407,27 @@ func columnWidths(items []Entry, rowW int) (lblW, badgeW int) {
 			anyDetail = true
 		}
 	}
+	remW := rowW
+	if maxKey > 0 {
+		keyW = min(max(6, maxKey), min(20, max(10, rowW/4)))
+		remW = max(12, rowW-keyW-2)
+	}
 	badgeW = maxBadge
 	if !anyDetail && badgeW == 0 {
-		return rowW, 0
+		return keyW, remW, 0
 	}
-	capLbl := max(14, min(36, rowW*42/100))
+	capLbl := max(14, min(36, remW*42/100))
+	if badgeW == 0 && anyDetail {
+		capLbl = max(18, min(36, remW*50/100))
+	}
 	if !anyDetail && badgeW > 0 {
-		capLbl = max(14, rowW-badgeW-2)
+		capLbl = max(14, remW-badgeW-2)
 	}
 	lblW = min(max(14, maxLbl), capLbl)
-	if badgeW > 0 && lblW+2+badgeW > rowW {
-		lblW = max(8, rowW-badgeW-2)
+	if badgeW > 0 && lblW+2+badgeW > remW {
+		lblW = max(8, remW-badgeW-2)
 	}
-	return lblW, badgeW
+	return keyW, lblW, badgeW
 }
 
 func drawHeaderClipped(sc *render.Screen, x, w, y, maxH, skip int, hdr sectionhead.Header, pal render.Palette) int {
@@ -313,7 +456,7 @@ func drawHeaderClipped(sc *render.Screen, x, w, y, maxH, skip int, hdr sectionhe
 	return endY - y
 }
 
-func drawItemRow(sc *render.Screen, fullX, fullW, rowX, rowW, y, lblW, badgeW int, it Entry, idx int, focused bool, pal render.Palette, opts DrawOpts) {
+func drawItemRow(sc *render.Screen, fullX, fullW, rowX, rowW, y, keyW, lblW, badgeW int, it Entry, idx int, focused bool, pal render.Palette, opts DrawOpts) {
 	bg := pal.Surface
 	if focused {
 		bg = pal.FocusBg
@@ -332,16 +475,26 @@ func drawItemRow(sc *render.Screen, fullX, fullW, rowX, rowW, y, lblW, badgeW in
 		})
 	}
 
+	x := rowX
+	right := rowX + rowW
+	if keyW > 0 && x < right {
+		if it.KeyCap != "" {
+			kFG := pal.SemanticColor(cmp.Or(it.KeyCapTone, "amber"))
+			searchbox.DrawHighlighted(sc, x, y, min(keyW, right-x), it.KeyCap, kFG, bg, vt.AttrBold, opts.Match.Spans(it.KeyCap), pal, opts.Highlight)
+		}
+		x += keyW + 2
+	}
+
 	titleFG, titleAttr := pal.Text, vt.Attr(0)
 	if focused {
 		titleAttr = vt.AttrBold
 	} else if it.Dim {
 		titleFG = pal.Muted
 	}
-	searchbox.DrawHighlighted(sc, rowX, y, lblW, it.Label, titleFG, bg, titleAttr, opts.Match.Spans(it.Label), pal, opts.Highlight)
-
-	x := rowX + lblW + 2
-	right := rowX + rowW
+	if x < right {
+		searchbox.DrawHighlighted(sc, x, y, min(lblW, right-x), it.Label, titleFG, bg, titleAttr, opts.Match.Spans(it.Label), pal, opts.Highlight)
+		x += lblW + 2
+	}
 	if badgeW > 0 && x < right {
 		if it.Badge != "" {
 			bText := render.Truncate(it.Badge, min(badgeW, right-x))

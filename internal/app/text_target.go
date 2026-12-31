@@ -135,11 +135,11 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 		}
 		return textTarget{}, false
 	}
-	if a.ui.currentOverlay() == overlayPicker {
-		if p, ok := a.hosted.modal(overlayPicker); ok {
+	if ov := a.ui.currentOverlay(); isPickerOverlay(ov) {
+		if p, ok := a.hosted.modal(ov); ok {
 			editing := p.Facts(newPageSnapshot(a)).Editing
 			if editing || allowModalNormal {
-				return a.dialogPageTarget(p, "picker", false, editing), true
+				return a.dialogPageTarget(p, string(ov), false, editing), true
 			}
 		}
 		return textTarget{}, false

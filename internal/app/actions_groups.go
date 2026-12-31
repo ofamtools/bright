@@ -2,14 +2,13 @@ package app
 
 import (
 	"cmp"
-	"fmt"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
-	"ofam.dev/mabuchii/internal/render"
-	"ofam.dev/o-term/vt"
-	"ofam.dev/o-tui/sectionhead"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 type actionScopeHeader struct {
@@ -17,21 +16,7 @@ type actionScopeHeader struct {
 	title    string
 	subtitle string
 	cue      string
-	count    int
 	tone     string
-}
-
-type actionDisplayRow struct {
-	isHeader bool
-	entryIdx int
-	header   actionScopeHeader
-}
-
-type actionPlacedRow struct {
-	row    actionDisplayRow
-	header sectionhead.Header
-	startY int
-	height int
 }
 
 func (a *App) actionsShowScopes(curOverlay overlayKind) bool {
@@ -59,7 +44,6 @@ func relatedScopeSubtitle(run []overlayActionItem) string {
 }
 
 func actionScopeMeta(scope keymap.Scope, run []overlayActionItem, facts domain.Facts, recHdr recordScopeHeader) actionScopeHeader {
-	count := len(run)
 	switch scope {
 	case keymap.ScopeNoun:
 		return actionScopeHeader{
@@ -67,7 +51,6 @@ func actionScopeMeta(scope keymap.Scope, run []overlayActionItem, facts domain.F
 			title:    cmp.Or(recHdr.line1, "Focused Record"),
 			subtitle: recHdr.line2,
 			cue:      "THIS RECORD",
-			count:    count,
 			tone:     cmp.Or(recHdr.tone, "amber"),
 		}
 	case keymap.ScopeRelated:
@@ -76,7 +59,6 @@ func actionScopeMeta(scope keymap.Scope, run []overlayActionItem, facts domain.F
 			title:    "Related",
 			subtitle: relatedScopeSubtitle(run),
 			cue:      "RELATED",
-			count:    count,
 			tone:     "violet",
 		}
 	case keymap.ScopePage:
@@ -85,7 +67,6 @@ func actionScopeMeta(scope keymap.Scope, run []overlayActionItem, facts domain.F
 			title:    cmp.Or(titleWords(facts.Page), "This Page"),
 			subtitle: facts.Page,
 			cue:      "THIS PAGE",
-			count:    count,
 			tone:     "blue",
 		}
 	case keymap.ScopeGlobal:
@@ -94,7 +75,6 @@ func actionScopeMeta(scope keymap.Scope, run []overlayActionItem, facts domain.F
 			title:    "Global",
 			subtitle: "anywhere",
 			cue:      "GLOBAL",
-			count:    count,
 			tone:     "emerald",
 		}
 	default:
@@ -103,168 +83,161 @@ func actionScopeMeta(scope keymap.Scope, run []overlayActionItem, facts domain.F
 			title:    "Other",
 			subtitle: "catalog",
 			cue:      "OTHER",
-			count:    count,
 			tone:     "muted",
 		}
 	}
 }
 
-func buildActionDisplayRows(entries []overlayActionItem, cur int, facts domain.Facts, recHdr recordScopeHeader) ([]actionDisplayRow, int) {
-	if len(entries) == 0 {
-		return nil, 0
-	}
-	rows := make([]actionDisplayRow, 0, len(entries)+5)
-	curRow := 0
-	for i := 0; i < len(entries); {
-		j := i + 1
-		for j < len(entries) && entries[j].scope == entries[i].scope {
-			j++
-		}
-		rows = append(rows, actionDisplayRow{
-			isHeader: true,
-			entryIdx: i,
-			header:   actionScopeMeta(entries[i].scope, entries[i:j], facts, recHdr),
-		})
-		for k := i; k < j; k++ {
-			if k == cur {
-				curRow = len(rows)
+func (a *App) commandPickerItems(kind overlayKind, specsByID map[string]catalog.ActionSpec) []picker.Item {
+	facts := a.currentFacts()
+	entries := a.baseOverlayActionItems(kind, facts)
+	isActions := kind == overlayActions
+	showScopes := a.actionsShowScopes(kind)
+	keysFirst := a.ui.settingBool("ui.command_keys_first", true)
+	recHdr := a.focusedRecordScopeHeaderFor(kind, a.ui.currentPalette())
+
+	scopeMetas := make(map[keymap.Scope]actionScopeHeader, 5)
+	if showScopes {
+		for i := 0; i < len(entries); {
+			j := i + 1
+			for j < len(entries) && entries[j].scope == entries[i].scope {
+				j++
 			}
-			rows = append(rows, actionDisplayRow{entryIdx: k})
+			scopeMetas[entries[i].scope] = actionScopeMeta(entries[i].scope, entries[i:j], facts, recHdr)
+			i = j
 		}
-		i = j
 	}
-	return rows, curRow
-}
 
-func actionScopeSectionHeader(hdr actionScopeHeader, variant sectionhead.Variant, pal render.Palette) sectionhead.Header {
-	return sectionhead.Header{
-		Glyph:        "▸",
-		Title:        hdr.title,
-		Subtitle:     hdr.subtitle,
-		Right:        fmt.Sprintf("%s · %d", hdr.cue, hdr.count),
-		Variant:      variant,
-		Tone:         hdr.tone,
-		SubtitleTone: "muted",
-		RightTone:    "muted",
-		BG:           pal.Surface,
-	}
-}
-
-func layoutActionDisplayRows(rows []actionDisplayRow, variant sectionhead.Variant, pal render.Palette) ([]actionPlacedRow, int) {
-	placed := make([]actionPlacedRow, len(rows))
-	y := 0
-	for i, row := range rows {
-		h := 1
-		var hdr sectionhead.Header
-		if row.isHeader {
-			hdr = actionScopeSectionHeader(row.header, variant, pal)
-			h = sectionhead.Height(hdr)
+	items := make([]picker.Item, 0, len(entries))
+	for _, e := range entries {
+		sp := e.spec
+		if specsByID != nil {
+			specsByID[sp.ID] = sp
 		}
-		placed[i] = actionPlacedRow{row: row, header: hdr, startY: y, height: h}
-		y += h
-	}
-	return placed, y
-}
-
-func (a *App) settleActionsGroupedScroll(placed []actionPlacedRow, curRow, totalLines, maxRows int) int {
-	if len(placed) == 0 || maxRows <= 0 {
-		a.ui.scrollOverlay(0)
-		return 0
-	}
-	hasHdr, hdrTop := false, 0
-	if curRow > 0 && placed[curRow-1].row.isHeader {
-		hasHdr = true
-		hdrTop = placed[curRow-1].startY
-	}
-	return a.settleOverlaySectionScroll(placed[curRow].startY, hdrTop, hasHdr, totalLines, maxRows)
-}
-
-func (a *App) drawActionRow(entry overlayActionItem, rowX, rowW, y int, bg vt.Color, keysFirst, compactKey bool, match domain.FilterMatcher, pal render.Palette) {
-	sp := entry.spec
-	keyW := 12
-	if compactKey {
-		keyW = 10
-	}
-	idW := min(26, max(16, rowW/4))
-	if rowW < keyW+idW+10 {
-		keyW = min(keyW, max(6, rowW/4))
-		idW = min(idW, max(8, rowW/3))
-	}
-	titleW := max(1, rowW-idW-keyW-2)
-	if keysFirst {
-		a.screen.DrawTruncated(rowX, y, keyW-1, entry.key, pal.Amber, bg, vt.AttrBold)
-		a.chrome.drawFound(rowX+keyW, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
-		a.chrome.drawFound(rowX+rowW-idW, y, idW, sp.ID, pal.Muted, bg, 0, match, pal)
-	} else {
-		a.chrome.drawFound(rowX, y, idW, sp.ID, pal.Cyan, bg, vt.AttrBold, match, pal)
-		a.chrome.drawFound(rowX+idW+1, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
-		a.screen.DrawTruncated(rowX+rowW-keyW, y, keyW, entry.key, pal.Amber, bg, 0)
-	}
-}
-
-func (a *App) drawActionsGroupedRows(frame *ModalFrame, entries []overlayActionItem, cur, maxRows int, facts domain.Facts, recHdr recordScopeHeader, keysFirst bool, match domain.FilterMatcher, pal render.Palette) {
-	rows, curRow := buildActionDisplayRows(entries, cur, facts, recHdr)
-	if len(rows) == 0 || maxRows <= 0 {
-		a.ui.scrollOverlay(0)
-		return
-	}
-	placed, totalLines := layoutActionDisplayRows(rows, a.ui.sectionHeaderVariant(), pal)
-	startLine := a.settleActionsGroupedScroll(placed, curRow, totalLines, maxRows)
-	x, iw := frame.innerX(), frame.innerW()
-	rowX, rowW := x+2, max(1, iw-4)
-	y, rendered := frame.cursorY(), 0
-	for _, p := range placed {
-		if rendered >= maxRows {
-			break
+		head := sp.ID
+		if lbl := keymap.ScopeLabel(e.scope); lbl != "" && (isActions || showScopes) {
+			head += " · " + lbl
+		} else if sp.Mode != "" {
+			head += " · " + sp.Mode
 		}
-		if p.startY+p.height <= startLine {
-			continue
+		if e.key != "" {
+			head += " · key " + e.key
 		}
-		rem := maxRows - rendered
-		if p.row.isHeader {
-			skip := max(0, startLine-p.startY)
-			n := a.drawSectionHeaderClipped(x, iw, y, rem, skip, p.header, pal)
-			y += n
-			rendered += n
-			continue
+		body := sp.Title
+		if sp.Description != "" {
+			body += "\n" + sp.Description
 		}
-		bg := frame.drawRowBG(y, p.row.entryIdx == cur)
-		a.drawActionRow(entries[p.row.entryIdx], rowX, rowW, y, bg, keysFirst, true, match, pal)
-		y++
-		rendered++
-	}
-	frame.drawScrollBadge(startLine, rendered, totalLines)
-}
-
-func (a *App) actionsMotionTarget(facts domain.Facts, boxH int) motionTarget {
-	idx := a.ui.overlayCursor()
-	entries := a.overlayActionItems(facts)
-	n := len(entries)
-	maxRows := overlayVisibleRows(boxH, n, 4)
-	if n == 0 {
-		return motionTarget{index: idx, size: 0, rows: max(1, maxRows), cols: 1}
-	}
-	cur := clampIdx(*idx, n)
-	rows, curRow := buildActionDisplayRows(entries, cur, facts, recordScopeHeader{})
-	placed, totalLines := layoutActionDisplayRows(rows, a.ui.sectionHeaderVariant(), render.Palette{})
-	startLine := a.settleActionsGroupedScroll(placed, curRow, totalLines, maxRows)
-	endLine := startLine + maxRows
-	vTop, vBot := cur, cur
-	found := false
-	for _, p := range placed {
-		if p.row.isHeader {
-			continue
+		it := picker.Item{
+			ID:          sp.ID,
+			Label:       sp.Title,
+			SearchText:  actionHaystack(sp, e.key),
+			PreviewHead: head,
+			PreviewBody: body,
 		}
-		if p.startY >= startLine && p.startY < endLine {
-			if !found {
-				vTop = p.row.entryIdx
-				found = true
+		if showScopes {
+			meta := scopeMetas[e.scope]
+			it.Group = meta.title
+			it.GroupSubtitle = meta.subtitle
+			it.GroupRing = meta.cue
+			it.GroupTone = meta.tone
+			it.SubGroup = keymap.ActionPrefix(sp.ID)
+			if keysFirst {
+				it.KeyCap = e.key
+				it.KeyCapTone = "amber"
+				it.Detail = sp.ID
+			} else {
+				it.KeyCap = sp.ID
+				it.KeyCapTone = "cyan"
+				it.Badge = e.key
+				it.Color = "amber"
 			}
-			vBot = p.row.entryIdx
+		} else if keysFirst {
+			it.Badge = e.key
+			it.Color = "amber"
+			it.Detail = sp.ID
+		} else {
+			it.Badge = sp.ID
+			it.Color = "cyan"
+			it.Detail = e.key
+		}
+		items = append(items, it)
+	}
+	return items
+}
+
+func (a *App) openCommandModal(kind overlayKind) {
+	isActions := kind == overlayActions
+	title := "Command Palette — All Actions (:)"
+	if isActions {
+		title = "Contextual Actions — This Record · This Page · Global (;)"
+		if !a.ui.settingBool("ui.actions_show_global", true) {
+			title = "Contextual Actions — This Record · This Page (;)"
+		}
+		if dot, ok := a.dots.Focused(); ok {
+			title = "Contextual Actions · " + dot.Label + " (;)"
 		}
 	}
-	return motionTarget{
-		index: idx, size: n, rows: max(1, maxRows), cols: 1,
-		viewTop: vTop, viewBottom: vBot, hasViewport: true,
+
+	specsByID := make(map[string]catalog.ActionSpec, 128)
+	buildItems := func() []picker.Item {
+		return a.commandPickerItems(kind, specsByID)
 	}
+	items := buildItems()
+	snap := newPageSnapshot(a)
+	ask := picker.Ask{
+		Title: title,
+		Subline: func(it picker.Item) picker.Subline {
+			if !a.ui.settingBool("ui.command_target", true) {
+				return picker.Subline{}
+			}
+			sp, ok := specsByID[it.ID]
+			if !ok {
+				sp, ok = a.actionSpec(it.ID)
+			}
+			if !ok {
+				return picker.Subline{}
+			}
+			return a.commandTargetSubline(sp)
+		},
+		FooterPrefix: page.FormatKeyHint(snap, " · ", page.KeyHint{Action: "picker.toggle_noun_view", Mode: "picker", Label: "by noun"}),
+		Items:        items,
+		Insert:       a.startsInFilter("picker."+string(kind), true, len(items)),
+		Reload:       buildItems,
+		PickerID:     "picker." + string(kind),
+		StartMode:    a.pickerConfig("picker." + string(kind)).StartMode(),
+		Grouped:      true,
+	}
+	a.openDialog(kind, picker.Spec(ask), func(answer any) {
+		switch answer := answer.(type) {
+		case picker.Closed:
+			a.closeModal()
+		case picker.Picked:
+			chosen, ok := specsByID[answer.Item.ID]
+			if !ok {
+				chosen, ok = a.actionSpec(answer.Item.ID)
+			}
+			if !ok {
+				return
+			}
+			useDot := isActions && a.dots.HasFocus()
+			fromPage := a.ui.currentPage()
+			a.closeModal()
+			nextOverlay := a.ui.currentOverlay()
+			if strings.HasPrefix(chosen.ID, "ui.page.") || strings.HasPrefix(chosen.ID, "ui.nav.") || chosen.ID == "ui.tasks.modal" || chosen.ID == "ui.today.modal" || chosen.ID == "checklist.new_modal" {
+				a.ui.clearOverlay()
+				nextOverlay = overlayNone
+			}
+			defer a.ui.leaveModalOnPageChange(nextOverlay, fromPage)
+			if useDot {
+				target, ok := a.dotActionTarget()
+				if !ok {
+					a.ui.setStatus("Dot target no longer exists", true)
+					return
+				}
+				a.paletteActionForTarget(chosen, target, true)
+			} else {
+				a.paletteAction(chosen)
+			}
+		}
+	})
 }

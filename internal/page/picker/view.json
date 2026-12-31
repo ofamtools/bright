@@ -49,7 +49,8 @@
                 "use": "box",
                 "args": {"minH": "facetH", "maxH": 2},
                 "children": [
-                  {"use": "canvas", "when": "hasFacets", "args": {"name": "facets"}}
+                  {"use": "canvas", "when": "hasFacets", "args": {"name": "facets"}},
+                  {"use": "canvas", "when": "hasSubline", "args": {"name": "subline"}}
                 ]
               },
               {

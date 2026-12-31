@@ -113,10 +113,9 @@ func (a *App) liveActionKeys(evalFacts domain.Facts) map[string]string {
 	return keys
 }
 
-func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
+func (a *App) baseOverlayActionItems(kind overlayKind, facts domain.Facts) []overlayActionItem {
 	allSpecs := a.dispatcher.AllActionSpecs(context.Background())
-	query := a.ui.overlayBuffer().String()
-	isActions := a.ui.currentOverlay() == overlayActions
+	isActions := kind == overlayActions
 
 	evalFacts := facts
 	ownModes := slices.Clone(facts.MinorModes)
@@ -154,7 +153,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 		sort.SliceStable(raw, func(i, j int) bool {
 			return raw[i].spec.ID < raw[j].spec.ID
 		})
-		return filterActionEntriesWithMode(raw, a.search.filterModeFor("*"), query)
+		return raw
 	}
 
 	if !showRelated {
@@ -171,7 +170,17 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 	for i, r := range rows {
 		items[i] = overlayActionItem{spec: r.Spec, scope: r.Scope, key: r.Key}
 	}
-	if !groupByScope {
+	return items
+}
+
+func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
+	kind := a.ui.currentOverlay()
+	query := a.ui.overlayBuffer().String()
+	if pk, ok := a.over.activePickerPage(); ok {
+		query = pk.Facts(newPageSnapshot(a)).EditText
+	}
+	items := a.baseOverlayActionItems(kind, facts)
+	if !a.actionsShowScopes(kind) {
 		return filterActionEntriesWithMode(items, a.search.filterModeFor("*"), query)
 	}
 	return filterActionEntriesInPlace(items, a.search.filterModeFor("*"), query)
@@ -284,7 +293,7 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 	modes := map[string]bool{baseFacts.MajorMode: true, "global": true, "": true}
 	otherFacts := facts
 	otherFacts.OverlayOpen = true
-	otherFacts.OverlayKind = string(a.ui.currentOverlay())
+	otherFacts.OverlayKind = string(overlayHelp)
 	for _, b := range a.keymap.AllBindings() {
 		if modes[b.Mode] || strings.HasPrefix(b.Mode, "minor.") {
 			continue

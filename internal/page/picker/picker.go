@@ -20,25 +20,31 @@ import (
 	"ofam.dev/o-edit/textedit"
 )
 
+// Subline is an optional 1-row contextual bar drawn under the filter input.
+type Subline = grouped.Subline
+
 // Ask configures a picker modal.
 type Ask struct {
-	Title, Hint         string
-	Notice, NoticeTone  string
-	Items               []Item
-	CanDrill            bool
-	HasParent           bool
-	Insert              bool
-	CreateKinds         []string
-	RefFormat           bool
-	RowKeys             []RowKey
-	EnterLabel          string        // what enter does, in the footer of a list with row keys
-	Reload              func() []Item // the current rows, for Refresh
-	KeepOpen            bool          // shell leaves the picker open when an item is picked
-	PickerID, StartMode string        // its picker record, and how that one starts
-	TargetKind          string        // the noun whose records are picked
-	AllowCreate         bool          // n and a badge open the form of a new one
-	AllowEdit           bool          // e and a badge open the form of the focused one
-	Grouped             bool          // group items under sectionhead headers when Item.Group is set
+	Title, Hint            string
+	Subtitle, SubtitleTone string
+	Subline                func(Item) Subline
+	FooterPrefix           string
+	Notice, NoticeTone     string
+	Items                  []Item
+	CanDrill               bool
+	HasParent              bool
+	Insert                 bool
+	CreateKinds            []string
+	RefFormat              bool
+	RowKeys                []RowKey
+	EnterLabel             string        // what enter does, in the footer of a list with row keys
+	Reload                 func() []Item // the current rows, for Refresh
+	KeepOpen               bool          // shell leaves the picker open when an item is picked
+	PickerID, StartMode    string        // its picker record, and how that one starts
+	TargetKind             string        // the noun whose records are picked
+	AllowCreate            bool          // n and a badge open the form of a new one
+	AllowEdit              bool          // e and a badge open the form of the focused one
+	Grouped                bool          // group items under sectionhead headers when Item.Group is set
 }
 
 // RowKey is an extra NORMAL mode key of one list. It answers with RowKeyed and leaves the
@@ -88,30 +94,33 @@ func AllowCreate(kinds []string, refFormat bool) page.Command {
 func Refresh() page.Command { return page.Command{Name: "refresh"} }
 
 type Page struct {
-	title, hint         string
-	notice, noticeTone  string
-	items               []Item
-	canDrill            bool
-	hasParent           bool
-	createKinds         []string
-	refFormat           bool
-	buf                 *textedit.Buffer
-	rows                list.List
-	lastW               int
-	lastH               int
-	insert              bool
-	rowKeys             []RowKey
-	enterLabel          string
-	reload              func() []Item
-	pickerID, startMode string
-	targetKind          string
-	crud                crud.Options
-	host                *declarative.Host
-	area                render.Rect
-	facetIdx            int
-	cardTop, cardCols   int
-	grouped             bool
-	groupTop, scrolloff int
+	title, hint            string
+	subtitle, subtitleTone string
+	subline                func(Item) Subline
+	footerPrefix           string
+	notice, noticeTone     string
+	items                  []Item
+	canDrill               bool
+	hasParent              bool
+	createKinds            []string
+	refFormat              bool
+	buf                    *textedit.Buffer
+	rows                   list.List
+	lastW                  int
+	lastH                  int
+	insert                 bool
+	rowKeys                []RowKey
+	enterLabel             string
+	reload                 func() []Item
+	pickerID, startMode    string
+	targetKind             string
+	crud                   crud.Options
+	host                   *declarative.Host
+	area                   render.Rect
+	facetIdx               int
+	cardTop, cardCols      int
+	grouped                bool
+	groupTop, scrolloff    int
 }
 
 func rowKeyNames(rowKeys []RowKey) (names []string) {
@@ -126,6 +135,7 @@ func Spec(ask Ask) page.Spec {
 		New: func() page.Page {
 			return (&Page{
 				title: ask.Title, hint: ask.Hint, notice: ask.Notice, noticeTone: ask.NoticeTone,
+				subtitle: ask.Subtitle, subtitleTone: ask.SubtitleTone, subline: ask.Subline, footerPrefix: ask.FooterPrefix,
 				items:       slices.Clone(ask.Items),
 				canDrill:    ask.CanDrill,
 				hasParent:   ask.HasParent,
@@ -200,9 +210,21 @@ func (p *Page) groupedActive(s page.Snapshot, items []Item) bool {
 func toGroupEntries(items []Item) []grouped.Entry {
 	out := make([]grouped.Entry, len(items))
 	for i, it := range items {
-		out[i] = grouped.Entry{ID: it.ID, Label: it.Label, Detail: it.Detail, Badge: it.Badge, Color: it.Color, Link: it.Link, Group: it.Group, GroupSubtitle: it.GroupSubtitle, GroupTone: it.GroupTone, GroupRing: it.GroupRing, Dim: it.Dim}
+		out[i] = grouped.Entry{ID: it.ID, Label: it.Label, Detail: it.Detail, Badge: it.Badge, Color: it.Color, Link: it.Link, KeyCap: it.KeyCap, KeyCapTone: it.KeyCapTone, Group: it.Group, GroupSubtitle: it.GroupSubtitle, GroupTone: it.GroupTone, GroupRing: it.GroupRing, Dim: it.Dim}
 	}
 	return out
+}
+
+func (p *Page) resolveSubline(items []Item, cur int) (Subline, bool) {
+	if p.subline != nil && len(items) > 0 && cur >= 0 && cur < len(items) {
+		if sub := p.subline(items[cur]); !sub.Empty() {
+			return sub, true
+		}
+	}
+	if p.subtitle != "" {
+		return Subline{Text: p.subtitle, Tone: cmp.Or(p.subtitleTone, "muted")}, true
+	}
+	return Subline{}, false
 }
 
 func toCardEntries(items []Item) []cards.Entry {
@@ -211,6 +233,11 @@ func toCardEntries(items []Item) []cards.Entry {
 		out[i] = cards.Entry{ID: it.ID, Label: it.Label, Detail: it.Detail, Badge: it.Badge, Color: it.Color, Link: it.Link, Dim: it.Dim}
 	}
 	return out
+}
+
+func (p *Page) buildGroupLayout(s page.Snapshot, items []Item, cur int, pal render.Palette) grouped.Layout {
+	_, hasSub := p.resolveSubline(items, cur)
+	return grouped.BuildWith(toGroupEntries(items), cur, grouped.Variant(s), pal, !hasSub)
 }
 
 func (p *Page) clearItem() (Item, bool) {
@@ -237,17 +264,25 @@ func (p *Page) filtered(s page.Snapshot) []Item {
 			base = narrowed
 		}
 	}
-	out := FilterItems(base, p.filterMode(s), p.buf.String())
-	if p.grouped && !p.cardGridActive(s) {
-		if order := grouped.CoalesceOrder(len(out), func(i int) string { return out[i].Group }); order != nil {
-			reordered := make([]Item, len(out))
-			for i, idx := range order {
-				reordered[i] = out[idx]
-			}
-			out = reordered
+	if p.grouped && !p.cardGridActive(s) && grouped.HasGroups(len(base), func(i int) string { return base[i].Group }) {
+		matcher := p.matcher(s)
+		groupAt := func(i int) string { return base[i].Group }
+		order := grouped.CoalesceOrder(len(base), groupAt)
+		if !matcher.IsEmpty() {
+			order = grouped.FilterOrder(len(base), groupAt,
+				func(i int) string { return base[i].SubGroup },
+				func(i int) (int, bool) { return matcher.MatchFields(base[i].Label, base[i].ID, haystack(base[i])) })
 		}
+		if order == nil {
+			return base
+		}
+		out := make([]Item, len(order))
+		for i, idx := range order {
+			out[i] = base[idx]
+		}
+		return out
 	}
-	return out
+	return FilterItems(base, p.filterMode(s), p.buf.String())
 }
 
 func (p *Page) layoutHeights(s page.Snapshot, boxW, boxH, n int) (titleH, noticeH, barH, facetH, previewH, bodyH int) {
@@ -282,7 +317,7 @@ func (p *Page) settleViewportFor(s page.Snapshot, n int) {
 				p.rows.Select(p.rows.At(len(items)), len(items))
 				if p.lastH > 0 {
 					_, _, _, _, _, bodyH := p.layoutHeights(s, p.lastW, p.lastH, len(items))
-					lay := grouped.Build(toGroupEntries(items), p.rows.At(len(items)), grouped.Variant(s), render.Palette{})
+					lay := p.buildGroupLayout(s, items, p.rows.At(len(items)), render.Palette{})
 					p.groupTop = grouped.SettleTop(lay, p.groupTop, bodyH, p.scrolloff, page.ScrollsPastEnd(s))
 				}
 				return
@@ -374,7 +409,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.groupedActive(s, items) && p.lastH > 0 {
 		titleH, noticeH, barH, facetH, previewH, bodyH := p.layoutHeights(s, p.lastW, p.lastH, len(items))
-		lay := grouped.Build(toGroupEntries(items), p.rows.At(len(items)), grouped.Variant(s), render.Palette{})
+		lay := p.buildGroupLayout(s, items, p.rows.At(len(items)), render.Palette{})
 		top := grouped.SettleTop(lay, p.groupTop, bodyH, p.scrolloff, page.ScrollsPastEnd(s))
 		f.Cursor.Chrome = 3 + titleH + noticeH + barH + facetH + previewH
 		f.Cursor.ViewTop, f.Cursor.ViewBottom = grouped.ViewRange(lay, top, bodyH)
@@ -401,18 +436,15 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Edit:
 		n := len(p.filtered(s))
 		switch in.Op {
-		case "previous":
-			if readlineWrap(s) {
-				p.rows.WrapMove(-1, n)
-			} else {
-				p.rows.Move(-1, n)
+		case "previous", "next":
+			step := 1
+			if in.Op == "previous" {
+				step = -1
 			}
-			p.settleViewportFor(s, n)
-		case "next":
 			if readlineWrap(s) {
-				p.rows.WrapMove(1, n)
+				p.rows.WrapMove(step, n)
 			} else {
-				p.rows.Move(1, n)
+				p.rows.Move(step, n)
 			}
 			p.settleViewportFor(s, n)
 		case "newline":
@@ -434,10 +466,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.settleViewportFor(s, n)
 		} else if p.groupedActive(s, items) && p.lastH > 0 {
 			_, _, _, _, _, bodyH := p.layoutHeights(s, p.lastW, p.lastH, n)
-			lay := grouped.Build(toGroupEntries(items), p.rows.At(n), grouped.Variant(s), render.Palette{})
-			newTop, newCur := grouped.WheelTop(lay, p.groupTop, p.rows.At(n), in.Delta, bodyH, p.scrolloff, page.ScrollsPastEnd(s))
-			p.groupTop = newTop
-			p.rows.Select(newCur, n)
+			cur := p.rows.At(n)
+			lay := p.buildGroupLayout(s, items, cur, render.Palette{})
+			p.groupTop, cur = grouped.WheelTop(lay, p.groupTop, cur, in.Delta, bodyH, p.scrolloff, page.ScrollsPastEnd(s))
+			p.rows.Select(cur, n)
 		} else {
 			p.rows.ScrollPast(in.Delta, n)
 			p.settleViewportFor(s, n)
@@ -589,6 +621,13 @@ func (p *Page) refresh(s page.Snapshot) {
 		return len(order)
 	}
 	next := slices.Clone(p.reload())
+	wasGrouped := grouped.HasGroups(len(p.items), func(i int) string { return p.items[i].Group })
+	nowGrouped := grouped.HasGroups(len(next), func(i int) string { return next[i].Group })
+	if wasGrouped != nowGrouped {
+		p.items = next
+		p.resetCursor(s)
+		return
+	}
 	slices.SortStableFunc(next, func(a, b Item) int { return place(a) - place(b) })
 	p.items = next
 
@@ -627,24 +666,13 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Result{Value: Closed{}}}
 	case "create":
 		if len(p.createKinds) > 0 {
-			return []page.Effect{page.Result{Value: Create{
-				Query:     strings.TrimSpace(p.buf.String()),
-				Kinds:     slices.Clone(p.createKinds),
-				RefFormat: p.refFormat,
-				Insert:    p.insert,
-			}}}
+			return []page.Effect{page.Result{Value: Create{Query: strings.TrimSpace(p.buf.String()), Kinds: slices.Clone(p.createKinds), RefFormat: p.refFormat, Insert: p.insert}}}
 		}
 	case "confirm":
 		chosen, ok := p.current(s)
 		if !ok {
 			if q, can := p.missingCreateQuery(s); can {
-				return []page.Effect{page.Result{Value: Create{
-					Query:     q,
-					Kinds:     slices.Clone(p.createKinds),
-					RefFormat: p.refFormat,
-					Insert:    p.insert,
-					AskFirst:  true,
-				}}}
+				return []page.Effect{page.Result{Value: Create{Query: q, Kinds: slices.Clone(p.createKinds), RefFormat: p.refFormat, Insert: p.insert, AskFirst: true}}}
 			}
 			return nil
 		}

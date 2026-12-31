@@ -77,8 +77,8 @@ func TestAppAllSevenPagesOverlaysAndZeroLagPerf(t *testing.T) {
 	}
 	// Now j moves down inside the modal without typing into the filter!
 	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
-	if a.ui.overlayIdx != 1 || a.ui.overlayBuf.String() != "" {
-		t.Fatalf("j in modal NORMAL should move selection (idx=%d buf=%q)", a.ui.overlayIdx, a.ui.overlayBuf.String())
+	if f, ok := a.dialogFacts(); !ok || f.Cursor.At != 1 || f.EditText != "" {
+		t.Fatalf("j in modal NORMAL should move selection (idx=%d buf=%q ok=%v)", f.Cursor.At, f.EditText, ok)
 	}
 	// Second Esc closes the modal
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})

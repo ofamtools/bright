@@ -322,7 +322,9 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 	// Verify Command Palette (`:`) also honors regex mode!
 	a.HandleKeyForTest(keymap.Key{Name: ":", Rune: ':'})
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+m"}) // substring -> regex
-	a.ui.overlayBuf.Set("^ui\\.quit$")
+	for _, r := range "^ui\\.quit$" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
 	items := a.overlayActionsList(a.currentFacts())
 	if len(items) != 1 || items[0].ID != "ui.quit" {
 		t.Fatalf("palette regex '^ui\\.quit$' expected [ui.quit], got %+v", items)

@@ -9,9 +9,9 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/render"
-	"ofam.dev/o-term/vt"
-	"ofam.dev/o-tui/sectionhead"
 )
 
 // helpModeRing orders mode groups in exact ContextChain precedence order:
@@ -29,28 +29,6 @@ const (
 	helpRingGlobal
 	helpRingOther
 )
-
-type helpModeHeader struct {
-	modeID      string
-	title       string
-	ringCue     string
-	recordLabel string
-	count       int
-	tone        string
-}
-
-type helpDisplayRow struct {
-	isHeader bool
-	entryIdx int
-	header   helpModeHeader
-}
-
-type helpPlacedRow struct {
-	row    helpDisplayRow
-	header sectionhead.Header
-	startY int
-	height int
-}
 
 type helpModeGroupKey struct {
 	ring helpModeRing
@@ -214,10 +192,6 @@ func titleWords(raw string) string {
 	return strings.Join(parts, " ")
 }
 
-func (u *uiState) sectionHeaderVariant() sectionhead.Variant {
-	return sectionhead.ParseVariant(u.settingString(domain.SectionHeaderStyleSetting, string(sectionhead.VariantRoomy)))
-}
-
 func helpRingStyle(ring helpModeRing) (cue, tone string) {
 	switch ring {
 	case helpRingFocused:
@@ -239,219 +213,126 @@ func helpRingStyle(ring helpModeRing) (cue, tone string) {
 	}
 }
 
-func (a *App) buildHelpDisplayRows(entries []helpBindingItem, cur int, recHdr recordScopeHeader) ([]helpDisplayRow, int) {
-	if len(entries) == 0 {
-		return nil, 0
-	}
-	rows := make([]helpDisplayRow, 0, len(entries)+8)
-	curRow := 0
-	labeledRec := false
-	for i := 0; i < len(entries); {
-		j := i + 1
-		for j < len(entries) && entries[j].ring == entries[i].ring && entries[j].mode == entries[i].mode {
-			j++
-		}
-		cue, tone := helpRingStyle(entries[i].ring)
-		recLabel := ""
-		if !labeledRec && entries[i].scope == keymap.ScopeNoun && recHdr.line1 != "" {
-			labeledRec = true
-			recLabel = recHdr.line1
-			if recHdr.tone != "" {
-				tone = recHdr.tone
-			}
-		}
-		rows = append(rows, helpDisplayRow{
-			isHeader: true,
-			entryIdx: i,
-			header: helpModeHeader{
-				modeID:      entries[i].mode,
-				title:       a.helpModeTitle(entries[i].mode),
-				ringCue:     cue,
-				recordLabel: recLabel,
-				count:       j - i,
-				tone:        tone,
-			},
-		})
-		for k := i; k < j; k++ {
-			if k == cur {
-				curRow = len(rows)
-			}
-			rows = append(rows, helpDisplayRow{entryIdx: k})
-		}
-		i = j
-	}
-	return rows, curRow
-}
-
-func helpModeSectionHeader(hdr helpModeHeader, variant sectionhead.Variant, omitTop bool, pal render.Palette) sectionhead.Header {
-	sub := hdr.modeID
-	if hdr.recordLabel != "" {
-		if sub != "" {
-			sub += " · " + hdr.recordLabel
-		} else {
-			sub = hdr.recordLabel
-		}
-	}
-	subTone := "muted"
-	if hdr.modeID != "" {
-		subTone = "violet"
-	}
-	return sectionhead.Header{
-		Glyph:        "▸",
-		Title:        hdr.title,
-		Subtitle:     sub,
-		Right:        fmt.Sprintf("%s · %d", hdr.ringCue, hdr.count),
-		Variant:      variant,
-		Tone:         hdr.tone,
-		SubtitleTone: subTone,
-		RightTone:    "muted",
-		BG:           pal.Surface,
-		OmitTop:      omitTop,
+func helpCoarseScopeTone(scope keymap.Scope) string {
+	switch scope {
+	case keymap.ScopeNoun:
+		return "amber"
+	case keymap.ScopePage:
+		return "blue"
+	case keymap.ScopeGlobal:
+		return "emerald"
+	default:
+		return "muted"
 	}
 }
 
-func layoutHelpDisplayRows(rows []helpDisplayRow, variant sectionhead.Variant, pal render.Palette) ([]helpPlacedRow, int) {
-	placed := make([]helpPlacedRow, len(rows))
-	y := 0
-	for i, row := range rows {
-		h := 1
-		var hdr sectionhead.Header
-		if row.isHeader {
-			hdr = helpModeSectionHeader(row.header, variant, i == 0, pal)
-			h = sectionhead.Height(hdr)
-		}
-		placed[i] = helpPlacedRow{row: row, header: hdr, startY: y, height: h}
-		y += h
-	}
-	return placed, y
-}
-
-func (a *App) settleOverlaySectionScroll(curLine, hdrTop int, hasHdr bool, totalLines, maxRows int) int {
-	if totalLines <= 0 || maxRows <= 0 {
-		a.ui.scrollOverlay(0)
-		return 0
-	}
-	startLine, _ := a.ui.settleOverlayScroll(curLine, totalLines, maxRows, a.ui.scrolloff())
-	if hasHdr && startLine > hdrTop && curLine-hdrTop+1 <= maxRows {
-		startLine = hdrTop
-		a.ui.scrollOverlay(startLine)
-	}
-	return startLine
-}
-
-func (a *App) settleHelpByModeScroll(placed []helpPlacedRow, curRow, totalLines, maxRows int) int {
-	if len(placed) == 0 || maxRows <= 0 {
-		a.ui.scrollOverlay(0)
-		return 0
-	}
-	hasHdr, hdrTop := false, 0
-	if curRow > 0 && placed[curRow-1].row.isHeader {
-		hasHdr = true
-		hdrTop = placed[curRow-1].startY
-	}
-	return a.settleOverlaySectionScroll(placed[curRow].startY, hdrTop, hasHdr, totalLines, maxRows)
-}
-
-func (a *App) drawSectionHeaderClipped(x, w, y, maxH, skip int, hdr sectionhead.Header, pal render.Palette) int {
-	if maxH <= 0 || w <= 0 {
-		return 0
-	}
-	padTop, padBottom, _ := sectionhead.Metrics(hdr)
-	totalH := padTop + 1 + padBottom
-	if skip >= totalH {
-		return 0
-	}
-	avail := min(maxH, totalH-skip)
-	if skip > padTop {
-		a.screen.FillRect(render.Rect{X: x, Y: y, W: w, H: avail}, ' ', pal.Muted, pal.Surface, 0)
-		return avail
-	}
-	if skip > 0 {
-		remTop := padTop - skip
-		if remTop == 0 {
-			hdr.OmitTop = true
-		} else {
-			hdr.PadTop = remTop
+func (a *App) helpContextSubtitle(facts domain.Facts) string {
+	recLbl := "none"
+	if rec, ok := a.focusedRecord(); ok {
+		recLbl = rec.Kind
+		if title := rec.Title(); title != rec.ID {
+			recLbl += " · " + render.Truncate(title, 24)
 		}
 	}
-	endY := sectionhead.Draw(a.screen.Core(), pal, render.Rect{X: x, Y: y, W: w, H: avail}, hdr)
-	return endY - y
+	return fmt.Sprintf("Page: %s/%s · Record: %s · Major: %s · Minor: %s",
+		facts.Page, a.focusSection(facts, false), recLbl, facts.MajorMode, cmp.Or(strings.Join(facts.MinorModes, ", "), "none"))
 }
 
-func (a *App) drawHelpBindingRow(b keymap.Binding, rowX, rowW, y int, bg vt.Color, showModeTag bool, pal render.Palette) {
-	keyW := 10
-	actW := min(24, max(16, rowW/3))
-	lblW := max(rowW-keyW-actW-2, 8)
-	a.screen.DrawTruncated(rowX, y, keyW-1, b.Key, pal.Amber, bg, vt.AttrBold)
-	a.screen.DrawTruncated(rowX+keyW, y, actW, b.Action, pal.Cyan, bg, 0)
-	label := a.bindingLabel(b)
-	if showModeTag {
-		label = fmt.Sprintf("[%s] %s", b.Mode, label)
-	}
-	a.screen.DrawTruncated(rowX+keyW+actW+1, y, lblW, label, pal.TextDim, bg, 0)
-}
-
-func (a *App) drawHelpByModeRows(frame *ModalFrame, entries []helpBindingItem, cur, maxRows int, recHdr recordScopeHeader, pal render.Palette) {
-	rows, curRow := a.buildHelpDisplayRows(entries, cur, recHdr)
-	if len(rows) == 0 || maxRows <= 0 {
-		return
-	}
-	placed, totalLines := layoutHelpDisplayRows(rows, a.ui.sectionHeaderVariant(), pal)
-	startLine := a.settleHelpByModeScroll(placed, curRow, totalLines, maxRows)
-	x, iw := frame.innerX(), frame.innerW()
-	y, rendered := frame.cursorY(), 0
-	for _, p := range placed {
-		if rendered >= maxRows {
-			break
-		}
-		if p.startY+p.height <= startLine {
-			continue
-		}
-		rem := maxRows - rendered
-		if p.row.isHeader {
-			skip := max(0, startLine-p.startY)
-			n := a.drawSectionHeaderClipped(x, iw, y, rem, skip, p.header, pal)
-			y += n
-			rendered += n
-			continue
-		}
-		bg := frame.drawRowBG(y, p.row.entryIdx == cur)
-		a.drawHelpBindingRow(entries[p.row.entryIdx].binding, x+2, iw-2, y, bg, false, pal)
-		y++
-		rendered++
-	}
-	frame.drawScrollBadge(startLine, rendered, totalLines)
-}
-
-func (a *App) helpMotionTarget(facts domain.Facts, boxH int) motionTarget {
-	idx := a.ui.overlayCursor()
+func (a *App) helpPickerItems() []picker.Item {
+	facts := a.currentFacts()
+	facts.MajorMode = a.ui.currentMajorMode()
 	entries := a.helpEntries(facts)
-	n := len(entries)
-	maxRows := overlayVisibleRows(boxH, n, 3)
-	if n == 0 {
-		return motionTarget{index: idx, size: 0, rows: max(1, maxRows), cols: 1}
-	}
-	cur := clampIdx(*idx, n)
-	rows, curRow := a.buildHelpDisplayRows(entries, cur, recordScopeHeader{})
-	placed, totalLines := layoutHelpDisplayRows(rows, a.ui.sectionHeaderVariant(), render.Palette{})
-	startLine := a.settleHelpByModeScroll(placed, curRow, totalLines, maxRows)
-	endLine := startLine + maxRows
-	vTop, vBot := cur, cur
-	found := false
-	for _, p := range placed {
-		if p.row.isHeader {
-			continue
-		}
-		if p.startY >= startLine && p.startY < endLine {
-			if !found {
-				vTop = p.row.entryIdx
-				found = true
+	groupByMode := a.ui.settingBool(domain.HelpGroupByModeSetting, true)
+	recHdr := a.focusedRecordScopeHeaderFor(overlayHelp, a.ui.currentPalette())
+
+	var firstNounKey helpModeGroupKey
+	hasFirstNoun := false
+	if groupByMode && recHdr.line1 != "" {
+		for _, e := range entries {
+			if e.scope == keymap.ScopeNoun {
+				firstNounKey = helpModeGroupKey{ring: e.ring, mode: e.mode}
+				hasFirstNoun = true
+				break
 			}
-			vBot = p.row.entryIdx
 		}
 	}
-	return motionTarget{
-		index: idx, size: n, rows: max(1, maxRows), cols: 1,
-		viewTop: vTop, viewBottom: vBot, hasViewport: true,
+
+	items := make([]picker.Item, 0, len(entries))
+	for i, e := range entries {
+		b := e.binding
+		lbl := a.bindingLabel(b)
+		desc := lbl
+		if sp, ok := a.catalog.Get(b.Action); ok && sp.Description != "" {
+			desc = sp.Title + " — " + sp.Description
+		}
+		scopeLabel := keymap.ScopeLabel(e.scope)
+		previewHead := fmt.Sprintf("%s  ·  %s  ·  %s  ·  [%s]", b.Key, b.Action, scopeLabel, b.Mode)
+		searchText := b.Key + " " + b.Action + " " + b.Mode + " " + lbl + " " + desc + " " + scopeLabel
+		id := fmt.Sprintf("%d:%s|%s|%s", i, b.Mode, b.Key, b.Action)
+
+		it := picker.Item{
+			ID:          id,
+			SearchText:  searchText,
+			PreviewHead: previewHead,
+			PreviewBody: desc,
+		}
+		if groupByMode {
+			cue, tone := helpRingStyle(e.ring)
+			sub := e.mode
+			if hasFirstNoun && e.ring == firstNounKey.ring && e.mode == firstNounKey.mode {
+				if sub != "" {
+					sub += " · " + recHdr.line1
+				} else {
+					sub = recHdr.line1
+				}
+				if recHdr.tone != "" {
+					tone = recHdr.tone
+				}
+			}
+			it.KeyCap = b.Key
+			it.KeyCapTone = "amber"
+			it.Label = b.Action
+			it.Detail = lbl
+			it.Group = a.helpModeTitle(e.mode)
+			it.GroupSubtitle = sub
+			it.GroupRing = cue
+			it.GroupTone = tone
+		} else {
+			it.Badge = strings.ToUpper(scopeLabel)
+			it.Color = helpCoarseScopeTone(e.scope)
+			it.Label = fmt.Sprintf("%-9s %s", b.Key, b.Action)
+			it.Detail = fmt.Sprintf("[%s] %s", b.Mode, lbl)
+		}
+		items = append(items, it)
 	}
+	return items
+}
+
+func (a *App) openHelpModal() {
+	facts := a.currentFacts()
+	facts.MajorMode = a.ui.currentMajorMode()
+	snap := newPageSnapshot(a)
+	title := "Contextual Help — This Record · This Page · Global (?)"
+	if mk := page.KeyForMode(snap, "history.mark", "global"); mk != "" {
+		title += " · " + mk + " mark"
+	}
+	items := a.helpPickerItems()
+	ask := picker.Ask{
+		Title:        title,
+		Subtitle:     a.helpContextSubtitle(facts),
+		SubtitleTone: "emerald",
+		FooterPrefix: page.FormatKeyHint(snap, " · ", page.KeyHint{Action: "picker.toggle_noun_view", Mode: "picker", Label: "by noun"}),
+		Items:        items,
+		Insert:       a.startsInFilter("picker.help", false, len(items)),
+		KeepOpen:     true,
+		Reload:       a.helpPickerItems,
+		PickerID:     "picker.help",
+		StartMode:    a.pickerConfig("picker.help").StartMode(),
+		Grouped:      true,
+	}
+	a.openDialog(overlayHelp, picker.Spec(ask), func(answer any) {
+		if _, closed := answer.(picker.Closed); closed {
+			a.closeModal()
+		}
+	})
 }

@@ -10,10 +10,8 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
-	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
-	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"
@@ -185,9 +183,6 @@ func (a *App) filterKind() (kind string, on bool) {
 	if f, open := a.dialogFacts(); open {
 		return f.ModeFor, f.ModeFor != ""
 	}
-	if on := a.ui.currentOverlay(); on == overlayPalette || on == overlayActions {
-		return "*", true
-	}
 	if a.ui.tasksModalOpen() {
 		if f, ok := a.modalFacts(overlayTasks); ok && f.ModeFor != "" {
 			return f.ModeFor, a.ui.isSearchEditing() || (!f.Editing && a.searchBox().Text != "")
@@ -282,10 +277,6 @@ func (a *App) filterModeMessage() string {
 
 func (a *App) filterModeMessageOf(kind string) string {
 	return "Filter mode -> " + strings.ToLower(a.search.filterModeFor(kind).Name)
-}
-
-func (c *chrome) drawModalFilterBar(x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, matched, total int, modeKey string, pal render.Palette) {
-	picker.DrawFilterBarRich(c.screen, x, y, iw, insertTag, insert, buf, c.search.filterModeFor("*"), matched, total, c.ui.unifiedFilterModesEnabled(), modeKey, pal)
 }
 
 func (a *App) filterMatchCounts(kind, query string) (matched, total int, ok bool) {

@@ -95,16 +95,8 @@ func (a *App) inputBuffer() *textedit.Buffer {
 	if a.replyFocused() {
 		return nil
 	}
-	switch a.ui.currentOverlay() {
-	case overlayPalette, overlayActions:
-		return a.ui.overlayBuffer()
-	case overlayNone:
-		switch {
-		case a.pageSearching():
-			return nil
-		case a.ui.isSearchEditing():
-			return a.activeSearchBuf()
-		}
+	if a.ui.currentOverlay() == overlayNone && !a.pageSearching() && a.ui.isSearchEditing() {
+		return a.activeSearchBuf()
 	}
 	return nil
 }
@@ -196,31 +188,12 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	}
 	sw, h := a.screen.Size()
 	body := max(4, h-2)
-	list := func(idx *int, n, rows int) motionTarget {
-		vTop, vBot := a.ui.settleOverlayScroll(*idx, n, rows, a.ui.scrolloff())
-		return motionTarget{
-			index: idx, size: n, rows: max(1, rows), cols: 1,
-			viewTop: vTop, viewBottom: vBot, hasViewport: true,
-		}
-	}
 	box := a.ui.modalBox(render.Rect{X: 0, Y: 1, W: sw, H: body})
 	boxH := box.H
 	if f, ok := a.dialogFacts(); ok {
 		return cursorTarget(f.Cursor, boxH, func(i int) { a.tellOpenModal(page.Select{Index: i}) })
 	}
 	switch a.ui.currentOverlay() {
-	case overlayPalette, overlayActions:
-		if a.actionsShowScopes(a.ui.currentOverlay()) {
-			return a.actionsMotionTarget(facts, boxH)
-		}
-		n := len(a.overlayActionsList(facts))
-		return list(a.ui.overlayCursor(), n, overlayVisibleRows(boxH, n, 4))
-	case overlayHelp:
-		if a.ui.settingBool(domain.HelpGroupByModeSetting, true) {
-			return a.helpMotionTarget(facts, boxH)
-		}
-		n := len(a.helpBindings(facts))
-		return list(a.ui.overlayCursor(), n, overlayVisibleRows(boxH, n, 3))
 	case overlayTasks, overlayChecklist:
 		return a.modalMotion(a.ui.currentOverlay(), tasks.ModalBox(render.Rect{X: 0, Y: 1, W: sw, H: body}, newPageSnapshot(a)).H)
 	}

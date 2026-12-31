@@ -181,12 +181,13 @@ func TestPaletteFilterEnterPutsCaretAtEndForEveryKey(t *testing.T) {
 			if !h.a.ui.isOverlayInsert() {
 				t.Fatalf("leave=%s key=%s: expected insert mode", leave, key)
 			}
-			if got := h.a.ui.overlayBuffer().Cursor(); got != len("alp") {
-				t.Fatalf("leave=%s key=%s: caret=%d, want %d", leave, key, got, len("alp"))
+			f, ok := h.a.dialogFacts()
+			if !ok || f.Caret != len("alp") {
+				t.Fatalf("leave=%s key=%s: caret=%d, want %d (ok=%v)", leave, key, f.Caret, len("alp"), ok)
 			}
 			h.text("h")
-			if got := h.a.ui.overlayBuffer().String(); got != "alph" {
-				t.Fatalf("leave=%s key=%s: text=%q, want %q", leave, key, got, "alph")
+			if f, ok := h.a.dialogFacts(); !ok || f.EditText != "alph" {
+				t.Fatalf("leave=%s key=%s: text=%q, want %q (ok=%v)", leave, key, f.EditText, "alph", ok)
 			}
 		}
 	}

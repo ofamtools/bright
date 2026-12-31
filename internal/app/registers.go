@@ -225,7 +225,6 @@ func (a *App) handleRegisterPrefixKey(k keymap.Key) bool {
 		!a.sideTabsFocused() &&
 		a.ui.currentOverlay() != overlayCopyMode &&
 		a.ui.currentOverlay() != overlayAbout &&
-		a.ui.currentOverlay() != overlayHelp &&
 		a.keymap.Pending() == "" &&
 		!a.ui.isWinPrefixPending() {
 		a.regs.startAwaiting()

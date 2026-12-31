@@ -470,6 +470,10 @@ func TestRegistersInPaletteActionsAndPickerModals(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
 		a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	}
+	dialogEditText := func() string {
+		f, _ := a.dialogFacts()
+		return f.EditText
+	}
 
 	// 1. Palette insert mode: ctrl+r + register char inserts into Palette buffer and keeps Palette open in insert mode.
 	a.HandleKeyForTest(keymap.Key{Name: ":", Rune: ':'})
@@ -484,7 +488,7 @@ func TestRegistersInPaletteActionsAndPickerModals(t *testing.T) {
 	if a.ui.currentOverlay() != overlayPalette || !a.ui.isOverlayInsert() {
 		t.Fatalf("after ctrl+r a: overlay=%q insert=%v, want palette/true", a.ui.currentOverlay(), a.ui.isOverlayInsert())
 	}
-	if got := a.ui.overlayBuffer().String(); got != "palette-alpha" {
+	if got := dialogEditText(); got != "palette-alpha" {
 		t.Fatalf("Palette buffer after ctrl+r a = %q, want %q", got, "palette-alpha")
 	}
 
@@ -496,7 +500,7 @@ func TestRegistersInPaletteActionsAndPickerModals(t *testing.T) {
 	if a.ui.currentOverlay() != overlayPalette || !a.ui.isOverlayInsert() {
 		t.Fatalf("esc from nested Register Picker: overlay=%q insert=%v, want palette/true", a.ui.currentOverlay(), a.ui.isOverlayInsert())
 	}
-	if got := a.ui.overlayBuffer().String(); got != "" {
+	if got := dialogEditText(); got != "" {
 		t.Fatalf("Palette buffer after cancelled Register Picker = %q, want empty", got)
 	}
 
@@ -507,7 +511,7 @@ func TestRegistersInPaletteActionsAndPickerModals(t *testing.T) {
 	if a.ui.currentOverlay() != overlayPalette || !a.ui.isOverlayInsert() {
 		t.Fatalf("pick from nested Register Picker (insert): overlay=%q insert=%v, want palette/true", a.ui.currentOverlay(), a.ui.isOverlayInsert())
 	}
-	if got := a.ui.overlayBuffer().String(); got != "palette-alpha" {
+	if got := dialogEditText(); got != "palette-alpha" {
 		t.Fatalf("Palette buffer after ctrl+r ? pick = %q, want %q", got, "palette-alpha")
 	}
 
@@ -531,12 +535,12 @@ func TestRegistersInPaletteActionsAndPickerModals(t *testing.T) {
 	if a.ui.currentOverlay() != overlayPalette || a.ui.isOverlayInsert() {
 		t.Fatalf("after \"a p: overlay=%q insert=%v, want palette/false", a.ui.currentOverlay(), a.ui.isOverlayInsert())
 	}
-	if got := a.ui.overlayBuffer().String(); got != "palette-alpha" {
+	if got := dialogEditText(); got != "palette-alpha" {
 		t.Fatalf("Palette buffer after \"a p = %q, want %q", got, "palette-alpha")
 	}
 	clearPaletteBufferInNormal()
 	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
-	if got := a.ui.overlayBuffer().String(); got != "unnamed-gamma" {
+	if got := dialogEditText(); got != "unnamed-gamma" {
 		t.Fatalf("Palette buffer after plain p = %q, want %q", got, "unnamed-gamma")
 	}
 
@@ -548,7 +552,7 @@ func TestRegistersInPaletteActionsAndPickerModals(t *testing.T) {
 	if a.ui.currentOverlay() != overlayPalette || a.ui.isOverlayInsert() {
 		t.Fatalf("after g \" pick: overlay=%q insert=%v, want palette/false", a.ui.currentOverlay(), a.ui.isOverlayInsert())
 	}
-	if got := a.ui.overlayBuffer().String(); got != "actions-beta" {
+	if got := dialogEditText(); got != "actions-beta" {
 		t.Fatalf("Palette buffer after g \" pick = %q, want %q", got, "actions-beta")
 	}
 
@@ -559,7 +563,7 @@ func TestRegistersInPaletteActionsAndPickerModals(t *testing.T) {
 	if a.ui.currentOverlay() != overlayPalette || a.ui.isOverlayInsert() {
 		t.Fatalf("after \" ? pick: overlay=%q insert=%v, want palette/false", a.ui.currentOverlay(), a.ui.isOverlayInsert())
 	}
-	if got := a.ui.overlayBuffer().String(); got != "palette-alpha" {
+	if got := dialogEditText(); got != "palette-alpha" {
 		t.Fatalf("Palette buffer after \" ? pick = %q, want %q", got, "palette-alpha")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"}) // close Palette
@@ -574,8 +578,8 @@ func TestRegistersInPaletteActionsAndPickerModals(t *testing.T) {
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
 	a.HandleKeyForTest(keymap.Key{Name: "b", Rune: 'b'})
-	if a.ui.currentOverlay() != overlayActions || !a.ui.isOverlayInsert() || a.ui.overlayBuffer().String() != "actions-beta" {
-		t.Fatalf("Actions after ctrl+r b: overlay=%q insert=%v buf=%q", a.ui.currentOverlay(), a.ui.isOverlayInsert(), a.ui.overlayBuffer().String())
+	if a.ui.currentOverlay() != overlayActions || !a.ui.isOverlayInsert() || dialogEditText() != "actions-beta" {
+		t.Fatalf("Actions after ctrl+r b: overlay=%q insert=%v buf=%q", a.ui.currentOverlay(), a.ui.isOverlayInsert(), dialogEditText())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
 	a.HandleKeyForTest(keymap.Key{Name: "?", Rune: '?'})

@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/page/reply"
 	"ofam.dev/mabuchii/internal/render"
 )
@@ -74,6 +75,9 @@ func (a *App) paneAlive(id string) bool {
 func (a *App) reloadCache() {
 	a.ui.forgetLoaded()
 	a.refreshCacheIfNeeded()
+	if cur := a.ui.currentOverlay(); (cur == overlayHelp || cur == overlayActions || cur == overlayPalette) && a.over.dialogOpen() {
+		a.tellOpenModal(picker.Refresh())
+	}
 }
 
 // replyHost is the record whose own list the current page shows, if it shows one.

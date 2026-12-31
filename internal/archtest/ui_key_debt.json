@@ -17,7 +17,7 @@
   "internal/app/marks_bulk.go": 2,
   "internal/app/message_window.go": 2,
   "internal/app/modal_filter.go": 1,
-  "internal/app/overlays.go": 4,
+  "internal/app/overlays.go": 1,
   "internal/app/page_pins.go": 2,
   "internal/app/pickers.go": 6,
   "internal/app/project_capture.go": 1,

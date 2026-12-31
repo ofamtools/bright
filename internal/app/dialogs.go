@@ -92,7 +92,10 @@ func (s *dialogStack) over(under overlayKind, insert bool) {
 	s.under, s.underInsert = under, insert
 }
 
+func (s *dialogStack) underOverlay() overlayKind { return s.under }
+
 func (h *pageHost) dialogsOver(under overlayKind, insert bool) { h.dialogs.over(under, insert) }
+func (h *pageHost) dialogsUnder() overlayKind                  { return h.dialogs.underOverlay() }
 
 func (s *dialogStack) reset(d dialog) {
 	s.open = []dialog{d}
@@ -177,6 +180,10 @@ func isPreservedModal(kind overlayKind) bool {
 	return kind == overlayAbout || kind == overlayTasks || kind == overlayToday || kind == overlayChecklist
 }
 
+func isPickerOverlay(kind overlayKind) bool {
+	return kind == overlayPicker || kind == overlayHelp || kind == overlayActions || kind == overlayPalette
+}
+
 func (a *App) showDialog(d dialog, nest bool) {
 	cur := a.ui.currentOverlay()
 	if d.kind() == overlayForm {
@@ -201,7 +208,11 @@ func (a *App) showDialog(d dialog, nest bool) {
 	} else {
 		a.hosted.resetDialog(d)
 	}
-	a.ui.setOverlay(d.kind())
+	if under := a.hosted.dialogsUnder(); isPreservedModal(under) {
+		a.ui.showOverlays(under, d.kind())
+	} else {
+		a.ui.setOverlay(d.kind())
+	}
 	box := a.ui.modalBox(a.chrome.modalBounds())
 	a.tellOpenModal(page.Settle{W: box.W, H: box.H, Scrolloff: a.ui.scrolloff()})
 }
@@ -286,7 +297,7 @@ func (a *App) startsInFilter(id string, asked bool, n int) bool {
 }
 
 func (a *App) refreshRevealedPicker() {
-	if a.ui.currentOverlay() == overlayPicker && a.over.dialogOpen() {
+	if isPickerOverlay(a.ui.currentOverlay()) && a.over.dialogOpen() {
 		a.refreshCacheIfNeeded()
 		a.tellOpenModal(picker.Refresh())
 	}
@@ -303,13 +314,10 @@ func (a *App) openCommandList(kind overlayKind) {
 
 func (a *App) openFlatList(kind overlayKind) {
 	if kind == overlayHelp {
-		a.ui.setOverlay(overlayHelp)
-		a.ui.setOverlayInsert(false)
-		a.ui.resetOverlayIndex()
+		a.openHelpModal()
 		return
 	}
-	a.ui.openCommandList(kind)
-	a.ui.setOverlayInsert(a.startsInFilter("picker."+string(kind), true, len(a.overlayActionsList(a.currentFacts()))))
+	a.openCommandModal(kind)
 }
 
 // dialogMode is the mode of a modal's keys.
@@ -439,7 +447,7 @@ func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(p
 }
 
 func (a *App) closePicker() {
-	for a.ui.currentOverlay() == overlayPicker && a.over.dialogOpen() {
+	for isPickerOverlay(a.ui.currentOverlay()) && a.over.dialogOpen() {
 		a.closeModal()
 	}
 }
@@ -597,7 +605,11 @@ func (o *overlays) activeDropdownPage() (*form.Dropdown, bool) {
 }
 
 func (o *overlays) activePickerPage() (*picker.Page, bool) {
-	p, ok := o.openModalPage(overlayPicker)
+	kind := o.ui.currentOverlay()
+	if !isPickerOverlay(kind) {
+		return nil, false
+	}
+	p, ok := o.openModalPage(kind)
 	pk, is := p.(*picker.Page)
 	return pk, ok && is
 }

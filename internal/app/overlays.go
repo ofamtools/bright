@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -9,7 +8,6 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
-	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
@@ -252,12 +250,12 @@ func windowLine(text string, cursor, width int) (string, int) {
 	return render.WindowLine(text, cursor, width)
 }
 
-// focusedRecordScopeHeader builds the 2-line left-gutter label for the THIS RECORD group:
+// focusedRecordScopeHeaderFor builds the scope-group header label for THIS RECORD:
 // line 1 is "<glyph> <human title>" and line 2 is the noun name.
-func (a *App) focusedRecordScopeHeader(pal render.Palette) recordScopeHeader {
+func (a *App) focusedRecordScopeHeaderFor(kind overlayKind, pal render.Palette) recordScopeHeader {
 	var rec domain.Record
 	ok := false
-	if a.ui.currentOverlay() == overlayActions && a.dots.HasFocus() {
+	if kind == overlayActions && a.dots.HasFocus() {
 		rec, ok = a.dotActionTarget()
 	}
 	if !ok {
@@ -282,136 +280,12 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	if a.drawHostedModal(r, pal) {
 		return
 	}
-	curOverlay := a.ui.currentOverlay()
-	switch curOverlay {
+	switch a.ui.currentOverlay() {
 	case overlayCopyMode:
 		a.drawCopyMode(r, pal)
-		return
 	case overlayAbout:
 		a.drawAboutModal(r, pal)
-		return
 	}
-	frame := a.chrome.openModalFrame(r, pal)
-	x, iw := frame.innerX(), frame.innerW()
-	startMode := a.pickerConfig("picker." + string(curOverlay)).StartMode()
-
-	switch curOverlay {
-	case overlayPalette, overlayActions:
-		isActions := curOverlay == overlayActions
-		title := "Command Palette — All Actions (:)"
-		if isActions {
-			title = "Contextual Actions — This Record · This Page · Global (;)"
-			if !a.ui.settingBool("ui.actions_show_global", true) {
-				title = "Contextual Actions — This Record · This Page (;)"
-			}
-			if dot, ok := a.dots.Focused(); ok {
-				title = "Contextual Actions · " + dot.Label + " (;)"
-			}
-		}
-		entries := a.overlayActionItems(facts)
-		cur := clampIdx(a.ui.overlayIndex(), len(entries))
-		totalActions := len(a.catalog.All())
-		if isActions && strings.TrimSpace(a.ui.overlayBuffer().String()) == "" {
-			totalActions = len(entries)
-		} else if isActions {
-			totalActions = -1
-		}
-		frame.drawTitle(title, 14)
-		snap := newPageSnapshot(a)
-		a.chrome.drawModalFilterBar(x, frame.cursorY(), iw, "INSERT", a.ui.isOverlayInsert(), a.ui.overlayBuffer(), len(entries), totalActions, picker.FilterModeKey(snap, a.ui.isOverlayInsert()), pal)
-		if len(entries) > 0 && a.ui.settingBool("ui.command_target", true) {
-			a.drawCommandTarget(x, frame.cursorY()+1, iw, entries[cur].spec, pal)
-		}
-		frame.advance(2)
-
-		previewH := frame.previewHeight(len(entries), 15, 4)
-		maxRows := frame.bodyRows(previewH)
-		keysFirst := a.ui.settingBool("ui.command_keys_first", true)
-		match := a.search.paletteMatcher()
-		showScopes := a.actionsShowScopes(curOverlay)
-		recHdr := a.focusedRecordScopeHeader(pal)
-		if showScopes {
-			a.drawActionsGroupedRows(frame, entries, cur, maxRows, facts, recHdr, keysFirst, match, pal)
-		} else {
-			start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.ui.scrolloff())
-			frame.drawRows(start, len(entries), cur, maxRows, func(i, rowX, rowW, y int, bg vt.Color) {
-				a.drawActionRow(entries[i], rowX, rowW, y, bg, keysFirst, false, match, pal)
-			})
-		}
-		if previewH > 0 {
-			entry := entries[cur]
-			sp := entry.spec
-			head := sp.ID
-			if lbl := keymap.ScopeLabel(entry.scope); lbl != "" && (isActions || showScopes) {
-				head += " · " + lbl
-			} else if sp.Mode != "" {
-				head += " · " + sp.Mode
-			}
-			if entry.key != "" {
-				head += " · key " + entry.key
-			}
-			plines := render.Wrap(sp.Title, iw)
-			if sp.Description != "" {
-				plines = append(plines, render.Wrap(sp.Description, iw)...)
-			}
-			frame.drawPreview(previewH, head, plines)
-		}
-		if a.ui.isOverlayInsert() {
-			frame.drawFooter(picker.StartLabel(startMode, true) + page.FormatKeyHint(snap, " · ",
-				page.KeyHint{Key: "↑↓/ctrl+n/p", Label: "move"},
-				page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode (fuzzy/substr/regex/exact/facet)"},
-				page.KeyHint{Key: "enter/esc", Label: "normal, then enter run"},
-			))
-		} else {
-			frame.drawFooter(picker.StartLabel(startMode, false) + page.FormatKeyHint(snap, " · ",
-				page.KeyHint{Action: "picker.toggle_noun_view", Mode: "picker", Label: "by noun"},
-				page.KeyHint{Key: "j/k/gg/G", Label: "move"},
-				page.KeyHint{Key: "i or /", Label: "filter"},
-				page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "picker", Label: "mode"},
-				page.KeyHint{Key: "enter", Label: "run"},
-				page.KeyHint{Key: "esc", Label: "close"},
-			))
-		}
-
-	case overlayHelp:
-		facts.MajorMode = a.ui.currentMajorMode()
-		frame.drawTitle("Contextual Help — This Record · This Page · Global (?) · alt+k mark", 14)
-		recLbl := "none"
-		if rec, ok := a.focusedRecord(); ok {
-			recLbl = rec.Kind
-			if title := rec.Title(); title != rec.ID {
-				recLbl += " · " + render.Truncate(title, 24)
-			}
-		}
-		frame.drawSubtitle(fmt.Sprintf("Page: %s/%s · Record: %s · Major: %s · Minor: %s", facts.Page, a.focusSection(facts, false), recLbl, facts.MajorMode, cmp.Or(strings.Join(facts.MinorModes, ", "), "none")), pal.Emerald)
-		frame.advance(1)
-		entries := a.helpEntries(facts)
-		cur := clampIdx(a.ui.overlayIndex(), len(entries))
-		previewH := frame.previewHeight(len(entries), 15, 3)
-		maxRows := frame.bodyRows(previewH)
-		showScopes := iw >= 56
-		recHdr := a.focusedRecordScopeHeader(pal)
-		if a.ui.settingBool(domain.HelpGroupByModeSetting, true) {
-			a.drawHelpByModeRows(frame, entries, cur, maxRows, recHdr, pal)
-		} else {
-			start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.ui.scrolloff())
-			frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, recHdr, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
-				a.drawHelpBindingRow(entries[i].binding, rowX, rowW, y, bg, true, pal)
-			})
-		}
-		if previewH > 0 {
-			entry := entries[cur]
-			b := entry.binding
-			head := fmt.Sprintf("%s  ·  %s  ·  %s  ·  [%s]", b.Key, b.Action, keymap.ScopeLabel(entry.scope), b.Mode)
-			desc := a.bindingLabel(b)
-			if sp, ok := a.catalog.Get(b.Action); ok && sp.Description != "" {
-				desc = sp.Title + " — " + sp.Description
-			}
-			frame.drawPreview(previewH, head, render.Wrap(desc, iw))
-		}
-		frame.drawFooter(picker.StartLabel(startMode, false) + "tab by noun · j/k/gg/G/ctrl+d/u scroll · esc close")
-	}
-	a.drawPrefix(frame.rect(), pal)
 }
 
 // drawPrefix shows a count, chord, register prefix, or ctrl+x insert sub-mode over the footer of a modal.
@@ -456,57 +330,8 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 	if a.modalKey(k.Name, a.ui.dialogMode()) {
 		return
 	}
-	curOverlay := a.ui.currentOverlay()
-	switch curOverlay {
+	switch curOverlay := a.ui.currentOverlay(); curOverlay {
 	case overlayTasks, overlayChecklist:
 		a.hostedModalKey(curOverlay, k.Name, a.ui.dialogMode())
-		return
-	case overlayHelp:
-		if modalTrapKey(k, false, nil, func() { a.ui.setOverlay(overlayNone) }) {
-			return
-		}
-		if k.Name == "q" || k.Name == "?" {
-			a.ui.setOverlay(overlayNone)
-		}
-	case overlayPalette, overlayActions:
-		if modalTrapKey(k, a.ui.isOverlayInsert(), func() { a.ui.setOverlayInsert(false) }, a.ui.closeToOverlayUnder) {
-			return
-		}
-		facts := a.currentFacts()
-		items := a.overlayActionsList(facts)
-		if k.Name == "enter" {
-			if len(items) > 0 {
-				chosen := items[clampIdx(a.ui.overlayIndex(), len(items))]
-				useDot := curOverlay == overlayActions && a.dots.HasFocus()
-				under := a.ui.takeOverlayUnder()
-				nextOverlay := under
-				if strings.HasPrefix(chosen.ID, "ui.page.") || strings.HasPrefix(chosen.ID, "ui.nav.") || chosen.ID == "ui.tasks.modal" || chosen.ID == "ui.today.modal" || chosen.ID == "checklist.new_modal" {
-					nextOverlay = overlayNone
-				}
-				a.ui.setOverlay(nextOverlay)
-				defer a.ui.leaveModalOnPageChange(nextOverlay, a.ui.currentPage())
-				if useDot {
-					target, ok := a.dotActionTarget()
-					if !ok {
-						a.ui.setStatus("Dot target no longer exists", true)
-						return
-					}
-					a.paletteActionForTarget(chosen, target, true)
-				} else {
-					a.paletteAction(chosen)
-				}
-			}
-			return
-		}
-		if a.ui.isOverlayInsert() {
-			return
-		}
-		switch k.Name {
-		case "i", "a", "A", "/":
-			a.ui.overlayBuffer().ApplyReadline("end")
-			a.ui.setOverlayInsert(true)
-		case "q":
-			a.ui.closeToOverlayUnder()
-		}
 	}
 }
