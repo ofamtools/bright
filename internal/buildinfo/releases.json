@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.383","since":"v0.3.382",
+"settings":[
+{"what":"new","now":{"id":"ui.chrome_key_hints","title":"Container & Chrome Key Hints","value":true}}
+]},
 {"version":"v0.3.382","since":"v0.3.381",
 "keys":[
 {"what":"new","now":{"id":"bind.trait.form.next","title":"next field","action":"ui.page.command","key":"tab","mode":"minor.trait.form","when":"formActive==true"}}
