@@ -1,4 +1,48 @@
 [
+{"version":"v0.3.345","since":"v0.3.344",
+"keys":[
+{"what":"new","now":{"id":"bind.dirty.agent","title":"open its pane","action":"ui.page.command","key":"a","mode":"minor.page.dirty","when":"focusedKind==worktree || !hasFocus"}}
+,{"what":"new","now":{"id":"bind.dirty.back","title":"back","action":"ui.page.command","key":"backspace","mode":"minor.page.dirty","when":"oneTree==true"}}
+,{"what":"new","now":{"id":"bind.dirty.lane","title":"open its lane","action":"ui.page.command","key":"v","mode":"minor.page.dirty","when":"focusedKind==worktree || !hasFocus"}}
+,{"what":"new","now":{"id":"bind.dirty.next_view","title":"next view","action":"ui.page.command","key":"tab","mode":"minor.page.dirty"}}
+,{"what":"new","now":{"id":"bind.dirty.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.dirty","when":"focusedKind==worktree && !dotFocused || !hasFocus && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.dirty.previous_view","title":"previous view","action":"ui.page.command","key":"backtab","mode":"minor.page.dirty"}}
+,{"what":"new","now":{"id":"bind.dirty.refresh","title":"read again","action":"ui.page.command","key":"r","mode":"minor.page.dirty","when":"focusedKind==worktree || !hasFocus"}}
+,{"what":"new","now":{"id":"bind.dirty.scroll_down","title":"scroll down","action":"ui.page.command","key":"J","mode":"minor.page.dirty","when":"oneTree==true"}}
+,{"what":"new","now":{"id":"bind.dirty.scroll_up","title":"scroll up","action":"ui.page.command","key":"K","mode":"minor.page.dirty","when":"oneTree==true"}}
+,{"what":"new","now":{"id":"bind.dirty.task","title":"open its task","action":"ui.page.command","key":"t k","mode":"minor.page.dirty"}}
+,{"what":"new","now":{"id":"bind.pull.back","title":"back","action":"ui.page.command","key":"backspace","mode":"minor.page.pull"}}
+,{"what":"new","now":{"id":"bind.pull.new","title":"new commits only","action":"ui.page.command","key":"N","mode":"minor.page.pull","when":"focusedKind==pr && !finding || !hasFocus && !finding"}}
+,{"what":"new","now":{"id":"bind.pull.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.pull","when":"focusedKind==pr && !dotFocused || !hasFocus && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.pull.read","title":"read again","action":"ui.page.command","key":"R","mode":"minor.page.pull","when":"focusedKind==pr || !hasFocus"}}
+,{"what":"new","now":{"id":"bind.queues.close_entry","title":"close entry","action":"ui.page.command","key":"x","mode":"minor.page.queues","when":"on==queue_entry && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.queues.diff","title":"diff","action":"ui.page.command","key":"d","mode":"minor.page.queues","when":"on==queue_entry && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.queues.hand_in_again","title":"hand in again","action":"ui.page.command","key":"n","mode":"minor.page.queues","when":"on==queue_entry && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.queues.hold","title":"hold or go on","action":"ui.page.command","key":"H","mode":"minor.page.queues","when":"view==queue && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.queues.next_queue","title":"next queue","action":"ui.page.command","key":"tab","mode":"minor.page.queues","when":"view==queue && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.queues.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.queues","when":"!dotFocused"}}
+,{"what":"new","now":{"id":"bind.queues.previous_queue","title":"previous queue","action":"ui.page.command","key":"backtab","mode":"minor.page.queues","when":"view==queue && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.queues.steps","title":"steps","action":"ui.page.command","key":"e","mode":"minor.page.queues","when":"view==queue && !dotFocused || view==queue_entry && !dotFocused || view==run && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.release.agent","title":"open agent","action":"ui.page.command","key":"v","mode":"minor.page.release","when":"atWork==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.release.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.release","when":"!dotFocused"}}
+,{"what":"new","now":{"id":"bind.release.run","title":"run","action":"ui.page.command","key":"r","mode":"minor.page.release","when":"on==thing && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.release.setting","title":"its setting","action":"ui.page.command","key":"S","mode":"minor.page.release","when":"on==change && !dotFocused || on==thing && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.release.toggle","title":"toggle","action":"ui.page.command","key":"space","mode":"minor.page.release","when":"on==thing && !dotFocused || on==more && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.release.try","title":"try it","action":"ui.page.command","key":"t y","mode":"minor.page.release","when":"on==change && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.system.act","title":"stop or free","action":"ui.page.command","key":"x","mode":"minor.page.system","when":"!hasFocus"}}
+,{"what":"new","now":{"id":"bind.system.enter_rows","title":"to the list","action":"ui.page.command","key":"enter","mode":"minor.page.system","when":"side==parts && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.system.filter","title":"filter","action":"ui.page.command","key":"f","mode":"minor.page.system","when":"!hasFocus"}}
+,{"what":"new","now":{"id":"bind.system.fold","title":"open or close","action":"ui.page.command","key":"enter","mode":"minor.page.system","when":"side==rows && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.system.in","title":"open or list","action":"ui.page.command","key":"l","mode":"minor.page.system","when":"side==parts || side==rows"}}
+,{"what":"new","now":{"id":"bind.system.in_arrow","title":"open or list","action":"ui.page.command","key":"right","mode":"minor.page.system","when":"side==parts || side==rows"}}
+,{"what":"new","now":{"id":"bind.system.measure","title":"measure again","action":"ui.page.command","key":"r","mode":"minor.page.system","when":"!hasFocus"}}
+,{"what":"new","now":{"id":"bind.system.out","title":"close or parts","action":"ui.page.command","key":"h","mode":"minor.page.system","when":"side==parts || side==rows"}}
+,{"what":"new","now":{"id":"bind.system.out_arrow","title":"close or parts","action":"ui.page.command","key":"left","mode":"minor.page.system","when":"side==parts || side==rows"}}
+,{"what":"new","now":{"id":"bind.system.pane","title":"open pane","action":"ui.page.command","key":"a","mode":"minor.page.system","when":"!hasFocus"}}
+,{"what":"new","now":{"id":"bind.system.side","title":"parts or rows","action":"ui.page.command","key":"tab","mode":"minor.page.system"}}
+,{"what":"new","now":{"id":"bind.system.side_back","title":"parts or rows","action":"ui.page.command","key":"backtab","mode":"minor.page.system"}}
+,{"what":"new","now":{"id":"bind.system.trim","title":"trim","action":"ui.page.command","key":"t r","mode":"minor.page.system"}}
+]},
 {"version":"v0.3.344","since":"v0.3.343",
 "settings":[
 {"what":"new","now":{"id":"ui.slanted_progress_bars","title":"Slanted Progress Bars","value":true}}

@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.345",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave 5A: migrate 8 KeysFirst pages to minor.page.* bindings (-8 KeysFirst, -71 pageKeys)",
+  "changes": [
+    {
+      "text": "SSOT Wave 5A: migrate 8 KeysFirst pages to minor.page.* bindings (-8 KeysFirst, -71 pageKeys)",
+      "look": "Migrates helpers, pull, queues, onerelease, system, dirty, themepick, and colorpick off KeysFirst into minor.page.* bindings with identical keys and behavior."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.344",
   "date": "2026-12-31",
   "summary": "Unify Lanes, Releases, and Checklists progress bars with Dashboard slanted style",
