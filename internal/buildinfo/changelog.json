@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.374",
+  "date": "2026-12-31",
+  "summary": "Rename runtime paths, env vars, setup, release scripts & DB migration to mabuchii (Wave B1)",
+  "changes": [
+    {
+      "text": "Rename runtime paths, env vars, setup, release scripts & DB migration to mabuchii (Wave B1)",
+      "look": "Bumps o-agentkit v0.4.1 & o-hostkit v0.5.1, switches runtime paths/sockets/env vars/setup/scripts/CI to mabuchii/MABUCHII_*, and adds an idempotent DB migration for existing databases."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.373",
   "date": "2026-12-31",
   "summary": "Fix remaining CI failures (Other Packages, App Parts 1 & 3, and 6 production bugs)",
