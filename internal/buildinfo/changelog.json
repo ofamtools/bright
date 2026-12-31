@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.341",
+  "date": "2026-12-31",
+  "summary": "Extract Wave 5B2 libraries (mux, gitwork)",
+  "changes": [
+    {
+      "text": "Extract Wave 5B2 libraries (mux, gitwork)",
+      "look": "Replaces internal/mux and internal/gitwork with thin Bright adapters over o-term v0.3.0 and o-gitkit v0.2.0, deleting ~10k LOC with identical behavior and keys."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.340",
   "date": "2026-12-31",
   "summary": "Extract Wave 5A libraries (webauth/tls, dedup, motion/nearest/md, kittyimage, github)",
