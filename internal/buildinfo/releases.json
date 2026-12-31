@@ -1,4 +1,27 @@
 [
+{"version":"v0.3.322","since":"v0.3.321",
+"keys":[
+{"what":"new","now":{"id":"bind.agent_tasks.filter","title":"next filter","action":"ui.page.command","key":"tab","mode":"minor.page.agent_tasks","when":"page==agent_tasks"}}
+,{"what":"new","now":{"id":"bind.agent_tasks.filter_back","title":"previous filter","action":"ui.page.command","key":"backtab","mode":"minor.page.agent_tasks","when":"page==agent_tasks"}}
+,{"what":"new","now":{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.agent_tasks.open_turn","title":"open turn","action":"ui.page.command","key":"o","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.agent_tasks.quick_filter","title":"filter","action":"ui.page.command","key":"f","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.agent_tasks.read","title":"toggle read","action":"ui.page.command","key":"U","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.agent_tasks.reply","title":"reply","action":"ui.page.command","key":"r","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.agent_tasks.scroll_down","title":"scroll down","action":"ui.page.command","key":"J","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.agent_tasks.scroll_up","title":"scroll up","action":"ui.page.command","key":"K","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.agent_tasks.sort","title":"sort","action":"ui.page.command","key":"s","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.agent_tasks_page","title":"Agent Tasks Page","value":true}}
+,{"what":"new","now":{"id":"ui.dashboard_agent_tasks_source","title":"Dashboard Agent Tasks Box","value":"agent_tasks"}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.page.agent_tasks","title":"Open Agent tasks"}}
+],
+"pages":[
+{"what":"new","now":{"id":"agent_tasks","title":"Agent tasks"}}
+]},
 {"version":"v0.3.321","since":"v0.3.320"},
 {"version":"v0.3.320","since":"v0.3.319"},
 {"version":"v0.3.319","since":"v0.3.318",

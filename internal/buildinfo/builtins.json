@@ -1,8 +1,18 @@
-{"version":"v0.3.321",
+{"version":"v0.3.322",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity","when":"page==activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"page==activity && disabled==true"}
 ,{"id":"bind.activity.next","title":"next category","action":"ui.page.command","key":"tab","mode":"minor.page.activity","when":"page==activity"}
+,{"id":"bind.agent_tasks.filter","title":"next filter","action":"ui.page.command","key":"tab","mode":"minor.page.agent_tasks","when":"page==agent_tasks"}
+,{"id":"bind.agent_tasks.filter_back","title":"previous filter","action":"ui.page.command","key":"backtab","mode":"minor.page.agent_tasks","when":"page==agent_tasks"}
+,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}
+,{"id":"bind.agent_tasks.open_turn","title":"open turn","action":"ui.page.command","key":"o","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}
+,{"id":"bind.agent_tasks.quick_filter","title":"filter","action":"ui.page.command","key":"f","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}
+,{"id":"bind.agent_tasks.read","title":"toggle read","action":"ui.page.command","key":"U","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}
+,{"id":"bind.agent_tasks.reply","title":"reply","action":"ui.page.command","key":"r","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}
+,{"id":"bind.agent_tasks.scroll_down","title":"scroll down","action":"ui.page.command","key":"J","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}
+,{"id":"bind.agent_tasks.scroll_up","title":"scroll up","action":"ui.page.command","key":"K","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}
+,{"id":"bind.agent_tasks.sort","title":"sort","action":"ui.page.command","key":"s","mode":"minor.page.agent_tasks","when":"page==agent_tasks && focusedKind==agent_task || page==agent_tasks && !hasFocus"}
 ,{"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_open","title":"expand tree","action":"checklist_item.fold","key":"z o","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -740,6 +750,7 @@
 ,{"id":"ui.actions_show_global","title":"Contextual Actions Include Global","value":true}
 ,{"id":"ui.actions_show_related","title":"Contextual Actions Include Related Records","value":true}
 ,{"id":"ui.activity_page","title":"Enable Activity & Background History Page","value":true}
+,{"id":"ui.agent_tasks_page","title":"Agent Tasks Page","value":true}
 ,{"id":"ui.agents_collapse_dispatched_panes","title":"Collapse Dispatched Panes Into Stages","value":false}
 ,{"id":"ui.agents_dock_scope","title":"Agents Dock Scope","value":"all_active"}
 ,{"id":"ui.agents_focus_strip","title":"Agents Focus Strip","value":"dots"}
@@ -790,6 +801,7 @@
 ,{"id":"ui.copy_mode_inline","title":"Inline Terminal Copy Mode","value":true}
 ,{"id":"ui.custom_page_keys","title":"Custom Pages Take Keys","value":true}
 ,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
+,{"id":"ui.dashboard_agent_tasks_source","title":"Dashboard Agent Tasks Box","value":"agent_tasks"}
 ,{"id":"ui.dashboard_checklist_bars","title":"Dashboard Checklist Progress Bars","value":true}
 ,{"id":"ui.dashboard_helpers_page_size","title":"Dashboard Helpers Per Page","value":3}
 ,{"id":"ui.dashboard_links_include_documents","title":"Documents in Dashboard Links","value":false}
@@ -1644,6 +1656,7 @@
 ,{"id":"ui.nav.forward","title":"Navigate history forward","key":"g >"}
 ,{"id":"ui.nav.jump_unread","title":"Jump to Unread in Nav"}
 ,{"id":"ui.page.activity","title":"Open Activity & Background History","key":"g x"}
+,{"id":"ui.page.agent_tasks","title":"Open Agent tasks"}
 ,{"id":"ui.page.audio","title":"Open Audio & Media Control Center","key":"g &"}
 ,{"id":"ui.page.branches","title":"Open Compare","key":"g G"}
 ,{"id":"ui.page.by_pane","title":"Open Panes"}
@@ -1790,6 +1803,7 @@
 ,{"id":"releases","title":"Releases"}
 ,{"id":"release_timing","title":"Release timing"}
 ,{"id":"qa_review","title":"QA Review"}
+,{"id":"agent_tasks","title":"Agent tasks"}
 ,{"id":"topics","title":"Topics"}
 ,{"id":"prs","title":"Pull requests"}
 ,{"id":"noise","title":"うるさい"}

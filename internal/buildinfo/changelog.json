@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.322",
+  "date": "2026-12-30",
+  "summary": "AgentTask Wave 2: 3-section Agent Tasks page & Dashboard wiring",
+  "changes": [
+    {
+      "text": "AgentTask Wave 2: 3-section Agent Tasks page & Dashboard wiring",
+      "look": "Added the full-CRUD Agent Tasks page (the list is the requests; nested in each are Context+Evidence with highlighted spans and Agent Status Updates leading with the status badge) and wired Dashboard's"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.321",
   "date": "2026-12-30",
   "summary": "Dashboard: slanted parallelogram progress bars (▰/▱)",
