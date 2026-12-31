@@ -24,6 +24,9 @@ func openTestStore(t *testing.T) *store.Store {
 	if err := store.SeedDefaults(context.Background(), st); err != nil {
 		t.Fatalf("seed defaults: %v", err)
 	}
+	if _, err := st.Patch(t.Context(), domain.Ref{Kind: "setting", ID: "helpers.stagger_sec"}, map[string]any{"value": 0}); err != nil {
+		t.Fatal(err)
+	}
 	return st
 }
 

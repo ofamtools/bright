@@ -23,6 +23,7 @@ func openSummaryTestStore(t *testing.T) *store.Store {
 	if err := store.SeedDefaults(context.Background(), st); err != nil {
 		t.Fatalf("seed defaults: %v", err)
 	}
+	setSummarySetting(t, st, "helpers.stagger_sec", 0)
 	return st
 }
 

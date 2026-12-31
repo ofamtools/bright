@@ -36,6 +36,24 @@
       "value": "claude,gemini,antigravity,omp",
       "valueType": "string"
     },
+    "helpers.stagger_sec": {
+      "category": "agents",
+      "description": "Seconds between helper starts, including the initial spacing of periodic helpers. Set to 0 to start without waiting.",
+      "min": 0,
+      "title": "Helpers: Seconds Between Starts",
+      "unit": "seconds",
+      "value": 60,
+      "valueType": "int"
+    },
+    "helpers.stagger_overlap_sec": {
+      "category": "agents",
+      "description": "Seconds between starts when another helper is still running or the call had to queue behind another waiting helper.",
+      "min": 0,
+      "title": "Helpers: Seconds Between Overlapping Starts",
+      "unit": "seconds",
+      "value": 45,
+      "valueType": "int"
+    },
     "ui.helpers_page": {
       "category": "navigation",
       "description": "Show the Helpers page (every AI call that Bright makes by itself) in the page picker, the page pins and the tabs. Off: only the palette opens it.",

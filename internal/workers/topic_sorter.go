@@ -81,7 +81,9 @@ func (t *TopicSorter) SetAsker(fn TopicAsker) {
 func (t *TopicSorter) ResetRest() { t.rests = time.Time{} }
 
 // Start begins periodic background topic sorting.
-func (t *TopicSorter) Start() { go t.run() }
+func (t *TopicSorter) Start() { t.startAfter(0) }
+
+func (t *TopicSorter) startAfter(delay time.Duration) { go t.run(delay) }
 
 // Stop shuts down the background loop and waits for it to finish.
 func (t *TopicSorter) Stop() {
@@ -89,8 +91,11 @@ func (t *TopicSorter) Stop() {
 	<-t.done
 }
 
-func (t *TopicSorter) run() {
+func (t *TopicSorter) run(delay time.Duration) {
 	defer close(t.done)
+	if waitForStart(t.life, delay) != nil {
+		return
+	}
 	tick := time.NewTicker(sortTopicsEvery)
 	defer tick.Stop()
 	for {

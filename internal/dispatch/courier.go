@@ -76,8 +76,7 @@ func (c *Courier) Stop() {
 
 func (c *Courier) run() {
 	defer close(c.done)
-	c.topics.Start()
-	c.sums.Start()
+	workers.StartHelpers(context.Background(), c.store, c.topics, c.sums)
 	c.mains.start()
 	tick := time.NewTicker(courierEvery)
 	defer tick.Stop()

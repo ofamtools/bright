@@ -116,6 +116,7 @@ func newMessageRig(t *testing.T) *messageRig {
 	r.d = New(st, catalog.NewDefault(), r.desk, nil)
 	r.d.SetOwner(func() bool { return r.owner })
 	r.courier = r.d.newCourier(r.desk)
+	r.set("setting", "helpers.stagger_sec", "value", 0)
 	r.set("setting", domain.MessageQueueSetting, "value", domain.QueueAsk)
 	return r
 }

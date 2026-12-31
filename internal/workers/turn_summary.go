@@ -46,7 +46,9 @@ func NewTurnSummarizer(st *store.Store) *TurnSummarizer {
 func (t *TurnSummarizer) ResetRest() { t.rests = time.Time{} }
 
 // Start begins periodic background summarization.
-func (t *TurnSummarizer) Start() { go t.run() }
+func (t *TurnSummarizer) Start() { t.startAfter(0) }
+
+func (t *TurnSummarizer) startAfter(delay time.Duration) { go t.run(delay) }
 
 // Stop shuts down the background loop and waits for it to finish.
 func (t *TurnSummarizer) Stop() {
@@ -54,8 +56,11 @@ func (t *TurnSummarizer) Stop() {
 	<-t.done
 }
 
-func (t *TurnSummarizer) run() {
+func (t *TurnSummarizer) run(delay time.Duration) {
 	defer close(t.done)
+	if waitForStart(t.life, delay) != nil {
+		return
+	}
 	tick := time.NewTicker(summarizeEvery)
 	defer tick.Stop()
 	for {
