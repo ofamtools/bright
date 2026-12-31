@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.398",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave E1: live keymap hints in bypane, result, runs, and focus (-68 ui_key_debt)",
+  "changes": [
+    {
+      "text": "SSOT Wave E1: live keymap hints in bypane, result, runs, and focus (-68 ui_key_debt)",
+      "look": "Replaces 68 hardcoded UI key hint strings with live keymap lookups across bypane, result, runs, and focus so rebinding keys updates hints automatically."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.397",
   "date": "2026-12-31",
   "summary": "SSOT Wave D1: eliminate all 12 kindOpen debt sites (12 -> 0)",
