@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.290","since":"v0.3.289"},
 {"version":"v0.3.289","since":"v0.3.288",
 "settings":[
 {"what":"new","now":{"id":"store.undo_max_nodes","title":"Maximum undo entries","value":500}}
