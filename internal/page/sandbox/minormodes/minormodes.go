@@ -215,6 +215,8 @@ func BuildSections(s page.Snapshot, all []audit.Binding) []Section {
 			} else {
 				defaultComp = "Page " + rest + " (page-scoped)"
 			}
+		} else if trait, isTrait := strings.CutPrefix(m, "minor.trait."); isTrait {
+			defaultComp = "Trait " + trait + " (reusable component)"
 		}
 		row := Row{
 			Kind: "mode", Mode: m, Key: m, Scope: scope,
@@ -440,8 +442,11 @@ func formatOverlapSummary(bs []audit.Binding) string {
 func LineValues(r Row) []value.Field {
 	st, tone, bTone := "MODE", "amber", "dim"
 	isPage := strings.HasPrefix(r.Mode, "minor.page.")
+	isTrait := strings.HasPrefix(r.Mode, "minor.trait.")
 	if r.Kind == "mode" && isPage {
 		st, tone = "PAGE", "cyan"
+	} else if r.Kind == "mode" && isTrait {
+		st, tone = "TRAIT", "violet"
 	}
 	switch r.Overlap {
 	case OverlapClash:

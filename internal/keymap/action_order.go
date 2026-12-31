@@ -49,6 +49,12 @@ func (c ActionContext) place(sp catalog.ActionSpec) (Scope, int, bool) {
 		}
 		return ScopeOther, 0, c.Others
 	}
+	if IsTraitMinorMode(sp.Mode) {
+		if slices.Contains(c.OwnModes, sp.Mode) && EvalWhen(sp.When, c.Facts) {
+			return ScopePage, 1, true
+		}
+		return ScopeOther, 0, c.Others
+	}
 	if i := slices.Index(c.OwnModes, sp.Mode); i >= 0 {
 		return ScopeNoun, i, true
 	}

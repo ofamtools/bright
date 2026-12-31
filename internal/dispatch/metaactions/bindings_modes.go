@@ -141,6 +141,8 @@ func classifyOverlaps(all []keymap.Binding, modeFilter string) (clashes, safe []
 					if keymap.IsPageMinorMode(a.Mode) && keymap.IsPageMinorMode(b.Mode) &&
 						keymap.IsSubPageMinorMode(a.Mode) != keymap.IsSubPageMinorMode(b.Mode) {
 						e.Reason = "sub-mode precedence"
+					} else if keymap.IsTraitMinorMode(a.Mode) != keymap.IsTraitMinorMode(b.Mode) {
+						e.Reason = "trait precedence"
 					} else {
 						e.Reason = "ring precedence"
 					}

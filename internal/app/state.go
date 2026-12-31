@@ -703,6 +703,7 @@ func (u *uiState) minorModesForFacts(f domain.Facts) []string {
 		}
 	}
 	pageModesOn := u.settingBool(store.PageMinorModesSetting, true)
+	var traitMinors []string
 	for _, m := range modes {
 		if !m.BoolProp("enabled") {
 			continue
@@ -715,6 +716,11 @@ func (u *uiState) minorModesForFacts(f domain.Facts) []string {
 				continue
 			}
 		}
+		if keymap.IsTraitMinorMode(m.ID) {
+			if f.LiveAttach || f.OverlayOpen {
+				continue
+			}
+		}
 		if strings.TrimSpace(m.StringProp("targetKind")) != "" {
 			continue
 		}
@@ -722,7 +728,14 @@ func (u *uiState) minorModesForFacts(f domain.Facts) []string {
 		if whenExpr == "" || !keymap.EvalWhen(whenExpr, f) {
 			continue
 		}
+		if keymap.IsTraitMinorMode(m.ID) {
+			traitMinors = append(traitMinors, m.ID)
+			continue
+		}
 		add(m.ID)
+	}
+	for _, id := range traitMinors {
+		add(id)
 	}
 	return minors
 }

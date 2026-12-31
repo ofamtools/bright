@@ -39,7 +39,7 @@ func TestNoNewPerKindOpenSwitch(t *testing.T) {
 func TestNoNewHiddenGoPageKeys(t *testing.T) {
 	var debt ssotDebt
 	readStrict(t, "ssot_debt.json", &debt)
-	checkSSOT(t, debt.PageKeys, pageKeys, "bind the key in minor.page.<id> in internal/catalog/bindings.go", "page")
+	checkSSOT(t, debt.PageKeys, pageKeys, "bind the key in minor.page.<id> in internal/catalog/bindings.json", "page")
 }
 
 func TestNoNewKeysFirstShadowing(t *testing.T) {
@@ -52,6 +52,9 @@ func TestNoNewKeysFirstShadowing(t *testing.T) {
 // key must not say it again. The page guards of actions (not of bindings) are not judged here.
 func TestNoRedundantModeGuards(t *testing.T) {
 	check := func(id, mode, when string) {
+		if keymap.IsTraitMinorMode(mode) {
+			return
+		}
 		kind, minor := strings.CutPrefix(mode, "minor.")
 		guard := "focusedKind==" + kind
 		if page, ok := keymap.PageMinorModeOwner(mode); ok {

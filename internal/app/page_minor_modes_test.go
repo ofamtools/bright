@@ -325,3 +325,113 @@ func TestSubPageMinorModesActivateByRegionAndShadowParent(t *testing.T) {
 		t.Fatalf("disabled parent minor.page.data must suppress sub-modes: %v", f.MinorModes)
 	}
 }
+
+func TestTraitMinorModesSeedActivateAndYieldCleanly(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+
+	// 1. All four reusable component/trait minor modes seed with enabled=true.
+	for _, id := range []string{
+		"minor.trait.filter_bar",
+		"minor.trait.split",
+		"minor.trait.tree",
+		"minor.trait.grid",
+	} {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "mode", ID: id})
+		if err != nil {
+			t.Fatalf("missing seeded trait mode %q: %v", id, err)
+		}
+		if !rec.BoolProp("enabled") {
+			t.Errorf("trait mode %q must default to enabled=true", id)
+		}
+		if strings.TrimSpace(rec.StringProp("when")) == "" {
+			t.Errorf("trait mode %q must declare a data-driven when guard", id)
+		}
+	}
+
+	// 2. minor.trait.tree activates on tasks and checklists, and stays off on feed.
+	a.switchPage(pageTasks)
+	if f := a.currentFacts(); !f.HasMinorMode("minor.trait.tree") {
+		t.Errorf("tasks page missing minor.trait.tree: %v", f.MinorModes)
+	}
+	a.switchPage(pageChecklists)
+	if f := a.currentFacts(); !f.HasMinorMode("minor.trait.tree") || !f.HasMinorMode("minor.trait.split") {
+		t.Errorf("checklists page expected minor.trait.tree + minor.trait.split, got %v", f.MinorModes)
+	}
+	a.switchPage(pageFeed)
+	if f := a.currentFacts(); f.HasMinorMode("minor.trait.tree") || f.HasMinorMode("minor.trait.split") || f.HasMinorMode("minor.trait.grid") || f.HasMinorMode("minor.trait.filter_bar") {
+		t.Errorf("idle feed page should not activate trait modes, got %v", f.MinorModes)
+	}
+
+	// 3. minor.trait.split activates on Data Explorer (focus==nouns/table).
+	a.switchPage(pageData)
+	if f := a.currentFacts(); !f.HasMinorMode("minor.trait.split") {
+		t.Errorf("data page missing minor.trait.split: %v", f.MinorModes)
+	}
+
+	// 4. minor.trait.filter_bar activates truthfully when filtering is active.
+	filterFacts := a.ui.minorModesForFacts(domain.Facts{Page: "feed", MajorMode: "normal", Filtering: true})
+	if !slices.Contains(filterFacts, "minor.trait.filter_bar") {
+		t.Errorf("filtering=true missing minor.trait.filter_bar: %v", filterFacts)
+	}
+
+	// 5. minor.trait.grid activates truthfully on 2D grid facts (keyboxGrid / projectBoard / welcome).
+	gridFacts := a.ui.minorModesForFacts(domain.Facts{Page: "sandbox", MajorMode: "normal", Extra: map[string]string{"keyboxGrid": "true"}})
+	if !slices.Contains(gridFacts, "minor.trait.grid") {
+		t.Errorf("keyboxGrid=true missing minor.trait.grid: %v", gridFacts)
+	}
+
+	// 6. Trait modes stay isolated from overlays and live PTY.
+	overlayFacts := a.ui.minorModesForFacts(domain.Facts{Page: "tasks", MajorMode: "picker", OverlayOpen: true, OverlayKind: "help", Filtering: true})
+	for _, mm := range overlayFacts {
+		if keymap.IsTraitMinorMode(mm) {
+			t.Errorf("trait mode %q leaked into overlay: %v", mm, overlayFacts)
+		}
+	}
+	liveFacts := a.ui.minorModesForFacts(domain.Facts{Page: "tasks", MajorMode: "terminal", LiveAttach: true})
+	for _, mm := range liveFacts {
+		if keymap.IsTraitMinorMode(mm) {
+			t.Errorf("trait mode %q leaked into live terminal: %v", mm, liveFacts)
+		}
+	}
+
+	// 7. Live key resolution: a binding in minor.trait.tree beats global normal and yields cleanly to minor.page.tasks.
+	if _, err := st.Upsert(ctx, "binding", "test.trait.tree.f11", map[string]any{
+		"key": "f11", "mode": "minor.trait.tree", "action": "ui.help.open",
+		"label": "trait help", "enabled": true, "builtin": true, "priority": 40,
+	}); err != nil {
+		t.Fatalf("upsert trait binding: %v", err)
+	}
+	if _, err := st.Upsert(ctx, "binding", "test.global.f11", map[string]any{
+		"key": "f11", "mode": "normal", "action": "app.about",
+		"label": "global about", "enabled": true, "builtin": true, "priority": 10,
+	}); err != nil {
+		t.Fatalf("upsert global binding: %v", err)
+	}
+	a.reloadCache()
+	a.switchPage(pageTasks)
+	if m := a.keymap.Feed("f11", a.currentFacts()); !m.Matched || m.Binding.Mode != "minor.trait.tree" || m.Binding.Action != "ui.help.open" {
+		t.Fatalf("f11 on tasks = %+v, want minor.trait.tree -> ui.help.open", m)
+	}
+	// Adding a page binding on f11 shadows minor.trait.tree cleanly.
+	if _, err := st.Upsert(ctx, "binding", "test.page.tasks.f11", map[string]any{
+		"key": "f11", "mode": "minor.page.tasks", "action": "task.hub_compose",
+		"label": "page compose", "enabled": true, "builtin": true, "priority": 50,
+	}); err != nil {
+		t.Fatalf("upsert page binding: %v", err)
+	}
+	a.reloadCache()
+	if m := a.keymap.Feed("f11", a.currentFacts()); !m.Matched || m.Binding.Mode != "minor.page.tasks" || m.Binding.Action != "task.hub_compose" {
+		t.Fatalf("f11 on tasks with page override = %+v, want minor.page.tasks -> task.hub_compose", m)
+	}
+
+	// 8. Disabling a trait mode record cleanly turns it off.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "mode", ID: "minor.trait.tree"}, "enabled", false); err != nil {
+		t.Fatalf("disable minor.trait.tree: %v", err)
+	}
+	a.reloadCache()
+	a.switchPage(pageTasks)
+	if f := a.currentFacts(); f.HasMinorMode("minor.trait.tree") {
+		t.Errorf("disabled minor.trait.tree still active: %v", f.MinorModes)
+	}
+}

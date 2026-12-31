@@ -3,7 +3,9 @@ package keymap
 import (
 	"encoding/json"
 	"maps"
+	"slices"
 	"strings"
+	"sync"
 
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
@@ -40,13 +42,99 @@ func IsPageScopedWhen(expr string) bool             { return okeymap.IsPageScope
 func IsPageMinorMode(mode string) bool              { return okeymap.IsPageMinorMode(mode) }
 func IsSubPageMinorMode(mode string) bool           { return okeymap.IsSubPageMinorMode(mode) }
 func PageMinorModeOwner(mode string) (string, bool) { return okeymap.PageMinorModeOwner(mode) }
-func BindingScope(b Binding) Scope                  { return okeymap.BindingScope(toLibBinding(b)) }
-func CanMeet(a, b Binding) bool                     { return okeymap.CanMeet(toLibBinding(a), toLibBinding(b)) }
-func ShadowsCleanly(a, b Binding) bool {
-	return okeymap.ShadowsCleanly(toLibBinding(a), toLibBinding(b))
+
+// IsTraitMinorMode reports whether mode is a reusable component/trait minor mode
+// (`minor.trait.<name>`, e.g. `minor.trait.filter_bar`, `minor.trait.split`,
+// `minor.trait.tree`, `minor.trait.grid`).
+func IsTraitMinorMode(mode string) bool {
+	rest, ok := strings.CutPrefix(mode, "minor.trait.")
+	return ok && rest != ""
 }
+
+// BindingScope classifies a Binding into its ContextChain ring.
+// Reusable component/trait minor modes (`minor.trait.*`) sit in ScopePage
+// (below focused noun / page / sub-page modes, above global normal).
+func BindingScope(b Binding) Scope {
+	if IsTraitMinorMode(b.Mode) {
+		return ScopePage
+	}
+	return okeymap.BindingScope(toLibBinding(b))
+}
+
+// CanMeet reports whether some state of the app makes both bindings apply.
+// Trait minor modes (`minor.trait.*`) run in normal mode and can co-occur with
+// noun modes, page/sub-page modes, other trait modes, and normal/global bindings.
+func CanMeet(a, b Binding) bool {
+	aTrait, bTrait := IsTraitMinorMode(a.Mode), IsTraitMinorMode(b.Mode)
+	if !aTrait && !bTrait {
+		return okeymap.CanMeet(toLibBinding(a), toLibBinding(b))
+	}
+	if a.Mode == "minor.pane.live" || b.Mode == "minor.pane.live" {
+		return false
+	}
+	la, lb := toLibBinding(a), toLibBinding(b)
+	if aTrait {
+		la.Mode = "normal"
+	}
+	if bTrait {
+		lb.Mode = "normal"
+	}
+	return okeymap.CanMeet(la, lb)
+}
+
+// ShadowsCleanly reports whether a and b sit at strictly different ContextChain
+// precedence tiers so one deterministically shadows the other:
+//   - 0: custom user bindings
+//   - 1: dotFocused / liveAttach / finding / minor.pane.live
+//   - 2: minor.<noun>               (ScopeNoun)
+//   - 3: minor.page.<page>.<region> (ScopePage — sub-page)
+//   - 4: minor.page.<page>          (ScopePage — page)
+//   - 4.5: minor.trait.<name>       (ScopePage — reusable component/trait)
+//   - 5: overlayOpen / filtering
+//   - 6: global normal              (ScopeGlobal)
+//   - 7: ui.motion                  (ScopeGlobal)
+func ShadowsCleanly(a, b Binding) bool {
+	aTrait, bTrait := IsTraitMinorMode(a.Mode), IsTraitMinorMode(b.Mode)
+	if !aTrait && !bTrait {
+		return okeymap.ShadowsCleanly(toLibBinding(a), toLibBinding(b))
+	}
+	if aTrait != bTrait {
+		return true
+	}
+	return isRank1Binding(a) != isRank1Binding(b)
+}
+
 func CompactKey(key string) string              { return okeymap.CompactKey(key) }
 func EvalWhen(expr string, f domain.Facts) bool { return domain.EvalWhen(expr, f) }
+
+func hasWhenToken(expr, token string) bool {
+	for _, branch := range strings.Split(expr, "||") {
+		for _, clause := range strings.Split(branch, "&&") {
+			if strings.TrimSpace(clause) == token {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isRank1Binding(b Binding) bool {
+	return b.Mode == "minor.pane.live" ||
+		hasWhenToken(b.When, "dotFocused") ||
+		hasWhenToken(b.When, "liveAttach") ||
+		hasWhenToken(b.When, "finding")
+}
+
+func aboveTraitTier(b okeymap.Binding) bool {
+	if b.Mode == "minor.pane.live" || strings.HasPrefix(b.Mode, "minor.") || okeymap.IsPageScopedWhen(b.When) {
+		return true
+	}
+	return hasWhenToken(b.When, "dotFocused") || hasWhenToken(b.When, "liveAttach") || hasWhenToken(b.When, "finding")
+}
+
+func traitEligible(f domain.Facts) bool {
+	return !f.LiveAttach && !f.OverlayOpen && (f.MajorMode == "" || f.MajorMode == "normal")
+}
 
 func toLibBinding(b Binding) okeymap.Binding {
 	return okeymap.Binding{
@@ -78,37 +166,63 @@ func fromLibBindings(bs []okeymap.Binding) []Binding {
 	return out
 }
 
-// Resolver wraps ofam.dev/o-tui/keymap.Resolver with Bright's Catalog + store Record loader
-// and zero-allocation domain.Facts adapter. Strictly encapsulated: zero exported fields.
+// Resolver wraps ofam.dev/o-tui/keymap.Resolver with Bright's Catalog + store Record loader,
+// reusable component/trait minor mode tiering, and zero-allocation domain.Facts adapter.
+// Strictly encapsulated: zero exported fields.
 type Resolver struct {
-	core *okeymap.Resolver
+	mu        sync.RWMutex
+	core      *okeymap.Resolver
+	traits    *okeymap.Resolver
+	hasTraits bool
+	customIDs map[string]bool
+	pending   []string
 }
 
 // NewResolver constructs a Resolver seeded directly from the data-driven Catalog
 // plus any custom user binding records from the store.
 func NewResolver(cat *catalog.Catalog, customRecords []domain.Record) *Resolver {
-	r := &Resolver{core: okeymap.NewResolver(nil, nil)}
+	r := &Resolver{
+		core:   okeymap.NewResolver(nil, nil),
+		traits: okeymap.NewResolver(nil, nil),
+	}
 	r.Reload(cat, customRecords)
 	return r
 }
 
 // Reload rebuilds the binding table from Catalog defaults + store `binding` records.
 func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
-	var defaults []okeymap.Binding
+	var coreDefaults, traitDefaults []okeymap.Binding
+	defaultIsTrait := map[string]bool{}
+	addDefault := func(b okeymap.Binding) {
+		if IsTraitMinorMode(b.Mode) {
+			if b.Priority <= 0 {
+				b.Priority = 40
+			}
+			traitDefaults = append(traitDefaults, b)
+			if b.ID != "" {
+				defaultIsTrait[b.ID] = true
+			}
+			return
+		}
+		coreDefaults = append(coreDefaults, b)
+	}
 	if cat != nil {
 		for _, spec := range cat.All() {
 			if strings.TrimSpace(spec.DefaultKey) != "" {
-				defaults = append(defaults, okeymap.Binding{
+				addDefault(okeymap.Binding{
 					ID: "spec." + spec.ID, Key: spec.DefaultKey, Mode: spec.Mode,
 					Action: spec.ID, Label: spec.ShortLabel, When: spec.When,
 				})
 			}
 		}
 		for _, b := range cat.DefaultBindings() {
-			defaults = append(defaults, toLibBinding(b))
+			addDefault(toLibBinding(b))
 		}
 	}
-	overrides := make([]okeymap.Override, 0, len(customRecords))
+
+	coreOverrides := make([]okeymap.Override, 0, len(customRecords))
+	var traitOverrides []okeymap.Override
+	customIDs := map[string]bool{}
 	for _, rec := range customRecords {
 		disabled := false
 		if enabled, ok := rec.Props["enabled"].(bool); ok && !enabled {
@@ -123,7 +237,7 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 				args = nil
 			}
 		}
-		overrides = append(overrides, okeymap.Override{
+		ov := okeymap.Override{
 			Binding: okeymap.Binding{
 				ID:       rec.ID,
 				Key:      rec.StringProp("key"),
@@ -136,30 +250,228 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 			},
 			Disabled: disabled,
 			Builtin:  rec.BoolProp("builtin"),
-		})
+		}
+		if !ov.Disabled && !ov.Builtin && strings.TrimSpace(ov.Key) != "" && ov.Action != "" && ov.ID != "" {
+			customIDs[ov.ID] = true
+		}
+		wasTrait := defaultIsTrait[ov.ID]
+		isTrait := IsTraitMinorMode(ov.Mode) || (ov.Mode == "" && wasTrait) || (ov.Disabled && wasTrait)
+		if isTrait {
+			if ov.Priority <= 0 && ov.Builtin {
+				ov.Priority = 40
+			}
+			traitOverrides = append(traitOverrides, ov)
+			if !wasTrait && ov.ID != "" {
+				coreOverrides = append(coreOverrides, okeymap.Override{Binding: okeymap.Binding{ID: ov.ID}, Disabled: true})
+			}
+			continue
+		}
+		coreOverrides = append(coreOverrides, ov)
+		if wasTrait && ov.ID != "" {
+			traitOverrides = append(traitOverrides, okeymap.Override{Binding: okeymap.Binding{ID: ov.ID}, Disabled: true})
+		}
 	}
-	r.core.Reload(defaults, overrides)
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.core.Reload(coreDefaults, coreOverrides)
+	r.traits.Reload(traitDefaults, traitOverrides)
+	r.customIDs = customIDs
+	hadTraits := r.hasTraits
+	r.hasTraits = len(r.traits.AllBindings()) > 0
+	if !hadTraits && r.hasTraits {
+		if pend := r.core.Pending(); pend != "" {
+			r.pending = strings.Fields(pend)
+			r.core.ResetPending()
+		}
+	} else if hadTraits && !r.hasTraits {
+		r.pending = nil
+	}
 }
 
-func (r *Resolver) Reset()          { r.core.Reset() }
-func (r *Resolver) Pending() string { return r.core.Pending() }
-func (r *Resolver) Feed(keyName string, facts domain.Facts) MatchResult {
-	m := r.core.FeedSource(keyName, domainFacts{f: facts})
-	return MatchResult{
-		Matched: m.Matched, Pending: m.Pending, Cancelled: m.Cancelled,
-		Binding: fromLibBinding(m.Binding), Sequence: m.Sequence,
+func (r *Resolver) Reset() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.core.Reset()
+	r.traits.Reset()
+	r.pending = nil
+}
+
+func (r *Resolver) Pending() string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if !r.hasTraits {
+		return r.core.Pending()
 	}
+	return strings.Join(r.pending, " ")
 }
+
+func (r *Resolver) Feed(keyName string, facts domain.Facts) MatchResult {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.hasTraits {
+		m := r.core.FeedSource(keyName, domainFacts{f: facts})
+		return MatchResult{
+			Matched: m.Matched, Pending: m.Pending, Cancelled: m.Cancelled,
+			Binding: fromLibBinding(m.Binding), Sequence: m.Sequence,
+		}
+	}
+	tok := normalizeToken(keyName)
+	if tok == "" {
+		return MatchResult{}
+	}
+	if len(r.pending) > 0 && tok == "esc" {
+		r.pending = nil
+		return MatchResult{}
+	}
+	seqTokens := append(slices.Clone(r.pending), tok)
+	seq := strings.Join(seqTokens, " ")
+	prefix := seq + " "
+
+	active := r.activeMergedLocked(facts)
+	var exact *Binding
+	hasPrefix := false
+	for i := range active {
+		b := active[i]
+		if b.Key == seq {
+			if exact == nil {
+				cp := b
+				exact = &cp
+			}
+		} else if strings.HasPrefix(b.Key, prefix) {
+			hasPrefix = true
+		}
+	}
+	if exact != nil && !hasPrefix {
+		r.pending = nil
+		return MatchResult{Matched: true, Binding: *exact, Sequence: seq}
+	}
+	if hasPrefix {
+		r.pending = seqTokens
+		return MatchResult{Pending: true, Sequence: seq}
+	}
+	if exact != nil {
+		r.pending = nil
+		return MatchResult{Matched: true, Binding: *exact, Sequence: seq}
+	}
+	if len(r.pending) > 0 {
+		r.pending = nil
+		return MatchResult{Cancelled: true, Sequence: seq}
+	}
+	return MatchResult{}
+}
+
 func (r *Resolver) HasCustomMatch(keyName string, facts domain.Facts) bool {
-	return r.core.HasCustomMatchSource(keyName, domainFacts{f: facts})
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	df := domainFacts{f: facts}
+	if r.core.HasCustomMatchSource(keyName, df) {
+		return true
+	}
+	return r.hasTraits && traitEligible(facts) && r.traits.HasCustomMatchSource(keyName, df)
 }
+
 func (r *Resolver) ActiveBindings(facts domain.Facts) []Binding {
-	return fromLibBindings(r.core.ActiveBindingsSource(domainFacts{f: facts}))
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if !r.hasTraits {
+		return fromLibBindings(r.core.ActiveBindingsSource(domainFacts{f: facts}))
+	}
+	return r.activeMergedLocked(facts)
 }
-func (r *Resolver) AllBindings() []Binding       { return fromLibBindings(r.core.AllBindings()) }
+
+func (r *Resolver) activeMergedLocked(facts domain.Facts) []Binding {
+	df := domainFacts{f: facts}
+	coreActive := r.core.ActiveBindingsSource(df)
+	if !traitEligible(facts) {
+		return fromLibBindings(coreActive)
+	}
+	traitActive := r.traits.ActiveBindingsSource(df)
+	if len(traitActive) == 0 {
+		return fromLibBindings(coreActive)
+	}
+
+	var customRows, aboveRows, traitRows, belowRows []okeymap.Binding
+	for _, b := range coreActive {
+		switch {
+		case r.customIDs[b.ID]:
+			customRows = append(customRows, b)
+		case aboveTraitTier(b):
+			aboveRows = append(aboveRows, b)
+		default:
+			belowRows = append(belowRows, b)
+		}
+	}
+	for _, b := range traitActive {
+		if r.customIDs[b.ID] {
+			customRows = append(customRows, b)
+		} else {
+			traitRows = append(traitRows, b)
+		}
+	}
+
+	seen := make(map[string]struct{}, len(coreActive)+len(traitActive))
+	out := make([]Binding, 0, len(coreActive)+len(traitActive))
+	appendUnique := func(rows []okeymap.Binding) {
+		for _, b := range rows {
+			if _, dup := seen[b.Key]; dup {
+				continue
+			}
+			seen[b.Key] = struct{}{}
+			out = append(out, fromLibBinding(b))
+		}
+	}
+	appendUnique(customRows)
+	appendUnique(aboveRows)
+	appendUnique(traitRows)
+	appendUnique(belowRows)
+	return out
+}
+
+func (r *Resolver) AllBindings() []Binding {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := fromLibBindings(r.core.AllBindings())
+	if r.hasTraits {
+		out = append(out, fromLibBindings(r.traits.AllBindings())...)
+	}
+	return out
+}
+
 func (r *Resolver) CompactKey(key string) string { return okeymap.CompactKey(key) }
+
 func (r *Resolver) KeyFor(action, mode string, facts domain.Facts) string {
-	return r.core.KeyForSource(action, mode, domainFacts{f: facts})
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	df := domainFacts{f: facts}
+	if !r.hasTraits {
+		return r.core.KeyForSource(action, mode, df)
+	}
+	if IsTraitMinorMode(mode) {
+		return r.traits.KeyForSource(action, mode, df)
+	}
+	if mode == "" && !df.FactIsZero() {
+		for _, b := range r.activeMergedLocked(facts) {
+			if b.Action == action {
+				return b.Key
+			}
+		}
+	}
+	if key := r.core.KeyForSource(action, mode, df); key != "" {
+		return key
+	}
+	if mode == "" {
+		return r.traits.KeyForSource(action, mode, df)
+	}
+	return ""
+}
+
+func normalizeToken(tok string) string {
+	tok = strings.TrimSpace(tok)
+	if len(tok) == 1 {
+		return tok
+	}
+	return strings.ToLower(tok)
 }
 
 // domainFacts adapts domain.Facts to okeymap.FactSource with zero allocations.

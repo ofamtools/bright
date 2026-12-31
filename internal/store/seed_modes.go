@@ -30,6 +30,9 @@ func dropRedundantModeGuards(ctx context.Context, s *Store) error {
 
 // withoutModeGuard is when without the clauses that say again what mode says.
 func withoutModeGuard(mode, when string) string {
+	if strings.HasPrefix(mode, "minor.trait.") {
+		return when
+	}
 	guard := "focusedKind==" + strings.TrimPrefix(mode, "minor.")
 	if rest, ok := strings.CutPrefix(mode, "minor.page."); ok {
 		page, _, _ := strings.Cut(rest, ".")

@@ -1,0 +1,36 @@
+{
+  "modes": {
+    "minor.trait.filter_bar": {
+      "description": "Reusable component minor mode active whenever a search/filter bar is open or focused.",
+      "enabled": true,
+      "priority": 40,
+      "targetKind": "",
+      "title": "Filter Bar Trait Mode",
+      "when": "filtering || inFilterBar==true || filterInside==true"
+    },
+    "minor.trait.grid": {
+      "description": "Reusable component minor mode active on 2D card, board, and keybox pill grids (Binding Sandbox keyboxes, Project Review board, Focus welcome cards).",
+      "enabled": true,
+      "priority": 40,
+      "targetKind": "",
+      "title": "2D Grid Trait Mode",
+      "when": "keyboxGrid==true || projectBoard==true || welcome==true"
+    },
+    "minor.trait.split": {
+      "description": "Reusable component minor mode active on two-pane and split-panel layouts (sidebars, list+detail splits, lists+items).",
+      "enabled": true,
+      "priority": 40,
+      "targetKind": "",
+      "title": "Split Layout Trait Mode",
+      "when": "side || focus==nouns || focus==table || page==checklists || page==usage"
+    },
+    "minor.trait.tree": {
+      "description": "Reusable component minor mode active on hierarchical tree views and foldable outline records (tasks, checklists, lanes).",
+      "enabled": true,
+      "priority": 40,
+      "targetKind": "",
+      "title": "Tree View Trait Mode",
+      "when": "focusedKind==task || focusedKind==checklist_item || page==tasks || page==checklists || page==lanes"
+    }
+  }
+}
