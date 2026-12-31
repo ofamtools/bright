@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.286",
+  "date": "2026-12-30",
+  "summary": "UI & Nav quick wins: filter /, MD */**, nav/tasks {/}, gentle splash lantern",
+  "changes": [
+    {
+      "text": "UI & Nav quick wins: filter /, MD */**, nav/tasks {/}, gentle splash lantern",
+      "look": "Filter strips unescaped leading /, MD renders *italic* vs **bold**, {/} jumps by group in side nav and by root task on Tasks, and splash lantern sways gently independent of hydration progress."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.285",
   "date": "2026-12-30",
   "summary": "PR 7B: Background Page Projections: Feed, Agents, Pipelines & Side Tabs",
