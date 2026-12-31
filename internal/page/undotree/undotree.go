@@ -43,42 +43,25 @@ type Page struct {
 	noFold    bool
 }
 
-// Spec registers the Undo tree page with Compare-identical navigation keys plus undo/redo actions.
+// Spec registers the Undo tree page. Keys that a focused noun, a chord prefix, or shell word-jumps
+// also claim stay here; the graph motions and other keys are in minor.page.undo_tree.
 func Spec() page.Spec {
-	key := func(name, when string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
-	}
-	cmd := func(name string) page.Intent { return page.Command{Name: name} }
-	keys := []page.Key{
-		key("l", "", cmd("right")), key("right", "", cmd("right")),
-		key("h", "", cmd("left")), key("left", "", cmd("left")),
-		key("j", "", cmd("down")), key("down", "", cmd("down")),
-		key("k", "", cmd("up")), key("up", "", cmd("up")),
-		key("$", "", cmd("last")), key("end", "", cmd("last")),
-		key("home", "", cmd("first")), key("0", "!counting", cmd("first")),
-		key("ctrl+f", "", cmd("screen right")), key("pgdn", "", cmd("screen right")),
-		key("ctrl+b", "", cmd("screen left")), key("pgup", "", cmd("screen left")),
-		key("ctrl+d", "", cmd("half right")),
-		key("ctrl+u", "", cmd("half left")),
-		key("w", "", cmd("next large")),
-		key("b", "", cmd("last large")),
-		key("space", "", cmd("pin")),
-		key("%", "", cmd("other pin")),
-		key("~", "", cmd("flip")),
-		key("z", "", cmd("fold")),
-		key("Z", "", cmd("all")),
-		key("enter", "", cmd("walk")),
-		key("x", "", cmd("undo_node")),
-		key("a", "", cmd("redo_node")),
-		key("o", "", cmd("open_record")),
-		key("f", "", page.Command{Name: "filter", N: 1}),
-		key("F", "", page.Command{Name: "filter", N: -1}),
+	var keys []page.Key
+	for _, k := range []struct {
+		name, cmd string
+		n         int
+	}{
+		{"w", "next large", 0}, {"b", "last large", 0},
+		{"space", "pin", 0}, {"z", "fold", 0}, {"Z", "all", 0},
+		{"x", "undo_node", 0}, {"a", "redo_node", 0}, {"o", "open_record", 0},
+		{"f", "filter", 1}, {"F", "filter", -1},
+	} {
+		keys = append(keys, page.Key{Name: k.name, Mode: "normal", EndsCount: true, Intent: page.Command{Name: k.cmd, N: k.n}})
 	}
 	return page.Spec{
-		New:       func() page.Page { return newPage() },
-		KeysFirst: true,
-		Cycles:    cycles.All(cycles.Stepping(cycles.View, "filter")),
-		Keys:      keys,
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Stepping(cycles.View, "filter")),
+		Keys:   keys,
 	}
 }
 
@@ -116,6 +99,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Badge = page.Badge{Text: "⎇ Undo tree", Color: "violet"}
 	f.Extra = map[string]string{"filter": filterKeys[p.filter], "graph": "true"}
+	f.Guards = map[string]string{"graph": "true"}
 	if node, isRoot, ok := p.focusedNode(); ok {
 		if !isRoot {
 			f.Extra["nodeId"] = node.ID

@@ -27,7 +27,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		return p.enter(s)
-	case "back":
+	case "back", "esc":
 		p.back()
 	case "focus":
 		if p.view == viewList {

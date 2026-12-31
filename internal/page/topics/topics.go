@@ -57,30 +57,15 @@ type Page struct {
 	lastW, lastH int
 }
 
-// Spec registers the page. Its keys go first so that esc can leave the right side.
+// Spec registers the page. Only f stays here (minor.turn also binds f when a turn is focused);
+// the others are in minor.page.topics, and Z runs turn.toggle_replies through minor.turn.
 func Spec() page.Spec {
-	key := func(name, when string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
+	return page.Spec{
+		New: func() page.Page { return newPage() },
+		Keys: []page.Key{
+			{Name: "f", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "mine"}},
+		},
 	}
-	in := "side==content && !counting"
-	keys := []page.Key{
-		key("enter", "", page.Command{Name: "open"}), key("esc", "side==content", page.Command{Name: "topics"}),
-		key("l", "side==topics", page.Command{Name: "inside"}), key("right", "side==topics", page.Command{Name: "inside"}),
-		key("a", "side==content", page.Command{Name: "pane"}), key("f", "", page.Command{Name: "mine"}),
-		key("c", "side==content", page.Command{Name: "fix"}), key("R", "side==topics", page.Command{Name: "rename"}),
-		key("m", "side==topics", page.Command{Name: "merge"}), key(">", "side==topics", page.Command{Name: "below"}),
-		key(domain.RepliesKey, "side==content && stop==talk", page.Command{Name: "replies"}),
-	}
-	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: in, Intent: page.Command{Name: "move", N: step}})
-	}
-	for name, step := range map[string]int{"l": 1, "right": 1, "h": -1, "left": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: in, Intent: page.Column{Step: step}})
-	}
-	for name, step := range map[string]int{"ctrl+d": 1, "pgdn": 1, "ctrl+u": -1, "pgup": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "side==content && stop==talk", Intent: page.Command{Name: "scroll", N: step}})
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, KeysFirst: true}
 }
 
 func newPage() *Page {
@@ -119,12 +104,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Badge, f.Search = page.Badge{Text: "◈ Topics", Color: "teal"}, p.search.Facts()
 	f.ModeFor, f.NewKind, f.Extra = "topic", "topic", map[string]string{"side": p.side, "stop": p.stop}
+	f.Guards = map[string]string{"side": p.side, "stop": p.stop}
 	if rec, ok := p.data.topics().Get(p.topicID); ok {
 		f.Focused, f.HasFocused = rec, true
 	} else {
 		f.Focused, f.HasFocused = domain.Record{}, false
 	}
 	if p.side == sideContent {
+		f.Extra["nestedNav"] = "true" // esc goes back to the topics list
 		f.Cursor = page.Cursor{}
 		if list := p.shown(); p.stop == stopTalk {
 			if ex, ok := p.read.Current(list); ok {
@@ -323,8 +310,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return p.open(s)
 	case "inside":
 		p.toSide(true)
-	case "topics":
+	case "topics", "esc":
 		p.side = sideTopics
+	case "column":
+		p.column(in.N)
 	case "move":
 		if p.stop == stopTalk && p.read.Step(in.N*scrollStep) {
 			return nil

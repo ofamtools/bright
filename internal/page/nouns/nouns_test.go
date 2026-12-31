@@ -433,3 +433,31 @@ func TestFirstPictureAfterAResizeIsRight(t *testing.T) {
 		}
 	}
 }
+
+func TestMinorModeGuardsEscAndColumnCommand(t *testing.T) {
+	if Spec().KeysFirst {
+		t.Fatal("nouns Spec must not set KeysFirst")
+	}
+	s := sampleSnap()
+	p := Spec().New().(*Page)
+	p.Do(page.Settle{W: 120, H: 36}, s)
+
+	f := p.Facts(s)
+	if f.Guards["side"] != sideNouns || f.Extra["nestedNav"] != "" {
+		t.Fatalf("nouns side facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "inside"}, s)
+	f = p.Facts(s)
+	if f.Guards["side"] != sideContent || f.Guards["stop"] != stopProps || f.Extra["nestedNav"] != "true" {
+		t.Fatalf("content side facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "column", N: -1}, s)
+	if got := p.Facts(s).Guards["side"]; got != sideNouns {
+		t.Fatalf("column -1 from props returned to %q, want %q", got, sideNouns)
+	}
+	p.Do(page.Command{Name: "inside"}, s)
+	p.Do(page.Command{Name: "esc"}, s)
+	if got := p.Facts(s).Guards["side"]; got != sideNouns {
+		t.Fatalf("esc returned to %q, want %q", got, sideNouns)
+	}
+}

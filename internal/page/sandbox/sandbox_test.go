@@ -314,27 +314,19 @@ func TestEnterAndDoubleClickEmitBoundEffect(t *testing.T) {
 
 func TestSpecKeysAndFormattingHelpers(t *testing.T) {
 	spec := Spec()
-	if !spec.KeysFirst {
-		t.Fatalf("expected Spec().KeysFirst == true")
+	if spec.KeysFirst {
+		t.Fatalf("expected Spec().KeysFirst == false (browse keys live in minor.page.sandbox)")
 	}
-	wantKeys := map[string]string{
-		"i":     "capture_start",
-		"c":     "capture_start",
-		"enter": "bind",
-		"x":     "clear",
-		"C":     "clear",
+	if len(spec.Keys) != 1 || spec.Keys[0].Name != "b" || spec.Keys[0].When != "!capturing" {
+		t.Fatalf("expected only b in Spec().Keys, got %+v", spec.Keys)
 	}
-	for _, k := range spec.Keys {
-		if wantCmd, ok := wantKeys[k.Name]; ok {
-			cmd, _ := k.Intent.(page.Command)
-			if cmd.Name != wantCmd || k.When != "!capturing" {
-				t.Errorf("key %q got cmd=%q when=%q, want cmd=%q when=!capturing", k.Name, cmd.Name, k.When, wantCmd)
-			}
-			delete(wantKeys, k.Name)
-		}
+	p := New()
+	if got := p.Facts(fakeSnap{}).Guards["sandboxMode"]; got != "capture" {
+		t.Fatalf("capture Guards[sandboxMode] = %q, want capture", got)
 	}
-	if len(wantKeys) != 0 {
-		t.Errorf("missing expected Spec().Keys: %+v", wantKeys)
+	p.Do(StopCapture(), fakeSnap{})
+	if got := p.Facts(fakeSnap{}).Guards["sandboxMode"]; got != "browse" {
+		t.Fatalf("browse Guards[sandboxMode] = %q, want browse", got)
 	}
 
 	if got := FormatHex([]byte{0x1b, 0x5b, 0x32, 0x36, 0x7e}); got != "1b 5b 32 36 7e" {
