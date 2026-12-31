@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.408",
+  "date": "2026-12-31",
+  "summary": "Security/Reliability: Quote cli_action shell params & add send idempotency keys",
+  "changes": [
+    {
+      "text": "Security/Reliability: Quote cli_action shell params & add send idempotency keys",
+      "look": "cli_action parameter expansion now uses quote-aware POSIX shell escaping to block sh -c injection, and pane.send / message.send accept an optional idempotencyKey to prevent duplicate delivery on retri"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.407",
   "date": "2026-12-31",
   "summary": "First-class Vim-style mode:paste (PASTE badge, esc exit, :set paste, ui.paste_mode)",
