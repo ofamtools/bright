@@ -38,9 +38,25 @@ func (u *uiState) schemaFor(kind string) domain.NounSchema {
 	return domain.NounSchema{Kind: kind}
 }
 
+func (l *library) actionTitle(id string) string {
+	if l == nil || l.catalog == nil || strings.TrimSpace(id) == "" {
+		return ""
+	}
+	if sp, ok := l.catalog.Get(id); ok {
+		return strings.TrimSpace(sp.Title)
+	}
+	return ""
+}
+
 func (l *library) referenceLabel(kind, id string) string {
 	if id == "" {
 		return ""
+	}
+	if kind == "action" {
+		if title := l.actionTitle(id); title != "" {
+			return title
+		}
+		return id
 	}
 	ref := domain.Ref{Kind: kind, ID: id}
 	if label, ok := l.ui.label(ref); ok {
@@ -81,6 +97,12 @@ func (l *library) propertyText(r domain.Record, key string, inspect bool) string
 func (l *library) formRefLabel(targetKind, id string) string {
 	if strings.TrimSpace(id) == "" {
 		return "(none)"
+	}
+	if targetKind == "action" {
+		if title := l.actionTitle(id); title != "" && title != id {
+			return title + " (" + id + ")"
+		}
+		return id
 	}
 	if rec, ok := l.reads.record(domain.Ref{Kind: targetKind, ID: id}); ok {
 		return rec.Title()
@@ -234,7 +256,9 @@ func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
 		a.lib.labelChoices(fld.TargetKind, items)
 		enrichDropdownStatusDetail(fld.TargetKind, items)
 		title = "Pick " + fld.TargetKind + " for " + fld.Label
-		createKinds = []string{fld.TargetKind}
+		if fld.TargetKind != "action" {
+			createKinds = []string{fld.TargetKind}
+		}
 	} else if fld.Type == domain.PropTags {
 		items = a.tagDropdownItems(domain.Strings(fld.Value))
 		title = "Tags"

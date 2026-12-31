@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/page/picker"
@@ -179,8 +180,75 @@ func sortRefPickerEntries(entries []refPickerEntry, sortRecent bool) {
 	})
 }
 
+func (a *App) buildActionRefPickerItems() []picker.Item {
+	var specs []catalog.ActionSpec
+	if a.dispatcher != nil {
+		specs = a.dispatcher.AllActionSpecs(context.Background())
+	} else if a.catalog != nil {
+		specs = a.catalog.All()
+	}
+	sorted := slices.Clone(specs)
+	slices.SortFunc(sorted, func(x, y catalog.ActionSpec) int {
+		xLabel := cmp.Or(strings.TrimSpace(x.Title), x.ID)
+		yLabel := cmp.Or(strings.TrimSpace(y.Title), y.ID)
+		return cmp.Or(
+			cmp.Compare(x.Noun, y.Noun),
+			cmp.Compare(strings.ToLower(xLabel), strings.ToLower(yLabel)),
+			cmp.Compare(x.ID, y.ID),
+		)
+	})
+
+	items := make([]picker.Item, 0, len(sorted)+1)
+	items = append(items, picker.Item{
+		ID:     "",
+		Label:  "(none)",
+		Badge:  "clear",
+		Detail: "Clear reference",
+		Color:  "muted",
+	})
+	for _, sp := range sorted {
+		mode := cmp.Or(strings.TrimSpace(sp.Mode), "normal")
+		keyHint := cmp.Or(a.keyForMode(sp.ID, mode), strings.TrimSpace(sp.DefaultKey))
+		parts := []string{sp.ID, mode}
+		if keyHint != "" {
+			parts = append(parts, "["+keyHint+"]")
+		}
+		if desc := strings.TrimSpace(sp.Description); desc != "" {
+			parts = append(parts, desc)
+		}
+		color := strings.TrimSpace(a.ui.schemaFor(sp.Noun).Color)
+		if color == "" || strings.EqualFold(color, "focus") {
+			color = "cyan"
+		}
+		items = append(items, picker.Item{
+			ID:     sp.ID,
+			Label:  cmp.Or(strings.TrimSpace(sp.Title), sp.ID),
+			Badge:  cmp.Or(strings.TrimSpace(sp.Noun), "action"),
+			Detail: truncateTitle(strings.Join(parts, " · "), 72),
+			Color:  color,
+		})
+	}
+	return a.markOffLimits("action", items)
+}
+
 func (a *App) buildRefPickerItems(targetKind string) []picker.Item {
+	if targetKind == "action" {
+		return a.buildActionRefPickerItems()
+	}
 	recs, _ := a.store.List(context.Background(), domain.Query{Kind: targetKind, SortBy: "id"})
+	if targetKind == "mode" {
+		modeItems := sandboxModePickerItems(recs)
+		items := make([]picker.Item, 0, len(modeItems)+1)
+		items = append(items, picker.Item{
+			ID:     "",
+			Label:  "(none)",
+			Badge:  "clear",
+			Detail: "Clear reference",
+			Color:  "muted",
+		})
+		items = append(items, modeItems...)
+		return a.markOffLimits(targetKind, items)
+	}
 	var livePanes map[string]mux.PaneInfo
 	if targetKind == "pane" {
 		livePanes = a.livePaneInfoMap()

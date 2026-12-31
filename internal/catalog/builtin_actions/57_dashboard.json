@@ -8,6 +8,7 @@
       "description": "Open the Dashboard: gauges, agent tasks, questions, tasks, panes, pipelines, links, helpers and prompts on one page.",
       "tier": "atomic",
       "mode": "normal",
+      "defaultKey": "g 0",
       "shortLabel": "dashboard",
       "surface": "window"
     },

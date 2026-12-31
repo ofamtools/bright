@@ -107,6 +107,7 @@ func TestRecordKeyInspectsHexEscapedRuneMouseAndBindings(t *testing.T) {
 
 	p := New()
 	p.Do(page.Settle{W: 110, H: 28, Scrolloff: 2}, s)
+	p.Do(StartCapture(), s)
 
 	// Record printable rune, mouse event, unknown CSI, and F14.
 	p.Do(RecordKey(KeyEvent{Name: "a", Rune: 'a', Raw: []byte{'a'}}), s)
@@ -190,8 +191,13 @@ func TestCaptureExitDoubleEscAndCtrlG(t *testing.T) {
 	s := fakeSnap{}
 	p := New()
 
+	if f := p.Facts(s); f.Extra["capturing"] == "true" || f.Extra["mode"] != "browse" || f.Extra["keyboxGrid"] != "true" {
+		t.Fatalf("expected sandbox New() to default to Key Boxes browse mode, got %+v", f.Extra)
+	}
+
+	p.Do(StartCapture(), s)
 	if f := p.Facts(s); f.Extra["capturing"] != "true" {
-		t.Fatalf("expected sandbox to start in Capture mode, got %+v", f.Extra)
+		t.Fatalf("expected StartCapture to enter Capture mode, got %+v", f.Extra)
 	}
 
 	// Single esc records esc and arms escPending, staying in Capture mode.
@@ -230,6 +236,7 @@ func TestHistoryCappedAt100AndScrollable(t *testing.T) {
 	s := fakeSnap{}
 	p := New()
 	p.Do(page.Settle{W: 100, H: 22, Scrolloff: 2}, s)
+	p.Do(StartCapture(), s)
 
 	for i := 0; i < 125; i++ {
 		p.Do(RecordKey(KeyEvent{Name: "k" + string(rune('a'+(i%26))), Raw: []byte{byte(i)}}), s)
@@ -269,6 +276,7 @@ func TestHistoryCappedAt100AndScrollable(t *testing.T) {
 func TestEnterAndDoubleClickEmitBoundEffect(t *testing.T) {
 	s := fakeSnap{}
 	p := New()
+	p.Do(OpenView("capture"), s)
 	p.Do(StopCapture(), s)
 
 	// Empty history returns error status.
@@ -321,8 +329,35 @@ func TestSpecKeysAndFormattingHelpers(t *testing.T) {
 		t.Fatalf("expected empty Spec().Keys (all browse keys live in minor.page.sandbox), got %+v", spec.Keys)
 	}
 	p := New()
+	if got := p.Facts(fakeSnap{}).Guards["sandboxMode"]; got != "browse" {
+		t.Fatalf("default Guards[sandboxMode] = %q, want browse", got)
+	}
+	if got := p.Facts(fakeSnap{}).Extra["keyboxGrid"]; got != "true" {
+		t.Fatalf("default Extra[keyboxGrid] = %q, want true", got)
+	}
+	p.Do(OpenView("capture"), fakeSnap{})
 	if got := p.Facts(fakeSnap{}).Guards["sandboxMode"]; got != "capture" {
 		t.Fatalf("capture Guards[sandboxMode] = %q, want capture", got)
+	}
+	p.Do(OpenView("keyboxes"), fakeSnap{})
+	if got := p.Facts(fakeSnap{}); got.Guards["sandboxMode"] != "browse" || got.Extra["keyboxGrid"] != "true" {
+		t.Fatalf("OpenView(keyboxes) = %+v, want browse + keyboxGrid", got)
+	}
+	p.Do(OpenView("actions"), fakeSnap{})
+	if p.activeView(fakeSnap{}) != 2 {
+		t.Fatalf("OpenView(actions) view = %d, want 2", p.activeView(fakeSnap{}))
+	}
+	p.Do(OpenView("base"), fakeSnap{})
+	if p.activeView(fakeSnap{}) != 3 {
+		t.Fatalf("OpenView(base) view = %d, want 3", p.activeView(fakeSnap{}))
+	}
+	p.Do(OpenView("minor"), fakeSnap{})
+	if p.activeView(fakeSnap{}) != 4 {
+		t.Fatalf("OpenView(minor) view = %d, want 4", p.activeView(fakeSnap{}))
+	}
+	p.Do(StartCapture(), fakeSnap{})
+	if got := p.Facts(fakeSnap{}).Guards["sandboxMode"]; got != "capture" {
+		t.Fatalf("StartCapture Guards[sandboxMode] = %q, want capture", got)
 	}
 	p.Do(StopCapture(), fakeSnap{})
 	if got := p.Facts(fakeSnap{}).Guards["sandboxMode"]; got != "browse" {
@@ -350,8 +385,7 @@ func TestBoxesAndActionsTakeTheMouseWithoutCapturedKeys(t *testing.T) {
 	}
 	p := New()
 	p.Do(page.Settle{W: 110, H: 28, Scrolloff: 2}, s)
-	p.Do(StopCapture(), s)
-	p.Do(page.Command{Name: "view_next"}, s)
+	p.Do(OpenView("keyboxes"), s)
 
 	p.Do(page.Wheel{Delta: 3}, s)
 	if at := p.Facts(s).Cursor.At; at != 3 {
@@ -394,6 +428,7 @@ func TestKeyBoxesCardGridTabsFilters2DNavClickSearchAndOptOut(t *testing.T) {
 
 	p := New()
 	p.Do(page.Settle{W: 160, H: 36, Scrolloff: 2}, s)
+	p.Do(StartCapture(), s)
 
 	// Draw in Capture mode -> clickable sandbox_tab HitZones exist.
 	sc := render.NewScreen(160, 36)
@@ -539,10 +574,8 @@ func TestBaseAndMinorViewsBindUnbindResetAndOptOut(t *testing.T) {
 		t.Fatalf("unexpected viewCount: optOut=%d default=%d", p.viewCount(optOut), p.viewCount(s))
 	}
 
-	// Tab 3 times -> Base Bindings by Modifier (0 minor modes).
-	p.Do(page.Command{Name: "view_next"}, s)
-	p.Do(page.Command{Name: "view_next"}, s)
-	p.Do(page.Command{Name: "view_next"}, s)
+	// Switch to Base Bindings by Modifier (0 minor modes).
+	p.Do(OpenView("base"), s)
 
 	// Filter with search "q" -> focuses custom binding sandbox.normal.q.
 	sSearch := s

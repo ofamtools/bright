@@ -14,6 +14,7 @@ import (
 // library answers what is saved: records, scopes, drafts, and names of things.
 type library struct {
 	store      *store.Store
+	catalog    *catalog.Catalog
 	reads      *pageReads
 	ui         *uiState
 	taskIndex  *taskIndex
@@ -80,7 +81,7 @@ type overlays struct {
 
 // share hands each owner its parts, once App has all of them.
 func (a *App) share() {
-	a.lib = &library{store: a.store, reads: a.reads, ui: a.ui, taskIndex: &a.taskIndex, projectIdx: &a.projectIdx}
+	a.lib = &library{store: a.store, catalog: a.catalog, reads: a.reads, ui: a.ui, taskIndex: &a.taskIndex, projectIdx: &a.projectIdx}
 	a.search = &searching{store: a.store, ui: a.ui, lib: a.lib, chosenMode: &a.chosenMode, chosenStyle: &a.chosenStyle, found: &a.found}
 	a.mail = &mail{store: a.store, ui: a.ui, lib: a.lib, queue: a.queue}
 	a.guide = &actionGuide{catalog: a.catalog, dispatcher: a.dispatcher, store: a.store, ui: a.ui, lib: a.lib}

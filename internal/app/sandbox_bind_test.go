@@ -157,6 +157,7 @@ func TestSandboxBindDirectActionAndKeyEventConversion(t *testing.T) {
 func TestSandboxTabsAreClickableInCaptureMode(t *testing.T) {
 	h := newUI(t)
 	h.a.openSandboxPage()
+	h.a.tell(pageSandbox, sandbox.StartCapture())
 	h.screen()
 	tab, ok := h.a.screen.FindHit("page", "sandbox_tab", "boxes", 1)
 	if !ok {
@@ -175,5 +176,123 @@ func TestSandboxTabsAreClickableInCaptureMode(t *testing.T) {
 	h.a.HandleKeyForTest(keymap.MouseClick(tab.Rect.X, tab.Rect.Y))
 	if f, _ := h.a.factsOf(pageSandbox); f.Extra["capturing"] == "true" || f.Extra["keyboxGrid"] != "true" {
 		t.Fatalf("a click on the Key Boxes tab did not open it: %+v", f.Extra)
+	}
+}
+
+func TestSandboxOpensKeyBoxesByDefaultAndHonorsOptOut(t *testing.T) {
+	h := newUI(t)
+
+	// Default openSandboxPage() opens directly into Key Boxes card grid in browse mode.
+	res, handled, err := h.a.handleSandboxAction("ui.sandbox.open", nil)
+	if err != nil || !handled {
+		t.Fatalf("ui.sandbox.open handled=%v err=%v", handled, err)
+	}
+	if !strings.Contains(res.Message, "Key Boxes") {
+		t.Fatalf("expected Key Boxes status message, got %q", res.Message)
+	}
+	if f, _ := h.a.factsOf(pageSandbox); f.Extra["capturing"] == "true" || f.Extra["keyboxGrid"] != "true" {
+		t.Fatalf("expected default openSandboxPage to open Key Boxes card grid, got %+v", f.Extra)
+	}
+
+	// Opt-out ui.sandbox_start_view = "capture" opens in live Capture mode.
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: sandboxStartViewSetting}, "value", "capture"); err != nil {
+		t.Fatalf("set %s: %v", sandboxStartViewSetting, err)
+	}
+	h.a.reloadCache()
+	h.a.openSandboxPage()
+	if f, _ := h.a.factsOf(pageSandbox); f.Extra["capturing"] != "true" {
+		t.Fatalf("expected ui.sandbox_start_view=capture to open in Capture mode, got %+v", f.Extra)
+	}
+
+	// Key Boxes is discoverable in the Left Nav Rail (pageRows) and Page Picker (g p).
+	foundRail := false
+	for _, row := range h.a.pageRows() {
+		if row.Kind == "builtin" && row.ID == string(pageSandbox) {
+			foundRail = true
+			break
+		}
+	}
+	if !foundRail {
+		t.Fatalf("expected sandbox (Key Boxes) in Left Nav Rail pageRows")
+	}
+	h.a.openPageJumpPicker()
+	foundPicker := false
+	for _, it := range h.a.filteredPickerItems() {
+		if it.ID == "page:"+string(pageSandbox) {
+			foundPicker = true
+			break
+		}
+	}
+	if !foundPicker {
+		t.Fatalf("expected sandbox (Key Boxes) in Page Picker")
+	}
+}
+
+func TestBindingRefPickersAndDashboardDefaultKey(t *testing.T) {
+	h := newUI(t)
+
+	// 1. Default keybinding g 0 resolves to ui.page.dashboard in normal mode.
+	match := h.a.keymap.Feed("g 0", domain.Facts{MajorMode: "normal"})
+	if !match.Matched || match.Binding.Action != "ui.page.dashboard" {
+		t.Fatalf("expected g 0 in normal mode -> ui.page.dashboard, got %+v", match)
+	}
+
+	// 2. buildRefPickerItems("action") returns catalog actions including ui.page.dashboard -> Open Dashboard.
+	actionItems := h.a.buildRefPickerItems("action")
+	var dashItem bool
+	for _, it := range actionItems {
+		if it.ID == "ui.page.dashboard" {
+			dashItem = true
+			if it.Label != "Open Dashboard" || it.Badge != "ui" || !strings.Contains(it.Detail, "ui.page.dashboard") {
+				t.Fatalf("unexpected dashboard action picker item: %+v", it)
+			}
+			break
+		}
+	}
+	if !dashItem {
+		t.Fatalf("expected ui.page.dashboard in buildRefPickerItems(\"action\") (%d items)", len(actionItems))
+	}
+	if got := h.a.lib.formRefLabel("action", "ui.page.dashboard"); got != "Open Dashboard (ui.page.dashboard)" {
+		t.Fatalf("formRefLabel(action, ui.page.dashboard) = %q, want %q", got, "Open Dashboard (ui.page.dashboard)")
+	}
+
+	// 3. buildRefPickerItems("mode") returns both major (normal) and minor (minor.page.dashboard) modes.
+	modeItems := h.a.buildRefPickerItems("mode")
+	modeIDs := map[string]bool{}
+	for _, it := range modeItems {
+		modeIDs[it.ID] = true
+	}
+	for _, want := range []string{"normal", "insert", "minor.page.dashboard", "minor.task"} {
+		if !modeIDs[want] {
+			t.Errorf("buildRefPickerItems(\"mode\") missing %q", want)
+		}
+	}
+
+	// 4. binding.bind action form exposes Action and Mode as PropRef fields targeting action/mode.
+	h.a.actionForm("binding.bind", nil)
+	fp, ok := h.a.over.activeFormPage()
+	if !ok {
+		t.Fatal("expected binding.bind form to be open")
+	}
+	byName := map[string]domain.PropertyType{}
+	targetByName := map[string]string{}
+	for _, fld := range fp.Fields() {
+		byName[fld.Name] = fld.Type
+		targetByName[fld.Name] = fld.TargetKind
+	}
+	if byName["action"] != domain.PropRef || targetByName["action"] != "action" {
+		t.Fatalf("binding.bind action field = type:%s targetKind:%q, want ref/action", byName["action"], targetByName["action"])
+	}
+	if byName["mode"] != domain.PropRef || targetByName["mode"] != "mode" {
+		t.Fatalf("binding.bind mode field = type:%s targetKind:%q, want ref/mode", byName["mode"], targetByName["mode"])
+	}
+
+	// 5. Executing binding.bind via Dispatcher resolves both ref params cleanly.
+	if _, err := h.a.dispatcher.Execute(context.Background(), "binding.bind", map[string]any{
+		"key":    "g =",
+		"action": "ui.page.dashboard",
+		"mode":   "normal",
+	}); err != nil {
+		t.Fatalf("dispatcher binding.bind with action/mode refs failed: %v", err)
 	}
 }

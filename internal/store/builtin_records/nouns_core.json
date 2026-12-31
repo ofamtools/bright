@@ -3026,11 +3026,13 @@
         },
         {
           "name": "mode",
-          "type": "string"
+          "type": "ref",
+          "targetKind": "mode"
         },
         {
           "name": "action",
-          "type": "string"
+          "type": "ref",
+          "targetKind": "action"
         },
         {
           "name": "when",

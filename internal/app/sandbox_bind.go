@@ -16,12 +16,36 @@ import (
 	"ofam.dev/mabuchii/internal/render"
 )
 
-const pageSandbox pageID = "sandbox"
+const (
+	pageSandbox             pageID = "sandbox"
+	sandboxStartViewSetting        = "ui.sandbox_start_view"
+)
 
-// openSandboxPage switches to the Binding Sandbox page in live Capture mode.
+func (a *App) sandboxStartView() string {
+	return cmp.Or(strings.ToLower(strings.TrimSpace(a.ui.settingValue(sandboxStartViewSetting, "keyboxes"))), "keyboxes")
+}
+
+func (a *App) sandboxOpenStatus(startView string) string {
+	switch startView {
+	case "capture":
+		return "Page -> Binding Sandbox (press ANY key · esc esc / ctrl+g browse)"
+	case "actions":
+		return "Page -> Action View"
+	case "base":
+		return "Page -> Base Bindings (0 Minor)"
+	case "minor":
+		return "Page -> Minor Modes & Overlaps"
+	default:
+		return "Page -> Key Boxes"
+	}
+}
+
+// openSandboxPage switches to the Binding Sandbox page on its configured start view
+// (Key Boxes card grid by default; opt-out via ui.sandbox_start_view).
 func (a *App) openSandboxPage() {
+	startView := a.sandboxStartView()
 	a.switchPage(pageSandbox)
-	a.tell(pageSandbox, sandbox.StartCapture())
+	a.tell(pageSandbox, sandbox.OpenView(startView))
 }
 
 // handleSandboxKey intercepts raw terminal key & mouse events while the Binding
@@ -67,8 +91,9 @@ func (a *App) clicksSandboxTab(k keymap.Key) bool {
 func (a *App) handleSandboxAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {
 	switch actionID {
 	case "ui.sandbox.open":
+		startView := a.sandboxStartView()
 		a.openSandboxPage()
-		return dispatch.Result{Message: "Page -> Binding Sandbox (press ANY key · esc esc / ctrl+g browse)"}, true, nil
+		return dispatch.Result{Message: a.sandboxOpenStatus(startView)}, true, nil
 	case sandbox.BindAction:
 		key := strings.TrimSpace(domain.FormatValue(args["key"]))
 		mode := strings.TrimSpace(domain.FormatValue(args["mode"]))

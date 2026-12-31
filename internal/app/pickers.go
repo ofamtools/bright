@@ -324,6 +324,13 @@ func (a *App) openPageJumpPicker() {
 			Color:  "cyan",
 		},
 		picker.Item{
+			ID:     "page:" + string(pageSandbox),
+			Label:  "⌨ Key Boxes (Binding Sandbox & Keymap Auditor)",
+			Badge:  cmp.Or(a.normalKeyOf("ui.sandbox.open"), "page"),
+			Detail: "Interactive Key Boxes card grid, prefix budgets, open gaps, and live keypress capture",
+			Color:  "cyan",
+		},
+		picker.Item{
 			ID:     "__pin_editor__",
 			Label:  "📌 Page Pins & Tailored Editors…",
 			Badge:  "g e",

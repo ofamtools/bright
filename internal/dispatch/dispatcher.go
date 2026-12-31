@@ -342,6 +342,36 @@ func (d *Dispatcher) resolveRefParams(ctx context.Context, spec catalog.ActionSp
 }
 
 func (d *Dispatcher) resolveTargetRef(ctx context.Context, kind, query string, allowNew bool) (string, error) {
+	if kind == "action" {
+		q := strings.TrimPrefix(strings.TrimSpace(query), "action:")
+		specs := d.AllActionSpecs(ctx)
+		for _, sp := range specs {
+			if sp.ID == q {
+				return sp.ID, nil
+			}
+		}
+		rows := make([]domain.Record, 0, len(specs))
+		for _, sp := range specs {
+			rows = append(rows, domain.Record{
+				Kind: "action",
+				ID:   sp.ID,
+				Props: map[string]any{
+					"title":       cmp.Or(strings.TrimSpace(sp.Title), sp.ID),
+					"shortLabel":  sp.ShortLabel,
+					"description": sp.Description,
+				},
+			})
+		}
+		rec, err := store.ResolveCandidates("action", "title", q, rows)
+		return rec.ID, err
+	}
+	if kind == "mode" {
+		q := strings.TrimPrefix(strings.TrimSpace(query), "mode:")
+		switch strings.ToLower(q) {
+		case "normal", "insert", "terminal", "picker", "live", "global":
+			return strings.ToLower(q), nil
+		}
+	}
 	if kind == "noun" {
 		// A kind can already have records without having a schema.
 		rows, err := d.store.List(ctx, domain.Query{Kind: query, Limit: 1})

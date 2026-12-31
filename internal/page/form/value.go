@@ -157,9 +157,29 @@ func enumWidgetMode(s page.Snapshot) string {
 	return "radio"
 }
 
+func actionRefLabel(s page.Snapshot, id string, withID bool) string {
+	if cat, ok := s.(page.ActionCatalog); ok {
+		for _, act := range cat.Actions() {
+			if act.ID == id {
+				if title := strings.TrimSpace(act.Title); title != "" && title != id {
+					if withID {
+						return title + " (" + id + ")"
+					}
+					return title
+				}
+				return id
+			}
+		}
+	}
+	return id
+}
+
 func refLabel(s page.Snapshot, targetKind, id string) string {
 	if strings.TrimSpace(id) == "" {
 		return "(none)"
+	}
+	if targetKind == "action" {
+		return actionRefLabel(s, id, true)
 	}
 	if s != nil {
 		if rec, ok := s.Record(domain.Ref{Kind: targetKind, ID: id}); ok {
@@ -183,6 +203,9 @@ func effectiveLabelProp(s page.Snapshot, kind string) string {
 func referenceLabel(s page.Snapshot, kind, id string) string {
 	if id == "" {
 		return ""
+	}
+	if kind == "action" {
+		return actionRefLabel(s, id, false)
 	}
 	if s != nil {
 		if target, ok := s.Record(domain.Ref{Kind: kind, ID: id}); ok {

@@ -119,13 +119,15 @@
         },
         {
           "name": "action",
-          "type": "string",
+          "type": "ref",
+          "targetKind": "action",
           "required": true,
           "description": "Target catalog action ID"
         },
         {
           "name": "mode",
-          "type": "string",
+          "type": "ref",
+          "targetKind": "mode",
           "default": "normal",
           "description": "Major or minor mode name (default normal)"
         },
@@ -164,7 +166,8 @@
         },
         {
           "name": "mode",
-          "type": "string",
+          "type": "ref",
+          "targetKind": "mode",
           "description": "Mode name when unbinding by key (default normal)"
         },
         {

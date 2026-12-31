@@ -46,7 +46,7 @@ func (o Options) NewKind(createKinds []string) string {
 			kind = createKinds[0]
 		}
 	}
-	if !o.Create || kind == "pane" || kind == "noun" {
+	if !o.Create || kind == "pane" || kind == "noun" || kind == "action" {
 		return ""
 	}
 	return kind
@@ -54,7 +54,7 @@ func (o Options) NewKind(createKinds []string) string {
 
 // Target is the record that the row with this ID stands for.
 func (o Options) Target(createKinds []string, rowID string) (Edit, bool) {
-	if !o.Edit || rowID == "" {
+	if !o.Edit || rowID == "" || o.Kind == "action" {
 		return Edit{}, false
 	}
 	if kind, id, ok := strings.Cut(rowID, ":"); ok && slices.Contains(createKinds, kind) {

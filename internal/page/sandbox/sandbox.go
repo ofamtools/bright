@@ -77,9 +77,9 @@ type Page struct {
 	simModeIdx    int
 }
 
-// New constructs a Binding Sandbox page starting in live Capture mode.
+// New constructs a Binding Sandbox page starting in browse mode on the Key Boxes view.
 func New() *Page {
-	p := &Page{capturing: true}
+	p := &Page{capturing: false, view: 1}
 	p.host = declarative.New(declarative.Spec{
 		View: viewRaw, Arrange: presenter.NewList, MinW: 32, MinH: 12, Chrome: 17, Margin: true,
 		Read: p.read, Do: p.do,
@@ -106,9 +106,10 @@ func RecordKey(ev KeyEvent) page.Intent {
 	return page.Command{Name: "record_key", Arg: string(raw)}
 }
 
-func StartCapture() page.Intent { return page.Command{Name: "capture_start"} }
-func StopCapture() page.Intent  { return page.Command{Name: "capture_stop"} }
-func ClearHistory() page.Intent { return page.Command{Name: "clear"} }
+func StartCapture() page.Intent     { return page.Command{Name: "capture_start"} }
+func StopCapture() page.Intent      { return page.Command{Name: "capture_stop"} }
+func ClearHistory() page.Intent     { return page.Command{Name: "clear"} }
+func OpenView(v string) page.Intent { return page.Command{Name: "open_view", Arg: v} }
 
 // FormatHex, FormatEscaped, FormatRune, and FormatMouse format captured event details.
 func FormatHex(raw []byte) string     { return keyfmt.Hex(raw) }
@@ -243,6 +244,26 @@ func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 	case "capture_start":
 		p.capturing, p.escPending, p.view = true, false, 0
 		return []page.Effect{page.Status{Text: "Capture mode · press ANY key to inspect · esc esc (or ctrl+g) to browse"}}
+	case "open_view":
+		names := []string{"Capture / History", "Key Boxes", "Action View", "Base Bindings (0 Minor)", "Minor Modes & Overlaps"}
+		target := 1
+		switch strings.ToLower(strings.TrimSpace(cmd.Arg)) {
+		case "capture":
+			p.host.Reset()
+			return p.handleCommand(page.Command{Name: "capture_start"}, s)
+		case "actions":
+			target = 2
+		case "base":
+			target = 3
+		case "minor":
+			target = 4
+		}
+		if target >= p.viewCount(s) {
+			target = 1
+		}
+		p.capturing, p.escPending, p.view, p.gridPillIdx, p.gridScrollY = false, false, target, 0, 0
+		p.host.Reset()
+		return []page.Effect{page.Status{Text: "Sandbox view -> " + names[target]}}
 	case "capture_stop":
 		p.capturing, p.escPending = false, false
 		return []page.Effect{page.Status{Text: "Browse mode · tab switch view · enter/b bind · x unbind · R reset · / search"}}

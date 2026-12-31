@@ -15,6 +15,15 @@
       "title": "Key Boxes Card Grid in Binding Sandbox",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.sandbox_start_view": {
+      "category": "input",
+      "pages": ["sandbox"],
+      "description": "Controls which view Binding Sandbox (g ;) opens on by default: 'keyboxes' opens straight into the interactive bordered Key Boxes card grid in browse mode; 'capture' opens in live keypress capture mode.",
+      "title": "Binding Sandbox Default View",
+      "value": "keyboxes",
+      "valueType": "enum",
+      "options": ["keyboxes", "capture", "actions", "base", "minor"]
     }
   }
 }

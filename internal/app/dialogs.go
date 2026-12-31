@@ -482,11 +482,26 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 				return
 			}
 			items := a.fieldItems(answer.Field, answer.Required)
-			a.openNestedPicker(answer.Field.Label, "Choose value", items, func(it picker.Item) {
-				a.applyFormField(answer.FieldIdx, it.ID)
-			})
-			if answer.Field.Type == "ref" && answer.Field.TargetKind != "" {
-				a.enablePickerCreate(answer.Field.TargetKind)
+			if answer.Field.Type == domain.PropRef && answer.Field.TargetKind != "" {
+				noticeMsg, noticeTone, paneHint := panePickerFeedback("", answer.Field.TargetKind, items)
+				a.openPickerWith(picker.Ask{
+					Title:      answer.Field.Label,
+					Hint:       cmp.Or(paneHint, "Choose "+answer.Field.TargetKind),
+					Notice:     noticeMsg,
+					NoticeTone: noticeTone,
+					Items:      items,
+					Insert:     true,
+					TargetKind: answer.Field.TargetKind,
+				}, true, true, func(it picker.Item) {
+					a.applyFormField(answer.FieldIdx, it.ID)
+				})
+				if answer.Field.TargetKind != "action" {
+					a.enablePickerCreate(answer.Field.TargetKind)
+				}
+			} else {
+				a.openNestedPicker(answer.Field.Label, "Choose value", items, func(it picker.Item) {
+					a.applyFormField(answer.FieldIdx, it.ID)
+				})
 			}
 		case form.EditEntries:
 			a.editEntries(answer.FieldIdx, answer.Field)

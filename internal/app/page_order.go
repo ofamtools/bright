@@ -478,7 +478,7 @@ func (a *App) wayToPage(id pageID) string {
 		}
 	}
 	for _, b := range a.keymap.AllBindings() {
-		if b.Mode == "normal" && b.When == "" && (b.Action == "ui.page."+string(id) || b.Action == "ui.page.goto" && domain.FormatValue(b.Args["page"]) == string(id)) {
+		if b.Mode == "normal" && b.When == "" && (b.Action == "ui.page."+string(id) || id == pageSandbox && b.Action == "ui.sandbox.open" || b.Action == "ui.page.goto" && domain.FormatValue(b.Args["page"]) == string(id)) {
 			return b.Key
 		}
 	}
