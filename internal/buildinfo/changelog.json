@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.457",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.453",
+  "summary": "Repairs v0.3.453: Fix CI (49b117c8)",
+  "changes": [
+    {
+      "text": "Fix CI (49b117c8)",
+      "look": "Fixes grouped picker contiguous-vs-fuzzy ranking, preserves Live tab on pure shell panes when queued messages arrive, and updates undo tests for Undo confirmation."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.456",
   "date": "2026-12-31",
   "summary": "Dashboard: One-Prompt Omni-Composer (#tag programs, /slash modals & /new any-noun)",

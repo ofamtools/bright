@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.457","since":"v0.3.456"},
 {"version":"v0.3.456","since":"v0.3.455",
 "keys":[
 {"what":"new","now":{"id":"bind.dashboard.composer_insert","title":"compose","action":"ui.page.command","key":"i","mode":"minor.page.dashboard","when":"dashComposer==true && !dotFocused"}}
