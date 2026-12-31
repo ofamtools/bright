@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.355",
+  "date": "2026-12-31",
+  "summary": "Checklist-based quick task modal with checklist_item support",
+  "changes": [
+    {
+      "text": "Checklist-based quick task modal with checklist_item support",
+      "look": "Upgrades quick task modal (T) with a switchable Lists sidebar and full checklist_item CRUD/state cycling/picking, plus ui.tasks_modal_checklist_mode opt-out."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.354",
   "date": "2026-12-31",
   "summary": "Panes UX: collapse closed card f-cycle & Live/Overview tab simplification",

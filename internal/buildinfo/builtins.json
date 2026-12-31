@@ -1,4 +1,4 @@
-{"version":"v0.3.354",
+{"version":"v0.3.355",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -682,6 +682,8 @@
 ,{"id":"spec.bulk.apply","title":"bulk actions","action":"bulk.apply","key":"g B","mode":"normal"}
 ,{"id":"spec.checklist.consolidate_whitespace","title":"clean whitespace","action":"checklist.consolidate_whitespace","key":"z w","mode":"minor.checklist_item"}
 ,{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"alt+c","mode":"normal"}
+,{"id":"spec.checklist_item.cycle_state","title":"cycle state","action":"checklist_item.cycle_state","key":"space","mode":"minor.checklist_item"}
+,{"id":"spec.checklist_item.pick_state","title":"pick state","action":"checklist_item.pick_state","key":"s","mode":"minor.checklist_item"}
 ,{"id":"spec.clipboard.capture","title":"capture clipboard","action":"clipboard.capture","key":"v","mode":"minor.clipboard"}
 ,{"id":"spec.clipboard.copy_content","title":"copy content","action":"clipboard.copy_content","key":"c","mode":"minor.clipboard"}
 ,{"id":"spec.command.pick","title":"starred cmds","action":"command.pick","key":"g !","mode":"normal"}
@@ -1352,6 +1354,7 @@
 ,{"id":"ui.tasks_list","title":"Tasks List","value":"tree"}
 ,{"id":"ui.tasks_lists_sidebar","title":"Tasks Lists Sidebar","value":true}
 ,{"id":"ui.tasks_minimal_awareness","title":"Tasks Minimal Association Awareness","value":true}
+,{"id":"ui.tasks_modal_checklist_mode","title":"Checklist-Based Quick Task Modal","value":true}
 ,{"id":"ui.tasks_modal_height_pct","title":"Tasks Modal Height (%)","value":86}
 ,{"id":"ui.tasks_modal_width_pct","title":"Tasks Modal Width (%)","value":86}
 ,{"id":"ui.tasks_notes_gutter","title":"Tasks Notes Gutter Indicator","value":true}
@@ -1454,7 +1457,9 @@
 ,{"id":"checklist.dispatch_agent","title":"Dispatch agent on checklist"}
 ,{"id":"checklist.new_modal","title":"New quick checklist modal","key":"alt+c"}
 ,{"id":"checklist.uncheck_all","title":"Uncheck all checklist items"}
+,{"id":"checklist_item.cycle_state","title":"Cycle checklist item state","key":"space"}
 ,{"id":"checklist_item.fold","title":"Fold or unfold checklist subtree"}
+,{"id":"checklist_item.pick_state","title":"Pick checklist item state","key":"s"}
 ,{"id":"cli_action.run","title":"Run CLI action"}
 ,{"id":"clipboard.capture","title":"Capture OS clipboard","key":"v"}
 ,{"id":"clipboard.copy_content","title":"Copy content to clipboard","key":"c"}

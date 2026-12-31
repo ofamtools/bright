@@ -1,4 +1,16 @@
 [
+{"version":"v0.3.355","since":"v0.3.354",
+"keys":[
+{"what":"new","now":{"id":"spec.checklist_item.cycle_state","title":"cycle state","action":"checklist_item.cycle_state","key":"space","mode":"minor.checklist_item"}}
+,{"what":"new","now":{"id":"spec.checklist_item.pick_state","title":"pick state","action":"checklist_item.pick_state","key":"s","mode":"minor.checklist_item"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.tasks_modal_checklist_mode","title":"Checklist-Based Quick Task Modal","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"checklist_item.cycle_state","title":"Cycle checklist item state","key":"space"}}
+,{"what":"new","now":{"id":"checklist_item.pick_state","title":"Pick checklist item state","key":"s"}}
+]},
 {"version":"v0.3.354","since":"v0.3.353",
 "settings":[
 {"what":"new","now":{"id":"bypane.simplify_tabs","title":"Simplify Panes Stage Tabs","value":true}}
