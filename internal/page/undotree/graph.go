@@ -271,6 +271,27 @@ func buildUndoGraph(tree domain.UndoTreeSnapshot, filter int) undoIndex {
 	return idx
 }
 
+// commits is the graph that the page walks over, or nil when nothing was recorded.
+func (idx undoIndex) commits() *domain.CommitGraph { return idx.graph }
+
+// current is the hash of the state that the store is in now.
+func (idx undoIndex) current() string { return idx.currentHash }
+
+func (idx undoIndex) node(hash string) (domain.UndoNode, bool) {
+	n, ok := idx.byHash[hash]
+	return n, ok
+}
+
+func (idx undoIndex) branchName(id string) string { return cmp.Or(idx.branchOf[id], "active") }
+
+// countText says how many nodes there are, and how many of them the filter shows.
+func (idx undoIndex) countText() string {
+	if idx.totalNodes <= idx.shownNodes {
+		return fmt.Sprintf("%d nodes", idx.shownNodes)
+	}
+	return fmt.Sprintf("%d of %d nodes", idx.shownNodes, idx.totalNodes)
+}
+
 func (idx undoIndex) distanceText(hash string) string {
 	if hash == idx.currentHash {
 		return "current state"

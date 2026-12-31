@@ -415,8 +415,7 @@
       "tier": "atomic",
       "mode": "minor.page.tasks",
       "defaultKey": "m",
-      "shortLabel": "message agent",
-      "when": "page==tasks"
+      "shortLabel": "message agent"
     },
     {
       "id": "task.hub_pick_target",
@@ -428,7 +427,6 @@
       "mode": "minor.page.tasks",
       "defaultKey": "W",
       "shortLabel": "target pane",
-      "when": "page==tasks",
       "params": [
         {
           "targetKind": "pane",
@@ -447,7 +445,6 @@
       "mode": "minor.page.tasks",
       "defaultKey": "alt+v",
       "shortLabel": "work view",
-      "when": "page==tasks",
       "params": [
         {
           "name": "view",
@@ -559,7 +556,6 @@
       "mode": "minor.page.tasks",
       "defaultKey": "alt+t",
       "shortLabel": "hub tab",
-      "when": "page==tasks",
       "params": [
         {
           "name": "tab",
@@ -637,8 +633,7 @@
       "tier": "atomic",
       "mode": "minor.page.tasks",
       "defaultKey": "g H",
-      "shortLabel": "toggle hub",
-      "when": "page==tasks"
+      "shortLabel": "toggle hub"
     },
     {
       "id": "task.hub_toggle_dock",
@@ -649,8 +644,7 @@
       "tier": "atomic",
       "mode": "minor.page.tasks",
       "defaultKey": "g h d",
-      "shortLabel": "toggle dock",
-      "when": "page==tasks"
+      "shortLabel": "toggle dock"
     },
     {
       "id": "task.assign",

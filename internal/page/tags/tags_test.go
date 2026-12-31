@@ -106,6 +106,8 @@ func TestTagsDeclarativeNavigationClickAndResume(t *testing.T) {
 	p.Do(page.Command{Name: "part", N: 1}, s)
 	if f := p.Facts(s); f.Extra["side"] != sideFields || f.Extra["part"] != "fills_in:*" {
 		t.Fatalf("after open+tab got extra=%+v", f.Extra)
+	} else if f.Guards["side"] != sideFields || f.Extra["nestedNav"] != "true" { // space, x and esc need them
+		t.Fatalf("after open+tab got guards=%v extra=%v", f.Guards, f.Extra)
 	}
 
 	raw, err := json.Marshal(p.(page.Keeper).Keep(s))

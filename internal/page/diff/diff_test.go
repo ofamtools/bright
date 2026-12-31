@@ -106,7 +106,7 @@ func TestFocusedRecordIsCurrentUnlessArchived(t *testing.T) {
 func TestDrawChangesNothing(t *testing.T) {
 	s := data{}
 	p := opened(s)
-	p.Do(page.Command{Name: "last"}, s)
+	p.Do(page.Select{Index: 1}, s)
 	before := *p
 	screen := render.NewScreen(80, 14)
 	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: 80, H: 14}, Live: true}, s)
@@ -123,6 +123,22 @@ func TestDrawChangesNothing(t *testing.T) {
 		if !strings.Contains(text.String(), want) {
 			t.Errorf("frame lacks %q", want)
 		}
+	}
+}
+
+func TestMotionsAndEscReachThePage(t *testing.T) {
+	s := data{}
+	p := opened(s)
+	p.Do(page.Select{Index: 1}, s)
+	f := p.Facts(s)
+	if f.Cursor.At != 1 || f.Cursor.Size != 2 || f.Cursor.RowHeight == 0 {
+		t.Errorf("cursor = %+v, want row 1 of 2", f.Cursor)
+	}
+	if f.Extra["nestedNav"] != "true" {
+		t.Error("without nestedNav the shell keeps esc for itself")
+	}
+	if got := only(t, p.Do(page.Command{Name: "esc"}, s)); got != (page.Back{Else: domain.Ref{Kind: "task", ID: "t1"}}) {
+		t.Errorf("esc = %+v, want back", got)
 	}
 }
 

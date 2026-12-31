@@ -8,6 +8,11 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
+const (
+	linesPerItem = 4 // of a field: its name, the old value, the new one and a space
+	chrome       = 7 // lines above and below the fields
+)
+
 // Draw shows each field's old and new value.
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	screen, r, pal := c.Screen, c.Area, c.Palette
@@ -52,7 +57,6 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	} else {
 		curIdx := p.fields.At(len(cs.Changes))
 
-		const linesPerItem = 4
 		availLines := max(linesPerItem, footerY-y)
 		visItems := max(1, availLines/linesPerItem)
 		start := 0

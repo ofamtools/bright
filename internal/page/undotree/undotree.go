@@ -147,7 +147,8 @@ func (p *Page) syncGraph(s page.Snapshot) {
 	p.builtKey = key
 	prevHash := p.focusedHash()
 	p.idx = buildUndoGraph(tree, p.filter)
-	if p.idx.graph == nil {
+	graph := p.idx.commits()
+	if graph == nil {
 		p.walk = nil
 		return
 	}
@@ -156,16 +157,16 @@ func (p *Page) syncGraph(s page.Snapshot) {
 		NoFold: p.noFold, Scrolloff: p.scrolloff, HasScrolloff: true,
 	}
 	if p.walk == nil {
-		p.walk = branches.NewWalker(p.idx.graph, opts)
+		p.walk = branches.NewWalker(graph, opts)
 	} else {
 		p.walk.SetOptions(opts)
-		p.walk.SetGraph(p.idx.graph)
+		p.walk.SetGraph(graph)
 	}
 	if prevHash != "" {
-		if at := p.idx.graph.Find(prevHash); at != domain.NoCommit {
+		if at := graph.Find(prevHash); at != domain.NoCommit {
 			p.walk.GoTo(at)
 		}
-	} else if cur := p.idx.graph.Find(p.idx.currentHash); cur != domain.NoCommit {
+	} else if cur := graph.Find(p.idx.current()); cur != domain.NoCommit {
 		p.walk.GoTo(cur)
 	}
 	if p.lastW > 0 && p.lastH > 0 {
@@ -192,7 +193,7 @@ func (p *Page) resizeWalker(r render.Rect) {
 }
 
 func (p *Page) focusedHash() string {
-	if p.walk == nil || p.idx.graph == nil {
+	if p.walk == nil || p.idx.commits() == nil {
 		return ""
 	}
 	return p.walk.Commit(p.walk.Cursor()).Hash
@@ -206,7 +207,7 @@ func (p *Page) focusedNode() (node domain.UndoNode, isRoot bool, ok bool) {
 	if hash == rootCommitHash {
 		return domain.UndoNode{ID: "", Summary: "Origin (initial state)"}, true, true
 	}
-	n, found := p.idx.byHash[hash]
+	n, found := p.idx.node(hash)
 	return n, false, found
 }
 

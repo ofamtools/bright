@@ -56,7 +56,7 @@
       "mode": "minor.page.config",
       "defaultKey": "x",
       "shortLabel": "off limits",
-      "when": "page==config \u0026\u0026 focusedKind==harness || page==config \u0026\u0026 focusedKind==profile",
+      "when": "focusedKind==harness || focusedKind==profile",
       "params": [
         {
           "targetKind": "noun",

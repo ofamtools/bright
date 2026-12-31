@@ -49,22 +49,11 @@ type Page struct {
 	listW, rightW int
 }
 
-// Spec registers the page. KeysFirst lets esc go back to the list of tags.
+// Spec registers the page. Its keys are in minor.page.tags.
 func Spec() page.Spec {
-	key := func(name, when string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
-	}
-	in := "side==fields"
 	return page.Spec{
 		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "part")),
-		Keys: []page.Key{
-			key("enter", "", page.Command{Name: "open"}), key("esc", in, page.Command{Name: "tags"}),
-			key("space", in, page.Command{Name: "toggle"}), key("x", in, page.Command{Name: "clear"}),
-			key("tab", "", page.Command{Name: "part", N: 1}), key("backtab", "", page.Command{Name: "part", N: -1}),
-			key("s", "", page.Command{Name: "pick_noun"}),
-		},
-		KeysFirst: true,
 	}
 }
 
@@ -90,6 +79,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := host.Facts(s)
 	f.Badge, f.Search = page.Badge{Text: "# Tags", Color: "pink"}, p.search.Facts()
 	f.ModeFor, f.NewKind, f.Extra = "tag", "tag", map[string]string{"side": p.side, "part": p.at.key()}
+	f.Guards = map[string]string{"side": p.side}
+	if p.side == sideFields {
+		f.Extra["nestedNav"] = "true" // esc goes back to the tags
+	}
 	f.Cursor.InHistory = p.side == sideTags
 	if row, ok := p.chosen(); ok && row.saved() {
 		f.Focused, f.HasFocused = row.record(), true
@@ -189,7 +182,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		return p.open(row)
-	case "tags":
+	case "esc":
 		p.toSide(false)
 	case "part":
 		i := slices.Index(p.parts, p.at)

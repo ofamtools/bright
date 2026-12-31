@@ -337,6 +337,12 @@ func TestFocusPageFilterBarContainerFocus(t *testing.T) {
 	if f.Extra["atTop"] != "true" || f.Extra["containerFocus"] != "true" {
 		t.Fatalf("at row 0: Extra = %v, want atTop and containerFocus", f.Extra)
 	}
+	if f.Guards["filterBarAbove"] != "true" { // the bindings of k and j read the guards
+		t.Fatalf("at row 0: Guards = %v, want filterBarAbove", f.Guards)
+	}
+	if p.Do(page.Command{Name: "focus_filter_bar", N: 3}, s); p.inFilterBar() {
+		t.Fatal("3k at the top must stay in the list")
+	}
 
 	// Directional motion up onto the filter bar container.
 	p.Do(page.Command{Name: "focus_filter_bar"}, s)
@@ -353,6 +359,9 @@ func TestFocusPageFilterBarContainerFocus(t *testing.T) {
 	f = p.Facts(s)
 	if f.Extra["filterInside"] != "true" || f.Extra["filterBar"] == "true" {
 		t.Fatalf("after enter: Extra = %v, want filterInside", f.Extra)
+	}
+	if f.Guards["filterInside"] != "true" || f.Guards["inFilterBar"] != "true" || f.Guards["filterBarAbove"] != "" {
+		t.Fatalf("after enter: Guards = %v", f.Guards)
 	}
 
 	// Step right with l to select "Unread", then Esc leaves back to outer container.
@@ -548,6 +557,8 @@ func TestEmptyWorkspaceWelcomeQuickStartCards(t *testing.T) {
 	p.Do(page.Command{Name: "welcome_row", N: 1}, empty)
 	if f := p.Facts(empty); f.Extra["welcomeBottom"] != "true" || f.Extra["atTop"] == "true" {
 		t.Fatalf("bottom row Facts = %v", f.Extra)
+	} else if f.Guards["welcome"] != "true" || f.Guards["welcomeBottom"] != "true" {
+		t.Fatalf("bottom row Guards = %v", f.Guards)
 	}
 	p.Do(page.Command{Name: "welcome_step", N: -1}, empty)
 	expect(t, do(p, empty, "open"), page.Bound{Action: "task.create"})

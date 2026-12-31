@@ -213,7 +213,7 @@
       "mode": "minor.page.feed",
       "defaultKey": "K",
       "shortLabel": "pick task",
-      "when": "page==feed && focusedKind==turn",
+      "when": "focusedKind==turn",
       "surface": "window"
     },
     {
@@ -226,7 +226,7 @@
       "mode": "minor.page.feed",
       "defaultKey": "t p",
       "shortLabel": "pick target",
-      "when": "page==feed && focusedKind==turn",
+      "when": "focusedKind==turn",
       "surface": "window"
     },
     {
@@ -239,7 +239,7 @@
       "mode": "minor.page.feed",
       "defaultKey": "m",
       "shortLabel": "pick profile",
-      "when": "page==feed && focusedKind==turn",
+      "when": "focusedKind==turn",
       "surface": "window"
     },
     {
@@ -252,7 +252,7 @@
       "mode": "minor.page.feed",
       "defaultKey": "t @",
       "shortLabel": "pick project",
-      "when": "page==feed && focusedKind==turn",
+      "when": "focusedKind==turn",
       "surface": "window"
     },
     {
@@ -265,7 +265,7 @@
       "mode": "minor.page.feed",
       "defaultKey": "t w",
       "shortLabel": "pick directory",
-      "when": "page==feed && focusedKind==turn",
+      "when": "focusedKind==turn",
       "surface": "window"
     },
     {
@@ -278,7 +278,6 @@
       "mode": "minor.page.feed",
       "defaultKey": "E",
       "shortLabel": "expand all",
-      "when": "page==feed",
       "surface": "window"
     },
     {
@@ -291,7 +290,6 @@
       "mode": "minor.page.feed",
       "defaultKey": "Q",
       "shortLabel": "signals/Q&A",
-      "when": "page==feed",
       "surface": "window"
     },
     {
@@ -304,7 +302,6 @@
       "mode": "minor.page.feed",
       "defaultKey": "F u",
       "shortLabel": "filter unread",
-      "when": "page==feed",
       "surface": "window"
     },
     {
@@ -317,7 +314,6 @@
       "mode": "minor.page.feed",
       "defaultKey": "F s",
       "shortLabel": "filter starred",
-      "when": "page==feed",
       "surface": "window"
     },
     {
@@ -330,7 +326,6 @@
       "mode": "minor.page.feed",
       "defaultKey": "F w",
       "shortLabel": "filter active",
-      "when": "page==feed",
       "surface": "window"
     },
     {
@@ -343,7 +338,6 @@
       "mode": "minor.page.feed",
       "defaultKey": "F l",
       "shortLabel": "filter live",
-      "when": "page==feed",
       "surface": "window"
     },
     {
@@ -356,7 +350,6 @@
       "mode": "minor.page.feed",
       "defaultKey": "F k",
       "shortLabel": "filter task",
-      "when": "page==feed",
       "surface": "window"
     },
     {
@@ -369,7 +362,6 @@
       "mode": "minor.page.feed",
       "defaultKey": "F 0",
       "shortLabel": "clear filters",
-      "when": "page==feed",
       "surface": "window"
     }
   ]

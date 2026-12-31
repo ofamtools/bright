@@ -10,7 +10,6 @@
       "mode": "minor.page.tasks",
       "defaultKey": "alt+y",
       "shortLabel": "today view",
-      "when": "page==tasks",
       "params": [
         {
           "name": "view",

@@ -30,16 +30,10 @@ type Page struct {
 	repo string // "" is the one with the newest release
 }
 
-// Spec registers the page.
+// Spec registers the page. Its keys are in minor.page.releases, and enter on a record is the one of
+// every page.
 func Spec() page.Spec {
-	key := func(name, command string) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: "!dotFocused && !counting", EndsCount: true, Intent: page.Command{Name: command}}
-	}
-	return page.Spec{
-		New:       func() page.Page { return newPage() },
-		Keys:      []page.Key{key("enter", "open"), key("space", "fold"), key("f", "repo")},
-		KeysFirst: true,
-	}
+	return page.Spec{New: func() page.Page { return newPage() }}
 }
 
 func newPage() *Page {

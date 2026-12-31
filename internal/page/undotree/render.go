@@ -69,17 +69,14 @@ func (p *Page) drawHeader(scr *render.Screen, pal render.Palette, s page.Snapsho
 			Scope: "page", Kind: "filter", ID: filterKeys[i],
 		}) + 1
 	}
-	stats := fmt.Sprintf("%d of %d nodes · %d branches · %d forks", p.idx.shownNodes, p.idx.totalNodes, p.tree.BranchCount, p.tree.ForkCount)
-	if p.idx.totalNodes <= p.idx.shownNodes {
-		stats = fmt.Sprintf("%d nodes · %d branches · %d forks", p.idx.shownNodes, p.tree.BranchCount, p.tree.ForkCount)
-	}
+	stats := fmt.Sprintf("%s · %d branches · %d forks", p.idx.countText(), p.tree.BranchCount, p.tree.ForkCount)
 	statsX := max(cur+2, right-len(stats))
 	scr.DrawTruncated(statsX, y, max(0, right-statsX), stats, pal.Muted, pal.Bg, 0)
 
 	// Line 2: Current cursor summary ("On active <short> · <summary> · <age> · space drops a pin").
 	y++
 	if node, isRoot, ok := p.focusedNode(); ok {
-		br := cmp.Or(p.idx.branchOf[node.ID], "active")
+		br := p.idx.branchName(node.ID)
 		short := "root"
 		if !isRoot && node.ID != "" {
 			short = node.ID
@@ -118,7 +115,7 @@ func (p *Page) drawBottomSplit(scr *render.Screen, pal render.Palette, s page.Sn
 	badge, tone := nodeBadge(node, isRoot)
 	bx := scr.DrawText(lx, ly, lw, "NODE  ", pal.Blue, pal.Bg, vt.AttrBold)
 	bx = scr.DrawBadge(bx, ly, lx+lw, badge, pal.Bg, pal.SemanticColor(tone), true) + 1
-	if p.focusedHash() == p.idx.currentHash {
+	if p.focusedHash() == p.idx.current() {
 		bx = scr.DrawBadge(bx, ly, lx+lw, "NOW", pal.Bg, pal.Emerald, true) + 1
 	}
 	scr.DrawTruncated(bx, ly, max(0, lx+lw-bx), p.idx.distanceText(p.focusedHash()), pal.Muted, pal.Bg, 0)

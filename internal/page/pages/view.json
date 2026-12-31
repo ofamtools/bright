@@ -4,7 +4,7 @@
   "facets": ["All", "Custom", "Built-in", "Pinned", "Unread", "Hidden"],
   "sorts": ["Pinned + Recent", "Recent", "Title", "Kind"],
   "actions": {"new":"Create", "undo":"Undo", "open":"Open", "edit":"Edit", "pin":"Pin", "unpin":"Unpin", "hide":"Hide", "show":"Show", "duplicate":"Duplicate", "mark":"Mark", "unmark":"Unmark"},
-  "keys": {"j":"down", "k":"up", "down":"down", "up":"up", "n":"new", "u":"undo", "enter":"open", "e":"edit", "p":"pin", "d":"hide", "f":"next", "s":"sort", "space":"mark", "D":"duplicate"},
+  "keys": {"j":"down", "k":"up", "down":"down", "up":"up", "n":"new", "e":"edit", "p":"pin", "d":"hide"},
   "empty": "No matching pages",
   "preview": "Preview",
   "new": "● New",

@@ -17,23 +17,23 @@ type Page struct {
 	fields list.List
 }
 
-// Spec registers the page. Its keys come first, so esc and u mean back and undo field here.
+// Spec registers the page.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return &Page{} }, Keys: keys(), KeysFirst: true}
+	return page.Spec{New: func() page.Page { return &Page{} }, Keys: keys()}
 }
 
+// keys are those that mean something else elsewhere, such as u, which undoes a field here. The
+// others are in minor.page.diff, and j, k and G are the motions of every list.
 func keys() []page.Key {
 	var out []page.Key
 	for _, k := range []struct{ names, command string }{
-		{"j down ctrl+n", "next"},
-		{"k up ctrl+p", "previous"},
+		{"ctrl+n", "next"},
+		{"ctrl+p", "previous"},
 		{"g", "first"},
-		{"G", "last"},
 		{"u enter", "undo"},
 		{"U", "undo all"},
 		{"e", "edit"},
-		{"E", "edit all"},
-		{"esc backspace ctrl+o", "back"},
+		{"ctrl+o", "back"},
 	} {
 		for _, name := range strings.Fields(k.names) {
 			out = append(out, page.Key{Name: name, Mode: "normal", Intent: page.Command{Name: k.command}})
@@ -46,7 +46,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	rec, ok := focused(p.change, s)
 	return page.Facts{
 		Focused: rec, HasFocused: ok,
-		Badge: page.Badge{Text: fmt.Sprintf("↺ DIFF #%d", p.change.Seq), Color: "amber"},
+		Badge:  page.Badge{Text: fmt.Sprintf("↺ DIFF #%d", p.change.Seq), Color: "amber"},
+		Cursor: page.Cursor{At: p.fields.At(len(p.change.Changes)), Size: len(p.change.Changes), Chrome: chrome, RowHeight: linesPerItem},
+		Extra:  map[string]string{"nestedNav": "true"}, // esc leaves the page
 	}
 }
 
@@ -56,6 +58,8 @@ func (p *Page) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 		p.change = in.Change
 		p.fields.Reset()
 		return status(fmt.Sprintf("Diff #%d (%s) · %d change(s) · u undo field · e edit old value · U undo all · esc back", in.Change.Seq, in.Change.Ref, len(in.Change.Changes)))
+	case page.Select:
+		p.fields.Select(in.Index, len(p.change.Changes))
 	case page.Command:
 		return p.command(in.Name)
 	case page.Undone:
@@ -73,8 +77,6 @@ func (p *Page) command(name string) []page.Effect {
 		p.fields.Move(-1, n)
 	case "first":
 		p.fields.Reset()
-	case "last":
-		p.fields.Select(n-1, n)
 	case "undo":
 		if n == 0 {
 			return failed("No field changes to undo")
@@ -94,7 +96,7 @@ func (p *Page) command(name string) []page.Effect {
 			}
 		}
 		return []page.Effect{page.Reapply{Change: cs, Values: old, Focus: fc.Field}}
-	case "back":
+	case "back", "esc":
 		return []page.Effect{page.Back{Else: cs.Ref}}
 	}
 	return nil

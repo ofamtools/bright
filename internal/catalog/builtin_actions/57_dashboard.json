@@ -21,7 +21,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "+",
       "shortLabel": "add",
-      "when": "page==dashboard",
       "surface": "window"
     },
     {
@@ -34,7 +33,7 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "O",
       "shortLabel": "open",
-      "when": "page==dashboard",
+      "when": "focusedKind!=dir && focusedKind!=file",
       "surface": "window"
     },
     {
@@ -47,7 +46,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "=",
       "shortLabel": "next page",
-      "when": "page==dashboard",
       "surface": "window"
     },
     {
@@ -60,7 +58,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "-",
       "shortLabel": "prev page",
-      "when": "page==dashboard",
       "surface": "window"
     },
     {
@@ -72,7 +69,6 @@
       "tier": "atomic",
       "mode": "minor.page.dashboard",
       "shortLabel": "filter list",
-      "when": "page==dashboard",
       "params": [
         {
           "name": "filter",
@@ -97,7 +93,6 @@
       "tier": "atomic",
       "mode": "minor.page.dashboard",
       "shortLabel": "go to list",
-      "when": "page==dashboard",
       "params": [
         {
           "name": "list",
@@ -123,7 +118,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "~",
       "shortLabel": "noise",
-      "when": "page==dashboard",
       "surface": "window"
     },
     {
@@ -136,7 +130,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "m",
       "shortLabel": "read or unread",
-      "when": "page==dashboard",
       "surface": "window"
     },
     {
@@ -149,7 +142,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "|",
       "shortLabel": "inspector",
-      "when": "page==dashboard",
       "surface": "window"
     },
     {
@@ -162,7 +154,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "ctrl+e",
       "shortLabel": "inspector down",
-      "when": "page==dashboard",
       "surface": "window"
     },
     {
@@ -175,7 +166,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "ctrl+y",
       "shortLabel": "inspector up",
-      "when": "page==dashboard",
       "surface": "window"
     },
     {
@@ -188,7 +178,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "Q",
       "shortLabel": "prompt pane",
-      "when": "page==dashboard",
       "surface": "window"
     },
     {
@@ -201,7 +190,7 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "X",
       "shortLabel": "cancel",
-      "when": "page==dashboard",
+      "when": "focusedKind!=service",
       "surface": "window"
     },
     {
@@ -214,7 +203,6 @@
       "mode": "minor.page.dashboard",
       "defaultKey": "W",
       "shortLabel": "retry",
-      "when": "page==dashboard",
       "surface": "window"
     }
   ]

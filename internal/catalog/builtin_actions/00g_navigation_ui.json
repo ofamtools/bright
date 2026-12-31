@@ -368,7 +368,7 @@
       "mode": "minor.page.prototypes",
       "defaultKey": "enter",
       "shortLabel": "play",
-      "when": "page==prototypes && !hasFocus",
+      "when": "!hasFocus",
       "params": [
         {
           "name": "live",
@@ -388,7 +388,7 @@
       "mode": "minor.page.prototypes",
       "defaultKey": "r",
       "shortLabel": "reset",
-      "when": "page==prototypes && !hasFocus",
+      "when": "!hasFocus",
       "surface": "window"
     },
     {
@@ -401,7 +401,7 @@
       "mode": "minor.page.prototypes",
       "defaultKey": "f",
       "shortLabel": "full stage",
-      "when": "page==prototypes && !hasFocus",
+      "when": "!hasFocus",
       "surface": "window"
     },
     {

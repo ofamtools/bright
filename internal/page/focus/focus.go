@@ -82,24 +82,16 @@ type Page struct {
 
 var welcomeCardIDs = []string{"project", "agent", "task", "demo"}
 
-// Specs returns the page and its preview modal, which falls back to the page's focused item.
+// Specs returns the page and its preview modal, which falls back to the page's focused item. The keys
+// here are those that the nouns of its rows have too. The others are in minor.page.focus.
 func Specs() (full, preview page.Spec) {
 	p := newPage()
 	key := func(name, when, cmd string, n int) page.Key {
 		return page.Key{Name: name, Mode: "normal", When: when, Intent: page.Command{Name: cmd, N: n}}
 	}
-	full = page.Spec{New: func() page.Page { return p }, KeysFirst: true, Keys: []page.Key{
-		key("<", "paged", "pager", -1), key(">", "paged", "pager", 1), key("=", "paged", "pager", 0),
+	full = page.Spec{New: func() page.Page { return p }, Keys: []page.Key{
+		key("<", "paged", "pager", -1), key(">", "paged", "pager", 1),
 		key("f", "", "filter", 0), key("R", "", "refresh", 0), key("space", "focused", "preview", 0), key("enter", "", "open", 0),
-		key("k", "atTop && containerFocus && !counting", "focus_filter_bar", 0), key("up", "atTop && containerFocus && !counting", "focus_filter_bar", 0),
-		key("j", "inFilterBar", "leave_filter_bar", 0), key("down", "inFilterBar", "leave_filter_bar", 0),
-		key("h", "filterInside", "filter_step", -1), key("left", "filterInside", "filter_step", -1),
-		key("l", "filterInside", "filter_step", 1), key("right", "filterInside", "filter_step", 1),
-		key("h", "welcome", "welcome_step", -1), key("left", "welcome", "welcome_step", -1),
-		key("l", "welcome", "welcome_step", 1), key("right", "welcome", "welcome_step", 1),
-		key("j", "welcome", "welcome_row", 1), key("down", "welcome", "welcome_row", 1),
-		key("k", "welcome && welcomeBottom", "welcome_row", -1), key("up", "welcome && welcomeBottom", "welcome_row", -1),
-		key("esc", "inFilterBar", "esc", 0),
 	}}
 	return full, page.Spec{New: func() page.Page { return &Preview{page: p} }, Keys: previewKeys()}
 }
@@ -178,6 +170,15 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if settingBool(s, "ui.dot_container_focus", true) {
 			extra["containerFocus"] = "true"
 		}
+	}
+	f.Guards = map[string]string{}
+	for _, name := range []string{"paged", "inFilterBar", "filterInside", "welcome", "welcomeBottom"} {
+		if extra[name] != "" {
+			f.Guards[name] = extra[name]
+		}
+	}
+	if extra["atTop"] == "true" && extra["containerFocus"] == "true" {
+		f.Guards["filterBarAbove"] = "true"
 	}
 	if len(extra) > 0 {
 		f.Extra = extra
@@ -305,12 +306,17 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
 	case "pager":
 		return p.pager(in)
+	case "pick_page":
+		return p.pager(page.Command{})
 	case "filter":
 		p.filter = p.filter.next()
 		p.filterCursor = p.filter
 		p.reset = true
 		return say("Focus filter -> " + p.filter.name())
 	case "focus_filter_bar":
+		if in.N > 0 { // 3k is a motion, and it is at the top already
+			return nil
+		}
 		p.filterBar, p.filterInside, p.filterCursor = true, false, p.filter
 		return say("Filter bar · enter browse · j/esc leave")
 	case "leave_filter_bar":

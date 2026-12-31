@@ -216,7 +216,6 @@
       "mode": "minor.page.show",
       "defaultKey": "g V",
       "shortLabel": "view",
-      "when": "page==show",
       "params": [
         {
           "targetKind": "noun",

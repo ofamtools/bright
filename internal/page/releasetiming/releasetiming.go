@@ -35,17 +35,14 @@ type Page struct {
 	filter, sortBy int
 }
 
-// Spec registers the Release timing page and its page-local normal-mode keys.
+// Spec registers the Release timing page. F begins a chord elsewhere, so it is a key of the page. The
+// others are in minor.page.release_timing, and enter is the one of every page.
 func Spec() page.Spec {
-	key := func(name, cmd string, n int) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: "!dotFocused && !counting", EndsCount: true, Intent: page.Command{Name: cmd, N: n}}
-	}
 	return page.Spec{
-		New: func() page.Page { return newPage() }, KeysFirst: true,
+		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Stepping(cycles.View, "filter"), cycles.Stepping(cycles.Subtab, "sort")),
 		Keys: []page.Key{
-			key("enter", "open_release", 0), key("r", "open_run", 0), key("o", "open_record", 0),
-			key("f", "filter", 1), key("F", "filter", -1), key("s", "sort", 1), key("S", "sort", -1), key("R", "repo", 0),
+			{Name: "F", Mode: "normal", When: "!dotFocused && !counting", EndsCount: true, Intent: page.Command{Name: "filter", N: -1}},
 		},
 	}
 }
