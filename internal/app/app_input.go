@@ -91,11 +91,6 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
-	if a.prototypeLive() {
-		a.handlePrototypeKey(k)
-		return
-	}
-
 	// Universal ctrl+x insert/modal trigger sub-mode, Vim register prefix (`"` / insert `ctrl+r`),
 	// and live `@ / $ #` prefix autocomplete popup controls.
 	if a.handleInputSubmodeKey(k) {

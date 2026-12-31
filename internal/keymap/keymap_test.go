@@ -122,11 +122,11 @@ func TestContextChainResolutionOrder(t *testing.T) {
 	cat := catalog.NewDefault()
 	res := NewResolver(cat, nil)
 
-	// 1. This page beats global motions even without numeric priority hacks (H on prototypes).
-	protoFacts := domain.Facts{Page: "prototypes", MajorMode: "normal", HasFocus: false}
-	m := res.Feed("H", protoFacts)
-	if !m.Matched || m.Binding.ID != "bind.prototype.model_prev" {
-		t.Fatalf("H on prototypes expected bind.prototype.model_prev, got %+v", m)
+	// 1. This page beats global motions even without numeric priority hacks (m on tasks).
+	tasksPageFacts := domain.Facts{Page: "tasks", MajorMode: "normal", HasFocus: false}
+	m := res.Feed("m", tasksPageFacts)
+	if !m.Matched || m.Binding.Action != "task.hub_compose" {
+		t.Fatalf("m on tasks expected task.hub_compose, got %+v", m)
 	}
 
 	// 2. ActiveBindings places this noun -> this page -> global in ContextChain order.

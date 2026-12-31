@@ -56,7 +56,7 @@ func TestCodeFileClassification(t *testing.T) {
 func TestStandardMainPagesByPanePosition2AndOptOut(t *testing.T) {
 	allOn := func(string) bool { return true }
 	std := StandardMainPages(allOn)
-	if len(std) != 9 || std[0].ID != "focus" || std[0].Key != "1" || std[1].ID != "by_pane" || std[1].Title != "Panes" || std[1].Key != "2" || std[2].ID != "feed" || std[2].Key != "3" || std[3].ID != "tasks" || std[3].Key != "4" {
+	if len(std) != 8 || std[0].ID != "focus" || std[0].Key != "1" || std[1].ID != "by_pane" || std[1].Title != "Panes" || std[1].Key != "2" || std[2].ID != "feed" || std[2].Key != "3" || std[3].ID != "tasks" || std[3].Key != "4" {
 		t.Fatalf("StandardMainPages(allOn) = %+v", std)
 	}
 	for _, p := range std {
@@ -64,8 +64,8 @@ func TestStandardMainPagesByPanePosition2AndOptOut(t *testing.T) {
 			t.Fatalf("agents should be replaced by Panes by default: %+v", std)
 		}
 	}
-	if std[7].ID != "questions" || std[7].Key != "8" || std[8].ID != "prototypes" || std[8].Key != "9" {
-		t.Fatalf("expected Decisions=8 and Prototypes=9, got %+v %+v", std[7], std[8])
+	if std[7].ID != "questions" || std[7].Key != "8" {
+		t.Fatalf("expected Decisions=8, got %+v", std[7])
 	}
 
 	// ListedPages should not duplicate by_pane in pinned even when pinned.

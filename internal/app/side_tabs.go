@@ -90,7 +90,7 @@ func (a *App) sideTabsState(sw int) string {
 	if !a.sideTabs.IsLoaded() {
 		a.sideTabs.Adopt([4]string{}, a.ui.savedSideTabs())
 	}
-	if a.ui.zoomCoversTabs() && (a.ui.onPage(pageAgents) && a.agentsZoomed() || a.prototypeFullStage()) {
+	if a.ui.zoomCoversTabs() && a.ui.onPage(pageAgents) && a.agentsZoomed() {
 		return domain.SideTabsHidden
 	}
 	return cmp.Or(a.sideTabs.KeptFor(a.ui.windowSize(sw)), domain.SideTabsOpen)

@@ -24,7 +24,7 @@ func TestPageMinorModesActivatePerPageWithoutLeaking(t *testing.T) {
 		pageFlatBranches, pageToday, pagePulls, pageTopics, pageWhatsNew,
 		pagePrompts, pageData, pageNouns, pageSystem, pageHelpers,
 		pageMyQuestions, pageNoise, pageActivity, pageReplay, pageSchedules,
-		pageCoordination, pageAudio, pageProject, pageShow, pagePrototypes, pageAgentTasks,
+		pageCoordination, pageAudio, pageProject, pageShow, pageAgentTasks,
 	}
 	for _, pg := range canonical {
 		a.ui.page = pg
@@ -62,7 +62,6 @@ func TestMigratedPageBindingsWorkAndStayOutOfBaseKeymap(t *testing.T) {
 	}
 	base := basekeys.BaseBindings(allAudit)
 	for _, migratedID := range []string{
-		"bind.prototype.model_prev",
 		"bind.feed.empty.pick_task",
 		"bind.tasks.hub_overview",
 		"bind.tasks.list_open",

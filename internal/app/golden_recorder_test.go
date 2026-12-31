@@ -333,7 +333,7 @@ func TestGoldenRecorder(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pages := append(slices.Collect(maps.Keys(newPageHost(nil).pages)), pagePrototypes) // the one that the shell draws
+	pages := slices.Collect(maps.Keys(newPageHost(nil).pages))
 	for _, id := range pages {
 		t.Run("write "+string(id), func(t *testing.T) {
 			text := RecordPageAtSizes(t, id, keys, base)

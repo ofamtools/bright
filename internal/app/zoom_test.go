@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -129,16 +128,5 @@ func TestZoomedCardAndPrototypeKeepTheListOfPages(t *testing.T) {
 	clickHitCenter(u.a, findHitZone(t, u.a, "shell", "tab", string(pageTasks), -1))
 	if !u.a.ui.onPage(pageTasks) || u.a.ui.overlay != overlayNone {
 		t.Fatalf("a click in the list: %q, %q", u.a.ui.currentPage(), u.a.ui.overlay)
-	}
-
-	u.press("g", "m", "f")
-	if !u.a.prototypeFullStage() {
-		t.Fatalf("f does not fill the page:\n%s", u.screen())
-	}
-	u.wantWidth(22)
-	u.set("setting", domain.ZoomCoversSetting, "value", domain.ZoomCoversWindow)
-	u.wantWidth(0)
-	if strings.Contains(u.side(22), "5 Tasks") {
-		t.Fatalf("the list is still there:\n%s", u.screen())
 	}
 }

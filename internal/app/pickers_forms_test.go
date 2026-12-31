@@ -34,6 +34,21 @@ type uiHarness struct {
 	term *vt.Terminal
 }
 
+func (h *uiHarness) wantScreen(want ...string) {
+	h.t.Helper()
+	scr := h.screen()
+	for _, w := range want {
+		if !strings.Contains(scr, w) {
+			h.t.Fatalf("screen lacks %q:\n%s", w, scr)
+		}
+	}
+}
+
+func (h *uiHarness) resize(w, ht int) {
+	h.a.SetSize(w, ht)
+	h.term = vt.New(w, ht)
+}
+
 const uiW, uiH = 200, 60
 
 func newUI(t *testing.T) *uiHarness {

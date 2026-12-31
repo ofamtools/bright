@@ -94,19 +94,14 @@ func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 	availW := sw - sideW
 
 	inspW := 0
-	if a.ui.isInspectorOpen() && availW >= 86 && !a.prototypeFullStage() {
+	if a.ui.isInspectorOpen() && availW >= 86 {
 		inspW = 36
 		availW -= inspW
 	}
 
 	mainRect := a.dockReply(render.Rect{X: leftX, Y: bodyY, W: availW, H: bodyH}, pal)
 	timing.start()
-	switch a.ui.currentPage() {
-	case pagePrototypes:
-		a.drawPrototypesPage(mainRect, pal)
-	default:
-		a.drawHostedPage(mainRect, pal)
-	}
+	a.drawHostedPage(mainRect, pal)
 	timing.mark(stageDrawPage)
 
 	if inspW > 0 {

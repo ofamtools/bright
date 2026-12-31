@@ -232,14 +232,6 @@
       "title": "Prompts Page Mode",
       "when": "page==prompts"
     },
-    "minor.page.prototypes": {
-      "description": "Page-scoped bindings and overrides active on the Prototypes page (H/L model switch, enter play, r reset, f full stage).",
-      "enabled": true,
-      "priority": 50,
-      "targetKind": "",
-      "title": "Prototypes Page Mode",
-      "when": "page==prototypes"
-    },
     "minor.page.prs": {
       "description": "Page-scoped bindings and overrides active on the Pull Requests page.",
       "enabled": true,

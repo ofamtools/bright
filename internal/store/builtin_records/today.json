@@ -24,13 +24,6 @@
       "value": true,
       "valueType": "bool"
     },
-    "ui.prototypes_work_pages_first": {
-      "category": "navigation",
-      "description": "Show the Work pages tab first on the Prototypes page and open the page on it.",
-      "title": "Work Pages First on Prototypes",
-      "value": true,
-      "valueType": "bool"
-    },
     "ui.tasks_today_views": {
       "category": "tasks",
       "description": "Show switchable Assigned and Created & Modified views on Tasks Today (Y), Today page/modal (g y / g Y), Task drawer, and Inspector.",

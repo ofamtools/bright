@@ -869,13 +869,6 @@
       "value": true,
       "valueType": "bool"
     },
-    "ui.prototypes_rich_theme": {
-      "category": "appearance",
-      "description": "Enable tasteful color accents, breathing whitespace, and switchable template navigation on the Prototypes showcase.",
-      "title": "Prototypes Rich Theme",
-      "value": true,
-      "valueType": "bool"
-    },
     "ui.questions_grouped": {
       "category": "tasks",
       "description": "Organize questions into batch groups on Questions so you can answer a whole set together.",

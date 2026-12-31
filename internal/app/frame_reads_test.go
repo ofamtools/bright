@@ -94,7 +94,7 @@ func framesReadNothing(t *testing.T, source string, window bool) {
 	writes := 0
 	value := func() int { writes++; return writes }
 
-	for _, id := range append(slices.Sorted(maps.Keys(a.hosted.pages)), pagePrototypes) { // the one that the shell draws
+	for _, id := range slices.Sorted(maps.Keys(a.hosted.pages)) {
 		look(string(id),
 			step{"opened", func() { a.refreshCacheIfNeeded(); a.ui.standOn(id) }},
 			step{"again", nothing},

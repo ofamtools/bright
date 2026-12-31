@@ -48,7 +48,6 @@
             "questions",
             "decisions",
             "my_questions",
-            "prototypes",
             "files",
             "editor",
             "replay",
@@ -311,98 +310,6 @@
       "mode": "normal",
       "defaultKey": "g W",
       "shortLabel": "web UI"
-    },
-    {
-      "id": "ui.prototype.show",
-      "noun": "ui",
-      "verb": "prototype_show",
-      "title": "Show prototype",
-      "description": "Open the Prototypes page on a model tab, a design skill tab and a component kind. Omitted choices stay as they are.",
-      "tier": "mid",
-      "mode": "normal",
-      "params": [
-        {
-          "name": "model",
-          "type": "string",
-          "enum": [
-            "neon",
-            "astra",
-            "opus",
-            "fable",
-            "sonnet"
-          ]
-        },
-        {
-          "name": "skill",
-          "type": "string",
-          "enum": [
-            "create-agent-tui",
-            "tui-design-gfargo",
-            "tui-design-hyperskills",
-            "tui-design-pageton",
-            "tui-experiences-ofam"
-          ]
-        },
-        {
-          "name": "component",
-          "type": "string",
-          "enum": [
-            "page",
-            "list",
-            "record",
-            "form",
-            "overlay",
-            "feedback"
-          ]
-        }
-      ],
-      "surface": "window"
-    },
-    {
-      "id": "ui.prototype.live",
-      "noun": "ui",
-      "verb": "prototype_live",
-      "title": "Play with prototype",
-      "description": "Give the keyboard to the prototype on stage, or take it back with live=false.",
-      "tier": "atomic",
-      "mode": "minor.page.prototypes",
-      "defaultKey": "enter",
-      "shortLabel": "play",
-      "when": "!hasFocus",
-      "params": [
-        {
-          "name": "live",
-          "type": "bool",
-          "default": true
-        }
-      ],
-      "surface": "window"
-    },
-    {
-      "id": "ui.prototype.reset",
-      "noun": "ui",
-      "verb": "prototype_reset",
-      "title": "Reset prototype",
-      "description": "Rebuild the prototype on stage with fresh state.",
-      "tier": "atomic",
-      "mode": "minor.page.prototypes",
-      "defaultKey": "r",
-      "shortLabel": "reset",
-      "when": "!hasFocus",
-      "surface": "window"
-    },
-    {
-      "id": "ui.prototype.full",
-      "noun": "ui",
-      "verb": "prototype_full",
-      "title": "Toggle full stage",
-      "description": "Hide or show the component list and Inspector beside the prototype stage.",
-      "tier": "atomic",
-      "mode": "minor.page.prototypes",
-      "defaultKey": "f",
-      "shortLabel": "full stage",
-      "when": "!hasFocus",
-      "surface": "window"
     },
     {
       "id": "ui.palette.open",

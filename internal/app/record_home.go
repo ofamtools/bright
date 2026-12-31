@@ -139,7 +139,7 @@ func (a *App) openOnPage(id pageID, rec domain.Record) (string, bool) {
 	a.revealed = a.revealed.with(rec, id)
 	a.tell(id, page.Reveal{Record: rec})
 	searched := ""
-	if f, _ := a.factsOf(id); !focusIsOn(f, rec) && a.ui.pageSearch() != "" && !a.ui.onPage(pagePrototypes) {
+	if f, _ := a.factsOf(id); !focusIsOn(f, rec) && a.ui.pageSearch() != "" {
 		// The typed search hides it on that page. A search is not a saved filter: drop it.
 		searched = " · search cleared"
 		a.activeSearchBuf().Clear()

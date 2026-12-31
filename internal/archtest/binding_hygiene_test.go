@@ -247,7 +247,7 @@ func isMajorModeSwitchAction(action string) bool {
 		return false
 	}
 	switch a {
-	case "pane.attach", "pane.copy_mode", "ui.prototype.live", "task.hub_compose", "dictation.open":
+	case "pane.attach", "pane.copy_mode", "task.hub_compose", "dictation.open":
 		return true
 	}
 	_, verb, hasDot := strings.Cut(a, ".")

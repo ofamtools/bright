@@ -64,8 +64,6 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			ref = dot.Ref
 		}
 		return dispatch.Result{}, true, a.openDotTarget(ref)
-	case "ui.prototype.show", "ui.prototype.live", "ui.prototype.reset", "ui.prototype.full":
-		return a.handlePrototypeAction(actionID, args)
 	case "ui.motion", "ui.readline":
 		if err := a.dispatcher.ValidateUIInput(actionID, args); err != nil {
 			return dispatch.Result{}, true, err

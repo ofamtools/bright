@@ -242,7 +242,7 @@ func restore[T any](r *Resume, name string, use func(T)) {
 // comeBackTo opens a page. The page of an answer or a change is about something that only the
 // program before knew, so there it goes to the place before that.
 func (a *App) comeBackTo(id pageID) {
-	comes := func(id pageID) bool { return id == pagePrototypes || a.hosted.keepsPlace(id) }
+	comes := func(id pageID) bool { return a.hosted.keepsPlace(id) }
 	if comes(id) {
 		a.ui.standOn(id)
 		a.factsOf(id) // it takes its own part now

@@ -62,6 +62,24 @@ func badgesWidth(badges ...topBadge) (w int) {
 }
 
 // planTopBar decides what gives way when there is little room: first the names of pinned pages
+// topTabLabel drops the names of inactive tabs when all names do not fit.
+func (u *uiState) topTabLabel(num, label string, active bool, sw int) string {
+	need := 10 + 28
+	for _, p := range u.standardMainPages() {
+		need += len(p.label) + 6
+	}
+	if num == "" {
+		if !active && sw < need {
+			return "·"
+		}
+		return label
+	}
+	if !active && sw < need {
+		return num
+	}
+	return "[" + num + "] " + label
+}
+
 // get shorter, then pinned pages go one by one, then the tabs of the pages of agents.
 func (a *App) planTopBar(sw int, open string, badges []topBadge, pal render.Palette) topBar {
 	lasting := a.search.lastingTabs()

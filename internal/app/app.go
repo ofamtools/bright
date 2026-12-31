@@ -26,8 +26,6 @@ import (
 	"ofam.dev/mabuchii/internal/page/reply"
 	"ofam.dev/mabuchii/internal/page/sidetabs"
 	"ofam.dev/mabuchii/internal/pipeline"
-	"ofam.dev/mabuchii/internal/proto"
-	"ofam.dev/mabuchii/internal/proto/gallery"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/scheduler"
 	"ofam.dev/mabuchii/internal/signals"
@@ -72,7 +70,6 @@ type App struct {
 	dots        *DotStrip
 	trail       navTrail
 	typed       typedPrompts
-	prototypes  *prototypesPage
 	found       recordFinder
 	hosted      *pageHost
 	composer    *composer.Box
@@ -142,7 +139,6 @@ type Options struct {
 	Pipeline   pipeline.Runner
 	Scheduler  *scheduler.Engine
 	Dispatcher *dispatch.Dispatcher
-	Prototypes func() []proto.Set // nil shows gallery.All
 	Demo       bool
 	Resume     *Resume // where the owner was before an update, or nil
 	Notice     string  // a problem from before the start, such as an upgrade that did not happen
@@ -156,9 +152,6 @@ func New(opts Options) *App {
 	}
 	if pe, ok := opts.Pipeline.(*pipeline.Engine); ok && pe == nil {
 		opts.Pipeline = nil
-	}
-	if opts.Prototypes == nil {
-		opts.Prototypes = gallery.All
 	}
 	var regBank *domain.RegisterBank
 	if opts.Dispatcher != nil {
@@ -176,7 +169,6 @@ func New(opts Options) *App {
 		dispatcher:  opts.Dispatcher,
 		screen:      render.NewScreen(140, 42),
 		dots:        NewDotStrip(),
-		prototypes:  newPrototypesPage(opts.Prototypes()),
 		hosted:      newPageHost(comp),
 		composer:    comp,
 		reply:       reply.New(),
@@ -265,7 +257,6 @@ func New(opts Options) *App {
 	a.store.OnSnapshot(a.markDirty) // also for what no event tells of
 	a.loadComposerDraft()
 	a.resume.hold(opts.Resume)
-	a.prototypes.openOnLead()
 	return a
 }
 
@@ -509,7 +500,7 @@ func (a *App) Run(ctx context.Context) error {
 			a.readDirty(now)
 			a.readFollowed(now)
 			a.watchUpdates(now)
-			if a.tickSplash(now) || a.tickPageOrder(now) || a.systemDue(now) || a.audioDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.over.hostedWakeDue(now) || a.over.modalWakeDue(now) {
+			if a.tickSplash(now) || a.tickPageOrder(now) || a.systemDue(now) || a.audioDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || moved || needsRender || a.over.hostedWakeDue(now) || a.over.modalWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}

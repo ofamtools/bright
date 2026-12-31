@@ -88,9 +88,6 @@ func (a *App) inputMode() string {
 	if a.ui.isSearchEditing() {
 		return "insert"
 	}
-	if a.prototypeLive() {
-		return "live"
-	}
 	return a.ui.currentMajorMode()
 }
 
@@ -221,9 +218,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	case overlayTasks, overlayChecklist:
 		return a.modalMotion(a.ui.currentOverlay(), tasks.ModalBox(render.Rect{X: 0, Y: 1, W: sw, H: body}, newPageSnapshot(a)).H)
 	}
-	if a.ui.onPage(pagePrototypes) {
-		return a.prototypeTarget(body)
-	}
 	return a.hostedMotion(body)
 }
 
@@ -302,21 +296,16 @@ func (a *App) moveColumn(step int) {
 	if a.ui.hasOverlay() {
 		return
 	}
-	switch a.ui.currentPage() {
-	case pagePrototypes:
-		a.prototypes.stepSkill(step)
-	default:
-		if !a.crossesBorders() {
-			a.tellShown(page.Column{Step: step})
-			return
-		}
-		_, hosted := a.hostedFacts()
-		dot := a.dots.FocusIndex()
-		if a.tellMoves(page.Column{Step: step}) || !hosted || a.ui.hasOverlay() || a.dots.FocusIndex() != dot {
-			return
-		}
-		a.crossColumn(step)
+	if !a.crossesBorders() {
+		a.tellShown(page.Column{Step: step})
+		return
 	}
+	_, hosted := a.hostedFacts()
+	dot := a.dots.FocusIndex()
+	if a.tellMoves(page.Column{Step: step}) || !hosted || a.ui.hasOverlay() || a.dots.FocusIndex() != dot {
+		return
+	}
+	a.crossColumn(step)
 }
 
 func (a *App) moveLineEdge(start, firstNonBlank bool) {
@@ -391,7 +380,6 @@ func (a *App) applyMotion(args domain.Record) {
 		}
 	}
 	if unit == "group" {
-		a.moveGroup(step)
 		return
 	}
 	if unit == "root" {

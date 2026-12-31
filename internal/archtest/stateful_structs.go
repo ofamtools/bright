@@ -143,7 +143,6 @@ func StatefulStructs() map[string][]string {
 		"internal/page/messages/messages.go":           {"Page"},
 		"internal/app/dialogs.go":                      {"dialog", "dialogStack"},
 		"internal/app/indicators_modal.go":             {"indicatorsModalPage"},
-		"internal/app/prototype_shelf.go":              {"prototypesPage", "prototypeShelf", "prototypeSlot"},
 
 		"internal/page/coordination/coordination.go": {"Page"},
 		"internal/page/checkouts/trees.go":           {"Trees"},

@@ -475,9 +475,6 @@ func (u *uiState) activeProjectID() string {
 
 // activeSearchBuf is the search text of a page that does not keep its own: see searchBox.
 func (a *App) activeSearchBuf() *textedit.Buffer {
-	if a.ui.onPage(pagePrototypes) {
-		return a.prototypes.searchBuffer()
-	}
 	return a.ui.searchBuffer()
 }
 

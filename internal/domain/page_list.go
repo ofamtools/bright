@@ -68,7 +68,6 @@ func MainPages() []BuiltinPage {
 		{ID: "data", Key: "6", Title: "Data"},
 		{ID: "config", Key: "7", Title: "Config"},
 		{ID: "questions", Key: "8", Title: "Decisions"},
-		{ID: "prototypes", Key: "9", Title: "Prototypes"},
 	}
 }
 

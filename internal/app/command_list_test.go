@@ -53,7 +53,7 @@ func TestContextualActionsOrderNounPageGlobal(t *testing.T) {
 	if !(iNoun < iRecord && iRecord < iPage && iPage < iGlobal) {
 		t.Fatalf("`;` must order this record (noun + universal record) -> this page -> global; got noun=%d record=%d page=%d global=%d", iNoun, iRecord, iPage, iGlobal)
 	}
-	for _, otherPage := range []string{"feed.expand_all", "ui.prototype.live", "view.use", "pane.switch_workspace"} {
+	for _, otherPage := range []string{"feed.expand_all", "view.use", "pane.switch_workspace"} {
 		if idx := actionIndex(items, otherPage); idx >= 0 {
 			t.Errorf("`;` on tasks page must not show other-page action %q (index %d)", otherPage, idx)
 		}
