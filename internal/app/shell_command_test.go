@@ -344,3 +344,40 @@ func TestSavedCLICommandsStarredModalOpensNewShellAndRunsCommand(t *testing.T) {
 		t.Fatalf("newly starred command missing from g ! modal: %+v", pickerItems(a))
 	}
 }
+
+func TestRunShellCommandEnterSubmitsAfterEarlyConsumedPasteEnd(t *testing.T) {
+	u := newHub(t, 132, 40)
+	// Simulate paste_start in normal mode followed by entering terminal mode before paste_end.
+	u.a.HandleKeyForTest(keymap.Key{Name: "paste_start"})
+	if !u.a.ui.isPasting() {
+		t.Fatal("expected pasting=true after paste_start")
+	}
+	u.mux.add("pane-term", "Shell", "", "running")
+	u.a.ui.attachTerminal("pane-term")
+	u.a.HandleKeyForTest(keymap.Key{Name: "paste_end"})
+	u.a.ui.detachTerminal()
+	if u.a.ui.isPasting() {
+		t.Fatal("paste_end consumed in terminal mode left ui.pasting stuck true")
+	}
+
+	// Open Run Shell Command (!), type a command, and confirm Enter submits instead of inserting a newline.
+	u.a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
+	if u.a.ui.overlay != overlayInput {
+		t.Fatalf("expected overlayInput, got %q", u.a.ui.overlay)
+	}
+	for _, r := range "echo ok" {
+		u.a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	u.a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if u.a.ui.overlay != overlayNone {
+		t.Fatalf("expected Enter to submit and close Run Shell Command modal, still open: overlay=%q text=%q", u.a.ui.overlay, inputText(t, u.a))
+	}
+
+	// Also verify stale paste safety timeout clears a dropped paste_end.
+	u.a.HandleKeyForTest(keymap.Key{Name: "paste_start"})
+	u.a.ui.pastingAt = time.Now().Add(-5 * time.Second)
+	u.a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
+	if u.a.ui.isPasting() {
+		t.Fatal("stale pasting state was not cleared after ui.paste_timeout_ms")
+	}
+}

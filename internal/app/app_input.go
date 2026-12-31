@@ -23,7 +23,16 @@ import (
 
 func (a *App) handleKey(k keymap.Key) {
 	a.refreshCacheIfNeeded()
-	a.noteUserKey(time.Now())
+	now := time.Now()
+	a.noteUserKey(now)
+	if k.Name == "paste_end" {
+		// Guarantee paste_end always clears pasting even if an early handler consumes it
+		// (splash, panePaste, sandbox bind, or attached terminal).
+		defer a.ui.setPasting(false)
+	} else if k.Name != "paste_start" && k.Name != keymap.PasteText {
+		timeout := time.Duration(a.ui.settingInt("ui.paste_timeout_ms", 2000)) * time.Millisecond
+		a.ui.expireStalePaste(now, timeout)
+	}
 	if a.dismissSplash(k) {
 		return
 	}

@@ -350,6 +350,13 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.paste_timeout_ms": {
+      "category": "input",
+      "description": "Automatically clear bracketed-paste mode if no paste_end arrives within this many milliseconds (default 2000), preventing Enter from getting stuck inserting newlines in input modals. 0 disables timeout.",
+      "title": "Bracketed Paste Safety Timeout (ms)",
+      "value": 2000,
+      "valueType": "int"
+    },
     "ui.actions_group_by_scope": {
       "category": "navigation",
       "description": "In the ; contextual actions list, order and label actions as this noun, then this page, then global. Turn it off for plain catalog order.",

@@ -149,6 +149,7 @@ type uiState struct {
 	activeTermPaneID string // explicit pane ID when attached from Feed/modal PTY view
 	drawn            drawnTerminals
 	pasting          bool
+	pastingAt        time.Time
 	overlayDrafts    map[string]string
 
 	// Per-frame overlay occlusion tracking
@@ -293,11 +294,25 @@ func (u *uiState) cachedProjects() []domain.Record { return u.listOf(projectsKey
 func (u *uiState) cachedTasks() []domain.Record    { return u.listOf("task") }
 func (u *uiState) cachedTaskTree() []domain.Record { return u.listOf(taskTreeKey) }
 
-func (u *uiState) currentVimCount() int             { return u.vimCount }
-func (u *uiState) setVimCount(n int)                { u.vimCount = n }
-func (u *uiState) isLeaderPending() bool            { return u.leaderPending }
-func (u *uiState) setLeaderPending(on bool)         { u.leaderPending = on }
-func (u *uiState) setPasting(on bool)               { u.pasting = on }
+func (u *uiState) currentVimCount() int     { return u.vimCount }
+func (u *uiState) setVimCount(n int)        { u.vimCount = n }
+func (u *uiState) isLeaderPending() bool    { return u.leaderPending }
+func (u *uiState) setLeaderPending(on bool) { u.leaderPending = on }
+func (u *uiState) setPasting(on bool) {
+	u.pasting = on
+	if on {
+		u.pastingAt = time.Now()
+	} else {
+		u.pastingAt = time.Time{}
+	}
+}
+
+func (u *uiState) expireStalePaste(now time.Time, maxAge time.Duration) {
+	if u.pasting && maxAge > 0 && !u.pastingAt.IsZero() && now.Sub(u.pastingAt) > maxAge {
+		u.pasting = false
+		u.pastingAt = time.Time{}
+	}
+}
 func (u *uiState) setSearchEditing(on bool)         { u.searchEditing = on }
 func (u *uiState) searchBuffer() *textedit.Buffer   { return u.searchBuf }
 func (u *uiState) activeTag() string                { return u.activeTagFilter }
