@@ -309,4 +309,4 @@ func (d *Dispatcher) dispatchCompanionPaneSpawn(ctx context.Context, actionID st
 }
 
 // ShellQuote makes a text one word for sh.
-func ShellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+func ShellQuote(s string) string { return domain.ShellQuote(s) }

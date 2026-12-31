@@ -617,10 +617,16 @@ func parseJSONSliceProp[T any](raw any) []T {
 	return out
 }
 
+// ShellQuote wraps s as a single literal word for POSIX sh.
+func ShellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // ExpandCLIActionCommand applies param defaults, validates required/enum constraints,
-// and performs single-pass substitution of `${arg}`, `{{arg}}`, and `$arg` placeholders
-// in template. Longest variable names are matched first so `$envName` is never clobbered
-// by `$env`, and unknown shell variables such as `$HOME` are left untouched.
+// and performs quote-aware, single-pass POSIX shell-quoted substitution of `${arg}`,
+// `{{arg}}`, and `$arg` placeholders in template. Longest variable names are matched
+// first so `$envName` is never clobbered by `$env`, unknown shell variables such as
+// `$HOME` are left untouched, and substituted values cannot break out of shell quoting.
 func ExpandCLIActionCommand(template string, params []catalog.ParamSpec, args map[string]any) (string, error) {
 	template = strings.TrimSpace(template)
 	if template == "" {
@@ -672,15 +678,22 @@ func ExpandCLIActionCommand(template string, params []catalog.ParamSpec, args ma
 	// Build replacement keys sorted by descending length so longer variable names
 	// (e.g. $branch_name) always match before shorter prefixes ($branch).
 	keys := make([]string, 0, len(merged)+1)
-	for k := range merged {
-		if strings.TrimSpace(k) != "" {
-			keys = append(keys, k)
+	vals := make(map[string]string, len(merged)+1)
+	for k, v := range merged {
+		if strings.TrimSpace(k) == "" {
+			continue
 		}
+		strVal := FormatValue(v)
+		if strings.ContainsRune(strVal, '\x00') {
+			return "", fmt.Errorf("parameter %q contains NUL byte", k)
+		}
+		keys = append(keys, k)
+		vals[k] = strVal
 	}
 	if _, hasArgs := merged["args"]; !hasArgs &&
 		(strings.Contains(template, "$args") || strings.Contains(template, "${args}") || strings.Contains(template, "{{args}}")) {
 		b, _ := json.Marshal(merged)
-		merged["args"] = string(b)
+		vals["args"] = string(b)
 		keys = append(keys, "args")
 	}
 
@@ -695,14 +708,146 @@ func ExpandCLIActionCommand(template string, params []catalog.ParamSpec, args ma
 		return cmp.Compare(a, b)
 	})
 
-	pairs := make([]string, 0, len(keys)*6)
-	for _, k := range keys {
-		val := FormatValue(merged[k])
-		pairs = append(pairs,
-			"${"+k+"}", val,
-			"{{"+k+"}}", val,
-			"$"+k, val,
-		)
+	return expandCLIActionTemplate(template, keys, vals), nil
+}
+
+func expandCLIActionTemplate(template string, keys []string, vals map[string]string) string {
+	const (
+		quoteNone = iota
+		quoteSingle
+		quoteDouble
+	)
+	var out, dqBuf strings.Builder
+	out.Grow(len(template) + 32)
+	state := quoteNone
+	dqHadPlaceholder := false
+
+	for i := 0; i < len(template); {
+		switch state {
+		case quoteNone:
+			ch := template[i]
+			if ch == '\\' && i+1 < len(template) {
+				out.WriteString(template[i : i+2])
+				i += 2
+				continue
+			}
+			if ch == '\'' {
+				out.WriteByte('\'')
+				state = quoteSingle
+				i++
+				continue
+			}
+			if ch == '"' {
+				dqBuf.Reset()
+				dqHadPlaceholder = false
+				state = quoteDouble
+				i++
+				continue
+			}
+			if val, n, ok := matchCLIActionPlaceholder(template, i, keys, vals); ok {
+				out.WriteString(ShellQuote(val))
+				i += n
+				continue
+			}
+			out.WriteByte(ch)
+			i++
+
+		case quoteSingle:
+			if template[i] == '\'' {
+				out.WriteByte('\'')
+				state = quoteNone
+				i++
+				continue
+			}
+			if val, n, ok := matchCLIActionPlaceholder(template, i, keys, vals); ok {
+				out.WriteString(strings.ReplaceAll(val, "'", `'\''`))
+				i += n
+				continue
+			}
+			out.WriteByte(template[i])
+			i++
+
+		case quoteDouble:
+			ch := template[i]
+			if ch == '\\' && i+1 < len(template) && isDoubleQuoteEscapable(template[i+1]) {
+				dqBuf.WriteString(template[i : i+2])
+				i += 2
+				continue
+			}
+			if ch == '"' {
+				if !dqHadPlaceholder || dqBuf.Len() > 0 {
+					out.WriteByte('"')
+					out.WriteString(dqBuf.String())
+					out.WriteByte('"')
+				}
+				dqBuf.Reset()
+				dqHadPlaceholder = false
+				state = quoteNone
+				i++
+				continue
+			}
+			if val, n, ok := matchCLIActionPlaceholder(template, i, keys, vals); ok {
+				if dqBuf.Len() > 0 {
+					out.WriteByte('"')
+					out.WriteString(dqBuf.String())
+					out.WriteByte('"')
+					dqBuf.Reset()
+				}
+				out.WriteString(ShellQuote(val))
+				dqHadPlaceholder = true
+				i += n
+				continue
+			}
+			dqBuf.WriteByte(ch)
+			i++
+		}
 	}
-	return strings.NewReplacer(pairs...).Replace(template), nil
+	if state == quoteDouble && (!dqHadPlaceholder || dqBuf.Len() > 0) {
+		out.WriteByte('"')
+		out.WriteString(dqBuf.String())
+	}
+	return out.String()
+}
+
+func matchCLIActionPlaceholder(template string, pos int, keys []string, vals map[string]string) (string, int, bool) {
+	rest := template[pos:]
+	if rest[0] == '$' {
+		if len(rest) > 2 && rest[1] == '{' {
+			if closeIdx := strings.IndexByte(rest[2:], '}'); closeIdx > 0 {
+				name := rest[2 : 2+closeIdx]
+				if val, ok := vals[name]; ok {
+					return val, 2 + closeIdx + 1, true
+				}
+			}
+			return "", 0, false
+		}
+		for _, k := range keys {
+			if !strings.HasPrefix(rest[1:], k) {
+				continue
+			}
+			end := 1 + len(k)
+			if end < len(rest) && isShellIdentByte(rest[end]) {
+				continue
+			}
+			return vals[k], end, true
+		}
+		return "", 0, false
+	}
+	if strings.HasPrefix(rest, "{{") {
+		if closeIdx := strings.Index(rest[2:], "}}"); closeIdx > 0 {
+			name := rest[2 : 2+closeIdx]
+			if val, ok := vals[name]; ok {
+				return val, 2 + closeIdx + 2, true
+			}
+		}
+	}
+	return "", 0, false
+}
+
+func isShellIdentByte(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+func isDoubleQuoteEscapable(b byte) bool {
+	return b == '"' || b == '$' || b == '`' || b == '\\' || b == '\n'
 }

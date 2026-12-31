@@ -317,6 +317,11 @@
           "name": "submit",
           "type": "bool",
           "default": true
+        },
+        {
+          "name": "idempotencyKey",
+          "type": "string",
+          "description": "Optional deduplication key; repeated sends to the same pane with the same key return the existing record without delivering again"
         }
       ],
       "sends": true

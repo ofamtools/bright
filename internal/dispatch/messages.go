@@ -21,14 +21,15 @@ type PaneText struct {
 	NoEnter      bool // leave the text in the input box
 
 	// What follows matters only if the text has to wait.
-	Title         string // of its turn in the Feed
-	TaskID        string
-	LaneID        string
-	AnswerTo      string // message
-	ReplyToTurnID string
-	BatchID       string // questionnaire that it answers
-	Feed          bool   // make a turn in the Feed once it is sent
-	AlsoAtWork    bool   // it does not wait for a free agent, if its program keeps what is typed
+	Title          string // of its turn in the Feed
+	TaskID         string
+	LaneID         string
+	AnswerTo       string // message
+	ReplyToTurnID  string
+	BatchID        string // questionnaire that it answers
+	IdempotencyKey string // optional deduplication key scoped per pane
+	Feed           bool   // make a turn in the Feed once it is sent
+	AlsoAtWork     bool   // it does not wait for a free agent, if its program keeps what is typed
 	// QuestionPaneID is where a question was seen, if its answer goes to another pane.
 	QuestionPaneID string
 }
@@ -288,14 +289,14 @@ func (d *Dispatcher) queueText(ctx context.Context, t PaneText, state string) (d
 		return domain.Record{}, errors.New("the text is empty")
 	}
 	from, fromPane := d.sender(ctx)
-	if state == domain.MessageWaiting {
+	if state == domain.MessageWaiting && t.IdempotencyKey == "" {
 		// An agent that sends the same text again gets the message that is already there.
 		open, err := d.store.OpenMessages(ctx)
 		if err != nil {
 			return domain.Record{}, err
 		}
 		for _, rec := range open {
-			if rec.StringProp("paneId") == t.PaneID && rec.StringProp("from") == from && rec.StringProp("text") == text {
+			if rec.StringProp("paneId") == t.PaneID && rec.StringProp("from") == from && rec.StringProp("text") == text && rec.StringProp("idempotencyKey") == "" {
 				return rec, nil
 			}
 		}
@@ -310,6 +311,7 @@ func (d *Dispatcher) queueText(ctx context.Context, t PaneText, state string) (d
 	for key, value := range map[string]string{
 		"fromPaneId": fromPane, "laneId": t.LaneID, "answerTo": t.AnswerTo,
 		"replyToTurnId": t.ReplyToTurnID, "batchId": t.BatchID, "questionPaneId": t.QuestionPaneID,
+		"idempotencyKey": t.IdempotencyKey,
 	} {
 		if value != "" {
 			props[key] = value
@@ -370,18 +372,89 @@ func cleanText(s string) string {
 
 var errOwnerOnly = errors.New("only the owner can do this, in Mabuchii itself. The message keeps waiting; do not send it again")
 
+func (d *Dispatcher) lockIdempotencyKey(paneID, key string) func() {
+	if key == "" {
+		return func() {}
+	}
+	k := paneID + "\x00" + key
+	for {
+		d.mu.Lock()
+		if ch, busy := d.sendInFlight[k]; busy {
+			d.mu.Unlock()
+			<-ch
+			continue
+		}
+		if d.sendInFlight == nil {
+			d.sendInFlight = map[string]chan struct{}{}
+		}
+		ch := make(chan struct{})
+		d.sendInFlight[k] = ch
+		d.mu.Unlock()
+		return func() {
+			d.mu.Lock()
+			delete(d.sendInFlight, k)
+			close(ch)
+			d.mu.Unlock()
+		}
+	}
+}
+
+func (d *Dispatcher) findIdempotentSend(ctx context.Context, paneID, key string, kinds ...string) (domain.Record, bool, error) {
+	if key == "" || d.store == nil {
+		return domain.Record{}, false, nil
+	}
+	for _, kind := range kinds {
+		recs, err := d.store.List(ctx, domain.Query{
+			Kind:            kind,
+			Filters:         map[string]string{"paneId": paneID, "idempotencyKey": key},
+			IncludeArchived: true,
+		})
+		if err != nil {
+			return domain.Record{}, false, err
+		}
+		for _, rec := range recs {
+			if rec.StringProp("paneId") == paneID && rec.StringProp("idempotencyKey") == key {
+				return rec, true, nil
+			}
+		}
+	}
+	return domain.Record{}, false, nil
+}
+
+func idempotentDuplicateResult(actionID, key string, existing domain.Record) Result {
+	return Result{
+		ActionID: actionID,
+		Message:  fmt.Sprintf("Already sent (idempotencyKey=%s)", key),
+		Done:     existing,
+		Data:     existing,
+		Meta:     map[string]any{"deduped": true, "idempotencyKey": key},
+	}
+}
+
 func (d *Dispatcher) dispatchMessageAction(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	switch actionID {
 	case "message.send":
+		idemKey := strings.TrimSpace(strArg(args, "idempotencyKey"))
 		t := PaneText{
 			PaneID: strArg(args, "paneId"), Text: d.stripPrompt(ctx, strArg(args, "text")), NoEnter: !boolArg(args, "submit", true),
-			TaskID: strArg(args, "taskId"), LaneID: strArg(args, "laneId"), AnswerTo: strArg(args, "answerTo"), Feed: true,
+			TaskID: strArg(args, "taskId"), LaneID: strArg(args, "laneId"), AnswerTo: strArg(args, "answerTo"),
+			IdempotencyKey: idemKey, Feed: true,
 		}
 		if t.PaneID == "" || t.Text == "" {
 			return Result{}, errors.New("paneId and text are required")
 		}
 		if d.mux == nil {
 			return Result{}, errors.New("no running pane: Mabuchii's daemon is not running")
+		}
+		if idemKey != "" {
+			defer d.lockIdempotencyKey(t.PaneID, idemKey)()
+			existing, found, err := d.findIdempotentSend(ctx, t.PaneID, idemKey, "message", "turn")
+			if err != nil {
+				return Result{}, err
+			}
+			if found {
+				return idempotentDuplicateResult(actionID, idemKey, existing), nil
+			}
 		}
 		sending, err := d.SendToPane(ctx, t)
 		if err != nil {
@@ -511,8 +584,14 @@ func (d *Dispatcher) paneName(ctx context.Context, paneID string) string {
 func (d *Dispatcher) recordTurn(ctx context.Context, t PaneText) (domain.Record, error) {
 	pane := d.paneRecord(ctx, t.PaneID)
 	var extra map[string]any
-	if t.BatchID != "" {
-		extra = map[string]any{"batchId": t.BatchID}
+	if t.BatchID != "" || t.IdempotencyKey != "" {
+		extra = map[string]any{}
+		if t.BatchID != "" {
+			extra["batchId"] = t.BatchID
+		}
+		if t.IdempotencyKey != "" {
+			extra["idempotencyKey"] = t.IdempotencyKey
+		}
 	}
 	turn, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
 		Role: "user", Status: "working", Prompt: t.Text, Unread: true,
@@ -550,6 +629,7 @@ func (d *Dispatcher) messageSent(ctx context.Context, rec domain.Record) error {
 		t := PaneText{
 			PaneID: rec.StringProp("paneId"), Text: rec.StringProp("text"), TaskID: rec.StringProp("taskId"),
 			LaneID: rec.StringProp("laneId"), ReplyToTurnID: rec.StringProp("replyToTurnId"), BatchID: rec.StringProp("batchId"),
+			IdempotencyKey: rec.StringProp("idempotencyKey"),
 		}
 		if t.BatchID != "" {
 			t.Title = rec.Title()

@@ -174,7 +174,18 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if id == "" || text == "" {
 			return Result{}, true, errors.New("id and text are required")
 		}
-		sending, err := d.SendToPane(ctx, PaneText{PaneID: id, Text: text, NoEnter: !boolArg(args, "submit", true), Feed: true})
+		idemKey := strings.TrimSpace(strArg(args, "idempotencyKey"))
+		if idemKey != "" {
+			defer d.lockIdempotencyKey(id, idemKey)()
+			existing, found, err := d.findIdempotentSend(ctx, id, idemKey, "turn", "message")
+			if err != nil {
+				return Result{}, true, err
+			}
+			if found {
+				return idempotentDuplicateResult(actionID, idemKey, existing), true, nil
+			}
+		}
+		sending, err := d.SendToPane(ctx, PaneText{PaneID: id, Text: text, NoEnter: !boolArg(args, "submit", true), IdempotencyKey: idemKey, Feed: true})
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -195,9 +206,13 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				_, _ = d.store.SetProperty(ctx, paneRec.Ref(), "unread", false)
 			}
 		}
+		var extra map[string]any
+		if idemKey != "" {
+			extra = map[string]any{"idempotencyKey": idemKey}
+		}
 		turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
 			Role: "user", Status: "working", Harness: paneRec.StringProp("harness"),
-			Prompt: text, PaneID: id, TaskID: paneRec.StringProp("taskId"), Unread: true,
+			Prompt: text, PaneID: id, TaskID: paneRec.StringProp("taskId"), Unread: true, Extra: extra,
 		})
 		if err != nil {
 			return Result{}, true, fmt.Errorf("record feed turn for %s: %w", id, err)

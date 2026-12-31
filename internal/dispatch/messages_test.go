@@ -355,3 +355,129 @@ func TestDraftIsSetAsideWhileTheOwnerIsAway(t *testing.T) {
 		r.rounds()
 	})
 }
+
+func TestPaneSendIdempotencyKey(t *testing.T) {
+	r := newMessageRig(t)
+	r.desk.panes = []mux.PaneInfo{
+		{ID: "p1", Title: "Worker 1", Alive: true},
+		{ID: "p2", Title: "Worker 2", Alive: true},
+	}
+	if _, err := r.st.Create(t.Context(), "pane", "p2", map[string]any{"title": "Worker 2", "runStatus": "idle"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Immediate owner delivery persists idempotencyKey on the turn and dedupes retries.
+	first := r.must(true, "pane.send", map[string]any{"id": "p1", "text": "run build", "idempotencyKey": "Key-1"})
+	turn1, ok := first.Data.(domain.Record)
+	if !ok || turn1.Kind != "turn" || turn1.StringProp("idempotencyKey") != "Key-1" {
+		t.Fatalf("first pane.send turn = %+v", first.Data)
+	}
+	dup := r.must(true, "pane.send", map[string]any{"id": "p1", "text": "run build", "idempotencyKey": "Key-1"})
+	dupRec, ok := dup.Data.(domain.Record)
+	if !ok || dupRec.ID != turn1.ID {
+		t.Fatalf("deduped pane.send returned %+v, want %s", dup.Data, turn1.ID)
+	}
+	if dup.Meta["deduped"] != true || !strings.Contains(dup.Message, "Key-1") {
+		t.Fatalf("expected deduped metadata and informative message, got %+v", dup)
+	}
+	if len(r.desk.sent) != 1 {
+		t.Fatalf("expected 1 PTY delivery, got %d (%v)", len(r.desk.sent), r.desk.sent)
+	}
+
+	// 2. Different key (including case difference) and different pane deliver normally.
+	diffCase := r.must(true, "pane.send", map[string]any{"id": "p1", "text": "run build", "idempotencyKey": "key-1"})
+	if diffCase.Data.(domain.Record).ID == turn1.ID || diffCase.Meta["deduped"] == true {
+		t.Fatalf("case-distinct key should deliver normally: %+v", diffCase)
+	}
+	otherPane := r.must(true, "pane.send", map[string]any{"id": "p2", "text": "run build", "idempotencyKey": "Key-1"})
+	if otherPane.Data.(domain.Record).ID == turn1.ID || otherPane.Meta["deduped"] == true {
+		t.Fatalf("same key on another pane should deliver normally: %+v", otherPane)
+	}
+
+	// 3. Empty key delivers every time without deduplicating.
+	empty1 := r.must(true, "pane.send", map[string]any{"id": "p1", "text": "repeat me"})
+	empty2 := r.must(true, "pane.send", map[string]any{"id": "p1", "text": "repeat me"})
+	if empty1.Data.(domain.Record).ID == empty2.Data.(domain.Record).ID {
+		t.Fatal("empty idempotencyKey should not deduplicate")
+	}
+	if len(r.desk.sent) != 5 {
+		t.Fatalf("expected 5 PTY deliveries, got %d (%v)", len(r.desk.sent), r.desk.sent)
+	}
+
+	// 4. Queued agent pane.send persists idempotencyKey on message and dedupes both before and after courier delivery.
+	queued := r.must(false, "pane.send", map[string]any{"id": "p1", "text": "queued work", "idempotencyKey": "q-key-1"})
+	msgRec, ok := queued.Data.(domain.Record)
+	if !ok || msgRec.Kind != "message" || msgRec.StringProp("idempotencyKey") != "q-key-1" {
+		t.Fatalf("queued pane.send message = %+v", queued.Data)
+	}
+	queuedDup := r.must(false, "pane.send", map[string]any{"id": "p1", "text": "queued work", "idempotencyKey": "q-key-1"})
+	if queuedDup.Data.(domain.Record).ID != msgRec.ID || queuedDup.Meta["deduped"] != true {
+		t.Fatalf("expected queued dedupe to return %s, got %+v", msgRec.ID, queuedDup)
+	}
+	r.must(true, "message.approve", map[string]any{"id": msgRec.ID})
+	r.rounds("run build", "run build", "run build", "repeat me", "repeat me", "queued work")
+
+	afterSentDup := r.must(false, "pane.send", map[string]any{"id": "p1", "text": "queued work", "idempotencyKey": "q-key-1"})
+	if afterSentDup.Meta["deduped"] != true {
+		t.Fatalf("expected post-delivery dedupe, got %+v", afterSentDup)
+	}
+	if len(r.desk.sent) != 6 {
+		t.Fatalf("expected still 6 PTY deliveries after post-delivery retry, got %d", len(r.desk.sent))
+	}
+}
+
+func TestMessageSendIdempotencyKey(t *testing.T) {
+	r := newMessageRig(t)
+	r.desk.panes = []mux.PaneInfo{
+		{ID: "p1", Title: "Worker 1", Alive: true},
+		{ID: "p2", Title: "Worker 2", Alive: true},
+	}
+	if _, err := r.st.Create(t.Context(), "pane", "p2", map[string]any{"title": "Worker 2", "runStatus": "idle"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Queued agent message.send persists idempotencyKey and dedupes retries.
+	first := r.must(false, "message.send", map[string]any{"paneId": "p1", "text": "status update", "idempotencyKey": "msg-1"})
+	msg1, ok := first.Data.(domain.Record)
+	if !ok || msg1.Kind != "message" || msg1.StringProp("idempotencyKey") != "msg-1" {
+		t.Fatalf("first message.send = %+v", first.Data)
+	}
+	dup := r.must(false, "message.send", map[string]any{"paneId": "p1", "text": "status update", "idempotencyKey": "msg-1"})
+	if dup.Data.(domain.Record).ID != msg1.ID || dup.Meta["deduped"] != true || !strings.Contains(dup.Message, "msg-1") {
+		t.Fatalf("expected deduped message.send returning %s, got %+v", msg1.ID, dup)
+	}
+
+	// 2. Different idempotencyKey with identical text queues a distinct message.
+	second := r.must(false, "message.send", map[string]any{"paneId": "p1", "text": "status update", "idempotencyKey": "msg-2"})
+	msg2, ok := second.Data.(domain.Record)
+	if !ok || msg2.Kind != "message" || msg2.ID == msg1.ID || second.Meta["deduped"] == true {
+		t.Fatalf("different key should create distinct message, got %+v", second)
+	}
+
+	// 3. Same key on a different pane queues a distinct message.
+	otherPane := r.must(false, "message.send", map[string]any{"paneId": "p2", "text": "status update", "idempotencyKey": "msg-1"})
+	if otherPane.Data.(domain.Record).ID == msg1.ID || otherPane.Meta["deduped"] == true {
+		t.Fatalf("same key on another pane should create distinct message, got %+v", otherPane)
+	}
+
+	// 4. Immediate owner message.send persists idempotencyKey on the turn and dedupes retries.
+	direct1 := r.must(true, "message.send", map[string]any{"paneId": "p1", "text": "direct note", "idempotencyKey": "direct-1"})
+	turn1, ok := direct1.Data.(domain.Record)
+	if !ok || turn1.Kind != "turn" || turn1.StringProp("idempotencyKey") != "direct-1" {
+		t.Fatalf("direct message.send turn = %+v", direct1.Data)
+	}
+	directDup := r.must(true, "message.send", map[string]any{"paneId": "p1", "text": "direct note", "idempotencyKey": "direct-1"})
+	if directDup.Data.(domain.Record).ID != turn1.ID || directDup.Meta["deduped"] != true {
+		t.Fatalf("direct message.send retry should dedupe to %s, got %+v", turn1.ID, directDup)
+	}
+
+	// 5. Empty idempotencyKey delivers normally every time for owner sends.
+	e1 := r.must(true, "message.send", map[string]any{"paneId": "p1", "text": "unkeyed"})
+	e2 := r.must(true, "message.send", map[string]any{"paneId": "p1", "text": "unkeyed"})
+	if e1.Data.(domain.Record).ID == e2.Data.(domain.Record).ID {
+		t.Fatal("empty idempotencyKey should not deduplicate")
+	}
+	if len(r.desk.sent) != 3 {
+		t.Fatalf("expected 3 immediate deliveries (direct-1 + 2 unkeyed), got %d (%v)", len(r.desk.sent), r.desk.sent)
+	}
+}

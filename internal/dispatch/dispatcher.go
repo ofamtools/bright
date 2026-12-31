@@ -77,7 +77,8 @@ type Dispatcher struct {
 	focusProvider func() any
 	owner         func() bool
 	pullApprover  PullApprover
-	pullsOut      map[string]bool // approvals on their way to GitHub, by record
+	pullsOut      map[string]bool          // approvals on their way to GitHub, by record
+	sendInFlight  map[string]chan struct{} // serializes concurrent sends sharing (paneId, idempotencyKey)
 	system        systemDesk
 	audio         *audio.Service
 	registers     *domain.RegisterBank

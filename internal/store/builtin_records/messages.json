@@ -197,6 +197,11 @@
           "name": "sentAtWork",
           "label": "Went Out While It Worked",
           "type": "bool"
+        },
+        {
+          "name": "idempotencyKey",
+          "type": "string",
+          "description": "Optional caller-supplied key used to deduplicate repeated sends to the same pane"
         }
       ]
     }
@@ -224,6 +229,18 @@
         "label": "Went Out While It Worked",
         "name": "sentAtWork",
         "type": "bool"
+      },
+      {
+        "description": "Optional caller-supplied key used to deduplicate repeated sends to the same pane",
+        "name": "idempotencyKey",
+        "type": "string"
+      }
+    ],
+    "turn": [
+      {
+        "description": "Optional caller-supplied key used to deduplicate repeated sends to the same pane",
+        "name": "idempotencyKey",
+        "type": "string"
       }
     ],
     "pane": [

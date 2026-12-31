@@ -145,7 +145,7 @@ func TestCLIActionExpandCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExpandCLIActionCommand: %v", err)
 	}
-	want := "deploy --env staging --name blue-$tag --tag v1 --alt v1 --home $HOME"
+	want := "deploy --env 'staging' --name 'blue-$tag' --tag 'v1' --alt 'v1' --home $HOME"
 	if expanded != want {
 		t.Fatalf("expanded command mismatch:\n got: %q\nwant: %q", expanded, want)
 	}
@@ -160,12 +160,116 @@ func TestCLIActionExpandCommand(t *testing.T) {
 		t.Fatalf("expected enum error, got %v", err)
 	}
 
-	// $args JSON expansion works when template references $args.
+	// $args JSON expansion works and is shell-quoted when template references $args.
 	jsonExpanded, err := ExpandCLIActionCommand("mabuchii-git sync $args", nil, map[string]any{"branch": "main"})
 	if err != nil {
 		t.Fatalf("ExpandCLIActionCommand $args: %v", err)
 	}
-	if jsonExpanded != `mabuchii-git sync {"branch":"main"}` {
+	if jsonExpanded != `mabuchii-git sync '{"branch":"main"}'` {
 		t.Fatalf("unexpected $args expansion: %q", jsonExpanded)
+	}
+}
+
+func TestCLIActionExpandCommandShellQuotingAndInjection(t *testing.T) {
+	cases := []struct {
+		name     string
+		template string
+		args     map[string]any
+		want     string
+	}{
+		{
+			name:     "unquoted semicolon and command substitution",
+			template: "echo {{msg}}",
+			args:     map[string]any{"msg": "foo; touch /tmp/pwn && $(id) | `uname`"},
+			want:     "echo 'foo; touch /tmp/pwn && $(id) | `uname`'",
+		},
+		{
+			name:     "unquoted single quote escaped",
+			template: "echo $msg",
+			args:     map[string]any{"msg": "it's $(id); rm -rf /"},
+			want:     `echo 'it'\''s $(id); rm -rf /'`,
+		},
+		{
+			name:     "double-quoted sole placeholder avoids double-quoting artifact",
+			template: `ls "{{path}}"`,
+			args:     map[string]any{"path": `my dir/"$(id)"; touch /tmp/pwn`},
+			want:     `ls 'my dir/"$(id)"; touch /tmp/pwn'`,
+		},
+		{
+			name:     "double-quoted embedded placeholder stays literal",
+			template: `echo "hello {{name}}!"`,
+			args:     map[string]any{"name": `world"$(id)'` + "`ls`"},
+			want:     `echo "hello "'world"$(id)'\''` + "`ls`'" + `"!"`,
+		},
+		{
+			name:     "double-quoted mixed env var and placeholder",
+			template: `ls "$HOME/{{sub}}"`,
+			args:     map[string]any{"sub": "a; touch /tmp/pwn"},
+			want:     `ls "$HOME/"'a; touch /tmp/pwn'`,
+		},
+		{
+			name:     "double-quoted escaped quote before placeholder",
+			template: `echo "say \"{{msg}}\""`,
+			args:     map[string]any{"msg": "$(id)"},
+			want:     `echo "say \""'$(id)'"\""`,
+		},
+		{
+			name:     "double-quoted literal without placeholders preserved",
+			template: `echo "" "plain $HOME"`,
+			args:     map[string]any{"msg": "unused"},
+			want:     `echo "" "plain $HOME"`,
+		},
+		{
+			name:     "single-quoted sole placeholder escapes inner single quotes",
+			template: `echo '{{msg}}'`,
+			args:     map[string]any{"msg": "a'; touch /tmp/pwn; echo 'b"},
+			want:     `echo 'a'\''; touch /tmp/pwn; echo '\''b'`,
+		},
+		{
+			name:     "single-quoted embedded placeholder escapes inner single quotes",
+			template: `echo 'hi {{name}}!'`,
+			args:     map[string]any{"name": "O'Brien $(id)"},
+			want:     `echo 'hi O'\''Brien $(id)!'`,
+		},
+		{
+			name:     "newline injection stays inside single quotes",
+			template: "echo ${msg}",
+			args:     map[string]any{"msg": "line1\ntouch /tmp/pwn"},
+			want:     "echo 'line1\ntouch /tmp/pwn'",
+		},
+		{
+			name:     "bare dollar respects identifier boundary",
+			template: "echo $env $env_extra ${env}",
+			args:     map[string]any{"env": "prod"},
+			want:     "echo 'prod' $env_extra 'prod'",
+		},
+		{
+			name:     "escaped dollar placeholder is not expanded",
+			template: `echo \$env $env`,
+			args:     map[string]any{"env": "prod"},
+			want:     `echo \$env 'prod'`,
+		},
+		{
+			name:     "args json payload with single quotes is shell-quoted",
+			template: "tool run $args",
+			args:     map[string]any{"branch": "main'; touch /tmp/pwn #"},
+			want:     `tool run '{"branch":"main'\''; touch /tmp/pwn #"}'`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ExpandCLIActionCommand(tc.template, nil, tc.args)
+			if err != nil {
+				t.Fatalf("ExpandCLIActionCommand: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("got:\n  %q\nwant:\n  %q", got, tc.want)
+			}
+		})
+	}
+
+	if _, err := ExpandCLIActionCommand("echo $msg", nil, map[string]any{"msg": "bad\x00value"}); err == nil || !strings.Contains(err.Error(), "NUL") {
+		t.Fatalf("expected NUL byte rejection, got %v", err)
 	}
 }

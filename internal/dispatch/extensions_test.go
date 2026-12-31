@@ -263,7 +263,7 @@ func TestCLIActionRunModesCaptureSnippetInteractiveAndDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cli_action.run capture: %v", err)
 	}
-	if lastReq.Command != "echo hello world --env prod" {
+	if lastReq.Command != "echo hello 'world' --env 'prod'" {
 		t.Fatalf("unexpected expanded command: %q", lastReq.Command)
 	}
 	data := res.Data.(map[string]any)
@@ -309,7 +309,7 @@ func TestCLIActionRunModesCaptureSnippetInteractiveAndDisabled(t *testing.T) {
 		t.Fatalf("cli_action.run interactive: %v", err)
 	}
 	paneRec, ok := interRes.Data.(domain.Record)
-	if !ok || paneRec.Kind != "pane" || paneRec.StringProp("command") != "echo hello alice --env dev" {
+	if !ok || paneRec.Kind != "pane" || paneRec.StringProp("command") != "echo hello 'alice' --env 'dev'" {
 		t.Fatalf("expected interactive shell pane with expanded command, got %+v", interRes.Data)
 	}
 
@@ -393,5 +393,66 @@ func TestExtensionDiscoverSyncsPagesBindingsNounsAndArbitraryBinaries(t *testing
 		"title": "CSV Sheet", "slug": "csv-sheet", "kind": "extension", "binary": "o-csv-v3", "args": []string{"sales.csv"},
 	}); err != nil {
 		t.Fatalf("page.create kind=extension: %v", err)
+	}
+}
+
+func TestCLIActionRunBlocksShellInjectionEndToEnd(t *testing.T) {
+	t.Setenv("MABUCHII_NO_EXEC", "")
+	t.Setenv("MAB_NO_EXEC", "")
+	ctx := context.Background()
+	disp, st := newExtensionTestDispatcher(t)
+
+	marker := filepath.Join(t.TempDir(), "pwned")
+	templates := []struct {
+		id      string
+		command string
+		prefix  string
+		suffix  string
+	}{
+		{id: "cli-inject-unquoted", command: "printf '%s' {{msg}}"},
+		{id: "cli-inject-dquoted", command: `printf '%s' "{{msg}}"`},
+		{id: "cli-inject-dquoted-wrap", command: `printf '%s' "pre-{{msg}}-post"`, prefix: "pre-", suffix: "-post"},
+		{id: "cli-inject-squoted", command: `printf '%s' '{{msg}}'`},
+		{id: "cli-inject-dollar", command: "printf '%s' $msg"},
+	}
+	payloads := []string{
+		"ok; touch " + marker,
+		"ok && touch " + marker,
+		"ok | touch " + marker,
+		"$(touch " + marker + ")",
+		"`touch " + marker + "`",
+		`"$(touch ` + marker + `)"`,
+		`'; touch ` + marker + `; echo '`,
+		"line1\ntouch " + marker,
+	}
+
+	for _, tmpl := range templates {
+		if _, err := st.Create(ctx, "cli_action", tmpl.id, map[string]any{
+			"title":      tmpl.id,
+			"actionId":   "test." + tmpl.id,
+			"command":    tmpl.command,
+			"outputMode": "capture",
+			"enabled":    true,
+			"params":     `[{"name":"msg","type":"string","required":true}]`,
+		}); err != nil {
+			t.Fatalf("create %s: %v", tmpl.id, err)
+		}
+		for _, payload := range payloads {
+			res, err := disp.Execute(ctx, "cli_action.run", map[string]any{
+				"id":   tmpl.id,
+				"args": map[string]any{"msg": payload},
+			})
+			if err != nil {
+				t.Fatalf("%s with payload %q: %v", tmpl.id, payload, err)
+			}
+			data := res.Data.(map[string]any)
+			wantOut := tmpl.prefix + payload + tmpl.suffix
+			if gotOut, _ := data["stdout"].(string); gotOut != wantOut {
+				t.Fatalf("%s stdout = %q, want %q", tmpl.id, gotOut, wantOut)
+			}
+			if _, statErr := os.Stat(marker); statErr == nil {
+				t.Fatalf("shell injection executed for %s with payload %q", tmpl.id, payload)
+			}
+		}
 	}
 }
