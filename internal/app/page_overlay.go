@@ -98,9 +98,9 @@ func (a *App) drawPageModal(r render.Rect, pal render.Palette) bool {
 	hint := page.Hint("close", "esc")
 	left, right := box.X+2, box.X+box.W-2
 	hintW := len(hint)
-	if hintW > 0 && right-hintW-2 > left+6 {
-		a.screen.DrawText(right-hintW, box.Y, hintW, hint, pal.Muted, pal.Bg, 0)
-		right -= hintW + 2
+	if hintW > 0 && right-hintW-4 > left+6 {
+		a.screen.DrawBadge(right-hintW-2, box.Y, right, hint, pal.Muted, pal.Bg, false)
+		right -= hintW + 4
 	}
 	a.screen.DrawBadge(left, box.Y, right, title, pal.Bg, pal.Accent, true)
 
