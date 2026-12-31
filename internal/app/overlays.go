@@ -266,7 +266,7 @@ func (a *App) focusedRecordScopeHeader(pal render.Palette) recordScopeHeader {
 	if !ok || rec.Kind == "" {
 		return recordScopeHeader{}
 	}
-	icon, col, _ := a.nounStyle(rec.Kind, pal)
+	icon, col, tone := a.nounStyle(rec.Kind, pal)
 	title := strings.TrimSpace(rec.Title())
 	if title == "" {
 		title = rec.Kind
@@ -275,7 +275,7 @@ func (a *App) focusedRecordScopeHeader(pal render.Palette) recordScopeHeader {
 	if icon != "" {
 		line1 = icon + " " + title
 	}
-	return recordScopeHeader{line1: line1, line2: rec.Kind, fg: col}
+	return recordScopeHeader{line1: line1, line2: rec.Kind, fg: col, tone: tone}
 }
 
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {

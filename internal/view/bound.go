@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view/chip"
 	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/sectionhead"
 )
 
 // Bound is a view filled in for one record: a head that stays put, and under it the spots,
@@ -282,25 +283,26 @@ func (b Bound) Below(i int) domain.Ref {
 // row is one row of a view: a line of cells, a text of several lines, a rule or a dot
 // strip. In a section it is also a spot.
 type row struct {
-	kind    string
-	name    string
-	tight   bool
-	style   MarkdownStyle
-	cells   []cell
-	text    string
-	shown   string // text, with its references as pills
-	color   string
-	lines   int
-	attrs   vt.Attr
-	section int
-	rec     domain.Record
-	prop    string
-	open    domain.Ref
-	home    domain.Ref
-	change  *domain.ChangeSet
-	file    *domain.ChangedFile
-	source  domain.FileSource
-	enter   action
+	kind       string
+	name       string
+	tight      bool
+	style      MarkdownStyle
+	cells      []cell
+	sectionHdr *sectionhead.Header
+	text       string
+	shown      string // text, with its references as pills
+	color      string
+	lines      int
+	attrs      vt.Attr
+	section    int
+	rec        domain.Record
+	prop       string
+	open       domain.Ref
+	home       domain.Ref
+	change     *domain.ChangeSet
+	file       *domain.ChangedFile
+	source     domain.FileSource
+	enter      action
 }
 
 func (r row) in() int     { return r.section }
@@ -322,11 +324,13 @@ func (r row) isEmptyProperty() bool {
 	return !ok || raw == nil || strings.TrimSpace(domain.FormatValue(raw)) == ""
 }
 
-// showsRecord is false for a dot strip and a rule, which say nothing of the row's record.
-func (r row) showsRecord() bool { return r.kind != "dots" && r.kind != "rule" }
+// showsRecord is false for a dot strip, rule, or section header, which say nothing of the row's record.
+func (r row) showsRecord() bool {
+	return r.kind != "dots" && r.kind != "rule" && r.kind != showsSectionHeader
+}
 
 func (r row) shows(match func(string) bool) bool {
-	return r.text != "" && match(r.text) || slices.ContainsFunc(r.cells, func(c cell) bool { return c.said() != "" && match(c.said()) })
+	return r.text != "" && match(r.text) || r.sectionHeaderMatches(match) || slices.ContainsFunc(r.cells, func(c cell) bool { return c.said() != "" && match(c.said()) })
 }
 
 func (r row) spot() Spot {
@@ -361,6 +365,8 @@ func (r row) height(w, dotRows int) int {
 		return dotRows
 	case "markdown":
 		return max(1, len(r.wrapped(w)))
+	case showsSectionHeader:
+		return r.sectionHeaderHeight()
 	}
 	return 1
 }
@@ -396,6 +402,8 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 		return min(rows, avail)
 	case showsFile:
 		r.drawFile(f, x, y, right, bg)
+	case showsSectionHeader:
+		return r.drawSectionHeader(f, x, y, right, bottom, bg)
 	case "rule":
 		scr.DrawHLine(x, y, right-x, pal.Border, bg)
 	case "markdown":

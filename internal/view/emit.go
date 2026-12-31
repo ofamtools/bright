@@ -7,6 +7,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/sectionhead"
 )
 
 // build collects what a Bind makes. Rows before the first section are the head, which
@@ -196,6 +197,7 @@ func (n node) attrs() vt.Attr {
 func (n node) row(b *binder, it item, sec int) row {
 	kind, text, shown, color := "line", "", "", ""
 	var cells []cell
+	var sectionHdr *sectionhead.Header
 	switch n.show {
 	case "markdown":
 		kind, text = n.show, n.label(b, it)
@@ -205,12 +207,15 @@ func (n node) row(b *binder, it item, sec int) row {
 		kind = n.show
 	case showsFile:
 		kind, text = n.show, b.path("@path", it)
+	case showsSectionHeader:
+		hdr := n.sectionHeader(b, it)
+		kind, sectionHdr = n.show, &hdr
 	default:
 		cells = n.cells(b, it, 0, 1)
 	}
 	return row{
 		name: n.name, tight: n.tight, style: b.markdownStyle(),
-		kind: kind, cells: cells, text: text, shown: shown, color: color, lines: n.lines, attrs: n.attrs(), section: sec,
+		kind: kind, cells: cells, sectionHdr: sectionHdr, text: text, shown: shown, color: color, lines: n.lines, attrs: n.attrs(), section: sec,
 		rec: it.rec, prop: cmp.Or(it.prop, n.prop()), open: it.open, home: it.home, change: it.change, file: it.file, source: it.source, enter: n.enter(b, it),
 	}
 }

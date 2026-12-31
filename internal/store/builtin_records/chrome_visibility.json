@@ -32,6 +32,23 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.section_header_style": {
+      "category": "appearance",
+      "description": "Default spacing and decoration style for section headers (including ? Binding Help mode headers and declarative section_header nodes): roomy adds breathing whitespace above, below, and on both sides; compact uses a single dense row; rule adds top whitespace with a subtle hairline rule.",
+      "options": [
+        "roomy",
+        "compact",
+        "rule"
+      ],
+      "pages": [
+        "config",
+        "show",
+        "sandbox"
+      ],
+      "title": "Section Header Style",
+      "value": "roomy",
+      "valueType": "enum"
+    },
     "ui.show_hide_empty_props": {
       "category": "appearance",
       "description": "Hide empty or unset property rows on record Show pages (off by default so every property stays visible).",

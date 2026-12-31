@@ -138,6 +138,7 @@ type recordScopeHeader struct {
 	line1 string
 	line2 string
 	fg    vt.Color
+	tone  string
 }
 
 func (f *ModalFrame) drawScopeCell(rowX, rowW, y int, scope keymap.Scope, runIdx int, bg vt.Color, rec recordScopeHeader) (int, int) {

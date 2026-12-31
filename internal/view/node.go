@@ -10,7 +10,7 @@ import (
 // the record itself for.
 var (
 	holders = []string{"line", "stack", "section"}
-	values  = []string{"text", "badge", "button", "glyph", "count", "spots", "markdown", "rule", "dots", showsFile}
+	values  = []string{"text", "badge", "button", "glyph", "count", "spots", "markdown", "rule", "dots", showsFile, showsSectionHeader}
 	sources = []string{"properties", "linked", "nearby", "history", "tags", "projects", "links", "lanes", "slots", "samples", "dirty", "release"}
 )
 
@@ -26,6 +26,7 @@ type node struct {
 	color, align                      string
 	width, max, lines, gap            int
 	bold, dim, italic, upper, tight   bool
+	sectionHdr                        sectionHeaderSpec
 }
 
 // action is what a key does on a spot.
@@ -80,6 +81,9 @@ func parseNode(raw any, path string) (node, error) {
 		return node{}, fmt.Errorf("%s: %q is not built yet", n.path, n.show)
 	case !known(holders, n.show) && !known(values, n.show):
 		return node{}, fmt.Errorf("%s: unknown component %q", n.path, n.show)
+	}
+	if n.show == showsSectionHeader {
+		n.sectionHdr = parseSectionHeaderProps(m)
 	}
 	if parts, ok := m["parts"].([]any); ok {
 		for i, p := range parts {

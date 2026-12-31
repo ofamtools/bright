@@ -8,6 +8,8 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/o-tui/sectionhead"
 )
 
 func TestHelpGroupsByExactContextChainModeOrder(t *testing.T) {
@@ -157,5 +159,171 @@ func TestHelpGroupByModeOptOutFallsBackToCoarseScopes(t *testing.T) {
 		if !strings.Contains(scr, want) {
 			t.Errorf("with %s=false, coarse scope view missing %q:\n%s", domain.HelpGroupByModeSetting, want, scr)
 		}
+	}
+}
+
+func TestHelpSectionHeaderSettingAndVariants(t *testing.T) {
+	h := newDotsUI(t)
+	ctx := context.Background()
+
+	setting, err := h.st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.SectionHeaderStyleSetting})
+	if err != nil {
+		t.Fatalf("missing seeded setting %s: %v", domain.SectionHeaderStyleSetting, err)
+	}
+	if got := setting.StringProp("value"); got != string(sectionhead.VariantRoomy) {
+		t.Fatalf("%s default = %q, want %q", domain.SectionHeaderStyleSetting, got, sectionhead.VariantRoomy)
+	}
+	if got := setting.StringProp("valueType"); got != "enum" {
+		t.Fatalf("%s valueType = %q, want enum", domain.SectionHeaderStyleSetting, got)
+	}
+	opts, _ := setting.Props["options"].([]any)
+	wantOpts := []string{"roomy", "compact", "rule"}
+	if len(opts) != len(wantOpts) {
+		t.Fatalf("%s options = %v, want %v", domain.SectionHeaderStyleSetting, opts, wantOpts)
+	}
+	for i, w := range wantOpts {
+		if opts[i] != w {
+			t.Fatalf("%s options[%d] = %v, want %q", domain.SectionHeaderStyleSetting, i, opts[i], w)
+		}
+	}
+
+	// Verify exact row heights for first vs subsequent headers across all variants.
+	sampleRows := []helpDisplayRow{
+		{isHeader: true, header: helpModeHeader{modeID: "minor.task", title: "Task Mode", ringCue: "THIS RECORD", count: 2, tone: "cyan"}},
+		{entryIdx: 0},
+		{entryIdx: 1},
+		{isHeader: true, header: helpModeHeader{modeID: "normal", title: "Normal Mode", ringCue: "MAJOR", count: 1, tone: "cyan"}},
+		{entryIdx: 2},
+	}
+	pal := render.DefaultPalette()
+	for _, tc := range []struct {
+		variant   sectionhead.Variant
+		firstH    int
+		secondH   int
+		totalLine int
+	}{
+		{sectionhead.VariantRoomy, 2, 3, 8},
+		{sectionhead.VariantRule, 1, 2, 6},
+		{sectionhead.VariantCompact, 1, 1, 5},
+	} {
+		placed, total := layoutHelpDisplayRows(sampleRows, tc.variant, pal)
+		if placed[0].height != tc.firstH || placed[3].height != tc.secondH || total != tc.totalLine {
+			t.Errorf("variant %q: got firstH=%d secondH=%d total=%d, want %d %d %d",
+				tc.variant, placed[0].height, placed[3].height, total, tc.firstH, tc.secondH, tc.totalLine)
+		}
+	}
+
+	h.on(pageTasks, dotsOwner)
+	h.resize(160, 140)
+	h.press("?")
+
+	// Roomy (default): whitespace rows above and below mode headers, horizontal padding on both sides, never pal.Focus.
+	roomyScr := h.screen()
+	box := h.a.modalBox(h.a.chrome.modalBounds())
+	innerX, innerW := box.X+2, max(0, box.W-4)
+	_, scrH := h.a.screen.Size()
+	rowText := func(y int) string {
+		var b strings.Builder
+		for x := innerX; x < innerX+innerW; x++ {
+			r := h.a.screen.CellAt(x, y).Rune
+			if r == 0 {
+				r = ' '
+			}
+			b.WriteRune(r)
+		}
+		return b.String()
+	}
+	findHeaderRow := func(needle string) int {
+		for y := box.Y + 1; y < min(scrH, box.Y+box.H-1); y++ {
+			if strings.Contains(rowText(y), needle) {
+				return y
+			}
+		}
+		return -1
+	}
+
+	headerY := findHeaderRow("▸ Tasks Page Mode")
+	if headerY < box.Y+2 || headerY+1 >= box.Y+box.H-1 {
+		t.Fatalf("roomy help screen did not render subsequent mode header with room above/below:\n%s", roomyScr)
+	}
+	if strings.TrimSpace(rowText(headerY-1)) != "" {
+		t.Errorf("roomy mode header must have blank whitespace row above it, got %q", rowText(headerY-1))
+	}
+	if strings.TrimSpace(rowText(headerY+1)) != "" {
+		t.Errorf("roomy mode header must have blank whitespace row below it, got %q", rowText(headerY+1))
+	}
+	hdrLine := rowText(headerY)
+	if !strings.HasPrefix(hdrLine, "  ") || !strings.HasSuffix(hdrLine, "  ") {
+		t.Errorf("roomy mode header must have >=2 cells horizontal whitespace on both sides: %q", hdrLine)
+	}
+	activePal := h.a.ui.currentPalette()
+	for x := innerX; x < innerX+innerW; x++ {
+		c := h.a.screen.CellAt(x, headerY)
+		if c.FG == activePal.Focus || c.BG == activePal.Focus {
+			t.Fatalf("help mode header cell at (%d,%d) used pal.Focus", x, headerY)
+		}
+	}
+
+	// Switch to rule variant: draws subtle horizontal hairline '─' between title/subtitle and right metadata.
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SectionHeaderStyleSetting}, "value", "rule"); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	ruleScr := h.screen()
+	ruleY := findHeaderRow("▸ Tasks Page Mode")
+	if ruleY < 0 {
+		t.Fatalf("rule help screen missing Tasks Page Mode header:\n%s", ruleScr)
+	}
+	if ruleLine := rowText(ruleY); !strings.Contains(ruleLine, "─") {
+		t.Errorf("rule variant header must include hairline '─', got %q", ruleLine)
+	}
+
+	// Switch to compact variant: single-row header with no blank row immediately below it.
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SectionHeaderStyleSetting}, "value", "compact"); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	compactScr := h.screen()
+	cHeaderY := findHeaderRow("▸ Tasks Page Mode")
+	if cHeaderY < 0 || cHeaderY+1 >= box.Y+box.H-1 {
+		t.Fatalf("compact help screen missing Tasks Page Mode header:\n%s", compactScr)
+	}
+	if strings.TrimSpace(rowText(cHeaderY+1)) == "" {
+		t.Errorf("compact mode header should be single-row with binding immediately below, got blank row")
+	}
+}
+
+func TestHelpMultiRowHeaderScrollingInShortViewport(t *testing.T) {
+	h := newDotsUI(t)
+	h.on(pageTasks, dotsOwner)
+	h.resize(100, 22)
+	h.press("?")
+
+	entries := h.a.helpEntries(h.a.currentFacts())
+	if len(entries) < 10 {
+		t.Fatalf("expected >=10 help entries, got %d", len(entries))
+	}
+
+	// Step down through several entries, jump to bottom (G), and jump back to top (g g).
+	for range 8 {
+		h.press("j")
+	}
+	_ = h.screen()
+	h.press("k")
+	_ = h.screen()
+
+	h.press("G")
+	bottomScr := h.screen()
+	last := entries[len(entries)-1].binding
+	if !strings.Contains(bottomScr, last.Action) {
+		t.Errorf("bottom-scrolled short viewport missing last binding %q:\n%s", last.Action, bottomScr)
+	}
+
+	h.press("g")
+	h.press("g")
+	topScr := h.screen()
+	first := entries[0].binding
+	if !strings.Contains(topScr, first.Action) {
+		t.Errorf("top-scrolled short viewport missing first binding %q:\n%s", first.Action, topScr)
 	}
 }

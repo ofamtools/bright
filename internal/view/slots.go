@@ -92,6 +92,11 @@ func ReadSlot(n map[string]any) Slot {
 	if s.Now == "" && s.Show == "glyph" {
 		s.Now = "@icon"
 	}
+	if s.Now == "" && s.Show == showsSectionHeader {
+		if title, ok := n["title"].(string); ok && title != "" {
+			s.Now = `"` + strings.ReplaceAll(title, "\n", "⏎") + `"`
+		}
+	}
 	if each, ok := n["each"].(map[string]any); ok {
 		if s.Each, _ = each["of"].(string); s.Each == "" {
 			s.Each = plainJSON(each)

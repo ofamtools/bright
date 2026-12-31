@@ -483,11 +483,15 @@ func Format(props map[string]any) string {
 }
 
 func writeNode(b *strings.Builder, node map[string]any, indent string) {
+	ordered := nodeKeys
+	if node["show"] == showsSectionHeader {
+		ordered = append(slices.Clone(nodeKeys), sectionHeaderKeys...)
+	}
 	place := func(key string) int { // a key that is not known comes last
-		if i := slices.Index(nodeKeys, key); i >= 0 {
+		if i := slices.Index(ordered, key); i >= 0 {
 			return i
 		}
-		return len(nodeKeys)
+		return len(ordered)
 	}
 	keys := slices.SortedFunc(maps.Keys(node), func(x, y string) int {
 		return cmp.Or(place(x)-place(y), strings.Compare(x, y))

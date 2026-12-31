@@ -11,6 +11,7 @@ import (
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/sectionhead"
 )
 
 // helpModeRing orders mode groups in exact ContextChain precedence order:
@@ -35,13 +36,20 @@ type helpModeHeader struct {
 	ringCue     string
 	recordLabel string
 	count       int
-	fg          vt.Color
+	tone        string
 }
 
 type helpDisplayRow struct {
 	isHeader bool
 	entryIdx int
 	header   helpModeHeader
+}
+
+type helpPlacedRow struct {
+	row    helpDisplayRow
+	header sectionhead.Header
+	startY int
+	height int
 }
 
 type helpModeGroupKey struct {
@@ -206,28 +214,32 @@ func titleWords(raw string) string {
 	return strings.Join(parts, " ")
 }
 
-func helpRingStyle(ring helpModeRing, pal render.Palette) (cue string, fg vt.Color) {
+func (u *uiState) sectionHeaderVariant() sectionhead.Variant {
+	return sectionhead.ParseVariant(u.settingString(domain.SectionHeaderStyleSetting, string(sectionhead.VariantRoomy)))
+}
+
+func helpRingStyle(ring helpModeRing) (cue, tone string) {
 	switch ring {
 	case helpRingFocused:
-		return "THIS RECORD", pal.Amber
+		return "THIS RECORD", "amber"
 	case helpRingNoun:
-		return "THIS RECORD", pal.Cyan
+		return "THIS RECORD", "cyan"
 	case helpRingSubPage:
-		return "SUB-PAGE", pal.Violet
+		return "SUB-PAGE", "violet"
 	case helpRingPage:
-		return "THIS PAGE", pal.Blue
+		return "THIS PAGE", "blue"
 	case helpRingTrait:
-		return "TRAIT", pal.Emerald
+		return "TRAIT", "emerald"
 	case helpRingMajor:
-		return "MAJOR", pal.Cyan
+		return "MAJOR", "cyan"
 	case helpRingGlobal:
-		return "GLOBAL", pal.Blue
+		return "GLOBAL", "blue"
 	default:
-		return "OTHER", pal.Muted
+		return "OTHER", "muted"
 	}
 }
 
-func (a *App) buildHelpDisplayRows(entries []helpBindingItem, cur int, recHdr recordScopeHeader, pal render.Palette) ([]helpDisplayRow, int) {
+func (a *App) buildHelpDisplayRows(entries []helpBindingItem, cur int, recHdr recordScopeHeader) ([]helpDisplayRow, int) {
 	if len(entries) == 0 {
 		return nil, 0
 	}
@@ -239,13 +251,13 @@ func (a *App) buildHelpDisplayRows(entries []helpBindingItem, cur int, recHdr re
 		for j < len(entries) && entries[j].ring == entries[i].ring && entries[j].mode == entries[i].mode {
 			j++
 		}
-		cue, fg := helpRingStyle(entries[i].ring, pal)
+		cue, tone := helpRingStyle(entries[i].ring)
 		recLabel := ""
 		if !labeledRec && entries[i].scope == keymap.ScopeNoun && recHdr.line1 != "" {
 			labeledRec = true
 			recLabel = recHdr.line1
-			if recHdr.fg != vt.ColorDefault {
-				fg = recHdr.fg
+			if recHdr.tone != "" {
+				tone = recHdr.tone
 			}
 		}
 		rows = append(rows, helpDisplayRow{
@@ -257,7 +269,7 @@ func (a *App) buildHelpDisplayRows(entries []helpBindingItem, cur int, recHdr re
 				ringCue:     cue,
 				recordLabel: recLabel,
 				count:       j - i,
-				fg:          fg,
+				tone:        tone,
 			},
 		})
 		for k := i; k < j; k++ {
@@ -271,40 +283,90 @@ func (a *App) buildHelpDisplayRows(entries []helpBindingItem, cur int, recHdr re
 	return rows, curRow
 }
 
-func (a *App) drawHelpModeHeader(x, w, y int, hdr helpModeHeader, pal render.Palette) {
-	if w <= 0 {
-		return
-	}
-	right := fmt.Sprintf("%s · %d", hdr.ringCue, hdr.count)
-	rightW := render.StringWidth(right)
-	leftW := w
-	if rightW+14 <= w {
-		leftW = w - rightW - 2
-	}
-
-	prefix := "▸ "
-	modeTag := ""
-	if hdr.modeID != "" {
-		modeTag = "  " + hdr.modeID
-	}
-	modeTagW := render.StringWidth(modeTag)
-	titleMax := max(8, leftW-render.StringWidth(prefix)-modeTagW)
-	titleStr := render.Truncate(hdr.title, titleMax)
-
-	cx := a.screen.DrawTruncated(x, y, leftW, prefix+titleStr, hdr.fg, pal.Surface, vt.AttrBold)
-	if modeTag != "" {
-		if rem := x + leftW - cx; rem > 2 {
-			cx = a.screen.DrawTruncated(cx, y, rem, modeTag, pal.Violet, pal.Surface, 0)
-		}
-	}
+func helpModeSectionHeader(hdr helpModeHeader, variant sectionhead.Variant, omitTop bool, pal render.Palette) sectionhead.Header {
+	sub := hdr.modeID
 	if hdr.recordLabel != "" {
-		if rem := x + leftW - cx; rem > 6 {
-			a.screen.DrawTruncated(cx, y, rem, " · "+hdr.recordLabel, pal.TextDim, pal.Surface, 0)
+		if sub != "" {
+			sub += " · " + hdr.recordLabel
+		} else {
+			sub = hdr.recordLabel
 		}
 	}
-	if rightW+14 <= w {
-		a.screen.DrawTruncated(x+w-rightW, y, rightW, right, pal.Muted, pal.Surface, vt.AttrBold)
+	subTone := "muted"
+	if hdr.modeID != "" {
+		subTone = "violet"
 	}
+	return sectionhead.Header{
+		Glyph:        "▸",
+		Title:        hdr.title,
+		Subtitle:     sub,
+		Right:        fmt.Sprintf("%s · %d", hdr.ringCue, hdr.count),
+		Variant:      variant,
+		Tone:         hdr.tone,
+		SubtitleTone: subTone,
+		RightTone:    "muted",
+		BG:           pal.Surface,
+		OmitTop:      omitTop,
+	}
+}
+
+func layoutHelpDisplayRows(rows []helpDisplayRow, variant sectionhead.Variant, pal render.Palette) ([]helpPlacedRow, int) {
+	placed := make([]helpPlacedRow, len(rows))
+	y := 0
+	for i, row := range rows {
+		h := 1
+		var hdr sectionhead.Header
+		if row.isHeader {
+			hdr = helpModeSectionHeader(row.header, variant, i == 0, pal)
+			h = sectionhead.Height(hdr)
+		}
+		placed[i] = helpPlacedRow{row: row, header: hdr, startY: y, height: h}
+		y += h
+	}
+	return placed, y
+}
+
+func (a *App) settleHelpByModeScroll(placed []helpPlacedRow, curRow, totalLines, maxRows int) int {
+	if len(placed) == 0 || maxRows <= 0 {
+		a.ui.scrollOverlay(0)
+		return 0
+	}
+	curLine := placed[curRow].startY
+	startLine, _ := a.ui.settleOverlayScroll(curLine, totalLines, maxRows, a.ui.scrolloff())
+	if curRow > 0 && placed[curRow-1].row.isHeader {
+		hdrTop := placed[curRow-1].startY
+		if startLine > hdrTop && curLine-hdrTop+1 <= maxRows {
+			startLine = hdrTop
+			a.ui.scrollOverlay(startLine)
+		}
+	}
+	return startLine
+}
+
+func (a *App) drawHelpHeaderClipped(x, w, y, maxH, skip int, hdr sectionhead.Header, pal render.Palette) int {
+	if maxH <= 0 || w <= 0 {
+		return 0
+	}
+	padTop, padBottom, _ := sectionhead.Metrics(hdr)
+	totalH := padTop + 1 + padBottom
+	if skip >= totalH {
+		return 0
+	}
+	avail := min(maxH, totalH-skip)
+	if skip > padTop {
+		a.screen.FillRect(render.Rect{X: x, Y: y, W: w, H: avail}, ' ', pal.Muted, pal.Surface, 0)
+		return avail
+	}
+	if skip > 0 {
+		remTop := padTop - skip
+		if remTop == 0 {
+			hdr.OmitTop = true
+		} else {
+			hdr.PadTop = remTop
+		}
+	}
+	endY := sectionhead.Draw(a.screen.Core(), pal, render.Rect{X: x, Y: y, W: w, H: avail}, hdr)
+	return endY - y
 }
 
 func (a *App) drawHelpBindingRow(b keymap.Binding, rowX, rowW, y int, bg vt.Color, showModeTag bool, pal render.Palette) {
@@ -321,26 +383,66 @@ func (a *App) drawHelpBindingRow(b keymap.Binding, rowX, rowW, y int, bg vt.Colo
 }
 
 func (a *App) drawHelpByModeRows(frame *ModalFrame, entries []helpBindingItem, cur, maxRows int, recHdr recordScopeHeader, pal render.Palette) {
-	rows, curRow := a.buildHelpDisplayRows(entries, cur, recHdr, pal)
-	if len(rows) == 0 {
+	rows, curRow := a.buildHelpDisplayRows(entries, cur, recHdr)
+	if len(rows) == 0 || maxRows <= 0 {
 		return
 	}
-	startRow, _ := a.ui.settleOverlayScroll(curRow, len(rows), maxRows, a.ui.scrolloff())
-	if startRow > 0 && startRow == curRow && rows[curRow-1].isHeader {
-		startRow--
-	}
+	placed, totalLines := layoutHelpDisplayRows(rows, a.ui.sectionHeaderVariant(), pal)
+	startLine := a.settleHelpByModeScroll(placed, curRow, totalLines, maxRows)
 	x, iw := frame.innerX(), frame.innerW()
 	y, rendered := frame.cursorY(), 0
-	for i := startRow; i < len(rows) && rendered < maxRows; i++ {
-		row := rows[i]
-		if row.isHeader {
-			a.drawHelpModeHeader(x, iw, y, row.header, pal)
-		} else {
-			bg := frame.drawRowBG(y, row.entryIdx == cur)
-			a.drawHelpBindingRow(entries[row.entryIdx].binding, x+2, iw-2, y, bg, false, pal)
+	for _, p := range placed {
+		if rendered >= maxRows {
+			break
 		}
+		if p.startY+p.height <= startLine {
+			continue
+		}
+		rem := maxRows - rendered
+		if p.row.isHeader {
+			skip := max(0, startLine-p.startY)
+			n := a.drawHelpHeaderClipped(x, iw, y, rem, skip, p.header, pal)
+			y += n
+			rendered += n
+			continue
+		}
+		bg := frame.drawRowBG(y, p.row.entryIdx == cur)
+		a.drawHelpBindingRow(entries[p.row.entryIdx].binding, x+2, iw-2, y, bg, false, pal)
 		y++
 		rendered++
 	}
-	frame.drawScrollBadge(startRow, rendered, len(rows))
+	frame.drawScrollBadge(startLine, rendered, totalLines)
+}
+
+func (a *App) helpMotionTarget(facts domain.Facts, boxH int) motionTarget {
+	idx := a.ui.overlayCursor()
+	entries := a.helpEntries(facts)
+	n := len(entries)
+	maxRows := overlayVisibleRows(boxH, n, 3)
+	if n == 0 {
+		return motionTarget{index: idx, size: 0, rows: max(1, maxRows), cols: 1}
+	}
+	cur := clampIdx(*idx, n)
+	rows, curRow := a.buildHelpDisplayRows(entries, cur, recordScopeHeader{})
+	placed, totalLines := layoutHelpDisplayRows(rows, a.ui.sectionHeaderVariant(), render.Palette{})
+	startLine := a.settleHelpByModeScroll(placed, curRow, totalLines, maxRows)
+	endLine := startLine + maxRows
+	vTop, vBot := cur, cur
+	found := false
+	for _, p := range placed {
+		if p.row.isHeader {
+			continue
+		}
+		if p.startY >= startLine && p.startY < endLine {
+			if !found {
+				vTop = p.row.entryIdx
+				found = true
+			}
+			vBot = p.row.entryIdx
+		}
+	}
+	return motionTarget{
+		index: idx, size: n, rows: max(1, maxRows), cols: 1,
+		viewTop: vTop, viewBottom: vBot, hasViewport: true,
+	}
 }

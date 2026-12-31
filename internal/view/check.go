@@ -176,9 +176,14 @@ func (c *checker) note(i int, format string, args ...any) {
 // walk checks one spot and what is in it. here is what the spot around it can read.
 func (c *checker) walk(i int, here scope) {
 	n := c.all[i].node
+	show, _ := n["show"].(string)
+	allowedKeys := nodeKeys
+	if show == showsSectionHeader {
+		allowedKeys = append(slices.Clone(nodeKeys), sectionHeaderKeys...)
+	}
 	for _, k := range slices.Sorted(maps.Keys(n)) {
-		if !slices.Contains(nodeKeys, k) {
-			c.wrong(i, "a slot has no %q. %s", k, nearest.Possible(k, nodeKeys))
+		if !slices.Contains(allowedKeys, k) {
+			c.wrong(i, "a slot has no %q. %s", k, nearest.Possible(k, allowedKeys))
 		}
 	}
 	for _, k := range []string{"name", "show", "text", "use", "when"} {
@@ -196,7 +201,6 @@ func (c *checker) walk(i int, here scope) {
 			item.kinds = []string{m[1]}
 		}
 	}
-	show, _ := n["show"].(string)
 	says := item
 	if show == "section" || show == "count" {
 		says = also(title, "count")
@@ -240,6 +244,9 @@ func (c *checker) walk(i int, here scope) {
 	c.text(i, text, says)
 	c.style(i, n["style"], says)
 	c.keys(i, n["on"])
+	if show == showsSectionHeader {
+		c.checkSectionHeader(i, n, says)
+	}
 	for _, child := range c.all[i].parts {
 		c.walk(child, item)
 	}

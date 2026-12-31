@@ -213,6 +213,9 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		n := len(a.overlayActionsList(facts))
 		return list(a.ui.overlayCursor(), n, overlayVisibleRows(boxH, n, 4))
 	case overlayHelp:
+		if a.ui.settingBool(domain.HelpGroupByModeSetting, true) {
+			return a.helpMotionTarget(facts, boxH)
+		}
 		n := len(a.helpBindings(facts))
 		return list(a.ui.overlayCursor(), n, overlayVisibleRows(boxH, n, 3))
 	case overlayTasks, overlayChecklist:

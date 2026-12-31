@@ -82,6 +82,9 @@ func (n node) say(b *binder, it item, all []spot, at int, out map[string]string)
 		if text == "" {
 			text = b.path("@icon", it)
 		}
+	case showsSectionHeader:
+		hdr := n.sectionHeader(b, it)
+		text = strings.TrimSpace(strings.TrimSpace(hdr.Glyph) + " " + strings.TrimSpace(hdr.Title))
 	default:
 		text = n.label(b, it)
 	}
