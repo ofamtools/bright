@@ -403,7 +403,8 @@ func (a *App) handleAboutModalKey(k keymap.Key) {
 func (a *App) aboutNotesFacts() page.Facts { return a.about.notes().Facts(newPageSnapshot(a)) }
 
 // aboutListFacts builds the keymap facts for the What's new list embedded in About,
-// so bindings in minor.page.whatsnew apply to it just like on the What's new page.
+// so bindings in minor.page.whatsnew and applicable minor.trait.* modes apply to it
+// just like on the What's new page.
 func (a *App) aboutListFacts(f page.Facts) domain.Facts {
 	facts := domain.Facts{
 		Page:         string(pageWhatsNew),
@@ -420,6 +421,7 @@ func (a *App) aboutListFacts(f page.Facts) domain.Facts {
 		}
 		facts.Extra["hasFocused"] = "true"
 	}
+	facts.Extra = a.withCycleFactsFor(pageWhatsNew, facts.Extra, f)
 	if a.ui.settingBool(store.PageMinorModesSetting, true) {
 		if modeID := "minor.page." + facts.Page; a.ui.isPageMinorModeDisabled(modeID) {
 			if facts.Extra == nil {
@@ -428,11 +430,13 @@ func (a *App) aboutListFacts(f page.Facts) domain.Facts {
 			facts.Extra["pageModeOff"] = modeID
 		} else {
 			facts.MinorModes = []string{modeID}
-			for _, mm := range a.ui.minorModesForFacts(facts) {
-				if owner, ok := keymap.PageMinorModeOwner(mm); ok && owner == facts.Page {
-					facts.AddMinorModes(mm)
-				}
-			}
+		}
+	}
+	for _, mm := range a.ui.minorModesForFacts(facts) {
+		if owner, ok := keymap.PageMinorModeOwner(mm); ok && owner == facts.Page {
+			facts.AddMinorModes(mm)
+		} else if keymap.IsTraitMinorMode(mm) {
+			facts.AddMinorModes(mm)
 		}
 	}
 	return facts
@@ -465,8 +469,8 @@ func (a *App) aboutListKey(name string) {
 		a.openAboutRelease(f.Focused.StringProp("version"))
 	default:
 		facts := a.aboutListFacts(f)
-		if cmd, ok := a.pageMinorCommand(pageWhatsNew, name, facts); ok {
-			a.do(notes, cmd)
+		if in, ok := a.pageMinorIntent(pageWhatsNew, name, f, facts); ok {
+			a.do(notes, in)
 			return
 		}
 		if k, ok := a.hosted.key(pageWhatsNew, name, "normal", f.Extra); ok {

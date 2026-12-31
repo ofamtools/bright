@@ -22,7 +22,11 @@ func (a *App) cycleHolds(f page.Facts) func(string) bool {
 }
 
 func (a *App) hasCycle(of string, f page.Facts) bool {
-	spec := a.hosted.spec(a.ui.currentPage())
+	return a.hasCycleFor(a.ui.currentPage(), of, f)
+}
+
+func (a *App) hasCycleFor(id pageID, of string, f page.Facts) bool {
+	spec := a.hosted.spec(id)
 	if spec.Cycles == nil {
 		return false
 	}
@@ -31,9 +35,13 @@ func (a *App) hasCycle(of string, f page.Facts) bool {
 }
 
 func (a *App) withCycleFacts(extra map[string]string, f page.Facts) map[string]string {
-	subtabs := a.hasCycle(cycles.Subtab, f)
-	views := a.hasCycle(cycles.View, f)
-	splits := !subtabs && a.hasCycle(cycles.Split, f)
+	return a.withCycleFactsFor(a.ui.currentPage(), extra, f)
+}
+
+func (a *App) withCycleFactsFor(id pageID, extra map[string]string, f page.Facts) map[string]string {
+	subtabs := a.hasCycleFor(id, cycles.Subtab, f)
+	views := a.hasCycleFor(id, cycles.View, f)
+	splits := !subtabs && a.hasCycleFor(id, cycles.Split, f)
 	if !subtabs && !views && !splits {
 		return extra
 	}
@@ -51,6 +59,19 @@ func (a *App) withCycleFacts(extra map[string]string, f page.Facts) map[string]s
 		out["hasSplit"] = "true"
 	}
 	return out
+}
+
+func cycleKind(actionID string) (string, bool) {
+	switch actionID {
+	case "ui.subtab.cycle":
+		return cycles.Subtab, true
+	case "ui.view.cycle":
+		return cycles.View, true
+	case "ui.split.cycle":
+		return cycles.Split, true
+	default:
+		return "", false
+	}
 }
 
 // cycleAction runs the action behind a key of the t menu or trait cycling bindings. For subtabs,

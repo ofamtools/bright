@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -139,14 +140,36 @@ func (a *App) pageCommand(args map[string]any) (dispatch.Result, error) {
 	return dispatch.Result{}, nil
 }
 
-// pageMinorCommand finds an active minor.page.<id> (or sub-mode) binding for keyName that sends a page.Command.
-func (a *App) pageMinorCommand(id pageID, keyName string, facts domain.Facts) (page.Command, bool) {
+// pageMinorIntent resolves an active minor.page.<id> (including sub-modes) or minor.trait.*
+// binding for keyName into the page.Intent to send to an embedded page instance (such as About's
+// What's new list).
+func (a *App) pageMinorIntent(id pageID, keyName string, f page.Facts, facts domain.Facts) (page.Intent, bool) {
 	for _, b := range a.keymap.ActiveBindings(facts) {
-		if owner, ok := keymap.PageMinorModeOwner(b.Mode); ok && owner == string(id) && b.Key == keyName && b.Action == pageCommandAction {
-			return pageCommandIntent(b.Args)
+		if b.Key != keyName {
+			continue
 		}
+		if owner, ok := keymap.PageMinorModeOwner(b.Mode); ok {
+			if owner != string(id) {
+				continue
+			}
+		} else if !keymap.IsTraitMinorMode(b.Mode) {
+			continue
+		}
+		if b.Action == pageCommandAction {
+			if cmd, ok := pageCommandIntent(b.Args); ok {
+				return cmd, true
+			}
+			return nil, false
+		}
+		if of, ok := cycleKind(b.Action); ok {
+			step := domain.Record{Props: b.Args}.IntProp("delta")
+			if in := cycles.Next(a.hosted.spec(id), of, step, a.cycleHolds(f)); in != nil {
+				return in, true
+			}
+		}
+		return nil, false
 	}
-	return page.Command{}, false
+	return nil, false
 }
 
 // pageBinds reports whether the page on the screen has a page or trait minor mode binding for a key now.

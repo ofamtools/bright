@@ -190,6 +190,14 @@ func TestAboutListUsesMinorPageWhatsNewBindings(t *testing.T) {
 	if got := u.a.aboutNotesFacts().Cursor.Size; got != allSize {
 		t.Fatalf("second tab did not restore list: got=%d want=%d", got, allSize)
 	}
+	u.a.handleAboutModalKey(keymap.Key{Name: "backtab"})
+	if got := u.a.aboutNotesFacts().Cursor.Size; got != filteredSize {
+		t.Fatalf("backtab filter in About did not narrow list: got=%d want=%d", got, filteredSize)
+	}
+	u.a.handleAboutModalKey(keymap.Key{Name: "]", Rune: ']'})
+	if got := u.a.aboutNotesFacts().Cursor.Size; got != allSize {
+		t.Fatalf("] view cycle in About did not restore list: got=%d want=%d", got, allSize)
+	}
 
 	// Built-in migrated bindings stay active even when ui.page_minor_modes is off.
 	u.set("setting", "ui.page_minor_modes", "value", false)
@@ -200,13 +208,19 @@ func TestAboutListUsesMinorPageWhatsNewBindings(t *testing.T) {
 	}
 	u.a.handleAboutModalKey(keymap.Key{Name: "esc"})
 
-	// Explicitly disabling bind.whatsnew.open suppresses enter in About as well.
+	// Explicitly disabling bind.whatsnew.open suppresses enter in About as well,
+	// and disabling bind.trait.tabs.next suppresses tab in About.
 	u.set("setting", "ui.page_minor_modes", "value", true)
 	u.set("binding", "bind.whatsnew.open", "enabled", false)
+	u.set("binding", "bind.trait.tabs.next", "enabled", false)
 	u.a.reloadCache()
 	u.a.handleAboutModalKey(keymap.Key{Name: "enter"})
 	if u.a.aboutNotesFacts().Extra["drawer"] == "open" {
 		t.Fatal("disabled bind.whatsnew.open still opened entry in About")
+	}
+	u.a.handleAboutModalKey(keymap.Key{Name: "tab"})
+	if got := u.a.aboutNotesFacts().Cursor.Size; got != allSize {
+		t.Fatalf("disabled bind.trait.tabs.next still narrowed list in About: got=%d want=%d", got, allSize)
 	}
 }
 
