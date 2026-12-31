@@ -1,4 +1,4 @@
-{"version":"v0.3.386",
+{"version":"v0.3.387",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -323,7 +323,7 @@
 ,{"id":"bind.modal.filter_mode.insert","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+m","mode":"insert","when":"filterByMode"}
 ,{"id":"bind.modal.filter_mode.picker","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+m","mode":"picker","when":"filterByMode"}
 ,{"id":"bind.modal.filter_mode.picker_m","title":"filter mode","action":"ui.filter_mode.cycle","key":"m","mode":"picker","when":"filterByMode"}
-,{"id":"bind.modal.paste.picker","title":"paste","action":"record.paste","key":"p","mode":"picker","when":"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions"}
+,{"id":"bind.modal.paste.picker","title":"paste","action":"record.paste","key":"p","mode":"picker","when":"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions || overlayKind==picker && !rowKey.p"}
 ,{"id":"bind.motion.normal.down","title":"down","action":"ui.motion","key":"j","mode":"normal"}
 ,{"id":"bind.motion.normal.down_arrow","title":"down","action":"ui.motion","key":"down","mode":"normal"}
 ,{"id":"bind.motion.normal.end","title":"end","action":"ui.motion","key":"$","mode":"normal"}
@@ -593,7 +593,7 @@
 ,{"id":"bind.queues.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.queues"}
 ,{"id":"bind.queues.previous_queue","title":"previous queue","action":"ui.page.command","key":"backtab","mode":"minor.page.queues","when":"view==queue && !dotFocused"}
 ,{"id":"bind.queues.steps","title":"steps","action":"ui.page.command","key":"e","mode":"minor.page.queues","when":"view==queue && !dotFocused || view==queue_entry && !dotFocused || view==run && !dotFocused"}
-,{"id":"bind.register.insert","title":"insert register","action":"register.pick","key":"ctrl+r","mode":"insert","when":"!filterByMode"}
+,{"id":"bind.register.insert","title":"insert register","action":"register.pick","key":"ctrl+r","mode":"insert"}
 ,{"id":"bind.register.pick.picker","title":"registers","action":"register.pick","key":"g \"","mode":"picker"}
 ,{"id":"bind.release.agent","title":"open agent","action":"ui.page.command","key":"v","mode":"minor.page.release","when":"atWork==true && !dotFocused"}
 ,{"id":"bind.release.broken","title":"broken","action":"ui.page.command","key":"b","mode":"minor.page.release","when":"on==change || on==thing"}

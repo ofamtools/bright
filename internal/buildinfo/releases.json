@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.387","since":"v0.3.386",
+"keys":[
+{"what":"changed","now":{"id":"bind.modal.paste.picker","title":"paste","action":"record.paste","key":"p","mode":"picker","when":"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions || overlayKind==picker && !rowKey.p"},"was":{"id":"bind.modal.paste.picker","title":"paste","action":"record.paste","key":"p","mode":"picker","when":"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions"}}
+,{"what":"changed","now":{"id":"bind.register.insert","title":"insert register","action":"register.pick","key":"ctrl+r","mode":"insert"},"was":{"id":"bind.register.insert","title":"insert register","action":"register.pick","key":"ctrl+r","mode":"insert","when":"!filterByMode"}}
+]},
 {"version":"v0.3.386","since":"v0.3.385",
 "keys":[
 {"what":"new","now":{"id":"spec.ui.page.dashboard","title":"dashboard","action":"ui.page.dashboard","key":"g 0","mode":"normal"}}

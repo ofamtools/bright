@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.387",
+  "date": "2026-12-31",
+  "summary": "Fix registers (ctrl+r, g \", \" ?, p) in Palette, Actions, and Picker modals",
+  "changes": [
+    {
+      "text": "Fix registers (ctrl+r, g \", \" ?, p) in Palette, Actions, and Picker modals",
+      "look": "Registers now work cleanly inside Palette (:), Actions (;), and Picker modals: ctrl+r inserts registers in insert mode, g \" and \" ? open the nested Register Picker without closing the Palette, and \"<r"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.386",
   "date": "2026-12-31",
   "summary": "Default g 0 for Dashboard, Action/Mode Ref Pickers, and Key Boxes default on g ;",
