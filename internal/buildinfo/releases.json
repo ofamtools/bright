@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.407","since":"v0.3.406",
+"settings":[
+{"what":"new","now":{"id":"ui.paste_mode","title":"First-Class Paste Mode (mode:paste)","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.paste_mode.toggle","title":"Toggle paste mode (:set paste)"}}
+]},
 {"version":"v0.3.406","since":"v0.3.405",
 "settings":[
 {"what":"new","now":{"id":"ui.live_pane_auto_read","title":"Auto-Mark Read in Live Panes","value":true}}

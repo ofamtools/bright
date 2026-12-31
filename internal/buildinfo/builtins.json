@@ -1,4 +1,4 @@
-{"version":"v0.3.406",
+{"version":"v0.3.407",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1416,6 +1416,7 @@
 ,{"id":"ui.panes_active_only","title":"Only Active Panes","value":false}
 ,{"id":"ui.panes_active_window","title":"How Long a Pane Stays Active","value":"10m"}
 ,{"id":"ui.panes_replaces_agents","title":"Panes Page Replaces Agents","value":true}
+,{"id":"ui.paste_mode","title":"First-Class Paste Mode (mode:paste)","value":true}
 ,{"id":"ui.paste_timeout_ms","title":"Bracketed Paste Safety Timeout (ms)","value":2000}
 ,{"id":"ui.path_picker","title":"File Picker on Path Fields","value":"key"}
 ,{"id":"ui.picker_auto_filter_min","title":"Picker Auto-Filter Minimum Items","value":11}
@@ -2227,6 +2228,7 @@
 ,{"id":"ui.page.worktrees","title":"Open Worktrees"}
 ,{"id":"ui.page.writes","title":"Open Pending writes"}
 ,{"id":"ui.palette.open","title":"Command palette","key":":"}
+,{"id":"ui.paste_mode.toggle","title":"Toggle paste mode (:set paste)"}
 ,{"id":"ui.quit","title":"Quit Mabuchii","key":"ctrl+q"}
 ,{"id":"ui.readline","title":"Readline text edit"}
 ,{"id":"ui.sandbox.open","title":"Open Binding Sandbox","key":"g ;"}

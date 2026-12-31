@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.407",
+  "date": "2026-12-31",
+  "summary": "First-class Vim-style mode:paste (PASTE badge, esc exit, :set paste, ui.paste_mode)",
+  "changes": [
+    {
+      "text": "First-class Vim-style mode:paste (PASTE badge, esc exit, :set paste, ui.paste_mode)",
+      "look": "Bracketed and manual paste now run as a first-class inspectable mode:paste with a visible PASTE badge, guaranteed esc exit, ui.paste_mode.toggle and form :set paste/:set nopaste support, and ui.paste_"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.406",
   "date": "2026-12-31",
   "summary": "Fix live-pane continuous auto-mark-read & global unread/mark-read gaps",
