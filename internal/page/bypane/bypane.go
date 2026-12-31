@@ -55,6 +55,7 @@ type Page struct {
 	fix                                                                                        talk.Fix
 
 	drawerOpen, drawerZoom, drawerAllowed bool
+	talkZoom, convoZoomAllowed            bool
 	pal                                   render.Palette
 	ruler                                 *render.Screen
 	storyLines                            []talk.Placed
@@ -98,7 +99,7 @@ func newPage() *Page {
 		panic("bypane view.json: " + err.Error())
 	}
 	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, true }
-	p := &Page{shell: panestage.New(tabOverview, tabLive, tabArtifacts), side: sidePanes, stop: stopTalk, drawerAllowed: true, pal: render.DefaultPalette(), ruler: render.NewScreen(1, 1), sorted: shelf{}, dotRooms: map[dotPlace]int{}}
+	p := &Page{shell: panestage.New(tabOverview, tabLive, tabArtifacts), side: sidePanes, stop: stopTalk, drawerAllowed: true, convoZoomAllowed: true, pal: render.DefaultPalette(), ruler: render.NewScreen(1, 1), sorted: shelf{}, dotRooms: map[dotPlace]int{}}
 	p.host = declarative.New(declarative.Spec{
 		View: parts["page"], Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
 		MinW: 30, MinH: 10, Chrome: 5, Margin: true,
@@ -210,9 +211,18 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.drawerVisible() {
 		f.Extra["drawer"] = "open"
+		f.Guards["drawer"] = "open"
 	}
 	if p.drawerZoom {
 		f.Extra["drawerZoom"] = "true"
+	}
+	if p.talkZoom {
+		f.Extra["talkZoom"] = "true"
+		f.Guards["talkZoom"] = "true"
+	}
+	if p.talkHidden(p.layout()) {
+		f.Extra["talkHidden"] = "true"
+		f.Guards["talkHidden"] = "true"
 	}
 	if p.det.known() {
 		f.Focused, f.HasFocused = p.det.pane().rec, true
@@ -353,7 +363,7 @@ func (p *Page) Keep(s page.Snapshot) any {
 	own := []value.Field{
 		text("pane", p.paneID), text("rowKey", p.rowKey), text("navKey", p.shell.NavKey()), text("stageTab", p.activeStageTab()),
 		text("side", p.side), text("badge", p.badge), text("doc", p.doc), text("topic", p.topic), text("chip", p.chip), text("focus", p.row),
-		text("more", p.more), flag("mine", p.mine), flag("drawer", p.drawerOpen), flag("drawerZoom", p.drawerZoom),
+		text("more", p.more), flag("mine", p.mine), flag("drawer", p.drawerOpen), flag("drawerZoom", p.drawerZoom), flag("talkZoom", p.talkZoom),
 		text("before", p.prevSide), keptField("read", p.read.Keep()), keptField("story", p.story.Keep()),
 	}
 	if p.side == sideContent {
@@ -374,7 +384,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	var k struct {
 		Pane, RowKey, NavKey, StageTab, Side, Stop, Badge, Doc, Topic, Chip, Focus, More, Before string
 		Read, Story                                                                              talk.Kept
-		Mine, Drawer, DrawerZoom                                                                 bool
+		Mine, Drawer, DrawerZoom, TalkZoom                                                       bool
 	}
 	if !page.ReadKept(raw, &k) {
 		return
@@ -409,6 +419,9 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 		p.side = sideTerminal
 	}
 	p.badge, p.doc, p.topic, p.chip, p.row, p.more = k.Badge, k.Doc, k.Topic, k.Chip, k.Focus, k.More
+	if k.TalkZoom && p.convoZoomAllowed && p.hasTurns() {
+		p.talkZoom = true
+	}
 	p.read.Return(k.Read)
 	p.story.Return(k.Story)
 	p.settle()
@@ -436,6 +449,10 @@ func (p *Page) refresh(s page.Snapshot, immediate bool) {
 	p.drawerAllowed = s.Flag(domain.ByPaneTerminalDrawerSetting, true)
 	if !p.drawerAllowed && p.drawerOpen {
 		p.closeDrawer()
+	}
+	p.convoZoomAllowed = s.Flag(domain.ByPaneConvoZoomSetting, true)
+	if !p.convoZoomAllowed && p.talkZoom {
+		p.talkZoom = false
 	}
 	var live, names strings.Builder
 	for rec := range s.LivePanes() {
@@ -594,6 +611,8 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		return p.toggleDrawerZoom()
 	case "drawer_close":
 		p.closeDrawer()
+	case "talk_zoom":
+		return p.toggleTalkZoom()
 	}
 	return nil
 }
@@ -612,6 +631,8 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return p.toggleDrawer()
 	case "drawer_zoom":
 		return p.toggleDrawerZoom()
+	case "talk_zoom":
+		return p.toggleTalkZoom()
 	case "drawer_attach":
 		return p.attachDrawer()
 	case "terminals":
@@ -628,6 +649,9 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.side = sidePanes
 	case "esc":
 		switch {
+		case p.talkZoom:
+			p.talkZoom = false
+			p.side = sideContent
 		case p.side == sideTerminal || p.side == sideTabBar:
 			p.side = sidePanes
 		case p.side == sideContent && p.activeStageTab() != tabArtifacts && p.topic != "":
@@ -755,6 +779,9 @@ func (p *Page) settle() {
 	p.settleTopics()
 	if b, i := p.focusedBadge(); i >= 0 {
 		p.badge = b.Kind()
+	}
+	if p.talkZoom && (!p.convoZoomAllowed || !p.hasTurns() || (p.nestedOn && p.activeStageTab() != tabOverview)) {
+		p.talkZoom = false
 	}
 	p.settleFocus()
 	if !p.det.known() {

@@ -74,6 +74,16 @@ func (p *Page) arrange() layout {
 	if lay.termFull {
 		return lay
 	}
+	if p.talkZoom {
+		topY := lay.workY
+		if p.nestedOn {
+			topY = max(topY, 3)
+		}
+		limit := overviewLimit(lay)
+		lay.talkY = topY
+		lay.talkRows = max(0, limit-topY-headingH)
+		return lay
+	}
 	lay.most, lay.talkRows = p.share(lay)
 	y := lay.workY + p.workHeight(lay.most)
 	if lines := sections.BadgeLineCount(p.badges(), lay.w, badgeGap); lines > 0 {
@@ -244,9 +254,19 @@ func (p *Page) drawOverview(c page.Canvas, s page.Snapshot, baseY, rectX, rectW,
 		drawSub(p.drawerHost, lay.termY, lay.termH)
 		return
 	}
-	limit := lay.footY - 1
-	if lay.termOpen {
-		limit = lay.termY - 1
+	limit := overviewLimit(lay)
+	if p.talkZoom {
+		if lay.talkY < limit {
+			p.talkLines = nil
+			if ex, ok := p.read.Current(p.shown()); ok {
+				p.talkLines = p.bodyIn(lay.w)(ex)
+			}
+			drawSub(p.talkHost, lay.talkY, limit-lay.talkY)
+		}
+		if lay.termOpen {
+			drawSub(p.drawerHost, lay.termY, lay.termH)
+		}
+		return
 	}
 	drawSub(p.workHost, lay.workY, min(p.workHeight(lay.most), limit-lay.workY))
 	if lay.badgeY > 0 && lay.badgeY < limit {
@@ -290,7 +310,27 @@ func (p *Page) readWork(s page.Snapshot) declarative.Reading {
 	if n := len(d.inLanes()); n > 1 {
 		counts = append(counts, sections.Plural(n, "lane"))
 	}
-	out := declarative.Reading{Values: func() []value.Field { return []value.Field{text("workCounts", strings.Join(counts, " · "))} }}
+	hidden := p.talkHidden(lay)
+	hiddenLabel := ""
+	if hidden {
+		n := len(p.shown())
+		if n == 0 {
+			n = len(p.det.said())
+		}
+		if lay.w >= 64 {
+			hiddenLabel = fmt.Sprintf(" ⤢ Conversation (%d) ", n)
+		} else {
+			hiddenLabel = fmt.Sprintf(" ⤢ Convo (%d) ", n)
+		}
+	}
+	out := declarative.Reading{Values: func() []value.Field {
+		return []value.Field{
+			text("workCounts", strings.Join(counts, " · ")),
+			text("paneID", p.paneID),
+			flag("talkHidden", hidden),
+			text("talkHiddenLabel", hiddenLabel),
+		}
+	}}
 	facts := d.facts(lay.most.Facts)
 	if len(d.onTasks())+len(d.inLanes())+len(facts) == 0 {
 		out.Lines = []declarative.Line{{Key: "empty", Values: func() []value.Field {
@@ -494,6 +534,11 @@ func (p *Page) drawStoryLine(at declarative.Place) {
 
 func (p *Page) readTalk(page.Snapshot) declarative.Reading {
 	list, others := p.shown(), len(p.det.said())-len(p.mineOnly())
+	showZoom := p.convoZoomAllowed && p.hasTurns()
+	zoomLabel := " ⤢ Zoom "
+	if p.talkZoom {
+		zoomLabel = " ← Zoom out "
+	}
 	return declarative.Reading{Values: func() []value.Field {
 		head := []declarative.Word{{Text: "CONVERSATION", Tone: "cyan", Bold: true, Cut: true}}
 		if len(list) == 0 {
@@ -501,7 +546,10 @@ func (p *Page) readTalk(page.Snapshot) declarative.Reading {
 			if others > 0 {
 				msg = fmt.Sprintf("Only %s that you did not send. f shows them.", sections.Plural(others, "text"))
 			}
-			return []value.Field{words("talkHead", head...), text("emptyTalk", msg), flag("onTalk", false)}
+			return []value.Field{
+				words("talkHead", head...), text("emptyTalk", msg), flag("onTalk", false),
+				text("paneID", p.paneID), flag("showTalkZoom", showZoom), flag("talkZoom", p.talkZoom), text("talkZoomLabel", zoomLabel),
+			}
 		}
 		at := p.read.At(list)
 		if p.topic != "" {
@@ -519,7 +567,10 @@ func (p *Page) readTalk(page.Snapshot) declarative.Reading {
 		if note != "" {
 			head = append(head, declarative.Word{Text: "   " + note, Tone: "muted"})
 		}
-		return []value.Field{words("talkHead", head...), text("emptyTalk", ""), flag("onTalk", p.side == sideContent && p.stop == stopTalk)}
+		return []value.Field{
+			words("talkHead", head...), text("emptyTalk", ""), flag("onTalk", p.side == sideContent && p.stop == stopTalk),
+			text("paneID", p.paneID), flag("showTalkZoom", showZoom), flag("talkZoom", p.talkZoom), text("talkZoomLabel", zoomLabel),
+		}
 	}}
 }
 

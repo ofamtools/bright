@@ -55,7 +55,7 @@ func (p *Page) asRows() bool { return p.det.asRows() && p.showTopicsSection() }
 
 // stacked says that a topic is open as a row. Its exchanges then stand in it, and the
 // conversation below is closed, so no text is on screen twice.
-func (p *Page) stacked() bool { return p.asRows() && p.topic != "" }
+func (p *Page) stacked() bool { return p.asRows() && p.topic != "" && !p.talkZoom }
 
 // topicUses is the rows of topics, with the exchanges that have none at the end.
 func (p *Page) topicUses() []talk.Use {
@@ -122,10 +122,7 @@ func (p *Page) topicsHeight(most sections.Caps) int {
 // share gives each list its rows, so that a good part of the page is left for reading. The
 // list that shows all of its rows takes what is left, but never all of it.
 func (p *Page) share(lay layout) (sections.Caps, int) {
-	contentEnd := lay.footY - 1
-	if lay.termOpen && !lay.termFull {
-		contentEnd = lay.termY - 1
-	}
+	contentEnd := overviewLimit(lay)
 	room := max(0, contentEnd-lay.workY)
 	badges := 0
 	if lines := sections.BadgeLineCount(p.badges(), lay.w, badgeGap); lines > 0 {
@@ -179,6 +176,9 @@ func (p *Page) topicSteps(most sections.Caps) []string {
 
 // places is everything on the right side that can have the focus, from the top.
 func (p *Page) places() []place {
+	if p.talkZoom {
+		return []place{{stopTalk, ""}}
+	}
 	most := p.layout().most
 	var out []place
 	for _, id := range p.workSteps(most) {
@@ -290,6 +290,10 @@ func (p *Page) settleFocus() {
 
 // move goes to the next thing above or below. Inside a long text it scrolls first.
 func (p *Page) move(step int) {
+	if p.talkZoom {
+		p.scroll(step * scrollStep)
+		return
+	}
 	if p.stop == stopTalk && p.scroll(step*scrollStep) {
 		return
 	}
@@ -359,7 +363,7 @@ func (p *Page) turn(step int) {
 	if p.stacked() {
 		at = p.story.At(shown)
 	}
-	if step < 0 && p.nestedOn && (len(shown) == 0 || at <= 0) {
+	if step < 0 && p.nestedOn && !p.talkZoom && (len(shown) == 0 || at <= 0) {
 		p.side = sidePanes
 		return
 	}

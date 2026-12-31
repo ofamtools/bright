@@ -82,7 +82,7 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	}
 	p.topic = ""
 	if rec.Kind == "service" {
-		p.drawerZoom = false
+		p.drawerZoom, p.talkZoom = false, false
 		if p.nestedOn {
 			p.shell.SetTab(tabOverview)
 		}

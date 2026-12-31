@@ -5,12 +5,14 @@ package domain
 // PanesReplacesAgentsSetting replaces the Agents page with Panes across navigation and pane jumps.
 // AlwaysShowAgentsInNavSetting keeps Agents visible and openable in navigation alongside Panes.
 // ByPaneTerminalDrawerSetting allows opening the selected pane's live terminal as a drawer right on Panes.
+// ByPaneConvoZoomSetting enables Conversation visibility detection and zoom-in/zoom-out on Panes.
 const (
 	ByPanePageSetting            = "ui.by_pane_page"
 	ByPaneStandardPageSetting    = "ui.by_pane_standard_page"
 	PanesReplacesAgentsSetting   = "ui.panes_replaces_agents"
 	AlwaysShowAgentsInNavSetting = "ui.always_show_agents_in_nav"
 	ByPaneTerminalDrawerSetting  = "ui.by_pane_terminal_drawer"
+	ByPaneConvoZoomSetting       = "ui.by_pane_convo_zoom"
 )
 
 // ByPaneAllLanesSetting lists every lane and task of a pane on By pane, not only the one it is

@@ -31,6 +31,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.by_pane_convo_zoom": {
+      "category": "layout",
+      "description": "Show a clickable zoom pill on Panes when the Conversation is hidden or cramped (such as on short phone viewports) and let you zoom in on the Conversation and zoom back out. Off: hide the zoom pills and disable Conversation zoom.",
+      "pages": [
+        "by_pane"
+      ],
+      "title": "Panes Conversation Zoom",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.by_pane_page": {
       "category": "feed",
       "description": "Show the Panes page (what each pane works on, the conversation with it, live terminal, and what waits there) in the page picker and the page pins. Off: only the palette opens it.",

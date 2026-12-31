@@ -152,7 +152,17 @@
       "use": "rows",
       "args": {"tracks": ["auto", "*"]},
       "children": [
-        {"use": "heading", "args": {"text": "WORKING ON", "metaProp": "workCounts", "padLeft": 2}},
+        {"use": "heading", "args": {"padLeft": 2}, "children": [
+          {"use": "grid", "args": {"gap": 2, "tracks": ["*", "auto"]}, "children": [
+            {"use": "line", "args": {"gap": 3}, "children": [
+              {"use": "text", "args": {"text": "WORKING ON", "tone": "cyan", "weight": "bold", "cut": true}},
+              {"use": "text", "args": {"prop": "workCounts", "tone": "muted"}}
+            ]},
+            {"use": "box", "when": "talkHidden", "args": {"fill": "cyan", "hit": "talk_zoom", "hitID": "paneID"}, "children": [
+              {"use": "text", "args": {"prop": "talkHiddenLabel", "tone": "bg", "weight": "bold", "cut": true}}
+            ]}
+          ]}
+        ]},
         {"use": "list", "args": {"of": "rows"}, "children": [
           {"use": "box", "each": "rows", "when": "!partial", "children": [
             {"use": "grid", "when": "isEmpty", "args": {"tracks": [1, "*"]}, "children": [
@@ -357,8 +367,15 @@
         {"use": "box"},
         {"use": "rows", "args": {"tracks": ["auto", "*"]}, "children": [
           {"use": "heading", "children": [
-            {"use": "text", "args": {"prop": "talkHead"}},
-            {"use": "canvas", "args": {"name": "talkScroll"}}
+            {"use": "grid", "args": {"gap": 2, "tracks": ["*", "auto"]}, "children": [
+              {"use": "box", "children": [
+                {"use": "text", "args": {"prop": "talkHead"}},
+                {"use": "canvas", "args": {"name": "talkScroll"}}
+              ]},
+              {"use": "box", "when": "showTalkZoom", "args": {"fill": {"talkZoom": "cyan", "": "surfaceHi"}, "hit": "talk_zoom", "hitID": "paneID"}, "children": [
+                {"use": "text", "args": {"prop": "talkZoomLabel", "tone": {"talkZoom": "bg", "": "cyan"}, "weight": {"talkZoom": "bold"}, "cut": true}}
+              ]}
+            ]}
           ]},
           {"use": "box", "children": [
             {"use": "text", "when": "emptyTalk", "args": {"prop": "emptyTalk", "tone": "muted"}},

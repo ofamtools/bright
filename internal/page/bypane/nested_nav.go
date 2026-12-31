@@ -346,6 +346,10 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			}
 		case "esc":
 			switch {
+			case p.talkZoom:
+				p.talkZoom = false
+				p.side = sideContent
+				return nil, true
 			case p.side == sidePanes:
 				return []page.Effect{page.FocusNav{}}, true
 			case p.side == sideContent && p.activeStageTab() != tabArtifacts && p.topic != "":
