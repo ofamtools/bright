@@ -24,6 +24,11 @@ func (s systemSnap) Now() time.Time { return s.now }
 func (s systemSnap) PaneTitle(id string) string {
 	return s.panes[id]
 }
+func (s systemSnap) Flag(_ string, fallback bool) bool { return fallback }
+func (s systemSnap) Search() string                    { return "" }
+func (s systemSnap) FilterMode(string) domain.FilterModeSpec {
+	return domain.FilterModeSpec{}
+}
 
 func TestInspectorExposesSystemSourceRecordAndRowAbout(t *testing.T) {
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)

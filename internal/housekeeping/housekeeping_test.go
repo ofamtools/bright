@@ -41,7 +41,11 @@ func openSeededStore(t *testing.T) *store.Store {
 
 func mustCreate(t *testing.T, st *store.Store, kind, id string, props map[string]any) domain.Record {
 	t.Helper()
-	rec, err := st.Create(context.Background(), kind, id, props)
+	ctx := context.Background()
+	if kind == "page" && props["unread"] == true {
+		ctx = store.ByAgent(ctx)
+	}
+	rec, err := st.Create(ctx, kind, id, props)
 	if err != nil {
 		t.Fatalf("create %s:%s: %v", kind, id, err)
 	}

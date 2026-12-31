@@ -158,8 +158,10 @@ func (p *Page) scrollToFocus(scrolloff, view int, fitCards bool) {
 		if c, ok := p.view.FocusedCard(); ok {
 			if c.H <= view {
 				topPad := min(1, max(0, view-c.H))
-				if p.frameCard || c.Y < p.target || c.Y+c.H > p.target+view {
+				if p.frameCard || c.Y < p.target {
 					p.target = max(c.Y+c.H-view, max(0, c.Y-topPad))
+				} else if c.Y+c.H > p.target+view {
+					p.target = c.Y + c.H - view
 				}
 				return
 			}

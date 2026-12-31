@@ -36,8 +36,8 @@ func actionRows() []actionRow {
 	free := props{"releasePaneId": "", "releaseSince": "", "releaseVersion": ""}
 	held := props{"repo:r1 releasePaneId": "p-work", "repo:r1 releaseSince": "2026-01-02T03:04:05Z", "repo:r1 releaseVersion": "v1"}
 	return []actionRow{
-		{action: "question.dismiss", args: props{"id": "q1"}, want: map[string]props{"question:q1": {"status": "dismissed"}}},
-		{action: "decision.dismiss", args: props{"id": "d1"}, want: map[string]props{"decision:d1": {"status": "dismissed"}}},
+		{action: "question.dismiss", args: props{"id": "q1"}, want: map[string]props{"question:q1": {"status": "dismissed", "unread": false}}},
+		{action: "decision.dismiss", args: props{"id": "d1"}, want: map[string]props{"decision:d1": {"status": "dismissed", "unread": false}}},
 		{action: "message.wait", args: props{"id": "m1"}, want: map[string]props{"message:m1": {"state": "waiting", "approvedAt": "", "note": ""}}},
 		{action: "slack.resolve", args: props{"id": "s1"}, want: map[string]props{"slack_message:s1": {"status": "resolved", "unread": false}}},
 		{action: "slack.reply", args: props{"id": "s1", "text": "On it"}, want: map[string]props{"slack_message:s1": {"status": "replied", "unread": false, "lastReply": "On it"}}},

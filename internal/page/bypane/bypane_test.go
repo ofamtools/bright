@@ -519,6 +519,27 @@ func TestComingBackToAPaneThatIsGoneChoosesItsNeighbour(t *testing.T) {
 type told struct{ *data }
 
 func (d told) RecordsVersion(kind string) int64 { return int64(len(d.recs[kind])) }
+func (d told) NounVersion(kinds ...string) int64 {
+	var total int64
+	for _, kind := range kinds {
+		total += int64(len(d.recs[kind]))
+	}
+	return total
+}
+func (d told) Schemas() []domain.NounSchema {
+	out := make([]domain.NounSchema, 0, len(d.recs)+2)
+	seen := map[string]bool{}
+	for _, kind := range []string{"pane", "setting", "task", "turn"} {
+		seen[kind] = true
+		out = append(out, domain.NounSchema{Kind: kind})
+	}
+	for kind := range d.recs {
+		if !seen[kind] {
+			out = append(out, domain.NounSchema{Kind: kind})
+		}
+	}
+	return out
+}
 
 // A write about something else makes the page load again, but reads none of the long lists, and a
 // new turn still shows.

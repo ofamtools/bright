@@ -94,11 +94,16 @@ func TestMessageThatWaitedForWorkWithoutAMessage(t *testing.T) {
 	c.wait("n", "Now count the ducks too")
 	c.talk.Answer("m2", "Four boats.")
 	c.stopped("n", "Four boats.")
-	c.answers("I sent somebody.\n\n---\n*Continued*\n\nFour boats.", "")
+	turns := c.answers("I sent somebody.", "", "Four boats.")
+	if turns[0].StringProp(domain.TurnPhaseProp) != domain.TurnPhaseStart ||
+		turns[2].StringProp(domain.TurnParentIDProp) != turns[0].ID ||
+		turns[2].StringProp(domain.TurnPhaseProp) != domain.TurnPhaseEnd {
+		t.Errorf("continuation link: root=%v child=%v", turns[0].Props, turns[2].Props)
+	}
 	c.talk.Ask("b", "Now count the ducks too", time.Now())
 	c.talk.Answer("m3", "Nine ducks.")
 	c.stopped("b", "Nine ducks.")
-	c.answers("I sent somebody.\n\n---\n*Continued*\n\nFour boats.", "Nine ducks.")
+	c.answers("I sent somebody.", "Nine ducks.", "Four boats.")
 }
 
 // Of the messages that the agent took in during one run the last has the answer, also when Mabuchii

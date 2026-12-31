@@ -69,7 +69,7 @@ func TestOlderDatabaseGetsGitProperties(t *testing.T) {
 	if spec, _ := schema.PropertySpec("merged"); spec.Type != "string" || rec.StringProp("title") != "Mine" || len(schema.Columns) != 2 {
 		t.Errorf("the user's noun changed: %v", rec.Props)
 	}
-	if len(schema.Properties) != 2+len(gitNounProps()["worktree"])-1 {
+	if len(schema.Properties) != 2+len(lateNounProps()["worktree"])-1 {
 		t.Errorf("%d properties", len(schema.Properties))
 	}
 	if set, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: GitTrackSetting}); set.BoolProp("value") {

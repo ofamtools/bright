@@ -36,7 +36,7 @@ func TestOneTopicOfAPane(t *testing.T) {
 	if got := show(); !strings.Contains(got, "TOPICS    All 4    ◈ Checkout form 3    ◈ Main branch 2    ◈ Guest checkout 1") || !strings.Contains(got, "4 of 4") {
 		t.Fatalf("the row counts the topics of the pane, a topic with its parts:\n%s", got)
 	}
-	press(p, d, "open", "k", "l", "open") // up to the topics, to the first one, only that
+	press(p, d, "inside", "k", "l", "open") // up to the topics, to the first one, only that
 	got := show()
 	if !strings.Contains(got, "CONVERSATION   ◈ Checkout form   3 of 3   newest · h older · esc every topic") {
 		t.Fatalf("enter shows only the exchanges about the topic:\n%s", got)
@@ -121,7 +121,7 @@ func TestAConversationScrollsPastItsEnd(t *testing.T) {
 			}
 			return len(p.talkLines) - p.read.Scroll()
 		}
-		press(p, d, "open")
+		press(p, d, "inside")
 		if topic != "" {
 			p.Do(page.Command{Name: "topic", Arg: topic}, d)
 		} else {

@@ -196,7 +196,7 @@ func TestDocumentsAndLinksRowsNavigationExpandAndOptOut(t *testing.T) {
 
 	// Verify 5-stop navigation: WORK -> BADGES -> DOCS -> TOPICS -> CONVERSATION and back.
 	p := open(d, 132, 44)
-	press(p, d, "open") // enters stopTalk
+	press(p, d, "inside") // enters stopTalk
 	if p.stop != stopTalk {
 		t.Fatalf("expected stopTalk, got %q", p.stop)
 	}
@@ -388,16 +388,29 @@ func TestSoleUnreadBadgeIsNotSelectedByDefault(t *testing.T) {
 		"paneId": "pane-only", "harness": "claude", "status": "done", "unread": true, "prompt": "Ping", "response": "Pong ready",
 	})
 	p := open(d, 132, 36)
-	scr := strings.Join(frame(p, d, 132, 36), "\n")
+	rightPane := func() string {
+		lines := frame(p, d, 132, 36)
+		x := p.layout().x
+		var b strings.Builder
+		for _, line := range lines {
+			r := []rune(line)
+			if x < len(r) {
+				b.WriteString(string(r[x:]))
+			}
+			b.WriteByte('\n')
+		}
+		return b.String()
+	}
+	scr := rightPane()
 	if !strings.Contains(scr, "1 unread") {
 		t.Fatalf("expected '1 unread' badge:\n%s", scr)
 	}
-	if strings.Contains(scr, "UNREAD") {
+	if strings.Contains(scr, "UNREAD") || p.docsOn() {
 		t.Fatalf("sole unread badge must not auto-open UNREAD section by default:\n%s", scr)
 	}
 	// Clicking it opens the UNREAD section and lists the unread turn.
 	p.Do(page.Click{Kind: "badge", ID: sections.UnreadBadgeKind}, d)
-	opened := strings.Join(frame(p, d, 132, 36), "\n")
+	opened := rightPane()
 	if !strings.Contains(opened, "UNREAD") || !strings.Contains(opened, "Pong ready") {
 		t.Fatalf("clicking sole unread badge should show UNREAD section:\n%s", opened)
 	}
@@ -410,9 +423,18 @@ func TestTurnActivationStaysInByPane(t *testing.T) {
 		"prompt": "What changed?", "response": strings.Repeat("- Another change.\n", 60),
 	})
 	p := open(d, 132, 36)
-	check := func(in page.Intent, pane, turn string) {
+	check := func(in page.Intent, pane, turn string, wantReadPatch bool) {
 		t.Helper()
-		if effects := p.Do(in, d); len(effects) != 0 {
+		effects := p.Do(in, d)
+		if wantReadPatch {
+			if len(effects) != 1 {
+				t.Fatalf("%+v effects = %#v, want single unread-clear Patch", in, effects)
+			}
+			pt, ok := effects[0].(page.Patch)
+			if !ok || pt.Ref != (domain.Ref{Kind: "turn", ID: turn}) || pt.Props["unread"] != false {
+				t.Fatalf("%+v effect = %#v, want Patch{turn:%s unread:false}", in, effects[0], turn)
+			}
+		} else if len(effects) != 0 {
 			t.Fatalf("%+v left By Pane with %#v", in, effects)
 		}
 		f := p.Facts(d)
@@ -421,15 +443,15 @@ func TestTurnActivationStaysInByPane(t *testing.T) {
 		}
 	}
 	p.Do(page.Click{Kind: "badge", ID: sections.UnreadBadgeKind}, d)
-	check(page.Click{Kind: "doc", ID: "turn:unread"}, "pane-ask", "unread")
-	check(page.Click{Kind: "doc", ID: "turn:unread", Double: true}, "pane-ask", "unread")
+	check(page.Click{Kind: "doc", ID: "turn:unread"}, "pane-ask", "unread", true)
+	check(page.Click{Kind: "doc", ID: "turn:unread", Double: true}, "pane-ask", "unread", true)
 	press(p, d, "j")
 	scroll := p.read.Scroll()
-	check(page.Command{Name: "open"}, "pane-ask", "unread")
+	check(page.Command{Name: "open"}, "pane-ask", "unread", false)
 	if scroll == 0 || p.read.Scroll() != scroll {
 		t.Fatalf("Enter moved the answer from scroll %d to %d", scroll, p.read.Scroll())
 	}
-	check(page.Command{Name: "record", Arg: "turn:turn-old"}, "pane-old", "turn-old")
+	check(page.Command{Name: "record", Arg: "turn:turn-old"}, "pane-old", "turn-old", false)
 }
 
 func TestClickOlderTurnKeepsTopicOpen(t *testing.T) {

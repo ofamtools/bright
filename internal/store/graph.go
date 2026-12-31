@@ -74,7 +74,7 @@ func syncRefRelationsTx(ctx context.Context, tx *sql.Tx, rec domain.Record, sche
 }
 
 func syncRefsTx(ctx context.Context, tx *sql.Tx, rec domain.Record, schema domain.NounSchema, now time.Time, rules captureSpec) error {
-	if rec.Kind == "noun" {
+	if rec.Kind == "noun" || rec.Kind == "binding" {
 		return nil
 	}
 	saved, err := autoEdgesTx(ctx, tx, rec.Ref())

@@ -25,8 +25,8 @@ func TestInspectorExposesBindingRecordOrAboutCard(t *testing.T) {
 	p.Do(page.Settle{W: 120, H: 36}, s)
 
 	// Bound pill in Key Boxes grid -> real binding record.
-	sBound := fakeSnap{bindings: []domain.Record{bindRec}, search: "F a"}
-	fBound := p.Facts(sBound)
+	p.Do(page.Click{Kind: "keybox_pill", ID: "F a"}, s)
+	fBound := p.Facts(s)
 	if !fBound.HasFocused || fBound.Focused.Kind != "binding" || fBound.Focused.ID != "bind.custom.fa" {
 		t.Fatalf("bound Key Boxes pill Facts = HasFocused:%v Focused:%+v About:%+v", fBound.HasFocused, fBound.Focused, fBound.About)
 	}

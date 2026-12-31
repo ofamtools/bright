@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 )
@@ -26,7 +27,8 @@ func TestDiskStatsCompactAndLegacyAutoVacuumUpgrade(t *testing.T) {
 	}
 	st.mu.Unlock()
 
-	// Insert and delete bulky records to create a measurable freelist.
+	// Insert and delete bulky records, then prune the retained delete events so
+	// legacy auto_vacuum=NONE leaves freed overflow pages on SQLite's freelist.
 	payload := strings.Repeat("x", 16*1024)
 	for i := range 25 {
 		rec, err := st.Create(ctx, "document", "", map[string]any{"title": "bulk", "body": payload, "seq": i})
@@ -36,6 +38,9 @@ func TestDiskStatsCompactAndLegacyAutoVacuumUpgrade(t *testing.T) {
 		if err := st.Delete(ctx, rec.Ref()); err != nil {
 			t.Fatalf("delete %d: %v", i, err)
 		}
+	}
+	if _, err := st.TidyEvents(ctx, time.Now().AddDate(0, 0, 60)); err != nil {
+		t.Fatalf("TidyEvents: %v", err)
 	}
 
 	before, err := st.DiskStats(ctx)

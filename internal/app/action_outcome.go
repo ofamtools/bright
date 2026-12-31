@@ -34,6 +34,11 @@ func (a *App) runAway(id string, args map[string]any, limit time.Duration) {
 		ctx = store.ByUser(actionhistory.WithSurface(ctx, "tui"))
 	}
 	ctx = actionhistory.WithWindowContext(ctx, wc)
+	var focused any
+	if rec, ok := a.focusedRecord(); ok {
+		focused = rec
+	}
+	ctx = dispatch.OffWindow(ctx, focused, func(run func()) { a.calls.hand(run, a.markDirty) })
 	if actionhistory.ShouldRecord(id, a.ui.settingBool(actionhistory.IncludeNavigationSetting, false)) {
 		a.recordedSeq++
 	}

@@ -133,7 +133,7 @@ func TestSerialQueueStringTypedLimitsAndForwardMovingGiveBackMessage(t *testing.
 		t.Fatal(err)
 	}
 	l.look(time.Second)
-	if !strings.Contains(told, "move this branch forward") {
+	if !strings.Contains(strings.ToLower(told), "move this branch forward") {
 		t.Fatalf("give-back message should instruct moving forward, got:\n%s", told)
 	}
 	if strings.Contains(told, "When it is repaired") {

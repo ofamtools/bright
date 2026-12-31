@@ -359,7 +359,7 @@ func TestDrawLegendColorsHitsActiveAndNarrow(t *testing.T) {
 		{"open", FilterOpen, PillOpen},
 		{"minor", FilterMinorOnly, PillMinorOnly},
 		{"used", FilterUsed, PillUsed},
-		{"clashes", FilterClashes, PillWarn},
+		{"clashes", FilterClashes, PillClash},
 	} {
 		hit, ok := sc.FindHit("page", "sandbox_filter", wantHit.id, int(wantHit.filter))
 		if !ok {
@@ -369,6 +369,18 @@ func TestDrawLegendColorsHitsActiveAndNarrow(t *testing.T) {
 		cell := sc.CellAt(hit.Rect.X+1, hit.Rect.Y)
 		if cell.FG != wantFG || cell.BG != wantBG {
 			t.Errorf("legend %q colors = (%v,%v), want pillColors (%v,%v)", wantHit.id, cell.FG, cell.BG, wantFG, wantBG)
+		}
+	}
+	if warnCol := strings.Index(line, "Warn"); warnCol < 0 {
+		t.Fatalf("legend missing Warn swatch: %q", line)
+	} else {
+		wantFG, wantBG, _ := pillColors(Pill{Status: PillWarn}, false, pal)
+		cell := sc.CellAt(warnCol, 1)
+		if cell.FG != wantFG || cell.BG != wantBG {
+			t.Errorf("legend Warn colors = (%v,%v), want pillColors (%v,%v)", cell.FG, cell.BG, wantFG, wantBG)
+		}
+		if hit, ok := sc.HitAt(warnCol, 1); !ok || hit.Kind != "sandbox_filter" || hit.ID != "clashes" {
+			t.Errorf("legend Warn hit = (%+v, %v), want sandbox_filter/clashes", hit, ok)
 		}
 	}
 

@@ -614,7 +614,7 @@ func TestBaseAndMinorViewsBindUnbindResetAndOptOut(t *testing.T) {
 func TestConfirmDestructiveUnbindResetAndNoOpSkip(t *testing.T) {
 	s := fakeSnap{
 		bindings: []domain.Record{
-			{Kind: "binding", ID: "sandbox.normal.a", Props: map[string]any{"key": "a", "mode": "normal", "action": "ui.help.open", "enabled": true, "builtin": false}},
+			{Kind: "binding", ID: "sandbox.normal.a", Props: map[string]any{"key": "a", "mode": "normal", "action": "ui.help.open", "enabled": true, "builtin": false, "priority": 100}},
 			{Kind: "binding", ID: "bind.task.add", Props: map[string]any{"key": "a", "mode": "minor.task", "action": "task.add", "enabled": true, "builtin": true}},
 			{Kind: "binding", ID: "bind.pr.approve", Props: map[string]any{"key": "a", "mode": "minor.pr", "action": "pr.approve", "enabled": true, "builtin": true}},
 			{Kind: "binding", ID: "bind.motion.down", Props: map[string]any{"key": "j", "mode": "normal", "action": "ui.motion", "enabled": true, "builtin": true}},

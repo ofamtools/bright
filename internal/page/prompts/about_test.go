@@ -33,7 +33,8 @@ func TestInspectorAboutForFoldersBackAndEmpty(t *testing.T) {
 		t.Fatalf("back row Facts = HasFocused:%v rowKind:%q About:%+v", fb.HasFocused, fb.Extra["rowKind"], fb.About)
 	}
 
-	// Empty search -> About card explaining empty filter.
+	// Return to root, then empty search -> About card explaining empty filter.
+	p.Do(page.Command{Name: "back"}, s)
 	p.Do(page.Search{Paste: "zzzz-no-match"}, s)
 	p.Do(page.Settle{W: 110, H: 30}, s)
 	fe := p.Facts(s)

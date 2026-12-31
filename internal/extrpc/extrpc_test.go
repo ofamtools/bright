@@ -194,10 +194,12 @@ func TestSidebandUnixSocketRoundTrip(t *testing.T) {
 		Effect: &EffectSpec{Kind: "open", Ref: "task:t-1"},
 	})
 
+	var fx []EffectSpec
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		st := sb.State()
-		if st.Connected && st.ToolID == "lazygit" && st.Row != nil && st.Row.ID == "commit-1" {
+		fx = append(fx, sb.DrainEffects()...)
+		if st.Connected && st.ToolID == "lazygit" && st.Row != nil && st.Row.ID == "commit-1" && len(fx) >= 1 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -206,7 +208,7 @@ func TestSidebandUnixSocketRoundTrip(t *testing.T) {
 	if !st.Connected || st.ToolID != "lazygit" || st.Title != "Lazygit" || st.Row == nil || st.Row.ID != "commit-1" {
 		t.Fatalf("unexpected sideband state: %+v", st)
 	}
-	fx := sb.DrainEffects()
+	fx = append(fx, sb.DrainEffects()...)
 	if len(fx) != 1 || fx[0].Kind != "open" || fx[0].Ref != "task:t-1" {
 		t.Fatalf("unexpected drained effects: %+v", fx)
 	}

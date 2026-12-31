@@ -467,14 +467,14 @@ func TestMinorModeGuardsEscAndColumnCommand(t *testing.T) {
 
 func TestFactsExposeFocusedPageAndUnboundAction(t *testing.T) {
 	s := sampleSnap()
-	s.addRecord(domain.Record{Kind: "page", ID: "pg-tasks", Props: map[string]any{
-		"title": "Task Board", "pageKind": "blocks",
-		"blocks": []any{map[string]any{"type": "records", "kind": "task"}},
+	s.addRecord(domain.Record{Kind: "page", ID: "pg-repos", Props: map[string]any{
+		"title": "Repo Board", "pageKind": "blocks",
+		"blocks": []any{map[string]any{"type": "records", "kind": "repo"}},
 	}})
 	s.actions = append(s.actions, page.Action{
-		ID: "task.unbound_demo", Noun: "task", Verb: "unbound_demo",
+		ID: "repo.unbound_demo", Noun: "repo", Verb: "unbound_demo",
 		Title: "Unbound demo action", Description: "Runs without a binding",
-		Tier: "atomic", Mode: "minor.task",
+		Tier: "atomic", Mode: "minor.repo",
 	})
 	p := Spec().New().(*Page)
 	p.Do(page.Settle{W: 120, H: 36}, s)
@@ -483,17 +483,22 @@ func TestFactsExposeFocusedPageAndUnboundAction(t *testing.T) {
 	// On stopPages: built-in page exposes a page record, and custom page exposes the stored page record.
 	p.side, p.stop, p.pageIdx = sideContent, stopPages, 0
 	f := p.Facts(s)
-	if !f.HasFocused || f.Focused.Kind != "page" || f.Extra["noun"] != "task" {
-		t.Fatalf("stopPages builtin focused = %v (has=%v) extra=%v, want kind=page + noun=task", f.Focused.Ref(), f.HasFocused, f.Extra)
+	if !f.HasFocused || f.Focused.Kind != "page" || f.Extra["noun"] != "repo" {
+		t.Fatalf("stopPages builtin focused = %v (has=%v) extra=%v, want kind=page + noun=repo", f.Focused.Ref(), f.HasFocused, f.Extra)
 	}
+	foundCustom := false
 	for i, pb := range p.det.pageList() {
-		if pb.id == domain.HomeCustomPrefix+"pg-tasks" {
+		if pb.id == domain.HomeCustomPrefix+"pg-repos" {
+			foundCustom = true
 			p.pageIdx = i
 			f = p.Facts(s)
-			if !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "page", ID: "pg-tasks"}) || f.Focused.Title() != "Task Board" {
-				t.Fatalf("stopPages custom focused = %v title=%q, want page:pg-tasks", f.Focused.Ref(), f.Focused.Title())
+			if !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "page", ID: "pg-repos"}) || f.Focused.Title() != "Repo Board" {
+				t.Fatalf("stopPages custom focused = %v title=%q, want page:pg-repos", f.Focused.Ref(), f.Focused.Title())
 			}
 		}
+	}
+	if !foundCustom {
+		t.Fatalf("custom page pg-repos missing from pageList: %+v", p.det.pageList())
 	}
 
 	// On stopActions: unbound action exposes a verb record with action metadata and owning noun context.
@@ -503,7 +508,7 @@ func TestFactsExposeFocusedPageAndUnboundAction(t *testing.T) {
 	acts := p.shownActions()
 	idx := -1
 	for i, a := range acts {
-		if a.actionID == "task.unbound_demo" {
+		if a.actionID == "repo.unbound_demo" {
 			idx = i
 			break
 		}
@@ -513,7 +518,7 @@ func TestFactsExposeFocusedPageAndUnboundAction(t *testing.T) {
 	}
 	p.Do(page.Select{Index: idx}, s)
 	f = p.Facts(s)
-	if !f.HasFocused || f.Focused.Kind != "verb" || f.Focused.ID != "task.unbound_demo" || f.Focused.StringProp("ownerNoun") != "task" || f.Extra["noun"] != "task" || f.Extra["action"] != "task.unbound_demo" {
+	if !f.HasFocused || f.Focused.Kind != "verb" || f.Focused.ID != "repo.unbound_demo" || f.Focused.StringProp("ownerNoun") != "repo" || f.Extra["noun"] != "repo" || f.Extra["action"] != "repo.unbound_demo" {
 		t.Fatalf("unbound action focused = %v props=%v extra=%v", f.Focused.Ref(), f.Focused.Props, f.Extra)
 	}
 }

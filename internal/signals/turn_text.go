@@ -175,7 +175,8 @@ func (e *Extractor) keepAnswer(ctx context.Context, turns []domain.Record, patch
 	if turn.StringProp(domain.AnsweredWithProp) != "" && x.Answer() != "" {
 		patch[domain.AnsweredWithProp] = ""
 	}
-	if x.Answer() == "" || !readsStored(turn) && !x.ByRest() {
+	multiSplit := e.splitContinuations(ctx) && len(domain.Replies(x.Answer())) > 1
+	if x.Answer() == "" || !readsStored(turn) && !x.ByRest() && !multiSplit {
 		return nil
 	}
 	if e.splitContinuations(ctx) {

@@ -198,7 +198,7 @@ func (o *owners) stoppedOn(ev HookEvent) (s *stopped, ok bool) {
 	s = &stopped{later: map[string]error{}}
 	unsure := ""
 	for _, tr := range slices.Backward(o.turns) {
-		if ev.PromptID == "" || !fromHook(tr) || tr.StringProp("transcriptPath") == "" || ev.SessionID != "" && tr.StringProp("sessionId") != ev.SessionID {
+		if domain.TurnRootID(tr) != tr.ID || ev.PromptID == "" || !fromHook(tr) || tr.StringProp("transcriptPath") == "" || ev.SessionID != "" && tr.StringProp("sessionId") != ev.SessionID {
 			continue
 		}
 		found, err := o.placeOf(tr)

@@ -75,7 +75,7 @@ func TestManyLanesOpenInPlace(t *testing.T) {
 		if !strings.Contains(closed, "● One-step form") || !strings.Contains(closed, " more") || strings.Contains(closed, "Older lane 09") || !strings.Contains(closed, "May guests pay?") {
 			t.Fatalf("%dx%d: a few lanes and the conversation:\n%s", w, h, closed)
 		}
-		press(p, d, "open", "k", "k") // over the badges to the last row of the lanes
+		press(p, d, "inside", "k", "k") // over the badges to the last row of the lanes
 		if p.row != moreLanes {
 			t.Fatalf("%dx%d: the focus is on %q", w, h, p.row)
 		}
@@ -114,7 +114,7 @@ func TestATopicOpensInPlace(t *testing.T) {
 	if got := show(); line("▸ ◈ Checkout form") < 0 || line("3 turns") != line("▸ ◈ Checkout form") || line("▸ · No topic") < 0 || !strings.Contains(got, "5 of 5") {
 		t.Fatalf("closed rows, and the conversation below:\n%s", got)
 	}
-	press(p, d, "open", "k", "k") // up to the last topic, and to the one above it
+	press(p, d, "inside", "k", "k") // up to the last topic, and to the one above it
 	p.Do(page.Select{Index: 0}, d)
 	press(p, d, "open")
 	got := show()

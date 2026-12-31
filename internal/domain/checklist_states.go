@@ -64,8 +64,22 @@ func ParseListStates(raw any) []ListState {
 		return DefaultTaskStates()
 	}
 	out := make([]ListState, 0, len(parsed))
+	hasTerminal := false
 	for i, item := range parsed {
-		out = append(out, fillListStateDefaults(item, i))
+		st := fillListStateDefaults(item, i)
+		if st.Terminal {
+			hasTerminal = true
+		}
+		out = append(out, st)
+	}
+	if !hasTerminal && len(parsed) > 1 {
+		last := len(parsed) - 1
+		if !parsed[last].explicitTerminal {
+			item := parsed[last]
+			item.state.Terminal = true
+			item.explicitTerminal = true
+			out[last] = fillListStateDefaults(item, last)
+		}
 	}
 	return out
 }

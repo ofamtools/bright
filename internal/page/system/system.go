@@ -89,10 +89,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.side == sideRows {
 		extra["nestedNav"] = "true" // esc goes back to the parts
 	}
-	if r, ok := p.current(); ok {
-		extra["row"], extra["safety"] = r.row.ID, r.row.Safety
-	}
 	if p.side == sideParts {
+		if r, ok := p.current(); ok {
+			extra["row"], extra["safety"] = r.row.ID, r.row.Safety
+		}
 		return page.Facts{
 			ModeFor: "*", Extra: extra, Guards: guards, Badge: page.Badge{Text: "System", Color: "sky"},
 			Cursor: page.Cursor{At: p.part, Size: len(parts), RowHeight: 1, Chrome: 1, InHistory: true},
@@ -100,8 +100,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		}
 	}
 	f := p.host.Facts(s)
-	f.ModeFor, f.Extra, f.Guards, f.Badge, f.Cursor.HasViewport = "*", extra, guards, page.Badge{Text: "System", Color: "sky"}, f.Cursor.Size > 0
 	if r, ok := p.current(); ok {
+		extra["row"], extra["safety"] = r.row.ID, r.row.Safety
 		if rec, found := sourceRecord(r.row, s); found {
 			f.Focused, f.HasFocused = rec, true
 		} else {
@@ -112,6 +112,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Focused, f.HasFocused = domain.Record{}, false
 		f.About = p.aboutEmpty(s)
 	}
+	f.ModeFor, f.Extra, f.Guards, f.Badge, f.Cursor.HasViewport = "*", extra, guards, page.Badge{Text: "System", Color: "sky"}, f.Cursor.Size > 0
 	return f
 }
 func (p *Page) Keep(s page.Snapshot) any {

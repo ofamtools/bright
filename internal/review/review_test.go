@@ -28,9 +28,9 @@ func TestCheckCaptureDedupAndIgnore(t *testing.T) {
 	st := openReviewStore(t)
 
 	// Default glob rule drops Mabuchii pipeline run files.
-	chk := CheckCapture(ctx, st, "document", map[string]any{"path": "/Users/me/.local/share/bright/runs/run-1/out.md"}, nil)
+	chk := CheckCapture(ctx, st, "document", map[string]any{"path": "/Users/me/.local/share/mabuchii/runs/run-1/out.md"}, nil)
 	if !chk.Ignored {
-		t.Fatalf("expected default bright runs glob to ignore capture, got %+v", chk)
+		t.Fatalf("expected default mabuchii runs glob to ignore capture, got %+v", chk)
 	}
 
 	// Content-hash dedup reuses existing record for identical long content.

@@ -472,8 +472,14 @@ func Format(props map[string]any) string {
 		}
 		first = false
 		b.WriteString("  " + plainJSON(k) + ": ")
-		if node, ok := v.(map[string]any); ok && k == "layout" {
-			writeNode(&b, node, "  ")
+		if k == "layout" {
+			if node, ok := v.(map[string]any); ok {
+				writeNode(&b, node, "  ")
+			} else if l, err := ReadLayout(v); err == nil {
+				writeNode(&b, l.JSON(), "  ")
+			} else {
+				b.WriteString(plainJSON(v))
+			}
 		} else {
 			b.WriteString(plainJSON(v))
 		}

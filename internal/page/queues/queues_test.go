@@ -555,8 +555,9 @@ func TestQueuesFactsExposeFocusedStepAndAnswerRecords(t *testing.T) {
 		Kind: "step", ID: "dry",
 		Props: map[string]any{"name": "Dry", "stepKind": "shell", "command": "make dry"},
 	})
+	s.found.Entries[3].Props["commit"] = "abc1234"
 	ans := rec("answer", "ans-1", 30*time.Minute, map[string]any{
-		"title": "Approved", "answer": "approve", "stepId": "dry", "runId": "r0", "branch": "drawer/d",
+		"title": "Approved", "answer": "approve", "stepId": "dry", "runId": "r0", "branch": "drawer/d", "commit": "abc1234",
 	})
 	s.found.Answers = append(s.found.Answers, ans)
 	s.recs = append(s.recs, ans)
