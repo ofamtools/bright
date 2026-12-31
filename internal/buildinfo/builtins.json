@@ -1,4 +1,4 @@
-{"version":"v0.3.430",
+{"version":"v0.3.431",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1367,6 +1367,7 @@
 ,{"id":"ui.dashboard_smooth_scroll","title":"Dashboard Smooth Scrolling","value":true}
 ,{"id":"ui.dashboard_tasks_mode","title":"Dashboard Tasks Box","value":"checklists"}
 ,{"id":"ui.dashboard_tasks_open_rows","title":"Dashboard Unfolded Task Rows","value":40}
+,{"id":"ui.dashboard_update_badge","title":"Dashboard Top Update Button Badge","value":true}
 ,{"id":"ui.data_cell_focus","title":"Cell-First Focus on Data Tables","value":true}
 ,{"id":"ui.data_query_bar","title":"Show Query Builder Bar on Data Explorer","value":true}
 ,{"id":"ui.data_tree_default","title":"Default Hierarchical Nouns to Tree View","value":false}

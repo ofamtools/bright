@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.431",
+  "date": "2026-12-31",
+  "summary": "Dashboard: top-bar Update button badge with pending versions",
+  "changes": [
+    {
+      "text": "Dashboard: top-bar Update button badge with pending versions",
+      "look": "When a newer mabuchii build is installed, a motion-focusable and clickable Update button badge stays pinned at the top of the Dashboard's Active Releases/Pipelines bar showing which versions will be p"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.430",
   "date": "2026-12-31",
   "summary": "UX/Bindings: Fix n on Schedules (+12 pages) & complete 52/52 live / search",
