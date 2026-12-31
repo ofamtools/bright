@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.458",
+  "date": "2026-12-31",
+  "summary": "Dashboard: configurable visible sections, Turns/New-from-agents/Topics boxes & Checklists 2nd-ph…",
+  "changes": [
+    {
+      "text": "Dashboard: configurable visible sections, Turns/New-from-agents/Topics boxes & Checklists 2nd-ph…",
+      "look": "Adds ui.dashboard_visible_sections (all 11 sections configurable), adds Turns (short prompt, agent name, status badge), New from agents (requested/auto), and Topics Dashboard boxes, and fixes Checklis"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.457",
   "date": "2026-12-31",
   "repairOf": "v0.3.453",
