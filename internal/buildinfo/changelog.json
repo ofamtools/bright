@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.427",
+  "date": "2026-12-31",
+  "summary": "Housekeeping: Scan & checkbox-fix for 12 data inconsistencies + page.origin",
+  "changes": [
+    {
+      "text": "Housekeeping: Scan & checkbox-fix for 12 data inconsistencies + page.origin",
+      "look": "Run housekeeping.scan (or ; -> Housekeeping) to inspect counts across 12 inconsistency checks with drillable samples and checkboxes, cleanly distinguishing auto-generated vs owner-requested pages via "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.426",
   "date": "2026-12-31",
   "summary": "UX/SSOT: Fix task modal so it is checklist-based (chec-3421fd6c)",

@@ -1,4 +1,13 @@
 [
+{"version":"v0.3.427","since":"v0.3.426",
+"settings":[
+{"what":"new","now":{"id":"housekeeping.default_select_safe","title":"Housekeeping Pre-Select Safe Cleanups","value":true}}
+,{"what":"new","now":{"id":"housekeeping.sample_limit","title":"Housekeeping Sample Limit","value":8}}
+],
+"actions":[
+{"what":"new","now":{"id":"housekeeping.fix","title":"Housekeeping: apply selected inconsistency fixes"}}
+,{"what":"new","now":{"id":"housekeeping.scan","title":"Housekeeping: scan & fix data inconsistencies"}}
+]},
 {"version":"v0.3.426","since":"v0.3.425",
 "keys":[
 {"what":"new","now":{"id":"bind.tasks.modal.list_new","title":"new list","action":"ui.page.command","key":"n","mode":"picker","when":"overlayKind==tasks && tasksModal==true && listsFocus==true && !finding"}}

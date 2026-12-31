@@ -1,4 +1,4 @@
-{"version":"v0.3.426",
+{"version":"v0.3.427",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1162,6 +1162,8 @@
 ,{"id":"history.remove_steps","title":"Remove Old Steps from the History","value":true}
 ,{"id":"history.step_days","title":"Remove Steps Older Than Days","value":4}
 ,{"id":"history.track_actions","title":"Track Action History","value":true}
+,{"id":"housekeeping.default_select_safe","title":"Housekeeping Pre-Select Safe Cleanups","value":true}
+,{"id":"housekeeping.sample_limit","title":"Housekeeping Sample Limit","value":8}
 ,{"id":"input.chord_timeout_ms","title":"Chord Sequence Timeout (ms)","value":0}
 ,{"id":"mux.layout","title":"Multiplexer Layout","value":"grid"}
 ,{"id":"mux.leader","title":"Terminal Leader Key","value":"ctrl+a"}
@@ -1787,6 +1789,8 @@
 ,{"id":"history.pick","title":"Pick recent action to replay","key":"alt+r"}
 ,{"id":"history.replay","title":"Replay recent action"}
 ,{"id":"history.save_verb","title":"Save history as verb"}
+,{"id":"housekeeping.fix","title":"Housekeeping: apply selected inconsistency fixes"}
+,{"id":"housekeeping.scan","title":"Housekeeping: scan & fix data inconsistencies"}
 ,{"id":"ignore_rule.create","title":"Create ignore rule"}
 ,{"id":"ignore_rule.list","title":"List ignore rules"}
 ,{"id":"image.copy","title":"Copy image to clipboard","key":"C"}
