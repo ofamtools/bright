@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.378",
+  "date": "2026-12-31",
+  "summary": "Document o-family package ownership, Constitutional Laws & reviewer enforcement",
+  "changes": [
+    {
+      "text": "Document o-family package ownership, Constitutional Laws & reviewer enforcement",
+      "look": "Updates AGENTS.md, embedded mabu skill, all pipeline reviewer prompts, PRReviewPrompt, and release repair prompts to enforce o-family package ownership and Constitutional Laws/Principles."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.377",
   "date": "2026-12-31",
   "summary": "Detect hidden Conversation on Panes and add tap/keyboard zoom-in and zoom-out",

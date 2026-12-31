@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.378","since":"v0.3.377"},
 {"version":"v0.3.377","since":"v0.3.376",
 "keys":[
 {"what":"new","now":{"id":"bind.by_pane.talk_zoom","title":"zoom conversation","action":"ui.page.command","key":"z","mode":"minor.page.by_pane","when":"side==content && drawer!=open && !counting || talkZoom==true && !counting"}}
