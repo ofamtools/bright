@@ -9,7 +9,10 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+
+	"ofam.dev/mabuchii/internal/catalog"
 )
 
 type ssotDebt struct {
@@ -41,6 +44,31 @@ func TestNoNewKeysFirstShadowing(t *testing.T) {
 	var debt ssotDebt
 	readStrict(t, "ssot_debt.json", &debt)
 	checkSSOT(t, debt.KeysFirst, keysFirst, "give the binding in minor.page.<id> a when guard", "page")
+}
+
+// A noun's minor mode is on only for that noun, and a page's only on that page. So the guard of a
+// key must not say it again. The page guards of actions (not of bindings) are not judged here.
+func TestNoRedundantModeGuards(t *testing.T) {
+	check := func(id, mode, when string) {
+		kind, minor := strings.CutPrefix(mode, "minor.")
+		guard := "focusedKind==" + kind
+		if page, ok := strings.CutPrefix(mode, "minor.page."); ok {
+			guard = "page==" + page
+		}
+		for _, clause := range strings.FieldsFunc(when, func(r rune) bool { return r == '|' || r == '&' }) {
+			if minor && strings.TrimSpace(clause) == guard {
+				t.Errorf("%s: mode %s already says %s, so take it out of when %q", id, mode, guard, when)
+			}
+		}
+	}
+	for _, a := range catalog.BuiltinActions() {
+		if !strings.HasPrefix(a.Mode, "minor.page.") {
+			check(a.ID, a.Mode, a.When)
+		}
+	}
+	for _, b := range catalog.BuiltinBindings() {
+		check(b.ID, b.Mode, b.When)
+	}
 }
 
 // The ways in which the pages write keys each count, so that none of them is a way around the gate.

@@ -144,7 +144,6 @@
       "mode": "minor.project",
       "defaultKey": "v",
       "shortLabel": "project items",
-      "when": "focusedKind==project",
       "params": [
         {
           "targetKind": "project",
@@ -216,7 +215,6 @@
       "mode": "minor.project",
       "defaultKey": "C",
       "shortLabel": "project context",
-      "when": "focusedKind==project",
       "params": [
         {
           "targetKind": "project",
@@ -243,7 +241,6 @@
       "mode": "minor.project",
       "defaultKey": "c",
       "shortLabel": "add context",
-      "when": "focusedKind==project",
       "params": [
         {
           "targetKind": "project",

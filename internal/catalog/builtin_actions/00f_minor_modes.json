@@ -100,7 +100,6 @@
       "mode": "minor.pr",
       "defaultKey": "D",
       "shortLabel": "PR diff",
-      "when": "focusedKind==pr",
       "params": [
         {
           "targetKind": "pr",
@@ -121,7 +120,6 @@
       "mode": "minor.pr",
       "defaultKey": "r",
       "shortLabel": "PR review",
-      "when": "focusedKind==pr",
       "params": [
         {
           "targetKind": "pr",
@@ -148,7 +146,6 @@
       "mode": "minor.pr",
       "defaultKey": "a",
       "shortLabel": "approve PR",
-      "when": "focusedKind==pr",
       "params": [
         {
           "targetKind": "pr",
@@ -171,7 +168,6 @@
       "mode": "minor.pr",
       "defaultKey": "o",
       "shortLabel": "open PR",
-      "when": "focusedKind==pr",
       "params": [
         {
           "targetKind": "pr",
@@ -192,7 +188,6 @@
       "mode": "minor.slack_message",
       "defaultKey": "r",
       "shortLabel": "reply Slack",
-      "when": "focusedKind==slack_message",
       "params": [
         {
           "targetKind": "slack_message",
@@ -218,7 +213,6 @@
       "mode": "minor.slack_message",
       "defaultKey": "t a",
       "shortLabel": "-> task",
-      "when": "focusedKind==slack_message",
       "params": [
         {
           "targetKind": "slack_message",
@@ -238,7 +232,6 @@
       "mode": "minor.slack_message",
       "defaultKey": "x",
       "shortLabel": "resolve",
-      "when": "focusedKind==slack_message",
       "params": [
         {
           "targetKind": "slack_message",
@@ -258,7 +251,6 @@
       "mode": "minor.video",
       "defaultKey": "o",
       "shortLabel": "play video",
-      "when": "focusedKind==video",
       "params": [
         {
           "targetKind": "video",
@@ -279,7 +271,6 @@
       "mode": "minor.video",
       "defaultKey": "x",
       "shortLabel": "transcribe",
-      "when": "focusedKind==video",
       "params": [
         {
           "targetKind": "video",
@@ -299,7 +290,6 @@
       "mode": "minor.video",
       "defaultKey": "f",
       "shortLabel": "keyframes",
-      "when": "focusedKind==video",
       "params": [
         {
           "targetKind": "video",
@@ -319,7 +309,6 @@
       "mode": "minor.link",
       "defaultKey": "o",
       "shortLabel": "open link",
-      "when": "focusedKind==link",
       "params": [
         {
           "targetKind": "link",
@@ -340,7 +329,6 @@
       "mode": "minor.link",
       "defaultKey": "s",
       "shortLabel": "summarize link",
-      "when": "focusedKind==link",
       "params": [
         {
           "targetKind": "link",
@@ -366,7 +354,6 @@
       "mode": "minor.link",
       "defaultKey": "t a",
       "shortLabel": "attach task",
-      "when": "focusedKind==link",
       "params": [
         {
           "targetKind": "link",
@@ -391,7 +378,6 @@
       "mode": "minor.document",
       "defaultKey": "o",
       "shortLabel": "open doc",
-      "when": "focusedKind==document",
       "params": [
         {
           "targetKind": "document",
@@ -412,7 +398,6 @@
       "mode": "minor.snippet",
       "defaultKey": "c",
       "shortLabel": "copy code",
-      "when": "focusedKind==snippet",
       "params": [
         {
           "targetKind": "snippet",
@@ -493,7 +478,6 @@
       "mode": "minor.command",
       "defaultKey": "r",
       "shortLabel": "run cmd",
-      "when": "focusedKind==command",
       "params": [
         {
           "targetKind": "command",
@@ -617,7 +601,6 @@
       "mode": "minor.question",
       "defaultKey": "a",
       "shortLabel": "answer",
-      "when": "focusedKind==question",
       "params": [
         {
           "targetKind": "question",
@@ -739,7 +722,6 @@
       "mode": "minor.question",
       "defaultKey": "x",
       "shortLabel": "dismiss",
-      "when": "focusedKind==question",
       "params": [
         {
           "targetKind": "question",
@@ -851,7 +833,6 @@
       "mode": "minor.step",
       "defaultKey": "A",
       "shortLabel": "attach step",
-      "when": "focusedKind==step",
       "params": [
         {
           "targetKind": "pipeline",
@@ -882,7 +863,6 @@
       "mode": "minor.step",
       "defaultKey": "x",
       "shortLabel": "detach step",
-      "when": "focusedKind==step",
       "params": [
         {
           "targetKind": "pipeline",
@@ -1091,7 +1071,6 @@
       "mode": "minor.schedule",
       "defaultKey": "space",
       "shortLabel": "toggle",
-      "when": "focusedKind==schedule",
       "params": [
         {
           "targetKind": "schedule",
@@ -1111,7 +1090,6 @@
       "mode": "minor.schedule",
       "defaultKey": "r",
       "shortLabel": "run now",
-      "when": "focusedKind==schedule",
       "params": [
         {
           "targetKind": "schedule",
@@ -1132,7 +1110,6 @@
       "mode": "minor.pomodoro",
       "defaultKey": "s",
       "shortLabel": "start pomo",
-      "when": "focusedKind==pomodoro",
       "params": [
         {
           "targetKind": "pomodoro",
@@ -1153,7 +1130,6 @@
       "mode": "minor.pomodoro",
       "defaultKey": "P",
       "shortLabel": "pause pomo",
-      "when": "focusedKind==pomodoro",
       "params": [
         {
           "targetKind": "pomodoro",
@@ -1174,7 +1150,6 @@
       "mode": "minor.pomodoro",
       "defaultKey": "x",
       "shortLabel": "stop pomo",
-      "when": "focusedKind==pomodoro",
       "params": [
         {
           "targetKind": "pomodoro",
@@ -1244,7 +1219,6 @@
       "mode": "minor.pomodoro",
       "defaultKey": "R",
       "shortLabel": "reset pomo",
-      "when": "focusedKind==pomodoro",
       "params": [
         {
           "targetKind": "pomodoro",

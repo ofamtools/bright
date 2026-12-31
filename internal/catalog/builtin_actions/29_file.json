@@ -312,7 +312,6 @@
       "mode": "minor.dir",
       "defaultKey": "o",
       "shortLabel": "open in bright",
-      "when": "focusedKind==dir",
       "params": [
         {
           "targetKind": "dir",
@@ -338,7 +337,6 @@
       "mode": "minor.dir",
       "defaultKey": "f",
       "shortLabel": "open in Files",
-      "when": "focusedKind==dir",
       "params": [
         {
           "targetKind": "dir",
@@ -364,7 +362,6 @@
       "mode": "minor.dir",
       "defaultKey": "O",
       "shortLabel": "open in OS",
-      "when": "focusedKind==dir",
       "params": [
         {
           "targetKind": "dir",
@@ -390,7 +387,6 @@
       "mode": "minor.dir",
       "defaultKey": "r",
       "shortLabel": "reveal in OS",
-      "when": "focusedKind==dir",
       "params": [
         {
           "targetKind": "dir",
@@ -416,7 +412,6 @@
       "mode": "minor.dir",
       "defaultKey": "Y",
       "shortLabel": "copy full path",
-      "when": "focusedKind==dir",
       "params": [
         {
           "targetKind": "dir",
@@ -442,7 +437,6 @@
       "mode": "minor.dir",
       "defaultKey": "D",
       "shortLabel": "copy dirname",
-      "when": "focusedKind==dir",
       "params": [
         {
           "targetKind": "dir",
@@ -468,7 +462,6 @@
       "mode": "minor.dir",
       "defaultKey": "B",
       "shortLabel": "copy basename",
-      "when": "focusedKind==dir",
       "params": [
         {
           "targetKind": "dir",

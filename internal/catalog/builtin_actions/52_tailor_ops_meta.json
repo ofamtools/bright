@@ -204,7 +204,6 @@
       "tier": "atomic",
       "mode": "minor.worktree",
       "shortLabel": "commits ahead",
-      "when": "focusedKind==worktree",
       "single": true,
       "params": [
         {
@@ -236,7 +235,6 @@
       "tier": "mid",
       "mode": "minor.worktree",
       "shortLabel": "git push",
-      "when": "focusedKind==worktree",
       "slow": true,
       "single": true,
       "params": [
@@ -270,7 +268,6 @@
       "tier": "mid",
       "mode": "minor.worktree",
       "shortLabel": "update from main",
-      "when": "focusedKind==worktree",
       "slow": true,
       "single": true,
       "params": [
@@ -307,7 +304,6 @@
       "tier": "high",
       "mode": "minor.worktree",
       "shortLabel": "merge to main",
-      "when": "focusedKind==worktree",
       "destructive": true,
       "slow": true,
       "single": true,
@@ -341,7 +337,6 @@
       "tier": "mid",
       "mode": "minor.worktree",
       "shortLabel": "open pane",
-      "when": "focusedKind==worktree",
       "single": true,
       "params": [
         {
@@ -385,7 +380,6 @@
       "tier": "high",
       "mode": "minor.pr",
       "shortLabel": "work reviews",
-      "when": "focusedKind==pr",
       "sends": true,
       "single": true,
       "params": [
@@ -425,7 +419,6 @@
       "tier": "atomic",
       "mode": "minor.pr",
       "shortLabel": "read comments",
-      "when": "focusedKind==pr",
       "slow": true,
       "single": true,
       "params": [
@@ -453,7 +446,6 @@
       "tier": "high",
       "mode": "minor.pr",
       "shortLabel": "merge PR",
-      "when": "focusedKind==pr",
       "destructive": true,
       "slow": true,
       "single": true,
@@ -499,7 +491,6 @@
       "tier": "high",
       "mode": "minor.pr",
       "shortLabel": "fix checks",
-      "when": "focusedKind==pr",
       "sends": true,
       "single": true,
       "params": [
@@ -539,7 +530,6 @@
       "tier": "atomic",
       "mode": "minor.pr",
       "shortLabel": "refresh PR",
-      "when": "focusedKind==pr",
       "slow": true,
       "params": [
         {
@@ -577,7 +567,6 @@
       "tier": "atomic",
       "mode": "minor.service",
       "shortLabel": "service output",
-      "when": "focusedKind==service",
       "single": true,
       "params": [
         {
@@ -604,7 +593,6 @@
       "tier": "mid",
       "mode": "minor.service",
       "shortLabel": "restart service",
-      "when": "focusedKind==service",
       "single": true,
       "params": [
         {
@@ -630,7 +618,6 @@
       "tier": "mid",
       "mode": "minor.command",
       "shortLabel": "edit & run",
-      "when": "focusedKind==command",
       "single": true,
       "params": [
         {
@@ -667,7 +654,6 @@
       "tier": "atomic",
       "mode": "minor.command",
       "shortLabel": "last run",
-      "when": "focusedKind==command",
       "single": true,
       "params": [
         {
@@ -688,7 +674,6 @@
       "tier": "mid",
       "mode": "minor.command",
       "shortLabel": "run & save",
-      "when": "focusedKind==command",
       "slow": true,
       "single": true,
       "params": [
@@ -720,7 +705,6 @@
       "tier": "mid",
       "mode": "minor.command",
       "shortLabel": "rerun in pane",
-      "when": "focusedKind==command",
       "sends": true,
       "single": true,
       "params": [
@@ -748,7 +732,6 @@
       "tier": "atomic",
       "mode": "minor.schedule",
       "shortLabel": "last runs",
-      "when": "focusedKind==schedule",
       "single": true,
       "params": [
         {
@@ -926,7 +909,6 @@
       "tier": "mid",
       "mode": "minor.project",
       "shortLabel": "merge project",
-      "when": "focusedKind==project",
       "destructive": true,
       "single": true,
       "params": [
@@ -955,7 +937,6 @@
       "tier": "atomic",
       "mode": "minor.project",
       "shortLabel": "copy brief",
-      "when": "focusedKind==project",
       "single": true,
       "params": [
         {
@@ -976,7 +957,6 @@
       "tier": "mid",
       "mode": "minor.project",
       "shortLabel": "since yesterday",
-      "when": "focusedKind==project",
       "single": true,
       "params": [
         {
@@ -1003,7 +983,6 @@
       "tier": "atomic",
       "mode": "minor.checklist",
       "shortLabel": "copy tree",
-      "when": "focusedKind==checklist",
       "single": true,
       "params": [
         {
@@ -1024,7 +1003,6 @@
       "tier": "mid",
       "mode": "minor.checklist",
       "shortLabel": "uncheck all",
-      "when": "focusedKind==checklist",
       "single": true,
       "params": [
         {
@@ -1051,7 +1029,6 @@
       "tier": "high",
       "mode": "minor.checklist",
       "shortLabel": "dispatch agent",
-      "when": "focusedKind==checklist",
       "sends": true,
       "single": true,
       "params": [
@@ -1110,7 +1087,6 @@
       "tier": "mid",
       "mode": "minor.tag",
       "shortLabel": "merge tag",
-      "when": "focusedKind==tag",
       "destructive": true,
       "single": true,
       "params": [
@@ -1171,7 +1147,6 @@
       "tier": "mid",
       "mode": "minor.link",
       "shortLabel": "ask agent",
-      "when": "focusedKind==link",
       "sends": true,
       "single": true,
       "params": [
@@ -1212,7 +1187,6 @@
       "tier": "mid",
       "mode": "minor.link",
       "shortLabel": "save text",
-      "when": "focusedKind==link",
       "slow": true,
       "single": true,
       "params": [
@@ -1239,7 +1213,6 @@
       "tier": "atomic",
       "mode": "minor.message",
       "shortLabel": "schedule msg",
-      "when": "focusedKind==message",
       "single": true,
       "params": [
         {
@@ -1266,7 +1239,6 @@
       "tier": "mid",
       "mode": "minor.message",
       "shortLabel": "allow sender",
-      "when": "focusedKind==message",
       "single": true,
       "params": [
         {
@@ -1297,7 +1269,6 @@
       "tier": "atomic",
       "mode": "minor.message",
       "shortLabel": "redirect msg",
-      "when": "focusedKind==message",
       "single": true,
       "params": [
         {
@@ -1415,7 +1386,6 @@
       "tier": "mid",
       "mode": "minor.step",
       "shortLabel": "try alone",
-      "when": "focusedKind==step",
       "slow": true,
       "single": true,
       "params": [
@@ -1453,7 +1423,6 @@
       "tier": "mid",
       "mode": "minor.attachment",
       "shortLabel": "send to agent",
-      "when": "focusedKind==attachment",
       "sends": true,
       "single": true,
       "params": [
@@ -1493,7 +1462,6 @@
       "tier": "atomic",
       "mode": "minor.attachment",
       "shortLabel": "open file",
-      "when": "focusedKind==attachment",
       "single": true,
       "params": [
         {
@@ -1514,7 +1482,6 @@
       "tier": "atomic",
       "mode": "minor.snippet",
       "shortLabel": "save file",
-      "when": "focusedKind==snippet",
       "single": true,
       "params": [
         {
@@ -1540,7 +1507,6 @@
       "tier": "mid",
       "mode": "minor.dir",
       "shortLabel": "open pane",
-      "when": "focusedKind==dir",
       "single": true,
       "params": [
         {
@@ -1710,7 +1676,6 @@
       "tier": "atomic",
       "mode": "minor.rule",
       "shortLabel": "recent changes",
-      "when": "focusedKind==rule",
       "single": true,
       "params": [
         {
@@ -1807,7 +1772,6 @@
       "tier": "mid",
       "mode": "minor.context",
       "shortLabel": "send to pane",
-      "when": "focusedKind==context",
       "sends": true,
       "single": true,
       "params": [
@@ -1847,7 +1811,6 @@
       "tier": "mid",
       "mode": "minor.integration",
       "shortLabel": "sync now",
-      "when": "focusedKind==integration",
       "slow": true,
       "params": [
         {
@@ -1868,7 +1831,6 @@
       "tier": "atomic",
       "mode": "minor.provider_usage",
       "shortLabel": "set alert",
-      "when": "focusedKind==provider_usage",
       "single": true,
       "params": [
         {
@@ -1901,7 +1863,6 @@
       "tier": "atomic",
       "mode": "minor.slack_message",
       "shortLabel": "open slack",
-      "when": "focusedKind==slack_message",
       "single": true,
       "params": [
         {

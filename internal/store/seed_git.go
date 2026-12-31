@@ -19,6 +19,7 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 		offerFilterModeWhereItWorks,
 		respectFocusedDotOnPaneAttach,
 		migratePageScopedBindingsToMinorModes,
+		dropRedundantModeGuards,
 		seedNounComposition,
 		numbersNameThePlace,
 		moveSettingsToTenGroups,

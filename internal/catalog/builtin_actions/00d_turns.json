@@ -50,7 +50,6 @@
       "mode": "minor.turn",
       "defaultKey": "r",
       "shortLabel": "reply",
-      "when": "focusedKind==turn",
       "params": [
         {
           "targetKind": "turn",
@@ -76,7 +75,6 @@
       "mode": "minor.turn",
       "defaultKey": "U",
       "shortLabel": "toggle read",
-      "when": "focusedKind==turn",
       "params": [
         {
           "targetKind": "turn",
@@ -100,7 +98,6 @@
       "tier": "atomic",
       "mode": "minor.turn",
       "shortLabel": "star",
-      "when": "focusedKind==turn",
       "params": [
         {
           "targetKind": "turn",
@@ -125,7 +122,6 @@
       "mode": "minor.turn",
       "defaultKey": "f",
       "shortLabel": "cycle view",
-      "when": "focusedKind==turn",
       "params": [
         {
           "targetKind": "turn",
@@ -146,7 +142,6 @@
       "mode": "minor.turn",
       "defaultKey": "S",
       "shortLabel": "summarize",
-      "when": "focusedKind==turn",
       "params": [
         {
           "targetKind": "turn",
@@ -166,7 +161,6 @@
       "mode": "minor.turn",
       "defaultKey": "space",
       "shortLabel": "expand",
-      "when": "focusedKind==turn",
       "params": [
         {
           "targetKind": "turn",
@@ -187,7 +181,6 @@
       "mode": "minor.turn",
       "defaultKey": "v",
       "shortLabel": "open pane",
-      "when": "focusedKind==turn",
       "params": [
         {
           "targetKind": "turn",

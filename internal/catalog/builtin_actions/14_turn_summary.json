@@ -9,7 +9,6 @@
       "tier": "mid",
       "mode": "minor.turn",
       "shortLabel": "summary again",
-      "when": "focusedKind==turn",
       "params": [
         {
           "targetKind": "turn",

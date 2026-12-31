@@ -117,7 +117,6 @@
       "mode": "minor.task",
       "defaultKey": "c",
       "shortLabel": "subtask",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -151,7 +150,6 @@
       "mode": "minor.task",
       "defaultKey": ">",
       "shortLabel": "indent",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -178,7 +176,6 @@
       "mode": "minor.task",
       "defaultKey": "<",
       "shortLabel": "outdent",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -205,7 +202,6 @@
       "mode": "minor.task",
       "defaultKey": "space",
       "shortLabel": "fold/unfold",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -238,7 +234,6 @@
       "mode": "minor.task",
       "defaultKey": "t d",
       "shortLabel": "today",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -263,7 +258,6 @@
       "mode": "minor.task",
       "defaultKey": "R",
       "shortLabel": "rollover",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -283,7 +277,6 @@
       "mode": "minor.task",
       "defaultKey": "s",
       "shortLabel": "cycle status",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -303,7 +296,6 @@
       "mode": "minor.task",
       "defaultKey": "S",
       "shortLabel": "pick status",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -334,7 +326,6 @@
       "mode": "minor.task",
       "defaultKey": "P",
       "shortLabel": "pick priority",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -362,7 +353,6 @@
       "description": "Mark a task (and by default its entire descendant subtask tree) done.",
       "tier": "mid",
       "mode": "minor.task",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -386,7 +376,6 @@
       "tier": "atomic",
       "mode": "minor.task",
       "shortLabel": "send prompt",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -721,7 +710,6 @@
       "mode": "minor.task",
       "defaultKey": "a",
       "shortLabel": "dispatch agent",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -765,7 +753,6 @@
       "mode": "minor.task",
       "defaultKey": "r",
       "shortLabel": "run pipeline",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",

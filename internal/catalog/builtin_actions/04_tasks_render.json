@@ -10,7 +10,6 @@
       "mode": "minor.task",
       "defaultKey": "z n",
       "shortLabel": "toggle notes",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -36,7 +35,6 @@
       "mode": "minor.task",
       "defaultKey": "z w",
       "shortLabel": "clean whitespace",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -62,7 +60,6 @@
       "mode": "minor.task",
       "defaultKey": "z g",
       "shortLabel": "gradient speed",
-      "when": "focusedKind==task",
       "params": [
         {
           "name": "speed",

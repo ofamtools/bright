@@ -149,7 +149,6 @@
       "mode": "minor.tag",
       "defaultKey": "v",
       "shortLabel": "tagged items",
-      "when": "focusedKind==tag",
       "params": [
         {
           "name": "tag",
@@ -173,7 +172,6 @@
       "mode": "minor.tag",
       "defaultKey": "r",
       "shortLabel": "run on tag",
-      "when": "focusedKind==tag",
       "params": [
         {
           "name": "tag",
@@ -377,7 +375,6 @@
       "mode": "minor.service",
       "defaultKey": "x",
       "shortLabel": "stop svc",
-      "when": "focusedKind==service",
       "params": [
         {
           "targetKind": "service",
@@ -397,7 +394,6 @@
       "mode": "minor.service",
       "defaultKey": "X",
       "shortLabel": "ask stop",
-      "when": "focusedKind==service",
       "params": [
         {
           "targetKind": "service",
@@ -418,7 +414,6 @@
       "mode": "minor.service",
       "defaultKey": "o",
       "shortLabel": "open url",
-      "when": "focusedKind==service",
       "params": [
         {
           "targetKind": "service",
@@ -455,7 +450,6 @@
       "mode": "minor.summary_report",
       "defaultKey": "U",
       "shortLabel": "toggle read",
-      "when": "focusedKind==summary_report",
       "params": [
         {
           "targetKind": "summary_report",
@@ -474,7 +468,6 @@
       "tier": "atomic",
       "mode": "minor.summary_report",
       "shortLabel": "mark read",
-      "when": "focusedKind==summary_report",
       "params": [
         {
           "targetKind": "summary_report",
@@ -494,7 +487,6 @@
       "mode": "minor.summary_report",
       "defaultKey": "D",
       "shortLabel": "don't care",
-      "when": "focusedKind==summary_report",
       "params": [
         {
           "targetKind": "summary_report",

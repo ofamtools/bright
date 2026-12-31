@@ -91,7 +91,6 @@
       "mode": "minor.message",
       "defaultKey": "S",
       "shortLabel": "send",
-      "when": "focusedKind==message",
       "params": [
         {
           "targetKind": "message",
@@ -123,7 +122,6 @@
       "mode": "minor.message",
       "defaultKey": "w",
       "shortLabel": "wait",
-      "when": "focusedKind==message",
       "params": [
         {
           "targetKind": "message",
@@ -144,7 +142,6 @@
       "mode": "minor.message",
       "defaultKey": "x",
       "shortLabel": "drop",
-      "when": "focusedKind==message",
       "params": [
         {
           "targetKind": "message",
@@ -188,7 +185,6 @@
       "tier": "atomic",
       "mode": "minor.message",
       "shortLabel": "other pane",
-      "when": "focusedKind==message",
       "params": [
         {
           "targetKind": "message",

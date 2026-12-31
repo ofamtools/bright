@@ -9,7 +9,6 @@
       "tier": "high",
       "mode": "minor.task",
       "shortLabel": "split subtasks",
-      "when": "focusedKind==task",
       "sends": true,
       "single": true,
       "params": [
@@ -67,7 +66,6 @@
       "tier": "atomic",
       "mode": "minor.task",
       "shortLabel": "snooze task",
-      "when": "focusedKind==task",
       "params": [
         {
           "name": "id",
@@ -93,7 +91,6 @@
       "tier": "atomic",
       "mode": "minor.task",
       "shortLabel": "copy tree",
-      "when": "focusedKind==task",
       "single": true,
       "params": [
         {
@@ -114,7 +111,6 @@
       "tier": "mid",
       "mode": "minor.task",
       "shortLabel": "merge task",
-      "when": "focusedKind==task",
       "destructive": true,
       "single": true,
       "params": [
@@ -143,7 +139,6 @@
       "tier": "mid",
       "mode": "minor.task",
       "shortLabel": "new worktree",
-      "when": "focusedKind==task",
       "slow": true,
       "single": true,
       "params": [
@@ -180,7 +175,6 @@
       "tier": "atomic",
       "mode": "minor.pane",
       "shortLabel": "list prompts",
-      "when": "focusedKind==pane",
       "single": true,
       "params": [
         {
@@ -207,7 +201,6 @@
       "tier": "atomic",
       "mode": "minor.pane",
       "shortLabel": "jump turn",
-      "when": "focusedKind==pane",
       "single": true,
       "params": [
         {
@@ -235,7 +228,6 @@
       "tier": "mid",
       "mode": "minor.pane",
       "shortLabel": "send saved prompt",
-      "when": "focusedKind==pane",
       "sends": true,
       "params": [
         {
@@ -316,7 +308,6 @@
       "tier": "mid",
       "mode": "minor.pane",
       "shortLabel": "restart pane",
-      "when": "focusedKind==pane",
       "single": true,
       "params": [
         {
@@ -367,7 +358,6 @@
       "tier": "mid",
       "mode": "minor.pane",
       "shortLabel": "notify done",
-      "when": "focusedKind==pane",
       "single": true,
       "params": [
         {
@@ -399,7 +389,6 @@
       "tier": "atomic",
       "mode": "minor.pane",
       "shortLabel": "copy answer",
-      "when": "focusedKind==pane",
       "single": true,
       "params": [
         {
@@ -420,7 +409,6 @@
       "tier": "atomic",
       "mode": "minor.pane",
       "shortLabel": "interrupt",
-      "when": "focusedKind==pane",
       "single": true,
       "params": [
         {
@@ -441,7 +429,6 @@
       "tier": "mid",
       "mode": "minor.pane",
       "shortLabel": "resume new pane",
-      "when": "focusedKind==pane",
       "single": true,
       "params": [
         {
@@ -474,7 +461,6 @@
       "tier": "mid",
       "mode": "minor.lane",
       "shortLabel": "complete tree",
-      "when": "focusedKind==lane",
       "params": [
         {
           "name": "id",
@@ -499,7 +485,6 @@
       "tier": "mid",
       "mode": "minor.lane",
       "shortLabel": "ask progress",
-      "when": "focusedKind==lane",
       "sends": true,
       "single": true,
       "params": [
@@ -526,7 +511,6 @@
       "tier": "high",
       "mode": "minor.lane",
       "shortLabel": "start agent",
-      "when": "focusedKind==lane",
       "sends": true,
       "single": true,
       "params": [
@@ -594,7 +578,6 @@
       "tier": "atomic",
       "mode": "minor.question",
       "shortLabel": "goto source",
-      "when": "focusedKind==question",
       "single": true,
       "params": [
         {
@@ -615,7 +598,6 @@
       "tier": "atomic",
       "mode": "minor.question",
       "shortLabel": "snooze question",
-      "when": "focusedKind==question",
       "params": [
         {
           "name": "id",
@@ -641,7 +623,6 @@
       "tier": "mid",
       "mode": "minor.question",
       "shortLabel": "to task",
-      "when": "focusedKind==question",
       "single": true,
       "params": [
         {
@@ -684,7 +665,6 @@
       "tier": "mid",
       "mode": "minor.question",
       "shortLabel": "ask back",
-      "when": "focusedKind==question",
       "sends": true,
       "single": true,
       "params": [
@@ -712,7 +692,6 @@
       "tier": "mid",
       "mode": "minor.turn",
       "shortLabel": "save doc",
-      "when": "focusedKind==turn",
       "single": true,
       "params": [
         {
@@ -738,7 +717,6 @@
       "tier": "high",
       "mode": "minor.turn",
       "shortLabel": "compare agent",
-      "when": "focusedKind==turn",
       "sends": true,
       "single": true,
       "params": [
@@ -783,7 +761,6 @@
       "tier": "mid",
       "mode": "minor.turn",
       "shortLabel": "to task",
-      "when": "focusedKind==turn",
       "single": true,
       "params": [
         {
@@ -826,7 +803,6 @@
       "tier": "atomic",
       "mode": "minor.turn",
       "shortLabel": "save prompt",
-      "when": "focusedKind==turn",
       "single": true,
       "params": [
         {
@@ -862,7 +838,6 @@
       "tier": "atomic",
       "mode": "minor.turn",
       "shortLabel": "copy prompt",
-      "when": "focusedKind==turn",
       "single": true,
       "params": [
         {
@@ -918,7 +893,6 @@
       "tier": "high",
       "mode": "minor.prompt",
       "shortLabel": "send many",
-      "when": "focusedKind==prompt",
       "sends": true,
       "params": [
         {
@@ -962,7 +936,6 @@
       "tier": "mid",
       "mode": "minor.prompt",
       "shortLabel": "fill & send",
-      "when": "focusedKind==prompt",
       "sends": true,
       "params": [
         {
@@ -1000,7 +973,6 @@
       "tier": "mid",
       "mode": "minor.prompt",
       "shortLabel": "send running",
-      "when": "focusedKind==prompt",
       "sends": true,
       "params": [
         {
@@ -1034,7 +1006,6 @@
       "tier": "atomic",
       "mode": "minor.document",
       "shortLabel": "goto source",
-      "when": "focusedKind==document",
       "single": true,
       "params": [
         {
@@ -1073,7 +1044,6 @@
       "tier": "mid",
       "mode": "minor.document",
       "shortLabel": "ignore pattern",
-      "when": "focusedKind==document",
       "single": true,
       "params": [
         {
@@ -1120,7 +1090,6 @@
       "tier": "mid",
       "mode": "minor.document",
       "shortLabel": "open editor",
-      "when": "focusedKind==document",
       "single": true,
       "params": [
         {
@@ -1146,7 +1115,6 @@
       "tier": "atomic",
       "mode": "minor.document",
       "shortLabel": "copy text",
-      "when": "focusedKind==document",
       "single": true,
       "params": [
         {
@@ -1167,7 +1135,6 @@
       "tier": "high",
       "mode": "minor.document",
       "shortLabel": "ask agent",
-      "when": "focusedKind==document",
       "sends": true,
       "single": true,
       "params": [
@@ -1208,7 +1175,6 @@
       "tier": "atomic",
       "mode": "minor.page",
       "shortLabel": "export md",
-      "when": "focusedKind==page",
       "single": true,
       "params": [
         {
@@ -1234,7 +1200,6 @@
       "tier": "mid",
       "mode": "minor.page",
       "shortLabel": "comment & send",
-      "when": "focusedKind==page",
       "sends": true,
       "single": true,
       "params": [
@@ -1273,7 +1238,6 @@
       "tier": "atomic",
       "mode": "minor.page",
       "shortLabel": "open browser",
-      "when": "focusedKind==page",
       "single": true,
       "params": [
         {
@@ -1294,7 +1258,6 @@
       "tier": "mid",
       "mode": "minor.page",
       "shortLabel": "ask update",
-      "when": "focusedKind==page",
       "sends": true,
       "single": true,
       "params": [

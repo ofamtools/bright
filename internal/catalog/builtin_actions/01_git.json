@@ -55,7 +55,6 @@
       "tier": "atomic",
       "mode": "minor.worktree",
       "shortLabel": "link worktree",
-      "when": "focusedKind==worktree",
       "params": [
         {
           "targetKind": "worktree",
@@ -93,7 +92,6 @@
       "tier": "atomic",
       "mode": "minor.worktree",
       "shortLabel": "unlink worktree",
-      "when": "focusedKind==worktree",
       "params": [
         {
           "targetKind": "worktree",

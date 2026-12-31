@@ -95,7 +95,6 @@
       "mode": "minor.decision",
       "defaultKey": "a",
       "shortLabel": "answer",
-      "when": "focusedKind==decision",
       "params": [
         {
           "targetKind": "decision",
@@ -130,7 +129,6 @@
       "mode": "minor.decision",
       "defaultKey": "x",
       "shortLabel": "dismiss",
-      "when": "focusedKind==decision",
       "params": [
         {
           "targetKind": "decision",

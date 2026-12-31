@@ -20,7 +20,6 @@
       "tier": "atomic",
       "mode": "minor.checklist_item",
       "shortLabel": "fold/unfold",
-      "when": "focusedKind==checklist_item",
       "params": [
         {
           "targetKind": "checklist_item",
@@ -53,7 +52,6 @@
       "mode": "minor.checklist_item",
       "defaultKey": "z w",
       "shortLabel": "clean whitespace",
-      "when": "focusedKind==checklist_item",
       "params": [
         {
           "targetKind": "checklist",

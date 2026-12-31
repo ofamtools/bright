@@ -38,7 +38,6 @@
       "mode": "minor.pipeline",
       "defaultKey": "r",
       "shortLabel": "run pipeline",
-      "when": "focusedKind==pipeline",
       "params": [
         {
           "targetKind": "pipeline",
@@ -97,7 +96,6 @@
       "mode": "minor.pipeline",
       "defaultKey": "a",
       "shortLabel": "approve step",
-      "when": "focusedKind==pipeline",
       "params": [
         {
           "targetKind": "run",
@@ -120,7 +118,6 @@
       "mode": "minor.pipeline",
       "defaultKey": "x",
       "shortLabel": "cancel run",
-      "when": "focusedKind==pipeline",
       "params": [
         {
           "targetKind": "run",
@@ -140,7 +137,6 @@
       "mode": "minor.pipeline",
       "defaultKey": "P",
       "shortLabel": "pause run",
-      "when": "focusedKind==pipeline",
       "params": [
         {
           "targetKind": "run",
@@ -159,7 +155,6 @@
       "mode": "minor.pipeline",
       "defaultKey": "R",
       "shortLabel": "resume run",
-      "when": "focusedKind==pipeline",
       "params": [
         {
           "targetKind": "run",
@@ -178,7 +173,6 @@
       "mode": "minor.pipeline",
       "defaultKey": "v",
       "shortLabel": "view pane",
-      "when": "focusedKind==pipeline",
       "params": [
         {
           "targetKind": "run",
@@ -361,7 +355,7 @@
       "mode": "minor.worktree",
       "defaultKey": "x",
       "shortLabel": "cleanup worktree",
-      "when": "focusedKind==worktree && page!=worktrees && page!=repos && page!=dirty",
+      "when": "page!=worktrees && page!=repos && page!=dirty",
       "params": [
         {
           "targetKind": "worktree",

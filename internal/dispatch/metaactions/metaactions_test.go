@@ -316,7 +316,7 @@ func TestListingsPrintTheirRows(t *testing.T) {
 		{"binding.conflicts", "g ;", "conflicts", nil},
 		{"binding.where_is", "mode.list", "bindings", map[string]any{"key": "g ;"}},
 		{"mode.list", "minor.task", "modes", nil},
-		{"mode.inspect", "focusedKind==task", "bindings", map[string]any{"id": "minor.task"}},
+		{"mode.inspect", "task.cycle_status", "bindings", map[string]any{"id": "minor.task"}},
 		{"mode.audit_overlaps", "disjoint guards", "safeOverlaps", nil},
 		{"noun.inspect", "parentId", "properties", map[string]any{"id": "task"}},
 	} {

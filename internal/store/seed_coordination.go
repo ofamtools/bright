@@ -50,7 +50,7 @@ func offerFilterModeWhereItWorks(ctx context.Context, s *Store) error {
 func respectFocusedDotOnPaneAttach(ctx context.Context, s *Store) error {
 	rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.pane.attach"})
 	if err == nil && rec.BoolProp("builtin") && rec.StringProp("when") == "focusedKind==pane" {
-		_, err = s.SetProperty(ctx, rec.Ref(), "when", "focusedKind==pane && !dotFocused")
+		_, err = s.SetProperty(ctx, rec.Ref(), "when", "!dotFocused")
 		return lockedOut(err)
 	}
 	return nil
@@ -62,7 +62,7 @@ func hideCleanupOnWorkTabs(ctx context.Context, s *Store) error {
 	rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.worktree.cleanup"})
 	const first, second = "focusedKind==worktree", "focusedKind==worktree && page!=worktrees && page!=repos"
 	if when := rec.StringProp("when"); err == nil && rec.BoolProp("builtin") && (when == first || when == second) {
-		_, err = s.SetProperty(ctx, rec.Ref(), "when", second+" && page!=dirty")
+		_, err = s.SetProperty(ctx, rec.Ref(), "when", "page!=worktrees && page!=repos && page!=dirty")
 		return lockedOut(err)
 	}
 	return nil

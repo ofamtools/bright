@@ -163,7 +163,7 @@ func (a *App) commandTarget(sp catalog.ActionSpec) (target domain.Ref, asks stri
 	if domain.FormatValue(args["id"]) != "" || domain.FormatValue(args["path"]) != "" {
 		return rec.Ref(), ""
 	}
-	if strings.Contains(sp.When, "focusedKind==pipeline") {
+	if sp.Mode == "minor.pipeline" && sp.DefaultKey != "" { // the keys of a pipeline act on its chosen run
 		if run := a.pipelineChoice("run"); run != "" {
 			return domain.Ref{Kind: "pipeline_run", ID: run}, ""
 		}

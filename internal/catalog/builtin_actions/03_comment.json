@@ -79,7 +79,6 @@
       "mode": "minor.comment",
       "defaultKey": "r",
       "shortLabel": "reply comment",
-      "when": "focusedKind==comment",
       "params": [
         {
           "targetKind": "comment",
@@ -127,7 +126,6 @@
       "mode": "minor.comment",
       "defaultKey": "R",
       "shortLabel": "mark read",
-      "when": "focusedKind==comment",
       "params": [
         {
           "targetKind": "comment",

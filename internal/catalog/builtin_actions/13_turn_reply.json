@@ -10,7 +10,6 @@
       "mode": "minor.turn",
       "defaultKey": "Z",
       "shortLabel": "earlier replies",
-      "when": "focusedKind==turn",
       "params": [
         {
           "targetKind": "turn",
@@ -31,7 +30,6 @@
       "mode": "minor.summary_report",
       "defaultKey": "Z",
       "shortLabel": "earlier replies",
-      "when": "focusedKind==summary_report",
       "params": [
         {
           "targetKind": "summary_report",
@@ -51,7 +49,6 @@
       "tier": "atomic",
       "mode": "minor.turn",
       "shortLabel": "answer",
-      "when": "focusedKind==turn",
       "params": [
         {
           "targetKind": "turn",

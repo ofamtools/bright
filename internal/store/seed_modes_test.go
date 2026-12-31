@@ -1,6 +1,7 @@
 package store
 
 import (
+	"maps"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -42,7 +43,7 @@ func TestPaneAttachMigratesToRespectFocusedDot(t *testing.T) {
 
 	ref := domain.Ref{Kind: "binding", ID: "spec.pane.attach"}
 	for saved, want := range map[string]string{
-		"focusedKind==pane":          "focusedKind==pane && !dotFocused",
+		"focusedKind==pane":          "!dotFocused",
 		"focusedKind==pane && !busy": "focusedKind==pane && !busy",
 	} {
 		if _, err := s.Upsert(t.Context(), ref.Kind, ref.ID, map[string]any{
@@ -72,6 +73,50 @@ func TestMissingNounMinorModesSeeded(t *testing.T) {
 	for _, id := range []string{"minor.attachment", "minor.cli_action", "minor.extension", "minor.verb"} {
 		if _, err := s.Get(t.Context(), domain.Ref{Kind: "mode", ID: id}); err != nil {
 			t.Errorf("expected seeded mode %q: %v", id, err)
+		}
+	}
+}
+
+func TestSavedKeysLoseTheGuardThatTheirModeAlreadyIs(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := SeedDefaults(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		id, saved, want string
+		props           map[string]any
+	}{
+		{id: "spec.pane.attach", saved: "focusedKind==pane && !dotFocused", want: "!dotFocused"},
+		{id: "bind.task.fold_toggle", saved: "focusedKind==task", want: ""},
+		{id: "bind.tasks.hub_lanes", saved: "page==tasks", want: ""},
+		{id: "bind.tasks.list_back_now", saved: "page==tasks && tasksList==one", want: "tasksList==one", props: map[string]any{"key": "f9"}},
+		{id: "bind.task.fold_close", saved: "focusedKind==task && !busy", want: "focusedKind==task && !busy"},
+		{id: "bind.task.fold_open", saved: "focusedKind==task", want: "focusedKind==task", props: map[string]any{"mode": "normal"}},
+		{id: "bind.task.fold_open_all", saved: "focusedKind==task", want: "focusedKind==task", props: map[string]any{"builtin": false}},
+	}
+	for _, c := range cases {
+		patch := map[string]any{"when": c.saved}
+		maps.Copy(patch, c.props)
+		if _, err := s.Patch(t.Context(), domain.Ref{Kind: "binding", ID: c.id}, patch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := SeedDefaults(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		rec, err := s.Get(t.Context(), domain.Ref{Kind: "binding", ID: c.id})
+		if err != nil || rec.StringProp("when") != c.want {
+			t.Errorf("%s: %q became %q (%v), want %q", c.id, c.saved, rec.StringProp("when"), err, c.want)
+		}
+		for name, want := range c.props {
+			if got := rec.Props[name]; got != want {
+				t.Errorf("%s: %s became %v, want %v", c.id, name, got, want)
+			}
 		}
 	}
 }

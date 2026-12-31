@@ -10,7 +10,6 @@
       "mode": "minor.task",
       "defaultKey": "K",
       "shortLabel": "move up",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -43,7 +42,6 @@
       "mode": "minor.task",
       "defaultKey": "J",
       "shortLabel": "move down",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -75,7 +73,6 @@
       "tier": "atomic",
       "mode": "minor.task",
       "shortLabel": "move to top",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -95,7 +92,6 @@
       "tier": "atomic",
       "mode": "minor.task",
       "shortLabel": "move to bottom",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -116,7 +112,6 @@
       "mode": "minor.task",
       "defaultKey": "D",
       "shortLabel": "move to done",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
@@ -143,7 +138,6 @@
       "mode": "minor.task",
       "defaultKey": "alt+m",
       "shortLabel": "move in tree",
-      "when": "focusedKind==task",
       "params": [
         {
           "targetKind": "task",
