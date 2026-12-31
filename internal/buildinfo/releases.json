@@ -1,4 +1,15 @@
 [
+{"version":"v0.3.352","since":"v0.3.351",
+"keys":[
+{"what":"new","now":{"id":"spec.url.copy","title":"copy URL","action":"url.copy","key":"y u","mode":"minor.url"}}
+,{"what":"changed","now":{"id":"spec.dir.open_bright","title":"open in bright","action":"dir.open_bright","key":"o","mode":"minor.dir","when":"page!=worktrees && page!=repos"},"was":{"id":"spec.dir.open_bright","title":"open in bright","action":"dir.open_bright","key":"o","mode":"minor.dir"}}
+,{"what":"changed","now":{"id":"spec.dir.reveal","title":"reveal in OS","action":"dir.reveal","key":"r","mode":"minor.dir","when":"page!=worktrees && page!=repos && page!=dirty"},"was":{"id":"spec.dir.reveal","title":"reveal in OS","action":"dir.reveal","key":"r","mode":"minor.dir"}}
+,{"what":"changed","now":{"id":"spec.file.open_bright","title":"open in bright","action":"file.open_bright","key":"o","mode":"minor.file","when":"focusedKind!=document && focusedKind!=video"},"was":{"id":"spec.file.open_bright","title":"open in bright","action":"file.open_bright","key":"o","mode":"minor.file"}}
+],
+"actions":[
+{"what":"new","now":{"id":"url.copy","title":"Copy URL to clipboard","key":"y u"}}
+,{"what":"new","now":{"id":"url.open","title":"Open URL in browser"}}
+]},
 {"version":"v0.3.351","since":"v0.3.350"},
 {"version":"v0.3.350","since":"v0.3.349",
 "keys":[

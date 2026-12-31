@@ -1,4 +1,4 @@
-{"version":"v0.3.351",
+{"version":"v0.3.352",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -695,10 +695,10 @@
 ,{"id":"spec.dir.copy_basename","title":"copy basename","action":"dir.copy_basename","key":"B","mode":"minor.dir"}
 ,{"id":"spec.dir.copy_dirname","title":"copy dirname","action":"dir.copy_dirname","key":"D","mode":"minor.dir"}
 ,{"id":"spec.dir.copy_path","title":"copy full path","action":"dir.copy_path","key":"Y","mode":"minor.dir"}
-,{"id":"spec.dir.open_bright","title":"open in bright","action":"dir.open_bright","key":"o","mode":"minor.dir"}
+,{"id":"spec.dir.open_bright","title":"open in bright","action":"dir.open_bright","key":"o","mode":"minor.dir","when":"page!=worktrees && page!=repos"}
 ,{"id":"spec.dir.open_files","title":"open in Files","action":"dir.open_files","key":"f","mode":"minor.dir"}
 ,{"id":"spec.dir.open_os","title":"open in OS","action":"dir.open_os","key":"O","mode":"minor.dir"}
-,{"id":"spec.dir.reveal","title":"reveal in OS","action":"dir.reveal","key":"r","mode":"minor.dir"}
+,{"id":"spec.dir.reveal","title":"reveal in OS","action":"dir.reveal","key":"r","mode":"minor.dir","when":"page!=worktrees && page!=repos && page!=dirty"}
 ,{"id":"spec.document.open","title":"open doc","action":"document.open","key":"o","mode":"minor.document"}
 ,{"id":"spec.dot.cycle_style","title":"cycle dot style","action":"dot.cycle_style","key":"g D","mode":"normal"}
 ,{"id":"spec.dot.next","title":"focus next dot","action":"dot.next","key":".","mode":"normal"}
@@ -721,7 +721,7 @@
 ,{"id":"spec.file.copy_dirname","title":"copy dirname","action":"file.copy_dirname","key":"D","mode":"minor.file"}
 ,{"id":"spec.file.copy_path","title":"copy full path","action":"file.copy_path","key":"Y","mode":"minor.file"}
 ,{"id":"spec.file.edit","title":"edit file","action":"file.edit","key":"i","mode":"minor.file"}
-,{"id":"spec.file.open_bright","title":"open in bright","action":"file.open_bright","key":"o","mode":"minor.file"}
+,{"id":"spec.file.open_bright","title":"open in bright","action":"file.open_bright","key":"o","mode":"minor.file","when":"focusedKind!=document && focusedKind!=video"}
 ,{"id":"spec.file.open_os","title":"open in OS","action":"file.open_os","key":"O","mode":"minor.file"}
 ,{"id":"spec.file.pick","title":"find a file","action":"file.pick","key":"g /","mode":"normal"}
 ,{"id":"spec.file.reveal","title":"reveal in OS","action":"file.reveal","key":"r","mode":"minor.file"}
@@ -919,6 +919,7 @@
 ,{"id":"spec.ui.theme.pick","title":"pick theme","action":"ui.theme.pick","key":"g T","mode":"normal"}
 ,{"id":"spec.ui.work.next_tab","title":"next tab","action":"ui.work.next_tab","key":")","mode":"normal","when":"workTab==true"}
 ,{"id":"spec.ui.work.prev_tab","title":"prev tab","action":"ui.work.prev_tab","key":"(","mode":"normal","when":"workTab==true"}
+,{"id":"spec.url.copy","title":"copy URL","action":"url.copy","key":"y u","mode":"minor.url"}
 ,{"id":"spec.video.extract_frames","title":"keyframes","action":"video.extract_frames","key":"f","mode":"minor.video"}
 ,{"id":"spec.video.play","title":"play video","action":"video.play","key":"o","mode":"minor.video"}
 ,{"id":"spec.video.transcribe","title":"transcribe","action":"video.transcribe","key":"x","mode":"minor.video"}
@@ -2065,6 +2066,8 @@
 ,{"id":"ui.work.prev_tab","title":"Previous Work tab","key":"("}
 ,{"id":"undo.clear","title":"Clear undo tree"}
 ,{"id":"undo.prune","title":"Prune undo tree"}
+,{"id":"url.copy","title":"Copy URL to clipboard","key":"y u"}
+,{"id":"url.open","title":"Open URL in browser"}
 ,{"id":"usage.refresh","title":"Refresh provider usage"}
 ,{"id":"usage.summary","title":"Provider usage summary"}
 ,{"id":"verb.create","title":"Create Composed Verb"}
