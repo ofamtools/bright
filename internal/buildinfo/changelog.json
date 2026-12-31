@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.308",
+  "date": "2026-12-30",
+  "summary": "Dashboard: compact pane cards (1+3 lines) & Checklists drill-in/out",
+  "changes": [
+    {
+      "text": "Dashboard: compact pane cards (1+3 lines) & Checklists drill-in/out",
+      "look": "Dashboard Panes now show compact pane cards (top line as-is, 1-line prompt, 3-line last response); Dashboard Tasks now shows your Checklists list with drill-in/out into each checklist's task tree."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.307",
   "date": "2026-12-30",
   "summary": "Lazy demand-cached Window & streaming event bloat fix",

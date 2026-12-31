@@ -1,4 +1,17 @@
 [
+{"version":"v0.3.308","since":"v0.3.307",
+"keys":[
+{"what":"new","now":{"id":"bind.dashboard.checklist_back","title":"all checklists","action":"ui.dashboard.focus_list","key":"h","mode":"minor.page.dashboard","when":"page==dashboard && dashList==one && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.dashboard.checklist_back_arrow","title":"all checklists","action":"ui.dashboard.focus_list","key":"left","mode":"minor.page.dashboard","when":"page==dashboard && dashList==one && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.dashboard.checklist_back_now","title":"all checklists","action":"ui.dashboard.focus_list","key":"backspace","mode":"minor.page.dashboard","when":"page==dashboard && dashList==one"}}
+,{"what":"new","now":{"id":"bind.dashboard.checklist_open","title":"open checklist","action":"ui.dashboard.focus_list","key":"l","mode":"minor.page.dashboard","when":"page==dashboard && dashList==checklists && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.dashboard.checklist_open_arrow","title":"open checklist","action":"ui.dashboard.focus_list","key":"right","mode":"minor.page.dashboard","when":"page==dashboard && dashList==checklists && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.dashboard.checklist_open_space","title":"open checklist","action":"ui.dashboard.focus_list","key":"space","mode":"minor.page.dashboard","when":"page==dashboard && dashList==checklists && !dotFocused"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_pane_response_lines","title":"Dashboard Pane Response Lines","value":3}}
+,{"what":"new","now":{"id":"ui.dashboard_tasks_mode","title":"Dashboard Tasks Box","value":"checklists"}}
+]},
 {"version":"v0.3.307","since":"v0.3.306",
 "settings":[
 {"what":"new","now":{"id":"store.window_lazy_kinds","title":"Kinds Read When Needed","value":"document,code_file,answer,step_signal,change,comment,summary_report,topic,topic_sort,provider_usage,message,trusted_folder"}}
