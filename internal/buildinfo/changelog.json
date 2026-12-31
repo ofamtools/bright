@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.461",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.458",
+  "summary": "Repairs v0.3.458: Fix CI (5dd190fa)",
+  "changes": [
+    {
+      "text": "Fix CI (5dd190fa)",
+      "look": "Re-baseline ratchets.json at v0.3.460 (owner decision deci-e6d1bc85), tighten internal/page AddHit 63->61, rename page_modal.go to page_overlay.go, and draw modal close hint via DrawBadge so archtest "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.460",
   "date": "2026-12-31",
   "summary": "Dashboard Omni-Composer: 4-line height, anchored autocomplete, ctrl+k global jump, reusable Page…",

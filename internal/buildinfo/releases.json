@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.461","since":"v0.3.460"},
 {"version":"v0.3.460","since":"v0.3.459",
 "keys":[
 {"what":"new","now":{"id":"bind.normal.focus_omni_composer","title":"composer","action":"ui.dashboard.focus_composer","key":"ctrl+k","mode":"normal"}}
