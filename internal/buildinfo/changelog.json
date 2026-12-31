@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.359",
+  "date": "2026-12-31",
+  "summary": "Wave 3B1: wire 8 local widget packages to o-tui v0.9.0 (-1,376 Go LOC)",
+  "changes": [
+    {
+      "text": "Wave 3B1: wire 8 local widget packages to o-tui v0.9.0 (-1,376 Go LOC)",
+      "look": "Bumps ofam.dev/o-tui to v0.9.0 and thins notice, confirm, searchbox, composer, input, reader, refpill, and dotstrip onto o-tui primitives (-1,376 Go LOC, -21 pageKeys, -3 enter)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.358",
   "date": "2026-12-31",
   "summary": "SSOT Wave 2C: agents + 15 small hosted pages (-67 pageKeys, -1 enter)",
