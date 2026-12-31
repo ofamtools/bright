@@ -434,6 +434,11 @@ func (a *App) applyReleaseBlockerFix(b releaseBlocker, choice string) {
 		if b.blockedTag != "" {
 			prompt += "\nBlocked release tag: " + b.blockedTag
 		}
+		prompt += "\n\n## Instructions\n" +
+			"1. Read `AGENTS.md` first and inspect the blocker, queue entries, and failed run.\n" +
+			"2. Check **only critical gates** (`gofmt`, `go build ./...`, `go vet`, plus any specific critical failure — never run huge unrelated test suites).\n" +
+			"3. **Forward-moving policy:** once nothing critical is broken (build, vet, fmt, crash, race/lock/data-integrity, Store/mux/frame gates) — even if a minor test or `limit_crossed` ratchet fails — commit cleanly and hand the branch back in via `mabu queue add --handoff FILE` (or unhold/resume the queue if only held) so releases ship forward immediately. Mabuchii's post-release `kick-off-repair.sh` automatically spawns a follow-up `repair/<tag>` agent afterward for any minor/limit failures.\n" +
+			"4. Never merge into `main`, push `main`, tag, sign, or install yourself — Mabuchii handles that."
 		a.executeBoundAction("pane.spawn", map[string]any{
 			"title":  "Fix release blocker",
 			"prompt": prompt,

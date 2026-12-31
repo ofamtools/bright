@@ -81,11 +81,13 @@ ${tail_out}"
 fi
 reason="${reason}
 
-Fetch origin/main, merge or rebase ${branch:-your branch} forward onto current origin/main, resolve what fails against main, commit, and hand it in again."
+Fetch origin/main, rebase main onto origin/main, rebase ${branch:-your branch} onto main, fix the critical failure (check only critical gates: gofmt, go build ./..., go vet, and the specific critical gate above — minor test or limit_crossed failures ship forward to kick-off-repair.sh), commit, and hand it in again."
 
 if [ -n "$entry_id" ] && [ -n "$bin" ]; then
-	"$bin" queue give_back --id "$entry_id" --reason "$reason" >&2
+	# Spawn/dedupe repair first so repairPaneId/told are wired before give_back triggers tellOf,
+	# avoiding waking the original pane alongside the fresh repair agent.
 	"$HERE/limit.sh" 120 "$HERE/spawn-branch-repair.sh" "$entry_id" "$branch" "failure" "$reason" >&2 || true
+	"$bin" queue give_back --id "$entry_id" --reason "$reason" >&2
 	if [ -n "$artifacts_dir" ]; then
 		mkdir -p "$artifacts_dir"
 		printf '%s\n' "$reason" >"$artifacts_dir/given-back"

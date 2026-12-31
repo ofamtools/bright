@@ -338,8 +338,8 @@ func BuildStallDrainPrompt(ctx context.Context, st *store.Store, q domain.Record
 1. Inspect each stalled or orphaned entry, its branch, latest run/logs (` + "`mabu record show --kind queue_entry --id <id> --json`" + `), and any clash/test failure or dead agent.
 2. Check whether ` + "`main`" + ` or the feature branch worktree is dirty FIRST. Never discard or overwrite unexpected dirty files: investigate who created them (` + "`mabu coordination check`" + `, ` + "`mabu pane list`" + `) and reach out to the owner via ` + "`mabu decision ask`" + ` if unsure how to auto-resolve.
 3. For any entry whose branch/commit is already merged into ` + "`origin/main`" + `, close it cleanly (` + "`mabu queue close --id <id>`" + `).
-4. For any unmerged entry: fetch ` + "`origin`" + `, rebase ` + "`main`" + ` onto ` + "`origin/main`" + `, then rebase the feature branch onto ` + "`main`" + `, resolve any conflict or serious failure, verify ` + "`go build ./...`" + ` and ` + "`go vet`" + `, commit, and hand it back in (` + "`mabu queue add --handoff <file>`" + `) so Mabuchii releases it.
-5. Stop once the queue is actively draining or completely drained.
+4. For any unmerged entry: fetch ` + "`origin`" + `, rebase ` + "`main`" + ` onto ` + "`origin/main`" + `, then rebase the feature branch onto ` + "`main`" + `, resolve any conflict or serious failure, and check **only critical gates** (` + "`gofmt`" + `, ` + "`go build ./...`" + `, ` + "`go vet`" + `, plus any named critical failure — never run huge unrelated test suites). Once nothing critical is broken — even if a minor test or ` + "`limit_crossed`" + ` ratchet fails — commit and hand it back in immediately (` + "`mabu queue add --handoff <file>`" + `) so Mabuchii ships it forward right away; post-release ` + "`kick-off-repair.sh`" + ` automatically spawns a follow-up ` + "`repair/<tag>`" + ` agent for minor/limit failures.
+5. Never merge into ` + "`main`" + `, push ` + "`main`" + `, tag, sign, or install directly — Mabuchii handles that. Stop once the queue is actively draining or completely drained.
 `)
 	return strings.TrimSpace(b.String()), cwd, projectID
 }

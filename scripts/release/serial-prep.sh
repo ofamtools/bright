@@ -165,7 +165,7 @@ git worktree add --detach --quiet "$merged_dir" "$orig_commit" >&2
 if ! git -C "$merged_dir" rebase --quiet "$base" >&2; then
 	clashed=$(git -C "$merged_dir" diff --name-only --diff-filter=U | paste -sd ', ' -)
 	git -C "$merged_dir" rebase --abort >/dev/null 2>&1 || true
-	skip_with_repair "conflict" "Rebase conflict with main on: ${clashed:-unknown files}. Rebase main onto origin/main, then rebase $branch onto main, resolve conflicts, verify targeted tests, commit, and hand it in again." "${branch_wt:-}"
+	skip_with_repair "conflict" "Rebase conflict with main on: ${clashed:-unknown files}. Rebase main onto origin/main, then rebase $branch onto main, resolve conflicts, check only critical gates (gofmt, go build ./..., go vet — minor/limit failures ship forward to kick-off-repair.sh), commit, and hand it in again." "${branch_wt:-}"
 fi
 
 head_commit=$(git -C "$merged_dir" rev-parse HEAD)

@@ -55,9 +55,10 @@ if [ -z "$folder" ] && [ -n "$branch" ]; then
 fi
 [ -d "$folder" ] || folder="$main_wt"
 
-# Check live panes so we never double-spawn a repair agent.
-live_panes=$("$bin" record list --kind pane --json 2>/dev/null |
-	jq -c '[.data[]? | select((.props.alive // false) == true or (.props.runStatus // "" | IN("running", "working", "needs_input"))) | .id]') || live_panes='[]'
+# Check actively working panes so we never double-spawn while a repair agent is already working,
+# without letting an idle or exited pane from an earlier attempt suppress a new repair agent.
+active_panes=$("$bin" record list --kind pane --json 2>/dev/null |
+	jq -c '[.data[]? | select((.props.runStatus // "" | ascii_downcase | IN("running", "working", "thinking", "needs_input", "starting"))) | .id]') || active_panes='[]'
 
 link_existing() { # LANE PANE NOTE
 	local l=$1 p=$2 note=$3
@@ -70,7 +71,7 @@ link_existing() { # LANE PANE NOTE
 }
 
 existing_pane=$(prop repairPaneId)
-if [ -n "$existing_pane" ] && jq -e --arg p "$existing_pane" 'index($p) != null' <<<"$live_panes" >/dev/null 2>&1; then
+if [ -n "$existing_pane" ] && jq -e --arg p "$existing_pane" 'index($p) != null' <<<"$active_panes" >/dev/null 2>&1; then
 	jq -cn --arg l "$(prop repairLaneId)" --arg p "$existing_pane" --arg b "$branch" --arg k "$kind" \
 		'{lane: $l, pane: $p, kind: $k, branch: $b, skipped: "already_running"}'
 	exit 0
@@ -81,11 +82,11 @@ lanes_json=$("$bin" record list --kind lane --json 2>/dev/null || echo '{"data":
 # For dirty worktrees (especially main), deduplicate by DIRTY FOLDER across all branches
 # and check for an already-open decision so the owner is never asked the same question twice.
 if [ "$kind" = "dirty" ]; then
-	folder_match=$(jq -c --arg dir "$folder" --argjson live "$live_panes" '
+	folder_match=$(jq -c --arg dir "$folder" --argjson active "$active_panes" '
 		[.data[]? | select(.props.laneStatus | IN("planned", "running", "review"))
 			| select((.props.title // "") | test("^Resolve dirty"))
 			| select((.props.summary // "") | contains($dir))
-			| select((.props.paneId // "") as $p | $p != "" and ($live | index($p) != null))
+			| select((.props.paneId // "") as $p | $p != "" and ($active | index($p) != null))
 			| {id, pane: (.props.paneId // "")}][0] // empty' <<<"$lanes_json" 2>/dev/null || true)
 	if [ -n "$folder_match" ]; then
 		dlane=$(jq -r '.id // ""' <<<"$folder_match")
@@ -108,15 +109,18 @@ if [ "$kind" = "dirty" ]; then
 	fi
 fi
 
-open_lane=$(jq -r --arg b "$branch" --argjson live "$live_panes" '
+open_match=$(jq -c --arg b "$branch" --argjson active "$active_panes" '
 	[.data[]? | select(.props.laneStatus | IN("planned", "running", "review"))
 		| select((.props.branch // "") == $b)
 		| select((.props.title // "") | test("^(Repair|Resolve dirty)"))
-		| select((.props.paneId // "") as $p | $p != "" and ($live | index($p) != null))
-		| .id][0] // ""' <<<"$lanes_json" 2>/dev/null || true)
-if [ -n "$open_lane" ]; then
-	jq -cn --arg l "$open_lane" --arg b "$branch" --arg k "$kind" \
-		'{lane: $l, pane: "", kind: $k, branch: $b, skipped: "open_repair_lane"}'
+		| select((.props.paneId // "") as $p | $p != "" and ($active | index($p) != null))
+		| {id, pane: (.props.paneId // "")}][0] // empty' <<<"$lanes_json" 2>/dev/null || true)
+if [ -n "$open_match" ]; then
+	open_lane=$(jq -r '.id // ""' <<<"$open_match")
+	open_pane=$(jq -r '.pane // ""' <<<"$open_match")
+	link_existing "$open_lane" "$open_pane" "Waiting on active repair agent $open_pane (lane $open_lane) for $branch"
+	jq -cn --arg l "$open_lane" --arg p "$open_pane" --arg b "$branch" --arg k "$kind" \
+		'{lane: $l, pane: $p, kind: $k, branch: $b, skipped: "open_repair_lane"}'
 	exit 0
 fi
 
@@ -144,17 +148,17 @@ $reason
 ## Instructions
 1. Read \`AGENTS.md\` first.
 2. Inspect \`git -C "$folder" status --short\` and \`git -C "$folder" diff\` to see every modified and untracked file.
-3. Check \`mab coordination check\`, \`mab pane list\`, and \`mab record list --kind decision --json\` FIRST:
+3. Check \`mabu coordination check\`, \`mabu pane list\`, and \`mabu record list --kind decision --json\` FIRST:
    - **Never ask a duplicate decision** if an open decision already exists for these dirty files.
    - Determine who created the dirty files (an active agent pane, an abandoned session, or the owner).
 4. **If you can clearly and safely auto-resolve** (for example: stray build/temp artifacts, or work that unambiguously belongs on \`$branch\` with no active conflicting agent):
    - Clean up or commit the files cleanly.
    - Rebase \`main\` onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
-   - Verify \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages.
-   - Hand \`$branch\` (and any other unmerged \`given_back\` branches that were blocked solely by this dirty \`main\` checkout) back into the release queue via \`mab queue add --handoff FILE\`.
+   - Check **only critical gates** (Mabuchii forward-moving release policy): run \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages — **never** run huge package test suites such as \`./internal/app\` or \`./internal/dispatch\`.
+   - **If nothing critical is broken, hand in immediately:** even if a minor test or \`limit_crossed\` ratchet/debt failure exists, hand \`$branch\` (and any other unmerged \`given_back\` branches that were blocked solely by this dirty \`main\` checkout) back into the release queue via \`mabu queue add --handoff FILE\`. Mabuchii's post-release \`kick-off-repair.sh\` automatically spawns a follow-up \`repair/<tag>\` agent afterward for any minor test or \`limit_crossed\` failures.
 5. **If you are NOT sure** (unknown author, owner-edited files, or ambiguous uncommitted work):
    - **DO NOT discard, stash, or overwrite the files.**
-   - Reach out to the owner ONCE via \`mab decision ask\` with the list of dirty files, a brief diff summary, and concrete choices (move to a new branch & re-queue blocked releases / commit / stash / keep untouched and pause).
+   - Reach out to the owner ONCE via \`mabu decision ask\` with the list of dirty files, a brief diff summary, and concrete choices (move to a new branch & re-queue blocked releases / commit / stash / keep untouched and pause).
    - Once the owner answers, execute their choice AND re-queue all blocked branches that failed on this dirty checkout.
 6. Never merge into main, push main, tag, sign, or install yourself — Mabuchii handles that."
 	;;
@@ -169,14 +173,14 @@ $reason
 ## Instructions
 1. Work in \`$folder\` on branch \`$branch\`. Read \`AGENTS.md\` first.
 2. Fetch \`origin\`, ensure \`main\` is clean and rebased onto \`origin/main\`, then rebase \`$branch\` onto \`main\`.
-   - If \`main\` or \`$branch\` has unexpected dirty files whose owner is unclear, do NOT discard them — investigate and ask the owner via \`mab decision ask\`.
+   - If \`main\` or \`$branch\` has unexpected dirty files whose owner is unclear, do NOT discard them — investigate and ask the owner via \`mabu decision ask\`.
 3. Resolve every conflict cleanly, preserving upstream changes from \`main\`, the intent of \`$branch\`, and all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (\`ofam.dev/*\` / \`~/proj/o-*\` — never duplicate \`o-*\` library code in \`mabuchii/internal/\`).
 4. Check **only critical gates** (Mabuchii forward-moving release policy):
    - Run \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages.
    - If Conflict Details names a specific critical failure, verify ONLY that exact test/gate.
    - **Never** run huge package test suites such as \`./internal/app\` or \`./internal/dispatch\` for a rebase conflict.
 5. **If nothing critical is broken, commit and hand in immediately:** once build, vet, fmt, crash, race/lock/data-integrity, and Store/mux/frame gates are clean — even if a minor test or \`limit_crossed\` ratchet/debt failure exists — commit cleanly (zero untracked files in the worktree), write a short handoff file outside the repo (e.g. \`/tmp/handoff-repair-${entry_id:-branch}.md\`), and immediately hand \`$branch\` back into the queue so the release ships forward right away:
-   \`mab queue add --title \"$orig_title\" --text \"${entry_text:-$orig_title}\" --handoff /tmp/handoff-repair-${entry_id:-branch}.md\`
+   \`mabu queue add --title \"$orig_title\" --text \"${entry_text:-$orig_title}\" --handoff /tmp/handoff-repair-${entry_id:-branch}.md\`
    Mabuchii's post-release \`kick-off-repair.sh\` automatically spawns a follow-up \`repair/<tag>\` agent afterward for any minor test or \`limit_crossed\` failures.
 6. Do not merge into main, push main, tag, sign, or install yourself — Mabuchii does that."
 	;;
@@ -196,7 +200,7 @@ $reason
    - Run \`gofmt\`, \`go build ./...\`, and \`go vet\` on touched packages, plus ONLY the specific critical failure reported in Failure Details.
    - **Never** run huge unrelated package test suites such as \`./internal/app\` or \`./internal/dispatch\`.
 5. **If nothing critical is broken, commit and hand in immediately:** once build, vet, fmt, crash, race/lock/data-integrity, and Store/mux/frame gates are clean — even if a minor test or \`limit_crossed\` ratchet/debt failure exists — commit cleanly (zero untracked files in the worktree), write a short handoff file outside the repo (e.g. \`/tmp/handoff-repair-${entry_id:-branch}.md\`), and immediately hand \`$branch\` back into the queue so the release ships forward right away:
-   \`mab queue add --title \"$orig_title\" --text \"${entry_text:-$orig_title}\" --handoff /tmp/handoff-repair-${entry_id:-branch}.md\`
+   \`mabu queue add --title \"$orig_title\" --text \"${entry_text:-$orig_title}\" --handoff /tmp/handoff-repair-${entry_id:-branch}.md\`
    Mabuchii's post-release \`kick-off-repair.sh\` automatically spawns a follow-up \`repair/<tag>\` agent afterward for any minor test or \`limit_crossed\` failures.
 6. Do not merge into main, push main, tag, sign, or install yourself — Mabuchii does that."
 	;;

@@ -32,16 +32,30 @@ repair='{}'
 root=$(jq -r --arg tag "$tag" '.repairRoot // .repairOf // $tag' <<<"$repair")
 attempt=$(jq -r '(.repairAttempt // 0) + 1' <<<"$repair")
 
-# Which open repair has each failure already? Open is a lane that is not over and whose branch is there.
+# Which open repair has each failure already? Open is a lane that is planned/in-review, or running
+# with a live (non-exited, non-archived) pane, and whose branch still exists. A crashed/dead repair
+# pane must not suppress future follow-up repair agents.
 # The repair that has just gone out itself does not count: it did not do it.
 own=$(prop branch)
+live_panes=$("$bin" record list --kind pane --json 2>/dev/null |
+	jq -c '[.data[]? | select((.props.runStatus // "" | ascii_downcase | IN("exited", "archived")) | not) | .id]') || live_panes='[]'
+lanes_json=$("$bin" record list --kind lane --json 2>/dev/null || echo '{"data":[]}')
 open='[]'
 while IFS=$'\t' read -r lane_id lane_branch; do
 	[ -n "$lane_id" ] && [ "$lane_branch" != "$own" ] && [ "$lane_branch" != "repair/$tag" ] && git show-ref --verify --quiet "refs/heads/$lane_branch" || continue
 	open=$(jq -c --arg id "$lane_id" '. + [$id]' <<<"$open")
-done < <("$bin" record list --kind lane --json 2>/dev/null | jq -r '.data[]? | select(.props.laneStatus | IN("planned", "running", "review")) | select((.props.branch // "") | startswith("repair/")) | [.id, .props.branch] | @tsv')
-"$bin" record list --kind lane --json 2>/dev/null | jq -c --argjson open "$open" '[.data[]? | select(.id as $id | $open | index($id)) | {id, title: .props.title, text: "\(.props.title) \(.props.summary // "")"}]' >"$dir/open-repairs.json" || echo '[]' >"$dir/open-repairs.json"
-jq --slurpfile open "$dir/open-repairs.json" '.failures |= map(. as $f | . + {repairedOn: ([$open[0][] | select(.text | test("\\b" + $f.name + "\\b"))][0].title // "")})' "$file" >"$file.tmp" && mv "$file.tmp" "$file"
+done < <(jq -r --argjson live "$live_panes" '
+	.data[]?
+	| select((.props.branch // "") | startswith("repair/"))
+	| select(
+		(.props.laneStatus | IN("planned", "review"))
+		or (.props.laneStatus == "running" and ((.props.paneId // "") as $p | $p != "" and ($live | index($p) != null)))
+	)
+	| [.id, .props.branch] | @tsv' <<<"$lanes_json")
+jq -c --argjson open "$open" '[.data[]? | select(.id as $id | $open | index($id)) | {id, title: .props.title, text: "\(.props.title) \(.props.summary // "")"}]' <<<"$lanes_json" >"$dir/open-repairs.json" || echo '[]' >"$dir/open-repairs.json"
+jq --slurpfile open "$dir/open-repairs.json" '
+	def re_escape: gsub("(?<c>[\\\\.^$|?*+()\\[\\]{}])"; "\\\(.c)");
+	.failures |= map(. as $f | . + {repairedOn: ([$open[0][] | select(.text | test("(^|[^A-Za-z0-9_/])" + ($f.name | re_escape) + "($|[^A-Za-z0-9_/])"))][0].title // "")})' "$file" >"$file.tmp" && mv "$file.tmp" "$file"
 fresh=$(jq '[.failures[] | select(.repairedOn == "")] | length' "$file")
 
 case $(jq -r .classification "$file") in
@@ -62,11 +76,12 @@ $list
 
 You are in $folder, on the branch $branch, which begins at $tag. Read AGENTS.md first.
 - Find the cause and repair that. Do not raise a limit, and do not add a test to known-failures.txt, to get it through. Preserve all AGENTS.md Constitutional Laws, Single-System / Data-From-Behavior / 3-Bucket / opt-out / encapsulation principles, and o-family package ownership (ofam.dev/* / ~/proj/o-*).
+- Verify only the failing test/limit above plus gofmt, go build ./..., and go vet on touched packages — never run full test suites locally.
 - This is repair attempt $attempt for $root.$([ "$attempt" -lt 2 ] || printf '%s' " An earlier repair did not do it: read what it changed (git log $root..$tag) before you begin.")
 - The message of your last commit needs this line of its own, and the changelog gets it from the hand-in: Repairs $tag
 - Commit, write a handoff that begins with the line \"Repairs $tag\" and says what failed, why, and what you did. Then hand it in:
 
-  mab queue add --title \"Repairs $tag: WHAT YOU REPAIRED\" --text \"WHAT WAS WRONG AND WHAT IS RIGHT NOW\" --handoff FILE --repairOf \"$tag\" --repairRoot \"$root\" --repairAttempt $attempt
+  mabu queue add --title \"Repairs $tag: WHAT YOU REPAIRED\" --text \"WHAT WAS WRONG AND WHAT IS RIGHT NOW\" --handoff FILE --repairOf \"$tag\" --repairRoot \"$root\" --repairAttempt $attempt
 
 - Do not merge, push main, tag or install. Mabuchii does that."
 
