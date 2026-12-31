@@ -52,8 +52,13 @@ type Query struct {
 	Open    map[string]bool
 	Noise   bool
 	Show    domain.Ref
-	Calls   []domain.AICall
-	CallErr string
+	// Checklists makes the tasks a list of checklists, or what is in the one with the ID Checklist.
+	Checklists bool
+	Checklist  string
+	// Response is how many lines of its last answer a pane has.
+	Response int
+	Calls    []domain.AICall
+	CallErr  string
 }
 
 // Sizes are how many rows a list has on one page. What is unfolded comes on top, up to Tree rows.
@@ -74,6 +79,9 @@ type Board struct {
 	DotNouns []string
 	DotStamp int64
 	Opened   []string // the tasks that had to unfold for Query.Show
+	// Checklist is the one that is open, which can be another than the one that was asked for: the
+	// one with Query.Show, or none when it is gone.
+	Checklist string
 }
 
 // Gauge is one tile of the strip at the top. A click goes to Section with Filter.
@@ -94,6 +102,9 @@ type Section struct {
 	At                       int
 	Rows                     []Row
 	Add, Empty               string // what it offers to add, and says without rows
+	Back                     string // where it leads back to, when it is one level down
+	Lists                    bool   // each row opens a list of its own
+	Preview                  int    // how many lines of its answer a row has at most
 }
 
 // Filter is one chip and how many rows it leaves.
@@ -117,6 +128,7 @@ type Row struct {
 	News                []string // the unread turns that make it unread
 	Pinned, Done        bool
 	Prompt              string
+	Asked, Said         string // the last prompt on one line, and the lines of its answer
 	Body                []Line
 	Dots                []domain.DotSpec
 	Style               render.DotRenderOptions

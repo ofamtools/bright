@@ -30,6 +30,12 @@ type Page struct {
 	wake             time.Time
 	calls            page.ShowHelpers
 	edit             *textedit.Buffer // a new task or question that is being typed
+	addTo            string           // the checklist that a new task goes to
+
+	byList   bool        // the tasks are shown by checklist
+	openList string      // the checklist that is open; "" shows all of them
+	outer    sheet.Place // where the owner was among them
+	openedAt time.Time
 }
 
 // Spec registers the page with the keys that belong to it alone.
@@ -37,6 +43,7 @@ func Spec() page.Spec {
 	key := func(name string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
 	}
+	when := func(guard string, k page.Key) page.Key { k.When = guard; return k }
 	typing := func(name, when string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "insert", When: when, Intent: in}
 	}
@@ -47,6 +54,13 @@ func Spec() page.Spec {
 			key("tab", page.Command{Name: "list", N: 1}),
 			key("backtab", page.Command{Name: "list", N: -1}),
 			key("f", page.Command{Name: "next_filter", N: 1}),
+			when("dashTick==true", key("x", Act("tick", ""))),
+			when("dashItem==true", key("space", Fold("toggle", ""))),
+			when("dashItem==true", key("z a", Fold("toggle", ""))),
+			when("dashItem==true", key("z c", Fold("collapse", ""))),
+			when("dashItem==true", key("z o", Fold("expand", ""))),
+			when("dashItem==true", key("z M", Fold("collapse_all", ""))),
+			when("dashItem==true", key("z R", Fold("expand_all", ""))),
 			typing("esc", "", Act("leave", "")),
 			typing("enter", "pasting", page.Type{Rune: ' '}),
 			typing("enter", "!pasting", Act("save", "")),
@@ -75,7 +89,8 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 	f := page.Facts{
 		Cursor: page.Cursor{At: at, Size: len(stops), Chrome: sheet.HeaderRows, RowHeight: 2},
 		Badge:  page.Badge{Text: "Dashboard", Color: "teal"}, ModeFor: "*",
-		Extra: map[string]string{"section": p.view.Section, "wheel": "text"},
+		Extra:  map[string]string{"section": p.view.Section, "wheel": "text"},
+		Guards: map[string]string{},
 	}
 	f.SetAcross(p.view.Column())
 	if p.edit != nil {
@@ -84,6 +99,7 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 	if p.view.Peek {
 		f.Extra["nestedNav"] = "true"
 	}
+	p.checklistFacts(&f)
 	if p.view.OnGauges {
 		f.SetAcross(100 + p.view.Gauge)
 		if g, ok := p.view.GaugeAt(p.view.Gauge); ok {
@@ -96,7 +112,7 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 	}
 	if row, ok := p.view.Row(); ok {
 		if row.Pane != "" {
-			f.Guards = map[string]string{"rowPane": "true"}
+			f.Guards["rowPane"] = "true"
 		}
 		if f.Focused, f.HasFocused = row.Record, row.Record.ID != ""; !f.HasFocused {
 			f.About = &page.About{Title: row.Title, Line: row.Detail, Color: row.Tone, Facts: [][2]string{{"State", row.Status}}}
@@ -125,11 +141,12 @@ type kept struct {
 	Pages   map[string]int    `json:"pages"`
 	Open    map[string]bool   `json:"open,omitempty"`
 	Hidden  bool              `json:"inspectorHidden"`
+	List    string            `json:"checklist,omitempty"`
 }
 
 func (p *Page) Keep(page.Snapshot) any {
 	filters, pages := p.controls()
-	return kept{Section: p.view.Section, Filters: filters, Pages: pages, Open: maps.Clone(p.unfolded), Hidden: p.view.Hidden}
+	return kept{Section: p.view.Section, Filters: filters, Pages: pages, Open: maps.Clone(p.unfolded), Hidden: p.view.Hidden, List: p.openList}
 }
 
 func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
@@ -149,7 +166,7 @@ func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
 	if was.Open != nil {
 		p.unfolded = was.Open
 	}
-	p.view.Hidden = was.Hidden
+	p.view.Hidden, p.openList = was.Hidden, was.List
 }
 
 // controls are the filter and the page of each list that is not at its start.

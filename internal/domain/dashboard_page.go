@@ -16,4 +16,17 @@ const (
 	DashboardSmoothSetting = "ui.dashboard_smooth_scroll"
 	// DashboardShowNoiseSetting adds what other people want from the owner to the Dashboard.
 	DashboardShowNoiseSetting = "ui.dashboard_show_noise"
+	// DashboardPaneResponseLinesSetting is how many lines of its last answer a pane shows on the
+	// Dashboard, below its last prompt. With 0 a pane is a single line.
+	DashboardPaneResponseLinesSetting = "ui.dashboard_pane_response_lines"
+	// DashboardTasksModeSetting is what the Tasks box of the Dashboard lists: DashboardChecklists or
+	// DashboardTasks.
+	DashboardTasksModeSetting = "ui.dashboard_tasks_mode"
+)
+
+const (
+	// DashboardChecklists lists the checklists, and one of them can be opened.
+	DashboardChecklists = "checklists"
+	// DashboardTasks lists all tasks as one tree.
+	DashboardTasks = "tasks"
 )

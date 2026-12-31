@@ -28,7 +28,7 @@ func taskTree(s page.Snapshot) domain.TaskTreeIndex {
 // above are the tasks over one, from the nearest up.
 func (x *reader) above(ref domain.Ref) []string {
 	var out []string
-	if ref.Kind == "task" {
+	if ref.Kind == "task" || ref.Kind == "checklist_item" {
 		for id := x.tree.Parent(ref.ID); id != ""; id = x.tree.Parent(id) {
 			out = append(out, id)
 		}
@@ -40,6 +40,9 @@ func (x *reader) above(ref domain.Ref) []string {
 func (x *reader) tasks(q board.Query) list {
 	l := list{id: board.Tasks, title: "Tasks", tone: "emerald", newKind: "task", add: "+ Add a task", empty: "Nothing on the list", row: x.taskRow,
 		chips: []board.Filter{{ID: board.Open, Label: "Open"}, {ID: board.Unread, Label: "Unread"}, {ID: board.Done, Label: "Done"}}}
+	if list, ok := x.checklist[q.Checklist]; ok {
+		l.title, l.back = list.Title(), "← Checklists"
+	}
 	all := map[string]entry{}
 	for _, rec := range x.tree.Records() {
 		e := x.taskEntry(rec)
@@ -56,14 +59,26 @@ func (x *reader) tasks(q board.Query) list {
 
 func (x *reader) taskEntry(rec domain.Record) entry {
 	order := []string{"in_progress", "review", "blocked", "todo"}
+	if rec.Kind == "checklist_item" {
+		return x.itemEntry(rec)
+	}
 	e := entry{rec: rec, at: rec.UpdatedAt, status: cmp.Or(rec.StringProp("status"), "todo"), unread: x.taskNews[rec.ID] > 0}
-	if taskDone(rec) {
+	if x.done(rec) {
 		e.rank, e.in = len(order), append(e.in, board.Done)
 	} else {
 		e.rank, e.in = max(0, slices.Index(order, e.status)), append(e.in, board.Open)
 	}
 	if e.unread {
 		e.in = append(e.in, board.Unread)
+	}
+	return e
+}
+
+func (x *reader) itemEntry(rec domain.Record) entry {
+	states := ItemStates(x.checklist[checklistOf(rec)])
+	e := entry{rec: rec, at: rec.UpdatedAt, status: itemState(rec, states), order: 1 + x.ranks[rec.ID], in: []string{board.Open}}
+	if x.done(rec) {
+		e.rank, e.in = 4, []string{board.Done}
 	}
 	return e
 }
@@ -131,16 +146,13 @@ func (x *reader) grow(all map[string]entry, shown []entry, q board.Query, find b
 }
 
 func (x *reader) taskRow(e entry) board.Row {
-	row := board.Row{Record: e.rec, Title: e.rec.Title(), Status: e.status, Since: e.at, Unread: e.unread, Share: -1, Done: taskDone(e.rec), Branch: e.branch}
+	row := board.Row{Record: e.rec, Title: e.rec.Title(), Status: e.status, Since: e.at, Unread: e.unread, Share: -1, Done: x.done(e.rec), Branch: e.branch}
 	_, row.Tone = look(e.status)
-	row.Glyph = "☐"
-	if row.Done {
-		row.Glyph = "☑"
-	}
+	row.Glyph = tick(row.Done)
 	done, total, news := 0, 0, x.taskNews[e.rec.ID]
 	for _, rec := range x.tree.Subtree(e.rec.ID)[1:] {
 		total++
-		if taskDone(rec) {
+		if x.done(rec) {
 			done++
 		}
 		if !e.branch.Open { // else its own row says it
@@ -152,6 +164,10 @@ func (x *reader) taskRow(e entry) board.Row {
 	}
 	if news > 0 {
 		row.Pills = append(row.Pills, board.Pill{Text: fmt.Sprintf("%d unread", news), Tone: "gold"})
+	}
+	if e.rec.Kind == "checklist_item" {
+		row.Body = append(body("Item", "emerald", e.rec.Title()), body("Notes", "muted", e.rec.StringProp("body"))...)
+		return row
 	}
 	row.Body = append(body("Task", "emerald", e.rec.TaskBody()), body("Description", "muted", e.rec.StringProp("description"))...)
 	return row

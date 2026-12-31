@@ -172,7 +172,14 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "open":
 		return p.open(row)
 	case "esc":
+		if p.inTasks() && !p.view.Peek {
+			p.leaveChecklist()
+		}
 		p.view.Peek = false
+	case "checklist":
+		return p.showChecklist(in.Arg, s)
+	case "tick":
+		return p.tick(row, s)
 	case "list":
 		p.nextList(in.N)
 	case "focus_list":
@@ -280,6 +287,14 @@ func (p *Page) turn(section string, by int) {
 // add starts something new in the list with the focus: a line to type on, or a form.
 func (p *Page) add(s page.Snapshot) []page.Effect {
 	p.view.OnGauges, p.wheeling = false, false
+	p.addTo = ""
+	if p.inTasks() {
+		if p.addTo = p.openList; p.addTo == "" {
+			if row, _ := p.view.Row(); row.Record.Kind == "checklist" {
+				p.addTo = row.Record.ID
+			}
+		}
+	}
 	switch p.view.Section {
 	case board.Tasks, board.Questions:
 		p.edit, p.view.DraftIn = textedit.New(""), p.view.Section
@@ -316,6 +331,9 @@ func (p *Page) save(s page.Snapshot) []page.Effect {
 	args := map[string]any{"title": text, "newId": p.show.ID}
 	if project := page.DefaultProjectID(s); project != "" {
 		args["projectId"] = project
+	}
+	if p.addTo != "" && p.addTo != domain.DefaultTasksChecklistID {
+		args["checklistId"] = p.addTo
 	}
 	return append(out, page.Run{Action: "task.create", Args: args})
 }
@@ -391,15 +409,19 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	row, _ := p.view.Row()
 	switch in.Kind {
 	case sheet.ZoneRow:
-		if in.Double {
+		sec, _ := p.view.Focused()
+		switch {
+		case sec.Lists:
+			if p.openList == "" { // else the board is a moment behind
+				p.openChecklist(row.Record.ID, s)
+			}
+		case in.Double && s.Now().Sub(p.openedAt) > doubleClick:
 			out = append(out, p.open(row)...)
 		}
+	case sheet.ZoneBack:
+		p.leaveChecklist()
 	case sheet.ZoneTick:
-		action := "task.complete"
-		if row.Done {
-			action = "task.cycle_status"
-		}
-		out = append(out, page.Run{Action: action, Args: map[string]any{"id": row.Record.ID}})
+		out = append(out, p.tick(row, s)...)
 	case sheet.ZoneFold:
 		out = append(out, p.fold("toggle", row.Record.ID)...)
 	case sheet.ZoneCard:

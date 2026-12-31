@@ -184,6 +184,7 @@ func (x *reader) panes() list {
 		row.Body = append(row.Body, body("Task", "emerald", x.snap.TaskTitle(e.rec.StringProp("taskId")))...)
 		if i, ok := turnByPane[e.rec.ID]; ok {
 			row.Prompt = x.turns[i].StringProp("prompt")
+			row.Asked, row.Said = oneLine(row.Prompt), lines(x.turns[i].StringProp("response"))
 			row.Body = append(row.Body, body("Last prompt", "violet", row.Prompt)...)
 			row.Body = append(row.Body, body("Last answer", "teal", x.turns[i].StringProp("response"))...)
 		}

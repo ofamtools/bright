@@ -24,6 +24,7 @@ func TestDashboardSettingTakesThePageOutOfTheLists(t *testing.T) {
 // A step down stays in its column, all the way to the end of the sheet. Only h and l leave it.
 func TestDashboardStepsDownInsideItsColumn(t *testing.T) {
 	u := newHub(t, 200, 50)
+	u.set("setting", domain.DashboardTasksModeSetting, "value", domain.DashboardTasks)
 	for i := range 8 {
 		if _, err := u.st.Create(t.Context(), "task", "", map[string]any{"title": fmt.Sprintf("Job %d", i)}); err != nil {
 			t.Fatal(err)

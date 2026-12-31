@@ -57,7 +57,7 @@ func (p *Page) taskRows(id string) (rows []board.Row, at int) {
 	if !ok {
 		return nil, -1
 	}
-	if row, on := p.view.Row(); id == "" && on && row.Record.Kind == "task" {
+	if row, on := p.view.Row(); id == "" && on && (row.Record.Kind == "task" || row.Record.Kind == "checklist_item") {
 		id = row.Record.ID
 	}
 	rows = p.view.Board.Sections[i].Rows

@@ -28,6 +28,7 @@ type entry struct {
 	unread bool
 	status string
 	branch board.Branch
+	order  int // of an item that keeps its place in its checklist
 }
 
 // list is one module while it is worked out. row makes the whole row, only for those shown.
@@ -37,13 +38,29 @@ type list struct {
 	entries                              []entry
 	row                                  func(entry) board.Row
 	grow                                 func(shown []entry, filter string) []entry // turns them into a tree
+	back                                 string
+	lists                                bool
+	preview                              int
 }
 
 // Read makes the board from a frozen snapshot. It runs on the worker of the page.
 func Read(s page.Snapshot, q board.Query) *board.Board {
 	x := newReader(s)
-	lists := []list{x.agents(), x.questions(), x.tasks(q), x.flows(), x.panes(), x.links(), helpers(q.Calls, q.CallErr), x.prompts()}
-	b := &board.Board{Gauges: x.gauges(lists, q.Calls), Opened: x.above(q.Show)}
+	x.openTasks = x.countOpen()
+	tasks, opened := x.tasks, ""
+	if q.Checklists {
+		x.readChecklists()
+		opened = x.opened(q)
+		if q.Checklist = opened; opened == "" {
+			tasks = func(board.Query) list { return x.checklists() }
+		} else {
+			x.inside(opened)
+		}
+	}
+	panes := x.panes()
+	panes.preview = q.Response
+	lists := []list{x.agents(), x.questions(), tasks(q), x.flows(), panes, x.links(), helpers(q.Calls, q.CallErr), x.prompts()}
+	b := &board.Board{Gauges: x.gauges(lists, q.Calls), Opened: x.above(q.Show), Checklist: opened}
 	if q.Noise {
 		lists = append(lists, x.noise())
 	}
@@ -62,7 +79,7 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 
 // section cuts one page out of a list.
 func (x *reader) section(l list, q board.Query) board.Section {
-	out := board.Section{ID: l.id, Title: l.title, Tone: l.tone, NewKind: l.newKind, Add: l.add, Empty: l.empty, At: -1, Filter: cmp.Or(q.Filters[l.id], board.All)}
+	out := board.Section{ID: l.id, Title: l.title, Tone: l.tone, NewKind: l.newKind, Add: l.add, Empty: l.empty, Back: l.back, Lists: l.lists, Preview: l.preview, At: -1, Filter: cmp.Or(q.Filters[l.id], board.All)}
 	counts := map[string]int{}
 	for _, e := range l.entries {
 		for _, id := range e.in {
@@ -103,7 +120,7 @@ func (x *reader) section(l list, q board.Query) board.Section {
 }
 
 func before(a, b entry) int {
-	return cmp.Or(cmp.Compare(a.rank, b.rank), b.at.Compare(a.at), cmp.Compare(a.rec.ID, b.rec.ID))
+	return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.order, b.order), b.at.Compare(a.at), cmp.Compare(a.rec.ID, b.rec.ID))
 }
 
 // filtered are the entries that a filter leaves, as a tree where the list is one.
@@ -167,7 +184,12 @@ type reader struct {
 	taskNews map[string]int
 	pipeline map[string]string
 	forest   domain.LaneForest
-	tree     domain.TaskTreeIndex
+	tree     domain.TaskTreeIndex // the tasks, or only what is in the checklist that is open
+	// Only when the tasks are shown by checklist:
+	checklist map[string]domain.Record
+	items     []domain.Record // the items of all checklists, in their order
+	ranks     map[string]int  // the place of all that is in the open one
+	openTasks int
 }
 
 func newReader(s page.Snapshot) *reader {
@@ -195,6 +217,16 @@ func newReader(s page.Snapshot) *reader {
 	x.tree = taskTree(s)
 	x.readTurns()
 	return x
+}
+
+// countOpen is how many tasks are still to do, in all checklists.
+func (x *reader) countOpen() (n int) {
+	for _, rec := range x.tree.Records() {
+		if !taskDone(rec) && x.found(rec.Title(), rec.StringProp("body"), rec.StringProp("description")) {
+			n++
+		}
+	}
+	return n
 }
 
 // readTurns keeps the newest turn of each agent, and counts the unread answers of all turns.
@@ -253,4 +285,20 @@ func percent(done, total int) int {
 		return -1
 	}
 	return done * 100 / total
+}
+
+// oneLine is a text without its line breaks, and with one space between two words.
+func oneLine(text string) string {
+	return strings.Join(strings.Fields(domain.ShowControls(shorten(text))), " ")
+}
+
+// lines are the lines of a text that say something.
+func lines(text string) string {
+	var out []string
+	for line := range strings.SplitSeq(domain.ShowControls(shorten(text)), "\n") {
+		if line = strings.TrimSpace(strings.ReplaceAll(line, "\t", "  ")); line != "" && !strings.HasPrefix(line, "```") {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
 }

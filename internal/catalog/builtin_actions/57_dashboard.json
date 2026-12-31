@@ -93,7 +93,7 @@
       "noun": "ui",
       "verb": "dashboard_focus_list",
       "title": "Go to a list",
-      "description": "Put the cursor into one list of the Dashboard.",
+      "description": "Put the cursor into one list of the Dashboard. In the tasks it can also open a checklist, or go back to all of them.",
       "tier": "atomic",
       "mode": "minor.page.dashboard",
       "shortLabel": "go to list",
@@ -104,6 +104,11 @@
           "type": "string",
           "required": true,
           "description": "agents, questions, tasks, panes, flows, links, helpers, prompts or noise"
+        },
+        {
+          "name": "checklist",
+          "type": "string",
+          "description": "For the list tasks: the ID of the checklist to open in it, focused for the one at the cursor, or all to go back to the checklists"
         }
       ],
       "surface": "window"

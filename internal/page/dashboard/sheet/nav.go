@@ -79,8 +79,8 @@ func (v View) Stops(col int) (out []Stop, at int) {
 			if !v.OnGauges && v.cardID(c) == v.Section && i == min(v.Places[v.Section].Row, max(0, rows-1)) {
 				at = len(out)
 			}
-			next := Stop{Section: c.Section, Row: i, Top: c.Y + c.RowY + i*c.RowStep}
-			next.Bottom = next.Top + c.RowStep
+			next := Stop{Section: c.Section, Row: i, Top: c.Y + c.Rows[i].Y}
+			next.Bottom = next.Top + c.Rows[i].Step
 			if i == 0 {
 				next.Top = c.Y
 			}

@@ -53,6 +53,9 @@ func (a *App) dashboardAction(action string, args map[string]any) dispatch.Resul
 	if list := domain.FormatValue(args["list"]); list != "" {
 		a.tell(pageDashboard, dashboard.Act("focus_list", list))
 	}
+	if which := domain.FormatValue(args["checklist"]); which != "" {
+		a.tell(pageDashboard, dashboard.Checklist(which))
+	}
 	if action == "ui.dashboard.filter" {
 		a.tell(pageDashboard, dashboard.Act("filter", domain.FormatValue(args["filter"])))
 	}

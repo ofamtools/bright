@@ -51,7 +51,7 @@ var pageRenderedNouns = map[string][]string{
 	"branches":      {"repo", "worktree"},
 	"flat_branches": {"repo", "worktree", "lane"},
 	"usage":         {"provider_usage"},
-	"dashboard":     {"turn", "question", "task", "pane", "lane", "run", "link", "prompt"},
+	"dashboard":     {"turn", "question", "task", "pane", "lane", "run", "link", "prompt", "checklist", "checklist_item"},
 }
 
 // renderedNounSchemasForPage returns the ordered, deduplicated noun schemas rendered on

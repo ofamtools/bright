@@ -30,6 +30,16 @@
       "value": 6,
       "valueType": "int"
     },
+    "ui.dashboard_pane_response_lines": {
+      "category": "layout",
+      "description": "How many lines of the pane's latest response to show on each Dashboard pane card, below its last prompt, from 0 to 20. 0: a pane is a single line, without its prompt.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Pane Response Lines",
+      "value": 3,
+      "valueType": "int"
+    },
     "ui.dashboard_row_gap": {
       "category": "layout",
       "description": "How many free lines are below each row in the lists of the Dashboard, from 0 to 3.",
@@ -49,6 +59,20 @@
       "title": "Dashboard Smooth Scrolling",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.dashboard_tasks_mode": {
+      "category": "layout",
+      "description": "What the Tasks box of the Dashboard shows: checklists (your checklists, and each one opens into its own tasks and items) or tasks (all tasks as one tree).",
+      "options": [
+        "checklists",
+        "tasks"
+      ],
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Tasks Box",
+      "value": "checklists",
+      "valueType": "enum"
     },
     "ui.dashboard_tasks_open_rows": {
       "category": "layout",

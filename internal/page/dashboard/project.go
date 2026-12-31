@@ -16,7 +16,7 @@ import (
 
 // The nouns that the lists read. What the dots read is stamped apart, by the board itself.
 var readNouns = append([]string{"turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
-	"link", "pr", "document", "prompt", "page", "noun", "scope"}, page.ProjectNouns...)
+	"link", "pr", "document", "prompt", "page", "noun", "scope", "checklist", "checklist_item"}, page.ProjectNouns...)
 
 var readSettings = []string{"ui.dashboard_*", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, "scope.active"}
 
@@ -25,7 +25,7 @@ const frame = 16 * time.Millisecond
 // controlsNow is what the owner chose, and dataNow the state of what the lists read.
 func (p *Page) controlsNow(s page.Snapshot) string {
 	filters, pages := p.controls()
-	return fmt.Sprint(filters, pages, p.sizes, p.unfolded, " ", searchbox.Mode(s, "*"), " ", s.Search(), " ", p.show)
+	return fmt.Sprint(filters, pages, p.sizes, p.unfolded, p.byList, " ", p.openList, " ", searchbox.Mode(s, "*"), " ", s.Search(), " ", p.show)
 }
 
 func (p *Page) dataNow(s page.Snapshot) string {
@@ -56,7 +56,7 @@ func (p *Page) prepare(s page.Snapshot) {
 		}
 		p.forgetFolded()
 	}
-	p.sizes = sizesOf(s)
+	p.sizes, p.byList = sizesOf(s), byChecklist(s)
 	if p.pending != nil {
 		select {
 		case done := <-p.pending:
@@ -74,6 +74,7 @@ func (p *Page) prepare(s page.Snapshot) {
 	}
 	filters, pages := p.controls()
 	query := board.Query{Filters: filters, Pages: pages, Sizes: p.sizes, Open: maps.Clone(p.unfolded), Noise: s.Flag(domain.DashboardShowNoiseSetting, false),
+		Checklists: p.byList, Checklist: p.openList, Response: number(s, domain.DashboardPaneResponseLinesSetting, 3, 0, 20),
 		Show: p.show, Calls: p.calls.View.Calls}
 	if p.calls.Err != nil {
 		query.CallErr = p.calls.Err.Error()
@@ -94,6 +95,7 @@ func (p *Page) adopt(done *board.Board, controls, data string, s page.Snapshot) 
 	was, had := p.view.Row()
 	had = had && p.madeFor == controls // another filter or page begins at its first row
 	p.view.Board = done
+	p.followChecklist(done.Checklist)
 	for _, sec := range done.Sections {
 		at := p.view.Places[sec.ID]
 		at.Filter, at.Page = sec.Filter, sec.Page

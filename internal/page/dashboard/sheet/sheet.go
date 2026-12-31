@@ -36,9 +36,15 @@ type Place struct {
 
 // Card is where a list stands on the long sheet that scrolls below the header.
 type Card struct {
-	Section, Col  int
-	X, Y, W, H    int
-	RowY, RowStep int
+	Section, Col int
+	X, Y, W, H   int
+	Rows         []Span // of each row, or of the line that says that there is none
+}
+
+// Span is where a row stands in its card. H are its lines and Step also the free ones below it.
+type Span struct {
+	Y, H, Step int
+	Preview    []board.Line // what stands below its own lines
 }
 
 // Stop is one place where the cursor can stand: a row, a list without rows, or the gauges.

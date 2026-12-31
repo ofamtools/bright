@@ -299,7 +299,7 @@ func (x *reader) gauges(lists []list, calls []domain.AICall) []board.Gauge {
 		{Figure: figure(news), Label: "unread", Detail: fmt.Sprintf("%d agents · %d questions", count(board.Agents, board.Unread), count(board.Questions, board.Unread)), Tone: toneOf(news, "gold"), Share: -1, Section: board.Agents, Filter: board.Unread},
 		x.releaseGauge(count(board.Flows, board.Active)),
 		{Figure: figure(helpersNow), Label: "helpers", Detail: fmt.Sprintf("%d calls seen", len(calls)), Tone: toneOf(helpersNow, "violet"), Share: -1, Section: board.Helpers, Filter: board.All},
-		{Figure: figure(count(board.Tasks, board.Open)), Label: "open tasks", Detail: fmt.Sprintf("%d questions wait", count(board.Questions, board.All)-count(board.Questions, board.Answered)), Tone: "emerald", Share: -1, Section: board.Tasks, Filter: board.Open},
+		{Figure: figure(x.openTasks), Label: "open tasks", Detail: fmt.Sprintf("%d questions wait", count(board.Questions, board.All)-count(board.Questions, board.Answered)), Tone: "emerald", Share: -1, Section: board.Tasks, Filter: board.Open},
 	}
 }
 

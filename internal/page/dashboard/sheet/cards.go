@@ -28,6 +28,7 @@ const (
 	ZoneAdd       = "dash_add"
 	ZoneDo        = "dash_do"
 	ZoneInspector = "dash_inspector"
+	ZoneBack      = "dash_back"
 )
 
 const (
@@ -38,6 +39,7 @@ const (
 	dotCols    = 18
 	countCols  = 8
 	signCols   = 4 // the star and the unread mark before a row
+	textCols   = 7 // what stands before the title of a row: the edge, its signs and its glyph
 	leadCols   = 3 // one level of a tree
 )
 
@@ -77,11 +79,15 @@ func (v View) Arranged() View {
 	w := (area.W - 2*(columns-1)) / columns
 	next := []int{v.gaugeRows() + 1, v.gaugeRows() + 1}
 	for i, sec := range v.Sections() {
-		c := Card{Section: i, W: w, RowY: titleRows, RowStep: rowLines(sec.ID) + v.Gap}
+		c := Card{Section: i, W: w}
 		if columns == 2 && i%2 == 1 {
 			c.Col, c.X = 1, w+2
 		}
-		c.Y, c.H = next[c.Col], titleRows+max(1, len(sec.Rows)*c.RowStep)+1
+		c.Y, c.H = next[c.Col], titleRows+1
+		c.Rows = v.spans(sec, w)
+		for _, row := range c.Rows {
+			c.H += row.Step
+		}
 		if sec.Pages > 1 {
 			c.H += 2
 		}
@@ -90,6 +96,22 @@ func (v View) Arranged() View {
 	}
 	v.Height = max(next[0], next[1])
 	return v
+}
+
+// spans are the rows of a card, one below the other. A row is as high as what it has to say.
+func (v View) spans(sec board.Section, w int) []Span {
+	if len(sec.Rows) == 0 {
+		return []Span{{Y: titleRows, H: 1, Step: 1}}
+	}
+	out, y := make([]Span, 0, len(sec.Rows)), titleRows
+	for _, row := range sec.Rows {
+		at := Span{Y: y, Preview: board.Preview(row, w-textCols-3, sec.Preview)}
+		at.H = rowLines(sec.ID) + len(at.Preview)
+		at.Step = at.H + v.Gap
+		y += at.Step
+		out = append(out, at)
+	}
+	return out
 }
 
 // painter draws one frame. It turns a line of the sheet into one of the screen, and leaves out
@@ -199,7 +221,12 @@ func (d painter) drawCard(v View, c Card) {
 	tone := d.color(sec.Tone)
 
 	add := sec.Add
-	end := d.text(left, y+1, w-8, sec.Title, tone, vt.AttrBold)
+	end := left
+	if sec.Back != "" {
+		end = d.link(left, y+1, w-8, sec.Back, d.pal.Accent, 0, render.HitZone{Kind: ZoneBack, ID: sec.ID})
+		end = d.text(end, y+1, right-end, " · ", d.pal.Muted, 0)
+	}
+	end = d.text(end, y+1, right-end-textWidth(add)-2, sec.Title, tone, vt.AttrBold)
 	meta := fmt.Sprintf("%d shown", len(sec.Rows))
 	if sec.Unread > 0 {
 		meta += fmt.Sprintf(" · %d unread", sec.Unread)
@@ -223,18 +250,19 @@ func (d painter) drawCard(v View, c Card) {
 			empty = "Nothing here fits the filter"
 		}
 		if here {
-			d.text(x+1, y+c.RowY, 1, "▌", d.pal.Focus, vt.AttrBold)
+			d.text(x+1, y+titleRows, 1, "▌", d.pal.Focus, vt.AttrBold)
 		}
-		d.text(left+2, y+c.RowY, right-left-2, empty, d.pal.Muted, vt.AttrItalic)
+		d.text(left+2, y+titleRows, right-left-2, empty, d.pal.Muted, vt.AttrItalic)
 	}
 	for i, row := range sec.Rows {
-		at := render.Rect{X: x + 1, Y: y + c.RowY + i*c.RowStep, W: w - 2, H: rowLines(sec.ID)}
-		d.row(sec, row, i, here && i == v.Places[sec.ID].Row, at)
+		span := c.Rows[i]
+		at := render.Rect{X: x + 1, Y: y + span.Y, W: w - 2, H: span.H}
+		d.row(sec, row, i, here && i == v.Places[sec.ID].Row, at, span.Preview)
 		var next board.Row
 		if i+1 < len(sec.Rows) {
 			next = sec.Rows[i+1]
 		}
-		for line := at.Y + at.H; line < at.Y+c.RowStep; line++ {
+		for line := at.Y + at.H; line < at.Y+span.Step; line++ {
 			d.gap(sec, next, i, render.Rect{X: at.X, Y: line, W: at.W, H: 1})
 		}
 	}
@@ -285,8 +313,9 @@ func (d painter) fold(sec board.Section, row board.Row, i, x int, r render.Rect)
 	return x + 2
 }
 
-// row draws one row. Age, dots and progress have a column each, so they line up down the card.
-func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r render.Rect) {
+// row draws one row, with its preview below. Age, dots and progress have a column each, so they
+// line up down the card.
+func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r render.Rect, preview []board.Line) {
 	if focused {
 		d.bg = d.pal.FocusBg
 	}
@@ -296,6 +325,13 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 		if focused {
 			d.text(r.X, y, 1, "▌", d.pal.Focus, vt.AttrBold)
 		}
+	}
+	for n, line := range preview {
+		fg := d.pal.TextDim
+		if line.Tone != "" {
+			fg = d.color(line.Tone)
+		}
+		d.text(r.X+textCols, r.Y+rowLines(sec.ID)+n, r.W-textCols-1, line.Text, fg, 0)
 	}
 	at, seen := d.at(r.Y)
 	x, right := r.X+1, r.X+r.W-1
@@ -313,7 +349,7 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 	if sec.ID == board.Tasks {
 		x = d.fold(sec, row, i, x, r)
 	}
-	if tone := d.color(row.Tone); sec.ID == board.Tasks {
+	if tone := d.color(row.Tone); sec.ID == board.Tasks && !sec.Lists {
 		d.link(x, r.Y, 2, row.Glyph, tone, vt.AttrBold, render.HitZone{Kind: ZoneTick, ID: sec.ID, Index: i})
 	} else {
 		d.text(x, r.Y, 2, row.Glyph, tone, vt.AttrBold)
@@ -322,7 +358,7 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 
 	d.text(right-4, r.Y, 4, fmt.Sprintf("%4s", domain.Since(row.Since, d.now)), d.pal.Muted, 0)
 	right -= 6
-	wide := r.H > 1
+	wide := rowLines(sec.ID) > 1
 	if sec.ID == board.Tasks && r.W >= 40 {
 		if row.Count != "" {
 			d.pill(right-textWidth(row.Count)-2, r.Y, right, board.Pill{Text: row.Count, Tone: sec.Tone})
@@ -337,8 +373,12 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 		d.share(right-shareCols, r.Y, row)
 		right -= shareCols + 2
 	}
-	if !wide && r.W >= 78 {
-		pills := right - 24
+	least, room := 78, 24
+	if sec.Lists { // what is unread in a list shows in a narrow card too
+		least, room = 56, 11
+	}
+	if !wide && r.W >= least {
+		pills := right - room
 		for i, end := 0, pills; i < len(row.Pills); i++ {
 			end = d.pill(end, r.Y, right, row.Pills[i])
 		}
