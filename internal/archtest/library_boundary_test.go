@@ -18,6 +18,10 @@ func TestExtractedLibrariesAreNotDuplicatedLocally(t *testing.T) {
 		"providerusage/enrich.go", "defs/fieldval/value.go", "render/widgets.go",
 		"dedup", "motion", "view/nearest", "mdcomp/parse", "brandicon/kitty.go",
 		"watch/github/pull.go", "watch/github/detail.go", "web/webauth", "web/webtls",
+		"mux/input_box.go", "mux/handoff.go", "mux/status.go", "mux/deliver.go",
+		"mux/keyboard.go", "mux/shell_init.go",
+		"gitwork/merge_folder.go", "gitwork/bring_in.go", "gitwork/breaking.go",
+		"gitwork/checkouts.go", "gitwork/move_on.go", "gitwork/push.go",
 	}
 	for _, rel := range extracted {
 		if _, err := os.Stat(filepath.Join("..", rel)); err == nil {

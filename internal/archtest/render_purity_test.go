@@ -4,11 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"go/types"
 	"io/fs"
 	"maps"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -282,31 +285,70 @@ func isClient(recv types.Type, client *types.Package, methods map[string]bool) b
 	return named != nil && named.Obj().Pkg() == client && named.Obj().Name() == "Client"
 }
 
-// moduleTypes checks the types of the packages of Bright from their sources. What comes from other
-// modules it does not know, and takes no notice of the mistakes that this makes.
+// moduleTypes checks the types of the packages of Bright from their sources, plus extracted
+// ofam.dev / github.com/ofamtools library packages whose interfaces (such as mux.Backend) are
+// aliased by Bright packages. Other third-party modules are left as opaque stubs.
 type moduleTypes struct {
-	root   string
-	fset   *token.FileSet
-	info   *types.Info
-	done   map[string]*types.Package
-	bodies map[*types.Func]*ast.FuncDecl
+	root        string
+	fset        *token.FileSet
+	info        *types.Info
+	done        map[string]*types.Package
+	bodies      map[*types.Func]*ast.FuncDecl
+	modDirsOnce bool
+	modDirs     map[string]string
+}
+
+func (m *moduleTypes) externalDir(path string) (string, bool) {
+	if !strings.HasPrefix(path, "ofam.dev/") && !strings.HasPrefix(path, "github.com/ofamtools/") {
+		return "", false
+	}
+	if !m.modDirsOnce {
+		m.modDirsOnce = true
+		m.modDirs = map[string]string{}
+		if _, err := os.Stat(filepath.Join(m.root, "go.mod")); err == nil {
+			cmd := exec.Command("go", "list", "-m", "-f", "{{.Path}} {{.Dir}}", "all")
+			cmd.Dir = m.root
+			if out, err := cmd.Output(); err == nil {
+				for line := range strings.Lines(string(out)) {
+					mod, dir, ok := strings.Cut(strings.TrimSpace(line), " ")
+					if ok && dir != "" {
+						m.modDirs[mod] = dir
+					}
+				}
+			}
+		}
+	}
+	for mod, dir := range m.modDirs {
+		if path == mod {
+			return dir, true
+		}
+		if sub, ok := strings.CutPrefix(path, mod+"/"); ok {
+			return filepath.Join(dir, filepath.FromSlash(sub)), true
+		}
+	}
+	return "", false
 }
 
 func (m *moduleTypes) Import(path string) (*types.Package, error) {
 	if pkg := m.done[path]; pkg != nil {
 		return pkg, nil
 	}
+	var dir string
 	rel, ours := strings.CutPrefix(path, modulePrefix)
-	if !ours {
+	if ours {
+		dir = filepath.Join(m.root, filepath.FromSlash(rel))
+	} else if extDir, ok := m.externalDir(path); ok {
+		dir = extDir
+	} else {
 		pkg := types.NewPackage(path, path[strings.LastIndex(path, "/")+1:])
 		pkg.MarkComplete()
 		m.done[path] = pkg
 		return pkg, nil
 	}
 	conf := types.Config{Importer: m, Error: func(error) {}, FakeImportC: true}
-	withBodies := path == daemonPackage || path == appPackage || strings.HasPrefix(path, appPackage+"/")
+	withBodies := ours && (path == daemonPackage || path == appPackage || strings.HasPrefix(path, appPackage+"/"))
 	conf.IgnoreFuncBodies = !withBodies
-	names, err := filepath.Glob(filepath.Join(m.root, filepath.FromSlash(rel), "*.go"))
+	names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		return nil, err
 	}
@@ -315,6 +357,11 @@ func (m *moduleTypes) Import(path string) (*types.Package, error) {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
+		if !ours {
+			if ok, err := build.Default.MatchFile(dir, filepath.Base(name)); err != nil || !ok {
+				continue
+			}
+		}
 		file, err := parser.ParseFile(m.fset, name, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return nil, err
@@ -322,6 +369,12 @@ func (m *moduleTypes) Import(path string) (*types.Package, error) {
 		files = append(files, file)
 	}
 	if len(files) == 0 {
+		if !ours {
+			pkg := types.NewPackage(path, path[strings.LastIndex(path, "/")+1:])
+			pkg.MarkComplete()
+			m.done[path] = pkg
+			return pkg, nil
+		}
 		return nil, fmt.Errorf("%s: %w", path, fs.ErrNotExist)
 	}
 	pkg, _ := conf.Check(path, m.fset, files, m.info)

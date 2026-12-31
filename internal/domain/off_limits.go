@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	omux "ofam.dev/o-term/mux"
 )
 
 const (
@@ -30,13 +32,7 @@ const (
 
 // ProgramStart is a program that is about to be started: which agent program somebody asked
 // for, and what is really run. Text is a command text that a shell runs afterwards.
-type ProgramStart struct {
-	Harness string
-	Binary  string
-	Args    []string
-	Model   string // asked for, or said by the record of the program; Args count more
-	Text    string
-}
+type ProgramStart = omux.ProgramStart
 
 // OffLimits is the list of what is off limits here, with what the records say about programs
 // and models. The zero value blocks nothing.
