@@ -328,6 +328,9 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 	case open:
 		bg, name, mark, countFG, attr = pal.Accent, pal.Bg, pal.Bg, pal.Bg, vt.AttrBold
 	}
+	if p.Pinned && (!folded || count == "") {
+		count = strings.TrimSpace(count + " " + pageTabIcon("", true))
+	}
 	if bg != pal.Surface {
 		a.screen.FillRect(r, ' ', name, bg, 0)
 	}

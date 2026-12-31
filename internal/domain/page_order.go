@@ -51,7 +51,7 @@ const ownGroup = "=" // the key of a group of yours starts with it
 
 // GroupTitle is the name of a group of Bright.
 func GroupTitle(key string) string {
-	return map[string]string{PagesNew: "New from agents", PagesPinned: "Pinned"}[key]
+	return map[string]string{PagesNew: "New from agents", PagesPinned: "Custom pages"}[key]
 }
 
 // RowName is how the order names a page.
@@ -149,7 +149,12 @@ func (o *PageOrder) at(name string) int {
 // Lay puts the rows of the list into the groups of the order.
 func (o *PageOrder) Lay(rows []PageRow) PageLayout {
 	tasks := map[bool][]PageRow{}
+	var away []PageRow
 	for _, p := range rows {
+		if p.Group == pagesAway {
+			away = append(away, p)
+			continue
+		}
 		tasks[p.Group == PagesTask] = append(tasks[p.Group == PagesTask], p)
 	}
 	rows = tasks[false]
@@ -170,6 +175,7 @@ func (o *PageOrder) Lay(rows []PageRow) PageLayout {
 	} else {
 		out = o.lay(rows)
 	}
+	out.Hidden = append(out.Hidden, away...)
 	for i, g := range out.Groups {
 		for j := range g.Rows {
 			g.Rows[j].From, g.Rows[j].Group = g.Rows[j].Group, g.Key
@@ -188,6 +194,9 @@ func (o *PageOrder) lay(rows []PageRow) PageLayout {
 	for _, l := range o.lines {
 		if l.head {
 			title := l.title
+			if lineKey(l) == PagesPinned && strings.EqualFold(title, "Pinned") {
+				title = ""
+			}
 			if !strings.HasPrefix(lineKey(l), ownGroup) {
 				title = cmp.Or(title, GroupTitle(lineKey(l)))
 			}
@@ -204,6 +213,15 @@ func (o *PageOrder) lay(rows []PageRow) PageLayout {
 			continue
 		}
 		last := &out.Groups[len(out.Groups)-1]
+		// Saved orders can predate the custom section. Re-evaluate dynamic
+		// membership and recency instead of freezing it when Fill saved a move.
+		if (rows[at].Group == PagesPinned && !last.Mine()) || (rows[at].Group == PagesNew && last.Key == PagesPinned) {
+			delete(taken, l.name)
+			continue
+		}
+		if last.Key == PagesPinned && rows[at].Kind == "builtin" {
+			last = &out.Groups[0]
+		}
 		last.Rows = append(last.Rows, rows[at])
 	}
 	for _, key := range []string{PagesNew, PagesPinned} {
@@ -256,7 +274,7 @@ func (l *PageLayout) addMain(p PageRow, before string) {
 	}
 	last := main
 	for i := range l.Groups {
-		if l.Groups[i].Shown() {
+		if l.Groups[i].Shown() && l.Groups[i].Mine() {
 			last = &l.Groups[i]
 		}
 	}
@@ -384,6 +402,20 @@ func (o *PageOrder) Hide(name string, hidden bool) bool {
 func (o *PageOrder) IsHidden(name string) bool {
 	at := o.at(name)
 	return at >= 0 && o.lines[at].hidden
+}
+
+// customPagesAway indexes legacy visibility before the rail cap is applied.
+func (o *PageOrder) customPagesAway() map[string]bool {
+	var ids map[string]bool
+	for _, line := range o.lines {
+		if id, ok := strings.CutPrefix(line.name, "page:"); ok && line.hidden {
+			if ids == nil {
+				ids = make(map[string]bool)
+			}
+			ids[id] = true
+		}
+	}
+	return ids
 }
 
 // cleanTitle is a name that the text of the order can hold.

@@ -1,0 +1,46 @@
+{
+  "settings": {
+    "ui.pages_page": {
+      "category": "navigation",
+      "description": "Show Pages in navigation to browse, pin, hide and restore built-in and custom pages.",
+      "pages": ["pages"],
+      "title": "Pages in navigation",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.pages_view_mode": {
+      "category": "navigation",
+      "description": "Browse Pages as a grid of cards or in a compact list.",
+      "options": ["cards", "compact"],
+      "pages": ["pages"],
+      "title": "Pages view",
+      "value": "cards",
+      "valueType": "enum"
+    },
+    "ui.hidden_pages": {
+      "category": "navigation",
+      "description": "Comma-separated names of built-in pages removed from navigation. Restore them in Pages.",
+      "pages": ["pages"],
+      "title": "Hidden built-in pages",
+      "value": "",
+      "valueType": "string"
+    },
+    "ui.side_nav_custom_pages": {
+      "category": "navigation",
+      "description": "Choose which custom pages appear below New from agents. Browse all of them in Pages.",
+      "options": ["none", "pinned_only", "pinned_then_recent"],
+      "pages": ["pages"],
+      "title": "Custom pages in the side rail",
+      "value": "none",
+      "valueType": "enum"
+    },
+    "ui.side_nav_custom_pages_max": {
+      "category": "navigation",
+      "description": "Limit the Custom pages section, counting pins first. Set to 0 for unlimited pages.",
+      "pages": ["pages"],
+      "title": "Maximum custom pages in the side rail",
+      "value": 20,
+      "valueType": "int"
+    }
+  }
+}

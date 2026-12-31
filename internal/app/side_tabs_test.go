@@ -67,8 +67,9 @@ func (u *pageTabsUI) wantWidth(want int) {
 func TestSideTabsFollowTheSizeOfTheWindow(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.make("Audit", "Roadmap")
+	u.set("setting", domain.SideNavCustomPagesSetting, "value", "pinned_only")
 	u.set("page", "roadmap", "pinned", true)
-	u.wantSide(22, "1 Focus", "2 Panes", "8 Decisions", "Today", "NEW FROM AGENTS", "● Audit", "PINNED", "Roadmap")
+	u.wantSide(22, "1 Focus", "2 Panes", "8 Decisions", "Today", "NEW FROM AGENTS", "● Audit", "CUSTOM PAGES", "Roadmap")
 	u.want(" Tasks", "Focus", "Audit")
 
 	u.resize(132, 40)
@@ -144,6 +145,7 @@ func TestSideTabsKeys(t *testing.T) {
 	u.a.refreshCacheIfNeeded()
 	u.add("task", "t-1", map[string]any{"title": "Ship it", "status": "todo"})
 	u.mux.add("p-1", "One", "t-1", "needs_input")
+	u.set("setting", domain.SideNavCustomPagesSetting, "value", "pinned_only")
 	u.make("Audit", "Notes")
 
 	u.press("g", "\\", "k")
@@ -159,7 +161,7 @@ func TestSideTabsKeys(t *testing.T) {
 	if !u.get("page", "audit").BoolProp("pinned") {
 		t.Fatalf("p did not pin the page:\n%s", u.screen())
 	}
-	u.press("G", "k", "k", "x")               // past the head of the pinned pages
+	u.press("G", "k", "k", "x")               // past the head of Custom pages
 	u.press("g", "g", "j", "j", "j", "enter") // brand -> fold -> + New Pane -> 1 Focus
 	if u.a.ui.page != pageFocus || strings.Contains(u.side(22), "Notes") {
 		t.Fatalf("x did not close the tab, or enter did not open Focus:\n%s", u.screen())
@@ -198,23 +200,22 @@ func TestSideTabsKeysActOnTheirRow(t *testing.T) {
 	u.press("g", "\\")
 	u.a.sideTabs.Toggle(domain.PagesTask)
 	for _, row := range []string{"focus", "tasks", allPanes} {
-		for _, keys := range []string{"d", "e", "*", "g *", "#", "@", "x", "p", "n", "y y", "g M", "g K", "g r", "g b", "s", "a"} {
+		for _, keys := range []string{"e", "*", "g *", "#", "@", "x", "p", "n", "y y", "g M", "g K", "g r", "g b", "s", "a"} {
 			got := on(row, strings.Fields(keys)...)
 			if u.a.ui.hasOverlay() || !u.a.sideTabs.HasKeys() || behind() != before {
 				t.Fatalf("%s on %q did something:\n%s", keys, row, got)
 			}
 		}
 	}
-	if got := on("focus", "d"); !strings.Contains(got, "this row has no record") || !strings.Contains(got, "This row has no record") {
-		t.Errorf("d on a main page says nothing:\n%s", got)
+	on("focus", "d")
+	if !strings.Contains(u.get("setting", domain.HiddenPagesSetting).StringProp("value"), "focus") || behind() != before {
+		t.Errorf("d did not hide Focus independently of the task:\n%s", u.screen())
 	}
-
 	if got := on("task:t-2", "*"); !strings.Contains(got, "list of pages › task") || !u.get("task", "t-2").BoolProp("starred") {
 		t.Errorf("* and the inspector are not about the task of the row:\n%s", got)
 	}
 	on("page:audit", "d")
-	u.press("y")
-	if !u.get("page", "audit").BoolProp("archived") || behind() != before {
+	if rec := u.get("page", "audit"); !rec.BoolProp("hidden") || rec.BoolProp("archived") || behind() != before {
 		t.Errorf("d is not about the page of the row:\n%s", u.screen())
 	}
 }
@@ -225,6 +226,7 @@ func TestSideTabsKeysActOnTheirRow(t *testing.T) {
 func TestStepPageFollowsThePlaceOfTheTabs(t *testing.T) {
 	u := newSideTabsUI(t, 220, 40)
 	u.make("Audit", "Roadmap")
+	u.set("setting", domain.SideNavCustomPagesSetting, "value", "pinned_only")
 	u.set("page", "roadmap", "pinned", true)
 	for _, tc := range []struct{ place, want string }{ // at the top first, while Audit is still new
 		{domain.TabsAtTop, "roadmap audit"},
@@ -234,7 +236,7 @@ func TestStepPageFollowsThePlaceOfTheTabs(t *testing.T) {
 		u.set("setting", domain.TabsPlaceSetting, "value", place)
 		u.screen()
 		u.press("g", "9", "]")
-		for range 12 { // the pages of Bright without a number
+		for range len(domain.MorePages()) { // the pages of Bright without a number
 			if u.a.ui.onPage(pageCustom) {
 				break
 			}
@@ -277,6 +279,7 @@ func TestStepPageVisitsEveryRowOnce(t *testing.T) {
 			u := newSideTabsUI(t, 180, 60)
 			u.set("setting", domain.NestedPaneNavSetting, "value", false)
 			u.make("Audit", "Roadmap")
+			u.set("setting", domain.SideNavCustomPagesSetting, "value", "pinned_only")
 			u.set("page", "roadmap", "pinned", true)
 			u.set("setting", "ui.pinned_pages", "value", tc.pins)
 			u.set("setting", domain.WhatsNewOwnPageSetting, "value", tc.ownPage)
@@ -306,7 +309,7 @@ func TestStepPageVisitsEveryRowOnce(t *testing.T) {
 			}
 			u.a.openWhatsNew()
 			u.a.toggleSideGroup(groupTarget + domain.PagesPinned)
-			if got := u.lit(22); len(got) != 1 || strings.Contains(tc.pins, "whatsnew") != strings.Contains(got[0], "PINNED") {
+			if got := u.lit(22); len(got) != 1 || !strings.Contains(got[0], "What's new") {
 				t.Errorf("with the group closed %q is lit", got)
 			}
 		})

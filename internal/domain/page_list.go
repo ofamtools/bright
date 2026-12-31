@@ -3,20 +3,26 @@ package domain
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
 
 // Settings of the list of pages at the side.
 const (
-	TabsPlaceSetting      = "ui.tabs_place"
-	SideTabsOpenSetting   = "ui.side_tabs_open_from"
-	SideTabsFoldSetting   = "ui.side_tabs_fold_from"
-	SideTabsWidthSetting  = "ui.side_tabs_width"
-	SideTabsWideSetting   = "ui.side_tabs_wide"
-	SideTabsMiddleSetting = "ui.side_tabs_middle"
-	SideTabsSmallSetting  = "ui.side_tabs_small"
-	ZoomCoversSetting     = "ui.zoom_covers"
+	PagesPageSetting             = "ui.pages_page"
+	PagesViewModeSetting         = "ui.pages_view_mode"
+	HiddenPagesSetting           = "ui.hidden_pages"
+	SideNavCustomPagesSetting    = "ui.side_nav_custom_pages"
+	SideNavCustomPagesMaxSetting = "ui.side_nav_custom_pages_max"
+	TabsPlaceSetting             = "ui.tabs_place"
+	SideTabsOpenSetting          = "ui.side_tabs_open_from"
+	SideTabsFoldSetting          = "ui.side_tabs_fold_from"
+	SideTabsWidthSetting         = "ui.side_tabs_width"
+	SideTabsWideSetting          = "ui.side_tabs_wide"
+	SideTabsMiddleSetting        = "ui.side_tabs_middle"
+	SideTabsSmallSetting         = "ui.side_tabs_small"
+	ZoomCoversSetting            = "ui.zoom_covers"
 
 	TabsAtSide = "side"
 	TabsAtTop  = "top"
@@ -34,7 +40,8 @@ const (
 	PagesMain   = "main"
 	PagesTask   = "task"
 	PagesNew    = "new"
-	PagesPinned = "pinned"
+	PagesPinned = "pinned" // stable key for Custom pages in saved orders and closed groups
+	pagesAway   = "away"   // routed to the restoration picker by PageOrder.Lay
 )
 
 // BuiltinPage is a page that comes with Bright. Key is the number of a main page, Token the
@@ -43,6 +50,11 @@ type BuiltinPage struct {
 	ID, Key, Title     string
 	Token, Icon, Color string
 	Hint, Setting      string
+}
+
+// Visible reports whether the page is enabled for navigation, independently of its pin.
+func (p BuiltinPage) Visible(off []string, on func(id string) bool) bool {
+	return !slices.Contains(off, p.ID) && !slices.Contains(off, cmp.Or(p.Token, p.ID)) && (p.Setting == "" || on(p.Setting))
 }
 
 // MainPages are the numbered pages.
@@ -67,6 +79,7 @@ const WritesPageSetting = "ui.writes_page"
 func MorePages() []BuiltinPage {
 	return []BuiltinPage{
 		{Token: "dashboard", ID: "dashboard", Title: "Dashboard", Icon: "◈", Color: "teal", Hint: "Gauges, agent tasks, questions, tasks, panes, pipelines, links and helpers on one page", Setting: DashboardPageSetting},
+		{Token: "pages", ID: "pages", Title: "Pages", Icon: "▤", Color: "cyan", Hint: "Browse, pin, hide and restore built-in and custom pages", Setting: PagesPageSetting},
 		{Token: "replay", ID: "replay", Title: "Replay", Icon: "▶", Color: "emerald", Hint: "Prompt Replay Player & Checklist Editor (g R)"},
 		{Token: "activity", ID: "activity", Title: "Activity", Icon: "≡", Color: "cyan", Hint: "Unified Chronological Activity & Background History (g x)"},
 		{Token: "prompts", ID: "prompts", Title: "Prompts", Icon: "✦", Color: "violet", Hint: "Saved Prompts & Summarize Templates (g S)"},
@@ -176,6 +189,13 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 			main[i].Title = "Questions"
 		}
 	}
+	// A displaced numbered page can still be brought into the list with a pin.
+	for _, p := range MainPages() {
+		if slices.Contains(pins, p.ID) && !slices.ContainsFunc(main, func(m BuiltinPage) bool { return p.ID == m.ID }) {
+			p.Key = ""
+			pinned = append(pinned, p)
+		}
+	}
 	for _, p := range MorePages() {
 		if slices.ContainsFunc(main, func(m BuiltinPage) bool { return m.ID == p.ID }) {
 			continue
@@ -186,14 +206,10 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 		}
 		if p.ID == "coordination" && on(WorkPageSetting) {
 			p.Title = "Work"
-			if !shown {
-				p.ID = "worktrees"
-			}
-			shown = true
 		}
 		switch {
 		case !shown:
-		case p.Token == "dashboard" || p.Token == "today" || p.Token == "coordination" || p.Token == "branches" || p.Token == "flat_branches" || p.Token == "release_timing" || p.Token == "undo_tree" || p.Token == "prs" || p.Token == "noise" && on(PullsPageSetting):
+		case p.Token == "dashboard" || p.Token == "pages" || p.Token == "today" || p.Token == "coordination" || p.Token == "branches" || p.Token == "flat_branches" || p.Token == "release_timing" || p.Token == "undo_tree" || p.Token == "prs" || p.Token == "noise" && on(PullsPageSetting):
 			main = append(main, p)
 		case p.Token == "lanes" && on(LanesOwnPageSetting):
 			main = append(main, p)
@@ -217,6 +233,7 @@ type PageRow struct {
 	Icon    string `json:"icon,omitempty"`
 	Key     string `json:"key,omitempty"`
 	Token   string `json:"pin,omitempty"` // the name of its pin
+	Pinned  bool   `json:"pinned,omitempty"`
 	Sign    string `json:"sign,omitempty"`
 	Working int    `json:"working,omitempty"`
 	Waiting int    `json:"waiting,omitempty"`
@@ -244,13 +261,69 @@ type PageListInput struct {
 	Keep            time.Duration
 	NewTabs         bool
 	Here, Reading   string
+	CustomMode      string
+	CustomMax       int
+	pins            []string
+	away            []PageRow
+	savedAway       map[string]bool
+}
+
+// ConfigureNavigation resolves settings once, from the same snapshot as the pages.
+// Remember disabled rows for restoration even when no longer eligible for the rail.
+func (in *PageListInput) ConfigureNavigation(pins []string, value func(string) string) {
+	in.pins = pins
+	in.CustomMode = value(SideNavCustomPagesSetting)
+	n, err := strconv.Atoi(value(SideNavCustomPagesMaxSetting))
+	if err != nil || n < 0 {
+		n = 20
+	}
+	in.CustomMax = n
+	if value(TabsPlaceSetting) == TabsAtTop {
+		in.CustomMode, in.CustomMax = "pinned_only", 0
+	}
+	off := PinTokens(value(HiddenPagesSetting))
+	on := func(id string) bool { return value(id) != "false" }
+	in.away = nil
+	for _, p := range append(MainPages(), MorePages()...) {
+		if !p.Visible(off, on) {
+			in.away = append(in.away, PageRow{Group: pagesAway, Kind: "builtin", ID: p.ID, Token: p.Token, Title: p.Title, Icon: p.Icon, Pinned: slices.Contains(pins, cmp.Or(p.Token, p.ID))})
+		}
+	}
+	// Saved hidden rows cannot consume a slot ahead of a visible page.
+	in.savedAway = nil
+	if on(PageOwnOrderSetting) {
+		in.savedAway = ParsePageOrder(value(PageOrderSetting)).customPagesAway()
+	}
+	for _, rec := range in.Pages {
+		if (rec.BoolProp("hidden") || in.savedAway[rec.ID]) && !rec.BoolProp("archived") {
+			in.away = append(in.away, customRow(pagesAway, rec, in.NewTabs))
+		}
+	}
+}
+
+// OrderRows includes the restoration picker entries alongside the visible pages.
+func (in PageListInput) OrderRows() []PageRow {
+	return append(PageList(in), in.away...)
 }
 
 // PageList is the list of pages in the order in which it is shown.
 func PageList(in PageListInput) []PageRow {
 	rows := make([]PageRow, 0, len(in.Main)+len(in.Pinned)+16)
-	for _, p := range in.Main {
+	// Both sets belong in the same section; the pin is an attribute of a row.
+	seen := make(map[string]bool, len(in.Main)+len(in.Pinned))
+	for _, row := range in.away {
+		if row.Kind == "builtin" {
+			seen[RowName(row)] = true
+		}
+	}
+	for i, p := range slices.Concat(in.Main, in.Pinned) {
+		token := cmp.Or(p.Token, p.ID)
+		if seen[token] {
+			continue
+		}
+		seen[token] = true
 		row := PageRow{Group: PagesMain, Kind: "builtin", ID: p.ID, Title: p.Title, Icon: p.Icon, Key: p.Key, Token: p.Token}
+		row.Pinned = i >= len(in.Main) || slices.Contains(in.pins, RowName(row))
 		switch p.ID {
 		case "agents":
 			row.Working, row.Waiting = countPanes(in.Panes, func(PaneWork) bool { return true })
@@ -271,20 +344,45 @@ func PageList(in PageListInput) []PageRow {
 			rows = append(rows, taskRows(in)...)
 		}
 	}
-	rows = append(rows, newPageRows(in)...)
-	for _, p := range in.Pinned {
-		if !slices.ContainsFunc(in.Main, func(m BuiltinPage) bool { return m.ID == p.ID }) {
-			rows = append(rows, PageRow{Group: PagesPinned, Kind: "builtin", ID: p.ID, Title: p.Title, Icon: p.Icon, Token: p.Token})
-		}
+	fresh := newPageRows(in)
+	rows = append(rows, fresh...)
+	rows = append(rows, customPageRows(in, fresh)...)
+	return rows
+}
+
+// PageVisible reports whether a custom page is available for navigation.
+func PageVisible(rec Record) bool {
+	return !rec.BoolProp("hidden") && !rec.BoolProp("archived")
+}
+
+// customPageRows fills the optional section only after reserving the agent tabs.
+func customPageRows(in PageListInput, fresh []PageRow) []PageRow {
+	if in.CustomMode != "pinned_only" && in.CustomMode != "pinned_then_recent" {
+		return nil
 	}
-	var pins []Record
+	seen := make(map[string]bool, len(fresh))
+	for _, row := range fresh {
+		seen[row.ID] = true
+	}
+	var pins, recent []Record
 	for _, rec := range in.Pages {
+		if seen[rec.ID] || in.savedAway[rec.ID] || !PageVisible(rec) {
+			continue
+		}
 		if rec.BoolProp("pinned") {
 			pins = append(pins, rec)
+		} else if in.CustomMode == "pinned_then_recent" {
+			recent = append(recent, rec)
 		}
 	}
 	SortPinnedPages(pins)
-	for _, rec := range pins {
+	slices.SortFunc(recent, func(a, b Record) int { return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(a.ID, b.ID)) })
+	pages := append(pins, recent...)
+	if in.CustomMax > 0 {
+		pages = pages[:min(in.CustomMax, len(pages))]
+	}
+	rows := make([]PageRow, 0, len(pages))
+	for _, rec := range pages {
 		rows = append(rows, customRow(PagesPinned, rec, in.NewTabs))
 	}
 	return rows
@@ -298,7 +396,7 @@ func SortPinnedPages(pages []Record) {
 }
 
 func customRow(group string, rec Record, signs bool) PageRow {
-	row := PageRow{Group: group, Kind: "page", ID: rec.ID, Title: cmp.Or(rec.Title(), rec.ID), Icon: "▤", Token: "page:" + rec.ID}
+	row := PageRow{Group: group, Kind: "page", ID: rec.ID, Title: cmp.Or(rec.Title(), rec.ID), Icon: "▤", Token: "page:" + rec.ID, Pinned: rec.BoolProp("pinned")}
 	if signs {
 		row.Sign = PageSign(rec)
 	}
@@ -313,7 +411,7 @@ func newPageRows(in PageListInput) []PageRow {
 	var pages []Record
 	for _, rec := range in.Pages {
 		_, shown := PageTabUntil(rec, in.Now, in.Keep)
-		if !rec.BoolProp("pinned") && (shown || rec.ID == in.Here && !PageNewsAt(rec).IsZero()) {
+		if !in.savedAway[rec.ID] && PageVisible(rec) && !rec.BoolProp("pinned") && (shown || rec.ID == in.Here && !PageNewsAt(rec).IsZero()) {
 			pages = append(pages, rec)
 		}
 	}

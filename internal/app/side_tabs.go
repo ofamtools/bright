@@ -183,7 +183,7 @@ func (a *App) pageRows() []domain.PageRow { return a.pageLayout().Rows() }
 // listedPages are the pages of the list in Bright's own order. The titles of the tasks are only
 // looked up while that group is open.
 func (a *App) listedPages() []domain.PageRow {
-	return domain.PageList(a.pageListInput(a.sideCounts(), a.sideTabs.IsOpen(domain.PagesTask)))
+	return a.pageListInput(a.sideCounts(), a.sideTabs.IsOpen(domain.PagesTask)).OrderRows()
 }
 
 func (a *App) sideCounts() domain.PageListInput {
@@ -205,6 +205,7 @@ func (a *App) pageListInput(in domain.PageListInput, tasks bool) domain.PageList
 	in.Wants, in.NewWants = a.ui.wantCounts()
 	pins := a.ui.pinnedPageTokens()
 	in.Main, in.Pinned = domain.ListedPages(pins, func(id string) bool { return a.ui.settingBool(id, true) })
+	in.ConfigureNavigation(pins, func(id string) string { return a.ui.settingValue(id, "") })
 	if !a.ui.sideTabsOn() {
 		domain.SortAsPinned(in.Pinned, pins)
 	}
@@ -318,9 +319,9 @@ func (a *App) currentSideRow(pages []domain.PageRow) string {
 func sideTopTab(p domain.PageRow) (topTab, bool) {
 	switch p.Kind {
 	case "page":
-		return topTab{id: pageCustom, customID: p.ID, label: p.Title, pinned: true, sign: p.Sign}, true
+		return topTab{id: pageCustom, customID: p.ID, label: p.Title, pinned: p.Pinned, sign: p.Sign}, true
 	case "builtin":
-		return topTab{id: pageID(p.ID), num: p.Key, label: p.Title, pinned: p.Token != ""}, true
+		return topTab{id: pageID(p.ID), num: p.Key, label: p.Title, pinned: p.Pinned}, true
 	}
 	return topTab{}, false
 }
@@ -365,6 +366,8 @@ func (a *App) sideTabsFacts() map[string]string {
 	}
 	if target := a.sideTabs.Row(); target == brandTarget {
 		facts["tabsRow"] = "brand"
+	} else if target == hiddenTarget {
+		facts["tabsRow"] = "hidden"
 	} else if target == foldTarget {
 		facts["tabsRow"] = "fold"
 	} else if target == pagesAccordionTarget {
@@ -762,25 +765,11 @@ func (a *App) toggleSideGroup(target string) dispatch.Result {
 }
 
 func (a *App) pinSideTab(target string) dispatch.Result {
-	if row, ok := a.sideRowOf(target); ok && a.ui.ownPageOrder() {
+	if row, ok := a.sideRowOf(target); ok && (row.page.Kind == "page" || row.page.Kind == "builtin") {
 		a.saveMove()
 		return dispatch.Result{Message: a.pinOwnTab(row)}
 	}
-	for _, row := range a.sideRows() {
-		if row.target != target || row.page.Token == "" {
-			continue
-		}
-		if row.page.From == domain.PagesMain {
-			break
-		}
-		_, msg, err := a.togglePinPage(row.page.Token)
-		if err != nil {
-			a.ui.setStatus(err.Error(), true)
-			return dispatch.Result{}
-		}
-		return dispatch.Result{Message: msg}
-	}
-	return dispatch.Result{Message: "Only new and pinned pages can be pinned here. The main pages are always in the list"}
+	return dispatch.Result{}
 }
 
 func (a *App) closeSideTab(target string) dispatch.Result {

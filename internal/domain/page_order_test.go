@@ -163,7 +163,7 @@ func TestPageOrderNumbers(t *testing.T) {
 	rows = slices.Insert(rows, 1, PageRow{Group: PagesMain, Kind: "builtin", ID: "walker", Token: "walker", Title: "Walker"})
 	l = o.Lay(rows)
 	l.Number(allOpen)
-	if got := keys(l); !strings.HasPrefix(got, "focus1 feed2 agents3") || !strings.HasSuffix(got, "roadmap walker") {
+	if got := keys(l); !strings.HasPrefix(got, "focus1 feed2 agents3") || !strings.HasSuffix(got, "walker audit roadmap") {
 		t.Errorf("with a new page of a release: %s", got)
 	}
 	o = ParsePageOrder("feed")

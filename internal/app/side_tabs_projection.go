@@ -132,7 +132,7 @@ func (a *App) planSideFrame(in domain.PageListInput, view domain.PageOrderView, 
 		out.layout = *held
 	} else {
 		in = a.pageListInput(in, tasks)
-		out.layout = view.Layout(domain.PageList(in))
+		out.layout = view.Layout(in.OrderRows())
 		// An expiry can change the list or a badge without a write.
 		expire := func(t time.Time) {
 			if t.After(in.Now) && (out.until.IsZero() || t.Before(out.until)) {
