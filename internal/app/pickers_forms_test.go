@@ -569,21 +569,6 @@ func TestCreateRecordFormFollowsSchema(t *testing.T) {
 	}
 }
 
-func TestPromptPaneShowsHumanTitle(t *testing.T) {
-	h := newUI(t)
-	if _, err := h.st.Create(context.Background(), "pane", "pane-x1", map[string]any{"title": "Main workspace"}); err != nil {
-		t.Fatal(err)
-	}
-	h.focus("pane", "pane-x1")
-	h.press("r")
-	if h.a.ui.overlay != overlayInput || !h.a.dialogOpen() {
-		t.Fatalf("overlay = %q, want text input", h.a.ui.overlay)
-	}
-	if got := dialogTitle(h.a); !strings.Contains(got, "Main workspace") || strings.Contains(got, "pane-x1") {
-		t.Errorf("prompt title = %q, want the pane's human title only", got)
-	}
-}
-
 // --- AC-4: Command Palette ---
 
 func TestPaletteRelationAddNeedsNoTypedIDs(t *testing.T) {

@@ -570,16 +570,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		if strings.TrimSpace(domain.FormatValue(args["text"])) != "" && strings.TrimSpace(domain.FormatValue(args["id"])) != "" {
 			break
 		}
-		if !ok {
+		if ok && rec.Kind == "pane" {
+			a.startReply(rec)
 			return
 		}
-		a.openInputDialog("Prompt Pane "+rec.Title(), "Enter prompt to send to live PTY", "", func(val string) {
-			if strings.TrimSpace(val) == "" {
-				return
-			}
-			a.runAction("pane.send", map[string]any{"id": rec.ID, "text": val})
-		})
-		return
 
 	case "pane.assign_task":
 		if !ok || rec.Kind != "pane" {

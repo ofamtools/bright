@@ -11,6 +11,8 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/dashboard"
+	"ofam.dev/mabuchii/internal/page/dashboard/board"
 	"ofam.dev/mabuchii/internal/page/data"
 	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/page/reply"
@@ -132,6 +134,68 @@ func TestReplyBoxOpensBelowItsThreadOnEveryPage(t *testing.T) {
 				t.Errorf("after sending: page=%s cursor on %s, want %s", a.ui.page, rec.Ref(), id)
 			}
 		})
+	}
+}
+
+// dashboardPane is the Dashboard with the cursor on its only pane.
+func dashboardPane(t *testing.T) (*hubUI, domain.Record) {
+	t.Helper()
+	u := newHub(t, 200, 50)
+	u.mux.add("pane-0", "Agent 0", "", "idle")
+	u.add("pane", "pane-0", map[string]any{"title": "Agent 0", "harness": "claude"})
+	if err := u.a.runAction("ui.page.dashboard", nil); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		u.a.tell(pageDashboard, dashboard.Act("focus_list", board.Panes))
+		got := u.screen()
+		if rec, _ := u.a.focusedRecord(); rec.ID == "pane-0" && strings.Contains(got, "Agent 0") {
+			return u, rec
+		}
+	}
+	t.Fatalf("the cursor never gets to the pane:\n%s", u.screen())
+	return nil, domain.Record{}
+}
+
+func TestReplyToAPaneOpensTheSameBox(t *testing.T) {
+	for _, tc := range []struct {
+		name, place string
+		over        overlayKind
+	}{
+		{"row", replyDocked + string(pageDashboard), overlayNone},
+		{"card", replyInCard, overlayCard},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u, rec := dashboardPane(t)
+			if tc.over == overlayCard {
+				u.a.openCardModal(rec)
+			}
+			u.press("r")
+			u.a.reply.Tick(time.Now().Add(time.Second))
+			got := u.screen()
+			if to, _ := u.a.reply.Target(); to.Thread != rec.Ref() || to.Place != tc.place || !u.a.replyFocused() || u.a.ui.overlay != tc.over {
+				t.Fatalf("box %+v, typing %v, overlay %q", to, u.a.replyFocused(), u.a.ui.overlay)
+			}
+			if !strings.Contains(got, "REPLY  to ▸ Agent 0") {
+				t.Fatalf("the box is not in view:\n%s", got)
+			}
+			typeText(u.a, "go on")
+			u.press("enter")
+			if want := []string{"pane-0|go on"}; !slices.Equal(u.mux.sent, want) || u.a.reply.Editing() || u.a.ui.overlay != tc.over {
+				t.Errorf("sent %v, want %v; still typing %v, overlay %q", u.mux.sent, want, u.a.reply.Editing(), u.a.ui.overlay)
+			}
+		})
+	}
+}
+
+func TestReplyToAPaneThatExitedSpawnsOne(t *testing.T) {
+	u, rec := dashboardPane(t)
+	u.mux.panes[0].Alive, u.mux.panes[0].Status = false, "exited"
+	u.a.startReply(rec)
+	typeText(u.a, "carry on")
+	u.press("enter")
+	if len(u.mux.sent) != 0 || len(u.mux.spawned) != 1 || u.mux.spawned[0].Harness != "claude" {
+		t.Errorf("sent %v, spawned %+v, want one new claude", u.mux.sent, u.mux.spawned)
 	}
 }
 

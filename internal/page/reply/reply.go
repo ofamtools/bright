@@ -132,8 +132,13 @@ func (b *Box) Under(thread domain.Ref) bool { return b.open && b.target.Thread =
 // Editing is true while the box takes the typed text.
 func (b *Box) Editing() bool { return b.editing }
 
+// Clear forgets the text, and the draft that a box closed before it was sent has kept.
+func (b *Box) Clear() {
+	b.text.Clear()
+	delete(b.drafts, b.target.Thread)
+}
+
 func (b *Box) Text() string                          { return b.text.String() }
-func (b *Box) Clear()                                { b.text.Clear() }
 func (b *Box) Type(r rune)                           { b.text.TypeRune(r) }
 func (b *Box) Insert(s string)                       { b.text.InsertText(s) }
 func (b *Box) ReplaceBeforeCaret(back int, s string) { b.text.ReplaceBeforeCaret(back, s) }

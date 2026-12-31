@@ -85,12 +85,12 @@ func TestRecordSetAndPaneSendRespectSuppliedArgs(t *testing.T) {
 		t.Fatalf("task title = %q, want After Title", got.StringProp("title"))
 	}
 
-	// pane.send with explicit text does not open the blank prompt input dialog.
+	// pane.send with explicit text does not open the empty reply box.
 	paneRec, _ := st.Create(ctx, "pane", "pane-ssot-send", map[string]any{"title": "Target Pane", "harness": "claude"})
 	a.executeActionForTarget("pane.send", map[string]any{
 		"id": paneRec.ID, "text": "pre-supplied text",
 	}, paneRec, true)
-	if a.ui.overlay == overlayInput {
-		t.Fatal("expected pane.send with explicit text not to open blank input dialog")
+	if a.replyFocused() {
+		t.Fatal("expected pane.send with explicit text not to open the empty reply box")
 	}
 }

@@ -140,7 +140,6 @@ func CycleCardView(r domain.Record) page.Command {
 	return page.Command{Name: "cycle_key:" + cardViewKey(r)}
 }
 func ExpandAll() page.Command                  { return page.Command{Name: "expand_all"} }
-func Compose() page.Command                    { return page.Command{Name: "compose"} }
 func ResetAfterSubmit() page.Command           { return page.Command{Name: "reset_after_submit"} }
 func ResetPaneTurn(paneID string) page.Command { return page.Command{Name: "reset_turn:" + paneID} }
 func SetPaneTurn(paneID string, off int) page.Command {

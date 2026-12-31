@@ -216,8 +216,8 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			return refuse("No pane belongs to this")
 		}
 		pane, ok := s.Current(domain.Ref{Kind: "pane", ID: row.Pane})
-		if !ok || !s.PaneAlive(row.Pane) {
-			return refuse("The pane of this has ended")
+		if !ok {
+			return refuse("The pane of this is gone")
 		}
 		return []page.Effect{page.Reply{Record: pane}}
 	case "cancel":
