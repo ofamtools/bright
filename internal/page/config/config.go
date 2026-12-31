@@ -6,6 +6,7 @@ import (
 	"cmp"
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -43,6 +44,7 @@ type Page struct {
 	matcher        domain.FilterMatcher
 	highlight      bool
 	offLimits      domain.OffLimits
+	stateSeq       int
 }
 
 type tab struct {
@@ -80,12 +82,24 @@ func newPage() *Page {
 	}
 	p.host = declarative.New(declarative.Spec{
 		View: view, Arrange: presenter.NewList, MinW: 30, MinH: 10, Chrome: 5, Stays: true,
-		Read: p.read, Do: p.do,
+		Stamp: p.stamp, Read: p.read, Do: p.do,
 		Painters: map[string]declarative.Painter{
 			"tabs": p.paintTabs, "header": p.paintHeader, "cells": p.paintCells,
 		},
 	})
 	return p
+}
+
+func (p *Page) stamp(s page.Snapshot) string {
+	t := tabs()[p.tab]
+	ver, mode := int64(0), ""
+	if s != nil {
+		ver = page.Version(s)
+		mode = searchbox.Mode(s, t.kind).ID
+	}
+	return fmt.Sprintf("%d|%d|%d|%q|%s|%d|%d|%d|%q|%s|%s",
+		ver, p.stateSeq, p.tab, p.categoryFilter, p.scopeOverride, p.colIdx,
+		p.lastW, p.lastH, p.search.Text(), mode, p.shown.String())
 }
 
 // Tab is the command that shows the tab at index.
@@ -143,6 +157,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 			p.show(i)
 			p.search.Return(k.Search)
 			p.shown = k.Shown
+			p.stateSeq++
 			p.host.Resume(raw, s)
 			return
 		}
@@ -150,6 +165,9 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 }
 
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	if _, isSettle := in.(page.Settle); !isSettle {
+		p.stateSeq++
+	}
 	switch in := in.(type) {
 	case page.Command:
 		switch in.Name {

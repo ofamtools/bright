@@ -42,7 +42,7 @@ type Page struct {
 	boards                  []domain.WorkBoard
 	repoID, problem         string
 	loaded, allDone, tabbed bool
-	width                   int
+	width, dataSeq          int
 	back                    json.RawMessage
 	wake                    time.Time
 	ruler                   *render.Screen
@@ -69,7 +69,7 @@ func (p *Page) ensure() *declarative.Host {
 	p.ruler = render.NewScreen(1, 1)
 	p.host = declarative.New(declarative.Spec{
 		View: view, Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true, MinW: 40, MinH: 9, Chrome: 8, Margin: true,
-		Read: p.read, Do: p.do,
+		Stamp: p.stamp, Read: p.read, Do: p.do,
 		Painters: map[string]declarative.Painter{
 			"dots": func(at declarative.Place) {
 				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
@@ -80,6 +80,18 @@ func (p *Page) ensure() *declarative.Host {
 		},
 	})
 	return p.host
+}
+
+func (p *Page) stamp(s page.Snapshot) string {
+	ver, search, mode, tick := int64(0), "", "", int64(0)
+	if s != nil {
+		ver = page.Version(s)
+		search = strings.TrimSpace(s.Search())
+		mode = searchbox.Mode(s, "*").ID
+		tick = s.Now().Unix() / 5
+	}
+	return fmt.Sprintf("%d|%d|%s|%t|%t|%q|%t|%d|%q|%s|%d",
+		ver, p.dataSeq, p.repoID, p.allDone, p.loaded, p.problem, p.tabbed, p.width, search, mode, tick)
 }
 
 func (p *Page) WakeAt() time.Time                                { return p.wake }
@@ -101,6 +113,7 @@ func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
 	}
 	if page.ReadKept(raw, &k) {
 		p.repoID, p.allDone, p.back = k.Repo, k.AllDone, slices.Clone(raw)
+		p.dataSeq++
 	}
 }
 func (p *Page) board() (domain.WorkBoard, int) {
@@ -182,6 +195,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	case page.ReadingBoards:
 		p.wake = time.Time{}
 	case page.ShowBoards:
+		p.dataSeq++
 		p.wake, p.loaded, p.problem = s.Now().Add(refreshEvery), true, ""
 		if in.Err != nil {
 			p.problem = in.Err.Error()

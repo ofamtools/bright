@@ -55,6 +55,7 @@ type Page struct {
 	schemaOpen        bool                               // inline schema inspector drawer open
 	pendingQueryField string
 	pendingQueryOp    string
+	stateSeq          int
 }
 
 // Spec registers the page.
@@ -276,6 +277,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	if _, isSettle := in.(page.Settle); !isSettle {
+		p.stateSeq++
+	}
 	switch in := in.(type) {
 	case page.SideNavSelect:
 		p.selectSideNav(in, s)

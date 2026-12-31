@@ -29,7 +29,10 @@ const (
 	InstallHint = "Install cloudflared for a zero-config public HTTPS tunnel: brew install cloudflared"
 )
 
-var tryCloudflareRE = regexp.MustCompile(`https://[a-zA-Z0-9-]+\.trycloudflare\.com`)
+var (
+	tryCloudflareRE   = regexp.MustCompile(`https://[a-zA-Z0-9-]+\.trycloudflare\.com`)
+	tailscaleFunnelRE = regexp.MustCompile(`https://[a-zA-Z0-9.-]+\.ts\.net(?::\d+)?`)
+)
 
 // StartOptions configures a new ephemeral share session.
 type StartOptions struct {
@@ -359,12 +362,11 @@ func startTailscaleFunnel(runCtx, waitCtx context.Context, st *store.Store, bin,
 	if err := cmd.Start(); err != nil {
 		return "", fmt.Errorf("start tailscale funnel: %w", err)
 	}
-	tsRE := regexp.MustCompile(`https://[a-zA-Z0-9.-]+\.ts\.net(?::\d+)?`)
 	urlCh := make(chan string, 1)
 	scan := func(r io.Reader) {
 		sc := bufio.NewScanner(r)
 		for sc.Scan() {
-			if match := tsRE.FindString(sc.Text()); match != "" {
+			if match := tailscaleFunnelRE.FindString(sc.Text()); match != "" {
 				select {
 				case urlCh <- match:
 				default:

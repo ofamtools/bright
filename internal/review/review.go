@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -273,7 +272,7 @@ func CreateIgnoreRule(ctx context.Context, st *store.Store, args map[string]any)
 		return domain.Record{}, false, errors.New("pattern is required")
 	}
 	if matchKind == dedup.MatchKindRegex {
-		if _, err := regexp.Compile(pattern); err != nil {
+		if _, err := domain.CompileRegex(pattern); err != nil {
 			return domain.Record{}, false, fmt.Errorf("invalid regex pattern %q: %w", pattern, err)
 		}
 	}

@@ -82,7 +82,7 @@ func (p *Page) initHosts() {
 	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, true }
 	p.host = declarative.New(declarative.Spec{
 		View: parts["page"], Arrange: presenter.NewList, MinW: 24, MinH: 8,
-		Read: p.readPage, Do: noop,
+		Stamp: p.stampPage, Read: p.readPage, Do: noop,
 		Painters: map[string]declarative.Painter{
 			"workspace": p.paintWorkspace,
 			"sidebar":   p.paintSidebar,
@@ -90,12 +90,12 @@ func (p *Page) initHosts() {
 	})
 	p.emptySlotHost = declarative.New(declarative.Spec{
 		View: parts["empty_slot"], Arrange: presenter.NewList,
-		Read: p.readEmptySlot, Do: noop,
+		Stamp: p.stampEmptySlot, Read: p.readEmptySlot, Do: noop,
 		Painters: map[string]declarative.Painter{"empty_hit": p.paintEmptyHit},
 	})
 	p.sidebarHost = declarative.New(declarative.Spec{
 		View: parts["sidebar"], Arrange: presenter.NewList, Margin: true,
-		Read: p.readSidebar, Do: func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false },
+		Stamp: p.stampSidebar, Read: p.readSidebar, Do: func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false },
 		Painters: map[string]declarative.Painter{
 			"inline_dots":  p.paintInlineDots,
 			"artifact_hit": p.paintArtifactHit,
@@ -103,19 +103,85 @@ func (p *Page) initHosts() {
 	})
 	p.sideDockHost = declarative.New(declarative.Spec{
 		View: parts["side_dock"], Arrange: presenter.NewList,
-		Read: p.readSideDock, Do: noop,
+		Stamp: p.stampSideDock, Read: p.readSideDock, Do: noop,
 		Painters: map[string]declarative.Painter{"side_dock_hit": p.paintSideDockHit},
 	})
 	p.focusListHost = declarative.New(declarative.Spec{
 		View: parts["focus_list"], Arrange: presenter.NewList,
-		Read: p.readFocusList, Do: noop,
+		Stamp: p.stampFocusList, Read: p.readFocusList, Do: noop,
 		Painters: map[string]declarative.Painter{"focus_list_ind": p.paintFocusListInd},
 	})
 	p.dockHost = declarative.New(declarative.Spec{
 		View: parts["dock"], Arrange: presenter.NewList,
-		Read: p.readDock, Do: noop,
+		Stamp: p.stampDock, Read: p.readDock, Do: noop,
 		Painters: map[string]declarative.Painter{"dock_hit": p.paintDockHit},
 	})
+}
+
+func (p *Page) stampPage(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s)
+	}
+	return fmt.Sprintf("%d %d %d %t %q %t %d %t %d %q %t %q",
+		ver, p.drawW, p.drawH, p.drawLive, p.task, p.zoomed,
+		p.pane, p.sidebar, p.sideDockOverride, p.sideDockScope, p.sideDockFocus, p.stay)
+}
+
+func (p *Page) stampEmptySlot(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s, "setting")
+	}
+	return fmt.Sprintf("%d %s %t %t", ver, p.emptySlot.stamp(), p.sidebar, p.sideDockFocus)
+}
+
+func (p *Page) stampSidebar(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s)
+	}
+	return fmt.Sprintf("%d %s %s %d %d %t %d",
+		ver, p.sidebarPane.Record.ID, p.sidebarPane.Task, p.sidebarH, p.lastH, p.sidebar, p.pane)
+}
+
+func (p *Page) stampSideDock(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s, "binding", "setting")
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d|%d|%t|%s|%s|%d", ver, p.sideDockCount, p.sideDockFocused, p.sideDockOverflow, p.sideDockScopeMode, len(p.sideDockRows))
+	for _, r := range p.sideDockRows {
+		fmt.Fprintf(&b, "|%s:%t:%t:%t:%s:%s:%s:%s", r.item.rec.ID, r.selected, r.focused, r.item.starred, r.item.glyph, r.item.title, r.item.tag, r.item.preview)
+	}
+	return b.String()
+}
+
+func (p *Page) stampFocusList(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s, "task")
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d|%d", ver, len(p.focusListRows))
+	for _, r := range p.focusListRows {
+		fmt.Fprintf(&b, "|%d:%s:%s:%t:%t:%t:%s:%s:%s:%s:%t",
+			r.idx, r.pane.Record.ID, r.pane.Task, r.active, r.focused, r.starred,
+			r.item.glyph, r.item.name, r.item.status, r.counter, r.over)
+	}
+	return b.String()
+}
+
+func (p *Page) stampDock(_ page.Snapshot) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d", len(p.dockItems))
+	for _, it := range p.dockItems {
+		fmt.Fprintf(&b, "|%d:%s:%s:%s:%s",
+			it.idx, it.pane.Record.ID, it.pane.Record.StringProp("runStatus"),
+			domain.WaitingMark(it.pane.Record), title(it.pane))
+	}
+	return b.String()
 }
 
 func addHit(c page.Canvas, r render.Rect, kind, id string, index int) {
@@ -259,6 +325,10 @@ func (p *Page) readEmptySlot(s page.Snapshot) declarative.Reading {
 }
 
 func (sp emptySlotSpec) slotIdx() int { return sp.idx }
+
+func (sp emptySlotSpec) stamp() string {
+	return fmt.Sprintf("%d %t %t %t %d %t", sp.idx, sp.active, sp.wholeScreen, sp.onlyActive, sp.h, sp.live)
+}
 
 func (sp emptySlotSpec) reading(sidebar, sideDockFocus bool) declarative.Reading {
 	focused := sp.active && sp.live && !sidebar && !sideDockFocus

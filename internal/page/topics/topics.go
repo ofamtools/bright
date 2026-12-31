@@ -72,12 +72,25 @@ func newPage() *Page {
 	p := &Page{side: sideTopics, stop: stopTalk, search: searchbox.New(), ruler: render.NewScreen(1, 1)}
 	p.host = declarative.New(declarative.Spec{
 		View: viewSpec, Arrange: presenter.NewList, MinW: 30, MinH: 10, Chrome: 5, Margin: true,
-		Read: p.readTree, Do: p.do,
+		Stamp: p.viewStamp, Read: p.readTree, Do: p.do,
 		Painters: map[string]declarative.Painter{
 			"dots": p.drawDots, "badges": p.drawBadges, "talk": p.drawTalk, "talkScroll": p.drawTalkScroll,
 		},
 	})
 	return p
+}
+
+func (p *Page) viewStamp(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s, "setting", "binding")
+	}
+	talkAt := 0
+	if list := p.shown(); len(list) > 0 {
+		talkAt = p.read.At(list)
+	}
+	return fmt.Sprintf("%s|%d|%t|%s|%s|%s|%s|%t|%d|%d|%d|%q",
+		p.stamp, ver, p.loaded, p.topicID, p.side, p.stop, p.badge, p.mine, p.lastW, p.lastH, talkAt, p.search.Text())
 }
 
 func (p *Page) WakeAt() time.Time                   { return p.wake }

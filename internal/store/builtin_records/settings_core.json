@@ -39,6 +39,18 @@
       "value": 64,
       "valueType": "int"
     },
+    "daemon.store_broadcast_coalesce_ms": {
+      "category": "system",
+      "description": "Coalescing window in milliseconds for daemon store-change push broadcasts (leading+trailing). Set to 0 to disable coalescing.",
+      "min": 0,
+      "pages": [
+        "system"
+      ],
+      "title": "Daemon Store Broadcast Coalesce (ms)",
+      "unit": "ms",
+      "value": 25,
+      "valueType": "int"
+    },
     "extensions.enabled": {
       "category": "automation",
       "description": "Enable mabuchii-* PATH extension discovery and execution of extension and cli_action commands.",
@@ -260,6 +272,15 @@
       "title": "Capture Ignore Rules",
       "value": true,
       "valueType": "bool"
+    },
+    "signals.seen_max_entries": {
+      "category": "automation",
+      "description": "Maximum number of deduplication keys retained in the signal extractor's in-memory seen cache before evicting the oldest entries.",
+      "min": 64,
+      "title": "Signal Seen Cache Max Entries",
+      "unit": "entries",
+      "value": 4096,
+      "valueType": "int"
     },
     "store.checkpoint_idle_ms": {
       "category": "system",

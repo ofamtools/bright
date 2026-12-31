@@ -413,7 +413,7 @@ func MatchSpans(query, text, matchType string) []Span {
 	case "facet":
 		return ParseFacetQuery(q).Spans(text)
 	case "regex":
-		re, err := regexp.Compile("(?i)" + q)
+		re, err := CompileRegex("(?i)" + q)
 		if err != nil {
 			return nil
 		}
@@ -602,7 +602,7 @@ func CompileFilterMode(spec FilterModeSpec, rawQuery string) FilterMatcher {
 	switch spec.MatchType {
 	case "regex":
 		if q != "" {
-			re, err := regexp.Compile("(?i)" + q)
+			re, err := CompileRegex("(?i)" + q)
 			if err != nil {
 				m.regexErr = true
 			} else {

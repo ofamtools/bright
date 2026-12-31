@@ -47,7 +47,7 @@ func newPage() *Page {
 	}
 	p.host = declarative.New(declarative.Spec{
 		View: parts["page"], Arrange: presenter.NewList, MinW: 40, MinH: 10, Chrome: 4, Margin: true,
-		Read: p.readNouns, Do: p.do,
+		Stamp: p.pageStamp, Read: p.readNouns, Do: p.do,
 		Painters: map[string]declarative.Painter{
 			"tableArea": func(at declarative.Place) {
 				sub := at.Canvas
@@ -58,6 +58,7 @@ func newPage() *Page {
 	})
 	p.tableHost = declarative.New(declarative.Spec{
 		View: parts["table"], Arrange: presenter.NewList,
+		Stamp: p.pageStamp,
 		Read: func(s page.Snapshot) declarative.Reading {
 			return declarative.Reading{Values: func() []value.Field { return p.pageValues(s) }}
 		},
@@ -69,8 +70,27 @@ func newPage() *Page {
 			},
 		},
 	})
-	p.queryHost = declarative.New(declarative.Spec{View: parts["query"], Arrange: presenter.NewList, Read: p.readQueryBar, Do: noop})
+	p.queryHost = declarative.New(declarative.Spec{View: parts["query"], Arrange: presenter.NewList, Stamp: p.queryStamp, Read: p.readQueryBar, Do: noop})
 	return p
+}
+
+func (p *Page) pageStamp(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s)
+	}
+	return fmt.Sprintf("%d %d %d %d %t %t %d %d %d %q %s %t %t",
+		ver, p.stateSeq, p.lastW, p.lastH, p.live, p.nounsFocus,
+		p.host.At(), p.colIdx, p.colOffset, p.search.Text(),
+		p.scopeOverride, p.peekExpanded, p.schemaOpen)
+}
+
+func (p *Page) queryStamp(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s, "binding", "setting")
+	}
+	return fmt.Sprintf("%d %d %d", ver, p.stateSeq, p.host.At())
 }
 
 func (p *Page) syncNouns(s page.Snapshot) {
@@ -85,6 +105,7 @@ func (p *Page) syncNouns(s page.Snapshot) {
 				if s.Count(k) > 0 {
 					p.host.Focus(k)
 					p.nounChosen = true
+					p.stateSeq++
 					return
 				}
 			}
@@ -665,4 +686,5 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	if at := slices.Index(p.activeColumns(s, rows), k.Column); at >= 0 {
 		p.colIdx, p.colOffset = at, max(0, k.Offset)
 	}
+	p.stateSeq++
 }

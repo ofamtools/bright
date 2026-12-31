@@ -88,16 +88,50 @@ func (p *Page) assemble() {
 	if p.modal {
 		view, painters = modalView, map[string]declarative.Painter{"items": inside(&p.items), "field": p.drawField}
 	}
-	p.frame = declarative.New(declarative.Spec{View: view, Arrange: presenter.NewList, Read: p.readFrame, Painters: painters})
+	p.frame = declarative.New(declarative.Spec{View: view, Arrange: presenter.NewList, Stamp: p.stampFrame, Read: p.readFrame, Painters: painters})
 	p.lists = declarative.New(declarative.Spec{
-		View: listsView, Arrange: presenter.NewList, Read: p.readLists, Chrome: 4, Margin: true, Stays: true,
+		View: listsView, Arrange: presenter.NewList, Stamp: p.stampLists, Read: p.readLists, Chrome: 4, Margin: true, Stays: true,
 		Painters: map[string]declarative.Painter{"title": p.drawTitle},
 	})
 	p.items = declarative.New(declarative.Spec{
-		View: itemsView, Arrange: presenter.NewOutline, Read: p.readItems, Chrome: 6, Margin: true, Stays: true, Tall: true,
+		View: itemsView, Arrange: presenter.NewOutline, Stamp: p.stampItems, Read: p.readItems, Chrome: 6, Margin: true, Stays: true, Tall: true,
 		Outline:  presenter.OutlineRules{Pinned: "pinned"},
 		Painters: map[string]declarative.Painter{"text": func(at declarative.Place) { p.texts[at.Line](at) }, "field": p.drawStates},
 	})
+}
+
+var checklistNouns = append([]string{"checklist", "checklist_item", "setting", "binding", "filter_mode", "scope", "tag"}, page.ProjectNouns...)
+
+func (p *Page) stampBase(s page.Snapshot) string {
+	ver, search, mode := int64(0), "", ""
+	if s != nil {
+		ver = page.Version(s, checklistNouns...)
+		search = p.search(s)
+		if !p.modal {
+			mode = s.FilterMode("*").ID
+		}
+	}
+	editText, editCur := "", 0
+	if p.editing != editNone && p.editBuf != nil {
+		editText, editCur = p.editBuf.String(), p.editBuf.Cursor()
+	}
+	return fmt.Sprintf("%d|%t|%t|%s|%d|%s|%q|%d|%q|%s",
+		ver, p.modal, p.listsFocus, p.selectedListID, p.editing, p.editID, editText, editCur, search, mode)
+}
+
+func (p *Page) stampFrame(s page.Snapshot) string {
+	w, h := p.frame.Size()
+	return fmt.Sprintf("%s|%d|%d|%d", p.stampBase(s), w, h, p.lists.At())
+}
+
+func (p *Page) stampLists(s page.Snapshot) string {
+	w, h := p.lists.Size()
+	return fmt.Sprintf("%s|%d|%d|%d", p.stampBase(s), w, h, p.lists.At())
+}
+
+func (p *Page) stampItems(s page.Snapshot) string {
+	w, h := p.items.Size()
+	return fmt.Sprintf("%s|%d|%d|%d", p.stampBase(s), w, h, p.lists.At())
 }
 
 func cmd(name, mode, when, act, arg string) page.Key {

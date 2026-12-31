@@ -41,7 +41,7 @@ type Page struct {
 	known                                                       reasons
 	came                                                        []string
 	open                                                        map[string]bool
-	wasAt, marked, lastW, lastH, areaH, scrolloff               int
+	wasAt, marked, lastW, lastH, areaH, scrolloff, stateSeq     int
 	out                                                         output
 	edit                                                        editor
 	wake                                                        time.Time
@@ -73,14 +73,14 @@ func newRunsPage() *Page {
 	}
 	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
 	p := &Page{ruler: render.NewScreen(1, 1), view: viewList, side: sideSteps, open: map[string]bool{}, known: reasons{}}
-	sub := func(name string, chrome int, read func(page.Snapshot) declarative.Reading, painters map[string]declarative.Painter) *declarative.Host {
-		return declarative.New(declarative.Spec{View: parts[name], Arrange: presenter.NewList, Chrome: chrome, Read: read, Do: noop, Painters: painters})
+	sub := func(name string, chrome int, stamp func(page.Snapshot) string, read func(page.Snapshot) declarative.Reading, painters map[string]declarative.Painter) *declarative.Host {
+		return declarative.New(declarative.Spec{View: parts[name], Arrange: presenter.NewList, Chrome: chrome, Stamp: stamp, Read: read, Do: noop, Painters: painters})
 	}
-	pageHost := func(name string, chrome int, read func(page.Snapshot) declarative.Reading, painters map[string]declarative.Painter) *declarative.Host {
-		return declarative.New(declarative.Spec{View: parts[name], Arrange: presenter.NewList, MinW: 40, MinH: 12, Chrome: chrome, Read: read, Do: noop, Painters: painters})
+	pageHost := func(name string, chrome int, stamp func(page.Snapshot) string, read func(page.Snapshot) declarative.Reading, painters map[string]declarative.Painter) *declarative.Host {
+		return declarative.New(declarative.Spec{View: parts[name], Arrange: presenter.NewList, MinW: 40, MinH: 12, Chrome: chrome, Stamp: stamp, Read: read, Do: noop, Painters: painters})
 	}
 	p.listHost = declarative.New(declarative.Spec{
-		View: parts["list"], Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, MinW: 40, MinH: 12, Chrome: 5, Margin: true, Read: p.readList, Do: noop,
+		View: parts["list"], Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, MinW: 40, MinH: 12, Chrome: 5, Margin: true, Stamp: p.listStamp, Read: p.readList, Do: noop,
 		Painters: map[string]declarative.Painter{
 			"row_dots": func(at declarative.Place) {
 				if rec := p.listHost.Record(at.Line); !rec.Ref().IsZero() {
@@ -89,7 +89,7 @@ func newRunsPage() *Page {
 			},
 		},
 	})
-	p.runHost = pageHost("run", 0, p.readRunView, map[string]declarative.Painter{
+	p.runHost = pageHost("run", 0, p.runStamp, p.readRunView, map[string]declarative.Painter{
 		"detail_dots": func(at declarative.Place) {
 			if r, ok := p.onRun(); ok {
 				dotstrip.DrawRecordIn(at.Canvas.Screen, at.Clip, r.record(), at.Back, at.Canvas.Palette, at.Snapshot)
@@ -97,14 +97,73 @@ func newRunsPage() *Page {
 		},
 		"run_body": p.drawRunBody,
 	})
-	p.runStepsHost = sub("run_steps", 1, p.readRunSteps, nil)
-	p.runSideHost = sub("run_side", 0, p.readRunSide, nil)
-	p.outputHost = pageHost("output", 5, p.readOutput, nil)
-	p.changeHost = pageHost("change", 0, p.readChange, map[string]declarative.Painter{"change_head": p.drawChangeHead, "change_body": p.drawChangeBody})
-	p.changeHeadHost = sub("settings", 0, p.readChangeHead, nil)
-	p.changeStepsHost = sub("change_steps", 1, p.readChangeSteps, nil)
-	p.changeSideHost = sub("settings", 0, p.readChangeSide, nil)
+	p.runStepsHost = sub("run_steps", 1, p.runStepsStamp, p.readRunSteps, nil)
+	p.runSideHost = sub("run_side", 0, p.runSideStamp, p.readRunSide, nil)
+	p.outputHost = pageHost("output", 5, p.outputStamp, p.readOutput, nil)
+	p.changeHost = pageHost("change", 0, p.changeStamp, p.readChange, map[string]declarative.Painter{"change_head": p.drawChangeHead, "change_body": p.drawChangeBody})
+	p.changeHeadHost = sub("settings", 0, p.changeHeadStamp, p.readChangeHead, nil)
+	p.changeStepsHost = sub("change_steps", 1, p.changeStamp, p.readChangeSteps, nil)
+	p.changeSideHost = sub("settings", 0, p.changeSideStamp, p.readChangeSide, nil)
 	return p
+}
+
+func (p *Page) listStamp(s page.Snapshot) string {
+	ver, search := int64(0), ""
+	if s != nil {
+		ver, search = page.Version(s, nounsShown...), s.Search()
+	}
+	w, _ := p.listHost.Size()
+	return fmt.Sprintf("%s|%d|%d|%d|%d|%d|%q|%s", p.stamp, ver, p.stateSeq, w, p.lastW, p.listHost.At(), search, p.focus)
+}
+
+func (p *Page) runStamp(s page.Snapshot) string {
+	ver, tick := int64(0), int64(0)
+	if s != nil {
+		ver, tick = page.Version(s, nounsShown...), s.Now().Unix()/5
+	}
+	return fmt.Sprintf("%s|%d|%d|%s|%s|%d|%d|%d|%d", p.stamp, ver, p.stateSeq, p.runID, p.side, p.marked, p.lastW, p.lastH, tick)
+}
+
+func (p *Page) runStepsStamp(_ page.Snapshot) string {
+	return fmt.Sprintf("%s|%d|%s|%s", p.stamp, p.stateSeq, p.runID, p.side)
+}
+
+func (p *Page) runSideStamp(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s, nounsShown...)
+	}
+	w, h := p.runSideHost.Size()
+	return fmt.Sprintf("%s|%d|%d|%s|%s|%d|%d|%d|%d", p.stamp, ver, p.stateSeq, p.runID, p.side, p.runStepsHost.At(), p.marked, w, h)
+}
+
+func (p *Page) outputStamp(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s, "binding", "setting")
+	}
+	at, n := p.out.cursor()
+	return fmt.Sprintf("%s|%d|%d|%s|%d|%d|%d|%d|%d", p.stamp, ver, p.stateSeq, p.runID, p.out.step(), at, n, p.lastW, p.lastH)
+}
+
+func (p *Page) changeStamp(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s, nounsShown...)
+	}
+	at, n := p.edit.cursor()
+	return fmt.Sprintf("%s|%d|%d|%s|%t|%d|%d|%d|%d|%d|%d",
+		p.stamp, ver, p.stateSeq, p.edit.pipeline(), p.edit.onRight(), p.edit.leftAt(), p.edit.option(), at, n, p.lastW, p.lastH)
+}
+
+func (p *Page) changeHeadStamp(s page.Snapshot) string {
+	w, _ := p.changeHeadHost.Size()
+	return fmt.Sprintf("%s|%d", p.changeStamp(s), w)
+}
+
+func (p *Page) changeSideStamp(s page.Snapshot) string {
+	w, _ := p.changeSideHost.Size()
+	return fmt.Sprintf("%s|%d", p.changeStamp(s), w)
 }
 
 func (p *Page) WakeAt() time.Time { return p.wake }
@@ -274,6 +333,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	if _, isSettle := in.(page.Settle); !isSettle {
+		p.stateSeq++
+	}
 	var out []page.Effect
 	switch in := in.(type) {
 	case page.Settle:

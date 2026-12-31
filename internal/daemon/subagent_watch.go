@@ -126,6 +126,7 @@ func (s *Server) scanLiveSubagentsOnce(ctx context.Context) {
 		}
 	}
 	s.signals.PruneSubagentPanes(alive)
+	s.pruneSignalPanes(panes)
 	watch := s.subagentWatcher()
 	watch.prune(alive)
 

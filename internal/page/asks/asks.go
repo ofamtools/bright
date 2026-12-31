@@ -125,18 +125,19 @@ type side struct {
 	load       func(page.Snapshot) []entry
 	lookOf     func(entry, page.Snapshot) look
 	pageFields func(page.Snapshot) []value.Field
+	extraStamp func(page.Snapshot) string
 	paintBody  func(declarative.Place)
 }
 
 func (d *side) init(keysPage, smallText string, load func(page.Snapshot) []entry, lookOf func(entry, page.Snapshot) look,
-	pageFields func(page.Snapshot) []value.Field, do func(page.Intent, page.Snapshot) ([]page.Effect, bool),
+	pageFields func(page.Snapshot) []value.Field, extraStamp func(page.Snapshot) string, do func(page.Intent, page.Snapshot) ([]page.Effect, bool),
 	paintBody func(declarative.Place)) {
 	d.ruler, d.keysPage, d.smallText = render.NewScreen(1, 1), keysPage, smallText
-	d.load, d.lookOf, d.pageFields, d.paintBody = load, lookOf, pageFields, paintBody
+	d.load, d.lookOf, d.pageFields, d.extraStamp, d.paintBody = load, lookOf, pageFields, extraStamp, paintBody
 	d.host = declarative.New(declarative.Spec{
 		View: viewJSON, Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
 		MinW: 30, MinH: 9, Chrome: 5, Margin: true,
-		Read: d.read, Do: do, Moved: d.moved,
+		Stamp: d.stamp, Read: d.read, Do: do, Moved: d.moved,
 		Painters: map[string]declarative.Painter{
 			"detail": func(at declarative.Place) { d.paintBody(at) },
 			"rowdots": func(at declarative.Place) {
@@ -151,6 +152,23 @@ func (d *side) init(keysPage, smallText string, load func(page.Snapshot) []entry
 			},
 		},
 	})
+}
+
+func (d *side) stamp(s page.Snapshot) string {
+	ver, search, mode, tick := int64(0), "", "", int64(0)
+	if s != nil {
+		ver = page.Version(s)
+		search = strings.TrimSpace(s.Search())
+		mode = s.FilterMode("*").ID
+		tick = s.Now().Unix() / 30
+	}
+	extra := ""
+	if d.extraStamp != nil {
+		extra = d.extraStamp(s)
+	}
+	return fmt.Sprintf("%d|%t|%d|%d|%t|%d|%d|%d|%s|%d|%q|%s|%d|%s",
+		ver, d.inText, d.scroll, d.height, d.lay.Single, d.lay.ListW, d.lay.W, d.lay.Rows,
+		d.chosen, d.host.At(), search, mode, tick, extra)
 }
 
 // moved is told after each step of the cursor, also when it stays on the same entry.

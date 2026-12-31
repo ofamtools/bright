@@ -92,6 +92,7 @@ func (s *Server) stopWork() {
 	s.stopSourceWatch()
 	s.stopCourier()
 	s.settler.Stop()
+	s.storePush.stop()
 	<-webStopped
 }
 

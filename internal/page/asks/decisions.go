@@ -39,21 +39,31 @@ func isEmpty(d draft) bool { return len(d.picked) == 0 && strings.TrimSpace(d.no
 
 // Decisions is the Decisions page.
 type Decisions struct {
-	side    side
-	view    string
-	stop    string
-	drafts  map[string]draft
-	editing bool
-	noted   domain.Record
-	editor  *textedit.Buffer
-	sent    []string
-	next    string
+	side     side
+	view     string
+	stop     string
+	drafts   map[string]draft
+	editing  bool
+	noted    domain.Record
+	editor   *textedit.Buffer
+	sent     []string
+	next     string
+	stateSeq int
 }
 
 func openDecisions() *Decisions {
 	p := &Decisions{view: viewOpen, drafts: map[string]draft{}, editor: newEditor()}
-	p.side.init("questions", "Decisions needs more room", p.load, p.lookOf, p.pageFields, p.do, p.paintDetail)
+	p.side.init("questions", "Decisions needs more room", p.load, p.lookOf, p.pageFields, p.extraStamp, p.do, p.paintDetail)
 	return p
+}
+
+func (p *Decisions) extraStamp(_ page.Snapshot) string {
+	editText, editCur := "", 0
+	if p.editing && p.editor != nil {
+		editText, editCur = p.editor.String(), p.editor.Cursor()
+	}
+	return fmt.Sprintf("%d|%s|%s|%t|%d|%d|%s|%q|%d",
+		p.stateSeq, p.view, p.stop, p.editing, len(p.drafts), len(p.sent), p.next, editText, editCur)
 }
 
 // decisionKeys keeps keys claimed by minor.decision/minor.question (a), digits consumed as vim
@@ -179,6 +189,9 @@ func (p *Decisions) Do(in page.Intent, s page.Snapshot) []page.Effect {
 }
 
 func (p *Decisions) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	if _, isSettle := in.(page.Settle); !isSettle {
+		p.stateSeq++
+	}
 	switch in := in.(type) {
 	case page.Settle:
 		p.side.resize(in)

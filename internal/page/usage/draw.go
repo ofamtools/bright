@@ -36,12 +36,40 @@ func newPage() *Page {
 	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
 	p := &Page{cols: 1, statusFilter: "all", sortBy: "provider"}
 	p.host = declarative.New(declarative.Spec{
-		View: viewParts["page"], Arrange: presenter.NewList, MinW: 20, MinH: 10, Read: p.readPage, Do: noop,
+		View: viewParts["page"], Arrange: presenter.NewList, MinW: 20, MinH: 10, Stamp: p.stampPage, Read: p.readPage, Do: noop,
 		Painters: map[string]declarative.Painter{"cards": p.paintCards, "inspector": p.paintInspector},
 	})
-	p.cardHost = declarative.New(declarative.Spec{View: viewParts["card"], Arrange: presenter.NewList, Read: p.readCard, Do: noop})
-	p.inspHost = declarative.New(declarative.Spec{View: viewParts["inspector"], Arrange: presenter.NewList, Read: p.readInspector, Do: noop})
+	p.cardHost = declarative.New(declarative.Spec{View: viewParts["card"], Arrange: presenter.NewList, Stamp: p.stampCard, Read: p.readCard, Do: noop})
+	p.inspHost = declarative.New(declarative.Spec{View: viewParts["inspector"], Arrange: presenter.NewList, Stamp: p.stampInspector, Read: p.readInspector, Do: noop})
 	return p
+}
+
+func (p *Page) stampPage(s page.Snapshot) string {
+	ver := int64(0)
+	if s != nil {
+		ver = page.Version(s, "provider_usage", "binding", "setting")
+	}
+	k := p.kpis
+	return fmt.Sprintf("%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%q|%d|%d",
+		ver, k.Total, k.OKCount, k.WarnCount, k.ExhaustCount, k.UnknownCount, k.TotalTokens, k.TotalTurns,
+		k.LastChecked.Unix(), p.statusFilter, p.sortBy, p.drawSearch, p.drawW, p.drawNow.Unix()/30)
+}
+
+func (p *Page) stampCard(_ page.Snapshot) string {
+	item := p.drawCard
+	return fmt.Sprintf("%s|%d|%s|%s|%.2f|%.2f|%.2f|%d|%d|%d|%.4f|%s|%d|%t|%t|%t|%d",
+		item.ID, item.Rec.Epoch, item.Status, item.Plan, item.SessionPct, item.WeeklyPct, item.DailyPct,
+		item.Tokens, item.Turns, item.TurnsToday, item.Cost, item.CheckedAt, p.drawCardW,
+		p.drawStar, p.drawCardSel, p.drawCardFocus, p.drawNow.Unix()/30)
+}
+
+func (p *Page) stampInspector(_ page.Snapshot) string {
+	item, ok := p.focused()
+	if !ok {
+		return fmt.Sprintf("none|%d|%t|%d|%d", p.pane, p.drawLiv, p.drawInspW, p.drawInspH)
+	}
+	return fmt.Sprintf("%s|%d|%s|%d|%t|%d|%d|%d",
+		item.ID, item.Rec.Epoch, item.CheckedAt, p.pane, p.drawLiv, p.drawInspW, p.drawInspH, p.drawNow.Unix()/30)
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {

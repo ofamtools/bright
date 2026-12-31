@@ -24,8 +24,15 @@ type Mine struct {
 
 func openMine() *Mine {
 	p := &Mine{}
-	p.side.init("my_questions", "My questions needs more room", p.load, p.lookOf, p.pageFields, p.do, p.paintDetail)
+	p.side.init("my_questions", "My questions needs more room", p.load, p.lookOf, p.pageFields, p.extraStamp, p.do, p.paintDetail)
 	return p
+}
+
+func (p *Mine) extraStamp(_ page.Snapshot) string {
+	if p.byPane {
+		return "pane"
+	}
+	return "day"
 }
 
 func (p *Mine) load(s page.Snapshot) []entry {

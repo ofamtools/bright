@@ -36,6 +36,7 @@ type scanOptions struct {
 	promote        bool
 	typing         Typing
 	window         time.Duration
+	seenCap        int
 }
 
 // CapturedItem describes one signal record created or updated in place during a scan.
@@ -76,7 +77,7 @@ type recentCapture struct {
 type Extractor struct {
 	mu             sync.Mutex
 	store          *store.Store
-	seen           map[string]struct{}
+	seen           seenSet
 	recent         map[string][]recentCapture // key: paneID + "\x00" + kind
 	lastHook       map[string]time.Time       // key: paneID
 	subagents      *subagentTracker           // live ephemeral subagents (hook + transcript)
@@ -90,7 +91,7 @@ type Extractor struct {
 func NewExtractor(st *store.Store) *Extractor {
 	return &Extractor{
 		store:          st,
-		seen:           make(map[string]struct{}),
+		seen:           newSeenSet(),
 		recent:         make(map[string][]recentCapture),
 		lastHook:       make(map[string]time.Time),
 		subagents:      newSubagentTracker(),
@@ -202,6 +203,7 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 	shellPane := e.isShellPane(ctx, paneID)
 	coalesce := e.coalesceEnabled(ctx)
 	opts.window = e.windowOf(ctx)
+	opts.seenCap = e.seenMaxEntries(ctx)
 
 	applyPromptProps := func(props map[string]any) {
 		if !opts.fromUserPrompt {
@@ -453,9 +455,12 @@ func (e *Extractor) persistSignalOpts(
 	if chk.Ignored {
 		return CapturedItem{}, false
 	}
+	if opts.seenCap <= 0 {
+		opts.seenCap = e.seenMaxEntries(ctx)
+	}
 	if chk.Duplicate && chk.Existing.ID != "" && (chk.Existing.ID != defaultID || props["source"] != "hook") {
 		e.mu.Lock()
-		e.seen[seenKey] = struct{}{}
+		e.seen.add(seenKey, opts.seenCap)
 		e.mu.Unlock()
 		if opts.fromUserPrompt && opts.promote {
 			rec, changed, err := e.promoteExistingArtifact(ctx, chk.Existing, paneID, taskID)
@@ -476,7 +481,7 @@ func (e *Extractor) persistSignalOpts(
 	rk := paneID + "\x00" + bucket
 
 	e.mu.Lock()
-	if _, exists := e.seen[seenKey]; exists {
+	if e.seen.has(seenKey) {
 		if opts.fromUserPrompt {
 			targetID := defaultID
 			for _, rc := range e.recent[rk] {
@@ -586,12 +591,12 @@ func (e *Extractor) persistSignalOpts(
 	}
 
 	if matchIdx >= 0 {
-		_, wasSeen := e.seen[matched.SeenKey]
+		wasSeen := e.seen.has(matched.SeenKey)
 		// Remove old seenKey when retracting so retyping the longer form updates cleanly again.
 		if strings.HasPrefix(matched.Value, value) {
-			delete(e.seen, matched.SeenKey)
+			e.seen.remove(matched.SeenKey)
 		}
-		e.seen[seenKey] = struct{}{}
+		e.seen.add(seenKey, opts.seenCap)
 
 		// For PRs, IDs are semantic (`pr-<number>`); if the PR number itself changed while typing
 		// (e.g. `pull/1` -> `pull/123`), migrate cleanly to the new semantic ID.
@@ -659,7 +664,7 @@ func (e *Extractor) persistSignalOpts(
 	}
 
 	// Brand-new signal.
-	e.seen[seenKey] = struct{}{}
+	e.seen.add(seenKey, opts.seenCap)
 	if paneID != "" {
 		entries := pruneRecent(e.recent[rk], now, win)
 		entries = append(entries, recentCapture{
@@ -862,7 +867,7 @@ func (e *Extractor) isShellPane(ctx context.Context, paneID string) bool {
 
 func (e *Extractor) isSeen(key string) bool {
 	e.mu.Lock()
-	_, exists := e.seen[key]
+	exists := e.seen.has(key)
 	e.mu.Unlock()
 	return exists
 }
@@ -916,9 +921,9 @@ func (e *Extractor) moveCapture(ctx context.Context, from recentCapture, to doma
 func (e *Extractor) takeBack(rk, value, seenKey string, was recentCapture, wasSeen bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	delete(e.seen, seenKey)
+	e.seen.remove(seenKey)
 	if wasSeen {
-		e.seen[was.SeenKey] = struct{}{}
+		e.seen.add(was.SeenKey, defaultSeenMaxEntries)
 	}
 	for i, rc := range e.recent[rk] {
 		if rc.Value == value {

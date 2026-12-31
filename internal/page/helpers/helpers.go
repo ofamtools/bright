@@ -83,12 +83,13 @@ type Page struct {
 	search string
 	match  domain.FilterMatcher
 
-	open   int64 // the call that is open, or 0
-	call   domain.AICall
-	whole  bool // all of its texts
-	scroll int
-	w, h   int
-	back   *kept // where it was before an update, until the calls are read
+	open    int64 // the call that is open, or 0
+	call    domain.AICall
+	whole   bool // all of its texts
+	scroll  int
+	w, h    int
+	dataSeq int
+	back    *kept // where it was before an update, until the calls are read
 }
 
 // Spec registers the page. Its keys are in minor.page.helpers.
@@ -107,13 +108,43 @@ func makePage() *Page {
 	p := &Page{hidden: map[string]bool{}, show: showAll}
 	p.host = declarative.New(declarative.Spec{
 		View: parts["list"], Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
-		MinW: 40, MinH: 10, Chrome: headLines + 4, Margin: true, Read: p.readList, Do: p.do,
+		MinW: 40, MinH: 10, Chrome: headLines + 4, Margin: true, Stamp: p.stampList, Read: p.readList, Do: p.do,
 	})
 	p.callHost = declarative.New(declarative.Spec{
 		View: parts["call"], Arrange: presenter.NewList, MinW: 40, MinH: 10, Chrome: headLines + 2,
-		Read: p.readCall, Do: func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, true },
+		Stamp: p.stampCall, Read: p.readCall, Do: func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, true },
 	})
 	return p
+}
+
+func (p *Page) stampList(s page.Snapshot) string {
+	ver, tick, mode := int64(0), int64(0), ""
+	if s != nil {
+		ver = page.Version(s, "binding", "setting")
+		mode = searchbox.Mode(s, "*").ID
+		if p.view.Running > 0 {
+			tick = s.Now().Unix()
+		} else {
+			tick = s.Now().Unix() / 30
+		}
+	}
+	w, _ := p.host.Size()
+	return fmt.Sprintf("%d|%d|%t|%q|%s|%q|%s|%d|%d|%d|%d",
+		ver, p.dataSeq, p.loaded, p.err, p.show, p.search, mode, p.host.At(), w, p.w, tick)
+}
+
+func (p *Page) stampCall(s page.Snapshot) string {
+	ver, tick := int64(0), int64(0)
+	if s != nil {
+		ver = page.Version(s, "binding", "setting")
+		if p.call.State == domain.AIRunning {
+			tick = s.Now().Unix()
+		} else {
+			tick = s.Now().Unix() / 30
+		}
+	}
+	return fmt.Sprintf("%d|%d|%d|%d|%s|%t|%d|%d|%d|%d",
+		ver, p.dataSeq, p.open, p.call.ID, p.call.State, p.whole, p.scroll, p.w, p.h, tick)
 }
 
 func (p *Page) Keep(page.Snapshot) any {
@@ -134,6 +165,7 @@ func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
 		p.show = k.Show
 	}
 	p.open, p.whole, p.back = max(0, k.Open), k.Whole, &k
+	p.dataSeq++
 }
 
 // goBack goes to the row and the line of before an update, once the calls are read.
@@ -191,6 +223,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	if _, isSettle := in.(page.Settle); !isSettle {
+		p.dataSeq++
+	}
 	switch in := in.(type) {
 	case page.ShowHelpers:
 		p.take(in)

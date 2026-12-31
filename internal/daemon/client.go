@@ -135,8 +135,15 @@ func (c *Client) startSubscriber() {
 					continue
 				}
 				c.cacheMu.Lock()
-				if ev.Panes != nil || ev.Event == "panes" {
+				if ev.Event == "panes" || ev.Panes != nil {
 					c.setPanesLocked(ev.Panes)
+				} else if ev.Event == "dirty" && ev.PaneID != "" {
+					for i := range c.panes {
+						if c.panes[i].ID == ev.PaneID {
+							c.panes[i].Epoch++
+							break
+						}
+					}
 				}
 				if ev.Event == "subagents" {
 					c.subagents = ev.Subagents
@@ -732,6 +739,16 @@ func (c *Client) SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell)
 	}
 	c.cacheMu.Lock()
 	c.snaps[paneID] = snap
+	for i := range c.panes {
+		if c.panes[i].ID == paneID {
+			if c.panes[i].Epoch == liveEpoch {
+				c.panes[i].Epoch = snap.Epoch
+			} else if c.panes[i].Epoch == snap.Epoch {
+				c.panes[i].Epoch = snap.Epoch + 1
+			}
+			break
+		}
+	}
 	c.cacheMu.Unlock()
 	return snap, nil
 }

@@ -102,6 +102,22 @@ func (s *Settler) Later(paneID string) {
 	})
 }
 
+// PrunePanes evicts tracked sight and settle timestamps for any pane ID not present in live.
+func (s *Settler) PrunePanes(live map[string]struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for paneID := range s.sights {
+		if _, ok := live[paneID]; !ok {
+			delete(s.sights, paneID)
+		}
+	}
+	for paneID := range s.settled {
+		if _, ok := live[paneID]; !ok {
+			delete(s.settled, paneID)
+		}
+	}
+}
+
 // Stop ends the work and waits for a write that is under way.
 func (s *Settler) Stop() {
 	s.mu.Lock()

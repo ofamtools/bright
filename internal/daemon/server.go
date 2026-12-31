@@ -63,6 +63,7 @@ type Server struct {
 	listener    net.Listener
 	subs        map[chan pushEvent]struct{}
 	appSubs     map[chan pushEvent]struct{} // the open windows
+	storePush   *storeCoalescer
 	stopCh      chan struct{}
 	stopOnce    sync.Once
 	stopping    atomic.Bool
@@ -128,15 +129,19 @@ func newServer(st *store.Store, sockPath string, m *mux.Multiplexer) *Server {
 		}
 		return ws.URL(), ws.AuthToken()
 	})
+	s.storePush = newStoreCoalescer(s.storeBroadcastCoalesceWindow(), func() {
+		s.broadcast(pushEvent{Event: "store"})
+	})
 	m.SetDirtyCallback(func(paneID string) {
-		s.broadcast(pushEvent{Event: "dirty", PaneID: paneID, Panes: m.List()})
+		s.broadcast(pushEvent{Event: "dirty", PaneID: paneID})
 	})
 	m.SetStateChangeCallback(s.onPaneStateChange)
-	sched.SetTickCallback(func() {
-		s.broadcast(pushEvent{Event: "store"})
-	})
-	st.Subscribe(func(_ domain.Event) {
-		s.broadcast(pushEvent{Event: "store"})
+	sched.SetTickCallback(s.broadcastStore)
+	st.Subscribe(func(ev domain.Event) {
+		if ev.Ref.Kind == "setting" && ev.Ref.ID == SettingStoreBroadcastCoalesceMs {
+			s.syncStoreCoalesceWindow()
+		}
+		s.broadcastStore()
 	})
 	return s
 }
@@ -275,6 +280,7 @@ func (s *Server) Stop() {
 		defer close(s.stopped)
 		s.flushPanesToStore()
 		s.stopping.Store(true)
+		s.storePush.stop()
 		close(s.stopCh)
 		s.stopWork()
 
@@ -662,7 +668,9 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if s.signals.ClearSubagents(p.ID) {
 			s.broadcastSubagents()
 		}
-		s.broadcast(pushEvent{Event: "panes", Panes: s.mux.List()})
+		panes := s.mux.List()
+		s.pruneSignalPanes(panes)
+		s.broadcast(pushEvent{Event: "panes", Panes: panes})
 		return okResp(map[string]bool{"ok": true})
 
 	case "mux.close":
@@ -676,7 +684,9 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if s.signals.ClearSubagents(p.ID) {
 			s.broadcastSubagents()
 		}
-		s.broadcast(pushEvent{Event: "panes", Panes: s.mux.List()})
+		panes := s.mux.List()
+		s.pruneSignalPanes(panes)
+		s.broadcast(pushEvent{Event: "panes", Panes: panes})
 		return okResp(map[string]bool{"ok": true})
 
 	case "mux.snapshot_cells":
@@ -865,7 +875,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if s.signals.SubagentsVersion() != subVer {
 			s.broadcastSubagents()
 		}
-		s.broadcast(pushEvent{Event: "store"})
+		s.broadcastStore()
 		s.broadcast(pushEvent{Event: "panes", PaneID: res.PaneID, Panes: s.mux.List()})
 		return okResp(res)
 
