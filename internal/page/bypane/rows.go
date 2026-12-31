@@ -236,8 +236,46 @@ func (p *Page) goTo(at place) {
 	}
 }
 
-// settleFocus moves the focus from a thing that is gone to the first one of its sort, or else
-// to the last one of all.
+// listIDs excludes the expand/collapse controls. The viewport is derived
+// from the focused ID, so restore the same ordinal before laying out rows.
+func (p *Page) listIDs(list string) []string {
+	switch list {
+	case moreTasks:
+		return workIDs(p.det.onTasks())
+	case moreLanes:
+		return workIDs(p.det.inLanes())
+	case moreDocs:
+		return sections.DocIDs(p.activeSectionRows())
+	case chipMore:
+		return p.topicIDs()
+	}
+	return nil
+}
+
+func (p *Page) keepRow() func() {
+	id := p.focusedRow()
+	if id == "" {
+		return nil
+	}
+	list, pane := p.listOf(), p.paneID
+	at := slices.Index(p.listIDs(list), id)
+	if at < 0 {
+		return nil
+	}
+	return func() {
+		if p.paneID != pane {
+			return
+		}
+		if list == chipMore {
+			p.settleTopics()
+		}
+		if ids := p.listIDs(list); len(ids) > 0 && !slices.Contains(ids, id) {
+			p.setRowFor(list, ids[min(at, len(ids)-1)])
+		}
+	}
+}
+
+// settleFocus handles initial focus, collapsed rows and vanished sections.
 func (p *Page) settleFocus() {
 	places := p.places()
 	if slices.Contains(places, p.here()) {

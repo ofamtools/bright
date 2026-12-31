@@ -441,3 +441,34 @@ func TestClickOlderTurnKeepsTopicOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandedBadgeKeepsRowWhenDocumentDisappears(t *testing.T) {
+	d := shop()
+	for i := 3; i < 30; i++ {
+		d.add("document", fmt.Sprintf("doc-%d", i), time.Duration(i)*time.Minute, map[string]any{"paneId": "pane-ask", "title": fmt.Sprintf("Notes %d", i)})
+	}
+	p := open(d, 132, 32)
+	p.side, p.stop, p.badge, p.more = sideContent, stopDocs, "documents", moreDocs
+	for _, at := range []int{15, 28} {
+		rows := p.activeSectionRows()
+		if len(rows) <= at {
+			t.Fatalf("only %d documents at index %d", len(rows), at)
+		}
+		p.toRow(at)
+		before, _ := p.docRows(p.layout().most)
+		id := rows[at].Record().ID
+		d.recs["document"] = slices.DeleteFunc(d.recs["document"], func(rec domain.Record) bool { return rec.ID == id })
+		d.epoch++
+		p.stamp = ""
+		p.refresh(d, true)
+		p.settle()
+		after, _ := p.docRows(p.layout().most)
+		want := min(at, len(rows)-2)
+		if got, _ := p.cursor(); got != want || len(p.activeSectionRows()) != len(rows)-1 || !slices.Contains(after, p.doc) {
+			t.Fatalf("removed row %d: focus %q at %d, want %d in %v", at, p.doc, got, want, after)
+		}
+		if at == 15 && before[0] != after[0] {
+			t.Fatalf("viewport moved from %v to %v", before, after)
+		}
+	}
+}

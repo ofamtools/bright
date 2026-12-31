@@ -32,6 +32,9 @@ func (list List) SideNav(s page.Snapshot, title string, activePaneID string, sta
 				badge += "/" + domain.AgeSince(it.Record.CreatedAt, now)
 			}
 		}
+		if unread := it.unreadBadge(); unread != "" {
+			badge = strings.TrimSpace(unread + " " + badge)
+		}
 		bySec[it.Section] = append(bySec[it.Section], page.SideNavItem{
 			ID:        it.Key,
 			Label:     it.Title,

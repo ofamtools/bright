@@ -199,3 +199,25 @@ func TestPaneStateSinceWakeAndLegacyFallbacks(t *testing.T) {
 	delete(rec.Props, domain.LastWorkProp)
 	check(StateWorking, time.Time{}, rec.CreatedAt)
 }
+
+func TestWorkingPaneKeepsTimeAndFinishedUnreadCount(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	s := stableSortSnap{
+		now: now, panes: []page.Pane{{Record: domain.Record{Kind: "pane", ID: "p", CreatedAt: now.Add(-time.Minute), Props: map[string]any{"runStatus": "running"}}}},
+		turns: []domain.Record{
+			{Kind: "turn", ID: "a", Props: map[string]any{"paneId": "p", "unread": true, "status": "done"}},
+			{Kind: "turn", ID: "b", Props: map[string]any{"paneId": "p", "unread": true, "status": "running"}},
+		},
+	}
+	pal := render.DefaultPalette()
+	for show, want := range map[bool]string{true: "◆1 1m", false: "1m"} {
+		s.flags = map[string]bool{SidebarUnreadPanesSetting: show}
+		list := Build(s, Options{}, pal)
+		if len(list.Items) != 1 || list.Items[0].Section != SecWorking {
+			t.Fatalf("working pane moved: %+v", list.Items)
+		}
+		if got := list.SideNav(s, "Panes", "", false, pal).Sections[0].Items[0].Badge; got != want {
+			t.Errorf("show=%t: badge %q, want %q", show, got, want)
+		}
+	}
+}

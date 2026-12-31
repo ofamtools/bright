@@ -252,3 +252,34 @@ func TestUnreadBadgeFrontOfListHeterogeneousAndNotDefault(t *testing.T) {
 		t.Fatalf("UnreadBadge=false still emitted unread badge: %+v", off)
 	}
 }
+
+func TestUnreadBadgeScopesSharedTaskRecordsToPane(t *testing.T) {
+	item := func(kind, id, owner, author string) domain.Record {
+		return domain.Record{Kind: kind, ID: id, Props: map[string]any{
+			"taskId": "task-1", "paneId": owner, "authorPaneId": author, "status": "done", "unread": true,
+		}}
+	}
+	own := item("turn", "mine", "a", "")
+	other := item("turn", "theirs", "b", "")
+	shared := item("decision", "shared", "", "")
+	snap := stubSnap{arts: []domain.Record{other, own, item("comment", "reply", "", "b"), item("turn", "orphan", "", "")}}
+	in := PaneInput{
+		Pane: domain.Record{Kind: "pane", ID: "a"}, TaskID: "task-1", UnreadBadge: true,
+		Turns:     []domain.Record{own, other},
+		Questions: []domain.Record{shared, item("question", "ask", "b", "")},
+		ExtraByTask: map[string]map[string][]domain.Record{"page": {"task-1": {
+			item("page", "foreign", "b", ""), item("page", "unowned", "", ""), item("page", "local", "a", ""),
+		}}},
+	}
+	badges := BuildBadges(snap, in)
+	if len(badges) == 0 || badges[0].Kind() != UnreadBadgeKind {
+		t.Fatalf("missing unread badge: %v", badges)
+	}
+	var got []string
+	for _, rec := range badges[0].Records() {
+		got = append(got, rec.ID)
+	}
+	if !slices.Equal(got, []string{"mine", "shared", "local"}) {
+		t.Fatalf("unread records on pane A: %v", got)
+	}
+}

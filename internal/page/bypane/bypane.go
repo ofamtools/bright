@@ -488,6 +488,7 @@ func (p *Page) refresh(s page.Snapshot, immediate bool) {
 		p.wake = p.builtAt.Add(sortEvery)
 		return
 	}
+	restoreRow := p.keepRow()
 	p.data, p.stamp, p.builtAt, p.loaded, p.wake = load(s, p.sorted).onlyActive(s, p.paneID), stamp, now, true, time.Time{}
 	p.reloadSeq++
 	p.host.Refresh(s)
@@ -504,6 +505,9 @@ func (p *Page) refresh(s page.Snapshot, immediate bool) {
 	}
 	if p.nestedOn {
 		p.syncNestedAfterRefresh(s)
+	}
+	if restoreRow != nil {
+		restoreRow()
 	}
 }
 

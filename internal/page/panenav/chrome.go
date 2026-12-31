@@ -168,8 +168,8 @@ func buildRailReading(list List, cfg RailConfig, pal render.Palette) declarative
 					titleTone = ColorTone(it.Color, pal)
 				}
 				needText := ""
-				if it.Need != "" {
-					needText = " " + it.Need
+				if need := cmp.Or(it.Need, it.unreadBadge()); need != "" {
+					needText = " " + need
 				}
 				return []value.Field{
 					declarative.Toned("secLabel", secLabel, secTone),
@@ -177,7 +177,7 @@ func buildRailReading(list List, cfg RailConfig, pal render.Palette) declarative
 					declarative.Toned("bar", "▎", ColorTone(it.Color, pal)),
 					declarative.Toned("mark", mark, markTone),
 					declarative.Toned("title", it.Title, titleTone),
-					declarative.Flag("hasNeed", it.Need != ""), declarative.Text("need", needText),
+					declarative.Flag("hasNeed", needText != ""), declarative.Text("need", needText),
 					declarative.Text("age", " "+domain.AgeSince(it.At, cfg.Now)),
 				}
 			},

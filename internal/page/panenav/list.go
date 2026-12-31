@@ -16,8 +16,7 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
-// SidebarUnreadPanesSetting controls whether finished panes with unread turns are surfaced
-// in an UNREAD section at the top of the left sidebar panes list.
+// SidebarUnreadPanesSetting controls the UNREAD section and finished-turn markers on working panes.
 const SidebarUnreadPanesSetting = "ui.sidebar_unread_panes"
 
 // StableSortSetting orders pane listing sections (UNREAD, NEEDS YOU, WORKING, IDLE, CLOSED)
@@ -62,6 +61,13 @@ type Item struct {
 
 // IsPage reports whether this row jumps to another Bright page.
 func (it Item) IsPage() bool { return it.PageID != "" }
+
+func (it Item) unreadBadge() string {
+	if it.Unread > 0 && (it.Section == SecWorking || it.Section == SecUnread) {
+		return fmt.Sprintf("◆%d", it.Unread)
+	}
+	return ""
+}
 
 // Options configures which panes and sections are included in the nested rail.
 type Options struct {
@@ -371,46 +377,25 @@ func UnreadFinishedPanes(s page.Snapshot) map[string]int {
 	return counts
 }
 
-// attachUnreadCounts populates Unread on open idle panes, short-circuiting when none exist
-// and using the cached Snapshot capability when available.
+// Idle items already carry a pane-level unread fallback. Working items
+// only show completed unread turns, never a flag for the current run.
 func attachUnreadCounts(s page.Snapshot, openItems []Item) {
-	var idleIdx []int
-	for i := range openItems {
-		if openItems[i].Open && openItems[i].State == StateIdle {
-			idleIdx = append(idleIdx, i)
-		}
-	}
-	if len(idleIdx) == 0 {
-		return
-	}
-	if u, ok := s.(page.PaneUnreadTurns); ok {
-		for _, i := range idleIdx {
-			n := u.PaneUnreadTurns(openItems[i].PaneID)
-			if n == 0 && openItems[i].Record.BoolProp("unread") {
-				n = 1
-			}
-			openItems[i].Unread = n
-		}
-		return
-	}
-	want := make(map[string]bool, len(idleIdx))
-	for _, i := range idleIdx {
-		want[openItems[i].PaneID] = true
-	}
-	counts := make(map[string]int, len(idleIdx))
-	for tr := range s.Records("turn") {
-		pid := strings.TrimSpace(tr.StringProp("paneId"))
-		if pid == "" || !want[pid] || !IsFinishedUnreadTurn(tr) {
+	cached, ok := s.(page.PaneUnreadTurns)
+	var counts map[string]int
+	for i, it := range openItems {
+		if !it.Open || (it.State != StateIdle && it.State != StateWorking) {
 			continue
 		}
-		counts[pid]++
-	}
-	for _, i := range idleIdx {
-		n := counts[openItems[i].PaneID]
-		if n == 0 && openItems[i].Record.BoolProp("unread") {
-			n = 1
+		var n int
+		if ok {
+			n = cached.PaneUnreadTurns(it.PaneID)
+		} else {
+			if counts == nil {
+				counts = UnreadFinishedPanes(s)
+			}
+			n = counts[it.PaneID]
 		}
-		openItems[i].Unread = n
+		openItems[i].Unread = max(it.Unread, n)
 	}
 }
 
@@ -618,7 +603,7 @@ func UnreadSection(list List, activeID string, pal render.Palette) (page.SideNav
 			Icon:      "●",
 			Tone:      "gold",
 			BarTone:   ColorTone(it.Color, pal),
-			Badge:     fmt.Sprintf("◆%d", it.Unread),
+			Badge:     it.unreadBadge(),
 			BadgeTone: "gold",
 			Active:    it.PaneID != "" && it.PaneID == activeID,
 			Record:    it.Record,

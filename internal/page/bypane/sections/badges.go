@@ -105,6 +105,19 @@ func IsUnreadItem(rec domain.Record) bool {
 	}
 }
 
+// Task links can bring in sibling panes' records. Only questions and
+// decisions can count as unread for the task without a pane owner.
+func ownsUnread(rec domain.Record, paneID string) bool {
+	owner, author := rec.StringProp("paneId"), rec.StringProp("authorPaneId")
+	if rec.Kind == "turn" {
+		return paneID != "" && owner == paneID
+	}
+	if owner == "" && author == "" {
+		return rec.Kind == "question" || rec.Kind == "decision"
+	}
+	return (owner == "" || owner == paneID) && (author == "" || author == paneID)
+}
+
 func singularName(name string) string {
 	name = strings.Join(strings.Fields(strings.ReplaceAll(strings.ToLower(name), "_", " ")), " ")
 	if stem, ok := strings.CutSuffix(name, "ies"); ok {
@@ -203,7 +216,7 @@ func BuildBadges(s page.Snapshot, in PaneInput) []Badge {
 	if in.UnreadBadge {
 		seenUnread := map[domain.Ref]bool{in.Pane.Ref(): true}
 		addUnread := func(rec domain.Record) {
-			if seenUnread[rec.Ref()] || !IsUnreadItem(rec) {
+			if seenUnread[rec.Ref()] || !IsUnreadItem(rec) || !ownsUnread(rec, in.Pane.ID) {
 				return
 			}
 			seenUnread[rec.Ref()] = true
