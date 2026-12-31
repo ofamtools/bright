@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.342",
+  "date": "2026-12-31",
+  "summary": "Extract Wave 5B1 libraries (sysmon, page/list, page/declarative)",
+  "changes": [
+    {
+      "text": "Extract Wave 5B1 libraries (sysmon, page/list, page/declarative)",
+      "look": "Deletes ~3.5k LOC of trapped Bright packages now served by o-hostkit v0.4.0 (sysmon) and o-tui v0.7.0 (presenter + host) with identical behavior and keys."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.341",
   "date": "2026-12-31",
   "summary": "Extract Wave 5B2 libraries (mux, gitwork)",
