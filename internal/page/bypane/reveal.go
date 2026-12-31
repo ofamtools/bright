@@ -53,7 +53,7 @@ func (p *Page) activateTurn(rec domain.Record, s page.Snapshot) {
 	}
 }
 
-// reveal chooses a pane, or the pane of a turn or a message with that exchange in front.
+// reveal chooses a pane, or the pane of a turn, message, or running service with that item in front.
 func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	pane, turn := rec.ID, ""
 	switch rec.Kind {
@@ -61,6 +61,8 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 		pane, turn = rec.StringProp("paneId"), rec.ID
 	case "message":
 		pane, turn = rec.StringProp("paneId"), rec.StringProp("turnId")
+	case "service":
+		pane = rec.StringProp("paneId")
 	}
 	p.refresh(s, true) // A newly opened exchange must be available before the next background sort.
 	if p.nestedOn {
@@ -79,6 +81,15 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 		p.message = rec.ID
 	}
 	p.topic = ""
+	if rec.Kind == "service" {
+		p.drawerZoom = false
+		if p.nestedOn {
+			p.shell.SetTab(tabOverview)
+		}
+		p.toSide(true)
+		p.side, p.stop, p.badge = sideContent, stopBadges, "services"
+		return
+	}
 	if turn == "" {
 		return
 	}

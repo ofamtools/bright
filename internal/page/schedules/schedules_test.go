@@ -13,9 +13,15 @@ import (
 type data struct {
 	page.Snapshot // the methods that these tests do not reach
 	records       []domain.Record
+	showServices  bool
 }
 
-func (data) Flag(_ string, fallback bool) bool { return fallback }
+func (d data) Flag(id string, fallback bool) bool {
+	if id == domain.SchedulesShowServicesSetting {
+		return d.showServices
+	}
+	return fallback
+}
 
 func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
@@ -53,11 +59,22 @@ func TestListsOnlyWhatIsActive(t *testing.T) {
 		p.Do(page.Select{Index: i}, s)
 		got += p.Facts(s).Focused.ID + " "
 	}
-	if got != "c1 s2 r2 p1 " {
-		t.Fatalf("rows are %q", got)
+	// By default running background services live on their triggering pane's Panes page, not Schedules.
+	if got != "c1 r2 p1 " {
+		t.Fatalf("default rows are %q, want %q", got, "c1 r2 p1 ")
 	}
 	if e := p.Do(page.Command{Name: "edit"}, s); e[0].(page.Form).Record.ID != "p1" {
 		t.Fatalf("enter must edit the focused row, got %v", e)
+	}
+	// Opt-in setting restores running background services on Schedules.
+	s.showServices = true
+	got = ""
+	for i := range p.Facts(s).Cursor.Size {
+		p.Do(page.Select{Index: i}, s)
+		got += p.Facts(s).Focused.ID + " "
+	}
+	if got != "c1 s2 r2 p1 " {
+		t.Fatalf("opt-in rows are %q, want %q", got, "c1 s2 r2 p1 ")
 	}
 }
 
@@ -65,7 +82,7 @@ func TestJumpRootAndViewport(t *testing.T) {
 	rec := func(kind, id, prop, val string) domain.Record {
 		return domain.Record{Kind: kind, ID: id, Props: map[string]any{prop: val}}
 	}
-	s := data{records: []domain.Record{
+	s := data{showServices: true, records: []domain.Record{
 		rec("schedule", "c1", "title", "s1"),
 		rec("schedule", "c2", "title", "s2"),
 		rec("service", "sv1", "status", "running"),
@@ -104,7 +121,7 @@ func TestClickSectionAndRowMovesCursor(t *testing.T) {
 	rec := func(kind, id, prop, val string) domain.Record {
 		return domain.Record{Kind: kind, ID: id, Props: map[string]any{prop: val}}
 	}
-	s := data{records: []domain.Record{
+	s := data{showServices: true, records: []domain.Record{
 		rec("schedule", "c1", "title", "s1"),
 		rec("schedule", "c2", "title", "s2"),
 		rec("service", "sv1", "status", "running"),

@@ -1398,6 +1398,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.schedules_show_services": {
+      "category": "layout",
+      "description": "Show running background services on the Schedules page. Off by default: running services live on their triggering pane's Panes page.",
+      "pages": [
+        "schedules"
+      ],
+      "title": "Show Services on Schedules",
+      "value": false,
+      "valueType": "bool"
+    },
     "ui.tasks_wrap": {
       "category": "tasks",
       "description": "Wrap task titles without ellipsis overflow whenever a task has no body property.",

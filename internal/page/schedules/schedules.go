@@ -74,7 +74,9 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 
 func records(s page.Snapshot) []domain.Record {
 	out := slices.Collect(s.Records("schedule"))
-	out = append(out, domain.RunningServices(s.Records("service"))...)
+	if s.Flag(domain.SchedulesShowServicesSetting, false) {
+		out = append(out, domain.RunningServices(s.Records("service"))...)
+	}
 	var followed []string
 	known := false
 	if f, ok := s.(page.RunFollower); ok {
@@ -120,8 +122,12 @@ func counts(s page.Snapshot) string {
 			panes++
 		}
 	}
-	return fmt.Sprintf("%d/%d schedules active · %d running services · %d live panes · space toggle · r run now · n new · x stop svc · enter edit",
-		enabled, all, len(domain.RunningServices(s.Records("service"))), panes)
+	svc := ""
+	if s.Flag(domain.SchedulesShowServicesSetting, false) {
+		svc = fmt.Sprintf(" · %d running services", len(domain.RunningServices(s.Records("service"))))
+	}
+	return fmt.Sprintf("%d/%d schedules active%s · %d live panes · space toggle · r run now · n new · enter edit",
+		enabled, all, svc, panes)
 }
 
 var names = map[string]value.Field{

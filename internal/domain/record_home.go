@@ -29,4 +29,7 @@ const (
 	ActionResultsSetting = "ui.action_results"
 	// ResultPage is the name of that page.
 	ResultPage = "result"
+	// SchedulesShowServicesSetting shows running background services on the Schedules page.
+	// Off by default because running services live on their triggering pane's Panes page.
+	SchedulesShowServicesSetting = "ui.schedules_show_services"
 )
