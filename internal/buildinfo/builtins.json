@@ -1,4 +1,4 @@
-{"version":"v0.3.329",
+{"version":"v0.3.330",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -724,6 +724,7 @@
 ,{"id":"queues.min_free_disk_gb","title":"Work Queue Min Free Disk (GB)","value":10}
 ,{"id":"queues.release_stall_check_sec","title":"Release Queue Stall Check (sec)","value":300}
 ,{"id":"queues.work_queues_enabled","title":"Enable Tag-Based Work Queues","value":true}
+,{"id":"releases.queue","title":"Releases: Queue to Watch","value":"bright-goes-out"}
 ,{"id":"releases.record","title":"Releases: Keep a Record of Each","value":true}
 ,{"id":"rules.enabled","title":"Enable Property-Transition Rules","value":true}
 ,{"id":"runlayer.others_run_tools","title":"Runlayer: Agents May Run Tools","value":false}

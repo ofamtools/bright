@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.330",
+  "date": "2026-12-31",
+  "summary": "CI Green Sweep 3 / SSOT: remove all 15 hardcoded pipeline names from Go",
+  "changes": [
+    {
+      "text": "CI Green Sweep 3 / SSOT: remove all 15 hardcoded pipeline names from Go",
+      "look": "Replaces all 15 TestNoCodeNamesAPipeline literals across app, dispatch, runs, queue, and store with data-driven lookups/generic queue terms."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.329",
   "date": "2026-12-30",
   "summary": "SSOT Wave 4A: migrate 6 KeysFirst pages, fix Dashboard clashes, close final 15 encapsulation vio…",

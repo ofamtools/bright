@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.330","since":"v0.3.329",
+"settings":[
+{"what":"new","now":{"id":"releases.queue","title":"Releases: Queue to Watch","value":"bright-goes-out"}}
+]},
 {"version":"v0.3.329","since":"v0.3.328",
 "keys":[
 {"what":"new","now":{"id":"bind.diff.back","title":"back","action":"ui.page.command","key":"backspace","mode":"minor.page.diff"}}
