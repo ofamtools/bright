@@ -258,6 +258,9 @@ func (p *Dirty) Facts(s page.Snapshot) page.Facts {
 			if file, ok := rows[i].File(); ok {
 				f.Extra["file"] = file.Path
 				f.Places = []string{filelist.OnDisk(rows[i].Source(), file)}
+				if rec, ok := filelist.Record(s, rows[i].Source(), file); ok {
+					f.Focused, f.HasFocused = rec, true
+				}
 			}
 		} else if t, ok := p.here(s); ok {
 			f.Places = append([]string{t.Path}, filelist.Paths(filelist.Files(t.List))...)
@@ -269,6 +272,9 @@ func (p *Dirty) Facts(s page.Snapshot) page.Facts {
 		if file, ok := rows[i].row.File(); ok {
 			f.Extra["file"] = file.Path
 			f.Places = []string{filelist.OnDisk(rows[i].row.Source(), file)}
+			if rec, ok := filelist.Record(s, rows[i].row.Source(), file); ok {
+				f.Focused, f.HasFocused = rec, true
+			}
 			return f
 		}
 	}

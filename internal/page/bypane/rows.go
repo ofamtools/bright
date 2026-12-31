@@ -3,6 +3,7 @@ package bypane
 import (
 	"slices"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/bypane/worklinks"
@@ -547,6 +548,31 @@ func (p *Page) focusedDoc() (sections.DocRow, bool) {
 		return sections.DocRow{}, false
 	}
 	return docs[i], true
+}
+
+func (p *Page) focusedBadgeRecord() (domain.Record, bool) {
+	if p.stop != stopBadges {
+		return domain.Record{}, false
+	}
+	b, idx := p.focusedBadge()
+	if idx < 0 {
+		return domain.Record{}, false
+	}
+	if b.Kind() == sections.TopicsBadgeKind {
+		if len(p.uses) > 0 {
+			if rec, ok := p.det.about().Get(p.uses[0].TopicID()); ok && !rec.Ref().IsZero() {
+				return rec, true
+			}
+		}
+		return domain.Record{}, false
+	}
+	if rows := sections.RowsForBadge(b, p.paneID); len(rows) > 0 && !rows[0].Record().Ref().IsZero() {
+		return rows[0].Record(), true
+	}
+	if recs := b.Records(); len(recs) > 0 && !recs[0].Ref().IsZero() {
+		return recs[0], true
+	}
+	return domain.Record{}, false
 }
 
 func (p *Page) openDoc() []page.Effect {

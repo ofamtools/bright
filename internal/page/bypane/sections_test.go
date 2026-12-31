@@ -476,3 +476,43 @@ func TestExpandedBadgeKeepsRowWhenDocumentDisappears(t *testing.T) {
 		}
 	}
 }
+
+func TestFactsExposeFocusedBadgeAndTopicRecords(t *testing.T) {
+	d := talkShop()
+	d.add("turn", "turn-unread", time.Minute, map[string]any{
+		"paneId": "pane-ask", "harness": "claude", "status": "done", "unread": true,
+		"prompt": "Check?", "response": "Done.",
+	})
+	d.add("page", "pg-brief", 2*time.Minute, map[string]any{"paneId": "pane-ask", "title": "Brief"})
+	p := open(d, 132, 42)
+
+	// Focusing the unread badge exposes the unread turn record.
+	p.Do(page.Click{Kind: "badge", ID: sections.UnreadBadgeKind}, d)
+	if f := p.Facts(d); !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "turn", ID: "turn-unread"}) {
+		t.Fatalf("unread badge focused = %v (has=%v), want turn:turn-unread", f.Focused.Ref(), f.HasFocused)
+	}
+
+	// Focusing the page badge exposes the page record.
+	p.Do(page.Click{Kind: "badge", ID: "page"}, d)
+	if f := p.Facts(d); !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "page", ID: "pg-brief"}) {
+		t.Fatalf("page badge focused = %v (has=%v), want page:pg-brief", f.Focused.Ref(), f.HasFocused)
+	}
+
+	// Focusing the topics badge exposes the top topic record.
+	p.Do(page.Click{Kind: "badge", ID: sections.TopicsBadgeKind}, d)
+	if f := p.Facts(d); !f.HasFocused || f.Focused.Kind != "topic" {
+		t.Fatalf("topics badge focused = %v (has=%v), want kind=topic", f.Focused.Ref(), f.HasFocused)
+	}
+
+	// Focusing a topic row inside stopTopics exposes that topic record.
+	p.side, p.stop, p.chip = sideContent, stopTopics, "topi-form"
+	if f := p.Facts(d); !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "topic", ID: "topi-form"}) {
+		t.Fatalf("stopTopics focused = %v (has=%v), want topic:topi-form", f.Focused.Ref(), f.HasFocused)
+	}
+
+	// Focusing +all falls back cleanly to the owning pane record.
+	p.chip = chipAll
+	if f := p.Facts(d); !f.HasFocused || f.Focused.Kind != "pane" {
+		t.Fatalf("stopTopics +all focused = %v (has=%v), want pane fallback", f.Focused.Ref(), f.HasFocused)
+	}
+}

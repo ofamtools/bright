@@ -503,3 +503,34 @@ func TestBranchesGuardsAndEsc(t *testing.T) {
 		t.Fatalf("after esc locked = %q, want empty", f.Guards["locked"])
 	}
 }
+
+func TestBranchesFileRowFactsExposeFileRecord(t *testing.T) {
+	p := newPage()
+	snap := stubSnap{now: time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)}
+	p.Do(page.Settle{W: 120, H: 36}, snap)
+	p.Do(page.ShowGraph{
+		RepoID: "repo-1", Repo: "bright", Place: 1, Repos: 1, Folder: "/r",
+		Graph: repo(t, 0), Lines: 8, Comparisons: domain.ParseComparisons(""),
+	}, snap)
+	p.Do(page.Command{Name: "pin"}, snap)
+	p.Do(page.Command{Name: "left"}, snap)
+	p.Do(page.Command{Name: "pin"}, snap)
+
+	src, err := domain.ParseFileSource(p.Facts(snap).Extra["source"])
+	if err != nil {
+		t.Fatalf("parse source: %v", err)
+	}
+	src.Dir = "/r"
+	p.Do(page.ShowRange{Files: domain.NewFileList(src, []domain.ChangedFile{
+		{Path: "internal/pay.go", Letter: domain.LetterAdded, Added: 12},
+	}, 1, nil)}, snap)
+	p.Do(page.Command{Name: "tab", N: 1}, snap)
+
+	f := p.Facts(snap)
+	if !f.HasFocused || f.Focused.Kind != "file" || f.Extra["file"] != "internal/pay.go" {
+		t.Fatalf("branches file row focused = %v (has=%v) extra=%v", f.Focused.Ref(), f.HasFocused, f.Extra)
+	}
+	if f.Focused.StringProp("path") != "/r/internal/pay.go" || f.Focused.StringProp("dirname") != "/r/internal" || f.Focused.Title() != "pay.go" || f.Focused.StringProp("gitStatus") != "A" {
+		t.Fatalf("branches file record props = %v", f.Focused.Props)
+	}
+}

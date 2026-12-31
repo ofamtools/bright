@@ -67,16 +67,17 @@ type run struct {
 	said    []string // beside each step what it gave
 }
 
-func (r run) id() string               { return r.rec.ID }
-func (r run) state() string            { return r.rec.StringProp("status") }
-func (r run) name() string             { return r.title }
-func (r run) parts() []page.StepResult { return r.steps }
-func (r run) result(i int) string      { return r.said[i] }
-func (r run) makes() string            { return r.words.Makes }
-func (r run) record() domain.Record    { return r.rec }
-func (r run) of() string               { return r.rec.StringProp("pipelineId") }
-func (r run) stepsChanged() bool       { return r.changed }
-func (r run) oneAtATime() bool         { return r.pipe.StringProp("runs") == domain.RunsOne }
+func (r run) id() string                { return r.rec.ID }
+func (r run) state() string             { return r.rec.StringProp("status") }
+func (r run) name() string              { return r.title }
+func (r run) parts() []page.StepResult  { return r.steps }
+func (r run) result(i int) string       { return r.said[i] }
+func (r run) makes() string             { return r.words.Makes }
+func (r run) record() domain.Record     { return r.rec }
+func (r run) pipeRecord() domain.Record { return r.pipe }
+func (r run) of() string                { return r.rec.StringProp("pipelineId") }
+func (r run) stepsChanged() bool        { return r.changed }
+func (r run) oneAtATime() bool          { return r.pipe.StringProp("runs") == domain.RunsOne }
 
 // pipeline is its name.
 func (r run) pipeline() string {

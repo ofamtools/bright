@@ -113,6 +113,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f.Guards = map[string]string{"side": p.side, "stop": p.stop}
 	if p.det.known() {
 		f.Focused, f.HasFocused = p.det.noun().rec, true
+		f.Extra["noun"] = p.kind
 	}
 	if p.side == sideNouns {
 		return f
@@ -122,6 +123,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	switch p.stop {
 	case stopPages:
 		f.SetAcross(p.pageIdx)
+		if pages := p.det.pageList(); p.pageIdx >= 0 && p.pageIdx < len(pages) {
+			if rec, ok := p.data.pageRecord(s, pages[p.pageIdx], p.kind); ok {
+				f.Focused, f.HasFocused = rec, true
+			}
+		}
 	case stopProps:
 		if p.propIdx == propMode {
 			if m, ok := p.det.mode(); ok {
@@ -136,8 +142,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if acts := p.shownActions(); len(acts) > 0 {
 			at, _ := p.actionsHost.Current()
 			at = min(at, len(acts)-1)
-			if acts[at].hasBinding {
-				f.Focused, f.HasFocused = acts[at].binding, true
+			entry := acts[at]
+			f.Extra["action"] = entry.actionID
+			if entry.hasBinding {
+				f.Focused, f.HasFocused = entry.binding, true
+			} else if rec, ok := p.data.actionRecord(s, entry, p.kind); ok {
+				f.Focused, f.HasFocused = rec, true
 			}
 			f.Cursor = page.Cursor{At: at, Size: len(acts), Chrome: 1, RowHeight: 1}
 		}

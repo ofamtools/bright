@@ -95,3 +95,32 @@ func TestThePlaceThatIsHeldIsNotInTheHistory(t *testing.T) {
 		t.Fatalf("esc effect = %T, want page.Back", eff[0])
 	}
 }
+
+func TestPullFileRowFactsExposeFileRecord(t *testing.T) {
+	p := Spec().New()
+	do := func(in page.Intent) { p.Do(in, data{}) }
+	do(page.Settle{W: 80, H: 20})
+	do(page.OpenRecord{Ref: domain.Ref{Kind: "pr", ID: "1"}})
+	src := domain.FileSource{Kind: domain.FilesPull, ID: "u"}
+	do(page.ShowPull{Key: "u", Known: true, Detail: domain.PullDetail{
+		Files: domain.NewFileList(src, []domain.ChangedFile{
+			{Path: "tax/lookup.go", Letter: domain.LetterModified, Added: 3, Removed: 1},
+		}, 1, nil),
+		Checks: []domain.PullCheck{{Name: "build"}},
+	}})
+
+	// Row 0 is the changed file -> file record while keeping Extra["file"].
+	f := p.Facts(data{})
+	if !f.HasFocused || f.Focused.Kind != "file" || f.Extra["file"] != "tax/lookup.go" {
+		t.Fatalf("pull file row focused = %v (has=%v) extra=%v", f.Focused.Ref(), f.HasFocused, f.Extra)
+	}
+	if f.Focused.StringProp("path") != "tax/lookup.go" || f.Focused.StringProp("dirname") != "tax" || f.Focused.Title() != "lookup.go" || f.Focused.StringProp("gitStatus") != "M" {
+		t.Fatalf("pull file props = %v", f.Focused.Props)
+	}
+
+	// Row 1 is a check -> falls back to the PR record.
+	do(page.Select{Index: 1})
+	if f = p.Facts(data{}); !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "pr", ID: "1"}) || f.Extra["file"] != "" {
+		t.Fatalf("check row focused = %v extra=%v, want pr:1", f.Focused.Ref(), f.Extra)
+	}
+}

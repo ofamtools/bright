@@ -234,16 +234,38 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if choices := r.choices(); p.side == sideRight && len(choices) > 0 {
 			f.Cursor = page.Cursor{At: min(p.marked, len(choices)-1), Size: len(choices), Chrome: 10, RowHeight: 1}
 		} else {
-			f.Cursor = page.Cursor{At: p.partIdx(r), Size: len(r.parts()), Chrome: 10, RowHeight: 1}
+			idx := p.partIdx(r)
+			f.Cursor = page.Cursor{At: idx, Size: len(r.parts()), Chrome: 10, RowHeight: 1}
+			if hasRun && idx >= 0 && idx < len(r.parts()) {
+				if stepRec, ok := page.StepRecord(s, r.record(), r.part(idx), r.planned(idx)); ok {
+					f.Focused, f.HasFocused = stepRec, true
+				}
+			}
 		}
 	default:
 		f.ModeFor, f.Cursor = "*", p.listHost.Facts(s).Cursor
-		if g, ok := p.onBundle(); ok {
-			f.Focused, f.HasFocused = g.meta().Record, true
-		} else if hasRun {
-			f.Focused, f.HasFocused = r.record(), true
-		} else if hasPipe {
-			f.Focused, f.HasFocused, f.Extra["focus"] = target.record(), true, "pipelines"
+		if l, ok := p.current(); ok {
+			if stepIdx, isStep := l.ofStep(); isStep {
+				if sr, ok := l.stepOwnerRun(); ok && stepIdx >= 0 && stepIdx < len(sr.parts()) {
+					if stepRec, ok := page.StepRecord(s, sr.record(), sr.part(stepIdx), sr.planned(stepIdx)); ok {
+						f.Focused, f.HasFocused = stepRec, true
+					}
+				} else if sp, ok := l.stepOwnerPipe(); ok && stepIdx >= 0 && stepIdx < len(sp.steps()) {
+					f.Extra["focus"] = "pipelines"
+					if stepRec, ok := page.StepRecord(s, domain.Record{Props: map[string]any{"pipelineId": sp.id()}}, page.StepResult{}, sp.steps()[stepIdx]); ok {
+						f.Focused, f.HasFocused = stepRec, true
+					}
+				}
+			}
+		}
+		if !f.HasFocused {
+			if g, ok := p.onBundle(); ok {
+				f.Focused, f.HasFocused = g.meta().Record, true
+			} else if hasRun {
+				f.Focused, f.HasFocused = r.record(), true
+			} else if hasPipe {
+				f.Focused, f.HasFocused, f.Extra["focus"] = target.record(), true, "pipelines"
+			}
 		}
 	}
 	f.NewKind = "pipeline"

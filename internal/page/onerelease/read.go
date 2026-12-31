@@ -62,7 +62,7 @@ func (r reading) steps(far releasebook.Progress) (heading, bool, []row) {
 		default:
 			x.Sign, x.SignIn, x.Value, x.ValueIn = "✗", "crimson", strings.ReplaceAll(st.Status, "_", " "), "crimson"
 		}
-		out = append(out, saying(opens(row{is: onStep, in: title, name: fmt.Sprint(i, st.ID), looks: x}, run, run.ID != "", ""), about))
+		out = append(out, saying(opens(row{is: onStep, in: title, name: fmt.Sprint(i, st.ID), looks: x, step: st}, run, run.ID != "", ""), about))
 	}
 	h := head(title, len(out), "")
 	h.Value, h.End = "WHAT CAME OUT", "TOOK"

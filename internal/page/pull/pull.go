@@ -117,6 +117,20 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if i, ok := p.host.Current(); ok && i < len(p.rows) && (p.rows[i].kind == "file" || p.rows[i].kind == "diffhead") {
 		f.Extra["file"] = p.rows[i].file.Path
+		from := p.one.Detail.Files.Source
+		if p.rows[i].kind == "diffhead" && p.want != "" && p.commit.Key == p.oneKey+"#"+p.want {
+			from = p.commit.Detail.Files.Source
+		}
+		if from.Dir == "" && f.HasFocused {
+			if repoID := f.Focused.StringProp("repoId"); repoID != "" {
+				if repo, ok := s.Record(domain.Ref{Kind: "repo", ID: repoID}); ok {
+					from.Dir = repo.StringProp("path")
+				}
+			}
+		}
+		if fRec, ok := filelist.Record(s, from, p.rows[i].file); ok {
+			f.Focused, f.HasFocused = fRec, true
+		}
 	}
 	return f
 }

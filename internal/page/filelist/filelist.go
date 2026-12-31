@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
@@ -135,6 +136,62 @@ func OnDisk(from domain.FileSource, f domain.ChangedFile) string {
 		return from.Dir
 	}
 	return filepath.Join(from.Dir, f.Path)
+}
+
+// Record builds an inspectable `file` domain.Record for a changed-file row, preserving any
+// stored `file` record metadata from s and enriching it with canonical path parts and git
+// status metadata without touching the filesystem.
+func Record(s page.Snapshot, from domain.FileSource, f domain.ChangedFile) (domain.Record, bool) {
+	rawPath := strings.TrimSpace(f.Path)
+	if rawPath == "" {
+		return domain.Record{}, false
+	}
+	fullPath := rawPath
+	if dir := strings.TrimSpace(from.Dir); dir != "" && !filepath.IsAbs(rawPath) {
+		fullPath = filepath.Join(dir, rawPath)
+	}
+	var existing *domain.Record
+	if s != nil {
+		if id := domain.FileRecordID(fullPath); id != "" {
+			if stored, ok := s.Record(domain.Ref{Kind: "file", ID: id}); ok {
+				existing = &stored
+			}
+		}
+	}
+	rec := domain.BuildFSRecord(fullPath, false, nil, existing)
+	if rec.Props == nil {
+		rec.Props = map[string]any{}
+	}
+	rec.Props["relativePath"] = rawPath
+	if f.Letter != "" {
+		rec.Props["gitStatus"] = f.Letter
+	}
+	if w := f.Word(); w != "" {
+		rec.Props["changeKind"] = w
+	}
+	if f.Staged != "" {
+		rec.Props["staged"] = f.Staged
+	}
+	if f.Added > 0 {
+		rec.Props["added"] = f.Added
+	}
+	if f.Removed > 0 {
+		rec.Props["removed"] = f.Removed
+	}
+	if f.OldPath != "" {
+		rec.Props["oldPath"] = f.OldPath
+	}
+	if f.Size > 0 {
+		rec.Props["sizeBytes"] = f.Size
+		rec.Props["size"] = domain.FormatFileSize(f.Size)
+	}
+	if !f.ChangedAt.IsZero() {
+		rec.Props["modifiedAt"] = f.ChangedAt.UTC().Format(time.RFC3339)
+	}
+	if from.Kind != "" && from.ID != "" {
+		rec.Props["source"] = from.Name()
+	}
+	return rec, true
 }
 
 // List is the place of the cursor. The page keeps the rows and passes them in.

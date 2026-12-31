@@ -324,3 +324,39 @@ func TestDetailDotsStayInsideThePanel(t *testing.T) {
 		}
 	}
 }
+
+func TestDirtyFactsExposeFocusedFileRecord(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	s := data{now: now}
+	src := domain.FileSource{Kind: domain.FilesDirty, ID: "w-now", Dir: "/repo/shop"}
+	tree := domain.DirtyTree{
+		WorktreeID: "w-now", RepoID: "r", Repo: "shop", Branch: "feat/pay", Path: "/repo/shop",
+		List: domain.NewFileList(src, []domain.ChangedFile{
+			{Path: "pkg/cart.go", Letter: domain.LetterModified, Added: 4, Removed: 1},
+		}, 1, nil),
+	}
+	p := &Dirty{}
+	p.Do(page.ShowDirty{Board: domain.DirtyBoard{Trees: []domain.DirtyTree{tree}, ReadAt: now}}, s)
+	p.Do(page.Settle{W: 120, H: 30}, s)
+
+	// Row 0 is the worktree header -> worktree record.
+	if f := p.Facts(s); !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "worktree", ID: "w-now"}) || f.Extra["file"] != "" {
+		t.Fatalf("worktree row focused = %v extra=%v", f.Focused.Ref(), f.Extra)
+	}
+	// Row 1 is the changed file -> file record, keeping Extra["file"] intact.
+	p.Do(page.Select{Index: 1}, s)
+	f := p.Facts(s)
+	if !f.HasFocused || f.Focused.Kind != "file" || f.Extra["file"] != "pkg/cart.go" {
+		t.Fatalf("file row focused = %v (has=%v) extra=%v", f.Focused.Ref(), f.HasFocused, f.Extra)
+	}
+	if f.Focused.StringProp("path") != "/repo/shop/pkg/cart.go" || f.Focused.StringProp("dirname") != "/repo/shop/pkg" || f.Focused.Title() != "cart.go" || f.Focused.StringProp("gitStatus") != "M" {
+		t.Fatalf("file record props = %v", f.Focused.Props)
+	}
+
+	// Single-worktree view also exposes the file record.
+	p.openTree("w-now", "pkg/cart.go", s)
+	f = p.Facts(s)
+	if !f.HasFocused || f.Focused.Kind != "file" || f.Extra["file"] != "pkg/cart.go" || f.Focused.StringProp("path") != "/repo/shop/pkg/cart.go" {
+		t.Fatalf("oneTree file row focused = %v props=%v extra=%v", f.Focused.Ref(), f.Focused.Props, f.Extra)
+	}
+}

@@ -68,3 +68,25 @@ func TestFileListAndDiffViewDeclarative(t *testing.T) {
 		t.Error("missing diff region hit zone")
 	}
 }
+
+func TestRecordBuildsFileRecordWithGitMetadata(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	src := domain.FileSource{Kind: domain.FilesDirty, ID: "wt-1", Dir: "/repo/shop"}
+	cf := domain.ChangedFile{
+		Path: "pkg/cart.go", Letter: domain.LetterModified,
+		Staged: domain.AllStaged, Added: 7, Removed: 2, ChangedAt: now,
+	}
+	rec, ok := Record(nil, src, cf)
+	if !ok {
+		t.Fatal("expected file record")
+	}
+	if rec.Kind != "file" || rec.ID != domain.FileRecordID("/repo/shop/pkg/cart.go") {
+		t.Fatalf("ref = %v, want file:%s", rec.Ref(), domain.FileRecordID("/repo/shop/pkg/cart.go"))
+	}
+	if rec.Title() != "cart.go" || rec.StringProp("path") != "/repo/shop/pkg/cart.go" || rec.StringProp("dirname") != "/repo/shop/pkg" {
+		t.Fatalf("path props = %v", rec.Props)
+	}
+	if rec.StringProp("gitStatus") != "M" || rec.StringProp("changeKind") != "changed" || rec.StringProp("staged") != "staged" || rec.StringProp("source") != "dirty:wt-1" {
+		t.Fatalf("git props = %v", rec.Props)
+	}
+}

@@ -207,6 +207,97 @@ func (d snapshotData) pageInfo(id string) (label, color string, custom, ok bool)
 	return "", "", false, false
 }
 
+func (d snapshotData) pageRecord(s page.Snapshot, pb pageBadge, ownerKind string) (domain.Record, bool) {
+	if pb.id == "" {
+		return domain.Record{}, false
+	}
+	if cid, cut := strings.CutPrefix(pb.id, domain.HomeCustomPrefix); cut && cid != "" {
+		if s != nil {
+			if rec, ok := s.Record(domain.Ref{Kind: "page", ID: cid}); ok {
+				return rec, true
+			}
+		}
+		if i := slices.IndexFunc(d.customPages, func(cp domain.Record) bool { return cp.ID == cid }); i >= 0 {
+			return d.customPages[i], true
+		}
+	}
+	if s != nil {
+		if rec, ok := s.Record(domain.Ref{Kind: "page", ID: pb.id}); ok {
+			return rec, true
+		}
+	}
+	title := strings.TrimSpace(strings.TrimPrefix(pb.label, "★ "))
+	var pt page.PageTarget
+	if i := slices.IndexFunc(d.pages, func(t page.PageTarget) bool { return t.ID == pb.id }); i >= 0 {
+		pt = d.pages[i]
+		title = cmp.Or(pt.Label, title)
+	}
+	props := map[string]any{
+		"title":    cmp.Or(title, pb.id),
+		"slug":     pb.id,
+		"pageKind": "builtin",
+		"isHome":   pb.isHome,
+	}
+	if col := cmp.Or(pb.color, pt.Color); col != "" {
+		props["color"] = col
+	}
+	if pt.Icon != "" {
+		props["icon"] = pt.Icon
+	}
+	if ownerKind != "" {
+		props["noun"] = ownerKind
+	}
+	if len(pt.Kinds) > 0 {
+		props["kinds"] = strings.Join(pt.Kinds, ", ")
+	}
+	return domain.Record{Kind: "page", ID: pb.id, Props: props}, true
+}
+
+func (d snapshotData) actionRecord(s page.Snapshot, entry actionEntry, ownerKind string) (domain.Record, bool) {
+	if entry.actionID == "" {
+		return domain.Record{}, false
+	}
+	if s != nil {
+		if rec, ok := s.Record(domain.Ref{Kind: "verb", ID: entry.actionID}); ok {
+			return rec, true
+		}
+		for rec := range s.Records("verb") {
+			if rec.StringProp("actionId") == entry.actionID {
+				return rec, true
+			}
+		}
+	}
+	spec := d.actionByID[entry.actionID]
+	props := map[string]any{
+		"title":    cmp.Or(entry.title, spec.Title, entry.actionID),
+		"actionId": entry.actionID,
+		"noun":     cmp.Or(spec.Noun, ownerKind),
+		"bound":    false,
+	}
+	if ownerKind != "" {
+		props["ownerNoun"] = ownerKind
+	}
+	if spec.Verb != "" {
+		props["verb"] = spec.Verb
+	}
+	if spec.Description != "" {
+		props["description"] = spec.Description
+	}
+	if spec.Tier != "" {
+		props["tier"] = spec.Tier
+	}
+	if mode := cmp.Or(entry.mode, spec.Mode); mode != "" {
+		props["mode"] = mode
+	}
+	if when := cmp.Or(entry.when, spec.When); when != "" {
+		props["when"] = when
+	}
+	if spec.DefaultKey != "" {
+		props["defaultKey"] = spec.DefaultKey
+	}
+	return domain.Record{Kind: "verb", ID: entry.actionID, Props: props}, true
+}
+
 func (d snapshotData) bindChoices(kind string) []page.Choice {
 	out := make([]page.Choice, 0, len(d.actions))
 	for _, a := range d.actions {

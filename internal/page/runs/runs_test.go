@@ -532,3 +532,32 @@ func TestMinorModeGuardsAndEscReturnFromSubViews(t *testing.T) {
 		t.Fatalf("after esc from change view, runsView = %q, want %q", got, viewList)
 	}
 }
+
+func TestRunsFactsExposeFocusedStepRecord(t *testing.T) {
+	d := newStore()
+	d.recs["step"] = []domain.Record{{
+		Kind: "step", ID: "s-check",
+		Props: map[string]any{"name": "Check", "stepKind": "shell", "command": "go test ./..."},
+	}}
+	d.run("door", "passed", time.Minute, "", page.StepResult{ID: "s-check", Name: "Check", Kind: "shell", Status: "passed", DurationMs: 500})
+	p, do := newPage(t, d)
+
+	// Open run detail view: left side focuses step 0 -> exposes step:s-check record.
+	do(page.Command{Name: "enter"})
+	f := p.Facts(d)
+	if f.Extra["view"] != viewRun || !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "step", ID: "s-check"}) {
+		t.Fatalf("viewRun step focus = %v (has=%v) extra=%v, want step:s-check", f.Focused.Ref(), f.HasFocused, f.Extra)
+	}
+	if f.Focused.StringProp("status") != "passed" || f.Focused.StringProp("command") != "go test ./..." {
+		t.Fatalf("step props = %v", f.Focused.Props)
+	}
+
+	// Back to list view, expand the run to show step rows, select the step row -> exposes step:s-check.
+	do(page.Command{Name: "esc"})
+	do(page.Column{Step: 1})
+	do(page.Select{Index: 1})
+	f = p.Facts(d)
+	if !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "step", ID: "s-check"}) {
+		t.Fatalf("expanded list step focus = %v (has=%v), want step:s-check", f.Focused.Ref(), f.HasFocused)
+	}
+}

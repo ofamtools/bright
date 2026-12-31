@@ -283,3 +283,17 @@ func TestInRunRetryShowsHonestTryCountAndEarlierFailure(t *testing.T) {
 		t.Errorf("2nd try row missing duration or went-out detail: %s", row)
 	}
 }
+
+func TestOneReleaseFactsExposeFocusedStepRecord(t *testing.T) {
+	x := open(t, "v1.3.0")
+	x.d.add("step", "b", time.Hour, map[string]any{"name": "2. The full test", "stepKind": "shell", "command": "scripts/release/test.sh"})
+	x.do(page.Select{Index: 1}) // step "b" (2. The full test)
+	f := x.p.Facts(x.d)
+	if !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "step", ID: "b"}) || f.Focused.StringProp("status") != "running" || f.Focused.StringProp("runId") != "third" {
+		t.Fatalf("onStep focused = %v (has=%v) props=%v, want step:b", f.Focused.Ref(), f.HasFocused, f.Focused.Props)
+	}
+	// Enter on the step row still opens its owning run.
+	if op, ok := x.do(page.Command{Name: "open"})[0].(page.Open); !ok || op.Ref != (domain.Ref{Kind: "run", ID: "third"}) {
+		t.Fatalf("enter on step row opened %v, want run:third", op)
+	}
+}

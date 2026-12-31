@@ -113,6 +113,27 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		back := fmt.Sprint(goesBack(r, p.book))
 		f.Extra["on"], f.Extra["back"] = string(r.is), back
 		f.Guards["on"], f.Guards["back"] = string(r.is), back
+		switch {
+		case r.is == onStep:
+			var plan page.Step
+			if pid := r.rec.StringProp("pipelineId"); pid != "" && s != nil {
+				if pipe, ok := s.Record(domain.Ref{Kind: "pipeline", ID: pid}); ok {
+					for _, st := range s.Steps(pipe) {
+						if st.ID != "" && st.ID == r.step.ID {
+							plan = st
+							break
+						}
+					}
+				}
+			}
+			if stepRec, ok := page.StepRecord(s, r.rec, r.step, plan); ok {
+				f.Focused, f.HasFocused = stepRec, true
+			}
+		case !f.HasFocused && r.is == onBranch && !r.part.Record().Ref().IsZero():
+			f.Focused, f.HasFocused = r.part.Record(), true
+		case !f.HasFocused:
+			f.Focused, f.HasFocused = rel.Record(), true
+		}
 	}
 	return f
 }

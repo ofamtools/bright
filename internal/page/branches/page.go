@@ -125,6 +125,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if r, ok := p.fileRows.Current(rows); ok {
 			file, _ := r.File()
 			f.Extra["file"], f.Places = file.Path, []string{filelist.OnDisk(r.Source(), file)}
+			if rec, ok := filelist.Record(s, r.Source(), file); ok {
+				f.Focused, f.HasFocused = rec, true
+			}
 		}
 	default:
 		n := len(p.selection.Range.Commits)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/talk"
@@ -71,6 +72,26 @@ func (p *Page) look() talk.Look {
 
 func (p *Page) chipAt(chips []topicChip) int {
 	return max(0, slices.IndexFunc(chips, func(c topicChip) bool { return c.id == p.chip }))
+}
+
+func (p *Page) focusedTopic() (domain.Record, bool) {
+	if p.stop != stopTopics {
+		return domain.Record{}, false
+	}
+	id := ""
+	if p.asRows() {
+		id = p.chip
+	} else if chips := p.chips(); len(chips) > 0 {
+		id = chips[p.chipAt(chips)].id
+	}
+	if id == "" || id == noTopic || id == chipAll || id == chipMore {
+		return domain.Record{}, false
+	}
+	rec, ok := p.det.about().Get(id)
+	if !ok || rec.Ref().IsZero() {
+		return domain.Record{}, false
+	}
+	return rec, true
 }
 
 func (p *Page) stepTopic(step int) {

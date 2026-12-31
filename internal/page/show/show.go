@@ -500,6 +500,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if file, from, ok := spot.File(); ok {
 			f.Extra["file"] = file.Path
 			f.Places = []string{filelist.OnDisk(from, file)}
+			if f.Focused.Kind != "file" {
+				if rec, ok := filelist.Record(s, from, file); ok {
+					f.Focused, f.HasFocused = rec, true
+				}
+			}
 		}
 	} else if g.Root.ID != "" {
 		f.Focused, f.HasFocused = g.Root, true

@@ -38,6 +38,7 @@ type row struct {
 	looks  look
 	rec    domain.Record // what enter opens
 	has    bool
+	step   page.StepResult
 	part   releasebook.Part
 	thing  whatsnew.Thing
 	about  string // the lines at the foot, while it is in focus

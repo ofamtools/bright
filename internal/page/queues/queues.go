@@ -142,9 +142,21 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	case p.now.on().Kind == onMade:
 		kind, id, _ := strings.Cut(p.now.on().ID, "/")
 		f.Focused, f.HasFocused = s.Record(domain.Ref{Kind: kind, ID: id})
-	case p.now.on().Kind == onStep || p.now.on().Kind == onRun:
+	case p.now.on().Kind == onStep:
+		if rec, ok := p.focusedStep(s); ok {
+			f.Focused, f.HasFocused = rec, true
+		} else if r, ok := p.run(); ok {
+			f.Focused, f.HasFocused = r.record(), true
+		}
+	case p.now.on().Kind == onRun:
 		r, ok := p.run()
 		f.Focused, f.HasFocused = r.record(), ok
+	case p.now.on().Kind == onKey:
+		if rec, ok := s.Record(domain.Ref{Kind: "binding", ID: p.now.on().ID}); ok {
+			f.Focused, f.HasFocused = rec, true
+		} else if r, ok := p.run(); ok {
+			f.Focused, f.HasFocused = r.record(), true
+		}
 	case e.ID != "":
 		f.Focused, f.HasFocused, f.Extra["on"], f.Guards["on"] = e, true, onEntry, onEntry
 	case p.open.Kind == onRun:
@@ -154,6 +166,27 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Focused, f.HasFocused = q, q.ID != ""
 	}
 	return f
+}
+
+func (p *Page) focusedStep(s page.Snapshot) (domain.Record, bool) {
+	runID, idx := cutStep(p.now.on().ID)
+	r, ok := p.data.run(runID)
+	if !ok || idx < 0 || idx >= len(r.parts()) {
+		return domain.Record{}, false
+	}
+	part := r.parts()[idx]
+	var plan page.Step
+	if s != nil {
+		if pipe := r.pipeRecord(); pipe.ID != "" {
+			for _, st := range s.Steps(pipe) {
+				if st.ID != "" && st.ID == part.ID {
+					plan = st
+					break
+				}
+			}
+		}
+	}
+	return page.StepRecord(s, r.record(), part, plan)
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {

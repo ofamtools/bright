@@ -83,20 +83,57 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	lines := p.lines(rec, p.width, s)
 	n := max(1, len(lines))
-	f := page.Facts{Focused: rec, HasFocused: true, Cursor: page.Cursor{At: p.scroll.At(n), Size: n, Chrome: 4, RowHeight: 1}, Extra: map[string]string{}}
+	at := p.scroll.At(n)
+	f := page.Facts{Focused: rec, HasFocused: true, Cursor: page.Cursor{At: at, Size: n, Chrome: 4, RowHeight: 1}, Extra: map[string]string{"page": rec.ID}}
 	if takesKeys(s) {
 		f.Extra["takesKeys"], f.Guards = "true", map[string]string{"takesKeys": "true"}
 		f.Cursor.InHistory, f.Cursor.HasViewport = true, true
 		f.Cursor.ViewTop, f.Cursor.ViewBottom = p.scroll.ViewRange(n)
 		p.navFacts(&f, lines)
+		if !p.rail.Focused() && at >= 0 && at < len(lines) {
+			if embedded, ok := p.focusedLineRecord(s, lines[at]); ok {
+				f.Focused, f.HasFocused = embedded, true
+			}
+		}
 	}
-	if at := p.scroll.At(n); at < len(lines) && lines[at].act.kind == actTabs {
+	if at >= 0 && at < len(lines) && lines[at].act.kind == actTabs {
 		f.SetAcross(lines[at].act.tab)
 	}
 	if p.found.ID != "" {
 		f.Extra[p.found.Kind] = p.found.ID
 	}
 	return f
+}
+
+func (p *Page) focusedLineRecord(s page.Snapshot, l line) (domain.Record, bool) {
+	if s == nil {
+		return domain.Record{}, false
+	}
+	a := lineActiveAction(l, p.itemIdx)
+	if a.kind == actRecord && !a.ref.IsZero() {
+		return s.Record(a.ref)
+	}
+	if a.kind == actLink {
+		target := strings.TrimSpace(a.label)
+		if kind, id, ok := strings.Cut(target, ":"); ok && kind != "" && id != "" && !strings.Contains(kind, "/") {
+			lower := strings.ToLower(kind)
+			if lower == "http" || lower == "https" || lower == "file" || lower == "mabuchii" {
+				return domain.Record{}, false
+			}
+			ref := domain.Ref{Kind: kind, ID: id}
+			if rec, found := s.Record(ref); found {
+				return rec, true
+			}
+			if kind == "page" {
+				for rec := range s.Records("page") {
+					if rec.ID == id || strings.EqualFold(rec.StringProp("slug"), id) {
+						return rec, true
+					}
+				}
+			}
+		}
+	}
+	return domain.Record{}, false
 }
 
 // reveal goes to the first line that names rec, by its title or its id, and opens the tab and

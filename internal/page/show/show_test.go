@@ -319,3 +319,56 @@ func TestShowAutoMarkReadAndOptOut(t *testing.T) {
 		}
 	}
 }
+
+type dirtyWorld struct {
+	*world
+	dirty page.Dirty
+}
+
+func (d dirtyWorld) Dirty(domain.Ref) page.Dirty                { return d.dirty }
+func (d dirtyWorld) Record(domain.Ref) (domain.Record, bool)    { return domain.Record{}, false }
+func (d dirtyWorld) Search() string                             { return "" }
+func (d dirtyWorld) Text(rec domain.Record, prop string) string { return rec.StringProp(prop) }
+func (d dirtyWorld) Starred(domain.Record) bool                 { return false }
+func (d dirtyWorld) FilterMode(kind string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(domain.ApplicableFilterModes(nil, kind), "")
+}
+
+func TestShowChangedFileRowExposesFileRecord(t *testing.T) {
+	wt := domain.Record{Kind: "worktree", ID: "w-1", Props: map[string]any{"title": "shop (main)", "path": "/repo/shop"}}
+	src := domain.FileSource{Kind: domain.FilesDirty, ID: "w-1", Dir: "/repo/shop"}
+	dw := dirtyWorld{
+		world: &world{
+			epoch:  1,
+			graphs: map[domain.Ref]page.Graph{wt.Ref(): {Root: wt}},
+		},
+		dirty: page.Dirty{
+			Stamp: 1,
+			Trees: []domain.DirtyTree{{
+				WorktreeID: "w-1", Branch: "main", Path: "/repo/shop",
+				List: domain.NewFileList(src, []domain.ChangedFile{
+					{Path: "pkg/cart.go", Letter: domain.LetterModified, Added: 3, Removed: 1},
+				}, 1, nil),
+			}},
+		},
+	}
+	p := Spec().New()
+	p.Do(page.Settle{W: 120, H: 36}, dw)
+	p.Do(page.OpenRecord{Ref: wt.Ref(), From: "dirty"}, dw)
+
+	n := p.Facts(dw).Cursor.Size
+	found := false
+	for i := range n {
+		p.Do(page.Select{Index: i}, dw)
+		if f := p.Facts(dw); f.Extra["file"] == "pkg/cart.go" {
+			found = true
+			if !f.HasFocused || f.Focused.Kind != "file" || f.Focused.StringProp("path") != "/repo/shop/pkg/cart.go" || f.Focused.StringProp("dirname") != "/repo/shop/pkg" || f.Focused.StringProp("gitStatus") != "M" {
+				t.Fatalf("show changed-file row focused = %v (has=%v) props=%v", f.Focused.Ref(), f.HasFocused, f.Focused.Props)
+			}
+			break
+		}
+	}
+	if !found {
+		t.Fatal("changed-file row pkg/cart.go not found in Show page spots")
+	}
+}

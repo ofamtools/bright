@@ -274,27 +274,36 @@ func wrapped(body string, x, w int, ink string) []line {
 // history is what happened to an entry, the oldest first.
 func (v view) history(e domain.Record, x, w int, now time.Time) []line {
 	type event struct {
-		at   time.Time
-		said string
+		at     time.Time
+		said   string
+		target target
 	}
 	by := ""
 	if a := agentOf(e, v.s); a != "" {
 		by = " by " + a
 	}
-	all := []event{{handedIn(e), "handed in" + by}}
+	all := []event{{at: handedIn(e), said: "handed in" + by}}
 	for _, a := range v.b.answersOn(e) {
-		all = append(all, event{a.CreatedAt, stepOf(a, v.s) + ": " + answerWords(a, v.s)})
+		var to target
+		if a.ID != "" {
+			to = target{onMade, "answer/" + a.ID}
+		}
+		all = append(all, event{at: a.CreatedAt, said: stepOf(a, v.s) + ": " + answerWords(a, v.s), target: to})
 	}
 	if r, ok := v.b.run(e.StringProp("runId")); ok {
-		all = append(all, event{r.record().CreatedAt, "taken for " + r.name()})
+		all = append(all, event{at: r.record().CreatedAt, said: "taken for " + r.name(), target: target{onRun, r.id()}})
 	}
 	slices.SortStableFunc(all, func(a, b event) int { return a.at.Compare(b.at) })
 	out := make([]line, 0, len(all))
 	for _, ev := range all {
-		out = append(out, line{Cells: []cell{
+		l := line{Cells: []cell{
 			{x: x, w: w - 6, text: ev.said, ink: "dim"},
 			{x: x + w - 4, w: 4, text: domain.AgeSince(ev.at, now), ink: "muted", right: true},
-		}})
+		}}
+		if ev.target.Kind != "" {
+			l = l.on(margin-1, w+2, ev.target)
+		}
+		out = append(out, l)
 	}
 	return out
 }

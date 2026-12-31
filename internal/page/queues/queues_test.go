@@ -548,3 +548,38 @@ func TestConfirmQueueChanges(t *testing.T) {
 		t.Errorf("resume: %+v", q)
 	}
 }
+
+func TestQueuesFactsExposeFocusedStepAndAnswerRecords(t *testing.T) {
+	s := laundry()
+	s.recs = append(s.recs, domain.Record{
+		Kind: "step", ID: "dry",
+		Props: map[string]any{"name": "Dry", "stepKind": "shell", "command": "make dry"},
+	})
+	ans := rec("answer", "ans-1", 30*time.Minute, map[string]any{
+		"title": "Approved", "answer": "approve", "stepId": "dry", "runId": "r0", "branch": "drawer/d",
+	})
+	s.found.Answers = append(s.found.Answers, ans)
+	s.recs = append(s.recs, ans)
+	d := open(t, s, 140, 50)
+
+	// Focusing a step row exposes the matching step record with live execution metadata.
+	d.p.open = place{onRun, "r0"}
+	d.p.lay(d.s)
+	if !d.p.now.find(target{onStep, "r0/1"}) {
+		t.Fatal("step target r0/1 not found on run view")
+	}
+	f := d.p.Facts(d.s)
+	if !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "step", ID: "dry"}) || f.Focused.StringProp("runId") != "r0" || f.Focused.StringProp("command") != "make dry" {
+		t.Fatalf("onStep focused = %v (has=%v) props=%v, want step:dry", f.Focused.Ref(), f.HasFocused, f.Focused.Props)
+	}
+
+	// Focusing an answer row inside an entry's history exposes the answer record.
+	d.p.open = place{onEntry, "d"}
+	d.p.lay(d.s)
+	if !d.p.now.find(target{onMade, "answer/" + ans.ID}) {
+		t.Fatalf("answer target %q not found on entry view", ans.ID)
+	}
+	if f = d.p.Facts(d.s); !f.HasFocused || f.Focused.Ref() != ans.Ref() {
+		t.Fatalf("answer row focused = %v (has=%v), want %v", f.Focused.Ref(), f.HasFocused, ans.Ref())
+	}
+}

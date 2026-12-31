@@ -408,3 +408,28 @@ func TestMarkdownInteractiveLinksAndCheckboxesTabFocusAndClick(t *testing.T) {
 		t.Fatalf("click on inline link in checkbox row gave %v", linkClickEff)
 	}
 }
+
+func TestFactsExposeEmbeddedRecordAndFallbackToPage(t *testing.T) {
+	task := domain.Record{Kind: "task", ID: "tk-1", Props: map[string]any{"title": "Ship wave 3", "status": "in_progress"}}
+	rec := doc("board", map[string]any{"pageKind": "blocks", "blocks": []any{
+		map[string]any{"type": "heading", "text": "Overview", "level": 1.0},
+		map[string]any{"type": "records", "title": "Tasks", "kind": "task"},
+	}})
+	s := data{
+		pages: map[string]domain.Record{"board": rec, "tk-1": task},
+		tasks: []domain.Record{task},
+	}
+	p := newPage()
+	p.Do(page.Show{Record: rec}, s)
+	p.Do(page.Settle{W: 80, H: 40}, s)
+
+	// Plain heading line falls back to the custom page record itself.
+	if f := p.Facts(s); !f.HasFocused || f.Focused.Ref() != (domain.Ref{Kind: "page", ID: "board"}) || f.Extra["page"] != "board" {
+		t.Fatalf("heading line focused = %v (has=%v) extra=%v, want page:board", f.Focused.Ref(), f.HasFocused, f.Extra)
+	}
+	// Jumping onto the embedded record row exposes that embedded task record in Facts.Focused.
+	press(t, p, s, "next_place")
+	if f := p.Facts(s); !f.HasFocused || f.Focused.Ref() != task.Ref() || f.Extra["page"] != "board" {
+		t.Fatalf("embedded record row focused = %v (has=%v) extra=%v, want task:tk-1", f.Focused.Ref(), f.HasFocused, f.Extra)
+	}
+}

@@ -257,14 +257,20 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.opens() {
 		f.Extra["opens"] = "yes"
 	}
-	if item, ok := p.focusedWork(); ok {
-		f.Focused = item.Record()
+	if item, ok := p.focusedWork(); ok && !item.Record().Ref().IsZero() {
+		f.Focused, f.HasFocused = item.Record(), true
 	}
-	if item, ok := p.focusedDoc(); ok {
-		f.Focused = item.Record()
+	if rec, ok := p.focusedBadgeRecord(); ok {
+		f.Focused, f.HasFocused = rec, true
+	}
+	if item, ok := p.focusedDoc(); ok && !item.Record().Ref().IsZero() {
+		f.Focused, f.HasFocused = item.Record(), true
+	}
+	if rec, ok := p.focusedTopic(); ok {
+		f.Focused, f.HasFocused = rec, true
 	}
 	if ex, ok := p.reading(); ok && p.stop == stopTalk {
-		f.Focused, f.Extra["wheel"] = ex.Turn(), "text"
+		f.Focused, f.HasFocused, f.Extra["wheel"] = ex.Turn(), true, "text"
 	}
 	if at, n := p.cursor(); n > 0 {
 		f.Cursor = page.Cursor{At: at, Size: n, Chrome: 1, RowHeight: 1}
