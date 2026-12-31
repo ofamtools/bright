@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.403","since":"v0.3.402",
+"settings":[
+{"what":"new","now":{"id":"ui.bindings_termkey_warnings","title":"Terminal & OS Key Reservation Warnings","value":true}}
+]},
 {"version":"v0.3.402","since":"v0.3.401",
 "settings":[
 {"what":"new","now":{"id":"ui.paste_timeout_ms","title":"Bracketed Paste Safety Timeout (ms)","value":2000}}

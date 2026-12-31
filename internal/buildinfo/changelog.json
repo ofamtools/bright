@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.403",
+  "date": "2026-12-31",
+  "summary": "Wire o-hostkit termkeys CMD/Super reservations into Key Boxes & bind warnings",
+  "changes": [
+    {
+      "text": "Wire o-hostkit termkeys CMD/Super reservations into Key Boxes & bind warnings",
+      "look": "Key Boxes now annotate OS/terminal-reserved Super/CMD keys with ⚠ and inspector warnings, and binding.bind/Sandbox emit non-blocking reservation warnings (opt-out: ui.bindings_termkey_warnings)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.402",
   "date": "2026-12-31",
   "summary": "Fix stuck bracketed-paste state breaking Enter in Run Shell Command & input modals",
