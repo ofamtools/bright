@@ -290,14 +290,12 @@ func follow(ref domain.Ref, s page.Snapshot) []page.Effect {
 	if ref.ID == "" {
 		return refuse("No " + ref.Kind + " is linked to this")
 	}
-	if ref.Kind != "pane" {
-		return []page.Effect{page.Open{Ref: ref}}
+	if ref.Kind == "pane" {
+		if _, ok := s.Current(ref); !ok {
+			return refuse("This pane is gone")
+		}
 	}
-	pane, ok := s.Current(ref)
-	if !ok {
-		return refuse("This pane is gone")
-	}
-	return []page.Effect{page.Follow{Record: pane}}
+	return []page.Effect{page.Open{Ref: ref}}
 }
 
 func refuse(why string) []page.Effect { return []page.Effect{page.Status{Text: why, IsErr: true}} }

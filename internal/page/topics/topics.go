@@ -413,7 +413,7 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 	switch p.stop {
 	case stopTalk:
 		if ex, ok := p.read.Current(p.shown()); ok {
-			return []page.Effect{page.Follow{Record: ex.Turn()}}
+			return []page.Effect{page.Open{Ref: ex.Turn().Ref()}}
 		}
 	case stopBadges:
 		b, i := p.focusedBadge()

@@ -6,15 +6,10 @@ import (
 )
 
 // revealHere consumes local destinations before the host can open an already
-// focused record on Show. Rows and badges supply records, pickers supply refs.
+// focused record on Show.
 func (p *Page) revealHere(e page.Effect, s page.Snapshot) bool {
-	switch e := e.(type) {
-	case page.Follow:
-		return p.activateHere(e.Record, s)
-	case page.Open:
-		return p.activateHere(domain.Record{Kind: e.Ref.Kind, ID: e.Ref.ID}, s)
-	}
-	return false
+	open, ok := e.(page.Open)
+	return ok && p.activateHere(domain.Record{Kind: open.Ref.Kind, ID: open.Ref.ID}, s)
 }
 
 func (p *Page) activateHere(rec domain.Record, s page.Snapshot) bool {

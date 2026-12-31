@@ -235,7 +235,7 @@ func OpenBadge(b Badge, paneTitle, paneID string, now time.Time) []page.Effect {
 	case b.Kind() == "questions":
 		groups := QuestionGroups(recs)
 		if len(groups) == 1 {
-			return []page.Effect{page.Follow{Record: recs[0]}}
+			return []page.Effect{page.Open{Ref: recs[0].Ref()}}
 		}
 		pick := page.Pick{Title: b.Label() + " of " + paneTitle, Hint: "enter opens that group in Decisions", Arg: "question"}
 		for _, g := range groups {
@@ -247,9 +247,6 @@ func OpenBadge(b Badge, paneTitle, paneID string, now time.Time) []page.Effect {
 	case b.Kind() == "messages":
 		return []page.Effect{page.Run{Action: "ui.message.review", Args: map[string]any{"paneId": paneID}}}
 	case len(recs) == 1:
-		if recs[0].Kind == "question" || recs[0].Kind == "decision" || recs[0].Kind == "turn" {
-			return []page.Effect{page.Follow{Record: recs[0]}}
-		}
 		return []page.Effect{page.Open{Ref: recs[0].Ref()}}
 	}
 	pick := page.Pick{Title: b.Label() + " of " + paneTitle, Hint: "enter opens it", Arg: "record"}

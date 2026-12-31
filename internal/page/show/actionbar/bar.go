@@ -39,7 +39,7 @@ func (b *Bar) leaveDots() []page.Effect {
 		return nil
 	}
 	b.dotBar = false
-	return []page.Effect{page.StepDots{}}
+	return []page.Effect{page.DotMotion(0)}
 }
 
 // HasDots reports whether the head currently renders a focusable dot strip.
@@ -131,7 +131,7 @@ func (b *Bar) Command(name string, s page.Snapshot, root domain.Record, v view.B
 	switch name {
 	case "reach_dots":
 		b.actions, b.dotBar = false, true
-		return []page.Effect{page.StepDots{}, page.Status{Text: dotsStatus}}, true
+		return []page.Effect{page.DotMotion(0), page.Status{Text: dotsStatus}}, true
 	case "stay_in_dots":
 		if eff, ok := b.enterActions(v); ok {
 			return eff, true
@@ -150,7 +150,7 @@ func (b *Bar) Command(name string, s page.Snapshot, root domain.Record, v view.B
 		b.actions = false
 		if HasDots(s, root, v) {
 			b.dotBar = true
-			return []page.Effect{page.StepDots{}, page.Status{Text: dotsStatus}}, true
+			return []page.Effect{page.DotMotion(0), page.Status{Text: dotsStatus}}, true
 		}
 		return nil, true
 	case "esc":
@@ -173,7 +173,7 @@ func (b *Bar) Command(name string, s page.Snapshot, root domain.Record, v view.B
 			if _, inside := s.FocusedDot(); inside {
 				return nil, true
 			}
-			return []page.Effect{page.StepDots{Delta: 1}, page.Status{Text: dotStepStatus}}, true
+			return []page.Effect{page.DotMotion(1), page.Status{Text: dotStepStatus}}, true
 		}
 	}
 	return nil, false
@@ -188,7 +188,7 @@ func (b *Bar) Column(step int, s page.Snapshot, root domain.Record, v view.Bound
 	}
 	if b.OnDots(s, root, v) {
 		if _, inside := s.FocusedDot(); inside {
-			return []page.Effect{page.StepDots{Delta: step}}, true
+			return []page.Effect{page.DotMotion(step)}, true
 		}
 		return nil, true
 	}

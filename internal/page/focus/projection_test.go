@@ -73,7 +73,7 @@ func TestProjectionSwapsOnlyBetweenPictures(t *testing.T) {
 	p.Do(page.Command{Name: "pager", N: 1}, s)
 	finish()
 	check("two")
-	expect(t, do(p, s, "open"), page.Follow{Record: s.records[2]})
+	expect(t, do(p, s, "open"), page.Open{Ref: s.records[2].Ref()})
 	p.Do(size, s)
 	check("three")
 	s.query = "two"

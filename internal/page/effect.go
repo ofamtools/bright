@@ -29,18 +29,11 @@ type Status struct {
 	IsErr bool
 }
 
-// Open shows a record. Missing, if set, creates the record when it does not exist yet.
+// Open takes a record to its noun’s home. An unset ref does nothing. Missing, if set, creates the record when it does not exist yet.
 // NoHistory skips recording the current location in navigation history.
 type Open struct {
 	Ref       domain.Ref
 	Missing   map[string]any
-	NoHistory bool
-}
-
-// Follow goes to where a record is worked on, such as the Feed for a pane. Without a record it
-// goes nowhere. NoHistory skips recording the current location in navigation history.
-type Follow struct {
-	Record    domain.Record
 	NoHistory bool
 }
 
@@ -50,7 +43,21 @@ type OpenDot struct {
 	NoHistory bool
 }
 
-// StepDots moves the focus along the linked records. Zero clears it.
+// DotMotion uses the same actions as the global dot bindings.
+func DotMotion(delta int) Effect {
+	switch delta {
+	case -1:
+		return Bound{Action: "dot.prev"}
+	case 0:
+		return Bound{Action: "dot.clear"}
+	case 1:
+		return Bound{Action: "dot.next"}
+	}
+	return StepDots{Delta: delta}
+}
+
+// StepDots carries a counted column motion. Repeating single steps would
+// re-enter the strip after crossing its edge.
 type StepDots struct{ Delta int }
 
 // OpenModal opens a modal and shows it the record.
@@ -254,7 +261,6 @@ func (Reapply) effect()        {}
 func (Back) effect()           {}
 func (ShowChange) effect()     {}
 func (UseProfile) effect()     {}
-func (Follow) effect()         {}
 func (OpenDot) effect()        {}
 func (StepDots) effect()       {}
 func (OpenModal) effect()      {}

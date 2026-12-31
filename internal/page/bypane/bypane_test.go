@@ -435,7 +435,7 @@ func TestBadgesAndKeysOpenTheRightPlace(t *testing.T) {
 	d.disable(sections.DocRowsSetting)
 	p := open(d, 132, 30)
 	press(p, d, "open", "k")
-	if got := press(p, d, "open"); len(got) != 1 || got[0].(page.Follow).Record.ID != "ques-1" {
+	if got := press(p, d, "open"); len(got) != 1 || got[0].(page.Open).Ref.ID != "ques-1" {
 		t.Fatalf("the questions badge opens the Questions page on its question, got %#v", got)
 	}
 	press(p, d, "l")
@@ -446,7 +446,7 @@ func TestBadgesAndKeysOpenTheRightPlace(t *testing.T) {
 	if got := press(p, d, "pane"); got[0] != (page.Attach{Pane: "pane-ask", OnAgents: true}) {
 		t.Errorf("a goes into the pane, got %#v", got)
 	}
-	if got := press(p, d, "task"); got[0].(page.Follow).Record.ID != "task-1" {
+	if got := press(p, d, "task"); got[0].(page.Open).Ref.ID != "task-1" {
 		t.Errorf("t opens the task, got %#v", got)
 	}
 	if got := press(p, d, "lane"); got[0].(page.Open).Ref.ID != "lane-1" {
@@ -463,7 +463,7 @@ func TestBadgesAndKeysOpenTheRightPlace(t *testing.T) {
 	if len(pick.Choices) != 2 || pick.Arg != "question" {
 		t.Fatalf("questions in two groups open as a list of the groups, got %#v", pick)
 	}
-	if got := p.Do(page.Command{Name: "question", Arg: "question:ques-2"}, d); got[0].(page.Follow).Record.ID != "ques-2" {
+	if got := p.Do(page.Command{Name: "question", Arg: "question:ques-2"}, d); got[0].(page.Open).Ref.ID != "ques-2" {
 		t.Errorf("the chosen group opens on its question, got %#v", got)
 	}
 }

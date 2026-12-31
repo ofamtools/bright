@@ -452,18 +452,6 @@ func (a *App) applyPageEffects(p page.Page, answer func(any), effects []page.Eff
 			a.ui.setStatus(e.Text, e.IsErr)
 		case page.Open:
 			a.openFromPage(e)
-		case page.Follow:
-			e.Record = a.lib.storedOf(e.Record)
-			if !e.NoHistory {
-				a.ui.setVimCount(0)
-			}
-			if !e.Record.Ref().IsZero() {
-				if e.NoHistory && page.IsAsk(e.Record.Kind) {
-					a.openQuestionsPageFor(e.Record)
-				} else {
-					a.deepLinkRecord(e.Record)
-				}
-			}
 		case page.OpenDot:
 			if !e.NoHistory {
 				a.pushNavHistory()
@@ -472,7 +460,7 @@ func (a *App) applyPageEffects(p page.Page, answer func(any), effects []page.Eff
 				a.ui.setStatus(err.Error(), true)
 			}
 		case page.StepDots:
-			a.stepDots(e.Delta)
+			a.dots.Step(e.Delta)
 		case page.OpenModal:
 			a.openModal(overlayKind(e.Kind), page.Show{Record: a.lib.storedOf(e.Record)})
 		case page.GoTo:
@@ -551,12 +539,23 @@ func (a *App) applyPageEffects(p page.Page, answer func(any), effects []page.Eff
 }
 
 func (a *App) openFromPage(e page.Open) {
+	if e.Ref.IsZero() {
+		return
+	}
 	if !e.NoHistory {
+		a.ui.setVimCount(0)
 		a.pushNavHistory()
 	}
 	if e.Missing != nil {
 		if _, err := a.stored(a.ctxBG(), e.Ref); err != nil {
 			_, _ = a.store.Upsert(a.ctxBG(), e.Ref.Kind, e.Ref.ID, e.Missing)
+		}
+	}
+	// The task hub opens asks directly on their question or decision page.
+	if e.NoHistory && page.IsAsk(e.Ref.Kind) {
+		if rec, ok := a.lib.storedRecord(e.Ref); ok {
+			a.openQuestionsPageFor(rec)
+			return
 		}
 	}
 	a.openHomeRef(e.Ref)

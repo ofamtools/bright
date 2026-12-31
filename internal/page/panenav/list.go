@@ -510,7 +510,7 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int
 }
 
 // NeedJumpEffects returns direct-navigation effects for a NEEDS YOU pane item so pressing Enter
-// jumps straight to what needs the owner (open decision/question -> Follow; live needs_input -> Attach).
+// jumps straight to what needs the owner (open decision/question -> Open; live needs_input -> Attach).
 func NeedJumpEffects(s page.Snapshot, it Item) []page.Effect {
 	if s == nil || it.PaneID == "" || it.Section != SecNeedsYou {
 		return nil
@@ -525,7 +525,7 @@ func NeedJumpEffects(s page.Snapshot, it Item) []page.Effect {
 		}
 	}
 	if openAsk.ID != "" {
-		return []page.Effect{page.Follow{Record: openAsk}}
+		return []page.Effect{page.Open{Ref: openAsk.Ref()}}
 	}
 	if it.Open && it.Record.StringProp("runStatus") == "needs_input" && !domain.IsShellHarness(it.Record.StringProp("harness")) {
 		return []page.Effect{page.Attach{Pane: it.PaneID, OnAgents: false}}

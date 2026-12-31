@@ -244,7 +244,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	case "pane":
 		if ok && row.PaneID != "" && s != nil {
 			if rec, found := s.Current(domain.Ref{Kind: "pane", ID: row.PaneID}); found {
-				return []page.Effect{page.Follow{Record: rec}}
+				return []page.Effect{page.Open{Ref: rec.Ref()}}
 			}
 		}
 		return []page.Effect{page.Status{Text: "This does not belong to a pane"}}

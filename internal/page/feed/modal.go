@@ -319,7 +319,7 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 	switch c.Name {
 	case "back":
 		if dotFocused {
-			return []page.Effect{page.StepDots{}}
+			return []page.Effect{page.DotMotion(0)}
 		}
 		m.resetState()
 		return []page.Effect{page.Close{}}
@@ -350,25 +350,17 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 			m.focusShell = !m.focusShell
 		}
 	case "dot":
-		return []page.Effect{page.StepDots{Delta: c.N}}
-	case "right":
+		return []page.Effect{page.DotMotion(c.N)}
+	case "right", "left":
+		step := 1
+		if c.Name == "left" {
+			step = -1
+		}
 		if dotFocused {
-			return []page.Effect{page.StepDots{Delta: 1}}
+			return []page.Effect{page.DotMotion(step)}
 		}
 		if rec.Kind == "turn" {
-			if nextRec, status, paged := m.page.pageTurn(rec, 1, m.history, s); paged {
-				m.ref = nextRec.Ref()
-				m.scroll = 0
-				m.atEnd = false
-				return markReadEffects(nextRec, page.Status{Text: status})
-			}
-		}
-	case "left":
-		if dotFocused {
-			return []page.Effect{page.StepDots{Delta: -1}}
-		}
-		if rec.Kind == "turn" {
-			if nextRec, status, paged := m.page.pageTurn(rec, -1, m.history, s); paged {
+			if nextRec, status, paged := m.page.pageTurn(rec, step, m.history, s); paged {
 				m.ref = nextRec.Ref()
 				m.scroll = 0
 				m.atEnd = false
@@ -376,19 +368,14 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 			}
 		}
 	case "down":
-		if m.view == viewTurns || m.view == viewSummary {
-			if m.atEnd && len(dots) > 0 && !dotFocused {
-				return []page.Effect{page.StepDots{Delta: 1}}
-			}
+		if (m.view == viewTurns || m.view == viewSummary) && (!m.atEnd || dotFocused || len(dots) == 0) {
 			m.scroll++
-			return nil
-		}
-		if len(dots) > 0 {
-			return []page.Effect{page.StepDots{Delta: 1}}
+		} else if len(dots) > 0 {
+			return []page.Effect{page.DotMotion(1)}
 		}
 	case "up":
 		if dotFocused {
-			return []page.Effect{page.StepDots{}}
+			return []page.Effect{page.DotMotion(0)}
 		}
 		if (m.view == viewTurns || m.view == viewSummary) && m.scroll > 0 {
 			m.scroll--

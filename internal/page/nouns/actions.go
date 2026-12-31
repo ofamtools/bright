@@ -149,7 +149,7 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 			return p.toggleMinorMode()
 		case propTailor:
 			if t, ok := p.det.tailor(); ok {
-				return []page.Effect{page.Follow{Record: t}}
+				return []page.Effect{page.Open{Ref: t.Ref()}}
 			}
 			return []page.Effect{page.Run{Action: "noun.sync_tailors", Args: map[string]any{}}}
 		}
@@ -165,7 +165,7 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 	case stopMissing:
 		missing := p.det.missingList()
 		if idx, _ := p.missingHost.Current(); idx < len(missing) {
-			return []page.Effect{page.Follow{Record: missing[idx].rec}}
+			return []page.Effect{page.Open{Ref: missing[idx].rec.Ref()}}
 		}
 		return p.command(page.Command{Name: "add_wish"}, s)
 	}

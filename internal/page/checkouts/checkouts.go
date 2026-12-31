@@ -167,7 +167,7 @@ func (l links) open(name string) []page.Effect {
 		if len(l.tasks) == 0 || repo && len(l.tasks) > 1 {
 			return many(len(l.tasks), "task")
 		}
-		return []page.Effect{page.Follow{Record: domain.Record{Kind: "task", ID: l.tasks[0]}}}
+		return []page.Effect{page.Open{Ref: domain.Ref{Kind: "task", ID: l.tasks[0]}}}
 	case "lane":
 		if len(l.lanes) == 0 || repo && len(l.lanes) > 1 {
 			return many(len(l.lanes), "lane")

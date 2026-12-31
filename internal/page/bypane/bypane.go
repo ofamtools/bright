@@ -672,7 +672,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "question":
 		kind, id, _ := strings.Cut(in.Arg, ":")
 		if rec, ok := s.Record(domain.Ref{Kind: kind, ID: id}); ok {
-			return []page.Effect{page.Follow{Record: rec}}
+			return []page.Effect{page.Open{Ref: rec.Ref()}}
 		}
 		return nil
 	case "record":
@@ -696,14 +696,14 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			return p.attachDrawer()
 		}
 		if !p.det.pane().open {
-			return []page.Effect{page.Follow{Record: p.det.pane().rec}}
+			return []page.Effect{page.Open{Ref: p.det.pane().rec.Ref()}}
 		}
 		return []page.Effect{page.Attach{Pane: p.paneID, OnAgents: true}}
 	case "task":
 		if p.det.taskKey() == "" {
 			return []page.Effect{page.Status{Text: "This pane has no task", IsErr: true}}
 		}
-		return []page.Effect{page.Follow{Record: domain.Record{Kind: "task", ID: p.det.taskKey()}}}
+		return []page.Effect{page.Open{Ref: domain.Ref{Kind: "task", ID: p.det.taskKey()}}}
 	case "lane":
 		if p.det.laneKey() == "" {
 			return []page.Effect{page.Status{Text: "This pane has no lane", IsErr: true}}

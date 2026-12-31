@@ -268,11 +268,11 @@ func TestHubTabsActivateInsetAndComposer(t *testing.T) {
 	if eff := p.Do(page.Command{Name: "hub_activate"}, s); len(eff) != 1 {
 		t.Fatalf("activate turn = %#v", eff)
 	}
-	// Show moves to question q1 -> Follow; doc d1 -> Open.
+	// Show moves to either record. Opening it skips history.
 	p.Do(page.Show{Record: q}, s)
 	if eff := p.Do(page.Command{Name: "hub_activate"}, s); len(eff) != 1 {
 		t.Fatalf("activate question = %#v", eff)
-	} else if f, ok := eff[0].(page.Follow); !ok || f.Record.Ref() != q.Ref() || !f.NoHistory {
+	} else if f, ok := eff[0].(page.Open); !ok || f.Ref != q.Ref() || !f.NoHistory {
 		t.Fatalf("activate question = %#v", eff[0])
 	}
 	p.Do(page.Show{Record: doc}, s)

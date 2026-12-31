@@ -171,7 +171,7 @@ func TestNestedFocusStageTabsLiveAndArtifacts(t *testing.T) {
 		t.Fatalf("open decision ques-1 missing from artifacts: %+v", arts)
 	}
 	p.Do(page.Select{Index: askIdx}, d)
-	if eff := p.Do(page.Command{Name: "open"}, d); len(eff) != 1 || eff[0].(page.Follow).Record.ID != "ques-1" {
+	if eff := p.Do(page.Command{Name: "open"}, d); len(eff) != 1 || eff[0].(page.Open).Ref.ID != "ques-1" {
 		t.Fatalf("enter on decision artifact = %#v", eff)
 	}
 

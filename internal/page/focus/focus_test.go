@@ -192,15 +192,15 @@ func TestOpening(t *testing.T) {
 	s := sample()
 	p, v := views()
 	first, _ := s.Current(domain.Ref{Kind: "summary_report", ID: "unread"})
-	expect(t, do(p, s, "open"), page.Follow{Record: first})
+	expect(t, do(p, s, "open"), page.Open{Ref: first.Ref()})
 	expect(t, do(p, s, "preview"), page.OpenModal{Kind: "summary", Record: first})
 
 	v.Do(page.Show{Record: first}, s)
-	expect(t, do(v, s, "open"), page.Close{}, page.Follow{Record: first})
+	expect(t, do(v, s, "open"), page.Close{}, page.Open{Ref: first.Ref()})
 	expect(t, do(v, s, "back"), page.Close{})
 	s.dot = domain.DotSpec{Ref: domain.Ref{Kind: "task", ID: "t1"}}
 	expect(t, do(v, s, "open"), page.Close{}, page.OpenDot{Ref: s.dot.Ref})
-	expect(t, do(v, s, "back"), page.StepDots{})
+	expect(t, do(v, s, "back"), page.Bound{Action: "dot.clear"})
 }
 
 func TestPreviewActions(t *testing.T) {
@@ -398,8 +398,8 @@ func TestPreviewDotBarContainerFocusContract(t *testing.T) {
 
 	// Moving down at bottom of body lands on outer dot bar container (not directly into a child dot).
 	eff := v.Do(page.Command{Name: "scroll", N: 1}, s)
-	if !v.dotBar || v.inDots {
-		t.Fatalf("expected outer container focus: dotBar=%v inDots=%v eff=%+v", v.dotBar, v.inDots, eff)
+	if !v.dotBar {
+		t.Fatalf("expected outer container focus: dotBar=%v eff=%+v", v.dotBar, eff)
 	}
 
 	// Draw in container-focused state: outer chrome uses pal.Focus while unfocused dots stay non-Focus.
@@ -418,21 +418,21 @@ func TestPreviewDotBarContainerFocusContract(t *testing.T) {
 		t.Fatal("expected pal.Focus outer highlight bar on container-focused Linked Items strip")
 	}
 
-	// Enter moves focus INSIDE the dot bar container (emits StepDots{Delta: 1}).
+	// Enter moves focus INSIDE the dot bar container.
 	eff = v.Do(page.Command{Name: "open"}, s)
-	if !v.inDots || len(eff) == 0 || eff[0] != (page.StepDots{Delta: 1}) {
-		t.Fatalf("enter on container-focused dot bar: inDots=%v eff=%+v", v.inDots, eff)
+	if !v.dotBar || len(eff) == 0 || !reflect.DeepEqual(eff[0], page.Bound{Action: "dot.next"}) {
+		t.Fatalf("enter on container-focused dot bar: eff=%+v", eff)
 	}
 
 	// Simulate dot focus now active in snapshot; h/l step inside.
 	s.dot = d1
-	expect(t, v.Do(page.Command{Name: "step_right"}, s), page.StepDots{Delta: 1})
-	expect(t, v.Do(page.Command{Name: "step_left"}, s), page.StepDots{Delta: -1})
+	expect(t, v.Do(page.Command{Name: "step_right"}, s), page.Bound{Action: "dot.next"})
+	expect(t, v.Do(page.Command{Name: "step_left"}, s), page.Bound{Action: "dot.prev"})
 
 	// First Esc leaves child navigation back to outer container (clears dot focus, keeps dotBar).
 	eff = v.Do(page.Command{Name: "back"}, s)
-	if !v.dotBar || v.inDots || len(eff) == 0 || eff[0] != (page.StepDots{}) {
-		t.Fatalf("first esc from inside dot bar: dotBar=%v inDots=%v eff=%+v", v.dotBar, v.inDots, eff)
+	if !v.dotBar || len(eff) == 0 || !reflect.DeepEqual(eff[0], page.Bound{Action: "dot.clear"}) {
+		t.Fatalf("first esc from inside dot bar: dotBar=%v eff=%+v", v.dotBar, eff)
 	}
 
 	// Second Esc leaves outer container back to modal body (does NOT close modal).

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // Enter on a record goes to the page that its noun names and puts the focus on it there, also
@@ -122,6 +123,26 @@ func TestEnterOpensARecordWhereItIsWorkedOn(t *testing.T) {
 	if !onShow || u.a.ui.page != pageTasks {
 		t.Errorf("setting off: a worktree opens as itself (%v) and a task on Tasks (page %q)", onShow, u.a.ui.page)
 	}
+}
+
+func TestPageOpenSkipsHistoryForHubAsks(t *testing.T) {
+	u := newHub(t, 160, 44)
+	u.add("question", "mine", map[string]any{"title": "How?", "direction": "from_user"})
+	u.add("decision", "choice", map[string]any{"title": "Which?"})
+	u.a.refreshCacheIfNeeded()
+	_, before := u.a.trail.keep()
+	check := func(ref domain.Ref, want pageID) {
+		t.Helper()
+		u.a.openFromPage(page.Open{Ref: ref, NoHistory: true})
+		if got := u.a.ui.currentPage(); got != want {
+			t.Fatalf("opening %s landed on %s, want %s", ref, got, want)
+		}
+		if _, after := u.a.trail.keep(); after != before {
+			t.Fatalf("opening %s changed history from %d to %d", ref, before, after)
+		}
+	}
+	check(domain.Ref{Kind: "question", ID: "mine"}, pageMyQuestions)
+	check(domain.Ref{Kind: "decision", ID: "choice"}, pageQuestions)
 }
 
 func TestFocusedRecordEnterFallback(t *testing.T) {

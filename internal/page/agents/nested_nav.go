@@ -244,11 +244,7 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 	}
 	openArt := func() []page.Effect {
 		if arts := panestage.Artifacts(s, sel.Record, sel.Task); len(arts) > 0 {
-			if rec := arts[clamp(p.shell.ArtIdx(), len(arts))]; rec.Kind == "question" || rec.Kind == "decision" {
-				return []page.Effect{page.Follow{Record: rec}}
-			} else {
-				return []page.Effect{page.Open{Ref: rec.Ref()}}
-			}
+			return []page.Effect{page.Open{Ref: arts[clamp(p.shell.ArtIdx(), len(arts))].Ref()}}
 		}
 		return nil
 	}

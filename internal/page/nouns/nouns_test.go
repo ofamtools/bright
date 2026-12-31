@@ -298,12 +298,12 @@ func TestNounsPagePropertyRowsEmptyModesRebindClashAndMultiHome(t *testing.T) {
 	} else if run, ok := eff[0].(page.Run); !ok || run.Action != "ui.minor_mode.toggle" {
 		t.Fatalf("enter on Mode want ui.minor_mode.toggle, got %#v", eff[0])
 	}
-	// Row 4 (Tailor): j then enter -> Follow tailor task
+	// Row 4 (Tailor): j then enter -> Open tailor task
 	p.Do(page.Command{Name: "move", N: 1}, s)
 	if eff := p.Do(page.Command{Name: "open"}, s); len(eff) != 1 {
 		t.Fatalf("enter on Tailor = %#v", eff)
-	} else if f, ok := eff[0].(page.Follow); !ok || f.Record.ID != "task-tailor-repo" {
-		t.Fatalf("enter on Tailor want Follow task-tailor-repo, got %#v", eff[0])
+	} else if f, ok := eff[0].(page.Open); !ok || f.Ref.ID != "task-tailor-repo" {
+		t.Fatalf("enter on Tailor want Open task-tailor-repo, got %#v", eff[0])
 	}
 	// One more j moves cleanly into SHOWS UP ON (stopPages).
 	p.Do(page.Command{Name: "move", N: 1}, s)

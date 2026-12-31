@@ -214,7 +214,7 @@ func TestWhatTheButtonsDo(t *testing.T) {
 	if e, ok := do("edit").(page.Form); !ok || e.Record.ID != "side" {
 		t.Errorf("edit: %+v", e)
 	}
-	if e, ok := do("open_pane").(page.Follow); !ok || e.Record.ID != "a" {
+	if e, ok := do("open_pane").(page.Open); !ok || e.Ref.ID != "a" {
 		t.Errorf("open pane: %+v", e)
 	}
 	for name, action := range map[string]string{"create": "record.create", "delete": "record.delete", "star": "record.toggle_star"} {

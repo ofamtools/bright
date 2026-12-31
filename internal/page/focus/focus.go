@@ -368,7 +368,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if p.workspaceEmpty {
 			return p.activateWelcome(p.welcomeCard)
 		}
-		return []page.Effect{page.Follow{Record: p.Facts(s).Focused}}
+		return []page.Effect{page.Open{Ref: p.Facts(s).Focused.Ref()}}
 	}
 	return nil
 }

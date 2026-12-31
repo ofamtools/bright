@@ -322,7 +322,7 @@ func (p *Page) open() []page.Effect {
 	case r.isRecord() && r.isGone():
 		return []page.Effect{page.Status{Text: r.name(), IsErr: true}}
 	case r.isRecord():
-		return []page.Effect{page.Follow{Record: r.record()}}
+		return []page.Effect{page.Open{Ref: r.ref()}}
 	}
 	p.view, p.scroll = viewRow, 0
 	return nil

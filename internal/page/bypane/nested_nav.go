@@ -143,9 +143,6 @@ func (p *Page) openArtifact(s page.Snapshot) []page.Effect {
 		return nil
 	}
 	rec := arts[min(p.shell.ArtIdx(), len(arts)-1)]
-	if rec.Kind == "question" || rec.Kind == "decision" {
-		return []page.Effect{page.Follow{Record: rec}}
-	}
 	return []page.Effect{page.Open{Ref: rec.Ref()}}
 }
 

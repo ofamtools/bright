@@ -297,11 +297,6 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if !ok || isRoot || node.Ref.IsZero() {
 			return []page.Effect{page.Status{Text: "No affected record on this node"}}
 		}
-		if s != nil {
-			if rec, found := s.Record(node.Ref); found {
-				return []page.Effect{page.Follow{Record: rec}}
-			}
-		}
 		return []page.Effect{page.Open{Ref: node.Ref}}
 	}
 

@@ -196,7 +196,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	case "agent":
 		return pick(it.PaneOpen, []page.Effect{page.Attach{Pane: it.PaneID, OnAgents: true}}, []page.Effect{page.Status{Text: "This work has no open pane", IsErr: true}})
 	case "task":
-		return pick(it.TaskID != "", []page.Effect{page.Follow{Record: domain.Record{Kind: "task", ID: it.TaskID}}}, []page.Effect{page.Status{Text: "This work has no task", IsErr: true}})
+		return pick(it.TaskID != "", []page.Effect{page.Open{Ref: domain.Ref{Kind: "task", ID: it.TaskID}}}, []page.Effect{page.Status{Text: "This work has no task", IsErr: true}})
 	}
 	return nil
 }

@@ -523,12 +523,3 @@ func (a *App) drawDotDetail(x, y, maxW int, rowBG vt.Color, pal render.Palette) 
 	}
 	return render.DrawDotDetail(a.screen, x, y, maxW, dot, pal, rowBG)
 }
-
-// stepDots moves the dot focus. A zero delta clears it.
-func (a *App) stepDots(delta int) {
-	if delta == 0 {
-		a.dots.ClearFocus()
-		return
-	}
-	a.dots.Step(delta)
-}

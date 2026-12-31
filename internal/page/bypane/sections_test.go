@@ -138,9 +138,9 @@ func TestSelectedBadgeInlineSectionReplacesModalAndStacks(t *testing.T) {
 		t.Fatalf("double-click on questions badge should show DECISIONS inline and focus it:\n%s", qScr)
 	}
 	if eff := press(p, d, "open"); len(eff) != 1 {
-		t.Fatalf("enter on inline decision row = %#v, want Follow", eff)
-	} else if _, ok := eff[0].(page.Follow); !ok {
-		t.Fatalf("enter on inline decision row = %#v, want Follow", eff)
+		t.Fatalf("enter on inline decision row = %#v, want Open", eff)
+	} else if _, ok := eff[0].(page.Open); !ok {
+		t.Fatalf("enter on inline decision row = %#v, want Open", eff)
 	}
 
 	// Switching back to topics badge restores TOPICS inline.

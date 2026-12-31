@@ -3,6 +3,7 @@ package show
 import (
 	"iter"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -62,15 +63,18 @@ func TestADirectionReachesTheDotsOfTheRecordPage(t *testing.T) {
 	if f := p.Facts(w); f.Extra["inDotBar"] != "true" || f.Focused.ID != "t1" {
 		t.Fatalf("on the dots: %v, focused %v", f.Extra, f.Focused.Ref())
 	}
-	if got := p.Do(page.Command{Name: "activate"}, w); len(got) == 0 || got[0] != (page.StepDots{Delta: 1}) {
+	if got := p.Do(page.Command{Name: "activate"}, w); len(got) == 0 || !reflect.DeepEqual(got[0], page.Bound{Action: "dot.next"}) {
 		t.Fatalf("enter must go into the dots, got %v", got)
 	}
 	if prop, ok := p.Facts(w).Extra["property"]; ok {
 		t.Errorf("e on the dots is for the record, not for its property %q", prop)
 	}
 	w.dot = 0
-	if got := p.Do(page.Column{Step: 1}, w); len(got) != 1 || got[0] != (page.StepDots{Delta: 1}) {
+	if got := p.Do(page.Column{Step: 1}, w); len(got) != 1 || !reflect.DeepEqual(got[0], page.Bound{Action: "dot.next"}) {
 		t.Fatalf("l must step, got %v", got)
+	}
+	if got := p.Do(page.Column{Step: -3}, w); len(got) != 1 || got[0] != (page.StepDots{Delta: -3}) {
+		t.Fatalf("counted motion must step once by the full count, got %v", got)
 	}
 	w.dot = -1
 	p.Do(page.Command{Name: "esc"}, w)
@@ -124,7 +128,10 @@ func TestDotsThatAreGoneGiveTheKeysBack(t *testing.T) {
 		p.Do(page.Command{Name: "reach_dots"}, w)
 		w.noDots = true
 		got := p.Do(key, w)
-		if slices.Contains(got, page.Effect(page.StepDots{Delta: 1})) || name == "enter" && len(got) == 0 {
+		if slices.ContainsFunc(got, func(e page.Effect) bool {
+			b, ok := e.(page.Bound)
+			return ok && strings.HasPrefix(b.Action, "dot.")
+		}) || name == "enter" && len(got) == 0 {
 			t.Errorf("%s must not go to the dots that are gone, and enter must work on the spot: %v", name, got)
 		}
 		w.noDots = false

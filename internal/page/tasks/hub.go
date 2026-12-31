@@ -423,17 +423,13 @@ func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {
 	switch r.Kind {
 	case "turn":
 		return p.toggleHubRow(r)
-	case "question", "decision":
-		return []page.Effect{page.Follow{Record: r, NoHistory: true}}
-	default:
-		if r.Kind == "lane" || r.Kind == "run" || r.Kind == "pane" {
-			id := hubPaneID(r)
-			if live, ok := livePaneByID(id, s); ok && live.BoolProp("alive") {
-				return []page.Effect{page.Attach{Pane: id, OnAgents: true}}
-			}
+	case "lane", "run", "pane":
+		id := hubPaneID(r)
+		if live, ok := livePaneByID(id, s); ok && live.BoolProp("alive") {
+			return []page.Effect{page.Attach{Pane: id, OnAgents: true}}
 		}
-		return []page.Effect{page.Open{Ref: r.Ref(), NoHistory: true}}
 	}
+	return []page.Effect{page.Open{Ref: r.Ref(), NoHistory: true}}
 }
 
 // expandHubRow opens the 70x70 Card modal for turn and pane rows (clearing unread on turns),

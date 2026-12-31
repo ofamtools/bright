@@ -536,9 +536,6 @@ func (p *Page) openDoc() []page.Effect {
 		if item.Action() != "" {
 			return []page.Effect{page.Run{Action: item.Action(), Args: item.ActionArgs()}}
 		}
-		if item.Record().Kind == "question" || item.Record().Kind == "decision" || item.Record().Kind == "turn" {
-			return []page.Effect{page.Follow{Record: item.Record()}}
-		}
 		return []page.Effect{page.Open{Ref: item.Record().Ref()}}
 	}
 	return nil
@@ -551,11 +548,8 @@ func (p *Page) openWork(s page.Snapshot) []page.Effect {
 		return nil
 	}
 	item, ok := p.focusedWork()
-	switch {
-	case !ok:
+	if !ok {
 		return p.command(page.Command{Name: "lane"}, s)
-	case item.Record().Kind == "task":
-		return []page.Effect{page.Follow{Record: item.Record()}}
 	}
 	return []page.Effect{page.Open{Ref: item.Record().Ref()}}
 }

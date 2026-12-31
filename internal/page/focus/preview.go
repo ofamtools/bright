@@ -28,7 +28,6 @@ type Preview struct {
 	maxScroll int
 	settled   bool
 	dotBar    bool // outer container focus on the Linked Items dot bar
-	inDots    bool // entered child navigation inside the dot bar via Enter
 }
 
 func previewKeys() []page.Key {
@@ -83,7 +82,7 @@ func (v *Preview) record(s page.Snapshot) (domain.Record, bool) {
 
 func (v *Preview) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if show, ok := in.(page.Show); ok {
-		v.ref, v.scroll, v.maxScroll, v.settled, v.dotBar, v.inDots = show.Record.Ref(), 0, 0, false, false, false
+		v.ref, v.scroll, v.maxScroll, v.settled, v.dotBar = show.Record.Ref(), 0, 0, false, false
 		return []page.Effect{page.Status{Text: "Summary preview (space/esc close · enter deep-link · U toggle read · D don't care)"}}
 	}
 	rec, ok := v.record(s)
@@ -97,23 +96,20 @@ func (v *Preview) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		v.maxScroll = max(0, len(body(rec, in.W, s))-rows)
 		v.settled = true
 		v.scroll = min(v.scroll, v.maxScroll)
-		if !focused {
-			v.inDots = false
-		}
 		if !v.hasFocusableDots(rec, s) {
-			v.dotBar, v.inDots = false, false
+			v.dotBar = false
 		}
 	case page.Command:
 		return v.command(in, rec, s)
 	case page.Click:
 		if in.Kind == "region" {
 			if in.ID == "dots" && v.hasFocusableDots(rec, s) {
-				v.dotBar, v.inDots = true, false
+				v.dotBar = true
 				return []page.Effect{page.Status{Text: "Linked items · enter browse · k/esc leave"}}
 			}
-			v.dotBar, v.inDots = false, false
+			v.dotBar = false
 			if _, onDot := s.FocusedDot(); onDot {
-				return []page.Effect{page.StepDots{}}
+				return []page.Effect{page.DotMotion(0)}
 			}
 		}
 	}
@@ -138,62 +134,48 @@ func (v *Preview) command(in page.Command, rec domain.Record, s page.Snapshot) [
 			}
 			if v.settled && v.scroll >= v.maxScroll && v.hasFocusableDots(rec, s) {
 				v.dotBar = true
-				v.inDots = false
 				return []page.Effect{page.Status{Text: "Linked items · enter browse · k/esc leave"}}
 			}
 			v.scroll = max(0, v.scroll+in.N)
 			return nil
 		}
+		fallthrough
+	case "back":
 		if onDot {
-			if v.inDots {
-				v.inDots = false
-				v.dotBar = true
-				return []page.Effect{page.StepDots{}, page.Status{Text: "Linked items · enter browse · k/esc leave"}}
+			if v.dotBar {
+				return []page.Effect{page.DotMotion(0), page.Status{Text: "Linked items · enter browse · k/esc leave"}}
 			}
-			return []page.Effect{page.StepDots{}}
+			return []page.Effect{page.DotMotion(0)}
 		}
 		if v.dotBar {
 			v.dotBar = false
-			return nil
+		} else if in.Name == "back" {
+			return []page.Effect{page.Close{}}
+		} else {
+			v.scroll = max(0, v.scroll+in.N)
 		}
-		v.scroll = max(0, v.scroll+in.N)
 	case "step_left":
 		if onDot {
-			return []page.Effect{page.StepDots{Delta: -1}}
+			return []page.Effect{page.DotMotion(-1)}
 		}
 	case "step_right":
 		if onDot {
-			return []page.Effect{page.StepDots{Delta: 1}}
+			return []page.Effect{page.DotMotion(1)}
 		}
 	case "dot":
-		return []page.Effect{page.StepDots{Delta: in.N}}
-	case "back":
-		if onDot {
-			if v.inDots {
-				v.inDots = false
-				v.dotBar = true
-				return []page.Effect{page.StepDots{}, page.Status{Text: "Linked items · enter browse · esc leave"}}
-			}
-			return []page.Effect{page.StepDots{}}
-		}
-		if v.dotBar {
-			v.dotBar = false
-			return nil
-		}
-		return []page.Effect{page.Close{}}
+		return []page.Effect{page.DotMotion(in.N)}
 	case "close":
-		v.dotBar, v.inDots = false, false
+		v.dotBar = false
 		return []page.Effect{page.Close{}}
 	case "open":
 		if onDot {
-			v.dotBar, v.inDots = false, false
+			v.dotBar = false
 			return []page.Effect{page.Close{}, page.OpenDot{Ref: dot.Ref}}
 		}
 		if v.dotBar && v.hasFocusableDots(rec, s) {
-			v.inDots = true
-			return []page.Effect{page.StepDots{Delta: 1}, page.Status{Text: "Linked items inside · h/l step · enter open · esc back"}}
+			return []page.Effect{page.DotMotion(1), page.Status{Text: "Linked items inside · h/l step · enter open · esc back"}}
 		}
-		return []page.Effect{page.Close{}, page.Follow{Record: rec}}
+		return []page.Effect{page.Close{}, page.Open{Ref: rec.Ref()}}
 	case "read":
 		if rec.Kind == "summary_report" {
 			return run("summary.toggle_read", rec)
