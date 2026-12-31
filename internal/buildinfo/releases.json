@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.320","since":"v0.3.319"},
 {"version":"v0.3.319","since":"v0.3.318",
 "settings":[
 {"what":"new","now":{"id":"ui.dashboard_checklist_bars","title":"Dashboard Checklist Progress Bars","value":true}}

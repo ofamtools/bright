@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.320",
+  "date": "2026-12-30",
+  "repairOf": "v0.3.318",
+  "summary": "Repairs v0.3.318: About modal What's new keys",
+  "changes": [
+    {
+      "text": "Repairs v0.3.318: About modal What's new keys",
+      "look": "Keys moved to minor.page.whatsnew in v0.3.318 (enter, tab, S, J, K) stopped firing inside the About modal because aboutListKey only checked Spec().Keys; About now resolves minor.page.whatsnew bindings"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.319",
   "date": "2026-12-30",
   "repairOf": "v0.3.316",
