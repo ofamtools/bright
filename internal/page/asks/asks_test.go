@@ -325,3 +325,34 @@ func TestStayingOnADecisionKeepsItsStopAndScroll(t *testing.T) {
 		}
 	}
 }
+
+func TestAsksExposeGuardsAndHandleEsc(t *testing.T) {
+	decSpec, mineSpec := Specs()
+	if decSpec.KeysFirst || mineSpec.KeysFirst {
+		t.Fatalf("Specs KeysFirst = (%v, %v), want (false, false)", decSpec.KeysFirst, mineSpec.KeysFirst)
+	}
+	s := decisions()
+	p := settled(newDecisions(), s, 100, 24)
+	if f := p.Facts(s); f.Guards["side"] != "list" || f.Extra["nestedNav"] != "" {
+		t.Fatalf("decisions list facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	do(p, s, "text", 0)
+	do(p, s, "pick", 0)
+	if f := p.Facts(s); f.Guards["side"] != "text" || f.Guards["drafted"] != "true" || f.Extra["nestedNav"] != "true" {
+		t.Fatalf("decisions text facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	do(p, s, "esc", 0)
+	if f := p.Facts(s); f.Guards["side"] != "list" || f.Extra["nestedNav"] != "" {
+		t.Fatalf("decisions after esc = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+
+	m := settled(newMine(), s, 100, 24)
+	do(m, s, "text", 0)
+	if f := m.Facts(s); f.Guards["side"] != "text" || f.Extra["nestedNav"] != "true" {
+		t.Fatalf("mine text facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	do(m, s, "esc", 0)
+	if f := m.Facts(s); f.Guards["side"] != "list" || f.Extra["nestedNav"] != "" {
+		t.Fatalf("mine after esc = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+}

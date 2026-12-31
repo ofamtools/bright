@@ -28,10 +28,6 @@ func openMine() *Mine {
 	return p
 }
 
-func mineKeys() []page.Key {
-	return append(sharedKeys(), key("enter", "", page.Command{Name: "place"}))
-}
-
 func (p *Mine) load(s page.Snapshot) []entry {
 	var out []entry
 	newest := map[string]time.Time{}
@@ -116,7 +112,7 @@ func (p *Mine) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 
 func (p *Mine) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
-	case "list":
+	case "list", "esc":
 		p.side.readMode(false)
 	case "text":
 		p.side.readMode(true)

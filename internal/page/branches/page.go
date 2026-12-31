@@ -25,13 +25,8 @@ const (
 	CopyFiles   = "ui.branches.copy_files"
 )
 
-// walks are the moves on the screen, and walkKeys the keys of each.
-var (
-	walks    = []string{"right", "left", "down", "up", "last", "first", "screen right", "screen left", "half right", "half left"}
-	walkKeys = []string{"l right", "h left", "j down", "k up", "$ end", "home", "ctrl+f pgdn", "ctrl+b pgup", "ctrl+d", "ctrl+u"}
-)
-
-// Spec registers the page. While two pins hold a range, j and k go to its lists.
+// Spec registers the page. Dot-jump letters while waiting, word motions (w/b), and x (claimed by
+// minor.worktree) stay in Go; all other keys are in minor.page.branches.
 func Spec() page.Spec {
 	key := func(name, when string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
@@ -40,38 +35,10 @@ func Spec() page.Spec {
 	for _, letter := range strings.Split("abcdefghijklmnopqrstuvwxyz", "") {
 		keys = append(keys, key(letter, "waiting", page.Command{Name: "letter", Arg: letter}))
 	}
-	for command, names := range walkKeys {
-		for name := range strings.FieldsSeq(names) {
-			keys = append(keys, key(name, "graph && !locked", page.Command{Name: walks[command]}))
-		}
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, KeysFirst: true, Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "tab")), Keys: append(keys,
-		key("esc", "!counting", page.Command{Name: "back"}),
-		key("0", "graph && !locked && !counting", page.Command{Name: "first"}),
+	return page.Spec{New: func() page.Page { return newPage() }, Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "tab")), Keys: append(keys,
 		key("w", "graph", page.Command{Name: "next large"}),
 		key("b", "graph", page.Command{Name: "last large"}),
-		key("space", "graph", page.Command{Name: "pin"}),
-		key("%", "graph", page.Command{Name: "other pin"}),
-		key("r", "graph", page.Command{Name: "turn"}),
-		key("c", "graph", page.Command{Name: "compare", N: 1}),
-		key("C", "graph", page.Command{Name: "compare", N: -1}),
-		key("z", "graph", page.Command{Name: "fold"}),
-		key("Z", "graph", page.Command{Name: "all"}),
-		key("~", "graph", page.Command{Name: "flip"}),
-		key("'", "graph", page.Command{Name: "wait"}),
-		key("/", "graph", page.Command{Name: "find"}),
-		key("f", "graph", page.Command{Name: "find"}),
-		key("enter", "", page.Command{Name: "open"}),
-		key("tab", "", page.Command{Name: "tab", N: 1}),
-		key("backtab", "", page.Command{Name: "tab", N: -1}),
-		key("l", "locked", page.Command{Name: "tab", N: 1}),
-		key("right", "locked", page.Command{Name: "tab", N: 1}),
-		key("h", "locked", page.Command{Name: "tab", N: -1}),
-		key("left", "locked", page.Command{Name: "tab", N: -1}),
-		key("J", "locked", page.Command{Name: "scroll"}),
-		key("K", "locked", page.Command{Name: "scroll up"}),
 		key("x", "", page.Command{Name: "only reads"}),
-		key("d", "", page.Command{Name: "only reads"}),
 	)}
 }
 
@@ -128,17 +95,18 @@ func (p *Page) rows() []filelist.Row { return filelist.Files(p.files) }
 func (p *Page) reading() bool { return p.files.Source.Name() != p.source }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	f := page.Facts{Badge: page.Badge{Text: "⑃ Compare", Color: "blue"}, Search: p.search.Facts(), ModeFor: "*", Extra: map[string]string{}}
+	f := page.Facts{Badge: page.Badge{Text: "⑃ Compare", Color: "blue"}, Search: p.search.Facts(), ModeFor: "*", Extra: map[string]string{}, Guards: map[string]string{}}
 	if p.walk == nil {
 		return f
 	}
 	yes := func(on bool, name string) {
 		if on {
-			f.Extra[name] = "true"
+			f.Extra[name], f.Guards[name] = "true", "true"
 		}
 	}
 	// Where the files of the range are on the disk: in the worktree of the branch, if it has one.
 	f.Extra["folder"] = p.walk.Folder(p.in.Folders)
+	f.Extra["nestedNav"] = "true"
 	yes(true, "graph")
 	yes(p.waiting, "waiting")
 	yes(p.walk.Locked(), "locked")
@@ -396,7 +364,7 @@ func (p *Page) command(in page.Command, waiting bool) []page.Effect {
 		}
 	case "tab":
 		return stepRepo(in.N)
-	case "back":
+	case "back", "esc":
 		switch {
 		case waiting:
 		case w.Back():
@@ -451,7 +419,7 @@ func (p *Page) inLists(in page.Command) ([]page.Effect, bool) {
 		} else {
 			p.openDiff()
 		}
-	case "back":
+	case "back", "esc":
 		if p.open == (wanted{}) {
 			return nil, false
 		}

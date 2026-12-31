@@ -114,11 +114,11 @@ func TestPageMinorModeOverridesAndDisablesHostedPageKeys(t *testing.T) {
 	ctx := context.Background()
 	a, st, _ := newFeedTestRig(t)
 
-	// By pane is a KeysFirst: true hosted page with hardcoded `o` ("topics") and `f` ("mine").
+	// By pane is a hosted page with hardcoded Spec().Keys for `o` ("topics") and `f` ("mine").
 	a.ui.page = pageByPane
 	a.reloadCache()
-	if !a.hosted.keysFirst(pageByPane) {
-		t.Fatalf("expected pageByPane to be KeysFirst: true")
+	if _, ok := a.hosted.key(pageByPane, "o", "normal", nil); !ok {
+		t.Fatalf("expected pageByPane to keep hardcoded Spec().Keys for `o`")
 	}
 
 	// 1. Enabled store override in minor.page.by_pane takes precedence over Spec().Keys (`o` -> ui.help.open).

@@ -2,11 +2,8 @@
   "enter": {
     "internal/page/agents/agents.go": 1,
     "internal/page/agents/nested_nav.go": 1,
-    "internal/page/asks/decisions.go": 4,
-    "internal/page/asks/mine.go": 1,
-    "internal/page/audio/audio.go": 5,
+    "internal/page/asks/decisions.go": 2,
     "internal/page/audio/dictation.go": 2,
-    "internal/page/branches/page.go": 1,
     "internal/page/bypane/bypane.go": 1,
     "internal/page/checklists/checklists.go": 5,
     "internal/page/colorpick/colorpick.go": 3,
@@ -29,7 +26,6 @@
     "internal/page/messages/messages.go": 1,
     "internal/page/picker/picker.go": 2,
     "internal/page/pipelines/pipelines.go": 3,
-    "internal/page/project/project.go": 1,
     "internal/page/prs/prs.go": 1,
     "internal/page/questions/questions.go": 5,
     "internal/page/replay/replay.go": 2,
@@ -52,13 +48,11 @@
     "internal/page/activity/activity.go": 4,
     "internal/page/agents/agents.go": 28,
     "internal/page/agents/nested_nav.go": 12,
-    "internal/page/asks/asks.go": 19,
-    "internal/page/asks/decisions.go": 18,
-    "internal/page/asks/mine.go": 1,
-    "internal/page/audio/audio.go": 35,
+    "internal/page/asks/decisions.go": 9,
+    "internal/page/audio/audio.go": 2,
     "internal/page/audio/dictation.go": 22,
-    "internal/page/branches/page.go": 29,
-    "internal/page/bypane/bypane.go": 40,
+    "internal/page/branches/page.go": 5,
+    "internal/page/bypane/bypane.go": 11,
     "internal/page/checklists/checklists.go": 39,
     "internal/page/checkouts/checkouts.go": 3,
     "internal/page/colorpick/colorpick.go": 12,
@@ -88,7 +82,7 @@
     "internal/page/picker/crud/crud.go": 2,
     "internal/page/picker/picker.go": 14,
     "internal/page/pipelines/pipelines.go": 11,
-    "internal/page/project/project.go": 27,
+    "internal/page/project/project.go": 12,
     "internal/page/prompts/prompts.go": 2,
     "internal/page/prs/prs.go": 10,
     "internal/page/qareview/qareview.go": 4,
@@ -110,12 +104,7 @@
     "internal/page/whatsnew/whatsnew.go": 5
   },
   "keysFirst": {
-    "internal/page/asks/asks.go": 2,
-    "internal/page/audio/audio.go": 1,
     "internal/page/audio/dictation.go": 1,
-    "internal/page/branches/page.go": 1,
-    "internal/page/bypane/bypane.go": 1,
-    "internal/page/glyphs/glyphs.go": 1,
-    "internal/page/project/project.go": 1
+    "internal/page/glyphs/glyphs.go": 1
   }
 }

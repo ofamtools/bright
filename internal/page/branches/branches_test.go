@@ -476,3 +476,30 @@ func TestLiveWalkHeaderIncludesCommitFirstLine(t *testing.T) {
 		t.Fatalf("LIVE walk header = %q, want it to include commit first line %q", b.String(), wantSubj)
 	}
 }
+
+func TestBranchesGuardsAndEsc(t *testing.T) {
+	sp := Spec()
+	if sp.KeysFirst {
+		t.Fatal("branches Spec().KeysFirst = true, want false")
+	}
+	p := sp.New().(*Page)
+	snap := stubSnap{now: time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)}
+	p.Do(page.Settle{W: 120, H: 36}, snap)
+	p.Do(page.ShowGraph{
+		RepoID: "repo-1", Repo: "bright", Place: 1, Repos: 1, Folder: "/r",
+		Graph: repo(t, 0), Lines: 8, Comparisons: domain.ParseComparisons(""),
+	}, snap)
+	if f := p.Facts(snap); f.Guards["graph"] != "true" || f.Guards["locked"] != "" || f.Extra["nestedNav"] != "true" {
+		t.Fatalf("graph facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "pin"}, snap)
+	p.Do(page.Command{Name: "left"}, snap)
+	p.Do(page.Command{Name: "pin"}, snap)
+	if f := p.Facts(snap); f.Guards["locked"] != "true" {
+		t.Fatalf("locked facts = guards:%v", f.Guards)
+	}
+	p.Do(page.Command{Name: "esc"}, snap)
+	if f := p.Facts(snap); f.Guards["locked"] != "" {
+		t.Fatalf("after esc locked = %q, want empty", f.Guards["locked"])
+	}
+}

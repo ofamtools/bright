@@ -35,8 +35,9 @@ type Page struct {
 	reloadSeq int
 }
 
-// Spec registers the Project Show & Review page with page-local triage, directory,
-// pagination, inline-strip, and sub-tab keys.
+// Spec registers the Project Show & Review page. Triage/dir keys claimed by focused noun minor
+// modes or word motion (b) stay in Go; navigation, tab, enter, pin, ignore, and new-rule keys
+// are in minor.page.project_review.
 func Spec() page.Spec {
 	key := func(name, when string, in page.Intent) page.Key {
 		sides := strings.Split(when, " || ")
@@ -50,25 +51,16 @@ func Spec() page.Spec {
 		New:    func() page.Page { return newPage() },
 		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "tab")),
 		Keys: []page.Key{
-			key("a", tri, page.Command{Name: "triage_add"}), key("p", tri, page.Command{Name: "triage_pin"}),
+			key("a", tri, page.Command{Name: "triage_add"}),
 			key("s", tri, page.Command{Name: "triage_star"}), key("c", tri, page.Command{Name: "triage_context"}),
 			key("O", "focusedContext", page.Command{Name: "promote_official"}),
 			key("x", tri+" || focusedContext", page.Command{Name: "triage_dismiss"}),
-			key("I", tri, page.Command{Name: "triage_ignore"}),
 			key("r", "tab==overview || focusedDismissed", page.Command{Name: "triage_restore"}),
 			key("b", "focusedDir", page.Command{Name: "toggle_dir"}),
 			key("C", "focusedDir", page.Command{Name: "set_cwd"}),
 			key("space", "inStrip || inPager || focusedDir || tab==rules", page.Command{Name: "space"}),
-			key("n", "tab==rules", page.Command{Name: "new_rule"}),
 			key("<", "", page.Command{Name: "page_prev"}), key(">", "", page.Command{Name: "page_next"}),
-			key("j", "", page.Command{Name: "nav_down"}), key("down", "", page.Command{Name: "nav_down"}),
-			key("k", "", page.Command{Name: "nav_up"}), key("up", "", page.Command{Name: "nav_up"}),
-			key("enter", "", page.Command{Name: "open"}), key("esc", "!counting && !searching", page.Command{Name: "back"}),
-			key("tab", "", page.Command{Name: "tab", N: 1}), key("backtab", "", page.Command{Name: "tab", N: -1}),
-			key("l", "", page.Command{Name: "horiz", N: 1}), key("right", "", page.Command{Name: "horiz", N: 1}),
-			key("h", "", page.Command{Name: "horiz", N: -1}), key("left", "", page.Command{Name: "horiz", N: -1}),
 		},
-		KeysFirst: true,
 	}
 }
 
@@ -100,6 +92,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	proj := p.snap.Project()
 	f.Badge = page.Badge{Text: "◈ " + cmp.Or(proj.Title(), "Project Review"), Color: cmp.Or(proj.StringProp("color"), "cyan")}
 	f.Extra = map[string]string{"tab": p.tab, "shown": p.projectID}
+	f.Guards = map[string]string{"tab": p.tab, "projectBoard": "true"}
+	if p.projectID != "" || p.board.InStrip() {
+		f.Extra["nestedNav"] = "true"
+	}
 	p.board.ApplyFacts(&f, p.snap)
 	if s != nil {
 		if strings.TrimSpace(s.Search()) != "" {
@@ -257,7 +253,7 @@ func (p *Page) do(in page.Intent, _ page.Snapshot) ([]page.Effect, bool) {
 
 func (p *Page) command(in page.Command) []page.Effect {
 	switch in.Name {
-	case "back":
+	case "back", "esc":
 		if p.board.Escape() {
 			return nil
 		}

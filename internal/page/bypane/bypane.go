@@ -72,55 +72,24 @@ type Page struct {
 	linked, dotsOf           string // what dots are made of: as it is now, and for dotRooms
 }
 
-// Spec registers the page. Its keys go first so that esc can leave the right side.
+// Spec registers the page. Keys claimed by minor.pane, minor.turn, or focused work/artifact nouns
+// stay in Go; navigation, tab, drawer, and esc keys are in minor.page.by_pane and nestedNav.
 func Spec() page.Spec {
 	key := func(name, when string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
 	}
-	inside, inTerm, inTabBar := "side==content && !counting", "side==terminal && !counting", "side==tabbar && !counting"
-	keys := []page.Key{
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
 		key("enter", "", page.Command{Name: "open"}),
-		key("esc", "side==terminal", page.Command{Name: "panes"}),
-		key("esc", "side==tabbar", page.Command{Name: "panes"}),
-		key("esc", "side==panes && nested==true", page.Command{Name: "focus_nav"}),
-		key("esc", "side==content && stageTab!=artifacts && chosen==topic", page.Command{Name: "topic"}),
-		key("esc", "side==content", page.Command{Name: "panes"}),
-		key("tab", "nested==true && !counting", page.Command{Name: "stage_tab", N: 1}),
-		key("backtab", "nested==true && !counting", page.Command{Name: "stage_tab", N: -1}),
 		key("v", "!counting", page.Command{Name: "toggle_drawer"}),
 		key("z", "drawer==open && !counting", page.Command{Name: "drawer_zoom"}),
 		key("i", "side==terminal", page.Command{Name: "drawer_attach"}),
-		key("[", "side==terminal", page.Command{Name: "drawer_copy"}),
 		key("o", "", page.Command{Name: "topics"}),
 		key("c", "", page.Command{Name: "fix"}),
 		key("a", "", page.Command{Name: "pane"}),
-		key("t k", "", page.Command{Name: "task"}),
-		key("L", "", page.Command{Name: "lane"}),
 		key("f", "", page.Command{Name: "mine"}),
 		key(domain.RepliesKey, "side==content && stop==talk", page.Command{Name: "replies"}),
-	}
-	keys = append(keys, key("space", "side==content && opens==yes", page.Command{Name: "open"}))
-	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Command{Name: "move", N: step}},
-			page.Key{Name: name, Mode: "normal", When: inTerm, Intent: page.Command{Name: "drawer_scroll", N: step}})
-		if step > 0 {
-			keys = append(keys, key(name, inTabBar, page.Command{Name: "enter_stage"}))
-		}
-	}
-	for name, step := range map[string]int{"l": 1, "right": 1, "h": -1, "left": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Column{Step: step}},
-			page.Key{Name: name, Mode: "normal", When: inTabBar, Intent: page.Command{Name: "tabbar_col", N: step}})
-		if step < 0 {
-			keys = append(keys, key(name, "side==panes && nested==true && !counting", page.Command{Name: "focus_nav"}), key(name, inTerm, page.Command{Name: "panes"}))
-		} else {
-			keys = append(keys, key(name, "side==panes", page.Command{Name: "inside"}))
-		}
-	}
-	for name, step := range map[string]int{"ctrl+d": 1, "pgdn": 1, "ctrl+u": -1, "pgup": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "side==content && stop==talk", Intent: page.Command{Name: "scroll", N: step}},
-			page.Key{Name: name, Mode: "normal", When: "side==terminal", Intent: page.Command{Name: "drawer_scroll", N: step}})
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, KeysFirst: true}
+		key("space", "side==content && opens==yes", page.Command{Name: "open"}),
+	}}
 }
 
 func newPage() *Page {
@@ -226,6 +195,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f.Badge = page.Badge{Text: "◫ Panes", Color: "cyan"}
 	f.ModeFor = "*"
 	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic, "stageTab": p.activeStageTab(), "pane": p.paneID}
+	f.Guards = map[string]string{"side": p.side, "stop": p.stop}
+	if p.side != sidePanes || p.nestedOn {
+		f.Extra["nestedNav"] = "true"
+	}
 	if page.NewActivePanes(s).Only() {
 		f.Badge.Text += " · only active (F a)"
 	}
@@ -653,6 +626,18 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		}
 	case "panes":
 		p.side = sidePanes
+	case "esc":
+		switch {
+		case p.side == sideTerminal || p.side == sideTabBar:
+			p.side = sidePanes
+		case p.side == sideContent && p.activeStageTab() != tabArtifacts && p.topic != "":
+			out, _ := p.topicCommand(page.Command{Name: "topic"}, s)
+			return out
+		case p.side == sideContent:
+			p.side = sidePanes
+		}
+	case "column":
+		p.column(in.N)
 	case "move":
 		p.move(in.N)
 	case "scroll":

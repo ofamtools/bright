@@ -305,3 +305,31 @@ func TestShowAndRevealFocusPaneAndExchange(t *testing.T) {
 		})
 	}
 }
+
+func TestByPaneGuardsEscAndColumnCommand(t *testing.T) {
+	sp := Spec()
+	if sp.KeysFirst {
+		t.Fatal("bypane Spec().KeysFirst = true, want false")
+	}
+	d := shop()
+	p := open(d, 132, 40)
+	if f := p.Facts(d); f.Guards["side"] != sidePanes || f.Guards["nested"] != "true" || f.Extra["nestedNav"] != "true" {
+		t.Fatalf("initial nested facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "inside"}, d)
+	if f := p.Facts(d); f.Guards["side"] != sideContent || f.Guards["stop"] != stopTalk {
+		t.Fatalf("after inside = guards:%v", f.Guards)
+	}
+	p.Do(page.Command{Name: "column", N: -1}, d)
+	p.Do(page.Command{Name: "esc"}, d)
+	if f := p.Facts(d); f.Guards["side"] != sidePanes {
+		t.Fatalf("after esc = side %q, want %q", f.Guards["side"], sidePanes)
+	}
+	effs := p.Do(page.Command{Name: "esc"}, d)
+	if len(effs) != 1 {
+		t.Fatalf("esc on nested panes = %#v, want FocusNav", effs)
+	}
+	if _, ok := effs[0].(page.FocusNav); !ok {
+		t.Fatalf("esc on nested panes = %T, want page.FocusNav", effs[0])
+	}
+}

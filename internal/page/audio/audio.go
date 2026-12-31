@@ -51,30 +51,13 @@ type Page struct {
 	recs    []domain.Record
 }
 
-// Spec registers the Audio & Media Control Center page with the shell.
+// Spec registers the Audio & Media Control Center page with the shell. b is intercepted by
+// normal-mode word motion and y would occlude normal y-chords; all other keys are in minor.page.audio.
 func Spec() page.Spec {
-	const (
-		inParts, inRows              = "side == parts", "side == rows"
-		onMedia, onOut, onIn, onBank = "part == media", "part == output", "part == input", "part == bank"
-	)
-	var keys []page.Key
-	for _, k := range [][3]string{
-		{"l", "in", ""}, {"right", "in", ""}, {"h", "out", ""}, {"left", "out", ""},
-		{"tab", "side", ""}, {"backtab", "side", ""}, {"enter", "in", inParts}, {"esc", "parts", inRows},
-		{"space", "play_pause", onMedia}, {"p", "play_pause", onMedia}, {"enter", "play_pause", inRows + " && " + onMedia},
-		{"n", "media_next", onMedia}, {"N", "media_prev", onMedia}, {"b", "media_prev", onMedia}, {"s", "media_stop", onMedia},
-		{"enter", "activate_device", inRows + " && " + onOut}, {"enter", "activate_device", inRows + " && " + onIn},
-		{"+", "vol_up", onOut}, {"=", "vol_up", onOut}, {"-", "vol_down", onOut}, {"_", "vol_down", onOut}, {"m", "toggle_mute", onOut},
-		{"+", "vol_up", onIn}, {"=", "vol_up", onIn}, {"-", "vol_down", onIn}, {"_", "vol_down", onIn}, {"m", "toggle_mute", onIn},
-		{"d", "dictate", ""},
-		{"enter", "open_dictation", inRows + " && " + onBank}, {"i", "route_focused", inRows + " && " + onBank},
-		{"P", "route_pane", inRows + " && " + onBank}, {"y", "copy_dictation", inRows + " && " + onBank},
-		{"e", "edit_dictation", inRows + " && " + onBank}, {"x", "archive_dictation", inRows + " && " + onBank},
-		{"r", "refresh", ""},
-	} {
-		keys = append(keys, page.Key{Name: k[0], Mode: "normal", When: k[2], Intent: page.Command{Name: k[1]}})
-	}
-	return page.Spec{New: func() page.Page { return newPage() }, KeysFirst: true, Keys: keys}
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
+		{Name: "b", Mode: "normal", When: "part == media", Intent: page.Command{Name: "media_prev"}},
+		{Name: "y", Mode: "normal", When: "side == rows && part == bank", Intent: page.Command{Name: "copy_dictation"}},
+	}}
 }
 
 func newPage() *Page {
@@ -101,6 +84,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	f := p.host.Facts(s)
 	f.Extra = map[string]string{"side": p.side, "part": part, "loaded": loaded}
+	f.Guards = map[string]string{"side": p.side, "part": part}
+	if p.side == sideRows {
+		f.Extra["nestedNav"] = "true"
+	}
 	f.Badge = page.Badge{Text: "♪ Audio", Color: "emerald"}
 	if p.side == sideParts {
 		f.Cursor = page.Cursor{At: p.part, Size: len(parts), RowHeight: 1, Chrome: 2, InHistory: true}
@@ -363,7 +350,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		} else {
 			p.side = sideParts
 		}
-	case "parts", "out":
+	case "parts", "out", "esc":
 		p.side = sideParts
 	case "in":
 		p.side = sideRows

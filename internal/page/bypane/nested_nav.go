@@ -59,6 +59,10 @@ func (p *Page) leaveHiddenRail(before string, in page.Intent) []page.Effect {
 		p.side = before
 		return []page.Effect{page.FocusNav{}}
 	}
+	if cmd, ok := in.(page.Command); ok && cmd.Name == "column" && cmd.N < 0 && before != sidePanes {
+		p.side = before
+		return []page.Effect{page.FocusNav{}}
+	}
 	p.enterStage()
 	return nil
 }
@@ -147,7 +151,7 @@ func (p *Page) openArtifact(s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) nestedFacts(s page.Snapshot, f page.Facts) page.Facts {
-	f.Extra["nested"], f.Cursor = "true", page.Cursor{}
+	f.Extra["nested"], f.Guards["nested"], f.Cursor = "true", "true", page.Cursor{}
 	if p.side == sidePanes {
 		nav := p.navList(s)
 		row := nav.RowOfKey(p.shell.NavKey())
@@ -275,6 +279,22 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			if p.nestedOn && page.UnifiedSideNav(s) {
 				return []page.Effect{page.FocusNav{}}, true
 			}
+		case "esc":
+			switch {
+			case p.side == sidePanes:
+				return []page.Effect{page.FocusNav{}}, true
+			case p.side == sideContent && p.activeStageTab() != tabArtifacts && p.topic != "":
+				out, _ := p.topicCommand(page.Command{Name: "topic"}, s)
+				return out, true
+			case p.side == sideTerminal || p.side == sideTabBar || p.side == sideContent:
+				if page.UnifiedSideNav(s) {
+					return []page.Effect{page.FocusNav{}}, true
+				}
+				p.side = sidePanes
+				return nil, true
+			}
+		case "column":
+			return p.nestedDo(page.Column{Step: in.N}, s)
 		case "stage_tab":
 			if tab := p.shell.StepTab(in.N); p.side == sideContent || p.side == sideTerminal {
 				p.side = map[bool]string{true: sideTerminal, false: sideContent}[tab == tabLive]

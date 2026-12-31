@@ -110,3 +110,18 @@ func TestADictationIsFoundFromTheBankItself(t *testing.T) {
 		}
 	}
 }
+
+func TestAudioPageGuardsAndEsc(t *testing.T) {
+	sp := Spec()
+	if sp.KeysFirst {
+		t.Fatal("audio Spec().KeysFirst = true, want false")
+	}
+	p := sp.New().(*Page)
+	if f := p.Facts(nil); f.Guards["side"] != sideRows || f.Guards["part"] != domain.AudioPartMedia || f.Extra["nestedNav"] != "true" {
+		t.Fatalf("initial rows facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+	p.Do(page.Command{Name: "esc"}, nil)
+	if f := p.Facts(nil); f.Guards["side"] != sideParts || f.Extra["nestedNav"] != "" {
+		t.Fatalf("after esc facts = guards:%v extra:%v", f.Guards, f.Extra)
+	}
+}

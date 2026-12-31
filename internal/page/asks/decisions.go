@@ -56,26 +56,20 @@ func openDecisions() *Decisions {
 	return p
 }
 
+// decisionKeys keeps keys claimed by minor.decision/minor.question (a), digits consumed as vim
+// counts before keymap lookup (1..9), and insert-mode editing keys. All other keys are in
+// minor.page.questions.
 func decisionKeys() []page.Key {
-	keys := append(sharedKeys(),
-		key("enter", "side==list", page.Command{Name: "text"}),
-		key("enter", "side==text", page.Command{Name: "act"}),
-		key("space", "side==text", page.Command{Name: "act"}),
-		key("a", "", page.Command{Name: "notes"}),
-		key("i", "", page.Command{Name: "notes"}),
-		key("c", "drafted", page.Command{Name: "clear"}),
-		key("tab", "", page.Command{Name: "next", N: 1}),
-		key("backtab", "", page.Command{Name: "next", N: -1}),
-		key("ctrl+s", "", page.Command{Name: "send"}),
-		key("N", "", page.Command{Name: "new"}),
-		page.Key{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
-		page.Key{Name: "tab", Mode: "insert", Intent: page.Command{Name: "leave"}},
-		page.Key{Name: "enter", Mode: "insert", When: "!pasting", Intent: page.Command{Name: "leave"}},
-		page.Key{Name: "enter", Mode: "insert", When: "pasting", Intent: page.Command{Name: "newline"}},
-		page.Key{Name: "shift+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
-		page.Key{Name: "alt+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
-		page.Key{Name: "ctrl+s", Mode: "insert", Intent: page.Command{Name: "send"}},
-	)
+	keys := []page.Key{
+		{Name: "a", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "notes"}},
+		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
+		{Name: "tab", Mode: "insert", Intent: page.Command{Name: "leave"}},
+		{Name: "enter", Mode: "insert", When: "!pasting", Intent: page.Command{Name: "leave"}},
+		{Name: "enter", Mode: "insert", When: "pasting", Intent: page.Command{Name: "newline"}},
+		{Name: "shift+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
+		{Name: "alt+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
+		{Name: "ctrl+s", Mode: "insert", Intent: page.Command{Name: "send"}},
+	}
 	for n := 1; n <= 9; n++ {
 		d := strconv.Itoa(n)
 		keys = append(keys, page.Key{Name: d, Mode: "normal", When: "side==text && !counting && choice" + d, Intent: page.Command{Name: "pick", N: n - 1}})
@@ -174,7 +168,7 @@ func (p *Decisions) Facts(s page.Snapshot) page.Facts {
 			f.Extra["choice"+strconv.Itoa(i+1)] = "true"
 		}
 		if _, has := p.drafts[e.rec.ID]; has {
-			f.Extra["drafted"] = "true"
+			f.Extra["drafted"], f.Guards["drafted"] = "true", "true"
 		}
 	}
 	return f
@@ -306,7 +300,7 @@ func (p *Decisions) setView(id string) { p.view = id; p.side.restart() }
 
 func (p *Decisions) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
-	case "list":
+	case "list", "esc":
 		p.side.readMode(false)
 	case "text":
 		p.side.readMode(true)

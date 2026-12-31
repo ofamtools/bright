@@ -39,36 +39,12 @@ var (
 	flag  = declarative.Flag
 )
 
-// Specs registers the Decisions page and the My questions page. Their keys go first so that
-// esc can leave the right side.
+// Specs registers the Decisions page and the My questions page. Their normal-mode keys are in
+// minor.page.questions and minor.page.my_questions.
 func Specs() (decisions, mine page.Spec) {
 	views := cycles.All(cycles.Stepping(cycles.View, "view"))
-	return page.Spec{New: func() page.Page { return openDecisions() }, Keys: decisionKeys(), KeysFirst: true, Cycles: views},
-		page.Spec{New: func() page.Page { return openMine() }, Keys: mineKeys(), KeysFirst: true, Cycles: views}
-}
-
-func key(name, when string, in page.Intent) page.Key {
-	return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
-}
-
-func sharedKeys() []page.Key {
-	keys := []page.Key{
-		key("esc", "side==text", page.Command{Name: "list"}),
-		key("h", "side==text", page.Command{Name: "list"}),
-		key("left", "side==text", page.Command{Name: "list"}),
-		key("l", "side==list", page.Command{Name: "text"}),
-		key("right", "side==list", page.Command{Name: "text"}),
-		key("f", "", page.Command{Name: "view"}),
-		key("t k", "", page.Command{Name: "task"}),
-		key("v", "", page.Command{Name: "pane"}),
-	}
-	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "side==text && !counting", Intent: page.Command{Name: "move", N: step}})
-	}
-	for name, step := range map[string]int{"ctrl+f": 1, "pgdn": 1, "ctrl+d": 1, "ctrl+b": -1, "pgup": -1, "ctrl+u": -1} {
-		keys = append(keys, key(name, "side==text", page.Command{Name: "scroll", N: step}))
-	}
-	return keys
+	return page.Spec{New: func() page.Page { return openDecisions() }, Keys: decisionKeys(), Cycles: views},
+		page.Spec{New: func() page.Page { return openMine() }, Cycles: views}
 }
 
 type entry struct {
@@ -293,9 +269,9 @@ func (d *side) reveal(first, last int) {
 
 func (d *side) facts(s page.Snapshot) page.Facts {
 	f := d.host.Facts(s)
-	f.ModeFor, f.Extra = "*", map[string]string{"side": "list"}
+	f.ModeFor, f.Extra, f.Guards = "*", map[string]string{"side": "list"}, map[string]string{"side": "list"}
 	if d.inText {
-		f.Extra["side"], f.Cursor = "text", page.Cursor{}
+		f.Extra["side"], f.Guards["side"], f.Extra["nestedNav"], f.Cursor = "text", "text", "true", page.Cursor{}
 	}
 	return f
 }
