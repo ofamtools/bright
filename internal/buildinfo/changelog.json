@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.321",
+  "date": "2026-12-30",
+  "summary": "Dashboard: slanted parallelogram progress bars (▰/▱)",
+  "changes": [
+    {
+      "text": "Dashboard: slanted parallelogram progress bars (▰/▱)",
+      "look": "Switched Dashboard checklist, parent task, and flow progress bars to Neon proto's slanted ▰/▱ parallelogram glyphs."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.320",
   "date": "2026-12-30",
   "repairOf": "v0.3.318",
