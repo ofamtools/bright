@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-edit/textedit"
 )
@@ -33,6 +34,8 @@ type Page struct {
 	swatches                           []Swatch
 	buf, hexBuf                        *textedit.Buffer
 	cursor, topRow, cols, lastW, lastH int
+	host                               *declarative.Host
+	see                                *sight
 }
 
 func Spec(ask Ask) page.Spec {
@@ -56,7 +59,7 @@ func Spec(ask Ask) page.Spec {
 			if norm, ok := NormalizeHex(ask.Current); ok {
 				initHex = norm
 			}
-			return &Page{
+			return (&Page{
 				title:    cmp.Or(strings.TrimSpace(ask.Title), "Pick Color"),
 				current:  want,
 				hexMode:  ask.HexMode,
@@ -65,7 +68,7 @@ func Spec(ask Ask) page.Spec {
 				hexBuf:   textedit.New(initHex),
 				cursor:   cur,
 				cols:     3,
-			}
+			}).initHost()
 		},
 		Keys: keys(ask.HexMode),
 	}
@@ -233,6 +236,14 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if len(items) > 0 {
 			p.cursor = max(0, min(in.Index, len(items)-1))
 			p.settle(len(items))
+		}
+	case page.Click:
+		if in.Kind == "swatch" && in.Index >= 0 && in.Index < len(items) {
+			p.cursor = in.Index
+			p.settle(len(items))
+			if in.Double {
+				return p.command("confirm", items)
+			}
 		}
 	case page.Wheel:
 		p.moveBy(in.Delta*max(1, p.cols), len(items))

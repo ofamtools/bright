@@ -2,129 +2,146 @@ package themepick
 
 import (
 	"cmp"
+	_ "embed"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
+//go:embed view.json
+var viewRecord []byte
+
 type tokenRow struct {
-	label string
-	prop  string
-	hex   string
-	col   vt.Color
-	dflt  bool
+	label, prop, hex string
+	col              vt.Color
+	dflt             bool
+}
+
+type sight struct {
+	view           *Page
+	items, visible []entry
+	area           render.Rect
+}
+
+func (s *sight) set(v *Page, items []entry, area render.Rect) {
+	s.view, s.items, s.area = v, items, area
+}
+func (s *sight) setVisible(vis []entry)                  { s.visible = vis }
+func (s *sight) snapshot() (*Page, []entry, render.Rect) { return s.view, s.items, s.area }
+func (s *sight) visibleAt(i int) (entry, bool) {
+	if i < 0 || i >= len(s.visible) {
+		return entry{}, false
+	}
+	return s.visible[i], true
+}
+
+func (p *Page) initHost() *Page {
+	p.see = &sight{}
+	p.host = declarative.New(declarative.Spec{
+		View: viewRecord, Arrange: presenter.NewList, Scope: "modal", Read: p.read,
+		Do:       func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false },
+		Painters: map[string]declarative.Painter{"filter": p.drawFilter, "dots": p.drawDots, "preview": p.drawPreview},
+	})
+	return p
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	sc, pal, box := c.Screen, c.Palette, c.Area
-	sc.DrawBox(box, pal.Focus, pal.Surface, true)
-	x, iw, y := box.X+2, max(8, box.W-4), box.Y+1
-	footerY := box.Y + box.H - 2
-
 	items := p.filtered(s)
-	p = p.laidOut(box.W, box.H, len(items))
-	title := fmt.Sprintf("◐ %s  (%d / %d)", p.title, len(items), len(p.entries))
-	sc.DrawTruncated(x, y, max(4, iw-12), title, pal.Accent, pal.Surface, vt.AttrBold)
-	y++
-
-	picker.DrawFilterBarRich(sc, x, y, iw, "FILTER", p.insert, p.buf, p.filterMode(s), len(items), len(p.entries), s == nil || s.Flag(domain.UnifiedFilterModesSetting, true), picker.FilterModeKey(s, p.insert), pal)
-	y += 2
-
-	bodyH := max(1, footerY-y)
-	listH := listHeight(box.W, bodyH, len(items))
-	if iw >= twoPaneWidth {
-		leftW := max(22, min(34, iw*38/100))
-		rightX := x + leftW + 3
-		rightW := max(12, iw-leftW-3)
-		p.drawList(sc, render.Rect{X: x, Y: y, W: leftW, H: bodyH}, items, pal)
-		sc.DrawVLine(x+leftW+1, y, bodyH, pal.Border, pal.Surface)
-		p.drawPreviewPane(sc, render.Rect{X: rightX, Y: y, W: rightW, H: bodyH}, items, pal)
-	} else {
-		p.drawList(sc, render.Rect{X: x, Y: y, W: iw, H: listH}, items, pal)
-		if bodyH-listH >= 4 {
-			sc.DrawHLine(x, y+listH, iw, pal.Border, pal.Surface)
-			p.drawPreviewPane(sc, render.Rect{X: x, Y: y + listH + 1, W: iw, H: bodyH - listH - 1}, items, pal)
-		}
-	}
-
-	foot := "j/k preview theme · / filter · enter apply · esc cancel"
-	if p.insert {
-		foot = "FILTER · type theme name · enter/esc normal, then enter apply"
-	}
-	sc.DrawTruncated(x, footerY, iw, foot, pal.Muted, pal.Surface, 0)
+	p.see.set(p.laidOut(c.Area.W, c.Area.H, len(items)), items, c.Area)
+	p.host.Draw(c, s)
 }
 
-func (p *Page) drawList(sc *render.Screen, area render.Rect, items []entry, pal render.Palette) {
-	sc.DrawTruncated(area.X, area.Y, area.W, "THEMES", pal.Cyan, pal.Surface, vt.AttrBold)
-	maxRows := max(1, area.H-1)
-	cur := p.rows.At(len(items))
-	start := p.rows.Top()
-
-	if len(items) == 0 {
-		sc.DrawTruncated(area.X+1, area.Y+1, max(1, area.W-1), "No matching themes.", pal.Muted, pal.Surface, vt.AttrItalic)
-		return
+func (p *Page) read(page.Snapshot) declarative.Reading {
+	v, items, box := p.see.snapshot()
+	if v == nil {
+		return declarative.Reading{}
 	}
-
+	iw, bodyH := max(8, box.W-4), max(1, box.H-bodyChrome)
+	twoPane := iw >= twoPaneWidth
+	listH := listHeight(box.W, bodyH, len(items))
+	listW := iw
+	if twoPane {
+		listW = max(22, min(34, iw*38/100))
+	}
+	maxRows, cur, start := max(1, listH-1), v.rows.At(len(items)), v.rows.Top()
+	var vis []entry
+	var lines []declarative.Line
 	for i := start; i < len(items) && i < start+maxRows; i++ {
 		e := items[i]
-		ry := area.Y + 1 + (i - start)
-		bg := pal.Surface
-		if i == cur {
-			bg = pal.FocusBg
-			sc.FillRect(render.Rect{X: area.X, Y: ry, W: area.W, H: 1}, ' ', pal.Text, bg, 0)
-			sc.SetCell(area.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+		vis = append(vis, e)
+		label := e.title
+		if e.id == v.current && !e.empty {
+			label += " ★"
 		}
-		dotsW := 0
-		if !e.empty && area.W >= 18 {
-			dotsW = 5
-			prev := render.PaletteFromRecord(e.rec)
-			dx := area.X + area.W - 4
-			for j, col := range []vt.Color{prev.Bg, prev.Surface, prev.Accent, prev.Text} {
-				sc.SetCell(dx+j, ry, vt.Cell{Rune: '█', FG: col, BG: bg, Width: 1})
-			}
+		sel, empty, hasDots := i == cur, e.empty, !e.empty && listW >= 18
+		lines = append(lines, declarative.Line{Key: strconv.Itoa(i), Values: func() []value.Field {
+			return []value.Field{declarative.Text("label", label), declarative.Flag("sel", sel), declarative.Flag("empty", empty), declarative.Flag("hasDots", hasDots)}
+		}})
+	}
+	p.see.setVisible(vis)
+
+	foot := "j/k preview theme · / filter · enter apply · esc cancel"
+	if v.insert {
+		foot = "FILTER · type theme name · enter/esc normal, then enter apply"
+	}
+	title := fmt.Sprintf("◐ %s  (%d / %d)", v.title, len(items), len(v.entries))
+	return declarative.Reading{Lines: lines, Values: func() []value.Field {
+		return []value.Field{
+			declarative.Text("title", title), declarative.Flag("twoPane", twoPane),
+			{Name: "listH", Value: value.IntOf(listH)}, declarative.Flag("showPreview", bodyH-listH >= 4),
+			declarative.Text("foot", foot),
 		}
-		mark := ""
-		if e.id == p.current && !e.empty {
-			mark = " ★"
-		}
-		fg := pal.Text
-		if e.empty {
-			fg = pal.Muted
-		}
-		attr := vt.Attr(0)
-		if i == cur {
-			attr = vt.AttrBold
-		}
-		sc.DrawTruncated(area.X+2, ry, max(4, area.W-2-dotsW), e.title+mark, fg, bg, attr)
+	}}
+}
+
+func (p *Page) drawFilter(at declarative.Place) {
+	v, items, _ := p.see.snapshot()
+	if v == nil || at.Rect.W < 1 {
+		return
+	}
+	picker.DrawFilterBarRich(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, "FILTER", v.insert, v.buf, v.filterMode(at.Snapshot), len(items), len(v.entries), at.Snapshot == nil || at.Snapshot.Flag(domain.UnifiedFilterModesSetting, true), picker.FilterModeKey(at.Snapshot, v.insert), at.Canvas.Palette)
+}
+
+func (p *Page) drawDots(at declarative.Place) {
+	e, ok := p.see.visibleAt(at.Line)
+	if !ok || e.empty || at.Rect.W < 4 {
+		return
+	}
+	prev := render.PaletteFromRecord(e.rec)
+	for j, col := range []vt.Color{prev.Bg, prev.Surface, prev.Accent, prev.Text} {
+		at.Canvas.Screen.SetCell(at.Rect.X+j, at.Rect.Y, vt.Cell{Rune: '█', FG: col, BG: at.Back, Width: 1})
 	}
 }
 
-func (p *Page) drawPreviewPane(sc *render.Screen, area render.Rect, items []entry, pal render.Palette) {
-	if len(items) == 0 || area.H < 2 || area.W < 10 {
+func (p *Page) drawPreview(at declarative.Place) {
+	v, items, _ := p.see.snapshot()
+	if v == nil || len(items) == 0 || at.Rect.H < 2 || at.Rect.W < 10 {
 		return
 	}
-	e := items[p.rows.At(len(items))]
+	sc, pal, area := at.Canvas.Screen, at.Canvas.Palette, at.Rect
+	e := items[v.rows.At(len(items))]
 	if e.empty {
 		sc.DrawTruncated(area.X, area.Y, area.W, "No Theme Override", pal.Text, pal.Surface, vt.AttrBold)
 		sc.DrawTruncated(area.X, area.Y+2, area.W, "Clears this theme reference so it inherits the active global theme.", pal.Muted, pal.Surface, vt.AttrItalic)
 		return
 	}
-
-	prev := render.PaletteFromRecord(e.rec)
-	y := area.Y
+	prev, y := render.PaletteFromRecord(e.rec), area.Y
 	cx := sc.DrawTruncated(area.X, y, max(4, area.W-12), e.title, pal.Text, pal.Surface, vt.AttrBold)
-	if e.id == p.current {
+	if e.id == v.current {
 		sc.DrawBadge(cx+2, y, area.X+area.W, "ACTIVE", pal.Bg, pal.Emerald, true)
 	}
 	y += 2
 
-	tokens := themeTokens(e.rec, prev)
-	cols := 1
+	tokens, cols := themeTokens(e.rec, prev), 1
 	if area.W >= 46 {
 		cols = 2
 	}
@@ -134,15 +151,12 @@ func (p *Page) drawPreviewPane(sc *render.Screen, area render.Rect, items []entr
 		maxTokenRows = min(tokenRows, max(5, area.H-8))
 	}
 	colW := area.W / cols
-	for i := 0; i < len(tokens); i++ {
-		r := i % max(1, maxTokenRows)
-		col := i / max(1, maxTokenRows)
+	for i, tok := range tokens {
+		r, col := i%max(1, maxTokenRows), i/max(1, maxTokenRows)
 		if col >= cols || y+r >= area.Y+area.H {
 			continue
 		}
-		tx := area.X + col*colW
-		tw := colW - 1
-		tok := tokens[i]
+		tx, tw := area.X+col*colW, colW-1
 		sc.SetCell(tx, y+r, vt.Cell{Rune: '█', FG: tok.col, BG: pal.Surface, Width: 1})
 		sc.SetCell(tx+1, y+r, vt.Cell{Rune: '█', FG: tok.col, BG: pal.Surface, Width: 1})
 		label := fmt.Sprintf(" %-9s %s", tok.label, tok.hex)
@@ -151,41 +165,31 @@ func (p *Page) drawPreviewPane(sc *render.Screen, area render.Rect, items []entr
 		}
 		sc.DrawTruncated(tx+2, y+r, max(2, tw-2), label, pal.TextDim, pal.Surface, 0)
 	}
-
-	cardY := y + maxTokenRows + 1
-	cardH := area.Y + area.H - cardY
-	if cardH >= 5 && area.W >= 18 {
+	if cardY, cardH := y+maxTokenRows+1, area.Y+area.H-(y+maxTokenRows+1); cardH >= 5 && area.W >= 18 {
 		drawLiveCard(sc, render.Rect{X: area.X, Y: cardY, W: area.W, H: min(cardH, 9)}, e.title, prev)
 	}
 }
 
 func drawLiveCard(sc *render.Screen, r render.Rect, name string, prev render.Palette) {
 	sc.DrawBox(r, prev.Border, prev.Bg, true)
-	ix, iw := r.X+2, max(4, r.W-4)
-	y := r.Y + 1
+	ix, iw, y := r.X+2, max(4, r.W-4), r.Y+1
 	if y >= r.Y+r.H-1 {
 		return
 	}
-	// Miniature header bar rendered in the previewed theme's exact surface & accent.
 	sc.FillRect(render.Rect{X: r.X + 1, Y: y, W: max(0, r.W-2), H: 1}, ' ', prev.Text, prev.Surface, 0)
 	hx := sc.DrawTruncated(ix, y, max(4, iw-14), "◈ "+name, prev.Accent, prev.Surface, vt.AttrBold) + 2
 	hx = sc.DrawTruncated(hx, y, max(0, r.X+r.W-2-hx), "Tasks", prev.Text, prev.Surface, vt.AttrBold) + 2
 	sc.DrawTruncated(hx, y, max(0, r.X+r.W-2-hx), "Agents", prev.Muted, prev.Surface, 0)
-	y++
-
-	// Normal row on Bg.
-	if y < r.Y+r.H-1 {
+	if y++; y < r.Y+r.H-1 {
 		sc.DrawTruncated(ix, y, iw, "  ◆ Build visual color & glyph pickers", prev.Text, prev.Bg, 0)
 		y++
 	}
-	// Focused row using the previewed theme's own FocusBg and Focus rail.
 	if y < r.Y+r.H-1 {
 		sc.FillRect(render.Rect{X: r.X + 1, Y: y, W: max(0, r.W-2), H: 1}, ' ', prev.Text, prev.FocusBg, 0)
 		sc.SetCell(r.X+1, y, vt.Cell{Rune: '▌', FG: prev.Focus, BG: prev.FocusBg, Width: 1})
 		sc.DrawTruncated(ix, y, iw, "★ Preview active theme live", prev.Text, prev.FocusBg, vt.AttrBold)
 		y++
 	}
-	// Surface card strip with Accent / Incoming / NoProject tokens.
 	if y < r.Y+r.H-1 {
 		sc.FillRect(render.Rect{X: r.X + 1, Y: y, W: max(0, r.W-2), H: 1}, ' ', prev.Muted, prev.Surface, 0)
 		sx := sc.DrawTruncated(ix, y, max(4, iw/2), "● accent", prev.Accent, prev.Surface, vt.AttrBold) + 2
@@ -193,7 +197,6 @@ func drawLiveCard(sc *render.Screen, r render.Rect, name string, prev render.Pal
 		sc.DrawTruncated(sx, y, max(0, r.X+r.W-2-sx), "● unassigned", prev.NoProject, prev.Surface, 0)
 		y++
 	}
-	// Muted metadata footer line.
 	if y < r.Y+r.H-1 {
 		sc.DrawTruncated(ix, y, iw, "3 records · muted copy · preview only", prev.Muted, prev.Bg, vt.AttrItalic)
 	}
@@ -204,22 +207,14 @@ func themeTokens(rec domain.Record, prev render.Palette) []tokenRow {
 		label, prop string
 		col         vt.Color
 	}{
-		{"Bg", "bg", prev.Bg},
-		{"Surface", "surface", prev.Surface},
-		{"Accent", "accent", prev.Accent},
-		{"Focus", "focus", prev.Focus},
-		{"FocusBg", "focusBg", prev.FocusBg},
-		{"Text", "text", prev.Text},
-		{"Muted", "muted", prev.Muted},
-		{"Incoming", "incoming", prev.Incoming},
-		{"NoProject", "noProject", prev.NoProject},
+		{"Bg", "bg", prev.Bg}, {"Surface", "surface", prev.Surface}, {"Accent", "accent", prev.Accent},
+		{"Focus", "focus", prev.Focus}, {"FocusBg", "focusBg", prev.FocusBg}, {"Text", "text", prev.Text},
+		{"Muted", "muted", prev.Muted}, {"Incoming", "incoming", prev.Incoming}, {"NoProject", "noProject", prev.NoProject},
 	}
 	out := make([]tokenRow, len(defs))
 	for i, d := range defs {
 		raw := strings.TrimSpace(rec.StringProp(d.prop))
-		dflt := raw == ""
-		hex := cmp.Or(strings.ToUpper(raw), formatHex(d.col))
-		out[i] = tokenRow{label: d.label, prop: d.prop, hex: hex, col: d.col, dflt: dflt}
+		out[i] = tokenRow{label: d.label, prop: d.prop, hex: cmp.Or(strings.ToUpper(raw), formatHex(d.col)), col: d.col, dflt: raw == ""}
 	}
 	return out
 }

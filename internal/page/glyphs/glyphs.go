@@ -4,10 +4,12 @@ package glyphs
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-edit/textedit"
 )
@@ -38,6 +40,8 @@ type Page struct {
 	cols      int
 	lastW     int
 	lastH     int
+	host      *declarative.Host
+	see       *sight
 }
 
 func Spec(ask Ask) page.Spec {
@@ -51,7 +55,7 @@ func Spec(ask Ask) page.Spec {
 			}
 			slices.SortStableFunc(all, byName)
 			start := max(0, slices.IndexFunc(all, isCurrent))
-			return &Page{
+			return (&Page{
 				title:     cmp.Or(strings.TrimSpace(ask.Title), "Pick Icon / Glyph"),
 				current:   cur,
 				all:       all,
@@ -59,7 +63,7 @@ func Spec(ask Ask) page.Spec {
 				customBuf: textedit.New(cur),
 				cursor:    start,
 				cols:      4,
-			}
+			}).initHost()
 		},
 		Keys:      keys(),
 		KeysFirst: true,
@@ -265,6 +269,22 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if len(items) > 0 {
 			p.cursor = max(0, min(in.Index, len(items)-1))
 			p.settle(len(items))
+		}
+	case page.Click:
+		switch in.Kind {
+		case "cat":
+			if idx, err := strconv.Atoi(in.ID); err == nil && idx >= 0 && idx < len(Categories) {
+				p.catIdx, p.cursor, p.topRow = idx, 0, 0
+				p.settle(len(p.filtered(s)))
+			}
+		case "glyph":
+			if in.Index >= 0 && in.Index < len(items) {
+				p.cursor = in.Index
+				p.settle(len(items))
+				if in.Double {
+					return p.command("confirm", s, items)
+				}
+			}
 		}
 	case page.Wheel:
 		p.moveVisual(0, in.Delta, len(items))

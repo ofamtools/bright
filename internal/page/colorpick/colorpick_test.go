@@ -1,6 +1,7 @@
 package colorpick
 
 import (
+	"strings"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/page"
@@ -39,4 +40,52 @@ func TestSemanticAndHexPicking(t *testing.T) {
 
 	sc := render.NewScreen(80, 24)
 	hp.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 80, H: 24}, Palette: render.DefaultPalette(), Live: true}, nil)
+}
+
+func TestColorPickerDeclarativeGridPreviewAndClickHits(t *testing.T) {
+	p := Spec(Ask{Title: "Project Color", Current: "cyan", HexMode: false}).New().(*Page)
+	p.Do(page.Settle{W: 80, H: 24}, nil)
+
+	before := *p
+	sc := render.NewScreen(80, 24)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 80, H: 24}, Palette: render.DefaultPalette(), Live: true}, nil)
+	if p.cursor != before.cursor || p.topRow != before.topRow || p.cols != before.cols || p.lastW != before.lastW || p.lastH != before.lastH {
+		t.Fatal("Draw mutated colorpick page state")
+	}
+
+	var b strings.Builder
+	for y := range 24 {
+		for x := range 80 {
+			if r := sc.CellAt(x, y).Rune; r != 0 {
+				b.WriteRune(r)
+			}
+		}
+		b.WriteByte('\n')
+	}
+	text := b.String()
+	for _, want := range []string{"Color Picker", "SEMANTIC", "cyan", "sky", "Sample Title"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("expected rendered colorpick to contain %q\n%s", want, text)
+		}
+	}
+
+	var swatchHits []render.HitZone
+	seen := map[render.HitZone]bool{}
+	for y := range 24 {
+		for x := range 80 {
+			for _, z := range sc.HitsAt(x, y) {
+				if z.Scope == "modal" && z.Kind == "swatch" && !seen[z] {
+					seen[z] = true
+					swatchHits = append(swatchHits, z)
+				}
+			}
+		}
+	}
+	if len(swatchHits) < 5 {
+		t.Fatalf("expected >=5 modal swatch hit zones, got %d", len(swatchHits))
+	}
+	eff := p.Do(page.Click{Kind: "swatch", ID: swatchHits[2].ID, Index: swatchHits[2].Index, Double: true}, nil)
+	if len(eff) != 2 || eff[1].(page.Result).Value != (Picked{Value: swatchHits[2].ID}) {
+		t.Fatalf("expected double-click on swatch %q to confirm it, got %#v", swatchHits[2].ID, eff)
+	}
 }

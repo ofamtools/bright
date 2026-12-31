@@ -5,10 +5,12 @@ package themepick
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-edit/textedit"
@@ -46,6 +48,8 @@ type Page struct {
 	insert     bool
 	lastW      int
 	lastH      int
+	host       *declarative.Host
+	see        *sight
 }
 
 func Spec(ask Ask) page.Spec {
@@ -59,7 +63,7 @@ func Spec(ask Ask) page.Spec {
 				insert:     ask.Insert,
 			}
 			p.loadEntries(ask.Themes)
-			return p
+			return p.initHost()
 		},
 		Keys: keys(),
 	}
@@ -229,6 +233,16 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		p.rows.Select(in.Index, len(items))
 		p.settle(len(items))
+	case page.Click:
+		if in.Kind == "theme" {
+			if idx, err := strconv.Atoi(in.ID); err == nil && idx >= 0 && idx < len(items) {
+				p.rows.Select(idx, len(items))
+				p.settle(len(items))
+				if in.Double {
+					return p.command("confirm", items)
+				}
+			}
+		}
 	case page.Wheel:
 		p.rows.ScrollPast(in.Delta, len(items))
 		p.rows.Move(in.Delta, len(items))

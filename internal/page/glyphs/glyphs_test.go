@@ -1,6 +1,7 @@
 package glyphs
 
 import (
+	"strings"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/page"
@@ -115,5 +116,85 @@ func TestPickerOpensOnTheCurrentGlyph(t *testing.T) {
 		if got := pg.filtered(nil)[pg.cursor].Symbol; got != cur {
 			t.Errorf("opened on %q, want %q", got, cur)
 		}
+	}
+}
+
+func TestGlyphPickerDeclarativeTabsGridPreviewAndClickHits(t *testing.T) {
+	pg := Spec(Ask{Title: "Icon", Current: "◈"}).New().(*Page)
+	pg.Do(page.Settle{W: 96, H: 24}, nil)
+
+	before := *pg
+	sc := render.NewScreen(96, 24)
+	pg.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 96, H: 24}, Palette: render.DefaultPalette(), Live: true}, nil)
+	if pg.cursor != before.cursor || pg.topRow != before.topRow || pg.cols != before.cols || pg.catIdx != before.catIdx {
+		t.Fatal("Draw mutated glyphs page state")
+	}
+
+	var b strings.Builder
+	for y := range 24 {
+		for x := range 96 {
+			if r := sc.CellAt(x, y).Rune; r != 0 {
+				b.WriteRune(r)
+			}
+		}
+		b.WriteByte('\n')
+	}
+	text := b.String()
+	for _, want := range []string{"All", "Shapes", "Status", "Navigation", "Code & Dev", "Objects", "Sample Noun"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("expected rendered glyphs picker to contain %q\n%s", want, text)
+		}
+	}
+
+	var catHits, glyphHits []render.HitZone
+	seen := map[render.HitZone]bool{}
+	for y := range 24 {
+		for x := range 96 {
+			for _, z := range sc.HitsAt(x, y) {
+				if z.Scope != "modal" || seen[z] {
+					continue
+				}
+				seen[z] = true
+				if z.Kind == "cat" {
+					catHits = append(catHits, z)
+				} else if z.Kind == "glyph" {
+					glyphHits = append(glyphHits, z)
+				}
+			}
+		}
+	}
+	if len(catHits) != len(Categories) {
+		t.Fatalf("expected %d modal category tab hits, got %d", len(Categories), len(catHits))
+	}
+	if len(glyphHits) < 8 {
+		t.Fatalf("expected >=8 modal glyph cell hits, got %d", len(glyphHits))
+	}
+
+	// Click category tab "Code & Dev" (index 4).
+	pg.Do(page.Click{Kind: "cat", ID: "4"}, nil)
+	if pg.catIdx != 4 {
+		t.Fatalf("after clicking category tab 4, catIdx = %d", pg.catIdx)
+	}
+	// Redraw and double-click the first glyph cell in "Code & Dev".
+	sc2 := render.NewScreen(96, 24)
+	pg.Draw(page.Canvas{Screen: sc2, Area: render.Rect{W: 96, H: 24}, Palette: render.DefaultPalette(), Live: true}, nil)
+	var first render.HitZone
+findFirst:
+	for y := range 24 {
+		for x := range 96 {
+			for _, z := range sc2.HitsAt(x, y) {
+				if z.Scope == "modal" && z.Kind == "glyph" {
+					first = z
+					break findFirst
+				}
+			}
+		}
+	}
+	if first.ID == "" {
+		t.Fatal("expected at least one glyph hit zone in Code & Dev category")
+	}
+	eff := pg.Do(page.Click{Kind: "glyph", ID: first.ID, Index: first.Index, Double: true}, nil)
+	if len(eff) != 2 || eff[1].(page.Result).Value != (Picked{Glyph: first.ID}) {
+		t.Fatalf("expected double-click on glyph %q to confirm it, got %#v", first.ID, eff)
 	}
 }

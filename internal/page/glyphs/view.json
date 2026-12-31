@@ -1,0 +1,59 @@
+{
+  "ID": "glyphs",
+  "Shape": "page",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "box",
+    "args": {"fill": "surface"},
+    "children": [
+      {"use": "box", "args": {"border": "rounded", "tone": "focus"}},
+      {"use": "box", "args": {"pad": [1, 2, 1, 2]}, "children": [
+        {"use": "rows", "args": {"tracks": [1, 1, 1, 1, "*", "auto", 1]}, "children": [
+          {"use": "grid", "args": {"tracks": ["*", 10]}, "children": [
+            {"use": "text", "args": {"prop": "title", "tone": "accent", "weight": "bold"}},
+            {"use": "canvas", "args": {"name": "scrollBadge"}}
+          ]},
+          {"use": "canvas", "args": {"name": "bar"}},
+          {"use": "stack", "children": [
+            {"use": "scroll", "args": {"of": "rows", "minH": 16}, "children": [
+              {"use": "line", "args": {"gap": 1}, "children": [
+                {"use": "box", "each": "rows", "args": {"hit": "cat", "fill": {"active": "cyan", "": "surfaceHi"}}, "children": [
+                  {"use": "text", "args": {"prop": "label", "tone": {"active": "bg", "": "muted"}, "weight": {"active": "bold"}, "cut": true}}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"use": "box"},
+          {"use": "box", "children": [
+            {"use": "box", "when": "empty", "args": {"pad": [0, 1, 0, 1]}, "children": [
+              {"use": "text", "args": {"text": "No matching glyphs. Press c to type a custom symbol or tab to switch category.", "tone": "muted", "weight": "italic"}}
+            ]},
+            {"use": "canvas", "when": "!empty", "args": {"name": "grid"}}
+          ]},
+          {"use": "box", "args": {"minH": "previewH", "maxH": 4}, "children": [
+            {"use": "rows", "when": "showPreview", "args": {"tracks": [1, 1, 1, 1]}, "children": [
+              {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+              {"use": "box", "children": [
+                {"use": "text", "when": "prevEmpty", "args": {"text": "Type or paste any Unicode icon or emoji", "tone": "muted", "weight": "italic"}},
+                {"use": "line", "when": "hasPrev", "args": {"gap": 2}, "children": [
+                  {"use": "box", "args": {"fill": "accent"}, "children": [
+                    {"use": "text", "args": {"prop": "prevBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                  ]},
+                  {"use": "text", "args": {"prop": "prevMeta", "tone": "text", "weight": "bold"}}
+                ]}
+              ]},
+              {"use": "box", "children": [
+                {"use": "line", "when": "hasPrev", "args": {"gap": 2}, "children": [
+                  {"use": "text", "args": {"prop": "prevSample", "tone": "cyan", "weight": "bold"}},
+                  {"use": "text", "when": "prevKeywords", "args": {"prop": "prevKeywords", "tone": "muted"}}
+                ]}
+              ]},
+              {"use": "box"}
+            ]}
+          ]},
+          {"use": "text", "args": {"prop": "foot", "tone": "muted"}}
+        ]}
+      ]}
+    ]
+  }
+}
