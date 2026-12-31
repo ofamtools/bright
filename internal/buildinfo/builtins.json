@@ -1,4 +1,4 @@
-{"version":"v0.3.392",
+{"version":"v0.3.393",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.filter","title":"next filter","action":"ui.page.command","key":"tab","mode":"minor.page.agent_tasks"}
@@ -470,13 +470,6 @@
 ,{"id":"bind.pipelines.output","title":"open output","action":"ui.page.command","key":"o","mode":"minor.page.pipelines","when":"runsView==run"}
 ,{"id":"bind.pipelines.take_out","title":"remove step","action":"ui.page.command","key":"d","mode":"minor.page.pipelines","when":"runsFocus==steps && runsOn==step"}
 ,{"id":"bind.pipelines.undo","title":"undo change","action":"ui.page.command","key":"u","mode":"minor.page.pipelines","when":"runsView==change"}
-,{"id":"bind.pipelines_before.focus","title":"switch focus","action":"ui.page.command","key":"tab","mode":"minor.page.pipelines_before"}
-,{"id":"bind.pipelines_before.lanes.enter","title":"expand lane","action":"ui.page.command","key":"enter","mode":"minor.page.pipelines_before.lanes","when":"laneHasChildren==true"}
-,{"id":"bind.pipelines_before.lanes.toggle","title":"expand lane","action":"ui.page.command","key":"space","mode":"minor.page.pipelines_before.lanes"}
-,{"id":"bind.pipelines_before.steps.add","title":"add step","action":"ui.page.command","key":"o","mode":"minor.page.pipelines_before.steps"}
-,{"id":"bind.pipelines_before.steps.edit","title":"edit step","action":"ui.page.command","key":"enter","mode":"minor.page.pipelines_before.steps"}
-,{"id":"bind.pipelines_before.steps.move_down","title":"move step down","action":"ui.page.command","key":"J","mode":"minor.page.pipelines_before.steps"}
-,{"id":"bind.pipelines_before.steps.move_up","title":"move step up","action":"ui.page.command","key":"K","mode":"minor.page.pipelines_before.steps"}
 ,{"id":"bind.project_review.horiz_left","title":"left","action":"ui.page.command","key":"h","mode":"minor.page.project_review","when":"projectBoard==true && !dotFocused"}
 ,{"id":"bind.project_review.horiz_left_arrow","title":"left","action":"ui.page.command","key":"left","mode":"minor.page.project_review","when":"projectBoard==true && !dotFocused"}
 ,{"id":"bind.project_review.horiz_right","title":"right","action":"ui.page.command","key":"l","mode":"minor.page.project_review","when":"projectBoard==true && !dotFocused"}
@@ -550,27 +543,6 @@
 ,{"id":"bind.questions.text","title":"read","action":"ui.page.command","key":"l","mode":"minor.page.questions","when":"side==list"}
 ,{"id":"bind.questions.text_arrow","title":"read","action":"ui.page.command","key":"right","mode":"minor.page.questions","when":"side==list"}
 ,{"id":"bind.questions.view","title":"next view","action":"ui.page.command","key":"f","mode":"minor.page.questions","when":"side==list || side==text"}
-,{"id":"bind.questions_before.clear","title":"clear draft","action":"ui.page.command","key":"c","mode":"minor.page.questions_before.question","when":"drafted==true"}
-,{"id":"bind.questions_before.edit_A","title":"answer","action":"ui.page.command","key":"A","mode":"minor.page.questions_before.question"}
-,{"id":"bind.questions_before.edit_enter","title":"answer","action":"ui.page.command","key":"enter","mode":"minor.page.questions_before.question"}
-,{"id":"bind.questions_before.edit_i","title":"answer","action":"ui.page.command","key":"i","mode":"minor.page.questions_before.question"}
-,{"id":"bind.questions_before.edit_space","title":"answer","action":"ui.page.command","key":"space","mode":"minor.page.questions_before.question","when":"!choice1"}
-,{"id":"bind.questions_before.filter","title":"cycle filter","action":"ui.page.command","key":"f","mode":"minor.page.questions_before"}
-,{"id":"bind.questions_before.next","title":"next question","action":"ui.page.command","key":"tab","mode":"minor.page.questions_before"}
-,{"id":"bind.questions_before.next_choice","title":"next choice","action":"ui.page.command","key":"space","mode":"minor.page.questions_before.question","when":"choice1==true"}
-,{"id":"bind.questions_before.open_batch","title":"open batch","action":"ui.page.command","key":"B","mode":"minor.page.questions_before","when":"batched==true"}
-,{"id":"bind.questions_before.previous","title":"previous question","action":"ui.page.command","key":"backtab","mode":"minor.page.questions_before","when":"focus!=groups"}
-,{"id":"bind.questions_before.scroll_down","title":"scroll card down","action":"ui.page.command","key":"j","mode":"minor.page.questions_before","when":"cardDown==true"}
-,{"id":"bind.questions_before.scroll_down_arrow","title":"scroll card down","action":"ui.page.command","key":"down","mode":"minor.page.questions_before","when":"cardDown==true"}
-,{"id":"bind.questions_before.scroll_up","title":"scroll card up","action":"ui.page.command","key":"k","mode":"minor.page.questions_before","when":"cardUp==true"}
-,{"id":"bind.questions_before.scroll_up_arrow","title":"scroll card up","action":"ui.page.command","key":"up","mode":"minor.page.questions_before","when":"cardUp==true"}
-,{"id":"bind.questions_before.sheet_enter","title":"to the sheet","action":"ui.page.command","key":"enter","mode":"minor.page.questions_before.groups"}
-,{"id":"bind.questions_before.sheet_l","title":"to the sheet","action":"ui.page.command","key":"l","mode":"minor.page.questions_before.groups"}
-,{"id":"bind.questions_before.sheet_right","title":"to the sheet","action":"ui.page.command","key":"right","mode":"minor.page.questions_before.groups"}
-,{"id":"bind.questions_before.submit","title":"submit answers","action":"ui.page.command","key":"S","mode":"minor.page.questions_before"}
-,{"id":"bind.questions_before.submit_ctrl","title":"submit answers","action":"ui.page.command","key":"ctrl+s","mode":"minor.page.questions_before"}
-,{"id":"bind.questions_before.submit_enter","title":"submit answers","action":"ui.page.command","key":"enter","mode":"minor.page.questions_before.submit"}
-,{"id":"bind.questions_before.submit_space","title":"submit answers","action":"ui.page.command","key":"space","mode":"minor.page.questions_before.submit"}
 ,{"id":"bind.queues.close_entry","title":"close entry","action":"ui.page.command","key":"x","mode":"minor.page.queues","when":"on==queue_entry && !dotFocused"}
 ,{"id":"bind.queues.diff","title":"diff","action":"ui.page.command","key":"d","mode":"minor.page.queues","when":"on==queue_entry && !dotFocused"}
 ,{"id":"bind.queues.give_back","title":"give back","action":"ui.page.command","key":"b","mode":"minor.page.queues","when":"on==queue_entry"}
@@ -1368,7 +1340,6 @@
 ,{"id":"ui.decision_border","title":"New Decisions: Border of the Pane","value":"gradient"}
 ,{"id":"ui.decision_border_movement","title":"New Decisions: Colour Runs","value":true}
 ,{"id":"ui.decision_top_row","title":"New Decisions: Top Row","value":"words"}
-,{"id":"ui.decisions_page","title":"Decisions and My Questions Pages","value":true}
 ,{"id":"ui.dirty_on_records","title":"Dirty Files on Record Pages","value":true}
 ,{"id":"ui.dirty_page","title":"Dirty Page","value":true}
 ,{"id":"ui.dot_container_focus","title":"Directional Container Focus","value":true}
@@ -1466,7 +1437,6 @@
 ,{"id":"ui.pinned_pages","title":"Pinned Top-Bar Pages","value":""}
 ,{"id":"ui.pipelines_group_releases","title":"Pipelines: One Row for Each Release","value":true}
 ,{"id":"ui.pipelines_lanes_first","title":"Pipelines Page Lanes-First Accordion","value":true}
-,{"id":"ui.pipelines_page","title":"New Pipelines Page","value":true}
 ,{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"pipelines, helpers"}
 ,{"id":"ui.project_colors","title":"Project Colors on Panes & Tasks","value":true}
 ,{"id":"ui.project_filter_keep_unassigned","title":"Keep Unassigned Items Under Project Filter","value":true}

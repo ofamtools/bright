@@ -1,4 +1,39 @@
 [
+{"version":"v0.3.393","since":"v0.3.392",
+"keys":[
+{"what":"removed","now":{"id":"bind.pipelines_before.focus","title":"switch focus","action":"ui.page.command","key":"tab","mode":"minor.page.pipelines_before"}}
+,{"what":"removed","now":{"id":"bind.pipelines_before.lanes.enter","title":"expand lane","action":"ui.page.command","key":"enter","mode":"minor.page.pipelines_before.lanes","when":"laneHasChildren==true"}}
+,{"what":"removed","now":{"id":"bind.pipelines_before.lanes.toggle","title":"expand lane","action":"ui.page.command","key":"space","mode":"minor.page.pipelines_before.lanes"}}
+,{"what":"removed","now":{"id":"bind.pipelines_before.steps.add","title":"add step","action":"ui.page.command","key":"o","mode":"minor.page.pipelines_before.steps"}}
+,{"what":"removed","now":{"id":"bind.pipelines_before.steps.edit","title":"edit step","action":"ui.page.command","key":"enter","mode":"minor.page.pipelines_before.steps"}}
+,{"what":"removed","now":{"id":"bind.pipelines_before.steps.move_down","title":"move step down","action":"ui.page.command","key":"J","mode":"minor.page.pipelines_before.steps"}}
+,{"what":"removed","now":{"id":"bind.pipelines_before.steps.move_up","title":"move step up","action":"ui.page.command","key":"K","mode":"minor.page.pipelines_before.steps"}}
+,{"what":"removed","now":{"id":"bind.questions_before.clear","title":"clear draft","action":"ui.page.command","key":"c","mode":"minor.page.questions_before.question","when":"drafted==true"}}
+,{"what":"removed","now":{"id":"bind.questions_before.edit_A","title":"answer","action":"ui.page.command","key":"A","mode":"minor.page.questions_before.question"}}
+,{"what":"removed","now":{"id":"bind.questions_before.edit_enter","title":"answer","action":"ui.page.command","key":"enter","mode":"minor.page.questions_before.question"}}
+,{"what":"removed","now":{"id":"bind.questions_before.edit_i","title":"answer","action":"ui.page.command","key":"i","mode":"minor.page.questions_before.question"}}
+,{"what":"removed","now":{"id":"bind.questions_before.edit_space","title":"answer","action":"ui.page.command","key":"space","mode":"minor.page.questions_before.question","when":"!choice1"}}
+,{"what":"removed","now":{"id":"bind.questions_before.filter","title":"cycle filter","action":"ui.page.command","key":"f","mode":"minor.page.questions_before"}}
+,{"what":"removed","now":{"id":"bind.questions_before.next","title":"next question","action":"ui.page.command","key":"tab","mode":"minor.page.questions_before"}}
+,{"what":"removed","now":{"id":"bind.questions_before.next_choice","title":"next choice","action":"ui.page.command","key":"space","mode":"minor.page.questions_before.question","when":"choice1==true"}}
+,{"what":"removed","now":{"id":"bind.questions_before.open_batch","title":"open batch","action":"ui.page.command","key":"B","mode":"minor.page.questions_before","when":"batched==true"}}
+,{"what":"removed","now":{"id":"bind.questions_before.previous","title":"previous question","action":"ui.page.command","key":"backtab","mode":"minor.page.questions_before","when":"focus!=groups"}}
+,{"what":"removed","now":{"id":"bind.questions_before.scroll_down","title":"scroll card down","action":"ui.page.command","key":"j","mode":"minor.page.questions_before","when":"cardDown==true"}}
+,{"what":"removed","now":{"id":"bind.questions_before.scroll_down_arrow","title":"scroll card down","action":"ui.page.command","key":"down","mode":"minor.page.questions_before","when":"cardDown==true"}}
+,{"what":"removed","now":{"id":"bind.questions_before.scroll_up","title":"scroll card up","action":"ui.page.command","key":"k","mode":"minor.page.questions_before","when":"cardUp==true"}}
+,{"what":"removed","now":{"id":"bind.questions_before.scroll_up_arrow","title":"scroll card up","action":"ui.page.command","key":"up","mode":"minor.page.questions_before","when":"cardUp==true"}}
+,{"what":"removed","now":{"id":"bind.questions_before.sheet_enter","title":"to the sheet","action":"ui.page.command","key":"enter","mode":"minor.page.questions_before.groups"}}
+,{"what":"removed","now":{"id":"bind.questions_before.sheet_l","title":"to the sheet","action":"ui.page.command","key":"l","mode":"minor.page.questions_before.groups"}}
+,{"what":"removed","now":{"id":"bind.questions_before.sheet_right","title":"to the sheet","action":"ui.page.command","key":"right","mode":"minor.page.questions_before.groups"}}
+,{"what":"removed","now":{"id":"bind.questions_before.submit","title":"submit answers","action":"ui.page.command","key":"S","mode":"minor.page.questions_before"}}
+,{"what":"removed","now":{"id":"bind.questions_before.submit_ctrl","title":"submit answers","action":"ui.page.command","key":"ctrl+s","mode":"minor.page.questions_before"}}
+,{"what":"removed","now":{"id":"bind.questions_before.submit_enter","title":"submit answers","action":"ui.page.command","key":"enter","mode":"minor.page.questions_before.submit"}}
+,{"what":"removed","now":{"id":"bind.questions_before.submit_space","title":"submit answers","action":"ui.page.command","key":"space","mode":"minor.page.questions_before.submit"}}
+],
+"settings":[
+{"what":"removed","now":{"id":"ui.decisions_page","title":"Decisions and My Questions Pages","value":true}}
+,{"what":"removed","now":{"id":"ui.pipelines_page","title":"New Pipelines Page","value":true}}
+]},
 {"version":"v0.3.392","since":"v0.3.391",
 "keys":[
 {"what":"new","now":{"id":"bind.trait.tabs.next","title":"next tab","action":"ui.subtab.cycle","key":"tab","mode":"minor.trait.tabs","when":"hasSubtabs==true"}}

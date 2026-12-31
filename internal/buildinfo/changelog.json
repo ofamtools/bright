@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.393",
+  "date": "2026-12-31",
+  "summary": "Fix live CI panic/archtests, retire legacy questions_before & pipelines_before, cut known-failur…",
+  "changes": [
+    {
+      "text": "Fix live CI panic/archtests, retire legacy questions_before & pipelines_before, cut known-failur…",
+      "look": "Command Palette/Actions (:/;) no longer stack-overflow on subline resolution; legacy questions_before and pipelines_before renderers are retired (-3k+ LOC) and 6 quarantined CI tests are cleared."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.392",
   "date": "2026-12-31",
   "summary": "Universal minor.trait.tabs/views and live keycap hints on Key Boxes & Config",
