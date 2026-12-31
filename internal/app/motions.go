@@ -2,7 +2,6 @@ package app
 
 import (
 	"maps"
-	"slices"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -381,12 +380,13 @@ func (a *App) applyMotion(args domain.Record) {
 			}
 			return
 		}
-		// The list goes down, the line at the top goes to the right. They have no other way.
-		none := []string{"group", "root"}
-		if !a.ui.sideTabsOn() {
-			none = []string{"group", "root", "row", "item"}
+		if unit == "root" || unit == "group" {
+			if a.ui.sideTabsOn() {
+				a.jumpSideGroup(step)
+			}
+			return
 		}
-		if slices.Contains(none, unit) {
+		if !a.ui.sideTabsOn() && (unit == "row" || unit == "item") {
 			return
 		}
 	}

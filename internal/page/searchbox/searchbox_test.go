@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
@@ -45,5 +46,18 @@ func TestExactFindsAWholeSecondText(t *testing.T) {
 	m := domain.CompileFilterMode(domain.FilterModeSpec{ID: "exact", MatchType: "exact"}, "haiku")
 	if !Matches(m, "haiku", "A call", "done", "haiku") || Matches(m, "haiku", "A call", "haiku 4") {
 		t.Error("exact has to be all of one of the texts")
+	}
+}
+
+func TestLeadingSlashInFilter(t *testing.T) {
+	box := New()
+	if box.Do(page.Search{Rune: '/'}) || box.Text() != "" {
+		t.Fatal("repeated search opener changed the filter")
+	}
+	for _, r := range `\/tmp/file` {
+		box.Do(page.Search{Rune: r})
+	}
+	if got := box.Facts(); got.Text != "/tmp/file" || got.Caret != len("/tmp/file") {
+		t.Fatalf("escaped leading slash and embedded slash: %+v", got)
 	}
 }

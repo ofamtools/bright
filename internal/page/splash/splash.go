@@ -15,7 +15,7 @@ import (
 
 const (
 	// FrameCount is the number of frames in one wind-sway and twinkle cycle.
-	FrameCount = 12
+	FrameCount = len(poses)
 	// FrameInterval is the pacing between animation frames.
 	FrameInterval = 110 * time.Millisecond
 )
@@ -37,24 +37,38 @@ type Options struct {
 }
 
 type swayPose struct {
-	topDx, bodyDx, tailDx int
-	cord, tail1, tail2    string
-	bright                bool
+	bodyDx, tailDx     int
+	cord, tail1, tail2 string
+	glowPct            int
 }
 
-var poses = [FrameCount]swayPose{
-	{0, 0, 0, "││", "│  │", "┃  ┃", true},
-	{0, 0, 1, "││", "│  │", "╲  ╲", true},
-	{0, 1, 2, "╲╲", "╲  ╲", "╲  ╲", false},
-	{1, 1, 2, "╲╲", "╲  ╲", "┃  ┃", false},
-	{0, 1, 1, "││", "╲  ╲", "┃  ┃", true},
-	{0, 0, 0, "││", "│  │", "┃  ┃", true},
-	{0, 0, -1, "││", "│  │", "╱  ╱", true},
-	{0, -1, -2, "╱╱", "╱  ╱", "╱  ╱", false},
-	{-1, -1, -2, "╱╱", "╱  ╱", "┃  ┃", false},
-	{0, -1, -1, "││", "╱  ╱", "┃  ┃", true},
-	{0, 0, 0, "││", "│  │", "┃  ┃", true},
-	{0, 0, 0, "││", "│  │", "┃  ┃", false},
+// The tassel leads the body into each swing. Stagger the changes by a
+// cell and ease the light through both turnarounds and the loop seam.
+var poses = [...]swayPose{
+	{0, 0, "││", "│  │", "┃  ┃", 100},
+	{0, 0, "││", "│  │", "╲  ╲", 98},
+	{0, 1, "││", "╲  ╲", "╲  ╲", 93},
+	{0, 1, "╲╲", "╲  ╲", "┃  ┃", 85},
+	{1, 1, "╲╲", "│  │", "┃  ┃", 75},
+	{1, 1, "╲╲", "│  │", "┃  ┃", 63},
+	{1, 1, "╲╲", "│  │", "┃  ┃", 50},
+	{1, 1, "╲╲", "│  │", "╱  ╱", 37},
+	{1, 0, "╲╲", "╱  ╱", "╱  ╱", 25},
+	{0, 0, "╲╲", "│  │", "╱  ╱", 15},
+	{0, 0, "││", "│  │", "┃  ┃", 7},
+	{0, 0, "││", "│  │", "┃  ┃", 2},
+	{0, 0, "││", "│  │", "┃  ┃", 0},
+	{0, 0, "││", "│  │", "╱  ╱", 2},
+	{0, -1, "││", "╱  ╱", "╱  ╱", 7},
+	{0, -1, "╱╱", "╱  ╱", "┃  ┃", 15},
+	{-1, -1, "╱╱", "│  │", "┃  ┃", 25},
+	{-1, -1, "╱╱", "│  │", "┃  ┃", 37},
+	{-1, -1, "╱╱", "│  │", "┃  ┃", 50},
+	{-1, -1, "╱╱", "│  │", "╲  ╲", 63},
+	{-1, 0, "╱╱", "╲  ╲", "╲  ╲", 75},
+	{0, 0, "╱╱", "│  │", "╲  ╲", 85},
+	{0, 0, "││", "│  │", "┃  ┃", 93},
+	{0, 0, "││", "│  │", "┃  ┃", 98},
 }
 
 type particle struct {
@@ -63,7 +77,7 @@ type particle struct {
 	warm   bool
 }
 
-var windParticles = [FrameCount][]particle{
+var windParticles = [...][]particle{
 	{{-16, 3, '·', true}, {-14, 7, '✧', true}, {15, 2, '✦', true}, {17, 6, '·', true}, {-17, 10, '~', false}, {16, 11, '˙', true}},
 	{{-15, 2, '✧', true}, {-13, 6, '·', true}, {16, 3, '·', true}, {18, 7, '✧', true}, {-15, 10, '~', false}, {17, 10, '·', true}},
 	{{-14, 2, '·', true}, {-15, 8, '˙', true}, {17, 4, '✧', true}, {15, 8, '✦', true}, {-18, 5, '~', false}, {18, 11, '~', false}},
@@ -131,9 +145,9 @@ func DrawWith(scr *render.Screen, area render.Rect, pal render.Palette, frame in
 		}
 		imgW := imgH * 2
 		imgTop := area.Y + max(0, (area.H-(imgH+4))/2)
-		slot := render.Rect{X: cx - imgW/2, Y: imgTop, W: imgW, H: imgH}
-		drawLanternAura(scr, area, slot, pal, f, p.bright)
-		drawEmbers(scr, area, cx, imgTop+1, slot, pal, f, p.bright)
+		slot := render.Rect{X: cx - imgW/2 + p.bodyDx, Y: imgTop, W: imgW, H: imgH}
+		drawLanternAura(scr, area, slot, pal, p.glowPct)
+		drawEmbers(scr, area, cx, imgTop+1, slot, pal, f, p.glowPct)
 		scr.FillRect(slot, ' ', pal.Text, pal.Bg, 0)
 		drawBrandFooter(scr, area, imgTop+imgH+1, pal, progress, opts.Status)
 		return slot, true
@@ -141,8 +155,8 @@ func DrawWith(scr *render.Screen, area render.Rect, pal render.Palette, frame in
 
 	topY := area.Y + max(0, (area.H-18)/2)
 	lanternBox := render.Rect{X: cx - 10 + p.bodyDx, Y: topY + 2, W: 20, H: 9}
-	drawLanternAura(scr, area, lanternBox, pal, f, p.bright)
-	drawEmbers(scr, area, cx, topY, lanternBox, pal, f, p.bright)
+	drawLanternAura(scr, area, lanternBox, pal, p.glowPct)
+	drawEmbers(scr, area, cx, topY, lanternBox, pal, f, p.glowPct)
 	drawHeroLantern(scr, area, cx, topY, pal, p)
 	drawBrandFooter(scr, area, topY+15, pal, progress, opts.Status)
 	return render.Rect{}, false
@@ -154,12 +168,9 @@ func DrawWith(scr *render.Screen, area render.Rect, pal render.Palette, frame in
 func drawHeroLantern(scr *render.Screen, area render.Rect, cx, topY int, pal render.Palette, p swayPose) {
 	lacquer, rib := pal.Crimson, pal.Orange
 	capFill := render.BlendColor(pal.Bg, pal.Crimson, 72, pal.Crimson)
-	glow, core, flame := pal.Amber, pal.Gold, pal.Gold
-	innerPct, heartPct := 48, 56
-	if p.bright {
-		glow, core, flame = pal.Gold, pal.Text, pal.Text
-		innerPct, heartPct = 54, 66
-	}
+	glow := render.BlendColor(pal.Amber, pal.Gold, p.glowPct, pal.Gold)
+	core := render.BlendColor(pal.Gold, pal.Text, p.glowPct, pal.Gold)
+	innerPct, heartPct := 48+6*p.glowPct/100, 56+10*p.glowPct/100
 	bgEdge := render.BlendColor(pal.Bg, pal.Crimson, 24, pal.Bg)
 	bgMid := render.BlendColor(pal.Bg, pal.Orange, 36, pal.Bg)
 	bgInner := render.BlendColor(pal.Bg, pal.Amber, innerPct, pal.Bg)
@@ -170,13 +181,13 @@ func drawHeroLantern(scr *render.Screen, area render.Rect, cx, topY int, pal ren
 
 	row(cx-10, 0, seg{"━━━", pal.Border, pal.Bg, 0}, seg{"═══", pal.Muted, pal.Bg, 0}, seg{"───", pal.Amber, pal.Bg, 0},
 		seg{"╤╤", pal.Gold, pal.Bg, vt.AttrBold}, seg{"───", pal.Amber, pal.Bg, 0}, seg{"═══", pal.Muted, pal.Bg, 0}, seg{"━━━", pal.Border, pal.Bg, 0})
-	row(cx-1+p.topDx, 1, seg{p.cord, pal.Amber, pal.Bg, vt.AttrBold})
+	row(cx-1, 1, seg{p.cord, pal.Amber, pal.Bg, vt.AttrBold})
 	row(left+4, 2, seg{"▄", pal.Border, pal.Bg, 0}, seg{"██████████", capFill, pal.Bg, vt.AttrBold}, seg{"▄", pal.Border, pal.Bg, 0})
 	row(left+3, 3, seg{"╭", lacquer, pal.Bg, vt.AttrBold}, seg{"──", rib, bgEdge, 0}, seg{"════════", pal.Gold, bgMid, vt.AttrBold}, seg{"──", rib, bgEdge, 0}, seg{"╮", lacquer, pal.Bg, vt.AttrBold})
 	row(left+1, 4, seg{"╱", lacquer, pal.Bg, vt.AttrBold}, seg{" ", lacquer, bgEdge, 0}, seg{"───", rib, bgMid, 0},
 		seg{"════════", glow, bgInner, vt.AttrBold}, seg{"───", rib, bgMid, 0}, seg{" ", lacquer, bgEdge, 0}, seg{"╲", lacquer, pal.Bg, vt.AttrBold})
 	row(left, 5, seg{"│", lacquer, pal.Bg, vt.AttrBold}, seg{" ", lacquer, bgEdge, 0}, seg{"───", rib, bgMid, 0}, seg{"═══", glow, bgInner, vt.AttrBold},
-		seg{" ", glow, bgHeart, 0}, seg{"◢◣", flame, bgHeart, vt.AttrBold}, seg{" ", glow, bgHeart, 0},
+		seg{" ", glow, bgHeart, 0}, seg{"◢◣", core, bgHeart, vt.AttrBold}, seg{" ", glow, bgHeart, 0},
 		seg{"═══", glow, bgInner, vt.AttrBold}, seg{"───", rib, bgMid, 0}, seg{" ", lacquer, bgEdge, 0}, seg{"│", lacquer, pal.Bg, vt.AttrBold})
 	row(left, 6, seg{"│", lacquer, pal.Bg, vt.AttrBold}, seg{" ", lacquer, bgEdge, 0}, seg{"──", rib, bgMid, 0}, seg{"════", glow, bgInner, vt.AttrBold},
 		seg{" ", glow, bgHeart, 0}, seg{"灯", core, bgHeart, vt.AttrBold}, seg{" ", glow, bgHeart, 0},
@@ -192,8 +203,9 @@ func drawHeroLantern(scr *render.Screen, area render.Rect, cx, topY int, pal ren
 	row(tx, 13, seg{p.tail2, pal.Rose, pal.Bg, 0})
 }
 
-func drawEmbers(scr *render.Screen, area render.Rect, cx, topY int, avoid render.Rect, pal render.Palette, f int, bright bool) {
-	for _, pt := range windParticles[f] {
+func drawEmbers(scr *render.Screen, area render.Rect, cx, topY int, avoid render.Rect, pal render.Palette, f int, glowPct int) {
+	warm := render.BlendColor(pal.Amber, pal.Gold, glowPct, pal.Gold)
+	for _, pt := range windParticles[f*len(windParticles)/FrameCount] {
 		px, py := cx+pt.dx, topY+pt.dy
 		if px < area.X || px >= area.X+area.W || py < area.Y || py >= area.Y+area.H {
 			continue
@@ -203,10 +215,7 @@ func drawEmbers(scr *render.Screen, area render.Rect, cx, topY int, avoid render
 		}
 		fg := pal.TextDim
 		if pt.warm {
-			fg = pal.Gold
-			if !bright {
-				fg = pal.Amber
-			}
+			fg = warm
 		}
 		putRune(scr, px, py, pt.ch, fg, pal.Bg, 0)
 	}
@@ -240,9 +249,9 @@ func drawBrandFooter(scr *render.Screen, area render.Rect, y int, pal render.Pal
 func drawCompact(scr *render.Screen, area render.Rect, pal render.Palette, p swayPose, progress float64, status string) {
 	cx := area.X + area.W/2
 	topY := area.Y + max(0, (area.H-9)/2)
-	bgInner := render.BlendColor(pal.Bg, pal.Amber, 40, pal.Bg)
+	bgInner := render.BlendColor(pal.Bg, pal.Amber, 40+6*p.glowPct/100, pal.Bg)
 	left := cx - 5 + p.bodyDx
-	drawSegs(scr, area, cx-1+p.topDx, topY, pal.Bg, seg{p.cord, pal.Amber, pal.Bg, vt.AttrBold})
+	drawSegs(scr, area, cx-1, topY, pal.Bg, seg{p.cord, pal.Amber, pal.Bg, vt.AttrBold})
 	drawSegs(scr, area, left, topY+1, pal.Bg, seg{"╭────────╮", pal.Crimson, pal.Bg, vt.AttrBold})
 	drawSegs(scr, area, left, topY+2, pal.Bg,
 		seg{"│", pal.Crimson, pal.Bg, vt.AttrBold}, seg{" ══", pal.Amber, bgInner, vt.AttrBold},

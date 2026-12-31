@@ -16,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/agents"
 	"ofam.dev/mabuchii/internal/page/bypane"
 	"ofam.dev/mabuchii/internal/page/feed"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/promptbank"
 )
 
@@ -146,8 +147,9 @@ func (a *App) handleKey(k keymap.Key) {
 		if mode == "insert" && k.Rune != 0 {
 			if buf := a.inputBuffer(); buf != nil {
 				// Only pass literal text. A disabled binding must stay disabled.
-				buf.HandleReadline(keymap.Key{Rune: k.Rune})
-				a.ui.afterInput(buf)
+				if searchbox.TypeRune(buf, k.Rune) {
+					a.ui.afterInput(buf)
+				}
 			} else {
 				a.pageType(k.Rune)
 			}

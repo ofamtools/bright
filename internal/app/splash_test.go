@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/splash"
 )
 
 func TestStartupSplashLifecycleAndDismiss(t *testing.T) {
@@ -53,7 +54,7 @@ func TestStartupSplashLifecycleAndDismiss(t *testing.T) {
 	}
 
 	// Ticking hydrates caches step-by-step from 0% to 100% and NEVER auto-dismisses.
-	if _, prog0, _ := u.a.splash.snapshot(); prog0 != 0 {
+	if _, prog0, _ := u.a.splash.snapshot(now); prog0 != 0 {
 		t.Fatalf("initial splash hydration progress = %v, want 0", prog0)
 	}
 	for i := 1; i <= 10 && !u.a.splash.hydrated(); i++ {
@@ -64,7 +65,7 @@ func TestStartupSplashLifecycleAndDismiss(t *testing.T) {
 	if !u.a.splash.hydrated() {
 		t.Fatal("splash hydration should complete across ticks")
 	}
-	if _, progDone, status := u.a.splash.snapshot(); progDone != 1 || !strings.Contains(status, "ready") {
+	if _, progDone, status := u.a.splash.snapshot(now); progDone != 1 || !strings.Contains(status, "ready") {
 		t.Fatalf("after hydration: progress=%v status=%q, want 1 and ready", progDone, status)
 	}
 	if !u.a.splashActive(now.Add(10 * time.Minute)) {
@@ -97,5 +98,23 @@ func TestStartupSplashLifecycleAndDismiss(t *testing.T) {
 	u.a.startSplash(now)
 	if u.a.splashActive(now) {
 		t.Fatal("splash must stay disabled when ui.splash is false")
+	}
+}
+
+func TestSplashClockIndependentOfHydration(t *testing.T) {
+	start := time.Unix(0, 0)
+	s := newSplashState(false)
+	s.start(start, make([]splashHydrateStep, 2))
+	later := start.Add(5 * splash.FrameInterval)
+	if frame, progress, _ := s.snapshot(later); frame != 5 || progress != 0 {
+		t.Fatalf("before hydration got frame %d and progress %v", frame, progress)
+	}
+	s.tick(later)
+	s.tick(later)
+	if frame, progress, _ := s.snapshot(later); frame != 5 || progress != 1 {
+		t.Fatalf("after hydration got frame %d and progress %v", frame, progress)
+	}
+	if s.tick(later) || !s.tick(later.Add(splash.FrameInterval)) {
+		t.Fatal("ready splash should request redraws on animation boundaries")
 	}
 }

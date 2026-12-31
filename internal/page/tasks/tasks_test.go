@@ -617,3 +617,44 @@ func TestTasksHubViewportPagedAndScrolledAndJumpRoot(t *testing.T) {
 		t.Fatalf("hub Overview } landed on non-root/non-section-start: %s -> %s", firstJump, secondJump)
 	}
 }
+
+func TestJumpRootStaysInFocusedListsAndDock(t *testing.T) {
+	s := newFakeSnap()
+	s.records["checklist"] = []domain.Record{
+		rec("checklist", domain.DefaultTasksChecklistID, map[string]any{"title": "Tasks"}),
+		rec("checklist", "pin", map[string]any{"title": "Pinned", "pinned": true}),
+		rec("checklist", "other", map[string]any{"title": "Other"}),
+	}
+	s.records["task"] = []domain.Record{
+		rec("task", "one", map[string]any{"title": "One", "status": "todo"}),
+		rec("task", "two", map[string]any{"title": "Two", "status": "todo"}),
+	}
+	for _, id := range []string{"a", "b", "c"} {
+		status := "running"
+		if id == "c" {
+			status = "idle"
+		}
+		s.panes = append(s.panes, page.Pane{Record: rec("pane", id, map[string]any{"title": id, "alive": true, "harness": "claude", "runStatus": status})})
+	}
+	full, _ := Specs()
+	p := full.New()
+	p.Do(FocusLists(), s)
+	p.Do(page.JumpRoot{Delta: 1}, s)
+	if got := p.Facts(s).Focused.ID; got != "other" {
+		t.Fatalf("lists jump reached %q, want first unpinned", got)
+	}
+	p.Do(page.JumpRoot{Delta: -1}, s)
+	if got := p.Facts(s).Focused.ID; got != domain.DefaultTasksChecklistID {
+		t.Fatalf("lists jump reached %q, want default", got)
+	}
+	p.Do(page.Column{Step: 1}, s)
+	p.Do(page.Window{Step: 1, Vertical: true}, s)
+	p.Do(page.JumpRoot{Delta: 1}, s)
+	if got := p.Facts(s).Focused.ID; got != "c" {
+		t.Fatalf("dock jump reached %q, want first idle pane", got)
+	}
+	p.Do(page.Window{Step: -1, Vertical: true}, s)
+	if got := p.Facts(s).Focused.ID; got != "one" {
+		t.Fatalf("dock jump moved outline to %q", got)
+	}
+}

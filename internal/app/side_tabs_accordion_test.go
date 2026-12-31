@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 func TestUnifiedLeftRailCtrlWLKeepsNavVisibleAndReturnsWithCtrlWH(t *testing.T) {
@@ -383,5 +384,44 @@ func TestUnifiedLeftRailUnreadFinishedPanesSectionAndMarkRead(t *testing.T) {
 	navOptOut := u.a.activeSideNav()
 	if len(navOptOut.Sections) > 0 && navOptOut.Sections[0].Title == "UNREAD" {
 		t.Fatalf("UNREAD section must be hidden when ui.sidebar_unread_panes is false: %+v", navOptOut.Sections)
+	}
+}
+
+func TestSideRailRootMotions(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.press("g", "\\")
+	u.a.sideTabs.GoTo(brandTarget)
+	if actions := u.a.sideActions(); len(actions) != 0 {
+		u.press("}")
+		if got := u.a.sideTabs.Row(); got != sideActionTarget(actions[0].id) {
+			t.Fatalf("from header reached %q, want first action", got)
+		}
+	}
+	u.press("}")
+	if got := u.a.sideTabs.Row(); got != pagesAccordionTarget {
+		t.Fatalf("reached %q, want Pages", got)
+	}
+	u.press("}")
+	if got, want := u.a.sideTabs.Row(), u.a.sideRows()[0].target; got != want {
+		t.Fatalf("from Pages reached %q, want %q", got, want)
+	}
+	u.press("{")
+	if got := u.a.sideTabs.Row(); got != pagesAccordionTarget || !u.a.sideTabsFocused() {
+		t.Fatalf("backward reached %q, want Pages with rail still focused", got)
+	}
+}
+
+func TestSideGroupStartsFollowSelectableHeadsAndSections(t *testing.T) {
+	rows := []sideRow{{target: "main"}, {head: true, target: "open"}, {target: "first"}, {target: "second"}, {head: true, target: "closed", closed: true}}
+	nav := page.SideNav{Sections: []page.SideNavSection{
+		{Items: []page.SideNavItem{{ID: "a"}, {ID: "b"}}}, {}, {Items: []page.SideNavItem{{ID: "c"}}},
+	}}
+	starts := sideGroupStarts([]string{"main", "first", "second", "closed", sideNavTarget("a"), sideNavTarget("b"), sideNavTarget("c")}, rows, nav)
+	if !starts["main"] || !starts["first"] || starts["second"] || !starts["closed"] || !starts[sideNavTarget("a")] || starts[sideNavTarget("b")] || !starts[sideNavTarget("c")] {
+		t.Fatalf("unexpected group starts %v", starts)
+	}
+	starts = sideGroupStarts([]string{"main", "open", "first", "second", "closed"}, rows, page.SideNav{})
+	if !starts["open"] || starts["first"] {
+		t.Fatalf("selectable head should own the group: %v", starts)
 	}
 }

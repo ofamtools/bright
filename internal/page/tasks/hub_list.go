@@ -8,6 +8,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/page/tasks/lists"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
@@ -346,6 +347,26 @@ func (p *Page) hubViewRange(t domain.Record, groups hubGroups, n int, s page.Sna
 }
 
 func (p *Page) jumpRoot(delta int, s page.Snapshot) {
+	if p.listsFocused(s) {
+		entries := p.listsEntries(s)
+		cur := lists.IndexOf(entries, p.selectedListID())
+		split := lists.PinnedSplitIndex(entries)
+		next := list.JumpRootIndex(cur, len(entries), delta, func(i int) bool {
+			return i == 0 || i == split
+		})
+		if next != cur {
+			p.selectListAt(next, s)
+		}
+		return
+	}
+	if p.dockFocused(s) {
+		rows := p.activePaneRows(s)
+		p.dockIdx = list.JumpRootIndex(p.dockIdx, len(rows), delta, func(i int) bool {
+			return i == 0 || dockStatusPriority(rows[i].status) != dockStatusPriority(rows[i-1].status)
+		})
+		p.settleDock(p.mainBody(s).H, s)
+		return
+	}
 	if !p.modal && p.hubFocused(s) {
 		tk, ok := p.hubTask(s)
 		if !ok {
@@ -378,8 +399,10 @@ func (p *Page) jumpRoot(delta int, s page.Snapshot) {
 		next := list.JumpRootIndex(cur, len(rows), delta, func(i int) bool {
 			return isRoot[i]
 		})
-		p.focusHubRow(next)
-		p.followHubRow(rows, s)
+		if next != cur {
+			p.selectInDrawer(tk, p.drawerSkipMax(tk, s)+next, len(rows), s)
+			p.followHubRow(rows, s)
+		}
 		return
 	}
 	fv := p.foldView(s)

@@ -259,7 +259,9 @@ func (d *Dropdown) Facts(s page.Snapshot) page.Facts {
 func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Type:
-		d.buf.TypeRune(in.Rune)
+		if !searchbox.TypeRune(d.buf, in.Rune) {
+			return nil
+		}
 		d.rows.Reset()
 		d.settleViewport(len(d.filtered(s)))
 	case page.ReplaceText:

@@ -8,6 +8,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-edit/textedit"
 )
 
@@ -232,8 +233,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if !p.editing {
 			return nil
 		}
-		p.activeBuf().TypeRune(in.Rune)
-		if !p.custom {
+		if p.custom {
+			p.customBuf.TypeRune(in.Rune)
+		} else if searchbox.TypeRune(p.buf, in.Rune) {
 			p.cursor = 0
 			p.settle(len(p.filtered(s)))
 		}

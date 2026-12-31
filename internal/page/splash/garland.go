@@ -11,7 +11,7 @@ var brailleBits = [4][2]rune{
 }
 
 // drawLanternAura paints a warm volumetric braille candlelight halo outside exclusion.
-func drawLanternAura(scr *render.Screen, area, exclusion render.Rect, pal render.Palette, frame int, bright bool) {
+func drawLanternAura(scr *render.Screen, area, exclusion render.Rect, pal render.Palette, glowPct int) {
 	padX, padY := 8, 2
 	x0, x1 := max(area.X, exclusion.X-padX), min(area.X+area.W, exclusion.X+exclusion.W+padX)
 	y0, y1 := max(area.Y, exclusion.Y-padY), min(area.Y+area.H, exclusion.Y+exclusion.H+padY)
@@ -20,10 +20,8 @@ func drawLanternAura(scr *render.Screen, area, exclusion render.Rect, pal render
 	}
 	cx, cy := float64(exclusion.X)+float64(exclusion.W)*0.5, float64(exclusion.Y)+float64(exclusion.H)*0.5
 	rx, ry := float64(exclusion.W)*0.5+float64(padX), float64(exclusion.H)*0.5+float64(padY)
-	baseCol, pct := pal.Amber, 34
-	if bright {
-		baseCol, pct = pal.Gold, 48
-	}
+	baseCol := render.BlendColor(pal.Amber, pal.Gold, glowPct, pal.Gold)
+	pct := 34 + 14*glowPct/100
 	for y := y0; y < y1; y++ {
 		for x := x0; x < x1; x++ {
 			if x >= exclusion.X && x < exclusion.X+exclusion.W && y >= exclusion.Y && y < exclusion.Y+exclusion.H {
@@ -44,7 +42,7 @@ func drawLanternAura(scr *render.Screen, area, exclusion render.Rect, pal render
 					if d < 0.78 {
 						thresh = 13
 					}
-					if ((x*2+dx)*41^(y*4+dy)*23^(frame/2)*11)&31 < thresh {
+					if ((x*2+dx)*41^(y*4+dy)*23)&31 < thresh+glowPct/25 {
 						mask |= brailleBits[dy][dx]
 					}
 				}

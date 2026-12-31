@@ -379,3 +379,21 @@ func TestDotsStayAboveTheBottom(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownStarStylesAndLiterals(t *testing.T) {
+	pal := render.DefaultPalette()
+	for _, style := range []MarkdownStyle{WithComponents, Minimal} {
+		lines := Markdown(`*a* **b** ***c*** \*d\* **e* *f`, 40, pal, pal.Text, style)
+		if len(lines) != 1 || lines[0].Text != `a b c *d* **e* *f` {
+			t.Fatalf("style %d: %+v", style, lines)
+		}
+		scr := render.NewScreen(40, 1)
+		lines[0].Draw(scr, 0, 0, 40, pal.Bg, pal)
+		want := map[int]vt.Attr{0: vt.AttrItalic, 2: vt.AttrBold, 4: vt.AttrBold | vt.AttrItalic}
+		for x := range lines[0].Text {
+			if got := scr.CellAt(x, 0).Attrs & (vt.AttrBold | vt.AttrItalic); got != want[x] {
+				t.Errorf("style %d cell %d: got %v want %v", style, x, got, want[x])
+			}
+		}
+	}
+}

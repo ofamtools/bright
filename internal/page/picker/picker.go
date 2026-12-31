@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/notice"
 	"ofam.dev/mabuchii/internal/page/picker/crud"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 )
@@ -241,7 +242,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Type:
-		p.buf.TypeRune(in.Rune)
+		if !searchbox.TypeRune(p.buf, in.Rune) {
+			return nil
+		}
 		p.rows.Reset()
 		p.settleViewport(len(p.filtered(s)))
 	case page.ReplaceText:

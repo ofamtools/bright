@@ -12,6 +12,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
@@ -306,6 +307,46 @@ func (a *App) sideMotionTargets() []string {
 		return frame.targets
 	}
 	return a.unifiedSideTargets(a.sideRows())
+}
+
+func (a *App) jumpSideGroup(step int) {
+	targets := a.sideMotionTargets()
+	if len(targets) == 0 {
+		return
+	}
+	starts := sideGroupStarts(targets, a.sideRows(), a.activeSideNav())
+	cur := a.sideTabs.Place(targets)
+	next := list.JumpRootIndex(cur, len(targets), step, func(i int) bool { return starts[targets[i]] })
+	if next != cur {
+		a.sideTabs.Choose(targets, next)
+		a.previewSideTab(a.sideTabs.Row())
+	}
+}
+
+// The main pages have no heading. Other groups start at their heading
+// when selectable, or at the first focusable row underneath it.
+func sideGroupStarts(targets []string, rows []sideRow, nav page.SideNav) map[string]bool {
+	starts := make(map[string]bool, len(targets))
+	for i, target := range targets {
+		firstAction := strings.HasPrefix(target, sideActionTargetPrefix) && (i == 0 || !strings.HasPrefix(targets[i-1], sideActionTargetPrefix))
+		starts[target] = target == brandTarget || firstAction || target == pagesAccordionTarget
+	}
+	first := true
+	for _, row := range rows {
+		if row.head {
+			first = true
+		}
+		if _, visible := starts[row.target]; visible && first {
+			starts[row.target] = true
+			first = false
+		}
+	}
+	for _, section := range nav.Sections {
+		if len(section.Items) > 0 {
+			starts[sideNavTarget(section.Items[0].ID)] = true
+		}
+	}
+	return starts
 }
 
 // unifiedSideTargets returns all keyboard-navigable target IDs in the left rail.

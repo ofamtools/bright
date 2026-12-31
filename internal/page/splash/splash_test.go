@@ -55,7 +55,8 @@ func TestDrawLanternSplashFramesAndCompactSizes(t *testing.T) {
 		if !hasBraille {
 			t.Fatalf("frame %d missing braille lantern aura:\n%s", frame, out)
 		}
-		seen[out] = true
+		// Count the lantern itself, excluding the progress bar and status.
+		seen[renderString(scr, 80, 17)] = true
 	}
 	if len(seen) < 4 {
 		t.Fatalf("expected distinct animation frames, got only %d unique frames", len(seen))

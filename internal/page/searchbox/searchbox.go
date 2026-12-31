@@ -18,13 +18,28 @@ type Box struct{ buf *textedit.Buffer }
 
 func New() *Box { return &Box{buf: textedit.New("")} }
 
+// TypeRune edits a filter, ignoring a repeated search opener on an empty
+// buffer. At the start, \/ enters one literal slash.
+func TypeRune(buf *textedit.Buffer, r rune) bool {
+	if r == '/' {
+		if buf.Len() == 0 {
+			return false
+		}
+		if buf.Cursor() == 1 && strings.HasPrefix(buf.String(), `\`) {
+			buf.ReplaceBeforeCaret(1, "/")
+			return true
+		}
+	}
+	buf.TypeRune(r)
+	return true
+}
+
 // Do reports whether other rows can match now, so that the page can go back to its first row.
 // Clearing the text or pasting into it does not count.
 func (b *Box) Do(in page.Search) bool {
 	switch {
 	case in.Rune != 0:
-		b.buf.TypeRune(in.Rune)
-		return true
+		return TypeRune(b.buf, in.Rune)
 	case in.Paste != "":
 		b.buf.InsertText(in.Paste)
 		return false

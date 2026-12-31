@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-edit/textedit"
 )
 
@@ -205,7 +206,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.settle(len(items))
 	case page.Type:
 		if p.insert {
-			p.buf.TypeRune(in.Rune)
+			if !searchbox.TypeRune(p.buf, in.Rune) {
+				return nil
+			}
 			p.rows.Reset()
 			p.settle(len(p.filtered(s)))
 		}

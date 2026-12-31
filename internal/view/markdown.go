@@ -242,6 +242,8 @@ func drawPilled(l textLine, scr *render.Screen, x, y, w int, pills refpill.Set, 
 			spAttrs |= vt.AttrBold
 		case "italic":
 			spAttrs |= vt.AttrItalic
+		case "bold-italic":
+			spAttrs |= vt.AttrBold | vt.AttrItalic
 		case "code":
 			spFG = paint(pal, "emerald")
 		case "link":

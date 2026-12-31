@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-edit/textedit"
 )
 
@@ -204,7 +205,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.hexBuf.TypeRune(in.Rune)
 			return nil
 		}
-		p.buf.TypeRune(in.Rune)
+		if !searchbox.TypeRune(p.buf, in.Rune) {
+			return nil
+		}
 		p.cursor = 0
 		p.settle(len(p.filtered(s)))
 	case page.ReplaceText:

@@ -11,11 +11,11 @@ import (
 
 var (
 	inlineMark = regexp.MustCompile(
-		`\*\*([^*\n]+)\*\*` +
+		`(\*+)` +
 			"|`([^`\n]+)`" +
 			`|\[([^\]\n]+)\]\(([^\s)]+)\)` +
 			`|((?:https?|file)://[^\s<>()\[\]"'` + "`" + `|]+)` +
-			`|\*([^\s*](?:[^*\n]*[^\s*])?)\*`,
+			`|\\[\\*]`,
 	)
 	webAddr     = regexp.MustCompile(`https?://[^\s<>()\[\]"'` + "`" + `|]+`)
 	fileBlockRe = regexp.MustCompile("^(`{3,})([a-z0-9]+) read=([0-9]+)( plain)?$")
@@ -36,34 +36,75 @@ func Inline(s string) []Span {
 	return parseInlineMarks(s)
 }
 
+// emphasis pairs whole runs of stars. A different run length is a literal,
+// and escaped stars in the text do not end the span.
+func emphasis(s string, start, body int) (Span, int, bool) {
+	width := body - start
+	if width > 3 || (width == 1 && letterAt(s, start-1)) {
+		return Span{}, body, false
+	}
+	for i := body; i < len(s); i++ {
+		switch s[i] {
+		case '\n':
+			return Span{}, body, false
+		case '\\':
+			if i+1 < len(s) && (s[i+1] == '*' || s[i+1] == '\\') {
+				i++
+			}
+		case '*':
+			end := i + width
+			if !strings.HasPrefix(s[i:], s[start:body]) || (end < len(s) && s[end] == '*') ||
+				(width == 1 && letterAt(s, end)) {
+				return Span{}, body, false
+			}
+			text := s[body:i]
+			if text == "" || strings.TrimSpace(text) != text {
+				return Span{}, body, false
+			}
+			look := [...]string{"", "italic", "bold", "bold-italic"}[width]
+			return Span{Text: unescapeStars.Replace(text), Look: look}, end, true
+		}
+	}
+	return Span{}, body, false
+}
+
+var unescapeStars = strings.NewReplacer(`\*`, "*", `\\`, `\`)
+
 func parseInlineMarks(s string) []Span {
 	var out []Span
 	pos := 0
-	for _, m := range inlineMark.FindAllStringSubmatchIndex(s, -1) {
-		if m[12] >= 0 && (letterAt(s, m[0]-1) || letterAt(s, m[1])) {
-			continue
+	for scan := 0; scan < len(s); {
+		m := inlineMark.FindStringSubmatchIndex(s[scan:])
+		if m == nil {
+			break
 		}
-		if m[0] > pos {
-			out = append(out, Span{Text: s[pos:m[0]]})
-		}
+		start, end := scan+m[0], scan+m[1]
+		var span Span
 		switch {
 		case m[2] >= 0:
-			out = append(out, Span{Text: s[m[2]:m[3]], Look: "bold"})
-		case m[4] >= 0:
-			out = append(out, Span{Text: s[m[4]:m[5]], Look: "code"})
-		case m[6] >= 0:
-			out = append(out, Span{Text: s[m[6]:m[7]], Look: "link", URI: s[m[8]:m[9]]})
-		case m[10] >= 0:
-			raw := s[m[10]:m[11]]
-			url := strings.TrimRight(raw, ".,;:!?*_")
-			out = append(out, Span{Text: url, Look: "link", URI: url})
-			if tail := raw[len(url):]; tail != "" {
-				out = append(out, Span{Text: tail})
+			var ok bool
+			span, end, ok = emphasis(s, start, end)
+			if !ok {
+				scan = end
+				continue
 			}
-		case m[12] >= 0:
-			out = append(out, Span{Text: s[m[12]:m[13]], Look: "italic"})
+		case m[4] >= 0:
+			span = Span{Text: s[scan+m[4] : scan+m[5]], Look: "code"}
+		case m[6] >= 0:
+			span = Span{Text: s[scan+m[6] : scan+m[7]], Look: "link", URI: s[scan+m[8] : scan+m[9]]}
+		case m[10] >= 0:
+			raw := s[start:end]
+			url := strings.TrimRight(raw, ".,;:!?*_")
+			span = Span{Text: url, Look: "link", URI: url}
+			end = start + len(url)
+		default:
+			span = Span{Text: s[start+1 : end]}
 		}
-		pos = m[1]
+		if start > pos {
+			out = append(out, Span{Text: s[pos:start]})
+		}
+		out = append(out, span)
+		pos, scan = end, end
 	}
 	if pos < len(s) {
 		out = append(out, Span{Text: s[pos:]})

@@ -24,12 +24,12 @@ type splashHydrateStep struct {
 // splashState tracks the startup animated lantern splash screen and its incremental
 // cache hydration progress. It stays visible until dismissed by a keypress or click.
 type splashState struct {
-	active    bool
-	skipOnRun bool
-	startedAt time.Time
-	frame     int
-	steps     []splashHydrateStep
-	stepIdx   int
+	active        bool
+	skipOnRun     bool
+	startedAt     time.Time
+	lastTickFrame int
+	steps         []splashHydrateStep
+	stepIdx       int
 }
 
 func newSplashState(skipOnRun bool) *splashState { return &splashState{skipOnRun: skipOnRun} }
@@ -40,23 +40,20 @@ func (s *splashState) start(now time.Time, steps []splashHydrateStep) {
 	}
 	s.active = true
 	s.startedAt = now
-	s.frame = 0
+	s.lastTickFrame = 0
 	s.steps = steps
 	s.stepIdx = 0
 }
 
-func (s *splashState) isActive(now time.Time) bool {
-	if s == nil || !s.active {
-		return false
-	}
-	if elapsed := now.Sub(s.startedAt); elapsed > 0 {
-		s.frame = int(elapsed / splash.FrameInterval)
-	}
-	return true
+func (s *splashState) isActive() bool { return s != nil && s.active }
+
+// Sample the lantern clock at draw time, even on redraws between hydration steps.
+func (s *splashState) frameAt(now time.Time) int {
+	return int(max(0, now.Sub(s.startedAt)) / splash.FrameInterval)
 }
 
 func (s *splashState) stepHydration() bool {
-	if s == nil || !s.active || s.stepIdx >= len(s.steps) {
+	if !s.isActive() || s.stepIdx >= len(s.steps) {
 		return false
 	}
 	step := s.steps[s.stepIdx]
@@ -68,24 +65,17 @@ func (s *splashState) stepHydration() bool {
 }
 
 func (s *splashState) tick(now time.Time) bool {
-	if s == nil || !s.active {
+	if !s.isActive() {
 		return false
 	}
-	hydrated := s.stepHydration()
-	elapsed := now.Sub(s.startedAt)
-	nextFrame := 0
-	if elapsed > 0 {
-		nextFrame = int(elapsed / splash.FrameInterval)
-	}
-	frameChanged := nextFrame != s.frame
-	if frameChanged {
-		s.frame = nextFrame
-	}
-	return hydrated || frameChanged
+	frame := s.frameAt(now)
+	changed := frame != s.lastTickFrame
+	s.lastTickFrame = frame
+	return s.stepHydration() || changed
 }
 
 func (s *splashState) dismiss(k keymap.Key) bool {
-	if s == nil || !s.active {
+	if !s.isActive() {
 		return false
 	}
 	if k.IsMouse() {
@@ -104,15 +94,15 @@ func (s *splashState) dismiss(k keymap.Key) bool {
 	return true
 }
 
-func (s *splashState) snapshot() (frame int, progress float64, status string) {
+func (s *splashState) snapshot(now time.Time) (frame int, progress float64, status string) {
 	if s == nil {
 		return 0, 1, ""
 	}
 	total := len(s.steps)
 	if total == 0 || s.stepIdx >= total {
-		return s.frame, 1, "ready · press any key or click to continue"
+		return s.frameAt(now), 1, "ready · press any key or click to continue"
 	}
-	return s.frame, float64(s.stepIdx) / float64(total), s.steps[s.stepIdx].label + " · any key to skip"
+	return s.frameAt(now), float64(s.stepIdx) / float64(total), s.steps[s.stepIdx].label + " · any key to skip"
 }
 
 func (s *splashState) hydrated() bool {
@@ -201,11 +191,11 @@ func (a *App) splashUsesImage() bool {
 	return brandicon.Wanted(a.ui.settingValue("ui.brand_icon", "auto"), os.Getenv)
 }
 
-func (a *App) splashActive(now time.Time) bool { return a.splash.isActive(now) }
+func (a *App) splashActive(_ time.Time) bool   { return a.splash.isActive() }
 func (a *App) tickSplash(now time.Time) bool   { return a.splash.tick(now) }
 func (a *App) dismissSplash(k keymap.Key) bool { return a.splash.dismiss(k) }
-func (a *App) drawSplash(sw, sh int, pal render.Palette, _ time.Time, useImage bool) (render.Rect, bool) {
-	frame, progress, status := a.splash.snapshot()
+func (a *App) drawSplash(sw, sh int, pal render.Palette, now time.Time, useImage bool) (render.Rect, bool) {
+	frame, progress, status := a.splash.snapshot(now)
 	return splash.DrawWith(a.screen, render.Rect{W: sw, H: sh}, pal, frame, progress, splash.Options{
 		Style:    a.splashStyle(),
 		UseImage: useImage,
