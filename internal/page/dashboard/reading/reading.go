@@ -59,21 +59,22 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 			x.inside(opened)
 		}
 	}
-	panes := x.panes()
-	panes.previews(q.Response)
 	agents := x.agents
 	if q.AgentTasks {
 		agents = x.agentTasks
 	}
-	byID := map[string]list{
-		board.Agents:    agents(),
-		board.Questions: x.questions(),
-		board.Panes:     panes,
-		board.Flows:     x.flows(),
-		board.Tasks:     tasks(q),
-		board.Links:     x.links(),
-		board.Helpers:   helpers(q.Calls, q.CallErr),
-		board.Prompts:   x.prompts(),
+	builders := map[string]func() list{
+		board.Agents:        agents,
+		board.Questions:     x.questions,
+		board.Panes:         func() list { l := x.panes(); l.previews(q.Response); return l },
+		board.Flows:         x.flows,
+		board.Tasks:         func() list { return tasks(q) },
+		board.Links:         x.links,
+		board.Helpers:       func() list { return helpers(q.Calls, q.CallErr) },
+		board.Prompts:       x.prompts,
+		board.Turns:         x.turnsList,
+		board.NewFromAgents: x.newFromAgents,
+		board.Topics:        x.topics,
 	}
 	orderRaw := q.SectionOrder
 	if orderRaw == "" && s != nil {
@@ -81,10 +82,17 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 			orderRaw = domain.FormatValue(setting.Props["value"])
 		}
 	}
-	lists := make([]list, 0, len(byID)+1)
-	for _, id := range domain.ParseDashboardSectionOrder(orderRaw) {
-		if l, ok := byID[id]; ok {
-			lists = append(lists, l)
+	visibleRaw := q.VisibleSections
+	if visibleRaw == "" && s != nil {
+		if setting, ok := s.Record(domain.Ref{Kind: "setting", ID: domain.DashboardVisibleSectionsSetting}); ok {
+			visibleRaw = domain.FormatValue(setting.Props["value"])
+		}
+	}
+	resolved := domain.ResolveDashboardSections(visibleRaw, orderRaw)
+	lists := make([]list, 0, len(resolved)+1)
+	for _, id := range resolved {
+		if build, ok := builders[id]; ok {
+			lists = append(lists, build())
 		}
 	}
 	b := &board.Board{Gauges: x.gauges(lists, q.Calls), ActiveFlows: x.activeFlows(), TagPrograms: readTagPrograms(s), Opened: x.above(q.Show), Checklist: opened}

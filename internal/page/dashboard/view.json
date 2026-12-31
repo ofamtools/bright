@@ -109,7 +109,10 @@
                             {"use": "box", "when": "s5", "args": {"hit": "dash_card", "hitID": "s5id"}, "children": [{"use": "text", "args": {"prop": "s5", "cut": true}}]},
                             {"use": "box", "when": "s6", "args": {"hit": "dash_card", "hitID": "s6id"}, "children": [{"use": "text", "args": {"prop": "s6", "cut": true}}]},
                             {"use": "box", "when": "s7", "args": {"hit": "dash_card", "hitID": "s7id"}, "children": [{"use": "text", "args": {"prop": "s7", "cut": true}}]},
-                            {"use": "box", "when": "s8", "args": {"hit": "dash_card", "hitID": "s8id"}, "children": [{"use": "text", "args": {"prop": "s8", "cut": true}}]}
+                            {"use": "box", "when": "s8", "args": {"hit": "dash_card", "hitID": "s8id"}, "children": [{"use": "text", "args": {"prop": "s8", "cut": true}}]},
+                            {"use": "box", "when": "s9", "args": {"hit": "dash_card", "hitID": "s9id"}, "children": [{"use": "text", "args": {"prop": "s9", "cut": true}}]},
+                            {"use": "box", "when": "s10", "args": {"hit": "dash_card", "hitID": "s10id"}, "children": [{"use": "text", "args": {"prop": "s10", "cut": true}}]},
+                            {"use": "box", "when": "s11", "args": {"hit": "dash_card", "hitID": "s11id"}, "children": [{"use": "text", "args": {"prop": "s11", "cut": true}}]}
                           ]
                         }
                       ]

@@ -119,15 +119,19 @@ func (v View) Arranged() View {
 }
 
 // spans are the rows of a card, one below the other. A row is as high as what it has to say.
+// In an opened checklist tree (Checklists 2nd phase with tree parity enabled), subtasks stay
+// tight beneath their parent and siblings (gap = 0) and explicit blank spacers are never
+// double-spaced, while top-level root items retain v.Gap between separate trees.
 func (v View) spans(sec board.Section, w int) []Span {
 	if len(sec.Rows) == 0 {
 		return []Span{{Y: titleRows, H: 1, Step: 1}}
 	}
+	compactTree := sec.ID == board.Tasks && sec.ChecklistTree
 	out, y := make([]Span, 0, len(sec.Rows)), titleRows
-	for _, row := range sec.Rows {
+	for i, row := range sec.Rows {
 		divH := 0
 		if row.Branch.Divider != "" {
-			if v.Gap > 0 {
+			if v.Gap > 0 || (compactTree && i > 0 && sec.Rows[i-1].Blank) {
 				divH = 1
 			} else {
 				divH = 2
@@ -135,7 +139,14 @@ func (v View) spans(sec board.Section, w int) []Span {
 		}
 		at := Span{Y: y, DividerH: divH, Preview: board.Preview(row, w-textCols-3, sec.Preview)}
 		at.H = divH + rowLines(sec.ID) + len(at.Preview)
-		at.Step = at.H + v.Gap
+		gap := v.Gap
+		if compactTree {
+			hasNext := i+1 < len(sec.Rows)
+			if row.Blank || (hasNext && (sec.Rows[i+1].Branch.Depth > 0 || sec.Rows[i+1].Blank)) {
+				gap = 0
+			}
+		}
+		at.Step = at.H + gap
 		y += at.Step
 		out = append(out, at)
 	}
@@ -320,7 +331,11 @@ func (v View) Strip(row board.Row, s page.Snapshot) ([]domain.DotSpec, render.Do
 }
 
 func (d painter) drawCard(v View, c Card) {
-	sec := v.Board.Sections[c.Section]
+	secs := v.Sections()
+	if c.Section < 0 || c.Section >= len(secs) {
+		return
+	}
+	sec := secs[c.Section]
 	here := d.live && !v.OnStrip() && sec.ID == v.Section
 	x, y, w := d.view.X+c.X, c.Y, c.W
 	border := d.pal.Bg
@@ -541,7 +556,7 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 		right -= 2
 	}
 	wide := rowLines(sec.ID) > 1
-	if !wide && row.StatusBadge.Text != "" && d.paneStatusBadgeOn() {
+	if !wide && row.StatusBadge.Text != "" && (sec.ID != board.Panes || d.paneStatusBadgeOn()) {
 		bw := textWidth(row.StatusBadge.Text) + 2
 		if right-bw-1 >= x+8 {
 			d.statusBadge(right-bw, r.Y, right, row.StatusBadge)
@@ -591,6 +606,8 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 	least, room := 78, 24
 	if sec.Lists { // what is unread in a list shows in a narrow card too
 		least, room = 56, 11
+	} else if sec.ID == board.Turns || sec.ID == board.NewFromAgents || sec.ID == board.Topics {
+		least, room = 48, 24
 	}
 	if !wide && r.W >= least {
 		if avail := min(room, right-x-10); avail > 0 {

@@ -24,7 +24,7 @@ import (
 var viewRaw []byte
 
 const (
-	maxHeaderSections = 9
+	maxHeaderSections = 12
 	maxInspectLinks   = 12
 	headerHintMinW    = 80
 )
@@ -249,7 +249,7 @@ func (p *Page) readInspector(s page.Snapshot) declarative.Reading {
 func (p *Page) inspectorValues(v sheet.View, row board.Row, titleLines []string, dotsH, w int, s page.Snapshot) []value.Field {
 	hasRead := false
 	switch row.Record.Kind {
-	case "turn", "question", "link", "pr", "document", "page", "agent_task":
+	case "turn", "question", "link", "pr", "document", "page", "agent_task", "topic":
 		hasRead = true
 	}
 	readLabel := "Mark unread"

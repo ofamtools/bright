@@ -16,7 +16,7 @@ import (
 
 // The nouns that the lists read. What the dots read is stamped apart, by the board itself.
 var readNouns = append([]string{"agent_task", "turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
-	"link", "pr", "document", "prompt", "page", "noun", "scope", "checklist", "checklist_item", "tag"}, page.ProjectNouns...)
+	"link", "pr", "document", "prompt", "page", "topic", "noun", "scope", "checklist", "checklist_item", "tag"}, page.ProjectNouns...)
 
 var readSettings = []string{"ui.dashboard_*", "ui.checklists_*", "ui.tasks_done_strikethrough", "ui.tasks_focus_plain_title", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, domain.ChromeKeyHintsSetting, "scope.active"}
 
@@ -125,10 +125,30 @@ func (p *Page) adopt(done *board.Board, controls, data string, s page.Snapshot) 
 			p.view.ActiveFlowIdx = max(0, min(p.view.ActiveFlowIdx, len(shown)-1))
 		}
 	}
-	if _, ok := p.view.SectionOf(p.view.Section); !ok {
-		p.view.Section = board.Agents
-	}
+	p.clampSection()
 	p.madeFor, p.madeData = p.controlsNow(s), data
+}
+
+func (p *Page) clampSection() {
+	if _, ok := p.view.SectionOf(p.view.Section); ok {
+		return
+	}
+	if secs := p.view.Sections(); len(secs) > 0 {
+		p.view.Section = secs[0].ID
+		return
+	}
+	p.view.Section = board.Agents
+}
+
+func settingString(s page.Snapshot, id string) string {
+	if s == nil {
+		return ""
+	}
+	setting, ok := s.Record(domain.Ref{Kind: "setting", ID: id})
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(domain.FormatValue(setting.Props["value"]))
 }
 
 // fromAgentTasks is false when the Agent tasks box lists the newest exchange of each pane instead.

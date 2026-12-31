@@ -26,6 +26,8 @@ type View struct {
 	UpdateExpanded  bool               // inline expanded per-release details card under Update row
 	Places          map[string]Place   // where the owner is in each list
 	Section         string             // the list that has the focus
+	VisibleSections string             // ui.dashboard_visible_sections
+	SectionOrder    string             // ui.dashboard_section_order
 	OnGauges        bool               // the gauges have it instead
 	Gauge           int
 	OnUpdate        bool // the pinned Update button badge has focus

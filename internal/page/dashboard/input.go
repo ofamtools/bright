@@ -96,6 +96,8 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.ActiveFlowsMax = number(s, domain.DashboardActivePipelinesMaxSetting, 4, 1, 12)
 	p.view.ShowUpdateBadge = s.Flag(domain.DashboardUpdateBadgeSetting, true)
 	p.view.ShowComposer = s.Flag(domain.DashboardOmniComposerSetting, true)
+	p.view.VisibleSections = settingString(s, domain.DashboardVisibleSectionsSetting)
+	p.view.SectionOrder = settingString(s, domain.DashboardSectionOrderSetting)
 	if !p.view.ShowComposer {
 		p.view.OnComposer = false
 		p.composerEditing = false
@@ -123,6 +125,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 			p.view.ActiveFlowIdx = max(0, min(p.view.ActiveFlowIdx, len(shown)-1))
 		}
 	}
+	p.clampSection()
 	p.view = p.view.Arranged()
 	p.syncExpandedScroll(s)
 	view := p.view.ViewHeight()
@@ -190,7 +193,11 @@ func (p *Page) moveTo(to sheet.Stop) {
 		p.view.ActiveFlowIdx = max(0, to.Row)
 		return
 	}
-	p.view.Section = p.view.Board.Sections[to.Section].ID
+	secs := p.view.Sections()
+	if to.Section < 0 || to.Section >= len(secs) {
+		return
+	}
+	p.view.Section = secs[to.Section].ID
 	at := p.view.Places[p.view.Section]
 	at.Row = to.Row
 	p.view.Places[p.view.Section] = at
@@ -423,9 +430,15 @@ func (p *Page) openActiveFlow(i int) []page.Effect {
 
 func (p *Page) nextList(by int) {
 	p.closeExpandedCard()
-	n := len(p.view.Sections())
+	secs := p.view.Sections()
+	n := len(secs)
+	if n == 0 {
+		return
+	}
 	if at, ok := p.view.SectionOf(p.view.Section); ok {
-		p.view.Section = p.view.Board.Sections[((at+by)%n+n)%n].ID
+		p.view.Section = secs[((at+by)%n+n)%n].ID
+	} else {
+		p.view.Section = secs[0].ID
 	}
 	p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.wheeling, p.view.Inspect = false, false, false, false, false, 0
 }
@@ -441,6 +454,11 @@ func (p *Page) nextFilter(by int) {
 }
 
 func (p *Page) filterBy(section, filter string) {
+	if p.view.Board != nil {
+		if _, ok := p.view.SectionOf(section); !ok {
+			return
+		}
+	}
 	p.closeExpandedCard()
 	p.view.Places[section] = sheet.Place{Filter: filter}
 	if section == board.Tasks {
@@ -451,12 +469,13 @@ func (p *Page) filterBy(section, filter string) {
 
 func (p *Page) turn(section string, by int) {
 	p.closeExpandedCard()
+	secs := p.view.Sections()
 	i, ok := p.view.SectionOf(section)
 	if !ok {
 		return
 	}
 	at := p.view.Places[section]
-	at.Page, at.Row = max(0, min(at.Page+by, p.view.Board.Sections[i].Pages-1)), 0
+	at.Page, at.Row = max(0, min(at.Page+by, secs[i].Pages-1)), 0
 	p.view.Places[section] = at
 	p.view.Section, p.view.OnGauges, p.view.OnUpdate, p.view.OnActiveFlows, p.view.OnComposer, p.wheeling, p.frameCard, p.view.Inspect = section, false, false, false, false, false, true, 0
 }
@@ -479,8 +498,11 @@ func (p *Page) add(s page.Snapshot) []page.Effect {
 	case board.Agents, board.Panes:
 		return []page.Effect{page.Ask{Action: "pane.spawn", Args: map[string]any{}}}
 	case board.Helpers, board.Noise:
-		p.view.Section, p.edit, p.view.DraftIn = board.Tasks, textedit.New(""), board.Tasks
-		return []page.Effect{page.Mode{Insert: true}}
+		if _, ok := p.view.SectionOf(board.Tasks); ok {
+			p.view.Section, p.edit, p.view.DraftIn = board.Tasks, textedit.New(""), board.Tasks
+			return []page.Effect{page.Mode{Insert: true}}
+		}
+		return []page.Effect{page.Bound{Action: "record.create", Args: map[string]any{"kind": "task"}}}
 	}
 	sec, _ := p.view.Focused()
 	return []page.Effect{page.Bound{Action: "record.create", Args: map[string]any{"kind": sec.NewKind}}}
@@ -538,7 +560,7 @@ func (p *Page) toggleRead(row board.Row, s page.Snapshot) []page.Effect {
 			return refuse("Its agent has said nothing yet")
 		}
 		return append(out, page.Status{Text: map[bool]string{true: "Marked read", false: "Marked unread"}[row.Unread]})
-	case "question", "page", "agent_task":
+	case "question", "page", "agent_task", "topic":
 	case "pr":
 		props = map[string]any{"seenAt": s.Now().UTC().Format(time.RFC3339)}
 	case "link", "document":
@@ -638,8 +660,9 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			}
 		}
 	case sheet.ZoneFilter:
-		if at, ok := p.view.SectionOf(in.ID); ok && in.Index < len(p.view.Board.Sections[at].Filters) {
-			p.filterBy(in.ID, p.view.Board.Sections[at].Filters[in.Index].ID)
+		secs := p.view.Sections()
+		if at, ok := p.view.SectionOf(in.ID); ok && in.Index < len(secs[at].Filters) {
+			p.filterBy(in.ID, secs[at].Filters[in.Index].ID)
 		}
 	case sheet.ZonePage:
 		p.turn(in.ID, in.Index)
@@ -669,13 +692,14 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 
 // Found are the rows of the cursor that a search marks.
 func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	secs := p.view.Sections()
 	stops, _ := p.view.Stops(p.view.Column())
 	var out []int
 	for i, at := range stops {
-		if at.Section < 0 || at.Row >= len(p.view.Board.Sections[at.Section].Rows) {
+		if at.Section < 0 || at.Section >= len(secs) || at.Row >= len(secs[at.Section].Rows) {
 			continue
 		}
-		if searchbox.Matches(match, p.view.Search, p.view.Board.Sections[at.Section].Rows[at.Row].Title) {
+		if searchbox.Matches(match, p.view.Search, secs[at.Section].Rows[at.Row].Title) {
 			out = append(out, i)
 		}
 	}

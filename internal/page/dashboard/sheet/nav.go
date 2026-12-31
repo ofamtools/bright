@@ -3,15 +3,45 @@ package sheet
 import (
 	"slices"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
 )
 
-// Sections are the lists, once there is a board.
+// Sections are the visible lists, once there is a board. When VisibleSections or SectionOrder is
+// configured on View, it resolves against domain.ResolveDashboardSections so visibility changes
+// apply immediately.
 func (v View) Sections() []board.Section {
 	if v.Board == nil {
 		return nil
 	}
-	return v.Board.Sections
+	if v.VisibleSections == "" && v.SectionOrder == "" {
+		return v.Board.Sections
+	}
+	byID := make(map[string]board.Section, len(v.Board.Sections))
+	var noise *board.Section
+	for i := range v.Board.Sections {
+		sec := v.Board.Sections[i]
+		if sec.ID == board.Noise {
+			s := sec
+			noise = &s
+			continue
+		}
+		byID[sec.ID] = sec
+	}
+	order := domain.ResolveDashboardSections(v.VisibleSections, v.SectionOrder)
+	out := make([]board.Section, 0, len(order)+1)
+	for _, id := range order {
+		if sec, ok := byID[id]; ok {
+			out = append(out, sec)
+		}
+	}
+	if noise != nil {
+		out = append(out, *noise)
+	}
+	if len(out) == 0 {
+		return v.Board.Sections
+	}
+	return out
 }
 
 // SectionOf is where a list is among them.
@@ -22,11 +52,12 @@ func (v View) SectionOf(id string) (int, bool) {
 
 // Focused is the list with the cursor.
 func (v View) Focused() (board.Section, bool) {
-	at, ok := v.SectionOf(v.Section)
-	if !ok {
+	secs := v.Sections()
+	at := slices.IndexFunc(secs, func(s board.Section) bool { return s.ID == v.Section })
+	if at < 0 {
 		return board.Section{}, false
 	}
-	return v.Board.Sections[at], true
+	return secs[at], true
 }
 
 // OnStrip is whether keyboard focus is currently on one of the top strips above the card grid.
@@ -69,10 +100,11 @@ func (v View) FocusedCard() (Card, bool) {
 }
 
 func (v View) cardID(c Card) string {
-	if c.Section < 0 || c.Section >= len(v.Sections()) {
+	secs := v.Sections()
+	if c.Section < 0 || c.Section >= len(secs) {
 		return ""
 	}
-	return v.Board.Sections[c.Section].ID
+	return secs[c.Section].ID
 }
 
 // Stops are the places of one column from top to bottom, so that a step down never leaves it.
@@ -126,11 +158,12 @@ func (v View) Stops(col int) (out []Stop, at int) {
 			out = append(out, Stop{Section: StopComposer, Row: 0, Top: r.Y, Bottom: r.Y + r.H})
 		}
 	}
+	secs := v.Sections()
 	for _, c := range v.Cards {
-		if c.Col != col {
+		if c.Col != col || c.Section < 0 || c.Section >= len(secs) {
 			continue
 		}
-		rows := len(v.Board.Sections[c.Section].Rows)
+		rows := len(secs[c.Section].Rows)
 		for i := range max(1, rows) {
 			if !v.OnStrip() && v.cardID(c) == v.Section && i == min(v.Places[v.Section].Row, max(0, rows-1)) {
 				at = len(out)

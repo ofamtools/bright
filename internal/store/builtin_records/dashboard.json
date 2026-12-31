@@ -172,7 +172,7 @@
     },
     "ui.dashboard_section_order": {
       "category": "layout",
-      "description": "Comma-separated order of section cards on the Dashboard (agents, questions, panes, flows, tasks, links, helpers, prompts). Unknown keys are ignored and any omitted sections are appended in default order.",
+      "description": "Comma-separated order of section cards on the Dashboard (agents, questions, panes, flows, tasks, links, helpers, prompts, turns, new_from_agents, topics). Unknown keys are ignored and any omitted default sections are appended in default order.",
       "pages": [
         "dashboard"
       ],
@@ -237,6 +237,16 @@
       "title": "Dashboard Top Update Button Badge",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.dashboard_visible_sections": {
+      "category": "layout",
+      "description": "Comma-separated list of Dashboard section boxes to display (agents, questions, panes, flows, tasks, links, helpers, prompts, turns, new_from_agents, topics). Aliases: checklists=tasks, lanes=flows, new/pages=new_from_agents. Empty shows the default 8 sections in ui.dashboard_section_order.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Visible Sections",
+      "value": "",
+      "valueType": "string"
     }
   }
 }

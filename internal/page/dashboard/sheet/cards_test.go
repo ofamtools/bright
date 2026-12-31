@@ -219,3 +219,114 @@ func TestChecklistTreeParityRendersCleanChromeAndDoneDivider(t *testing.T) {
 		t.Errorf("checklist tree parity should not draw ASCII connectors:\n%s", got)
 	}
 }
+
+func TestChecklistSecondPhaseSubtaskSpacing(t *testing.T) {
+	rows := []board.Row{
+		{Title: "Root A", Share: -1, Branch: board.Branch{Depth: 0, Folds: true, Open: true}},
+		{Title: "Subtask A1", Share: -1, Branch: board.Branch{Depth: 1}},
+		{Title: "Subtask A2", Share: -1, Branch: board.Branch{Depth: 1}},
+		{Title: "Root B", Share: -1, Branch: board.Branch{Depth: 0}},
+		{Blank: true, Share: -1, Branch: board.Branch{Depth: 0}},
+		{Title: "Root C", Share: -1, Branch: board.Branch{Depth: 0}},
+		{Title: "Root D", Share: -1, Branch: board.Branch{Depth: 0}},
+	}
+
+	t.Run("checklist tree parity keeps subtasks tight and avoids double-spaced blanks", func(t *testing.T) {
+		sec := board.Section{ID: board.Tasks, ChecklistTree: true, Rows: rows}
+		v := View{W: 72, H: 40, Gap: 1, Hidden: true, Places: map[string]Place{}, Section: board.Tasks,
+			Board: &board.Board{Sections: []board.Section{sec}}}.Arranged()
+		spans := v.Cards[0].Rows
+		// Root A -> Subtask A1 (gap=0), Subtask A1 -> Subtask A2 (gap=0),
+		// Subtask A2 -> Root B (gap=1), Root B -> Blank (gap=0), Blank -> Root C (gap=0),
+		// Root C -> Root D (gap=1), Root D last (gap=1).
+		wantSteps := []int{1, 1, 2, 1, 1, 2, 2}
+		for i, want := range wantSteps {
+			if spans[i].Step != want {
+				t.Errorf("row %d (%q): Step = %d (H=%d), want %d", i, rows[i].Title, spans[i].Step, spans[i].H, want)
+			}
+		}
+		if spans[1].Y != spans[0].Y+1 || spans[2].Y != spans[1].Y+1 {
+			t.Errorf("subtasks not contiguous under root: Ys = [%d, %d, %d]", spans[0].Y, spans[1].Y, spans[2].Y)
+		}
+		if spans[3].Y != spans[2].Y+2 {
+			t.Errorf("root B should keep Gap after root A tree: A2.Y=%d, B.Y=%d", spans[2].Y, spans[3].Y)
+		}
+		if spans[5].Y != spans[3].Y+2 {
+			t.Errorf("blank spacer between Root B and Root C should occupy exactly 1 line, not double-spaced: B.Y=%d, Blank.Y=%d, C.Y=%d", spans[3].Y, spans[4].Y, spans[5].Y)
+		}
+	})
+
+	t.Run("opt-out legacy mode preserves uniform Gap on every row", func(t *testing.T) {
+		sec := board.Section{ID: board.Tasks, ChecklistTree: false, Rows: rows}
+		v := View{W: 72, H: 40, Gap: 1, Hidden: true, Places: map[string]Place{}, Section: board.Tasks,
+			Board: &board.Board{Sections: []board.Section{sec}}}.Arranged()
+		for i, sp := range v.Cards[0].Rows {
+			if sp.Step != sp.H+1 {
+				t.Errorf("legacy row %d: Step = %d, want %d", i, sp.Step, sp.H+1)
+			}
+		}
+	})
+}
+
+func TestTurnsRowRendersStatusBadgeAndAgentNamePillOnNarrowCard(t *testing.T) {
+	const w = 60
+	sec := board.Section{ID: board.Turns, Title: "Turns", Tone: "cyan", Rows: []board.Row{
+		{
+			Title: "Fix dashboard checklist spacing and configurable sections", Glyph: "●", Tone: "cyan",
+			Status: "working", StatusBadge: board.Pill{Text: "working", Tone: "running"},
+			Pills: []board.Pill{{Text: "Builder", Tone: "sky"}}, Share: -1,
+		},
+		{
+			Title: "Summarize release", Glyph: "✓", Tone: "emerald", Unread: true,
+			Status: "answered", StatusBadge: board.Pill{Text: "answered", Tone: "done"},
+			Pills: []board.Pill{{Text: "Reviewer", Tone: "sky"}}, Share: -1,
+		},
+	}}
+	// Even with ui.dashboard_pane_status_badge=false, Turns still shows its prompt status badge.
+	snap := drawSnapshot{flags: map[string]bool{domain.DashboardPaneStatusBadgeSetting: false}}
+	v := View{W: w, H: 30, Hidden: true, Places: map[string]Place{}, Section: board.Turns,
+		Board: &board.Board{Sections: []board.Section{sec}}}.Arranged()
+	scr, pal := render.NewScreen(w, 30), render.DefaultPalette()
+	scr.BeginFrame(pal.Bg)
+	v.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: w, H: 30}, Palette: pal}, snap)
+	for i, want := range [][2]string{{" working ", " Builder "}, {" answered ", " Reviewer "}} {
+		var b strings.Builder
+		y := HeaderRows + v.Cards[0].Y + v.Cards[0].Rows[i].Y
+		for x := range w {
+			cell := scr.CellAt(x, y)
+			if cell.FG == pal.Focus || cell.BG == pal.Focus || cell.BG == pal.FocusBg {
+				t.Errorf("row %d col %d leaked Focus color on unfocused Turns card", i, x)
+			}
+			b.WriteRune(max(' ', cell.Rune))
+		}
+		line := b.String()
+		if !strings.Contains(line, want[0]) || !strings.Contains(line, want[1]) {
+			t.Errorf("Turns row %d = %q, want status %q and agent %q", i, line, want[0], want[1])
+		}
+	}
+}
+
+func TestViewSectionsFiltersViaVisibleSections(t *testing.T) {
+	v := View{
+		W: 120, H: 40, Hidden: true, Places: map[string]Place{}, Section: board.Turns,
+		VisibleSections: "tasks,turns,topics",
+		Board: &board.Board{Sections: []board.Section{
+			{ID: board.Agents, Title: "Agent tasks"},
+			{ID: board.Flows, Title: "Lanes & pipelines"},
+			{ID: board.Tasks, Title: "Checklists"},
+			{ID: board.Turns, Title: "Turns"},
+			{ID: board.Topics, Title: "Topics"},
+		}},
+	}.Arranged()
+	secs := v.Sections()
+	if len(secs) != 3 || secs[0].ID != board.Tasks || secs[1].ID != board.Turns || secs[2].ID != board.Topics {
+		t.Fatalf("filtered Sections() = %+v, want [tasks turns topics]", secs)
+	}
+	if len(v.Cards) != 3 {
+		t.Fatalf("Cards = %d, want 3", len(v.Cards))
+	}
+	stops, _ := v.Stops(0)
+	if len(stops) == 0 {
+		t.Fatalf("expected non-empty Stops")
+	}
+}

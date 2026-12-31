@@ -12,35 +12,41 @@ import (
 
 // The lists of the Dashboard.
 const (
-	Agents    = "agents"
-	Questions = "questions"
-	Tasks     = "tasks"
-	Panes     = "panes"
-	Flows     = "flows"
-	Links     = "links"
-	Prompts   = "prompts"
-	Helpers   = "helpers"
-	Noise     = "noise"
+	Agents        = "agents"
+	Questions     = "questions"
+	Tasks         = "tasks"
+	Panes         = "panes"
+	Flows         = "flows"
+	Links         = "links"
+	Prompts       = "prompts"
+	Helpers       = "helpers"
+	Turns         = "turns"
+	NewFromAgents = "new_from_agents"
+	Topics        = "topics"
+	Noise         = "noise"
 )
 
 // The filters. Every list has All first.
 const (
-	All      = "all"
-	Unread   = "unread"
-	Running  = "running"
-	NeedsYou = "needs"
-	Done     = "done"
-	Answered = "answered"
-	Pinned   = "pinned"
-	Starred  = "starred"
-	Open     = "open"
-	Idle     = "idle"
-	Active   = "active"
-	Blocked  = "blocked"
-	PRs      = "prs"
-	Docs     = "docs"
-	Failed   = "failed"
-	New      = "new"
+	All       = "all"
+	Unread    = "unread"
+	Running   = "running"
+	Working   = "working"
+	NeedsYou  = "needs"
+	Done      = "done"
+	Answered  = "answered"
+	Pinned    = "pinned"
+	Starred   = "starred"
+	Open      = "open"
+	Idle      = "idle"
+	Active    = "active"
+	Blocked   = "blocked"
+	PRs       = "prs"
+	Docs      = "docs"
+	Failed    = "failed"
+	New       = "new"
+	Requested = "requested"
+	Auto      = "auto"
 )
 
 // Query is what the page asks for. Show is a record to turn to, whatever page it is on. Open has
@@ -61,8 +67,10 @@ type Query struct {
 	Response int
 	// SectionOrder overrides ui.dashboard_section_order when non-empty.
 	SectionOrder string
-	Calls        []domain.AICall
-	CallErr      string
+	// VisibleSections overrides ui.dashboard_visible_sections when non-empty.
+	VisibleSections string
+	Calls           []domain.AICall
+	CallErr         string
 }
 
 // Sizes are how many rows a list has on one page. Tall caps two-line lists (Agents, Questions)

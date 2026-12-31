@@ -27,6 +27,10 @@ const (
 	// DashboardSectionOrderSetting controls the order of section cards on the Dashboard as a
 	// comma-separated list of section keys. Omitted sections are appended in default fallback order.
 	DashboardSectionOrderSetting = "ui.dashboard_section_order"
+	// DashboardVisibleSectionsSetting selects which section cards appear on the Dashboard as a
+	// comma-separated list of section keys. Empty shows the default 8 sections in
+	// ui.dashboard_section_order.
+	DashboardVisibleSectionsSetting = "ui.dashboard_visible_sections"
 	// DashboardChecklistTreeParitySetting renders an opened checklist in the Dashboard Checklists
 	// box with the same tree ordering, spacers, Done divider, expanded-by-default folding, gutter
 	// bars, state glyphs, and multi-state cycling as the Checklists page.
@@ -89,6 +93,24 @@ const (
 
 var defaultDashboardSections = []string{"agents", "questions", "panes", "flows", "tasks", "links", "helpers", "prompts"}
 
+var allDashboardSections = []string{
+	"agents", "questions", "panes", "flows", "tasks", "links", "helpers", "prompts",
+	"turns", "new_from_agents", "topics",
+}
+
+func normalizeDashboardSectionKey(tok string) string {
+	switch strings.ToLower(strings.TrimSpace(tok)) {
+	case "checklists":
+		return "tasks"
+	case "lanes", "pipelines":
+		return "flows"
+	case "new", "pages", "new_pages", "agent_pages", "new-from-agents":
+		return "new_from_agents"
+	default:
+		return strings.ToLower(strings.TrimSpace(tok))
+	}
+}
+
 // ParseDashboardSectionOrder normalizes a configured Dashboard section order string into a complete
 // deduplicated list of known section keys. Unknown keys are ignored, "checklists" aliases "tasks",
 // and any omitted known sections are appended in DefaultDashboardSectionOrder fallback order so no
@@ -102,10 +124,7 @@ func ParseDashboardSectionOrder(raw string) []string {
 	out := make([]string, 0, len(defaultDashboardSections))
 	repl := strings.NewReplacer(",", " ", ";", " ", "|", " ")
 	for tok := range strings.FieldsSeq(repl.Replace(raw)) {
-		key := strings.ToLower(strings.TrimSpace(tok))
-		if key == "checklists" {
-			key = "tasks"
-		}
+		key := normalizeDashboardSectionKey(tok)
 		if !known[key] || seen[key] {
 			continue
 		}
@@ -119,4 +138,74 @@ func ParseDashboardSectionOrder(raw string) []string {
 		}
 	}
 	return out
+}
+
+// ResolveDashboardSections computes the ordered list of visible Dashboard section keys from
+// ui.dashboard_visible_sections and ui.dashboard_section_order. When visibleRaw is empty, it
+// returns ParseDashboardSectionOrder(orderRaw) (exact default 8 sections). Otherwise it parses
+// visibleRaw across all 11 supported section keys (accepting aliases like checklists->tasks,
+// lanes->flows, new/pages->new_from_agents), honors non-default orderRaw relative order first and
+// remaining visible keys in visibleRaw order, and falls back to ParseDashboardSectionOrder(orderRaw)
+// if visibleRaw resolves to no valid keys so the Dashboard is never blank.
+func ResolveDashboardSections(visibleRaw, orderRaw string) []string {
+	if strings.TrimSpace(visibleRaw) == "" {
+		return ParseDashboardSectionOrder(orderRaw)
+	}
+	known := make(map[string]bool, len(allDashboardSections))
+	for _, id := range allDashboardSections {
+		known[id] = true
+	}
+	repl := strings.NewReplacer(",", " ", ";", " ", "|", " ")
+	parseKnown := func(raw string) []string {
+		seen := make(map[string]bool, len(allDashboardSections))
+		out := make([]string, 0, len(allDashboardSections))
+		for tok := range strings.FieldsSeq(repl.Replace(raw)) {
+			key := normalizeDashboardSectionKey(tok)
+			if !known[key] || seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, key)
+		}
+		return out
+	}
+	visible := parseKnown(visibleRaw)
+	if len(visible) == 0 {
+		return ParseDashboardSectionOrder(orderRaw)
+	}
+	orderTokens := parseKnown(orderRaw)
+	if len(orderTokens) == 0 || isDefaultDashboardOrder(orderTokens) {
+		return visible
+	}
+	inVisible := make(map[string]bool, len(visible))
+	for _, id := range visible {
+		inVisible[id] = true
+	}
+	seen := make(map[string]bool, len(visible))
+	out := make([]string, 0, len(visible))
+	for _, id := range orderTokens {
+		if inVisible[id] && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	for _, id := range visible {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func isDefaultDashboardOrder(tokens []string) bool {
+	if len(tokens) != len(defaultDashboardSections) {
+		return false
+	}
+	for i, id := range defaultDashboardSections {
+		if tokens[i] != id {
+			return false
+		}
+	}
+	return true
 }
