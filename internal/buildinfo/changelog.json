@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.472",
+  "date": "2026-12-31",
+  "summary": "Two mouse modes (Buttons & Hover Action-Dots + ··· Menu) and live agent context usage",
+  "changes": [
+    {
+      "text": "Two mouse modes (Buttons & Hover Action-Dots + ··· Menu) and live agent context usage",
+      "look": "Click ··· for a vast contextual actions menu, hover compact colored action dots to inspect what each does in the designated hover readout area, click ● Dots / ▤ Btns (or set ui.mouse_mode) to switch b"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.471",
   "date": "2026-12-31",
   "repairOf": "v0.3.468",

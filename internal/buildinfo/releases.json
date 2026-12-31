@@ -1,4 +1,15 @@
 [
+{"version":"v0.3.472","since":"v0.3.471",
+"settings":[
+{"what":"new","now":{"id":"ui.agent_context_crit_pct","title":"Agent Context Critical Threshold","value":85}}
+,{"what":"new","now":{"id":"ui.agent_context_poll_sec","title":"Agent Context Usage Poll Interval","value":5}}
+,{"what":"new","now":{"id":"ui.agent_context_usage","title":"Agent Context Usage Meter","value":true}}
+,{"what":"new","now":{"id":"ui.agent_context_warn_pct","title":"Agent Context Warning Threshold","value":60}}
+,{"what":"new","now":{"id":"ui.mouse_bar_max_buttons","title":"Mouse Action Bar Max Buttons","value":10}}
+,{"what":"new","now":{"id":"ui.mouse_bar_max_dots","title":"Mouse Action Bar Max Dots","value":24}}
+,{"what":"new","now":{"id":"ui.mouse_hover","title":"Mouse Hover Readout Tracking","value":true}}
+,{"what":"new","now":{"id":"ui.mouse_mode","title":"Mouse Action Bar Mode","value":"dots"}}
+]},
 {"version":"v0.3.471","since":"v0.3.470"},
 {"version":"v0.3.470","since":"v0.3.469",
 "settings":[
