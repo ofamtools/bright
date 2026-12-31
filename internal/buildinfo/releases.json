@@ -1,4 +1,16 @@
 [
+{"version":"v0.3.445","since":"v0.3.444",
+"settings":[
+{"what":"new","now":{"id":"ci.watchdog_auto_fix","title":"CI Watchdog Auto-Fix","value":true}}
+,{"what":"new","now":{"id":"ci.watchdog_enabled","title":"CI Watchdog Enabled","value":true}}
+,{"what":"new","now":{"id":"ci.watchdog_harness","title":"CI Watchdog Agent Harness","value":"auto"}}
+,{"what":"new","now":{"id":"ci.watchdog_interval_sec","title":"CI Watchdog Check Interval (sec)","value":900}}
+,{"what":"new","now":{"id":"ci.watchdog_max_active_fixes","title":"CI Watchdog Max Active Fixes","value":1}}
+,{"what":"new","now":{"id":"ci.watchdog_workflow","title":"CI Watchdog Workflow","value":"CI"}}
+],
+"actions":[
+{"what":"new","now":{"id":"ci.check","title":"Check GitHub Actions CI"}}
+]},
 {"version":"v0.3.444","since":"v0.3.443",
 "keys":[
 {"what":"new","now":{"id":"bind.dashboard.card_close_esc","title":"collapse card","action":"ui.page.command","key":"esc","mode":"minor.page.dashboard","when":"dashCardExpanded==true && !dotFocused"}}

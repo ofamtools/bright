@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.445",
+  "date": "2026-12-31",
+  "summary": "CI Watchdog: periodic GitHub Actions check (ci.check + sched-ci-watchdog) & auto-fix",
+  "changes": [
+    {
+      "text": "CI Watchdog: periodic GitHub Actions check (ci.check + sched-ci-watchdog) & auto-fix",
+      "look": "Adds 5-surface ci.check action, built-in sched-ci-watchdog schedule (every 15m, configurable via ci.watchdog_* settings), and idempotent auto-fix lane/pane spawner when the latest completed GitHub Act"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.444",
   "date": "2026-12-31",
   "summary": "Dashboard: universal Expanded Card view across all sections",

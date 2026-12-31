@@ -1,4 +1,4 @@
-{"version":"v0.3.444",
+{"version":"v0.3.445",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1260,6 +1260,12 @@
 ,{"id":"bypane.simplify_tabs","title":"Simplify Panes Stage Tabs","value":true}
 ,{"id":"cache.dots_max_entries","title":"Dot View Cache Entries","value":512}
 ,{"id":"cache.find_max_entries","title":"Search Query Cache Entries","value":64}
+,{"id":"ci.watchdog_auto_fix","title":"CI Watchdog Auto-Fix","value":true}
+,{"id":"ci.watchdog_enabled","title":"CI Watchdog Enabled","value":true}
+,{"id":"ci.watchdog_harness","title":"CI Watchdog Agent Harness","value":"auto"}
+,{"id":"ci.watchdog_interval_sec","title":"CI Watchdog Check Interval (sec)","value":900}
+,{"id":"ci.watchdog_max_active_fixes","title":"CI Watchdog Max Active Fixes","value":1}
+,{"id":"ci.watchdog_workflow","title":"CI Watchdog Workflow","value":"CI"}
 ,{"id":"daemon.post_update_hooks","title":"Auto-Run Versioned Post-Update Hooks & Pipeline Sync","value":true}
 ,{"id":"daemon.store_broadcast_coalesce_ms","title":"Daemon Store Broadcast Coalesce (ms)","value":25}
 ,{"id":"daemon.update_pipeline","title":"Update: Pipeline After a Release","value":"update-what-runs"}
@@ -1818,6 +1824,7 @@
 ,{"id":"checklist_item.cycle_state","title":"Cycle checklist item state","key":"space"}
 ,{"id":"checklist_item.fold","title":"Fold or unfold checklist subtree"}
 ,{"id":"checklist_item.pick_state","title":"Pick checklist item state","key":"s"}
+,{"id":"ci.check","title":"Check GitHub Actions CI"}
 ,{"id":"cli_action.run","title":"Run CLI action"}
 ,{"id":"clipboard.capture","title":"Capture OS clipboard","key":"v"}
 ,{"id":"clipboard.copy_content","title":"Copy content to clipboard","key":"c"}
