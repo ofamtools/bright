@@ -267,7 +267,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if err != nil {
 			return Result{}, true, err
 		}
-		copied := RecordCopyText(rec)
+		copied := RecordCopyText(rec, d.schemaFor(ctx, rec.Kind))
 		reg := strArg(args, "register")
 		if d.registers != nil {
 			cloned := rec.Clone()
@@ -288,6 +288,44 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			copyClipboardAsync(copied)
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Copied %s: %s", rec.Kind, rec.Title()), Done: rec}, true, nil
+
+	case "record.copy_title", "record.copy_id", "record.copy_ref", "record.copy_markdown", "record.copy_prop":
+		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
+		rec, err := d.store.Get(ctx, ref)
+		if err != nil {
+			return Result{}, true, err
+		}
+		reg := strArg(args, "register")
+		var label, text string
+		switch actionID {
+		case "record.copy_title":
+			label, text = "title", rec.Title()
+		case "record.copy_id":
+			label, text = "ID", rec.ID
+		case "record.copy_ref":
+			label, text = "ref", rec.Ref().String()
+		case "record.copy_markdown":
+			label, text = "Markdown link", RecordMarkdownLink(rec, d.schemaFor(ctx, rec.Kind), d.activeWebURL())
+		case "record.copy_prop":
+			prop := strings.TrimSpace(strArg(args, "prop"))
+			if prop == "" {
+				return Result{ActionID: actionID, Message: "Open property yank picker", UIEffect: actionID, Meta: args}, true, nil
+			}
+			val, ok := rec.Prop(prop)
+			if !ok {
+				return Result{}, true, fmt.Errorf("%s has no property %q", rec.Ref(), prop)
+			}
+			text = strings.TrimSpace(domain.FormatValue(val))
+			if text == "" {
+				return Result{}, true, fmt.Errorf("%s property %q is empty", rec.Ref(), prop)
+			}
+			label = prop
+		}
+		if strings.TrimSpace(text) == "" {
+			return Result{}, true, fmt.Errorf("%s has empty %s", rec.Ref(), label)
+		}
+		d.yankText(ctx, reg, label, text, rec)
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Copied %s: %s", label, text), Done: text}, true, nil
 
 	case "record.paste":
 		kind, id := strings.TrimSpace(strArg(args, "kind")), strings.TrimSpace(strArg(args, "id"))

@@ -6,10 +6,24 @@
         "listOf": "noun",
         "name": "also",
         "type": "json"
+      },
+      {
+        "description": "Optional property name copied first by y y (record.copy) before schema property-type fallback.",
+        "name": "copyProp",
+        "type": "string"
       }
     ]
   },
   "modes": {
+    "minor.branch": {
+      "description": "Git branch actions for any record with a branch property: copy branch name (y b).",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 58,
+      "targetKind": "",
+      "title": "Branch Mode",
+      "when": "hasProp:branch"
+    },
     "minor.clipboard": {
       "description": "Clipboard actions: copy record content to clipboard and capture current clipboard.",
       "enabled": true,
@@ -18,6 +32,42 @@
       "targetKind": "clipboard",
       "title": "Clipboard Mode"
     },
+    "minor.cmd": {
+      "description": "Executable command actions for any record with a command-typed property: copy command (y c) or run in pane.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 58,
+      "targetKind": "",
+      "title": "Executable Command Mode",
+      "when": "hasPropType:command"
+    },
+    "minor.commit": {
+      "description": "Git commit actions for any record with a commit or headCommit property: copy commit SHA (y s).",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 58,
+      "targetKind": "",
+      "title": "Commit Mode",
+      "when": "hasProp:commit || hasProp:headCommit"
+    },
+    "minor.cwd": {
+      "description": "Working-directory actions for any record with a cwd or dir property: open a pane in its directory.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 57,
+      "targetKind": "",
+      "title": "Working Directory Mode",
+      "when": "hasProp:cwd || hasPropType:dir"
+    },
+    "minor.enabled": {
+      "description": "Enabled-state actions for any record with an enabled property: toggle enabled/disabled.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 58,
+      "targetKind": "",
+      "title": "Enabled State Mode",
+      "when": "hasProp:enabled"
+    },
     "minor.image": {
       "description": "Image actions: copy image to clipboard, inspect dimensions/format, and copy Markdown image embed.",
       "enabled": true,
@@ -25,6 +75,33 @@
       "priority": 64,
       "targetKind": "image",
       "title": "Image Mode"
+    },
+    "minor.pane_ref": {
+      "description": "Linked-pane actions for any record with a paneId reference: jump to and focus the linked pane.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 56,
+      "targetKind": "",
+      "title": "Linked Pane Mode",
+      "when": "hasProp:paneId"
+    },
+    "minor.place": {
+      "description": "Filesystem place actions for any record with a file, dir, or path property: copy path (y p), copy dirname (y d), open, or reveal.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 56,
+      "targetKind": "",
+      "title": "Place Mode",
+      "when": "hasPropType:file || hasPropType:dir || hasPropType:path"
+    },
+    "minor.unread": {
+      "description": "Unread-state actions for any record with an unread property: toggle read/unread.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 58,
+      "targetKind": "",
+      "title": "Unread State Mode",
+      "when": "hasProp:unread"
     },
     "minor.url": {
       "description": "URL actions for any record with a url property (link, pr, service, slack_message, context): open URL in browser or copy URL.",
@@ -158,6 +235,13 @@
       "category": "navigation",
       "description": "Include actions for related parent records (under RELATED) after THIS NOUN in the ; contextual actions list. Turn it off to show only this noun, this page, and global.",
       "title": "Contextual Actions Include Related Records",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.chord_hints": {
+      "category": "input",
+      "description": "Show live matching subkey hints in the bottom bar and modal footer whenever a multi-key chord prefix is pending.",
+      "title": "Live Pending-Chord Subkey Hints",
       "value": true,
       "valueType": "bool"
     }

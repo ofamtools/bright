@@ -80,6 +80,7 @@ const HistoryFinished = "finished"
 // Adding or editing a noun requires zero database migrations.
 type NounSchema struct {
 	LabelProp   string         `json:"labelProp,omitempty"`
+	CopyProp    string         `json:"copyProp,omitempty"`
 	Kind        string         `json:"kind"`
 	Plural      string         `json:"plural"`
 	Icon        string         `json:"icon"`
@@ -147,6 +148,7 @@ func FormatValue(v any) string {
 func (rec Record) NounSchema() NounSchema {
 	ns := NounSchema{
 		LabelProp:   rec.StringProp("labelProp"),
+		CopyProp:    strings.TrimSpace(rec.StringProp("copyProp")),
 		Kind:        rec.ID,
 		Plural:      rec.StringProp("plural"),
 		Icon:        rec.StringProp("icon"),

@@ -325,7 +325,7 @@ func (a *App) performYank(explicitReg string, rec domain.Record, hasFocus bool) 
 		return
 	}
 	cloned := rec.Clone()
-	copied := dispatch.RecordCopyText(rec)
+	copied := dispatch.RecordCopyText(rec, a.ui.schemaFor(rec.Kind))
 	rk := domain.RegisterRecord
 	tok := ""
 	switch rec.Kind {
@@ -357,6 +357,149 @@ func (a *App) performYank(explicitReg string, rec domain.Record, hasFocus bool) 
 		msg = fmt.Sprintf("Copied %s -> %s & \"@: %s", rec.Kind, domain.FormatRegisterName(stored.Name), rec.Title())
 	}
 	a.ui.setStatus(msg, false)
+}
+
+func (a *App) performYankText(explicitReg, label, text string, rec domain.Record) {
+	reg := strings.TrimSpace(explicitReg)
+	if reg == "" && a.regs != nil {
+		reg = a.regs.takeArmed()
+	}
+	if strings.TrimSpace(text) == "" {
+		a.ui.setStatus("Nothing to copy", false)
+		return
+	}
+	entry := domain.RegisterEntry{
+		Kind:  domain.RegisterText,
+		Text:  text,
+		Label: cmp.Or(label, rec.Title()),
+	}
+	if !rec.Ref().IsZero() {
+		cloned := rec.Clone()
+		entry.Record = &cloned
+	}
+	stored := a.storeRegister(reg, entry)
+	if reg != domain.RegBlackHole {
+		dispatch.CopyClipboard(text)
+	}
+	msg := fmt.Sprintf("Copied %s: %s", cmp.Or(label, "text"), text)
+	if reg != "" && reg != domain.RegUnnamed {
+		msg = fmt.Sprintf("Copied %s -> %s: %s", cmp.Or(label, "text"), domain.FormatRegisterName(stored.Name), text)
+	}
+	a.ui.setStatus(msg, false)
+}
+
+func (a *App) handleYankAction(actionID string, args map[string]any, rec domain.Record, hasFocus bool) bool {
+	switch actionID {
+	case "record.copy":
+		a.performYank(domain.FormatValue(args["register"]), rec, hasFocus)
+		return true
+	case "record.paste":
+		a.performPaste(domain.FormatValue(args["register"]), rec, hasFocus)
+		return true
+	case "record.copy_title", "record.copy_id", "record.copy_ref", "record.copy_markdown", "record.copy_prop":
+		if explicitID := strings.TrimSpace(domain.FormatValue(args["id"])); explicitID != "" && (!hasFocus || explicitID != rec.ID) {
+			return false
+		}
+		a.performYankVariant(actionID, args, rec, hasFocus)
+		return true
+	case "place.copy_path", "place.copy_dirname", "branch.copy", "commit.copy_sha", "cmd.copy":
+		if strings.TrimSpace(domain.FormatValue(args["register"])) == "" && a.regs != nil {
+			if armed := a.regs.takeArmed(); armed != "" {
+				args["register"] = armed
+			}
+		}
+	}
+	return false
+}
+
+func (a *App) performYankVariant(actionID string, args map[string]any, rec domain.Record, hasFocus bool) {
+	if !hasFocus {
+		a.ui.setStatus("Nothing focused to copy", false)
+		return
+	}
+	reg := strings.TrimSpace(domain.FormatValue(args["register"]))
+	switch actionID {
+	case "record.copy_title":
+		a.performYankText(reg, "title", rec.Title(), rec)
+	case "record.copy_id":
+		a.performYankText(reg, "ID", rec.ID, rec)
+	case "record.copy_ref":
+		a.performYankText(reg, "ref", rec.Ref().String(), rec)
+	case "record.copy_markdown":
+		webURL := ""
+		if wp, ok := a.mux.(interface{ WebURL() string }); ok {
+			webURL = strings.TrimSpace(wp.WebURL())
+		}
+		md := dispatch.RecordMarkdownLink(rec, a.ui.schemaFor(rec.Kind), webURL)
+		a.performYankText(reg, "Markdown link", md, rec)
+	case "record.copy_prop":
+		prop := strings.TrimSpace(domain.FormatValue(args["prop"]))
+		if prop == "" {
+			if reg == "" && a.regs != nil {
+				reg = a.regs.takeArmed()
+			}
+			a.openYankPropPicker(rec, reg)
+			return
+		}
+		val, ok := rec.Prop(prop)
+		if !ok {
+			a.ui.setStatus(fmt.Sprintf("%s has no property %q", rec.Ref(), prop), true)
+			return
+		}
+		a.performYankText(reg, prop, strings.TrimSpace(domain.FormatValue(val)), rec)
+	}
+}
+
+func (a *App) openYankPropPicker(rec domain.Record, reg string) {
+	sc := a.ui.schemaFor(rec.Kind)
+	all := rec.AllProperties()
+	items := make([]picker.Item, 0, len(all))
+	values := make(map[string]string, len(all))
+	for _, p := range all {
+		raw := strings.TrimSpace(domain.FormatValue(p.Value))
+		if raw == "" {
+			continue
+		}
+		values[p.Name] = raw
+		ps, declared := sc.PropertySpec(p.Name)
+		label := p.Name
+		if declared && strings.TrimSpace(ps.Label) != "" && ps.Label != p.Name {
+			label = p.Name + " (" + ps.Label + ")"
+		}
+		badge := "extra"
+		color := "muted"
+		if domain.IsCoreProperty(p.Name) {
+			badge = "core"
+			color = "cyan"
+		} else if declared && ps.Type != "" {
+			badge = string(ps.Type)
+			color = "sky"
+			switch ps.Type {
+			case domain.PropURL, domain.PropCommand:
+				color = "amber"
+			case domain.PropFile, domain.PropDir, domain.PropPath:
+				color = "emerald"
+			case domain.PropRef:
+				color = "violet"
+			}
+		}
+		preview := strings.NewReplacer("\r", " ", "\n", " ↵ ").Replace(raw)
+		items = append(items, picker.Item{
+			ID:     p.Name,
+			Label:  label,
+			Badge:  badge,
+			Detail: preview,
+			Color:  color,
+		})
+	}
+	if len(items) == 0 {
+		a.ui.setStatus("Focused record has no non-empty properties", false)
+		return
+	}
+	title := fmt.Sprintf("Copy Property · %s (%s)", rec.Title(), rec.Kind)
+	a.openPicker(title, "Pick any property value to copy to register & clipboard", items, func(it picker.Item) {
+		a.performYankText(reg, it.ID, values[it.ID], rec)
+	})
 }
 
 func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool) {

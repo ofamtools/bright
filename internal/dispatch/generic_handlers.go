@@ -96,6 +96,14 @@ var boolPropSpecs = map[string]boolPropSpec{
 		prop: "marked", explicit: "marked", on: "Marked", off: "Unmarked", missingErr: "kind and id are required",
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("%s marked=%v", r.Ref(), v) },
 	},
+	"unread.toggle": {
+		prop: "unread", explicit: "unread", on: "Unread", off: "Read", missingErr: "kind and id are required",
+		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("%s unread=%v", r.Ref(), v) },
+	},
+	"enabled.toggle": {
+		prop: "enabled", explicit: "enabled", on: "Enabled", off: "Disabled", missingErr: "kind and id are required",
+		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("%s enabled=%v", r.Ref(), v) },
+	},
 	"turn.toggle_read": {
 		kind: "turn", prop: "unread", explicit: "unread", on: "Unread", off: "Read",
 		msg: func(r domain.Record, v bool) string { return fmt.Sprintf("Turn %s unread=%v", r.ID, v) },

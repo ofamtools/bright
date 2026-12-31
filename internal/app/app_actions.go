@@ -57,7 +57,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		if recPath != "" {
 			if strings.HasPrefix(actionID, "file.") || strings.HasPrefix(actionID, "dir.") ||
 				strings.HasPrefix(actionID, "image.") || strings.HasPrefix(actionID, "clipboard.") ||
-				strings.HasPrefix(actionID, "attachment.") {
+				strings.HasPrefix(actionID, "attachment.") || strings.HasPrefix(actionID, "place.") {
 				if _, hasPath := args["path"]; !hasPath {
 					args["path"] = recPath
 				}
@@ -70,8 +70,8 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				switch actionID {
 				case "record.open", "record.show":
 					a.rememberVirtualFS(rec)
-				case "record.copy":
-					// In-memory only: copy full path without persisting a SQLite record.
+				case "record.copy", "record.copy_title", "record.copy_id", "record.copy_ref", "record.copy_markdown", "record.copy_prop":
+					// In-memory only: copy without persisting a SQLite record.
 				case "record.delete":
 					if a.store != nil {
 						if _, err := a.stored(context.Background(), rec.Ref()); err != nil {
@@ -134,6 +134,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 	}
 
+	if a.handleYankAction(actionID, args, rec, ok) {
+		return
+	}
 	// Interactive prompt forms for actions that benefit from quick text entry
 	switch actionID {
 	case "rule.create_guided":
@@ -360,12 +363,6 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 	case "command.pick":
 		a.openStarredCommandsPicker()
-		return
-	case "record.copy":
-		a.performYank(domain.FormatValue(args["register"]), rec, ok)
-		return
-	case "record.paste":
-		a.performPaste(domain.FormatValue(args["register"]), rec, ok)
 		return
 	case "command.run":
 		id := strings.TrimSpace(domain.FormatValue(args["id"]))
@@ -900,6 +897,14 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		a.openDirInFilesPage(dirPath)
 	} else if res.UIEffect == "file.edit" {
 		a.openFileEditor(domain.FormatValue(res.Meta["path"]))
+	} else if res.UIEffect == "pane.jump" {
+		if pid := strings.TrimSpace(domain.FormatValue(res.Meta["paneId"])); pid != "" {
+			a.jumpToPane(pid)
+		}
+	} else if res.UIEffect == "record.copy_prop" {
+		if rec, ok := a.focusedRecord(); ok {
+			a.openYankPropPicker(rec, domain.FormatValue(res.Meta["register"]))
+		}
 	}
 	return nil
 }

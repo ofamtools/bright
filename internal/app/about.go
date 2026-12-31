@@ -407,13 +407,14 @@ func (a *App) aboutNotesFacts() page.Facts { return a.about.notes().Facts(newPag
 // just like on the What's new page.
 func (a *App) aboutListFacts(f page.Facts) domain.Facts {
 	facts := domain.Facts{
-		Page:         string(pageWhatsNew),
-		MajorMode:    "normal",
-		FocusedKind:  f.Focused.Kind,
-		FocusedID:    f.Focused.ID,
-		FocusedProps: nonEmptyProps(f.Focused, f.HasFocused),
-		HasFocus:     f.HasFocused,
-		Extra:        maps.Clone(f.Guards),
+		Page:             string(pageWhatsNew),
+		MajorMode:        "normal",
+		FocusedKind:      f.Focused.Kind,
+		FocusedID:        f.Focused.ID,
+		FocusedProps:     nonEmptyProps(f.Focused, f.HasFocused),
+		FocusedPropTypes: a.ui.nonEmptyPropTypes(f.Focused, f.HasFocused),
+		HasFocus:         f.HasFocused,
+		Extra:            maps.Clone(f.Guards),
 	}
 	if f.HasFocused {
 		if facts.Extra == nil {

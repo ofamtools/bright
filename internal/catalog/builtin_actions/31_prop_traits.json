@@ -1,0 +1,411 @@
+{
+  "actions": [
+    {
+      "id": "place.copy_path",
+      "noun": "place",
+      "verb": "copy_path",
+      "title": "Copy place path",
+      "description": "Copy the focused record's primary filesystem path (from its file, dir, or path schema properties) to the yank register and system clipboard.",
+      "tier": "atomic",
+      "mode": "minor.place",
+      "defaultKey": "y p",
+      "shortLabel": "path",
+      "when": "!changedFile",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "path",
+          "type": "path",
+          "description": "Optional explicit path override"
+        },
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional target yank register"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "place.copy_dirname",
+      "noun": "place",
+      "verb": "copy_dirname",
+      "title": "Copy place directory",
+      "description": "Copy the focused record's directory path (the directory itself if dir/cwd, or the parent folder of a file path) to the yank register and system clipboard.",
+      "tier": "atomic",
+      "mode": "minor.place",
+      "defaultKey": "y d",
+      "shortLabel": "dirname",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "path",
+          "type": "path",
+          "description": "Optional explicit path override"
+        },
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional target yank register"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "place.open",
+      "noun": "place",
+      "verb": "open",
+      "title": "Open place",
+      "description": "Open the focused record's primary filesystem path using the operating system default application.",
+      "tier": "atomic",
+      "mode": "minor.place",
+      "shortLabel": "open place",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "path",
+          "type": "path",
+          "description": "Optional explicit path override"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "place.reveal",
+      "noun": "place",
+      "verb": "reveal",
+      "title": "Reveal place in file manager",
+      "description": "Reveal the focused record's primary filesystem path in Finder or the OS file manager.",
+      "tier": "atomic",
+      "mode": "minor.place",
+      "shortLabel": "reveal place",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "path",
+          "type": "path",
+          "description": "Optional explicit path override"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "cwd.open_pane",
+      "noun": "cwd",
+      "verb": "open_pane",
+      "title": "Open pane in directory",
+      "description": "Spawn a new agent or shell pane in the focused record's working directory (cwd or primary dir property).",
+      "tier": "mid",
+      "mode": "minor.cwd",
+      "shortLabel": "open pane here",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "targetKind": "harness",
+          "name": "harness",
+          "type": "ref",
+          "description": "Optional agent harness (omit to open a shell pane when shell=true, or default harness)"
+        },
+        {
+          "name": "shell",
+          "type": "bool",
+          "description": "Open an interactive shell pane instead of an agent harness",
+          "default": false
+        },
+        {
+          "name": "prompt",
+          "type": "string",
+          "description": "Optional initial prompt for the spawned pane"
+        }
+      ],
+      "single": true,
+      "sends": true
+    },
+    {
+      "id": "branch.copy",
+      "noun": "branch",
+      "verb": "copy",
+      "title": "Copy git branch",
+      "description": "Copy the focused record's branch property to the yank register and system clipboard.",
+      "tier": "atomic",
+      "mode": "minor.branch",
+      "defaultKey": "y b",
+      "shortLabel": "branch",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional target yank register"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "commit.copy_sha",
+      "noun": "commit",
+      "verb": "copy_sha",
+      "title": "Copy commit SHA",
+      "description": "Copy the focused record's commit or headCommit SHA to the yank register and system clipboard.",
+      "tier": "atomic",
+      "mode": "minor.commit",
+      "defaultKey": "y s",
+      "shortLabel": "commit",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional target yank register"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "cmd.copy",
+      "noun": "cmd",
+      "verb": "copy",
+      "title": "Copy command",
+      "description": "Copy the focused record's primary command-typed property to the yank register and system clipboard.",
+      "tier": "atomic",
+      "mode": "minor.cmd",
+      "defaultKey": "y c",
+      "shortLabel": "command",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional target yank register"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "cmd.run_in_pane",
+      "noun": "cmd",
+      "verb": "run_in_pane",
+      "title": "Run command in pane",
+      "description": "Execute the focused record's primary command-typed property in a new interactive shell pane (using its cwd if present).",
+      "tier": "mid",
+      "mode": "minor.cmd",
+      "shortLabel": "run in pane",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory override"
+        }
+      ],
+      "single": true,
+      "sends": true
+    },
+    {
+      "id": "unread.toggle",
+      "noun": "unread",
+      "verb": "toggle",
+      "title": "Toggle read / unread",
+      "description": "Toggle or set the unread boolean property on any record declaring unread.",
+      "tier": "atomic",
+      "mode": "minor.unread",
+      "shortLabel": "toggle read",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "description": "Optional explicit unread state (omit to toggle)"
+        }
+      ]
+    },
+    {
+      "id": "enabled.toggle",
+      "noun": "enabled",
+      "verb": "toggle",
+      "title": "Toggle enabled",
+      "description": "Toggle or set the enabled boolean property on any record declaring enabled.",
+      "tier": "atomic",
+      "mode": "minor.enabled",
+      "shortLabel": "toggle enabled",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "description": "Optional explicit enabled state (omit to toggle)"
+        }
+      ]
+    },
+    {
+      "id": "pane_ref.open",
+      "noun": "pane_ref",
+      "verb": "open",
+      "title": "Open linked pane",
+      "description": "Jump to and focus the agent or shell pane referenced by the focused record's paneId property.",
+      "tier": "atomic",
+      "mode": "minor.pane_ref",
+      "shortLabel": "open pane",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID"
+        }
+      ],
+      "single": true
+    }
+  ]
+}

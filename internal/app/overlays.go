@@ -65,6 +65,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		inspFacts.FocusedKind = rec.Kind
 		inspFacts.FocusedID = rec.ID
 		inspFacts.FocusedProps = nonEmptyProps(rec, true)
+		inspFacts.FocusedPropTypes = a.ui.nonEmptyPropTypes(rec, true)
 		inspFacts.HasFocus = true
 		inspFacts.MinorModes = a.ui.minorModesForFacts(inspFacts)
 	}
@@ -308,7 +309,7 @@ func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
 		x = a.screen.DrawBadge(x, y, maxX, fmt.Sprintf("COUNT: %d", cnt), pal.Bg, pal.Cyan, true) + 1
 	}
 	if pending != "" {
-		x = a.screen.DrawBadge(x, y, maxX, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true) + 1
+		x = a.drawChordBadge(x, y, maxX, pending, pal, a.baseFacts()) + 1
 	}
 	if trigBadge != "" {
 		x = a.screen.DrawBadge(x, y, maxX, trigBadge, pal.Bg, pal.Violet, true) + 1

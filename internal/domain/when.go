@@ -7,7 +7,8 @@ import (
 )
 
 // EvalWhen evaluates a simple, pure-data guard expression over Facts.
-// Supports AND clauses separated by `&&`, `!flag`, `field==value`, `field!=value`, and `minor:<name>`.
+// Supports AND/OR clauses (`&&`, `||`), `!flag`, `field==value`, `field!=value`,
+// `minor:<name>`, `hasProp:<name>`, and `hasPropType:<type>`.
 func EvalWhen(expr string, facts Facts) bool {
 	expr = strings.TrimSpace(expr)
 	if expr == "" {
@@ -87,6 +88,9 @@ func factBool(name string, f Facts) bool {
 	}
 	if strings.HasPrefix(name, "hasProp:") {
 		return f.HasProp(strings.TrimPrefix(name, "hasProp:"))
+	}
+	if strings.HasPrefix(name, "hasPropType:") {
+		return f.HasPropType(strings.TrimPrefix(name, "hasPropType:"))
 	}
 	switch name {
 	case "dotFocused":

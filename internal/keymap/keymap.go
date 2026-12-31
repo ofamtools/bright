@@ -315,6 +315,37 @@ func (r *Resolver) Pending() string {
 	return strings.Join(r.pending, " ")
 }
 
+// PendingBindings returns the deduplicated, precedence-sorted active multi-key
+// bindings continuing prefix (or r.Pending() when prefix is empty), merging core
+// and trait minor-mode bindings in the same precedence order as ActiveBindings.
+func (r *Resolver) PendingBindings(prefix string, facts domain.Facts) []Binding {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if !r.hasTraits {
+		return fromLibBindings(r.core.PendingBindingsSource(prefix, domainFacts{f: facts}))
+	}
+	tokens := strings.Fields(prefix)
+	if len(tokens) == 0 {
+		tokens = r.pending
+	}
+	if len(tokens) == 0 {
+		return nil
+	}
+	norm := make([]string, len(tokens))
+	for i, tok := range tokens {
+		norm[i] = normalizeToken(tok)
+	}
+	wantPrefix := strings.Join(norm, " ") + " "
+	active := r.activeMergedLocked(facts)
+	var out []Binding
+	for _, b := range active {
+		if strings.HasPrefix(b.Key, wantPrefix) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
 func (r *Resolver) Feed(keyName string, facts domain.Facts) MatchResult {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -496,10 +527,11 @@ type domainFacts struct {
 	f domain.Facts
 }
 
-func (d domainFacts) FactMajorMode() string        { return d.f.MajorMode }
-func (d domainFacts) FactMinorModes() []string     { return d.f.MinorModes }
-func (d domainFacts) FactPage() string             { return d.f.Page }
-func (d domainFacts) FactHasProp(name string) bool { return d.f.HasProp(name) }
+func (d domainFacts) FactMajorMode() string                { return d.f.MajorMode }
+func (d domainFacts) FactMinorModes() []string             { return d.f.MinorModes }
+func (d domainFacts) FactPage() string                     { return d.f.Page }
+func (d domainFacts) FactHasProp(name string) bool         { return d.f.HasProp(name) }
+func (d domainFacts) FactHasPropType(propType string) bool { return d.f.HasPropType(propType) }
 func (d domainFacts) FactString(name string) string {
 	switch name {
 	case "page":
@@ -552,7 +584,7 @@ func (d domainFacts) FactFlag(name string) bool {
 func (d domainFacts) FactIsZero() bool {
 	f := d.f
 	return f.Page == "" && f.MajorMode == "" && len(f.MinorModes) == 0 &&
-		f.FocusedKind == "" && f.FocusedID == "" && len(f.FocusedProps) == 0 &&
+		f.FocusedKind == "" && f.FocusedID == "" && len(f.FocusedProps) == 0 && len(f.FocusedPropTypes) == 0 &&
 		!f.DotFocused && f.DotCount == 0 && f.DotKind == "" && f.DotID == "" &&
 		!f.HasFocus && !f.AtTop && !f.AtBottom && !f.Empty && !f.Filtering &&
 		!f.OverlayOpen && f.OverlayKind == "" && !f.LiveAttach && !f.TermVisible && len(f.Extra) == 0

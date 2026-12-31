@@ -309,6 +309,7 @@
     },
     "page": {
       "body": "markdown",
+      "command": "command",
       "newsAt": "datetime",
       "seenAt": "datetime",
       "tabClosedAt": "datetime"

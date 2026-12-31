@@ -386,6 +386,7 @@ func (a *App) tryFocusedDotMinorKey(keyName string) bool {
 	facts.FocusedID = dotRec.ID
 	facts.HasFocus = true
 	facts.FocusedProps = nonEmptyProps(dotRec, true)
+	facts.FocusedPropTypes = a.ui.nonEmptyPropTypes(dotRec, true)
 	facts.Extra = a.ui.withPlace(maps.Clone(facts.Extra), dotRec, nil)
 	facts.MinorModes = a.ui.minorModesForFacts(facts)
 	for _, b := range a.keymap.ActiveBindings(facts) {

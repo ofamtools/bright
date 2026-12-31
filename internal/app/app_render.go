@@ -324,8 +324,11 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	if a.ui.currentVimCount() > 0 {
 		x = a.screen.DrawBadge(x, y, sw, fmt.Sprintf("COUNT: %d", a.ui.currentVimCount()), pal.Bg, pal.Cyan, true) + 2
 	}
-	if pending := a.keymap.Pending(); pending != "" {
-		x = a.screen.DrawBadge(x, y, sw, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true) + 2
+	pending := a.keymap.Pending()
+	chordHintsShown := false
+	if pending != "" {
+		chordHintsShown = a.ui.settingBool("ui.chord_hints", true)
+		x = a.drawChordBadge(x, y, sw, pending, pal, facts) + 2
 	}
 	if a.ui.isLeaderPending() || a.cardModalLeader() {
 		x = a.screen.DrawBadge(x, y, sw, "LEADER "+a.ui.muxLeader()+" … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
@@ -354,6 +357,9 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawTruncated(x, y, sw/2, msg+"  │  ", fg, pal.Surface, vt.AttrBold)
 	}
 
+	if chordHintsShown {
+		return
+	}
 	hintsMode := a.ui.settingValue("ui.bottombar_hints", "contextual")
 	if hintsMode == "off" {
 		return
@@ -373,4 +379,48 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawText(x, y, sw-x, b.Key, keyFG, pal.Surface, vt.AttrBold)
 		x = a.screen.DrawText(x, y, sw-x, " "+a.bindingLabel(b)+"  ", pal.Muted, pal.Surface, 0)
 	}
+}
+
+// drawChordBadge renders the active pending-chord badge and, when ui.chord_hints is
+// enabled, live matching subkey continuations resolved from the active keymap.
+func (a *App) drawChordBadge(x, y, maxX int, pending string, pal render.Palette, facts domain.Facts) int {
+	x = a.screen.DrawBadge(x, y, maxX, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true)
+	if !a.ui.settingBool("ui.chord_hints", true) || x >= maxX-6 {
+		return x
+	}
+	matches := a.keymap.PendingBindings(pending, facts)
+	if len(matches) == 0 {
+		return x
+	}
+	x++ // space after badge
+	drawn := 0
+	for _, b := range matches {
+		rest := strings.TrimSpace(strings.TrimPrefix(b.Key, pending))
+		if rest == "" {
+			continue
+		}
+		lbl := a.bindingLabel(b)
+		if drawn > 0 {
+			sep := " · "
+			if x+runewidth.StringWidth(sep)+5 >= maxX {
+				break
+			}
+			x = a.screen.DrawTruncated(x, y, maxX-x, sep, pal.Muted, pal.Surface, 0)
+		}
+		keyCap := "[" + rest + "]"
+		capW := runewidth.StringWidth(keyCap)
+		if x+capW+2 >= maxX {
+			break
+		}
+		keyFG := pal.Accent
+		if strings.HasPrefix(b.Mode, "minor.") {
+			keyFG = pal.Amber
+		}
+		x = a.screen.DrawTruncated(x, y, maxX-x, keyCap, keyFG, pal.Surface, vt.AttrBold)
+		if lbl != "" && x+2 < maxX {
+			x = a.screen.DrawTruncated(x, y, maxX-x, " "+lbl, pal.Text, pal.Surface, 0)
+		}
+		drawn++
+	}
+	return x
 }

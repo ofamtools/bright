@@ -491,7 +491,7 @@
         },
         {
           "name": "command",
-          "type": "string"
+          "type": "command"
         },
         {
           "name": "cwd",
@@ -844,7 +844,7 @@
         },
         {
           "name": "command",
-          "type": "string"
+          "type": "command"
         },
         {
           "name": "expect",
@@ -1669,7 +1669,7 @@
         },
         {
           "name": "command",
-          "type": "string"
+          "type": "command"
         },
         {
           "name": "cwd",
@@ -2500,7 +2500,7 @@
         },
         {
           "name": "command",
-          "type": "string"
+          "type": "command"
         },
         {
           "name": "extensionId",
@@ -2612,7 +2612,7 @@
         },
         {
           "name": "command",
-          "type": "string"
+          "type": "command"
         },
         {
           "name": "status",
@@ -3659,7 +3659,7 @@
         },
         {
           "name": "command",
-          "type": "string"
+          "type": "command"
         },
         {
           "name": "description",

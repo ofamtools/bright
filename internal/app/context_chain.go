@@ -59,7 +59,7 @@ func (a *App) factsWithoutOverlay(facts domain.Facts) domain.Facts {
 	had := facts.MinorModes
 	place := facts
 	if place.Page == sideTabsPage { // the list has only its own mode, as in baseFacts
-		place.HasFocus, place.FocusedKind, place.FocusedID, place.FocusedProps = false, "", "", nil
+		place.HasFocus, place.FocusedKind, place.FocusedID, place.FocusedProps, place.FocusedPropTypes = false, "", "", nil, nil
 	} else if place.MajorMode == "normal" && !place.LiveAttach {
 		if here, ok := a.hostedFacts(); ok {
 			place.Extra = a.withCycleFacts(place.Extra, here)
@@ -114,6 +114,7 @@ func (a *App) baseOverlayActionItems(kind overlayKind, facts domain.Facts) []ove
 		evalFacts.FocusedKind = dot.Kind
 		evalFacts.FocusedID = dot.Ref.ID
 		evalFacts.FocusedProps = nonEmptyProps(target, targetOK)
+		evalFacts.FocusedPropTypes = a.ui.nonEmptyPropTypes(target, targetOK)
 		evalFacts.HasFocus = true
 		evalFacts.Extra = a.ui.withPlace(evalFacts.Extra, target, nil)
 		ownModes = a.ui.minorModesForFacts(evalFacts)

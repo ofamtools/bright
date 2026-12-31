@@ -550,16 +550,17 @@ func (a *App) baseFacts() domain.Facts {
 	dot, focused := a.dots.Focused()
 	f := domain.Facts{
 		DotFocused: focused, DotCount: a.dots.Count(), DotKind: dot.Kind, DotID: dot.Ref.ID,
-		Page:         string(a.ui.currentPage()),
-		MajorMode:    a.inputMode(),
-		FocusedKind:  rec.Kind,
-		FocusedID:    rec.ID,
-		FocusedProps: nonEmptyProps(rec, hasFocus),
-		HasFocus:     hasFocus,
-		OverlayOpen:  a.ui.hasOverlay(),
-		OverlayKind:  string(a.ui.currentOverlay()),
-		LiveAttach:   a.ui.inTerminal(),
-		Filtering:    a.searchBox().Text != "" || a.ui.isSearchEditing(),
+		Page:             string(a.ui.currentPage()),
+		MajorMode:        a.inputMode(),
+		FocusedKind:      rec.Kind,
+		FocusedID:        rec.ID,
+		FocusedProps:     nonEmptyProps(rec, hasFocus),
+		FocusedPropTypes: a.ui.nonEmptyPropTypes(rec, hasFocus),
+		HasFocus:         hasFocus,
+		OverlayOpen:      a.ui.hasOverlay(),
+		OverlayKind:      string(a.ui.currentOverlay()),
+		LiveAttach:       a.ui.inTerminal(),
+		Filtering:        a.searchBox().Text != "" || a.ui.isSearchEditing(),
 	}
 	if _, _, at := a.ui.tabRow(); at >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
@@ -588,6 +589,7 @@ func (a *App) baseFacts() domain.Facts {
 		list := f
 		list.HasFocus, list.FocusedKind, list.FocusedID = false, "", ""
 		list.FocusedProps = nil
+		list.FocusedPropTypes = nil
 		f.MinorModes = a.ui.minorModesForFacts(list)
 		return f
 	}
@@ -637,15 +639,16 @@ func clampIdx(idx, n int) int { return motion.Clamp(idx, n) }
 // minorModesOf returns the minor modes rec would have if it had the focus.
 func (a *App) minorModesOf(rec domain.Record) []string {
 	return a.ui.minorModesForFacts(domain.Facts{
-		Page:         string(a.ui.currentPage()),
-		MajorMode:    a.inputMode(),
-		FocusedKind:  rec.Kind,
-		FocusedID:    rec.ID,
-		FocusedProps: nonEmptyProps(rec, true),
-		HasFocus:     true,
-		OverlayOpen:  a.ui.hasOverlay(),
-		OverlayKind:  string(a.ui.currentOverlay()),
-		LiveAttach:   a.ui.inTerminal(),
+		Page:             string(a.ui.currentPage()),
+		MajorMode:        a.inputMode(),
+		FocusedKind:      rec.Kind,
+		FocusedID:        rec.ID,
+		FocusedProps:     nonEmptyProps(rec, true),
+		FocusedPropTypes: a.ui.nonEmptyPropTypes(rec, true),
+		HasFocus:         true,
+		OverlayOpen:      a.ui.hasOverlay(),
+		OverlayKind:      string(a.ui.currentOverlay()),
+		LiveAttach:       a.ui.inTerminal(),
 	})
 }
 
@@ -663,6 +666,47 @@ func nonEmptyProps(rec domain.Record, hasFocus bool) []string {
 			continue
 		}
 		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// nonEmptyPropTypes returns the sorted unique schema PropertyType strings for every
+// property declared on rec's NounSchema that carries a non-empty value on rec.
+func (u *uiState) nonEmptyPropTypes(rec domain.Record, hasFocus bool) []string {
+	if !hasFocus || rec.Kind == "" || len(rec.Props) == 0 {
+		return nil
+	}
+	sc := u.schemaFor(rec.Kind)
+	if len(sc.Properties) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool)
+	var out []string
+	add := func(pt string) {
+		if pt != "" && !seen[pt] {
+			seen[pt] = true
+			out = append(out, pt)
+		}
+	}
+	for _, ps := range sc.Properties {
+		v, ok := rec.Props[ps.Name]
+		if !ok || v == nil {
+			continue
+		}
+		if s, isStr := v.(string); isStr && strings.TrimSpace(s) == "" {
+			continue
+		}
+		if ss, isSlice := v.([]string); isSlice && len(ss) == 0 {
+			continue
+		}
+		if aa, isSlice := v.([]any); isSlice && len(aa) == 0 {
+			continue
+		}
+		add(string(ps.Type))
+		if ps.ListOf == domain.ListOfFolders {
+			add(string(domain.PropDir))
+		}
 	}
 	slices.Sort(out)
 	return out

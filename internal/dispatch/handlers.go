@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ofamtools/o-mdweb"
 	"github.com/ofamtools/o-mdweb/webauth"
 	"ofam.dev/mabuchii/internal/buildinfo"
 	"ofam.dev/mabuchii/internal/dispatch/cleanup"
@@ -87,6 +88,7 @@ func init() {
 		return d.dispatchSummaryAndServiceAction(d.forSender(ctx), actionID, args)
 	}, "service.create", "service.stop", "service.ask_stop", "summary.refresh", "summary.toggle_read", "summary.mark_read", "summary.dont_care", "summary.care", "today.sweep")
 	add((*Dispatcher).dispatchDailySessions, "report.daily_sessions", "pane.archive_done")
+	add((*Dispatcher).dispatchPropTraitAction, "place.copy_path", "place.copy_dirname", "place.open", "place.reveal", "cwd.open_pane", "branch.copy", "commit.copy_sha", "cmd.copy", "cmd.run_in_pane", "pane_ref.open")
 }
 
 func (d *Dispatcher) dispatchStageLog(ctx context.Context, id string, args map[string]any) (Result, error) {
@@ -418,26 +420,62 @@ func ReadClipboard() string {
 	return ""
 }
 
-// RecordCopyText returns the primary copyable text representation for any record.
-func RecordCopyText(rec domain.Record) string {
-	switch rec.Kind {
-	case "task":
-		return cmp.Or(rec.TaskBody(), rec.Title())
-	case "command":
-		return cmp.Or(rec.StringProp("command"), rec.Title())
-	case "snippet":
-		return cmp.Or(rec.StringProp("code"), rec.Title())
-	case "link", "pr", "service":
-		return cmp.Or(rec.StringProp("url"), rec.Title())
-	case "attachment", "document", "video", "file", "dir":
-		return cmp.Or(rec.StringProp("path"), rec.StringProp("body"), rec.Title())
-	case "question", "decision":
-		return cmp.Or(rec.StringProp("answer"), rec.StringProp("details"), rec.Title())
-	case "turn":
-		return cmp.Or(rec.StringProp("response"), rec.StringProp("prompt"), rec.Title())
-	default:
-		return cmp.Or(rec.StringProp("body"), rec.StringProp("value"), rec.Title())
+// RecordCopyText returns the primary copyable text representation for any record,
+// driven by optional NounSchema.CopyProp and schema property types before falling back
+// to canonical content properties and Title().
+func RecordCopyText(rec domain.Record, schemas ...domain.NounSchema) string {
+	if len(schemas) > 0 {
+		sc := schemas[0]
+		if cp := strings.TrimSpace(sc.CopyProp); cp != "" {
+			if v := strings.TrimSpace(rec.StringProp(cp)); v != "" {
+				return v
+			}
+		}
+		for _, wantTypes := range [][]domain.PropertyType{
+			{domain.PropURL},
+			{domain.PropCommand},
+			{domain.PropFile, domain.PropDir, domain.PropPath},
+			{domain.PropMarkdown},
+		} {
+			for _, ps := range sc.Properties {
+				if !slices.Contains(wantTypes, ps.Type) {
+					continue
+				}
+				// Only treat a place property as primary copy text when it is the noun's
+				// primary `path` property (so metadata like `cwd` or `transcriptPath` never
+				// overrides a task's body or a turn's response).
+				if ps.Type.IsPlace() && ps.Name != "path" {
+					continue
+				}
+				if v := strings.TrimSpace(rec.StringProp(ps.Name)); v != "" {
+					return v
+				}
+			}
+		}
 	}
+	for _, prop := range []string{"url", "command", "code", "path", "answer", "response", "body", "details", "prompt", "value"} {
+		if v := strings.TrimSpace(rec.StringProp(prop)); v != "" {
+			return v
+		}
+	}
+	return rec.Title()
+}
+
+// RecordMarkdownLink formats rec as a Markdown link [Title](url or mabu-web-url),
+// falling back to @path for local files when no web base URL is available, or [Title](kind:id).
+func RecordMarkdownLink(rec domain.Record, sc domain.NounSchema, webBaseURL string) string {
+	title := cmp.Or(strings.TrimSpace(rec.Title()), rec.Ref().String())
+	title = strings.NewReplacer("\r", " ", "\n", " ", "[", "(", "]", ")").Replace(title)
+	if u := strings.TrimSpace(rec.StringProp("url")); u != "" {
+		return fmt.Sprintf("[%s](%s)", title, u)
+	}
+	if p, isDir := primaryRecordPlace(rec, sc); p != "" {
+		if base := strings.TrimRight(strings.TrimSpace(webBaseURL), "/"); base != "" {
+			return fmt.Sprintf("[%s](%s%s)", title, base, mdweb.PathURL("/md", p, isDir))
+		}
+		return "@" + p
+	}
+	return fmt.Sprintf("[%s](%s)", title, rec.Ref())
 }
 
 // ValidateUIInput checks the catalog vocabulary for both interactive and headless calls.

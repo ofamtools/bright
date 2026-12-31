@@ -802,6 +802,171 @@
       "single": true
     },
     {
+      "id": "record.copy_title",
+      "noun": "record",
+      "verb": "copy_title",
+      "title": "Copy record title",
+      "description": "Copy the focused record's title to the yank register and system clipboard.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "y t",
+      "shortLabel": "title",
+      "when": "hasFocus",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional target yank register"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "record.copy_id",
+      "noun": "record",
+      "verb": "copy_id",
+      "title": "Copy record ID",
+      "description": "Copy the focused record's ID to the yank register and system clipboard.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "y i",
+      "shortLabel": "id",
+      "when": "hasFocus",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional target yank register"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "record.copy_ref",
+      "noun": "record",
+      "verb": "copy_ref",
+      "title": "Copy record ref",
+      "description": "Copy the focused record's kind:id reference to the yank register and system clipboard.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "y r",
+      "shortLabel": "ref",
+      "when": "hasFocus",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional target yank register"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "record.copy_markdown",
+      "noun": "record",
+      "verb": "copy_markdown",
+      "title": "Copy Markdown link",
+      "description": "Copy a Markdown link [Title](url or mabu-web-url) (or @path for local files when offline) to the yank register and system clipboard.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "y m",
+      "shortLabel": "markdown",
+      "when": "hasFocus",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional target yank register"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "record.copy_prop",
+      "noun": "record",
+      "verb": "copy_prop",
+      "title": "Copy record property",
+      "description": "Copy any property value from the focused record (or open an interactive property yank picker in TUI when prop is omitted).",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "y ?",
+      "shortLabel": "prop",
+      "when": "hasFocus",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "prop",
+          "type": "string",
+          "description": "Property name to copy (omit in TUI to pick from all non-empty properties)"
+        },
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional target yank register"
+        }
+      ],
+      "single": true
+    },
+    {
       "id": "record.paste",
       "noun": "record",
       "verb": "paste",
