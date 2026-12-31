@@ -244,7 +244,7 @@ func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.
 	defer os.RemoveAll(dir)
 	dbPath := filepath.Join(dir, "bright.db")
 	sockPath := filepath.Join(dir, "b.sock")
-	exe := stubProgram(t, "bright")
+	exe := stubProgram(t, "mabu")
 
 	stDaemon1, err := store.Open(dbPath)
 	if err != nil {

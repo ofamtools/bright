@@ -102,7 +102,7 @@ func codeOf(rel string) codeKind {
 	switch {
 	case dir == "internal/pipeline", dir == "internal/queue":
 		return engineCode
-	case dir == "internal/page/pipelines", dir == "internal/page/runs", dir == "internal/page/queues":
+	case dir == "internal/page/runs", dir == "internal/page/queues":
 		return pageCode
 	case slices.Contains([]string{"step_fields.go", "run_params.go", "answer_params.go"}, base):
 		return engineCode

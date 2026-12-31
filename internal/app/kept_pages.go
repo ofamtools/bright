@@ -70,7 +70,6 @@ func guarded(do func()) {
 }
 
 func (h *pageHost) page(id pageID) (page.Page, bool) {
-	id = h.standIn(id)
 	p, ok := h.pages[id]
 	if ok {
 		h.kept.wake(string(id), p)
@@ -105,7 +104,7 @@ func (h *pageHost) holdPages(parts map[string]json.RawMessage, see func() page.S
 
 // keepsPlace is whether a page comes back as it was. One that does not would come back empty.
 func (h *pageHost) keepsPlace(id pageID) bool {
-	_, ok := h.pages[h.standIn(id)].(page.Keeper)
+	_, ok := h.pages[id].(page.Keeper)
 	return ok
 }
 

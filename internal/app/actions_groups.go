@@ -1,91 +1,18 @@
 package app
 
 import (
-	"cmp"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/app/pickergroup"
 	"ofam.dev/mabuchii/internal/catalog"
-	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/picker"
 )
 
-type actionScopeHeader struct {
-	scope    keymap.Scope
-	title    string
-	subtitle string
-	cue      string
-	tone     string
-}
-
 func (a *App) actionsShowScopes(curOverlay overlayKind) bool {
 	return a.ui.settingBool("ui.actions_group_by_scope", true) &&
 		(curOverlay == overlayActions || a.ui.settingBool("ui.palette_contextual", false))
-}
-
-func relatedScopeSubtitle(run []overlayActionItem) string {
-	seen := make(map[string]bool, len(run))
-	var nouns []string
-	for _, e := range run {
-		noun := strings.TrimSpace(e.spec.Noun)
-		if noun == "" {
-			noun = keymap.ActionPrefix(e.spec.ID)
-		}
-		if noun != "" && !seen[noun] {
-			seen[noun] = true
-			nouns = append(nouns, noun)
-		}
-	}
-	if len(nouns) == 0 {
-		return "parent records"
-	}
-	return strings.Join(nouns, " · ")
-}
-
-func actionScopeMeta(scope keymap.Scope, run []overlayActionItem, facts domain.Facts, recHdr recordScopeHeader) actionScopeHeader {
-	switch scope {
-	case keymap.ScopeNoun:
-		return actionScopeHeader{
-			scope:    scope,
-			title:    cmp.Or(recHdr.line1, "Focused Record"),
-			subtitle: recHdr.line2,
-			cue:      "THIS RECORD",
-			tone:     cmp.Or(recHdr.tone, "amber"),
-		}
-	case keymap.ScopeRelated:
-		return actionScopeHeader{
-			scope:    scope,
-			title:    "Related",
-			subtitle: relatedScopeSubtitle(run),
-			cue:      "RELATED",
-			tone:     "violet",
-		}
-	case keymap.ScopePage:
-		return actionScopeHeader{
-			scope:    scope,
-			title:    cmp.Or(titleWords(facts.Page), "This Page"),
-			subtitle: facts.Page,
-			cue:      "THIS PAGE",
-			tone:     "blue",
-		}
-	case keymap.ScopeGlobal:
-		return actionScopeHeader{
-			scope:    scope,
-			title:    "Global",
-			subtitle: "anywhere",
-			cue:      "GLOBAL",
-			tone:     "emerald",
-		}
-	default:
-		return actionScopeHeader{
-			scope:    scope,
-			title:    "Other",
-			subtitle: "catalog",
-			cue:      "OTHER",
-			tone:     "muted",
-		}
-	}
 }
 
 func (a *App) commandPickerItems(kind overlayKind, specsByID map[string]catalog.ActionSpec) []picker.Item {
@@ -96,14 +23,21 @@ func (a *App) commandPickerItems(kind overlayKind, specsByID map[string]catalog.
 	keysFirst := a.ui.settingBool("ui.command_keys_first", true)
 	recHdr := a.focusedRecordScopeHeaderFor(kind, a.ui.currentPalette())
 
-	scopeMetas := make(map[keymap.Scope]actionScopeHeader, 5)
+	scopeMetas := make(map[keymap.Scope]pickergroup.ScopeHeader, 5)
 	if showScopes {
 		for i := 0; i < len(entries); {
 			j := i + 1
 			for j < len(entries) && entries[j].scope == entries[i].scope {
 				j++
 			}
-			scopeMetas[entries[i].scope] = actionScopeMeta(entries[i].scope, entries[i:j], facts, recHdr)
+			var relSpecs []catalog.ActionSpec
+			if entries[i].scope == keymap.ScopeRelated {
+				relSpecs = make([]catalog.ActionSpec, j-i)
+				for k := i; k < j; k++ {
+					relSpecs[k-i] = entries[k].spec
+				}
+			}
+			scopeMetas[entries[i].scope] = pickergroup.ActionScopeMeta(entries[i].scope, relSpecs, facts.Page, recHdr.line1, recHdr.line2, recHdr.tone)
 			i = j
 		}
 	}
@@ -136,10 +70,10 @@ func (a *App) commandPickerItems(kind overlayKind, specsByID map[string]catalog.
 		}
 		if showScopes {
 			meta := scopeMetas[e.scope]
-			it.Group = meta.title
-			it.GroupSubtitle = meta.subtitle
-			it.GroupRing = meta.cue
-			it.GroupTone = meta.tone
+			it.Group = meta.Title
+			it.GroupSubtitle = meta.Subtitle
+			it.GroupRing = meta.Cue
+			it.GroupTone = meta.Tone
 			it.SubGroup = keymap.ActionPrefix(sp.ID)
 			if keysFirst {
 				it.KeyCap = e.key

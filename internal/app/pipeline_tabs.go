@@ -7,12 +7,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-const (
-	pageLanes pageID = "lanes"
-	// pagePipelinesBefore is the page that had the lanes above the runs of one pipeline. It is
-	// drawn in the place of Pipelines while the setting is off.
-	pagePipelinesBefore pageID = "pipelines_before"
-)
+const pageLanes pageID = "lanes"
 
 // pipelineTabs are the tabs behind the number key of Pipelines. A setting says in which order they stand.
 var pipelineTabs = []workTab{
@@ -22,13 +17,9 @@ var pipelineTabs = []workTab{
 	{id: pageReleases, label: "Releases", setting: domain.ReleasesPageSetting},
 }
 
-func (u *uiState) pipelinesPageOn() bool { return u.settingBool(domain.PipelinesPageSetting, true) }
-func (u *uiState) lanesOwnPage() bool    { return u.settingBool(domain.LanesOwnPageSetting, true) }
+func (u *uiState) lanesOwnPage() bool { return u.settingBool(domain.LanesOwnPageSetting, true) }
 
 func (u *uiState) shownPipelineTabs() []workTab {
-	if !u.pipelinesPageOn() {
-		return nil
-	}
 	tabs := u.shownTabs(pipelineTabs, u.settingValue(domain.PipelinesTabsSetting, domain.DefaultPipelinesTabs))
 	return slices.DeleteFunc(tabs, func(t workTab) bool { return t.id == pageLanes && u.lanesOwnPage() })
 }

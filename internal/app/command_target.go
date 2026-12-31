@@ -142,7 +142,7 @@ func (a *App) recordByRef(ref domain.Ref) (domain.Record, bool) {
 // acts on neither, such as one that changes the page.
 func (a *App) commandTarget(sp catalog.ActionSpec) (target domain.Ref, asks string) {
 	rec, ok := a.focusedRecord()
-	if f := a.baseFacts(); f.OverlayKind == string(overlayActions) && f.DotFocused {
+	if a.ui.currentOverlay() == overlayActions && a.dots.HasFocus() {
 		rec, ok = a.dotActionTarget()
 	}
 	switch sp.ID {

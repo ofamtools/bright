@@ -111,7 +111,7 @@ func MorePages() []BuiltinPage {
 		{Token: "flat_branches", ID: "flat_branches", Title: "Branches", Icon: "⎇", Color: "cyan", Hint: "Inspect local and remote branches in a flat list with Local, Remote, and Both filters", Setting: FlatBranchesPageSetting},
 		{Token: "undo_tree", ID: "undo_tree", Title: "Undo tree", Icon: "⎇", Color: "violet", Hint: "Compare-style visual branching undo/redo tree: walk via LCA or undo/redo any single node", Setting: UndoTreePageSetting},
 		{Token: "sandbox", ID: "sandbox", Title: "Key Boxes", Icon: "⌨", Color: "cyan", Hint: "Interactive Key Boxes card grid, prefix budgets, open gaps, and live keypress capture"},
-		{Token: "my_questions", ID: "my_questions", Title: "My questions", Icon: "?", Color: "cyan", Hint: "What you asked, in your own words, with the answers (g Q)", Setting: DecisionsPageSetting},
+		{Token: "my_questions", ID: "my_questions", Title: "My questions", Icon: "?", Color: "cyan", Hint: "What you asked, in your own words, with the answers (g Q)"},
 	}
 }
 
@@ -193,11 +193,6 @@ func StandardMainPages(on func(setting string) bool) []BuiltinPage {
 func ListedPages(pins []string, on func(setting string) bool) (main, pinned []BuiltinPage) {
 	var last []BuiltinPage
 	main = StandardMainPages(on)
-	for i := range main {
-		if main[i].ID == "questions" && !on(DecisionsPageSetting) {
-			main[i].Title = "Questions"
-		}
-	}
 	// A displaced numbered page can still be brought into the list with a pin.
 	for _, p := range MainPages() {
 		if slices.Contains(pins, p.ID) && !slices.ContainsFunc(main, func(m BuiltinPage) bool { return p.ID == m.ID }) {
@@ -210,9 +205,6 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 			continue
 		}
 		shown := p.Setting == "" || on(p.Setting)
-		if p.ID == "lanes" && !on(PipelinesPageSetting) && !on(LanesOwnPageSetting) {
-			shown = false // the page as it was has the lanes above its runs
-		}
 		if p.ID == "coordination" && on(WorkPageSetting) {
 			p.Title = "Work"
 		}

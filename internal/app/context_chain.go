@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/app/pickergroup"
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
@@ -14,24 +15,7 @@ import (
 )
 
 func sortHelpGroup(rows []helpBindingItem, byMode bool) {
-	sort.SliceStable(rows, func(i, j int) bool {
-		bi, bj := rows[i].binding, rows[j].binding
-		if byMode && bi.Mode != bj.Mode {
-			return bi.Mode < bj.Mode
-		}
-		pi, pj := keymap.ActionPrefix(bi.Action), keymap.ActionPrefix(bj.Action)
-		if pi != pj {
-			return pi < pj
-		}
-		mi, mj := bi.Action == "ui.motion", bj.Action == "ui.motion"
-		if mi != mj {
-			return !mi
-		}
-		if bi.Action != bj.Action {
-			return bi.Action < bj.Action
-		}
-		return bi.Key < bj.Key
-	})
+	pickergroup.SortHelpRows(rows, func(it helpBindingItem) keymap.Binding { return it.binding }, byMode)
 }
 
 func sortBindingsByPrefix(rows []keymap.Binding) {

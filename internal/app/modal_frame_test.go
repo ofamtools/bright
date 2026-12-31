@@ -4,12 +4,10 @@ import (
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
-	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/render"
-	"ofam.dev/o-term/vt"
 )
 
 func TestCenteredModalBoxClampsAndCenters(t *testing.T) {
@@ -30,59 +28,6 @@ func TestCenteredModalBoxClampsAndCenters(t *testing.T) {
 	large := centeredModalBox(bounds, 120, 120)
 	if large.W != 133 || large.H != 38 {
 		t.Fatalf("max clamp = %+v, want 133x38", large)
-	}
-}
-
-func TestModalFrameDimBackdropOnlyDimsOutsideBox(t *testing.T) {
-	scr := render.NewScreen(40, 14)
-	pal := render.DefaultPalette()
-	scr.Clear(pal.Bg)
-	bounds := render.Rect{X: 0, Y: 0, W: 40, H: 14}
-	scr.FillRect(bounds, 'x', pal.Text, pal.Bg, 0)
-
-	box := render.Rect{X: 8, Y: 3, W: 24, H: 8}
-	f := newModalFrame(scr, box, pal)
-	f.dimBackdrop(bounds)
-	f.drawBox(pal.Focus)
-	f.drawTitle("Modal Title", 0)
-	f.drawFooter("esc close")
-
-	if scr.CellAt(2, 1).Attrs&vt.AttrDim == 0 {
-		t.Fatalf("expected outside cell (2,1) to have AttrDim, got %+v", scr.CellAt(2, 1))
-	}
-	if scr.CellAt(box.X+2, box.Y+1).Attrs&vt.AttrDim != 0 {
-		t.Fatalf("expected inside modal title cell not to be dimmed, got %+v", scr.CellAt(box.X+2, box.Y+1))
-	}
-}
-
-func TestModalTrapKeyIsolatesBracketsAndTwoStepEsc(t *testing.T) {
-	for _, k := range []string{"[", "]"} {
-		if !modalIsolatedKey(k) {
-			t.Fatalf("expected %q to be isolated", k)
-		}
-		left, closed := false, false
-		if !modalTrapKey(keymap.Key{Name: k}, false, func() { left = true }, func() { closed = true }) {
-			t.Fatalf("expected modalTrapKey to consume %q", k)
-		}
-		if left || closed {
-			t.Fatalf("trapping %q must not leave insert or close modal", k)
-		}
-	}
-
-	left, closed := false, false
-	if !modalTrapKey(keymap.Key{Name: "esc"}, true, func() { left = true }, func() { closed = true }) {
-		t.Fatal("expected esc in insert mode to be consumed")
-	}
-	if !left || closed {
-		t.Fatalf("esc in insert mode: left=%v closed=%v, want left=true closed=false", left, closed)
-	}
-
-	left, closed = false, false
-	if !modalTrapKey(keymap.Key{Name: "esc"}, false, func() { left = true }, func() { closed = true }) {
-		t.Fatal("expected esc in normal mode to be consumed")
-	}
-	if left || !closed {
-		t.Fatalf("esc in normal mode: left=%v closed=%v, want left=false closed=true", left, closed)
 	}
 }
 

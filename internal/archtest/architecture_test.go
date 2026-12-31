@@ -99,16 +99,18 @@ func TestSurfaceParity(t *testing.T) {
 
 // TestPageSwitchBindingHygiene ensures `[` and `]` remain bound to page switching
 // globally and in normal/noun modes, while allowing guarded page-subsurface bindings
-// (such as `by_pane` terminal-drawer copy mode `[` when `side==terminal`).
+// (such as `by_pane` terminal-drawer copy mode `[` when `side==terminal`) and the
+// guarded universal view-cycling trait (`minor.trait.views` when `hasViews==true`).
 func TestPageSwitchBindingHygiene(t *testing.T) {
 	cat := catalog.NewDefault()
 	res := keymap.NewResolver(cat, nil)
 	for _, b := range res.AllBindings() {
 		guardedPageSubsurface := strings.HasPrefix(b.Mode, "minor.page.") && strings.TrimSpace(b.When) != ""
-		if b.Key == "[" && b.Action != "ui.page.prev" && !guardedPageSubsurface {
+		guardedViewsTrait := b.Mode == "minor.trait.views" && b.Action == "ui.view.cycle" && strings.TrimSpace(b.When) != ""
+		if b.Key == "[" && b.Action != "ui.page.prev" && !guardedPageSubsurface && !guardedViewsTrait {
 			t.Errorf("`[` bound to %q in mode %q instead of ui.page.prev", b.Action, b.Mode)
 		}
-		if b.Key == "]" && b.Action != "ui.page.next" && !guardedPageSubsurface {
+		if b.Key == "]" && b.Action != "ui.page.next" && !guardedPageSubsurface && !guardedViewsTrait {
 			t.Errorf("`]` bound to %q in mode %q instead of ui.page.next", b.Action, b.Mode)
 		}
 		if len(b.Key) > 0 && b.Key[0] == '\\' {

@@ -5,10 +5,6 @@ import (
 	"strings"
 )
 
-// PipelinesPageSetting off brings the page back that had a tab per pipeline, with the lanes on
-// top of its runs.
-const PipelinesPageSetting = "ui.pipelines_page"
-
 // LanesOwnPageSetting keeps Lanes as its own page in the navigation rail and page picker.
 // Off: Lanes returns as a tab inside Pipelines.
 const LanesOwnPageSetting = "ui.lanes_own_page"

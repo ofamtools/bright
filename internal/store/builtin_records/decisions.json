@@ -205,16 +205,6 @@
       "title": "Collect Questions From the Screen",
       "value": false,
       "valueType": "bool"
-    },
-    "ui.decisions_page": {
-      "category": "navigation",
-      "description": "What agents ask you is on the Decisions page (8), what you asked is on the My questions page (g Q). Off: both are on the one Questions page (8), as before.",
-      "pages": [
-        "questions"
-      ],
-      "title": "Decisions and My Questions Pages",
-      "value": true,
-      "valueType": "bool"
     }
   }
 }

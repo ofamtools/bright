@@ -144,7 +144,7 @@ func (u *uiState) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 	case pageWhatsNew:
 		return aux, u.whatsNewInNavigation()
 	case pageMyQuestions:
-		return aux, u.decisionsPageOn()
+		return aux, true
 	case pageByPane:
 		return aux, u.byPaneInNavigation()
 	case pagePulls:
@@ -167,7 +167,7 @@ func (u *uiState) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 	case pageHelpers:
 		return aux, u.helpersInNavigation()
 	case pageLanes:
-		return aux, u.lanesOwnPage() || u.pipelinesPageOn()
+		return aux, true
 	case pageReleases:
 		return aux, u.releasesInNavigation()
 	case pageReleaseTiming:

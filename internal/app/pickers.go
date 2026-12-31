@@ -226,12 +226,10 @@ func (a *App) openPageJumpPicker() {
 		})
 	}
 	items = append(items, a.search.workPickerItems()...)
-	if a.ui.decisionsPageOn() {
-		items = append(items, picker.Item{
-			ID: "page:" + string(pageMyQuestions), Label: "? My questions (What You Asked)", Badge: "g Q",
-			Detail: "Your questions in your own words, with the answers", Color: "cyan",
-		})
-	}
+	items = append(items, picker.Item{
+		ID: "page:" + string(pageMyQuestions), Label: "? My questions (What You Asked)", Badge: "g Q",
+		Detail: "Your questions in your own words, with the answers", Color: "cyan",
+	})
 	if a.ui.pullsInNavigation() {
 		items = append(items, picker.Item{
 			ID: "page:" + string(pagePulls), Label: "⑂ Pull requests (Yours and To Review)", Badge: "g h",

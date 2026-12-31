@@ -162,9 +162,6 @@ var runCountNouns = append([]string{"run", "pipeline", "release", "release_part"
 // runsThatNeedYou is the badge beside Pipelines. Time alone can make a
 // run silent, and a queue entry can need attention even before the first run.
 func (a *App) runsThatNeedYou() int {
-	if !a.ui.pipelinesPageOn() {
-		return 0
-	}
 	s := newPageSnapshot(a)
 	a.followedRuns()
 	key := runCountKey{

@@ -40,13 +40,11 @@ import (
 	"ofam.dev/mabuchii/internal/page/nouns"
 	"ofam.dev/mabuchii/internal/page/onerelease"
 	"ofam.dev/mabuchii/internal/page/pages"
-	"ofam.dev/mabuchii/internal/page/pipelines"
 	"ofam.dev/mabuchii/internal/page/project"
 	"ofam.dev/mabuchii/internal/page/prompts"
 	"ofam.dev/mabuchii/internal/page/prs"
 	"ofam.dev/mabuchii/internal/page/pull"
 	"ofam.dev/mabuchii/internal/page/qareview"
-	"ofam.dev/mabuchii/internal/page/questions"
 	"ofam.dev/mabuchii/internal/page/queues"
 	"ofam.dev/mabuchii/internal/page/releases"
 	"ofam.dev/mabuchii/internal/page/releasetiming"
@@ -79,7 +77,6 @@ type pageHost struct {
 	modalKeys map[overlayKind][]page.Key
 	first     map[pageID]bool // pages whose keys win over the shell's
 	specs     map[pageID]page.Spec
-	standIn   func(pageID) pageID // the page that is drawn under this ID
 	queues    queuesHost
 	kept      keptPages
 }
@@ -88,7 +85,6 @@ func newPageHost(comp *composer.Box) *pageHost {
 	h := &pageHost{
 		pages: map[pageID]page.Page{}, keys: map[pageID][]page.Key{}, first: map[pageID]bool{}, specs: map[pageID]page.Spec{},
 		modals: map[overlayKind]page.Page{}, modalKeys: map[overlayKind][]page.Key{},
-		standIn: func(id pageID) pageID { return id },
 	}
 	focusPage, summaryModal := focus.Specs()
 	todayPage, todayModal := today.Specs()
@@ -138,7 +134,6 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageHelpers:       helpers.Spec(),
 		pageResult:        result.Spec(),
 		pageMyQuestions:   minePage,
-		pageAsksBefore:    questions.Spec(),
 		pageSystem:        system.Spec(),
 		pageUsage:         usage.Spec(),
 		pageAudio:         audio.Spec(),
@@ -154,8 +149,6 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageQAReview:      qareview.Spec(),
 		pageAgentTasks:    agenttasks.Spec(),
 		pageProject:       project.Spec(),
-
-		pagePipelinesBefore: pipelines.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id], h.specs[id] = spec.New(), spec.Keys, spec.KeysFirst, spec
 	}
@@ -191,17 +184,14 @@ func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
 	return h.standingModal(kind)
 }
 
-// drawInstead sets which page takes the place of another one.
-func (h *pageHost) drawInstead(standIn func(pageID) pageID) { h.standIn = standIn }
+// spec is what the page was registered with.
+func (h *pageHost) spec(id pageID) page.Spec { return h.specs[id] }
 
-// spec is what the page that is drawn under this ID was registered with.
-func (h *pageHost) spec(id pageID) page.Spec { return h.specs[h.standIn(id)] }
-
-func (h *pageHost) keysFirst(id pageID) bool { return h.first[h.standIn(id)] }
+func (h *pageHost) keysFirst(id pageID) bool { return h.first[id] }
 
 // key finds the page's own key whose guard holds.
 func (h *pageHost) key(id pageID, name, mode string, guards map[string]string) (page.Key, bool) {
-	return matchKey(h.keys[h.standIn(id)], name, mode, guards)
+	return matchKey(h.keys[id], name, mode, guards)
 }
 
 // activeKeys returns the page's own keys whose guard holds in mode, first match per key name.
@@ -209,7 +199,7 @@ func (h *pageHost) activeKeys(id pageID, mode string, guards map[string]string) 
 	facts := domain.Facts{Extra: guards}
 	seen := map[string]bool{}
 	var out []page.Key
-	for _, k := range h.keys[h.standIn(id)] {
+	for _, k := range h.keys[id] {
 		if k.Mode != mode || seen[k.Name] || !keymap.EvalWhen(k.When, facts) {
 			continue
 		}
@@ -690,7 +680,7 @@ func (a *App) pageKey(name, mode string) bool {
 		return false
 	}
 	if mode == "normal" {
-		switch a.pageMinorOverride(a.ui.standIn(a.ui.currentPage()), name, a.baseFacts) {
+		switch a.pageMinorOverride(a.ui.currentPage(), name, a.baseFacts) {
 		case pageMinorEnabled:
 			return false // yield to minor.page.<id> store binding in keymap resolver
 		case pageMinorDisabled:

@@ -73,6 +73,8 @@ func (p *keyPick) consider(key string, custom bool, priority int) {
 	}
 }
 
+func (p keyPick) value() string { return p.key }
+
 func formatKeycap(raw string) string {
 	k := page.CompactKey(raw)
 	if k == "backtab" {
@@ -168,14 +170,14 @@ func ResolveToolbarKeys(s page.Snapshot) ToolbarKeys {
 		}
 	}
 	return ToolbarKeys{
-		TabNext:    formatKeycap(tabNext.key),
-		TabPrev:    formatKeycap(tabPrev.key),
-		ViewPrev:   formatKeycap(viewPrev.key),
-		ViewNext:   formatKeycap(viewNext.key),
-		FilterKey:  formatKeycap(filterKey.key),
-		SimModeKey: formatKeycap(simMode.key),
-		SimPageKey: formatKeycap(simPage.key),
-		SimNounKey: formatKeycap(simNoun.key),
+		TabNext:    formatKeycap(tabNext.value()),
+		TabPrev:    formatKeycap(tabPrev.value()),
+		ViewPrev:   formatKeycap(viewPrev.value()),
+		ViewNext:   formatKeycap(viewNext.value()),
+		FilterKey:  formatKeycap(filterKey.value()),
+		SimModeKey: formatKeycap(simMode.value()),
+		SimPageKey: formatKeycap(simPage.value()),
+		SimNounKey: formatKeycap(simNoun.value()),
 	}
 }
 

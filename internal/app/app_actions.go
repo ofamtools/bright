@@ -20,7 +20,6 @@ import (
 	"ofam.dev/mabuchii/internal/page/data"
 	"ofam.dev/mabuchii/internal/page/input"
 	"ofam.dev/mabuchii/internal/page/picker"
-	"ofam.dev/mabuchii/internal/page/pipelines"
 	"ofam.dev/mabuchii/internal/page/sandbox"
 	"ofam.dev/mabuchii/internal/page/show"
 	"ofam.dev/mabuchii/internal/page/tasks"
@@ -322,7 +321,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.openSpawnDialog()
 			return
 		} else if a.ui.onPage(pagePipelines) {
-			a.tellShown(pipelines.AddStep())
+			a.tellShown(page.Command{Name: "add"})
 			return
 		}
 		a.createForm(kind)
@@ -507,7 +506,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		if id := domain.FormatValue(args["id"]); id != "" {
 			for i, pl := range a.ui.listOf("pipeline") {
 				if pl.ID == id {
-					a.openHostedPage(pagePipelines, pipelines.Switch(i))
+					a.openHostedPage(pagePipelines, page.Command{Name: "pipeline", N: i})
 					a.ui.setStatus("Pipeline -> "+pl.Title(), false)
 					return
 				}

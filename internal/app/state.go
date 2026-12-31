@@ -535,7 +535,7 @@ func (a *App) baseFacts() domain.Facts {
 	dot, focused := a.dots.Focused()
 	f := domain.Facts{
 		DotFocused: focused, DotCount: a.dots.Count(), DotKind: dot.Kind, DotID: dot.Ref.ID,
-		Page:         string(a.ui.standIn(a.ui.currentPage())),
+		Page:         string(a.ui.currentPage()),
 		MajorMode:    a.inputMode(),
 		FocusedKind:  rec.Kind,
 		FocusedID:    rec.ID,
@@ -622,7 +622,7 @@ func clampIdx(idx, n int) int { return motion.Clamp(idx, n) }
 // minorModesOf returns the minor modes rec would have if it had the focus.
 func (a *App) minorModesOf(rec domain.Record) []string {
 	return a.ui.minorModesForFacts(domain.Facts{
-		Page:         string(a.ui.standIn(a.ui.currentPage())),
+		Page:         string(a.ui.currentPage()),
 		MajorMode:    a.inputMode(),
 		FocusedKind:  rec.Kind,
 		FocusedID:    rec.ID,

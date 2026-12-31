@@ -210,7 +210,6 @@ func New(opts Options) *App {
 	a.ui.lists().showFrom(a.reads.shown())
 	a.share()
 	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
-	a.hosted.drawInstead(a.standIn)
 	a.ui.onLeaveTool(a.leaveTool)
 	if opts.Notice != "" {
 		a.setStatus(opts.Notice, true)

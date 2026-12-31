@@ -7,7 +7,6 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/composer"
-	"ofam.dev/mabuchii/internal/page/questions"
 )
 
 type feedRequest struct {
@@ -56,7 +55,7 @@ func (p *Page) refreshProjection(s page.Snapshot) {
 			}
 			return clamp(work.paneTurnIdx[id], len(group))
 		})
-		work.openQuestions = questions.UnreadDecisionCount(frozen)
+		work.openQuestions = unreadDecisionCount(frozen)
 		work.reading = work.readSignals(frozen)
 		ready <- work
 	}) {
@@ -87,7 +86,17 @@ func (p *Page) questionCount(s page.Snapshot) int {
 	if _, ok := page.Background(s); ok {
 		return p.openQuestions
 	}
-	return questions.UnreadDecisionCount(s)
+	return unreadDecisionCount(s)
+}
+
+func unreadDecisionCount(s page.Snapshot) int {
+	n := 0
+	for q := range page.Asks(s) {
+		if domain.NeedsAnswer(q) {
+			n++
+		}
+	}
+	return n
 }
 
 func (r feedRequest) sameView(other feedRequest) bool {

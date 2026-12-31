@@ -430,11 +430,11 @@ func TestHubActionsOnEverySurface(t *testing.T) {
 	}
 	for _, tc := range []struct{ verb, mode, key, when, params string }{
 		{"send_prompt", "minor.task", "", "", "id:ref:task! text:string:! paneId:ref:pane harness:ref:harness spawnNew:bool:"},
-		{"hub_compose", "normal", "m", "page==tasks", ""},
-		{"hub_pick_target", "normal", "W", "page==tasks", "paneId:ref:pane"},
-		{"hub_cycle_view", "normal", "alt+v", "page==tasks", "view:string:=all,active,needs_you,done"},
-		{"hub_cycle_tab", "normal", "alt+t", "page==tasks", "tab:string:=" + strings.ReplaceAll(hubTabs, " ", ",")},
-		{"hub_toggle_split", "normal", "g H", "page==tasks", ""},
+		{"hub_compose", "minor.page.tasks", "m", "", ""},
+		{"hub_pick_target", "minor.page.tasks", "W", "", "paneId:ref:pane"},
+		{"hub_cycle_view", "minor.page.tasks", "alt+v", "", "view:string:"},
+		{"hub_cycle_tab", "minor.page.tasks", "alt+t", "", "tab:string:=" + strings.ReplaceAll(hubTabs, " ", ",")},
+		{"hub_toggle_split", "minor.page.tasks", "g H", "", ""},
 	} {
 		id := "task." + tc.verb
 		sp, ok := cat.FindByNounVerb("task", tc.verb)

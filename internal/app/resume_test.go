@@ -83,7 +83,7 @@ func TestEveryPageComesBackAfterAnUpdate(t *testing.T) {
 	a := demoWindow(t)
 	kept := 0
 	for id := range a.hosted.pages {
-		if id == pageAsksBefore || id == pagePipelinesBefore || !a.hosted.keepsPlace(id) {
+		if !a.hosted.keepsPlace(id) {
 			continue
 		}
 		kept++

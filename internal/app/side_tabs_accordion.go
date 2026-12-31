@@ -205,7 +205,7 @@ func (a *App) markPaneRead(paneID string) {
 
 func (a *App) workOrPipelineSideNav(pid pageID) page.SideNav {
 	switch pid {
-	case pagePipelines, pagePipelinesBefore, pageLanes, pageHelpers, pageReleases:
+	case pagePipelines, pageLanes, pageHelpers, pageReleases:
 		items := a.pipelineSideNavItems(pid)
 		if len(items) == 0 {
 			return page.SideNav{}
@@ -270,7 +270,7 @@ func (a *App) pipelineSideNavItems(pid pageID) []page.SideNavItem {
 		if !e.enabled {
 			continue
 		}
-		active := pid == e.id || (e.id == pagePipelines && pid == pagePipelinesBefore)
+		active := pid == e.id
 		items = append(items, page.SideNavItem{
 			ID:     "pipe:" + string(e.id),
 			Label:  e.label,

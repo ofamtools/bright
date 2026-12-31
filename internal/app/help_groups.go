@@ -3,10 +3,9 @@ package app
 import (
 	"cmp"
 	"fmt"
-	"sort"
 	"strings"
-	"unicode"
 
+	"ofam.dev/mabuchii/internal/app/pickergroup"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
@@ -14,67 +13,15 @@ import (
 	"ofam.dev/mabuchii/internal/render"
 )
 
-// helpModeRing orders mode groups in exact ContextChain precedence order:
-// focused live/dot -> active noun minor modes -> sub-page minor modes ->
-// page minor mode -> trait minor modes -> active major mode -> global -> other major modes.
-type helpModeRing uint8
-
-const (
-	helpRingFocused helpModeRing = iota
-	helpRingNoun
-	helpRingSubPage
-	helpRingPage
-	helpRingTrait
-	helpRingMajor
-	helpRingGlobal
-	helpRingOther
-)
+type helpModeRing = pickergroup.HelpRing
 
 type helpModeGroupKey struct {
 	ring helpModeRing
 	mode string
 }
 
-type helpModeGroup struct {
-	key  helpModeGroupKey
-	rows []helpBindingItem
-}
-
 func classifyHelpBinding(b keymap.Binding, baseFacts domain.Facts, other bool) (helpModeRing, string, keymap.Scope) {
-	major := cmp.Or(strings.TrimSpace(baseFacts.MajorMode), "normal")
-	mode := strings.TrimSpace(b.Mode)
-	if mode == "" {
-		mode = major
-	}
-	if other {
-		return helpRingOther, mode, keymap.ScopeOther
-	}
-	sc := keymap.BindingScope(b)
-	switch {
-	case mode == "minor.pane.live":
-		return helpRingFocused, mode, keymap.ScopeNoun
-	case keymap.IsSubPageMinorMode(mode):
-		return helpRingSubPage, mode, keymap.ScopePage
-	case keymap.IsPageMinorMode(mode):
-		return helpRingPage, mode, keymap.ScopePage
-	case keymap.IsTraitMinorMode(mode):
-		return helpRingTrait, mode, keymap.ScopePage
-	case strings.HasPrefix(mode, "minor."):
-		return helpRingNoun, mode, keymap.ScopeNoun
-	case sc == keymap.ScopeNoun:
-		return helpRingFocused, "dot", keymap.ScopeNoun
-	case sc == keymap.ScopePage:
-		if baseFacts.Page != "" {
-			return helpRingPage, "minor.page." + baseFacts.Page, keymap.ScopePage
-		}
-		return helpRingPage, mode, keymap.ScopePage
-	case mode == "global":
-		return helpRingGlobal, "global", keymap.ScopeGlobal
-	case mode == major:
-		return helpRingMajor, mode, keymap.ScopeGlobal
-	default:
-		return helpRingOther, mode, keymap.ScopeOther
-	}
+	return pickergroup.ClassifyHelpBinding(b, baseFacts, other)
 }
 
 func (a *App) modePriorities() map[string]int {
@@ -87,51 +34,10 @@ func (a *App) modePriorities() map[string]int {
 }
 
 func groupHelpEntriesByMode(items []helpBindingItem, activeMinors []string, priorities map[string]int) []helpBindingItem {
-	minorRank := make(map[string]int, len(activeMinors))
-	for i, m := range activeMinors {
-		if _, ok := minorRank[m]; !ok {
-			minorRank[m] = i
-		}
-	}
-
-	byKey := make(map[helpModeGroupKey]int)
-	var groups []helpModeGroup
-	for _, it := range items {
-		k := helpModeGroupKey{ring: it.ring, mode: it.mode}
-		idx, ok := byKey[k]
-		if !ok {
-			idx = len(groups)
-			byKey[k] = idx
-			groups = append(groups, helpModeGroup{key: k})
-		}
-		groups[idx].rows = append(groups[idx].rows, it)
-	}
-
-	sort.SliceStable(groups, func(i, j int) bool {
-		gi, gj := groups[i].key, groups[j].key
-		if gi.ring != gj.ring {
-			return gi.ring < gj.ring
-		}
-		ri, oki := minorRank[gi.mode]
-		rj, okj := minorRank[gj.mode]
-		if oki != okj {
-			return oki
-		}
-		if oki && ri != rj {
-			return ri < rj
-		}
-		if pi, pj := priorities[gi.mode], priorities[gj.mode]; pi != pj {
-			return pi > pj
-		}
-		return gi.mode < gj.mode
-	})
-
-	out := make([]helpBindingItem, 0, len(items))
-	for i := range groups {
-		sortHelpGroup(groups[i].rows, false)
-		out = append(out, groups[i].rows...)
-	}
-	return out
+	return pickergroup.GroupHelpByMode(items, activeMinors, priorities,
+		func(it helpBindingItem) (helpModeRing, string) { return it.ring, it.mode },
+		func(it helpBindingItem) keymap.Binding { return it.binding },
+	)
 }
 
 func (a *App) helpModeTitle(modeID string) string {
@@ -142,88 +48,7 @@ func (a *App) helpModeTitle(modeID string) string {
 			}
 		}
 	}
-	return formatHelpModeTitle(modeID)
-}
-
-func formatHelpModeTitle(modeID string) string {
-	switch modeID {
-	case "", "normal":
-		return "Normal Mode"
-	case "global":
-		return "Global"
-	case "insert":
-		return "Insert Mode"
-	case "picker":
-		return "Picker Mode"
-	case "terminal":
-		return "Terminal Mode"
-	case "search":
-		return "Search Mode"
-	case "dot":
-		return "Focused Dot"
-	}
-	if rest, ok := strings.CutPrefix(modeID, "minor.trait."); ok {
-		return titleWords(rest) + " Trait Mode"
-	}
-	if rest, ok := strings.CutPrefix(modeID, "minor.page."); ok {
-		if pg, reg, hasSub := strings.Cut(rest, "."); hasSub {
-			return titleWords(pg) + " " + titleWords(reg) + " Mode"
-		}
-		return titleWords(rest) + " Page Mode"
-	}
-	if rest, ok := strings.CutPrefix(modeID, "minor."); ok {
-		return titleWords(rest) + " Mode"
-	}
-	return titleWords(modeID) + " Mode"
-}
-
-func titleWords(raw string) string {
-	parts := strings.FieldsFunc(raw, func(r rune) bool {
-		return r == '_' || r == '-' || r == '.' || unicode.IsSpace(r)
-	})
-	for i, p := range parts {
-		if p == "" {
-			continue
-		}
-		runes := []rune(p)
-		runes[0] = unicode.ToUpper(runes[0])
-		parts[i] = string(runes)
-	}
-	return strings.Join(parts, " ")
-}
-
-func helpRingStyle(ring helpModeRing) (cue, tone string) {
-	switch ring {
-	case helpRingFocused:
-		return "THIS RECORD", "amber"
-	case helpRingNoun:
-		return "THIS RECORD", "cyan"
-	case helpRingSubPage:
-		return "SUB-PAGE", "violet"
-	case helpRingPage:
-		return "THIS PAGE", "blue"
-	case helpRingTrait:
-		return "TRAIT", "emerald"
-	case helpRingMajor:
-		return "MAJOR", "cyan"
-	case helpRingGlobal:
-		return "GLOBAL", "blue"
-	default:
-		return "OTHER", "muted"
-	}
-}
-
-func helpCoarseScopeTone(scope keymap.Scope) string {
-	switch scope {
-	case keymap.ScopeNoun:
-		return "amber"
-	case keymap.ScopePage:
-		return "blue"
-	case keymap.ScopeGlobal:
-		return "emerald"
-	default:
-		return "muted"
-	}
+	return pickergroup.FormatHelpModeTitle(modeID)
 }
 
 func (a *App) helpContextSubtitle(facts domain.Facts) string {
@@ -277,7 +102,7 @@ func (a *App) helpPickerItems() []picker.Item {
 			PreviewBody: desc,
 		}
 		if groupByMode {
-			cue, tone := helpRingStyle(e.ring)
+			cue, tone := pickergroup.HelpRingStyle(e.ring)
 			sub := e.mode
 			if hasFirstNoun && e.ring == firstNounKey.ring && e.mode == firstNounKey.mode {
 				if sub != "" {
@@ -299,7 +124,7 @@ func (a *App) helpPickerItems() []picker.Item {
 			it.GroupTone = tone
 		} else {
 			it.Badge = strings.ToUpper(scopeLabel)
-			it.Color = helpCoarseScopeTone(e.scope)
+			it.Color = pickergroup.HelpCoarseScopeTone(e.scope)
 			it.Label = fmt.Sprintf("%-9s %s", b.Key, b.Action)
 			it.Detail = fmt.Sprintf("[%s] %s", b.Mode, lbl)
 		}

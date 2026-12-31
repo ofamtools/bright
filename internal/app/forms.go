@@ -19,7 +19,6 @@ import (
 	"ofam.dev/mabuchii/internal/page/form/entries"
 	"ofam.dev/mabuchii/internal/page/form/ruleform"
 	"ofam.dev/mabuchii/internal/page/picker"
-	"ofam.dev/mabuchii/internal/page/questions"
 	"ofam.dev/mabuchii/internal/page/tasks"
 )
 
@@ -445,7 +444,7 @@ func (a *App) allRecordTargetPickerItems() []picker.Item {
 
 func (a *App) answerQuestion(rec domain.Record) {
 	a.sawDecision(rec)
-	if rec.BoolProp(domain.SeveralProp) && a.ui.decisionsPageOn() {
+	if rec.BoolProp(domain.SeveralProp) {
 		a.openQuestionsPageFor(rec) // the list below allows one option only
 		return
 	}
@@ -454,7 +453,7 @@ func (a *App) answerQuestion(rec domain.Record) {
 			a.runAction("question.answer", map[string]any{"id": rec.ID, "answer": val})
 		}
 	}
-	title := "Answer · " + questions.FullText(rec)
+	title := "Answer · " + cmp.Or(strings.TrimSpace(rec.StringProp("title")), rec.Title())
 	details := rec.StringProp("details")
 	custom := func() {
 		a.openInputDialogWithContext(title, details, "Enter answer (g q opens the whole explanation)", rec.StringProp("answer"), send)

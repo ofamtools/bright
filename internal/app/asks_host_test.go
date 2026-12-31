@@ -3,11 +3,9 @@ package app
 import (
 	"strings"
 	"testing"
-
-	"ofam.dev/mabuchii/internal/domain"
 )
 
-// Decisions and My questions are two pages, and the setting brings the one page back.
+// Decisions and My questions are two pages.
 func TestDecisionsAndMyQuestionsAreTwoPages(t *testing.T) {
 	u := newHub(t, 160, 44)
 	tabsAtTop(t, u.a)
@@ -32,14 +30,5 @@ func TestDecisionsAndMyQuestionsAreTwoPages(t *testing.T) {
 	u.press("g", "Q")
 	if got := u.screen(); u.a.ui.page != pageMyQuestions || !strings.Contains(got, "Because of the law.") || strings.Contains(got, "Which tax?") {
 		t.Fatalf("g Q shows what the owner asked, on %q:\n%s", u.a.ui.page, got)
-	}
-
-	u.set("setting", domain.DecisionsPageSetting, "value", false)
-	u.a.refreshCacheIfNeeded()
-	for _, key := range []string{"q", "Q"} {
-		u.press("g", key)
-		if got := u.screen(); u.a.ui.page != pageQuestions || !strings.Contains(got, "[9] Questions") || !strings.Contains(got, "MY QUESTIONS") {
-			t.Fatalf("with the setting off g %s must open the one page, on %q:\n%s", key, u.a.ui.page, got)
-		}
 	}
 }

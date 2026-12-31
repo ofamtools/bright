@@ -89,9 +89,6 @@ func hasChoices(q Record) bool {
 	return len(list) > 0 && list[0] != "[]"
 }
 
-// DecisionsPageSetting off brings the one Questions page back, for decisions and questions.
-const DecisionsPageSetting = "ui.decisions_page"
-
 // A decision can allow several options. PickedProp has the chosen ones as a list; the answer
 // has them as text, with the owner's notes in a property of their own.
 const (

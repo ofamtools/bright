@@ -829,7 +829,7 @@ func TestPagesLeadWithHumanLabels(t *testing.T) {
 			h.a.tell(pagePipelines, page.Show{Record: p})
 		}
 	}
-	if scr := h.screen(); !strings.Contains(scr, "TASKS IN PIPELINE") || strings.Contains(scr, "run-tdd-") {
+	if scr := h.screen(); !strings.Contains(scr, "7-Step") || strings.Contains(scr, "run-tdd-") {
 		t.Error("Pipelines page must name runs by label, not by raw run ID")
 	}
 }

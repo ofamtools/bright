@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/app/pickergroup"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page/config"
@@ -23,73 +24,8 @@ const (
 // contextualSetting pairs a setting record with its resolved scope badge and sort rank.
 type contextualSetting = settings.Contextual
 
-var pageRenderedNouns = map[string][]string{
-	"tasks":          {"task", "lane", "pane", "turn"},
-	"agents":         {"pane", "task"},
-	"questions":      {"decision", "question"},
-	"pipelines":      {"pipeline", "run", "step"},
-	"lanes":          {"lane"},
-	"releases":       {"release", "release_part"},
-	"release_timing": {"release", "release_part", "run"},
-	"qa_review":      {"qa_review"},
-	"agent_tasks":    {"agent_task"},
-	"release":        {"release", "release_part", "change"},
-	"feed":           {"turn", "pane", "summary_report"},
-	"focus":          {"task", "pane", "decision", "summary_report"},
-	"today":          {"task", "document", "pomodoro"},
-	"checklists":     {"checklist", "checklist_item"},
-	"schedules":      {"schedule", "pomodoro", "pipeline"},
-	"data":           {"noun", "task", "project"},
-	"config":         {"setting", "binding", "noun", "view", "harness"},
-	"show":           {"view", "noun"},
-
-	"coordination":  {"lane", "worktree", "repo", "pane"},
-	"whatsnew":      {"change"},
-	"my_questions":  {"question"},
-	"dirty":         {"worktree", "repo", "lane", "pane"},
-	"worktrees":     {"worktree", "repo", "lane", "pane"},
-	"repos":         {"repo", "worktree", "lane", "pane"},
-	"branches":      {"repo", "worktree"},
-	"flat_branches": {"repo", "worktree", "lane"},
-	"usage":         {"provider_usage"},
-	"dashboard":     {"agent_task", "turn", "question", "task", "pane", "lane", "run", "link", "prompt", "checklist", "checklist_item"},
-	"sandbox":       {"binding", "mode"},
-}
-
-// renderedNounSchemasForPage returns the ordered, deduplicated noun schemas rendered on
-// pageName, always including focusedKind when present in schemas.
 func renderedNounSchemasForPage(schemas []domain.NounSchema, pageName, focusedKind string) []domain.NounSchema {
-	byKind := make(map[string]domain.NounSchema, len(schemas))
-	for _, sc := range schemas {
-		k := strings.ToLower(strings.TrimSpace(sc.Kind))
-		if k != "" {
-			byKind[k] = sc
-		}
-	}
-	pg := strings.ToLower(strings.TrimSpace(pageName))
-	fk := strings.ToLower(strings.TrimSpace(focusedKind))
-
-	seen := make(map[string]bool)
-	out := make([]domain.NounSchema, 0, len(pageRenderedNouns[pg])+1)
-	addKind := func(kind string) {
-		k := strings.ToLower(strings.TrimSpace(kind))
-		if k == "" || seen[k] {
-			return
-		}
-		sc, ok := byKind[k]
-		if !ok {
-			return
-		}
-		seen[k] = true
-		out = append(out, sc)
-	}
-	for _, kind := range pageRenderedNouns[pg] {
-		addKind(kind)
-	}
-	if fk != "" {
-		addKind(fk)
-	}
-	return out
+	return pickergroup.RenderedNounSchemasForPage(schemas, pageName, focusedKind)
 }
 
 // contextualSettingsForPage filters and ranks setting records for the currently
@@ -111,19 +47,7 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 }
 
 func contextualSettingGroupMeta(cs contextualSetting, pageName, focusedKind string) (group, subtitle, ring, tone string) {
-	pg := strings.ToLower(strings.TrimSpace(pageName))
-	fk := strings.ToLower(strings.TrimSpace(focusedKind))
-	sc := strings.ToLower(strings.TrimSpace(cs.Scope))
-	switch {
-	case fk != "" && fk != pg && sc == fk && cs.Priority <= 1:
-		return titleWords(fk), "focused record", "THIS RECORD", "amber"
-	case pg != "" && sc == pg && cs.Priority <= 1:
-		return titleWords(pg) + " Settings", pg, "THIS PAGE", "blue"
-	case sc == "global" && cs.Priority == 2:
-		return "Global & Appearance", "ui.*", "GLOBAL", "emerald"
-	default:
-		return "Other Pages", "all pages", "OTHER", "muted"
-	}
+	return pickergroup.ContextualSettingGroupMeta(cs, pageName, focusedKind)
 }
 
 func (a *App) openContextualSettingsModalWithInsert(pageOverride string, showAll, startInsert bool) {

@@ -8,14 +8,12 @@ import (
 )
 
 func TestWhereTheListOfPagesHasLanes(t *testing.T) {
-	for _, c := range []struct{ own, pipelines, main, pinned bool }{
-		{own: true, pipelines: true, main: true},
+	for _, c := range []struct{ own, main, pinned bool }{
 		{own: true, main: true},
-		{pipelines: true, pinned: true},
-		{},
+		{own: false, pinned: true},
 	} {
 		main, pinned := ListedPages([]string{"lanes"}, func(id string) bool {
-			return (id != LanesOwnPageSetting || c.own) && (id != PipelinesPageSetting || c.pipelines)
+			return id != LanesOwnPageSetting || c.own
 		})
 		isLanes := func(p BuiltinPage) bool { return p.ID == "lanes" }
 		if m, p := slices.ContainsFunc(main, isLanes), slices.ContainsFunc(pinned, isLanes); m != c.main || p != c.pinned {

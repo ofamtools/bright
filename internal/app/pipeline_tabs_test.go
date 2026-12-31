@@ -1,12 +1,10 @@
 package app
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
-	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 func TestTheListOfPagesCountsTheRunsThatNeedYou(t *testing.T) {
@@ -102,17 +100,6 @@ func TestPipelineTabs(t *testing.T) {
 	u.press("g", "6")
 	if got := row(); strings.Contains(got, "Releases") || !strings.Contains(got, "Pipelines") {
 		t.Errorf("without Releases: %q", got)
-	}
-	u.set("setting", domain.PipelinesPageSetting, "value", false)
-	u.a.refreshCacheIfNeeded()
-	if got := u.screen(); strings.Contains(got, "( ) tab") || strings.Contains(got, "need you ·") {
-		t.Errorf("the page as it was:\n%s", got)
-	}
-	if u.a.ui.shownPage(pageLanes) != pagePipelines {
-		t.Error("the lanes are on Pipelines again when both settings are off")
-	}
-	if slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return it.ID == "lanes" }) {
-		t.Error("the page pins still have Lanes when both settings are off")
 	}
 }
 

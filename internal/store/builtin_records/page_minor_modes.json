@@ -208,14 +208,6 @@
       "title": "Pipelines Page Mode",
       "when": "page==pipelines"
     },
-    "minor.page.pipelines_before": {
-      "description": "Page-scoped bindings and overrides active on the legacy Pipelines page.",
-      "enabled": true,
-      "priority": 50,
-      "targetKind": "",
-      "title": "Legacy Pipelines Page Mode",
-      "when": "page==pipelines_before"
-    },
     "minor.page.project_review": {
       "description": "Page-scoped bindings and overrides active on the Project Review page.",
       "enabled": true,
@@ -255,14 +247,6 @@
       "targetKind": "",
       "title": "Decisions Page Mode",
       "when": "page==questions"
-    },
-    "minor.page.questions_before": {
-      "description": "Page-scoped bindings and overrides active on the legacy Questions page.",
-      "enabled": true,
-      "priority": 50,
-      "targetKind": "",
-      "title": "Legacy Questions Page Mode",
-      "when": "page==questions_before"
     },
     "minor.page.queues": {
       "description": "Page-scoped bindings and overrides active on the Queues page.",
@@ -488,30 +472,6 @@
       "title": "Helpers List Mode",
       "when": "page==helpers && side==list"
     },
-    "minor.page.questions_before.groups": {
-      "description": "Sub-page mode active when the question groups sidebar has focus on Legacy Questions.",
-      "enabled": true,
-      "priority": 55,
-      "targetKind": "",
-      "title": "Legacy Questions Groups Mode",
-      "when": "page==questions_before && focus==groups"
-    },
-    "minor.page.questions_before.question": {
-      "description": "Sub-page mode active when a question card has focus on Legacy Questions.",
-      "enabled": true,
-      "priority": 55,
-      "targetKind": "",
-      "title": "Legacy Questions Card Mode",
-      "when": "page==questions_before && focus==question"
-    },
-    "minor.page.questions_before.submit": {
-      "description": "Sub-page mode active when the submit row has focus on Legacy Questions.",
-      "enabled": true,
-      "priority": 55,
-      "targetKind": "",
-      "title": "Legacy Questions Submit Mode",
-      "when": "page==questions_before && focus==submit"
-    },
     "minor.page.replay.editor": {
       "description": "Sub-page mode active in Checklist Editor mode on Replay.",
       "enabled": true,
@@ -583,22 +543,6 @@
       "targetKind": "",
       "title": "Show Relationship Graph Mode",
       "when": "page==show && inRelGraph==true"
-    },
-    "minor.page.pipelines_before.lanes": {
-      "description": "Sub-page mode active when the lanes accordion has focus on legacy Pipelines.",
-      "enabled": true,
-      "priority": 55,
-      "targetKind": "",
-      "title": "Legacy Pipelines Lanes Mode",
-      "when": "page==pipelines_before && focus==lanes"
-    },
-    "minor.page.pipelines_before.steps": {
-      "description": "Sub-page mode active when the step editor has focus on legacy Pipelines.",
-      "enabled": true,
-      "priority": 55,
-      "targetKind": "",
-      "title": "Legacy Pipelines Steps Mode",
-      "when": "page==pipelines_before && focus==steps"
     },
     "minor.page.extension_page.extension": {
       "description": "Sub-page mode active on JSON-RPC extension pages.",
