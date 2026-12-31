@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.334","since":"v0.3.333"},
 {"version":"v0.3.333","since":"v0.3.332",
 "settings":[
 {"what":"new","now":{"id":"ui.schedules_show_services","title":"Show Services on Schedules","value":false}}
