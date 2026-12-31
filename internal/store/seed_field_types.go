@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 
 	"ofam.dev/mabuchii/internal/domain"
 )
@@ -11,14 +10,15 @@ import (
 // hold. It does so once, and only for plain text, so another type that the user chose stays.
 func seedFieldTypes(ctx context.Context, s *Store) error {
 	_, err := ApplySeedBatchOnce(ctx, s, "field-types-v1", "Properties Say What They Hold", "1", func() (int, error) {
+		nouns, err := s.nounMap(ctx)
+		if err != nil {
+			return 0, err
+		}
 		changed := 0
 		for noun, types := range cachedBuiltins().all.Types {
-			rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: noun})
-			if errors.Is(err, ErrNotFound) {
+			rec, ok := nouns[noun]
+			if !ok {
 				continue // the user removed this noun
-			}
-			if err != nil {
-				return changed, err
 			}
 			props, _ := rec.Props["properties"].([]any)
 			before := changed

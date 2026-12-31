@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -15,24 +14,18 @@ import (
 // theme, and setting exists in the store as inspectable, editable data.
 // Existing records are preserved so user edits are never overwritten.
 func SeedDefaults(ctx context.Context, s *Store) error {
+	if restored, err := processSeedTemplate.tryRestore(ctx, s); err != nil {
+		return err
+	} else if restored {
+		return nil
+	}
+	return seedDefaultsFull(ctx, s)
+}
+
+func seedDefaultsFull(ctx context.Context, s *Store) error {
 	ctx = Automatic(ctx)
-	for _, n := range slices.Concat(nounsInFiles(), []domain.NounSchema{checkInNoun(), dataVersionNoun()}) {
-		if n.Kind == "decision" {
-			continue
-		}
-		props := map[string]any{
-			"title": n.Plural, "labelProp": n.EffectiveLabelProp(), "plural": n.Plural, "icon": n.Icon, "color": n.Color,
-			"description": n.Description, "minorMode": n.MinorMode, "parentProp": n.ParentProp, "columns": n.Columns, "properties": n.Properties,
-		}
-		if n.OpensOn != "" {
-			props[domain.OpensOnProp] = n.OpensOn
-		}
-		if len(n.Also) > 0 {
-			props["also"] = n.Also
-		}
-		if err := ensure(ctx, s, "noun", n.Kind, props); err != nil {
-			return err
-		}
+	if err := s.ensureBuiltinNouns(ctx); err != nil {
+		return err
 	}
 
 	if err := errors.Join(migrateBrightToMabuchii(ctx, s), ensureRecordsInFiles(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedPlaceTypes(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s), seedTypingAtWork(ctx, s)); err != nil {
@@ -111,22 +104,16 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}
 
 	// Non-destructively ensure `projectId` exists on `noun:task` and `noun:pane`, and `dirs` exists on `noun:project`.
-	var locked error
+	nounsByID, err := s.nounMap(ctx)
+	if err != nil {
+		return err
+	}
+	pendingNounSpecs := map[string][]map[string]any{}
 	ensureNounProp := func(nounID string, spec map[string]any) {
-		if locked != nil {
-			return
-		}
-		nRec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: nounID})
-		if err != nil {
-			return
-		}
-		propName, _ := spec["name"].(string)
-		if _, has := nRec.NounSchema().PropertySpec(propName); has {
-			return
-		}
-		if rawProps, ok := nRec.Props["properties"].([]any); ok {
-			_, err := s.Patch(ctx, nRec.Ref(), map[string]any{"properties": append(rawProps, spec)})
-			locked = lockedOut(err)
+		if nRec, ok := nounsByID[nounID]; ok {
+			if _, has := nRec.NounSchema().PropertySpec(spec["name"].(string)); !has {
+				pendingNounSpecs[nounID] = append(pendingNounSpecs[nounID], spec)
+			}
 		}
 	}
 	ensureNounProp("task", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
@@ -156,8 +143,8 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("run", map[string]any{"name": "worktreePath", "type": string(domain.PropDir)})
 	ensureNounProp("run", map[string]any{"name": "branch", "type": string(domain.PropString)})
 	ensureNounProp("setting", map[string]any{"name": "pages", "type": string(domain.PropJSON), "listOf": "page", "description": "Pages where this setting appears in Contextual Settings (g ,)."})
-	if locked != nil {
-		return locked
+	if err := s.appendNounPropSpecs(ctx, nounsByID, pendingNounSpecs); err != nil {
+		return err
 	}
 	if err := seedDefaultPromptLinks(ctx, s); err != nil {
 		return err
@@ -166,7 +153,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	// Non-destructively remove legacy hardcoded `default: "claude"` on `harness` properties
 	// of `noun:task` and `noun:schedule` so new records inherit `setting:agent.default_harness`.
 	for _, nounID := range []string{"task", "schedule"} {
-		if nRec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: nounID}); err == nil {
+		if nRec, ok := nounsByID[nounID]; ok {
 			if rawProps, ok := nRec.Props["properties"].([]any); ok {
 				changed := false
 				for _, item := range rawProps {
@@ -192,22 +179,21 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}
 
 	modesMap := modesInFiles()
-	existingModes, err := s.existingIDs(ctx, "mode")
+	existingModesList, err := s.List(ctx, domain.Query{Kind: "mode"})
 	if err != nil {
 		return err
 	}
 	if err := s.ensureMap(ctx, "mode", modesMap); err != nil {
 		return err
 	}
-	for id, props := range modesMap {
-		if !existingModes[id] {
+	for _, cur := range existingModesList {
+		props, ok := modesMap[cur.ID]
+		if !ok {
 			continue
 		}
-		if wantWhen, ok := props["when"].(string); ok && wantWhen != "" {
-			if cur, err := s.Get(ctx, domain.Ref{Kind: "mode", ID: id}); err == nil && cur.StringProp("when") == "" {
-				if _, err := s.SetProperty(ctx, cur.Ref(), "when", wantWhen); lockedOut(err) != nil {
-					return err
-				}
+		if wantWhen, ok := props["when"].(string); ok && wantWhen != "" && cur.StringProp("when") == "" {
+			if _, err := s.SetProperty(ctx, cur.Ref(), "when", wantWhen); lockedOut(err) != nil {
+				return err
 			}
 		}
 	}
@@ -217,32 +203,32 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}
 
 	settingsMap := allSettings()
-	existingSettings, err := s.existingIDs(ctx, "setting")
+	existingSettingsList, err := s.List(ctx, domain.Query{Kind: "setting"})
 	if err != nil {
 		return err
 	}
 	if err := s.ensureMap(ctx, "setting", settingsMap); err != nil {
 		return err
 	}
-	for id, props := range settingsMap {
-		if !existingSettings[id] {
+	metaKeys := append(domain.ValueSpecProps(), "pages")
+	for _, cur := range existingSettingsList {
+		props, ok := settingsMap[cur.ID]
+		if !ok {
 			continue
 		}
 		// Non-destructively attach missing UI widget/type metadata and pages to existing settings
 		// without ever overwriting the user's saved `value`.
-		if cur, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id}); err == nil {
-			patch := map[string]any{}
-			for _, metaKey := range append(domain.ValueSpecProps(), "pages") {
-				if want, ok := props[metaKey]; ok {
-					if _, exists := cur.Props[metaKey]; !exists {
-						patch[metaKey] = want
-					}
+		patch := map[string]any{}
+		for _, metaKey := range metaKeys {
+			if want, ok := props[metaKey]; ok {
+				if _, exists := cur.Props[metaKey]; !exists {
+					patch[metaKey] = want
 				}
 			}
-			if len(patch) > 0 {
-				if _, err := s.Patch(ctx, cur.Ref(), patch); lockedOut(err) != nil {
-					return err
-				}
+		}
+		if len(patch) > 0 {
+			if _, err := s.Patch(ctx, cur.Ref(), patch); lockedOut(err) != nil {
+				return err
 			}
 		}
 	}

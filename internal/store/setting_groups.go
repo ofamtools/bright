@@ -24,10 +24,18 @@ var regroupedSettings = map[string]string{
 // user chooses later stays. A group that never came with Mabuchii is the user's own and stays too.
 func moveSettingsToTenGroups(ctx context.Context, s *Store) error {
 	_, err := ApplySeedBatchOnce(ctx, s, "setting-groups-v1", "Settings in Ten Groups", "1", func() (int, error) {
+		existing, err := s.List(ctx, domain.Query{Kind: "setting"})
+		if err != nil {
+			return 0, lockedOut(err)
+		}
+		byID := make(map[string]domain.Record, len(existing))
+		for _, rec := range existing {
+			byID[rec.ID] = rec
+		}
 		moved := 0
 		for id, props := range allSettings() {
-			rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id})
-			if err != nil {
+			rec, ok := byID[id]
+			if !ok {
 				continue
 			}
 			was, want := rec.StringProp("category"), props["category"]

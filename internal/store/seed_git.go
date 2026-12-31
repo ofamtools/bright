@@ -3,8 +3,6 @@ package store
 import (
 	"context"
 	"slices"
-
-	"ofam.dev/mabuchii/internal/domain"
 )
 
 func gitNounProps() map[string][]map[string]any { return readBuiltinFile("git.json").Fields }
@@ -31,9 +29,13 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedDecisions(ctx, s); err != nil {
 		return err
 	}
+	nounsByID, err := s.nounMap(ctx)
+	if err != nil {
+		return err
+	}
 	for noun, specs := range lateNounProps() {
-		rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: noun})
-		if err != nil {
+		rec, ok := nounsByID[noun]
+		if !ok {
 			continue
 		}
 		props, ok := rec.Props["properties"].([]any)

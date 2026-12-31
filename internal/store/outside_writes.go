@@ -25,6 +25,7 @@ type outsideWatch struct {
 
 func (w *outsideWatch) lock()                             { w.checkMu.Lock(); w.noting.Store(true) }
 func (w *outsideWatch) unlock()                           { w.checkMu.Unlock() }
+func (w *outsideWatch) isNoting() bool                    { return w.noting.Load() }
 func (w *outsideWatch) stageEvent(tx *sql.Tx, seq int64)  { w.stagedFor(tx).addEvent(seq) }
 func (w *outsideWatch) stageSignal(tx *sql.Tx, seq int64) { w.stagedFor(tx).addSignal(seq) }
 

@@ -56,17 +56,11 @@ func seedPipelineTags(ctx context.Context, s *Store) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	created := 0
+	items := make([]seedItem, 0, len(f.Tags))
 	for _, tag := range f.Tags {
-		added, err := ensureCounted(ctx, s, "tag", tag.Ref.ID, tag.Props)
-		if err != nil {
-			return created, err
-		}
-		if added {
-			created++
-		}
+		items = append(items, seedItem{id: tag.Ref.ID, props: tag.Props})
 	}
-	return created, nil
+	return s.ensureBulkCounted(ctx, "tag", items)
 }
 
 // everThere reports whether a record is there or was, as far as the history goes back.

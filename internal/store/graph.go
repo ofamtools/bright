@@ -151,6 +151,30 @@ func allAutoEdgesTx(ctx context.Context, tx *sql.Tx) (map[domain.Ref]map[refEdge
 	return out, rows.Err()
 }
 
+func autoEdgesForKindTx(ctx context.Context, tx *sql.Tx, kind string) (map[string]map[refEdge]string, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT from_id, edge, to_kind, to_id, meta_json FROM relations WHERE from_kind=? AND meta_json LIKE '%"auto":true%'`,
+		kind,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[refEdge]string{}
+	for rows.Next() {
+		var id, meta string
+		var e refEdge
+		if err := rows.Scan(&id, &e.prop, &e.target.Kind, &e.target.ID, &meta); err != nil {
+			return nil, err
+		}
+		if out[id] == nil {
+			out[id] = map[refEdge]string{}
+		}
+		out[id][e] = meta
+	}
+	return out, rows.Err()
+}
+
 // autoEdgesTx reads the automatic relations that start at a record, with their data as it is stored.
 func autoEdgesTx(ctx context.Context, tx *sql.Tx, from domain.Ref) (map[refEdge]string, error) {
 	rows, err := tx.QueryContext(ctx,
@@ -181,12 +205,12 @@ func (s *Store) BackfillRefRelations(ctx context.Context) error {
 		return err
 	}
 	schemaByKind := make(map[string]domain.NounSchema, len(schemas))
+	refKinds := make(map[string]bool, len(schemas))
 	for _, sc := range schemas {
 		schemaByKind[sc.Kind] = sc
-	}
-	all, err := s.List(ctx, domain.Query{})
-	if err != nil {
-		return err
+		if sc.Kind != "noun" && sc.Kind != "binding" && schemaHasRefs(sc) {
+			refKinds[sc.Kind] = true
+		}
 	}
 
 	s.mu.Lock()
@@ -215,6 +239,48 @@ func (s *Store) BackfillRefRelations(ctx context.Context) error {
 		_ = tx.Rollback()
 		s.mu.Unlock()
 		return err
+	}
+	for from := range autoByFrom {
+		if from.Kind != "noun" && from.Kind != "binding" {
+			refKinds[from.Kind] = true
+		}
+	}
+	var all []domain.Record
+	if len(refKinds) > 0 {
+		placeholders := make([]string, 0, len(refKinds))
+		args := make([]any, 0, len(refKinds))
+		for k := range refKinds {
+			placeholders = append(placeholders, "?")
+			args = append(args, k)
+		}
+		rows, qerr := tx.QueryContext(ctx, `SELECT kind, id, props_json FROM records WHERE kind IN (`+strings.Join(placeholders, ",")+`)`, args...)
+		if qerr != nil {
+			_ = tx.Rollback()
+			s.mu.Unlock()
+			return qerr
+		}
+		for rows.Next() {
+			var rec domain.Record
+			var raw string
+			if serr := rows.Scan(&rec.Kind, &rec.ID, &raw); serr != nil {
+				_ = rows.Close()
+				_ = tx.Rollback()
+				s.mu.Unlock()
+				return serr
+			}
+			_ = json.Unmarshal([]byte(raw), &rec.Props)
+			if rec.Props == nil {
+				rec.Props = map[string]any{}
+			}
+			all = append(all, rec)
+		}
+		rerr := rows.Err()
+		_ = rows.Close()
+		if rerr != nil {
+			_ = tx.Rollback()
+			s.mu.Unlock()
+			return rerr
+		}
 	}
 	for _, rec := range all {
 		if err := syncRefsWithSavedTx(ctx, tx, rec, schemaByKind[rec.Kind], now, rules, autoByFrom[rec.Ref()]); err != nil {

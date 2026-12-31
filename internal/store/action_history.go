@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -58,33 +59,67 @@ func (s *Store) RecordActionHistory(ctx context.Context, e domain.ActionHistoryE
 	if e.RanAt.IsZero() {
 		e.RanAt = time.Now().UTC()
 	}
-	most := actionhistory.MaxEntries(ctx, s)
-	tuiMin := min(actionhistory.TuiMinEntries(ctx, s), most)
-	if _, err := s.execMessage(ctx, `INSERT INTO action_history(id, action_id, args_json, surface, status, message, pane_id, task_id, project_id, page, from_page, focused_kind, focused_id, origin, ran_at, duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	db, err := s.openDBLocked()
+	if err != nil {
+		return err
+	}
+	most, tuiMin := actionHistoryLimitsLocked(ctx, db)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO action_history(id, action_id, args_json, surface, status, message, pane_id, task_id, project_id, page, from_page, focused_kind, focused_id, origin, ran_at, duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.ID, e.ActionID, e.ArgsJSON, e.Surface, e.Status, e.Message, e.PaneID, e.TaskID, e.ProjectID, e.Page, e.FromPage, e.FocusedKind, e.FocusedID, e.Origin, e.RanAt.UTC().Format(actionTime), e.DurationMs); err != nil {
 		return err
 	}
-	if tuiMin <= 0 {
-		_, err := s.execMessage(ctx, `DELETE FROM action_history WHERE id NOT IN (SELECT id FROM action_history ORDER BY ran_at DESC, rowid DESC LIMIT ?)`, most)
+	var total int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_history`).Scan(&total); err != nil {
 		return err
 	}
-	_, err := s.execMessage(ctx, `
-		WITH protected AS (
-			SELECT id FROM action_history
-			WHERE surface IN ('tui', 'picker', 'web') OR origin = 'user' OR status = 'mark'
-			ORDER BY ran_at DESC, rowid DESC
-			LIMIT ?
-		),
-		rest AS (
-			SELECT id FROM action_history
-			WHERE id NOT IN (SELECT id FROM protected)
-			ORDER BY ran_at DESC, rowid DESC
-			LIMIT MAX(0, ? - (SELECT COUNT(*) FROM protected))
-		)
-		DELETE FROM action_history
-		WHERE id NOT IN (SELECT id FROM protected UNION ALL SELECT id FROM rest)`,
-		tuiMin, most)
-	return err
+	if total > most {
+		if tuiMin <= 0 {
+			_, err = tx.ExecContext(ctx, `DELETE FROM action_history WHERE rowid NOT IN (SELECT rowid FROM action_history ORDER BY ran_at DESC, rowid DESC LIMIT ?)`, most)
+		} else {
+			_, err = tx.ExecContext(ctx, `WITH protected AS (SELECT rowid FROM action_history WHERE surface IN ('tui','picker','web') OR origin='user' OR status='mark' ORDER BY ran_at DESC, rowid DESC LIMIT ?), rest AS (SELECT rowid FROM action_history WHERE rowid NOT IN (SELECT rowid FROM protected) ORDER BY ran_at DESC, rowid DESC LIMIT MAX(0, ? - (SELECT COUNT(*) FROM protected))) DELETE FROM action_history WHERE rowid NOT IN (SELECT rowid FROM protected UNION ALL SELECT rowid FROM rest)`, tuiMin, most)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.sideWrites++
+	return nil
+}
+
+func actionHistoryLimitsLocked(ctx context.Context, db *sql.DB) (most, tuiMin int) {
+	most, tuiMin = actionhistory.DefaultMaxEntries, actionhistory.DefaultTuiMinEntries
+	rows, err := db.QueryContext(ctx, `SELECT id, props_json FROM records WHERE kind='setting' AND id IN (?, ?)`,
+		actionhistory.MaxEntriesSetting, actionhistory.TuiMinEntriesSetting)
+	if err != nil {
+		return most, min(tuiMin, most)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, raw string
+		var props map[string]any
+		if rows.Scan(&id, &raw) != nil || json.Unmarshal([]byte(raw), &props) != nil {
+			continue
+		}
+		rec := domain.Record{Kind: "setting", ID: id, Props: props}
+		if id == actionhistory.MaxEntriesSetting {
+			if n := domain.SettingInt(rec, 0); n > 0 {
+				most = n
+			}
+		} else if n := domain.SettingInt(rec, -1); n >= 0 {
+			tuiMin = n
+		}
+	}
+	return most, min(tuiMin, most)
 }
 
 // ListActionHistory lists the last actions, the newest first. Search is a part of the action, its

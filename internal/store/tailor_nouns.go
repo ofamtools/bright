@@ -171,6 +171,24 @@ func (s *Store) EnsureNounTailor(ctx context.Context, nounRec domain.Record) (ta
 	return taskRec, laneRec, err
 }
 
+// ensureNounTailors runs EnsureNounTailor across a batch of newly created nouns
+// while scanning tasks and lanes at most once.
+func (s *Store) ensureNounTailors(ctx context.Context, nouns []domain.Record) {
+	if len(nouns) == 0 {
+		return
+	}
+	idx, err := s.loadTailorIndex(ctx)
+	if err != nil || (!idx.hasRootTask && !idx.hasRootLane) {
+		return
+	}
+	for _, nounRec := range nouns {
+		if nounRec.Kind != "noun" || strings.TrimSpace(nounRec.ID) == "" {
+			continue
+		}
+		_, _, _, _ = s.ensureNounTailorFromIndex(ctx, nounRec, &idx)
+	}
+}
+
 func (s *Store) ensureNounTailorFromIndex(ctx context.Context, nounRec domain.Record, idx *tailorIndex) (taskRec, laneRec domain.Record, createdAny bool, err error) {
 	kind := strings.TrimSpace(nounRec.ID)
 	plural := nounPluralTitle(nounRec)

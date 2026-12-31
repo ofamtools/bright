@@ -487,14 +487,14 @@ func ensureRecordsInFiles(ctx context.Context, s *Store) error {
 func seedStarterRecordsInFiles(ctx context.Context, s *Store) (int, error) {
 	created := 0
 	for kind, recs := range cloneKindRecordMaps(cachedBuiltins().all.StarterRecords) {
+		items := make([]seedItem, 0, len(recs))
 		for id, props := range recs {
-			added, err := ensureCounted(ctx, s, kind, id, props)
-			if err != nil {
-				return created, err
-			}
-			if added {
-				created++
-			}
+			items = append(items, seedItem{id: id, props: props})
+		}
+		n, err := s.ensureBulkCounted(ctx, kind, items)
+		created += n
+		if err != nil {
+			return created, err
 		}
 	}
 	return created, nil
@@ -502,24 +502,59 @@ func seedStarterRecordsInFiles(ctx context.Context, s *Store) (int, error) {
 
 // seedRecordsInFiles makes the one-time records of the files, each once in the life of a database.
 func seedRecordsInFiles(ctx context.Context, s *Store) error {
+	existingSeeds, err := s.existingIDs(ctx, "seed")
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	appliedAt := now.UTC().Format(time.RFC3339)
+	markers := make([]seedItem, 0)
 	for kind, recs := range cloneKindRecordMaps(cachedBuiltins().all.Records) {
+		pending := make([]seedItem, 0)
 		for id, props := range recs {
-			if err := fillTimes(props, time.Now()); err != nil {
+			markerID := kind + "-" + id
+			if existingSeeds[markerID] {
+				continue
+			}
+			if err := fillTimes(props, now); err != nil {
 				return fmt.Errorf("%s:%s: %w", kind, id, err)
 			}
-			_, err := ApplySeedBatchOnce(ctx, s, kind+"-"+id, fmt.Sprint(props["title"]), "1", func() (int, error) {
-				added, err := ensureCounted(ctx, s, kind, id, props)
-				if added {
-					return 1, err
-				}
-				return 0, err
-			})
-			if err != nil {
-				return err
+			pending = append(pending, seedItem{id: id, props: props})
+		}
+		if len(pending) == 0 {
+			continue
+		}
+		existingKind, err := s.existingIDs(ctx, kind)
+		if err != nil {
+			return err
+		}
+		toCreate := make([]seedItem, 0, len(pending))
+		for _, item := range pending {
+			appliedCount := 0
+			if !existingKind[item.id] {
+				appliedCount = 1
+				toCreate = append(toCreate, item)
 			}
+			markerID := kind + "-" + item.id
+			title := strings.TrimSpace(cmp.Or(domain.FormatValue(item.props["title"]), domain.FormatValue(item.props["name"])))
+			if title == "" {
+				title = markerID
+			}
+			markers = append(markers, seedItem{
+				id: markerID,
+				props: map[string]any{
+					"title":        title,
+					"version":      "1",
+					"appliedAt":    appliedAt,
+					"appliedCount": appliedCount,
+				},
+			})
+		}
+		if err := s.ensureBulk(ctx, kind, toCreate); err != nil {
+			return err
 		}
 	}
-	return nil
+	return s.ensureBulk(ctx, "seed", markers)
 }
 
 func fillTimes(props map[string]any, now time.Time) error {

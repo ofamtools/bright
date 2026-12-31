@@ -134,6 +134,15 @@ func (p *readPool) resize(connections int) {
 	p.db.SetMaxIdleConns(connections)
 }
 
+// dropIdle releases idle reader connections before a full-database restore so
+// SQLite backup does not contend with cached WAL handles.
+func (p *readPool) dropIdle() {
+	if p == nil {
+		return
+	}
+	p.db.SetMaxIdleConns(0)
+}
+
 // begin waits for a free connection. The view is nil when there is no pool.
 func (p *readPool) begin(ctx context.Context) (*readView, error) {
 	if p == nil {
