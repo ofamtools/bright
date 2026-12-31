@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.440",
+  "date": "2026-12-31",
+  "summary": "Turns: split continuations into parentId/turnPhase sub-turns & accordion thread view",
+  "changes": [
+    {
+      "text": "Turns: split continuations into parentId/turnPhase sub-turns & accordion thread view",
+      "look": "Replaces giant Continued turn walls with append-only child sub-turns (parentId -> root, turnPhase start/update/end, ==CONTINUED== highlight pill + duped prompt, fresh unread per update; opt-out: signa"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.439",
   "date": "2026-12-31",
   "summary": "Action History: page/focus/origin context, UI transitions & TUI retention floor",

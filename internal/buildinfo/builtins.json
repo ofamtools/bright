@@ -1,4 +1,4 @@
-{"version":"v0.3.439",
+{"version":"v0.3.440",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1360,6 +1360,7 @@
 ,{"id":"signals.screen_questions","title":"Collect Questions From the Screen","value":false}
 ,{"id":"signals.separate_code_files","title":"Separate Code Files Noun","value":true}
 ,{"id":"signals.turn_quiet_minutes","title":"End of a Waiting Turn (min)","value":60}
+,{"id":"signals.turn_split_continuations","title":"Split Turn Continuations into Sub-Turns","value":true}
 ,{"id":"signals.turn_text","title":"Text of Agent Turns","value":"agent"}
 ,{"id":"store.auto_vacuum_upgrade","title":"Upgrade Legacy SQLite Auto-Vacuum Automatically","value":true}
 ,{"id":"store.checkpoint_idle_ms","title":"Tidy Database When Idle","value":2000}
@@ -1405,6 +1406,7 @@
 ,{"id":"turns.plain_cache_mb","title":"Screen Turn Cleanup Cache (MB)","value":4}
 ,{"id":"turns.show_shared_answer","title":"Show Shared Answer on Both Turns","value":true}
 ,{"id":"turns.text_cache_mb","title":"Turn Transcript Memory Cache (MB)","value":16}
+,{"id":"turns.thread_accordion_view","title":"Accordion Thread View for Split Turns","value":false}
 ,{"id":"ui.about_changelog","title":"What's New in About","value":true}
 ,{"id":"ui.about_store_size","title":"Store Size in About","value":true}
 ,{"id":"ui.action_badges","title":"Action Badges on Record Views","value":true}
