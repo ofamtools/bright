@@ -160,15 +160,12 @@ func (p *Page) wheel(in page.Wheel) {
 }
 
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
-	row, hasRow := p.view.Row()
+	row, _ := p.view.Row()
 	switch in.Name {
 	case "enter":
 		if g, ok := p.view.GaugeAt(p.view.Gauge); ok && p.view.OnGauges {
 			p.filterBy(g.Section, g.Filter)
 			return nil
-		}
-		if _, on := s.FocusedDot(); hasRow && !on && len(row.Dots) > 0 {
-			return []page.Effect{page.StepDots{Delta: 1}}
 		}
 		return p.open(row)
 	case "open":
@@ -236,8 +233,6 @@ func (p *Page) open(row board.Row) []page.Effect {
 		return []page.Effect{page.GoTo{Page: "helpers"}}
 	case row.Record.ID == "":
 		return nil
-	case row.Record.Kind == "turn", row.Record.Kind == "pane":
-		return []page.Effect{page.Follow{Record: row.Record}}
 	}
 	return []page.Effect{page.Open{Ref: row.Record.Ref()}}
 }
