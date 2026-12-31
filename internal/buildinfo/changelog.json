@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.369",
+  "date": "2026-12-31",
+  "summary": "Fix CI archtest (TestPageSwitchBindingHygiene + v0.3.367 ratchets re-baseline)",
+  "changes": [
+    {
+      "text": "Fix CI archtest (TestPageSwitchBindingHygiene + v0.3.367 ratchets re-baseline)",
+      "look": "GitHub Actions archtest suite now passes: guarded page-subsurface [ bindings are permitted and ratchets.json is re-baselined and tightened to post-extraction actuals."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.368",
   "date": "2026-12-31",
   "summary": "Fast local dictation: wire phonon/fermion STT backend (o-hostkit v0.5.0)",
