@@ -30,18 +30,38 @@ const (
 
 // Book writes the records of releases.
 type Book struct {
-	store *store.Store
-	turn  chan struct{} // whoever writes has it, so that a release is not opened twice
-
-	wake  chan struct{}
-	mu    sync.Mutex // guards the two below
-	quit  context.CancelFunc
-	ended chan struct{}
+	store     *store.Store
+	turn      chan struct{} // whoever writes has it, so that a release is not opened twice
+	wake      chan struct{}
+	mu        sync.Mutex // guards the fields below
+	quit      context.CancelFunc
+	ended     chan struct{}
+	closePane func(paneID string) error
 }
 
 // NewBook makes one for a store. It does nothing by itself before Start.
 func NewBook(st *store.Store) *Book {
 	return &Book{store: st, turn: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
+}
+
+// SetPaneCloser registers a callback to stop a live PTY before archiving a finished pane.
+func (b *Book) SetPaneCloser(fn func(paneID string) error) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.closePane = fn
+	b.mu.Unlock()
+}
+
+func (b *Book) paneCloser() func(paneID string) error {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	fn := b.closePane
+	b.mu.Unlock()
+	return fn
 }
 
 // on is false when the owner turned the records off, and for data that knows no releases.

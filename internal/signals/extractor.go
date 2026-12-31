@@ -85,6 +85,9 @@ type Extractor struct {
 	nowFn          func() time.Time
 	hookPanes      paneLocks // one hook event of a pane at a time
 	turnWrites     paneLocks // held while a pane's turn is read and written
+	clashNotified  map[string]bool
+	turnGitReader  TurnGitReader
+	turnGitWG      sync.WaitGroup
 }
 
 // NewExtractor creates a strictly encapsulated signal Extractor backed by Store.
@@ -97,6 +100,7 @@ func NewExtractor(st *store.Store) *Extractor {
 		subagents:      newSubagentTracker(),
 		coalesceWindow: defaultCoalesceWindow,
 		nowFn:          time.Now,
+		clashNotified:  make(map[string]bool),
 	}
 }
 

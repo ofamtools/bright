@@ -177,7 +177,7 @@ func ParseHookMap(m map[string]any) (HookEvent, error) {
 		readToolEvent(m, &ev)
 	} else if ev.State == "" && ev.Event != "" {
 		switch strings.ToLower(ev.Event) {
-		case "stop", "subagentstop", "agent-turn-complete", "turn_complete", "turn.done", "done":
+		case "stop", "subagentstop", "agent-turn-complete", "turn_complete", "turn_end", "turn.done", "done":
 			ev.State = "done"
 		case "notification", "permission_request", "permissionrequest", "needs_input":
 			ev.State = "needs_input"

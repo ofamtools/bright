@@ -1,0 +1,35 @@
+{
+  "fields": {
+    "worktree": [
+      {
+        "description": "Files changed on this worktree relative to the default branch, refreshed on turn_end",
+        "label": "Changed Files",
+        "name": "changedFiles",
+        "type": "json"
+      }
+    ]
+  },
+  "settings": {
+    "coordination.auto_cleanup_merged_repair_panes": {
+      "category": "automation",
+      "description": "Automatically stop and archive finished repair or rebase panes when their branch ships cleanly in a release. Never touches non-repair panes.",
+      "title": "Auto-Archive Merged Repair Panes",
+      "value": true,
+      "valueType": "bool"
+    },
+    "coordination.auto_mail_clashes": {
+      "category": "automation",
+      "description": "Automatically send a concise clash notice message to colliding active panes (and their orchestrator pane, if set) when two active worktrees in the same repo overlap on one or more files.",
+      "title": "Auto-Mail Active File Clashes",
+      "value": true,
+      "valueType": "bool"
+    },
+    "coordination.track_turn_git": {
+      "category": "automation",
+      "description": "Automatically record worktree changed files and HEAD commit onto turn, worktree, and lane records when an agent turn finishes.",
+      "title": "Track Worktree Git State on Turn End",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

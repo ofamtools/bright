@@ -3,6 +3,12 @@
 # for each fast core; the two packages that take longest (internal/app and internal/dispatch) are cut
 # in parts. Then the tests of timing-tests.txt run one after the other, as they measure the clock:
 # they failed at random beside the others, or have a limit of a few milliseconds. See AGENTS.md.
+if [ -n "${MABUCHII_PANE_ID:-}" ] && [ "${MABUCHII_FULL_LOCAL_GATE:-0}" != "1" ] && [ "${CI:-}" != "true" ] && [ "${MABUCHII_RELEASE_RUNNER:-0}" != "1" ]; then
+	echo "gate.sh: blocked inside an agent pane (MABUCHII_PANE_ID=$MABUCHII_PANE_ID)." >&2
+	echo "Do not run the full test suite locally — commit and hand in with: mabu queue add --handoff FILE" >&2
+	echo "Override only if explicitly requested by the owner: MABUCHII_FULL_LOCAL_GATE=1" >&2
+	exit 1
+fi
 export HERE=$(cd "$(dirname "$0")" && pwd); cd "$1" || exit 1; mkdir -p "$2"; L=$(cd "$2" && pwd); rm -f "$L"/*.log "$L"/*.status "$L"/*.names; export GOWORK=off GOFLAGS=-trimpath L
 MOD=$(awk '$1 == "module" { print $2; exit }' go.mod)
 MOD=${MOD:-ofam.dev/mabuchii}

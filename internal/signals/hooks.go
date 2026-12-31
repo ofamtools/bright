@@ -504,6 +504,11 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		}
 	}
 
+	// 12. Event-driven turn_end git tracking & active file clash detection.
+	if paneID != "" && isTurnEndHook(ev, res) {
+		e.scheduleTurnGit(ctx, paneID, res.TurnID, laneID)
+	}
+
 	return res
 }
 

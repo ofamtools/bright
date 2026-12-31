@@ -320,6 +320,7 @@ func (b *Book) settleParts(ctx context.Context, rel domain.Record, say func(doma
 	}
 	if len(wentOut) > 0 && rel.StringProp("state") == domain.ReleaseOut {
 		failed = append(failed, CompleteAgentTasksForRelease(ctx, b.store, rel, wentOut, time.Now()))
+		failed = append(failed, b.finishShippedParts(ctx, rel, wentOut))
 	}
 	return errors.Join(failed...)
 }
@@ -430,6 +431,7 @@ func (b *Book) isOut(ctx context.Context, rel domain.Record, tag, commit, messag
 		}
 		if len(outParts) > 0 {
 			_ = CompleteAgentTasksForRelease(ctx, b.store, rel, outParts, at)
+			_ = b.finishShippedParts(ctx, rel, outParts)
 		}
 	}
 	return b.countRetries(ctx, rel)
@@ -476,6 +478,7 @@ func (b *Book) Done(ctx context.Context, runID string, entryIDs []string) {
 			}
 		}
 		_ = CompleteAgentTasksForEntries(ctx, b.store, "", "", entries, domain.Ref{}, time.Now())
+		_ = b.finishShippedEntries(ctx, "", entries)
 	}
 }
 

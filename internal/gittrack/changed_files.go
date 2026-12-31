@@ -57,5 +57,10 @@ func CountUncommitted(ctx context.Context, worktree string) (int, error) {
 	return strings.Count(out, "\n") + 1, nil
 }
 
+// HeadCommit returns the full SHA of HEAD in worktree, or "" if HEAD cannot be resolved.
+func HeadCommit(ctx context.Context, worktree string) (string, error) {
+	return newGitDir(worktree).run(ctx, "rev-parse", "--verify", "--quiet", "HEAD")
+}
+
 // Canonical is a path without symlinks, as repo and worktree records keep it.
 func Canonical(path string) string { return canonical(path) }

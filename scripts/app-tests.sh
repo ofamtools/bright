@@ -10,6 +10,12 @@
 # PKG=internal/dispatch does it for that package, with dispatch.I.log. With ALONE=timing-tests.txt
 # the tests in that list are the last part, for running it alone, and the others share the rest.
 set -o pipefail
+if [ -n "${MABUCHII_PANE_ID:-}" ] && [ "${MABUCHII_FULL_LOCAL_GATE:-0}" != "1" ] && [ "${CI:-}" != "true" ] && [ "${MABUCHII_RELEASE_RUNNER:-0}" != "1" ]; then
+	echo "app-tests.sh: blocked inside an agent pane (MABUCHII_PANE_ID=$MABUCHII_PANE_ID)." >&2
+	echo "Do not run the full internal/app test suite locally — commit and hand in with: mabu queue add --handoff FILE" >&2
+	echo "Override only if explicitly requested by the owner: MABUCHII_FULL_LOCAL_GATE=1" >&2
+	exit 1
+fi
 HERE=$(cd "$(dirname "$0")" && pwd)
 PKG=${PKG:-internal/app} p=${PKG##*/}
 say() { echo "$p tests: $*"; }

@@ -447,6 +447,7 @@ func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projec
 	}
 
 	b.WriteString(offLimits(ctx, st))
+	b.WriteString(primeActiveRepoClaims(ctx, st, paneID, projRec))
 	b.WriteString(primeCoordination(ctx, st))
 	b.WriteString("\n## o-family Module Ownership & Reviewer `REVISE` Gate\n")
 	b.WriteString("- **Do NOT put reusable `ofam.dev/*` library code in `mabuchii/internal/`:** Implement, test, and tag in the owning `~/proj/o-*` repo first, then bump `mabuchii/go.mod`.\n")

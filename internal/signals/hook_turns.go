@@ -489,3 +489,22 @@ func (e *Extractor) settleOtherHookTurns(ctx context.Context, turns []domain.Rec
 }
 
 func clipHookText(s string) string { return turntext.Clip(s, maxHookText) }
+
+// isTurnEndHook reports whether a hook event finished an agent turn and should trigger
+// worktree git state refresh and active file clash detection.
+func isTurnEndHook(ev HookEvent, res HookIngestResult) bool {
+	if ev.subagent {
+		return false
+	}
+	if ev.tool {
+		return res.EndedTurn
+	}
+	if ev.State == "done" || ev.State == "idle" {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(ev.Event)) {
+	case "turn_end", "turn_complete", "turn.done", "agent-turn-complete", "stop":
+		return true
+	}
+	return false
+}

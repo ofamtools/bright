@@ -128,6 +128,9 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 		registers: domain.NewRegisterBank(),
 		book:      release.NewBook(st),
 	}
+	if m != nil {
+		d.book.SetPaneCloser(m.Close)
+	}
 	if st != nil {
 		st.GuardWrites("view", d.checkView)
 	}

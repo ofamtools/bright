@@ -302,6 +302,7 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 		_, _ = d.store.Relate(ctx, rec.Ref(), "uses_handoff", domain.Ref{Kind: domain.HandoffKind, ID: e.HandoffID}, nil)
 		_, _ = store.ConsumeHandoff(ctx, d.store, e.HandoffID, e.PaneID)
 	}
+	d.book.HandedIn(ctx, e.LaneID)
 	rec, err = d.alertRepeatedRepair(ctx, rec)
 	if err != nil {
 		warnings = append(warnings, fmt.Sprintf("the owner could not be told of repair attempt %d for %s: %v", rec.IntProp("repairAttempt"), rec.StringProp("repairRoot"), err))

@@ -1,0 +1,7 @@
+{
+  "note": "Zero-slack allowlist for pre-existing Tier 3 hygiene violations. Remove entries as files or functions are retired; never add new ones.",
+  "domainFilenames": [
+    "internal/app/indicators_modal.go"
+  ],
+  "legacyRenderers": []
+}
