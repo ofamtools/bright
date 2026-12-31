@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.419",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave E3: Burn 135 hardcoded ui_key_debt hints across app & 24 pages (269 -> 134)",
+  "changes": [
+    {
+      "text": "SSOT Wave E3: Burn 135 hardcoded ui_key_debt hints across app & 24 pages (269 -> 134)",
+      "look": "Replaces 135 hardcoded UI key hints across internal/app and 24 page packages with live keymap lookups, zeroing 65 files in ui_key_debt.json (269 -> 134)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.418",
   "date": "2026-12-31",
   "summary": "Extract context items (pane, turn, turn->pane) & 31 missing common noun actions",
