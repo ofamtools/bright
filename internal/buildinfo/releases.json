@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.452","since":"v0.3.451"},
 {"version":"v0.3.451","since":"v0.3.450",
 "settings":[
 {"what":"new","now":{"id":"coordination.auto_cleanup_merged_repair_panes","title":"Auto-Archive Merged Repair Panes","value":true}}

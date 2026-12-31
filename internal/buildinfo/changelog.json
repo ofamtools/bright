@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.452",
+  "date": "2026-12-31",
+  "summary": "Confirm Dialogs: confirm Undo (u / undo_other) & 21 destructive catalog actions",
+  "changes": [
+    {
+      "text": "Confirm Dialogs: confirm Undo (u / undo_other) & 21 destructive catalog actions",
+      "look": "Marks record.undo, record.undo_other, undo_node/goto, ui.dashboard.cancel, queue.close, service/web_share stop, bulk archives, and setting/binding/view/noun destructive actions with destructive:true ("
+    }
+  ]
+}
+,
+{
   "version": "v0.3.451",
   "date": "2026-12-31",
   "summary": "Deterministic Wave C: turn_end git/clash tracking, auto-cleanup & Tier 3 archtest gates",
