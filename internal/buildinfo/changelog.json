@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.292",
+  "date": "2026-12-30",
+  "summary": "Confirmation dialogs for promoting, starting & steering pipelines and queues",
+  "changes": [
+    {
+      "text": "Confirmation dialogs for promoting, starting & steering pipelines and queues",
+      "look": "Adds reusable confirmation dialogs (controlled by setting pipelines.confirm_actions, default on) before promoting/advancing steps, starting/cancelling runs, or starting/holding/closing/retrying queue "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.291",
   "date": "2026-12-30",
   "summary": "PR 8: Archtest Render-Purity Guard & Delete Unused BumpEpoch()",

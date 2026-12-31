@@ -1,4 +1,4 @@
-{"version":"v0.3.291",
+{"version":"v0.3.292",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -503,6 +503,7 @@
 ,{"id":"panes.nightly_daily_report","title":"Nightly Daily Sessions Report","value":true}
 ,{"id":"pipeline.auto_worktree","title":"Auto-Isolate Pipeline Runs in Git Worktree","value":true}
 ,{"id":"pipeline.worktree_cleanup_delay_sec","title":"Worktree Auto-Cleanup Delay (sec)","value":300}
+,{"id":"pipelines.confirm_actions","title":"Confirm pipeline and queue actions","value":true}
 ,{"id":"privacy.redact_persisted_secrets","title":"Redact Likely Secrets Before Persisting","value":true}
 ,{"id":"project.active","title":"Active Default Project","value":""}
 ,{"id":"project.inherit_pane_cwd","title":"Inherit Pane Working Directories Into Project","value":true}
