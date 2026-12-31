@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.365",
+  "date": "2026-12-31",
+  "summary": "Fix Codex pane.stop leak: bump o-term v0.3.1 (detached process-tree cleanup)",
+  "changes": [
+    {
+      "text": "Fix Codex pane.stop leak: bump o-term v0.3.1 (detached process-tree cleanup)",
+      "look": "Bumps ofam.dev/o-term to v0.3.1 so pane.stop/Close snapshots and terminates detached setsid/setpgid descendant trees (e.g. codex app-server)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.364",
   "date": "2026-12-31",
   "summary": "Wave 3B5: migrate dashboard & picker to view.json",
