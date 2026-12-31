@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.392",
+  "date": "2026-12-31",
+  "summary": "Universal minor.trait.tabs/views and live keycap hints on Key Boxes & Config",
+  "changes": [
+    {
+      "text": "Universal minor.trait.tabs/views and live keycap hints on Key Boxes & Config",
+      "look": "All tabbed pages now share tab/backtab via minor.trait.tabs and [/] via minor.trait.views (removing 17 duplicate per-page bindings), and Key Boxes + Config draw live keycap hints on Tabs, Filters, and"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.391",
   "date": "2026-12-31",
   "summary": "Unify ? Help, ; Actions, and : Palette onto single SSOT picker engine",

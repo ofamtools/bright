@@ -1,4 +1,28 @@
 [
+{"version":"v0.3.392","since":"v0.3.391",
+"keys":[
+{"what":"new","now":{"id":"bind.trait.tabs.next","title":"next tab","action":"ui.subtab.cycle","key":"tab","mode":"minor.trait.tabs","when":"hasSubtabs==true"}}
+,{"what":"new","now":{"id":"bind.trait.tabs.prev","title":"previous tab","action":"ui.subtab.cycle","key":"backtab","mode":"minor.trait.tabs","when":"hasSubtabs==true"}}
+,{"what":"new","now":{"id":"bind.trait.views.next","title":"next view","action":"ui.view.cycle","key":"]","mode":"minor.trait.views","when":"hasViews==true"}}
+,{"what":"new","now":{"id":"bind.trait.views.prev","title":"previous view","action":"ui.view.cycle","key":"[","mode":"minor.trait.views","when":"hasViews==true"}}
+,{"what":"removed","now":{"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}}
+,{"what":"removed","now":{"id":"bind.activity.next","title":"next category","action":"ui.page.command","key":"tab","mode":"minor.page.activity"}}
+,{"what":"removed","now":{"id":"bind.branches.backtab","title":"previous repo or list","action":"ui.page.command","key":"backtab","mode":"minor.page.branches"}}
+,{"what":"removed","now":{"id":"bind.branches.tab","title":"next repo or list","action":"ui.page.command","key":"tab","mode":"minor.page.branches"}}
+,{"what":"removed","now":{"id":"bind.config.next_tab","title":"next tab","action":"ui.page.command","key":"tab","mode":"minor.page.config"}}
+,{"what":"removed","now":{"id":"bind.custom_page.next_tab","title":"next tab","action":"ui.page.command","key":"tab","mode":"minor.page.custom_page","when":"takesKeys==true"}}
+,{"what":"removed","now":{"id":"bind.custom_page.previous_tab","title":"previous tab","action":"ui.page.command","key":"backtab","mode":"minor.page.custom_page","when":"takesKeys==true"}}
+,{"what":"removed","now":{"id":"bind.flat_branches.next_repo","title":"next repo","action":"ui.page.command","key":"tab","mode":"minor.page.flat_branches"}}
+,{"what":"removed","now":{"id":"bind.flat_branches.previous_repo","title":"previous repo","action":"ui.page.command","key":"backtab","mode":"minor.page.flat_branches"}}
+,{"what":"removed","now":{"id":"bind.noise.back","title":"previous tab","action":"ui.page.command","key":"backtab","mode":"minor.page.noise"}}
+,{"what":"removed","now":{"id":"bind.noise.next","title":"next tab","action":"ui.page.command","key":"tab","mode":"minor.page.noise"}}
+,{"what":"removed","now":{"id":"bind.project_review.backtab","title":"previous tab","action":"ui.page.command","key":"backtab","mode":"minor.page.project_review","when":"projectBoard==true && !dotFocused"}}
+,{"what":"removed","now":{"id":"bind.project_review.tab","title":"next tab","action":"ui.page.command","key":"tab","mode":"minor.page.project_review","when":"projectBoard==true && !dotFocused"}}
+,{"what":"removed","now":{"id":"bind.sandbox.view_next","title":"next view","action":"ui.page.command","key":"tab","mode":"minor.page.sandbox","when":"sandboxMode==browse"}}
+,{"what":"removed","now":{"id":"bind.sandbox.view_prev","title":"previous view","action":"ui.page.command","key":"backtab","mode":"minor.page.sandbox","when":"sandboxMode==browse"}}
+,{"what":"removed","now":{"id":"bind.tags.next_part","title":"next part","action":"ui.page.command","key":"tab","mode":"minor.page.tags"}}
+,{"what":"removed","now":{"id":"bind.tags.previous_part","title":"previous part","action":"ui.page.command","key":"backtab","mode":"minor.page.tags"}}
+]},
 {"version":"v0.3.391","since":"v0.3.390"},
 {"version":"v0.3.390","since":"v0.3.389",
 "settings":[
