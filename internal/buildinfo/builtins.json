@@ -1,4 +1,4 @@
-{"version":"v0.3.297",
+{"version":"v0.3.298",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -167,6 +167,7 @@
 ,{"id":"bind.search_style.insert","title":"search or filter","action":"ui.search_style.toggle","key":"alt+/","mode":"insert","when":"filterByMode"}
 ,{"id":"bind.search_style.normal","title":"search or filter","action":"ui.search_style.toggle","key":"alt+/","mode":"normal","when":"filterByMode"}
 ,{"id":"bind.search_style.picker","title":"search or filter","action":"ui.search_style.toggle","key":"alt+/","mode":"picker","when":"filterByMode"}
+,{"id":"bind.tabs.hide","title":"hide","action":"ui.tabs.hide","key":"d","mode":"minor.side_tabs","when":"tabsRow==page"}
 ,{"id":"bind.tabs.move_down","title":"move down","action":"ui.tabs.move","key":"J","mode":"minor.side_tabs","when":"tabsAt!=top && ownOrder"}
 ,{"id":"bind.tabs.move_left","title":"move left","action":"ui.tabs.move","key":"H","mode":"minor.side_tabs","when":"tabsAt==top && ownOrder"}
 ,{"id":"bind.tabs.move_right","title":"move right","action":"ui.tabs.move","key":"L","mode":"minor.side_tabs","when":"tabsAt==top && ownOrder"}
@@ -693,6 +694,7 @@
 ,{"id":"ui.form_layout","title":"Form Layout","value":"scaffold"}
 ,{"id":"ui.fps_cap","title":"Frame Rate Cap (Hz)","value":60}
 ,{"id":"ui.helpers_page","title":"Helpers Page","value":true}
+,{"id":"ui.hidden_pages","title":"Hidden built-in pages","value":""}
 ,{"id":"ui.indicators_help","title":"Rendered Indicators Help Modal","value":true}
 ,{"id":"ui.inline_autotag","title":"Inline #tag Auto-Extraction","value":true}
 ,{"id":"ui.input_command_timeout_sec","title":"Time for a Command in a Textbox","value":20}
@@ -726,6 +728,8 @@
 ,{"id":"ui.page_tabs_max","title":"Tabs for the Pages of Agents: How Many","value":3}
 ,{"id":"ui.page_tabs_new","title":"Tabs for the Pages of Agents","value":true}
 ,{"id":"ui.pages_opened","title":"New Pages of Bright That You Opened","value":""}
+,{"id":"ui.pages_page","title":"Pages in navigation","value":true}
+,{"id":"ui.pages_view_mode","title":"Pages view","value":"cards"}
 ,{"id":"ui.palette_contextual","title":"Contextual Command Palette Grouping","value":false}
 ,{"id":"ui.pane_list_stable_sort","title":"Stable Sort Time for Pane Lists","value":true}
 ,{"id":"ui.pane_list_times","title":"Show Pane Times in the Left Rail","value":true}
@@ -793,6 +797,8 @@
 ,{"id":"ui.show_hide_empty_props","title":"Show Page Hide Empty Properties","value":false}
 ,{"id":"ui.show_rel_graph","title":"Show Traversable Relationship Graph","value":true}
 ,{"id":"ui.show_rel_inherit","title":"Show Relationship Inheritance Suggestions","value":true}
+,{"id":"ui.side_nav_custom_pages","title":"Custom pages in the side rail","value":"none"}
+,{"id":"ui.side_nav_custom_pages_max","title":"Maximum custom pages in the side rail","value":20}
 ,{"id":"ui.side_nav_pages_accordion","title":"Unified Left Rail with Collapsible Pages Accordion","value":true}
 ,{"id":"ui.side_tabs_actions","title":"Side Tabs Quick Actions","value":true}
 ,{"id":"ui.side_tabs_badges","title":"Side Tabs Status Badges","value":true}
@@ -1120,10 +1126,13 @@
 ,{"id":"page.open","title":"Open custom page","key":"g v"}
 ,{"id":"page.open_browser","title":"Open page in browser"}
 ,{"id":"page.order","title":"Order of the pages as text"}
+,{"id":"page.pin","title":"Pin a page"}
+,{"id":"page.show","title":"Show a hidden page"}
 ,{"id":"page.tabs","title":"List page tabs"}
 ,{"id":"page.take_back","title":"Take back your last change of the list"}
 ,{"id":"page.ungroup","title":"Take the head of a group away"}
 ,{"id":"page.unhide","title":"Bring a hidden page back"}
+,{"id":"page.unpin","title":"Unpin a page"}
 ,{"id":"page.update","title":"Update custom page"}
 ,{"id":"pane.archive_done","title":"Archive done panes & generate daily report"}
 ,{"id":"pane.archive_ended","title":"Archive ended panes"}
@@ -1610,6 +1619,7 @@
 ,{"id":"questions","title":"Decisions"}
 ,{"id":"prototypes","title":"Prototypes"}
 ,{"id":"dashboard","title":"Dashboard"}
+,{"id":"pages","title":"Pages"}
 ,{"id":"replay","title":"Replay"}
 ,{"id":"activity","title":"Activity"}
 ,{"id":"prompts","title":"Prompts"}

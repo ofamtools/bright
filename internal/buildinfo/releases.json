@@ -1,4 +1,23 @@
 [
+{"version":"v0.3.298","since":"v0.3.297",
+"keys":[
+{"what":"new","now":{"id":"bind.tabs.hide","title":"hide","action":"ui.tabs.hide","key":"d","mode":"minor.side_tabs","when":"tabsRow==page"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.hidden_pages","title":"Hidden built-in pages","value":""}}
+,{"what":"new","now":{"id":"ui.pages_page","title":"Pages in navigation","value":true}}
+,{"what":"new","now":{"id":"ui.pages_view_mode","title":"Pages view","value":"cards"}}
+,{"what":"new","now":{"id":"ui.side_nav_custom_pages","title":"Custom pages in the side rail","value":"none"}}
+,{"what":"new","now":{"id":"ui.side_nav_custom_pages_max","title":"Maximum custom pages in the side rail","value":20}}
+],
+"actions":[
+{"what":"new","now":{"id":"page.pin","title":"Pin a page"}}
+,{"what":"new","now":{"id":"page.show","title":"Show a hidden page"}}
+,{"what":"new","now":{"id":"page.unpin","title":"Unpin a page"}}
+],
+"pages":[
+{"what":"new","now":{"id":"pages","title":"Pages"}}
+]},
 {"version":"v0.3.297","since":"v0.3.296"},
 {"version":"v0.3.296","since":"v0.3.295",
 "settings":[

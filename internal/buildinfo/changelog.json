@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.298",
+  "date": "2026-12-30",
+  "summary": "Pages list page + uniform hide/pin + CUSTOM PAGES nav section (20 max)",
+  "changes": [
+    {
+      "text": "Pages list page + uniform hide/pin + CUSTOM PAGES nav section (20 max)",
+      "look": "Adds full-CRUD card-grid Pages page (search, filter All/Custom/Built-in/Pinned/Unread/Hidden, hide/show/pin/create/edit), keeps built-in pages out of separate PINNED group, and adds CUSTOM PAGES nav s"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.297",
   "date": "2026-12-30",
   "summary": "Nav focus: land on current page when entering rail from stage",
