@@ -51,7 +51,8 @@
           "type": "string",
           "description": "Optional deduplication key; repeated sends to the same pane with the same key return the existing record without delivering again"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "message.list",

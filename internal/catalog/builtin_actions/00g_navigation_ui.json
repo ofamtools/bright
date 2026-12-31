@@ -309,7 +309,8 @@
       "tier": "mid",
       "mode": "normal",
       "defaultKey": "g W",
-      "shortLabel": "web UI"
+      "shortLabel": "web UI",
+      "effect": "exec"
     },
     {
       "id": "ui.palette.open",

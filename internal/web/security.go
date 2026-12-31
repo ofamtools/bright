@@ -12,8 +12,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/ofamtools/o-mdweb/webauth"
+	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 )
@@ -49,35 +51,21 @@ var (
 		CLITokenHint: "mabu web token --copy",
 		TUITokenHint: ":web.copy_token",
 	}
-	mabuchiiActionPolicy = webauth.NewActionPolicy(webauth.ActionPolicyOptions{
-		ProtectedSettingPrefix: "web.",
-		ExecActions: []string{
-			"shell.output", "shell.run",
-			"command.run", "cli_action.run",
-			"extension.run", "verb.run", "verb.create",
-			"pipeline.run", "schedule.create",
-			"file.write", "file.replace", "file.set_value", "file.add_texts", "file.edit",
-			"pane.spawn", "pane.spawn_shell", "pane.spawn_editor", "pane.run_shell",
-			"pane.send", "pane.send_prompt", "pane.broadcast", "pane.restart",
-			"pane.resume_new", "pane.rotate", "pane.interrupt",
-			"turn.reply", "turn.compare_agent",
-			"prompt.send", "prompt.send_many", "prompt.send_running", "prompt.fill_and_send",
-			"message.send",
-			"task.dispatch_agent", "task.send_prompt", "task.run_pipeline",
-			"task.split_subtasks", "task.create_worktree",
-			"checklist.dispatch_agent",
-			"lane.start_agent", "lane.ask_progress",
-			"question.ask_back",
-			"document.open_editor", "document.ask_agent",
-			"context.open", "snippet.send_to_pane", "snippet.ask_agent", "code_file.ask_agent",
-			"queue_entry.give_back", "run.cancel",
-			"page.export_markdown", "page.comment_and_send", "page.ask_update",
-			"branch.push", "branch.merge_set", "branch.bring_in",
-			"system.stop", "system.free", "system.trim",
-		},
-		ExecActionPrefixes: []string{"shell.", "command.", "worktree.", "release.", "queue."},
+	defaultActionCatalog = sync.OnceValue(catalog.NewDefault)
+	defaultActionPolicy  = sync.OnceValue(func() *webauth.ActionPolicy {
+		return buildActionPolicy(defaultActionCatalog())
 	})
 )
+
+func buildActionPolicy(cat *catalog.Catalog) *webauth.ActionPolicy {
+	if cat == nil {
+		cat = defaultActionCatalog()
+	}
+	return webauth.NewActionPolicy(webauth.ActionPolicyOptions{
+		ProtectedSettingPrefix: "web.",
+		ExecActions:            cat.ExecActionIDs(),
+	})
+}
 
 func extractRequestToken(r *http.Request) (string, bool) {
 	return webauth.ExtractRequestTokenWithOptions(r, mabuchiiTokenOpts)
@@ -99,10 +87,54 @@ func AuthenticateLocalURL(targetURL, activeWebURL, token string) string {
 }
 
 func isWebSecuritySettingMutation(action string, args map[string]any) bool {
-	return mabuchiiActionPolicy.IsProtectedSettingMutation(action, args)
+	return defaultActionPolicy().IsProtectedSettingMutation(action, args)
 }
 
-func isExecAction(action string) bool { return mabuchiiActionPolicy.IsExecAction(action) }
+func isExecAction(action string) bool {
+	return isExecActionForCatalog(defaultActionCatalog(), defaultActionPolicy(), action)
+}
+
+func isExecActionForCatalog(cat *catalog.Catalog, policy *webauth.ActionPolicy, action string) bool {
+	a := strings.TrimSpace(action)
+	if a == "" {
+		return false
+	}
+	if policy != nil && policy.IsExecAction(a) {
+		return true
+	}
+	if cat == nil {
+		cat = defaultActionCatalog()
+	}
+	spec, ok := cat.Get(a)
+	if !ok {
+		// Fail closed: unregistered actions (including live dynamic composed verbs)
+		// require exec permission over HTTP.
+		return true
+	}
+	return spec.IsExec()
+}
+
+func (s *Server) isWebSecuritySettingMutation(action string, args map[string]any) bool {
+	if s != nil && s.actionPolicy != nil {
+		return s.actionPolicy.IsProtectedSettingMutation(action, args)
+	}
+	return isWebSecuritySettingMutation(action, args)
+}
+
+func (s *Server) isExecAction(action string) bool {
+	if s == nil {
+		return isExecAction(action)
+	}
+	cat := s.catalog
+	policy := s.actionPolicy
+	if cat == nil {
+		cat = defaultActionCatalog()
+	}
+	if policy == nil {
+		policy = defaultActionPolicy()
+	}
+	return isExecActionForCatalog(cat, policy, action)
+}
 
 // SetTokenPath overrides where Start writes the 0600 auth token file.
 func (s *Server) SetTokenPath(path string) {

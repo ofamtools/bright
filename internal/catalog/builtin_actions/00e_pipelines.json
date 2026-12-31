@@ -67,7 +67,8 @@
           "description": "A JSON list of the IDs of pipelines. The run waits only until none of these is at work, whatever else runs, and they wait for it. Without it: as the pipeline says"
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "pipeline.status",
@@ -106,7 +107,8 @@
           "name": "note",
           "type": "string"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pipeline.cancel",
@@ -125,7 +127,8 @@
           "type": "ref"
         }
       ],
-      "destructive": true
+      "destructive": true,
+      "effect": "exec"
     },
     {
       "id": "pipeline.pause",
@@ -143,7 +146,8 @@
           "name": "runId",
           "type": "ref"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pipeline.resume",
@@ -161,7 +165,8 @@
           "name": "runId",
           "type": "ref"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pipeline.open_pane",
@@ -343,7 +348,8 @@
           "description": "Allow delayed automatic cleanup once the pipeline run passes and branch is merged",
           "default": true
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "worktree.cleanup",
@@ -371,7 +377,8 @@
         }
       ],
       "destructive": true,
-      "single": true
+      "single": true,
+      "effect": "exec"
     }
   ]
 }

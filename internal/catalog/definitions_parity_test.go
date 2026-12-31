@@ -38,9 +38,13 @@ func TestDefinitionsParity(t *testing.T) {
 		}
 	}
 
-	// Verify DisallowUnknownFields rejects unknown keys on builtinActionGroup.
+	// Verify DisallowUnknownFields rejects unknown keys on builtinActionGroup,
+	// and ActionEffect.UnmarshalText rejects invalid effect tags.
 	if _, probs := defs.DecodeStrict[builtinActionGroup]("bad.json", []byte(`{"actions":[{"id":"x.y","bogus":true}]}`)); len(probs) == 0 || !probs[0].Refused {
 		t.Fatalf("expected strict decode rejection for unknown field, got %+v", probs)
+	}
+	if _, probs := defs.DecodeStrict[builtinActionGroup]("bad_effect.json", []byte(`{"actions":[{"id":"x.y","effect":"bogus"}]}`)); len(probs) == 0 || !probs[0].Refused {
+		t.Fatalf("expected strict decode rejection for unknown effect, got %+v", probs)
 	}
 
 	// 2. Verify exact catalog action count, binding count, and Surface distribution.
@@ -55,11 +59,27 @@ func TestDefinitionsParity(t *testing.T) {
 	}
 
 	surfaceCounts := map[Surface]int{}
+	execCount := 0
 	for _, sp := range all {
 		if !sp.Surface.valid() {
 			t.Errorf("action %q has invalid surface %v", sp.ID, sp.Surface)
 		}
+		if !sp.Effect.Valid() {
+			t.Errorf("action %q has invalid effect %q", sp.ID, sp.Effect)
+		}
+		if sp.IsExec() {
+			execCount++
+		}
 		surfaceCounts[sp.Surface]++
+	}
+	if execCount == 0 {
+		t.Error("expected exec-tagged actions in default catalog, got 0")
+	}
+	for _, id := range []string{"shell.run", "pane.spawn", "command.run", "cli_action.run", "cmd.run_in_pane", "cwd.open_pane", "place.open", "place.reveal"} {
+		sp, ok := cat.Get(id)
+		if !ok || sp.Effect != EffectExec || !sp.IsExec() {
+			t.Errorf("expected %q to be explicitly tagged effect=%q, got ok=%v effect=%q", id, EffectExec, ok, sp.Effect)
+		}
 	}
 	if surfaceCounts[BackendOnly] == 0 || surfaceCounts[WindowOnly] == 0 || surfaceCounts[WindowWithBackendFallback] == 0 {
 		t.Errorf("expected all 3 closed Surface kinds to be populated, got %+v", surfaceCounts)
@@ -131,6 +151,7 @@ func TestDefinitionsParity(t *testing.T) {
 			DefaultKey:  sp.DefaultKey,
 			When:        sp.When,
 			Surface:     defs.Surface(sp.Surface),
+			Effect:      string(sp.Effect),
 		})
 	}
 	for _, b := range bindings {

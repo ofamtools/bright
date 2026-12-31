@@ -21,7 +21,8 @@
           "type": "bool",
           "description": "Update unmodified existing records when the file changed; hand-edited records are kept"
         }
-      ]
+      ],
+      "effect": "exec"
     }
   ]
 }

@@ -85,7 +85,8 @@
           "type": "int",
           "description": "Which repair for that first release this is, 1 for the first. Never lower than what went out before says. From queue.repair_alert_threshold on the owner is asked"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "queue.take",
@@ -109,7 +110,8 @@
           "type": "ref",
           "description": "Default: $MABUCHII_RUN_ID"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "queue.give_back",
@@ -149,7 +151,8 @@
           "description": "How it was found out: [{\"what\": text, \"ok\": true or false, \"result\": text, \"seconds\": number}]"
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "queue.done",
@@ -177,7 +180,8 @@
           "type": "ref",
           "description": "The run that took them. Default: $MABUCHII_RUN_ID"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "queue.put_back",
@@ -209,7 +213,8 @@
           "name": "reason",
           "type": "string"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "queue.use_commit",
@@ -233,7 +238,8 @@
           "required": true,
           "description": "On the branch of the entry, and the one that was handed in or a later one"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "queue.close",
@@ -251,7 +257,8 @@
           "type": "ref",
           "required": true
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "queue.hold",
@@ -274,7 +281,8 @@
           "type": "bool",
           "default": true
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "queue.start",
@@ -293,7 +301,8 @@
           "required": true
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "queue.tick_work",
@@ -318,7 +327,8 @@
           "description": "Bypass idle threshold and check interval for an immediate pull"
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "queue.check_stalled",
@@ -343,7 +353,8 @@
           "description": "Bypass stallCheckSec interval and evaluate immediately"
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     }
   ]
 }

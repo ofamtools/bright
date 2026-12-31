@@ -107,7 +107,8 @@
           "description": "Optional explicit path override"
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     },
     {
       "id": "place.reveal",
@@ -139,7 +140,8 @@
           "description": "Optional explicit path override"
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     },
     {
       "id": "cwd.open_pane",
@@ -184,7 +186,8 @@
         }
       ],
       "single": true,
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "branch.copy",
@@ -316,7 +319,8 @@
         }
       ],
       "single": true,
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "unread.toggle",

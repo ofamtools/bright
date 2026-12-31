@@ -77,7 +77,8 @@
           "type": "ref",
           "description": "The run that the folder is for (default: the one that calls)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "branch.bring_in",
@@ -104,7 +105,8 @@
           "type": "bool",
           "default": false
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "branch.touches",
@@ -214,7 +216,8 @@
           "description": "The run that took what goes out from a queue (default: the one that calls)"
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "branch.find_breaking",
@@ -265,7 +268,8 @@
           "description": "How long one try may take. One that takes longer is stopped, and no branch is blamed for it",
           "default": 30
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "worktree.cleanup_merged",
@@ -307,7 +311,8 @@
         }
       ],
       "destructive": true,
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     }
   ]
 }

@@ -4,11 +4,11 @@
       "id": "ui.page.audio",
       "noun": "ui",
       "verb": "page_audio",
-      "title": "Open Audio \u0026 Media Control Center",
-      "description": "Open the Audio \u0026 Media Control Center page: Now Playing apps, output/input devices, volume/mute controls, and the Dictation History Bank.",
+      "title": "Open Audio & Media Control Center",
+      "description": "Open the Audio & Media Control Center page: Now Playing apps, output/input devices, volume/mute controls, and the Dictation History Bank.",
       "tier": "atomic",
       "mode": "normal",
-      "defaultKey": "g \u0026",
+      "defaultKey": "g &",
       "shortLabel": "audio",
       "params": [
         {
@@ -74,7 +74,8 @@
           "required": true,
           "description": "Name of the output audio device"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "audio.set_input",
@@ -92,7 +93,8 @@
           "required": true,
           "description": "Name of the input audio device"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "audio.volume",
@@ -124,7 +126,8 @@
           "type": "int",
           "description": "Relative volume adjustment (e.g. 5 or -5)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "audio.mute",
@@ -157,7 +160,8 @@
           ],
           "default": "toggle"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "media.list",
@@ -199,7 +203,8 @@
           "type": "string",
           "description": "Optional media app name (e.g. Music, Spotify, VLC, QuickTime Player)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "dictation.open",
@@ -390,7 +395,8 @@
           "type": "ref",
           "description": "Target agent pane when route is pane"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "dictation.transcribe",
@@ -450,7 +456,8 @@
           "description": "Save the resulting transcript to the Dictation History Bank",
           "default": true
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "file.transcribe",
@@ -474,7 +481,8 @@
           "type": "file",
           "description": "Filesystem path (supports ~)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "prompt.send",
@@ -531,7 +539,8 @@
           "description": "Submit with Enter when sending to a pane",
           "default": true
         }
-      ]
+      ],
+      "effect": "exec"
     }
   ]
 }

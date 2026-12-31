@@ -228,7 +228,8 @@
           "type": "ref",
           "description": "Project whose folder to run in"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "input.complete_prefix",

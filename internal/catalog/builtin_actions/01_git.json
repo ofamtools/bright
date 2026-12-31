@@ -21,7 +21,8 @@
           "type": "dir",
           "description": "A folder in the repo; starts tracking it if it is new"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "repo.move_on",
@@ -81,7 +82,8 @@
           "type": "ref",
           "description": "Pane"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "worktree.unlink",
@@ -118,7 +120,8 @@
           "type": "ref",
           "description": "Pane"
         }
-      ]
+      ],
+      "effect": "exec"
     }
   ]
 }

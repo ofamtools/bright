@@ -37,7 +37,8 @@
           "description": "Optional extra guidance on how to break the task down"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "task.archive_untitled",
@@ -164,7 +165,8 @@
           "type": "dir",
           "description": "Optional git repository directory (defaults to task or project cwd)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pane.list_prompts",
@@ -255,7 +257,8 @@
           "default": true,
           "description": "Submit with Enter after typing"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pane.broadcast",
@@ -297,7 +300,8 @@
           "default": true,
           "description": "Submit with Enter after typing"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pane.restart",
@@ -323,7 +327,8 @@
           "description": "Optional initial prompt for the restarted pane"
         }
       ],
-      "launch": "pane"
+      "launch": "pane",
+      "effect": "exec"
     },
     {
       "id": "pane.archive_ended",
@@ -418,7 +423,8 @@
           "required": true,
           "description": "Live pane to interrupt"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pane.resume_new",
@@ -450,7 +456,8 @@
           "description": "Optional harness override for the new pane"
         }
       ],
-      "launch": "pane"
+      "launch": "pane",
+      "effect": "exec"
     },
     {
       "id": "pane.rotate",
@@ -497,7 +504,8 @@
           "type": "int",
           "description": "Optional idle/reset wait timeout in seconds (defaults to setting pane.rotate_timeout_sec)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "lane.complete_tree",
@@ -547,7 +555,8 @@
           "type": "string",
           "description": "Optional custom progress question"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "lane.start_agent",
@@ -596,7 +605,8 @@
           "description": "Optional working directory override"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "question.dismiss_ended",
@@ -728,7 +738,8 @@
           "required": true,
           "description": "Clarifying follow-up question to send to the asking pane"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "turn.save_document",
@@ -797,7 +808,8 @@
           "description": "Optional working directory override"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "turn.to_task",
@@ -972,7 +984,8 @@
           "default": true,
           "description": "Submit with Enter after typing"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "prompt.fill_and_send",
@@ -1009,7 +1022,8 @@
           "default": true,
           "description": "Submit with Enter after typing"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "prompt.send_running",
@@ -1042,7 +1056,8 @@
           "default": true,
           "description": "Submit with Enter after typing"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "document.goto_source",
@@ -1151,7 +1166,8 @@
           "type": "string",
           "description": "Optional editor binary override (defaults to $VISUAL, $EDITOR, or vi)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "document.copy_text",
@@ -1211,7 +1227,8 @@
           "description": "Optional agent harness when spawning a new pane"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "page.export_markdown",
@@ -1236,7 +1253,8 @@
           "type": "path",
           "description": "Optional destination .md file path (defaults to project dir or ~/Downloads/<slug>.md)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "page.comment_and_send",
@@ -1274,7 +1292,8 @@
           "targetKind": "pane",
           "description": "Optional target pane override (defaults to the page's authoring pane)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "page.open_browser",
@@ -1294,7 +1313,8 @@
           "required": true,
           "description": "Page record to open in the browser"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "page.ask_update",
@@ -1327,7 +1347,8 @@
           "targetKind": "pane",
           "description": "Optional target pane override (defaults to the page's authoring pane)"
         }
-      ]
+      ],
+      "effect": "exec"
     }
   ]
 }

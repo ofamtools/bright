@@ -32,7 +32,8 @@
           "type": "string",
           "description": "What it is about, in one line"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "release.add_part",
@@ -88,7 +89,8 @@
           "name": "worktreeId",
           "type": "ref"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "release.drop_part",
@@ -107,7 +109,8 @@
           "required": true
         }
       ],
-      "destructive": true
+      "destructive": true,
+      "effect": "exec"
     },
     {
       "id": "release.set_outcome",
@@ -141,7 +144,8 @@
           "name": "reason",
           "type": "string"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "release.take_tag",
@@ -165,7 +169,8 @@
           "required": true,
           "description": "Such as v1.2.3"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "release.give_up",
@@ -187,7 +192,8 @@
           "name": "reason",
           "type": "string"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "record.find_release",
@@ -261,7 +267,8 @@
           "type": "ref"
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "release.take_over_old",
@@ -271,7 +278,8 @@
       "description": "Write down the releases that were made before, from the tags, the runs, the queue and the program. What is not known stays empty, and what is there already stays as it is. The daemon does it once by itself.",
       "tier": "high",
       "mode": "normal",
-      "shortLabel": "take over old"
+      "shortLabel": "take over old",
+      "effect": "exec"
     }
   ]
 }

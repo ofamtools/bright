@@ -31,7 +31,8 @@
           ],
           "default": "end"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "file.replace",
@@ -61,7 +62,8 @@
           "description": "Where the old one goes (default: beside it, with .old)"
         }
       ],
-      "destructive": true
+      "destructive": true,
+      "effect": "exec"
     }
   ]
 }

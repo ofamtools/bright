@@ -50,6 +50,7 @@ type Server struct {
 	mu             sync.RWMutex
 	store          *store.Store
 	catalog        *catalog.Catalog
+	actionPolicy   *webauth.ActionPolicy
 	mux            mux.Backend
 	dispatcher     *dispatch.Dispatcher
 	wantAddr       string
@@ -94,18 +95,25 @@ func NewServer(st *store.Store, cat *catalog.Catalog, m mux.Backend, disp *dispa
 		CLIOpenHint:          "mabu web open <file>",
 	})
 	tok, _ := webauth.GenerateAuthToken()
+	var policy *webauth.ActionPolicy
+	if cat != nil {
+		policy = buildActionPolicy(cat)
+	} else {
+		policy = defaultActionPolicy()
+	}
 	s := &Server{
-		store:      st,
-		catalog:    cat,
-		mux:        m,
-		dispatcher: disp,
-		wantAddr:   strings.TrimSpace(addr),
-		token:      tok,
-		tokenPath:  webauth.AuthTokenPath(dbPath),
-		mdWeb:      md,
-		share:      webshare.NewManager(),
-		subs:       make(map[chan domain.Event]struct{}),
-		stopCh:     make(chan struct{}),
+		store:        st,
+		catalog:      cat,
+		actionPolicy: policy,
+		mux:          m,
+		dispatcher:   disp,
+		wantAddr:     strings.TrimSpace(addr),
+		token:        tok,
+		tokenPath:    webauth.AuthTokenPath(dbPath),
+		mdWeb:        md,
+		share:        webshare.NewManager(),
+		subs:         make(map[chan domain.Event]struct{}),
+		stopCh:       make(chan struct{}),
 	}
 	if st != nil {
 		st.Subscribe(func(ev domain.Event) {
@@ -659,7 +667,7 @@ func (s *Server) handlePaneSubroute(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusMethodNotAllowed, errors.New("POST required"))
 			return
 		}
-		if !s.allowExecActions(r.Context()) {
+		if s.isExecAction("pane.send") && !s.allowExecActions(r.Context()) {
 			writeErr(w, http.StatusForbidden, fmt.Errorf("action %q is disabled over HTTP; enable setting %q to allow it", "pane.send", SettingWebAllowExecActions))
 			return
 		}
@@ -749,11 +757,11 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("action is required"))
 		return
 	}
-	if isWebSecuritySettingMutation(req.Action, req.Args) {
+	if s.isWebSecuritySettingMutation(req.Action, req.Args) {
 		writeErr(w, http.StatusForbidden, errors.New("web.* security settings cannot be modified over HTTP; edit them in the TUI or CLI"))
 		return
 	}
-	if isExecAction(req.Action) && !s.allowExecActions(r.Context()) {
+	if s.isExecAction(req.Action) && !s.allowExecActions(r.Context()) {
 		writeErr(w, http.StatusForbidden, fmt.Errorf("action %q is disabled over HTTP; enable setting %q to allow it", req.Action, SettingWebAllowExecActions))
 		return
 	}

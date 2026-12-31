@@ -69,7 +69,8 @@
       ],
       "single": true,
       "sends": true,
-      "slow": true
+      "slow": true,
+      "effect": "exec"
     },
     {
       "id": "connector.sync",
@@ -115,7 +116,8 @@
       ],
       "single": true,
       "sends": true,
-      "slow": true
+      "slow": true,
+      "effect": "exec"
     }
   ]
 }

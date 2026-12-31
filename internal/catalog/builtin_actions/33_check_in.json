@@ -129,7 +129,8 @@
           "type": "string",
           "description": "What the new agent has to know besides"
         }
-      ]
+      ],
+      "effect": "exec"
     }
   ]
 }

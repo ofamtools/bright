@@ -76,6 +76,8 @@ type ActionSpec struct {
 	Launch string `json:"launch,omitempty"`
 	// Surface says where it runs: in the backend, unless it says otherwise.
 	Surface Surface `json:"surface,omitempty"`
+	// Effect declares the action's capability class ("read", "write", "exec", "ui").
+	Effect ActionEffect `json:"effect,omitempty"`
 }
 
 // Catalog holds the live registry of all ActionSpecs. Strictly encapsulated.
@@ -115,6 +117,9 @@ func (c *Catalog) Register(spec ActionSpec) error {
 	}
 	if !spec.Surface.valid() {
 		return fmt.Errorf("action %s: unknown surface %d", spec.ID, uint8(spec.Surface))
+	}
+	if !spec.Effect.Valid() {
+		return fmt.Errorf("action %s: unknown effect %q", spec.ID, spec.Effect)
 	}
 	if spec.Noun == "" || spec.Verb == "" {
 		parts := strings.SplitN(spec.ID, ".", 2)
@@ -274,6 +279,30 @@ func fuzzyMatch(haystack, needle string) bool {
 		}
 	}
 	return true
+}
+
+// ExecActionIDs returns every registered action ID (plus renamed aliases) whose
+// EffectiveEffect is EffectExec, in deterministic order.
+func (c *Catalog) ExecActionIDs() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	var out []string
+	seen := make(map[string]struct{})
+	for _, id := range c.order {
+		if c.actions[id].IsExec() {
+			out = append(out, id)
+			seen[id] = struct{}{}
+		}
+	}
+	for _, r := range RenamedActions() {
+		if spec, ok := c.actions[r.Now]; ok && spec.IsExec() {
+			if _, dup := seen[r.Was]; !dup {
+				out = append(out, r.Was)
+				seen[r.Was] = struct{}{}
+			}
+		}
+	}
+	return out
 }
 
 // KeepsEmpty reports whether an empty text for this parameter goes to the action.

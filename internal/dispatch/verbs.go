@@ -165,6 +165,9 @@ func VerbRecordToSpec(rec domain.Record) catalog.ActionSpec {
 		Single:      rec.BoolProp("single"),
 		Sends:       rec.BoolProp("sends"),
 	}
+	if eff := catalog.ActionEffect(strings.TrimSpace(rec.StringProp("effect"))); eff != "" && eff.Valid() {
+		spec.Effect = eff
+	}
 	steps := parseStepsProp(rec.Props["steps"])
 	for _, st := range steps {
 		if strings.TrimSpace(st.Action) != "" {

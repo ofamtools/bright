@@ -63,7 +63,8 @@
           "required": true
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "turn.toggle_read",

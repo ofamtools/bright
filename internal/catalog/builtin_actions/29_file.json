@@ -167,7 +167,8 @@
           "type": "file",
           "description": "Filesystem path (supports ~)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "file.reveal",
@@ -192,7 +193,8 @@
           "type": "file",
           "description": "Filesystem path (supports ~)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "file.copy_path",
@@ -377,7 +379,8 @@
           "type": "dir",
           "description": "Filesystem path (supports ~)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "dir.reveal",
@@ -403,7 +406,8 @@
           "type": "dir",
           "description": "Filesystem path (supports ~)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "dir.copy_path",

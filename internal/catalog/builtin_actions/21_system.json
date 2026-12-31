@@ -104,7 +104,8 @@
       ],
       "destructive": true,
       "single": true,
-      "alwaysAsks": true
+      "alwaysAsks": true,
+      "effect": "exec"
     },
     {
       "id": "system.free",
@@ -125,7 +126,8 @@
       ],
       "destructive": true,
       "single": true,
-      "alwaysAsks": true
+      "alwaysAsks": true,
+      "effect": "exec"
     },
     {
       "id": "system.trim",
@@ -146,7 +148,8 @@
       ],
       "destructive": true,
       "single": true,
-      "alwaysAsks": true
+      "alwaysAsks": true,
+      "effect": "exec"
     },
     {
       "id": "system.allow",
@@ -167,7 +170,8 @@
       ],
       "destructive": true,
       "single": true,
-      "alwaysAsks": true
+      "alwaysAsks": true,
+      "effect": "exec"
     },
     {
       "id": "system.revoke",
@@ -188,7 +192,8 @@
       ],
       "destructive": true,
       "single": true,
-      "alwaysAsks": true
+      "alwaysAsks": true,
+      "effect": "exec"
     }
   ]
 }

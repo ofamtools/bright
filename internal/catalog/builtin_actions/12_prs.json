@@ -70,7 +70,8 @@
           "required": true,
           "description": "The web address"
         }
-      ]
+      ],
+      "effect": "exec"
     }
   ]
 }

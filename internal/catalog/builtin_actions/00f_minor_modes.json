@@ -44,7 +44,8 @@
           "name": "runId",
           "type": "ref"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pr.babysit",
@@ -88,7 +89,8 @@
           "default": 900
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "pr.diff",
@@ -134,7 +136,8 @@
         }
       ],
       "sends": true,
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "pr.approve",
@@ -156,7 +159,8 @@
       ],
       "single": true,
       "sends": true,
-      "alwaysAsks": true
+      "alwaysAsks": true,
+      "effect": "exec"
     },
     {
       "id": "pr.open",
@@ -176,7 +180,8 @@
           "required": true
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     },
     {
       "id": "slack.reply",
@@ -201,7 +206,8 @@
           "default": "Acknowledged — tracked in Mabuchii."
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "slack.promote_task",
@@ -259,7 +265,8 @@
           "required": true
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     },
     {
       "id": "video.transcribe",
@@ -278,7 +285,8 @@
           "type": "ref",
           "required": true
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "video.extract_frames",
@@ -317,7 +325,8 @@
           "required": true
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     },
     {
       "id": "link.summarize",
@@ -342,7 +351,8 @@
           "type": "ref"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "link.attach_task",
@@ -386,7 +396,8 @@
           "required": true
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     },
     {
       "id": "snippet.copy",
@@ -450,7 +461,8 @@
           "name": "projectId",
           "type": "ref"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "command.list",
@@ -466,7 +478,8 @@
           "type": "bool",
           "description": "Only return starred saved CLI commands"
         }
-      ]
+      ],
+      "effect": "read"
     },
     {
       "id": "command.run",
@@ -500,7 +513,8 @@
           "type": "ref"
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "command.pick",
@@ -511,7 +525,8 @@
       "tier": "mid",
       "mode": "normal",
       "defaultKey": "g !",
-      "shortLabel": "starred cmds"
+      "shortLabel": "starred cmds",
+      "effect": "exec"
     },
     {
       "id": "question.ask",
@@ -1059,7 +1074,8 @@
           "type": "bool",
           "default": true
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "schedule.toggle",
@@ -1098,7 +1114,8 @@
           "required": true
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "pomodoro.start",

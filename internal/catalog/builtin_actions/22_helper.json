@@ -88,7 +88,8 @@
           "description": "The number of the call, as helper.list says"
         }
       ],
-      "destructive": true
+      "destructive": true,
+      "effect": "exec"
     }
   ]
 }

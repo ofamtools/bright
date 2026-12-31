@@ -97,6 +97,7 @@
       "mode": "minor.context",
       "shortLabel": "open context",
       "single": true,
+      "effect": "exec",
       "params": [
         {
           "name": "id",
@@ -297,6 +298,7 @@
       "sends": true,
       "single": true,
       "launch": "agent",
+      "effect": "exec",
       "params": [
         {
           "name": "id",
@@ -330,6 +332,7 @@
       "sends": true,
       "single": true,
       "launch": "agent",
+      "effect": "exec",
       "params": [
         {
           "name": "id",
@@ -364,6 +367,7 @@
       "sends": true,
       "single": true,
       "launch": "agent",
+      "effect": "exec",
       "params": [
         {
           "name": "id",
@@ -563,6 +567,7 @@
       "shortLabel": "cancel run",
       "destructive": true,
       "single": true,
+      "effect": "exec",
       "params": [
         {
           "name": "id",
@@ -583,6 +588,7 @@
       "mode": "normal",
       "shortLabel": "open manifest",
       "single": true,
+      "effect": "exec",
       "params": [
         {
           "name": "id",
@@ -603,6 +609,7 @@
       "mode": "normal",
       "shortLabel": "give back",
       "single": true,
+      "effect": "exec",
       "params": [
         {
           "name": "id",
@@ -668,6 +675,7 @@
       "mode": "minor.turn",
       "shortLabel": "open transcript",
       "single": true,
+      "effect": "exec",
       "params": [
         {
           "name": "id",
@@ -688,6 +696,7 @@
       "mode": "minor.pane",
       "shortLabel": "open transcript",
       "single": true,
+      "effect": "exec",
       "params": [
         {
           "name": "id",

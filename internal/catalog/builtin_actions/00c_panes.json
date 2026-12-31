@@ -86,7 +86,8 @@
           "type": "string"
         }
       ],
-      "launch": "pane"
+      "launch": "pane",
+      "effect": "exec"
     },
     {
       "id": "pane.run_shell",
@@ -132,7 +133,8 @@
           "name": "parentId",
           "type": "ref"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "shell.run",
@@ -188,7 +190,8 @@
           "type": "string",
           "description": "Optional title for pane or captured artifact"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pane.spawn_shell",
@@ -236,7 +239,8 @@
           "name": "projectId",
           "type": "ref"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pane.spawn_editor",
@@ -289,7 +293,8 @@
           "name": "projectId",
           "type": "ref"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pane.send",
@@ -324,7 +329,8 @@
           "description": "Optional deduplication key; repeated sends to the same pane with the same key return the existing record without delivering again"
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "pane.snapshot",
@@ -383,7 +389,8 @@
           "required": true
         }
       ],
-      "destructive": true
+      "destructive": true,
+      "effect": "exec"
     },
     {
       "id": "pane.assign_task",
@@ -594,7 +601,8 @@
           "default": false,
           "description": "Preview which panes would be stopped and which kept, without changing anything"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pane.archive_done",

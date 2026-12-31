@@ -204,7 +204,8 @@
           "type": "json",
           "description": "Extra arguments merged into each action invocation"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "view.use",
@@ -381,7 +382,8 @@
           "type": "ref",
           "required": true
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "service.ask_stop",
@@ -401,7 +403,8 @@
           "required": true
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     },
     {
       "id": "service.open",
@@ -421,7 +424,8 @@
           "required": true
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     },
     {
       "id": "summary.refresh",
@@ -704,7 +708,8 @@
           "description": "Expose live in MCP/CLI/Palette",
           "default": true
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "verb.run",
@@ -738,7 +743,8 @@
           "description": "Optional bound $task record"
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     },
     {
       "id": "verb.validate",
@@ -1041,7 +1047,8 @@
           "description": "Literal text characters to type verbatim into the running Mabuchii TUI"
         }
       ],
-      "surface": "window_or_backend"
+      "surface": "window_or_backend",
+      "effect": "exec"
     },
     {
       "id": "history.list",
@@ -1087,7 +1094,8 @@
           "type": "json",
           "description": "Optional JSON object overriding saved arguments"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "history.save_verb",
@@ -1125,7 +1133,8 @@
           "type": "string",
           "description": "Optional normal-mode keybinding to bind to the saved verb"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "history.pick",

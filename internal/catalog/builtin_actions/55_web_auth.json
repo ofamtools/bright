@@ -57,7 +57,8 @@
           "default": false,
           "description": "Copy the share upload URL and password to the clipboard"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "web.share_stop",
@@ -67,7 +68,8 @@
       "description": "Stop the active ephemeral web share tunnel and invalidate its transfer password.",
       "tier": "atomic",
       "mode": "normal",
-      "shortLabel": "stop web share"
+      "shortLabel": "stop web share",
+      "effect": "exec"
     }
   ]
 }

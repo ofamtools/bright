@@ -32,7 +32,8 @@
           "description": "Upsert cli_action records for every discovered extension action",
           "default": true
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "extension.run",
@@ -95,7 +96,8 @@
           "type": "int",
           "description": "Optional execution timeout in seconds"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "cli_action.run",
@@ -159,7 +161,8 @@
           "description": "Optional execution timeout in seconds"
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     }
   ]
 }

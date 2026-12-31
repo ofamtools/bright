@@ -125,6 +125,7 @@ type ActionSpec struct {
 	Params      []Property `json:"params,omitempty"`
 	Result      []Property `json:"result,omitempty"`
 	Surface     Surface    `json:"surface,omitempty"`
+	Effect      string     `json:"effect,omitempty"`
 }
 
 type ViewRecord struct {

@@ -141,7 +141,7 @@
       "noun": "attachment",
       "verb": "copy_mention",
       "title": "Copy @path mention",
-      "description": "Copy the @\u003cpath\u003e attachment mention token to the OS clipboard and store it in the \"@ attachment register.",
+      "description": "Copy the @<path> attachment mention token to the OS clipboard and store it in the \"@ attachment register.",
       "tier": "atomic",
       "mode": "minor.attachment",
       "defaultKey": "a",
@@ -270,7 +270,8 @@
           "description": "Optional explicit URL"
         }
       ],
-      "single": true
+      "single": true,
+      "effect": "exec"
     },
     {
       "id": "url.copy",

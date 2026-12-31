@@ -25,7 +25,8 @@
           "default": "origin",
           "description": "Git remote name to inspect when repo.remote is unset"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "repo.fetch",
@@ -53,7 +54,8 @@
           "default": true,
           "description": "Prune deleted remote-tracking branches"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "repo.recent_commits",
@@ -129,7 +131,8 @@
           "description": "Optional pane title"
         }
       ],
-      "launch": "pane"
+      "launch": "pane",
+      "effect": "exec"
     },
     {
       "id": "repo.create_worktree",
@@ -168,7 +171,8 @@
           "targetKind": "task",
           "description": "Optional task to link to the new worktree"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "worktree.cleanup_clean_merged",
@@ -193,7 +197,8 @@
           "default": false,
           "description": "Preview eligible worktrees without removing them"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "worktree.commits_ahead",
@@ -224,7 +229,8 @@
           "default": 50,
           "description": "Maximum number of commits to return"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "worktree.push",
@@ -257,7 +263,8 @@
           "default": false,
           "description": "Use --force-with-lease when pushing"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "worktree.update_from_main",
@@ -293,7 +300,8 @@
           "default": "merge",
           "description": "Update strategy: merge (via branch.bring_in) or rebase"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "worktree.merge_to_main",
@@ -326,7 +334,8 @@
           "default": false,
           "description": "Check for merge clashes without mutating main"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "worktree.open_pane",
@@ -369,7 +378,8 @@
           "description": "Optional pane title"
         }
       ],
-      "launch": "pane"
+      "launch": "pane",
+      "effect": "exec"
     },
     {
       "id": "pr.work_reviews",
@@ -408,7 +418,8 @@
           "description": "Optional extra instructions for the agent"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "pr.read_comments",
@@ -480,7 +491,8 @@
           "default": false,
           "description": "Enable auto-merge when checks pass"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "pr.fix_checks",
@@ -519,7 +531,8 @@
           "description": "Optional extra instructions for fixing CI"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "pr.refresh",
@@ -607,7 +620,8 @@
           "type": "dir",
           "description": "Optional working directory override"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "command.edit_and_run",
@@ -643,7 +657,8 @@
           "default": false,
           "description": "Persist the edited command and cwd back onto the command record"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "command.last_run",
@@ -663,7 +678,8 @@
           "required": true,
           "description": "Saved command to inspect"
         }
-      ]
+      ],
+      "effect": "read"
     },
     {
       "id": "command.run_save_output",
@@ -694,7 +710,8 @@
           "type": "string",
           "description": "Optional document title for the saved output"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "command.rerun_in_pane",
@@ -721,7 +738,8 @@
           "targetKind": "pane",
           "description": "Optional target pane (defaults to command's last pane)"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "schedule.last_runs",
@@ -822,7 +840,8 @@
           "default": false,
           "description": "Whether the harness buffers typed input while busy"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "harness.fetch_usage",
@@ -877,7 +896,8 @@
           "default": false,
           "description": "Preview the update command without executing it"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "harness.health_check",
@@ -898,7 +918,8 @@
           "required": true,
           "description": "Harness to check"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "project.merge",
@@ -1057,7 +1078,8 @@
           "description": "Optional extra instructions"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "tag.prune_unused",
@@ -1176,7 +1198,8 @@
           "description": "Optional harness when spawning a fresh pane"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "link.save_text",
@@ -1321,7 +1344,8 @@
           "default": true,
           "description": "Submit with Enter after typing"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "run.open_folder",
@@ -1342,7 +1366,8 @@
           "required": true,
           "description": "Pipeline run whose folder to open"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "run.retry_failed",
@@ -1375,7 +1400,8 @@
           "default": false,
           "description": "Wait for full pipeline completion when delegating to pipeline.run"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "step.try_alone",
@@ -1412,7 +1438,8 @@
           "type": "json",
           "description": "Optional JSON object of variable overrides"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "attachment.send_to_agent",
@@ -1451,7 +1478,8 @@
           "description": "Optional instructions accompanying the attachment"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "attachment.open",
@@ -1471,7 +1499,8 @@
           "required": true,
           "description": "Attachment to open"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "snippet.save_file",
@@ -1539,7 +1568,8 @@
           "description": "Optional pane title"
         }
       ],
-      "launch": "pane"
+      "launch": "pane",
+      "effect": "exec"
     },
     {
       "id": "profile.open_pane",
@@ -1582,7 +1612,8 @@
           "description": "Optional pane title"
         }
       ],
-      "launch": "pane"
+      "launch": "pane",
+      "effect": "exec"
     },
     {
       "id": "setting.reset_default",
@@ -1800,7 +1831,8 @@
           "description": "Optional note prepended before the context content"
         }
       ],
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "integration.sync_now",
@@ -1872,7 +1904,8 @@
           "required": true,
           "description": "Slack message to open"
         }
-      ]
+      ],
+      "effect": "exec"
     },
     {
       "id": "verb.record_next",

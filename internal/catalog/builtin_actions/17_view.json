@@ -84,7 +84,7 @@
         {
           "name": "when",
           "type": "string",
-          "description": "Show it only when this holds: status==blocked \u0026\u0026 !archived"
+          "description": "Show it only when this holds: status==blocked && !archived"
         },
         {
           "name": "each",
@@ -179,7 +179,7 @@
         {
           "name": "when",
           "type": "string",
-          "description": "Show it only when this holds: status==blocked \u0026\u0026 !archived"
+          "description": "Show it only when this holds: status==blocked && !archived"
         },
         {
           "name": "each",
@@ -356,7 +356,8 @@
           "description": "The view, such as repo.show"
         }
       ],
-      "surface": "window_or_backend"
+      "surface": "window_or_backend",
+      "effect": "exec"
     },
     {
       "id": "view.open",

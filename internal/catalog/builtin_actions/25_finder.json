@@ -34,7 +34,8 @@
           "type": "string",
           "description": "Which property holds the path, when the record has several, such as artifactsDir of a run"
         }
-      ]
+      ],
+      "effect": "exec"
     }
   ]
 }

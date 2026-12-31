@@ -404,7 +404,8 @@
           "default": false
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     },
     {
       "id": "task.hub_compose",
@@ -735,7 +736,8 @@
         }
       ],
       "sends": true,
-      "launch": "agent"
+      "launch": "agent",
+      "effect": "exec"
     },
     {
       "id": "task.run_pipeline",
@@ -760,7 +762,8 @@
           "type": "ref"
         }
       ],
-      "sends": true
+      "sends": true,
+      "effect": "exec"
     }
   ]
 }
