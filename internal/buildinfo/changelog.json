@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.346",
+  "date": "2026-12-31",
+  "summary": "Always show Agents in main navigation alongside Panes",
+  "changes": [
+    {
+      "text": "Always show Agents in main navigation alongside Panes",
+      "look": "Keeps Agents visible at the page and directly openable alongside Panes at the page, with opt-out setting ui.always_show_agents_in_nav."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.345",
   "date": "2026-12-31",
   "summary": "SSOT Wave 5A: migrate 8 KeysFirst pages to minor.page.* bindings (-8 KeysFirst, -71 pageKeys)",

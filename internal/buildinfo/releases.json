@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.346","since":"v0.3.345",
+"settings":[
+{"what":"new","now":{"id":"ui.always_show_agents_in_nav","title":"Always Show Agents in Nav","value":true}}
+]},
 {"version":"v0.3.345","since":"v0.3.344",
 "keys":[
 {"what":"new","now":{"id":"bind.dirty.agent","title":"open its pane","action":"ui.page.command","key":"a","mode":"minor.page.dirty","when":"focusedKind==worktree || !hasFocus"}}
