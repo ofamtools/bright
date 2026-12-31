@@ -412,7 +412,7 @@ function setView(v, opts = {}) {
   renderView();
 }
 
-// sawPage takes the sign off, also in the windows of Bright.
+// sawPage takes the sign off, also in the windows of Mabuchii.
 function sawPage(id) {
   api('/api/action', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'page.open', args: {id}})}).catch(() => {});
 }

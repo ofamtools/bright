@@ -364,7 +364,7 @@ func (d *Dispatcher) hideGroup(ctx context.Context, name, title string) (Result,
 func (d *Dispatcher) pinPage(ctx context.Context, name, title string, on bool, after string) (Result, error) {
 	return d.changeOrder(ctx, &pinEdit{token: name, on: on}, func(o *domain.PageOrder, l domain.PageLayout) (orderEdit, error) {
 		if !on {
-			// A page that Bright shows without a pin too goes back to where Bright puts it.
+			// A page that Mabuchii shows without a pin too goes back to where Mabuchii puts it.
 			if row, ok := l.Row(name); ok && row.From == domain.PagesMain && o.GroupHolding(name) == domain.PagesPinned {
 				o.Forget(name)
 				o.Fill(o.Lay(append(l.Rows(), l.Hidden...)))
@@ -496,15 +496,15 @@ func (d *Dispatcher) wholeOrder(ctx context.Context, args map[string]any) (Resul
 	if !write && !reset {
 		text := d.settingText(ctx, domain.PageOrderSetting)
 		if text == "" {
-			return Result{Message: "Bright's own order: nothing was moved", Data: ""}, nil
+			return Result{Message: "Mabuchii's own order: nothing was moved", Data: ""}, nil
 		}
 		return Result{Message: text, Data: text}, nil
 	}
 	if reset && d.settingText(ctx, domain.PageOrderSetting) == "" {
-		return Result{Message: "The pages are in Bright's own order already"}, nil
+		return Result{Message: "The pages are in Mabuchii's own order already"}, nil
 	}
 	return d.changeOrder(ctx, nil, func(o *domain.PageOrder, l domain.PageLayout) (orderEdit, error) {
-		edit := orderEdit{did: "went back to Bright's own order", moved: o.Names(), say: said("The pages are in Bright's own order")}
+		edit := orderEdit{did: "went back to Mabuchii's own order", moved: o.Names(), say: said("The pages are in Mabuchii's own order")}
 		next := domain.ParsePageOrder("")
 		if !reset {
 			next = domain.ParsePageOrder(domain.FormatValue(text))
@@ -516,7 +516,7 @@ func (d *Dispatcher) wholeOrder(ctx context.Context, args map[string]any) (Resul
 				}
 			}
 			if len(strange) > 0 {
-				edit.say = said("The order is written. Bright does not know: " + strings.Join(strange, ", "))
+				edit.say = said("The order is written. Mabuchii does not know: " + strings.Join(strange, ", "))
 			}
 			edit.moved = append(edit.moved, next.Names()...)
 		}

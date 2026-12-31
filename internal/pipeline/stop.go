@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// ErrStopped says that Bright stops now. A run that was going on is left as it is.
+// ErrStopped says that Mabuchii stops now. A run that was going on is left as it is.
 var ErrStopped = errors.New("the pipeline engine has stopped")
 
 // begin counts a run until end. After Stop no run begins.

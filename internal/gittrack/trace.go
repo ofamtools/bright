@@ -19,7 +19,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// Git can report each command it runs on a socket (its trace2 events). Bright's panes get the
+// Git can report each command it runs on a socket (its trace2 events). Mabuchii's panes get the
 // variables that turn this on, so every git command run in a pane is heard, whatever tool ran
 // it. Git needs no hook and no setting for it, and works on silently when nobody listens.
 const (
@@ -47,7 +47,7 @@ type Command struct {
 	Argv []string          // the command line; empty when it was too long
 	Dir  string            // the worktree it ran in
 	Exit int               // exit code
-	Env  map[string]string // the Bright variables of the pane
+	Env  map[string]string // the Mabuchii variables of the pane
 }
 
 // parseTrace reads the events of one git process and calls done when it exits. It reads to the
@@ -310,7 +310,7 @@ func PaneEnv(env []string, socket string) []string {
 			vars = v
 		}
 	}
-	// A Bright started inside a pane of another Bright inherits that one's socket.
+	// A Mabuchii started inside a pane of another Mabuchii inherits that one's socket.
 	inherited := strings.HasPrefix(target, tracePrefix) && strings.HasSuffix(target, traceSuffix)
 	if target != "" && !inherited {
 		return nil

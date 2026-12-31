@@ -22,7 +22,7 @@ type releaseRow struct {
 	item    domain.ReleaseItem // empty for a change
 	rec     domain.Record      // the change, setting, noun or binding (that of an action, too)
 	has     bool
-	differs bool // the user has something else than Bright comes with
+	differs bool // the user has something else than Mabuchii comes with
 	action  page.Action
 	spec    domain.PropertySpec // of a setting's value
 	view    domain.ValueView
@@ -294,7 +294,7 @@ func pickValue(row releaseRow, s page.Snapshot) []page.Effect {
 	pick := page.Pick{Title: row.rec.Title(), Hint: row.rec.StringProp("description"), Arg: "apply_value"}
 	if view.Kind == domain.ValueSeveral {
 		pick.Many, pick.Selected = true, view.Picked
-		for _, id := range view.Picked { // never lose one that Bright does not know
+		for _, id := range view.Picked { // never lose one that Mabuchii does not know
 			if !slices.ContainsFunc(choices, func(c page.Choice) bool { return c.ID == id }) {
 				choices = append(choices, page.Choice{ID: id, Label: id})
 			}

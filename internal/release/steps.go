@@ -250,7 +250,7 @@ func (b *Book) worktreeOf(ctx context.Context, path, branch string) (string, err
 }
 
 // at finds the release of a run. When nobody wrote down what the run took, for example because an older
-// Bright did it, that is done now.
+// Mabuchii did it, that is done now.
 func (b *Book) at(ctx context.Context, runID string) (rel domain.Record, ok bool, err error) {
 	runs, _, err := b.chain(ctx, runID)
 	if err != nil || len(runs) == 0 {
@@ -356,7 +356,7 @@ func (b *Book) Numbered(ctx context.Context, runID, tag string) {
 	})
 }
 
-// Pushing says what is about to be pushed. The release is not out by that: if Bright ends in the
+// Pushing says what is about to be pushed. The release is not out by that: if Mabuchii ends in the
 // middle, git says later whether it is.
 func (b *Book) Pushing(ctx context.Context, runID, tag, commit string) {
 	b.note(ctx, runID, "what is to be pushed", func(ctx context.Context) error {

@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// States of a check-in: what Bright asks the agent of a step that is not done yet.
+// States of a check-in: what Mabuchii asks the agent of a step that is not done yet.
 const (
 	CheckInPlanned  = "planned"  // dueAt says when, and without it nothing is asked
 	CheckInWaiting  = "waiting"  // its message waits until the agent is free
@@ -23,7 +23,7 @@ func CheckInStates() []string {
 	return []string{CheckInPlanned, CheckInWaiting, CheckInAsked, CheckInAnswered, CheckInDropped}
 }
 
-// CheckInFields say when and how Bright asks the agent of a step how it goes. What is not set is as
+// CheckInFields say when and how Mabuchii asks the agent of a step how it goes. What is not set is as
 // in DefaultCheckIns.
 type CheckInFields struct {
 	NoCheckIns   bool   `json:"noCheckIns,omitempty"`
@@ -189,7 +189,7 @@ func (f CheckInFields) AnswerWithin(stuck bool) time.Duration {
 	return minutes(f.AskLongEvery)
 }
 
-// Rest is how long Bright asks nothing after the owner let the agent go on.
+// Rest is how long Mabuchii asks nothing after the owner let the agent go on.
 func (f CheckInFields) Rest() time.Duration { return minutes(*f.filled().AskStuckAgain) }
 
 // What the owner can choose for a step that takes too long.

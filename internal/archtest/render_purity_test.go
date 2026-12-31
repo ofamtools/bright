@@ -285,9 +285,9 @@ func isClient(recv types.Type, client *types.Package, methods map[string]bool) b
 	return named != nil && named.Obj().Pkg() == client && named.Obj().Name() == "Client"
 }
 
-// moduleTypes checks the types of the packages of Bright from their sources, plus extracted
+// moduleTypes checks the types of the packages of Mabuchii from their sources, plus extracted
 // ofam.dev / github.com/ofamtools library packages whose interfaces (such as mux.Backend) are
-// aliased by Bright packages. Other third-party modules are left as opaque stubs.
+// aliased by Mabuchii packages. Other third-party modules are left as opaque stubs.
 type moduleTypes struct {
 	root        string
 	fset        *token.FileSet

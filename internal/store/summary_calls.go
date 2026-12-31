@@ -52,7 +52,7 @@ const (
 	SummaryStopped = "stopped"     // you stopped it, so it is not tried again
 	SummaryNoText  = "no text"     // nothing to summarize, until the turn changes
 	SummarySame    = "same answer" // another turn has a summary of this answer, until the turn changes
-	SummaryByHand  = "by hand"     // somebody asked for the summary; Bright does not replace it
+	SummaryByHand  = "by hand"     // somebody asked for the summary; Mabuchii does not replace it
 )
 
 // SummaryCall is one try to summarize a turn.
@@ -72,8 +72,8 @@ const (
 	summaryTryAgain = 10 * time.Minute
 )
 
-// lastSummaries is the last summary that Bright made of each turn, when somebody asked for one the
-// last time, how many Bright made since then, and how often it failed since the last one.
+// lastSummaries is the last summary that Mabuchii made of each turn, when somebody asked for one the
+// last time, how many Mabuchii made since then, and how often it failed since the last one.
 const lastSummaries = `SELECT m.turn_id, m.id, m.seen, m.summary, m.answer, m.asked_at, m.n, SUM(f.result='failed') AS failed, MAX(f.called_at) AS failed_at FROM (
 		SELECT turn_id, seen, summary, answer, id, nth, MAX(CASE WHEN asked THEN called_at END) OVER whole AS asked_at,
 			SUM(id>=asked_id) OVER whole AS n
@@ -104,7 +104,7 @@ func (s *Store) TurnsToSummarize(ctx context.Context, since, now time.Time, limi
 	return s.turnsByID(ctx, ids)
 }
 
-// TurnsToSummarizeAgain lists whole turns that changed after Bright made their summary, and
+// TurnsToSummarizeAgain lists whole turns that changed after Mabuchii made their summary, and
 // still have that summary. One that somebody wrote, or stopped, is not in the list. No summary is
 // made again more than most times; that count begins anew when somebody asks for it.
 func (s *Store) TurnsToSummarizeAgain(ctx context.Context, since, now time.Time, most, limit int) ([]domain.Record, error) {
@@ -122,7 +122,7 @@ func (s *Store) TurnsToSummarizeAgain(ctx context.Context, since, now time.Time,
 	return s.turnsByID(ctx, ids)
 }
 
-// LastSummary is the last summary that Bright made of a turn. Without one only EverTags has something.
+// LastSummary is the last summary that Mabuchii made of a turn. Without one only EverTags has something.
 func (s *Store) LastSummary(ctx context.Context, turnID string) (SummaryCall, error) {
 	out := SummaryCall{}
 	var ever []string

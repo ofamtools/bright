@@ -116,7 +116,7 @@ func TestFileAndDirTrackOpenRevealAndCopyActions(t *testing.T) {
 		}
 	}
 
-	// file.open_bright opens an untracked file in Bright in-memory (without persisting to SQLite)
+	// file.open_bright opens an untracked file in Mabuchii in-memory (without persisting to SQLite)
 	// and asks TUI to show it.
 	openBright, err := d.Execute(ctx, "file.open_bright", map[string]any{"path": untrackedPath})
 	if err != nil {

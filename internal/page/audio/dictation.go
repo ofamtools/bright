@@ -19,7 +19,7 @@ import (
 	"ofam.dev/o-tui/value"
 )
 
-// Plain-data dialog answers emitted through page.Result for Bright's reusable dialogStack.
+// Plain-data dialog answers emitted through page.Result for Mabuchii's reusable dialogStack.
 type (
 	DictationToggleRecord struct{ Device string }
 	DictationPickPane     struct{}
@@ -32,7 +32,7 @@ type (
 	DictationCancel struct{}
 )
 
-// DictationPage is the Phase-1 Dictation view hosted directly inside Bright's single
+// DictationPage is the Phase-1 Dictation view hosted directly inside Mabuchii's single
 // reusable modal container (dialogStack) — no bespoke *_modal.go wrapper.
 type DictationPage struct {
 	host    *declarative.Host

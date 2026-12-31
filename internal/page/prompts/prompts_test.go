@@ -95,7 +95,7 @@ func sampleSnap() stubSnap {
 			{Kind: "pr", Plural: "Pull Requests", Icon: "⎇", Color: "magenta"},
 		},
 		projects: []domain.Record{
-			{Kind: "project", ID: "proj-bright", Props: map[string]any{"title": "Bright"}},
+			{Kind: "project", ID: "proj-bright", Props: map[string]any{"title": "Mabuchii"}},
 			{Kind: "project", ID: "proj-core", Props: map[string]any{"title": "Core Engine"}},
 		},
 		prompts: []domain.Record{
@@ -126,13 +126,13 @@ func sampleSnap() stubSnap {
 			{
 				Kind: "prompt", ID: "prompt-sum-proj",
 				Props: map[string]any{
-					"title":     "Bright Weekly Brief",
+					"title":     "Mabuchii Weekly Brief",
 					"category":  "summarize",
 					"scopeKind": "project",
 					"projectId": "proj-bright",
 					"group":     "weekly",
 					"model":     "gemini-2.5-pro",
-					"body":      "Produce an executive weekly brief for the Bright workspace.",
+					"body":      "Produce an executive weekly brief for the Mabuchii workspace.",
 					"tags":      []string{"weekly"},
 				},
 			},
@@ -274,13 +274,13 @@ func TestNestedDrillDownAndClimbUp(t *testing.T) {
 		t.Fatalf("h climb expected depth=1 cursor=1, got depth=%s cursor=%d", f.Extra["depth"], f.Cursor.At)
 	}
 
-	// Drill into By Project (row 2), then Bright project.
+	// Drill into By Project (row 2), then Mabuchii project.
 	p.Do(page.Select{Index: 2}, s)
 	p.Do(page.Command{Name: "activate"}, s)
 	if got := p.Facts(s).Extra["path"]; got != "summarize/project" {
 		t.Fatalf("expected summarize/project, got %q", got)
 	}
-	// Row 1 is Bright (1 prompt, sorted before Core Engine with 0).
+	// Row 1 is Mabuchii (1 prompt, sorted before Core Engine with 0).
 	p.Do(page.Select{Index: 1}, s)
 	p.Do(page.Command{Name: "activate"}, s)
 	if got := p.Facts(s).Extra["path"]; got != "summarize/project/proj-bright" {
@@ -288,7 +288,7 @@ func TestNestedDrillDownAndClimbUp(t *testing.T) {
 	}
 	p.Do(page.Select{Index: 1}, s)
 	if got := p.Facts(s).Focused.ID; got != "prompt-sum-proj" {
-		t.Fatalf("expected prompt-sum-proj under Bright, got %q", got)
+		t.Fatalf("expected prompt-sum-proj under Mabuchii, got %q", got)
 	}
 
 	// Climb up twice via backspace ("back") -> Summarize -> Root.
@@ -355,7 +355,7 @@ func TestCreateEditAndRunEffects(t *testing.T) {
 		t.Fatalf("expected page.Status on folder run, got %T", effs[0])
 	}
 
-	// Drill into Summarize -> By Project -> Bright and press `n` ("create").
+	// Drill into Summarize -> By Project -> Mabuchii and press `n` ("create").
 	p.Do(page.Command{Name: "activate"}, s)
 	p.Do(page.Select{Index: 2}, s)
 	p.Do(page.Command{Name: "activate"}, s)
@@ -375,7 +375,7 @@ func TestCreateEditAndRunEffects(t *testing.T) {
 		t.Fatalf("unexpected prefilled props in project folder: %+v", props)
 	}
 
-	// Select Bright Weekly Brief (row 1): `e` opens Form, `r` runs with model & projectId.
+	// Select Mabuchii Weekly Brief (row 1): `e` opens Form, `r` runs with model & projectId.
 	p.Do(page.Select{Index: 1}, s)
 	editEff := p.Do(page.Command{Name: "edit"}, s)
 	formEff, ok := editEff[0].(page.Form)
@@ -426,7 +426,7 @@ func TestSearchFilteringAtRootAndNested(t *testing.T) {
 		p.Do(page.Search{Rune: r}, s)
 	}
 	f = p.Facts(s)
-	// Row 0 = ← Back, Row 1 = Bright Weekly Brief.
+	// Row 0 = ← Back, Row 1 = Mabuchii Weekly Brief.
 	if f.Cursor.Size != 2 {
 		t.Fatalf("nested Summarize search size = %d, want 2 (Back + matching prompt)", f.Cursor.Size)
 	}

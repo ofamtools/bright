@@ -30,7 +30,7 @@ func prepRow(row [][]Span, fn func(string) string, nat []int) [][]Span {
 	return out
 }
 
-// renderTable lays out a Markdown Table using Bright's grid.Fit column-width sizing,
+// renderTable lays out a Markdown Table using Mabuchii's grid.Fit column-width sizing,
 // alignment, styled header + separator rule, alternating rows, and narrow-width fallback.
 func renderTable(t Table, w int, transform func(string) string) []Line {
 	numCols := len(t.Headers)

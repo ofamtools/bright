@@ -61,14 +61,14 @@ func (d *Dispatcher) focusSnapshot(ctx context.Context) any {
 func (d *Dispatcher) sendToPage(page string) (Result, error) {
 	windows, ok := d.mux.(interface{ SendPage(string) (int, error) })
 	if !ok {
-		return Result{}, errors.New("nothing was opened: no window of Bright can be reached from here")
+		return Result{}, errors.New("nothing was opened: no window of Mabuchii can be reached from here")
 	}
 	told, err := windows.SendPage(page)
 	if err != nil {
 		return Result{}, fmt.Errorf("nothing was opened: %w", err)
 	}
 	if told == 0 {
-		return Result{}, errors.New("nothing was opened: no window of Bright is open")
+		return Result{}, errors.New("nothing was opened: no window of Mabuchii is open")
 	}
 	text := "Asked the open window to go to " + page
 	if told > 1 {

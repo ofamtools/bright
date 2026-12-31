@@ -122,7 +122,7 @@ func (s *Store) MessagesSince(ctx context.Context, since time.Time) ([]domain.Re
 	return out, nil
 }
 
-// IsMessageTurn reports whether Bright made this turn for a message.
+// IsMessageTurn reports whether Mabuchii made this turn for a message.
 func (s *Store) IsMessageTurn(ctx context.Context, turnID string) bool {
 	ids, err := s.recordIDs(ctx, `SELECT id FROM records WHERE kind='message' AND json_extract(props_json,'$.turnId')=? LIMIT 1`, turnID)
 	return err != nil || len(ids) > 0

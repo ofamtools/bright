@@ -129,7 +129,7 @@ func (a *App) dropSysStats() {
 	}
 }
 
-// drawBottomLeftSysStats renders Bright-vs-host CPU, RAM, and Disk telemetry at
+// drawBottomLeftSysStats renders Mabuchii-vs-host CPU, RAM, and Disk telemetry at
 // the bottom-left of the status bar within maxW cells, degrading gracefully on
 // narrow screens (dropping Disk -> RAM -> CPU). Returns the updated x cursor.
 // Wire in App.drawBottomBar right after the searchEditing early return:

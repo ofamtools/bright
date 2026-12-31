@@ -79,7 +79,7 @@ type atWork struct {
 	log     StepResult
 	sofar   soFar
 	agent   bool
-	guest   bool   // Bright did not open its pane for this step
+	guest   bool   // Mabuchii did not open its pane for this step
 	harness string // of the agent
 	leaving bool   // a fresh agent was asked for, and this one is still to go
 	taken   atomic.Bool
@@ -217,7 +217,7 @@ func (w *atWork) restore(p *preparedRun, old domain.Record) {
 			who = "a fresh agent, as soon as the one in " + log.PaneID + " is gone"
 		}
 	}
-	log.AttemptLog = append(log.AttemptLog, fmt.Sprintf("attempt %d: Bright began anew at %s, and it goes on with %s", log.Attempts, time.Now().Format("15:04"), who))
+	log.AttemptLog = append(log.AttemptLog, fmt.Sprintf("attempt %d: Mabuchii began anew at %s, and it goes on with %s", log.Attempts, time.Now().Format("15:04"), who))
 }
 
 // began is what the step had to leave alone when it began, and whether it was at work since.

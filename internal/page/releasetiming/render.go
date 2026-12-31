@@ -22,7 +22,7 @@ var (
 )
 
 func (p *Page) pageValues(allCount int, sum summaryMetrics, s page.Snapshot) []value.Field {
-	empty := "No releases recorded yet. Releases run through Bright queues appear here with timing history."
+	empty := "No releases recorded yet. Releases run through Mabuchii queues appear here with timing history."
 	if allCount > 0 {
 		empty = pickStr(s.Search() != "", fmt.Sprintf("No release matches %q under %s filter · f cycle · esc clear", s.Search(), filterLabels[p.filter]), fmt.Sprintf("No releases match %s filter · press f or click All (%d total)", filterLabels[p.filter], allCount))
 	}

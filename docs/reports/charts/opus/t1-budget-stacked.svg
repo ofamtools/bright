@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 556" width="900" height="556" role="img" aria-label="Opus 5.6 · LOC Budget by Layer (268,564 → 60,692 Bright)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 556" width="900" height="556" role="img" aria-label="Opus 5.6 · LOC Budget by Layer (268,564 → 60,692 Mabuchii)">
 <defs><style>
 text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 </style></defs>
 <rect x="0" y="0" width="900" height="556" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
-<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Opus 5.6 · LOC Budget by Layer (268,564 → 60,692 Bright)</text>
-<text x="24" y="54" fill="#94a3b8" font-size="12">Now = Stays in Bright (60.7k) + To library (147.9k) + Shared engine (51.0k) + Data (9.0k)</text>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Opus 5.6 · LOC Budget by Layer (268,564 → 60,692 Mabuchii)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Now = Stays in Mabuchii (60.7k) + To library (147.9k) + Shared engine (51.0k) + Data (9.0k)</text>
 <rect x="24" y="67" width="11" height="11" rx="3" fill="#38bdf8"/>
-<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Stays in Bright (60.7k)</text>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Stays in Mabuchii (60.7k)</text>
 <rect x="199" y="67" width="11" height="11" rx="3" fill="#a78bfa"/>
 <text x="215" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">To a Library (147.9k)</text>
 <rect x="361" y="67" width="11" height="11" rx="3" fill="#34d399"/>

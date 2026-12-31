@@ -60,7 +60,7 @@ func (r *Records) unplaced() []domain.Record {
 	return out
 }
 
-// Homeless counts the open lanes that belong to no repo that Bright knows.
+// Homeless counts the open lanes that belong to no repo that Mabuchii knows.
 func (r *Records) Homeless() int {
 	n := 0
 	for _, lane := range r.lanes {

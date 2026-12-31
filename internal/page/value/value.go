@@ -1,4 +1,4 @@
-// Package value adapts ofam.dev/o-tui/value and ofam.dev/o-tui/searchbox for Bright
+// Package value adapts ofam.dev/o-tui/value and ofam.dev/o-tui/searchbox for Mabuchii
 // property values, adding setting default lookup and record-title resolution.
 package value
 
@@ -11,7 +11,7 @@ import (
 	ovalue "ofam.dev/o-tui/value"
 )
 
-// DefaultSign stands after the choice that Bright comes with.
+// DefaultSign stands after the choice that Mabuchii comes with.
 const DefaultSign = ovalue.DefaultSign
 
 // OfSetting describes the value of a setting. A record it names shows with Shown.

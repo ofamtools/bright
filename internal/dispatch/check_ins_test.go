@@ -119,7 +119,7 @@ func TestAStepIsAskedUntilItIsDone(t *testing.T) {
 		r.expect("asked", r.at(c.minute), c.got)
 		r.expect("the owner is asked", r.decisions(), c.asks)
 	}
-	if last := r.desk.sent[0]; !strings.Contains(last, `bright check_in answer --runId "r1" --stepId "wash" --paneId "p1" --token tok --doing`) || !strings.Contains(last, `MCP tool check_in.answer: {"stuck": true`) {
+	if last := r.desk.sent[0]; !strings.Contains(last, `mabu check_in answer --runId "r1" --stepId "wash" --paneId "p1" --token tok --doing`) || !strings.Contains(last, `MCP tool check_in.answer: {"stuck": true`) {
 		t.Errorf("the agent is not told how to answer: %s", last)
 	}
 	if _, err := r.say(map[string]any{"doing": "folding", "holdup": "nothing", "left": "two shirts"}); err != nil {
@@ -208,7 +208,7 @@ func TestAnAnswerCanBeFasterThanTheKeeper(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rec := res.Data.(domain.Record); rec.StringProp("askedAt") == "" || rec.StringProp("text") == "" {
-		t.Errorf("it is not known that Bright asked: %v", rec.Props)
+		t.Errorf("it is not known that Mabuchii asked: %v", rec.Props)
 	}
 }
 

@@ -53,7 +53,7 @@ type SummaryPromptInput struct {
 	CustomTemplate string
 	ContextBlock   string
 	ExistingTags   []string
-	AnswerOnly     bool // of a turn: Bright writes the question, and the model the answer
+	AnswerOnly     bool // of a turn: Mabuchii writes the question, and the model the answer
 }
 
 // NormalizeSummaryMode normalizes summary.mode setting values.
@@ -192,7 +192,7 @@ func BuildSummaryPrompt(in SummaryPromptInput) string {
 		}
 	} else {
 		var b strings.Builder
-		b.WriteString(fmt.Sprintf("Summarize this bright %s: %s (`%s`).\n", scope, targetTitle, in.TargetRef.String()))
+		b.WriteString(fmt.Sprintf("Summarize this Mabuchii %s: %s (`%s`).\n", scope, targetTitle, in.TargetRef.String()))
 		b.WriteString("Be factual, concise, and action-oriented. Focus on outcomes, current status, blockers, and the next concrete step.\n")
 		if strings.TrimSpace(in.ContextBlock) != "" {
 			b.WriteString("\n## Context\n")
@@ -218,7 +218,7 @@ func BuildSummaryPrompt(in SummaryPromptInput) string {
 		if in.ReportID == "" {
 			targetHint = in.TargetRef.String()
 		}
-		base += tagDirective + fmt.Sprintf("\n\nWrite Mode (MCP): Persist the summary directly via bright MCP (update `%s` with `title`, `headline`, `summary`, `bullets`, `nextStep`, `highlights`, `tags`, `outline`, `body`). After writing, output a short confirmation JSON object with `{\"title\": ..., \"summary\": ..., \"tags\": [\"...\"], \"status\": \"done\"}`.", targetHint)
+		base += tagDirective + fmt.Sprintf("\n\nWrite Mode (MCP): Persist the summary directly via Mabuchii MCP (update `%s` with `title`, `headline`, `summary`, `bullets`, `nextStep`, `highlights`, `tags`, `outline`, `body`). After writing, output a short confirmation JSON object with `{\"title\": ..., \"summary\": ..., \"tags\": [\"...\"], \"status\": \"done\"}`.", targetHint)
 	} else {
 		base += tagDirective + "\n\nOutput Mode (JSON): Respond ONLY with a single valid JSON object (no markdown fences, no commentary) matching:\n" +
 			`{"title":"short title",` + contract + `,"bullets":["key point 1","key point 2"],"status":"done|in_progress|blocked|needs_input|failed","nextStep":"next concrete action","highlights":["notable artifact, file, URL, or result"],"tags":["tag1","tag2"]}`

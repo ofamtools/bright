@@ -8,7 +8,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// sourceReadSchema is the list of the times that Bright read a source such as GitHub by itself.
+// sourceReadSchema is the list of the times that Mabuchii read a source such as GitHub by itself.
 // It is no kind of record: a read that found nothing new must leave no step in the history.
 const sourceReadSchema = `
 CREATE TABLE IF NOT EXISTS source_reads (

@@ -279,7 +279,7 @@ func (a *App) askAgentEscape(target mux.PaneInfo) {
 	})
 }
 
-// typeIntoPane sends keys, as Bright's own terminal gave them, to the program in a pane.
+// typeIntoPane sends keys, as Mabuchii's own terminal gave them, to the program in a pane.
 func (a *App) typeIntoPane(paneID string, raw []byte) {
 	send := mux.SendPlainKeys
 	if a.ui.settingBool(domain.ProgramKeysSetting, true) {

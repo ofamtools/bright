@@ -208,7 +208,7 @@
   "settings": {
     "signals.coalesce_seconds": {
       "category": "automation",
-      "description": "How long after Bright captured a link, a path or a PR a longer or corrected form of it from the same pane still updates that record. What stood in the input box of a pane has at least 3 minutes. Coalesce Rapid Signal Continuations switches all of it off.",
+      "description": "How long after Mabuchii captured a link, a path or a PR a longer or corrected form of it from the same pane still updates that record. What stood in the input box of a pane has at least 3 minutes. Coalesce Rapid Signal Continuations switches all of it off.",
       "title": "Seconds in Which an Edit Updates a Capture",
       "value": 15,
       "valueType": "int"

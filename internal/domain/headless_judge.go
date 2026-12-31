@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// The properties of a program's record that say how it is started with a model, and how Bright's
+// The properties of a program's record that say how it is started with a model, and how Mabuchii's
 // own helpers ask it.
 const (
 	ModelArgsProp   = "modelArgs"

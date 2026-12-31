@@ -206,7 +206,7 @@
       "noun": "dictation",
       "verb": "open",
       "title": "Open dictation modal",
-      "description": "Invoke Phase-1 built-in dictation from anywhere in Bright, with routing to the focused element, active/target agent pane, or the Dictation History Bank.",
+      "description": "Invoke Phase-1 built-in dictation from anywhere in Mabuchii, with routing to the focused element, active/target agent pane, or the Dictation History Bank.",
       "tier": "atomic",
       "mode": "normal",
       "defaultKey": "g '",

@@ -68,7 +68,7 @@ func (u *uiState) pullsInNavigation() bool {
 }
 
 // feedPulls goes before each frame of the page, or of the page for what others want: it hands
-// over what Bright read by itself. When the page opens and the last read is older than a
+// over what Mabuchii read by itself. When the page opens and the last read is older than a
 // minute, it asks for one; after that the reader keeps its own time.
 func (a *App) feedPulls() {
 	now := time.Now()

@@ -47,7 +47,7 @@
     },
     "pane.set_draft_aside": {
       "category": "agents",
-      "description": "After ten minutes without you, a half-typed prompt no longer stops the messages for that agent. Bright saves your text, sends the messages, and puts your text back. Only if it knows the text exactly. Off: the messages wait for you.",
+      "description": "After ten minutes without you, a half-typed prompt no longer stops the messages for that agent. Mabuchii saves your text, sends the messages, and puts your text back. Only if it knows the text exactly. Off: the messages wait for you.",
       "title": "Set Your Draft Aside While You Are Away",
       "value": true,
       "valueType": "bool"

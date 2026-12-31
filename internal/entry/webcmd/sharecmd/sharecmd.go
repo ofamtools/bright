@@ -1,4 +1,4 @@
-// Package sharecmd implements the `bright web token` and `bright web share` CLI subcommands.
+// Package sharecmd implements the `mabu web token` and `mabu web share` CLI subcommands.
 package sharecmd
 
 import (
@@ -19,13 +19,13 @@ import (
 	"ofam.dev/mabuchii/internal/web"
 )
 
-// TokenOptions configures `bright web token`.
+// TokenOptions configures `mabu web token`.
 type TokenOptions struct {
 	CopyClip bool
 	JSONOut  bool
 }
 
-// ShareOptions configures `bright web share`.
+// ShareOptions configures `mabu web share`.
 type ShareOptions struct {
 	TTLMinutes int
 	Password   string
@@ -41,7 +41,7 @@ type ShareOptions struct {
 func RunToken(dbPath, sockPath string, opts TokenOptions, stdout io.Writer) error {
 	dc, err := daemon.EnsureRunning(dbPath, sockPath)
 	if err != nil {
-		return fmt.Errorf("connect bright daemon: %w", err)
+		return fmt.Errorf("connect mabuchii daemon: %w", err)
 	}
 	defer dc.Detach()
 	st, err := dc.Status()
@@ -50,7 +50,7 @@ func RunToken(dbPath, sockPath string, opts TokenOptions, stdout io.Writer) erro
 	}
 	tok := cmp.Or(web.ReadAuthToken(st.DBPath), web.ReadAuthToken(dbPath), web.ReadAuthToken(st.SocketPath), web.ReadAuthToken(sockPath))
 	if tok == "" {
-		return errors.New("no active web auth token found (is Bright Web UI running?)")
+		return errors.New("no active web auth token found (is Mabuchii Web UI running?)")
 	}
 	copied := false
 	if opts.CopyClip {
@@ -93,7 +93,7 @@ func RunToken(dbPath, sockPath string, opts TokenOptions, stdout io.Writer) erro
 func RunShare(ctx context.Context, dbPath, sockPath string, opts ShareOptions, stdout io.Writer) error {
 	dc, err := daemon.EnsureRunning(dbPath, sockPath)
 	if err != nil {
-		return fmt.Errorf("connect bright daemon: %w", err)
+		return fmt.Errorf("connect mabuchii daemon: %w", err)
 	}
 	defer dc.Detach()
 	if opts.Stop {
@@ -152,7 +152,7 @@ func RunShare(ctx context.Context, dbPath, sockPath string, opts ShareOptions, s
 		_, _ = fmt.Fprintln(stdout, "Copied upload URL and password to clipboard.")
 	}
 	if opts.Detach {
-		_, _ = fmt.Fprintln(stdout, "Running in daemon; stop anytime with `bright web share --stop`.")
+		_, _ = fmt.Fprintln(stdout, "Running in daemon; stop anytime with `mabu web share --stop`.")
 		return nil
 	}
 	_, _ = fmt.Fprintln(stdout, "Press Ctrl-C to stop sharing early (auto-expires at TTL).")

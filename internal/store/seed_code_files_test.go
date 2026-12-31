@@ -131,7 +131,7 @@ func TestSeedCodeFilesMergesActiveDuplicateAndPreservesRelations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proj, err := st.Create(ctx, "project", "proj-1", map[string]any{"title": "Bright"})
+	proj, err := st.Create(ctx, "project", "proj-1", map[string]any{"title": "Mabuchii"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,7 @@ code,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f
 svg{max-width:100%;height:auto}svg text{font:14px -apple-system,"Segoe UI",sans-serif;fill:var(--text)}svg .d{fill:var(--dim);font-size:12px}
 </style></head><body>
 <h1>File editor</h1>
-<p class="lead">Change JSON, CSV, Markdown and other text files in Bright: as a tree, a table, an outline or text with Vim keys. All views change the same text.</p>
+<p class="lead">Change JSON, CSV, Markdown and other text files in Mabuchii: as a tree, a table, an outline or text with Vim keys. All views change the same text.</p>
 <nav><a href="#idea">The idea</a><a href="#views">Views</a><a href="#save">Saving</a><a href="#index">Symbols</a><a href="#edges">Boundaries</a><a href="#settings">Settings</a><a href="#left">Left out</a></nav>
 
 <h2 id="idea">The idea</h2>
@@ -27,17 +27,17 @@ svg{max-width:100%;height:auto}svg text{font:14px -apple-system,"Segoe UI",sans-
 <p><kbd>i</kbd> on a file opens it. <kbd>tab</kbd> goes to the next view, at the same place of the file.</p>
 <div class="scroll"><table><tr><th>File</th><th>Opens as</th><th>Then</th></tr>
 <tr><td>JSON, JSON Lines</td><td>tree</td><td>table of a list of objects, text</td></tr><tr><td>CSV, TSV</td><td>table</td><td>text</td></tr><tr><td>Markdown</td><td>text</td><td>outline, preview</td></tr><tr><td>Other text</td><td>text</td><td></td></tr></table></div>
-<p>A key that means nothing in the text goes on to Bright. So <kbd>g</kbd> <kbd>f</kbd> still goes to Files.</p>
+<p>A key that means nothing in the text goes on to Mabuchii. So <kbd>g</kbd> <kbd>f</kbd> still goes to Files.</p>
 
 <h2 id="save">Saving</h2>
-<ul><li><b>Checked:</b> the editor knows which text it read. If the file is another one now, it asks before it saves.</li><li><b>In one move:</b> written beside the file and renamed. Links and the mode stay.</li><li><b>Not lost:</b> what is not saved is kept in a file that only you can read, in <code>drafts</code> beside the database. It comes back with the file, and undo takes it away.</li><li><b>Not in the database:</b> the text of a file never goes into Bright's records or history.</li><li><b>JSON that is not right</b> is only saved after a question.</li></ul>
+<ul><li><b>Checked:</b> the editor knows which text it read. If the file is another one now, it asks before it saves.</li><li><b>In one move:</b> written beside the file and renamed. Links and the mode stay.</li><li><b>Not lost:</b> what is not saved is kept in a file that only you can read, in <code>drafts</code> beside the database. It comes back with the file, and undo takes it away.</li><li><b>Not in the database:</b> the text of a file never goes into Mabuchii's records or history.</li><li><b>JSON that is not right</b> is only saved after a question.</li></ul>
 
 <h2 id="index">Symbols</h2>
 <div class="scroll"><table><tr><th>File</th><th>Holds</th><th>Does</th></tr>
-<tr><td><code>modal/editor.go</code> <span class="tag">NO BRIGHT IMPORT</span></td><td><code>Editor</code></td><td><code>Press</code> <code>Type</code> <code>Readline</code> <code>Execute</code> <code>Edit</code> <code>Undo</code></td></tr>
-<tr><td><code>structdoc/json*.go</code> <span class="tag">NO BRIGHT IMPORT</span></td><td><code>JSON</code> <code>Node</code></td><td><code>Query</code> <code>Set</code> <code>Insert</code> <code>Remove</code> <code>Move</code></td></tr>
-<tr><td><code>structdoc/table.go</code> <span class="tag">NO BRIGHT IMPORT</span></td><td><code>Table</code></td><td>cells, rows, columns</td></tr>
-<tr><td><code>structdoc/markdown.go</code> <span class="tag">NO BRIGHT IMPORT</span></td><td><code>Outline</code></td><td><code>Shift</code> <code>Move</code></td></tr>
+<tr><td><code>modal/editor.go</code> <span class="tag">NO MABUCHII IMPORT</span></td><td><code>Editor</code></td><td><code>Press</code> <code>Type</code> <code>Readline</code> <code>Execute</code> <code>Edit</code> <code>Undo</code></td></tr>
+<tr><td><code>structdoc/json*.go</code> <span class="tag">NO MABUCHII IMPORT</span></td><td><code>JSON</code> <code>Node</code></td><td><code>Query</code> <code>Set</code> <code>Insert</code> <code>Remove</code> <code>Move</code></td></tr>
+<tr><td><code>structdoc/table.go</code> <span class="tag">NO MABUCHII IMPORT</span></td><td><code>Table</code></td><td>cells, rows, columns</td></tr>
+<tr><td><code>structdoc/markdown.go</code> <span class="tag">NO MABUCHII IMPORT</span></td><td><code>Outline</code></td><td><code>Shift</code> <code>Move</code></td></tr>
 <tr><td><code>page/grid</code></td><td>no state</td><td>widths, header and rows, for the Data page and the editor</td></tr>
 <tr><td><code>page/editor/editor.go</code></td><td><code>Page</code></td><td>open files, keys, what the text editor asks for</td></tr>
 <tr><td><code>page/editor/file.go</code></td><td><code>file</code></td><td>text, structure, saving, draft</td></tr>

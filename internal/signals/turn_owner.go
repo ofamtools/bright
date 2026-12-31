@@ -14,7 +14,7 @@ import (
 
 // owners says which turn of a pane has the answer that the agent wrote. It is the only place that
 // decides this, for all agents. What it knows of the conversation comes from the reader of the
-// file, which Bright tells when the agent stopped (domain.StoppedAtProp).
+// file, which Mabuchii tells when the agent stopped (domain.StoppedAtProp).
 type owners struct {
 	finder *turntext.Finder
 	turns  []domain.Record

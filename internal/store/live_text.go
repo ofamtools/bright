@@ -15,7 +15,7 @@ import (
 // before ended, and what was undone or compared before still can be.
 
 // liveOutputProps are properties that change many times while a program is at work or somebody
-// types. Bright does not write each of them yet; a mark says it before the first one does.
+// types. Mabuchii does not write each of them yet; a mark says it before the first one does.
 func liveOutputProps() map[string][]map[string]any {
 	as := func(kind domain.PropertyType, names ...string) (specs []map[string]any) {
 		for _, name := range names {

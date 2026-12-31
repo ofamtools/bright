@@ -24,7 +24,7 @@ func lanesSnap() *fakeSnap {
 		rec("task", "lone", map[string]any{"title": "Root without one", "status": "todo", "level": 1}),
 		rec("task", "d", map[string]any{"title": "Only child", "status": "done", "level": 2, "parentId": "lone"}),
 	}
-	project := rec("project", "p1", map[string]any{"title": "Bright", "color": "violet"})
+	project := rec("project", "p1", map[string]any{"title": "Mabuchii", "color": "violet"})
 	s.projects[domain.Ref{Kind: "task", ID: "root"}] = []domain.Record{project}
 	return s
 }
@@ -65,7 +65,7 @@ func TestLanesColumnsShareTheirEdges(t *testing.T) {
 	if a, b, c := endCol(header, "DONE"), endCol(root, "1/3"), endCol(lone, "1/1"); a != b || b != c {
 		t.Fatalf("DONE ends at %d, %d and %d:\n%s", a, b, c, screen)
 	}
-	if a, b, c := startCol(header, "PROJECT"), startCol(root, "Bright"), startCol(lone, "NO PROJECT")-1; a != b || b != c {
+	if a, b, c := startCol(header, "PROJECT"), startCol(root, "Mabuchii"), startCol(lone, "NO PROJECT")-1; a != b || b != c {
 		t.Fatalf("PROJECT starts at %d, %d and %d:\n%s", a, b, c, screen)
 	}
 	// Done first, then blocked, then the thin line of the one still to do.
@@ -79,7 +79,7 @@ func TestLanesColumnsShareTheirEdges(t *testing.T) {
 	if startCol(sub, "Sub done") != startCol(root, "Root with a project")+2 {
 		t.Fatalf("a subtask is indented two cells:\n%s", screen)
 	}
-	if strings.Contains(sub, "Bright") {
+	if strings.Contains(sub, "Mabuchii") {
 		t.Fatalf("a subtask in the project of its parent does not repeat it:\n%s", screen)
 	}
 
@@ -153,7 +153,7 @@ func TestLanesDrawerOpensOverTheListAndFollowsTheCursor(t *testing.T) {
 	}
 	open := renderPage(p, s, 140, 30)
 	edge := 140 - drawerWidth(140, s)
-	if got := sliceColumns(open, edge, 140); !strings.Contains(got, "Overview") || !strings.Contains(got, "Bright") {
+	if got := sliceColumns(open, edge, 140); !strings.Contains(got, "Overview") || !strings.Contains(got, "Mabuchii") {
 		t.Fatalf("the drawer shows the hub and the project:\n%s", open)
 	}
 	// Column 0 is the focus bar, which left the list with the focus.

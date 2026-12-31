@@ -64,7 +64,7 @@ func (w *work) finish(limit time.Duration) bool {
 func (s *Server) stopWork() {
 	end := time.Now().Add(stopWithin)
 	late := func(what string) {
-		fmt.Fprintf(os.Stderr, "bright daemon: stopping does not wait any longer for %s\n", what)
+		fmt.Fprintf(os.Stderr, "mabuchii daemon: stopping does not wait any longer for %s\n", what)
 	}
 	webStopped := s.stopWeb(end)
 	s.data.end()

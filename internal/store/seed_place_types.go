@@ -7,7 +7,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// placeTypes says which properties of the nouns that come with Bright hold a file, and which a
+// placeTypes says which properties of the nouns that come with Mabuchii hold a file, and which a
 // folder.
 func placeTypes() map[string]map[string]domain.PropertyType {
 	out := map[string]map[string]domain.PropertyType{}

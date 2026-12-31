@@ -24,7 +24,7 @@ func shortFSPathHash(cleanPath string) string {
 	return hex.EncodeToString(sum[:])[:10]
 }
 
-// FileRecordID returns the canonical deterministic Bright record ID for a file path.
+// FileRecordID returns the canonical deterministic Mabuchii record ID for a file path.
 func FileRecordID(rawPath string) string {
 	clean := CleanFSPath(rawPath)
 	if clean == "" {
@@ -33,7 +33,7 @@ func FileRecordID(rawPath string) string {
 	return "file-" + shortFSPathHash(clean)
 }
 
-// DirRecordID returns the canonical deterministic Bright record ID for a directory path.
+// DirRecordID returns the canonical deterministic Mabuchii record ID for a directory path.
 // Matches the ID scheme used by project.add_dir ("dir-" + sha1[:10]).
 func DirRecordID(rawPath string) string {
 	clean := CleanFSPath(rawPath)

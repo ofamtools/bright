@@ -68,15 +68,15 @@ stateDiagram-v2
 | --- | --- | --- |
 | `always` (or not set) | yes | tasks, documents, pages, links, PRs, lanes, runs, repos, ... |
 | `live` | while it runs | none; meant for `pane` |
-| `never` | no | `pane`, `harness`, `turn`, files, settings and other parts of Bright |
+| `never` | no | `pane`, `harness`, `turn`, files, settings and other parts of Mabuchii |
 
 Nothing is hidden: the record page and `dot.list` have every link, and `dot.list` names the nouns that are not always dots.
 
 ```bash
-bright record set --kind noun --id pane --key showInDotBar --value live   # running panes are dots again
+mabu record set --kind noun --id pane --key showInDotBar --value live   # running panes are dots again
 ```
 
-Bright sets these values once. A value that you set stays. A view that you edited keeps its own `when`.
+Mabuchii sets these values once. A value that you set stays. A view that you edited keeps its own `when`.
 
 ### 3. Opt-Out Settings Summary
 
@@ -98,4 +98,4 @@ Bright sets these values once. A value that you set stays. A view that you edite
 ## Where a link goes, and the templates
 
 - **`noun.showPage`** is the page that shows a record when a dot is opened: `show`, `self`, `custom:ID`, or names of pages (the first that lists the record). **`noun.showPages`** overrides it for links on one page: `{"tasks": "show"}`. `opensOn` stays what enter does on the record itself, and `showView` which layout the record page has.
-- **`template`** on a custom page or a view is `stack` or `nav`. `bright page cycle_template --id PAGE` goes to the next one. For the record pages of a noun choose `record.nav` with `g V`, or `bright view use --kind task --view record.nav`.
+- **`template`** on a custom page or a view is `stack` or `nav`. `mabu page cycle_template --id PAGE` goes to the next one. For the record pages of a noun choose `record.nav` with `g V`, or `mabu view use --kind task --view record.nav`.

@@ -401,7 +401,7 @@ func (a *App) inBackground(read func(context.Context)) {
 }
 
 // findBranches finds the repo that somebody asked for. When nothing says which one, it is that of
-// the folder that Bright runs in, or else the one with the latest worktree.
+// the folder that Mabuchii runs in, or else the one with the latest worktree.
 func (g *actionGuide) findBranches(ctx context.Context, ask branchesAsk) branchesPlace {
 	recs, err := coordination.Load(ctx, g.store, g.dispatcher.PaneOpen())
 	if err != nil {

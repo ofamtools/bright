@@ -335,7 +335,7 @@ func TestActiveScopeBadgeNonFocusAndRootAlignment(t *testing.T) {
 		Kind: "project",
 		ID:   "proj-bright",
 		Props: map[string]any{
-			"title": "Bright Core",
+			"title": "Mabuchii Core",
 			"cwd":   projDir,
 		},
 	})
@@ -343,7 +343,7 @@ func TestActiveScopeBadgeNonFocusAndRootAlignment(t *testing.T) {
 		Kind: "scope",
 		ID:   "scope-bright",
 		Props: map[string]any{
-			"title":      "Bright Work",
+			"title":      "Mabuchii Work",
 			"icon":       "◎",
 			"color":      "violet",
 			"projectIds": []string{"proj-bright"},
@@ -385,8 +385,8 @@ func TestActiveScopeBadgeNonFocusAndRootAlignment(t *testing.T) {
 		headerRow int
 		wantBadge string
 	}{
-		{"full", full, 120, 30, 0, "Bright Work"},
-		{"modal", modal, 100, 26, 1, "Bright Work"},
+		{"full", full, 120, 30, 0, "Mabuchii Work"},
+		{"modal", modal, 100, 26, 1, "Mabuchii Work"},
 	} {
 		tc.p.Do(page.Settle{W: tc.w, H: tc.h}, snap)
 		scr := render.NewScreen(tc.w, tc.h)

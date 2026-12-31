@@ -25,9 +25,9 @@ func TestASummaryBeginsWithTheQuestionUnlessThatIsOff(t *testing.T) {
 	if ask := r.asked[0].Prompt; !strings.Contains(ask, "two builds wait for a slot") || !strings.Contains(ask, "write only the answer") {
 		t.Errorf("the model got %s", ask)
 	}
-	// Bright knows it as its own, so it makes it again when somebody asks.
-	if mine, err := r.st.BrightWrote(t.Context(), "on", stored("on")); err != nil || !mine {
-		t.Errorf("not known as written by Bright (%v)", err)
+	// Mabuchii knows it as its own, so it makes it again when somebody asks.
+	if mine, err := r.st.MabuchiiWrote(t.Context(), "on", stored("on")); err != nil || !mine {
+		t.Errorf("not known as written by Mabuchii (%v)", err)
 	}
 
 	r.set("setting", domain.QuestionFirstSetting, "value", false)

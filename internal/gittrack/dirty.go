@@ -78,7 +78,7 @@ func listDirty(ctx context.Context, from domain.FileSource) (list domain.FileLis
 	}
 	var leftOut []string
 	if cut {
-		leftOut = append(leftOut, "there are more changed files than Bright counts")
+		leftOut = append(leftOut, "there are more changed files than Mabuchii counts")
 	}
 	kept := files[:0]
 	own := 0

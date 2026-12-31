@@ -65,7 +65,7 @@ func lookFixture() (*world, domain.Record) {
 	doc2 := domain.Record{Kind: "document", ID: "d2", Props: map[string]any{"title": "A much longer document title that will not fit in the column it is given on a narrow screen"}}
 	sub := domain.Record{Kind: "task", ID: "t3", Props: map[string]any{"title": "Child Task", "priority": "p0"}}
 	peer := domain.Record{Kind: "task", ID: "t2", Props: map[string]any{"title": "Peer Task"}}
-	proj := domain.Record{Kind: "project", ID: "pr1", Props: map[string]any{"title": "Bright", "icon": "✦", "color": "violet"}}
+	proj := domain.Record{Kind: "project", ID: "pr1", Props: map[string]any{"title": "Mabuchii", "icon": "✦", "color": "violet"}}
 	at := time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC)
 	hist := []domain.ChangeSet{
 		{Seq: 9, Timestamp: at, Ref: task.Ref(), EventKind: "record.updated", Changes: []domain.FieldChange{{Field: "status"}, {Field: "priority"}}},
@@ -85,7 +85,7 @@ func lookFixture() (*world, domain.Record) {
 			Indirect: []page.Neighbor{{Record: peer, ViaRef: doc.Ref(), ViaLabel: "Spec Doc"}},
 			History:  hist,
 		}},
-		labels:   map[domain.Ref]string{{Kind: "project", ID: "pr1"}: "Bright", {Kind: "task", ID: "t0"}: "Parent Task"},
+		labels:   map[domain.Ref]string{{Kind: "project", ID: "pr1"}: "Mabuchii", {Kind: "task", ID: "t0"}: "Parent Task"},
 		projects: map[domain.Ref][]domain.Record{task.Ref(): {proj}},
 	}
 	return w, task

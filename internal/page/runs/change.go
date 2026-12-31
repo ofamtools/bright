@@ -340,7 +340,7 @@ func recordArgs(step domain.Record) map[string]any {
 func stepSettings(steps []domain.Record, at int, s page.Snapshot) []setting {
 	step := steps[at]
 	kind, expect := kindOf(step.StringProp("stepKind")), step.StringProp("expect")
-	does := []option{{kindAgent, "an agent"}, {kindCommand, "a command"}, {kindBright, "Mabuchii"}, {byYou, "you"}, {byCheck, "a check"}}
+	does := []option{{kindAgent, "an agent"}, {kindCommand, "a command"}, {kindMabuchii, "Mabuchii"}, {byYou, "you"}, {byCheck, "a check"}}
 	by := kind
 	if kind == kindGate {
 		if by = byCheck; asksOwner(expect) {
@@ -361,8 +361,8 @@ func stepSettings(steps []domain.Record, at int, s page.Snapshot) []setting {
 		text("told", "Told to", prompt, "Nothing yet")
 	case kindCommand:
 		text("command", "Command", step.StringProp("command"), "Nothing yet")
-	case kindBright:
-		text("does", "What it does", upper(brightDoes(step.StringProp("action"), recordArgs(step), s)), "")
+	case kindMabuchii:
+		text("does", "What it does", upper(mabuchiiDoes(step.StringProp("action"), recordArgs(step), s)), "")
 	case byYou:
 		text("told", "You look at", prompt, "Nothing written yet")
 		return out // the engine lets only the owner end this step
@@ -465,7 +465,7 @@ func (e editor) story(s page.Snapshot) string {
 		case kind == kindGate:
 			text = fmt.Sprintf("it goes on only if “%s” came out", expect)
 		default:
-			text = "Mabuchii " + brightDoes(step.StringProp("action"), recordArgs(step), s)
+			text = "Mabuchii " + mabuchiiDoes(step.StringProp("action"), recordArgs(step), s)
 		}
 		if i > 0 {
 			text = "then " + text

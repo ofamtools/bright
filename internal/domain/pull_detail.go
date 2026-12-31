@@ -42,7 +42,7 @@ type PullComment struct {
 	Resolved bool      `json:"resolved,omitempty"`
 }
 
-// PullDetail is what Bright read of one pull request when the owner opened it. Patches are the
+// PullDetail is what Mabuchii read of one pull request when the owner opened it. Patches are the
 // changes of the files as GitHub gives them, by path.
 type PullDetail struct {
 	URL      string            `json:"url"`

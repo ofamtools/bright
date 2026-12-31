@@ -117,10 +117,10 @@ func TestASecondYesWhileSendingSendsNothing(t *testing.T) {
 	}
 }
 
-func TestAPullRequestInBrightOnlyIsMarkedAndSaysSo(t *testing.T) {
+func TestAPullRequestInMabuchiiOnlyIsMarkedAndSaysSo(t *testing.T) {
 	r := newPullRig(t)
 	res := r.must(true, "pr.approve", map[string]any{"id": "local"})
-	if res.Message != "Marked approved in Bright only: it has no repo and number, so nothing was sent to GitHub" || r.status("local") != "approved" || r.asked != 0 || len(r.sent) != 0 {
+	if res.Message != "Marked approved in Mabuchii only: it has no repo and number, so nothing was sent to GitHub" || r.status("local") != "approved" || r.asked != 0 || len(r.sent) != 0 {
 		t.Fatalf("message %q, status %q, asked %d, sent %v", res.Message, r.status("local"), r.asked, r.sent)
 	}
 	for id, props := range map[string]map[string]any{

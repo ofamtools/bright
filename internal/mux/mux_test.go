@@ -8,7 +8,7 @@ import (
 )
 
 func TestBrightSpawnEnvIncludesMabAndBrightVars(t *testing.T) {
-	got := brightSpawnEnv(SpawnOptions{
+	got := mabuchiiSpawnEnv(SpawnOptions{
 		ID:        "pane-1",
 		TaskID:    "task-2",
 		LaneID:    "lane-3",
@@ -25,7 +25,7 @@ func TestBrightSpawnEnvIncludesMabAndBrightVars(t *testing.T) {
 		"BRIGHT_PROJECT_ID=proj-4",
 	} {
 		if !slices.Contains(got, want) {
-			t.Errorf("brightSpawnEnv missing %q in %v", want, got)
+			t.Errorf("mabuchiiSpawnEnv missing %q in %v", want, got)
 		}
 	}
 }

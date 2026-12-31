@@ -69,7 +69,7 @@ func TestPullRequestsPageShowsMineAndLeadsToTheReviews(t *testing.T) {
 	}
 }
 
-// Putting away is kept in Bright, nothing vanishes, and u takes it back. Grouping is a setting.
+// Putting away is kept in Mabuchii, nothing vanishes, and u takes it back. Grouping is a setting.
 func TestPullRequestsAreArchivedSnoozedAndGrouped(t *testing.T) {
 	h := newUI(t)
 	seedPulls(t, h)

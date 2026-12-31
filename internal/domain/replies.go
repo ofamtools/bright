@@ -20,7 +20,7 @@ const (
 	// EarlierRepliesProp is on the copy of a turn for reading: how many replies came before
 	// the answer, in words. It is never stored.
 	EarlierRepliesProp = "earlierReplies"
-	// ReplyTimesProp holds when each reply came, as far as Bright saw it come.
+	// ReplyTimesProp holds when each reply came, as far as Mabuchii saw it come.
 	ReplyTimesProp = "replyAt"
 	// RepliesKey opens and closes the earlier replies (the action turn.toggle_replies).
 	RepliesKey = "Z"

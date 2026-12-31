@@ -14,7 +14,7 @@ const (
 )
 
 // HistoryStepsRow is the row of the System page about old steps in the history.
-const HistoryStepsRow = SystemBright + ":history-steps"
+const HistoryStepsRow = SystemMabuchii + ":history-steps"
 
 // HistorySteps says which steps in the history a rule takes. A step is an entry of a value that
 // was still being written: another one took its place soon after.

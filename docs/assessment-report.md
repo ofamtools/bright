@@ -1,4 +1,4 @@
-# Bright — Comprehensive Technical & Product Assessment
+# Mabuchii — Comprehensive Technical & Product Assessment
 
 **Assessed Commit:** `15ad567` (`main`) · **Date:** 2026-12-20  
 **Scope:** Full source audit (49 files, 15,386 LOC), architectural review, test suite verification, and live CLI/MCP execution.
@@ -7,7 +7,7 @@
 
 ## Executive Summary
 
-**Verdict:** `bright` is a remarkably cohesive, fast, ambitious early prototype with **genuinely strong low-level foundations** (zero-alloc Mode-2026 renderer, custom VT100 emulator with capability replies, zero-migration SQLite store, 5-surface catalog parity, and delightful outliner UX) — **currently held back from daily-driver readiness by three things:**
+**Verdict:** `mabu` is a remarkably cohesive, fast, ambitious early prototype with **genuinely strong low-level foundations** (zero-alloc Mode-2026 renderer, custom VT100 emulator with capability replies, zero-migration SQLite store, 5-surface catalog parity, and delightful outliner UX) — **currently held back from daily-driver readiness by three things:**
 
 1. **Keybinding collisions & incomplete wiring** inside a 1,705-line `app.go` that breaks advertised flows (`a` on Tasks, `a`/`D` on Feed Signals, Config `h`/`l` tabs, Model Profiles, and workspace-filtered PTY attach).
 2. **No daemon / cross-process reactivity**, leaving CLI and MCP unable to control live PTYs or notify a running TUI of external writes (including `agent.event` hooks).
@@ -61,7 +61,7 @@
 - **True zero-migration universal store (`internal/store/store.go`, `internal/domain/record.go`):**
   Three SQLite WAL tables (`records`, `relations`, `events`) store every entity (`task`, `pane`, `turn`, `pipeline`, `step`, `run`, `pr`, `slack_message`, `video`, `link`, `document`, `snippet`, `question`, `profile`, `schedule`, `pomodoro`, `harness`, `mode`, `binding`, `theme`, `setting`, `noun`) in one uniform shape. Even `id`, `kind`, `createdAt`, and `updatedAt` are inspectable via `Record.AllProperties()` and editable through `Store.Patch()` (which even cascades `kind`/`id` renames across `relations`).
 - **Single-source-of-truth 5-surface catalog (`internal/catalog/`, `internal/cli/`, `internal/mcp/`):**
-  Declaring an `ActionSpec` once in `builtins.go` automatically generates keybindings, Command Palette entries, `?` Help, CLI subcommands (`bright <noun> <verb>`), and JSON-RPC 2.0 MCP tools (`bright mcp serve`). `TestSurfaceParity` statically enforces 100% parity (84/84 actions).
+  Declaring an `ActionSpec` once in `builtins.go` automatically generates keybindings, Command Palette entries, `?` Help, CLI subcommands (`bright <noun> <verb>`), and JSON-RPC 2.0 MCP tools (`mabu mcp serve`). `TestSurfaceParity` statically enforces 100% parity (84/84 actions).
 - **Static architectural guardrails (`internal/archtest/architecture_test.go`):**
   `TestStrictEncapsulationBoundaries` uses Go's `go/ast` parser to assert **zero exported struct fields** on all 15 stateful types (`Store`, `Catalog`, `Resolver`, `Terminal`, `Multiplexer`, `App`, `uiState`, etc.). That discipline is rare and keeps package boundaries clean.
 - **Thoughtful VT100 terminal compatibility (`internal/vt/terminal.go`):**
@@ -115,7 +115,7 @@ When filtering `[3] Agents` by task workspace (`W`), `a.ui.agentIdx` indexes int
 Only `[2] Feed` cards (`feedScroll`) and the Command Palette overlay scroll their viewport. `drawFocusPage`, `drawTasksPage`, `drawTasksDrawer`, `drawDataPage` (both noun sidebar and record table), `drawConfigPage`, and `drawPaneContextSidebar` all iterate from index `0` and `break` at `r.Y+r.H-1`. Once a list exceeds screen height, moving down with `j` or `G` moves the cursor off-screen where you cannot see the selected item.
 
 ### 3.8 Cross-Process Stale Cache (Breaks External CLI/MCP & `agent.event` Hooks)
-`Store.epoch` (`internal/store/store.go:34`) is an in-process `atomic.Int64`. When an external process (like `bright mcp serve`, a CLI command, or an agent calling `bright agent event --pane ... --state done`) writes to `bright.db`, a running TUI process's `Store.Epoch()` never changes — so the TUI never refreshes until you mutate something inside the TUI itself. SQLite's `PRAGMA data_version` exists specifically to detect external commits cheaply.
+`Store.epoch` (`internal/store/store.go:34`) is an in-process `atomic.Int64`. When an external process (like `mabu mcp serve`, a CLI command, or an agent calling `bright agent event --pane ... --state done`) writes to `bright.db`, a running TUI process's `Store.Epoch()` never changes — so the TUI never refreshes until you mutate something inside the TUI itself. SQLite's `PRAGMA data_version` exists specifically to detect external commits cheaply.
 
 ### 3.9 Per-Frame SQLite Query on Pipelines Page
 Despite `docs/state-focus-and-motions.md` stating steady-state frames execute zero SQLite queries, `drawPipelinesPage()` (`internal/app/pages_pipe_data_cfg.go:42`) calls `pipeline.LoadSteps(context.Background(), a.store, selPipe)` on **every render frame** — even though `a.ui.cache.steps` is already cached!
@@ -158,7 +158,7 @@ Every store write bumps `Store.epoch`, which triggers `refreshCacheIfNeeded()` (
 ## 5. What's Making It Incomplete (Prototype -> Daily Driver Gaps)
 
 1. **No background daemon / IPC socket:**
-   `cmd/bright/main.go:72` only creates `mux.New(nil)` when launching the TUI (`len(rest) == 0`). Consequently, `bright pane spawn`, `bright pane send`, `bright pane snapshot`, and `bright mcp serve` **cannot interact with live PTYs**. A real multi-agent orchestrator needs a long-lived daemon (Unix socket + HTTP/MCP) so TUI restarts don't kill running agents and CLI/MCP/hooks talk to the same live multiplexer.
+   `cmd/bright/main.go:72` only creates `mux.New(nil)` when launching the TUI (`len(rest) == 0`). Consequently, `mabu pane spawn`, `mabu pane send`, `mabu pane snapshot`, and `mabu mcp serve` **cannot interact with live PTYs**. A real multi-agent orchestrator needs a long-lived daemon (Unix socket + HTTP/MCP) so TUI restarts don't kill running agents and CLI/MCP/hooks talk to the same live multiplexer.
 2. **Terminal emulator gaps for daily agent work (`internal/vt/terminal.go`, `internal/keymap/key.go`):**
    - `scrollback` stores up to 1,000 evicted lines, but **there is zero UI or API to scroll back and read them** (huge issue when an agent prints a long diff or stack trace).
    - No mouse support (click to focus pane/row, wheel scroll, text selection/copy).
@@ -217,10 +217,10 @@ Every store write bumps `Store.epoch`, which triggers `refreshCacheIfNeeded()` (
    - Run `detectNeedsInput` on ANSI-stripped screen lines (with sticky latch until user writes) rather than raw byte chunks; scope `signals.Extractor` PR IDs by `repo+number` and persist dedupe keys; add cross-platform clipboard/open helpers; deep-clone `Record.Props`.
 
 ### P2 — Daily-Driver Multiplexer & UX Upgrades (3–5 Days)
-10. **Daemon + Unix Socket IPC (`bright daemon`):**
+10. **Daemon + Unix Socket IPC (`mabu daemon`):**
     Move `Multiplexer`, `Pipeline.Engine`, `Scheduler`, and `Store` into a lightweight background daemon so:
     - Closing/restarting the TUI never kills live Claude/Codex/Agy/OMP sessions.
-    - `bright pane spawn|send|snapshot` and `bright mcp serve` operate on real live PTYs.
+    - `mabu pane spawn|send|snapshot` and `mabu mcp serve` operate on real live PTYs.
 11. **Essential terminal ergonomics:**
     - Pane scrollback / copy mode (`ctrl+a [` to browse the 1,000-line `vt.scrollback` ring).
     - Bracketed paste (`\x1b[200~`...`\x1b[201~`) + multiline prompt composer + `shift+enter`.
@@ -237,6 +237,6 @@ Every store write bumps `Store.epoch`, which triggers `refreshCacheIfNeeded()` (
 
 ## Closing Thought
 
-The bones of `bright` are **exceptionally good** — building a 0-alloc Mode-2026 framebuffer, real VT100 emulator with capability replies, zero-migration universal SQLite graph, and 84-action 5-surface catalog in 15K lines with only 4 dependencies is genuinely impressive engineering.
+The bones of `mabu` are **exceptionally good** — building a 0-alloc Mode-2026 framebuffer, real VT100 emulator with capability replies, zero-migration universal SQLite graph, and 84-action 5-surface catalog in 15K lines with only 4 dependencies is genuinely impressive engineering.
 
-The highest-leverage move right now isn't adding more nouns or pages — it's **P0 + P1**: fixing the keybinding collisions, wiring profiles/settings/scrolling/undo, stopping the 23-query cache storm, and breaking up `app.go`. Once those rough edges are gone, adding the background daemon + pane scrollback will turn `bright` from a very cool demo into something you can actually live in all day.
+The highest-leverage move right now isn't adding more nouns or pages — it's **P0 + P1**: fixing the keybinding collisions, wiring profiles/settings/scrolling/undo, stopping the 23-query cache storm, and breaking up `app.go`. Once those rough edges are gone, adding the background daemon + pane scrollback will turn `mabu` from a very cool demo into something you can actually live in all day.

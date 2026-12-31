@@ -10,7 +10,7 @@ import (
 	"ofam.dev/o-edit/textedit"
 )
 
-// textTarget is a pure value-object adapter over any editable textbox in Bright
+// textTarget is a pure value-object adapter over any editable textbox in Mabuchii
 // (Reply, Input modal, Form field, Feed composer, Tasks outline/hub, Checklists,
 // Questions/Decisions, Picker/Dropdown filter, Palette/Actions, inline search).
 type textTarget struct {

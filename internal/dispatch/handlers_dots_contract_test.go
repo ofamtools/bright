@@ -133,7 +133,7 @@ func TestDotListThroughCLIAndMCP(t *testing.T) {
 	var out bytes.Buffer
 	args := []string{"dot", "list", "--kind", "task", "--id", "gateway owner", "--json"}
 	if err := cli.NewRunner(cat, disp, srv).Execute(ctx, args, nil, &out); err != nil {
-		t.Errorf("bright %s: %v", strings.Join(args, " "), err)
+		t.Errorf("mabu %s: %v", strings.Join(args, " "), err)
 	} else if !strings.Contains(out.String(), "Linked change") {
 		t.Errorf("CLI output has no Dot label:\n%s", out.String())
 	}

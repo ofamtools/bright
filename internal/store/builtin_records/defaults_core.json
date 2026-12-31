@@ -194,7 +194,7 @@
   "records": {
     "ignore_rule": {
       "ignore-bright-runs": {
-        "title": "Bright Pipeline Run Artifacts",
+        "title": "Mabuchii Pipeline Run Artifacts",
         "matchKind": "glob",
         "pattern": "**/.local/share/bright/runs/**",
         "targetKind": "",
@@ -202,7 +202,7 @@
         "reason": "Avoid flooding projects with generated pipeline run reports and manifests"
       },
       "ignore-bright-release-cache": {
-        "title": "Bright Release Cache Files",
+        "title": "Mabuchii Release Cache Files",
         "matchKind": "glob",
         "pattern": "**/.cache/bright-release/**",
         "targetKind": "",

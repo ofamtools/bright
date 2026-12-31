@@ -1,5 +1,5 @@
 // Package mdcomp renders typed Markdown block components into styled terminal lines,
-// reusing Bright's grid column fitting, refpill carrying, and syntax highlighting.
+// reusing Mabuchii's grid column fitting, refpill carrying, and syntax highlighting.
 package mdcomp
 
 import (

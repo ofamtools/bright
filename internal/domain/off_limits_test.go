@@ -86,7 +86,7 @@ func TestOffLimitsSaysWhatIsNotKnown(t *testing.T) {
 		t.Errorf("a start with a model: %q", got)
 	}
 	err := offLimitsHere("program:omp").Check(ProgramStart{Harness: "omp", Binary: "omp"})
-	for _, want := range []string{"“program:omp”", "model it would use is not known", "bright offlimits remove --entry program:omp"} {
+	for _, want := range []string{"“program:omp”", "model it would use is not known", "mabu offlimits remove --entry program:omp"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%v does not say %q", err, want)
 		}

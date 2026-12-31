@@ -28,7 +28,7 @@ type fileReader struct {
 	diff func(ctx context.Context, from domain.FileSource, path string) (domain.FileDiff, error)
 }
 
-// fileReaders has one line for each source that Bright can read.
+// fileReaders has one line for each source that Mabuchii can read.
 var fileReaders = map[string]fileReader{
 	domain.FilesDirty: {
 		list: func(ctx context.Context, from domain.FileSource) (domain.FileList, error) {
@@ -44,7 +44,7 @@ var fileReaders = map[string]fileReader{
 func readerFor(from domain.FileSource) (fileReader, error) {
 	r, ok := fileReaders[from.Kind]
 	if !ok {
-		return r, fmt.Errorf("Bright cannot list the files of %s yet", from.Name())
+		return r, fmt.Errorf("Mabuchii cannot list the files of %s yet", from.Name())
 	}
 	return r, nil
 }

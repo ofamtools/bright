@@ -393,7 +393,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 					{ID: "agent", Label: "Agent Stage", Badge: "agent", Detail: "Spawn an AI agent harness (claude, codex, antigravity, omp) with a prompt", Color: "violet"},
 					{ID: "shell", Label: "Shell Command", Badge: "shell", Detail: "Run a deterministic shell command (tests, build, lint, script)", Color: "blue"},
 					{ID: "gate", Label: "Approval / Check Gate", Badge: "gate", Detail: "Pause for human QA approval (APPROVE) or match output text", Color: "amber"},
-					{ID: "record", Label: "Catalog Action", Badge: "record", Detail: "Invoke any built-in bright action (e.g. task.complete, pr.create)", Color: "emerald"},
+					{ID: "record", Label: "Catalog Action", Badge: "record", Detail: "Invoke any built-in Mabuchii action (e.g. task.complete, pr.create)", Color: "emerald"},
 				},
 			}}
 		}

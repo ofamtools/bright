@@ -223,7 +223,7 @@ func TestCLITypedArgsTaskCreate(t *testing.T) {
 func TestCLITypedArgsMCPCallAndGenericVerbs(t *testing.T) {
 	h := newCLI(t)
 
-	// 1) bright mcp call with pure typed args
+	// 1) mabu mcp call with pure typed args
 	out, err := h.run("mcp", "call", "record.create", "kind=note", "title=MCP Typed", `tags:=["mcp","cli"]`, "enabled:=true")
 	if err != nil {
 		t.Fatalf("mcp call record.create: %v", err)
@@ -244,7 +244,7 @@ func TestCLITypedArgsMCPCallAndGenericVerbs(t *testing.T) {
 		t.Errorf("mcp enabled = %#v", mcpRes.Data.Props["enabled"])
 	}
 
-	// 2) bright mcp call combining JSON object + typed args override
+	// 2) mabu mcp call combining JSON object + typed args override
 	out, err = h.run("mcp", "call", "record.create", `{"kind":"note","props":{"a":1,"b":2}}`, "title=Merged", "b:=99")
 	if err != nil {
 		t.Fatalf("mcp call merged: %v", err)
@@ -259,7 +259,7 @@ func TestCLITypedArgsMCPCallAndGenericVerbs(t *testing.T) {
 		t.Errorf("merged props = %#v", mcpRes.Data.Props)
 	}
 
-	// 3) bright mcp call record.set with typed args
+	// 3) mabu mcp call record.set with typed args
 	if _, err := h.run("mcp", "call", "record.set", "kind=task", "id=task-08", "status=review", `meta:={"via":"mcp"}`); err != nil {
 		t.Fatalf("mcp call record.set: %v", err)
 	}
@@ -271,9 +271,9 @@ func TestCLITypedArgsMCPCallAndGenericVerbs(t *testing.T) {
 		t.Errorf("after mcp record.set: status=%q meta=%#v", rec.StringProp("status"), rec.Props["meta"])
 	}
 
-	// 4) Generic noun verb (`bright project create ...`) and `bright action run`
-	proj := h.created("project", "create", "title=Bright Core", "color=emerald", "icon=✦")
-	if proj.StringProp("title") != "Bright Core" || proj.StringProp("color") != "emerald" || proj.StringProp("icon") != "✦" {
+	// 4) Generic noun verb (`mabu project create ...`) and `mabu action run`
+	proj := h.created("project", "create", "title=Mabuchii Core", "color=emerald", "icon=✦")
+	if proj.StringProp("title") != "Mabuchii Core" || proj.StringProp("color") != "emerald" || proj.StringProp("icon") != "✦" {
 		t.Errorf("project create props = %#v", proj.Props)
 	}
 	note := h.created("action", "run", "record.create", "kind=note", "title=Via Action Run", "count:=4")

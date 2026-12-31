@@ -13,10 +13,10 @@ import (
 
 // The kinds of a step as they are stored. A gate asks the owner, or looks for a text.
 const (
-	kindAgent   = "agent"
-	kindCommand = "shell"
-	kindBright  = "record"
-	kindGate    = "gate"
+	kindAgent    = "agent"
+	kindCommand  = "shell"
+	kindMabuchii = "record"
+	kindGate     = "gate"
 
 	// askOwner is what a gate expects when it waits for the owner.
 	askOwner = "APPROVE"
@@ -31,7 +31,7 @@ func asksOwner(expect string) bool {
 func kindOf(stored string) string {
 	switch k := strings.ToLower(strings.TrimSpace(stored)); k {
 	case "action", "verb":
-		return kindBright
+		return kindMabuchii
 	case "":
 		return kindAgent
 	default:
@@ -46,7 +46,7 @@ func who(kind, agent, expect string) string {
 		return agentName(agent)
 	case kindCommand:
 		return "a command"
-	case kindBright:
+	case kindMabuchii:
 		return "Mabuchii"
 	case kindGate:
 		if asksOwner(expect) {
@@ -66,7 +66,7 @@ func agentName(name string) string {
 
 func stepName(name string) string { return releasebook.StepName(name) }
 
-// blanks are the places in an instruction that Bright fills in, and how people see them.
+// blanks are the places in an instruction that Mabuchii fills in, and how people see them.
 var blanks = [][2]string{
 	{"{{taskTitle}}", "‹the task›"},
 	{"{{taskId}}", "‹task number›"},
@@ -109,8 +109,8 @@ func readable(text, task string) string {
 	return strings.ReplaceAll(shown(text), "‹the task›", "the task")
 }
 
-// brightDoes is an action that Bright runs as a step, in words: "marks the task as done".
-func brightDoes(action string, args map[string]any, s page.Snapshot) string {
+// mabuchiiDoes is an action that Mabuchii runs as a step, in words: "marks the task as done".
+func mabuchiiDoes(action string, args map[string]any, s page.Snapshot) string {
 	value := strings.ReplaceAll(domain.FormatValue(args["value"]), "_", " ")
 	action = strings.TrimSpace(action)
 	switch {

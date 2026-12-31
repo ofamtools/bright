@@ -34,7 +34,7 @@ func (w *gitWatch) stop() {
 // startGitWatch runs after the panes of an earlier daemon were taken over and before new panes
 // can start, so every pane is seen.
 func (s *Server) startGitWatch() *gitWatch {
-	warn := func(err error) { fmt.Fprintf(os.Stderr, "bright daemon: git tracking: %v\n", err) }
+	warn := func(err error) { fmt.Fprintf(os.Stderr, "mabuchii daemon: git tracking: %v\n", err) }
 	tracker := gittrack.NewTracker(s.store, func(paneID string) string {
 		info, _ := s.mux.Get(paneID)
 		return info.LaneID

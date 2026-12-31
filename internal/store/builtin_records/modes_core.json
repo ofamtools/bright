@@ -59,7 +59,7 @@
       "title": "Document & Artifact Mode"
     },
     "minor.extension": {
-      "description": "Contextual actions for discovered Bright extensions and plugin integrations.",
+      "description": "Contextual actions for discovered Mabuchii extensions and plugin integrations.",
       "enabled": true,
       "priority": 68,
       "targetKind": "extension",

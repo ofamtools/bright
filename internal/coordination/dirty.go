@@ -15,7 +15,7 @@ import (
 )
 
 // Dirty is everything on the disk that is dirty or not pushed, in all worktrees
-// that Bright knows, and who works there. It reads git and conversations, and writes nothing.
+// that Mabuchii knows, and who works there. It reads git and conversations, and writes nothing.
 func (r *Records) Dirty(ctx context.Context, where *Whereabouts) (domain.DirtyBoard, error) {
 	start := time.Now()
 	trees, err := r.dirtyTrees(ctx, where, func(string) bool { return true })
@@ -28,7 +28,7 @@ func (r *Records) Dirty(ctx context.Context, where *Whereabouts) (domain.DirtyBo
 }
 
 // AtWork says of some worktrees who works there now, in a few words, by the same rules as Dirty.
-// One without an answer is not surely left: Bright cannot see everybody.
+// One without an answer is not surely left: Mabuchii cannot see everybody.
 func (r *Records) AtWork(ctx context.Context, where *Whereabouts, worktrees ...string) (map[string]string, error) {
 	if len(worktrees) == 0 {
 		return nil, nil
@@ -131,7 +131,7 @@ func temporary(path string) bool {
 // span is when an agent was at work on one turn. A running one has no end.
 type span struct {
 	start, end time.Time
-	seen       bool // Bright read what it did, so the turn alone says nothing more
+	seen       bool // Mabuchii read what it did, so the turn alone says nothing more
 }
 
 func (s span) running() bool    { return s.end.IsZero() }
@@ -188,7 +188,7 @@ func lastReply(turn domain.Record) time.Time {
 
 // whoWasThere adds who is at work in a worktree, and who can have changed each file. Calls that
 // were seen there come first. A pane that is only linked to the worktree counts by its turns, and
-// only while Bright cannot read what it did in them.
+// only while Mabuchii cannot read what it did in them.
 func (r *Records) whoWasThere(t *domain.DirtyTree, u gittrack.Dirty, wt domain.Record, visits []visit, work map[string][]span) {
 	r.atWork(t, visits)
 	linked := r.linkedPanes(wt.ID)
@@ -316,7 +316,7 @@ func (r *Records) changedBy(path string, at time.Time, visits []visit, linked []
 	by := domain.ChangedBy{Sureness: domain.WhoSeveral, Panes: there}
 	switch len(there) {
 	case 0:
-		return unknown("no agent that Bright knows of was at work here at " + when)
+		return unknown("no agent that Mabuchii knows of was at work here at " + when)
 	case 1:
 		by.Sureness, by.Why = domain.WhoLikely, "the only one at work here at "+when
 	case 2:

@@ -33,7 +33,7 @@ Every implementation stream and Step 2 contract test suite owns a strictly disjo
 
 ### 2.1 First-Class `lane` Noun (`internal/store/seed.go`)
 
-Add `lane` to `defaultNouns()` (zero DB migrations) so agents and users can track Matomeru-style lanes alongside Bright's existing pipeline `run` and `worktree` records:
+Add `lane` to `defaultNouns()` (zero DB migrations) so agents and users can track Matomeru-style lanes alongside Mabuchii's existing pipeline `run` and `worktree` records:
 
 ```go
 {
@@ -145,7 +145,7 @@ task.send_prompt(id, text, paneId?, harness?, spawnNew?)
 ┌─ Row r.Y (Top Work View Strip, full width) ──────────────────────────────────────────────────────────┐
 │ Tasks  [All (10)]  Active (6)  Needs You (2)  Done (2)  · alt+v view · m message · g H hub          │
 ├─ Left Pane: Tasks Outliner (42%, min 36) ──────┬─ Right Pane: Central Task Hub (58%, r.W >= 88) ─────┤
-│ ▌◆ Ship Bright v1 Multiplexer  p0  ▸1 ⟳1 ▤3 💬2│ ◆ Ship Bright v1 Multiplexer  [in_progress] [p0]    │
+│ ▌◆ Ship Mabuchii v1 Multiplexer  p0  ▸1 ⟳1 ▤3 💬2│ ◆ Ship Mabuchii v1 Multiplexer  [in_progress] [p0]    │
 │    ▪▪▪▫▫  (Matomeru lane strip when enabled)   │   1/3 subtasks · 1 lane · 1 pane · 3 arts · 2 msgs  │
 │   ✓ Wire Mode-2026 renderer         p0   done  │ [Overview]  Lanes(1)  Panes(1)  Artifacts(3)  Thd(2)│
 │   ● Verify 4 agent harnesses        p0  in_pr  │ ─────────────────────────────────────────────────── │

@@ -17,7 +17,7 @@ import (
 
 const (
 	mainFolderEvery = 5 * time.Second
-	// mainFolderQuiet is how long the files of a main folder have to rest before Bright saves them.
+	// mainFolderQuiet is how long the files of a main folder have to rest before Mabuchii saves them.
 	mainFolderQuiet = 2 * time.Minute
 	mainFolderFiles = 10 // that the owner reads by name
 )
@@ -78,7 +78,7 @@ func (d *Dispatcher) standing(ctx context.Context, dir string) (domain.Record, e
 	return synced.Worktrees[i], nil
 }
 
-// dirtyIn is what is not saved in one worktree, and who changed it as far as Bright knows.
+// dirtyIn is what is not saved in one worktree, and who changed it as far as Mabuchii knows.
 func (d *Dispatcher) dirtyIn(ctx context.Context, worktree string) (domain.DirtyTree, error) {
 	recs, err := coordination.Load(ctx, d.store, d.PaneOpen())
 	if err != nil {
@@ -99,7 +99,7 @@ type mainFolderKeeper struct {
 }
 
 func newMainFolderKeeper(d *Dispatcher, st *store.Store) *mainFolderKeeper {
-	life, end := context.WithCancel(domain.WithOrigin(context.Background(), "Bright"))
+	life, end := context.WithCancel(domain.WithOrigin(context.Background(), "Mabuchii"))
 	return &mainFolderKeeper{d: d, store: st, life: life, end: end, done: make(chan struct{}), told: map[string]string{}}
 }
 
@@ -222,13 +222,13 @@ func (k *mainFolderKeeper) words(ctx context.Context, repo, wt domain.Record) (t
 			fmt.Fprintf(&b, "\nNot saved there either, but not in the way: %d %s.\n", others, pluralNoun(others, "file", "files"))
 		}
 	}
-	fmt.Fprintf(&b, "\n- **%s**: all that is not saved in this folder goes on a new branch on this computer, with any commits that only this folder has. Nothing is pushed. Then the folder moves on to %s. Bright does nothing if one of the files was changed in the last %d minutes.\n"+
-		"- **%s**: nothing changes, and Bright does not ask again before the folder was up to date once. The Repos page still says it.\n",
+	fmt.Fprintf(&b, "\n- **%s**: all that is not saved in this folder goes on a new branch on this computer, with any commits that only this folder has. Nothing is pushed. Then the folder moves on to %s. Mabuchii does nothing if one of the files was changed in the last %d minutes.\n"+
+		"- **%s**: nothing changes, and Mabuchii does not ask again before the folder was up to date once. The Repos page still says it.\n",
 		domain.MainFolderSaves, main, int(mainFolderQuiet.Minutes()), domain.MainFolderStays)
 	return title, b.String(), nil
 }
 
-// whose says when a file was changed, and by whom as far as Bright knows.
+// whose says when a file was changed, and by whom as far as Mabuchii knows.
 func (k *mainFolderKeeper) whose(ctx context.Context, tree domain.DirtyTree, name string) string {
 	i := slices.IndexFunc(tree.List.Files, func(f domain.ChangedFile) bool { return f.Path == name })
 	if i < 0 {
@@ -262,7 +262,7 @@ func (d *Dispatcher) answersMainFolder(ctx context.Context, asked domain.Record)
 		return true, "The folder stays as it is", nil
 	}
 	if !d.ownersHand(ctx) {
-		return true, "", d.stillAsked(ctx, asked, errors.New("only the owner can choose this, in Bright's own window"))
+		return true, "", d.stillAsked(ctx, asked, errors.New("only the owner can choose this, in Mabuchii's own window"))
 	}
 	path := of[0].StringProp("path")
 	w, err := d.branchWork(ctx, map[string]any{"path": path})

@@ -58,7 +58,7 @@ func StarredText(starred bool, baseFG vt.Color, baseAttr vt.Attr, pal Palette) (
 	return oscreen.StarredText(starred, baseFG, baseAttr, pal)
 }
 
-// Screen wraps ofam.dev/o-tui/screen.Screen with Bright's indicator and record-slot telemetry.
+// Screen wraps ofam.dev/o-tui/screen.Screen with Mabuchii's indicator and record-slot telemetry.
 // Strictly encapsulated: zero exported fields and zero struct embedding.
 type Screen struct {
 	core                  *oscreen.Screen
@@ -187,7 +187,7 @@ func (s *Screen) DrawModalPreview(x, y, w, h int, heading string, lines []string
 	s.core.DrawModalPreview(x, y, w, h, heading, lines, pal)
 }
 
-// BeginFrame prepares the back buffer for a fresh frame and resets Bright's frame telemetry.
+// BeginFrame prepares the back buffer for a fresh frame and resets Mabuchii's frame telemetry.
 func (s *Screen) BeginFrame(bg vt.Color) {
 	s.core.BeginFrame(bg)
 	s.indicators = s.indicators[:0]
@@ -200,7 +200,7 @@ func (s *Screen) BeginFrame(bg vt.Color) {
 // Clear resets the frame with bg.
 func (s *Screen) Clear(bg vt.Color) { s.BeginFrame(bg) }
 
-// DrawStarGutter draws the 2-cell left star gutter and records Bright's star indicator.
+// DrawStarGutter draws the 2-cell left star gutter and records Mabuchii's star indicator.
 func (s *Screen) DrawStarGutter(x, y int, starred bool, bg vt.Color, pal Palette) int {
 	if starred {
 		s.beginComposite()

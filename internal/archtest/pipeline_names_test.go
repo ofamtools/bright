@@ -192,13 +192,13 @@ func containsWhole(text, name string) bool {
 	}
 }
 
-// pipelineNames are the IDs and names of all pipelines, steps and queues that Bright brings, and
+// pipelineNames are the IDs and names of all pipelines, steps and queues that Mabuchii brings, and
 // of those in the files of this repo.
 func pipelineNames(t *testing.T, root string) []string {
 	t.Helper()
 	files, _ := filepath.Glob(filepath.Join(root, "internal", "store", "*pipelines.json"))
 	if len(files) == 0 {
-		t.Fatal("the pipelines that come with Bright are not where this looks for them")
+		t.Fatal("the pipelines that come with Mabuchii are not where this looks for them")
 	}
 	ours, _ := filepath.Glob(filepath.Join(root, "scripts", "release", "*.json"))
 	names := map[string]bool{}

@@ -229,7 +229,7 @@ func (q mergeQuestion) hasSamePatches(ctx context.Context, g gitDir, t target, b
 	defer os.RemoveAll(scratch)
 	sg := newGitDir(q.common,
 		"GIT_OBJECT_DIRECTORY="+scratch, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(q.common, "objects"),
-		"GIT_AUTHOR_NAME=bright", "GIT_AUTHOR_EMAIL=bright@localhost", "GIT_COMMITTER_NAME=bright", "GIT_COMMITTER_EMAIL=bright@localhost")
+		"GIT_AUTHOR_NAME=Mabuchii", "GIT_AUTHOR_EMAIL=mabuchii@localhost", "GIT_COMMITTER_NAME=Mabuchii", "GIT_COMMITTER_EMAIL=mabuchii@localhost")
 	// The whole branch as one commit: does one commit on the default branch have the same patch?
 	if squash, err := sg.run(ctx, "commit-tree", q.head+"^{tree}", "-p", base, "-m", "squash"); err == nil {
 		if out, err := sg.run(ctx, "rev-list", "--cherry-mark", "--right-only", "--no-merges", "--format=%m", squash+"..."+t.head); err == nil {

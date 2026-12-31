@@ -1,4 +1,4 @@
-// Package visualpick wires Bright's visual field pickers (color swatch grid,
+// Package visualpick wires Mabuchii's visual field pickers (color swatch grid,
 // 2-pane live theme preview, and categorized glyph table) into the app shell.
 package visualpick
 

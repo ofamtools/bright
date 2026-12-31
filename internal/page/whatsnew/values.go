@@ -160,7 +160,7 @@ func (p *Page) listValues(s page.Snapshot, win window, border int, newer Coming)
 		}
 		hint = "enter takes you there · j k next and previous · w works · b broken" + again + " · S its setting · esc list"
 	}
-	emptyText := "No entries yet. Bright makes them from the changelog when a new version starts."
+	emptyText := "No entries yet. Mabuchii makes them from the changelog when a new version starts."
 	if p.onlyToTry {
 		emptyText = "Nothing new and nothing broken. tab shows every entry."
 	} else if p.search(s) != "" {

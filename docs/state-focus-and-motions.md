@@ -1,12 +1,12 @@
-# Bright — State Management, Focus Transitions & Motion Mechanics
+# Mabuchii — State Management, Focus Transitions & Motion Mechanics
 
-How `bright` manages persistent + UI state, recomputes context and minor modes whenever focus moves from item to item, handles focus switching between the Tasks Drawer and Main Content, and implements effortless Vim outliner editing + GNU Readline.
+How `mabu` manages persistent + UI state, recomputes context and minor modes whenever focus moves from item to item, handles focus switching between the Tasks Drawer and Main Content, and implements effortless Vim outliner editing + GNU Readline.
 
 ---
 
 ## 1. Two-Tier State Model: Source of Truth vs. View State
 
-`bright` strictly separates **durable domain state** from **ephemeral UI/navigation state**:
+`mabu` strictly separates **durable domain state** from **ephemeral UI/navigation state**:
 
 ```mermaid
 flowchart TD

@@ -203,8 +203,8 @@ func (p *Page) readRunSide(s page.Snapshot) declarative.Reading {
 		case kind == kindCommand:
 			addLabel("Command", plan.Command, 3)
 			addLabel("Done when", "it ends without an error", 1)
-		case kind == kindBright:
-			addLabel("Mabuchii", brightDoes(plan.Action, plan.Args, s), 2)
+		case kind == kindMabuchii:
+			addLabel("Mabuchii", mabuchiiDoes(plan.Action, plan.Args, s), 2)
 		case asksOwner(plan.Expect):
 			if plan.Prompt != "" {
 				addLabel("You look at", readable(plan.Prompt, taskTitle), 5)

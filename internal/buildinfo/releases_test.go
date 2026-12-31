@@ -38,7 +38,7 @@ func TestStoreReleaseComparesWithTheOneBefore(t *testing.T) {
 }
 
 // From v0.3.129 on, every release in changelog.json must have its keys, settings,
-// actions, pages and nouns compared in releases.json (via `bright release compare`).
+// actions, pages and nouns compared in releases.json (via `mabu release compare`).
 func TestEveryReleaseSinceQueueIsCompared(t *testing.T) {
 	first, ok := parseSemver("v0.3.129")
 	if !ok {

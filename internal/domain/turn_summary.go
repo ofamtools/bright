@@ -5,7 +5,7 @@ import (
 	"unicode"
 )
 
-// SummariesPerHourSetting limits the model calls for summaries that Bright makes by itself.
+// SummariesPerHourSetting limits the model calls for summaries that Mabuchii makes by itself.
 const SummariesPerHourSetting = "summary.calls_per_hour"
 
 // SummaryRemakesSetting limits how often the summary of one turn is made again.

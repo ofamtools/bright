@@ -97,11 +97,11 @@ func TestComposerDrawsProjectAndDirPills(t *testing.T) {
 	b.Draw(c, Info{
 		TaskLabel:    "Ship",
 		ProfileLabel: "Claude",
-		ProjectLabel: "Bright",
+		ProjectLabel: "Mabuchii",
 		CwdLabel:     "gemini-neon",
 	})
 	row := screenRow(scr, 4, 140)
-	for _, want := range []string{"K Task", "Ship", "t p Target", "New pane", "m Profile", "Claude", "t @ Project", "Bright", "t w Dir", "gemini-neon"} {
+	for _, want := range []string{"K Task", "Ship", "t p Target", "New pane", "m Profile", "Claude", "t @ Project", "Mabuchii", "t w Dir", "gemini-neon"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("pills row missing %q:\n%s", want, row)
 		}

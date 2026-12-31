@@ -28,7 +28,7 @@ func decisionNewsSettings() map[string]map[string]any {
 }
 
 // seedDecisionNews adds the property that says whether a decision was seen. What was open in an
-// older database before Bright kept this is not new.
+// older database before Mabuchii kept this is not new.
 func seedDecisionNews(ctx context.Context, s *Store) error {
 	ref := domain.Ref{Kind: "noun", ID: "decision"}
 	noun, err := s.Get(ctx, ref)

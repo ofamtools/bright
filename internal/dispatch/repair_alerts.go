@@ -40,7 +40,7 @@ func (d *Dispatcher) alertRepeatedRepair(ctx context.Context, e domain.Record) (
 		if err != nil {
 			return e, err
 		}
-		res, err := d.Execute(domain.WithOrigin(ctx, "Bright"), "decision.ask", map[string]any{
+		res, err := d.Execute(domain.WithOrigin(ctx, "Mabuchii"), "decision.ask", map[string]any{
 			"title":   fmt.Sprintf("Repair attempt %d for %s: %s", attempt, e.StringProp("repairRoot"), e.Title()),
 			"details": repairStory(e, chain),
 			"choices": []any{repairGoesOn, repairRethinks, repairReverts}, "recommended": repairRethinks,

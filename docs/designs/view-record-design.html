@@ -54,7 +54,7 @@ mark{background:var(--am);color:#111}.am{color:var(--am)}.gr{color:var(--gr)}.cy
 <h2 id="node">node <span class="b new">NEW</span></h2><p>One spot. Every key is optional.</p><table class="rows"><tr><th>Key</th><th>What it says</th><th>Example</th></tr>
 <tr id="n-show"><td class="k">show</td><td>The component to draw with. Holders: <code>line stack split tabs</code>. Values: <code>text badge glyph count spots markdown rule</code>.</td><td><code>"badge"</code></td></tr>
 <tr id="n-value"><td class="k">value</td><td>The property to show. Dots follow links. A list means the first one that isn't empty.</td><td><code>"projectId.title"</code></td></tr>
-<tr id="n-each"><td class="k">each</td><td>A query. The node repeats for each record found. Same format Bright's queries use now. <code>$id</code> is the record being drawn.</td><td><code>{"kind":"lane", …}</code></td></tr>
+<tr id="n-each"><td class="k">each</td><td>A query. The node repeats for each record found. Same format Mabuchii's queries use now. <code>$id</code> is the record being drawn.</td><td><code>{"kind":"lane", …}</code></td></tr>
 <tr id="n-parts"><td class="k">parts</td><td>Nodes inside this one, in order.</td><td><code>[ … ]</code></td></tr>
 <tr id="n-use"><td class="k">use</td><td>Draw another view here. This is how any piece gets reused anywhere.</td><td><code>"lane.spots"</code></td></tr>
 <tr id="n-when"><td class="k">when</td><td>Show it only if this holds. Same rules as key bindings, plus the record's own properties.</td><td><code>"status==blocked"</code></td></tr>

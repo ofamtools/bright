@@ -9,7 +9,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// words are what a release says of itself. Bright writes them more than once: from the tag, and later
+// words are what a release says of itself. Mabuchii writes them more than once: from the tag, and later
 // from the copy in the program. What the owner changed stays.
 type words struct{ version, summary, news, brings string }
 
@@ -29,7 +29,7 @@ func (w words) title() string {
 
 func (w words) sum(title string) string { return idOf("copy", title, w.summary, w.news, w.brings) }
 
-// wrote are the properties for a release on which Bright wrote these words.
+// wrote are the properties for a release on which Mabuchii wrote these words.
 func (w words) wrote() map[string]any {
 	return map[string]any{"version": w.version, "title": w.title(), "summary": w.summary, "news": w.news, "brings": w.brings, "copySum": w.sum(w.title())}
 }

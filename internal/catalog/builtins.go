@@ -6,8 +6,8 @@ package catalog
 //  1. Keybindings (Vim major + Emacs minor modes)
 //  2. Command Palette (':' / ';')
 //  3. Contextual Help ('?') & Inspector Top Actions
-//  4. CLI subcommands ('bright <noun> <verb>')
-//  5. MCP Server Tools ('bright mcp serve')
+//  4. CLI subcommands ('mabu <noun> <verb>')
+//  5. MCP Server Tools ('mabu mcp serve')
 func BuiltinActions() []ActionSpec {
 	return groupedActions()
 }

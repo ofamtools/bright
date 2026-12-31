@@ -13,7 +13,7 @@ import (
 // divider is the line between what this window has, from the release that it runs down, and what it
 // gets only with its next update. It is part of a row's height and can not be selected.
 type divider struct {
-	win    here.Window // none when the shown repo is not Bright's own
+	win    here.Window // none when the shown repo is not Mabuchii's own
 	on     bool
 	at     int  // the row that it stands by
 	below  bool // all that shows is above it, so it follows the last row
@@ -22,7 +22,7 @@ type divider struct {
 
 // place finds where the line stands in the rows.
 func (p *Page) place(l rows, s page.Snapshot) (d divider) {
-	if !p.brights(s) {
+	if !p.mabuchiis(s) {
 		return d
 	}
 	if d.win = here.Of(s); !d.win.Known() {
@@ -50,8 +50,8 @@ func (p *Page) place(l rows, s page.Snapshot) (d divider) {
 	return d
 }
 
-// brights is true when the shown repo is Bright's own: only its versions say something about the window.
-func (p *Page) brights(s page.Snapshot) bool {
+// mabuchiis is true when the shown repo is Mabuchii's own: only its versions say something about the window.
+func (p *Page) mabuchiis(s page.Snapshot) bool {
 	w, ok := s.(page.RunningWindow)
 	if !ok {
 		return false

@@ -18,7 +18,7 @@ import (
 )
 
 // againTimes is how often a run starts again when its pipeline does not say it, so that a version
-// of Bright that ends at once does not start it for ever.
+// of Mabuchii that ends at once does not start it for ever.
 const againTimes = 3
 
 // lockRun says that this program follows a run. The end of the program ends it, however it ends.
@@ -32,7 +32,7 @@ func (e *Engine) lockRun(runID string) (unlock func(), err error) {
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("another Bright follows the run %s: %w", runID, err)
+		return nil, fmt.Errorf("another Mabuchii follows the run %s: %w", runID, err)
 	}
 	return func() { _ = f.Close() }, nil
 }
@@ -70,7 +70,7 @@ func (e *Engine) AgainAfterRestart() {
 	select {
 	case <-done:
 	case <-time.After(restartPatience):
-		fmt.Fprintln(os.Stderr, "bright: the runs that a restart cut off go on as soon as the database is free")
+		fmt.Fprintln(os.Stderr, "mabuchii: the runs that a restart cut off go on as soon as the database is free")
 	}
 }
 
@@ -81,7 +81,7 @@ func (e *Engine) allAgain(ctx context.Context) {
 		return err
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "bright: the runs that a restart cut off: %v\n", err)
+		fmt.Fprintf(os.Stderr, "mabuchii: the runs that a restart cut off: %v\n", err)
 		return
 	}
 	runs = slices.DeleteFunc(runs, domain.RunEnded)
@@ -207,7 +207,7 @@ func (e *Engine) startAgain(ctx context.Context, c, parent *cutRun) (begin func(
 		end("cancelled", "A restart cut it off. It goes on as the run "+newID, newID)
 		return func() {}
 	} else if !errors.Is(err, store.ErrNotFound) { // not known, so the next start looks again
-		fmt.Fprintf(os.Stderr, "bright: the run %s does not go on: %v\n", old.ID, err)
+		fmt.Fprintf(os.Stderr, "mabuchii: the run %s does not go on: %v\n", old.ID, err)
 		return nil
 	}
 	if c.err != nil {

@@ -192,7 +192,7 @@ func TestARunGoesOnAfterARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := w.engine()
-	other.AgainAfterRestart() // nothing: a Bright that is still there follows them
+	other.AgainAfterRestart() // nothing: a Mabuchii that is still there follows them
 	if runs, _ := w.st.List(t.Context(), domain.Query{Kind: "run"}); len(runs) != 2 {
 		t.Fatalf("%d runs", len(runs))
 	}

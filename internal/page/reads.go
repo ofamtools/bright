@@ -6,7 +6,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// ShowReads hands over the last times that Bright read a source by itself, the newest first,
+// ShowReads hands over the last times that Mabuchii read a source by itself, the newest first,
 // or why the list could not be read.
 type ShowReads struct {
 	Reads    []domain.SourceRead
@@ -16,7 +16,7 @@ type ShowReads struct {
 
 func (ShowReads) intent() {}
 
-// ShowPull hands over what Bright read of one pull request, or of one of its commits (Key then
+// ShowPull hands over what Mabuchii read of one pull request, or of one of its commits (Key then
 // ends with #<hash>). Diffs are the changes of its files, by path. Known is false when nothing
 // was read yet; Asked says that a read is under way.
 type ShowPull struct {

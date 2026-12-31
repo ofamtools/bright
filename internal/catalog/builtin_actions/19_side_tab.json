@@ -38,7 +38,7 @@
       "noun": "ui",
       "verb": "tabs_fold",
       "title": "Fold or open the list of pages",
-      "description": "Fold the list of pages at the side to icons, or open it. In a small window it hides the list. Bright keeps it for windows of this size.",
+      "description": "Fold the list of pages at the side to icons, or open it. In a small window it hides the list. Mabuchii keeps it for windows of this size.",
       "tier": "atomic",
       "mode": "normal",
       "defaultKey": "g |",

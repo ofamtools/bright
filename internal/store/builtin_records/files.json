@@ -24,7 +24,7 @@
       },
       {
         "default": true,
-        "description": "Saved as a Bright directory record: keeps this folder available as a quick scope in the file picker and Files page, indexes its tracked files, and persists links/metadata independently of starring.",
+        "description": "Saved as a Mabuchii directory record: keeps this folder available as a quick scope in the file picker and Files page, indexes its tracked files, and persists links/metadata independently of starring.",
         "name": "tracked",
         "type": "bool"
       }
@@ -32,7 +32,7 @@
   },
   "modes": {
     "minor.file": {
-      "description": "File actions: open in Bright, open in OS, reveal in OS, copy full path / dirname / basename, mark & track.",
+      "description": "File actions: open in Mabuchii, open in OS, reveal in OS, copy full path / dirname / basename, mark & track.",
       "enabled": true,
       "kind": "minor",
       "targetKind": "file",
@@ -100,7 +100,7 @@
         },
         {
           "default": true,
-          "description": "Saved as a Bright file record so marks, stars, tags, notes, and directory/project links persist across sessions.",
+          "description": "Saved as a Mabuchii file record so marks, stars, tags, notes, and directory/project links persist across sessions.",
           "name": "tracked",
           "type": "bool"
         },
@@ -129,7 +129,7 @@
   "settings": {
     "files.track_marks": {
       "category": "git",
-      "description": "Save files and directories you mark on the Files page as persisted file/dir records in Bright. Off (default): browsed and marked files stay in-memory only until you take a real action (star, pin, tag, edit, relate, add to project, or track).",
+      "description": "Save files and directories you mark on the Files page as persisted file/dir records in Mabuchii. Off (default): browsed and marked files stay in-memory only until you take a real action (star, pin, tag, edit, relate, add to project, or track).",
       "pages": [
         "files"
       ],

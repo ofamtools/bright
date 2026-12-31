@@ -13,7 +13,7 @@ const (
 	PullsPageSetting      = "ui.prs_page"
 	PullsReadEverySetting = "prs.read_every" // minutes; 0 reads only when asked
 	PullsAccountsSetting  = "prs.accounts"   // logins to read, with commas; empty is all
-	PullsReposSetting     = "prs.repos"      // all, or known: only repos that Bright has
+	PullsReposSetting     = "prs.repos"      // all, or known: only repos that Mabuchii has
 	PullsSizesSetting     = "prs.sizes"      // the most changed lines of S, M and L
 
 	PullsAllRepos   = "all"
@@ -33,7 +33,7 @@ const (
 	PullAskedTeam  = "team"
 )
 
-// SourceRead is one time that Bright read a source by itself, or was asked to.
+// SourceRead is one time that Mabuchii read a source by itself, or was asked to.
 type SourceRead struct {
 	ID              int64
 	Source, Account string
@@ -88,7 +88,7 @@ func PullNeedOf(rec Record, sizes [3]int) PullNeed {
 	case "merged", "closed":
 		return n
 	}
-	if rec.StringProp("account") == "" { // made in Bright, never read from GitHub
+	if rec.StringProp("account") == "" { // made in Mabuchii, never read from GitHub
 		return n
 	}
 	failed, total, pending := rec.IntProp("checksFailed"), rec.IntProp("checksTotal"), rec.IntProp("checksPending")

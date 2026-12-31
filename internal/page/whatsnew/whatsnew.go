@@ -1,5 +1,5 @@
 // Package whatsnew is the What's new page: what each release changed, how to get there and
-// which keys to try. The entries are change records that Bright makes from the changelog.
+// which keys to try. The entries are change records that Mabuchii makes from the changelog.
 // How it looks is in view.json.
 package whatsnew
 

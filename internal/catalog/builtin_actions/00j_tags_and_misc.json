@@ -292,7 +292,7 @@
       "id": "ui.quit",
       "noun": "ui",
       "verb": "quit",
-      "title": "Quit bright",
+      "title": "Quit Mabuchii",
       "description": "Cleanly stop live PTYs and exit the TUI.",
       "tier": "atomic",
       "mode": "normal",
@@ -991,7 +991,7 @@
       "noun": "app",
       "verb": "version",
       "title": "Show version",
-      "description": "Display bright version, commit SHA, build date, and target platform.",
+      "description": "Display Mabuchii version, commit SHA, build date, and target platform.",
       "tier": "atomic",
       "mode": "normal"
     },
@@ -1011,8 +1011,8 @@
       "id": "app.upgrade",
       "noun": "app",
       "verb": "upgrade",
-      "title": "Upgrade local bright instance",
-      "description": "Restart outdated bright daemon without losing data, then close and relaunch the client on the installed version. While a release runs, the client goes first and the daemon follows right after the release.",
+      "title": "Upgrade local Mabuchii instance",
+      "description": "Restart outdated mabu daemon without losing data, then close and relaunch the client on the installed version. While a release runs, the client goes first and the daemon follows right after the release.",
       "tier": "high",
       "mode": "normal",
       "defaultKey": "g U",
@@ -1024,7 +1024,7 @@
       "noun": "app",
       "verb": "send",
       "title": "Send keystrokes to app",
-      "description": "Send keystrokes (named keys like enter, esc, tab, ctrl+k, g d or literal text) to the running bright TUI. When both text and keys are supplied, text is typed first then keys.",
+      "description": "Send keystrokes (named keys like enter, esc, tab, ctrl+k, g d or literal text) to the running Mabuchii TUI. When both text and keys are supplied, text is typed first then keys.",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "send keys",
@@ -1038,7 +1038,7 @@
         {
           "name": "text",
           "type": "string",
-          "description": "Literal text characters to type verbatim into the running bright TUI"
+          "description": "Literal text characters to type verbatim into the running Mabuchii TUI"
         }
       ],
       "surface": "window_or_backend"

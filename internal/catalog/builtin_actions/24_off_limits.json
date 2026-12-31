@@ -5,7 +5,7 @@
       "noun": "offlimits",
       "verb": "list",
       "title": "List what is off limits",
-      "description": "Show which brands, agent programs and models Bright never starts on this machine, what each entry blocks, and what else could be put on the list.",
+      "description": "Show which brands, agent programs and models Mabuchii never starts on this machine, what each entry blocks, and what else could be put on the list.",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "off limits"

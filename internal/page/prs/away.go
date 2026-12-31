@@ -47,12 +47,12 @@ func FoldNote(how string, recs []domain.Record, open bool, now time.Time) string
 		if news > 0 {
 			parts = append(parts, fmt.Sprintf("%d with something new since", news))
 		}
-		parts = append(parts, "kept in Bright only, GitHub is not changed")
+		parts = append(parts, "kept in Mabuchii only, GitHub is not changed")
 	}
 	return strings.Join(append(parts, pick(open, "enter folds", "enter shows them")), " · ")
 }
 
-// AwayEffects marks, archives or snoozes pull requests, or brings them back. Nothing leaves Bright; u takes it back.
+// AwayEffects marks, archives or snoozes pull requests, or brings them back. Nothing leaves Mabuchii; u takes it back.
 func AwayEffects(in page.Command, focus domain.Record, marked []domain.Record, now time.Time) []page.Effect {
 	ref := func(rec domain.Record) map[string]any { return map[string]any{"kind": rec.Kind, "id": rec.ID} }
 	if in.Name == "mark" {
@@ -78,9 +78,9 @@ func AwayEffects(in page.Command, focus domain.Record, marked []domain.Record, n
 		for i, rec := range on {
 			refs[i] = rec.Kind + ":" + rec.ID
 		}
-		return []page.Effect{page.Run{Action: "bulk.archive", Args: map[string]any{"refs": strings.Join(refs, ",")}}, page.Status{Text: count("Archived in Bright only") + " (u takes it back)"}}
+		return []page.Effect{page.Run{Action: "bulk.archive", Args: map[string]any{"refs": strings.Join(refs, ",")}}, page.Status{Text: count("Archived in Mabuchii only") + " (u takes it back)"}}
 	case in.Name == "archive":
-		return []page.Effect{page.Run{Action: "record.delete", Args: ref(focus)}, page.Status{Text: count("Archived in Bright only") + " (u takes it back)"}}
+		return []page.Effect{page.Run{Action: "record.delete", Args: ref(focus)}, page.Status{Text: count("Archived in Mabuchii only") + " (u takes it back)"}}
 	case how == domain.PullSnoozed:
 		for _, rec := range on {
 			out = append(out, page.Patch{Ref: rec.Ref(), Props: map[string]any{"snoozedUntil": "", "marked": false}})

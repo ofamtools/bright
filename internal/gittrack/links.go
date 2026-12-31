@@ -188,7 +188,7 @@ func indexOfDir(live []synced, dir string) int {
 func (l *linker) touchWorktree(ctx context.Context, t Touch, wt domain.Record, worksThere bool) {
 	pane, err := l.store.Get(ctx, domain.Ref{Kind: "pane", ID: t.Pane})
 	if err != nil {
-		return // a pane of another Bright
+		return // a pane of another Mabuchii
 	}
 	l.link(ctx, pane.Ref(), EdgeUsesWorktree, wt.Ref())
 	if worksThere {

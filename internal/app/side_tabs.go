@@ -180,7 +180,7 @@ func (a *App) sideTabsOverWidth(sw int) int {
 // pageRows is the list of pages from top to bottom, as page.tabs gives it to agents.
 func (a *App) pageRows() []domain.PageRow { return a.pageLayout().Rows() }
 
-// listedPages are the pages of the list in Bright's own order. The titles of the tasks are only
+// listedPages are the pages of the list in Mabuchii's own order. The titles of the tasks are only
 // looked up while that group is open.
 func (a *App) listedPages() []domain.PageRow {
 	return a.pageListInput(a.sideCounts(), a.sideTabs.IsOpen(domain.PagesTask)).OrderRows()
@@ -278,7 +278,7 @@ func planSideRows(l domain.PageLayout, view domain.PageOrderView, tasks bool) []
 	return rows
 }
 
-// sideTargets are the rows that the keys can be on. With the fixed order of Bright they pass
+// sideTargets are the rows that the keys can be on. With the fixed order of Mabuchii they pass
 // the head of an open group.
 func (u *uiState) sideTargets(rows []sideRow) []string {
 	var out []string
@@ -389,7 +389,7 @@ func (a *App) sideTabsFacts() map[string]string {
 }
 
 // sideTabRecord is the record that the row with the keys stands for: a page that was made in
-// Bright, a task, or a page side-nav item's record. The pages of Bright itself have none.
+// Mabuchii, a task, or a page side-nav item's record. The pages of Mabuchii itself have none.
 func (a *App) sideTabRecord() (domain.Record, bool) {
 	target := a.sideTabs.Row()
 	if id, ok := strings.CutPrefix(target, sideNavItemPrefix); ok {
@@ -485,7 +485,7 @@ func workspaceOf(id string) page.Intent {
 	return agents.Workspace(id)
 }
 
-// showPageAgain stands on a page that was made in Bright, without a visit.
+// showPageAgain stands on a page that was made in Mabuchii, without a visit.
 func (a *App) showPageAgain(id string) bool {
 	rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: id})
 	if ok {

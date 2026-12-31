@@ -59,7 +59,7 @@ func TestEditorTypesAndSavesText(t *testing.T) {
 	}
 }
 
-func TestEditorLeavesTheKeysOfBrightAlone(t *testing.T) {
+func TestEditorLeavesTheKeysOfMabuchiiAlone(t *testing.T) {
 	a, _, press := editorRig(t, "a.txt", "one\ntwo\n")
 	press("g", "f")
 	if a.ui.page != pageFiles {

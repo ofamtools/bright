@@ -14,7 +14,7 @@ import (
 const (
 	burstGap  = 400 * time.Millisecond // at most one run per repo in this time while commands pour in
 	settleGap = 50 * time.Millisecond  // a command's own follow-up commands arrive within this time
-	slowEvery = 5 * time.Minute        // for changes made outside Bright's panes
+	slowEvery = 5 * time.Minute        // for changes made outside Mabuchii's panes
 	maxQueued = 2000
 )
 
@@ -94,7 +94,7 @@ func (t *Tracker) onEvent(ev domain.Event) {
 	case "lane":
 		t.add(job{lane: ev.Ref.ID})
 	case "worktree", "repo":
-		// The user changed a value, or another part of Bright recorded a worktree.
+		// The user changed a value, or another part of Mabuchii recorded a worktree.
 		if rec, err := t.store.Get(context.Background(), ev.Ref); err == nil {
 			t.add(job{dir: rec.StringProp("path")})
 		}

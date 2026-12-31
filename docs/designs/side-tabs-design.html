@@ -66,7 +66,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <tr><td><kbd>p</kbd>, <kbd>x</kbd></td><td>pin, close the tab</td></tr>
 <tr><td><kbd>esc</kbd>, <kbd>ctrl+w l</kbd></td><td>back into the page</td></tr>
 </table></div>
-<p>The other keys, such as <kbd>d</kbd>, <kbd>e</kbd>, <kbd>*</kbd> and <kbd>#</kbd>, act on the record of the row: the page of an agent, or the task. The inspector shows it. The pages of Bright have no record, so there these keys do nothing and say so. A key that is about the page beside the list, such as <kbd>n</kbd>, does the same. Nothing reaches the record behind the list.</p>
+<p>The other keys, such as <kbd>d</kbd>, <kbd>e</kbd>, <kbd>*</kbd> and <kbd>#</kbd>, act on the record of the row: the page of an agent, or the task. The inspector shows it. The pages of Mabuchii have no record, so there these keys do nothing and say so. A key that is about the page beside the list, such as <kbd>n</kbd>, does the same. Nothing reaches the record behind the list.</p>
 <p><kbd>[</kbd> and <kbd>]</kbd> go through every page of the list, in its order and all the way round. One row is lit: that of the open page, or that of Work or Pipelines when the page is only a tab there. With the tabs at the top they keep the order of the top bar.</p>
 
 <h2 id="mouse">Mouse</h2>
@@ -76,7 +76,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <p>There is no animation. The width is the same on every page, and a list over the page takes no room. So a program in a pane is told a new size once when you fold the list, and never when you only change pages.</p>
 
 <h2 id="agents">What agents read</h2>
-<p><code>bright page tabs --json</code>, or <code>page.tabs</code> over MCP, gives the same rows with their signs and counts, and how the list is in each size of window. Both come from one function, so they cannot differ.</p>
+<p><code>mabu page tabs --json</code>, or <code>page.tabs</code> over MCP, gives the same rows with their signs and counts, and how the list is in each size of window. Both come from one function, so they cannot differ.</p>
 
 <h2 id="settings">Settings</h2>
 <div class="scroll"><table>
@@ -92,7 +92,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <h2 id="code">Code</h2>
 <div class="scroll"><table>
 <tr><th>File</th><th>Holds</th></tr>
-<tr><td><code>internal/domain/page_list.go</code></td><td>the pages of Bright, and the rows of the list</td></tr>
+<tr><td><code>internal/domain/page_list.go</code></td><td>the pages of Mabuchii, and the rows of the list</td></tr>
 <tr><td><code>internal/dispatch/page_tabs.go</code></td><td>the same rows for agents</td></tr>
 <tr><td><code>internal/app/side_tabs.go</code></td><td>what this window keeps, the keys and the actions</td></tr>
 <tr><td><code>internal/app/side_tabs_draw.go</code></td><td>drawing, the quiet top row and the mouse</td></tr>

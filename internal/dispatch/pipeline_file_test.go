@@ -29,7 +29,7 @@ const laundry = `{
   "queues": [{"id": "basket", "title": "Basket", "starts": "after_pause", "pauseSec": 120, "readyPipelineId": "wash", "runPipelineId": "dry"}]
 }`
 
-// Pipelines with names that Bright has never heard of come from a file and run. What is there when
+// Pipelines with names that Mabuchii has never heard of come from a file and run. What is there when
 // the file is read again stays as the owner made it, and only what is missing is added.
 func TestPipelinesComeFromAFileAndRun(t *testing.T) {
 	ctx := context.Background()
@@ -158,7 +158,7 @@ func TestAMadeUpQueueGivesAndTakes(t *testing.T) {
 	}
 }
 
-// readLaundry reads a file with pipelines into a new Bright. madeUp does the actions made_up.NAME.
+// readLaundry reads a file with pipelines into a new Mabuchii. madeUp does the actions made_up.NAME.
 func readLaundry(t *testing.T, file string, madeUp func(name string) any) (do func(string, map[string]any) Result, st *store.Store) {
 	t.Helper()
 	st, err := store.Open(":memory:")

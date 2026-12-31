@@ -40,13 +40,13 @@ func (k *checkInKeeper) tellOfSilence(ctx context.Context, run domain.Record, st
 	}
 	news := stepNews{about: silent, run: run, step: step, now: now, mark: map[string]any{"toldBusy": busy},
 		title: step.Name + ": its agent does not answer",
-		text:  fmt.Sprintf("Bright asked at %s: %s\n\nThe agent got it and said nothing.", asked.Local().Format("15:04"), silent.StringProp("text"))}
+		text:  fmt.Sprintf("Mabuchii asked at %s: %s\n\nThe agent got it and said nothing.", asked.Local().Format("15:04"), silent.StringProp("text"))}
 	switch {
 	case busy:
 		news.title = step.Name + ": its agent is busy, has not read it yet"
-		news.text = fmt.Sprintf("Bright asked at %s, while the agent worked: %s\n\nIt reads that at its next pause, and it had none yet.", asked.Local().Format("15:04"), silent.StringProp("text"))
+		news.text = fmt.Sprintf("Mabuchii asked at %s, while the agent worked: %s\n\nIt reads that at its next pause, and it had none yet.", asked.Local().Format("15:04"), silent.StringProp("text"))
 	case could != asked:
-		news.text = fmt.Sprintf("Bright asked at %s, while the agent worked: %s\n\nIt had a break at %s and said nothing.", asked.Local().Format("15:04"), silent.StringProp("text"), could.Local().Format("15:04"))
+		news.text = fmt.Sprintf("Mabuchii asked at %s, while the agent worked: %s\n\nIt had a break at %s and said nothing.", asked.Local().Format("15:04"), silent.StringProp("text"), could.Local().Format("15:04"))
 	}
 	_ = k.d.tellOwnerAboutStep(ctx, news)
 }
@@ -58,13 +58,13 @@ func (k *checkInKeeper) tellNotAsked(ctx context.Context, run domain.Record, ste
 		slices.ContainsFunc(past, func(rec domain.Record) bool { return rec.BoolProp("notAsked") }) {
 		return
 	}
-	why := "Its program does not keep what is typed while it works, so Bright typed nothing."
+	why := "Its program does not keep what is typed while it works, so Mabuchii typed nothing."
 	if k.d.keepsTyping(ctx, pane) {
 		if slept.Awake(domain.CheckInTime(waits, "dueAt"), now) < step.AnswerWithin(waits.BoolProp("asksIfStuck")) {
 			return // its box can be empty soon
 		}
 		message, _ := k.store.Get(ctx, domain.Ref{Kind: "message", ID: waits.StringProp("messageId")})
-		why = "Bright typed nothing: " + cmp.Or(message.StringProp("note"), "the question still waits") + "."
+		why = "Mabuchii typed nothing: " + cmp.Or(message.StringProp("note"), "the question still waits") + "."
 	}
 	if _, open, err := k.d.stepDecision(ctx, waits.StringProp("token")); err != nil || open {
 		return
@@ -121,7 +121,7 @@ func (d *Dispatcher) stepDecision(ctx context.Context, token string) (domain.Rec
 func (d *Dispatcher) tellOwnerAboutStep(ctx context.Context, news stepNews) error {
 	started := domain.CheckInTime(news.about, "startedAt")
 	details := fmt.Sprintf("%s\n\nThe step has been running for %s, since %s, in the run “%s”.\n\n"+
-		"- **%s**: Bright asks nothing for %s.\n- **%s**: put your words in your notes. Or answer in your own words, they go to the agent as well.\n"+
+		"- **%s**: Mabuchii asks nothing for %s.\n- **%s**: put your words in your notes. Or answer in your own words, they go to the agent as well.\n"+
 		"- **%s**: this one is stopped, and a new one starts the step again. In a pane that you opened it is told to leave the step, and may end its turn first. The new one gets what this one said last, and your notes.\n- **%s**: you see what it does.",
 		news.text, minutesLong(news.now.Sub(started)), started.Local().Format("15:04"), news.run.Title(),
 		domain.StepGoesOn, minutesLong(news.step.Rest()), domain.StepGetsText, domain.StepFreshAgent, domain.StepPaneOpens)
@@ -133,7 +133,7 @@ func (d *Dispatcher) tellOwnerAboutStep(ctx context.Context, news stepNews) erro
 		_, err = d.store.Patch(ctx, asked.Ref(), map[string]any{"title": news.title, "details": details})
 	} else {
 		var res Result
-		res, err = d.Execute(domain.WithOrigin(ctx, "Bright"), "decision.ask", map[string]any{
+		res, err = d.Execute(domain.WithOrigin(ctx, "Mabuchii"), "decision.ask", map[string]any{
 			"title": news.title, "details": details, "paneId": news.about.StringProp("paneId"), "taskId": news.about.StringProp("taskId"),
 			"choices": []any{domain.StepGoesOn, domain.StepGetsText, domain.StepFreshAgent, domain.StepPaneOpens},
 			"runId":   news.run.ID, "queueEntryId": d.entryOfRun(ctx, news.run),
@@ -157,7 +157,7 @@ func (d *Dispatcher) settleStepDecision(ctx context.Context, token string) error
 	if err != nil || !open {
 		return err
 	}
-	_, err = d.Execute(domain.WithOrigin(ctx, "Bright"), "decision.dismiss", map[string]any{"id": asked.ID})
+	_, err = d.Execute(domain.WithOrigin(ctx, "Mabuchii"), "decision.dismiss", map[string]any{"id": asked.ID})
 	return err
 }
 
@@ -212,7 +212,7 @@ func (d *Dispatcher) letStepGoOn(ctx context.Context, runID, stepID string) (Res
 		return Result{}, err
 	}
 	d.takeBackMessage(ctx, waits.StringProp("messageId"))
-	return Result{ActionID: "check_in.go_on", Message: "It goes on. Bright asks nothing for " + minutesLong(rest), Done: plan},
+	return Result{ActionID: "check_in.go_on", Message: "It goes on. Mabuchii asks nothing for " + minutesLong(rest), Done: plan},
 		d.settleStepDecision(ctx, plan.StringProp("token"))
 }
 
@@ -221,7 +221,7 @@ func (d *Dispatcher) letStepGoOn(ctx context.Context, runID, stepID string) (Res
 func (d *Dispatcher) giveToFreshAgent(ctx context.Context, runID, stepID, note string) (Result, error) {
 	engine, can := d.pipeline.(pipeline.Renewer)
 	if !can {
-		return Result{}, errors.New("a step gets a fresh agent only where Bright runs it: start the daemon")
+		return Result{}, errors.New("a step gets a fresh agent only where Mabuchii runs it: start the daemon")
 	}
 	run, err := d.store.RunNow(ctx, runID)
 	if err != nil {
@@ -252,8 +252,8 @@ func (d *Dispatcher) entryOfRun(ctx context.Context, run domain.Record) string {
 
 var errWordsMissing = errors.New("put what the agent shall read in your notes, or answer in your own words")
 
-// answersBright does what the owner chose, when it was Bright itself that asked.
-func (d *Dispatcher) answersBright(ctx context.Context, asked domain.Record) (handled bool, message string, err error) {
+// answersMabuchii does what the owner chose, when it was Mabuchii itself that asked.
+func (d *Dispatcher) answersMabuchii(ctx context.Context, asked domain.Record) (handled bool, message string, err error) {
 	if handled, message, err = d.answersStep(ctx, asked); handled {
 		return handled, message, err
 	}

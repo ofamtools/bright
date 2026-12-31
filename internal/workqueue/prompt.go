@@ -42,7 +42,7 @@ func BuildWorkPrompt(ctx context.Context, st *store.Store, q, item domain.Record
 	var b strings.Builder
 	fmt.Fprintf(&b, "Dispatched automatically by work queue %q (`%s`).\n", q.Title(), q.ID)
 	if spec.ProjectID != "" {
-		fmt.Fprintf(&b, "Project: `%s` (run `bright project context --id %s` for saved project context).\n", spec.ProjectID, spec.ProjectID)
+		fmt.Fprintf(&b, "Project: `%s` (run `mabu project context --id %s` for saved project context).\n", spec.ProjectID, spec.ProjectID)
 	}
 	b.WriteString("\n")
 
@@ -85,11 +85,11 @@ func BuildWorkPrompt(ctx context.Context, st *store.Store, q, item domain.Record
 ## Execution Protocol (Plan First, Then Process)
 
 1. **Planning Session First:** Inspect all items, sub-items, linked context, and the repository state. Write a concrete plan (scope, files, edge cases, verification) before making edits.
-2. **Process Systematically:** Work through the parent item and every open sub-item cleanly. Mark each completed item done (` + "`bright task complete --id <id>`" + `) as you finish it.
-3. **Hand In Cleanly:** When code changes are complete, commit on an isolated branch/worktree and hand in via ` + "`bright queue add --handoff <file>`" + ` (never merge or release directly to main).
+2. **Process Systematically:** Work through the parent item and every open sub-item cleanly. Mark each completed item done (` + "`mabu task complete --id <id>`" + `) as you finish it.
+3. **Hand In Cleanly:** When code changes are complete, commit on an isolated branch/worktree and hand in via ` + "`mabu queue add --handoff <file>`" + ` (never merge or release directly to main).
 `)
 	} else {
-		b.WriteString("\nWork through all open items and sub-items cleanly, mark completed tasks done, and hand in any code branch via `bright queue add --handoff <file>`.\n")
+		b.WriteString("\nWork through all open items and sub-items cleanly, mark completed tasks done, and hand in any code branch via `mabu queue add --handoff <file>`.\n")
 	}
 
 	spec.Prompt = strings.TrimSpace(b.String())
@@ -227,10 +227,10 @@ func BuildStallDrainPrompt(ctx context.Context, st *store.Store, q domain.Record
 	b.WriteString(`
 ## Your Mission: Unblock and Drain the Release Queue
 
-1. Inspect each stalled or orphaned entry, its branch, latest run/logs (` + "`bright record show --kind queue_entry --id <id> --json`" + `), and any clash/test failure or dead agent.
-2. Check whether ` + "`main`" + ` or the feature branch worktree is dirty FIRST. Never discard or overwrite unexpected dirty files: investigate who created them (` + "`bright coordination check`" + `, ` + "`bright pane list`" + `) and reach out to the owner via ` + "`bright decision ask`" + ` if unsure how to auto-resolve.
-3. For any entry whose branch/commit is already merged into ` + "`origin/main`" + `, close it cleanly (` + "`bright queue close --id <id>`" + `).
-4. For any unmerged entry: fetch ` + "`origin`" + `, rebase ` + "`main`" + ` onto ` + "`origin/main`" + `, then rebase the feature branch onto ` + "`main`" + `, resolve any conflict or serious failure, verify ` + "`go build ./...`" + ` and ` + "`go vet`" + `, commit, and hand it back in (` + "`bright queue add --handoff <file>`" + `) so Bright releases it.
+1. Inspect each stalled or orphaned entry, its branch, latest run/logs (` + "`mabu record show --kind queue_entry --id <id> --json`" + `), and any clash/test failure or dead agent.
+2. Check whether ` + "`main`" + ` or the feature branch worktree is dirty FIRST. Never discard or overwrite unexpected dirty files: investigate who created them (` + "`mabu coordination check`" + `, ` + "`mabu pane list`" + `) and reach out to the owner via ` + "`mabu decision ask`" + ` if unsure how to auto-resolve.
+3. For any entry whose branch/commit is already merged into ` + "`origin/main`" + `, close it cleanly (` + "`mabu queue close --id <id>`" + `).
+4. For any unmerged entry: fetch ` + "`origin`" + `, rebase ` + "`main`" + ` onto ` + "`origin/main`" + `, then rebase the feature branch onto ` + "`main`" + `, resolve any conflict or serious failure, verify ` + "`go build ./...`" + ` and ` + "`go vet`" + `, commit, and hand it back in (` + "`mabu queue add --handoff <file>`" + `) so Mabuchii releases it.
 5. Stop once the queue is actively draining or completely drained.
 `)
 	return strings.TrimSpace(b.String()), cwd, projectID

@@ -198,7 +198,7 @@
         {
           "name": "text",
           "type": "string",
-          "default": "Acknowledged — tracked in bright."
+          "default": "Acknowledged — tracked in Mabuchii."
         }
       ],
       "sends": true
@@ -529,7 +529,7 @@
         {
           "name": "details",
           "type": "string",
-          "description": "Markdown details (write files and URLs as [label](URL); for a local path take the URL that bright web url <path> prints)"
+          "description": "Markdown details (write files and URLs as [label](URL); for a local path take the URL that mabu web url <path> prints)"
         },
         {
           "name": "questionKind",
@@ -552,7 +552,7 @@
         {
           "name": "answer",
           "type": "string",
-          "description": "Structured Markdown answer (write files and URLs as [label](URL); for a local path take the URL that bright web url <path> prints)"
+          "description": "Structured Markdown answer (write files and URLs as [label](URL); for a local path take the URL that mabu web url <path> prints)"
         },
         {
           "name": "groupId",

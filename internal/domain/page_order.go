@@ -11,7 +11,7 @@ import (
 // The settings of your own order of the pages.
 const (
 	PageOrderSetting        = "ui.page_order"         // the order as text, one line for each row
-	PageOwnOrderSetting     = "ui.page_own_order"     // off: the fixed order and numbers of Bright
+	PageOwnOrderSetting     = "ui.page_own_order"     // off: the fixed order and numbers of Mabuchii
 	PageNumbersSetting      = "ui.page_numbers"       // whose number g 4 is
 	PageGroupsClosedSetting = "ui.page_groups_closed" // the groups that are closed
 	PagesOpenedSetting      = "ui.pages_opened"       // pages of later releases that you have opened
@@ -20,7 +20,7 @@ const (
 	NumberOfPage  = "page"
 )
 
-// ordered are the pages of Bright that existed before you could order them, up to v0.3.117. Any other one came
+// ordered are the pages of Mabuchii that existed before you could order them, up to v0.3.117. Any other one came
 // with a later release: it takes no number by itself.
 var ordered = strings.Fields("focus feed agents tasks pipelines data config questions prototypes " +
 	"replay activity prompts files today checklists schedules coordination whatsnew by_pane nouns system helpers topics prs noise my_questions branches")
@@ -38,7 +38,7 @@ func (g PageGroup) IsLine() bool { return g.Mine() && g.Title == "" }
 // Mine is whether you made the group.
 func (g PageGroup) Mine() bool { return strings.HasPrefix(g.Key, ownGroup) }
 
-// Shown is whether the group has a head in the list. Those of Bright only have one with pages.
+// Shown is whether the group has a head in the list. Those of Mabuchii only have one with pages.
 func (g PageGroup) Shown() bool { return !g.Hidden && (g.Mine() || len(g.Rows) > 0) }
 
 // PageLayout is the list of pages in your order. Hidden are the pages that you have hidden.
@@ -49,7 +49,7 @@ type PageLayout struct {
 
 const ownGroup = "=" // the key of a group of yours starts with it
 
-// GroupTitle is the name of a group of Bright.
+// GroupTitle is the name of a group of Mabuchii.
 func GroupTitle(key string) string {
 	return map[string]string{PagesNew: "New from agents", PagesPinned: "Custom pages"}[key]
 }
@@ -86,7 +86,7 @@ func lineText(l orderLine) string {
 	return out
 }
 
-// PageOrder is the order of the pages, to read it and to change it. The zero order is Bright's own.
+// PageOrder is the order of the pages, to read it and to change it. The zero order is Mabuchii's own.
 type PageOrder struct{ lines []orderLine }
 
 // ParsePageOrder reads the text of the setting. A name that stands twice counts once.
@@ -139,7 +139,7 @@ func (o *PageOrder) Text() string {
 	return strings.Join(lines, "\n")
 }
 
-// IsOwn is whether nothing was moved: Bright's own order.
+// IsOwn is whether nothing was moved: Mabuchii's own order.
 func (o *PageOrder) IsOwn() bool { return len(o.lines) == 0 }
 
 func (o *PageOrder) at(name string) int {
@@ -205,7 +205,7 @@ func (o *PageOrder) lay(rows []PageRow) PageLayout {
 		}
 		at := slices.IndexFunc(rows, func(p PageRow) bool { return RowName(p) == l.name })
 		if at < 0 {
-			continue // deleted, switched off, not pinned, or a name that Bright does not know
+			continue // deleted, switched off, not pinned, or a name that Mabuchii does not know
 		}
 		taken[l.name] = true
 		if l.hidden {
@@ -260,7 +260,7 @@ func (l PageLayout) group(key string) int {
 }
 
 // addMain gives a main page that the order does not name a place: below the page that stands
-// before it in Bright's own order, or at the end of the rows above the first group. Where that
+// before it in Mabuchii's own order, or at the end of the rows above the first group. Where that
 // would move one of the numbers 1 to 9 it goes to the end of the list.
 func (l *PageLayout) addMain(p PageRow, before string) {
 	main := &l.Groups[0]
@@ -384,7 +384,7 @@ func (o *PageOrder) Move(name, after string) ([]string, error) {
 	return names, nil
 }
 
-// Hide takes a page or a group of Bright out of the list and keeps its place. The head of a
+// Hide takes a page or a group of Mabuchii out of the list and keeps its place. The head of a
 // group of yours goes for good; its pages stay.
 func (o *PageOrder) Hide(name string, hidden bool) bool {
 	at := o.at(name)
@@ -487,7 +487,7 @@ func (o *PageOrder) Rename(name, title string) (string, error) {
 	return o.lines[at].name, nil
 }
 
-// Forget takes the line of a page out, so that it stands where Bright puts it.
+// Forget takes the line of a page out, so that it stands where Mabuchii puts it.
 func (o *PageOrder) Forget(name string) {
 	o.lines = slices.DeleteFunc(o.lines, func(l orderLine) bool { return l.name == name })
 }
@@ -754,7 +754,7 @@ func (v PageOrderView) Layout(rows []PageRow) PageLayout {
 	return l
 }
 
-// SortAsPinned puts the pinned pages of Bright in the order in which they were pinned, as the
+// SortAsPinned puts the pinned pages of Mabuchii in the order in which they were pinned, as the
 // tabs at the top have them.
 func SortAsPinned(pinned []BuiltinPage, pins []string) {
 	slices.SortStableFunc(pinned, func(x, y BuiltinPage) int {

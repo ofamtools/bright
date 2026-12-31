@@ -58,7 +58,7 @@ func (d *Dispatcher) ViewFor(ctx context.Context, args map[string]any) (string, 
 	}
 	kind, shape := strArg(args, "kind"), cmp.Or(strArg(args, "shape"), "show")
 	if kind == "" {
-		return "", errors.New("which view? Give a noun, such as bright view open --kind turn --shape card. In a window, g E opens the view of what is in front")
+		return "", errors.New("which view? Give a noun, such as mabu view open --kind turn --shape card. In a window, g E opens the view of what is in front")
 	}
 	lib, err := d.viewLibrary(ctx)
 	if err != nil {
@@ -101,7 +101,7 @@ func (d *Dispatcher) dispatchViewAction(ctx context.Context, actionID string, ar
 	}
 	rec, err := d.store.Get(ctx, domain.Ref{Kind: "view", ID: strArg(args, "view")})
 	if err != nil {
-		return Result{}, fmt.Errorf("view %q: %w. bright view list names them", strArg(args, "view"), err)
+		return Result{}, fmt.Errorf("view %q: %w. mabu view list names them", strArg(args, "view"), err)
 	}
 	slot := strArg(args, "slot")
 	switch actionID {
@@ -118,7 +118,7 @@ func (d *Dispatcher) dispatchViewAction(ctx context.Context, actionID string, ar
 	}
 	to := view.Target{Into: strArg(args, "into"), Before: strArg(args, "before"), After: strArg(args, "after")}
 	if actionID != "view.add_slot" && slot == "" {
-		return Result{}, errors.New("which slot? bright view slots " + rec.ID + " names them")
+		return Result{}, errors.New("which slot? mabu view slots " + rec.ID + " names them")
 	}
 	return d.changeLayout(ctx, actionID, rec, func(l view.Layout) (string, string, error) {
 		switch actionID {
@@ -203,7 +203,7 @@ func (d *Dispatcher) inUsedView(ctx context.Context, rec domain.Record, cause er
 	slots, _ := view.Slots(rec, lib.View)
 	for _, s := range slots {
 		if s.Used && (s.Address == missing.Address() || s.View+"."+s.Address == missing.Address()) {
-			return fmt.Errorf("the slot %s is in the view %s, which %s uses. Change it there: bright view set %s --slot %s ... It then changes in every place that uses %s: %s",
+			return fmt.Errorf("the slot %s is in the view %s, which %s uses. Change it there: mabu view set %s --slot %s ... It then changes in every place that uses %s: %s",
 				s.Address, s.View, rec.ID, s.View, s.Address, s.View, strings.Join(d.viewPlaces(ctx, lib, s.View), ", "))
 		}
 	}
@@ -234,7 +234,7 @@ func (d *Dispatcher) setSlots(ctx context.Context, actionID string, rec domain.R
 		return Result{}, err
 	}
 	if len(change)+len(clear)+len(several) == 0 {
-		return Result{}, fmt.Errorf("say which slot and what it shows: bright view set %s --slot title --value title, or title=title. bright view slots %s names the slots", rec.ID, rec.ID)
+		return Result{}, fmt.Errorf("say which slot and what it shows: mabu view set %s --slot title --value title, or title=title. mabu view slots %s names the slots", rec.ID, rec.ID)
 	}
 	return d.changeLayout(ctx, actionID, rec, func(l view.Layout) (string, string, error) {
 		var did []string
@@ -353,7 +353,7 @@ func slotContent(args map[string]any) (change map[string]any, clear []string, er
 	return change, clear, nil
 }
 
-// builtinView is the view that ships with bright under this ID.
+// builtinView is the view that ships with mabuchii under this ID.
 func builtinView(id string) (catalog.BuiltinView, bool) {
 	i := slices.IndexFunc(catalog.BuiltinViews(), func(v catalog.BuiltinView) bool { return v.ID == id })
 	if i < 0 {

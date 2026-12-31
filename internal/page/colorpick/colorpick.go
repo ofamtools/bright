@@ -1,5 +1,5 @@
-// Package colorpick adapts ofam.dev/o-tui/colorpick as a Bright page dialog,
-// wiring Bright's unified filter mode and rich filter bar.
+// Package colorpick adapts ofam.dev/o-tui/colorpick as a Mabuchii page dialog,
+// wiring Mabuchii's unified filter mode and rich filter bar.
 package colorpick
 
 import (
@@ -28,12 +28,12 @@ type (
 // NormalizeHex parses "#RGB" or "#RRGGBB" (with or without leading '#') into uppercase "#RRGGBB".
 func NormalizeHex(raw string) (string, bool) { return ocolorpick.NormalizeHex(raw) }
 
-// Page wraps an ofam.dev/o-tui/colorpick.Picker as a Bright page.Page.
+// Page wraps an ofam.dev/o-tui/colorpick.Picker as a Mabuchii page.Page.
 type Page struct {
 	core *ocolorpick.Picker
 }
 
-// Spec constructs the Bright page spec for a color picker dialog.
+// Spec constructs the Mabuchii page spec for a color picker dialog.
 func Spec(ask Ask) page.Spec {
 	defs := ocolorpick.DefaultKeys(ask.HexMode)
 	keys := make([]page.Key, len(defs))

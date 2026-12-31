@@ -27,7 +27,7 @@ func PullSorts() []string {
 	return []string{"need", "repo", "number", "title", "age", "size", "account"}
 }
 
-// PullAway says whether the owner put a pull request away, in Bright only: archived, or snoozed
+// PullAway says whether the owner put a pull request away, in Mabuchii only: archived, or snoozed
 // until a time that has not come. Until is that time.
 func PullAway(rec Record, now time.Time) (how string, until time.Time) {
 	if rec.BoolProp("archived") {

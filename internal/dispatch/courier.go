@@ -231,7 +231,7 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 			why = c.blocked(ctx, info, okay.Urgent)
 		}
 		if why == "" && !c.send(ctx, rec, okay, atWork) {
-			why = "Bright could not type it in yet and tries again"
+			why = "Mabuchii could not type it in yet and tries again"
 		}
 		if why != "" {
 			held[lane] = true
@@ -254,9 +254,9 @@ func (c *Courier) blocked(ctx context.Context, pane mux.PaneInfo, urgent bool) s
 	case pane.Box != mux.BoxUnsure:
 		return "Unsent text is in that input box"
 	case pane.Shell == mux.ShellPrompt:
-		return "Bright cannot tell if the line of that shell is empty"
+		return "Mabuchii cannot tell if the line of that shell is empty"
 	}
-	return "Bright cannot tell if that input box is empty"
+	return "Mabuchii cannot tell if that input box is empty"
 }
 
 // noteShell remembers that a message was for a plain shell, also after a program starts there.

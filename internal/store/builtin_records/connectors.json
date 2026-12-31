@@ -5,7 +5,7 @@
       "value": false,
       "valueType": "bool",
       "category": "agents",
-      "description": "Let agents and the command line run any tool of Runlayer and send replies to Slack. Others see what such a tool sends, under your name. Off: only you can, in a window of Bright. Finding tools and syncing connectors work either way."
+      "description": "Let agents and the command line run any tool of Runlayer and send replies to Slack. Others see what such a tool sends, under your name. Off: only you can, in a window of Mabuchii. Finding tools and syncing connectors work either way."
     }
   },
   "nouns": [
@@ -94,7 +94,7 @@
           "text": "{{text}}"
         },
         "status": "never",
-        "notes": "Messages to you, from the channels you name. The names of the tool's arguments are a first guess: bright runlayer find --query \"slack search messages\" shows what it takes."
+        "notes": "Messages to you, from the channels you name. The names of the tool's arguments are a first guess: mabu runlayer find --query \"slack search messages\" shows what it takes."
       },
       "linear": {
         "title": "Linear",
@@ -122,7 +122,7 @@
 
         },
         "status": "never",
-        "notes": "Your issues as links. The names of the tool's arguments are a first guess: bright runlayer find --query \"linear list my issues\" shows what it takes."
+        "notes": "Your issues as links. The names of the tool's arguments are a first guess: mabu runlayer find --query \"linear list my issues\" shows what it takes."
       }
     },
     "schedule": {

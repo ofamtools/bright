@@ -58,7 +58,7 @@ func (s *Server) stopSourceWatch() {
 	}
 }
 
-// unseenSlower is how much less often it reads while no window of Bright is open: every 20
+// unseenSlower is how much less often it reads while no window of Mabuchii is open: every 20
 // minutes with the setting as it is made.
 const unseenSlower = 4
 

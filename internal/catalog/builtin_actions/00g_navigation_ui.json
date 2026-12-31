@@ -150,7 +150,7 @@
         {
           "name": "body",
           "type": "string",
-          "description": "Markdown content (when kind=markdown; write files and URLs as [label](URL); for a local path take the URL that bright web url <path> prints. Relative, absolute and file:// paths do not open here)"
+          "description": "Markdown content (when kind=markdown; write files and URLs as [label](URL); for a local path take the URL that mabu web url <path> prints. Relative, absolute and file:// paths do not open here)"
         },
         {
           "name": "blocks",
@@ -226,7 +226,7 @@
         {
           "name": "body",
           "type": "string",
-          "description": "Updated Markdown body (write files and URLs as [label](URL); for a local path take the URL that bright web url <path> prints. Relative, absolute and file:// paths do not open here)"
+          "description": "Updated Markdown body (write files and URLs as [label](URL); for a local path take the URL that mabu web url <path> prints. Relative, absolute and file:// paths do not open here)"
         },
         {
           "name": "blocks",

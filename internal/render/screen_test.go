@@ -13,7 +13,7 @@ func TestScreenMinimalDiffAndSyncOutput(t *testing.T) {
 
 	var out bytes.Buffer
 	scr.BeginFrame(pal.Bg)
-	scr.DrawText(2, 1, 40, "bright zero-lag", pal.Accent, pal.Bg, 0)
+	scr.DrawText(2, 1, 40, "mabuchii zero-lag", pal.Accent, pal.Bg, 0)
 	changed1, bytes1, err := scr.Flush(&out)
 	if err != nil {
 		t.Fatalf("flush 1: %v", err)
@@ -28,7 +28,7 @@ func TestScreenMinimalDiffAndSyncOutput(t *testing.T) {
 	// Second frame changes only 1 character -> diff should be tiny!
 	out.Reset()
 	scr.BeginFrame(pal.Bg)
-	scr.DrawText(2, 1, 40, "bright zero-laX", pal.Accent, pal.Bg, 0)
+	scr.DrawText(2, 1, 40, "mabuchii zero-laX", pal.Accent, pal.Bg, 0)
 	changed2, bytes2, err := scr.Flush(&out)
 	if err != nil {
 		t.Fatalf("flush 2: %v", err)

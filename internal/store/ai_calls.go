@@ -10,7 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// aiCallSchema is the list of every AI call that Bright makes itself. It is no kind of record:
+// aiCallSchema is the list of every AI call that Mabuchii makes itself. It is no kind of record:
 // a call would fill the history, and each one would redraw every window.
 const aiCallSchema = `
 CREATE TABLE IF NOT EXISTS ai_calls (
@@ -95,7 +95,7 @@ func (s *Store) EndAICall(ctx context.Context, c domain.AICall) error {
 	return err
 }
 
-// AskAICallToStop leaves word for the Bright that waits for the answer. It is false for a call
+// AskAICallToStop leaves word for the Mabuchii that waits for the answer. It is false for a call
 // that does not run.
 func (s *Store) AskAICallToStop(ctx context.Context, id int64) (bool, error) {
 	n, err := s.execMessage(ctx, `UPDATE ai_calls SET stop_asked=1 WHERE id=? AND state='running'`, id)
@@ -138,7 +138,7 @@ func (s *Store) AICallTotals(ctx context.Context, since time.Time) (map[string]d
 	return out, err
 }
 
-// EndLostAICalls closes the calls that nobody ended in time, because their Bright was gone.
+// EndLostAICalls closes the calls that nobody ended in time, because their Mabuchii was gone.
 func (s *Store) EndLostAICalls(ctx context.Context, now time.Time, why string) error {
 	_, err := s.execMessage(ctx, `UPDATE ai_calls SET state='unfinished', error=? WHERE state='running' AND deadline<?`, why, now.UTC().Format(checkTime))
 	return err

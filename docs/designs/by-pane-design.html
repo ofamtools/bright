@@ -16,7 +16,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 @media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
 </style></head><body>
 <h1>By pane</h1>
-<p class="lead">One page that answers, for each pane: what is it working on, what did we last say to each other, and is anything waiting for me. It only reads records that Bright already has.</p>
+<p class="lead">One page that answers, for each pane: what is it working on, what did we last say to each other, and is anything waiting for me. It only reads records that Mabuchii already has.</p>
 <nav><a href="#see">What you see</a><a href="#work">Lanes and tasks</a><a href="#topics">Topics</a><a href="#keys">Keys</a><a href="#badges">Badges</a><a href="#questions">Which questions count</a><a href="#data">Where the data comes from</a><a href="#code">Code</a><a href="#ask">Your choices</a></nav>
 
 <h2 id="see">What you see</h2>
@@ -53,7 +53,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <div class="scroll"><table>
 <tr><th>What is stored</th><th>Gives</th></tr>
 <tr><td>a lane's <code>paneId</code>, a pane's <code>laneId</code>, the link <code>claims</code>, a turn's <code>laneId</code></td><td>a lane the pane is in or was in</td></tr>
-<tr><td>the link <code>works_on</code>, or any other link of a pane and a lane</td><td>such a lane too; Bright also makes this link to the lanes above it</td></tr>
+<tr><td>the link <code>works_on</code>, or any other link of a pane and a lane</td><td>such a lane too; Mabuchii also makes this link to the lanes above it</td></tr>
 <tr><td>a lane's <code>orchestratorPaneId</code>, the link <code>orchestrates</code></td><td>a lane the pane leads</td></tr>
 <tr><td>a pane's and its turns' <code>taskId</code>, links of the pane to a task, the tasks of its lanes</td><td>its tasks</td></tr>
 </table></div>
@@ -105,8 +105,8 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <p>A badge with nothing in it is not drawn.</p>
 
 <h2 id="questions">Which questions count</h2>
-<p>Many open question records are text that Bright read off a terminal: half sentences, the same question three times. The badge counts a question only when</p>
-<ul><li>it was asked through Bright, or came with choices, or</li>
+<p>Many open question records are text that Mabuchii read off a terminal: half sentences, the same question three times. The badge counts a question only when</p>
+<ul><li>it was asked through Mabuchii, or came with choices, or</li>
 <li>it was read off the terminal, is a whole sentence that ends in a question mark, is newer than your last message to that pane, and is not a repeat of another one.</li></ul>
 <p>So a question that you have already answered by typing into the pane stops counting, even if its record is still open.</p>
 

@@ -7,7 +7,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// nounHomes is where enter takes the records of the nouns that come with Bright.
+// nounHomes is where enter takes the records of the nouns that come with Mabuchii.
 func nounHomes() map[string]string {
 	return map[string]string{
 		"pane": "by_pane", "turn": "by_pane", "question": "my_questions decisions", "decision": "decisions", "task": "tasks",
@@ -30,7 +30,7 @@ func nounShowPages() map[string]string {
 }
 
 // nounDotBars are the nouns that are not always dots: too many of them, or parts and settings
-// of Bright itself.
+// of Mabuchii itself.
 func nounDotBars() map[string]string {
 	out := make(map[string]string)
 	for _, kind := range []string{

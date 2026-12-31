@@ -226,7 +226,7 @@ func TestAReleaseKeepsItsNumberUntilItIsOut(t *testing.T) {
 	}
 }
 
-// TestGitSaysWhetherItIsOut is for a Bright that ended between the push and its record.
+// TestGitSaysWhetherItIsOut is for a Mabuchii that ended between the push and its record.
 func TestGitSaysWhetherItIsOut(t *testing.T) {
 	l, ctx := newLab(t), t.Context()
 	l.run("one", nil)

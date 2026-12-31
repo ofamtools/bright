@@ -14,7 +14,7 @@ const (
 )
 
 // isToolPayload reports whether m is an event as Claude Code, Codex, Gemini CLI or
-// Antigravity CLI sends it, not one in Bright's own format.
+// Antigravity CLI sends it, not one in Mabuchii's own format.
 func isToolPayload(m map[string]any) bool {
 	return firstString(m, "hook_event_name", "hookEventName") != ""
 }

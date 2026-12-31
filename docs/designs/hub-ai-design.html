@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hub AI · Bright setup</title>
+<title>Hub AI · Mabuchii setup</title>
 <style>
   :root {
     --bg: #f8fafc;
@@ -414,8 +414,8 @@
     <div class="hero-top">
       <div>
         <h1>Hub AI <span class="kw kw-file">internal/setup</span></h1>
-        <p class="verdict">Bright keeps shortcuts to installed tools in <code>~/hub/Hub AI</code>. Your existing links and files stay yours.</p>
-        <p class="sub">Both <code>bright setup</code> and <code>bright setup sync</code> use the same inventory. An existing hub is required.</p>
+        <p class="verdict">Mabuchii keeps shortcuts to installed tools in <code>~/hub/Hub AI</code>. Your existing links and files stay yours.</p>
+        <p class="sub">Both <code>mabu setup</code> and <code>mabu setup sync</code> use the same inventory. An existing hub is required.</p>
       </div>
       <button class="btn" id="themeBtn" type="button">Dark</button>
     </div>
@@ -503,7 +503,7 @@
     <tbody>
       <tr><td>Missing link, installed tool</td><td>DIFF · Create</td><td>SAME · Inspect</td><td>SAME · Leave</td></tr>
       <tr><td>Owner file or custom link</td><td>SAME · Keep</td><td>SAME · Inspect</td><td>SAME · Keep</td></tr>
-      <tr><td>Unchanged Bright link</td><td>SAME · Keep</td><td>SAME · Inspect</td><td>DIFF · Remove</td></tr>
+      <tr><td>Unchanged Mabuchii link</td><td>SAME · Keep</td><td>SAME · Inspect</td><td>DIFF · Remove</td></tr>
     </tbody>
   </table>
   <h2 class="sec-hd">2. Detailed Architecture &amp; Call Graph <span class="sub">Flat scannable cards with inline badges and outgoing boundary calls</span></h2>
@@ -533,7 +533,7 @@ const reasons = {
   "root.Readlink":"Compare the stored target with the expected value.",
   "root.Mkdir":"Create a missing directory under the hub.",
   "root.Symlink":"Create the link at an available path.",
-  "root.Remove":"Remove a verified Bright link.",
+  "root.Remove":"Remove a verified Mabuchii link.",
   "os.OpenRoot":"Limit link operations to the hub directory.",
   "os.ReadFile":"Load setup data.",
   "os.MkdirAll":"Prepare directories for setup output.",
@@ -547,7 +547,7 @@ const reasons = {
   "fmt.Errorf":"Describe an error with its context.",
   "buildinfo.Current":"Check whether the build may change local files.",
   "strings.TrimSpace":"Normalize the cached digest.",
-  "strings.Contains":"Look for the Bright marker.",
+  "strings.Contains":"Look for the Mabuchii marker.",
   "hubLinkSpec.reconcile":"Process one inventory entry.",
   "Report.applyHubLinks":"Include the link outcomes in the setup report.",
   "setup.Sync":"Install missing items.",
@@ -577,7 +577,7 @@ const DESIGN_FILES = [
     group("HubLinkReport","A snapshot for the setup report.",[
       ["Path","string","Shortcut under Hub AI."],["Target","string","Resolved destination."],["State","string","Outcome for this link."],["Changed","bool","Whether the filesystem changed."],["Note","string","Explanation of a skipped entry or failure."]
     ],[
-      member("hubLinks","(opts, action)","[]HubLinkReport","Read the catalog and ownership record. Persist ownership changes only for links managed by Bright.","replaceFile","os.OpenRoot os.ReadFile json.Unmarshal json.Marshal","hubLinkSpec.reconcile")
+      member("hubLinks","(opts, action)","[]HubLinkReport","Read the catalog and ownership record. Persist ownership changes only for links managed by Mabuchii.","replaceFile","os.OpenRoot os.ReadFile json.Unmarshal json.Marshal","hubLinkSpec.reconcile")
     ])),
   section("internal/setup/setup.go","One plan for explicit setup and installed startup.",
     group("Report","Each operation includes the link outcomes.",[["HubLinks","[]HubLinkReport","Per-link results."]],[
@@ -585,7 +585,7 @@ const DESIGN_FILES = [
       member("Sync","(opts Options)","(Report, error)","Create missing shortcuts in an existing hub when their destinations exist.","resolveOpts ContentHash skillTargets instructionTargets upsertMarkerBlock syncHooks hooksHash hashFilePath","os.MkdirAll os.ReadFile os.Lstat os.WriteFile filepath.Dir fmt.Errorf","Report.applyHubLinks"),
       member("Status","(opts Options)","Report","Inspect without writing any files.","setupStatus"),
       member("setupStatus","(opts, action)","Report","Collect setup state and apply the selected link operation.","resolveOpts ContentHash skillTargets instructionTargets hooksStatus","os.ReadFile os.Lstat strings.Contains","Report.applyHubLinks"),
-      member("Purge","(opts Options)","(Report, error)","Remove only links whose current destinations match Bright’s ownership record.","resolveOpts ContentHash skillTargets instructionTargets removeMarkerBlock purgeHooks hashFilePath","os.Stat os.Remove filepath.Dir os.Lstat os.ReadFile os.WriteFile","Report.applyHubLinks")
+      member("Purge","(opts Options)","(Report, error)","Remove only links whose current destinations match Mabuchii’s ownership record.","resolveOpts ContentHash skillTargets instructionTargets removeMarkerBlock purgeHooks hashFilePath","os.Stat os.Remove filepath.Dir os.Lstat os.ReadFile os.WriteFile","Report.applyHubLinks")
     ],[member("applyHubLinks","(opts, action)","","Combine link results with setup status.","hubLinks")])),
   section("cmd/bright/main.go","Command line entry point.",
     group("bright","Setup defaults to sync.",[],[

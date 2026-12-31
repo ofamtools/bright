@@ -190,7 +190,7 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 	return target.ID, true
 }
 
-// recordToolPrompt corrects the turn that Bright made for this prompt from the keyboard
+// recordToolPrompt corrects the turn that Mabuchii made for this prompt from the keyboard
 // or pane.send, or makes one. A message that the tool wrote itself goes on with the
 // current turn.
 func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev *HookEvent, otherSession, busy bool) (string, bool) {
@@ -349,7 +349,7 @@ func answeredTurn(turns []domain.Record, ev HookEvent) (domain.Record, bool) {
 	return turns[len(turns)-1], true
 }
 
-// typedTurn finds the turn that Bright made for a prompt before the tool reported it. The
+// typedTurn finds the turn that Mabuchii made for a prompt before the tool reported it. The
 // keyboard's text can be wrong (keys of an editor mode, completions, history), so after
 // an equal text a similar one counts, and then the turn made at this very moment.
 func typedTurn(turns []domain.Record, text string, now time.Time) (domain.Record, bool) {

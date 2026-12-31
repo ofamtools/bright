@@ -29,7 +29,7 @@ func (l *lab) refused(wt string, err error, reason string) {
 	if _, serr := os.Stat(filepath.Join(wt, ".git")); serr != nil {
 		l.Fatalf("the worktree is not as it was: %v", serr)
 	}
-	if list := l.git(l.repo, "worktree", "list", "--porcelain"); strings.Contains(list, "Bright is removing") || strings.Contains(list, "prunable") {
+	if list := l.git(l.repo, "worktree", "list", "--porcelain"); strings.Contains(list, "Mabuchii is removing") || strings.Contains(list, "prunable") {
 		l.Errorf("git has it as\n%s", list)
 	}
 }

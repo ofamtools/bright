@@ -71,7 +71,7 @@ func (t *TurnSummarizer) remake(ctx context.Context, turn domain.Record, now tim
 	}
 	before := store.SummaryCall{}
 	if text := turn.StringProp("summary"); text != "" {
-		mine, err := t.store.BrightWrote(ctx, turn.ID, text)
+		mine, err := t.store.MabuchiiWrote(ctx, turn.ID, text)
 		if err != nil {
 			return j, nil, err
 		}
@@ -128,7 +128,7 @@ func (t *TurnSummarizer) Queue(ctx context.Context, turn domain.Record, now time
 	if err := t.store.AskForSummary(ctx, store.SummaryAsk{TurnID: turn.ID, By: by.Name, PaneID: by.Pane, At: now}); err != nil {
 		return "", err
 	}
-	said := "Bright makes this summary again. Until then the old one stays."
+	said := "Mabuchii makes this summary again. Until then the old one stays."
 	if ahead < len(line) {
 		said = "This summary is in the line already."
 	}

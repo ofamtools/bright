@@ -1,5 +1,5 @@
 // Package audio implements the Audio & Media Control Center page and the Phase-1
-// Dictation dialog hosted on Bright's reusable modal container. How they look is in view.json.
+// Dictation dialog hosted on Mabuchii's reusable modal container. How they look is in view.json.
 package audio
 
 import (

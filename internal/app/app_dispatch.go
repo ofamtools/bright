@@ -280,7 +280,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil
 	case "ui.page.files":
 		a.switchPage(pageFiles)
-		return dispatch.Result{Message: "Page -> Files (tab/v/1-5 view · o bright · O OS · r reveal · space mark)"}, true, nil
+		return dispatch.Result{Message: "Page -> Files (tab/v/1-5 view · o mabuchii · O OS · r reveal · space mark)"}, true, nil
 	case "ui.page.replay":
 		a.switchPage(pageReplay)
 		return dispatch.Result{Message: "Page -> Replay Player & Checklist Editor (o setup · e checklist)"}, true, nil
@@ -464,7 +464,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Scope picker"}, true, nil
 	case "ui.quit":
 		a.quit.Store(true)
-		return dispatch.Result{Message: "Quitting bright"}, true, nil
+		return dispatch.Result{Message: "Quitting mabuchii"}, true, nil
 	case "app.about":
 		a.openAboutModal()
 		return dispatch.Result{Message: "Opened About modal"}, true, nil

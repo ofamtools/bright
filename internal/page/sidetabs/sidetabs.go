@@ -143,7 +143,7 @@ func (t *List[P]) LetGo() (z render.HitZone, pulled bool) {
 	return z, pulled
 }
 
-// Kept is what of the list lives on through an update of Bright.
+// Kept is what of the list lives on through an update of Mabuchii.
 type Kept struct {
 	Kept   []string        `json:"kept"`
 	Opened map[string]bool `json:"opened,omitempty"`

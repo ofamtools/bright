@@ -20,7 +20,7 @@ const (
 	helpersLimit = 300
 )
 
-// helpersHost reads the AI calls of Bright while a page shows them. A call writes no history and
+// helpersHost reads the AI calls of Mabuchii while a page shows them. A call writes no history and
 // moves no epoch, so nothing else would redraw the page.
 type helpersHost struct {
 	found backgroundRead[page.ShowHelpers]

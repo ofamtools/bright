@@ -5,7 +5,7 @@
       "noun": "web",
       "verb": "copy_token",
       "title": "Copy Web UI auth token",
-      "description": "Copy the active Bright Web authentication token to the system clipboard and display the active Web URL (and LAN URL if enabled).",
+      "description": "Copy the active Mabuchii Web authentication token to the system clipboard and display the active Web URL (and LAN URL if enabled).",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "copy web token",

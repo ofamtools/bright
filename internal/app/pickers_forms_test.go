@@ -805,7 +805,7 @@ func TestPagesLeadWithHumanLabels(t *testing.T) {
 	if cols := strings.Fields(table); len(cols) < 2 || cols[0] != "TITLE" || cols[len(cols)-1] != "ID" {
 		t.Errorf("Data columns must run from TITLE to a trailing ID, got %v", cols)
 	}
-	if !strings.Contains(row, "Ship Bright") {
+	if !strings.Contains(row, "Ship Mabuchii") {
 		t.Errorf("Data row must show the referenced task's label: %q", row)
 	}
 

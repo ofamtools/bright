@@ -76,7 +76,7 @@
 
     <section id="uploadCard" class="card{{if not .Unlocked}} hidden{{end}}">
       <h2>Upload Files</h2>
-      <p class="sub">Drop files here or choose from your device. Files are saved safely into Bright attachments.</p>
+      <p class="sub">Drop files here or choose from your device. Files are saved safely into Mabuchii attachments.</p>
       <div id="dropzone" class="dropzone" tabindex="0">
         <div class="drop-title">Drop files here or tap to pick</div>
         <div class="drop-meta">Supports multiple files · up to {{.MaxMB}} MiB each</div>
@@ -217,7 +217,7 @@ async function uploadFiles(files) {
   if (lastErr) {
     setStatus(uploadMsg, okCount ? `Uploaded ${okCount}, error: ${lastErr}` : lastErr, true);
   } else {
-    setStatus(uploadMsg, `Uploaded ${okCount} file(s) to Bright attachments.`, false);
+    setStatus(uploadMsg, `Uploaded ${okCount} file(s) to Mabuchii attachments.`, false);
   }
   loadFiles();
 }

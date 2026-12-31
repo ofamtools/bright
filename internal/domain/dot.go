@@ -15,7 +15,7 @@ var skipAutoPaneKinds = map[string]bool{
 }
 
 // AutoPaneRecord reports whether a newly created record of kind should automatically
-// inherit the calling pane's paneId when created by an agent/MCP/CLI call in a Bright pane.
+// inherit the calling pane's paneId when created by an agent/MCP/CLI call in a Mabuchii pane.
 func AutoPaneRecord(kind string, schema NounSchema) bool {
 	return kind != "" && !skipAutoPaneKinds[kind] && schema.DotBar() != DotBarNever
 }

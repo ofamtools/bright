@@ -164,7 +164,7 @@
           "type": "datetime"
         },
         {
-          "description": "Of the title, the summary, the news and what it brings, as Bright wrote them last. While it fits, a newer copy in the program may change them. After an edit it does not fit, and they stay",
+          "description": "Of the title, the summary, the news and what it brings, as Mabuchii wrote them last. While it fits, a newer copy in the program may change them. After an edit it does not fit, and they stay",
           "label": "Checksum of the Copy",
           "name": "copySum",
           "type": "string"
@@ -262,7 +262,7 @@
   "settings": {
     "daemon.update_pipeline": {
       "category": "pipelines",
-      "description": "The pipeline that updates Bright's background program. An update that waits for a release starts it, and its run waits on the Pipelines page.",
+      "description": "The pipeline that updates Mabuchii's background program. An update that waits for a release starts it, and its run waits on the Pipelines page.",
       "targetKind": "pipeline",
       "title": "Update: Pipeline After a Release",
       "value": "update-what-runs",
@@ -270,7 +270,7 @@
     },
     "daemon.wait_for_release": {
       "category": "pipelines",
-      "description": "While a release runs, an update (g U or bright daemon upgrade) loads the window at once, and Bright's background program follows right after the release, before the next one begins. Nothing else holds it up. Off: it restarts at once, and the release is cut off.",
+      "description": "While a release runs, an update (g U or mabu daemon upgrade) loads the window at once, and Mabuchii's background program follows right after the release, before the next one begins. Nothing else holds it up. Off: it restarts at once, and the release is cut off.",
       "title": "Update: Wait for a Release",
       "value": true,
       "valueType": "bool"
@@ -285,7 +285,7 @@
     },
     "releases.record": {
       "category": "pipelines",
-      "description": "Bright writes down each version of a repo that has a queue: which branches were in it, each try, what did not go out and why. Old versions are taken over from the tags. Off: nothing new is written, and what is there stays.",
+      "description": "Mabuchii writes down each version of a repo that has a queue: which branches were in it, each try, what did not go out and why. Old versions are taken over from the tags. Off: nothing new is written, and what is there stays.",
       "title": "Releases: Keep a Record of Each",
       "value": true,
       "valueType": "bool"

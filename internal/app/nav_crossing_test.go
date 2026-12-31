@@ -372,7 +372,7 @@ func TestSingleRailNestedNavDrillsIntoPanesOnL(t *testing.T) {
 func TestOpenSpawnDialogDoesNotPresetParentID(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.set("setting", store.SettingPromptLaunchPicker, "value", false)
-	u.add("project", "proj-1", map[string]any{"title": "Bright"})
+	u.add("project", "proj-1", map[string]any{"title": "Mabuchii"})
 	u.add("task", "t-1", map[string]any{"title": "Build nav", "status": "in_progress", "projectId": "proj-1"})
 	u.mux.add("pane-a", "Alpha", "t-1", "idle")
 	u.add("turn", "turn-1", map[string]any{"paneId": "pane-a", "taskId": "t-1", "prompt": "Hi", "response": "Done"})

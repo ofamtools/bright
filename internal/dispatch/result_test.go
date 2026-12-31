@@ -48,7 +48,7 @@ func TestPrintedRowsAreAnAnswer(t *testing.T) {
 	}
 }
 
-// Records of an older Bright, and extensions, may still say "answers". That means nothing now.
+// Records of an older Mabuchii, and extensions, may still say "answers". That means nothing now.
 func TestOldMarkIsNoMark(t *testing.T) {
 	disp, st := newExtensionTestDispatcher(t)
 	if _, err := st.Create(t.Context(), "verb", "old.star", map[string]any{"actionId": "old.star", "enabled": true, "answers": true,

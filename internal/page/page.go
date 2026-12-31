@@ -51,7 +51,7 @@ type ActionCatalog interface {
 	Actions() []Action
 }
 
-// PageTarget describes one page of Bright for pickers and noun-to-page listings.
+// PageTarget describes one page of Mabuchii for pickers and noun-to-page listings.
 type PageTarget struct {
 	ID, Label, Icon, Color string
 	Custom                 bool
@@ -344,7 +344,7 @@ type StepOutputs interface {
 	StepOutput(run domain.Record, i int) string
 }
 
-// CheckIns is an optional Snapshot capability: what Bright asked the agents of a run, and what they said.
+// CheckIns is an optional Snapshot capability: what Mabuchii asked the agents of a run, and what they said.
 type CheckIns interface {
 	CheckIns(runID string) []domain.Record
 }

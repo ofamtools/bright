@@ -5,7 +5,7 @@
       "noun": "query",
       "verb": "run",
       "title": "Run JSON property query",
-      "description": "Query Bright records by any core column or SQLite JSON property using operators (=, !=, contains, \u003e, \u003c, exists, empty, in), AND/OR matching, and sorting. Accepts either a saved query or ad-hoc parameters.",
+      "description": "Query Mabuchii records by any core column or SQLite JSON property using operators (=, !=, contains, \u003e, \u003c, exists, empty, in), AND/OR matching, and sorting. Accepts either a saved query or ad-hoc parameters.",
       "tier": "mid",
       "mode": "minor.query",
       "defaultKey": "r",

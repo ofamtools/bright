@@ -42,7 +42,7 @@ func ViewMark(props map[string]any) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// BuiltinViews are the views that ship with bright, in ID order.
+// BuiltinViews are the views that ship with mabuchii, in ID order.
 var BuiltinViews = sync.OnceValue(func() []BuiltinView {
 	entries, err := viewFiles.ReadDir("views")
 	if err != nil {

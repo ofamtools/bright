@@ -38,17 +38,17 @@ const (
 )
 
 var (
-	brightTokenOpts = webauth.TokenExtractOptions{
+	mabuchiiTokenOpts = webauth.TokenExtractOptions{
 		HeaderName: authHeaderName,
 		CookieName: authCookieName,
 	}
-	brightLoginOpts = webauth.LoginPageOptions{
+	mabuchiiLoginOpts = webauth.LoginPageOptions{
 		Title:        "Mabu Web Login",
 		Badge:        "M",
-		CLITokenHint: "bright web token --copy",
+		CLITokenHint: "mabu web token --copy",
 		TUITokenHint: ":web.copy_token",
 	}
-	brightActionPolicy = webauth.NewActionPolicy(webauth.ActionPolicyOptions{
+	mabuchiiActionPolicy = webauth.NewActionPolicy(webauth.ActionPolicyOptions{
 		ProtectedSettingPrefix: "web.",
 		ExecActions: []string{
 			"shell.output", "shell.run",
@@ -77,7 +77,7 @@ var (
 )
 
 func extractRequestToken(r *http.Request) (string, bool) {
-	return webauth.ExtractRequestTokenWithOptions(r, brightTokenOpts)
+	return webauth.ExtractRequestTokenWithOptions(r, mabuchiiTokenOpts)
 }
 
 // AuthTokenPath returns the 0600 token file path beside a file-backed DB or socket, or "".
@@ -89,16 +89,16 @@ func ReadAuthToken(dbOrSockPath string) string { return webauth.ReadAuthToken(db
 // WithAuthToken appends the local auth token as ?token=... for browser handoff.
 func WithAuthToken(targetURL, token string) string { return webauth.WithAuthToken(targetURL, token) }
 
-// AuthenticateLocalURL appends ?token=<token> only when targetURL targets the running local Bright Web server.
+// AuthenticateLocalURL appends ?token=<token> only when targetURL targets the running local Mabuchii Web server.
 func AuthenticateLocalURL(targetURL, activeWebURL, token string) string {
 	return webauth.AuthenticateLocalURL(targetURL, activeWebURL, token)
 }
 
 func isWebSecuritySettingMutation(action string, args map[string]any) bool {
-	return brightActionPolicy.IsProtectedSettingMutation(action, args)
+	return mabuchiiActionPolicy.IsProtectedSettingMutation(action, args)
 }
 
-func isExecAction(action string) bool { return brightActionPolicy.IsExecAction(action) }
+func isExecAction(action string) bool { return mabuchiiActionPolicy.IsExecAction(action) }
 
 // SetTokenPath overrides where Start writes the 0600 auth token file.
 func (s *Server) SetTokenPath(path string) {

@@ -340,7 +340,7 @@ func TestTasksModalMinorModeActionsWork(t *testing.T) {
 
 func TestAgentsSidebarWrapsFullTaskBodyAndInlineEditRoundTripsBody(t *testing.T) {
 	ctx := context.Background()
-	longText := "Coordinate all subagents via bright mcp and verify every sidebar wraps the entire task body cleanly SIDEBAREND"
+	longText := "Coordinate all subagents via Mabuchii MCP and verify every sidebar wraps the entire task body cleanly SIDEBAREND"
 	a := newTasksModalTestApp(t, 160, 36, longText, "Short sibling task")
 
 	// Verify store persisted full text in `body` and ellipsized single-line text in `title`.

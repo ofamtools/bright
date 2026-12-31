@@ -2,7 +2,7 @@ package filelist
 
 import "ofam.dev/mabuchii/internal/page/list"
 
-// Keep is the place of the cursor for the next run of Bright.
+// Keep is the place of the cursor for the next run of Mabuchii.
 func (l *List) Keep(rows []Row) list.Kept {
 	return l.cursor.Keep(len(rows), func(i int) string { return rows[i].name() })
 }

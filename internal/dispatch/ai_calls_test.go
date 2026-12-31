@@ -53,7 +53,7 @@ func TestAskAIWritesDownEachCall(t *testing.T) {
 			_, _ = workers.AskAI(t.Context(), r.st, tc.run, req, workers.AICall{Kind: domain.AITopics, About: "a turn", Secret: tc.secret,
 				Read: func(workers.AgentSummaryResponse) (string, error) { return "one thing", tc.read }})
 			call := lastCall(t, r)
-			if call.State != tc.state || !strings.Contains(call.Error, tc.err) || call.StartedBy != "Bright" || call.EndedAt.IsZero() || (call.Result != "") != (tc.state == domain.AIDone) {
+			if call.State != tc.state || !strings.Contains(call.Error, tc.err) || call.StartedBy != "Mabuchii" || call.EndedAt.IsZero() || (call.Result != "") != (tc.state == domain.AIDone) {
 				t.Errorf("%+v", call)
 			}
 			if tc.state == domain.AIDone && (call.AnswerText() != "yes" || call.TokensIn != 3210 || call.TokensOut != 50 || call.PriceText() != "would cost $0.020 at API prices · runs on your plan" || call.Result != "one thing") {
@@ -124,13 +124,13 @@ func TestAgentCannotStopTheCheckOfAMessage(t *testing.T) {
 	}
 }
 
-func TestCallsThatBrightNeverFinished(t *testing.T) {
+func TestCallsThatMabuchiiNeverFinished(t *testing.T) {
 	r := newMessageRig(t)
 	ctx, quit := context.WithCancel(t.Context())
 	quit()
 	_, _ = workers.AskAI(ctx, r.st, waits, workers.AgentSummaryRequest{}, workers.AICall{Kind: domain.AISummary})
 	if call := lastCall(t, r); call.State != domain.AIUnfinished || call.Error != workers.AILost {
-		t.Errorf("Bright quit: %+v", call)
+		t.Errorf("Mabuchii quit: %+v", call)
 	}
 	now := time.Now()
 	for name, c := range map[string]domain.AICall{
@@ -180,7 +180,7 @@ func TestEveryKindIsWrittenDown(t *testing.T) {
 	}
 	r.set("setting", "summary.mode", "value", domain.SummaryModeAgent)
 	r.must(true, "summary.refresh", map[string]any{"scope": "pane", "targetId": "p1"})
-	if call := lastCall(t, r); call.Kind != domain.AISummary || call.About != "the pane “Worker”" || call.StartedBy == "Bright" {
+	if call := lastCall(t, r); call.Kind != domain.AISummary || call.About != "the pane “Worker”" || call.StartedBy == "Mabuchii" {
 		t.Errorf("%+v", call)
 	}
 }

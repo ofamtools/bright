@@ -125,7 +125,7 @@ func newerWith(ctx context.Context, e domain.Record, head Head, now time.Time, m
 
 // lookLater keeps an entry where it is until git can say something about its branch.
 func lookLater(err error) map[string]any {
-	return map[string]any{"reason": "Its branch cannot be read just now, Bright looks again\n" + err.Error()}
+	return map[string]any{"reason": "Its branch cannot be read just now, Mabuchii looks again\n" + err.Error()}
 }
 
 func unreadable(err error, now time.Time) map[string]any {

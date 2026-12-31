@@ -1,4 +1,4 @@
-// Package here says which version of Bright this window runs, for the pages that draw a line below
+// Package here says which version of Mabuchii this window runs, for the pages that draw a line below
 // what it gets only with its next update. The daemon updates first, so a list can hold newer releases.
 package here
 

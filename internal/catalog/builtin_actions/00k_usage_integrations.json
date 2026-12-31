@@ -5,7 +5,7 @@
       "noun": "usage",
       "verb": "refresh",
       "title": "Refresh provider usage",
-      "description": "Collect local read-only session/quota metrics and Bright activity for Google, Anthropic, and OpenAI and update provider_usage records.",
+      "description": "Collect local read-only session/quota metrics and Mabuchii activity for Google, Anthropic, and OpenAI and update provider_usage records.",
       "tier": "mid",
       "mode": "normal",
       "shortLabel": "refresh usage",

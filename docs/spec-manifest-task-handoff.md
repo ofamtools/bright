@@ -261,7 +261,7 @@ func FormatHandoffPrompt(m RunManifest, manifestPath string, stepIndex int) stri
          prompt += "\n\n" + block
      }
      ```
-   - Preserves Git Worktree Policy (before handoff block on step 0 when `worktreePath == ""`) and Stage identity env vars / `bright pipeline complete_step` footer (after handoff block).
+   - Preserves Git Worktree Policy (before handoff block on step 0 when `worktreePath == ""`) and Stage identity env vars / `mabu pipeline complete_step` footer (after handoff block).
 
 ---
 

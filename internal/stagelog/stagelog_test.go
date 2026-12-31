@@ -132,7 +132,7 @@ func TestApplyToBoardRespectsOptOutSetting(t *testing.T) {
 func TestOptOutSettingAsText(t *testing.T) {
 	st := openSeeded(t)
 	for value, want := range map[string]bool{"false": false, "true": true} {
-		// "bright record set" stores the value as text.
+		// "mabu record set" stores the value as text.
 		if _, err := st.SetProperty(t.Context(), domain.Ref{Kind: "setting", ID: SettingCoordinationStages}, "value", value); err != nil {
 			t.Fatal(err)
 		}

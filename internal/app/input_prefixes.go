@@ -48,7 +48,7 @@ func topPrefixItems(hits []scoredPrefix, limit int) []prefixItem {
 }
 
 // inputPrefixState holds strictly encapsulated state for the popup of the sigils @ / $ #
-// in all Bright textboxes. Zero exported fields.
+// in all Mabuchii textboxes. Zero exported fields.
 type inputPrefixState struct {
 	active         bool
 	dismissedToken string
@@ -414,7 +414,7 @@ func (a *App) pathPrefixCandidates(query string) []prefixItem {
 		return items
 	}
 
-	// 2. Recent captured attachments, files, and dirs from Bright store
+	// 2. Recent captured attachments, files, and dirs from Mabuchii store
 	for _, att := range a.lib.latestRecords("attachment", 40) {
 		if p := att.StringProp("path"); !att.BoolProp("archived") && p != "" {
 			addItem(p, cmp.Or(att.StringProp("title"), att.StringProp("filename"), filepath.Base(p)), "attach", cmp.Or(att.StringProp("mimeType"), p), "emerald", false, 300)
@@ -575,7 +575,7 @@ func (l *library) commandPrefixCandidates(query string) []prefixItem {
 		hits = append(hits, scoredPrefix{item: prefixItem{label: label, insert: insert, badge: badge, detail: detail, color: color}, score: sc})
 	}
 
-	// 1. Saved `command` records from Bright store
+	// 1. Saved `command` records from Mabuchii store
 	for _, rec := range l.latestRecords("command", 80) {
 		if rec.BoolProp("archived") {
 			continue
@@ -592,7 +592,7 @@ func (l *library) commandPrefixCandidates(query string) []prefixItem {
 		add("/"+title, cmdText, "cmd", cmdText, "amber", boost)
 	}
 
-	// 2. Saved `prompt` & `dictation` records from Bright store
+	// 2. Saved `prompt` & `dictation` records from Mabuchii store
 	for _, rec := range promptbank.MergeRecords(l.latestRecords("prompt", 80), l.latestRecords(domain.DictationKind, 60)) {
 		body, badge, col := domain.PromptText(rec), "prompt", "violet"
 		if domain.IsDictationPrompt(rec) {
@@ -656,7 +656,7 @@ func (a *App) skillPrefixCandidates(query string) []prefixItem {
 		}
 		if slices.Contains(rec.Tags(), "skill") {
 			name := strings.ReplaceAll(strings.ToLower(rec.Title()), " ", "-")
-			add(name, cmp.Or(rec.StringProp("description"), rec.Title()), "bright", 260)
+			add(name, cmp.Or(rec.StringProp("description"), rec.Title()), "mabuchii", 260)
 		}
 	}
 

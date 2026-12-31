@@ -393,7 +393,7 @@ func TestWhatCameBackIsFollowedToItsNextAgent(t *testing.T) {
 func TestAnEmptyQueueSaysHowSomethingGetsIn(t *testing.T) {
 	s := laundry()
 	s.found.Entries, s.found.Runs = nil, nil
-	open(t, s, 80, 24).wants("Empty. In the folder of the work: bright queue add")
+	open(t, s, 80, 24).wants("Empty. In the folder of the work: mabu queue add")
 }
 
 func TestJReachesTheEndOfALongEntry(t *testing.T) {

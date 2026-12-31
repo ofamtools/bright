@@ -205,7 +205,7 @@ func closest(fits func(transcript.Exchange) bool, message sought, talks []*trans
 	return best, nil
 }
 
-// sought is a message as Bright saw it: its words, and when it was sent.
+// sought is a message as Mabuchii saw it: its words, and when it was sent.
 type sought struct {
 	words string
 	at    time.Time
@@ -284,7 +284,7 @@ func (f *Finder) readTurns() {
 	}
 }
 
-// Alike compares a prompt as Bright saw it with the one that the tool took in: 1 is equal.
+// Alike compares a prompt as Mabuchii saw it with the one that the tool took in: 1 is equal.
 // The keyboard loses pasted lines and has keys that were no text, so a part counts too.
 func Alike(seen, asked string) float64 {
 	return alikeWords(plainWords(transcript.Typed(seen)), plainWords(asked))

@@ -35,7 +35,7 @@ func doneStyleTestSnap(layout string) *fakeSnap {
 		rec("task", "t-blk", map[string]any{"title": "Blocked Issue Task", "status": "blocked", "priority": "p0", "level": 1}),
 		rec("task", "t-canc", map[string]any{"title": "Cancelled Old Task", "status": "cancelled", "priority": "p2", "level": 1}),
 	}
-	proj := rec("project", "p-bright", map[string]any{"title": "Bright", "color": "violet"})
+	proj := rec("project", "p-bright", map[string]any{"title": "Mabuchii", "color": "violet"})
 	s.projects[domain.Ref{Kind: "task", ID: "t-done-root"}] = []domain.Record{proj}
 	return s
 }

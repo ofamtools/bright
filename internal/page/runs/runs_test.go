@@ -180,7 +180,7 @@ func TestRunsAreSortedByWhatTheyNeed(t *testing.T) {
 	}
 }
 
-// The owner did not stop a run that a restart of Bright cut off.
+// The owner did not stop a run that a restart of Mabuchii cut off.
 func TestARunThatARestartCutOffSaysSo(t *testing.T) {
 	d := newStore()
 	at := page.StepResult{Name: "Test", Kind: "shell", Status: "cancelled"}

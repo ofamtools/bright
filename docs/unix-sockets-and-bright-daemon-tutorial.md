@@ -1,13 +1,13 @@
-# Unix Domain Sockets & How `bright daemon` Talks to the Main TUI
+# Unix Domain Sockets & How `mabu daemon` Talks to the Main TUI
 
 A practical architecture breakdown + hands-on interactive lab you can run live against `~/.local/share/bright/bright.sock`.
 
 ---
 
-## 1. Direct Answers: How `bright daemon` Communicates
+## 1. Direct Answers: How `mabu daemon` Communicates
 
 ### How does the daemon talk to the main TUI?
-Every `bright` TUI client opens **two persistent Unix domain socket connections** to `~/.local/share/bright/bright.sock`:
+Every `mabu` TUI client opens **two persistent Unix domain socket connections** to `~/.local/share/bright/bright.sock`:
 
 1. **`reqConn` (Request / Response RPC):**
    - Sends newline-delimited JSON commands (`mux.write` for raw keystrokes, `mux.spawn`, `mux.resize`, `mux.snapshot_cells`, `pipeline.run_async`, `daemon.status`).
@@ -23,12 +23,12 @@ Every `bright` TUI client opens **two persistent Unix domain socket connections*
 
 | Channel | Who Receives It? | Example |
 |---|---|---|
-| **Request/Response (`reqConn`)** | **Only the caller's socket fd** | `bright pane snapshot` or `bright daemon status` replies go *only* to that CLI process — never leaked to the TUI. |
-| **Push Stream (`subscribe` / `subConn`)** | **Every subscribed client** (`s.subs` fan-out) | If you open **two** `bright` TUI windows simultaneously, both subscribe and repaint in lockstep whenever any pane emits output or a pipeline advances. |
+| **Request/Response (`reqConn`)** | **Only the caller's socket fd** | `mabu pane snapshot` or `mabu daemon status` replies go *only* to that CLI process — never leaked to the TUI. |
+| **Push Stream (`subscribe` / `subConn`)** | **Every subscribed client** (`s.subs` fan-out) | If you open **two** `mabu` TUI windows simultaneously, both subscribe and repaint in lockstep whenever any pane emits output or a pipeline advances. |
 
 ```mermaid
 flowchart LR
-    subgraph Daemon["bright daemon (detached · Setsid=true · ignores SIGHUP)"]
+    subgraph Daemon["mabu daemon (detached · Setsid=true · ignores SIGHUP)"]
         SOCK["Unix Socket<br/>~/.local/share/bright/bright.sock"]
         MUX["mux.Multiplexer<br/>(Live PTYs: agy, claude, codex, zsh)"]
         PIPE["pipeline.Engine + scheduler.Engine"]
@@ -45,7 +45,7 @@ flowchart LR
         S2["subConn (subscribed push)"]
     end
 
-    subgraph CLI["CLI / Agent (`bright pane ...`)"]
+    subgraph CLI["CLI / Agent (`mabu pane ...`)"]
         RC["short-lived reqConn"]
     end
 
@@ -70,9 +70,9 @@ A Unix domain socket (`AF_UNIX`) is an **in-kernel bidirectional byte pipe** add
 - **The `.sock` file is NOT a real file on disk.** It has `0 bytes` of file data. It is simply an **inode rendezvous name** (shown with `s` in `srw-------` under `ls -la`) that lets two unrelated processes find the same kernel socket buffer.
 - **Zero TCP/IP overhead:** Data never touches Ethernet, loopback routing, IP headers, TCP checksums, or port exhaustion. The kernel copies bytes directly from Process A's memory buffer into Process B's memory buffer.
 - **One socket path, many independent connections:** Just like a TCP port (`:8080`), calling `accept()` on `bright.sock` hands the server a **brand-new private file descriptor (`net.Conn`) per client**. That is why 10 clients can all connect to the exact same path `~/.local/share/bright/bright.sock` without their RPC replies ever mixing!
-- **Filesystem permissions = authentication:** `bright` sets `chmod 0600` on `bright.sock`, so only your macOS user account can connect — no localhost port exposed to other users or browsers.
+- **Filesystem permissions = authentication:** `mabu` sets `chmod 0600` on `bright.sock`, so only your macOS user account can connect — no localhost port exposed to other users or browsers.
 - **macOS gotcha (104-byte path limit):** `sockaddr_un.sun_path` is fixed at 104 bytes on macOS (`108` on Linux). Long temp paths can fail `bind()`, which is why daemon sockets live in short paths like `~/.local/share/bright/bright.sock` or `/tmp/...`.
-- **Stale sockets:** If a daemon crashes via `SIGKILL`, the `.sock` inode stays on disk even though nobody is listening (`ECONNREFUSED`). `bright daemon` probes with a 200ms dial first; if refused, it safely unlinks the stale inode and re-binds.
+- **Stale sockets:** If a daemon crashes via `SIGKILL`, the `.sock` inode stays on disk even though nobody is listening (`ECONNREFUSED`). `mabu daemon` probes with a 200ms dial first; if refused, it safely unlinks the stale inode and re-binds.
 
 ### TCP vs. Unix Domain Socket
 | Property | TCP (`127.0.0.1:PORT`) | Unix Socket (`bright.sock`) |
@@ -85,13 +85,13 @@ A Unix domain socket (`AF_UNIX`) is an **in-kernel bidirectional byte pipe** add
 
 ---
 
-## 3. Hands-On Interactive Lab (Run Live Against `bright`!)
+## 3. Hands-On Interactive Lab (Run Live Against `mabu`!)
 
 First, make sure the daemon is running:
 
 ```bash
-bright daemon start
-bright daemon status
+mabu daemon start
+mabu daemon status
 ```
 
 ### Lab 1 — Inspect the Socket Inode & Connected Processes
@@ -104,11 +104,11 @@ lsof -U | grep bright.sock
 ```
 
 Look closely at `lsof -U`:
-- One `LISTEN` socket owned by `bright` (the daemon).
-- Two `CONNECTED` sockets per open `bright` TUI (`reqConn` + `subConn`).
+- One `LISTEN` socket owned by `mabu` (the daemon).
+- Two `CONNECTED` sockets per open `mabu` TUI (`reqConn` + `subConn`).
 
 ### Lab 2 — Talk Raw JSON-RPC Directly Over the Socket with `nc -U`
-You don't even need the `bright` client to talk to the daemon — macOS ships with `nc -U` (netcat for Unix sockets)!
+You don't even need the `mabu` client to talk to the daemon — macOS ships with `nc -U` (netcat for Unix sockets)!
 
 ```bash
 printf '{"id":1,"method":"daemon.ping"}\n' | nc -U ~/.local/share/bright/bright.sock
@@ -140,7 +140,7 @@ Open **Terminal A** and subscribe to the daemon's push stream:
 (printf '{"method":"subscribe"}\n'; cat) | nc -U ~/.local/share/bright/bright.sock
 ```
 
-Now in **Terminal B**, open `bright` (or run `bright pane spawn --harness shell --title "Socket Lab"`) and type inside a pane.
+Now in **Terminal B**, open `mabu` (or run `mabu pane spawn --harness shell --title "Socket Lab"`) and type inside a pane.
 Watch **Terminal A** light up instantaneously with live JSON push frames:
 - `{"event":"panes","panes":[...]}` on connect and pane lifecycle changes
 - `{"event":"dirty","paneId":"pane-...","panes":[...]}` every time a PTY emits bytes
@@ -158,7 +158,7 @@ Watch **Terminal A** light up instantaneously with live JSON push frames:
    ```bash
    printf '{"id":100,"method":"mux.spawn","params":{"id":"lab-shell","title":"Lab Shell","harness":"shell","command":"sh"}}\n' | nc -U ~/.local/share/bright/bright.sock
    ```
-   - **Observe:** **BOTH Terminal A and Terminal B** simultaneously receive the `panes` broadcast, AND if `bright` TUI is open, the pane pops onto `[3] Agents` live!
+   - **Observe:** **BOTH Terminal A and Terminal B** simultaneously receive the `panes` broadcast, AND if `mabu` TUI is open, the pane pops onto `[3] Agents` live!
 5. Send a command to that pane and read its VT100 screen text straight over raw `nc -U`:
    ```bash
    printf '{"id":101,"method":"mux.send_line","params":{"id":"lab-shell","text":"echo HELLO_FROM_UNIX_SOCKET","submit":true}}\n' | nc -U ~/.local/share/bright/bright.sock
@@ -171,10 +171,10 @@ Watch **Terminal A** light up instantaneously with live JSON push frames:
    ```
 
 ### Lab 5 — Prove Restart Survival (`ctrl+q` Never Kills Sessions!)
-1. Start `bright`, spawn a shell or agent pane, run `sleep 300 &` or start a conversation.
+1. Start `mabu`, spawn a shell or agent pane, run `sleep 300 &` or start a conversation.
 2. Press `ctrl+q` to quit the TUI completely.
-3. Run `bright daemon status` — your pane is **still alive** inside the daemon!
-4. Launch `bright` again — instant reattach to the exact live screen and cursor!
+3. Run `mabu daemon status` — your pane is **still alive** inside the daemon!
+4. Launch `mabu` again — instant reattach to the exact live screen and cursor!
 
 ### Lab 6 — Build a 12-Line Throwaway Unix Socket Server in Python
 To feel `bind` → `listen` → `accept` → `connect` yourself in 10 seconds:
@@ -202,7 +202,7 @@ Clean up when done: `rm -f /tmp/my-echo.sock`.
 
 ---
 
-## 4. Source Code Map in `bright`
+## 4. Source Code Map in `mabu`
 - **Wire protocol & 14-byte cell codec:** `internal/daemon/protocol.go`
 - **Detached server & broadcast hub:** `internal/daemon/server.go`
 - **Zero-lag cached client (`mux.Backend` + `pipeline.Runner`):** `internal/daemon/client.go`

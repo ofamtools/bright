@@ -59,7 +59,7 @@ func (b *Book) oldVersions(ctx context.Context, again bool) error {
 	return b.holding(ctx, b.linkWhatIsThere)
 }
 
-// reposWithReleases are the repos of the queues that give out versions. own is the one of Bright, if it
+// reposWithReleases are the repos of the queues that give out versions. own is the one of Mabuchii, if it
 // is among them.
 func (b *Book) reposWithReleases(ctx context.Context) (ids []string, own string, err error) {
 	queues, err := b.queuesWithReleases(ctx)
@@ -79,7 +79,7 @@ func (b *Book) reposWithReleases(ctx context.Context) (ids []string, own string,
 	return ids, own, nil
 }
 
-// isOwn is true for the repo of Bright itself.
+// isOwn is true for the repo of Mabuchii itself.
 func isOwn(repo domain.Record) bool {
 	return buildinfo.IsOwnRemote(repo.StringProp("remote"))
 }
@@ -102,7 +102,7 @@ func (b *Book) tagsOf(ctx context.Context, repoID string) (tags map[string]gitwo
 }
 
 // known are the releases of a repo by their tag, or by their version while they have none. Those that
-// belong to no repo yet count for the repo of Bright.
+// belong to no repo yet count for the repo of Mabuchii.
 func (b *Book) known(ctx context.Context, repoID string, alsoWithout bool) (map[string]domain.Record, error) {
 	all, err := b.store.List(ctx, domain.Query{Kind: kindRelease, IncludeArchived: true})
 	if err != nil {
@@ -289,7 +289,7 @@ func (b *Book) takeTag(ctx context.Context, repoID, tag, commit, message, madeBy
 	return b.make(ctx, kindRelease, idOf(kindRelease, repoID, tag), props, at)
 }
 
-// fromProgram brings in what the program says about the versions of Bright, and links the changes to
+// fromProgram brings in what the program says about the versions of Mabuchii, and links the changes to
 // them. Without the repo, as on another machine, the releases are made from it.
 func (b *Book) fromProgram(ctx context.Context, repoID string, again bool) error {
 	log := buildinfo.Changelog()

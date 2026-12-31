@@ -19,7 +19,7 @@ import (
 const (
 	moveSettles  = 600 * time.Millisecond // without another press a move is saved
 	hiddenTarget = "hidden"               // the last line of the list, which counts what is hidden
-	ownOrderRow  = "own order"            // the row of the hidden pages that goes back to Bright's order
+	ownOrderRow  = "own order"            // the row of the hidden pages that goes back to Mabuchii's order
 )
 
 // pageMoves is the row that you are moving now. All presses in a row are one change, which is
@@ -437,7 +437,7 @@ func (a *App) openPagePlace(n string) (dispatch.Result, error) {
 	return dispatch.Result{}, fmt.Errorf("no page has the number %s", n)
 }
 
-// openNamedPage opens a page by its title, or one that was made in Bright by its ID.
+// openNamedPage opens a page by its title, or one that was made in Mabuchii by its ID.
 func (a *App) openNamedPage(what string) bool {
 	if id, ok := strings.CutPrefix(what, "page:"); ok {
 		if _, ok := a.search.pageByID(id); ok {
@@ -467,7 +467,7 @@ func (a *App) openNamedPage(what string) bool {
 	return false
 }
 
-// wayToPage are the keys that open a page of Bright now: its number, its own key, or the
+// wayToPage are the keys that open a page of Mabuchii now: its number, its own key, or the
 // search with its name.
 func (a *App) wayToPage(id pageID) string {
 	l := a.pageLayout()

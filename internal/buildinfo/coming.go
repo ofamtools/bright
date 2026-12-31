@@ -20,7 +20,7 @@ func ChangesAfter(version string) []ChangelogEntry {
 	})
 }
 
-// WriteChangelog writes entries as the changelog file has them, so that another Bright can
+// WriteChangelog writes entries as the changelog file has them, so that another Mabuchii can
 // read them.
 func WriteChangelog(w io.Writer, entries []ChangelogEntry) error {
 	type release struct {

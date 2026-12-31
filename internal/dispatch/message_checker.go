@@ -220,7 +220,7 @@ func (m *messageChecker) tellSender(ctx context.Context, rec domain.Record) {
 	if from == "" || m.d.asksOwner(ctx, from) {
 		return
 	}
-	_, _ = m.d.queueText(domain.WithOrigin(ctx, "Bright"), PaneText{PaneID: from, Text: fmt.Sprintf(
+	_, _ = m.d.queueText(domain.WithOrigin(ctx, "Mabuchii"), PaneText{PaneID: from, Text: fmt.Sprintf(
 		"Your message to %s is held for the owner: “%s”. Carry on with other work and do not send it again.",
 		m.d.paneName(ctx, rec.StringProp("paneId")), domain.HideSecrets(domain.FirstLine(rec.StringProp("text"))),
 	)}, domain.MessageWaiting)
@@ -288,7 +288,7 @@ func (m *messageChecker) answered(ctx context.Context, rec domain.Record, now ti
 	if from == "" {
 		return false
 	}
-	// A turn that Bright made for a message is no word of the user.
+	// A turn that Mabuchii made for a message is no word of the user.
 	turns, _ := m.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": from, "role": "user"}})
 	for _, turn := range turns {
 		if turn.CreatedAt.After(since) && checker.SaysYes(turn.StringProp("prompt")) && !m.store.IsMessageTurn(ctx, turn.ID) {

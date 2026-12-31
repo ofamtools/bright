@@ -296,9 +296,9 @@ func TestCatalogComposesAndVerbManagementHandlers(t *testing.T) {
 	}
 	runRes, err := disp.Execute(ctx, "verb.run", map[string]any{
 		"actionId": "custom.greet",
-		"args":     map[string]any{"who": "bright"},
+		"args":     map[string]any{"who": "mabuchii"},
 	})
-	if err != nil || runRes.Data.(pipeline.SequenceResult).Output != "hi-bright" {
+	if err != nil || runRes.Data.(pipeline.SequenceResult).Output != "hi-mabuchii" {
 		t.Fatalf("verb.run failed: %+v err=%v", runRes, err)
 	}
 }

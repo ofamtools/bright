@@ -89,7 +89,7 @@ func (s *aboutState) setCache(st buildinfo.VersionStatus, harnesses []mux.Harnes
 	s.mu.Unlock()
 }
 
-// outdated is true while a newer Bright is installed than the app or the daemon that runs.
+// outdated is true while a newer Mabuchii is installed than the app or the daemon that runs.
 func (s *aboutState) outdated() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -15,7 +15,7 @@ import (
 )
 
 // ErrLeftBehind says that a restart cut a run off and that nothing goes on with it.
-var ErrLeftBehind = errors.New("a restart of Bright cut this run off, and nothing goes on with it")
+var ErrLeftBehind = errors.New("a restart of Mabuchii cut this run off, and nothing goes on with it")
 
 type runKey struct{}
 
@@ -212,7 +212,7 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	}
 	fields := domain.ReadPipelineFields(pipeRec)
 	if e.alone && fields.Runs != domain.RunsAny {
-		return nil, fmt.Errorf("the pipeline %q says runs: %s, and only the daemon can see to that. Start it with: bright daemon start", pipeRec.Title(), fields.Runs)
+		return nil, fmt.Errorf("the pipeline %q says runs: %s, and only the daemon can see to that. Start it with: mabu daemon start", pipeRec.Title(), fields.Runs)
 	}
 	if old == nil { // one that goes on began without what its pipeline needs since then
 		if err := needsValues(pipeRec.Title(), fields.Needs, values); err != nil {
@@ -268,7 +268,7 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	}
 	if work != nil {
 		runProps["currentStep"] = work.name()
-		runProps["summary"] = "Goes on with " + work.name() + " after a restart of Bright"
+		runProps["summary"] = "Goes on with " + work.name() + " after a restart of Mabuchii"
 	}
 	if len(values) > 0 {
 		runProps["values"] = values

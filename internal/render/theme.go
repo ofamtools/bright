@@ -6,11 +6,11 @@ import (
 	oscreen "ofam.dev/o-tui/screen"
 )
 
-// Palette is an alias for ofam.dev/o-tui/screen.Palette; Bright palettes attach
-// brightStatusTable so domain status tokens resolve automatically.
+// Palette is an alias for ofam.dev/o-tui/screen.Palette; Mabuchii palettes attach
+// mabuchiiStatusTable so domain status tokens resolve automatically.
 type Palette = oscreen.Palette
 
-var brightStatusTable = oscreen.NewStatusTable(func(status string) (string, bool) {
+var mabuchiiStatusTable = oscreen.NewStatusTable(func(status string) (string, bool) {
 	spec, ok := domain.LookupStatusIndicator(status)
 	if !ok {
 		return "", false
@@ -19,7 +19,7 @@ var brightStatusTable = oscreen.NewStatusTable(func(status string) (string, bool
 })
 
 func DefaultPalette() Palette {
-	return oscreen.DefaultPalette().WithStatusTable(brightStatusTable)
+	return oscreen.DefaultPalette().WithStatusTable(mabuchiiStatusTable)
 }
 
 // PaletteFromRecord projects a store `theme` record into a live Palette.
@@ -30,7 +30,7 @@ func PaletteFromRecord(rec domain.Record) Palette {
 			props[k] = v
 		}
 	}
-	return oscreen.PaletteFromMap(rec.ID, props).WithStatusTable(brightStatusTable)
+	return oscreen.PaletteFromMap(rec.ID, props).WithStatusTable(mabuchiiStatusTable)
 }
 
 func Hex(s string) vt.Color { return oscreen.Hex(s) }

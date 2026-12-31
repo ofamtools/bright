@@ -18,12 +18,12 @@ func NewID(kind string) string {
 
 func newIDPrefix(kind string) string { return kind[:min(len(kind), 4)] }
 
-// madeID is the form of the IDs that Bright makes: a prefix and at least 8 hex digits, and for
+// madeID is the form of the IDs that Mabuchii makes: a prefix and at least 8 hex digits, and for
 // some a number after them, like "entry-10ce8a853e18b3fd-1".
 var madeID = regexp.MustCompile(`^(.+?)-[0-9a-f]{8,}(-[0-9]+)?$`)
 
 // NamesID reports whether query can only mean one certain record of kind: it is written
-// "kind:id", or has the form of an ID that Bright makes for this kind. Not every kind has the
+// "kind:id", or has the form of an ID that Mabuchii makes for this kind. Not every kind has the
 // prefix of NewID, so those of its records count too. A word such as "pane-list" is no ID.
 func NamesID(kind, query string, records []Record) bool {
 	id, qualified := strings.CutPrefix(strings.ToLower(strings.TrimSpace(query)), strings.ToLower(kind)+":")

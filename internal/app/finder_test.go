@@ -19,7 +19,7 @@ func offered(u *hubUI) bool {
 	return slices.ContainsFunc(u.a.overlayActionItems(u.a.currentFacts()), func(e overlayActionItem) bool { return e.spec.ID == showInFinder })
 }
 
-// shownFile is what Bright says after it showed a file. Only the Finder can select one; on Linux
+// shownFile is what Mabuchii says after it showed a file. Only the Finder can select one; on Linux
 // its folder is opened.
 func shownFile(path string) string {
 	if runtime.GOOS == "darwin" {

@@ -5,8 +5,8 @@ import (
 	"errors"
 )
 
-// Keeper is a page that can hand over where the owner is in it, so that Bright comes back to the
-// same place after an update. What it keeps is read by another version of Bright: name rows by
+// Keeper is a page that can hand over where the owner is in it, so that Mabuchii comes back to the
+// same place after an update. What it keeps is read by another version of Mabuchii: name rows by
 // their record, add fields freely, and never reuse a name for something else.
 type Keeper interface {
 	// Keep is a plain value that becomes JSON, or nil when there is nothing to keep.

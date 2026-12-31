@@ -81,7 +81,7 @@
         "list",
         "everyMinutes"
       ],
-      "description": "Tools that add rows to the System page. A command is a list of words; {id} in it is the ID of the row. Bright runs it without a shell.",
+      "description": "Tools that add rows to the System page. A command is a list of words; {id} in it is the ID of the row. Mabuchii runs it without a shell.",
       "icon": "▤",
       "kind": "system_source",
       "labelProp": "title",
@@ -178,7 +178,7 @@
   "settings": {
     "system.keep_paths": {
       "category": "system",
-      "description": "Nothing in these folders is ever offered to be freed, also not through a link. Separated by commas. When it is empty or has something that is no folder, Bright frees nothing at all. /Volumes/yaba is always kept.",
+      "description": "Nothing in these folders is ever offered to be freed, also not through a link. Separated by commas. When it is empty or has something that is no folder, Mabuchii frees nothing at all. /Volumes/yaba is always kept.",
       "pages": [
         "system"
       ],
@@ -228,7 +228,7 @@
     },
     "system.stop_wait_seconds": {
       "category": "system",
-      "description": "How long a program has to end after it was asked, before Bright offers to end it by force.",
+      "description": "How long a program has to end after it was asked, before Mabuchii offers to end it by force.",
       "pages": [
         "system"
       ],

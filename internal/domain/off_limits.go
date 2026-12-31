@@ -133,7 +133,7 @@ func AsOffLimits(err error) error {
 
 // OffLimitsWhere says where the list is changed.
 func OffLimitsWhere(entry string) string {
-	return "Change it on Config › Settings › Off Limits, or with: bright offlimits remove --entry " + shellWord(entry)
+	return "Change it on Config › Settings › Off Limits, or with: mabu offlimits remove --entry " + shellWord(entry)
 }
 
 func shellWord(text string) string {
@@ -191,12 +191,12 @@ func (l OffLimits) NotKnown(start ProgramStart) string {
 			continue
 		}
 		if len(use.models) == 0 {
-			return "Bright cannot tell which model " + useName(use) + " will use. Off limits here: " + strings.Join(open, ", ")
+			return "Mabuchii cannot tell which model " + useName(use) + " will use. Off limits here: " + strings.Join(open, ", ")
 		}
 		for _, m := range use.models {
 			for _, e := range open {
 				if _, name, _ := strings.Cut(e, ":"); len(modelWords(m)) == 1 && len(modelWords(name)) > 1 && slices.Contains(modelWords(name), modelWords(m)[0]) {
-					return "Bright cannot tell whether the model " + m + " of " + useName(use) + " is " + name + ", which is off limits here"
+					return "Mabuchii cannot tell whether the model " + m + " of " + useName(use) + " is " + name + ", which is off limits here"
 				}
 			}
 		}
@@ -295,7 +295,7 @@ func (l OffLimits) blocks(use programUse) (entry, why string) {
 			case OnlineYes:
 				return e, ": only what runs on this machine itself may start"
 			case "":
-				return e, ", and Bright cannot tell that this runs on this machine itself. If it does, set “online” to “no” in its model profile or program record"
+				return e, ", and Mabuchii cannot tell that this runs on this machine itself. If it does, set “online” to “no” in its model profile or program record"
 			}
 			continue
 		}
@@ -471,7 +471,7 @@ const (
 	offLimitsNoteRest = ". Do not start any of these, also not as your own helpers or from a shell.]"
 )
 
-// Note is what an agent is told, in brackets like all that Bright adds to a text. It is empty
+// Note is what an agent is told, in brackets like all that Mabuchii adds to a text. It is empty
 // when nothing is off limits.
 func (l OffLimits) Note() string {
 	if l.Empty() {
@@ -531,7 +531,7 @@ func (l OffLimits) FactsMissing(rec Record) []string {
 	return out
 }
 
-// Knows is true for an entry that blocks something that Bright has a record of.
+// Knows is true for an entry that blocks something that Mabuchii has a record of.
 func (l OffLimits) Knows(entry string) bool {
 	one := OffLimits{entries: []string{entry}, programs: l.programs, models: l.models}
 	if entry == OffLimitsOnline || slices.ContainsFunc(l.Known(), func(k string) bool { return strings.EqualFold(k, entry) }) {

@@ -101,7 +101,7 @@ func TestMessageThatWaitedForWorkWithoutAMessage(t *testing.T) {
 	c.answers("I sent somebody.\n\n---\n*Continued*\n\nFour boats.", "Nine ducks.")
 }
 
-// Of the messages that the agent took in during one run the last has the answer, also when Bright
+// Of the messages that the agent took in during one run the last has the answer, also when Mabuchii
 // missed the stop. A message that the person took back has none, and says so.
 func TestMessagesOfOneRunAndOneTakenBack(t *testing.T) {
 	for _, missed := range []bool{false, true} {

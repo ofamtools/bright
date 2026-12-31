@@ -20,10 +20,10 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <nav><a href="#rule">The rule</a><a href="#nouns">Two nouns</a><a href="#move">The move</a><a href="#decisions">Decisions page</a><a href="#mine">My questions page</a><a href="#keys">Keys</a><a href="#settings">Settings</a><a href="#code">Code</a></nav>
 
 <h2 id="rule">The rule</h2>
-<div class="scroll"><table><tr><th>What it is</th><th>How Bright knows</th><th>Needs you</th></tr>
-<tr><td>Decision</td><td>An agent asked it through Bright, or its question tool did</td><td class="o">while it is open</td></tr>
+<div class="scroll"><table><tr><th>What it is</th><th>How Mabuchii knows</th><th>Needs you</th></tr>
+<tr><td>Decision</td><td>An agent asked it through Mabuchii, or its question tool did</td><td class="o">while it is open</td></tr>
 <tr><td>Your question</td><td>Any mark that says it comes from you: direction, kind or tag. One such mark is enough</td><td class="d">never</td></tr>
-<tr><td>Read off the screen</td><td>Bright saw a line in a terminal that looks like a question. Nobody saved it on purpose</td><td class="d">never</td></tr></table></div>
+<tr><td>Read off the screen</td><td>Mabuchii saw a line in a terminal that looks like a question. Nobody saved it on purpose</td><td class="d">never</td></tr></table></div>
 <p>The rule is in one file, <code>internal/domain/asks.go</code>. The top bar, Tasks, By pane, Focus, Feed, Today, the reports, the replay box and the web page all ask it. Before, eleven places had a rule of their own.</p>
 <p>On the owner's database this takes the badge from 71 to 7.</p>
 
@@ -44,7 +44,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <li><b>Move</b><span>Each decision changes its kind from <code>question</code> to <code>decision</code> and keeps its ID, dates, tags, stars and groups. All its links move with it in the same transaction.</span></li>
 <li><b>Old names</b><span><code>question:ID</code> of a moved record still opens it, and <code>question.ask</code>, <code>answer</code>, <code>answer_batch</code>, <code>submit_batch</code> and <code>dismiss</code> work on both.</span></li>
 </ol>
-<p>Both steps look only at records that still need them, so a second run changes nothing. An older Bright that writes a decision as a question is put right at the next start.</p>
+<p>Both steps look only at records that still need them, so a second run changes nothing. An older Mabuchii that writes a decision as a question is put right at the next start.</p>
 
 <h2 id="decisions">Decisions page</h2>
 <pre>

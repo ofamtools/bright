@@ -103,7 +103,7 @@ func EnsureRunningWithExe(dbPath, sockPath, exePath string) (*Client, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		_ = logFile.Close()
-		return nil, fmt.Errorf("spawn bright daemon (%s): %w", exePath, err)
+		return nil, fmt.Errorf("spawn mabuchii daemon (%s): %w", exePath, err)
 	}
 	_ = logFile.Close()
 	ended := make(chan struct{})
@@ -121,11 +121,11 @@ func EnsureRunningWithExe(dbPath, sockPath, exePath string) (*Client, error) {
 			if c, err := Dial(sockPath); err == nil { // another one was first
 				return c, nil
 			}
-			return nil, fmt.Errorf("the bright daemon ended at once; %s says why", LogPath(sockPath))
+			return nil, fmt.Errorf("the mabuchii daemon ended at once; %s says why", LogPath(sockPath))
 		case <-time.After(35 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("the bright daemon does not answer after %s: %w", startWithin, derr)
+			return nil, fmt.Errorf("the mabuchii daemon does not answer after %s: %w", startWithin, derr)
 		}
 	}
 }
@@ -600,7 +600,7 @@ func discard(handoffPath string, files []*os.File) {
 
 func (s *Server) refuse(reason error) string {
 	text := notUpgraded(reason)
-	fmt.Fprintln(os.Stderr, "bright daemon:", text)
+	fmt.Fprintln(os.Stderr, "mabuchii daemon:", text)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.notUpgraded = text
@@ -615,7 +615,7 @@ const holdWithin = time.Second
 func (s *Server) lastHandoff(firstPath string, firstFiles []*os.File) (string, []*os.File) {
 	path, files, _, err := s.ExportHandoff()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "bright daemon: the upgrade uses an older picture of the panes: %v\n", err)
+		fmt.Fprintf(os.Stderr, "mabuchii daemon: the upgrade uses an older picture of the panes: %v\n", err)
 		return firstPath, firstFiles
 	}
 	discard(firstPath, firstFiles)
@@ -628,7 +628,7 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 	s.stopWork()
 	s.mux.StopMonitorOnly()
 	if late := s.mux.HoldOutput(holdWithin); late > 0 {
-		fmt.Fprintf(os.Stderr, "bright daemon: %d panes are still read, some of their output can be lost\n", late)
+		fmt.Fprintf(os.Stderr, "mabuchii daemon: %d panes are still read, some of their output can be lost\n", late)
 	}
 	handoffPath, keepFiles = s.lastHandoff(handoffPath, keepFiles)
 
@@ -698,7 +698,7 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 
 // fail keeps what the Server that follows in this process needs. The first file is the socket.
 func (s *Server) fail(reason error, files []*os.File) {
-	fmt.Fprintf(os.Stderr, "bright daemon: the exec of the upgrade failed: %v\n", reason)
+	fmt.Fprintf(os.Stderr, "mabuchii daemon: the exec of the upgrade failed: %v\n", reason)
 	var ln net.Listener
 	if len(files) > 0 {
 		ln, _ = net.FileListener(files[0])

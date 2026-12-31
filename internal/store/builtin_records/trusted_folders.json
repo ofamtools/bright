@@ -6,7 +6,7 @@
       "valueType": "bool",
       "category": "agents",
       "pages": ["agents", "projects", "files", "system"],
-      "description": "Before Claude Code, Codex or Antigravity starts in a worktree, write that folder to the program's own list of trusted folders, so that it does not stop to ask. Only when the program trusts the main folder of the repo already. Trusted Folders lists what was written; it is taken off again when Bright removes the worktree. Off: nothing is written, and the program asks."
+      "description": "Before Claude Code, Codex or Antigravity starts in a worktree, write that folder to the program's own list of trusted folders, so that it does not stop to ask. Only when the program trusts the main folder of the repo already. Trusted Folders lists what was written; it is taken off again when Mabuchii removes the worktree. Off: nothing is written, and the program asks."
     },
     "agent.trust_folders": {
       "title": "Pre-Spawn Trusted Folders Scope",
@@ -15,7 +15,7 @@
       "options": ["off", "worktrees", "projects", "all"],
       "category": "agents",
       "pages": ["agents", "projects", "files", "system"],
-      "description": "Controls which folders Bright pre-trusts in Claude Code, Codex, and Antigravity configs before starting a pane so agents do not stop at 'Trust this folder?'. worktrees: only linked worktrees of already-trusted repos; projects: linked worktrees plus configured Bright project, dir, and repo folders; all: any non-home spawned folder; off: disable pre-spawn folder trust."
+      "description": "Controls which folders Mabuchii pre-trusts in Claude Code, Codex, and Antigravity configs before starting a pane so agents do not stop at 'Trust this folder?'. worktrees: only linked worktrees of already-trusted repos; projects: linked worktrees plus configured Mabuchii project, dir, and repo folders; all: any non-home spawned folder; off: disable pre-spawn folder trust."
     }
   },
   "nouns": [
@@ -25,7 +25,7 @@
       "plural": "Trusted Folders",
       "icon": "⚿",
       "color": "emerald",
-      "description": "Folders that Bright wrote to the list of trusted folders of a program, so that it does not ask there. What the owner trusted is not here.",
+      "description": "Folders that Mabuchii wrote to the list of trusted folders of a program, so that it does not ask there. What the owner trusted is not here.",
       "columns": ["title", "state", "program", "folder"],
       "properties": [
         {"name": "title", "type": "string"},
@@ -35,7 +35,7 @@
         {"name": "folder", "type": "dir"},
         {"name": "file", "label": "Written To", "type": "file", "description": "The file in which the program keeps its list"},
         {"name": "repoFolder", "label": "Main Folder", "type": "dir", "description": "The program trusts this folder already"},
-        {"name": "worktreePath", "label": "Worktree Folder", "type": "dir", "description": "When Bright removes it, the folder is taken off the list"},
+        {"name": "worktreePath", "label": "Worktree Folder", "type": "dir", "description": "When Mabuchii removes it, the folder is taken off the list"},
         {"name": "worktreeId", "type": "ref", "targetKind": "worktree"},
         {"name": "before", "label": "There Before", "type": "enum", "options": ["no_entry", "no_answer", "not_trusted"], "default": "no_entry", "description": "What the list said of this folder before. Taking it off brings that back"},
         {"name": "addedAt", "label": "Added", "type": "datetime"},

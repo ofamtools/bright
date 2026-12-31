@@ -1,6 +1,6 @@
 // Package noise is the page for what other people want from the owner: the noise goes in, and
 // what matters stands out. A row is a domain.Want from any source; reviews of pull requests are
-// the first. Its second tab shows every read that Bright made of those sources by itself. The
+// the first. Its second tab shows every read that Mabuchii made of those sources by itself. The
 // title of the page is a setting. How it looks is in view.json.
 package noise
 

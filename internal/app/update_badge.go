@@ -21,7 +21,7 @@ const (
 	// brandCell is how much of the loop one cell of the name shows: over its 8 cells, three of
 	// the five colours are in sight.
 	brandCell = 0.05
-	// watchGap is how often Bright looks whether the installed program is another one.
+	// watchGap is how often Mabuchii looks whether the installed program is another one.
 	watchGap = 3 * time.Second
 	// watchTries is how often it asks a program that does not tell its version.
 	watchTries = 3
@@ -177,7 +177,7 @@ func signOfProgram(path string) programSign {
 	return programSign{path: path, size: info.Size(), at: info.ModTime()}
 }
 
-// updateWatch notices that another Bright was installed, or that the daemon took over.
+// updateWatch notices that another Mabuchii was installed, or that the daemon took over.
 type updateWatch struct {
 	mu    sync.Mutex
 	find  func() (string, error)
@@ -233,7 +233,7 @@ func (w *updateWatch) again() bool {
 	return w.tries <= watchTries
 }
 
-// watchUpdates looks every few seconds, beside the drawing, whether there is another Bright.
+// watchUpdates looks every few seconds, beside the drawing, whether there is another Mabuchii.
 // Only then it asks for the versions, which is what draws the window again.
 func (a *App) watchUpdates(now time.Time) {
 	if !a.updates.start(now) {

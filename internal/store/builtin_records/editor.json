@@ -22,7 +22,7 @@
     },
     "editor.vim_keys": {
       "category": "input",
-      "description": "In the text of a file, : opens Vim's command line and ; and , repeat f and t. Off: these keys do what they do everywhere in Bright.",
+      "description": "In the text of a file, : opens Vim's command line and ; and , repeat f and t. Off: these keys do what they do everywhere in Mabuchii.",
       "pages": [
         "editor"
       ],

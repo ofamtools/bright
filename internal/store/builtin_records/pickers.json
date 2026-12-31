@@ -6,7 +6,7 @@
       "plural": "Pickers",
       "icon": "⌕",
       "color": "cyan",
-      "description": "The choice lists of Bright: how each one starts (typing in its filter or in normal mode), how it groups its rows, and what it lists. Make your own for a noun, and it shows in the hub of that noun.",
+      "description": "The choice lists of Mabuchii: how each one starts (typing in its filter or in normal mode), how it groups its rows, and what it lists. Make your own for a noun, and it shows in the hub of that noun.",
       "minorMode": "minor.picker",
       "showInDotBar": "never",
       "columns": [

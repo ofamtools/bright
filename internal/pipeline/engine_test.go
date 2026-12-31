@@ -296,7 +296,7 @@ func TestPipelineEnvVarsAndSignalStepCompletion(t *testing.T) {
 	default:
 	}
 
-	// Now submit the valid signal (same write performed by MCP `pipeline.complete_step` / CLI `bright pipeline complete_step`).
+	// Now submit the valid signal (same write performed by MCP `pipeline.complete_step` / CLI `mabu pipeline complete_step`).
 	_, _ = st.Upsert(ctx, "step_signal", StepSignalID(runID, "st-env"), map[string]any{
 		"runId": runID, "stepId": "st-env", "paneId": paneID, "token": stepToken, "status": "passed", "summary": "SPEC_VERIFIED_OK",
 	})

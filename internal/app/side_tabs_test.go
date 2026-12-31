@@ -236,7 +236,7 @@ func TestStepPageFollowsThePlaceOfTheTabs(t *testing.T) {
 		u.set("setting", domain.TabsPlaceSetting, "value", place)
 		u.screen()
 		u.press("g", "9", "]")
-		for range len(domain.MorePages()) { // the pages of Bright without a number
+		for range len(domain.MorePages()) { // the pages of Mabuchii without a number
 			if u.a.ui.onPage(pageCustom) {
 				break
 			}

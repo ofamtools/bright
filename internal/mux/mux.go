@@ -1,4 +1,4 @@
-// Package mux adapts ofam.dev/o-term/mux with Bright pane environment variables
+// Package mux adapts ofam.dev/o-term/mux with Mabuchii pane environment variables
 // and domain.Record harness construction.
 package mux
 
@@ -43,14 +43,14 @@ type (
 	StyledPaneHistory = omux.StyledPaneHistory
 )
 
-// New creates a new Multiplexer pre-wired with Bright's pane environment variables.
+// New creates a new Multiplexer pre-wired with Mabuchii's pane environment variables.
 func New(onDirty func(paneID string)) *Multiplexer {
 	m := omux.New(onDirty)
-	m.SetSpawnEnv(brightSpawnEnv)
+	m.SetSpawnEnv(mabuchiiSpawnEnv)
 	return m
 }
 
-func brightSpawnEnv(opts SpawnOptions, _ []string) []string {
+func mabuchiiSpawnEnv(opts SpawnOptions, _ []string) []string {
 	extra := []string{
 		"MAB_PANE_ID=" + opts.ID,
 		"MAB_TASK_ID=" + opts.TaskID,

@@ -29,7 +29,7 @@
 <tr><td><a href="#compare"><code>internal/domain/release.go</code></a></td><td><code>Builtins</code>, <code>Release</code>, <code>CompareBuiltins</code></td><td><span class="b">PURE</span></td></tr>
 <tr><td><a href="#compare"><code>internal/store/builtins.go</code></a></td><td><code>Builtins</code> (seeds a database in memory), <code>Default</code></td><td><span class="b">CROSS-SUBSYSTEM</span> catalog</td></tr>
 <tr><td><a href="#compare"><code>internal/buildinfo/releases.go</code></a></td><td><code>Release</code>, <code>StoreRelease</code></td><td><span class="b">CROSS-SUBSYSTEM</span> domain, files</td></tr>
-<tr><td><a href="#compare"><code>cmd/bright/release.go</code></a></td><td><code>bright release compare</code></td><td><span class="b">CROSS-SUBSYSTEM</span></td></tr>
+<tr><td><a href="#compare"><code>cmd/bright/release.go</code></a></td><td><code>mabu release compare</code></td><td><span class="b">CROSS-SUBSYSTEM</span></td></tr>
 <tr><td><a href="#value"><code>internal/domain/value_view.go</code></a></td><td><code>ValueSpec</code>, <code>ViewValue</code>, <code>MergeList</code></td><td><span class="b">PURE</span></td></tr>
 <tr><td><a href="#value"><code>internal/page/value</code></a></td><td><code>OfSetting</code>, <code>Draw</code></td><td>release page and Config</td></tr>
 <tr><td><a href="#page"><code>internal/page/keybind</code></a></td><td><code>Rebind</code>, <code>Bind</code>, <code>Toggle</code></td><td>release page and Nouns</td></tr>
@@ -38,7 +38,7 @@
 </table>
 
 <h2 id="compare">1. The sections come from comparing</h2>
-<p><code>bright release compare --version vX</code> seeds a database in memory, lists what comes with this build (bindings, settings, actions, pages, nouns), compares it with <code>builtins.json</code> and writes two files in <code>internal/buildinfo</code>. It opens no other database and needs no git.</p>
+<p><code>mabu release compare --version vX</code> seeds a database in memory, lists what comes with this build (bindings, settings, actions, pages, nouns), compares it with <code>builtins.json</code> and writes two files in <code>internal/buildinfo</code>. It opens no other database and needs no git.</p>
 <table>
 <tr><th>File</th><th>Holds</th><th>In the build</th></tr>
 <tr><td><code>releases.json</code></td><td>what each release added, changed and removed, newest first</td><td>yes</td></tr>

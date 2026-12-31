@@ -11,10 +11,10 @@ type Glyph struct {
 // Categories is the ordered tab list for browsing glyphs.
 var Categories = []string{"All", "Shapes", "Status", "Navigation", "Code & Dev", "Objects"}
 
-// Known is Bright's curated table of icons and symbols (all built-in noun/page icons
+// Known is Mabuchii's curated table of icons and symbols (all built-in noun/page icons
 // plus clean geometric, status, navigation, dev, and object symbols).
 var Known = []Glyph{
-	// Shapes (Bright core noun icons & geometric markers)
+	// Shapes (Mabuchii core noun icons & geometric markers)
 	{Symbol: "◈", Name: "diamond-dot", Category: "Shapes", Keywords: "project noun topic core"},
 	{Symbol: "◆", Name: "diamond", Category: "Shapes", Keywords: "task record gem"},
 	{Symbol: "◇", Name: "diamond-open", Category: "Shapes", Keywords: "show milestone hollow"},

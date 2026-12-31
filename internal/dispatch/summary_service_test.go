@@ -48,7 +48,7 @@ func TestSummaryLaneScopeAndRefreshAction(t *testing.T) {
 	setSummarySetting(t, st, "summary.mode", "heuristic")
 	setSummarySetting(t, st, "summary.auto_tag", true)
 
-	proj, _ := st.Create(ctx, "project", "proj-lane", map[string]any{"title": "Bright"})
+	proj, _ := st.Create(ctx, "project", "proj-lane", map[string]any{"title": "Mabuchii"})
 	tk, _ := st.Create(ctx, "task", "task-lane", map[string]any{"title": "Lane Summarizer", "projectId": proj.ID, "status": "in_progress"})
 	lane, _ := st.Create(ctx, "lane", "lane-1", map[string]any{
 		"title": "Wave 5 Auto-Tagger", "laneStatus": "running", "wave": "5", "branch": "feat/lane-sum", "projectId": proj.ID,

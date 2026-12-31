@@ -283,7 +283,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			StartWebShare(ttlMinutes int, password, provider string) (webshare.Status, error)
 		})
 		if !ok {
-			return Result{}, true, errors.New("web share tunnel requires the Bright daemon")
+			return Result{}, true, errors.New("web share tunnel requires the Mabuchii daemon")
 		}
 		st, err := starter.StartWebShare(intArg(args, "ttlMinutes"), strArg(args, "password"), strArg(args, "provider"))
 		if err != nil {
@@ -303,7 +303,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			StopWebShare() (webshare.Status, error)
 		})
 		if !ok {
-			return Result{}, true, errors.New("web share tunnel requires the Bright daemon")
+			return Result{}, true, errors.New("web share tunnel requires the Mabuchii daemon")
 		}
 		st, err := stopper.StopWebShare()
 		if err != nil {

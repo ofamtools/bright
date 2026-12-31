@@ -91,7 +91,7 @@ func (u *usageRefresher) run(
 			continue
 		}
 		if err := refreshFn(ctx); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-			fmt.Fprintf(os.Stderr, "bright daemon: usage auto-refresh: %v\n", err)
+			fmt.Fprintf(os.Stderr, "mabuchii daemon: usage auto-refresh: %v\n", err)
 		}
 		wait = interval
 	}

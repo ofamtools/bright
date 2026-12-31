@@ -10,7 +10,7 @@
 
 ## Executive Summary & Design Philosophy
 
-Build **one** universal, reusable, data-driven **Dots** component for `bright` — inspired by `mtm-v2/app/shell/dot.go` and `matomeru/views/lane_strip.go` — that renders any record's linked neighborhood (ref properties + live relation edges + live mux panes) as a compact, focusable horizontal strip of 3-cell status-colored blocks (`" " + glyph + " "`), with keyboard focus (`,` / `.`), deep-link navigation (`enter` / `g d`), Dot-scoped contextual actions (`;`), clean `esc` unwind, and full 5-surface parity (Keymap, Command Palette, `?` Help, CLI `bright dot <verb>`, MCP JSON-RPC `tools/list` + `tools/call`).
+Build **one** universal, reusable, data-driven **Dots** component for `mabu` — inspired by `mtm-v2/app/shell/dot.go` and `matomeru/views/lane_strip.go` — that renders any record's linked neighborhood (ref properties + live relation edges + live mux panes) as a compact, focusable horizontal strip of 3-cell status-colored blocks (`" " + glyph + " "`), with keyboard focus (`,` / `.`), deep-link navigation (`enter` / `g d`), Dot-scoped contextual actions (`;`), clean `esc` unwind, and full 5-surface parity (Keymap, Command Palette, `?` Help, CLI `mabu dot <verb>`, MCP JSON-RPC `tools/list` + `tools/call`).
 
 ### Constitutional Laws & Architectural Standing Gates
 1. **Single-System / Reuse-First:** One shared pure resolution pipeline (`domain.BuildDotSpecs`), one pure cell-grid renderer (`render.DrawDotStrip` + `render.DrawDotDetail`), one strictly encapsulated focus controller (`app.DotStrip`), and one 1-line integration helper (`(*App).drawRecordDotStrip`) reused across every surface (Inspector, `[2] Feed`, `[4] Tasks`, `[9] Show`, and any future page such as the upcoming `task-06f1cb45` Tasks page rebuild).
@@ -327,7 +327,7 @@ All helpers call `a.ui.dots` exclusively via `DotStrip` methods:
 
 ### 4.1 6 First-Class Catalog Actions (`internal/catalog/builtins.go`)
 
-All 6 actions live in `BuiltinActions()` -> 100% automatic 5-surface parity (Keymap, `:`, `?`, CLI `bright dot <verb>`, MCP `tools/list` + `tools/call`):
+All 6 actions live in `BuiltinActions()` -> 100% automatic 5-surface parity (Keymap, `:`, `?`, CLI `mabu dot <verb>`, MCP `tools/list` + `tools/call`):
 
 | Action ID | Noun | Verb | Mode | DefaultKey | When | Params (`ref` annotated!) | Headless CLI/MCP Behavior |
 |---|---|---|---|---|---|---|---|
@@ -351,7 +351,7 @@ Add to `bindingJSON`:
 ### 4.3 Headless Dispatcher (`internal/dispatch/handlers_dots.go` + `internal/dispatch/handlers.go`)
 
 - Route `case "dot.list", "dot.next", "dot.prev", "dot.open", "dot.clear", "dot.cycle_style":` in `handlers.go` -> `d.dispatchDotAction(ctx, actionID, args)`.
-- Note: `dot.cycle_style` mutates `setting:ui.dot_style` in the store directly in `dispatchDotAction` (not swallowed as UI-only!) so `u` (`record.undo`), CLI `bright dot cycle_style`, MCP `dot.cycle_style`, and TUI `g D` share one atomic code path!
+- Note: `dot.cycle_style` mutates `setting:ui.dot_style` in the store directly in `dispatchDotAction` (not swallowed as UI-only!) so `u` (`record.undo`), CLI `mabu dot cycle_style`, MCP `dot.cycle_style`, and TUI `g D` share one atomic code path!
 - `dot.next`, `dot.prev`, `dot.clear`, and TUI-mode `dot.open` (when `uiHook != nil`) route through `uiHook` when attached; `dot.open` with explicit `kind`+`id` works headlessly without a TUI.
 
 ### 4.4 Complete TUI Wiring Map

@@ -1,4 +1,4 @@
-// Package declarative adapts ofam.dev/o-tui/host to Bright's page.Snapshot,
+// Package declarative adapts ofam.dev/o-tui/host to Mabuchii's page.Snapshot,
 // page.Intent, page.Effect, domain.Record, and indicator metadata.
 package declarative
 
@@ -103,18 +103,18 @@ type Spec struct {
 	Scope             string
 }
 
-// Host is the state of one declarative Bright page, delegating layout, scrolling,
+// Host is the state of one declarative Mabuchii page, delegating layout, scrolling,
 // folding, hit zones, and persistence to ofam.dev/o-tui/host.
 type Host struct {
 	core    *host.Host
 	records []domain.Record
 }
 
-type brightSnapshot struct {
+type mabuchiiSnapshot struct {
 	snap page.Snapshot
 }
 
-func (b brightSnapshot) ScrollPastEnd() bool {
+func (b mabuchiiSnapshot) ScrollPastEnd() bool {
 	return b.snap == nil || b.snap.Flag(domain.ScrollPastEndSetting, true)
 }
 
@@ -122,11 +122,11 @@ func wrapSnap(s page.Snapshot) host.Snapshot {
 	if s == nil {
 		return nil
 	}
-	return brightSnapshot{snap: s}
+	return mabuchiiSnapshot{snap: s}
 }
 
 func unwrapSnap(s host.Snapshot) page.Snapshot {
-	if b, ok := s.(brightSnapshot); ok {
+	if b, ok := s.(mabuchiiSnapshot); ok {
 		return b.snap
 	}
 	return nil

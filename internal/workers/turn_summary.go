@@ -74,7 +74,7 @@ func (t *TurnSummarizer) run(delay time.Duration) {
 }
 
 // Round summarizes at most one turn, and says whether it did. Those that somebody asked for come
-// first, also when Bright makes none by itself.
+// first, also when Mabuchii makes none by itself.
 func (t *TurnSummarizer) Round(ctx context.Context, now time.Time) (bool, error) {
 	cfg := LoadSummaryConfig(ctx, t.store)
 	if cfg.Mode == domain.SummaryModeOff || now.Before(t.rests) {

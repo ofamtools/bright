@@ -95,7 +95,7 @@ func TestAboutShowsWhatAnUpdateBringsOverTheWhatsNewList(t *testing.T) {
 	}
 }
 
-// Bright can install a version before any daemon has made its records.
+// Mabuchii can install a version before any daemon has made its records.
 func TestAboutAsksTheInstalledProgramForItsChanges(t *testing.T) {
 	u := newHub(t, 132, 40)
 	run := runningRelease(t, "v9.0.0")

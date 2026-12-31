@@ -81,7 +81,7 @@
       "plural": "AI Calls",
       "icon": "✧",
       "color": "muted",
-      "description": "A call of a model that Bright made itself.",
+      "description": "A call of a model that Mabuchii made itself.",
       "columns": ["title", "state", "model", "startedAt"],
       "properties": [
         {"name": "title", "label": "Title", "type": "string"},
@@ -121,7 +121,7 @@
     "at": "started_at",
     "title": "COALESCE(NULLIF(name, ''), NULLIF(about, ''), kind)",
     "columns": {"callKind": "kind"},
-    "writer": "is written only by Bright when it calls a model"
+    "writer": "is written only by Mabuchii when it calls a model"
   },
   {
     "noun": {
@@ -151,7 +151,7 @@
     "id": "rowid",
     "at": "called_at",
     "title": "COALESCE(NULLIF(summary, ''), result)",
-    "writer": "is written only by Bright when it summarizes a turn"
+    "writer": "is written only by Mabuchii when it summarizes a turn"
   },
   {
     "noun": {
@@ -175,7 +175,7 @@
     "id": "turn_id",
     "at": "sorted_at",
     "title": "state || ' ' || turn_id",
-    "writer": "is written only by Bright when it sorts turns by topic"
+    "writer": "is written only by Mabuchii when it sorts turns by topic"
   },
   {
     "noun": {
@@ -198,7 +198,7 @@
     "id": "rowid",
     "at": "called_at",
     "title": "turns || ' turns'",
-    "writer": "is written only by Bright when it sorts turns by topic"
+    "writer": "is written only by Mabuchii when it sorts turns by topic"
   },
   {
     "noun": {
@@ -207,7 +207,7 @@
       "plural": "Source Details",
       "icon": "▤",
       "color": "muted",
-      "description": "What Bright read last of one thing elsewhere, such as a pull request.",
+      "description": "What Mabuchii read last of one thing elsewhere, such as a pull request.",
       "columns": ["title", "source", "at"],
       "properties": [
         {"name": "title", "label": "Title", "type": "string"},
@@ -233,7 +233,7 @@
       "plural": "History Runs",
       "icon": "⌫",
       "color": "muted",
-      "description": "One time that Bright counted or removed old steps of the history.",
+      "description": "One time that Mabuchii counted or removed old steps of the history.",
       "columns": ["title", "removes", "entries", "startedAt"],
       "properties": [
         {"name": "title", "label": "Title", "type": "string"},
@@ -273,7 +273,7 @@
       "plural": "Source Reads",
       "icon": "↻",
       "color": "muted",
-      "description": "One time that Bright read a source such as GitHub by itself.",
+      "description": "One time that Mabuchii read a source such as GitHub by itself.",
       "columns": ["title", "account", "items", "at"],
       "properties": [
         {"name": "title", "label": "Title", "type": "string"},
@@ -325,6 +325,6 @@
     "at": "ran_at",
     "title": "action_id || iif(message = '', '', ' · ' || message)",
     "columns": {"args": "args_json"},
-    "writer": "is written only by Bright when an action is called"
+    "writer": "is written only by Mabuchii when an action is called"
   }
 ]

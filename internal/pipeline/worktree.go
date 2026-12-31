@@ -204,7 +204,7 @@ func AutoWorktreePath(repoRoot, runID, branch string) string {
 }
 
 // makeWorktree begins at the newest main branch of the remote, as far as that can be had. repo is
-// what Bright knows of the repo, and can be empty.
+// what Mabuchii knows of the repo, and can be empty.
 func makeWorktree(ctx context.Context, repo domain.Record, repoRoot, wtPath, branch string) (gitwork.Begin, error) {
 	if err := os.MkdirAll(filepath.Dir(wtPath), 0o755); err != nil {
 		return gitwork.Begin{}, err
@@ -221,7 +221,7 @@ type AutoWorktreeOutcome struct {
 	RepoID       string
 	Branch       string
 	Created      bool
-	Began        gitwork.Begin // empty when Bright did not make the worktree itself
+	Began        gitwork.Begin // empty when Mabuchii did not make the worktree itself
 	AlreadyInWT  bool
 }
 

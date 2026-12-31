@@ -33,7 +33,7 @@ func IsCoreProperty(name string) bool {
 	return name == "id" || name == "kind" || name == "createdAt" || name == "updatedAt"
 }
 
-// Record is an immutable snapshot of any entity stored in bright.
+// Record is an immutable snapshot of any entity stored in mabuchii.
 // Every record — whether task, pane, turn, pr, slack_message, video, link,
 // noun, binding, mode, theme, setting, or user-created type — uses this exact shape.
 type Record struct {

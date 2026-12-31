@@ -795,7 +795,7 @@
   {"id":"bind.prs.sort","key":"s","mode":"minor.page.prs","action":"ui.page.command","label":"sort","args":{"command":"sort"},"priority":50},
   {"id":"bind.prs.reverse","key":"S","mode":"minor.page.prs","action":"ui.page.command","label":"reverse sort","args":{"command":"reverse"},"priority":50},
   {"id":"bind.prs.mark","key":"space","mode":"minor.page.prs","action":"ui.page.command","label":"mark","args":{"command":"mark"},"priority":50},
-  {"id":"bind.prs.archive","key":"d","mode":"minor.page.prs","action":"ui.page.command","label":"archive in Bright","args":{"command":"archive"},"priority":50},
+  {"id":"bind.prs.archive","key":"d","mode":"minor.page.prs","action":"ui.page.command","label":"archive in Mabuchii","args":{"command":"archive"},"priority":50},
   {"id":"bind.prs.snooze","key":"z","mode":"minor.page.prs","action":"ui.page.command","label":"snooze","when":"focusedKind==pr","args":{"command":"snooze"},"priority":50},
   {"id":"bind.data.nouns.enter","key":"enter","mode":"minor.page.data.nouns","action":"ui.page.command","label":"to the table","args":{"command":"table"},"priority":55},
   {"id":"bind.extension_page.restart","key":"r","mode":"minor.page.extension_page","action":"ui.page.command","label":"restart tool","args":{"command":"restart"},"priority":50},

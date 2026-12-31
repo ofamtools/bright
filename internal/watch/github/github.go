@@ -1,4 +1,4 @@
-// Package github adapts ofam.dev/o-agentkit/github to Bright's watch.Source and watch.Detailer.
+// Package github adapts ofam.dev/o-agentkit/github to Mabuchii's watch.Source and watch.Detailer.
 package github
 
 import (
@@ -23,14 +23,14 @@ func New() *Source { return NewWithConfig(nil) }
 // before AllowExec.
 func NewWithConfig(cfg func(context.Context) ghcli.Config) *Source {
 	inner := kitgh.NewWithConfig(cfg)
-	inner.SetUserAgent("bright")
+	inner.SetUserAgent("mabuchii")
 	return &Source{inner: inner}
 }
 
 // NewWith is a Source for tests: another address, and logins and tokens that are made up.
 func NewWith(url string, logins func() ([]string, error), token func(context.Context, string) (string, error)) *Source {
 	inner := kitgh.NewWith(url, logins, token)
-	inner.SetUserAgent("bright")
+	inner.SetUserAgent("mabuchii")
 	return &Source{inner: inner}
 }
 

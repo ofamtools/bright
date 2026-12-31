@@ -105,7 +105,7 @@ type Engine struct {
 	alone           bool              // there can be other programs that run pipelines too
 	cleanups        timedCleanups
 	stopping        bool
-	quit            chan struct{} // closed when Bright stops
+	quit            chan struct{} // closed when Mabuchii stops
 	runs            sync.WaitGroup
 }
 

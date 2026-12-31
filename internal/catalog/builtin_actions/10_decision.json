@@ -18,7 +18,7 @@
         {
           "name": "details",
           "type": "string",
-          "description": "Markdown: a short explanation of what you ask and in what context, and what each option means. Write files and URLs as [label](URL); for a local path take the URL that bright web url \u003cpath\u003e prints"
+          "description": "Markdown: a short explanation of what you ask and in what context, and what each option means. Write files and URLs as [label](URL); for a local path take the URL that mabu web url \u003cpath\u003e prints"
         },
         {
           "multiple": true,

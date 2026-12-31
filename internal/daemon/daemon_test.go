@@ -78,12 +78,12 @@ func TestDaemonSurvivesClientDetachAndReattach(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	// Client 1 detaches (simulating `ctrl+q` quitting bright TUI!) — pane MUST remain alive!
+	// Client 1 detaches (simulating `ctrl+q` quitting Mabuchii TUI!) — pane MUST remain alive!
 	if err := c1.Detach(); err != nil {
 		t.Fatalf("detach c1: %v", err)
 	}
 
-	// Client 2 reattaches (simulating restarting bright TUI with a new binary!).
+	// Client 2 reattaches (simulating restarting Mabuchii TUI with a new binary!).
 	c2, err := Dial(sockPath)
 	if err != nil {
 		t.Fatalf("reattach c2: %v", err)

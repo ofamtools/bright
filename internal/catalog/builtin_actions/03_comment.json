@@ -14,7 +14,7 @@
           "name": "body",
           "type": "string",
           "required": true,
-          "description": "Comment text (Markdown supported; write files and URLs as [label](URL); for a local path take the URL that bright web url \u003cpath\u003e prints)"
+          "description": "Comment text (Markdown supported; write files and URLs as [label](URL); for a local path take the URL that mabu web url \u003cpath\u003e prints)"
         },
         {
           "name": "title",
@@ -90,7 +90,7 @@
           "name": "body",
           "type": "string",
           "required": true,
-          "description": "Reply text (Markdown supported; write files and URLs as [label](URL); for a local path take the URL that bright web url \u003cpath\u003e prints)"
+          "description": "Reply text (Markdown supported; write files and URLs as [label](URL); for a local path take the URL that mabu web url \u003cpath\u003e prints)"
         },
         {
           "name": "author",

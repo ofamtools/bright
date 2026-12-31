@@ -14,7 +14,7 @@ import (
 )
 
 // atRelease is a daemon with a release at work, the run out-1, and its client. The pipeline renew
-// updates Bright.
+// updates Mabuchii.
 func atRelease(t *testing.T, settings map[string]bool, exec func()) (st *store.Store, sock string, c *Client, ended chan struct{}) {
 	t.Helper()
 	dir := shortDir(t)

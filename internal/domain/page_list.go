@@ -46,7 +46,7 @@ const (
 	pagesAway   = "away"   // routed to the restoration picker by PageOrder.Lay
 )
 
-// BuiltinPage is a page that comes with Bright. Key is the number of a main page, Token the
+// BuiltinPage is a page that comes with Mabuchii. Key is the number of a main page, Token the
 // name of its pin, and Setting takes it out of the navigation when it is off.
 type BuiltinPage struct {
 	ID, Key, Title     string
@@ -98,7 +98,7 @@ func MorePages() []BuiltinPage {
 		{Token: "writes", ID: "writes", Title: "Pending writes", Icon: "⇡", Color: "sky", Hint: "Every change of yours that is still being saved, and each that could not be: try it again, give it up, or open the record", Setting: WritesPageSetting},
 		{Token: "usage", ID: "usage", Title: "Usage", Icon: "◔", Color: "cyan", Hint: "Live AI provider quota, token totals, turns, and full inspector across Google, Anthropic, and OpenAI", Setting: UsageDashboardPageSetting},
 		{Token: "audio", ID: "audio", Title: "Audio", Icon: "♪", Color: "emerald", Hint: "Now Playing media controls, output/input audio devices, volume/mute, and Dictation Bank (g &)", Setting: AudioPageSetting},
-		{Token: "helpers", ID: "helpers", Title: "Helpers", Icon: "●", Color: "violet", Hint: "Every AI call that Bright makes by itself: what it was asked, what it answered, how many tokens it used", Setting: HelpersPageSetting},
+		{Token: "helpers", ID: "helpers", Title: "Helpers", Icon: "●", Color: "violet", Hint: "Every AI call that Mabuchii makes by itself: what it was asked, what it answered, how many tokens it used", Setting: HelpersPageSetting},
 		{Token: "lanes", ID: "lanes", Title: "Lanes", Icon: "═", Color: "emerald", Hint: "Active workstream lane trees, segmented status progress bars, linked panes, and dossiers"},
 		{Token: "releases", ID: "releases", Title: "Releases", Icon: "⬢", Color: "sky", Hint: "Each version with what it brought, how far the next one is, and what is not out yet and why (g Z)", Setting: ReleasesPageSetting},
 		{Token: "release_timing", ID: "release_timing", Title: "Release timing", Icon: "⏱", Color: "amber", Hint: "Release & test timing history, wait vs work ratios, and step retry waterfall", Setting: ReleaseTimingPageSetting},
@@ -125,7 +125,7 @@ func SettingChosen(setting Record) string {
 	return value
 }
 
-// PinTokens reads the setting with the pinned pages of Bright.
+// PinTokens reads the setting with the pinned pages of Mabuchii.
 func PinTokens(text string) []string {
 	var out []string
 	for _, part := range strings.Split(text, ",") {
@@ -186,7 +186,7 @@ func StandardMainPages(on func(setting string) bool) []BuiltinPage {
 	return main
 }
 
-// ListedPages are the pages of Bright that the list shows: the main ones with Today and Work,
+// ListedPages are the pages of Mabuchii that the list shows: the main ones with Today and Work,
 // and those that are pinned. on tells whether a setting is on.
 // What's new stands below them, unless it is pinned or a tab of Work.
 func ListedPages(pins []string, on func(setting string) bool) (main, pinned []BuiltinPage) {
@@ -244,7 +244,7 @@ type NavStatus struct {
 type PageRow struct {
 	Group   string    `json:"group"`
 	ID      string    `json:"id"`
-	Kind    string    `json:"kind"` // page (made in Bright), builtin or task
+	Kind    string    `json:"kind"` // page (made in Mabuchii), builtin or task
 	Title   string    `json:"title"`
 	Icon    string    `json:"icon,omitempty"`
 	Key     string    `json:"key,omitempty"`

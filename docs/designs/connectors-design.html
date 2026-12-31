@@ -21,8 +21,8 @@
 </head>
 <body>
 <h1>Connectors</h1>
-<p class="dim">Slack, Linear and others come into Bright through the Runlayer proxy, after the pattern of mtm-v2.</p>
-<div class="card"><b>In short.</b> Go code knows how to talk to the proxy and how to turn an answer into records. Which service, which tool, which fields: all of that is a <code>connector</code> record. A new service is a new record. The proxy keeps the logins; Bright keeps none.</div>
+<p class="dim">Slack, Linear and others come into Mabuchii through the Runlayer proxy, after the pattern of mtm-v2.</p>
+<div class="card"><b>In short.</b> Go code knows how to talk to the proxy and how to turn an answer into records. Which service, which tool, which fields: all of that is a <code>connector</code> record. A new service is a new record. The proxy keeps the logins; Mabuchii keeps none.</div>
 <h2>Index</h2>
 <table>
 <tr><th>Section</th><th>Answers</th></tr>
@@ -35,11 +35,11 @@
 <tr><td><a href="#open">7. Left out</a></td><td>and why</td></tr>
 </table>
 <h2 id="on">1. Turn it on</h2>
-<pre>bright record set --kind integration --id int-runlayer --key enabled --value true
-bright runlayer find --query "slack search messages"        # which tools there are, and what they take
-bright record set --kind connector --id slack --key channels --value "#ops, #dev"
-bright record set --kind connector --id slack --key enabled --value true
-bright connector sync --id slack</pre>
+<pre>mabu record set --kind integration --id int-runlayer --key enabled --value true
+mabu runlayer find --query "slack search messages"        # which tools there are, and what they take
+mabu record set --kind connector --id slack --key channels --value "#ops, #dev"
+mabu record set --kind connector --id slack --key enabled --value true
+mabu connector sync --id slack</pre>
 <p>After that the schedule <code>sched-connector-sync</code> does it every 5 minutes. The status and the note on the connector say what is missing.</p>
 <h2 id="files">2. Files and symbols</h2>
 <table>
@@ -89,7 +89,7 @@ bright connector sync --id slack</pre>
 <h2 id="open">7. Left out</h2>
 <table>
 <tr><th>What</th><th>Why</th></tr>
-<tr><td>GitHub</td><td>Bright follows pull requests with gh already</td></tr>
+<tr><td>GitHub</td><td>Mabuchii follows pull requests with gh already</td></tr>
 <tr><td>OpsGenie, on call</td><td>can be a connector record, once a noun for it is wanted</td></tr>
 <tr><td>Exact tool names</td><td>they depend on the proxy; the arguments in the two records are a first guess</td></tr>
 </table>

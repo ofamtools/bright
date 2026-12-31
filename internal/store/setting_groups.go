@@ -21,7 +21,7 @@ var regroupedSettings = map[string]string{
 }
 
 // moveSettingsToTenGroups moves the settings of an older database once, so that a group that the
-// user chooses later stays. A group that never came with Bright is the user's own and stays too.
+// user chooses later stays. A group that never came with Mabuchii is the user's own and stays too.
 func moveSettingsToTenGroups(ctx context.Context, s *Store) error {
 	_, err := ApplySeedBatchOnce(ctx, s, "setting-groups-v1", "Settings in Ten Groups", "1", func() (int, error) {
 		moved := 0

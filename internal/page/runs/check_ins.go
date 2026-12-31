@@ -13,7 +13,7 @@ import (
 // mostCheckIns is how many of them stand beside a step.
 const mostCheckIns = 8
 
-// goings are the check-ins of a run: what Bright asked its agents, and what they said. The newest
+// goings are the check-ins of a run: what Mabuchii asked its agents, and what they said. The newest
 // is first.
 type goings struct{ recs []domain.Record }
 
@@ -126,7 +126,7 @@ func (g goings) lines(now time.Time) (out [][2]string) {
 		}
 	}
 	if more := len(past) - mostCheckIns; more > 0 {
-		past = append(past[:mostCheckIns], [2]string{"Before that", plural(more, "more line", "more lines") + ": bright check_in list"})
+		past = append(past[:mostCheckIns], [2]string{"Before that", plural(more, "more line", "more lines") + ": mabu check_in list"})
 	}
 	return append(out, past...)
 }

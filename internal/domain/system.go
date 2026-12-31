@@ -42,8 +42,8 @@ const (
 	SystemRevoke = sysmon.VerbRevoke
 )
 
-// SystemBright is the source of the rows that Bright knows by itself.
-const SystemBright = sysmon.OwnSource
+// SystemMabuchii is the source of the rows that Mabuchii knows by itself.
+const SystemMabuchii = sysmon.OwnSource
 
 // SystemToolRow starts the ID of the row about a source itself.
 const SystemToolRow = sysmon.ToolRowPrefix

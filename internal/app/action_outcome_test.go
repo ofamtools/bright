@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// invent adds an action that Bright does not know, with one step.
+// invent adds an action that Mabuchii does not know, with one step.
 func (h *uiHarness) invent(id, step string, args map[string]any) {
 	h.t.Helper()
 	verb := map[string]any{"title": "Invented", "actionId": id, "enabled": true, "steps": []any{map[string]any{"id": "one", "action": step, "args": args}}}

@@ -69,8 +69,8 @@ func TestExecuteResolvesHumanLabels(t *testing.T) {
 		{"target by exact id", "task.cycle_status", map[string]any{"id": "task-08"}, "task", "task-08", "status", "review"},
 		{"target and foreign key", "pane.assign_task", map[string]any{"id": "workspace", "taskId": "Outliner"}, "pane", "pane-x1", "taskId", "task-08"},
 		{"dynamic kind and id", "record.set", map[string]any{"kind": "Pull Requests", "id": "minor-mode", "key": "branch", "value": "x"}, "pr", "pr-145", "branch", "x"},
-		{"ref property value", "record.set", map[string]any{"kind": "task", "id": "Outliner", "key": "parentId", "value": "Ship Bright"}, "task", "task-08", "parentId", "task-01"},
-		{"text property value stays verbatim", "record.set", map[string]any{"kind": "task", "id": "task-08", "key": "notes", "value": "Ship Bright"}, "task", "task-08", "notes", "Ship Bright"},
+		{"ref property value", "record.set", map[string]any{"kind": "task", "id": "Outliner", "key": "parentId", "value": "Ship Mabuchii"}, "task", "task-08", "parentId", "task-01"},
+		{"text property value stays verbatim", "record.set", map[string]any{"kind": "task", "id": "task-08", "key": "notes", "value": "Ship Mabuchii"}, "task", "task-08", "notes", "Ship Mabuchii"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

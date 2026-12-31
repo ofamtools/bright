@@ -1,4 +1,4 @@
-// Package recent is the action history as a window of Bright uses it: the picker of recent
+// Package recent is the action history as a window of Mabuchii uses it: the picker of recent
 // actions, and doing one of them again in that window.
 package recent
 

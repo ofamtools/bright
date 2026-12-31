@@ -20,7 +20,7 @@
 </head>
 <body>
 <h1>Repo and worktree tracking</h1>
-<p>Bright records each repo and worktree its panes work in, and links them. No agent has to do it. Check with <code>bright repo sync --path .</code></p>
+<p>Mabuchii records each repo and worktree its panes work in, and links them. No agent has to do it. Check with <code>mabu repo sync --path .</code></p>
 <p class="idx"><a href="#flow">Flow</a><a href="#when">When</a><a href="#facts">Merged and work done</a><a href="#links">Links</a><a href="#which">Which repos</a><a href="#never">Never</a><a href="#refresh">Refresh</a><a href="#code">Code</a></p>
 
 <h2 id="flow">Flow</h2>
@@ -29,7 +29,7 @@
                            b-git.sock            groups bursts                 reads git
  pane, lane, worktree records changed ───────────▶ │                            (worktree list, refs, reflog)
  start, upgrade, every 5 minutes ────────────────▶ │
- bright repo sync, bright worktree register ───────────────────────────────────▶ │
+ mabu repo sync, mabu worktree register ───────────────────────────────────▶ │
 </pre>
 <p>Git reports its own commands (<code>GIT_TRACE2_EVENT</code>). No hook, no git config. Git carries on when nobody listens.</p>
 
@@ -55,7 +55,7 @@
 </table>
 <ul>
   <li><b>Default branch:</b> origin/HEAD, else main, else master. A value set by hand on the repo wins.</li>
-  <li><b>By hand:</b> <code>workDoneSetBy</code> and <code>mergedSetBy</code> say <code>hand</code> or <code>bright</code>. Bright leaves <code>hand</code> alone. Clear the value to give it back.</li>
+  <li><b>By hand:</b> <code>workDoneSetBy</code> and <code>mergedSetBy</code> say <code>hand</code> or <code>bright</code>. Mabuchii leaves <code>hand</code> alone. Clear the value to give it back.</li>
   <li><b>Lane:</b> when a branch becomes merged, a linked lane with exactly that branch goes from running, review or done to merged.</li>
   <li><b>Limit:</b> a squash more than 3000 commits back is not searched for.</li>
 </ul>

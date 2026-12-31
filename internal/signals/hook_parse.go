@@ -71,7 +71,7 @@ type HookArtifact struct {
 }
 
 // HookEvent is a normalized structured lifecycle and artifact event reported by a
-// CLI agent hook (native bright, Claude Code, Codex, Antigravity, OMP, or custom).
+// CLI agent hook (native mabuchii, Claude Code, Codex, Antigravity, OMP, or custom).
 type HookEvent struct {
 	PaneID         string         `json:"paneId,omitempty"`
 	TaskID         string         `json:"taskId,omitempty"`
@@ -125,7 +125,7 @@ type HookIngestResult struct {
 	Items       []CapturedItem `json:"items,omitempty"`
 }
 
-// ParseHookPayload normalizes raw JSON from native bright hooks, from the hooks of Claude
+// ParseHookPayload normalizes raw JSON from native mabuchii hooks, from the hooks of Claude
 // Code, Codex, Gemini CLI and Antigravity CLI (see hook_tools.go), or from Codex notify
 // into a single structured HookEvent.
 func ParseHookPayload(raw []byte) (HookEvent, error) {

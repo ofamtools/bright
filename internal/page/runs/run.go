@@ -25,7 +25,7 @@ const (
 	working state = "working"
 	queued  state = "queued"
 	done    state = "done"
-	stopped state = "stopped" // the owner stopped it, a restart of Bright cut it off, or a newer run took its place
+	stopped state = "stopped" // the owner stopped it, a restart of Mabuchii cut it off, or a newer run took its place
 )
 
 const (
@@ -353,7 +353,7 @@ func (r run) sentence() string {
 // replaced reports whether a newer run took the place of this one while it waited for its turn.
 func (r run) replaced() bool { return r.rec.StringProp("replacedById") != "" }
 
-// wentOn says how the work of a run goes on that a restart of Bright cut off, and is empty for any other.
+// wentOn says how the work of a run goes on that a restart of Mabuchii cut off, and is empty for any other.
 func (r run) wentOn() string {
 	switch {
 	case r.rec.StringProp("goesOnAs") != "":

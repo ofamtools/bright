@@ -21,7 +21,7 @@ import (
 	"ofam.dev/mabuchii/internal/store"
 )
 
-// branchWork is the repo that a branch action is about, with what Bright knows of it.
+// branchWork is the repo that a branch action is about, with what Mabuchii knows of it.
 type branchWork struct {
 	git  *gitwork.Repo
 	recs *coordination.Records
@@ -47,7 +47,7 @@ func (d *Dispatcher) branchWork(ctx context.Context, args map[string]any) (branc
 	if err != nil {
 		return branchWork{}, err
 	}
-	rec, _, _ := recs.Find(dir) // one that Bright does not know has no key
+	rec, _, _ := recs.Find(dir) // one that Mabuchii does not know has no key
 	git := gitwork.In(dir, domain.ResolveCwd(rec.StringProp("pushKey")))
 	git.MainIs(rec.StringProp("defaultBranch"))
 	git.KeepIn(pipeline.KeptFolder(d.store))
@@ -304,7 +304,7 @@ func paneTitles(panes []domain.Record) string {
 	return strings.Join(names, ", ")
 }
 
-// lookAgain brings the records up to what git has now. The git commands of Bright are not traced.
+// lookAgain brings the records up to what git has now. The git commands of Mabuchii are not traced.
 // That it fails does not undo what was done, and the next look finds it.
 func (d *Dispatcher) lookAgain(ctx context.Context, dir string) {
 	_, _ = d.git.Sync(ctx, gittrack.Request{Dir: dir, Force: true})

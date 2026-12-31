@@ -1,4 +1,4 @@
-// Package grid adapts ofam.dev/o-tui/grid for Bright pages using page.Canvas.
+// Package grid adapts ofam.dev/o-tui/grid for Mabuchii pages using page.Canvas.
 package grid
 
 import (

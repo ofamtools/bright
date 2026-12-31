@@ -10,7 +10,7 @@ type (
 	ToolClash         = okeymap.ToolClash
 )
 
-var brightGapOptions = okeymap.GapOptions{
+var mabuchiiGapOptions = okeymap.GapOptions{
 	ShellGlobalKeys: []string{
 		"esc", "1", "2", "3", "4", "5", "6", "7", "8", "9",
 		"w", "b", "ctrl+w", "ctrl+o", "ctrl+i", "alt+o", "alt+i",
@@ -26,10 +26,10 @@ var brightGapOptions = okeymap.GapOptions{
 	LivePaneMode:         "minor.pane.live",
 }
 
-// AnalyzeGaps inspects bindings using Bright's shell-reserved keys, VT control aliases,
+// AnalyzeGaps inspects bindings using Mabuchii's shell-reserved keys, VT control aliases,
 // f1..f20 budget, and live-pane mode rules.
 func AnalyzeGaps(bindings []Binding) GapReport {
-	return okeymap.AnalyzeGaps(toLibBindings(bindings), brightGapOptions)
+	return okeymap.AnalyzeGaps(toLibBindings(bindings), mabuchiiGapOptions)
 }
 
 // ToolRemaps returns keys that stored bindings of toolMode assign to a tool's actions.
@@ -39,5 +39,5 @@ func ToolRemaps(toolMode string, stored, toolBindings []Binding) map[string]stri
 
 // AnalyzeToolClashes runs AnalyzeGaps with toolBindings normalized into toolMode.
 func AnalyzeToolClashes(toolMode string, existing, toolBindings []Binding, remapped map[string]string) []ToolClash {
-	return okeymap.AnalyzeToolClashes(toolMode, toLibBindings(existing), toLibBindings(toolBindings), remapped, brightGapOptions)
+	return okeymap.AnalyzeToolClashes(toolMode, toLibBindings(existing), toLibBindings(toolBindings), remapped, mabuchiiGapOptions)
 }

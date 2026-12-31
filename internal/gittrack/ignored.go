@@ -24,7 +24,7 @@ const (
 	ignoredMark = "-ignored-"
 )
 
-// IsOwnLock reports whether a worktree is locked because Bright is removing it.
+// IsOwnLock reports whether a worktree is locked because Mabuchii is removing it.
 func IsOwnLock(reason string) bool { return strings.HasPrefix(strings.TrimSpace(reason), lockReason) }
 
 // canBeMadeAgain is for what a program puts there again by itself, such as node_modules.
@@ -211,7 +211,7 @@ func copyFile(from, to string) error {
 	return os.Chtimes(to, info.ModTime(), info.ModTime())
 }
 
-// dropOldCopies takes away the copies whose days are over. It goes by the name that Bright gave
+// dropOldCopies takes away the copies whose days are over. It goes by the name that Mabuchii gave
 // them, and leaves alone what has another one.
 func dropOldCopies(dir string, now time.Time) {
 	entries, _ := os.ReadDir(dir)

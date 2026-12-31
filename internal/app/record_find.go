@@ -20,7 +20,7 @@ type recordFinder struct {
 	cache map[findKey][]domain.Record
 }
 
-// find lists a noun's records. Nouns that set bright up come in ID order.
+// find lists a noun's records. Nouns that set Mabuchii up come in ID order.
 func (f *recordFinder) find(from *store.Window, kind, search string, mode domain.FilterModeSpec, archived bool) []domain.Record {
 	if mode.KeepsRows() {
 		search = ""

@@ -33,7 +33,7 @@ const (
 // HeldNote is what the sender of a held message gets to read.
 const HeldNote = "Held for the owner. Carry on with other work"
 
-// SavedDraft is the pane property with the unsent text that Bright took out of the input box.
+// SavedDraft is the pane property with the unsent text that Mabuchii took out of the input box.
 const SavedDraft = "savedDraft"
 
 const (

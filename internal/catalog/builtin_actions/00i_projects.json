@@ -270,7 +270,7 @@
         {
           "name": "body",
           "type": "string",
-          "description": "Context text, instructions, notes, or snippet body (write files and URLs as [label](URL); for a local path take the URL that bright web url <path> prints)"
+          "description": "Context text, instructions, notes, or snippet body (write files and URLs as [label](URL); for a local path take the URL that mabu web url <path> prints)"
         },
         {
           "name": "path",

@@ -134,14 +134,14 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 		prompt += "\n\nThere are changes here that are in no commit (git status shows them). Your answer is about the files as they are now, and about no commit."
 	}
 	if m.ProjectID != "" {
-		prompt = fmt.Sprintf("Project: %s (`%s`) — run `bright project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
+		prompt = fmt.Sprintf("Project: %s (`%s`) — run `mabu project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
 			m.ProjectTitle, m.ProjectID, m.ProjectID, prompt)
 	}
 	if handoff.stepIndex == 0 && m.WorktreePath == "" {
-		prompt += "\n\nGit Worktree Policy: If this pipeline changes code in a git repo, create an isolated git worktree first and register it with bright before you change anything in it:\n" +
+		prompt += "\n\nGit Worktree Policy: If this pipeline changes code in a git repo, create an isolated git worktree first and register it with Mabuchii before you change anything in it:\n" +
 			"  git fetch origin; git worktree add --no-track -b <branch> <worktree-path> origin/<main branch>\n" +
 			"  (start at HEAD instead when the checkout has commits that origin does not have and the work needs them, or when there is no origin)\n" +
-			"  bright worktree register --path <worktree-path> --branch <branch>\n" +
+			"  mabu worktree register --path <worktree-path> --branch <branch>\n" +
 			"(auto-reads $BRIGHT_RUN_ID and $BRIGHT_TASK_ID; all downstream stages will run inside that worktree and attach their artifacts to it)."
 	}
 	if block := FormatHandoffPrompt(handoff.manifest, handoff.manifestPath, handoff.stepIndex); block != "" {
@@ -150,8 +150,8 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	how := fmt.Sprintf(
 		"\n\nStage identity env vars are set: BRIGHT_RUN_ID=%s BRIGHT_STEP_ID=%s BRIGHT_STEP_TOKEN=%s BRIGHT_ARTIFACTS_DIR=%s (plus BRIGHT_PANE_ID, BRIGHT_TASK_ID, BRIGHT_MANIFEST).\n"+
 			"When this stage is complete, report completion + any created file paths via CLI:\n"+
-			"  bright pipeline complete_step --summary \"<summary>\" --artifacts \"<path1>,<path2>\"\n"+
-			"(or report files mid-stage with `bright pipeline report_artifact --path <file>`).",
+			"  mabu pipeline complete_step --summary \"<summary>\" --artifacts \"<path1>,<path2>\"\n"+
+			"(or report files mid-stage with `mabu pipeline report_artifact --path <file>`).",
 		runID, step.ID, stepToken, m.ArtifactsDir,
 	)
 	if openPane != "" || asksToSay(step) {
@@ -165,7 +165,7 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 
 	if e.mux == nil {
 		if wait.strict {
-			return nil, "", errors.New("no agent can be asked here: this needs Bright with its panes")
+			return nil, "", errors.New("no agent can be asked here: this needs Mabuchii with its panes")
 		}
 		msg := "agent step queued (headless): " + prompt
 		return msg, msg, nil
@@ -356,7 +356,7 @@ func (e *Engine) sendToPane(ctx context.Context, paneID, text string) (message s
 	return "", nil
 }
 
-// takeBack drops a message that did not go out before its step ended. When Bright stops it stays.
+// takeBack drops a message that did not go out before its step ended. When Mabuchii stops it stays.
 func (e *Engine) takeBack(ctx context.Context, message string) {
 	if left(ctx) {
 		return
@@ -383,7 +383,7 @@ func handoffPart(step StepSpec) string {
 // howToEnd tells an agent how to end a step. A pane that was open before has other values in its
 // environment, or none, so there every value is in the command.
 func howToEnd(step StepSpec, m RunManifest, token, openPane string) string {
-	command := "bright pipeline complete_step"
+	command := "mabu pipeline complete_step"
 	if openPane != "" {
 		command += fmt.Sprintf(" --runId %q --stepId %q --paneId %q --token %s", m.RunID, step.ID, openPane, token)
 	}
@@ -572,7 +572,7 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 
 		case <-ticker.C:
 			// 1. Primary deterministic completion path: cross-process SQLite WAL `step_signal`
-			// written by MCP `pipeline.complete_step` or `bright pipeline complete_step`.
+			// written by MCP `pipeline.complete_step` or `mabu pipeline complete_step`.
 			if done, data, out, err := checkSignal(); done {
 				return data, out, err
 			}

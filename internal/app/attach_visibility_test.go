@@ -72,7 +72,7 @@ func TestAttachNeedsATerminalOnTheScreen(t *testing.T) {
 	})
 }
 
-// What hides the terminal later gives the keys back to Bright at the next frame.
+// What hides the terminal later gives the keys back to Mabuchii at the next frame.
 func TestAHiddenTerminalDetaches(t *testing.T) {
 	for name, tc := range map[string]struct {
 		nested bool

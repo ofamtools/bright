@@ -471,7 +471,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 	}
 }
 
-// persistRun writes how a run is doing. Bright writes that by itself, so u steps over it.
+// persistRun writes how a run is doing. Mabuchii writes that by itself, so u steps over it.
 func (e *Engine) persistRun(ctx context.Context, ref domain.Ref, status, curStep, summary string, logs []StepResult) {
 	_, _ = e.store.Patch(store.Automatic(ctx), ref, map[string]any{
 		"status":      status,

@@ -264,7 +264,7 @@ func TestANewClashIsFoundOnAnyPage(t *testing.T) {
 	}
 }
 
-// seedSources are the JSON files with records that Bright brings along.
+// seedSources are the JSON files with records that Mabuchii brings along.
 func seedSources(t *testing.T) []string {
 	t.Helper()
 	var out []string

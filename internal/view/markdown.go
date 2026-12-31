@@ -179,7 +179,7 @@ func fromMDLines(lines []mdcomp.Line) []textLine {
 	return out
 }
 
-// highlightCode reuses Bright's 23-language syntax highlighter for fenced Markdown code blocks.
+// highlightCode reuses Mabuchii's 23-language syntax highlighter for fenced Markdown code blocks.
 func highlightCode(langName, code string, w int) []mdcomp.Line {
 	name := strings.ToLower(strings.TrimSpace(langName))
 	if mapped, ok := formatNames[name]; ok {

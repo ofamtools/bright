@@ -84,7 +84,7 @@ func missingValue(steps []StepSpec, values map[string]any) error {
 }
 
 // needsValues refuses a run without what its pipeline says that it needs, also when it was started
-// without any values, and when the name is one that Bright gives a meaning.
+// without any values, and when the name is one that Mabuchii gives a meaning.
 func needsValues(pipeline string, needs []string, values map[string]any) error {
 	for _, name := range needs {
 		if strings.TrimSpace(domain.FormatValue(values[name])) == "" {

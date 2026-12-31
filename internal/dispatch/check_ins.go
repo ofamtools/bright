@@ -68,7 +68,7 @@ func (k *checkInKeeper) round(ctx context.Context, now time.Time) {
 	maps.DeleteFunc(k.free, func(token string, _ time.Time) bool {
 		return !slices.ContainsFunc(open, func(rec domain.Record) bool { return rec.StringProp("token") == token })
 	})
-	ctx = domain.WithOrigin(ctx, "Bright")
+	ctx = domain.WithOrigin(ctx, "Mabuchii")
 	seen := map[string]bool{}
 	for _, rec := range open {
 		token := rec.StringProp("token")
@@ -107,7 +107,7 @@ func (k *checkInKeeper) look(ctx context.Context, plan, waits domain.Record, now
 		k.end(ctx, plan, waits, now)
 		return
 	}
-	if !here || !k.d.follows(run.ID) { // another Bright runs that pane, and asks there; or a restart left the run behind
+	if !here || !k.d.follows(run.ID) { // another Mabuchii runs that pane, and asks there; or a restart left the run behind
 		return
 	}
 	ready := k.desk.Ready(paneID)
@@ -208,7 +208,7 @@ func (k *checkInKeeper) ask(ctx context.Context, plan domain.Record, step pipeli
 		PaneID: plan.StringProp("paneId"), TaskID: plan.StringProp("taskId"), Text: pipeline.CheckInMessage(step, plan), AlsoAtWork: question.Long,
 	}, domain.MessageWaiting)
 	if err != nil {
-		k.drop(ctx, plan, "Bright could not send it: "+err.Error(), now)
+		k.drop(ctx, plan, "Mabuchii could not send it: "+err.Error(), now)
 		return
 	}
 	_, _ = k.patch(ctx, plan, map[string]any{"messageId": message.ID})

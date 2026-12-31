@@ -20,7 +20,7 @@ func (r *summaryRig) again(id string) string {
 	return res.Message
 }
 
-// asInOldTimes makes a turn whose summary is from before Bright kept its text and its tags.
+// asInOldTimes makes a turn whose summary is from before Mabuchii kept its text and its tags.
 func (r *summaryRig) asInOldTimes(id string, tags ...string) {
 	r.t.Helper()
 	r.says("Old", tags...)
@@ -56,11 +56,11 @@ func TestAnOldSummaryIsMadeAgainWhenAsked(t *testing.T) {
 	if len(r.asked) != 2 || r.summary("t") != "New" || r.tags("t") != "fresh zip" {
 		t.Fatalf("%d calls, summary %q, tags %q", len(r.asked), r.summary("t"), r.tags("t"))
 	}
-	if call := lastCall(t, r.messageRig); !strings.Contains(call.About, "made again: asked for by ") || call.StartedBy == "Bright" {
+	if call := lastCall(t, r.messageRig); !strings.Contains(call.About, "made again: asked for by ") || call.StartedBy == "Mabuchii" {
 		t.Errorf("the Helpers page says %q, by %q", call.About, call.StartedBy)
 	}
 
-	// The agent goes on: Bright makes the next ones by itself, and a tag that was taken off stays off.
+	// The agent goes on: Mabuchii makes the next ones by itself, and a tag that was taken off stays off.
 	for _, words := range []string{"More", "Most"} {
 		r.says(words, "export", "mine", "fresh")
 		r.patch("t", map[string]any{"response": words + " of it is in."})
@@ -145,9 +145,9 @@ func TestAnOldSummaryComesBackFromTheHistory(t *testing.T) {
 	}
 	r.patch("t", map[string]any{"response": "It went on."})
 	if r.after(0); r.summary("t") != "Old" {
-		t.Fatalf("Bright replaced what was taken back by %q", r.summary("t"))
+		t.Fatalf("Mabuchii replaced what was taken back by %q", r.summary("t"))
 	}
-	r.again("t") // it is still a text of Bright, so asking for a new one is fine
+	r.again("t") // it is still a text of Mabuchii, so asking for a new one is fine
 	if r.after(0); r.summary("t") != "New" {
 		t.Errorf("after it was asked for once more: %q", r.summary("t"))
 	}

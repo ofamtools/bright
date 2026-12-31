@@ -364,7 +364,7 @@ func (p *Page) pageValues(localN, remoteN, totalN int) []value.Field {
 		case p.in.Problem != "":
 			empty = "Could not read branches: " + p.in.Problem
 		case p.in.RepoID == "":
-			empty = "Bright knows no repo yet. Run bright repo sync in a repository folder."
+			empty = "Mabuchii knows no repo yet. Run mabu repo sync in a repository folder."
 		default:
 			empty = "Reading branches…"
 		}

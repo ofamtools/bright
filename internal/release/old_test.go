@@ -262,7 +262,7 @@ func TestTakeoverOfALongHistory(t *testing.T) {
 	t.Logf("%d runs, %d releases, %d parts: the tries %v, all %v, the next start %v", runs, len(l.all(kindRelease)), len(l.all(kindPart)), tries, all, time.Since(begin))
 }
 
-// TestAStartAfterThePushFindsItsRelease is for a Bright that ended between the push and its record. The
+// TestAStartAfterThePushFindsItsRelease is for a Mabuchii that ended between the push and its record. The
 // tags are read before anybody looks at the run.
 func TestAStartAfterThePushFindsItsRelease(t *testing.T) {
 	l, ctx := newLab(t), t.Context()

@@ -173,7 +173,7 @@ func (c stepCommit) make(ctx context.Context, states map[string]string, msg stri
 	return in, notes, nil
 }
 
-// openCommit is what is needed to finish a commit that Bright did not see the end of. Git goes
+// openCommit is what is needed to finish a commit that Mabuchii did not see the end of. Git goes
 // on without it, and would leave the older text of the files staged.
 type openCommit struct {
 	Top     string            `json:"top"`
@@ -213,7 +213,7 @@ func (c stepCommit) close() error {
 	return nil
 }
 
-// finishEarlier does what was left undone when Bright stopped during a commit here. It needs the
+// finishEarlier does what was left undone when Mabuchii stopped during a commit here. It needs the
 // lock. notes say what somebody has to know of it. While the index is not free it leaves all as
 // it is, and the commit stays noted.
 func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err error) {
@@ -243,7 +243,7 @@ func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err erro
 		return nil, err // git was stopped, so that it found nothing says nothing
 	}
 	if made == "" && open.Process == 0 && time.Since(open.Began) < commitLockWait {
-		return nil, nil // Bright stopped before it knew the process, so git can be at work unseen
+		return nil, nil // Mabuchii stopped before it knew the process, so git can be at work unseen
 	}
 	if c.free(ctx) != nil {
 		return nil, nil
@@ -260,7 +260,7 @@ func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err erro
 		if err != nil {
 			return nil, err
 		}
-		notes = append([]string{fmt.Sprintf("Git made that commit in %s without Bright: %s, with %s.", c.top, made[:min(len(made), 10)], someFiles(in))}, stays...)
+		notes = append([]string{fmt.Sprintf("Git made that commit in %s without Mabuchii: %s, with %s.", c.top, made[:min(len(made), 10)], someFiles(in))}, stays...)
 	}
 	if strings.HasPrefix(filepath.Base(open.Temp), "bright-step-") {
 		_ = os.RemoveAll(open.Temp)

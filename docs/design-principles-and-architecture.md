@@ -1,6 +1,6 @@
-# Bright — Design Principles, DB Schema & Extensibility Guide
+# Mabuchii — Design Principles, DB Schema & Extensibility Guide
 
-A code-grounded reference covering `bright`'s architecture, design principles, SQLite schema, how everything fits together, and concrete engineering assessments for file handling, agent-built UIs, external extensions, and the 7-step deterministic pipeline.
+A code-grounded reference covering `mabu`'s architecture, design principles, SQLite schema, how everything fits together, and concrete engineering assessments for file handling, agent-built UIs, external extensions, and the 7-step deterministic pipeline.
 
 ---
 
@@ -58,7 +58,7 @@ Every action is declared once as pure data (`catalog.ActionSpec` in `internal/ca
 2. **Command Palette** (`:` / `;`)
 3. **Contextual Help & Inspector** (`?`)
 4. **CLI Subcommands** (`bright <noun> <verb>`)
-5. **MCP JSON-RPC 2.0 Tools** (`bright mcp serve`)
+5. **MCP JSON-RPC 2.0 Tools** (`mabu mcp serve`)
 
 ```go
 // internal/mcp/server.go — MCP tools are projected directly from catalog.All()
@@ -107,7 +107,7 @@ flowchart LR
 
 ## 2. Database Schema (`internal/store/store.go`)
 
-`bright` uses **three** SQLite tables in WAL mode (`journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, `MaxOpenConns(1)`). Because every noun's fields live in `props_json` and noun schemas themselves are `kind='noun'` rows, **no schema migration is ever needed** to add new nouns or properties.
+`mabu` uses **three** SQLite tables in WAL mode (`journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, `MaxOpenConns(1)`). Because every noun's fields live in `props_json` and noun schemas themselves are `kind='noun'` rows, **no schema migration is ever needed** to add new nouns or properties.
 
 ```sql
 CREATE TABLE IF NOT EXISTS records (
@@ -154,7 +154,7 @@ CREATE TABLE IF NOT EXISTS events (
 ## 3. Feasibility & Architecture for Key Next Capabilities
 
 ### 3.1 File Handling (Reading & Watching JSON / Markdown Files) — **Easy (1–2 hours)**
-Because `bright` already treats everything as `domain.Record` + `NounSchema`:
+Because `mabu` already treats everything as `domain.Record` + `NounSchema`:
 - **Read/import JSON or Markdown:** Add a small `internal/files` adapter + two catalog actions (`file.open`, `file.import_json`, `file.import_md`) that parse YAML frontmatter + Markdown body or JSON arrays into `document` / custom noun records, storing `sourcePath` and `mtime` as ordinary properties.
 - **Live two-way sync / watching:** Run an off-thread file watcher (`fsnotify` or lightweight mtime poller) that calls `store.Upsert` on external file changes, which automatically increments `Store.Epoch()` and repaints the TUI with zero UI-loop blocking.
 - **Markdown viewer:** Add a `minor.document` mode + scrollable Markdown renderer primitive inside `internal/render` (reusing `wrapText` and theme tokens).
@@ -164,16 +164,16 @@ Because `bright` already treats everything as `domain.Record` + `NounSchema`:
 - To let agents create and customize their own live UIs via MCP/CLI:
   1. Register `page` as a first-class noun (`kind="page"`) whose `layout` property holds a pure-JSON `ViewNode` tree (`vstack`, `hstack`, `card`, `table`, `badge`, `markdown`, `vt_pane`, `query` bound to any noun kind!).
   2. Build **one** generic `drawViewNode(r render.Rect, node ViewNode, pal render.Palette)` interpreter (~250 lines) that renders any `page` record directly onto `render.Screen`.
-  3. Expose `ui.create_page` and `ui.update_page` in `catalog/builtins.go` — instantly making them available to Claude, Codex, Antigravity, and OMP via MCP (`bright mcp serve`). Any `page` record edited in SQLite repaints live on the next frame!
+  3. Expose `ui.create_page` and `ui.update_page` in `catalog/builtins.go` — instantly making them available to Claude, Codex, Antigravity, and OMP via MCP (`mabu mcp serve`). Any `page` record edited in SQLite repaints live on the next frame!
 
 ### 3.3 External Extensions (Custom Nouns, Data & Executable Actions) — **Moderate (~1 Day)**
-You nailed the exact distinction: **bindings are pure config**, whereas **actions need executable behavior**. In `bright`, external extensions cleanly plug in at three tiers:
+You nailed the exact distinction: **bindings are pure config**, whereas **actions need executable behavior**. In `mabu`, external extensions cleanly plug in at three tiers:
 
 | Extension Layer | How It Works | Needs Recompile? |
 |---|---|---|
 | **1. Nouns, Modes, Bindings, Themes** | Pure JSON/SQLite records (`noun`, `mode`, `binding`, `theme`) loaded on startup or via `~/.config/bright/extensions/*.json` | **No** |
 | **2. Declarative / Shell / Composed Actions** | An `ActionSpec` with `Composes: [...]` (chains existing catalog actions) OR `ExecCommand: "gh pr diff {{id}}"` (template-interpolated command executed off-thread, JSON stdout parsed back into `Result`) | **No** |
-| **3. External Process / MCP Extensions** | An extension manifest points to any local binary or MCP server (`stdio` JSON-RPC 2.0). On startup, `bright` calls `tools/list` on the extension, registers every tool straight into `catalog.Catalog` with a `remoteAdapter` handler, and forwards `Dispatcher.Execute` calls to `tools/call`! | **No** |
+| **3. External Process / MCP Extensions** | An extension manifest points to any local binary or MCP server (`stdio` JSON-RPC 2.0). On startup, `mabu` calls `tools/list` on the extension, registers every tool straight into `catalog.Catalog` with a `remoteAdapter` handler, and forwards `Dispatcher.Execute` calls to `tools/call`! | **No** |
 
 Because `Catalog` already accepts dynamic `Register(ActionSpec)` calls at runtime, an external extension written in **Go, Python, Rust, TypeScript, or Bash** can provide brand-new nouns (`linear_issue`, `figma_frame`, `k8s_pod`), custom Emacs minor modes, AND executable actions with full 5-surface parity (Keybindings + Palette + Help + CLI + MCP).
 
@@ -187,14 +187,14 @@ Because `Catalog` already accepts dynamic `Register(ActionSpec)` calls at runtim
 ## 4. What Sending Something to the Pipeline Does Today vs. Full 7-Step Flow
 
 ### What Happens Today (`internal/pipeline/engine.go`)
-When you run a pipeline (`r` on `[5] Pipelines`, `p` on `[4] Tasks`, `./bright pipeline run --id <id>`, or MCP `pipeline.run`), `pipeline.Engine.Run` executes the pipeline's `steps[]` array sequentially off the UI thread and persists a live `run` record with `stepLogs[]` after every step:
+When you run a pipeline (`r` on `[5] Pipelines`, `p` on `[4] Tasks`, `./mabu pipeline run --id <id>`, or MCP `pipeline.run`), `pipeline.Engine.Run` executes the pipeline's `steps[]` array sequentially off the UI thread and persists a live `run` record with `stepLogs[]` after every step:
 - **`shell` step:** runs `sh -c <command>` in the pipeline's `cwd`, captures stdout/stderr + exit code deterministically.
 - **`gate` step:** checks whether the prior step's output matches `expect`; halts the pipeline immediately on failure.
 - **`record` step:** invokes any catalog action through `Dispatcher.Execute` (e.g., updates task status, logs a Feed turn, relates records).
 - **`agent` step:** interpolates `{{lastOutput}}`, `{{taskId}}`, `{{pipelineTitle}}` into `step.Prompt`, spawns a real managed PTY pane (`claude`/`codex`/`antigravity`/`omp`) via `Multiplexer.Spawn`, links the pane to the task, and records it in the store.
 
 ### What's Needed to Make the Full 7-Step MTM TDD Pipeline Run Autonomously End-to-End (~1–2 Days)
-`bright` already ships the **7-step schema, step prompts, deterministic runner, multi-task live matrix UI (`[5] Pipelines` in `--demo`), and real agent PTY spawning**. To make all 7 steps execute autonomously with full loop-backs like `mtm-next`, only 4 focused additions are needed in `internal/pipeline/engine.go`:
+`mabu` already ships the **7-step schema, step prompts, deterministic runner, multi-task live matrix UI (`[5] Pipelines` in `--demo`), and real agent PTY spawning**. To make all 7 steps execute autonomously with full loop-backs like `mtm-next`, only 4 focused additions are needed in `internal/pipeline/engine.go`:
 1. **Step completion handshake (`pipeline.submit_check`):** An MCP tool agents call with structured `StepCheck` JSON (`complete | incomplete | need_input`) so the engine waits for an `agent` step to finish before advancing (right now `agent` steps fire-and-advance after spawning the PTY).
 2. **Contract lock verification (`VerifyContractLock`):** Record `contractSHA` after Step 2 (`Red TDD Contract`) and fail Step 4 (`Affected Tests & UX Gate`) if `git diff` touched any file in `lockedFiles[]`.
 3. **Loop-back transitions (`loopBackTo`):** When Step 4 (`Gate`), Step 5 (`1-by-1 QA`), or Step 6 (`Arch Review`) returns `failed`/`revise`, automatically route back to Step 3 (`Hill-Climb Impl`) with the exact failure output (capped at 3 identical failures -> `need_input`).

@@ -17,7 +17,7 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
-// About says which Bright runs and which is installed. Below that stands the What's new list,
+// About says which Mabuchii runs and which is installed. Below that stands the What's new list,
 // with what an update brings on top.
 
 const aboutListRows = 13 // lines the list keeps before more than the versions line stands above it
@@ -103,7 +103,7 @@ func (a *App) aboutUpdate(st buildinfo.VersionStatus) string {
 	return fmt.Sprintf("You run %s. Nothing newer is installed", run)
 }
 
-// aboutFact is one line about this Bright. A line without a label is a heading, or blank.
+// aboutFact is one line about this Mabuchii. A line without a label is a heading, or blank.
 type aboutFact struct {
 	label, value string
 	col          vt.Color
@@ -315,7 +315,7 @@ func (a *App) handleAboutModalKey(k keymap.Key) {
 		a.ui.leaveAbout()
 	case "r":
 		a.refreshVersionStatusAsync()
-		a.ui.setStatus("Re-checking installed bright version…", false)
+		a.ui.setStatus("Re-checking installed Mabuchii version…", false)
 	case "u":
 		msg, err := a.triggerLocalUpgrade()
 		if err != nil {

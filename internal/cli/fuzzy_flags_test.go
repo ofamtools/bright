@@ -60,7 +60,7 @@ func (h *cliHarness) created(args ...string) domain.Record {
 	h.t.Helper()
 	out, err := h.run(append(args, "--json")...)
 	if err != nil {
-		h.t.Fatalf("bright %s: %v", strings.Join(args, " "), err)
+		h.t.Fatalf("mabu %s: %v", strings.Join(args, " "), err)
 	}
 	var res struct {
 		Data domain.Record `json:"data"`
@@ -92,13 +92,13 @@ func TestCLITargetsByLabelFlagOrPosition(t *testing.T) {
 		{"positional label", []string{"task", "cycle_status", "Outliner"}, "task", "task-08", "status", "review"},
 		{"positional after flags", []string{"task", "cycle_status", "--json", "Outliner"}, "task", "task-08", "status", "review"},
 		{"short foreign key flag", []string{"pane", "assign_task", "--id", "workspace", "--task", "Outliner"}, "pane", "pane-x1", "taskId", "task-08"},
-		{"canonical flag wins over its alias", []string{"pane", "assign_task", "workspace", "--taskId", "Outliner", "--task", "Ship Bright"}, "pane", "pane-x1", "taskId", "task-08"},
-		{"ref value of record set", []string{"record", "set", "--kind", "task", "--id", "Outliner", "--key", "parentId", "--value", "Ship Bright"}, "task", "task-08", "parentId", "task-01"},
+		{"canonical flag wins over its alias", []string{"pane", "assign_task", "workspace", "--taskId", "Outliner", "--task", "Ship Mabuchii"}, "pane", "pane-x1", "taskId", "task-08"},
+		{"ref value of record set", []string{"record", "set", "--kind", "task", "--id", "Outliner", "--key", "parentId", "--value", "Ship Mabuchii"}, "task", "task-08", "parentId", "task-01"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newCLI(t)
 			if _, err := h.run(tc.args...); err != nil {
-				t.Fatalf("bright %s: %v", strings.Join(tc.args, " "), err)
+				t.Fatalf("mabu %s: %v", strings.Join(tc.args, " "), err)
 			}
 			if got := h.prop(tc.kind, tc.id, tc.key); got != tc.want {
 				t.Errorf("%s:%s.%s = %q, want %q", tc.kind, tc.id, tc.key, got, tc.want)

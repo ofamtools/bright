@@ -55,7 +55,7 @@ func slotNow(t *testing.T, st *store.Store, id, address string) string {
 	return string(raw)
 }
 
-// Every view that ships with bright passes the check without a note about a wrong name.
+// Every view that ships with mabuchii passes the check without a note about a wrong name.
 func TestBuiltinViewsPassTheCheck(t *testing.T) {
 	d, st, _ := viewRig(t)
 	lib, err := d.viewLibrary(context.Background())

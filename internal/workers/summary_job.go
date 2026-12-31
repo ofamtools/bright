@@ -11,14 +11,14 @@ import (
 	"ofam.dev/mabuchii/internal/store"
 )
 
-// summaryJob is one turn to summarize, as it was when Bright looked.
+// summaryJob is one turn to summarize, as it was when Mabuchii looked.
 type summaryJob struct {
 	turn   domain.Record
 	scope  scopeData
 	answer string            // the mark of its whole answer
 	before store.SummaryCall // the summary that this one replaces, if there is one
 	now    time.Time
-	by     string // who asked to make it again; empty when Bright does it by itself
+	by     string // who asked to make it again; empty when Mabuchii does it by itself
 }
 
 func newSummaryJob(turn, whole domain.Record, scope scopeData, before store.SummaryCall, now time.Time) summaryJob {

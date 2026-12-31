@@ -16,10 +16,10 @@ const (
 	questionGap    = "\n\n" // between the question and the answer; neither of the two has one
 )
 
-// answerOnlyRule tells the model that Bright itself writes the question.
+// answerOnlyRule tells the model that Mabuchii itself writes the question.
 const answerOnlyRule = `
 
-Form: Bright puts the question, which is the prompt above, in front of what you write. So write only the answer, and do not repeat or describe the question.
+Form: Mabuchii puts the question, which is the prompt above, in front of what you write. So write only the answer, and do not repeat or describe the question.
 - "headline" is the direct answer to what was asked, in one or two short plain sentences. The response can have several parts with "*Continued*" between them, and the answer is often in an early one. Give that answer, not only the last news.
 - "summary" says in one or two short plain sentences how it ended, if the response went on after that answer. Otherwise it is empty.
 - Say what is so. Never begin with "The turn", "The assistant", "The agent" or "The user".`
@@ -73,7 +73,7 @@ func withoutLeadingFiles(text string) string {
 }
 
 // attachedFile reports whether a word is the path of a file that was attached: a picture, a copy
-// that Bright made, or a path alone on its line. Another path can be what the sentence is about,
+// that Mabuchii made, or a path alone on its line. Another path can be what the sentence is about,
 // and a command such as /review is none.
 func attachedFile(word string, alone bool) bool {
 	path := strings.ToLower(strings.TrimPrefix(strings.Trim(word, `"'`), "@"))
@@ -133,7 +133,7 @@ func QuestionFirstWithoutModel(turn Record) string {
 	return questionFirst(TurnQuestion(turn), answer)
 }
 
-// SummaryAnswer is the summary of a turn without the question that Bright put in front, for a
+// SummaryAnswer is the summary of a turn without the question that Mabuchii put in front, for a
 // place that shows the prompt too, or has room for one line.
 func SummaryAnswer(turn Record) string {
 	summary := strings.TrimSpace(turn.StringProp("summary"))

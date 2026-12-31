@@ -32,7 +32,7 @@ func In(ctx context.Context, paneID string) (context.Context, *Scope) {
 	return context.WithValue(ctx, scopeKey{}, s), s
 }
 
-// Without takes the pane off, for work that goes on by itself and for Bright's own bookkeeping.
+// Without takes the pane off, for work that goes on by itself and for Mabuchii's own bookkeeping.
 // Actions within it do not look for the pane again.
 func Without(ctx context.Context) context.Context {
 	return context.WithValue(ctx, scopeKey{}, (*Scope)(nil))
@@ -67,7 +67,7 @@ func Stamp(ctx context.Context, schema domain.NounSchema, kind string, props map
 	}
 }
 
-// isBookkeepingKind reports whether records of kind are parts of Bright itself, which are neither
+// isBookkeepingKind reports whether records of kind are parts of Mabuchii itself, which are neither
 // artifacts of a pane nor work in its project.
 func isBookkeepingKind(kind string) bool {
 	switch strings.ToLower(strings.TrimSpace(kind)) {

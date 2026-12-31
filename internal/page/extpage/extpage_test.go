@@ -219,7 +219,7 @@ func TestExtensionPageWindowedReadCanvasFactsEffectsAndLiveRemap(t *testing.T) {
 		t.Fatalf("expected windowed offset advance, got readOffsets=%v", readOffsets)
 	}
 
-	// 5. All 6 EffectSpec kinds translate cleanly into Bright page.Effects.
+	// 5. All 6 EffectSpec kinds translate cleanly into Mabuchii page.Effects.
 	fx := p.DoToolAction("export", nil, snap)
 	if len(fx) != 6 {
 		t.Fatalf("expected 6 translated effects, got %d: %#v", len(fx), fx)

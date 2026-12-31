@@ -65,7 +65,7 @@ func (a *App) openPull(id string) (dispatch.Result, error) {
 		return dispatch.Result{}, err
 	}
 	if !a.ui.pullsInNavigation() || rec.StringProp("url") == "" || rec.StringProp("account") == "" {
-		a.openRecordShow(ref) // made in Bright only, or the pages are off: its record page
+		a.openRecordShow(ref) // made in Mabuchii only, or the pages are off: its record page
 		return dispatch.Result{Message: "Opened the record"}, nil
 	}
 	a.pushNavHistory()

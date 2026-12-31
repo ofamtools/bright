@@ -13,7 +13,7 @@ func TestMarkdownDrawsOSC8Hyperlinks(t *testing.T) {
 	scr := render.NewScreen(80, 10)
 	scr.BeginFrame(pal.Bg)
 
-	text := "Read [Bright Guide](https://bright.dev/guide) or https://example.com/a, and `https://code.example`."
+	text := "Read [Mabuchii Guide](https://mabuchii.dev/guide) or https://example.com/a, and `https://code.example`."
 	lines := Markdown(text, 60, pal, pal.Text, WithComponents)
 	if len(lines) == 0 {
 		t.Fatal("expected rendered markdown lines")
@@ -27,7 +27,7 @@ func TestMarkdownDrawsOSC8Hyperlinks(t *testing.T) {
 		t.Fatalf("Flush: %v", err)
 	}
 	wire := out.String()
-	if !strings.Contains(wire, "\x1b]8;;https://bright.dev/guide\x1b\\") {
+	if !strings.Contains(wire, "\x1b]8;;https://mabuchii.dev/guide\x1b\\") {
 		t.Fatalf("missing Markdown link OSC 8 in flush: %q", wire)
 	}
 	if !strings.Contains(wire, "\x1b]8;;https://example.com/a\x1b\\") {
@@ -45,7 +45,7 @@ func TestMarkdownDrawsOSC8Hyperlinks(t *testing.T) {
 // A link that loses its URL from the text has to be clickable, whatever line it stands in.
 func TestMarkdownLinksStayClickableInEveryKindOfLine(t *testing.T) {
 	pal := render.DefaultPalette()
-	const link = "[the guide](https://bright.dev/guide)"
+	const link = "[the guide](https://mabuchii.dev/guide)"
 	for _, c := range []struct {
 		name, text string
 		w          int
@@ -68,7 +68,7 @@ func TestMarkdownLinksStayClickableInEveryKindOfLine(t *testing.T) {
 				l.Draw(scr, 0, y, c.w, pal.Bg, pal)
 				var got strings.Builder
 				for x := 0; x < c.w; x++ {
-					if link, ok := scr.LinkAt(x, y); ok && link.URI == "https://bright.dev/guide" {
+					if link, ok := scr.LinkAt(x, y); ok && link.URI == "https://mabuchii.dev/guide" {
 						got.WriteRune(scr.CellAt(x, y).Rune)
 					}
 				}

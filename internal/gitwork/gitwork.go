@@ -1,4 +1,4 @@
-// Package gitwork adapts github.com/ofamtools/o-gitkit/worktree with Bright's
+// Package gitwork adapts github.com/ofamtools/o-gitkit/worktree with Mabuchii's
 // on-disk layout, gittrack crash-safe remover, and NO_EXEC push guard.
 package gitwork
 
@@ -35,11 +35,11 @@ func ClaimFor(run string, goesOn func(context.Context, string) (bool, error)) Cl
 	return worktree.ClaimFor(run, goesOn)
 }
 
-// In opens dir with Bright's layout, gittrack crash-safe remover, and NO_EXEC push guard.
+// In opens dir with Mabuchii's layout, gittrack crash-safe remover, and NO_EXEC push guard.
 func In(dir, pushKey string) *Repo {
 	r := worktree.In(dir, pushKey)
 	r.UseLayout(worktree.Layout{
-		ToolName:         "Bright",
+		ToolName:         "Mabuchii",
 		CommitLock:       "bright-commit.lock",
 		MergeNote:        "bright-merge-set.json",
 		MergeStateDir:    "bright-merge-set",

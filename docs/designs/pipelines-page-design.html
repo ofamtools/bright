@@ -46,7 +46,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 </table></div>
 
 <h2 id="life">Sign of life</h2>
-<p>A run is written as “running” until the engine ends it. When Bright was closed or started again in between, nobody ends it. So the page asks the engine which runs it follows. A run that it does not follow, and that was silent for 3 minutes, goes to Needs you with that reason. That holds for a step that waits for you too: a yes would reach nobody.</p>
+<p>A run is written as “running” until the engine ends it. When Mabuchii was closed or started again in between, nobody ends it. So the page asks the engine which runs it follows. A run that it does not follow, and that was silent for 3 minutes, goes to Needs you with that reason. That holds for a step that waits for you too: a yes would reach nobody.</p>
 <p>When the engine can't be asked (a daemon from before this version), only silence counts: 3 minutes for an agent, an hour for a command, and never for a step that waits for you.</p>
 
 <h2 id="run">One run</h2>
@@ -65,7 +65,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <div class="scroll"><table>
 <tr><th>Setting</th><th>Stored as</th></tr>
 <tr><td>Works on, Works in</td><td><code>taskId</code>, <code>useWorktree</code> of the pipeline</td></tr>
-<tr><td>Done by</td><td><code>stepKind</code>: an agent, a command, Bright, you (<code>expect</code> APPROVE), a check (<code>expect</code> a text)</td></tr>
+<tr><td>Done by</td><td><code>stepKind</code>: an agent, a command, Mabuchii, you (<code>expect</code> APPROVE), a check (<code>expect</code> a text)</td></tr>
 <tr><td>If it fails, At most</td><td><code>loopBackTo</code> a step before it or itself, <code>maxRetries</code> 1 to 5 (2 when nothing is set). After the last try the run stops as failed</td></tr>
 <tr><td>Before it, After it</td><td><code>requireCleanTree</code>, <code>commitAfterStep</code></td></tr>
 <tr><td>Must not touch</td><td><code>lockedFiles</code></td></tr>

@@ -71,7 +71,7 @@ func TestSummaryAgentJSONModeAndLifecycleTracking(t *testing.T) {
 	setSummarySetting(t, st, "summary.model", "haiku")
 	setSummarySetting(t, st, "summary.write_mode", "json")
 
-	proj, _ := st.Create(ctx, "project", "proj-1", map[string]any{"title": "Bright"})
+	proj, _ := st.Create(ctx, "project", "proj-1", map[string]any{"title": "Mabuchii"})
 	tk, _ := st.Create(ctx, "task", "task-1", map[string]any{"title": "Ship Summarizer", "projectId": proj.ID, "status": "in_progress"})
 	pane, _ := st.Create(ctx, "pane", "pane-1", map[string]any{"title": "Worker 1", "taskId": tk.ID, "projectId": proj.ID, "runStatus": "idle"})
 	tr, _ := st.Create(ctx, "turn", "turn-1", agentTurn(map[string]any{
@@ -157,7 +157,7 @@ func TestSummaryMCPWriteModePreservesDirectWrites(t *testing.T) {
 		_, err := st.Patch(ctx, domain.Ref{Kind: "summary_report", ID: req.ReportID}, map[string]any{
 			"title":      "MCP Authored Report",
 			"headline":   "Direct MCP summary saved",
-			"summary":    "Written straight to SQLite via bright MCP.",
+			"summary":    "Written straight to SQLite via Mabuchii MCP.",
 			"bullets":    []string{"Zero stdout scraping needed"},
 			"nextStep":   "Review PR",
 			"highlights": []string{"README.md"},
@@ -182,7 +182,7 @@ func TestSummaryMCPWriteModePreservesDirectWrites(t *testing.T) {
 		t.Fatalf("unexpected MCP result: %+v", res)
 	}
 	if res.Report.StringProp("headline") != "Direct MCP summary saved" ||
-		res.Report.StringProp("summary") != "Written straight to SQLite via bright MCP." ||
+		res.Report.StringProp("summary") != "Written straight to SQLite via Mabuchii MCP." ||
 		res.Report.StringProp("nextStep") != "Review PR" {
 		t.Fatalf("MCP-written fields were overwritten or missing: %+v", res.Report.Props)
 	}

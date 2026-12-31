@@ -8,7 +8,7 @@ import (
 	"ofam.dev/o-agentkit/harnesses"
 )
 
-// helperProgramFacts say how each program that Bright comes with takes a model, and how it
+// helperProgramFacts say how each program that Mabuchii comes with takes a model, and how it
 // answers one question for a helper: without its tools, settings and memory, or with as little
 // of them as it allows. A program without answerArgs only makes summaries that somebody asks for.
 func helperProgramFacts() map[string]map[string]any {

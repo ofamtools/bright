@@ -117,7 +117,7 @@ func (d *Dispatcher) wholePath(ctx context.Context, kinds map[string]domain.Noun
 		}
 		near = next
 	}
-	return "", fmt.Errorf("%s is not in a folder that Bright knows for this record", path)
+	return "", fmt.Errorf("%s is not in a folder that Mabuchii knows for this record", path)
 }
 
 // belongsTo are the records that the references of a record name, in the order of its noun.
@@ -146,7 +146,7 @@ func openPlace(goos, path string) (string, error) {
 		}
 		did, name, args = "Opened the folder "+domain.ShortCwd(path), "xdg-open", []string{path}
 	default:
-		return "", fmt.Errorf("Bright cannot show a file on %s", goos)
+		return "", fmt.Errorf("Mabuchii cannot show a file on %s", goos)
 	}
 	if noExec() {
 		return did, nil

@@ -17,7 +17,7 @@
       "noun": "ui",
       "verb": "page_noise",
       "title": "Open Noise (urusai, うるさい)",
-      "description": "Open the page for what other people want from you (noise, urusai, うるさい): reviews of pull requests that are asked of you, what needs you first, and every read that Bright made by itself.",
+      "description": "Open the page for what other people want from you (noise, urusai, うるさい): reviews of pull requests that are asked of you, what needs you first, and every read that Mabuchii made by itself.",
       "tier": "atomic",
       "mode": "normal",
       "defaultKey": "g J",
@@ -49,7 +49,7 @@
       "noun": "prs",
       "verb": "read_now",
       "title": "Read pull requests now",
-      "description": "Ask the reader in the Bright daemon to read your pull requests from GitHub now. It only reads.",
+      "description": "Ask the reader in the Mabuchii daemon to read your pull requests from GitHub now. It only reads.",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "read PRs"

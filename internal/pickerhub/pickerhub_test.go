@@ -29,7 +29,7 @@ func newWindow() *window {
 	return &window{recs: []domain.Record{
 		rec("noun", "task", map[string]any{"opensOn": "tasks"}),
 		rec("noun", "project", nil),
-		rec("project", "p1", map[string]any{"title": "Bright"}),
+		rec("project", "p1", map[string]any{"title": "Mabuchii"}),
 		rec("task", "t1", map[string]any{"title": "Fix it", "done": false}),
 		rec("picker", "picker.nouns", map[string]any{"title": "Nouns", "pickerKind": "nouns"}),
 		rec("picker", "picker.mine", map[string]any{"title": "Mine", "pickerKind": "records", "targetKind": "task"}),

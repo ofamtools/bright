@@ -92,7 +92,7 @@
          {"use": "grid", "when": "dComments", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Comments", "tone": "dim"}}, {"use": "text", "args": {"prop": "dComments", "tone": "gold"}}]},
          {"use": "grid", "when": "dTask", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Task", "tone": "dim"}}, {"use": "text", "args": {"prop": "dTask", "tone": "cyan"}}]},
          {"use": "box", "args": {"minH": 1}},
-         {"use": "text", "args": {"text": "READ BY BRIGHT", "tone": "dim", "weight": "bold"}},
+         {"use": "text", "args": {"text": "READ BY MABUCHII", "tone": "dim", "weight": "bold"}},
          {"use": "grid", "when": "dRead", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Read", "tone": "dim"}}, {"use": "text", "args": {"prop": "dRead"}}]},
          {"use": "grid", "when": "dChanged", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Changed", "tone": "dim"}}, {"use": "text", "args": {"prop": "dChanged"}}]},
          {"use": "box", "args": {"minH": 1}},

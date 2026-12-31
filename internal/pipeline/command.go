@@ -91,7 +91,7 @@ func runCommandInto(ctx context.Context, gate startGate, step StepSpec, cwd stri
 }
 
 // commandEnv is the environment of a command. The values of the run are in it, and with cleanEnv
-// nothing of Bright.
+// nothing of Mabuchii.
 func commandEnv(step StepSpec, env []string) []string {
 	all := append(os.Environ(), env...)
 	if step.CleanEnv {

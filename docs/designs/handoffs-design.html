@@ -16,24 +16,24 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 @media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
 </style></head><body>
 <h1>Handoffs, and letting the record do the work</h1>
-<p class="lead">An agent that runs low on context writes a handoff in Bright. Bright opens a new pane, and the next agent finds the handoff and starts by itself.</p>
+<p class="lead">An agent that runs low on context writes a handoff in Mabuchii. Mabuchii opens a new pane, and the next agent finds the handoff and starts by itself.</p>
 <nav><a href="#size">Size</a><a href="#flow">How it goes</a><a href="#find">Finding the right one</a><a href="#record">The record</a><a href="#screens">Screens</a><a href="#work">What changes</a><a href="#hard">Hard parts</a><a href="#filter">One list filter</a><a href="#more">Other examples</a><a href="#order">Order</a><a href="#ask">Your choices</a></nav>
 
 <h2 id="size">How big is it?</h2>
-<div class="v"><div><b class="s">Small</b><span>Handoff record, and a new pane that starts on it. Bright can already open a pane with a prompt and link it to a task and lane.</span></div><div><b class="m">Medium</b><span>An agent in any pane finding its handoff, with no two agents taking the same one.</span></div><div><b class="m">Medium</b><span>Bright noticing that an agent is running low and asking for the handoff.</span></div></div>
+<div class="v"><div><b class="s">Small</b><span>Handoff record, and a new pane that starts on it. Mabuchii can already open a pane with a prompt and link it to a task and lane.</span></div><div><b class="m">Medium</b><span>An agent in any pane finding its handoff, with no two agents taking the same one.</span></div><div><b class="m">Medium</b><span>Mabuchii noticing that an agent is running low and asking for the handoff.</span></div></div>
 <p>None of it changes how existing pages or records work. The first part is useful alone.</p>
 
 <h2 id="flow">How it goes</h2>
 <ol class="flow">
-<li><b>Notice</b><span>Bright sees that the agent's context is at 75% and tells it. You can also ask for a handoff yourself, or the agent can decide.</span></li>
-<li><b>Write</b><span>The agent writes what only it knows: the goal, what was agreed, what is next, and traps. Bright fills in the rest from its records: task, lanes, worktrees, uncommitted files, open questions, panes still working.</span></li>
-<li><b>Start</b><span>Bright opens a new pane with the same tool, folder, task and lane, and gives it the handoff as its first prompt.</span></li>
+<li><b>Notice</b><span>Mabuchii sees that the agent's context is at 75% and tells it. You can also ask for a handoff yourself, or the agent can decide.</span></li>
+<li><b>Write</b><span>The agent writes what only it knows: the goal, what was agreed, what is next, and traps. Mabuchii fills in the rest from its records: task, lanes, worktrees, uncommitted files, open questions, panes still working.</span></li>
+<li><b>Start</b><span>Mabuchii opens a new pane with the same tool, folder, task and lane, and gives it the handoff as its first prompt.</span></li>
 <li><b>Take</b><span>The new agent takes the handoff. It is now marked used, by whom and when, and nobody else can take it.</span></li>
 <li><b>Confirm</b><span>The new agent says what it will do next. Only then does the old pane stop taking work. It stays open until you close it.</span></li>
 </ol>
 
 <h2 id="find">Finding the right one without an ID</h2>
-<p>An agent that starts in any Bright pane asks "is there a handoff for me?" Bright answers by going down this list and stops at the first match.</p>
+<p>An agent that starts in any Mabuchii pane asks "is there a handoff for me?" Mabuchii answers by going down this list and stops at the first match.</p>
 <div class="scroll"><table><tr><th>Order</th><th>Match</th><th>What happens</th></tr>
 <tr><td>1. This pane</td><td>The handoff names this pane</td><td>Starts at once</td></tr>
 <tr><td>2. This lane or worktree</td><td>Exactly one open handoff</td><td>Starts at once</td></tr>
@@ -52,7 +52,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <tr><td>from</td><td>pane</td><td>Who wrote it</td></tr>
 <tr><td>taken by</td><td>many panes, each with a time</td><td>Who used it, kept for good</td></tr>
 <tr><td>follows</td><td>handoff</td><td>The one before it, so a long job reads as a chain</td></tr>
-<tr><td>snapshot</td><td>filled in by Bright</td><td>Branches, uncommitted files, lanes and open questions at that moment</td></tr></table></div>
+<tr><td>snapshot</td><td>filled in by Mabuchii</td><td>Branches, uncommitted files, lanes and open questions at that moment</td></tr></table></div>
 <p>Actions: <code>handoff.create</code>, <code>handoff.start</code> (create, then open the pane), <code>handoff.find</code>, <code>handoff.take</code>, <code>handoff.finish</code>, <code>handoff.release</code> (put it back). Each works from the screen, the command line and MCP.</p>
 
 <h2 id="screens">What you would see</h2>
@@ -77,7 +77,7 @@ Goal     Release feat/repo-tracking, then rebase feat/agent-hooks.
 Agreed   Reset asks first and keeps a copy. Ask before turning on the agy hooks.
 Next     Read the diff of feat/repo-tracking.
 Traps    10 tests already fail on main. Someone has unsaved work in internal/page/custom.
-<span class="d">Bright adds: 3 lanes, 3 worktrees (12 uncommitted files), 2 open questions</span>
+<span class="d">Mabuchii adds: 3 lanes, 3 worktrees (12 uncommitted files), 2 open questions</span>
 
 Take it:  bright handoff take
 </pre>
@@ -97,15 +97,15 @@ Take it:  bright handoff take
 
 <h2 id="hard">The hard parts</h2>
 <ul>
-<li><b>Subagents do not move.</b> A subagent inside a Claude session ends with that session. A handoff has to wait for them, or list them as unfinished. Helpers started as Bright panes carry on, and the new agent can take them over. This is a good reason to start long jobs as panes.</li>
+<li><b>Subagents do not move.</b> A subagent inside a Claude session ends with that session. A handoff has to wait for them, or list them as unfinished. Helpers started as Mabuchii panes carry on, and the new agent can take them over. This is a good reason to start long jobs as panes.</li>
 <li><b>Not every tool says how full it is.</b> Claude Code and Codex keep token counts in their session logs. Gemini CLI and agy still need checking. Without a number, you or the agent start the handoff.</li>
-<li><b>An agent only acts on a prompt.</b> A pane that Bright opens gets one. An agent you started by hand sees the handoff when it starts, and acts on it with your first message.</li>
+<li><b>An agent only acts on a prompt.</b> A pane that Mabuchii opens gets one. An agent you started by hand sees the handoff when it starts, and acts on it with your first message.</li>
 <li><b>A handoff gets old.</b> If the branch moved after it was written, taking it shows what changed since then.</li>
 <li><b>Handoffs are readable by every agent.</b> No passwords or keys in them, as with pages and questions today.</li>
 </ul>
 
 <h2 id="filter">Second example: one filter for every list</h2>
-<p>Artifacts are full of Go files, because Bright saves the files agents work on as plain documents: 357 of them so far. They should stay on record, but you should be able to switch them off. The same picker then works on tasks, panes, lanes, worktrees, history and every other list.</p>
+<p>Artifacts are full of Go files, because Mabuchii saves the files agents work on as plain documents: 357 of them so far. They should stay on record, but you should be able to switch them off. The same picker then works on tasks, panes, lanes, worktrees, history and every other list.</p>
 <ol class="flow">
 <li><b>What by?</b><span>Pick what to filter on: the kind of record, or any property the rows on this list have.</span></li>
 <li><b>Which ones?</b><span>A list of the values that are really there, with counts. Everything starts checked, and checked always means "show me this". Uncheck to hide.</span></li>
@@ -127,7 +127,7 @@ Take it:  bright handoff take
 <p class="d">Counts other than Code files are made up. Keys are a proposal, to be checked against each page.</p>
 <div class="scroll"><table><tr><th>Rule</th><th>Why</th></tr>
 <tr><td>Checked is always "show"</td><td>One meaning everywhere. No separate "include" and "exclude" to think about. <kbd>o</kbd> covers "only these".</td></tr>
-<tr><td>Bright remembers what you turned off</td><td>If a new kind appears next week, you see it. If it remembered what was on, new things would be hidden silently.</td></tr>
+<tr><td>Mabuchii remembers what you turned off</td><td>If a new kind appears next week, you see it. If it remembered what was on, new things would be hidden silently.</td></tr>
 <tr><td>Two properties together narrow the list</td><td>Kind and project: a row must be checked in both.</td></tr>
 <tr><td>Each list keeps its own choice</td><td>Hiding code files under Artifacts does not hide them on a worktree page. A saved view can be used on several lists.</td></tr>
 <tr><td>Rows without a value get their own line</td><td>"No project" can be switched off like any other value.</td></tr></table></div>
@@ -143,16 +143,16 @@ Take it:  bright handoff take
 
 <h2 id="more">Other places to use the same idea</h2>
 <p>All of these came up in our work this week.</p>
-<div class="scroll"><table><tr><th>Example</th><th>Today</th><th>With Bright</th><th>Size</th></tr>
-<tr><td>Held work</td><td>I told another agent to hold a task until the hooks ship. Someone has to remember to tell it when they have.</td><td>The task says what it waits for. When that is released, Bright tells the waiting pane.</td><td class="s">Small</td></tr>
-<tr><td>Who is changing what</td><td>You pasted a list of reserved folders to the other agent.</td><td>Bright sees changed files per worktree and warns both sides on an overlap.</td><td class="m">Medium</td></tr>
+<div class="scroll"><table><tr><th>Example</th><th>Today</th><th>With Mabuchii</th><th>Size</th></tr>
+<tr><td>Held work</td><td>I told another agent to hold a task until the hooks ship. Someone has to remember to tell it when they have.</td><td>The task says what it waits for. When that is released, Mabuchii tells the waiting pane.</td><td class="s">Small</td></tr>
+<tr><td>Who is changing what</td><td>You pasted a list of reserved folders to the other agent.</td><td>Mabuchii sees changed files per worktree and warns both sides on an overlap.</td><td class="m">Medium</td></tr>
 <tr><td>Release turn</td><td>Two agents release within minutes, then one has to rebase and test again.</td><td>One release turn that an agent takes and gives back. The next in line is told.</td><td class="s">Small</td></tr>
 <tr><td>Known failures</td><td>Every agent finds out again that 10 tests already fail.</td><td>Test results are saved per commit. An agent asks "is this failure new?" and gets an answer.</td><td class="m">Medium</td></tr>
-<tr><td>Earlier decisions</td><td>Agents ask you what you already answered.</td><td>Before a question reaches you, Bright shows the agent your earlier answers on the same subject.</td><td class="m">Medium</td></tr>
+<tr><td>Earlier decisions</td><td>Agents ask you what you already answered.</td><td>Before a question reaches you, Mabuchii shows the agent your earlier answers on the same subject.</td><td class="m">Medium</td></tr>
 <tr><td>Code review</td><td>You ask what to test after an update.</td><td>Every merge makes an entry with steps, already linked. Broken makes a task from your note.</td><td class="l">Large, being prototyped</td></tr>
 <tr><td>Action history</td><td>You would have to search a log of 673,000 changes.</td><td>One item per action, with a note and a restore.</td><td class="l">Large, lanes made</td></tr>
 <tr><td>Back after a break</td><td>You ask each agent where things stand.</td><td>A page for the time you were away: finished, released, waiting for you.</td><td class="m">Medium</td></tr>
-<tr><td>Stopped agents</td><td>A pane dies and its work is forgotten.</td><td>Bright writes a handoff from what it recorded, and offers to start a new agent on it.</td><td class="s">Small, after handoffs</td></tr></table></div>
+<tr><td>Stopped agents</td><td>A pane dies and its work is forgotten.</td><td>Mabuchii writes a handoff from what it recorded, and offers to start a new agent on it.</td><td class="s">Small, after handoffs</td></tr></table></div>
 <h3>What they share</h3>
 <p>Four small parts do most of it. Building them once makes each later example cheaper.</p>
 <div class="scroll"><table><tr><th>Part</th><th>Question it answers</th><th>Used by</th></tr>
@@ -168,6 +168,6 @@ Take it:  bright handoff take
 <h2 id="ask">Your choices</h2>
 <div class="scroll"><table><tr><th>Question</th><th>I would</th><th>Other way</th></tr>
 <tr><td>Who starts a handoff when context runs low?</td><td>The agent does it at 75% and tells you</td><td>Ask you each time</td></tr>
-<tr><td>What happens to the old pane?</td><td>Stays open and idle until you close it</td><td>Bright closes it once the new agent has confirmed</td></tr>
+<tr><td>What happens to the old pane?</td><td>Stays open and idle until you close it</td><td>Mabuchii closes it once the new agent has confirmed</td></tr>
 <tr><td>Which tool does the new pane use?</td><td>The same as the old one, unless the handoff names another</td><td>Ask you each time</td></tr></table></div>
 </body></html>

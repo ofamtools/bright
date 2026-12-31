@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// summaryAskSchema is where an older Bright kept the line of turns whose summary somebody asked to
+// summaryAskSchema is where an older Mabuchii kept the line of turns whose summary somebody asked to
 // make again. They are records of summary_ask now, named after the turn, and foldTelemetry takes
 // over what is here. Who asks may be another process than the one that makes the summaries, and
 // neither may lose it.
@@ -49,7 +49,7 @@ func (s *Store) DropSummaryAsk(ctx context.Context, turnID string) error {
 }
 
 // endSummaryAsk takes a turn out of the line after a try that was the last one: it has its
-// summary, somebody stopped it, or it failed as often as Bright tries.
+// summary, somebody stopped it, or it failed as often as Mabuchii tries.
 func (s *Store) endSummaryAsk(ctx context.Context, turnID, result string) error {
 	_, err := s.writeTelemetry(ctx, summaryAskKind, `DELETE FROM records WHERE kind=?1 AND id=?2 AND (?3 IN ('made','stopped')
 		OR (SELECT COUNT(*) FROM summary_calls c WHERE c.turn_id=?2 AND c.result='failed' AND c.called_at>=`+summaryAskedAt+`)>=?4) RETURNING id`,

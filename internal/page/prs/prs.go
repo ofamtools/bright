@@ -49,7 +49,7 @@ func Spec() page.Spec {
 	}
 }
 
-// AwayKeys are the keys that put pull requests away in Bright and bring them back. The page for what others want has the same.
+// AwayKeys are the keys that put pull requests away in Mabuchii and bring them back. The page for what others want has the same.
 func AwayKeys() []page.Key {
 	return []page.Key{
 		{Name: "space", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "mark"}},

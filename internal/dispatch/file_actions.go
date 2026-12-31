@@ -32,7 +32,7 @@ type textsAdded struct {
 }
 
 // dispatchFile changes a file whole: who reads it sees the old one or the new one, never a
-// part. All changes in a folder wait for each other, also those of other programs of Bright.
+// part. All changes in a folder wait for each other, also those of other programs of Mabuchii.
 func (d *Dispatcher) dispatchFile(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	path, err := wholeFile("path", strArg(args, "path"))
 	if err != nil {

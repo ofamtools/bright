@@ -18,7 +18,7 @@ import (
 // helpersShown is how many calls the Helpers page lists.
 const helpersShown = 300
 
-// AIOverview is what Bright's own AI calls do now and did last.
+// AIOverview is what Mabuchii's own AI calls do now and did last.
 func (d *Dispatcher) AIOverview(ctx context.Context, limit int) (domain.AIOverview, error) {
 	now := time.Now()
 	calls, err := d.store.AICalls(ctx, limit)
@@ -65,7 +65,7 @@ func (d *Dispatcher) AICall(ctx context.Context, id int64) (domain.AICall, error
 	return settled(call, time.Now()), err
 }
 
-// settled is a call as it is. One whose Bright is gone, or that has run longer than any may,
+// settled is a call as it is. One whose Mabuchii is gone, or that has run longer than any may,
 // got no end written down.
 func settled(c domain.AICall, now time.Time) domain.AICall {
 	if c.State == domain.AIRunning && (now.After(c.Deadline.Add(workers.AIGrace)) || c.PID > 0 && errors.Is(syscall.Kill(c.PID, 0), syscall.ESRCH)) {
@@ -74,7 +74,7 @@ func settled(c domain.AICall, now time.Time) domain.AICall {
 	return c
 }
 
-// describeKind says whether Bright makes such calls now, when, and which settings change that.
+// describeKind says whether Mabuchii makes such calls now, when, and which settings change that.
 func (d *Dispatcher) describeKind(ctx context.Context, k *domain.AIKindState) {
 	cfg := workers.LoadSummaryConfig(ctx, d.store)
 	byModel := cfg.Mode == domain.SummaryModeAgent

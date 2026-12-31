@@ -14,7 +14,7 @@ import (
 	"ofam.dev/mabuchii/internal/store"
 )
 
-// HelperPrograms are the agent programs as Bright's own helpers use them: one question, one
+// HelperPrograms are the agent programs as Mabuchii's own helpers use them: one question, one
 // answer, no window. The records of the programs say how, and a setting says in which order.
 type HelperPrograms struct {
 	list    domain.OffLimits

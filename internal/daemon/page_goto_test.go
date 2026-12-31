@@ -14,7 +14,7 @@ import (
 	"ofam.dev/mabuchii/internal/mcp"
 )
 
-// `bright ui page_goto` reaches the open window, and says so when there is none.
+// `mabu ui page_goto` reaches the open window, and says so when there is none.
 func TestPageGotoReachesTheOpenWindow(t *testing.T) {
 	_, agent, st := startTestDaemon(t)
 	cat := catalog.NewDefault()
@@ -25,7 +25,7 @@ func TestPageGotoReachesTheOpenWindow(t *testing.T) {
 		out.Reset()
 		return runner.Execute(context.Background(), []string{"ui", "page_goto", "tasks"}, nil, &out)
 	}
-	if err := run(); err == nil || !strings.Contains(err.Error(), "no window of Bright is open") {
+	if err := run(); err == nil || !strings.Contains(err.Error(), "no window of Mabuchii is open") {
 		t.Fatalf("without a window: %v, %q", err, out.String())
 	}
 	window, err := Dial(agent.sockPath)

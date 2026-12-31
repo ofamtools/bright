@@ -12,7 +12,7 @@ import (
 )
 
 // use is what else uses a key in a mode: blocker has the same guard, so both would fire
-// together; sharer has another guard, which Bright does on purpose (m on Feed and on Tasks).
+// together; sharer has another guard, which Mabuchii does on purpose (m on Feed and on Tasks).
 type use struct {
 	blocker, sharer       domain.Record
 	hasBlocker, hasSharer bool

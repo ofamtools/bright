@@ -227,7 +227,7 @@ func (s *Store) redactPropsLocked(ctx context.Context, kind string, props map[st
 
 // TidyEvents removes the events that are older than history.event_retention_days or beyond
 // history.max_events, and gives free pages back to the disk. history.keep_all keeps every event.
-// What was deleted goes by age only, so that Bright does not bring back what the owner removed.
+// What was deleted goes by age only, so that Mabuchii does not bring back what the owner removed.
 // It removes about EventPruneBatchLimit events and says how many: at least that many means that
 // there can be more. Other writes get their turn between the batches.
 func (s *Store) TidyEvents(ctx context.Context, now time.Time) (int64, error) {
@@ -421,17 +421,17 @@ func historySettings() map[string]map[string]any {
 		},
 		domain.HistoryStepsSetting: {
 			"title": "Remove Old Steps from the History", "value": true, "valueType": "bool", "category": "system",
-			"description": "While an agent writes an answer, the history keeps many unfinished forms of it. Bright removes the old ones in small pieces, after you saw on the System page what would go and said yes once. The first entry, the last one and every finished answer stay. Off: nothing is removed.",
+			"description": "While an agent writes an answer, the history keeps many unfinished forms of it. Mabuchii removes the old ones in small pieces, after you saw on the System page what would go and said yes once. The first entry, the last one and every finished answer stay. Off: nothing is removed.",
 		},
 		domain.HistoryStepDaysSetting: {
 			"title": "Remove Steps Older Than Days", "value": 4, "valueType": "int", "category": "system",
-			"description": "Steps in between stay in the history for this many days. After a change Bright asks for your yes again. 0: nothing is removed.",
+			"description": "Steps in between stay in the history for this many days. After a change Mabuchii asks for your yes again. 0: nothing is removed.",
 		},
 	}
 }
 
 // latestOnlyProps are the properties of which the history keeps nothing at first: what a pane, a
-// turn, a run or a timer looks like now. Bright writes them itself, often many times a minute.
+// turn, a run or a timer looks like now. Mabuchii writes them itself, often many times a minute.
 func latestOnlyProps() map[string][]map[string]any {
 	state := func(name string, kind domain.PropertyType) map[string]any {
 		return map[string]any{"name": name, "type": string(kind)}

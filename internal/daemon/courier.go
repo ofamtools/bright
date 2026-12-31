@@ -70,7 +70,7 @@ func (c *Client) Deliver(paneID, text string, submit, force bool) (bool, error) 
 	}
 	err := c.call("mux.deliver", map[string]any{"id": paneID, "text": text, "submit": submit, "force": force}, &out)
 	if err != nil && strings.Contains(err.Error(), "unknown daemon method") {
-		err = fmt.Errorf("the running daemon is older than this Bright and cannot protect unsent text; run: bright daemon upgrade")
+		err = fmt.Errorf("the running daemon is older than this Mabuchii and cannot protect unsent text; run: mabu daemon upgrade")
 	}
 	return out.Sent, err
 }

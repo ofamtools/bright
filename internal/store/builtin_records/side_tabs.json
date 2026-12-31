@@ -23,7 +23,7 @@
     },
     "ui.side_tabs_middle": {
       "category": "navigation",
-      "description": "How the list of pages is in a middle window. Bright keeps here what you last chose with g |, and a new window starts with it. Other open windows stay as they are.",
+      "description": "How the list of pages is in a middle window. Mabuchii keeps here what you last chose with g |, and a new window starts with it. Other open windows stay as they are.",
       "options": [
         "open",
         "folded",
@@ -42,7 +42,7 @@
     },
     "ui.side_tabs_small": {
       "category": "navigation",
-      "description": "How the list of pages is in a small window. Hidden: g \\ opens it over the page. Bright keeps here what you last chose with g |, and a new window starts with it. Other open windows stay as they are.",
+      "description": "How the list of pages is in a small window. Hidden: g \\ opens it over the page. Mabuchii keeps here what you last chose with g |, and a new window starts with it. Other open windows stay as they are.",
       "options": [
         "open",
         "folded",
@@ -54,7 +54,7 @@
     },
     "ui.side_tabs_wide": {
       "category": "navigation",
-      "description": "How the list of pages is in a wide window. Bright keeps here what you last chose with g |, and a new window starts with it. Other open windows stay as they are.",
+      "description": "How the list of pages is in a wide window. Mabuchii keeps here what you last chose with g |, and a new window starts with it. Other open windows stay as they are.",
       "options": [
         "open",
         "folded",

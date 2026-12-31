@@ -135,7 +135,7 @@ func (s *Server) listenAgain(ctx context.Context, fd int) (ln net.Listener, note
 			return ln, notes, nil
 		}
 		if text := err.Error(); text != said {
-			fmt.Fprintf(os.Stderr, "bright daemon: it holds the panes that it took over, and tries again: %v\n", err)
+			fmt.Fprintf(os.Stderr, "mabuchii daemon: it holds the panes that it took over, and tries again: %v\n", err)
 			said = text
 		}
 		select {
@@ -156,7 +156,7 @@ func (s *Server) listen() (net.Listener, error) {
 	if _, err := os.Stat(s.sockPath); err == nil {
 		if conn, derr := net.DialTimeout("unix", s.sockPath, 200*time.Millisecond); derr == nil {
 			_ = conn.Close()
-			return nil, fmt.Errorf("bright daemon already listening on %s", s.sockPath)
+			return nil, fmt.Errorf("mabu daemon already listening on %s", s.sockPath)
 		}
 		_ = os.Remove(s.sockPath)
 	}
@@ -180,13 +180,13 @@ func (s *Server) tellTakeOver(ctx context.Context, notes []string) {
 		return
 	}
 	for _, note := range notes {
-		fmt.Fprintf(os.Stderr, "bright daemon: take over the panes: %s\n", note)
+		fmt.Fprintf(os.Stderr, "mabuchii daemon: take over the panes: %s\n", note)
 	}
 	_, err := s.store.Create(store.Automatic(ctx), "turn", "", map[string]any{
 		"title": "The update of the daemon did not take over everything", "role": "system", "status": "done", "source": "daemon",
 		"response": "All other panes live on.\n\n- " + strings.Join(notes, "\n- "), "unread": true,
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "bright daemon: put that in the feed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "mabuchii daemon: put that in the feed: %v\n", err)
 	}
 }

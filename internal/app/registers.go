@@ -143,7 +143,7 @@ func (a *App) resolveRegisterEntry(raw string) (domain.RegisterEntry, bool) {
 	if entry, found := a.registerBank().Get(slot); found {
 		return entry, true
 	}
-	if slot == domain.RegUnnamed { // nothing was copied in Bright, so p takes what another app copied
+	if slot == domain.RegUnnamed { // nothing was copied in Mabuchii, so p takes what another app copied
 		return a.readClipboardAsRegister()
 	}
 	return domain.RegisterEntry{}, false

@@ -33,7 +33,7 @@ func (t Thing) Name() string { return cmp.Or(t.row.item.Now.Title, t.row.item.No
 func (t Thing) What() string { return t.row.item.What }
 
 // Record is the thing as it is stored here now. What is not here has none, and an action or a page of
-// Bright neither.
+// Mabuchii neither.
 func (t Thing) Record() (domain.Record, bool) { return t.row.rec, t.row.has }
 
 // idOf tells a row from the others of its section.

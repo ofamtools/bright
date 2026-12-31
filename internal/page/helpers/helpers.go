@@ -1,4 +1,4 @@
-// Package helpers is the Helpers page: every AI call that Bright makes by itself, what it was
+// Package helpers is the Helpers page: every AI call that Mabuchii makes by itself, what it was
 // asked, what it answered and what it used. It only shows what the shell hands it.
 // How it looks is in view.json.
 package helpers
@@ -32,9 +32,9 @@ const (
 	showAtWork = "at work"
 	showWrong  = "went wrong"
 
-	groupBright = "bright"
-	headLines   = 3 // a blank line, the summary and a blank line
-	left        = 4
+	groupMabuchii = "mabuchii"
+	headLines     = 3 // a blank line, the summary and a blank line
+	left          = 4
 )
 
 // row is one line of the list. A kind without a call that runs has its last call, if any. The
@@ -316,7 +316,7 @@ func (p *Page) fill(now time.Time) {
 		p.rows = append(p.rows, r)
 	}
 	p.fillRuns(add)
-	p.fillBright(add)
+	p.fillMabuchii(add)
 	today, yesterday := now.Local().Format(time.DateOnly), now.Local().AddDate(0, 0, -1).Format(time.DateOnly)
 	for _, c := range p.view.Calls {
 		if c.State == domain.AIRunning || p.show == showAtWork || !p.wanted(c) {
@@ -371,15 +371,15 @@ func (p *Page) used(run string) int {
 	return n
 }
 
-// fillBright adds what Bright asks itself: each call that runs, and one line for each kind that
+// fillMabuchii adds what Mabuchii asks itself: each call that runs, and one line for each kind that
 // does not.
-func (p *Page) fillBright(add func(row)) {
+func (p *Page) fillMabuchii(add func(row)) {
 	today := 0
 	for _, k := range p.view.Kinds {
 		today += k.Today
 	}
 	for _, kind := range p.view.Kinds {
-		r := row{group: groupBright, title: "BRIGHT ITSELF", note: fmt.Sprintf("%d today", today)}
+		r := row{group: groupMabuchii, title: "MABUCHII ITSELF", note: fmt.Sprintf("%d today", today)}
 		runs := false
 		for _, c := range p.view.Calls {
 			if c.Kind != kind.Kind {

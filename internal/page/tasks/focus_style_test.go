@@ -80,7 +80,7 @@ func focusStyleSnap(layout string) *fakeSnap {
 			"level":    1,
 		}),
 	}
-	proj := rec("project", "p-bright", map[string]any{"title": "Bright", "color": "violet"})
+	proj := rec("project", "p-bright", map[string]any{"title": "Mabuchii", "color": "violet"})
 	for _, id := range []string{"t-blocked", "t-done-styled", "t-done-unstyled", "t-blocked-unstyled"} {
 		s.projects[domain.Ref{Kind: "task", ID: id}] = []domain.Record{proj}
 	}

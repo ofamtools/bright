@@ -36,7 +36,7 @@ type handoffCheck struct {
 }
 
 // CheckHandoff reads a handoff as a new daemon would, but takes nothing over and leaves the
-// file. An upgrade asks the new binary for this first: `bright daemon check --handoff FILE`. It
+// file. An upgrade asks the new binary for this first: `mabu daemon check --handoff FILE`. It
 // also reads the data, and changes nothing there. An older daemon does not say where they are;
 // then they are at dbPath.
 func CheckHandoff(w io.Writer, path, dbPath string) error {

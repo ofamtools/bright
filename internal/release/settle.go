@@ -117,7 +117,7 @@ func (b *Book) settle(ctx context.Context, active func() ([]string, error)) erro
 		}
 		why := endOf(run)
 		if lost {
-			why = "Bright stopped during the try, and nothing went on with it"
+			why = "Mabuchii stopped during the try, and nothing went on with it"
 		}
 		failed = append(failed, b.tryOver(ctx, rel, why))
 	}
@@ -161,7 +161,7 @@ func endOf(run domain.Record) string {
 }
 
 // askGit makes a release be out when its tag is there at the commit that was to be pushed, for example
-// because Bright ended right after the push.
+// because Mabuchii ended right after the push.
 func (b *Book) askGit(ctx context.Context, rel domain.Record) (domain.Record, error) {
 	tag, commit := rel.StringProp("tag"), rel.StringProp("commit")
 	if !domain.ReleaseOpen(rel) || tag == "" || commit == "" {

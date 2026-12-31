@@ -307,7 +307,7 @@ func TestWebPathResolutionAgainstLiveWebServer(t *testing.T) {
 
 	dir := t.TempDir()
 	mdFile := filepath.Join(dir, "notes.md")
-	if err := os.WriteFile(mdFile, []byte("# End-to-End Bright Web\n\nRendered via **mdweb**!\n"), 0o644); err != nil {
+	if err := os.WriteFile(mdFile, []byte("# End-to-End Mabuchii Web\n\nRendered via **mdweb**!\n"), 0o644); err != nil {
 		t.Fatalf("write temp md file: %v", err)
 	}
 	if _, err := st.Create(ctx, "project", "proj-webcmd-test", map[string]any{"title": "WebCmd Test", "cwd": dir}); err != nil {
@@ -347,7 +347,7 @@ func TestWebPathResolutionAgainstLiveWebServer(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET %s: status=%d body=%s", authURL, resp.StatusCode, string(body))
 	}
-	if !strings.Contains(string(body), "End-to-End Bright Web") || !strings.Contains(string(body), "mdweb") {
+	if !strings.Contains(string(body), "End-to-End Mabuchii Web") || !strings.Contains(string(body), "mdweb") {
 		t.Fatalf("expected rendered markdown HTML, got: %s", string(body))
 	}
 

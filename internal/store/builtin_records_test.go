@@ -24,7 +24,7 @@ func TestRecordsInFilesAreMadeOnce(t *testing.T) {
 	}
 }
 
-// A schedule that comes with Bright waits before its first run, and does not fire at the first start.
+// A schedule that comes with Mabuchii waits before its first run, and does not fire at the first start.
 func TestSchedulesInFilesWaitBeforeTheirFirstRun(t *testing.T) {
 	ctx, st := seededStore(t)
 	rec, err := st.Get(ctx, domain.Ref{Kind: "schedule", ID: "sched-connector-sync"})

@@ -9,7 +9,7 @@ import (
 
 const (
 	keepsTypingLabel = "Keeps Messages Typed While It Works"
-	keepsTypingHelp  = "On: a message that is typed in and sent while this program works is kept, and the agent reads it at its next pause or when its turn ends. Bright then asks an agent that works for long without a break. Off: Bright does not type then, and tells you instead."
+	keepsTypingHelp  = "On: a message that is typed in and sent while this program works is kept, and the agent reads it at its next pause or when its turn ends. Mabuchii then asks an agent that works for long without a break. Off: Mabuchii does not type then, and tells you instead."
 	alsoAtWorkHelp   = "Does not wait until the agent is free, if its program keeps what is typed while it works"
 )
 

@@ -21,7 +21,7 @@ func TestHelpersPage(t *testing.T) {
 		}
 	}
 	now := time.Now()
-	id, err := u.st.BeginAICall(t.Context(), domain.AICall{Kind: domain.AITurnSummary, About: "a turn in “Alpha”", StartedBy: "Bright", Harness: "claude",
+	id, err := u.st.BeginAICall(t.Context(), domain.AICall{Kind: domain.AITurnSummary, About: "a turn in “Alpha”", StartedBy: "Mabuchii", Harness: "claude",
 		StartedAt: now, Deadline: now.Add(time.Hour), TextState: domain.AITextKept, Question: "Sum this up"})
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestHelpersPage(t *testing.T) {
 	if got := u.a.helpersTab(); got != "Helpers ● 1" {
 		t.Error(got)
 	}
-	for _, want := range []string{"INSPECTOR  helpers", "Started by Bright", "x      stop it"} {
+	for _, want := range []string{"INSPECTOR  helpers", "Started by Mabuchii", "x      stop it"} {
 		see(want)
 	}
 	u.press("enter")

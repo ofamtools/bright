@@ -212,7 +212,7 @@ func (a *App) editViewInPane(id string) error {
 	}
 	db := a.store.Path()
 	if db == ":memory:" {
-		return errors.New("this window has no database file that an editor pane could write to. Use bright view export and apply")
+		return errors.New("this window has no database file that an editor pane could write to. Use mabu view export and apply")
 	}
 	res, err := a.execute(a.ctxBG(), "pane.spawn", map[string]any{
 		"harness": "shell", "title": "Edit " + id, "_skipLaneWarn": true,

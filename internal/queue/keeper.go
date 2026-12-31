@@ -117,7 +117,7 @@ func (k *Keeper) watch(ctx context.Context, ended chan struct{}) {
 		}
 		if err != nil && err.Error() != said {
 			said = err.Error()
-			fmt.Fprintf(os.Stderr, "bright daemon: queues: %v\n", err)
+			fmt.Fprintf(os.Stderr, "mabuchii daemon: queues: %v\n", err)
 		}
 		wait := lookAtLeast
 		if !next.IsZero() {

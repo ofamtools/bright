@@ -19,7 +19,7 @@ const (
 	AIGrace    = 10 * time.Second       // for a program that does not end at once
 	aiLongest  = 64 << 10               // bytes that are kept of each text
 	AITidyEach = time.Hour
-	AILost     = "Bright was closed before the answer came"
+	AILost     = "Mabuchii was closed before the answer came"
 	OwnerName  = "You"
 )
 
@@ -36,7 +36,7 @@ type AICall struct {
 	Read func(AgentSummaryResponse) (string, error)
 }
 
-// AskAI is the only way in which Bright asks a model by itself. Each call is written down before
+// AskAI is the only way in which Mabuchii asks a model by itself. Each call is written down before
 // it starts and after it ends, and can be stopped in between. One that cannot be written down is
 // not made, and neither is one that is off limits here. The error is about the call; what Read
 // says about the answer is only written down.
@@ -175,7 +175,7 @@ func AITextDays(ctx context.Context, st *store.Store) int {
 }
 
 // TidyAICalls removes the texts that are older than the setting says, and closes the calls whose
-// Bright is gone.
+// Mabuchii is gone.
 func TidyAICalls(ctx context.Context, st *store.Store, now time.Time) error {
 	return errors.Join(st.EndLostAICalls(ctx, now.Add(-AIGrace), AILost), st.ForgetAITexts(ctx, now.AddDate(0, 0, -AITextDays(ctx, st))))
 }
@@ -190,12 +190,12 @@ func WithAsker(ctx context.Context, name, pane string) context.Context {
 	return context.WithValue(ctx, askerKey{}, Asker{Name: name, Pane: pane})
 }
 
-// AskedBy is Bright itself for a call that nobody asked for.
+// AskedBy is Mabuchii itself for a call that nobody asked for.
 func AskedBy(ctx context.Context) Asker {
 	if by, ok := ctx.Value(askerKey{}).(Asker); ok {
 		return by
 	}
-	return Asker{Name: cmp.Or(domain.Origin(ctx), "Bright")}
+	return Asker{Name: cmp.Or(domain.Origin(ctx), "Mabuchii")}
 }
 
 // InPane names something in a pane by the title of that pane, not by its text.

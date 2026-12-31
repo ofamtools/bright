@@ -50,7 +50,7 @@ func TestChangeIsPlainTextOrTextWithStepsToTry(t *testing.T) {
 	}
 }
 
-// From v0.3.70 on every change says how to try it. For a new release, `bright change check`
+// From v0.3.70 on every change says how to try it. For a new release, `mabu change check`
 // asks the same of the newest version.
 func TestFilledReleasesSayHowToTryEachChange(t *testing.T) {
 	first, _ := parseSemver("v0.3.70")

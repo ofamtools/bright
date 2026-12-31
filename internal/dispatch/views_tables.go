@@ -83,7 +83,7 @@ func (d *Dispatcher) listViews(ctx context.Context, actionID string) (Result, er
 			State: state, Used: d.viewPlaces(ctx, lib, id),
 		})
 	}
-	return Result{ActionID: actionID, Message: fmt.Sprintf("%d views. bright view slots ID shows what is in one", len(rows)), Data: rows}, nil
+	return Result{ActionID: actionID, Message: fmt.Sprintf("%d views. mabu view slots ID shows what is in one", len(rows)), Data: rows}, nil
 }
 
 // viewPlaces is where a view is drawn: by a noun, on a page of its own choice, in another
@@ -217,7 +217,7 @@ func (d *Dispatcher) viewSlots(ctx context.Context, actionID string, rec domain.
 	if slot == "" {
 		return Result{
 			ActionID: actionID, Data: slotList{Slots: slots, Options: options}, Warnings: warnings,
-			Message: fmt.Sprintf("Change one: bright view set %s --slot SLOT --value PROPERTY (or --text, --parts, --use). What one slot can show: bright view slots %s --slot SLOT", rec.ID, rec.ID),
+			Message: fmt.Sprintf("Change one: mabu view set %s --slot SLOT --value PROPERTY (or --text, --parts, --use). What one slot can show: mabu view slots %s --slot SLOT", rec.ID, rec.ID),
 		}, nil
 	}
 	l, err := view.ReadLayout(rec.Props["layout"])

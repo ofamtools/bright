@@ -82,7 +82,7 @@ func TestTheCapLeavesTheWholeStepThatUndoStandsOn(t *testing.T) {
 	}
 	const current = `SELECT u.event_seq FROM undo_state s JOIN undo_nodes u ON u.id=s.current_node_id WHERE s.id=1`
 	at := number(t, st, current)
-	for i := range 20 { // what Bright does by itself is no step of undo
+	for i := range 20 { // what Mabuchii does by itself is no step of undo
 		if _, err := st.Create(Automatic(t.Context()), "task", fmt.Sprintf("auto-%d", i), map[string]any{"title": "auto"}); err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +104,7 @@ func TestTheCapLeavesTheWholeStepThatUndoStandsOn(t *testing.T) {
 	}
 }
 
-// Bright asks the history what the owner removed, so that it does not bring it back.
+// Mabuchii asks the history what the owner removed, so that it does not bring it back.
 func TestTheCapLeavesWhatWasDeletedUntilItIsTooOld(t *testing.T) {
 	st := cappedStore(t)
 	gone, from, to := domain.Ref{Kind: "task", ID: "new-1"}, domain.Ref{Kind: "task", ID: "new-2"}, domain.Ref{Kind: "task", ID: "new-3"}

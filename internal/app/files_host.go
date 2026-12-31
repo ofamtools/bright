@@ -105,7 +105,7 @@ func (a *App) patchNow(ctx context.Context, e page.Patch) (err error) {
 
 // ensureFocusedFSRecord materializes an untracked focused `file` or `dir`
 // record into the store before running real mutating record actions (edit,
-// star, pin, mark, tag, relate, project/task assign) so every Bright capability
+// star, pin, mark, tag, relate, project/task assign) so every Mabuchii capability
 // works seamlessly from Files and Show without persisting merely browsed files.
 func (a *App) ensureFocusedFSRecord(rec domain.Record) domain.Record {
 	if (rec.Kind != "file" && rec.Kind != "dir") || a.store == nil {

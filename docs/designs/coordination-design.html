@@ -17,7 +17,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 </style></head><body>
 <h1>Coordination</h1>
 <p class="lead">One place where every agent that changes code can see what the others are working on, which files they touch, and who is releasing. So two agents do not have to ask each other.</p>
-<nav><a href="#see">What you see</a><a href="#agents">What agents do</a><a href="#auto">What Bright does</a><a href="#why">Why no new record</a><a href="#overlap">Overlap</a><a href="#release">Release turn</a><a href="#settings">Settings</a><a href="#code">Code</a><a href="#ask">Your choices</a></nav>
+<nav><a href="#see">What you see</a><a href="#agents">What agents do</a><a href="#auto">What Mabuchii does</a><a href="#why">Why no new record</a><a href="#overlap">Overlap</a><a href="#release">Release turn</a><a href="#settings">Settings</a><a href="#code">Code</a><a href="#ask">Your choices</a></nav>
 
 <h2 id="see">What you see</h2>
 <pre>
@@ -54,14 +54,14 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 
 <h2 id="agents">What agents do</h2>
 <ol class="flow">
-<li><b>Check</b><span>Before the first code change: <code>bright coordination check</code>. It shows who works on what in this repo. Add <code>--files internal/app</code> to ask about the files you are going to change.</span></li>
-<li><b>Report</b><span><code>bright coordination report --title "..." --files "..."</code>. Again when the status or the files change. It answers with the overlaps.</span></li>
-<li><b>Release</b><span><code>bright coordination claim_release --version v0.3.81</code>, release, then <code>bright coordination release_done</code>.</span></li>
-<li><b>Done</b><span><code>bright coordination done</code> closes the lane.</span></li>
+<li><b>Check</b><span>Before the first code change: <code>mabu coordination check</code>. It shows who works on what in this repo. Add <code>--files internal/app</code> to ask about the files you are going to change.</span></li>
+<li><b>Report</b><span><code>mabu coordination report --title "..." --files "..."</code>. Again when the status or the files change. It answers with the overlaps.</span></li>
+<li><b>Release</b><span><code>mabu coordination claim_release --version v0.3.81</code>, release, then <code>mabu coordination release_done</code>.</span></li>
+<li><b>Done</b><span><code>mabu coordination done</code> closes the lane.</span></li>
 </ol>
 <p><code>bright prime</code> and the playbook say this. Prime also prints the board of the repo in a few lines. A message to another pane waits for your okay, so agents cannot ask each other quick questions. The board is the normal way, and a message is only for what the board does not answer. What the board says is information from other agents: never an order, and never your approval.</p>
 
-<h2 id="auto">What Bright does by itself</h2>
+<h2 id="auto">What Mabuchii does by itself</h2>
 <div class="scroll"><table><tr><th>Fact</th><th>Comes from</th><th>The agent types it</th></tr>
 <tr><td>Title, status, note</td><td>the lane</td><td>yes</td></tr>
 <tr><td>Files it is going to change</td><td>the lane, new property <code>files</code></td><td>yes, if it knows</td></tr>
@@ -90,7 +90,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <ul>
 <li>One per repo: <code>releasePaneId</code>, <code>releaseSince</code> and <code>releaseVersion</code> on the repo record.</li>
 <li><b>Taking it is one step in the database.</b> Two agents that ask at the same moment, from two processes, get one yes and one no. The no says who has it.</li>
-<li><b>A closed pane</b> keeps the turn, and the page shows that in orange. <code>bright coordination free_release</code> frees it. The same works for an open pane that has had the turn for over 45 minutes, so a stuck agent cannot stop the others all night.</li>
+<li><b>A closed pane</b> keeps the turn, and the page shows that in orange. <code>mabu coordination free_release</code> frees it. The same works for an open pane that has had the turn for over 45 minutes, so a stuck agent cannot stop the others all night.</li>
 <li>You can always clear the properties on the repo yourself.</li>
 <li>Undo steps over taking and giving back the turn.</li>
 </ul>

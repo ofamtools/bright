@@ -1,4 +1,4 @@
-# LOC audit of Bright (Opus 5.6)
+# LOC audit of Mabuchii (Opus 5.6)
 
 > [!NOTE]
 > **Original Prompt (`task-1dbc5f23`):**
@@ -13,7 +13,7 @@ Independent report for `task-1dbc5f23`, lane `lane-f5e2a39a`. Measured on `b44d9
 
 ## 1. Verdict and target size
 
-**Bright can get to about 60,000 lines. My estimate is 60,700, with a range of 55,000 to 95,000. I found no evidence for a plan that reaches 40,000 with all functions kept.**
+**Mabuchii can get to about 60,000 lines. My estimate is 60,700, with a range of 55,000 to 95,000. I found no evidence for a plan that reaches 40,000 with all functions kept.**
 
 Three results decide the plan:
 
@@ -27,7 +27,7 @@ So the order matters: first make pages and actions data, then move subsystems ou
 
 The first column is fact and adds up to 268,564. The others are estimates, made per package.
 
-| Layer | Now | To a library | Go literal to data | Replaced by shared engine | Stays in Bright |
+| Layer | Now | To a library | Go literal to data | Replaced by shared engine | Stays in Mabuchii |
 |---|--:|--:|--:|--:|--:|
 | Pages and `view` | 78,966 | 20,668 | 0 | 39,283 | 19,015 |
 | `proto` (prototype gallery) | 33,357 | 33,357 | 0 | 0 | 0 |
@@ -46,11 +46,11 @@ The first column is fact and adds up to 268,564. The others are estimates, made 
 | **Total** | **268,564** | **147,883** | **9,007** | **50,982** | **60,692** |
 
 <!-- loc-chart:start -->
-> **Graphs (3 views):** [Chart 1 · LOC Budget by Layer](#chart-1-loc-budget-by-layer) — *Full Layer Stack (Bright + Library + Engine + Data) · Stays in Bright vs. To a Library · True Reduction (Shared Engine + Go to Data)*
+> **Graphs (3 views):** [Chart 1 · LOC Budget by Layer](#chart-1-loc-budget-by-layer) — *Full Layer Stack (Mabuchii + Library + Engine + Data) · Stays in Mabuchii vs. To a Library · True Reduction (Shared Engine + Go to Data)*
 <!-- loc-chart:end -->
 
 
-| Case | Bright | What must be true |
+| Case | Mabuchii | What must be true |
 |---|--:|---|
 | Good | about 55,000 | What stays also shrinks by 10% |
 | Base | about 60,700 | The table above |
@@ -64,11 +64,11 @@ The first column is fact and adds up to 268,564. The others are estimates, made 
 
 **The biggest unknown is the 39,283 lines of page code.** Phase 3 tests it on three pages before the rest of the plan depends on it.
 
-**The size of the whole system.** Bright plus its libraries would be about 213,000 lines of Go: 60,700 + 147,900 + about 4,000 of new engine code. About 11,500 lines of JSON come on top. That is about 21% less Go, not 77% less.
+**The size of the whole system.** Mabuchii plus its libraries would be about 213,000 lines of Go: 60,700 + 147,900 + about 4,000 of new engine code. About 11,500 lines of JSON come on top. That is about 21% less Go, not 77% less.
 
 ---
 
-## 2. Why Bright grew
+## 2. Why Mabuchii grew
 
 ### The growth
 
@@ -161,11 +161,11 @@ The packages have clean borders now, which is worth something. But the unit that
 
 The rule is fine. It is expensive only because a layout is code. If a layout is a record, the old one costs about 40 lines of JSON.
 
-### Cause 7: things that are not Bright are inside Bright
+### Cause 7: things that are not Mabuchii are inside Mabuchii
 
 - **`proto`: 33,357 lines, 12% of the code.** These are prototype templates by four models with made-up data. No real page uses them. Only `app` imports them, for the Prototypes page.
 - **`mdweb`: 8,298 lines, a copy.** Matomeru has the same 23 files. About 140 lines differ in total.
-- `sysmon`, `transcript`, git access and AI usage limits know nothing about Bright's pages.
+- `sysmon`, `transcript`, git access and AI usage limits know nothing about Mabuchii's pages.
 
 ### What is not a cause
 
@@ -181,7 +181,7 @@ The rule is fine. It is expensive only because a layout is code. If a layout is 
 |---|---|---|
 | `/data-and-contracts` | Find the data that drives behaviour, and who may change it | A page is source, rows, columns, keys and empty text. That is a record, so it leaves Go. |
 | `/data-first-design` | Model the thing, not the procedure. One instance, many answers | `Page.Draw` and `Dispatcher.dispatchTaskAction` are procedures. `Outline`, `WorkingTree` and `Transcript` are things. |
-| `/data-first-design` | Presentation holds no logic | The view engine only places answers. "Is this run left behind?" stays a method in Bright's domain. |
+| `/data-first-design` | Presentation holds no logic | The view engine only places answers. "Is this run left behind?" stays a method in Mabuchii's domain. |
 | `/consolidation-audit` | Finish an existing abstraction before you invent one | Widen `view`, `Composes` and `builtin_records`. Do not start a second UI framework. |
 | `/consolidation-audit` | Reject likeness that is only chance | See the "Do not merge" list below. |
 | `/principle-foundational-thinking` | Shapes first, then logic. Dead code out first | Phase 1 deletes and sets up gates. Phase 2 fixes the shapes. Pages follow. |
@@ -226,7 +226,7 @@ It does not run today. The engine needs these additions first:
 | Missing in `view` | Which pages need it |
 |---|---|
 | Shape `page`: a root without an owner record | All |
-| Named sources such as `runningServices`, supplied by Bright | Most |
+| Named sources such as `runningServices`, supplied by Mabuchii | Most |
 | `split`, `tabs`, `outline` holders | Tasks, Checklists, Nouns, Runs, Branches |
 | Any key in `on`, not only enter | All |
 | Formats: `clock`, `ago`, `onoff`, `upper` | Most |
@@ -300,7 +300,7 @@ One `words` value with `Count`, `Took` and `Ago`. It saves only a few hundred li
 
 ---
 
-## 5. Subsystems to form inside Bright
+## 5. Subsystems to form inside Mabuchii
 
 Do this before any code leaves the repo. A border that does not hold inside will not hold outside.
 
@@ -313,14 +313,14 @@ Do this before any code leaves the repo. A border that does not hold inside will
 | **Git** | What a worktree is and what may happen to it | `WorkingTree, Checkout, Commits` | `gittrack`, `gitwork`, `ghcli`, git parts of `pipeline` |
 | **Agents** | What an agent said and did | `Transcript, Turn, Usage, Hook` | `signals`, `transcript`, `turntext`, usage |
 | **Flow** | Steps, runs, queue, timers | `Runner.Run(Flow)`, `StepKind` | `pipeline`, `queue`, `scheduler` |
-| **Bright** | Tasks, lanes, projects, coordination, decisions | Uses all of the above | What stays |
+| **Mabuchii** | Tasks, lanes, projects, coordination, decisions | Uses all of the above | What stays |
 
 ### Before and after
 
 | Topic | Before | After |
 |---|---|---|
 | Who may read the store | 15 packages import it | Records, plus thin adapters |
-| Who knows `App` | 887 methods share one struct | A loop that hands events to Pages, Terminal and Bright |
+| Who knows `App` | 887 methods share one struct | A loop that hands events to Pages, Terminal and Mabuchii |
 | Git commands | 9 places start `git` | 1 runner |
 | Program calls in `domain` | `provider_usage.go` starts programs | `domain` has only values and rules |
 | Direction of imports | `view` imports `page/filelist` | Pages import the engine, never the reverse |
@@ -346,9 +346,9 @@ Fact: nine places in eight files start `git`, and eleven calls ask for `status -
 
 ### Candidates
 
-| Library | Lines from Bright | Owns | Second user today | Ready |
+| Library | Lines from Mabuchii | Owns | Second user today | Ready |
 |---|--:|---|---|---|
-| `mdweb` | 8,298 | Markdown and file server, proxy | **Matomeru, as a copy** | Now, no Bright imports |
+| `mdweb` | 8,298 | Markdown and file server, proxy | **Matomeru, as a copy** | Now, no Mabuchii imports |
 | `gallery` | 34,397 | Prototype templates and their stage | `o-proto` is a natural home | After `tuikit` |
 | `tuikit` | 13,656 | Screen, terminal, panes, keys, editor, copy mode, socket and upgrade | The gallery | `vt` now; the rest needs about 25 `domain` names cut |
 | `sysmon` | 4,324 | Processes, disk, memory, clean-up | None yet | After its row types move out of `domain` |
@@ -382,13 +382,13 @@ flowchart TD
 ### Contracts (proposals)
 
 ```go
-// pagekit: Bright supplies the named sources, the engine does the rest.
+// pagekit: Mabuchii supplies the named sources, the engine does the rest.
 type Sources interface {
     Query(q records.Query) []records.Record
     Named(name string, of records.Ref) ([]records.Record, bool) // "runningServices"
 }
 
-// flow: one step kind is one small type. Bright adds "agent" and "commit".
+// flow: one step kind is one small type. Mabuchii adds "agent" and "commit".
 type StepKind interface {
     Kind() string
     Run(ctx context.Context, step Step, given Values) (Outcome, error)
@@ -400,17 +400,17 @@ type Sink interface{ Observed(Event) }
 
 ### What about ochazuke?
 
-I would **not** move Bright onto ochazuke in this plan. It is built on Bubble Tea, and Bright has its own frame loop with a budget test for speed. Changing the UI kernel and the page model together would make any fault hard to place. Compare the two after Phase 6, when `tuikit` has a small public surface.
+I would **not** move Mabuchii onto ochazuke in this plan. It is built on Bubble Tea, and Mabuchii has its own frame loop with a budget test for speed. Changing the UI kernel and the page model together would make any fault hard to place. Compare the two after Phase 6, when `tuikit` has a small public surface.
 
 ### For and against separate repositories
 
 | | One repo, several modules | One repo per library |
 |---|---|---|
 | A change over a border | One commit | Two releases, in order |
-| Bright's release queue | Works as it is | Needs a version step |
+| Mabuchii's release queue | Works as it is | Needs a version step |
 | Reuse by other tools | Works, by version tag | Works, cleaner |
 | Risk of sliding back | Import gate needed | Cannot happen |
-| Number of Bright's own lines | Counted by module | Clear |
+| Number of Mabuchii's own lines | Counted by module | Clear |
 
 **My recommendation:** begin with modules inside this repo. Give a library its own repo when a second program really uses it. By that test `mdweb` goes first, and `tuikit` with the gallery next. The other libraries would have one user, and a separate repo would then be only cost.
 
@@ -418,12 +418,12 @@ I would **not** move Bright onto ochazuke in this plan. It is built on Bubble Te
 
 ## 7. The way there
 
-Each phase can be released alone. The numbers are Bright's Go after the phase, from the budget; all are estimates.
+Each phase can be released alone. The numbers are Mabuchii's Go after the phase, from the budget; all are estimates.
 
-| Phase | Work | Bright after | Unlocks |
+| Phase | Work | Mabuchii after | Unlocks |
 |---|---|--:|---|
 | 0 | Safety net and size gate | 268,600 | Every later step |
-| 1 | Take out what is not Bright | 225,100 | Less to read and build |
+| 1 | Take out what is not Mabuchii | 225,100 | Less to read and build |
 | 2 | Literals to data | 216,100 | One loader for all instances |
 | 3 | **Page engine, three pilot pages** | about 217,000 | The decision to go on |
 | 4 | Convert the other pages | about 176,000 | `pagekit` |
@@ -443,10 +443,10 @@ Each phase can be released alone. The numbers are Bright's Go after the phase, f
 - **Gate:** the recordings are the same on two runs.
 - **Way back:** nothing to undo.
 
-### Phase 1: take out what is not Bright
+### Phase 1: take out what is not Mabuchii
 
 - Delete the 1,769 unreachable lines, after a look at each. Some are recent and may be waiting for use.
-- `mdweb` becomes a module. Merge the 140 different lines. Matomeru and Bright both use it.
+- `mdweb` becomes a module. Merge the 140 different lines. Matomeru and Mabuchii both use it.
 - `proto` becomes a module. The Prototypes page keeps its keys and tabs, through the same `proto.Set` values.
 - **Gate:** the tests of the Prototypes page and `mdweb` pass unchanged.
 - **Way back:** restore the import path.
@@ -487,7 +487,7 @@ Each phase can be released alone. The numbers are Bright's Go after the phase, f
 
 - **Order:** `tuikit`, `sysmon`, `gitkit`, `agentkit`, `records`, `pagekit`, `flow`.
 - For each: import gate inside the repo, then one release, then the module.
-- **Gate:** the library's tests run without Bright. Its imports contain no `bright/internal`.
+- **Gate:** the library's tests run without Mabuchii. Its imports contain no `bright/internal`.
 - **Way back:** a module is still a folder in this repo.
 
 ### Risks
@@ -507,7 +507,7 @@ Each phase can be released alone. The numbers are Bright's Go after the phase, f
 
 | Dimension | Before | After | |
 |---|---|---|---|
-| Bright, Go lines | 268,564 | about 60,700 | DIFF |
+| Mabuchii, Go lines | 268,564 | about 60,700 | DIFF |
 | Whole system, Go lines | 268,564 | about 213,000 | DIFF |
 | Built-in data in JSON | 6,715 lines | about 18,000 lines | DIFF |
 | What the user can do | All functions | All functions | SAME |
@@ -526,9 +526,9 @@ Each phase can be released alone. The numbers are Bright's Go after the phase, f
 
 | For | Against |
 |---|---|
-| An agent can read all of Bright | More places to look: views, modules, Bright |
+| An agent can read all of Mabuchii | More places to look: views, modules, Mabuchii |
 | A fix in a list helps every page | A fault in the engine hits every page |
-| Pages and actions can be changed while Bright runs | No compiler check for data |
+| Pages and actions can be changed while Mabuchii runs | No compiler check for data |
 | `mdweb` is maintained once, not twice | Versions between modules need care |
 | Old layouts cost JSON, not Go | About 4,000 lines of new engine first |
 
@@ -540,7 +540,7 @@ Each phase can be released alone. The numbers are Bright's Go after the phase, f
 
 ### Decisions for you
 
-- **Does code in libraries count?** I read the target as Bright's own code. If you mean the whole system, 60,000 is not reachable with all functions kept.
+- **Does code in libraries count?** I read the target as Mabuchii's own code. If you mean the whole system, 60,000 is not reachable with all functions kept.
 - **May features pause during Phases 0 to 3?** I recommend it for new pages only.
 - **Is 60,000 fine as the goal, in place of 40,000?** For 40,000, features such as Replay, Sandbox or Branches would have to become extension programs.
 
@@ -577,7 +577,7 @@ All charts below are generated directly from the exact figures in the tables abo
 
 ![Opus 5.6 LOC Budget by Layer](charts/opus/t1-budget-stacked.svg)
 
-<details><summary>Switch graph view: Stays in Bright vs. To a Library</summary>
+<details><summary>Switch graph view: Stays in Mabuchii vs. To a Library</summary>
 
 ![Opus 5.6 Stays vs Library](charts/opus/t1-stays-vs-library.svg)
 

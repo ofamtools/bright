@@ -222,7 +222,7 @@ func (d *Dispatcher) dispatchAudio(ctx context.Context, actionID string, args ma
 	case "dictation.open":
 		return Result{
 			ActionID: actionID,
-			Message:  "Dictation modal requires an active Bright TUI; showing local dictation backend status",
+			Message:  "Dictation modal requires an active Mabuchii TUI; showing local dictation backend status",
 			Data:     svc.DetectDictation(cfg),
 		}, nil
 

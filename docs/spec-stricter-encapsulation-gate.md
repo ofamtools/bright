@@ -76,7 +76,7 @@ func CheckCrossReceiverAccess(rootDir string) ([]EncapsulationViolation, error)
      }
      pkg, _ := cfg.Check(pkgImportPath, fset, files, &info)
      ```
-   - Local receiver types and same-package struct fields resolve cleanly with zero external build-cache dependency (matching `clout-gpt-6/boundaries_test.go`, verified 100% identical to `importer.Default()` across all 16 packages in `bright`). If `pkg == nil`, skip safely.
+   - Local receiver types and same-package struct fields resolve cleanly with zero external build-cache dependency (matching `clout-gpt-6/boundaries_test.go`, verified 100% identical to `importer.Default()` across all 16 packages in `mabu`). If `pkg == nil`, skip safely.
 
 3. **Canonical Base-Type & Receiver-Type Resolution:**
    ```go
@@ -402,8 +402,8 @@ Every criterion below is deterministic and directly verified by Step 2 locked te
    - Running against a fixture using explicit named private fields (`type Worker struct { mu sync.Mutex; base baseState; count int }`) **PASSES** with 0 violations.
    - `StatefulStructs()` covers all **20** stateful subsystem structs across **17** files (original 16 + `dataCache`, `recordForm`, `formDropdown`, `formDraft`).
 
-3. **AC-3 (Zero Same-Package Cross-Receiver Violations Across Entire `bright` Repo — `task-3225cf4e`):**
-   - Running `TestStrictEncapsulationBoundaries` on the real `bright` repository (`BRIGHT_ARCHTEST_ROOT=""`) **PASSES** with **0** violations across all 16 non-test packages (`cmd/` + `internal/`).
+3. **AC-3 (Zero Same-Package Cross-Receiver Violations Across Entire `mabu` Repo — `task-3225cf4e`):**
+   - Running `TestStrictEncapsulationBoundaries` on the real `mabu` repository (`BRIGHT_ARCHTEST_ROOT=""`) **PASSES** with **0** violations across all 16 non-test packages (`cmd/` + `internal/`).
    - Independent `go/types` audit in `internal/archtest/encapsulation_contract_test.go` confirms **0** direct accesses from `(*Multiplexer)` or free functions to `paneSession` private fields and **0** direct accesses from `(*App)` or free functions to `formDropdown` private fields.
 
 4. **AC-4 (`internal/mux` Behavioral Parity & Race Safety — `task-3225cf4e`):**

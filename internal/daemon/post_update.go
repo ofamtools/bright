@@ -42,7 +42,7 @@ func (s *Server) startPostUpdateHooks(parent context.Context) *postUpdateRunner 
 		DBPath:     s.dbPath,
 		SocketPath: s.sockPath,
 		Log: func(format string, args ...any) {
-			fmt.Fprintf(os.Stderr, "bright daemon: "+format+"\n", args...)
+			fmt.Fprintf(os.Stderr, "mabuchii daemon: "+format+"\n", args...)
 		},
 		OnPostUpdate: func(rep upgradehooks.Report) {
 			s.broadcast(pushEvent{Event: upgradehooks.EventPostUpdate, Text: rep.CurrentVersion})

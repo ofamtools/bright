@@ -5,7 +5,7 @@
   - `task-71471b0e` — Ensure every noun schema & record has a searchable human label field
   - `task-758ed592` — Audit all overlays & prompts to remove raw JSON or ID entry in favor of pickers/forms
   - `task-c4a5623e` — Support human-label fuzzy resolution in CLI flags alongside IDs
-- **Core UX Rule:** Users must **NEVER** be expected to type raw JSON (`{"a":1}` / `["x"]`), key=value syntax (`status=done`), space-delimited command formats (`claude my-pane`, `agent step-name`), or raw record IDs (`task-08`, `pipe-tdd-7step`, `run-tdd-3`) anywhere in `bright`. Every record across all nouns exposes a human-readable searchable/filterable label field, and every action argument or reference selector uses fuzzy autocomplete pickers or structured field forms.
+- **Core UX Rule:** Users must **NEVER** be expected to type raw JSON (`{"a":1}` / `["x"]`), key=value syntax (`status=done`), space-delimited command formats (`claude my-pane`, `agent step-name`), or raw record IDs (`task-08`, `pipe-tdd-7step`, `run-tdd-3`) anywhere in `mabu`. Every record across all nouns exposes a human-readable searchable/filterable label field, and every action argument or reference selector uses fuzzy autocomplete pickers or structured field forms.
 - **Architectural Laws:** Complete Transparency (zero hidden fields — `id` remains visible & inspectable in Inspector `AllProperties()` and Data table, just never required to be typed), Single Reusable Modal Container (zero per-feature `*_modal.go` subclasses), Data-Driven System (`NounSchema.LabelProp`, `PropertySpec`, and `catalog.ParamSpec` drive every picker, form, CLI flag, and MCP tool generically), Strict Encapsulation (`TestStrictEncapsulationBoundaries`), 5-Surface Catalog Parity (`TestSurfaceParity`), Zero Binding Clashes (`TestNoBindingClashes`), and `[` / `]` Page-Switch Exclusivity (`TestPageSwitchBindingHygiene`).
 
 ---
@@ -359,7 +359,7 @@ type formDialog struct {
      - For all other `targetKind`: call `d.store.ResolveRef(ctx, targetKind, val)` -> on success write `merged[p.Name] = rec.ID`; on `ErrAmbiguous` or `ErrNotFound`, return a clear error prefixed with the parameter name (e.g. `fmt.Errorf("resolve --%s (%s %q): %w", p.Name, targetKind, val, err)`).
 2. **`record.set` property-ref resolution (`internal/dispatch/handlers.go`)**:
    - When `record.set` updates property `key` with non-empty string `value`, look up the target noun's schema `PropertySpec(key)`.
-   - If `spec.Type == domain.PropRef && spec.TargetKind != ""`, resolve `value` via `d.resolveTargetRef(ctx, spec.TargetKind, value)` so `bright record set --kind task --id "Outliner" --key parentId --value "7-Step"` resolves BOTH `--id` and `--value` by human label!
+   - If `spec.Type == domain.PropRef && spec.TargetKind != ""`, resolve `value` via `d.resolveTargetRef(ctx, spec.TargetKind, value)` so `mabu record set --kind task --id "Outliner" --key parentId --value "7-Step"` resolves BOTH `--id` and `--value` by human label!
 3. **`noun.define` (`internal/dispatch/handlers.go`)**:
    - Accept optional `labelProp` param (default `"title"`), persist `"title": plural` and `"labelProp": labelProp`, and include `{Name: labelProp, Type: "string"}` as the first property in `properties` and first entry in `columns`.
 
@@ -369,18 +369,18 @@ type formDialog struct {
    - For any `ParamSpec` whose `Name` ends in `"Id"` (e.g., `taskId`, `parentId`, `pipelineId`, `paneId`, `runId`, `fromId`, `toId`), the CLI automatically accepts the shorter human flag without `Id` (`--task`, `--parent`, `--pipeline`, `--pane`, `--run`, `--from`, `--to`) whenever the canonical flag is not explicitly set!
    - Also accept `--label` / `--name` as alias for `--title` (and `--title` as alias for `--name` on `step create`) when the spec has one and not the other.
 2. **Positional Target Argument Support:**
-   - If the user passes a leading positional value after `bright <noun> <verb>` (e.g. `bright task cycle_status "Outliner"` or `bright pipeline run "7-Step" --task "Mode-2026"` or `bright pr approve "sync cell"`):
+   - If the user passes a leading positional value after `bright <noun> <verb>` (e.g. `mabu task cycle_status "Outliner"` or `mabu pipeline run "7-Step" --task "Mode-2026"` or `mabu pr approve "sync cell"`):
      - If `spec` has a primary required `ref` param (`id`, `runId`, or `mode`) that was not provided via flag, bind the first positional arg to that param!
-     - If `spec` has a single required non-ref param like `title` (e.g., `bright task create "Ship v2"`) and `--title` was not passed, bind the first positional arg to it!
+     - If `spec` has a single required non-ref param like `title` (e.g., `mabu task create "Ship v2"`) and `--title` was not passed, bind the first positional arg to it!
 3. **Structured Repeatable `--prop key=value` Flag (Zero Raw JSON Required in CLI):**
    - `parseFlags` supports repeatable `--prop key=value` (and `--field key=value`) across `record create` / any action accepting `props`:
-     - Example: `bright record create --kind deployment --title "prod-us" --prop version=1.2.0 --prop healthy=true`
+     - Example: `mabu record create --kind deployment --title "prod-us" --prop version=1.2.0 --prop healthy=true`
      - Parses typed scalars (`true`/`false`, ints, strings) into `args["props"]` map without requiring `--props '{"version":"1.2.0","healthy":true}'`!
      - Backwards-compatible: explicit `--props '{...}'` JSON continues to work for scripts and merges cleanly with `--prop` overrides.
 4. **MCP Schema Clarity (`internal/mcp/server.go`)**:
    - For every `ParamSpec` with `Type == "ref"`, append `" (accepts exact ID or fuzzy human label)"` to the generated MCP JSON Schema `description` (and set `x-targetKind` metadata if `TargetKind != ""`), while keeping JSON Schema `type: "string"` and exact `len(tools) == len(cat.All())`.
-5. **CLI Help (`bright help [noun]`)**:
-   - When `nounFilter != ""` (e.g. `bright help task`), list each action's parameters with `(ID or label)` annotations for `ref` params and `--prop key=val` guidance instead of raw JSON examples.
+5. **CLI Help (`mabu help [noun]`)**:
+   - When `nounFilter != ""` (e.g. `mabu help task`), list each action's parameters with `(ID or label)` annotations for `ref` params and `--prop key=val` guidance instead of raw JSON examples.
 
 ---
 
@@ -492,11 +492,11 @@ Every criterion below is deterministic and directly verifiable by automated test
    - Pressing `[` or `]` inside `overlayForm` or `overlayPicker` NEVER changes `a.ui.page`.
 
 6. **AC-6 (CLI Human-Label Fuzzy Resolution Alongside Exact IDs + Structured `--prop`):**
-   - `bright task cycle_status --id "Outliner"` resolves `"Outliner"` -> `task-08` and advances its status; `bright task cycle_status --id task-08` (exact ID) continues to work identically.
-   - Positional label works: `bright task cycle_status "Outliner"` resolves `task-08`.
-   - Friendly flag aliases work: `bright pane assign_task --id "workspace" --task "Outliner"` and `bright pipeline run "Deterministic" --task "Mode-2026"` resolve both target and foreign-key refs by human label!
-   - Dynamic-kind resolution works: `bright record show --kind "Pull Requests" --id "minor-mode"` resolves `kind="pr"`, `id="pr-145"`; `bright record set --kind task --id "Outliner" --key parentId --value "Ship Bright"` resolves both `--id` (`task-08`) and `PropRef` `--value` (`task-01`)!
-   - Repeatable structured `--prop` works with zero raw JSON: `bright record create --kind deployment --title "prod-east" --prop version=2.0 --prop healthy=true` stores `props["version"] == "2.0"` and `props["healthy"] == true`.
+   - `mabu task cycle_status --id "Outliner"` resolves `"Outliner"` -> `task-08` and advances its status; `mabu task cycle_status --id task-08` (exact ID) continues to work identically.
+   - Positional label works: `mabu task cycle_status "Outliner"` resolves `task-08`.
+   - Friendly flag aliases work: `mabu pane assign_task --id "workspace" --task "Outliner"` and `mabu pipeline run "Deterministic" --task "Mode-2026"` resolve both target and foreign-key refs by human label!
+   - Dynamic-kind resolution works: `mabu record show --kind "Pull Requests" --id "minor-mode"` resolves `kind="pr"`, `id="pr-145"`; `mabu record set --kind task --id "Outliner" --key parentId --value "Ship Mabuchii"` resolves both `--id` (`task-08`) and `PropRef` `--value` (`task-01`)!
+   - Repeatable structured `--prop` works with zero raw JSON: `mabu record create --kind deployment --title "prod-east" --prop version=2.0 --prop healthy=true` stores `props["version"] == "2.0"` and `props["healthy"] == true`.
    - Ambiguous fuzzy query (e.g. `"Ship"` matching `"Ship Alpha"` and `"Ship Beta"`): returns error wrapping `store.ErrAmbiguous` listing candidate human labels + IDs, makes zero mutations.
    - Non-matching fuzzy query: returns error wrapping `store.ErrNotFound`, makes zero mutations.
 

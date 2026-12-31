@@ -184,7 +184,7 @@
           "name": "tellAgainAt",
           "label": "Told Again At",
           "type": "string",
-          "description": "That message did not arrive, and Bright sends it again then"
+          "description": "That message did not arrive, and Mabuchii sends it again then"
         },
         {
           "name": "branch",
@@ -457,7 +457,7 @@
     ],
     "repo": [
       {
-        "description": "The file with the key that Bright pushes with. Without one: your own login",
+        "description": "The file with the key that Mabuchii pushes with. Without one: your own login",
         "label": "Key for Pushing",
         "name": "pushKey",
         "type": "file"
@@ -579,7 +579,7 @@
       },
       {
         "default": "keep",
-        "description": "stop: the agent that Bright started for this step is shut down once it has said how the step ended, unless somebody typed into its pane",
+        "description": "stop: the agent that Mabuchii started for this step is shut down once it has said how the step ended, unless somebody typed into its pane",
         "label": "When Done",
         "name": "whenDone",
         "options": [

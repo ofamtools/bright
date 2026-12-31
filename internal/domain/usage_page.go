@@ -364,7 +364,7 @@ func BuildUsageInspectorRows(it UsageCard, now time.Time) []UsageInspectorRow {
 	addSec("TOKENS & ACTIVITY")
 	addKV("Tokens", fmt.Sprintf("%s (%s exact)", FormatUsageTokens(it.Tokens), FormatUsageCommas(it.Tokens)), "cyan")
 	addKV("Cost USD", FormatUsageCost(it.Cost), "amber")
-	addKV("Bright Turns", fmt.Sprintf("%s total · %s today · %d summaries", FormatUsageCommas(int64(it.Turns)), FormatUsageCommas(int64(it.TurnsToday)), it.Summaries), "text")
+	addKV("Mabuchii Turns", fmt.Sprintf("%s total · %s today · %d summaries", FormatUsageCommas(int64(it.Turns)), FormatUsageCommas(int64(it.TurnsToday)), it.Summaries), "text")
 	if it.Sessions > 0 || it.Sessions24h > 0 || it.Sessions7d > 0 {
 		addKV("Sessions", fmt.Sprintf("%s total · %d (24h) · %d (7d)", FormatUsageCommas(int64(it.Sessions)), it.Sessions24h, it.Sessions7d), "text")
 	}

@@ -376,7 +376,7 @@ func TestHookPayloadParsingAndIngestion(t *testing.T) {
 		"summary": "Implemented hook capture and updated internal/signals/hooks.go.",
 		"touchedFiles": ["internal/signals/hooks.go", "internal/daemon/server.go:612"],
 		"prs": [{"url": "https://github.com/acme/bright/pull/314", "branch": "feat/hooks", "checks": "passing"}],
-		"links": [{"title": "Hooks Spec", "url": "https://docs.bright.dev/hooks?v=2"}],
+		"links": [{"title": "Hooks Spec", "url": "https://docs.mabuchii.dev/hooks?v=2"}],
 		"questions": [{"title": "Should we enable hook mode by default?", "choices": ["Yes", "Opt-in"], "recommended": "Yes"}],
 		"commandResults": [{"title": "Unit tests", "command": "go test -race ./internal/signals/...", "exitCode": 0, "output": "ok bright/internal/signals"}],
 		"services": [{"url": "http://localhost:4100", "port": 4100, "pid": 9912}]
@@ -452,7 +452,7 @@ func TestHookPayloadParsingAndIngestion(t *testing.T) {
 	// Verify subsequent PTY Scan of the same hook summary does not create duplicate PR/link/doc records!
 	prCountBefore, _ := st.List(ctx, domain.Query{Kind: "pr"})
 	linkCountBefore, _ := st.List(ctx, domain.Query{Kind: "link"})
-	if n := ext.Scan(ctx, "pane-h", "task-h", "See https://github.com/acme/bright/pull/314 and https://docs.bright.dev/hooks?v=2"); n != 0 {
+	if n := ext.Scan(ctx, "pane-h", "task-h", "See https://github.com/acme/bright/pull/314 and https://docs.mabuchii.dev/hooks?v=2"); n != 0 {
 		t.Fatalf("expected 0 duplicates when PTY rescans hook-captured items, got %d", n)
 	}
 	prCountAfter, _ := st.List(ctx, domain.Query{Kind: "pr"})

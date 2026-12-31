@@ -45,7 +45,7 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 </ul>
 <h3>Taking back</h3>
 <ul>
-<li><kbd>u</kbd> in the list, or in the top line while it has the keys, takes back your last change of the list: a move, a group, a name, hiding, or going back to Bright's own order.</li>
+<li><kbd>u</kbd> in the list, or in the top line while it has the keys, takes back your last change of the list: a move, a group, a name, hiding, or going back to Mabuchii's own order.</li>
 <li>Press it again for the change before that. Closing a window does not end this.</li>
 <li>When none of yours is left, <kbd>u</kbd> does what it does today: it takes back the last change of anything.</li>
 <li>Yours is what you did with keys or the mouse. What came by the command line or from an agent is not.</li>
@@ -61,7 +61,7 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 <h3>With the mouse</h3>
 <ul>
 <li>Drag a row. A line shows where it will land; it moves when you let go. <kbd>esc</kbd> stops the drag.</li>
-<li>Today the terminal tells Bright only when the button goes down and up. Bright asks for the way between (mode 1002) while the button is down in the list, and stops after it. The rest of the app sees no change.</li>
+<li>Today the terminal tells Mabuchii only when the button goes down and up. Mabuchii asks for the way between (mode 1002) while the button is down in the list, and stops after it. The rest of the app sees no change.</li>
 <li>So that a drag does not open the page, a click in the list opens it when you let go, not when you press.</li>
 </ul>
 
@@ -71,7 +71,7 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 <li><kbd>N</kbd> starts a group above the row of the cursor and asks for a name. The rows below, up to the next head, are in it.</li>
 <li>Without a name it is a line. So a line and a group are one thing.</li>
 <li><kbd>e</kbd> on a head changes its name. <kbd>-</kbd> on a head takes the head away; the pages stay.</li>
-<li><kbd>space</kbd> closes and opens a group, as today. New: Bright remembers it for the next window.</li>
+<li><kbd>space</kbd> closes and opens a group, as today. New: Mabuchii remembers it for the next window.</li>
 <li>A closed group still counts what waits in it.</li>
 <li>"New from agents" and "Pinned" are groups too. They move, close and get another name like yours. Taking away their head hides the group, and <kbd>+</kbd> brings it back.</li>
 <li>Rows above the first group stay in sight while the rest scrolls. That is today's rule for the main pages.</li>
@@ -90,7 +90,7 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 <ul>
 <li>A hidden page has no number. It opens by its own key, by search (<kbd>g j</kbd>), from the <kbd>+</kbd> list and by a link. Its name then stands in the top row, as for every page without a tab today.</li>
 <li><kbd>[</kbd> and <kbd>]</kbd> go through the pages in your order, without the hidden ones.</li>
-<li>The last row of the <kbd>+</kbd> list is "Back to Bright's own order". It names what will change, and <kbd>u</kbd> takes it back. Pins stay.</li>
+<li>The last row of the <kbd>+</kbd> list is "Back to Mabuchii's own order". It names what will change, and <kbd>u</kbd> takes it back. Pins stay.</li>
 <li>All pages can be hidden. The row "hidden" and <kbd>+</kbd> are always there.</li>
 </ul>
 
@@ -144,14 +144,14 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 <li><b>Old release notes:</b> up to this release, 4 always meant Tasks. So What's new can put in the right number when it draws <code>g 4</code> or <code>[4] Tasks</code>. The stored text does not change.</li>
 <li><b>New release notes</b> name the page: <code>{page:tasks}</code>. A check refuses <code>g 1</code> to <code>g 9</code> in them.</li>
 <li>"Try it" in What's new already opens pages by name. Its steps with a number follow the page, not the number.</li>
-<li>Pages and messages that agents wrote stay as they are. Bright does not change the words of others.</li>
+<li>Pages and messages that agents wrote stay as they are. Mabuchii does not change the words of others.</li>
 </ul>
 
 <h2 id="calls">Agents and pipelines name the page</h2>
 <div class="scroll"><table>
 <tr><th>Who</th><th>Found</th><th>Change</th></tr>
 <tr><td><code>ui.page.goto</code></td><td>Takes the ID already, such as <code>tasks</code>. Not a title ("Work") and not an agent's page.</td><td>Takes a title and <code>page:roadmap</code> too. With an unknown name it lists the names.</td></tr>
-<tr><td>Calls inside Bright</td><td>Search and What's new call it with a name. Only the 18 bindings give a number.</td><td>The bindings say <code>place: 4</code>.</td></tr>
+<tr><td>Calls inside Mabuchii</td><td>Search and What's new call it with a name. Only the 18 bindings give a number.</td><td>The bindings say <code>place: 4</code>.</td></tr>
 <tr><td>Pipelines, hooks, saved commands</td><td>In your data I found none that goes to a page by number or sends <code>g N</code>.</td><td>Nothing.</td></tr>
 <tr><td>The help for agents</td><td>Shows <code>g 3</code> as keys to send.</td><td>Says: to open a page, name it. Do not send its number.</td></tr>
 <tr><td><code>page.tabs</code></td><td>Gives <code>key</code>, the fixed number.</td><td>Gives the number of now, and the ID to use.</td></tr>
@@ -168,7 +168,7 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 <h2 id="new">Pages that come later</h2>
 <div class="scroll"><table>
 <tr><th>Page</th><th>Where it goes</th></tr>
-<tr><td>From a release</td><td>Below the page that stands before it in Bright's own order. If that one is hidden or in a group you made, it goes to the end of the rows above the first group. If that would give it one of the numbers 1 to 9, it goes to the end of the list, so that a release does not move your numbers. It has the gold sign ● until you open it.</td></tr>
+<tr><td>From a release</td><td>Below the page that stands before it in Mabuchii's own order. If that one is hidden or in a group you made, it goes to the end of the rows above the first group. If that would give it one of the numbers 1 to 9, it goes to the end of the list, so that a release does not move your numbers. It has the gold sign ● until you open it.</td></tr>
 <tr><td>From an agent</td><td>Into "New from agents", wherever you put that group.</td></tr>
 <tr><td>You pin a page</td><td>Into "Pinned", wherever that is, or back to a place it had.</td></tr>
 <tr><td>You move a new or pinned page out of its group</td><td>It keeps that place, and a new one is pinned with it.</td></tr>
@@ -178,7 +178,7 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 <p>A new page never changes the stored order. Its place is worked out when the list is drawn, and is stored with your next move.</p>
 
 <h2 id="data">The data</h2>
-<p>One setting, <code>ui.page_order</code>, one line for each row. Empty means Bright's own order. You can change it as text on Config.</p>
+<p>One setting, <code>ui.page_order</code>, one line for each row. Empty means Mabuchii's own order. You can change it as text on Config.</p>
 <pre>feed
 coordination
 questions
@@ -191,7 +191,7 @@ agents
 prs
 noise
 pipelines
-= new              <span class="d">the group of Bright, "= new Inbox" gives it a name</span>
+= new              <span class="d">the group of Mabuchii, "= new Inbox" gives it a name</span>
 =                  <span class="d">without a name: a line</span>
 data
 config
@@ -203,7 +203,7 @@ config
 <li>A change is an operation ("Work after Feed") on the newest text, not a copy of the whole list. So you and an agent can both move something and nothing is lost.</li>
 <li>It is saved as a normal change: in the history, with undo. The change also says what was done and by whom, you or an agent. Today the history does not say that, and <kbd>u</kbd> in the list needs it.</li>
 <li>Taking back is the opposite operation on the newest text ("Work after Today"), not the old text again. If that neighbour is gone, the page goes to the nearest one that is left.</li>
-<li>A line that Bright does not know stays in the text and is not shown. The setting says which one it is.</li>
+<li>A line that Mabuchii does not know stays in the text and is not shown. The setting says which one it is.</li>
 <li><code>ui.pinned_pages</code> stays as it is and still says what is pinned.</li>
 </ul>
 <h3>Exactly as today until you move something</h3>
@@ -211,14 +211,14 @@ config
 
 <h2 id="agents">Agents and the command line</h2>
 <p>"Put Work under Feed" is one call:</p>
-<pre>bright page move Work --after Feed</pre>
+<pre>mabu page move Work --after Feed</pre>
 <div class="scroll"><table>
 <tr><th>Action</th><th>Takes</th></tr>
 <tr><td><code>page.move</code></td><td>a page or group, and one of <code>after</code>, <code>before</code>, <code>group</code>, <code>top</code>, <code>bottom</code></td></tr>
 <tr><td><code>page.hide</code>, <code>page.unhide</code></td><td>a page or group</td></tr>
 <tr><td><code>page.group</code></td><td>a name and the pages in it; without a name a line. <code>rename</code> gives a group another name</td></tr>
 <tr><td><code>page.ungroup</code></td><td>a group; its pages stay</td></tr>
-<tr><td><code>page.order</code></td><td>nothing: gives the text. <code>set</code> writes all of it, <code>reset</code> goes back to Bright's own order</td></tr>
+<tr><td><code>page.order</code></td><td>nothing: gives the text. <code>set</code> writes all of it, <code>reset</code> goes back to Mabuchii's own order</td></tr>
 <tr><td><code>page.tabs</code></td><td>as today, and new: the number, the group and the hidden pages</td></tr>
 </table></div>
 <ul>
@@ -230,7 +230,7 @@ config
 </ul>
 
 <h2 id="keys">The keys are free</h2>
-<p>Checked in three ways on v0.3.114: all bindings and actions in the code; all 318 bindings in the live data, read only; and a trial copy of Bright, pressing each new key in the list: over the pages 1 to 9, and on the rows of Bright's pages, of a pinned page and of a new page.</p>
+<p>Checked in three ways on v0.3.114: all bindings and actions in the code; all 318 bindings in the live data, read only; and a trial copy of Mabuchii, pressing each new key in the list: over the pages 1 to 9, and on the rows of Mabuchii's pages, of a pinned page and of a new page.</p>
 <div class="scroll"><table>
 <tr><th>Key in the list</th><th>Will do</th><th>Today</th></tr>
 <tr><td><kbd>J</kbd></td><td>move down</td><td>"does nothing on this row"</td></tr>
@@ -251,7 +251,7 @@ config
 <h2 id="settings">Settings</h2>
 <div class="scroll"><table>
 <tr><th>Setting</th><th>At first</th><th>What it does</th></tr>
-<tr><td><code>ui.page_order</code></td><td>empty</td><td>The order. Empty is Bright's own.</td></tr>
+<tr><td><code>ui.page_order</code></td><td>empty</td><td>The order. Empty is Mabuchii's own.</td></tr>
 <tr><td><code>ui.page_numbers</code></td><td><code>place</code></td><td>The number is that of the row. <code>page</code>: Tasks is always 4, wherever it stands.</td></tr>
 <tr><td><code>ui.page_groups_closed</code></td><td>empty</td><td>Which groups are closed. Not in the history, so <kbd>u</kbd> does not open groups.</td></tr>
 </table></div>
@@ -290,6 +290,6 @@ config
 <li>While nothing was moved, the tabs at the top are as before. They show the order of the list, with groups, from your first change on and while the keys are in them.</li>
 <li><kbd>g 1</kbd> to <kbd>g 9</kbd> run the new action <code>ui.page.place</code>. <code>ui.page.goto</code> goes by name, and <code>page=4</code> there still means Tasks. A key of your own that ran it with a number keeps its page.</li>
 <li>When somebody else changed the same rows after you, <kbd>u</kbd> puts your row next to the neighbour that it had, and leaves theirs.</li>
-<li>Notes of releases after v0.3.117 write <code>{page:tasks}</code> in <code>where</code>, <code>steps</code>, <code>look</code> and <code>expect</code>. Bright shows the keys that open the page now. A test refuses <code>g 1</code> to <code>g 9</code> there.</li>
+<li>Notes of releases after v0.3.117 write <code>{page:tasks}</code> in <code>where</code>, <code>steps</code>, <code>look</code> and <code>expect</code>. Mabuchii shows the keys that open the page now. A test refuses <code>g 1</code> to <code>g 9</code> there.</li>
 </ul>
 </body></html>

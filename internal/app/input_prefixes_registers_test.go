@@ -147,18 +147,18 @@ func TestUniversalInputPrefixesAcrossTextboxes(t *testing.T) {
 
 	// 4. Input modal: $ skill autocomplete discovers skills and inserts $<skill> !
 	if _, err := st.Create(ctx, "prompt", "pr-skill-1", map[string]any{
-		"title": "bright-triage-skill", "description": "Triage workflow skill", "tags": []string{"skill"},
+		"title": "mabuchii-triage-skill", "description": "Triage workflow skill", "tags": []string{"skill"},
 	}); err != nil {
 		t.Fatalf("create skill prompt: %v", err)
 	}
 	a.reloadCache()
-	typeString(a, "$bright-triage")
+	typeString(a, "$mabuchii-triage")
 	if !a.prefixes.isActive() {
 		t.Fatal("expected $ skill popup to open in Input modal")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "tab"})
-	if !strings.Contains(ip.Text(), "$bright-triage-skill") {
-		t.Fatalf("input text after $ skill autocomplete = %q, want $bright-triage-skill", ip.Text())
+	if !strings.Contains(ip.Text(), "$mabuchii-triage-skill") {
+		t.Fatalf("input text after $ skill autocomplete = %q, want $mabuchii-triage-skill", ip.Text())
 	}
 
 	// 5. Esc dismisses popup without leaving insert mode!

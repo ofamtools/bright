@@ -139,7 +139,7 @@ func TestAFileOfTheStepStaysInWhenItChangesWhileTheRunWaits(t *testing.T) {
 	step(t, r, repo, func() {
 		write(t, repo, "mine", "two\n")
 		r.waits(t.Context(), true)
-		write(t, repo, "mine", "two\nand more\n") // right after the answer, before Bright looks
+		write(t, repo, "mine", "two\nand more\n") // right after the answer, before Mabuchii looks
 		write(t, repo, "right after", "x\n")
 		r.waits(t.Context(), false)
 	})
@@ -206,7 +206,7 @@ func TestAFileThatGoesAwayBeforeTheCommitIsLeftOut(t *testing.T) {
 func TestCommitChild(t *testing.T) {
 	repo := os.Getenv("COMMIT_CHILD")
 	if repo == "" {
-		t.Skip("only for TestBrightStopsDuringAHook")
+		t.Skip("only for TestMabuchiiStopsDuringAHook")
 	}
 	st, err := store.Open(os.Getenv("COMMIT_CHILD_DB"))
 	if err != nil {
@@ -264,7 +264,7 @@ func finished(t *testing.T, repo string) {
 	}
 }
 
-func TestBrightStopsDuringAHook(t *testing.T) {
+func TestMabuchiiStopsDuringAHook(t *testing.T) {
 	repo := killedDuringAHook(t, ":memory:")
 	// Another run comes while git still goes on by itself.
 	st, run := newRun(t)
@@ -295,7 +295,7 @@ func TestTheNextStartFinishesACommit(t *testing.T) {
 		}
 		log := ParseStepLogs(rec)[1]
 		for _, text := range []string{log.Output, strings.Join(log.AttemptLog, "\n")} {
-			if strings.Count(text, "Bright was stopped during the commit of this step in ") != 1 || !strings.Contains(text, want) {
+			if strings.Count(text, "Mabuchii was stopped during the commit of this step in ") != 1 || !strings.Contains(text, want) {
 				t.Errorf("the step says %q, not %q", text, want)
 			}
 		}
@@ -319,7 +319,7 @@ func TestTheNextStartFinishesACommit(t *testing.T) {
 	says(", with mine.")
 }
 
-// unseenCommit makes the commit of a step whose end Bright did not see: the index has the old text.
+// unseenCommit makes the commit of a step whose end Mabuchii did not see: the index has the old text.
 func unseenCommit(t *testing.T, top string) stepCommit {
 	t.Helper()
 	c := stepCommit{runner: defaultGitRunner, top: top, gitDir: gitIn(t, top, "rev-parse", "--absolute-git-dir")}
@@ -367,7 +367,7 @@ func TestAConflictOfTheOwnerIsLeftAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := ParseStepLogs(rec)[0].Output; strings.Count(out, "Bright was stopped") != 1 || !strings.Contains(out, "a revert is not finished there.") {
+	if out := ParseStepLogs(rec)[0].Output; strings.Count(out, "Mabuchii was stopped") != 1 || !strings.Contains(out, "a revert is not finished there.") {
 		t.Errorf("the step says %q", out)
 	}
 	if err := r.begin(t.Context(), repo, false); err != nil {
@@ -437,7 +437,7 @@ func TestOnlyGitItselfCountsAsAtWork(t *testing.T) {
 	gitIn(t, top, "config", "user.name", "t")
 	gitIn(t, top, "config", "user.email", "t@localhost")
 	hook(t, top, "sleep 1")
-	// It is begun as Bright begins it, so that the settings the runner adds are in its words.
+	// It is begun as Mabuchii begins it, so that the settings the runner adds are in its words.
 	started, ended := make(chan int, 1), make(chan error, 1)
 	go func() {
 		ctx := whenStarted(context.Background(), func(pid int) { started <- pid })
@@ -712,7 +712,7 @@ func TestAHookThatHangsLeavesNoLock(t *testing.T) {
 	if took := time.Since(start); took > 15*time.Second {
 		t.Errorf("it took %s to stop", took)
 	}
-	if locks, _ := filepath.Glob(filepath.Join(repo, ".git", "*.lock")); len(locks) != 1 { // that of Bright
+	if locks, _ := filepath.Glob(filepath.Join(repo, ".git", "*.lock")); len(locks) != 1 { // that of Mabuchii
 		t.Errorf("left are %v", locks)
 	}
 	if got := gitIn(t, repo, "status", "--porcelain"); got != "?? made" {

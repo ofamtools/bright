@@ -168,7 +168,7 @@
     },
     "git.track_repos": {
       "category": "git",
-      "description": "Keep a record of each repo and worktree that Bright panes work in, with links to its tasks, lanes and panes.",
+      "description": "Keep a record of each repo and worktree that Mabuchii panes work in, with links to its tasks, lanes and panes.",
       "title": "Track Git Repos",
       "value": true,
       "valueType": "bool"

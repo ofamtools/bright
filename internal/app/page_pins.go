@@ -208,7 +208,7 @@ func (q *searching) lastingTabs() []topTab {
 
 // currentTab is the one tab of a list that the page on the screen belongs to, or -1: its own if
 // it has one, or else that of the page whose tab it is. Everything that marks a tab or goes on
-// from it asks here. open is the page made in Bright that is on the screen.
+// from it asks here. open is the page made in Mabuchii that is on the screen.
 func (u *uiState) currentTab(tabs []topTab, open string) int {
 	own := slices.IndexFunc(tabs, func(t topTab) bool {
 		return t.customID != "" && t.customID == open || t.id != pageCustom && u.onPage(t.id)

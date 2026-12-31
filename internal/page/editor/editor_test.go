@@ -251,7 +251,7 @@ func TestTextHasVimKeysAndGivesTheOthersBack(t *testing.T) {
 	d.do(page.Type{Rune: '!'}).cmd("normal").want("hello !two\n")
 	d.keys(";")
 	if len(d.last) == 0 || d.last[len(d.last)-1].(page.Pass).Keys[0].Name != ";" {
-		t.Fatalf("; belongs to Bright: %#v", d.last)
+		t.Fatalf("; belongs to Mabuchii: %#v", d.last)
 	}
 }
 

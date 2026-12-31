@@ -10,11 +10,11 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// pipelinesOfBright are the pipelines, steps and tags that come with Bright. They are only a
+// pipelinesOfMabuchii are the pipelines, steps and tags that come with Mabuchii. They are only a
 // start: each is added once, and after that the one in the database counts.
 //
 //go:embed pipelines.json
-var pipelinesOfBright []byte
+var pipelinesOfMabuchii []byte
 
 //go:embed demo_pipelines.json
 var demoPipelines []byte
@@ -26,14 +26,14 @@ var demoRuns []byte
 // each noun of the file once for a database, and remembers it in a seed record. What the owner
 // takes out, changes or deletes later stays so.
 func seedPipelines(ctx context.Context, s *Store) error {
-	f, err := ParsePipelineFile(pipelinesOfBright)
+	f, err := ParsePipelineFile(pipelinesOfMabuchii)
 	if err != nil {
 		return fmt.Errorf("pipelines.json: %w", err)
 	}
 	ctx = Automatic(ctx)
 	for _, rec := range slices.Concat(f.Nouns, f.Pipelines, f.Loose, f.Queues) {
 		marker := domain.Ref{Kind: "seed", ID: "came-with-bright." + rec.Ref.Kind + "." + rec.Ref.ID}
-		_, err := ApplySeedBatchOnce(ctx, s, marker.ID, titleInFile(rec)+" (came with Bright)", "1", func() (int, error) {
+		_, err := ApplySeedBatchOnce(ctx, s, marker.ID, titleInFile(rec)+" (came with Mabuchii)", "1", func() (int, error) {
 			// A version before these seed records can have added it, and the owner can have deleted it since.
 			if known, err := s.everThere(ctx, rec.Ref); err != nil || known {
 				return 0, err
@@ -52,7 +52,7 @@ func seedPipelines(ctx context.Context, s *Store) error {
 
 // seedPipelineTags adds the tags of the file that are not there, and counts them.
 func seedPipelineTags(ctx context.Context, s *Store) (int, error) {
-	f, err := ParsePipelineFile(pipelinesOfBright)
+	f, err := ParsePipelineFile(pipelinesOfMabuchii)
 	if err != nil {
 		return 0, err
 	}

@@ -117,7 +117,7 @@ func listRange(ctx context.Context, from domain.FileSource) (domain.FileList, er
 	}
 	var leftOut []string
 	if cut {
-		leftOut = append(leftOut, "there are more changed files than Bright counts")
+		leftOut = append(leftOut, "there are more changed files than Mabuchii counts")
 	}
 	count := len(files)
 	if more := count - filesRead; more > 0 {
@@ -234,7 +234,7 @@ func (t twoTrees) diff(ctx context.Context, d domain.FileDiff) (domain.FileDiff,
 func DiffAll(ctx context.Context, from domain.FileSource) (domain.FileDiff, error) {
 	all := domain.FileDiff{Source: from}
 	if from.Kind != domain.FilesCommit && from.Kind != domain.FilesCompare {
-		return all, fmt.Errorf("Bright cannot show all of %s at once", from.Name())
+		return all, fmt.Errorf("Mabuchii cannot show all of %s at once", from.Name())
 	}
 	ctx, cancel := context.WithTimeout(ctx, dirtyTimeout)
 	defer cancel()

@@ -34,7 +34,7 @@ func (d *Dispatcher) laneSoftWarningsEnabled(ctx context.Context) bool {
 
 // currentStorePaneID returns $BRIGHT_PANE_ID only when that pane exists in this
 // dispatcher's store, keeping isolated tests hermetic while auto-detecting the
-// caller pane in live bright sessions.
+// caller pane in live Mabuchii sessions.
 func (d *Dispatcher) currentStorePaneID(ctx context.Context) string {
 	if d.store == nil {
 		return ""
@@ -348,19 +348,19 @@ func (d *Dispatcher) laneSoftWarnings(ctx context.Context, laneRec domain.Record
 	if strings.TrimSpace(laneRec.StringProp("paneId")) == "" {
 		if activeWork {
 			warns = append(warns, fmt.Sprintf(
-				"lane:%s is %s without paneId — please update it with the agent pane working on it: bright record set --kind lane --id %s --key paneId --value <pane-id>",
+				"lane:%s is %s without paneId — please update it with the agent pane working on it: mabu record set --kind lane --id %s --key paneId --value <pane-id>",
 				laneRec.ID, status, laneRec.ID,
 			))
 		} else if isCreate {
 			warns = append(warns, fmt.Sprintf(
-				"lane:%s has no paneId yet — when an agent starts working on it, update paneId: bright record set --kind lane --id %s --key paneId --value <pane-id>",
+				"lane:%s has no paneId yet — when an agent starts working on it, update paneId: mabu record set --kind lane --id %s --key paneId --value <pane-id>",
 				laneRec.ID, laneRec.ID,
 			))
 		}
 	}
 	if strings.TrimSpace(laneRec.StringProp("orchestratorPaneId")) == "" {
 		warns = append(warns, fmt.Sprintf(
-			"lane:%s has no orchestratorPaneId — please record the orchestrator pane coordinating this lane: bright record set --kind lane --id %s --key orchestratorPaneId --value <pane-id>",
+			"lane:%s has no orchestratorPaneId — please record the orchestrator pane coordinating this lane: mabu record set --kind lane --id %s --key orchestratorPaneId --value <pane-id>",
 			laneRec.ID, laneRec.ID,
 		))
 	}
@@ -375,7 +375,7 @@ func (d *Dispatcher) paneSoftWarnings(ctx context.Context, paneRec domain.Record
 		return nil
 	}
 	return []string{fmt.Sprintf(
-		"pane:%s has no laneId — if this pane is working on a lane, link it with: bright record set --kind pane --id %s --key laneId --value <lane-id> (or pass --lane-id)",
+		"pane:%s has no laneId — if this pane is working on a lane, link it with: mabu record set --kind pane --id %s --key laneId --value <lane-id> (or pass --lane-id)",
 		paneRec.ID, paneRec.ID,
 	)}
 }

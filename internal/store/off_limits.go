@@ -14,7 +14,7 @@ func offLimitsSettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		domain.OffLimitsSetting: {
 			"title": "Off Limits", "value": "", "valueType": "string", "category": "agents", "listOf": domain.OffLimitsWord,
-			"description": "What Bright never starts on this machine, separated by commas: brand:Anthropic (everything of that brand), program:codex, model:opus (every opus; a full name holds only for that one), online (only what runs on this machine itself stays). Agents are told too. Empty: nothing is off limits.",
+			"description": "What Mabuchii never starts on this machine, separated by commas: brand:Anthropic (everything of that brand), program:codex, model:opus (every opus; a full name holds only for that one), online (only what runs on this machine itself stays). Agents are told too. Empty: nothing is off limits.",
 		},
 	}
 }
@@ -34,7 +34,7 @@ func offLimitsNounProps() map[string][]map[string]any {
 	}
 }
 
-// harnessFacts are who makes the programs that Bright comes with, and where their models run.
+// harnessFacts are who makes the programs that Mabuchii comes with, and where their models run.
 func harnessFacts() map[string]map[string]any {
 	list := harnesses.Runnable()
 	out := make(map[string]map[string]any, len(list))
@@ -91,7 +91,7 @@ func (s *Store) OffLimits(ctx context.Context) (domain.OffLimits, error) {
 	return domain.NewOffLimits(domain.FormatValue(rec.Props["value"]), harnesses, profiles), err
 }
 
-// MayStart is the one gate in front of every agent program and model that Bright starts. A
+// MayStart is the one gate in front of every agent program and model that Mabuchii starts. A
 // list that cannot be read lets nothing through.
 func (s *Store) MayStart(ctx context.Context, start domain.ProgramStart) error {
 	list, err := s.OffLimits(ctx)

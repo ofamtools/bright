@@ -521,7 +521,7 @@ func TestEditedPaneTitleUpdatesAgentsPageAndSurvivesStateChange(t *testing.T) {
 	a.SetSize(140, 34)
 	a.ui.page = pageAgents
 
-	// Edit pane title in store (same path as `e` form or `bright record set`).
+	// Edit pane title in store (same path as `e` form or `mabu record set`).
 	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "pane", ID: "pane-rename-1"}, "title", "Renamed Worker"); err != nil {
 		t.Fatalf("set pane title: %v", err)
 	}

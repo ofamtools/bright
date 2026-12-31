@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Every program that Bright starts passes the list of what is off limits, or stands in
+// Every program that Mabuchii starts passes the list of what is off limits, or stands in
 // program_starts.json with the reason why it need not.
 func TestEveryProgramStartAsksWhetherItIsOffLimits(t *testing.T) {
 	known, err := KnownStarts()

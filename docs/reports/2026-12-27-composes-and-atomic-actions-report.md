@@ -1,4 +1,4 @@
-# Why Bypassing `Composes` Bloated Bright — Diagnosis, Fix, Code Examples & Diagrams
+# Why Bypassing `Composes` Bloated Mabuchii — Diagnosis, Fix, Code Examples & Diagrams
 
 > [!NOTE]
 > **Original Questions:**
@@ -7,20 +7,20 @@
 >
 > Can you write up a report on this and how it is negatively affecting or how the system today is problematic and how this would fix it and give code examples and diagrams.
 
-**Baseline measured on:** Bright `v0.3.135` (`b44d946`, `/Users/unixsuperhero/proj/bright/loc-audit`) — `internal/catalog` (38 files, **4,560 LOC**) + `internal/dispatch` (76 files, **24,050 LOC**).
+**Baseline measured on:** Mabuchii `v0.3.135` (`b44d946`, `/Users/unixsuperhero/proj/bright/loc-audit`) — `internal/catalog` (38 files, **4,560 LOC**) + `internal/dispatch` (76 files, **24,050 LOC**).
 
 ---
 
 ## 1. Executive Summary (Plain English)
 
-**`Composes` is 100% declarative — the problem is that Bright built it and then never used it on a single built-in action.**
+**`Composes` is 100% declarative — the problem is that Mabuchii built it and then never used it on a single built-in action.**
 
-Bright already has:
+Mabuchii already has:
 1. **Atomic, composable primitives** (`record.create`, `record.set`, `record.list`, `record.show`, `record.delete`, `relation.add`, `relation.remove`, `pane.spawn`, `pane.run_shell`, etc.).
 2. **A declarative composition schema** on every `ActionSpec` (`Composes []CompositionStep` in `internal/catalog/catalog.go:54`).
 3. **A working step runner** in `Dispatcher.execute()` (`internal/dispatch/dispatcher.go:217-218`) that already executes `Composes` automatically with `$args`, `$focus`, `$task`, and `$prev` variable substitution (`internal/dispatch/verbs.go:322-415`).
 
-Yet out of **420 built-in `ActionSpec` definitions** (`330` atomic, `65` mid, `24` high), **`0` populate `Composes`**. Every single built-in action falls straight through to `dispatchBuiltin()` and **303 hand-written Go `switch` cases across 76 files (`24,050 LOC`)**. Even worse, those handlers call `d.store` directly **645 times** (`308 Get`, `96 List`, `41 Create`, `76 Patch`, `31 SetProperty`, `104 Relate`) — **bypassing Bright's own rules engine, ref resolution, and invariant hooks on 107 direct mutation sites**.
+Yet out of **420 built-in `ActionSpec` definitions** (`330` atomic, `65` mid, `24` high), **`0` populate `Composes`**. Every single built-in action falls straight through to `dispatchBuiltin()` and **303 hand-written Go `switch` cases across 76 files (`24,050 LOC`)**. Even worse, those handlers call `d.store` directly **645 times** (`308 Get`, `96 List`, `41 Create`, `76 Patch`, `31 SetProperty`, `104 Relate`) — **bypassing Mabuchii's own rules engine, ref resolution, and invariant hooks on 107 direct mutation sites**.
 
 | Verified Metric (`v0.3.135`) | Current Reality | With Declarative `Composes` |
 |---|---|---|
@@ -82,10 +82,10 @@ flowchart TD
 
 ---
 
-## 3. Five Ways Today's Imperative Bypass Actively Hurts Bright
+## 3. Five Ways Today's Imperative Bypass Actively Hurts Mabuchii
 
 ### Problem 1: Silent Rule Bypasses (107 Direct Writes vs. 23 Checked Writes)
-Bright has a rules engine (`internal/dispatch/rules.go`) designed to react automatically when properties change. Because **`record.set`** (`internal/dispatch/handlers_records.go:106-140`) is the only place guaranteed to run `d.resolveProperties()` + `d.setPropertyWithRules()`, any handler that skips `record.set` and calls `d.store.Patch()` or `d.store.SetProperty()` directly **silently breaks user rules**.
+Mabuchii has a rules engine (`internal/dispatch/rules.go`) designed to react automatically when properties change. Because **`record.set`** (`internal/dispatch/handlers_records.go:106-140`) is the only place guaranteed to run `d.resolveProperties()` + `d.setPropertyWithRules()`, any handler that skips `record.set` and calls `d.store.Patch()` or `d.store.SetProperty()` directly **silently breaks user rules**.
 
 Measured across `internal/dispatch/*.go`:
 - **`d.store.Patch()` called directly:** **76 sites** across 27 files
@@ -107,23 +107,23 @@ If you add a new status `"blocked"` to the `task` noun schema (which Constitutio
 
 ### Problem 3: Re-Implementing Composition by Hand in Go (33 Manual `d.Execute` Chains)
 When a handler *does* need two actions in a row — like `pr.review` spawning a pane and adding a `"reviews"` relation (`handlers_elements.go:47-84`) or `command.run` resolving a record and calling `pane.run_shell` (`handlers_workspace.go:75-106`) — developers hand-wrote Go glue calling `d.Execute(...)` inside a switch case (**33 times across 13 files**).
-- None of those multi-step flows are inspectable in the TUI, CLI, or MCP (`bright action show` cannot show you what steps `pr.review` runs).
-- None of them can be customized, reordered, or extended by a user without editing Go and recompiling Bright.
+- None of those multi-step flows are inspectable in the TUI, CLI, or MCP (`mabu action show` cannot show you what steps `pr.review` runs).
+- None of them can be customized, reordered, or extended by a user without editing Go and recompiling Mabuchii.
 - Every one re-implements its own argument validation, project inheritance (`d.applyInheritedProjects`), and record re-fetch (`if fresh, ferr := d.store.Get(...)`).
 
 ### Problem 4: Violates Constitutional Law #3 ("Instances Are Data, Code Is Only the System")
-Today Bright maintains **two separate worlds**:
+Today Mabuchii maintains **two separate worlds**:
 - **User verbs (`kind="verb"`):** Declarative JSON steps executed by `executeSteps()` (`verbs.go:322`). Inspectable, editable live, hot-reloaded, traced per step.
 - **Built-in actions (`420` specs):** Hardcoded Go structs in `internal/catalog/*_actions.go` (**4,560 LOC**) paired with hardcoded Go `switch` cases in `internal/dispatch/handlers_*.go` (**24,050 LOC**).
 
-Every time a new noun is added (e.g., `checklist`, `topic`, `queue`, `command`), an agent has to copy-paste 5–10 CRUD/list/set/assign handlers into a new `handlers_<noun>.go` file and a new `<noun>_actions.go` catalog file — directly fueling Bright's 19.2× LOC explosion.
+Every time a new noun is added (e.g., `checklist`, `topic`, `queue`, `command`), an agent has to copy-paste 5–10 CRUD/list/set/assign handlers into a new `handlers_<noun>.go` file and a new `<noun>_actions.go` catalog file — directly fueling Mabuchii's 19.2× LOC explosion.
 
 ### Problem 5: Fragile Argument Parsing & Inconsistent Empty/Ref Handling
 Every imperative handler manually calls `strArg`, `boolArg`, `intArg`, `strings.TrimSpace`, and ad-hoc error checks (`if title == "" { return ... }`). Some handlers trim whitespace (`command.create`), some don't (`task.create`); some call `d.resolveProperties()` (`record.create`, `record.set`), most don't (`command.create`, `task.add_subtask`). Centralizing mutations inside atomic primitives fixes every caller at once.
 
 ---
 
-## 4. Concrete Before / After Code Examples (Real Bright Code)
+## 4. Concrete Before / After Code Examples (Real Mabuchii Code)
 
 ### Example 1: Single-Step Field Mutation — `task.complete`
 
@@ -417,7 +417,7 @@ Declarative composition does **not** mean turning JSON into a programming langua
 
 ## 6. The 4 Small Engine Upgrades Needed to Unlock Full Adoption
 
-Bright's `executeSteps()` (`internal/dispatch/verbs.go:322`) is already ~80% of the way there. Only **4 small, generic additions** (total ~250 LOC of Go) are needed to delete **~14,000–16,000 LOC** of imperative handlers:
+Mabuchii's `executeSteps()` (`internal/dispatch/verbs.go:322`) is already ~80% of the way there. Only **4 small, generic additions** (total ~250 LOC of Go) are needed to delete **~14,000–16,000 LOC** of imperative handlers:
 
 1. **Add 2 missing data atomics:**
    - `record.cycle(kind, id, key)` — cycles through the live `PropertySpec.Options` from the noun schema and writes via `record.set`.

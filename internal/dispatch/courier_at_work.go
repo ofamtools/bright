@@ -33,5 +33,5 @@ func (c *Courier) blockedAtWork(pane mux.PaneInfo) string {
 	case pane.Box != mux.BoxUnsure:
 		return "Unsent text is in that input box"
 	}
-	return "Bright cannot tell if that input box is empty"
+	return "Mabuchii cannot tell if that input box is empty"
 }

@@ -22,7 +22,7 @@ const (
 	RememberFiles  = "files"  // while the files are the same
 )
 
-// What happens with the agent that Bright started for a step, once it has said how the step ended.
+// What happens with the agent that Mabuchii started for a step, once it has said how the step ended.
 const (
 	WhenDoneKeep = "keep"
 	WhenDoneStop = "stop" // unless somebody typed into its pane

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bright setup · Tagged CLI shortcuts · V2</title>
+<title>Mabuchii setup · Tagged CLI shortcuts · V2</title>
 <style>
 :root{color-scheme:light;--ink:#172d32;--muted:#52666b;--line:#d2dedc;--accent:#016655;--mint:#dbf5e9;--blue:#28449a;--paper:#fafbf8;--mono:ui-monospace,"SF Mono",Menlo,monospace}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink)}
@@ -48,10 +48,10 @@ i.same{background:var(--mint);color:var(--accent)}#evidence{font-size:14px}#evid
 </head>
 <body>
 <main>
-<nav><strong>Bright &nbsp; / &nbsp; CLI shortcuts &nbsp; · &nbsp; V2</strong>
+<nav><strong>Mabuchii &nbsp; / &nbsp; CLI shortcuts &nbsp; · &nbsp; V2</strong>
 <div class="meta"><a href="#demo">Try it</a><a href="#baseline">Inventory</a><a href="#membership">How it works</a><a href="#versions">V1 &amp; V2</a><a href="#evidence">Evidence</a></div></nav>
 <h1>One tag selects shortcuts for setup.</h1>
-<p><strong>Intended behavior.</strong> Both <code>bright setup</code> and <code>bright setup sync</code> should create missing shortcuts under <code>~/hub/ai/cli/</code> from ordinary Links tagged <code>#hub-ai</code>. Bright v0.3.137 supports the tag query. Its setup does not yet create these links.</p>
+<p><strong>Intended behavior.</strong> Both <code>mabu setup</code> and <code>mabu setup sync</code> should create missing shortcuts under <code>~/hub/ai/cli/</code> from ordinary Links tagged <code>#hub-ai</code>. Mabuchii v0.3.137 supports the tag query. Its setup does not yet create these links.</p>
 <section id="demo" aria-label="Interactive tag example">
 <div class="bar"><div><small>Interactive example</small> &nbsp; <span class="muted">Real paths · Sample records and tags · Local preview only</span></div><button id="reset">Reset example</button></div>
 <div class="split">
@@ -71,23 +71,23 @@ i.same{background:var(--mint);color:var(--accent)}#evidence{font-size:14px}#evid
 <div id="feedback" role="status"></div>
 </section>
 <section id="baseline">
-<small>Original folder · Read-only inventory · Bright v0.3.137 · ea280a1</small>
+<small>Original folder · Read-only inventory · Mabuchii v0.3.137 · ea280a1</small>
 <h2>What the original inventory found</h2>
 <div class="stats">
 <div><strong>48</strong>Symlinks in the original ~/hub/Hub AI</div>
-<div><strong>66</strong>Bright Link records</div>
+<div><strong>66</strong>Mabuchii Link records</div>
 <div><strong>0</strong>Matching Link URLs</div>
 <div><strong>0</strong>Links tagged #hub-ai</div>
 </div>
-<p>All 48 shortcuts have since moved to <code>~/hub/ai/cli/</code> with their destinations unchanged. This was a one-time move outside Bright setup. At inventory time the 126 tags did not include <code>hub-ai</code>. The path check compared Link URLs with shortcut paths and resolved destinations after handling file URLs, percent escapes and home directories. No records, tags or shortcuts were changed for this preview.</p>
+<p>All 48 shortcuts have since moved to <code>~/hub/ai/cli/</code> with their destinations unchanged. This was a one-time move outside Mabuchii setup. At inventory time the 126 tags did not include <code>hub-ai</code>. The path check compared Link URLs with shortcut paths and resolved destinations after handling file URLs, percent escapes and home directories. No records, tags or shortcuts were changed for this preview.</p>
 </section>
 <section id="membership">
-<small>Existing Bright actions · Proposed setup behavior</small>
+<small>Existing Mabuchii actions · Proposed setup behavior</small>
 <h2>Find the existing Link first</h2>
 <div class="flow">
 <div><strong>01 &nbsp; Find or reuse</strong><p>Use <code>record.list</code> for Links. Match by destination. Reuse a matching Link and preserve its details. Only populate a missing Link once.</p></div>
 <div><strong>02 &nbsp; Tag the Link</strong><p>Use <code>tag.add</code> to add <code>#hub-ai</code>. Keep the Link’s other tags. Use <code>tag.remove</code> to remove just that membership.</p></div>
-<div><strong>03 &nbsp; Select exactly</strong><p>Use <code>tag.records</code> with kind <code>link</code> and tag <code>hub-ai</code>. Bright compares complete normalized tag names without regard to case. A tag like <code>#hub-ai-lab</code> alone does not qualify.</p></div>
+<div><strong>03 &nbsp; Select exactly</strong><p>Use <code>tag.records</code> with kind <code>link</code> and tag <code>hub-ai</code>. Mabuchii compares complete normalized tag names without regard to case. A tag like <code>#hub-ai-lab</code> alone does not qualify.</p></div>
 </div>
 <h2>What sync should do for Muse</h2>
 <p>For example, a Link titled <code>Muse/config</code> could describe the relative shortcut in its title and the target in its URL. In this example the local URL points to <code>~/.config/muse</code>. The ordinary Link holds both values. The tag supplies membership.</p>
@@ -113,7 +113,7 @@ i.same{background:var(--mint);color:var(--accent)}#evidence{font-size:14px}#evid
 <section id="evidence">
 <small>Source references · ea280a1</small>
 <h2>How to verify the behavior</h2>
-<p><strong>Isolated database</strong> &nbsp; In a temporary Bright v0.3.137 database, the exact Link query returned 0 matches before tagging, 1 after adding <code>#hub-ai</code>, 1 after adding it again and 0 after removal, while the same record kept its title, URL, <code>#link</code> and <code>#tools</code> tags.</p>
+<p><strong>Isolated database</strong> &nbsp; In a temporary Mabuchii v0.3.137 database, the exact Link query returned 0 matches before tagging, 1 after adding <code>#hub-ai</code>, 1 after adding it again and 0 after removal, while the same record kept its title, URL, <code>#link</code> and <code>#tools</code> tags.</p>
 <p><strong>Link fields</strong> &nbsp; <code>internal/store/seed.go</code> lines 1508–1522 define the Link title, URL, topic, status and summary.</p>
 <p><strong>Tag actions</strong> &nbsp; <code>internal/dispatch/handlers_tags.go</code> lines 48–132 cover adding, removing, setting and listing. <code>internal/domain/schema.go</code> line 218 calls <code>Record.HasTag</code> in <code>internal/domain/record.go</code>.</p>
 <p><strong>Setup</strong> &nbsp; <code>cmd/bright/main.go</code> lines 419–450 dispatch setup, status and purge. Lines 174 and 376 invoke automatic sync. <code>internal/setup/setup.go</code> lines 120–136 describe the existing hash check. Both setup commands already share the sync path. In v0.3.137 that path does not consume tagged Links or create CLI shortcuts.</p>

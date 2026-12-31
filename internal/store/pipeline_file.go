@@ -23,7 +23,7 @@ func ParsePipelineFile(raw []byte) (PipelineFile, error) { return pipesync.Parse
 // StepsInFile are all steps that the file describes, by ID.
 func StepsInFile(f PipelineFile) []domain.Record { return pipesync.Steps(f) }
 
-// AddPipelineFile adds what is in the file and not in Bright. What is there stays as it is: a
+// AddPipelineFile adds what is in the file and not in Mabuchii. What is there stays as it is: a
 // pipeline that exists gets no step from the file.
 func (s *Store) AddPipelineFile(ctx context.Context, f PipelineFile) (added, kept []domain.Ref, err error) {
 	rep, err := s.SyncPipelineFile(ctx, f, false)

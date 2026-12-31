@@ -71,7 +71,7 @@ func (g *actionGuide) catalogActions() []page.Action {
 	return out
 }
 
-// PageTargets lists Bright's built-in pages with the nouns each page displays.
+// PageTargets lists Mabuchii's built-in pages with the nouns each page displays.
 func (d pageSnapshot) PageTargets() []page.PageTarget {
 	return []page.PageTarget{
 		{ID: string(pageTasks), Label: "Tasks", Icon: "☑", Color: "emerald", Kinds: []string{"task", "lane", "project"}},

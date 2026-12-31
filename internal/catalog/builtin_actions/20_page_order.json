@@ -5,7 +5,7 @@
       "noun": "page",
       "verb": "move",
       "title": "Move a page of the list",
-      "description": "Put a page or a whole group somewhere else in the list of pages: bright page move Work --after Feed. Change the order only when the owner asks for it.",
+      "description": "Put a page or a whole group somewhere else in the list of pages: mabu page move Work --after Feed. Change the order only when the owner asks for it.",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "move page",
@@ -147,7 +147,7 @@
       "noun": "page",
       "verb": "group",
       "title": "Make or name a group of pages",
-      "description": "Start a group in the list of pages, or give one another name. bright page group Daily --pages Today,Work. Change the order only when the owner asks for it.",
+      "description": "Start a group in the list of pages, or give one another name. mabu page group Daily --pages Today,Work. Change the order only when the owner asks for it.",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "group pages",
@@ -202,7 +202,7 @@
       "noun": "page",
       "verb": "order",
       "title": "Order of the pages as text",
-      "description": "Give the order of the list of pages as text, one line for each row. set writes all of it, reset goes back to Bright's own order. Change the order only when the owner asks for it.",
+      "description": "Give the order of the list of pages as text, one line for each row. set writes all of it, reset goes back to Mabuchii's own order. Change the order only when the owner asks for it.",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "page order",
@@ -215,7 +215,7 @@
         {
           "name": "reset",
           "type": "bool",
-          "description": "Back to Bright's own order. Pins stay."
+          "description": "Back to Mabuchii's own order. Pins stay."
         }
       ]
     },
@@ -352,7 +352,7 @@
       "noun": "ui",
       "verb": "tabs_hidden",
       "title": "Show hidden pages",
-      "description": "The pages and groups that are not in the list, to bring one back, and the way back to Bright's own order.",
+      "description": "The pages and groups that are not in the list, to bring one back, and the way back to Mabuchii's own order.",
       "tier": "atomic",
       "mode": "minor.side_tabs",
       "defaultKey": "+",

@@ -36,7 +36,7 @@ type Want struct {
 	Size         string
 	Account      string
 	Opens        Ref
-	Away         string    // archived or snoozed by the owner, in Bright only
+	Away         string    // archived or snoozed by the owner, in Mabuchii only
 	Until        time.Time // when a snoozed one comes back
 	News         bool      // something happened after it was archived
 	Marked       bool

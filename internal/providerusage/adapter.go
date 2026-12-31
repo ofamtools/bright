@@ -1,4 +1,4 @@
-// Package providerusage adapts Bright domain.Record values onto ofam.dev/o-agentkit/providerusage.
+// Package providerusage adapts Mabuchii domain.Record values onto ofam.dev/o-agentkit/providerusage.
 package providerusage
 
 import (

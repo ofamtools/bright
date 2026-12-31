@@ -150,7 +150,7 @@ func (s *Store) CountAskedTopicSorts(ctx context.Context) (int, error) {
 	return len(ids), err
 }
 
-// TopicsTakenOff lists the topics that were unlinked from a turn, but not by Bright itself.
+// TopicsTakenOff lists the topics that were unlinked from a turn, but not by Mabuchii itself.
 func (s *Store) TopicsTakenOff(ctx context.Context, turnID string) ([]string, error) {
 	return s.recordIDs(ctx, `SELECT DISTINCT json_extract(payload_json,'$.to.id') FROM events WHERE ref_kind='turn' AND ref_id=? AND kind='relation.deleted'
 		AND json_extract(payload_json,'$.to.kind')='topic' AND json_extract(payload_json,'$.automatic') IS NULL`, turnID)

@@ -22,7 +22,7 @@ func SeedDemo(ctx context.Context, s *Store) error {
 		id    string
 		props map[string]any
 	}{
-		{"task-01", map[string]any{"title": "Ship Bright v1 Multiplexer", "status": "in_progress", "priority": "p0", "level": 1, "harness": "claude", "cwd": cwd, "starred": true}},
+		{"task-01", map[string]any{"title": "Ship Mabuchii v1 Multiplexer", "status": "in_progress", "priority": "p0", "level": 1, "harness": "claude", "cwd": cwd, "starred": true}},
 		{"task-02", map[string]any{"title": "Wire Mode-2026 cell-diff renderer", "status": "done", "priority": "p0", "level": 2, "parentId": "task-01", "harness": "claude", "cwd": cwd}},
 		{"task-03", map[string]any{"title": "Verify 4 agent harnesses (claude, codex, agy, omp)", "status": "in_progress", "priority": "p0", "level": 2, "parentId": "task-01", "harness": "codex", "cwd": cwd}},
 		{"task-04", map[string]any{"title": "Add Emacs minor-mode bindings for PR / Slack / Video / Link", "status": "review", "priority": "p1", "level": 2, "parentId": "task-01", "harness": "antigravity", "cwd": cwd}},
@@ -187,7 +187,7 @@ func SeedDemo(ctx context.Context, s *Store) error {
 		return err
 	}
 	if err := ensure(ctx, s, "question", "qst-agent-02", map[string]any{
-		"title":       "After approving a PR, should bright automatically mark linked tasks as done or keep them in review?",
+		"title":       "After approving a PR, should Mabuchii automatically mark linked tasks as done or keep them in review?",
 		"details":     "Keeping tasks in review waits for CI merge; marking done immediately closes the loop right from the PR action.",
 		"direction":   "from_agent",
 		"status":      "open",
@@ -251,7 +251,7 @@ func SeedDemo(ctx context.Context, s *Store) error {
 
 	// Demo first-class Projects (with icon, color, themeId, and M:N links across tasks & artifacts)
 	if err := ensure(ctx, s, "project", "proj-bright", map[string]any{
-		"title":       "Bright Core",
+		"title":       "Mabuchii Core",
 		"icon":        "✦",
 		"color":       "violet",
 		"themeId":     "obsidian",

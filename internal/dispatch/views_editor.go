@@ -43,7 +43,7 @@ func (d *Dispatcher) applyView(ctx context.Context, actionID string, args map[st
 		content = string(raw)
 	}
 	if content == nil {
-		return Result{}, errors.New("give the JSON of a view with --file PATH, or --content - to read it from standard input. bright view export prints one")
+		return Result{}, errors.New("give the JSON of a view with --file PATH, or --content - to read it from standard input. mabu view export prints one")
 	}
 	rec, err := d.applyJSON(ctx, content, strArg(args, "view"))
 	if err != nil {
@@ -89,7 +89,7 @@ func (d *Dispatcher) applyJSON(ctx context.Context, content any, id string) (dom
 	}
 	saved, err := d.saveView(ctx, rec, domain.FormatValue(props["mark"]), patch)
 	if errors.Is(err, errViewChanged) {
-		err = fmt.Errorf("%s: %w. bright view export %s prints it as it is now. To overwrite it anyway, take \"mark\" out of the JSON", id, err, id)
+		err = fmt.Errorf("%s: %w. mabu view export %s prints it as it is now. To overwrite it anyway, take \"mark\" out of the JSON", id, err, id)
 	}
 	return saved, err
 }
@@ -106,7 +106,7 @@ func jsonPlace(text string, err error) error {
 // editInTerminal opens a view in the owner's editor, when there is a terminal to do it in.
 func (d *Dispatcher) editInTerminal(ctx context.Context, actionID string, rec domain.Record) (Result, error) {
 	if d.hasUIHook() || !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
-		return Result{}, fmt.Errorf("there is no terminal for an editor here. Use bright view export %s, change the text, and give it to bright view apply (view.export and view.apply in MCP)", rec.ID)
+		return Result{}, fmt.Errorf("there is no terminal for an editor here. Use mabu view export %s, change the text, and give it to mabu view apply (view.export and view.apply in MCP)", rec.ID)
 	}
 	editor := cmp.Or(strings.TrimSpace(os.Getenv("VISUAL")), strings.TrimSpace(os.Getenv("EDITOR")), "vi")
 	open := func(path string) error {
@@ -130,7 +130,7 @@ func (d *Dispatcher) editView(ctx context.Context, actionID string, rec domain.R
 		return Result{}, err
 	}
 	kept := func(err error) error {
-		return fmt.Errorf("%w\nYour text is in %s. bright view apply --file %s saves it", err, path, path)
+		return fmt.Errorf("%w\nYour text is in %s. mabu view apply --file %s saves it", err, path, path)
 	}
 	answers := bufio.NewReader(in)
 	for {

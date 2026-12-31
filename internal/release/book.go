@@ -108,19 +108,19 @@ func (b *Book) note(ctx context.Context, runID, what string, do func(context.Con
 
 // tell puts an error where the owner reads it, once for each run and thing.
 func (b *Book) tell(ctx context.Context, runID, what string, problem error) {
-	fmt.Fprintf(os.Stderr, "bright: the record of the release: %s: %v\n", what, problem)
+	fmt.Fprintf(os.Stderr, "mabuchii: the record of the release: %s: %v\n", what, problem)
 	ctx, cancel := context.WithTimeout(store.Automatic(context.WithoutCancel(ctx)), writeLimit)
 	defer cancel()
 	props := map[string]any{
 		"title": "The record of a release is not complete", "role": "system", "status": "done", "source": "daemon", "unread": true,
-		"response": fmt.Sprintf("The release itself goes on.\n\nBright could not write down %s:\n\n%v\n\nIt tries again when its daemon starts, and with the action \"Take over old releases\".", what, problem),
+		"response": fmt.Sprintf("The release itself goes on.\n\nMabuchii could not write down %s:\n\n%v\n\nIt tries again when its daemon starts, and with the action \"Take over old releases\".", what, problem),
 	}
 	id := idOf("turn", runID, what)
 	if _, err := b.store.Get(ctx, domain.Ref{Kind: "turn", ID: id}); err == nil {
 		return // said already
 	}
 	if _, err := b.store.Create(ctx, "turn", id, props); err != nil {
-		fmt.Fprintf(os.Stderr, "bright: put that in the feed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "mabuchii: put that in the feed: %v\n", err)
 	}
 }
 

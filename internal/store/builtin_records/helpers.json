@@ -2,7 +2,7 @@
   "fields": {
     "harness": [
       {
-        "description": "What gives it a model at the start, such as --model {model}. Empty: Bright cannot start it with a model.",
+        "description": "What gives it a model at the start, such as --model {model}. Empty: Mabuchii cannot start it with a model.",
         "label": "Arguments for a Model",
         "name": "modelArgs",
         "type": "string"
@@ -24,7 +24,7 @@
   "settings": {
     "helpers.keep_text_days": {
       "category": "agents",
-      "description": "How long Bright keeps the full question and answer of its own AI calls. After that only who, when, model, tokens and result stay. 0 keeps no texts. The text of a message that was checked is never kept.",
+      "description": "How long Mabuchii keeps the full question and answer of its own AI calls. After that only who, when, model, tokens and result stay. 0 keeps no texts. The text of a message that was checked is never kept.",
       "title": "Helpers: Keep Texts for Days",
       "value": 30,
       "valueType": "int"
@@ -56,7 +56,7 @@
     },
     "ui.helpers_page": {
       "category": "navigation",
-      "description": "Show the Helpers page (every AI call that Bright makes by itself) in the page picker, the page pins and the tabs. Off: only the palette opens it.",
+      "description": "Show the Helpers page (every AI call that Mabuchii makes by itself) in the page picker, the page pins and the tabs. Off: only the palette opens it.",
       "title": "Helpers Page",
       "value": true,
       "valueType": "bool"

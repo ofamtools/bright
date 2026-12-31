@@ -88,7 +88,7 @@ func TestOthersTextIsMadeSafeToDraw(t *testing.T) {
 }
 
 // A snoozed pull request comes back at its time by itself: whether it is away depends on the
-// clock alone, so it also holds when Bright was closed at that time.
+// clock alone, so it also holds when Mabuchii was closed at that time.
 func TestASnoozedPullRequestComesBackAtItsTime(t *testing.T) {
 	at := time.Date(2026, 3, 1, 22, 0, 0, 0, time.Local)
 	until := SnoozeUntil(at, 1)

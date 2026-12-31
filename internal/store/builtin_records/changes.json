@@ -143,7 +143,7 @@
     },
     "ui.whatsnew_own_page": {
       "category": "navigation",
-      "description": "What's new stands once in the list of pages: where you pinned it, or below the last page of Bright. Off: it is the last tab of the Work page, as before.",
+      "description": "What's new stands once in the list of pages: where you pinned it, or below the last page of Mabuchii. Off: it is the last tab of the Work page, as before.",
       "pages": [
         "whatsnew"
       ],
@@ -183,7 +183,7 @@
     },
     "whatsnew.new_versions": {
       "category": "navigation",
-      "description": "When Bright makes the What's new entries, those of this many of the last versions start as new; older ones start as seen.",
+      "description": "When Mabuchii makes the What's new entries, those of this many of the last versions start as new; older ones start as seen.",
       "pages": [
         "whatsnew"
       ],

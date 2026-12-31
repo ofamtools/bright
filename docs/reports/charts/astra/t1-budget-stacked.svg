@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 466" width="900" height="466" role="img" aria-label="Astra 6.3 · LOC Allocation by Pool (268,564 → 52,126 Bright)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 466" width="900" height="466" role="img" aria-label="Astra 6.3 · LOC Allocation by Pool (268,564 → 52,126 Mabuchii)">
 <defs><style>
 text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 </style></defs>
 <rect x="0" y="0" width="900" height="466" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
-<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Astra 6.3 · LOC Allocation by Pool (268,564 → 52,126 Bright)</text>
-<text x="24" y="54" fill="#94a3b8" font-size="12">Each bar sums to Go today: Bright target (52.1k) + External modules (160.3k) + Net cut (56.1k)</text>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Astra 6.3 · LOC Allocation by Pool (268,564 → 52,126 Mabuchii)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Each bar sums to Go today: Mabuchii target (52.1k) + External modules (160.3k) + Net cut (56.1k)</text>
 <rect x="24" y="67" width="11" height="11" rx="3" fill="#38bdf8"/>
-<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Bright Target (52.1k)</text>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Mabuchii Target (52.1k)</text>
 <rect x="186" y="67" width="11" height="11" rx="3" fill="#a78bfa"/>
 <text x="202" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">External Modules (160.3k)</text>
 <rect x="374" y="67" width="11" height="11" rx="3" fill="#34d399"/>

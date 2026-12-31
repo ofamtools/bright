@@ -242,7 +242,7 @@ func (e errAtWork) Error() string {
 	return "nothing is removed, this worktree is in use: " + e.who + ". Try again when it was quiet for 10 minutes"
 }
 
-// inUse refuses while somebody works in the worktree. What Bright cannot read stops nothing: then
+// inUse refuses while somebody works in the worktree. What Mabuchii cannot read stops nothing: then
 // only the checks of git decide.
 func (c *cleanup) inUse(ctx context.Context) error {
 	recs, err := coordination.Load(ctx, c.store, nil)

@@ -152,7 +152,7 @@ func TestLaneSummaryReportAndScopeNormalization(t *testing.T) {
 	svc := Record{ID: "svc-1", Kind: "service", Props: map[string]any{"title": "Dev Server", "url": "http://localhost:8080", "status": "running", "paneId": "p-1"}}
 
 	in := AssembleLaneSummaryInput(
-		rootLane, "Bright",
+		rootLane, "Mabuchii",
 		nil, nil,
 		[]Record{rootLane, childDone, childRun},
 		[]Record{task},

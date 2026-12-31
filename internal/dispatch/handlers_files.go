@@ -50,7 +50,7 @@ func (d *Dispatcher) dispatchFileAction(ctx context.Context, actionID string, ar
 			}
 			rec = domain.BuildFSRecord(fullPath, kind == "dir", info, nil)
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Opened %s in Bright: %s", rec.Kind, rec.StringProp("basename")), Done: rec, UIEffect: "record.show"}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Opened %s in Mabuchii: %s", rec.Kind, rec.StringProp("basename")), Done: rec, UIEffect: "record.show"}, true, nil
 
 	case "open_files":
 		if kind != "dir" {

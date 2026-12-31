@@ -6,7 +6,7 @@ import (
 )
 
 // RunSilence is how long a run may write nothing before it counts as left behind. A run that
-// was just started, or that another Bright runs without the daemon, is heard of before that.
+// was just started, or that another Mabuchii runs without the daemon, is heard of before that.
 const RunSilence = 3 * time.Minute
 
 // RunEnded is true for a run that says that it is over.

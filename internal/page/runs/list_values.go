@@ -62,7 +62,7 @@ func whoTone(kind string, you bool) string {
 		return "violet"
 	case kindCommand:
 		return "blue"
-	case kindBright:
+	case kindMabuchii:
 		return "emerald"
 	}
 	if you {
@@ -325,8 +325,8 @@ func (p *Page) stepRowValues(l line, idx, treeNameCol int, s page.Snapshot) []va
 		st := target.steps()[idx]
 		what := oneLine(readable(cmp.Or(st.Prompt, st.Command), ""))
 		switch kind := kindOf(st.Kind); {
-		case kind == kindBright:
-			what = brightDoes(st.Action, st.Args, s)
+		case kind == kindMabuchii:
+			what = mabuchiiDoes(st.Action, st.Args, s)
 		case kind == kindGate && asksOwner(st.Expect):
 			what = "waits until you say that it is good"
 		case kind == kindGate:

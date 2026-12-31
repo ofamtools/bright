@@ -8,7 +8,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// recordStep calls one action of Bright.
+// recordStep calls one action of Mabuchii.
 func (e *Engine) recordStep(ctx context.Context, step StepSpec, m RunManifest) (any, string, error) {
 	e.mu.Lock()
 	inv := e.invoker

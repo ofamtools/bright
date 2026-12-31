@@ -199,7 +199,7 @@ func TestWaitForHelpersEndsWhenNothingNewComes(t *testing.T) {
 		t.Errorf("after 61 minutes: %v", tr.Props)
 	}
 
-	// Bright was away when the agent went on: the new text is in the file only.
+	// Mabuchii was away when the agent went on: the new text is in the file only.
 	prompt("b", "and now the second one")
 	stop("b", "Started.")
 	time.Sleep(2 * time.Millisecond)

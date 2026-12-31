@@ -103,7 +103,7 @@ func (e *ErrReloadExec) Environ(env []string) (out []string, drop func()) {
 	return append(out, resumeEnv+"="+f.Name()), drop
 }
 
-// sweepResumeFiles removes what an older version of Bright, put back by hand, never read.
+// sweepResumeFiles removes what an older version of Mabuchii, put back by hand, never read.
 func sweepResumeFiles(now time.Time) {
 	left, _ := filepath.Glob(filepath.Join(os.TempDir(), resumePrefix+"*"))
 	for _, path := range left {

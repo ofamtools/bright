@@ -1,8 +1,8 @@
-# bright — Agent Instructions
+# mabuchii — Agent Instructions
 
-## What Bright Is For
+## What Mabuchii Is For
 
-**Bright keeps track of everything, so that it is easy to find things out later and easy to act on them.** Read `docs/purpose.md` before designing a feature: record it, link it, make it findable without knowing an ID, make it actionable where it is shown, let Bright do by itself what it can see, and keep the history.
+**Mabuchii keeps track of everything, so that it is easy to find things out later and easy to act on them.** Read `docs/purpose.md` before designing a feature: record it, link it, make it findable without knowing an ID, make it actionable where it is shown, let Mabuchii do by itself what it can see, and keep the history.
 
 ## Web-Page Visual Standard & Complete Functionality Mandate (NON-NEGOTIABLE)
 
@@ -22,12 +22,12 @@ Never ship a "hey, here is some info to look at" page or a half-wired noun. When
 
 ## Build, Test & Hand In
 
-Bright tests, releases and installs itself. You build, test what you changed, commit, and hand in your branch.
+Mabuchii tests, releases and installs itself. You build, test what you changed, commit, and hand in your branch.
 
 ### Hand in your branch
 
 ```bash
-bright queue add --title "What is new, in one short line" --text "What the owner can do now, and with which keys" --handoff handoff.md
+mabu queue add --title "What is new, in one short line" --text "What the owner can do now, and with which keys" --handoff handoff.md
 ```
 
 - Run it in the folder of your branch, with everything committed. Leave no other files there. Keep the handoff outside the repo, or give it as a text: what was done, what is open or not tested, what to look at, and which locked file you changed with whose okay.
@@ -35,8 +35,8 @@ bright queue add --title "What is new, in one short line" --text "What the owner
 - What happens then, all on the Queues tab of Work:
   1. Does it clash with main? Then main is brought in, and a new agent resolves the marked places.
   2. Another agent reviews it. The first "revise" goes to a new agent, which repairs it. After the second one a third agent decides. What was accepted is not reviewed again: later commits get a short look at only what is new.
-  3. 2 minutes after the last hand-in, and when the reviews that still run are done too, all that is ready goes out as one version, at the latest 10 minutes after the first one was ready: merged together, news for the changelog, the full test once, build, signature, one push of main and the tag, install. The daemon follows when no pipeline is at work. The owner loads a window with `g U`. While a release runs, `g U` loads the window only, and the daemon follows right after that release (`daemon.wait_for_release`); `bright daemon upgrade` waits the same way, unless it has `--force`.
-  4. If the test finds a **real problem**, Bright finds out with which branch. That one goes back and a new agent repairs it. The others go out. A minor failure or a crossed limit stops nothing (see "Releases move forward" below). If only the commit with the news makes it fail, no branch goes back: the news are written again once, and then the owner is asked. Until the push begins, `b` on the Queues tab gives a branch back, and the release begins again without it.
+  3. 2 minutes after the last hand-in, and when the reviews that still run are done too, all that is ready goes out as one version, at the latest 10 minutes after the first one was ready: merged together, news for the changelog, the full test once, build, signature, one push of main and the tag, install. The daemon follows when no pipeline is at work. The owner loads a window with `g U`. While a release runs, `g U` loads the window only, and the daemon follows right after that release (`daemon.wait_for_release`); `mabu daemon upgrade` waits the same way, unless it has `--force`.
+  4. If the test finds a **real problem**, Mabuchii finds out with which branch. That one goes back and a new agent repairs it. The others go out. A minor failure or a crossed limit stops nothing (see "Releases move forward" below). If only the commit with the news makes it fail, no branch goes back: the news are written again once, and then the owner is asked. Until the push begins, `b` on the Queues tab gives a branch back, and the release begins again without it.
   5. Once it is out, the branch and its folder are removed.
 - The branch belongs to the work and not to an agent. So whoever is sent to it reads the handoffs first and leaves one.
 
@@ -51,25 +51,25 @@ Owner's rule (2026-12-30): only a real problem sends a branch back. Everything e
 
 - `scripts/release/classify-failure.sh` decides, by the names in `scripts/release/failure-rules.json`. `queue.forward_moving_release` off: every failure gives the branch back.
 - **A repair names the release that it repairs.** Put `Repairs vX.Y.Z` on a line of its own in the commit message and the handoff, and hand in with `--repairOf vX.Y.Z`. The changelog and the news commit then say it too.
-- **The third attempt alerts the owner.** Bright counts the repairs for the first release of a chain. From `queue.repair_alert_threshold` (3) on it asks the owner, with the whole chain. The release goes on meanwhile. At that point look for the cause and do not patch again.
+- **The third attempt alerts the owner.** Mabuchii counts the repairs for the first release of a chain. From `queue.repair_alert_threshold` (3) on it asks the owner, with the whole chain. The release goes on meanwhile. At that point look for the cause and do not patch again.
 - Never raise a limit or add to `known-failures.txt` to get a repair through.
 
 ### Who tests what, and when
 
 Owner's rules (2026-12-25 / 2026-12-27 / **2026-12-29**):
 - **Targeted tests only locally — GitHub Actions runs the full gate (2026-12-29).** Never run the full `go test ./...` or `gate.sh`/`app-tests.sh` suite on the local laptop. Local release verification (`scripts/release/test.sh`) runs `gofmt`, `go build ./...`, `go vet`, and `go test` **only on packages touched by the diff plus `./internal/archtest`**, and `TestFramesReadNoTables` when what a frame draws can be another. Full test gates run on GitHub Actions after push — if GitHub CI fails after release, fix forward in a follow-up commit.
-- **When Bright is running, agents and orchestrators do NOT run test suites or releases** — hand off to Bright as soon as code is done (`bright queue add --handoff FILE`), and let Bright handle final code review, targeted release testing, and releasing. Agents only run a targeted test if Bright sends the branch back with a specific failure. (Reviewing diffs is fine; running test suites is not.)
+- **When Mabuchii is running, agents and orchestrators do NOT run test suites or releases** — hand off to Mabuchii as soon as code is done (`mabu queue add --handoff FILE`), and let Mabuchii handle final code review, targeted release testing, and releasing. Agents only run a targeted test if Mabuchii sends the branch back with a specific failure. (Reviewing diffs is fine; running test suites is not.)
 
 | | While building | When code is done | Full test |
 |---|---|---|---|
-| **Agent that builds or repairs** | compile/vet only (no test suites) | `gofmt`, read own diff, commit, and hand off to Bright (`bright queue add`) | never locally |
+| **Agent that builds or repairs** | compile/vet only (no test suites) | `gofmt`, read own diff, commit, and hand off to Mabuchii (`mabu queue add`) | never locally |
 | **Agent that reviews** | nothing | reads the diff (no test suites) | never locally |
-| **Orchestrator** | nothing | reviews diffs if helpful, merges wave branches if batching, and hands off to Bright (`bright queue add`) — **no testing, no releasing** | never locally |
-| **Bright** | nothing | runs final review, **targeted tests only** (changed packages + `archtest`), and releases/installs | GitHub Actions after push |
+| **Orchestrator** | nothing | reviews diffs if helpful, merges wave branches if batching, and hands off to Mabuchii (`mabu queue add`) — **no testing, no releasing** | never locally |
+| **Mabuchii** | nothing | runs final review, **targeted tests only** (changed packages + `archtest`), and releases/installs | GitHub Actions after push |
 
 - While building: `go build` and `go vet` of the packages you edit — **no test suites while coding**.
-- When code is done: `gofmt` touched Go files, read your diff once with fresh eyes, commit, and immediately hand off to Bright via `bright queue add --handoff FILE`. Only run a targeted test if Bright hands the branch back with a specific failure.
-- If a repo has no Bright queue and multiple branches finish together, merge them into one combined test branch and run the suite **once** (offloading to `vps2` if available), isolating per branch only on failure.
+- When code is done: `gofmt` touched Go files, read your diff once with fresh eyes, commit, and immediately hand off to Mabuchii via `mabu queue add --handoff FILE`. Only run a targeted test if Mabuchii hands the branch back with a specific failure.
+- If a repo has no Mabuchii queue and multiple branches finish together, merge them into one combined test branch and run the suite **once** (offloading to `vps2` if available), isolating per branch only on failure.
 - Put all checks of one step into **one** `heavy` call. Each call waits for its own turn, so four calls wait four times:
   ```bash
   gofmt -l $(git diff --name-only --diff-filter=d origin/main -- '*.go')   # must print nothing
@@ -85,11 +85,11 @@ Owner's rules (2026-12-25 / 2026-12-27 / **2026-12-29**):
 
 ### The scripts of a release
 
-The pipelines and the queue stand in `scripts/release/pipelines.json`. `scripts/release/set-up.sh` reads them into Bright, once for each Bright. After that the ones in Bright count: change them on the Pipelines page. The scripts are taken from the last release, so a branch never judges itself, and a change to them counts from the release after the one it is in.
+The pipelines and the queue stand in `scripts/release/pipelines.json`. `scripts/release/set-up.sh` reads them into Mabuchii, once for each Mabuchii. After that the ones in Mabuchii count: change them on the Pipelines page. The scripts are taken from the last release, so a branch never judges itself, and a change to them counts from the release after the one it is in.
 
-### By hand, when Bright cannot do it
+### By hand, when Mabuchii cannot do it
 
-Only when the owner asks for it. Hold the queue first (`bright queue hold --id bright-goes-out`), and let it go on at the end (`--on false`). Each script says at its top what it does; doing one twice does no harm.
+Only when the owner asks for it. Hold the queue first (`mabu queue hold --id bright-goes-out`), and let it go on at the end (`--on false`). Each script says at its top what it does; doing one twice does no harm.
 
 ```bash
 R=$PWD/scripts/release; TAG=vX.Y.Z; W=/tmp/release-$TAG             # in the repo
@@ -135,5 +135,5 @@ $R/check-program.sh $TAG && bright file replace --path ~/bin/bright --with ~/.ca
 
 ## Agent & Q&A Logging Rules
 
-- **Lane & pane graph wiring:** When creating or orchestrating lanes and spawning worker panes, always wire `lane.orchestratorPaneId`, `lane.paneId`, and `pane.laneId` (or pass `--lane-id` to `bright pane spawn`) so root lanes, child lanes, and panes stay bidirectionally connected in the data graph.
-- **Log informational owner Q&As:** Whenever the owner asks an informational question (wants an explanation/answer rather than code execution), record the Q&A pair under **My Questions** (`questionKind="my_question"`, `direction="from_user"`) via `bright question ask` or `bright record create --kind question` with a structured Markdown answer—this keeps Q&As searchable without triggering unread decision badges.
+- **Lane & pane graph wiring:** When creating or orchestrating lanes and spawning worker panes, always wire `lane.orchestratorPaneId`, `lane.paneId`, and `pane.laneId` (or pass `--lane-id` to `mabu pane spawn`) so root lanes, child lanes, and panes stay bidirectionally connected in the data graph.
+- **Log informational owner Q&As:** Whenever the owner asks an informational question (wants an explanation/answer rather than code execution), record the Q&A pair under **My Questions** (`questionKind="my_question"`, `direction="from_user"`) via `mabu question ask` or `mabu record create --kind question` with a structured Markdown answer—this keeps Q&As searchable without triggering unread decision badges.

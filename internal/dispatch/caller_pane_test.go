@@ -247,7 +247,7 @@ func TestOnlyArtifactsAreLinkedToTheCallerPane(t *testing.T) {
 			t.Errorf("a %s is an artifact of the lane", kind)
 		}
 	}
-	// Bright's own bookkeeping belongs to no pane, also when it runs an action.
+	// Mabuchii's own bookkeeping belongs to no pane, also when it runs an action.
 	own := store.Automatic(ctx)
 	res, err := disp.Execute(own, "record.create", map[string]any{"kind": "slack_message", "title": "From outside"})
 	if err != nil {

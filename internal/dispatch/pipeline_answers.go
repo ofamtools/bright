@@ -36,7 +36,7 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 			return Result{}, true, errors.New("no active pipeline run waiting to advance")
 		}
 		if run, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID}); err == nil && !d.ownersHand(ctx) && pipeline.WaitsForAnswer(ctx, d.store, run) {
-			return Result{}, true, errors.New("this step ends only when its agent says so with pipeline.complete_step, or the owner in Bright itself")
+			return Result{}, true, errors.New("this step ends only when its agent says so with pipeline.complete_step, or the owner in Mabuchii itself")
 		}
 		if !d.pipeline.Advance(runID, strArg(args, "note")) {
 			return Result{}, true, fmt.Errorf("run %s is not currently waiting in this session", runID)

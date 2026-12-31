@@ -97,7 +97,7 @@ func (a *App) openShowPage(rec domain.Record) {
 	a.openRecordShow(rec.Ref())
 }
 
-// openAt shows rec at one place: a page of Bright, a custom page, what it is about, or
+// openAt shows rec at one place: a page of Mabuchii, a custom page, what it is about, or
 // itself. It answers the name of the place, and whether rec is in front there now.
 func (a *App) openAt(place string, rec domain.Record) (string, bool) {
 	custom, isCustom := strings.CutPrefix(place, domain.HomeCustomPrefix)
@@ -129,7 +129,7 @@ func (a *App) openSourceOf(rec domain.Record) bool {
 	return true
 }
 
-// openOnPage shows rec on a page of Bright, when that page gets the focus onto it.
+// openOnPage shows rec on a page of Mabuchii, when that page gets the focus onto it.
 func (a *App) openOnPage(id pageID, rec domain.Record) (string, bool) {
 	if _, ok := a.hosted.page(id); !ok {
 		return fmt.Sprintf("%q (no page)", id), false

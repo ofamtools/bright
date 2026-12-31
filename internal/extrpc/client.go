@@ -1,4 +1,4 @@
-// Package extrpc implements Bright's Wave 4 pure-data extension page RPC client,
+// Package extrpc implements Mabuchii's Wave 4 pure-data extension page RPC client,
 // CanvasOps painter, and Unix-socket sideband protocol for stateful PTY tools.
 package extrpc
 

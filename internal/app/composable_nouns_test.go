@@ -15,7 +15,7 @@ func TestAttachmentComposesFileImageClipboardAndSeparatesRelatedActions(t *testi
 	ctx := context.Background()
 	a, st, _ := newFeedTestRig(t)
 
-	proj, _ := st.Create(ctx, "project", "proj-1", map[string]any{"title": "Bright"})
+	proj, _ := st.Create(ctx, "project", "proj-1", map[string]any{"title": "Mabuchii"})
 	wt, _ := st.Create(ctx, "worktree", "wt-1", map[string]any{"title": "wt-feat", "path": "/tmp/wt-feat"})
 	lane, _ := st.Create(ctx, "lane", "lane-1", map[string]any{"title": "Lane 1", "projectId": proj.ID, "worktreeId": wt.ID})
 	task, _ := st.Create(ctx, "task", "task-1", map[string]any{"title": "Task 1", "projectId": proj.ID, "laneId": lane.ID})

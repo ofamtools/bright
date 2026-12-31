@@ -1,6 +1,6 @@
-# Bright — Bindings & Input Handling Architecture
+# Mabuchii — Bindings & Input Handling Architecture
 
-A deep dive into how `bright` decodes raw terminal bytes, routes Vim major modes, evaluates stackable Emacs minor modes, handles GNU Readline editing, and dispatches through a single data-driven action catalog.
+A deep dive into how `mabu` decodes raw terminal bytes, routes Vim major modes, evaluates stackable Emacs minor modes, handles GNU Readline editing, and dispatches through a single data-driven action catalog.
 
 ---
 
@@ -40,7 +40,7 @@ flowchart TD
 
 ## 2. Raw Terminal Byte Decoding (`internal/keymap/key.go`)
 
-Because `bright` is also a terminal multiplexer, the decoder preserves the exact raw bytes (`Key.Raw`) alongside the canonical key name (`Key.Name`). When attached to a live agent PTY (`claude`, `codex`, `agy`, `omp`), `Key.Raw` is written straight to the PTY master fd with zero re-encoding overhead.
+Because `mabu` is also a terminal multiplexer, the decoder preserves the exact raw bytes (`Key.Raw`) alongside the canonical key name (`Key.Name`). When attached to a live agent PTY (`claude`, `codex`, `agy`, `omp`), `Key.Raw` is written straight to the PTY master fd with zero re-encoding overhead.
 
 ```go
 // Key is an immutable decoded terminal key event.
@@ -227,7 +227,7 @@ Any user or MCP agent can override or add a binding on the fly — the store fir
 
 ```bash
 # Bind `R` in minor.pr to review using codex
-./bright record create --kind binding --title "Codex PR review" \
+./mabu record create --kind binding --title "Codex PR review" \
   --props '{"key":"R","mode":"minor.pr","action":"pr.review","when":"focusedKind==pr","label":"codex review"}'
 ```
 
@@ -366,7 +366,7 @@ Right now in `internal/app/app.go`, `handleNormalKey` intercepts Vim motions (`j
 ### Why That Matters
 1. **Remappability:** Those motion/page keys cannot yet be rebound via `binding` records in SQLite without touching Go code.
 2. **Shadowing:** A custom `minor.*` binding on `t` or `m` is shadowed on `pageFeed` because the Go `switch` catches it first.
-3. **Discoverability:** Hardcoded `switch` keys do not automatically show up in `?` Help, `:`, or `bright help`.
+3. **Discoverability:** Hardcoded `switch` keys do not automatically show up in `?` Help, `:`, or `mabu help`.
 
 ### Target Pure-Data Shape (Zero Hardcoded Switches)
 Move every motion and page-local action into `Catalog` as atomic verbs (`nav.down`, `nav.up`, `nav.top`, `nav.bottom`, `nav.half_down`, `feed.cycle_target`, `feed.cycle_harness`, `feed.expand_all`) with `when` guards (`page==feed`, `!overlayOpen`) and pass `count` in `args["count"]`:

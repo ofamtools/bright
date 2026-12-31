@@ -439,7 +439,7 @@ func TestHubActionsOnEverySurface(t *testing.T) {
 		id := "task." + tc.verb
 		sp, ok := cat.FindByNounVerb("task", tc.verb)
 		if !ok || sp.ID != id {
-			t.Errorf("bright task %s does not exist", tc.verb)
+			t.Errorf("mabu task %s does not exist", tc.verb)
 			continue
 		}
 		if sp.Mode != tc.mode || sp.DefaultKey != tc.key || sp.When != tc.when {
@@ -1507,7 +1507,7 @@ func TestSelectionStaysVisibleWhileScrolling(t *testing.T) {
 func TestRelatedPanesLanesAndTurnsAppearInTaskHub(t *testing.T) {
 	u := newHub(t, 140, 30)
 	ctx := context.Background()
-	u.task("parent", "Bright", "todo")
+	u.task("parent", "Mabuchii", "todo")
 	u.subtask("child", "parent", "Assign to task", "todo")
 	childRef := domain.Ref{Kind: "task", ID: "child"}
 

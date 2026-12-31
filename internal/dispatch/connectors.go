@@ -123,7 +123,7 @@ func (d *Dispatcher) mayRunTools(ctx context.Context) error {
 	if d.byOwner(ctx) || d.settingText(ctx, domain.RunlayerRunSetting) == "true" {
 		return nil
 	}
-	return fmt.Errorf("nothing was sent: others see what such a tool does, so only the owner can run it, in a window of Bright. The owner can turn on %s to allow it", domain.RunlayerRunSetting)
+	return fmt.Errorf("nothing was sent: others see what such a tool does, so only the owner can run it, in a window of Mabuchii. The owner can turn on %s to allow it", domain.RunlayerRunSetting)
 }
 
 func (d *Dispatcher) findRunlayer(ctx context.Context, args map[string]any) (Result, error) {

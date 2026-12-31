@@ -1,4 +1,4 @@
-// Package config is the Config page: one tab for each noun that sets bright up. How it looks is
+// Package config is the Config page: one tab for each noun that sets Mabuchii up. How it looks is
 // in view.json.
 package config
 

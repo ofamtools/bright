@@ -40,9 +40,9 @@ func (d *Dispatcher) stepsRow(ctx context.Context) (domain.SystemRow, error) {
 	}
 	yes, said, counts := d.stepsYes(rule)
 	row := domain.SystemRow{
-		ID: domain.HistoryStepsRow, Source: domain.SystemBright, Part: domain.PartDisk, Name: "Old steps in the history", Group: "bright", Safety: domain.SystemCareful,
+		ID: domain.HistoryStepsRow, Source: domain.SystemMabuchii, Part: domain.PartDisk, Name: "Old steps in the history", Group: "bright", Safety: domain.SystemCareful,
 		Purpose: fmt.Sprintf("Unfinished answers, older than %d days", rule.Days()),
-		Loses:   "Removed entries never come back. The file of the database does not get smaller: Bright uses the room again",
+		Loses:   "Removed entries never come back. The file of the database does not get smaller: Mabuchii uses the room again",
 	}
 	runs, err := d.store.StepRuns(ctx, true, stepsRunsShown)
 	if err != nil {
@@ -117,7 +117,7 @@ func (d *Dispatcher) planSteps(ctx context.Context, ask domain.SystemAsk) (domai
 	}
 	plan := domain.SystemPlan{Ask: ask, Row: row, Command: rule.Name(), Head: row.Purpose}
 	if ask.Verb == domain.SystemRevoke {
-		plan.Title, plan.Text = "Keep all steps in the history from now on?", "Bright removes nothing from the history any more, until you say yes again. What was removed does not come back."
+		plan.Title, plan.Text = "Keep all steps in the history from now on?", "Mabuchii removes nothing from the history any more, until you say yes again. What was removed does not come back."
 		return plan, nil
 	}
 	found, err := d.lookForSteps(ctx, rule)

@@ -134,7 +134,7 @@
     },
     "prs.read_every": {
       "category": "git",
-      "description": "How often Bright reads your pull requests from GitHub by itself, in minutes. 0: only when you press R on the page. It only reads; it sends nothing.",
+      "description": "How often Mabuchii reads your pull requests from GitHub by itself, in minutes. 0: only when you press R on the page. It only reads; it sends nothing.",
       "pages": [
         "prs"
       ],
@@ -144,7 +144,7 @@
     },
     "prs.repos": {
       "category": "git",
-      "description": "all: every pull request that GitHub lists for you. known: only those in repos that Bright has a record of.",
+      "description": "all: every pull request that GitHub lists for you. known: only those in repos that Mabuchii has a record of.",
       "pages": [
         "prs"
       ],

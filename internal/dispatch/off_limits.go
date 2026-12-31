@@ -115,7 +115,7 @@ func (d *Dispatcher) listOffLimits(ctx context.Context, list domain.OffLimits) (
 		}
 		for _, rec := range recs {
 			if missing := list.FactsMissing(rec); len(missing) > 0 {
-				view.NotKnown = append(view.NotKnown, fmt.Sprintf("%s: %s not known. Fill it in: bright record set --kind %s --id %s --key %s --value …",
+				view.NotKnown = append(view.NotKnown, fmt.Sprintf("%s: %s not known. Fill it in: mabu record set --kind %s --id %s --key %s --value …",
 					rec.Title(), strings.Join(missing, " and "), rec.Kind, rec.ID, missing[0]))
 			}
 		}

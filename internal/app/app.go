@@ -344,7 +344,7 @@ const outsideEvery = 500 * time.Millisecond
 func (a *App) Run(ctx context.Context) error {
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
-		return fmt.Errorf("bright TUI requires an interactive terminal (use `bright help` for CLI/MCP)")
+		return fmt.Errorf("Mabuchii TUI requires an interactive terminal (use `mabu help` for CLI/MCP)")
 	}
 	oldState, err := term.MakeRaw(fd)
 	if err != nil {
@@ -556,7 +556,7 @@ func (a *App) spawnDemoPanes() {
 		Harness: "shell",
 		Model:   "local",
 		TaskID:  "task-01",
-		Command: `printf '\033[1;38;2;167;139;250m● bright workspace shell\033[0m — press \033[1mn\033[0m to spawn claude, codex, antigravity, or omp\r\n'; exec zsh -i`,
+		Command: `printf '\033[1;38;2;167;139;250m● mabuchii workspace shell\033[0m — press \033[1mn\033[0m to spawn claude, codex, antigravity, or omp\r\n'; exec zsh -i`,
 	})
 }
 

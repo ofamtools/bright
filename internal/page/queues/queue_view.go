@@ -43,7 +43,7 @@ func (v view) inner() int { return v.w - 2*margin }
 func (v view) queueLines(q domain.Record) []line {
 	b, now, w := v.b, v.s.Now(), v.inner()
 	if len(b.allQueues()) == 0 {
-		return append(v.problem(), text(margin, w, "There is no queue yet. bright pipeline read_file FILE brings the ones of a repo.", "muted"))
+		return append(v.problem(), text(margin, w, "There is no queue yet. mabu pipeline read_file FILE brings the ones of a repo.", "muted"))
 	}
 	out := append(v.problem(), v.queueNames(q)...)
 	if isTagWorkQueue(q) {
@@ -457,7 +457,7 @@ func (v view) table(q domain.Record, runs []run, now time.Time) []line {
 		out = append(out, line{})
 	}
 	if len(all) == 0 {
-		say := "Empty. In the folder of the work: bright queue add"
+		say := "Empty. In the folder of the work: mabu queue add"
 		if !search.IsEmpty() {
 			say = "Nothing in it fits the search."
 		}

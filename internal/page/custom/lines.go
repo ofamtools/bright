@@ -341,7 +341,7 @@ func checkGlyphSpan(text string) actionSpan {
 	return actionSpan{start: 0, end: min(2, render.StringWidth(text))}
 }
 
-// markdownLines lays out Markdown using Bright's shared component renderer. at is the place
+// markdownLines lays out Markdown using Mabuchii's shared component renderer. at is the place
 // of its block, for interactive checkboxes.
 func markdownLines(s page.Snapshot, md string, width int, at string) []line {
 	rows := view.MarkdownPage(s, refpill.For(s).Names(), md, width)

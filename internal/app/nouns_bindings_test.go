@@ -9,7 +9,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 )
 
-// Bright shares a key between bindings with different guards. The Nouns page turns such a
+// Mabuchii shares a key between bindings with different guards. The Nouns page turns such a
 // binding off and on again, refuses a key only when the guard is the same too, and names
 // the other user of a shared key. Several homes survive an enter in their picker.
 func TestNounsPageSharedKeysAndSeveralHomes(t *testing.T) {

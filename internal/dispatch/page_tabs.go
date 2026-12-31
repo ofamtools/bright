@@ -44,7 +44,7 @@ func (l pageTabList) summary() string {
 	return text
 }
 
-// pageRows are the pages of the list in Bright's own order.
+// pageRows are the pages of the list in Mabuchii's own order.
 func (d *Dispatcher) pageRows(ctx context.Context) ([]domain.PageRow, error) {
 	pages, err := d.store.List(ctx, domain.Query{Kind: "page"})
 	if err != nil {

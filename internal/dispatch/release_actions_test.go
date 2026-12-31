@@ -10,7 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// makesVersions gives the run of the lab the steps by which Bright knows that it makes a release.
+// makesVersions gives the run of the lab the steps by which Mabuchii knows that it makes a release.
 func (l *releaseLab) makesVersions() {
 	l.Helper()
 	steps := []any{map[string]any{"id": "iron", "name": "Iron", "kind": "record", "action": "branch.push", "args": map[string]any{"tag": "v1.0.0"}}}

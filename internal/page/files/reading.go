@@ -9,7 +9,7 @@ import (
 
 const (
 	settingReader = "ui.file_reader"
-	// previewBytes is how much of a file the preview reads. Bright reads the rest with record.read_file.
+	// previewBytes is how much of a file the preview reads. Mabuchii reads the rest with record.read_file.
 	previewBytes = 128 * 1024
 )
 

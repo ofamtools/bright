@@ -342,7 +342,7 @@ func TestResolveRefByIDOrHumanLabel(t *testing.T) {
 		{"exact id beats an equal label", "task", "alpha", "alpha"},
 		{"exact label ignores case", "task", "7-STEP deterministic TDD pipeline rollout", "task-05"},
 		{"exact label beats a longer prefix match", "task", "polish", "t-exact"},
-		{"label prefix", "task", "Ship Bright", "task-01"},
+		{"label prefix", "task", "Ship Mabuchii", "task-01"},
 		{"label word", "task", "Outliner", "task-08"},
 		{"surrounding space is ignored", "task", "  Outliner ", "task-08"},
 		{"noun by plural", "noun", "Pull Requests", "pr"},

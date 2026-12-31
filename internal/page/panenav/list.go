@@ -59,7 +59,7 @@ type Item struct {
 	At, StateSince               time.Time
 }
 
-// IsPage reports whether this row jumps to another Bright page.
+// IsPage reports whether this row jumps to another Mabuchii page.
 func (it Item) IsPage() bool { return it.PageID != "" }
 
 func (it Item) unreadBadge() string {

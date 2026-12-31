@@ -139,9 +139,9 @@ func (e *Engine) stopAndWait(ctx context.Context, paneID string, say func(status
 		if time.Since(stopped) > goneWithin {
 			serr := e.mux.Stop(paneID)
 			if !stopped.IsZero() || serr != nil {
-				why := ". It was stopped and does not end. Bright tries again and again · x stops the run"
+				why := ". It was stopped and does not end. Mabuchii tries again and again · x stops the run"
 				if serr != nil {
-					why = ". It cannot be stopped: " + serr.Error() + ". Bright tries again and again · x stops the run"
+					why = ". It cannot be stopped: " + serr.Error() + ". Mabuchii tries again and again · x stops the run"
 				}
 				say("needs_input", why)
 			}

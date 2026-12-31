@@ -1,16 +1,16 @@
-# Handoff: Set Up `bright` with `omp` for Everything on Another Mac
+# Handoff: Set Up `mabu` with `omp` for Everything on Another Mac
 
 Paste this entire handoff into `omp` on the target Mac (or run the commands directly in `zsh`).
 
 ---
 
 ## Goal
-Install the signed `bright` binary on `$PATH`, verify `omp` + `git` + `gh`, configure all built-in `bright` pipelines and defaults to use `omp` (zero `agy`/`claude`/`codex` required), and verify the detached daemon + pipeline runner work end-to-end.
+Install the signed `mabu` binary on `$PATH`, verify `omp` + `git` + `gh`, configure all built-in `mabu` pipelines and defaults to use `omp` (zero `agy`/`claude`/`codex` required), and verify the detached daemon + pipeline runner work end-to-end.
 
 ---
 
-## Step 1 — Install `bright` on `$PATH`
-1. Copy the signed `darwin/arm64` `bright` binary to `~/bin/bright` (or `/usr/local/bin/bright`):
+## Step 1 — Install `mabu` on `$PATH`
+1. Copy the signed `darwin/arm64` `mabu` binary to `~/bin/bright` (or `/usr/local/bin/bright`):
    ```sh
    mkdir -p ~/bin
    cp /path/to/bright ~/bin/bright
@@ -18,7 +18,7 @@ Install the signed `bright` binary on `$PATH`, verify `omp` + `git` + `gh`, conf
    # Only needed if transferred via browser/AirDrop (macOS quarantine):
    xattr -d com.apple.quarantine ~/bin/bright 2>/dev/null || true
    ```
-2. Confirm `bright` is on `$PATH` (required because pipeline agent steps invoke `bright pipeline complete_step`, `bright worktree register`, and `bright pipeline report_artifact`):
+2. Confirm `mabu` is on `$PATH` (required because pipeline agent steps invoke `mabu pipeline complete_step`, `mabu worktree register`, and `mabu pipeline report_artifact`):
    ```sh
    which bright
    bright version
@@ -42,28 +42,28 @@ Check that:
 
 ---
 
-## Step 3 — Switch Every `bright` Pipeline Step & Default to `omp`
+## Step 3 — Switch Every `mabu` Pipeline Step & Default to `omp`
 First run seeds `~/.local/share/bright/bright.db` automatically. Run these commands to point every built-in agent step and the default harness to `omp`:
 
 ```sh
 # 1. Default harness setting
-bright record set --kind setting --id agent.default_harness --key value --value omp
+mabu record set --kind setting --id agent.default_harness --key value --value omp
 
 # 2. Switch all 4 agent steps in the 7-Step TDD pipeline to omp
-bright record set --kind step --id step-tdd-s1-spec   --key harness --value omp
-bright record set --kind step --id step-tdd-s2-tdd    --key harness --value omp
-bright record set --kind step --id step-tdd-s3-impl   --key harness --value omp
-bright record set --kind step --id step-tdd-s6-review --key harness --value omp
+mabu record set --kind step --id step-tdd-s1-spec   --key harness --value omp
+mabu record set --kind step --id step-tdd-s2-tdd    --key harness --value omp
+mabu record set --kind step --id step-tdd-s3-impl   --key harness --value omp
+mabu record set --kind step --id step-tdd-s6-review --key harness --value omp
 
 # 3. Switch the Quick Delegate pipeline agent step to omp
-bright record set --kind step --id step-del-d2-agent  --key harness --value omp
+mabu record set --kind step --id step-del-d2-agent  --key harness --value omp
 ```
 
 ### Optional: Adapt `s4-gate` Shell Step for Non-Go Repos
 By default, `step-tdd-s4-gate` runs `go vet ./... && go test -count=1 ./internal/archtest ./internal/keymap ./internal/render`.
 If this Mac works on a different stack (Node/TS/Python/Rust/etc.), update its command:
 ```sh
-bright record set --kind step --id step-tdd-s4-gate --key command --value "<your test command, e.g. npm test>"
+mabu record set --kind step --id step-tdd-s4-gate --key command --value "<your test command, e.g. npm test>"
 ```
 
 ---
@@ -71,17 +71,17 @@ bright record set --kind step --id step-tdd-s4-gate --key command --value "<your
 ## Step 4 — Verify Daemon & Pipeline Wiring
 ```sh
 # Start detached daemon (keeps panes & pipelines alive across TUI restarts)
-bright daemon start
-bright daemon status
+mabu daemon start
+mabu daemon status
 
 # Confirm all pipeline steps now point to omp
-bright record list --kind step --json | jq '.data[] | select(.props.stepKind=="agent") | {id, name: .props.name, harness: .props.harness}'
+mabu record list --kind step --json | jq '.data[] | select(.props.stepKind=="agent") | {id, name: .props.name, harness: .props.harness}'
 ```
 Expected: every `agent` step shows `"harness": "omp"`.
 
 ---
 
-## Step 5 — Launch `bright` & First Pipeline Run
+## Step 5 — Launch `mabu` & First Pipeline Run
 1. Launch the TUI:
    ```sh
    bright
@@ -89,7 +89,7 @@ Expected: every `agent` step shows `"harness": "omp"`.
    With `agent.default_harness=omp`, the Feed composer automatically defaults to `omp-auto`, and new tasks, panes, turns, PR reviews, schedules, and empty-harness pipeline steps all default to `omp`.
 2. **Create a task with repo `cwd`:**
    ```sh
-   bright task create --title "Smoke test omp pipeline" --cwd /path/to/your/repo
+   mabu task create --title "Smoke test omp pipeline" --cwd /path/to/your/repo
    ```
 3. **Run a pipeline:** On `[4] Tasks`, focus the task and press `p` → select **`Delegate to Agent (Quick)`** or **`OFAM 7-Step TDD & Hill-Climbing Pipeline`**.
    - Press `v` on `[5] Pipelines` to jump into the live `omp` pane.
@@ -101,8 +101,8 @@ Expected: every `agent` step shows `"harness": "omp"`.
 ## Optional: Per-Stage `omp` Models / Presets
 Pipeline steps load full `harness` records from SQLite (including `interactiveArgs`), so you can create specialized `omp` harnesses and assign them to individual steps:
 ```sh
-bright record create --kind harness --id omp-plan --title "OMP Plan" --props '{"binary":"omp","interactiveArgs":"--preset plan"}'
-bright record set --kind step --id step-tdd-s1-spec --key harness --value omp-plan
+mabu record create --kind harness --id omp-plan --title "OMP Plan" --props '{"binary":"omp","interactiveArgs":"--preset plan"}'
+mabu record set --kind step --id step-tdd-s1-spec --key harness --value omp-plan
 ```
 
 ---

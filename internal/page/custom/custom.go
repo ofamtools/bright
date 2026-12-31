@@ -357,8 +357,8 @@ func (p *Page) activate(rec domain.Record, lines []line, a action, space bool, s
 	return nil
 }
 
-// openLink routes a Markdown link target to the appropriate Bright effect:
-// in-page heading anchor, external http(s) URL, local file, Bright page/record, or file path.
+// openLink routes a Markdown link target to the appropriate Mabuchii effect:
+// in-page heading anchor, external http(s) URL, local file, Mabuchii page/record, or file path.
 func (p *Page) openLink(target string, lines []line, s page.Snapshot) []page.Effect {
 	target = strings.TrimSpace(target)
 	if target == "" {

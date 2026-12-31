@@ -27,7 +27,7 @@ func TestExtractedLibrariesAreNotDuplicatedLocally(t *testing.T) {
 	}
 	for _, rel := range extracted {
 		if _, err := os.Stat(filepath.Join("..", rel)); err == nil {
-			t.Errorf("internal/%s was extracted to an ofam.dev/* module and must not be duplicated in Bright", rel)
+			t.Errorf("internal/%s was extracted to an ofam.dev/* module and must not be duplicated in Mabuchii", rel)
 		}
 	}
 }

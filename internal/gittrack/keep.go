@@ -565,7 +565,7 @@ func (k keeper) commit(ctx context.Context, files map[string]diskFile, head stri
 		}
 	}
 	g := k.git.with("GIT_INDEX_FILE="+copied,
-		"GIT_AUTHOR_NAME=Bright", "GIT_AUTHOR_EMAIL=bright@localhost", "GIT_COMMITTER_NAME=Bright", "GIT_COMMITTER_EMAIL=bright@localhost")
+		"GIT_AUTHOR_NAME=Mabuchii", "GIT_AUTHOR_EMAIL=mabuchii@localhost", "GIT_COMMITTER_NAME=Mabuchii", "GIT_COMMITTER_EMAIL=mabuchii@localhost")
 
 	var parents []string
 	if head != "" {
@@ -602,7 +602,7 @@ func (k keeper) commit(ctx context.Context, files map[string]diskFile, head stri
 	if _, err := g.output(ctx, gone.String()+there.String(), "update-index", "--add", "--replace", "-z", "--index-info"); err != nil {
 		return "", err
 	}
-	return save("Files that were not committed in "+k.home+"\n\nKept by Bright before the worktree was removed.\n", parents)
+	return save("Files that were not committed in "+k.home+"\n\nKept by Mabuchii before the worktree was removed.\n", parents)
 }
 
 // write makes all refs, or none.

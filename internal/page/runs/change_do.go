@@ -8,9 +8,9 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 )
 
-// brightCan are the actions to choose from for a step that Bright does itself. Each comes with
+// mabuchiiCan are the actions to choose from for a step that Mabuchii does itself. Each comes with
 // what it needs, so that it works in every pipeline.
-var brightCan = []struct {
+var mabuchiiCan = []struct {
 	id, action, label, detail string
 	args                      map[string]any
 }{
@@ -133,7 +133,7 @@ func (p *Page) set(s page.Snapshot) []page.Effect {
 
 func pickAction(arg, hint string) []page.Effect {
 	out := page.Pick{Title: "What should Mabuchii do?", Hint: hint, Arg: arg}
-	for _, can := range brightCan {
+	for _, can := range mabuchiiCan {
 		out.Choices = append(out.Choices, page.Choice{ID: can.id, Label: can.label, Detail: can.detail, Color: "emerald"})
 	}
 	return []page.Effect{out}
@@ -170,7 +170,7 @@ func ask(key string, step domain.Record) []page.Effect {
 func (p *Page) setDoer(by string, step domain.Record) []page.Effect {
 	missing := func(prop string) bool { return strings.TrimSpace(step.StringProp(prop)) == "" }
 	switch {
-	case by == kindBright && missing("action"):
+	case by == kindMabuchii && missing("action"):
 		return pickAction("set-does", recordName(step))
 	case by == kindCommand && missing("command"):
 		return ask("command", step)
@@ -233,9 +233,9 @@ func (p *Page) setText(key, text string, step domain.Record) []page.Effect {
 	case "back":
 		return p.save(step, map[string]any{"loopBackTo": text})
 	case "does":
-		for _, can := range brightCan {
+		for _, can := range mabuchiiCan {
 			if can.id == text {
-				return p.save(step, map[string]any{"stepKind": kindBright, "action": can.action, "args": can.args})
+				return p.save(step, map[string]any{"stepKind": kindMabuchii, "action": can.action, "args": can.args})
 			}
 		}
 	case "protect":
@@ -268,7 +268,7 @@ func (p *Page) addStep(c page.Command, target pipe) []page.Effect {
 		return []page.Effect{page.Pick{Title: "Who does the new step?", Hint: target.name(), Arg: "add-kind", Choices: []page.Choice{
 			{ID: kindAgent, Label: "An agent", Detail: "Gets the task and what the steps before it gave", Color: "violet"},
 			{ID: kindCommand, Label: "A command", Detail: "Such as the tests", Color: "blue"},
-			{ID: kindBright, Label: "Mabuchii", Detail: "Marks the task, or opens a pull request", Color: "emerald"},
+			{ID: kindMabuchii, Label: "Mabuchii", Detail: "Marks the task, or opens a pull request", Color: "emerald"},
 			{ID: byYou, Label: "You", Detail: "It waits until you say that it is good", Color: "amber"},
 			{ID: byCheck, Label: "A check", Detail: "Looks for a text in what came out before", Color: "cyan"},
 		}}}
@@ -283,7 +283,7 @@ func (p *Page) addStep(c page.Command, target pipe) []page.Effect {
 		p.edit.named(name)
 		out := page.Prompt{Body: name, Hint: "enter adds the step · esc adds nothing", Arg: "add-text"}
 		switch kind {
-		case kindBright:
+		case kindMabuchii:
 			return pickAction("add-does", name)
 		case byYou:
 			return add(map[string]any{"stepKind": kindGate, "expect": askOwner})
@@ -308,9 +308,9 @@ func (p *Page) addStep(c page.Command, target pipe) []page.Effect {
 		}
 		return add(map[string]any{"stepKind": kindAgent, "prompt": stored(text)})
 	case "add-does":
-		for _, can := range brightCan {
+		for _, can := range mabuchiiCan {
 			if can.id == c.Arg {
-				return add(map[string]any{"stepKind": kindBright, "action": can.action, "args": can.args})
+				return add(map[string]any{"stepKind": kindMabuchii, "action": can.action, "args": can.args})
 			}
 		}
 	}

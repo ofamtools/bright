@@ -17,7 +17,7 @@ const byHandWithin = 5 * time.Second
 // summaryChange is one step in the history of a turn that changed its summary or its tags.
 type summaryChange struct {
 	at                  time.Time
-	automatic           bool // Bright did it by itself
+	automatic           bool // Mabuchii did it by itself
 	summaryWas, summary string
 	tagsWere, tags      []string
 }
@@ -39,8 +39,8 @@ func (c summaryChange) wrote() bool  { return c.summary != c.summaryWas }
 // matters is false for a step that left both as they were.
 func (c summaryChange) matters() bool { return c.wrote() || !slices.Equal(c.tagsWere, c.tags) }
 
-// brightSince reports whether Bright did this by itself, and not before then.
-func (c summaryChange) brightSince(then time.Time) bool { return c.automatic && !c.at.Before(then) }
+// mabuchiiSince reports whether Mabuchii did this by itself, and not before then.
+func (c summaryChange) mabuchiiSince(then time.Time) bool { return c.automatic && !c.at.Before(then) }
 
 // longBefore is how much earlier than then this was.
 func (c summaryChange) longBefore(then time.Time) time.Duration { return then.Sub(c.at) }
@@ -62,7 +62,7 @@ func tagsWithout(tags, without []string) []string {
 
 type summaryChanges []summaryChange
 
-// takenOff are the tags that somebody removed, and not Bright by itself.
+// takenOff are the tags that somebody removed, and not Mabuchii by itself.
 func (c summaryChanges) takenOff() []string {
 	var out []string
 	for _, step := range c {
@@ -75,7 +75,7 @@ func (c summaryChanges) takenOff() []string {
 func (c summaryChanges) madeBy(call time.Time) (summary string, tags []string) {
 	for _, step := range c {
 		switch {
-		case !step.brightSince(call):
+		case !step.mabuchiiSince(call):
 		case step.wrote() && summary != "":
 			return summary, tags // the next one
 		case step.wrote():
@@ -123,7 +123,7 @@ func (s *Store) summaryChanges(ctx context.Context, turnID string) (summaryChang
 }
 
 // FillLastSummary writes down which text and tags the last summary of a turn had, when it was made
-// before Bright kept them. The history of the turn has both.
+// before Mabuchii kept them. The history of the turn has both.
 func (s *Store) FillLastSummary(ctx context.Context, turnID string) error {
 	var made time.Time
 	err := s.eachRow(ctx, `SELECT called_at FROM summary_calls WHERE turn_id=? AND result='made' ORDER BY rowid DESC LIMIT 1`, func(rows *sql.Rows) (err error) {
@@ -150,16 +150,16 @@ func (s *Store) FillLastSummary(ctx context.Context, turnID string) error {
 	return err
 }
 
-// BrightWrote reports whether a summary of a turn is one that Bright made, by itself or because
+// MabuchiiWrote reports whether a summary of a turn is one that Mabuchii made, by itself or because
 // somebody asked, and that nobody edited. One that was taken back from the history counts too.
-func (s *Store) BrightWrote(ctx context.Context, turnID, summary string) (bool, error) {
+func (s *Store) MabuchiiWrote(ctx context.Context, turnID, summary string) (bool, error) {
 	changes, err := s.summaryChanges(ctx, turnID)
 	if err != nil {
 		return false, err
 	}
 	summary = strings.TrimSpace(summary)
 	for _, step := range changes {
-		if step.brightSince(time.Time{}) && step.wrote() && step.text() == summary {
+		if step.mabuchiiSince(time.Time{}) && step.wrote() && step.text() == summary {
 			return true, nil
 		}
 	}

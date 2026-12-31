@@ -1,6 +1,6 @@
 # Plain Text Fields of All Nouns
 
-What each property of each noun of Bright holds, what was plain text without a reason, and what should come next. Counted from the nouns of a new, empty database.
+What each property of each noun of Mabuchii holds, what was plain text without a reason, and what should come next. Counted from the nouns of a new, empty database.
 
 ## In short
 
@@ -351,4 +351,4 @@ An older database gets the same types once. Only properties that are still plain
 
 ## How it was counted
 
-A small program opened an empty database, let Bright write its nouns, and listed every property with its type, once before the change and once after it. The sorts of the text that is left go by the name of the property, so a single one can stand in the wrong sort.
+A small program opened an empty database, let Mabuchii write its nouns, and listed every property with its type, once before the change and once after it. The sorts of the text that is left go by the name of the property, so a single one can stand in the wrong sort.

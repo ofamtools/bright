@@ -81,7 +81,7 @@ func (d *Dispatcher) blockedChoice(ctx context.Context, setting domain.Record) [
 	return out
 }
 
-// unknownEntries says which entries block nothing that Bright has a record of: a name that is
+// unknownEntries says which entries block nothing that Mabuchii has a record of: a name that is
 // misspelled, or a program that is gone.
 func unknownEntries(list domain.OffLimits) string {
 	var out []string
@@ -93,7 +93,7 @@ func unknownEntries(list domain.OffLimits) string {
 	if len(out) == 0 {
 		return ""
 	}
-	return "Nothing here has the name " + strings.Join(out, " or ") + " yet. What Bright knows: " + strings.Join(list.Known(), ", ") + "."
+	return "Nothing here has the name " + strings.Join(out, " or ") + " yet. What Mabuchii knows: " + strings.Join(list.Known(), ", ") + "."
 }
 
 // defaultBlocked says that the default program is off limits, or "".

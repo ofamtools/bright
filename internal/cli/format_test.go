@@ -237,14 +237,14 @@ func TestWriteResultAdditionalListTypes(t *testing.T) {
 			ActionID: "tag.run_action",
 			Message:  "Ran task.complete on 1/1 record(s) tagged #ship",
 			Data: []map[string]any{
-				{"ref": "task:task-01", "title": "Ship Bright", "action": "task.complete", "message": "Completed Ship Bright"},
+				{"ref": "task:task-01", "title": "Ship Mabuchii", "action": "task.complete", "message": "Completed Ship Mabuchii"},
 			},
 		}
 		if err := writeResult(&buf, res, false); err != nil {
 			t.Fatalf("writeResult: %v", err)
 		}
 		out := buf.String()
-		for _, want := range []string{"REF", "TITLE", "ACTION", "MESSAGE", "task:task-01", "Ship Bright", "task.complete", "Completed Ship Bright"} {
+		for _, want := range []string{"REF", "TITLE", "ACTION", "MESSAGE", "task:task-01", "Ship Mabuchii", "task.complete", "Completed Ship Mabuchii"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("map slice missing %q:\n%s", want, out)
 			}

@@ -21,7 +21,7 @@ Design: `docs/designs/view-record-design.html`.
 
 Which view draws a record: the place's own `use`, then `noun.views[shape]`, then
 `record.<shape>` if that view exists (e.g. `record.dots` for `dots`), or `record.show`.
-Set a noun's view with `bright view use --kind task --view record.show` (add `--shape dots`
+Set a noun's view with `mabu view use --kind task --view record.show` (add `--shape dots`
 or `--shape lanes` for other shapes; MCP `view.use`), or `g V` on a record page. Choosing
 `record.show` is the way back to the plain page.
 
@@ -33,20 +33,20 @@ Built-ins: `record.show` (= `record.hero` + `record.details`), `record.nav` (the
 A node is a slot. You change one without writing the layout again:
 
 ```bash
-bright view list                                   # every view, where it is used, changed or not
-bright view open --kind turn --shape card          # the view of a noun; g E opens the one in front of you
-bright view slots repo.show                        # its slots, and what they show
-bright view slots repo.show --slot title           # one slot, and all it could show
-bright view set repo.show title=path               # a property
-bright view set repo.show --slot title --value "title|path"
-bright view set repo.show --slot path --text "{path} on {defaultBranch}" --when defaultBranch
-bright view set repo.show --slot path --parts '[{"value":"path"},{"value":"remote"}]'
-bright view add_slot repo.show --after path --value remote --style "color=muted"
-bright view move_slot repo.show --slot turn --before title
-bright view remove_slot repo.show --slot release
-bright view reset repo.show --slot title           # or the whole view
-bright view edit repo.show                         # in $VISUAL or $EDITOR
-bright view export repo.show > v.json; bright view apply --file v.json
+mabu view list                                   # every view, where it is used, changed or not
+mabu view open --kind turn --shape card          # the view of a noun; g E opens the one in front of you
+mabu view slots repo.show                        # its slots, and what they show
+mabu view slots repo.show --slot title           # one slot, and all it could show
+mabu view set repo.show title=path               # a property
+mabu view set repo.show --slot title --value "title|path"
+mabu view set repo.show --slot path --text "{path} on {defaultBranch}" --when defaultBranch
+mabu view set repo.show --slot path --parts '[{"value":"path"},{"value":"remote"}]'
+mabu view add_slot repo.show --after path --value remote --style "color=muted"
+mabu view move_slot repo.show --slot turn --before title
+mabu view remove_slot repo.show --slot release
+mabu view reset repo.show --slot title           # or the whole view
+mabu view edit repo.show                         # in $VISUAL or $EDITOR
+mabu view export repo.show > v.json; mabu view apply --file v.json
 ```
 
 `g E` works on a record page, a turn in Tasks, Feed and Activity, a report about a turn in Focus and
@@ -103,8 +103,8 @@ Every key is optional.
 - `dirty`: `@path`, `@source` (the list the file is in, as the action `ui.files.diff` takes it); in the section title `@total`, `@lines`, `@branch`, `@leftOut`
 - `release`: `@main` (`"true"` for the answer itself), `@sign`, `@tone` (a colour), `@name`, `@says`, `@when`; in the section title `@title`
 - a section title or a `count`: `@count`
-- a turn whose text could not be read from the agent's file: `@note` says why, and that the answer is the text Bright had saved (and when that is cut short). The views that show a whole turn put it after the answer; the views of one line leave it out
-- a turn with a summary: `@summary` is the summary without the question that Bright put in front
+- a turn whose text could not be read from the agent's file: `@note` says why, and that the answer is the text Mabuchii had saved (and when that is cut short). The views that show a whole turn put it after the answer; the views of one line leave it out
+- a turn with a summary: `@summary` is the summary without the question that Mabuchii put in front
 - a turn with several replies: its `response` is the last reply, the answer (`domain.LastReply`). `@earlier` says how many replies came before and the key that opens them in place (`Z`, the action `turn.toggle_replies`). The setting `turns.all_replies` shows all replies joined, as before
 - the closed card of a thread with several turns: `@thread` is what happened in the last ones, a line each, and `@turns` how many there are. The setting `ui.thread_card_summary` turns both off
 - what the place offers: a card of a turn offers `@tail`, the last lines on the screen of its pane, for the newest turn of that pane
@@ -139,9 +139,9 @@ By default they show the prompt, then the agent's answer, then the pane's last l
 summary in place of the answer on the cards of Tasks:
 
 ```bash
-bright view slots turn.card                         # its slots, and what they show
-bright view set turn.card --slot answer --text '{@summary|@answer|@tail}'
-bright view reset turn.card                         # back to the built-in
+mabu view slots turn.card                         # its slots, and what they show
+mabu view set turn.card --slot answer --text '{@summary|@answer|@tail}'
+mabu view reset turn.card                         # back to the built-in
 ```
 
 The place follows at once: no build, no restart. A Markdown table in a text is drawn as
@@ -152,7 +152,7 @@ columns, without pipes.
 A page for questions: the question and its answer, then everything else.
 
 ```bash
-bright record create --kind view --id question.show --props '{
+mabu record create --kind view --id question.show --props '{
   "title": "Question page", "noun": "question", "shape": "show",
   "layout": { "show": "stack", "parts": [
     { "show": "line", "style": { "gap": 2 }, "parts": [
@@ -173,7 +173,7 @@ bright record create --kind view --id question.show --props '{
     { "use": "record.details" }
   ]}
 }'
-bright view use --kind question --view question.show
+mabu view use --kind question --view question.show
 ```
 
 ## In the code

@@ -46,7 +46,7 @@ func SaveAttachedFiles(ctx context.Context, st *store.Store, paths []string, lik
 	return out, nil
 }
 
-// SaveAttachment keeps a copy of the file among the attachments of Bright. The same content is kept once: the
+// SaveAttachment keeps a copy of the file among the attachments of Mabuchii. The same content is kept once: the
 // record that has it gets the task and the pane when it has none.
 func SaveAttachment(ctx context.Context, st *store.Store, f AttachmentFile) (domain.Record, error) {
 	sum := sha256.Sum256(f.Data)

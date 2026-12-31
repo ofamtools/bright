@@ -1,4 +1,4 @@
-// Package watch reads sources outside Bright, such as GitHub, by itself and keeps the records
+// Package watch reads sources outside Mabuchii, such as GitHub, by itself and keeps the records
 // of what it finds true. It only reads. Every read is written down where a page can show it, and
 // a record is written only when something in it changed.
 package watch
@@ -107,7 +107,7 @@ func (w *Watcher) Start() {
 				return
 			case <-tick.C:
 				if err := w.Step(ctx); err != nil && ctx.Err() == nil && !errors.Is(err, store.ErrClosed) {
-					fmt.Fprintf(os.Stderr, "bright daemon: reading %s: %v\n", w.source.Name(), err)
+					fmt.Fprintf(os.Stderr, "mabuchii daemon: reading %s: %v\n", w.source.Name(), err)
 				}
 			}
 		}

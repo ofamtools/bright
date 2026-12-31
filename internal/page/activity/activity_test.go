@@ -242,8 +242,8 @@ func sampleSnapshot() fakeSnap {
 			"pane-1": "claude-auth",
 		},
 		projects: map[domain.Ref]string{
-			{Kind: "run", ID: "run-newest"}:       "Bright Core",
-			{Kind: "summary_report", ID: "sum-1"}: "Bright Core",
+			{Kind: "run", ID: "run-newest"}:       "Mabuchii Core",
+			{Kind: "summary_report", ID: "sum-1"}: "Mabuchii Core",
 		},
 		runs: map[string]page.RunInfo{
 			"run-newest": {
@@ -493,7 +493,7 @@ func TestDrawWideDetailPreviewStarGutterAndFocusColorHygiene(t *testing.T) {
 		"running",
 		// Right-hand detail preview pane content
 		"run:run-newest",
-		"Bright Core",
+		"Mabuchii Core",
 		"Ship v2.4",
 		"3.7s", // summed durationMs (1200 + 2500)
 		"PREVIEW",

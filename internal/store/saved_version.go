@@ -28,7 +28,7 @@ func dataVersionNoun() domain.NounSchema {
 		Plural:      "Data Versions",
 		Icon:        "◷",
 		Color:       "sky",
-		Description: "The release of Bright whose keys, settings and nouns are saved here. The daemon writes it when it has added all of them.",
+		Description: "The release of Mabuchii whose keys, settings and nouns are saved here. The daemon writes it when it has added all of them.",
 		Columns:     []string{"title", "version"},
 		Properties: []domain.PropertySpec{
 			{Name: "title", Type: domain.PropString},
@@ -78,7 +78,7 @@ func notedVersion(ctx context.Context, get getter) (string, error) {
 	return rec.StringProp("version"), err
 }
 
-// SavedBy is the release that moved the saved data on. Data from before Bright noted that have
+// SavedBy is the release that moved the saved data on. Data from before Mabuchii noted that have
 // only the changes of each release. It is empty when there are none either, and for new data.
 func (s *Store) SavedBy(ctx context.Context) (string, error) { return savedBy(ctx, s.Get, s.List) }
 

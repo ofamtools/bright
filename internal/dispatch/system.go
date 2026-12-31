@@ -146,12 +146,12 @@ func (d *Dispatcher) systemNow(ctx context.Context, ask domain.SystemAsk) (sysmo
 		return look, sysmon.Disk{}, err
 	}
 	var trees []sysmon.Place
-	if strings.HasPrefix(ask.Row, domain.SystemBright+":") {
+	if strings.HasPrefix(ask.Row, domain.SystemMabuchii+":") {
 		var busy map[string]string
 		if trees, busy, err = d.systemTrees(ctx); err != nil {
 			return look, sysmon.Disk{}, err
 		}
-		if who := busy[strings.TrimPrefix(ask.Row, domain.SystemBright+":")]; who != "" {
+		if who := busy[strings.TrimPrefix(ask.Row, domain.SystemMabuchii+":")]; who != "" {
 			return look, sysmon.Disk{}, fmt.Errorf("this worktree is in use, so it stays: %s", who)
 		}
 	}
@@ -221,7 +221,7 @@ func (d *Dispatcher) systemKept(ctx context.Context) ([]string, string) {
 	return kept, ""
 }
 
-// agentPrograms are the names of the programs of every agent that Bright can start, not of shells.
+// agentPrograms are the names of the programs of every agent that Mabuchii can start, not of shells.
 func (d *Dispatcher) agentPrograms(ctx context.Context) []string {
 	var out []string
 	for _, h := range mux.SupportedHarnesses() {
@@ -238,7 +238,7 @@ func (d *Dispatcher) agentPrograms(ctx context.Context) []string {
 	return out
 }
 
-// systemDisk is every tool that knows about sizes, and the places that Bright knows by itself.
+// systemDisk is every tool that knows about sizes, and the places that Mabuchii knows by itself.
 func (d *Dispatcher) systemDisk(ctx context.Context, trees []sysmon.Place) (sysmon.Disk, error) {
 	var disk sysmon.Disk
 	var err error
@@ -248,7 +248,7 @@ func (d *Dispatcher) systemDisk(ctx context.Context, trees []sysmon.Place) (sysm
 	if db := d.store.Path(); filepath.IsAbs(db) {
 		dir := filepath.Dir(db)
 		own := []sysmon.Place{
-			{ID: "database", Name: "Bright's database", Purpose: "Every task, pane, turn and setting", Paths: []string{db, db + "-wal", db + "-shm"}, Keep: "It holds everything you did in Bright"},
+			{ID: "database", Name: "Mabuchii's database", Purpose: "Every task, pane, turn and setting", Paths: []string{db, db + "-wal", db + "-shm"}, Keep: "It holds everything you did in Mabuchii"},
 			{ID: "runs", Name: "Job folders", Purpose: "What the jobs of pipelines made", Paths: []string{filepath.Dir(pipeline.RunArtifactsDir(d.store, "x"))}, Keep: "Results of jobs cannot be made again"},
 			{ID: "attachments", Name: "Attachments", Purpose: "Pictures and files that you pasted", Paths: []string{filepath.Join(dir, "attachments")}, Keep: "They cannot be made again"},
 		}

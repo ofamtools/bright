@@ -18,7 +18,7 @@ func KnownStarts() (ReviewedStarts, error) {
 	return oarch.LoadReviewedStarts(programStartsJSON)
 }
 
-// CheckProgramStarts finds every place in Bright that starts a program without asking first
+// CheckProgramStarts finds every place in Mabuchii that starts a program without asking first
 // whether it is off limits, and every place that makes panes without giving them that gate.
 func CheckProgramStarts(root string, known ReviewedStarts) ([]string, error) {
 	return oarch.CheckProgramStarts(root, known, oarch.ProgramStartsOptions{

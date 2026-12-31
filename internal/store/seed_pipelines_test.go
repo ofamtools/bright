@@ -17,12 +17,12 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// What the owner takes out of a pipeline that came with Bright, or deletes, is not there again
+// What the owner takes out of a pipeline that came with Mabuchii, or deletes, is not there again
 // after the next start.
 func TestWhatTheOwnerTookOutStaysOut(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "bright.db")
-	s := startBright(t, path)
+	s := startMabuchii(t, path)
 	seven, quick := domain.Ref{Kind: "pipeline", ID: "pipe-tdd-7step"}, domain.Ref{Kind: "pipeline", ID: "pipe-delegate"}
 	last, gone, loose := domain.Ref{Kind: "step", ID: "step-tdd-s7-land"}, domain.Ref{Kind: "step", ID: "step-tdd-s6-review"}, domain.Ref{Kind: "step", ID: "step-pr-create"}
 	if n := len(linkedSteps(t, s, seven)); n != 7 {
@@ -36,7 +36,7 @@ func TestWhatTheOwnerTookOutStaysOut(t *testing.T) {
 		}
 	}
 	s.Close()
-	s = startBright(t, path)
+	s = startMabuchii(t, path)
 	if steps := linkedSteps(t, s, seven); len(steps) != 5 {
 		t.Errorf("two of seven steps were taken out, and after a start it has %v", steps)
 	}
@@ -51,7 +51,7 @@ func TestWhatTheOwnerTookOutStaysOut(t *testing.T) {
 }
 
 // A database of v0.3.122, made with that program. Its owner changed a prompt, moved a step up, took
-// one out, deleted a pipeline and a loose step for good, and did not start Bright again. Of the
+// one out, deleted a pipeline and a loose step for good, and did not start Mabuchii again. Of the
 // own pipeline "mine" the step "two" was linked and taken out, and "three" only names it in pipelineId.
 func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bright.db")
@@ -104,7 +104,7 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 		}
 	}
 	for start := 1; start <= 2; start++ {
-		s = startBright(t, path)
+		s = startMabuchii(t, path)
 		after := allRecords(t, s)
 		expected := map[domain.Ref]bool{
 			{Kind: "tag", ID: "tag-agy"}:  true,
@@ -147,7 +147,7 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 				}
 				continue
 			}
-			// A view that came with Bright and that nobody edited follows the new version (see seedViews).
+			// A view that came with Mabuchii and that nobody edited follows the new version (see seedViews).
 			if ref.Kind == "view" && old.BoolProp("builtin") && catalog.ViewMark(old.Props) == old.StringProp("seeded") {
 				if want := builtin[ref.ID]; want != "" && want != old.StringProp("seeded") {
 					if now.StringProp("seeded") != want || catalog.ViewMark(now.Props) != want {
@@ -197,7 +197,7 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 func TestAStepIsLinkedByTheWriteThatNamesItsPipeline(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "bright.db")
-	s := startBright(t, path)
+	s := startMabuchii(t, path)
 	laundry, dry := domain.Ref{Kind: "pipeline", ID: "laundry"}, domain.Ref{Kind: "step", ID: "dry"}
 	if _, err := s.Create(ctx, "step", "wash", map[string]any{"name": "Wash", "pipelineId": laundry.ID}); err != nil {
 		t.Fatal(err)
@@ -218,7 +218,7 @@ func TestAStepIsLinkedByTheWriteThatNamesItsPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	s = startBright(t, path)
+	s = startMabuchii(t, path)
 	if steps := linkedSteps(t, s, laundry); !slices.Equal(steps, []string{"wash"}) {
 		t.Errorf("dry was taken out, and there is %v", steps)
 	}
@@ -251,7 +251,7 @@ func TestAPipelineFileSaysWhatIsWrong(t *testing.T) {
 	}
 }
 
-func startBright(t *testing.T, path string) *Store {
+func startMabuchii(t *testing.T, path string) *Store {
 	t.Helper()
 	s, err := Open(path)
 	if err != nil {

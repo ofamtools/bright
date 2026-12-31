@@ -47,7 +47,7 @@ func seedChangesFrom(ctx context.Context, s *Store, log []buildinfo.ChangelogEnt
 	return s.ensureBulk(ctx, "change", items)
 }
 
-// ChangeRecords are the change records of log as Bright would store them. It stores nothing.
+// ChangeRecords are the change records of log as Mabuchii would store them. It stores nothing.
 func (s *Store) ChangeRecords(ctx context.Context, log []buildinfo.ChangelogEntry) []domain.Record {
 	var out []domain.Record
 	for _, entry := range log {

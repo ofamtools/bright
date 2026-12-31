@@ -58,7 +58,7 @@ func Read(name, text string, w int, style MarkdownStyle) Reading {
 }
 
 // FormatOf is the format of a file by its name, such as "markdown", "json" or "go". It is
-// "text" for all that Bright knows no more about.
+// "text" for all that Mabuchii knows no more about.
 func FormatOf(name string) string {
 	base := strings.ToLower(filepath.Base(name))
 	switch base {

@@ -133,7 +133,7 @@ func orNothing(changes string) string {
 	return changes
 }
 
-// inOwnWords indents what somebody wrote, so that it cannot be read as words of Bright.
+// inOwnWords indents what somebody wrote, so that it cannot be read as words of Mabuchii.
 func inOwnWords(text string) string {
 	if text == "" {
 		return ""

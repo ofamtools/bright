@@ -17,7 +17,7 @@ const (
 	RegisterFile       RegisterKind = "file"
 )
 
-// Special register names matching Vim conventions plus Bright's attachment register.
+// Special register names matching Vim conventions plus Mabuchii's attachment register.
 const (
 	RegUnnamed    = "\"" // "" — most recent yank, delete, or captured attachment
 	RegYank       = "0"  // "0 — most recent explicit yank

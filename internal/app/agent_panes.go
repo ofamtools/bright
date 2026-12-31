@@ -310,7 +310,7 @@ func (a *App) revealTerminal(paneID string) bool {
 }
 
 // settleTerminals remembers which terminals this frame shows. Keys that go to one which it
-// does not show any more go to Bright again.
+// does not show any more go to Mabuchii again.
 func (a *App) settleTerminals() {
 	w, h := a.screen.Size()
 	shown, focused := a.terms.shown(render.Rect{W: w, H: h}, a.ui.currentOverlayRect())

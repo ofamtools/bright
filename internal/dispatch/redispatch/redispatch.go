@@ -96,7 +96,7 @@ func Summarize(tasks []domain.Record) (string, []string) {
 	return strings.TrimRight(b.String(), "\n"), ids
 }
 
-const defaultTaskStartPrompt = "Work through the current task and all of its subtasks and mark each subtask done via bright/MCP as you finish it. If this repo has a Bright release queue, do not run test suites or release yourself — commit when code is done and hand off via `bright queue add --handoff <file>` so Bright handles final code review, combined testing, and releasing:"
+const defaultTaskStartPrompt = "Work through the current task and all of its subtasks and mark each subtask done via Mabuchii/MCP as you finish it. If this repo has a Mabuchii release queue, do not run test suites or release yourself — commit when code is done and hand off via `mabu queue add --handoff <file>` so Mabuchii handles final code review, combined testing, and releasing:"
 
 // FormatSpawnPrompt builds the exact initial prompt for fresh or peer-coordinated task dispatch
 // without store I/O, prepending saved project context instructions when projectID is non-empty.
@@ -112,7 +112,7 @@ func FormatSpawnPrompt(taskRec domain.Record, tree []domain.Record, existing mux
 		prompt = defaultTaskStartPrompt + "\n\n" + customPrompt + "\n\n" + treeBlock
 	}
 	if projectID != "" {
-		prompt = fmt.Sprintf("Project: %s (`%s`) — run `bright project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
+		prompt = fmt.Sprintf("Project: %s (`%s`) — run `mabu project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
 			cmp.Or(projectTitle, projectID), projectID, projectID, prompt)
 	}
 	return prompt, newSummary, newIDs
@@ -132,7 +132,7 @@ func BuildSpawnPrompt(ctx context.Context, st *store.Store, taskRec domain.Recor
 
 // NotifyPrompt builds the message sent to an already-active agent pane in notify mode.
 func NotifyPrompt(taskRec domain.Record, newSummary, treeBlock, customPrompt string) string {
-	msg := fmt.Sprintf("New or updated tasks were dispatched on %q (`%s`). Review the updated task tree (`bright task tree --id %s` or MCP `data.task_tree`) and pick up the new/pending tasks:\n\n%s\n\n%s",
+	msg := fmt.Sprintf("New or updated tasks were dispatched on %q (`%s`). Review the updated task tree (`mabu task tree --id %s` or MCP `data.task_tree`) and pick up the new/pending tasks:\n\n%s\n\n%s",
 		taskRec.Title(), taskRec.ID, taskRec.ID, newSummary, treeBlock)
 	if customPrompt != "" {
 		return customPrompt + "\n\n" + msg
@@ -146,7 +146,7 @@ func SpawnCoordPrompt(taskRec domain.Record, peerID, peerTitle, peerHarness, new
 	peerLabel := cmp.Or(peerTitle, peerID)
 	coord := fmt.Sprintf("You are being dispatched to orchestrate the new/updated tasks on %q (`%s`).\n"+
 		"Another agent pane is already active on this task: %s (pane ID: `%s`, harness: %s). "+
-		"Coordinate with it via `bright message send --pane-id %s --text \"...\"` (or MCP `message.send`) so you do not duplicate work or conflict.\n\n"+
+		"Coordinate with it via `mabu message send --pane-id %s --text \"...\"` (or MCP `message.send`) so you do not duplicate work or conflict.\n\n"+
 		"New/pending tasks to orchestrate:\n%s",
 		taskRec.Title(), taskRec.ID, peerLabel, peerID, cmp.Or(peerHarness, "agent"), peerID, newSummary)
 	if customPrompt != "" {
@@ -159,7 +159,7 @@ func SpawnCoordPrompt(taskRec domain.Record, peerID, peerTitle, peerHarness, new
 // a new peer agent pane is spawned in spawn mode.
 func PeerHeadsUpPrompt(taskRec domain.Record, newPaneID, newPaneTitle, harness, newSummary string) string {
 	return fmt.Sprintf("Heads-up: a new peer agent pane %q (pane ID: `%s`, harness: %s) was dispatched to orchestrate the new/pending tasks on %q (`%s`).\n"+
-		"New/pending tasks:\n%s\n\nPlease coordinate with `%s` via `bright message send --pane-id %s --text \"...\"` (or MCP `message.send`) if you are still active on this task.",
+		"New/pending tasks:\n%s\n\nPlease coordinate with `%s` via `mabu message send --pane-id %s --text \"...\"` (or MCP `message.send`) if you are still active on this task.",
 		cmp.Or(newPaneTitle, newPaneID), newPaneID, harness, taskRec.Title(), taskRec.ID, newSummary, newPaneID, newPaneID)
 }
 

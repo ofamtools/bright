@@ -272,7 +272,7 @@ func (e *Engine) waitForTurn(ctx context.Context, p *preparedRun) error {
 	}
 }
 
-// neverBegan ends a run whose turn did not come. A stop of Bright leaves it.
+// neverBegan ends a run whose turn did not come. A stop of Mabuchii leaves it.
 func (e *Engine) neverBegan(ctx context.Context, p *preparedRun, why error) (domain.Record, error) {
 	if left(p.runContext) {
 		return p.run, ErrStopped

@@ -81,8 +81,8 @@ func (w workplace) isMine(it domain.WorkItem) bool {
 	return w.pane != "" && it.PaneID == w.pane && it.WorktreeID == w.worktree.ID
 }
 
-// errUntracked means that Bright has no record of the repo yet.
-var errUntracked = errors.New("this folder is not in a git repo that Bright knows")
+// errUntracked means that Mabuchii has no record of the repo yet.
+var errUntracked = errors.New("this folder is not in a git repo that Mabuchii knows")
 
 // workplaceOf finds the caller's pane, repo and worktree. With track a new repo is recorded first.
 func (d *Dispatcher) workplaceOf(ctx context.Context, args map[string]any, track bool) (workplace, error) {
@@ -179,9 +179,9 @@ func homelessText(recs *coordination.Records) string {
 	case 0:
 		return ""
 	case 1:
-		return "\n1 open lane belongs to no repo that Bright knows: see the tab No repo on the Coordination page."
+		return "\n1 open lane belongs to no repo that Mabuchii knows: see the tab No repo on the Coordination page."
 	default:
-		return fmt.Sprintf("\n%d open lanes belong to no repo that Bright knows: see the tab No repo on the Coordination page.", n)
+		return fmt.Sprintf("\n%d open lanes belong to no repo that Mabuchii knows: see the tab No repo on the Coordination page.", n)
 	}
 }
 
@@ -280,7 +280,7 @@ func (d *Dispatcher) coordinationReport(ctx context.Context, actionID string, ar
 			return Result{}, errors.New("say what you work on with --title")
 		}
 		if w.paneID() == "" {
-			return Result{}, errors.New("run this in a Bright pane, or name the pane with --pane-id")
+			return Result{}, errors.New("run this in a Mabuchii pane, or name the pane with --pane-id")
 		}
 		pane, err := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: w.paneID()})
 		if err != nil {
@@ -380,7 +380,7 @@ func (d *Dispatcher) claimRelease(ctx context.Context, actionID string, args map
 		return Result{}, err
 	}
 	if w.paneID() == "" {
-		return Result{}, errors.New("run this in a Bright pane, or name the pane with --pane-id")
+		return Result{}, errors.New("run this in a Mabuchii pane, or name the pane with --pane-id")
 	}
 	// Claiming again starts the time again, so a long release keeps its turn.
 	patch := map[string]any{domain.ReleasePaneProp: w.paneID(), domain.ReleaseSinceProp: time.Now().UTC().Format(time.RFC3339)}
@@ -392,7 +392,7 @@ func (d *Dispatcher) claimRelease(ctx context.Context, actionID string, args map
 			turn := w.records().Release(rec)
 			text := fmt.Sprintf("the release turn of %s is taken: %s [%s]", rec.Title(), turn.Text(time.Now()), holder)
 			if turn.Freeable(time.Now()) {
-				text += ". Free it with: bright coordination free_release"
+				text += ". Free it with: mabu coordination free_release"
 			}
 			return errors.New(text)
 		}
@@ -402,7 +402,7 @@ func (d *Dispatcher) claimRelease(ctx context.Context, actionID string, args map
 		return Result{}, err
 	}
 	return Result{
-		ActionID: actionID, Message: fmt.Sprintf("You have the release turn of %s. Give it back with: bright coordination release_done", repo.Title()),
+		ActionID: actionID, Message: fmt.Sprintf("You have the release turn of %s. Give it back with: mabu coordination release_done", repo.Title()),
 		Done: map[string]any{"release": w.records().Release(repo)},
 	}, nil
 }

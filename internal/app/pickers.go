@@ -18,7 +18,7 @@ import (
 	"ofam.dev/mabuchii/internal/pickerhub"
 )
 
-// Universal pickers corresponding to every cycling action in bright:
+// Universal pickers corresponding to every cycling action in mabuchii:
 //   - pane.pick_layout  (g l) <-> pane.cycle_layout (g L)
 //   - ui.theme.pick     (g T) <-> ui.theme.cycle    (g t)
 //   - task.pick_status  (S)   <-> task.cycle_status (s)

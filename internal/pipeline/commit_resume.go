@@ -15,7 +15,7 @@ import (
 )
 
 // openCommitFile is in the folder of a run while a commit of it is under way. It says where, so
-// that a commit is found again that Bright did not see the end of.
+// that a commit is found again that Mabuchii did not see the end of.
 const openCommitFile = "open-commit.json"
 
 type commitPlace struct {
@@ -41,7 +41,7 @@ func (r *runFiles) remember(c stepCommit) (done func(), err error) {
 	}, os.WriteFile(name, raw, 0o600)
 }
 
-// FinishCommits finishes, in the background, the commits of steps that were under way when Bright
+// FinishCommits finishes, in the background, the commits of steps that were under way when Mabuchii
 // stopped: git goes on without it, and would leave older text staged that the next commit of the
 // owner puts back. It waits for a git that is still at work. StopCleanups ends it. The step says
 // what became of its commit.
@@ -68,7 +68,7 @@ func (e *Engine) FinishCommits() {
 				}
 			})
 			if err != nil && ctx.Err() == nil { // after a stop the next start goes on
-				_ = e.tellStep(ctx, place, "That could not be finished: "+err.Error()+". The next start of Bright tries it again, or the next step there.")
+				_ = e.tellStep(ctx, place, "That could not be finished: "+err.Error()+". The next start of Mabuchii tries it again, or the next step there.")
 			}
 		})
 	}
@@ -78,14 +78,14 @@ func (e *Engine) FinishCommits() {
 // place of an earlier one. When the run is gone, the feed gets it.
 func (e *Engine) tellStep(ctx context.Context, place commitPlace, news string) error {
 	ctx = store.Automatic(ctx)
-	begun := "Bright was stopped during the commit of this step in " + place.Top + ". "
+	begun := "Mabuchii was stopped during the commit of this step in " + place.Top + ". "
 	note := begun + strings.ReplaceAll(news, "\n", " ")
 	run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: place.Run})
 	logs := ParseStepLogs(run)
 	i := slices.IndexFunc(logs, func(log StepResult) bool { return log.ID == place.Step })
 	if err != nil || i < 0 {
 		_, err = e.store.Upsert(ctx, "turn", "commit-of-"+slugify(place.Run), map[string]any{
-			"title": "A commit that Bright did not see the end of", "role": "system", "status": "done", "source": "pipeline",
+			"title": "A commit that Mabuchii did not see the end of", "role": "system", "status": "done", "source": "pipeline",
 			"response": strings.ReplaceAll(note, "of this step", "of a step of the run "+place.Run), "unread": true,
 		})
 		return err

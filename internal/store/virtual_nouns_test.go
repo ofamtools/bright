@@ -219,7 +219,7 @@ func TestVirtualNounWritesAreGated(t *testing.T) {
 	}
 }
 
-// What an older Bright saved in the two folded tables is there afterwards, once, and what it
+// What an older Mabuchii saved in the two folded tables is there afterwards, once, and what it
 // still writes while it runs is taken over at the next start.
 func TestTelemetryFoldKeepsTheRowsOfAnOlderDatabase(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "bright.db")

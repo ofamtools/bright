@@ -443,7 +443,7 @@ func TestNewItemsInTUIInheritActiveProject(t *testing.T) {
 	}
 
 	// 2. Quick-create a link via picker helper under active project filter.
-	lnk, err := a.quickCreateRefRecord("link", "https://bright.dev")
+	lnk, err := a.quickCreateRefRecord("link", "https://mabuchii.dev")
 	if err != nil {
 		t.Fatalf("quickCreateRefRecord link: %v", err)
 	}

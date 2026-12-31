@@ -17,7 +17,7 @@ import (
 
 // releases.json says what each release added, changed and removed, newest first. builtins.json
 // is everything that came with the newest of them: the next release is compared with it. The
-// command `bright release compare` writes both, and only releases.json is part of the build.
+// command `mabu release compare` writes both, and only releases.json is part of the build.
 const (
 	releasesFile = "releases.json"
 	builtinsFile = "builtins.json"

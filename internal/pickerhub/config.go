@@ -1,4 +1,4 @@
-// Package pickerhub is what the pickers of Bright do: how each one starts, and the way from a
+// Package pickerhub is what the pickers of Mabuchii do: how each one starts, and the way from a
 // noun to its records, actions, keys, pages and properties, and from a record to all that can
 // be done with it. The window draws the lists and carries out what is chosen.
 package pickerhub

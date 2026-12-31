@@ -57,7 +57,7 @@ func (h *historyTidy) run(ctx context.Context, tidy func(context.Context) error)
 		wait = historyTidyEvery
 		if err := tidy(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			wait = historyTidyAgain
-			fmt.Fprintf(os.Stderr, "bright daemon: old steps in the history: %v\n", err)
+			fmt.Fprintf(os.Stderr, "mabuchii daemon: old steps in the history: %v\n", err)
 		}
 	}
 }

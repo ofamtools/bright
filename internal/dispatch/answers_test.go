@@ -82,7 +82,7 @@ func TestOldMessageForAPlainShellNeedsAnOkayAgain(t *testing.T) {
 		}
 	}
 	r.rounds()
-	note("Bright cannot tell if the line of that shell is empty") // an okayed message says it too
+	note("Mabuchii cannot tell if the line of that shell is empty") // an okayed message says it too
 
 	r.desk.typed, r.desk.panes[0].Shell = false, mux.ShellProgram
 	r.clock = r.clock.Add(time.Hour)

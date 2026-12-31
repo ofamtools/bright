@@ -1,4 +1,4 @@
-# Bright UI design: one package per page
+# Mabuchii UI design: one package per page
 
 **Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 is complete for all pages: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines, Agents, Feed (with `internal/page/composer`), Show, Tasks, and the Today, Tasks, summary and expanded card modals have moved, and a page can be shown as a modal. About/upgrade, copy mode and terminal viewports are encapsulated in private structs on `App`. Step 3 has moved the shared dialogs into `internal/page/confirm`, `internal/page/input`, `internal/page/picker` and `internal/page/form` on the modal dialog stack (`dialogStack`). Only Prototypes stays in `internal/app`.
 

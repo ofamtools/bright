@@ -1,4 +1,4 @@
-// Package readlog draws what Bright read from outside by itself: one line that says when it read
+// Package readlog draws what Mabuchii read from outside by itself: one line that says when it read
 // last and what went wrong, and the list of every read. Pages that show such data share it.
 package readlog
 
@@ -47,7 +47,7 @@ func (p *Pen) Cell(s string, w int, fg vt.Color, bold bool) *Pen {
 	return p
 }
 
-// Summary says when Bright read last and when it reads next, and what went wrong if it did.
+// Summary says when Mabuchii read last and when it reads next, and what went wrong if it did.
 func (l Log) Summary(c page.Canvas, s page.Snapshot) {
 	st := l.State()
 	pal, a, now := c.Palette, c.Area, s.Now()

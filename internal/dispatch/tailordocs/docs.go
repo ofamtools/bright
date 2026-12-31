@@ -512,7 +512,7 @@ func runPageAskUpdate(ctx context.Context, env tailorkit.Env, args map[string]an
 	if paneID == "" {
 		return tailorkit.Outcome{}, fmt.Errorf("page %q has no authoring pane; pass --pane-id", pg.Title())
 	}
-	prompt := fmt.Sprintf("Please update custom page %q (`%s`) using `bright page update --id %s` (or MCP `page.update`):\n\n%s",
+	prompt := fmt.Sprintf("Please update custom page %q (`%s`) using `mabu page update --id %s` (or MCP `page.update`):\n\n%s",
 		pg.Title(), pg.ID, pg.ID, instructions)
 	res, err := env.Execute(ctx, "pane.send", map[string]any{"id": paneID, "text": prompt})
 	if err != nil {

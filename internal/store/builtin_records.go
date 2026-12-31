@@ -38,7 +38,7 @@ const (
 	PageMinorModesSetting         = "ui.page_minor_modes"
 )
 
-// Nouns, settings, modes, themes, and extra fields that come with Bright, as data.
+// Nouns, settings, modes, themes, and extra fields that come with Mabuchii, as data.
 // Every embedded JSON file is decoded strictly via defs.DecodeStrict (DisallowUnknownFields).
 //
 //go:embed builtin_records/*.json
@@ -146,13 +146,13 @@ func propSpecsFromFields(fields map[string][]map[string]any) map[string][]domain
 	return out
 }
 
-// BuiltinSystemSource is a source as Bright brings it, whatever the record says now.
+// BuiltinSystemSource is a source as Mabuchii brings it, whatever the record says now.
 func BuiltinSystemSource(id string) (domain.SystemSource, bool) {
 	props, ok := readBuiltinFile("system.json").EnsureRecords[domain.SystemSourceKind][id]
 	return domain.ParseSystemSource(domain.Record{Kind: domain.SystemSourceKind, ID: id, Props: props}), ok
 }
 
-// ensureRecordsInFiles ensures declarative default records that ship with Bright exist.
+// ensureRecordsInFiles ensures declarative default records that ship with Mabuchii exist.
 func ensureRecordsInFiles(ctx context.Context, s *Store) error {
 	now := time.Now()
 	for kind, recs := range readBuiltinRecords().EnsureRecords {

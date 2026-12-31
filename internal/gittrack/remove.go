@@ -17,7 +17,7 @@ import (
 const AsideSuffix = ".bright-removing"
 
 // lockReason begins the reason of the lock that git's record of a worktree has meanwhile.
-const lockReason = "Bright is removing it"
+const lockReason = "Mabuchii is removing it"
 
 // Removal says which worktree and branch go.
 type Removal struct {
@@ -116,14 +116,14 @@ func (k keeper) lock() (reason string, locked bool) {
 	return strings.TrimSpace(string(text)), err == nil
 }
 
-// unlock takes only the lock of Bright away.
+// unlock takes only the lock of Mabuchii away.
 func (k keeper) unlock(ctx context.Context) error {
 	if reason, locked := k.lock(); !locked || !strings.HasPrefix(reason, lockReason) {
 		return nil
 	}
 	_, err := newGitDir(k.repo).output(ctx, "", "worktree", "unlock", k.home)
 	if _, locked := k.lock(); !locked {
-		return nil // a git of a Bright that was killed can have been faster
+		return nil // a git of a Mabuchii that was killed can have been faster
 	}
 	return err
 }

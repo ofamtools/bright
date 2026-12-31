@@ -9,7 +9,7 @@ import (
 	"ofam.dev/mabuchii/internal/store"
 )
 
-// filled is the database that a new Bright has, with the demo in it. Filling one takes 170 ms
+// filled is the database that a new Mabuchii has, with the demo in it. Filling one takes 170 ms
 // and a copy 3 ms, so it is filled once for all tests of the package.
 var filled = sync.OnceValues(func() ([]byte, error) {
 	dir, err := os.MkdirTemp("", "bright-filled")

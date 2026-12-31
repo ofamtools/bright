@@ -166,7 +166,7 @@ func fromLibBindings(bs []okeymap.Binding) []Binding {
 	return out
 }
 
-// Resolver wraps ofam.dev/o-tui/keymap.Resolver with Bright's Catalog + store Record loader,
+// Resolver wraps ofam.dev/o-tui/keymap.Resolver with Mabuchii's Catalog + store Record loader,
 // reusable component/trait minor mode tiering, and zero-allocation domain.Facts adapter.
 // Strictly encapsulated: zero exported fields.
 type Resolver struct {

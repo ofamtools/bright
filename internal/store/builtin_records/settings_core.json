@@ -971,7 +971,7 @@
     },
     "ui.sys_stats": {
       "category": "system",
-      "description": "Show non-blocking CPU, RAM, and Disk usage (Bright vs System / Total) in the bottom-left status bar.",
+      "description": "Show non-blocking CPU, RAM, and Disk usage (Mabuchii vs System / Total) in the bottom-left status bar.",
       "title": "Status Bar System Stats",
       "value": true,
       "valueType": "bool"

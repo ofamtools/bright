@@ -62,7 +62,7 @@ func (a *App) openCustomPage(pageIDStr string) {
 	a.tellShown(page.Show{Record: rec})
 }
 
-// pageFor is the page of Bright that shows a page record: the host of its tool, or the reader.
+// pageFor is the page of Mabuchii that shows a page record: the host of its tool, or the reader.
 func (u *uiState) pageFor(rec domain.Record) pageID {
 	if extpage.HandlesKind(rec.StringProp("pageKind")) && u.settingBool(extpage.SettingEnabled, true) {
 		return pageExtension
@@ -122,7 +122,7 @@ func (a *App) openCustomPagesPicker() {
 		title += fmt.Sprintf(" · %d not opened yet", unread)
 	}
 	if len(pages) == 0 {
-		hint = "No custom pages yet · Enter to create one, or let agents publish via `bright page create`"
+		hint = "No custom pages yet · Enter to create one, or let agents publish via `mabu page create`"
 	}
 	a.openPicker(title, hint, items, func(it picker.Item) {
 		if it.ID == "__new_page__" {

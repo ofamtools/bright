@@ -111,7 +111,7 @@ func parseWebArgs(args []string) (webCmdSpec, error) {
 		spec.sub = args[0]
 		rest = args[1:]
 	default:
-		// Smart shorthand: `bright web <PATH> [flags]` behaves like `bright web open <PATH> [flags]`.
+		// Smart shorthand: `mabu web <PATH> [flags]` behaves like `mabu web open <PATH> [flags]`.
 		spec.sub = "open"
 		rest = args
 	}

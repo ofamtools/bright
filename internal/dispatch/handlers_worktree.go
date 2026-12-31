@@ -98,7 +98,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 		}
 	}
 	title = cmp.Or(title, "Pipeline PR")
-	body := cmp.Or(strArg(args, "body"), fmt.Sprintf("Created by bright pipeline run %s.", runID))
+	body := cmp.Or(strArg(args, "body"), fmt.Sprintf("Created by Mabuchii pipeline run %s.", runID))
 	base, draft := cmp.Or(strArg(args, "base"), "main"), boolArg(args, "draft", true)
 
 	if branch == "" {
@@ -418,7 +418,7 @@ func (d *Dispatcher) letMergeFolderGo(ctx context.Context, w branchWork, known g
 		return nil
 	})
 	if err == nil && !own && !gone {
-		why = "Bright did not make it for branches that go out together"
+		why = "Mabuchii did not make it for branches that go out together"
 	}
 	return note, why, err
 }
@@ -435,7 +435,7 @@ func (d *Dispatcher) letFolderGo(ctx context.Context, w branchWork, known gittra
 	}
 	rec, ok := known.At(folder)
 	if !ok || rec.StringProp("branch") != branch {
-		return "", "Bright has no true record of its folder " + domain.ShortCwd(folder)
+		return "", "Mabuchii has no true record of its folder " + domain.ShortCwd(folder)
 	}
 	msg, err := pipeline.CleanupMergedWorktree(ctx, d.store, rec.ID)
 	if err != nil {

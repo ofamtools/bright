@@ -452,9 +452,9 @@ func TestProjectInheritanceOnNewRecords(t *testing.T) {
 	turns, _ := st.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": spawnedPane.ID}})
 	if len(turns) == 0 || !slices.ContainsFunc(turns, func(tr domain.Record) bool {
 		return tr.StringProp("prompt") != "" && len(tr.StringProp("prompt")) > 0 &&
-			(containsAll(tr.StringProp("prompt"), proj.Title(), "bright project context --id "+proj.ID))
+			(containsAll(tr.StringProp("prompt"), proj.Title(), "mabu project context --id "+proj.ID))
 	}) {
-		t.Fatalf("expected dispatch prompt to inform agent of project %s and bright project context, got turns=%+v", proj.ID, turns)
+		t.Fatalf("expected dispatch prompt to inform agent of project %s and mabu project context, got turns=%+v", proj.ID, turns)
 	}
 }
 

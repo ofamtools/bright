@@ -23,7 +23,7 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
-// Client connects to a detached bright daemon over a Unix domain socket.
+// Client connects to a detached mabu daemon over a Unix domain socket.
 // It implements BOTH mux.Backend and pipeline.Runner with zero-lag push-cached
 // pane lists and epoch-keyed VT100 snapshot caching.
 // Strictly encapsulated: zero exported fields.
@@ -58,7 +58,7 @@ func (c *Client) inputConnection() *Client {
 	return &Client{sockPath: c.sockPath}
 }
 
-// Dial connects to an already-running bright daemon on sockPath.
+// Dial connects to an already-running mabu daemon on sockPath.
 func Dial(sockPath string) (*Client, error) {
 	conn, err := net.DialTimeout("unix", sockPath, 800*time.Millisecond)
 	if err != nil {
@@ -88,7 +88,7 @@ func Dial(sockPath string) (*Client, error) {
 }
 
 // ErrNoAnswer is for a daemon that is there, but does not answer.
-var ErrNoAnswer = errors.New("the bright daemon does not answer")
+var ErrNoAnswer = errors.New("the mabuchii daemon does not answer")
 
 // firstAnswerWithin is for the first call on a connection. Later ones can take long, for example
 // one that waits for a pipeline.
@@ -571,7 +571,7 @@ func (c *Client) Write(paneID string, data []byte) error {
 	}, nil)
 }
 
-// WriteKeys sends keys as Bright's terminal gave them; the daemon knows which form the program
+// WriteKeys sends keys as Mabuchii's terminal gave them; the daemon knows which form the program
 // in the pane asked for.
 func (c *Client) WriteKeys(paneID string, raw []byte) error {
 	err := c.call("mux.keys", map[string]string{

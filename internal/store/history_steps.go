@@ -14,7 +14,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 )
 
-// historyRunSchema is where an older Bright remembered when old steps were counted or removed, and
+// historyRunSchema is where an older Mabuchii remembered when old steps were counted or removed, and
 // how many. They are records of history_run now, and foldTelemetry takes over what is here.
 const historyRunSchema = `
 CREATE TABLE IF NOT EXISTS history_runs (

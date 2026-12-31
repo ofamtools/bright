@@ -13,7 +13,7 @@ import (
 )
 
 // An update that comes while a release runs does not cut it off. It is a run of the pipeline that
-// updates Bright, so it is seen on the Pipelines page, is there once, and outlives every window.
+// updates Mabuchii, so it is seen on the Pipelines page, is there once, and outlives every window.
 
 const (
 	followsAfterRelease = "Mabuchii's background program follows after the release that is running"

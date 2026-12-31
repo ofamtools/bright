@@ -20,7 +20,7 @@ const (
 	defaultLiveRefreshPeriod = 2 * time.Second
 )
 
-// turnTexts gives pages the whole text of turns that Bright has not stored. It reads the
+// turnTexts gives pages the whole text of turns that Mabuchii has not stored. It reads the
 // files of the agents in the background; until then a page shows what is stored.
 type turnTexts struct {
 	mu           sync.Mutex
@@ -217,7 +217,7 @@ func (t *turnTexts) screenAnswer(turn domain.Record) (string, bool) {
 }
 
 // withText puts what was read into a copy of the turn as it is now. When there was nothing
-// to read, the answer that Bright stored stays the answer, and the reason goes into the
+// to read, the answer that Mabuchii stored stays the answer, and the reason goes into the
 // note (turntext.NoteProp), which says plainly what the reader is looking at. A view shows
 // the note after the answer; a place of one line leaves it out.
 func withText(turn, read domain.Record) domain.Record {

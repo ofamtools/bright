@@ -40,8 +40,8 @@ func TestWorktreeRegisterArtifactsManifestPRCreateAndBabysit(t *testing.T) {
 	}
 	_ = os.MkdirAll(repoDir, 0o755)
 	runGit(repoDir, "init", "-b", "main")
-	runGit(repoDir, "config", "user.email", "test@bright.local")
-	runGit(repoDir, "config", "user.name", "Bright Test")
+	runGit(repoDir, "config", "user.email", "test@mabuchii.local")
+	runGit(repoDir, "config", "user.name", "Mabuchii Test")
 	_ = os.WriteFile(filepath.Join(repoDir, "README.md"), []byte("# demo\n"), 0o644)
 	runGit(repoDir, "add", "README.md")
 	runGit(repoDir, "commit", "-m", "init")

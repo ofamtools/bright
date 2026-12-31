@@ -15,7 +15,7 @@ const (
 // The property textState of a turn says how far its texts can be trusted.
 const (
 	TextStateProp = "textState"
-	TextOpen      = "open"   // the agent is at work, or Bright still looks for its texts
+	TextOpen      = "open"   // the agent is at work, or Mabuchii still looks for its texts
 	TextWhole     = "whole"  // finished; the agent has all of prompt and answer: stored, or in its file
 	TextScreen    = "screen" // finished, but read off the screen: maybe cut
 )
@@ -40,7 +40,7 @@ const StoppedAtProp = "stoppedAt"
 // of its agent is over. 0 is never.
 const TurnQuietSetting = "signals.turn_quiet_minutes"
 
-// The property overBy says how Bright knows that a turn is over. It is empty when nothing said
+// The property overBy says how Mabuchii knows that a turn is over. It is empty when nothing said
 // so; then the turn is over when it stayed unchanged for a while.
 const (
 	OverByProp  = "overBy"
@@ -58,7 +58,7 @@ const (
 )
 
 // TextNoteProp is on the copy of a turn that a page gets when its text could not be read
-// from the agent's file. It says why, and that the text is what Bright had saved. It is
+// from the agent's file. It says why, and that the text is what Mabuchii had saved. It is
 // never stored.
 const TextNoteProp = "textNote"
 
@@ -82,7 +82,7 @@ func AnswerWithNote(turn Record) string {
 func TurnIsWhole(turn Record) bool { return turn.StringProp(TextStateProp) == TextWhole }
 
 // KnownWhole corrects the copy of a turn that is marked as read off the screen although the agent
-// itself gave prompt and answer. An earlier Bright did that when a pane ended and the place of the
+// itself gave prompt and answer. An earlier Mabuchii did that when a pane ended and the place of the
 // turn in a long conversation was not found.
 func KnownWhole(turn Record) Record {
 	if turn.StringProp(TextStateProp) != TextScreen || !PromptFromAgent(turn) || !AnswerFromAgent(turn) || strings.TrimSpace(turn.StringProp("response")) == "" {

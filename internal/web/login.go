@@ -75,7 +75,7 @@ func (s *Server) newUploadHandler() *webupload.Handler {
 		ValidUploadPass:  s.validUploadPassword,
 		HasUploadPass:    s.hasUploadPasswordMode,
 		HasWebPass:       func(ctx context.Context) bool { return s.settingString(ctx, SettingWebPassword) != "" },
-		LoginPageOptions: brightLoginOpts,
+		LoginPageOptions: mabuchiiLoginOpts,
 	})
 }
 
@@ -87,7 +87,7 @@ func (s *Server) SetAttachmentsDir(dir string) {
 }
 
 func (s *Server) serveLoginPage(w http.ResponseWriter, r *http.Request, status int, nextPath, errMsg string) {
-	webauth.ServeLoginPage(w, status, nextPath, errMsg, s.settingString(r.Context(), SettingWebPassword) != "", brightLoginOpts)
+	webauth.ServeLoginPage(w, status, nextPath, errMsg, s.settingString(r.Context(), SettingWebPassword) != "", mabuchiiLoginOpts)
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {

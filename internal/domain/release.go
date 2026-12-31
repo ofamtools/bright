@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// What a release did to something that comes with Bright.
+// What a release did to something that comes with Mabuchii.
 const (
 	ReleaseNew     = "new"
 	ReleaseChanged = "changed"

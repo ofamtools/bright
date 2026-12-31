@@ -14,7 +14,7 @@ import (
 	"ofam.dev/mabuchii/internal/pipeline"
 )
 
-// daemon is a Bright that begins and finds the panes of the one before it.
+// daemon is a Mabuchii that begins and finds the panes of the one before it.
 func (r *laundryRig) daemon() {
 	r.eng = pipeline.NewEngine(r.st, r.desk, nil)
 	d := New(r.st, catalog.NewDefault(), r.desk, r.eng)
@@ -51,12 +51,12 @@ func (r *laundryRig) follow(pipe, id string) <-chan domain.Record {
 	return ended
 }
 
-// TestAnAgentOutlivesARestart has an agent at work in the second step when Bright begins anew. A step
+// TestAnAgentOutlivesARestart has an agent at work in the second step when Mabuchii begins anew. A step
 // of another run waits for that run.
 func TestAnAgentOutlivesARestart(t *testing.T) {
 	for _, c := range []struct {
 		name  string
-		while func(*laundryRig, askedAgent) // while no Bright is there
+		while func(*laundryRig, askedAgent) // while no Mabuchii is there
 		after func(*laundryRig, askedAgent)
 		anew  bool
 	}{

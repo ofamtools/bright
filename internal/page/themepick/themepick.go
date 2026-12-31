@@ -1,5 +1,5 @@
-// Package themepick adapts ofam.dev/o-tui/themepick as a Bright 2-pane visual theme picker,
-// converting Bright theme records and wiring Bright's unified filter mode and rich filter bar.
+// Package themepick adapts ofam.dev/o-tui/themepick as a Mabuchii 2-pane visual theme picker,
+// converting Mabuchii theme records and wiring Mabuchii's unified filter mode and rich filter bar.
 package themepick
 
 import (
@@ -30,12 +30,12 @@ type (
 	Cancelled = othemepick.Cancelled
 )
 
-// Page wraps an ofam.dev/o-tui/themepick.Picker as a Bright page.Page.
+// Page wraps an ofam.dev/o-tui/themepick.Picker as a Mabuchii page.Page.
 type Page struct {
 	core *othemepick.Picker
 }
 
-// Spec constructs the Bright page spec for a 2-pane live theme picker dialog.
+// Spec constructs the Mabuchii page spec for a 2-pane live theme picker dialog.
 func Spec(ask Ask) page.Spec {
 	defs := othemepick.DefaultKeys()
 	keys := make([]page.Key, len(defs))

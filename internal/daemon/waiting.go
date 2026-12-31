@@ -113,7 +113,7 @@ func (w *waiting) open(ctx context.Context, data Data, stop context.CancelFunc) 
 		}
 		why := fmt.Sprintf("The daemon runs and all panes live on, but it can not open its data and tries again every second: %v (%s)", got.err, w.dbPath)
 		if why != w.data.text() {
-			fmt.Fprintln(os.Stderr, "bright daemon:", why)
+			fmt.Fprintln(os.Stderr, "mabuchii daemon:", why)
 		}
 		w.data.set(why)
 		w.tell()

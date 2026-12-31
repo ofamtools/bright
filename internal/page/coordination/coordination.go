@@ -223,13 +223,13 @@ func (p *Page) pageValues(b domain.WorkBoard, at int, now time.Time) []value.Fie
 		out = append(out, text(k, fmt.Sprintf("%s %d", tb.Repo, n)), text(k+"ID", tb.RepoID), flag(k+"On", tb.RepoID == b.RepoID))
 	}
 	if b.RepoID == domain.NoRepo {
-		out = append(out, declarative.Words("turn", declarative.Word{Text: "No known repo. To link one, run in it: bright coordination report --lane-id ID", Tone: "muted"}))
+		out = append(out, declarative.Words("turn", declarative.Word{Text: "No known repo. To link one, run in it: mabu coordination report --lane-id ID", Tone: "muted"}))
 	} else if b.RepoID != "" {
 		col := pick(b.Release.Freeable(now), "orange", pick(b.Release.Held(), "emerald", "muted"))
-		txt := b.Release.Text(now) + pick(b.Release.Freeable(now), "  ·  bright coordination free_release frees it", "")
+		txt := b.Release.Text(now) + pick(b.Release.Freeable(now), "  ·  mabu coordination free_release frees it", "")
 		out = append(out, declarative.Words("turn", declarative.Word{Text: "Release turn  ", Tone: "muted"}, declarative.Word{Text: txt, Tone: col}))
 	}
-	empty := []string{"No agent works on code now.", "One shows up here when it runs: bright coordination report --title \"...\"", "or when it changes files in a git worktree that Bright knows."}
+	empty := []string{"No agent works on code now.", "One shows up here when it runs: mabu coordination report --title \"...\"", "or when it changes files in a git worktree that Mabuchii knows."}
 	if p.problem != "" {
 		empty = []string{"Could not read the repos: " + p.problem}
 	} else if !p.loaded {

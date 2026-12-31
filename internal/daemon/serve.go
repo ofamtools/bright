@@ -57,7 +57,7 @@ func firstServer(ctx context.Context, data Data, sockPath string) (*Server, erro
 		if err == nil {
 			_ = dc.Detach()
 		}
-		return nil, fmt.Errorf("a bright daemon is already listening on %s", sockPath)
+		return nil, fmt.Errorf("a mabuchii daemon is already listening on %s", sockPath)
 	}
 	st, err := data.Open(ctx)
 	if err != nil {
@@ -72,11 +72,11 @@ func firstServer(ctx context.Context, data Data, sockPath string) (*Server, erro
 
 // moveLater goes on with old data, and moves them on as soon as that works.
 func (s *Server) moveLater(data Data, why string) {
-	fmt.Fprintln(os.Stderr, "bright daemon:", why)
+	fmt.Fprintln(os.Stderr, "mabuchii daemon:", why)
 	s.data.follow(why, func(ctx context.Context) string {
 		still := moveData(ctx, data, s.store)
 		if still == "" {
-			fmt.Fprintln(os.Stderr, "bright daemon: the saved data are moved on now")
+			fmt.Fprintln(os.Stderr, "mabuchii daemon: the saved data are moved on now")
 		}
 		return still
 	}, &s.work)

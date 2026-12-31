@@ -62,7 +62,7 @@ func TestDaemonAppSendRelay(t *testing.T) {
 
 	// With only a plain CLI client connected (no TUI registered), app.send must error.
 	var out bytes.Buffer
-	if err := runner.Execute(context.Background(), []string{"app", "send", "g", "3"}, nil, &out); err == nil || !strings.Contains(err.Error(), "no running bright TUI") {
+	if err := runner.Execute(context.Background(), []string{"app", "send", "g", "3"}, nil, &out); err == nil || !strings.Contains(err.Error(), "no running mabuchii TUI") {
 		t.Fatalf("expected no-TUI error, got err=%v out=%q", err, out.String())
 	}
 
@@ -78,10 +78,10 @@ func TestDaemonAppSendRelay(t *testing.T) {
 		gotCh <- keys
 	})
 
-	// Positional CLI keys: `bright app send g 4`
+	// Positional CLI keys: `mabu app send g 4`
 	out.Reset()
 	if err := runner.Execute(context.Background(), []string{"app", "send", "g", "4"}, nil, &out); err != nil {
-		t.Fatalf("bright app send g 4: %v", err)
+		t.Fatalf("mabu app send g 4: %v", err)
 	}
 	select {
 	case keys := <-gotCh:

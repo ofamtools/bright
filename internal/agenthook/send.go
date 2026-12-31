@@ -1,5 +1,5 @@
 // Package agenthook is the command that agent tools run on their lifecycle events
-// (`bright hook <tool>`). It passes the event to the running daemon and nothing else.
+// (`mabu hook <tool>`). It passes the event to the running daemon and nothing else.
 // It must never harm the tool: no output, no error, no waiting, no database.
 package agenthook
 
@@ -26,7 +26,7 @@ const (
 	maxInput = 16 << 20
 )
 
-// passed are the fields of a tool's event that Bright uses. Everything else, such as
+// passed are the fields of a tool's event that Mabuchii uses. Everything else, such as
 // tool inputs and outputs, stays in the tool.
 var passed = []string{
 	"hook_event_name", "hookEventName",
@@ -93,7 +93,7 @@ func send(tool string, in io.Reader, getenv func(string) string) {
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(Limit / 2))
-	// The answer of the daemon is not awaited: the tool should not wait for Bright's work.
+	// The answer of the daemon is not awaited: the tool should not wait for Mabuchii's work.
 	_, _ = conn.Write(append(line, '\n'))
 }
 

@@ -147,7 +147,7 @@ func (t DirtyTree) AgentText(now time.Time) string {
 	case !t.LastWork.IsZero():
 		return "last agent at work " + Ago(t.LastWork, now)
 	}
-	return "no agent that Bright knows of"
+	return "no agent that Mabuchii knows of"
 }
 
 // Ago is how long ago a time was, as part of a sentence.
@@ -168,7 +168,7 @@ func joinAnd(names []string) string {
 	return strings.Join(names, "")
 }
 
-// DirtyBoard is all of that for the worktrees that Bright knows, at one moment. Worktrees where
+// DirtyBoard is all of that for the worktrees that Mabuchii knows, at one moment. Worktrees where
 // nothing is dirty are only counted.
 type DirtyBoard struct {
 	Trees  []DirtyTree   `json:"worktrees"`

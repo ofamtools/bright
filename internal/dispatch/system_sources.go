@@ -27,7 +27,7 @@ func (s *systemDesk) consents() map[string]sysmon.Consent {
 	return s.readAllowed()
 }
 
-// readAllowed falls back to what this Bright heard itself. The caller holds the lock.
+// readAllowed falls back to what this Mabuchii heard itself. The caller holds the lock.
 func (s *systemDesk) readAllowed() map[string]sysmon.Consent {
 	if s.allowFile == "" {
 		return maps.Clone(s.allowed)
@@ -120,7 +120,7 @@ func (d *Dispatcher) doConsent(ctx context.Context, agreed domain.SystemPlan) (d
 		return domain.SystemDone{}, fmt.Errorf("%s was changed since the question, so nothing was done. Look again", plan.Row.Name)
 	}
 	if plan.Ask.Verb == domain.SystemRevoke {
-		return domain.SystemDone{Text: "Bright runs nothing of " + plan.Row.Name + " any more"}, d.system.say(tool.ID, nil)
+		return domain.SystemDone{Text: "Mabuchii runs nothing of " + plan.Row.Name + " any more"}, d.system.say(tool.ID, nil)
 	}
 	return domain.SystemDone{Text: plan.Row.Name + " may add its rows now"}, d.system.say(tool.ID, &tool.Now)
 }

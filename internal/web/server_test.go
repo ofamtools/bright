@@ -255,7 +255,7 @@ func TestWebServerMDWebRoutes(t *testing.T) {
 
 	dir := t.TempDir()
 	mdPath := filepath.Join(dir, "sample.md")
-	if err := os.WriteFile(mdPath, []byte("# Bright MDWeb Test\n\nHello **markdown** world.\n"), 0o644); err != nil {
+	if err := os.WriteFile(mdPath, []byte("# Mabuchii MDWeb Test\n\nHello **markdown** world.\n"), 0o644); err != nil {
 		t.Fatalf("write sample.md: %v", err)
 	}
 	absMD, err := filepath.Abs(mdPath)
@@ -308,7 +308,7 @@ func TestWebServerMDWebRoutes(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET %s: status=%d body=%s", mdURL, resp.StatusCode, string(mdHTML))
 	}
-	if !strings.Contains(string(mdHTML), "Bright MDWeb Test") || !strings.Contains(string(mdHTML), "markdown") {
+	if !strings.Contains(string(mdHTML), "Mabuchii MDWeb Test") || !strings.Contains(string(mdHTML), "markdown") {
 		t.Fatalf("expected rendered markdown HTML, got: %s", string(mdHTML))
 	}
 

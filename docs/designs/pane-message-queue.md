@@ -1,11 +1,11 @@
 # My suggestion: real messages between agents
 
-Today one agent talks to another by typing into its terminal. I suggest that agents send messages through Bright instead, and that you can read along.
+Today one agent talks to another by typing into its terminal. I suggest that agents send messages through Mabuchii instead, and that you can read along.
 
 ## How it would work
 
 1. An agent sends a message to a pane, a lane, a task, or "whoever is releasing". It does not need to know a pane number.
-2. Bright saves it as a record, linked to the task and lane it is about.
+2. Mabuchii saves it as a record, linked to the task and lane it is about.
 3. The receiving agent gets it when it is free, marked as coming from an agent and not from you.
 4. The agent answers. The answer is linked to the message, so it reads as one conversation.
 5. The sender can see: waiting, read, answered. It does not have to look at the other screen to find out.
@@ -43,7 +43,7 @@ Find it later       search old prompts             Messages page, task, lane
 
 There are two ways, and the best one depends on the tool.
 
-- Through the agent hooks that are being built now: Bright hands over the message when a turn starts or ends. Nothing is typed, so nothing can mix. I expect this for Claude Code, and Codex and Gemini have to be tried.
+- Through the agent hooks that are being built now: Mabuchii hands over the message when a turn starts or ends. Nothing is typed, so nothing can mix. I expect this for Claude Code, and Codex and Gemini have to be tried.
 - By typing into the terminal, as today, for tools without that. The rules below then protect your text.
 
 ## Rules between agents
@@ -58,19 +58,19 @@ This part does not have to wait for the rest. It uses the same message record.
 
 ## The problem
 
-One agent sends a message to another pane. Bright types it where the cursor is, then presses enter. If you were typing there, your unfinished prompt is sent together with the message.
+One agent sends a message to another pane. Mabuchii types it where the cursor is, then presses enter. If you were typing there, your unfinished prompt is sent together with the message.
 
 - This can happen from eight places in the code: other agents, answers to questions, task prompts, summaries, schedules and so on.
-- Bright does not look at whether you are typing. It already keeps track of what you type in a pane, but nothing uses that here.
+- Mabuchii does not look at whether you are typing. It already keeps track of what you type in a pane, but nothing uses that here.
 
 ## What changes
 
-Bright stops typing into panes by itself. A message goes into a queue on that pane and stays there until you say okay.
+Mabuchii stops typing into panes by itself. A message goes into a queue on that pane and stays there until you say okay.
 
 1. A message arrives. Nothing is typed. It is saved in the queue.
 2. The pane changes its border and theme, so you can see it has something waiting.
 3. You keep typing. Nothing interrupts you.
-4. You move to something else, or detach. Now Bright asks: send it, or wait?
+4. You move to something else, or detach. Now Mabuchii asks: send it, or wait?
 5. You say send, and the agent gets it. Or you say wait, and it stays in the queue.
 
 ## What you see
@@ -100,7 +100,7 @@ When you leave the pane:
 ```
 
 - Send: the checked messages go to the agent, in order, one prompt each.
-- Wait: nothing is sent. The border stays changed, and Bright asks again the next time you leave that pane.
+- Wait: nothing is sent. The border stays changed, and Mabuchii asks again the next time you leave that pane.
 - Escape means wait. No key you press by accident can send.
 - On the Agents page, and in the list of panes, the same mark and count show which panes have something waiting. You can send from there too.
 
@@ -108,17 +108,17 @@ When you leave the pane:
 
 Asking first is not enough. If you say send while half a prompt is still in the box, the two would mix again.
 
-- Bright never types into a box that has your text in it.
+- Mabuchii never types into a box that has your text in it.
 - If you say send and there is unsent text, the message waits until you have sent or cleared it, and then goes by itself, because you already said okay.
 - The question on screen shows your unsent text, so you know why it waits.
 
-This is the hardest part. Bright sees the keys you press in a pane, but not text you recalled with the up arrow or edited with the mouse. When it is not sure that the box is empty, it treats it as not empty and waits.
+This is the hardest part. Mabuchii sees the keys you press in a pane, but not text you recalled with the up arrow or edited with the mouse. When it is not sure that the box is empty, it treats it as not empty and waits.
 
 ## If the agent is busy
 
 An approved message is sent when the agent has finished its turn. You can choose "send now" for something urgent.
 
-## What Bright keeps
+## What Mabuchii keeps
 
 Each message is a record, so nothing gets lost and you can look it up later.
 
@@ -145,7 +145,7 @@ Two other things get better with it:
 
 Parts 1 to 4 below are built. This is where they differ from the plan above, or say more:
 
-- What you send yourself in Bright (composer, reply, Questions page, task prompt, replay) goes at once. If your unsent text is in the box, it waits for that, but not for the end of the agent's turn.
+- What you send yourself in Mabuchii (composer, reply, Questions page, task prompt, replay) goes at once. If your unsent text is in the box, it waits for that, but not for the end of the agent's turn.
 - Only a key or click of yours in the app can give the okay. The command line, MCP, the web page, schedules, rules, pipelines and keys sent with `app.send` cannot. So answers given on the web page need your okay in the app.
 - The okay is for the exact text you read. If the text changes later, the message waits again. A message goes out at most once, also after an undo or a crash.
 - "Drop" keeps the record, and `message.wait` brings the message back.
@@ -173,9 +173,9 @@ There is no question when you leave a pane, and no corner notice. The mark stays
 | Two idle agents write to each other | Both messages go. Sending never makes an agent wait. |
 | The answer ends with "Do you want to go on?" or has a numbered list | It no longer counts as a question of the tool while the input box is on the screen. Before, that pane was blocked until its next output. |
 | The agent shows a real question, such as a permission | The message stays. The sender reads "That agent is asking the owner something". |
-| Your half-typed prompt is in the box | After 10 minutes without a key or click of yours in the app, Bright saves your text on the pane (`savedDraft`), erases it from the box, sends the messages, and types your text back without enter. |
+| Your half-typed prompt is in the box | After 10 minutes without a key or click of yours in the app, Mabuchii saves your text on the pane (`savedDraft`), erases it from the box, sends the messages, and types your text back without enter. |
 | Your text is not known exactly | The pane stays blocked, with the mark. The sender reads "Unsent text is in that input box". |
-| Codex takes the enter for a part of a pasted text, so a message stays in the box | Bright waits longer before the enter, looks if the box is empty, and presses enter again if not. |
+| Codex takes the enter for a part of a pasted text, so a message stays in the box | Mabuchii waits longer before the enter, looks if the box is empty, and presses enter again if not. |
 | A tool's status line changes all the time | The tool's own "my turn is over" counts more than output. This needs its hooks. |
 | The agent is in a very long turn | The message waits for the end of the turn. The sender reads "That agent is at work". Only the question to the agent of a pipeline step what takes so long is typed in before that, into an empty box, and only if the program keeps what is typed while it works (`keepsTypingAtWork` on its harness). |
 
@@ -194,7 +194,7 @@ An answer once went to a plain shell. The question had been read off its screen,
 
 ### Who gets an answer
 
-Only if the pane of the question is a shell or has ended, Bright looks for the agent that asked. The first line that finds exactly one agent counts:
+Only if the pane of the question is a shell or has ended, Mabuchii looks for the agent that asked. The first line that finds exactly one agent counts:
 
 1. The same question from another pane. If several have it, the parent pane if it is one of them
 2. The parent pane
@@ -204,9 +204,9 @@ A line that finds several agents is not certain. Then you choose, and the answer
 
 ### A plain shell
 
-Bright asks the system which program has the pane's keyboard. If it is the shell itself:
+Mabuchii asks the system which program has the pane's keyboard. If it is the shell itself:
 
-- Nothing on its screen counts as a question. Before, a list like "❯ 1. Yes" in the output blocked every message. It also made Bright miss the up arrow, so an answer could be added to a recalled command.
+- Nothing on its screen counts as a question. Before, a list like "❯ 1. Yes" in the output blocked every message. It also made Mabuchii miss the up arrow, so an answer could be added to a recalled command.
 - A message that waited for an hour needs your okay again, also if something else runs there by then. The setting is `pane.shell_message_minutes`, and 0 turns it off. A shell where a program ran all the time is not meant.
 
 ### Handing a message over without typing
@@ -264,7 +264,7 @@ It looks only at what agents send. Your own texts, your answers, schedules, rule
 
 ### What is only flagged
 
-- More than 20 messages between two agents within an hour, while no task, lane, document, worktree or pull request of theirs changes. Bright does not see commits here
+- More than 20 messages between two agents within an hour, while no task, lane, document, worktree or pull request of theirs changes. Mabuchii does not see commits here
 - The same message to the same agent for the third time within an hour
 - The same message to a fifth agent within an hour
 - A request to leave its own task or lane
@@ -276,7 +276,7 @@ It looks only at what agents send. Your own texts, your answers, schedules, rule
 
 ### Secrets
 
-A secret is found by the rule alone and never goes to the model. Texts that only may be a secret, such as "password: ...", are taken out before the model reads. Bright's own message screens and what the checker stores show "[hidden: a GitHub token]". The message itself keeps the text, because you may want to send it.
+A secret is found by the rule alone and never goes to the model. Texts that only may be a secret, such as "password: ...", are taken out before the model reads. Mabuchii's own message screens and what the checker stores show "[hidden: a GitHub token]". The message itself keeps the text, because you may want to send it.
 
 ### What it costs
 

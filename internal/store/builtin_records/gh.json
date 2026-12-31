@@ -12,7 +12,7 @@
     },
     "gh.config_dir": {
       "category": "git",
-      "description": "Folder with gh's hosts.yml and auth config (sets GH_CONFIG_DIR when Bright runs gh). Empty: inherit GH_CONFIG_DIR, XDG_CONFIG_HOME/gh, or ~/.config/gh.",
+      "description": "Folder with gh's hosts.yml and auth config (sets GH_CONFIG_DIR when Mabuchii runs gh). Empty: inherit GH_CONFIG_DIR, XDG_CONFIG_HOME/gh, or ~/.config/gh.",
       "pages": [
         "prs"
       ],

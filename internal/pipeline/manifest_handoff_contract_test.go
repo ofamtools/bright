@@ -548,7 +548,7 @@ func TestAgentHandoffBlockCarriesTaskDetails(t *testing.T) {
 	}
 
 	// The step's own prompt leads; stage 1 keeps the worktree policy ahead of the handoff.
-	wantOrder(t, "stage 1 prompt", r.prompt(m, 0), "Plan the work.", "Git Worktree Policy:", handoffHeader, "Stage identity env vars are set:", "bright pipeline complete_step")
+	wantOrder(t, "stage 1 prompt", r.prompt(m, 0), "Plan the work.", "Git Worktree Policy:", handoffHeader, "Stage identity env vars are set:", "mabu pipeline complete_step")
 	wantOrder(t, "stage 2 prompt", r.prompt(m, 1), "Build the work.", handoffHeader, "Stage identity env vars are set:")
 	if strings.Contains(r.handoff(m, 0), "- Prior stage") {
 		t.Errorf("stage 1 has no prior stage to report:\n%s", r.handoff(m, 0))

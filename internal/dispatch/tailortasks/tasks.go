@@ -57,7 +57,7 @@ func runTaskSplitSubtasks(ctx context.Context, env tailorkit.Env, args map[strin
 	root := tree[0]
 	var b strings.Builder
 	fmt.Fprintf(&b, "Split task %q (`%s`) into concrete, well-scoped child subtasks.\n", root.Title(), root.ID)
-	fmt.Fprintf(&b, "Create each child subtask directly in Bright using `bright task add_subtask --id %s --title \"...\" --body \"...\"` (or MCP `task.add_subtask`).\n", root.ID)
+	fmt.Fprintf(&b, "Create each child subtask directly in Mabuchii using `mabu task add_subtask --id %s --title \"...\" --body \"...\"` (or MCP `task.add_subtask`).\n", root.ID)
 	if body := strings.TrimSpace(root.TaskBody()); body != "" && body != strings.TrimSpace(root.Title()) {
 		fmt.Fprintf(&b, "\nTask details:\n%s\n", body)
 	}

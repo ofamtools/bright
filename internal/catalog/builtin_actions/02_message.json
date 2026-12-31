@@ -86,7 +86,7 @@
       "noun": "message",
       "verb": "approve",
       "title": "Give the okay for a message",
-      "description": "Send a waiting message. It goes when the input box is empty and the agent has finished its turn. Only the user can do this, in Bright itself.",
+      "description": "Send a waiting message. It goes when the input box is empty and the agent has finished its turn. Only the user can do this, in Mabuchii itself.",
       "tier": "atomic",
       "mode": "minor.message",
       "defaultKey": "S",
@@ -107,7 +107,7 @@
         {
           "name": "now",
           "type": "bool",
-          "description": "The input box is empty: send it now, whatever Bright thinks",
+          "description": "The input box is empty: send it now, whatever Mabuchii thinks",
           "default": false
         }
       ]
@@ -181,7 +181,7 @@
       "noun": "message",
       "verb": "move",
       "title": "Send message to another pane",
-      "description": "Change which pane gets a message, and give the okay for it. Only the user can do this, in Bright itself.",
+      "description": "Change which pane gets a message, and give the okay for it. Only the user can do this, in Mabuchii itself.",
       "tier": "atomic",
       "mode": "minor.message",
       "shortLabel": "other pane",
@@ -207,7 +207,7 @@
       "noun": "message",
       "verb": "let_through",
       "title": "Let messages through until I am back",
-      "description": "Turn sending without your okay on or off. It turns itself off when you come back. Only the user can do this, in Bright itself.",
+      "description": "Turn sending without your okay on or off. It turns itself off when you come back. Only the user can do this, in Mabuchii itself.",
       "tier": "high",
       "mode": "normal",
       "defaultKey": "g z",

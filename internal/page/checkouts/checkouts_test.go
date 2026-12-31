@@ -167,7 +167,7 @@ func TestKeysOpenAndNeverChange(t *testing.T) {
 			}
 		}
 	}
-	// x changes a worktree elsewhere in Bright: here it is taken, and only says something (d lives in minor.page.*).
+	// x changes a worktree elsewhere in Mabuchii: here it is taken, and only says something (d lives in minor.page.*).
 	treeSpec, repoSpec := Specs()
 	for _, spec := range []page.Spec{treeSpec, repoSpec} {
 		taken := 0

@@ -27,7 +27,7 @@ func TestCheckCaptureDedupAndIgnore(t *testing.T) {
 	ctx := context.Background()
 	st := openReviewStore(t)
 
-	// Default glob rule drops bright pipeline run files.
+	// Default glob rule drops Mabuchii pipeline run files.
 	chk := CheckCapture(ctx, st, "document", map[string]any{"path": "/Users/me/.local/share/bright/runs/run-1/out.md"}, nil)
 	if !chk.Ignored {
 		t.Fatalf("expected default bright runs glob to ignore capture, got %+v", chk)

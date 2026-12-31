@@ -77,8 +77,8 @@ func (s *Store) applyEventDiff(ctx context.Context, ev domain.Event, forward boo
 	return now, true
 }
 
-// isBackgroundNoiseEvent reports whether Bright wrote this by itself: a corrected status, or a
-// record that only carries something from one part of Bright to another.
+// isBackgroundNoiseEvent reports whether Mabuchii wrote this by itself: a corrected status, or a
+// record that only carries something from one part of Mabuchii to another.
 func isBackgroundNoiseEvent(ev domain.Event) bool {
 	if ev.Kind == "record.updated" {
 		before, okB := decodeEventRecord(ev.Payload["before"])

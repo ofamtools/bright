@@ -210,7 +210,7 @@ func TestDirtyFindsSubagentsByTheirCallsAndNeverCallsAFreshWorktreeLeft(t *testi
 		"shop":   "true|claude, not at work now|not known",
 		"shop-a": "true|claude › Build the cart, at work for 4m|likely claude › Build the cart",
 		"fresh":  "true|somebody, not known who, 1m ago|not known",
-		"left":   "false|no agent that Bright knows of|not known",
+		"left":   "false|no agent that Mabuchii knows of|not known",
 	} {
 		tree, _ := b.Tree(id)
 		got := fmt.Sprintf("%v|%s|", tree.WorkedOn(), tree.AgentText(now))

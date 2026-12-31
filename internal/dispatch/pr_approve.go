@@ -48,7 +48,7 @@ func (d *Dispatcher) PlanPullApproval(ctx context.Context, id string) (PullAppro
 	}
 	plan, local, err := pullPlan(rec)
 	if err == nil && local {
-		err = errors.New("nothing to send: this pull request is in Bright only")
+		err = errors.New("nothing to send: this pull request is in Mabuchii only")
 	}
 	if err != nil {
 		return plan, err
@@ -57,7 +57,7 @@ func (d *Dispatcher) PlanPullApproval(ctx context.Context, id string) (PullAppro
 	return plan, nil
 }
 
-// pullPlan says what a record allows. local: it has no repo and number, so it is in Bright only.
+// pullPlan says what a record allows. local: it has no repo and number, so it is in Mabuchii only.
 // A record with one of the two, or with the web address of a pull request, is not whole.
 func pullPlan(rec domain.Record) (plan PullApproval, local bool, err error) {
 	plan = PullApproval{ID: rec.ID, Title: rec.Title(), Repo: rec.StringProp("repo"), Number: rec.StringProp("number")}
@@ -79,7 +79,7 @@ func pullPlan(rec domain.Record) (plan PullApproval, local bool, err error) {
 }
 
 // askPullApproval is the action pr.approve. For a pull request on GitHub it opens the question for
-// the owner and sends nothing. One that is in Bright only is marked: nobody else sees that.
+// the owner and sends nothing. One that is in Mabuchii only is marked: nobody else sees that.
 func (d *Dispatcher) askPullApproval(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})
 	if err != nil {
@@ -97,7 +97,7 @@ func (d *Dispatcher) askPullApproval(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: "Marked approved in Bright only: it has no repo and number, so nothing was sent to GitHub", Done: updated}, nil
+		return Result{ActionID: actionID, Message: "Marked approved in Mabuchii only: it has no repo and number, so nothing was sent to GitHub", Done: updated}, nil
 	}
 	if d.pullSending(plan.ID) {
 		return Result{}, pullBusy(plan)
@@ -106,7 +106,7 @@ func (d *Dispatcher) askPullApproval(ctx context.Context, actionID string, args 
 	hook := d.uiHook
 	d.mu.RUnlock()
 	if hook == nil {
-		return Result{}, errors.New("nothing was sent: there is no screen to ask you on. Press a on the pull request in Bright")
+		return Result{}, errors.New("nothing was sent: there is no screen to ask you on. Press a on the pull request in Mabuchii")
 	}
 	if _, handled, err := hook(pullAskHook, map[string]any{"id": plan.ID}); err != nil || !handled {
 		return Result{}, cmp.Or(err, errors.New("nothing was sent: the question could not be shown"))
@@ -181,7 +181,7 @@ func (d *Dispatcher) SendPullApproval(ctx context.Context, id string) (wait func
 
 func (d *Dispatcher) ghApprove(ctx context.Context, cwd, repo, number string) error {
 	if noExec() {
-		return errors.New("Bright may not run gh here")
+		return errors.New("Mabuchii may not run gh here")
 	}
 	cmd, bin, err := d.ghCommand(ctx, cwd, "pr", "review", number, "-R", repo, "--approve")
 	if err != nil {

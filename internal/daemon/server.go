@@ -80,7 +80,7 @@ type Server struct {
 	execFn      func(argv0 string, argv []string, envv []string) error
 }
 
-// NewServer constructs a detached bright daemon Server bound to st and sockPath.
+// NewServer constructs a detached mabu daemon Server bound to st and sockPath.
 func NewServer(st *store.Store, sockPath string) *Server {
 	return newServer(st, sockPath, mux.New(nil))
 }
@@ -185,7 +185,7 @@ func (s *Server) Start(ctx context.Context) error {
 
 	s.tellTakeOver(ctx, notes)
 	if err := s.repairSavedStatuses(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "bright daemon: repair saved statuses: %v\n", err)
+		fmt.Fprintf(os.Stderr, "mabuchii daemon: repair saved statuses: %v\n", err)
 	}
 
 	watch, tidy := s.startGitWatch(), s.startHistoryTidy()
@@ -813,7 +813,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		}
 		delivered := s.tellWindows(pushEvent{Event: "app_keys", Keys: p.Keys})
 		if delivered == 0 {
-			return errResp(errors.New("no running bright TUI connected to daemon"))
+			return errResp(errors.New("no running mabuchii TUI connected to daemon"))
 		}
 		return okResp(map[string]any{"delivered": delivered, "count": len(p.Keys)})
 

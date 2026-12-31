@@ -170,7 +170,7 @@ func (a *App) openWebUI() {
 func (a *App) copyWebToken() {
 	webURL, lanURL, _, tok, _, _, _ := a.activeWebInfo()
 	if tok == "" {
-		a.ui.setStatus("Web auth token unavailable (start Bright Web UI first)", true)
+		a.ui.setStatus("Web auth token unavailable (start Mabuchii Web UI first)", true)
 		return
 	}
 	dispatch.CopyClipboard(tok)

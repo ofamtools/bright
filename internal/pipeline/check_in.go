@@ -139,15 +139,15 @@ func CheckInMessage(step StepSpec, plan domain.Record) string {
 		if len(step.Answers) > 0 {
 			end = " --answer \"<one of: " + strings.Join(slices.Sorted(maps.Keys(step.Answers)), ", ") + ">\" --reason \"<why>\""
 		}
-		return text + "\n\nTo hand it in:\n  bright pipeline complete_step" + ids + end + handoffPart(step)
+		return text + "\n\nTo hand it in:\n  mabu pipeline complete_step" + ids + end + handoffPart(step)
 	}
-	command := "\n  bright check_in answer" + ids +
+	command := "\n  mabu check_in answer" + ids +
 		" --doing \"<what you do now>\" --holdup \"<what holds it up, or nothing>\" --left \"<what is still to do>\""
 	if !plan.BoolProp("asksIfStuck") {
 		return text + "\n\nAnswer with this command, a text here is not read:" + command +
 			"\nAdd --stuck if you cannot go on or need something from the owner. Then keep going."
 	}
-	return text + "\n\nIf you are stuck, send a stuck status now with Bright's MCP tool check_in.answer: " +
+	return text + "\n\nIf you are stuck, send a stuck status now with Mabuchii's MCP tool check_in.answer: " +
 		fmt.Sprintf(`{"stuck": true, "doing": "<what you do now>", "holdup": "<what you need>", "left": "<what is still to do>", "runId": %q, "stepId": %q, "paneId": %q, "token": %q}`,
 			plan.StringProp("runId"), step.ID, plan.StringProp("paneId"), plan.StringProp("token")) +
 		"\nIf you are not stuck, answer the same way without stuck: what is left." +

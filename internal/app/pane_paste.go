@@ -70,7 +70,7 @@ func (a *App) editingSettingRecord() bool {
 }
 
 // pasteKey handles the text and the end of a paste. A pane gets the bytes as they are, in one
-// piece; the fields of Bright get them key by key.
+// piece; the fields of Mabuchii get them key by key.
 func (a *App) pasteKey(k keymap.Key) bool {
 	paneID := a.paste.into()
 	switch {

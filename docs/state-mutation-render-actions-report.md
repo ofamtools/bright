@@ -1,4 +1,4 @@
-# Technical Architecture Report: State, Mutations, Rendering & Action Triggering in `bright`
+# Technical Architecture Report: State, Mutations, Rendering & Action Triggering in `mabu`
 
 Code-grounded audit of `/Users/unixsuperhero/proj/bright/gemini-neon` covering how state is owned across panes, views, overlays, and domain records; how synchronous and asynchronous mutations flow; how state renders into templates/framebuffer cells; how all 5 action entry points trigger behavior; and an honest gap analysis.
 
@@ -6,7 +6,7 @@ Code-grounded audit of `/Users/unixsuperhero/proj/bright/gemini-neon` covering h
 
 ## 1. State Management (Pane, View, Domain, Overlay & Scroll State)
 
-`bright` separates state into three distinct tiers — **persistent domain state** (`internal/store`), **live PTY/VT100 state** (`internal/mux` + `internal/vt`), and **ephemeral UI/view state** (`internal/app`) — plus an epoch-invalidated read cache bridging SQLite to the 60Hz TUI loop.
+`mabu` separates state into three distinct tiers — **persistent domain state** (`internal/store`), **live PTY/VT100 state** (`internal/mux` + `internal/vt`), and **ephemeral UI/view state** (`internal/app`) — plus an epoch-invalidated read cache bridging SQLite to the 60Hz TUI loop.
 
 ### 1.1 Persistent Domain State (`internal/store/store.go`)
 All persistent entities (`task`, `pane`, `turn`, `pipeline`, `step`, `run`, `pr`, `slack_message`, `video`, `link`, `document`, `snippet`, `question`, `profile`, `schedule`, `pomodoro`, `mode`, `binding`, `theme`, `setting`, `harness`, `noun`, `draft`, and any user-defined noun) share one universal value type (`domain.Record` in `internal/domain/record.go:34-41`) stored in a zero-migration SQLite WAL database (`internal/store/store.go:31-39, 106-156`):
@@ -335,13 +335,13 @@ sequenceDiagram
 
 ### 4.3 Entry Point 3: Catalog-Driven CLI (`internal/cli/cli.go`)
 - `cmd/bright/main.go:96-99` routes any subcommand args to `cli.Runner.Execute` (`cli.go:37-107`).
-- Supports `bright <noun> <verb> [--flag val] [--prop k=v] [--json]`, `bright action run <id>`, `bright version`, `bright about`, and `bright mcp ...`.
+- Supports `bright <noun> <verb> [--flag val] [--prop k=v] [--json]`, `mabu action run <id>`, `bright version`, `bright about`, and `mabu mcp ...`.
 - Looks up `catalog.FindByNounVerb(noun, verb)` (zero duplicate command tree), parses flags + positional/alias normalization (`parseFlags`, `normalizeParams`, lines 183–296), executes `r.dispatcher.Execute(ctx, spec.ID, parsed)` (reusing the same fuzzy `resolveRefParams` as MCP), and formats text or `--json` output (`writeResult`, lines 331–357).
 
 ### 4.4 Entry Point 4: MCP JSON-RPC 2.0 Gateway (`internal/mcp/server.go`)
-- `bright mcp serve` invokes `mcp.Server.ServeStdio` (`server.go:184-200`), reading NDJSON lines and calling `HandleLine` (`server.go:120-181`).
+- `mabu mcp serve` invokes `mcp.Server.ServeStdio` (`server.go:184-200`), reading NDJSON lines and calling `HandleLine` (`server.go:120-181`).
 - `tools/list` projects 100% of `catalog.All()` via `Server.Tools()` (`server.go:57-111`), auto-generating JSON Schema `properties`, `required`, `enum`, `x-targetKind`/`x-targetKindFrom` from `ActionSpec.Params`.
-- `tools/call` invokes `s.CallTool(ctx, params.Name, params.Arguments)` -> `s.dispatcher.Execute(...)`, returning indented JSON result content or `isError: true`. `bright mcp list` and `bright mcp call` expose the exact same methods over CLI (`cli.go:109-145`).
+- `tools/call` invokes `s.CallTool(ctx, params.Name, params.Arguments)` -> `s.dispatcher.Execute(...)`, returning indented JSON result content or `isError: true`. `mabu mcp list` and `mabu mcp call` expose the exact same methods over CLI (`cli.go:109-145`).
 
 ### 4.5 Entry Point 5: Internal Automation (`internal/pipeline/engine.go`, `internal/scheduler/engine.go`)
 - Both engines accept an `ActionInvoker` callback wired in `dispatch.New` (`dispatcher.go:68-78`) and `Dispatcher.SetScheduler` (`dispatcher.go:47-60`) directly to `Dispatcher.Execute`.

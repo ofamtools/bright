@@ -579,7 +579,7 @@ func TestProjectResolutionByCwdAndLaneID(t *testing.T) {
 		"cwd":   "/tmp/ws",
 	})
 	projChild, _ := st.Create(ctx, "project", "proj-child", map[string]any{
-		"title": "Bright Repo",
+		"title": "Mabuchii Repo",
 		"dirs":  []string{"/tmp/ws/bright"},
 	})
 	projDirRec, _ := st.Create(ctx, "project", "proj-dirrec", map[string]any{

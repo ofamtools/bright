@@ -83,7 +83,7 @@ func TestFilesPageInspectsAndTracksMarkedFilesAndDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	notesPath := filepath.Join(root, "notes.md")
-	if err := os.WriteFile(notesPath, []byte("# Notes\nhello bright\n"), 0o644); err != nil {
+	if err := os.WriteFile(notesPath, []byte("# Notes\nhello mabuchii\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -93,7 +93,7 @@ func TestFilesPageInspectsAndTracksMarkedFilesAndDirs(t *testing.T) {
 	fp := a.hosted.pages[pageFiles].(*files.Page)
 	fp.SetDir(root)
 
-	// Focused dir is inspectable in Bright's Inspector (never "No focused item").
+	// Focused dir is inspectable in Mabuchii's Inspector (never "No focused item").
 	rec, ok := a.focusedRecord()
 	if !ok || rec.Kind != "dir" || rec.StringProp("path") != filepath.Clean(docsDir) || rec.StringProp("basename") != "docs" || rec.StringProp("dirname") != filepath.Clean(root) {
 		t.Fatalf("focused dir record = %+v (ok=%v)", rec, ok)
@@ -134,7 +134,7 @@ func TestFilesPageInspectsAndTracksMarkedFilesAndDirs(t *testing.T) {
 		t.Errorf("B copy basename status = %q, want notes.md", a.ui.statusMsg)
 	}
 
-	// `o` opens the focused file in Bright's Show page with live content preview, still in memory.
+	// `o` opens the focused file in Mabuchii's Show page with live content preview, still in memory.
 	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
 	if a.ui.page != pageShow {
 		t.Fatalf("expected `o` on file to open Show page, got %s", a.ui.page)
@@ -144,7 +144,7 @@ func TestFilesPageInspectsAndTracksMarkedFilesAndDirs(t *testing.T) {
 	}
 	frame.Reset()
 	a.RenderFrame(&frame)
-	if !strings.Contains(frame.String(), "hello bright") {
+	if !strings.Contains(frame.String(), "hello mabuchii") {
 		t.Errorf("Show page for file missing live content preview:\n%s", frame.String())
 	}
 

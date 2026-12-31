@@ -163,7 +163,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			SendAppKeys(keys []keymap.Key) (int, error)
 		})
 		if !ok || sender == nil {
-			return Result{}, errors.New("no running bright daemon/TUI connected (launch `bright` first)")
+			return Result{}, errors.New("no running mabuchii daemon/TUI connected (launch `mabu` first)")
 		}
 		delivered, err := sender.SendAppKeys(keys)
 		if err != nil {
@@ -465,12 +465,12 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 		}
 		return Result{ActionID: actionID, Message: actionID + " validated (no active UI)", Done: args}, nil
 	case "picker.open", "picker.pick", "history.pick":
-		return Result{}, errors.New("the picker opens in a window of Bright, and none is open here")
+		return Result{}, errors.New("the picker opens in a window of Mabuchii, and none is open here")
 	case "picker.cycle_start_mode", "picker.toggle_noun_view":
 		rec, msg, err := pickerhub.Change(ctx, d.store, actionID, "", args)
 		return Result{ActionID: actionID, Message: msg, Done: rec}, err
 	case "file.pick":
-		return Result{}, errors.New("the file picker opens in a window of Bright, and none is open. Give the path itself, with record.set")
+		return Result{}, errors.New("the file picker opens in a window of Mabuchii, and none is open. Give the path itself, with record.set")
 
 	case "ui.time_overlay.pick":
 		prop, hasProp := args["prop"]

@@ -16,7 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/store"
 )
 
-// Keys, settings and nouns of Bright are saved, and a newer version adds its own to them. Only
+// Keys, settings and nouns of Mabuchii are saved, and a newer version adds its own to them. Only
 // the daemon does that, when it starts. A command or window beside it takes them as they are,
 // whatever its version. Without a daemon, a command does it when nobody else has the data open.
 
@@ -71,7 +71,7 @@ func keeps(dc *daemon.Client, path string) bool {
 }
 
 // inUse is whether another program has the database open. SQLite holds a read lock on these
-// bytes for as long as it does, in every version of Bright, also when that does nothing. To ask
+// bytes for as long as it does, in every version of Mabuchii, also when that does nothing. To ask
 // takes no lock. Ask before this program opens the file: its own locks do not count, and end
 // when it closes the file here.
 func inUse(path string) bool {

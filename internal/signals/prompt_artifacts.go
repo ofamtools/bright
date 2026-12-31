@@ -11,7 +11,7 @@ import (
 	"ofam.dev/mabuchii/internal/review"
 )
 
-// ScanUserPrompt parses text submitted by the user (via agent hooks or Bright's
+// ScanUserPrompt parses text submitted by the user (via agent hooks or Mabuchii's
 // prompt composer), captures any referenced artifacts (PRs, links, documents/files,
 // code snippets, services, questions), attaches them to both the active task and
 // resolved project(s), and—unless setting `signals.pin_prompt_artifacts` is false—

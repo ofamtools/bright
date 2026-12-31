@@ -23,7 +23,7 @@ func (w *washing) get(id string) domain.Record {
 	return run
 }
 
-// The run ended, and Bright was killed before its record could say so. It does not begin again, and
+// The run ended, and Mabuchii was killed before its record could say so. It does not begin again, and
 // the step that waited for it goes on with what came of it.
 func TestARunThatHadEndedDoesNotBeginAgain(t *testing.T) {
 	w := newWashing(t)
@@ -56,7 +56,7 @@ func TestARunThatHadEndedDoesNotBeginAgain(t *testing.T) {
 	}
 }
 
-// Another program has the database when Bright begins anew, for longer than one write waits.
+// Another program has the database when Mabuchii begins anew, for longer than one write waits.
 func TestALockedDatabaseLeavesNoRunBehind(t *testing.T) {
 	w := newWashing(t)
 	w.pipeline("Wash", map[string]any{"afterRestart": "again"}, holds("wash"))

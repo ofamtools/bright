@@ -1,6 +1,6 @@
 package talk
 
-// Kept is where the owner reads, for the next run of Bright. Without a turn it is the newest.
+// Kept is where the owner reads, for the next run of Mabuchii. Without a turn it is the newest.
 type Kept struct {
 	Turn string `json:"turn,omitempty"`
 	Down int    `json:"down,omitempty"`

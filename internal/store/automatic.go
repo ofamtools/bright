@@ -28,8 +28,8 @@ func IsAutomatic(ev domain.Event) bool { return domain.Truthy(ev.Payload["automa
 
 const SetByHand, SetByBright = "hand", "bright"
 
-// setByProps are the properties Bright works out from git, each with the property that says
-// who set it last. Bright never overwrites a value set by hand.
+// setByProps are the properties Mabuchii works out from git, each with the property that says
+// who set it last. Mabuchii never overwrites a value set by hand.
 var setByProps = map[string]map[string]string{
 	"worktree": {"workDone": "workDoneSetBy", "merged": "mergedSetBy"},
 	"repo":     {"defaultBranch": "defaultBranchSetBy"},

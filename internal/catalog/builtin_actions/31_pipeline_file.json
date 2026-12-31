@@ -5,7 +5,7 @@
       "noun": "pipeline",
       "verb": "read_file",
       "title": "Read pipelines from a file",
-      "description": "Add the pipelines, steps, queues, nouns and tags of a file that are not there. What is there stays as it is, and a pipeline that is there gets no steps. What you deleted comes back, because you ask for it here. Bright never reads a file again by itself.",
+      "description": "Add the pipelines, steps, queues, nouns and tags of a file that are not there. What is there stays as it is, and a pipeline that is there gets no steps. What you deleted comes back, because you ask for it here. Mabuchii never reads a file again by itself.",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "read from a file",

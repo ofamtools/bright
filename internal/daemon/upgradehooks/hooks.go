@@ -245,7 +245,7 @@ func HookRecordID(name string) string {
 	return strings.TrimRight(b.String(), "-")
 }
 
-// DetectRepoRoot locates the Mabuchii/Bright repo root from stored repo records or workDir/cwd.
+// DetectRepoRoot locates the Mabuchii/Mabuchii repo root from stored repo records or workDir/cwd.
 func DetectRepoRoot(ctx context.Context, st *store.Store, workDir string) string {
 	if st != nil {
 		if repos, err := st.List(ctx, domain.Query{Kind: "repo"}); err == nil {

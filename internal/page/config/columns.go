@@ -212,7 +212,7 @@ func (p *Page) resetColWidth(s page.Snapshot) []page.Effect {
 	return []page.Effect{page.Status{Text: fmt.Sprintf("Reset column %s width", p.colName(t, p.colIdx))}}
 }
 
-// editCell edits the focused cell directly via Bright's universal Property pipeline.
+// editCell edits the focused cell directly via Mabuchii's universal Property pipeline.
 func (p *Page) editCell(s page.Snapshot) []page.Effect {
 	f := p.host.Facts(s)
 	if !f.HasFocused {

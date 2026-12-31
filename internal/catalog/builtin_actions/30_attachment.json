@@ -129,7 +129,7 @@
       "noun": "clipboard",
       "verb": "capture",
       "title": "Capture OS clipboard",
-      "description": "Capture the current system clipboard (image, file, or text) into Bright as an attachment record.",
+      "description": "Capture the current system clipboard (image, file, or text) into Mabuchii as an attachment record.",
       "tier": "atomic",
       "mode": "minor.clipboard",
       "defaultKey": "v",

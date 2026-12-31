@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The settings of the Helpers page and of what Bright keeps about its own AI calls.
+// The settings of the Helpers page and of what Mabuchii keeps about its own AI calls.
 const (
 	HelpersPageSetting = "ui.helpers_page"
 	AITextDaysSetting  = "helpers.keep_text_days"
@@ -24,7 +24,7 @@ const (
 	AIHelper       = "helper"
 )
 
-// AIKinds are the calls that Bright makes itself, in the order to show them.
+// AIKinds are the calls that Mabuchii makes itself, in the order to show them.
 func AIKinds() []string {
 	return []string{AITurnSummary, AISummary, AITopics, AIMessageCheck, AIAgentTasks}
 }
@@ -46,7 +46,7 @@ func AIKindName(kind string) string {
 	return "Helper"
 }
 
-// How a call goes or went. AIUnfinished means that Bright ended before the answer came.
+// How a call goes or went. AIUnfinished means that Mabuchii ended before the answer came.
 const (
 	AIRunning    = "running"
 	AIDone       = "done"
@@ -62,7 +62,7 @@ const (
 	AITextNever   = "not kept" // by the setting, or because it is the text of a message
 )
 
-// AICall is one question that Bright asked a model by itself. It stays; its texts are removed
+// AICall is one question that Mabuchii asked a model by itself. It stays; its texts are removed
 // after some days.
 type AICall struct {
 	ID        int64     `json:"id"`
@@ -75,7 +75,7 @@ type AICall struct {
 	Model     string    `json:"model"`
 	StartedAt time.Time `json:"startedAt"`
 	EndedAt   time.Time `json:"endedAt,omitzero"`
-	Deadline  time.Time `json:"deadline"` // then Bright stops waiting
+	Deadline  time.Time `json:"deadline"` // then Mabuchii stops waiting
 	State     string    `json:"state"`
 	StopAsked bool      `json:"stopAsked,omitempty"`
 	// The Claude program tells the next three. Price is what the call would cost at API prices;
@@ -90,7 +90,7 @@ type AICall struct {
 	Rules     string   `json:"rules,omitempty"`
 	Question  string   `json:"question,omitempty"`
 	Answer    string   `json:"answer,omitempty"`
-	PID       int      `json:"-"` // the Bright that waits for the answer
+	PID       int      `json:"-"` // the Mabuchii that waits for the answer
 
 	// Only for a helper of a pipeline.
 	Name  string `json:"name,omitempty"`
@@ -159,7 +159,7 @@ func (c AICall) AnswerText() string {
 	return strings.TrimSpace(c.Answer)
 }
 
-// AIKindState is one kind of call that Bright makes: whether it is on, and what it did today.
+// AIKindState is one kind of call that Mabuchii makes: whether it is on, and what it did today.
 type AIKindState struct {
 	Kind     string   `json:"kind"`
 	On       bool     `json:"on"`

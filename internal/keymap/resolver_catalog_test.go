@@ -98,9 +98,9 @@ func TestHasCustomMatchAndAnalyzeGaps(t *testing.T) {
 	}
 }
 
-// TestAnalyzeGapsFollowsBrightModeSemantics covers the Bright rules that
+// TestAnalyzeGapsFollowsMabuchiiModeSemantics covers the Mabuchii rules that
 // ofam.dev/o-tui/keymap.AnalyzeGaps does not share.
-func TestAnalyzeGapsFollowsBrightModeSemantics(t *testing.T) {
+func TestAnalyzeGapsFollowsMabuchiiModeSemantics(t *testing.T) {
 	report := AnalyzeGaps([]Binding{
 		{Key: "x", Mode: "normal", When: "page==tasks", Action: "page.only"},
 		{Key: "g h", Mode: "normal", Action: "global.chord"},

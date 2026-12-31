@@ -132,7 +132,7 @@ func TestBuildSummaryPromptAndFormatting(t *testing.T) {
 }
 
 func TestMultiLevelSummaryReportBuilders(t *testing.T) {
-	proj := Record{ID: "proj-1", Kind: "project", Props: map[string]any{"title": "Bright", "status": "active"}}
+	proj := Record{ID: "proj-1", Kind: "project", Props: map[string]any{"title": "Mabuchii", "status": "active"}}
 	tk := Record{ID: "t-1", Kind: "task", Props: map[string]any{"title": "Real Summarizer", "status": "in_progress", "projectId": "proj-1"}}
 	sub := Record{ID: "t-2", Kind: "task", Props: map[string]any{"title": "Subtask Done", "status": "done", "parentId": "t-1", "projectId": "proj-1"}}
 	tr := Record{ID: "tr-1", Kind: "turn", Props: map[string]any{"prompt": "Build it", "response": "Done", "textState": "whole", "promptSource": "hook", "captureSource": "hook", "status": "done", "taskId": "t-1"}}

@@ -142,7 +142,7 @@ func gitTrouble(command, out string, err error) error {
 // git that is not known, which is not the same as none.
 func CountUncommitted(ctx context.Context, top string) (int, error) {
 	if domain.Env("NO_EXEC") == "1" {
-		return 0, errors.New("BRIGHT_NO_EXEC=1 keeps Bright from running git")
+		return 0, errors.New("BRIGHT_NO_EXEC=1 keeps Mabuchii from running git")
 	}
 	u, err := readUncommitted(ctx, top, defaultGitRunner)
 	return len(u.files) + len(u.repos), err
@@ -340,7 +340,7 @@ func (r *runFiles) arrive(ctx context.Context, top string) error {
 // commitsFor says which step the next commit is of.
 func (r *runFiles) commitsFor(step string) { r.step = step }
 
-// goesOn takes over what changed in a shared folder while Bright was not there. The step that goes on
+// goesOn takes over what changed in a shared folder while Mabuchii was not there. The step that goes on
 // was at work all the time, or waited.
 func (r *runFiles) goesOn(ctx context.Context, cwd string, working bool) error {
 	if r.runner == nil {
@@ -444,7 +444,7 @@ func (r *runFiles) commit(ctx context.Context, began, cwd, msg string) (committe
 	defer unlock()
 	earlier, err := (stepCommit{runner: r.runner, top: top, gitDir: gitDir}).finishEarlier(ctx)
 	for _, note := range append(r.earlier, earlier...) {
-		notes = append(notes, "Bright was stopped during an earlier commit. "+note)
+		notes = append(notes, "Mabuchii was stopped during an earlier commit. "+note)
 	}
 	r.earlier = nil
 	if err != nil {

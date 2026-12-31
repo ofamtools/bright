@@ -7,7 +7,7 @@ import (
 )
 
 // Runner abstracts pipeline execution so the TUI, CLI, and MCP can drive either an
-// in-process *Engine or the detached bright daemon whose runs survive TUI restarts.
+// in-process *Engine or the detached mabu daemon whose runs survive TUI restarts.
 type Runner interface {
 	RunForTask(ctx context.Context, pipelineID, taskID string) (domain.Record, error)
 	RunAsyncForTask(pipelineID, taskID string)

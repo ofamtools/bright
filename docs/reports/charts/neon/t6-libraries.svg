@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 464" width="900" height="464" role="img" aria-label="Neon · 8 Reusable o-* Libraries vs. Bright Adapter Left">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 464" width="900" height="464" role="img" aria-label="Neon · 8 Reusable o-* Libraries vs. Mabuchii Adapter Left">
 <defs><style>
 text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 </style></defs>
 <rect x="0" y="0" width="900" height="464" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
-<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Neon · 8 Reusable o-* Libraries vs. Bright Adapter Left</text>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Neon · 8 Reusable o-* Libraries vs. Mabuchii Adapter Left</text>
 <text x="24" y="54" fill="#94a3b8" font-size="12">58,608 LOC extracted into 8 composable modules across the o-family</text>
 <rect x="24" y="67" width="11" height="11" rx="3" fill="#a78bfa"/>
 <text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Extracted Library LOC (58.6k)</text>
 <rect x="238" y="67" width="11" height="11" rx="3" fill="#38bdf8"/>
-<text x="254" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Bright Adapter Left</text>
+<text x="254" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Mabuchii Adapter Left</text>
 <line x1="151.0" y1="86" x2="151.0" y2="420" stroke="#1e293b" stroke-width="1"/>
 <text x="151.0" y="438" fill="#64748b" font-size="11" text-anchor="middle" class="mono">0</text>
 <line x1="283.6" y1="86" x2="283.6" y2="420" stroke="#1e293b" stroke-width="1"/>

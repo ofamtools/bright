@@ -1,5 +1,5 @@
-// Package editor adapts ofam.dev/o-tui/editor as a Bright page: JSON as a tree or a table,
-// CSV as a table, Markdown with an outline and Bright's Markdown preview, and each format as
+// Package editor adapts ofam.dev/o-tui/editor as a Mabuchii page: JSON as a tree or a table,
+// CSV as a table, Markdown with an outline and Mabuchii's Markdown preview, and each format as
 // Vim-modal text. All views share one buffer, undo history, and draft/save lifecycle.
 package editor
 
@@ -18,7 +18,7 @@ import (
 	osearch "ofam.dev/o-tui/searchbox"
 )
 
-// Page wraps an ofam.dev/o-tui/editor.Editor as a Bright page.Page.
+// Page wraps an ofam.dev/o-tui/editor.Editor as a Mabuchii page.Page.
 type Page struct {
 	core  *oeditor.Editor
 	style markdown.MarkdownStyle
@@ -66,7 +66,7 @@ func newPage() *Page {
 		EmptyLines: []string{
 			"No file is open.",
 			"Open a file from Files to edit it here.",
-			"From a shell: bright file edit --path FILE",
+			"From a shell: mabu file edit --path FILE",
 		},
 		Preview: func(text string, width int, pal oscreen.Palette) oreader.Content {
 			return previewContent{
@@ -78,7 +78,7 @@ func newPage() *Page {
 	return p
 }
 
-// Spec registers the editor page with Bright's page host.
+// Spec registers the editor page with Mabuchii's page host.
 func Spec() page.Spec {
 	defs := oeditor.DefaultKeys()
 	keys := make([]page.Key, len(defs))

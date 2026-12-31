@@ -62,7 +62,7 @@ func TestPageOrderKeepsEveryPage(t *testing.T) {
 		}
 	}
 	if o := ParsePageOrder("nobody\nfeed\npage:gone"); !slices.Contains(o.Names(), "nobody") {
-		t.Error("a line that Bright does not know is lost")
+		t.Error("a line that Mabuchii does not know is lost")
 	}
 }
 
@@ -148,7 +148,7 @@ func TestPageOrderNumbers(t *testing.T) {
 	l := (&PageOrder{}).Lay(rows)
 	l.Number(allOpen)
 	if got := keys(l); !strings.HasPrefix(got, "focus1 feed2 agents3 tasks4 pipelines5 data6 config7 questions8 prototypes9 today worktrees") {
-		t.Errorf("Bright's own order: %s", got)
+		t.Errorf("Mabuchii's own order: %s", got)
 	}
 	o := ParsePageOrder("- focus\nfeed\n= Daily\ntasks\ncoordination\n= Code\nagents")
 	l = o.Lay(rows)

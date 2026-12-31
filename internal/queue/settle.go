@@ -267,7 +267,7 @@ func (k *Keeper) hold(ctx context.Context, q domain.Record, entries []domain.Rec
 	return nil
 }
 
-// tellAgain is how long Bright waits before it tells somebody again whom it could not tell.
+// tellAgain is how long Mabuchii waits before it tells somebody again whom it could not tell.
 const tellAgain = 5 * time.Minute
 
 // tellOf lets the one who handed in know that it came back, once. When that fails it tries again.

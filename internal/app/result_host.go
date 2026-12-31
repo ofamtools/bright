@@ -125,7 +125,7 @@ func (l *library) readableArgs(sp catalog.ActionSpec, args map[string]any) []pag
 	return out
 }
 
-// HomePage is the first page of Bright that the noun opens on.
+// HomePage is the first page of Mabuchii that the noun opens on.
 func (d pageSnapshot) HomePage(kind string) (id, name string) { return d.over.homePage(kind) }
 
 func (o *overlays) homePage(kind string) (id, name string) {

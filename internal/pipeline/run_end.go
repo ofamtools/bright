@@ -45,7 +45,7 @@ func (e *Engine) noteEnd(runID string, r runEnd) {
 		err = os.Rename(path+".new", path)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "bright: how the run %s ended is only in its record: %v\n", runID, err)
+		fmt.Fprintf(os.Stderr, "mabuchii: how the run %s ended is only in its record: %v\n", runID, err)
 	}
 }
 
@@ -60,7 +60,7 @@ func (e *Engine) saveEnd(ctx context.Context, ref domain.Ref, r runEnd) (run dom
 	return run, err
 }
 
-// endedAlready finishes the record of a run that had ended when Bright did, if there is such an end.
+// endedAlready finishes the record of a run that had ended when Mabuchii did, if there is such an end.
 func (e *Engine) endedAlready(ctx context.Context, run domain.Record) bool {
 	raw, err := os.ReadFile(filepath.Join(RunArtifactsDir(e.store, run.ID), runEndFile))
 	if errors.Is(err, os.ErrNotExist) {
@@ -75,7 +75,7 @@ func (e *Engine) endedAlready(ctx context.Context, run domain.Record) bool {
 	}
 	unlock, err := e.lockRun(run.ID)
 	if err != nil {
-		return true // the Bright that follows it saves it
+		return true // the Mabuchii that follows it saves it
 	}
 	defer unlock()
 	if saved, err := e.saveEnd(ctx, run.Ref(), r); err == nil {

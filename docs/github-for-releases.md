@@ -1,29 +1,29 @@
-# What you do on GitHub, so that only Bright releases
+# What you do on GitHub, so that only Mabuchii releases
 
-Nothing of this is done yet. Do steps 1 to 4 first, then let Bright make **one release** with its key. Only then steps 6 to 8: before that, nobody could release any more. The names on the website may differ a little.
+Nothing of this is done yet. Do steps 1 to 4 first, then let Mabuchii make **one release** with its key. Only then steps 6 to 8: before that, nobody could release any more. The names on the website may differ a little.
 
-## First: Bright gets a key of its own
+## First: Mabuchii gets a key of its own
 
 1. **The organisation has to allow deploy keys.** Today it does not. github.com, organisation **ofamtools**, **Settings**, **Deploy keys**: enable, **Save**. This holds for all repos of the organisation.
-2. **Make the key**, on the Studio. It has no password, because Bright uses it alone:
+2. **Make the key**, on the Studio. It has no password, because Mabuchii uses it alone:
    ```bash
    mkdir -p ~/.config/bright/keys
-   ssh-keygen -t ed25519 -N "" -C "bright release" -f ~/.config/bright/keys/bright
+   ssh-keygen -t ed25519 -N "" -C "mabu release" -f ~/.config/bright/keys/bright
    pbcopy < ~/.config/bright/keys/bright.pub
    ```
-3. **Give GitHub the public half.** Repo **ofamtools/bright**, **Settings**, **Deploy keys**, **Add deploy key**. Title `Bright on the Studio`, paste, tick **Allow write access**, **Add key**.
-4. **Tell Bright.** Repos page, repo gemini-neon, `e`, field **Key for Pushing**: `~/.config/bright/keys/bright`
-5. **Wait for one release by Bright.**
+3. **Give GitHub the public half.** Repo **ofamtools/bright**, **Settings**, **Deploy keys**, **Add deploy key**. Title `Mabuchii on the Studio`, paste, tick **Allow write access**, **Add key**.
+4. **Tell Mabuchii.** Repos page, repo gemini-neon, `e`, field **Key for Pushing**: `~/.config/bright/keys/bright`
+5. **Wait for one release by Mabuchii.**
 
 ## Then: nobody else
 
 6. **Rule for main.** Repo, **Settings**, **Rules**, **Rulesets**, **New ruleset**, **New branch ruleset**.
-   - Name: `main: only Bright`. Enforcement status: **Active**.
+   - Name: `main: only Mabuchii`. Enforcement status: **Active**.
    - Bypass list: **Add bypass**, **Deploy keys**. Nobody else, no admins either.
    - Target branches: **Add target**, **Include default branch**.
    - Tick **Restrict updates**, **Restrict deletions** and **Block force pushes**, and nothing else. **Create**.
 7. **Rule for versions.** **New ruleset**, **New tag ruleset**.
-   - Name: `versions: only Bright`. **Active**. The same bypass list.
+   - Name: `versions: only Mabuchii`. **Active**. The same bypass list.
    - Target tags: **Add target**, **Include by pattern**: `v*`
    - Tick **Restrict creations**, **Restrict updates** and **Restrict deletions**. **Create**.
 8. **Try it** with your own login, in any clone. This must be refused:
@@ -37,7 +37,7 @@ From then on your own `git push` to main is refused too, and so is merging a pul
 ## Off again, or in a hurry
 
 - **Off:** **Rules**, **Rulesets**, open each of the two, Enforcement status **Disabled**, **Save changes**. At once everything is as before.
-- **A release has to go out and Bright is broken:** push once with its key.
+- **A release has to go out and Mabuchii is broken:** push once with its key.
   ```bash
   GIT_SSH_COMMAND="ssh -i ~/.config/bright/keys/bright -o IdentitiesOnly=yes" git push --atomic origin HEAD:main vX.Y.Z
   ```

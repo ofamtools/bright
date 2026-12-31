@@ -55,7 +55,7 @@ func (s Sending) Note() string {
 	case s.Message.ID == "":
 		return ""
 	case s.Message.StringProp("paneId") == "":
-		return "it is not certain which agent asked: the owner chooses with g n in Bright"
+		return "it is not certain which agent asked: the owner chooses with g n in Mabuchii"
 	case s.Message.StringProp("state") == domain.MessageApproved:
 		return fmt.Sprintf("not sent yet: message %s goes by itself when the pane's input box is empty", s.Message.ID)
 	case s.held():
@@ -340,7 +340,7 @@ func (d *Dispatcher) queueText(ctx context.Context, t PaneText, state string) (d
 	return rec, nil
 }
 
-// ownerName is the person who uses Bright, where the name of a sender stands.
+// ownerName is the person who uses Mabuchii, where the name of a sender stands.
 const ownerName = "You"
 
 // sender names who sends, in the user's words. It never comes from the arguments.
@@ -368,7 +368,7 @@ func cleanText(s string) string {
 	}, s)
 }
 
-var errOwnerOnly = errors.New("only the owner can do this, in Bright itself. The message keeps waiting; do not send it again")
+var errOwnerOnly = errors.New("only the owner can do this, in Mabuchii itself. The message keeps waiting; do not send it again")
 
 func (d *Dispatcher) dispatchMessageAction(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	switch actionID {
@@ -381,7 +381,7 @@ func (d *Dispatcher) dispatchMessageAction(ctx context.Context, actionID string,
 			return Result{}, errors.New("paneId and text are required")
 		}
 		if d.mux == nil {
-			return Result{}, errors.New("no running pane: Bright's daemon is not running")
+			return Result{}, errors.New("no running pane: Mabuchii's daemon is not running")
 		}
 		sending, err := d.SendToPane(ctx, t)
 		if err != nil {

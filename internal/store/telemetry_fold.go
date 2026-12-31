@@ -42,7 +42,7 @@ func (r retention) prune(ctx context.Context, tx *sql.Tx) ([]string, error) {
 }
 
 // foldTelemetry makes records of the rows that are still in the two tables. The tables stay,
-// empty: an older Bright that still runs writes into them, and the next start takes that over.
+// empty: an older Mabuchii that still runs writes into them, and the next start takes that over.
 func foldTelemetry(db *sql.DB) error {
 	return errors.Join(
 		foldTable(db, historyRunKind, "history_runs", `SELECT ?1, CAST((SELECT COALESCE(MAX(CAST(id AS INTEGER)),0) FROM records WHERE kind=?1) + ROW_NUMBER() OVER (ORDER BY t.id) AS TEXT), json_object('actor',?2,'title',rule,'rule',rule,'removes',json(iif(removes,'true','false')),

@@ -165,7 +165,7 @@ func (g *actionGuide) ownKey(id string) (keymap.Binding, bool) {
 }
 
 // taken is whether a saved key stands in the way of def: the same key, or one that starts with
-// the other, in a mode that can be on at the same time. The keys that Bright brings itself are
+// the other, in a mode that can be on at the same time. The keys that Mabuchii brings itself are
 // made to go together, so only those count that are not as this version brings them.
 func taken(def keymap.Binding, saved []domain.Record) bool {
 	return slices.ContainsFunc(saved, func(rec domain.Record) bool {
@@ -186,7 +186,7 @@ func taken(def keymap.Binding, saved []domain.Record) bool {
 	})
 }
 
-// noKey has the keymap leave out a key that Bright brings.
+// noKey has the keymap leave out a key that Mabuchii brings.
 func noKey(id string) domain.Record {
 	return domain.Record{Kind: "binding", ID: id, Props: map[string]any{"enabled": false}}
 }

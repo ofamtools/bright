@@ -25,7 +25,7 @@ func pageTime(page Record, prop string) time.Time {
 }
 
 // PageNewsAt is when an agent made or changed the page. It is zero for a page of the owner and
-// for one from before Bright kept this.
+// for one from before Mabuchii kept this.
 func PageNewsAt(page Record) time.Time { return pageTime(page, "newsAt") }
 
 // PageSign is PageNew or PageUpdated while the owner has not looked at what an agent wrote.

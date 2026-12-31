@@ -265,7 +265,7 @@ func (p *Page) relValues(s page.Snapshot) []value.Field {
 				sinceLine += " · + new  ~ changed  − gone · ≠ not default  " + pval.DefaultSign + " default"
 			}
 		} else if win.newer(p.relVersion) {
-			notCompared = "Its keys, settings and actions show here once Bright is updated"
+			notCompared = "Its keys, settings and actions show here once Mabuchii is updated"
 		} else {
 			notCompared = "Keys, settings and actions were not compared for this release"
 		}

@@ -134,7 +134,7 @@ func (v ValueView) Badge(spec PropertySpec) (label, color string) {
 	return val, "cyan"
 }
 
-// Changed is true when the value is not the one that Bright comes with.
+// Changed is true when the value is not the one that Mabuchii comes with.
 func (v ValueView) Changed() bool { return v.HasDefault && v.Now != v.Default }
 
 // At is the present value among the choices, or -1.

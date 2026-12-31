@@ -124,7 +124,7 @@ func TestUsageRefreshAndSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Seed Bright store turns across all 3 providers.
+	// Seed Mabuchii store turns across all 3 providers.
 	ctx := dispatch.WithUsageCollectOptions(context.Background(), providerusage.ProviderUsageCollectOptions{
 		HomeDir:     home,
 		Now:         now,

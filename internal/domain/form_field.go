@@ -10,7 +10,7 @@ import (
 // a file, a date. The type of a property is the ID of one of its records.
 const FormFieldKind = "form_field"
 
-// PropertyTypes are the types that Bright draws and reads itself. A form field with another ID is
+// PropertyTypes are the types that Mabuchii draws and reads itself. A form field with another ID is
 // based on one of them.
 func PropertyTypes() []PropertyType {
 	return []PropertyType{

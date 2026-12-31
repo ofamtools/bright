@@ -41,7 +41,7 @@ type Pick struct {
 	AllowEmpty bool
 }
 
-// SemanticNames is Bright's 21 semantic palette tokens in hue order.
+// SemanticNames is Mabuchii's 21 semantic palette tokens in hue order.
 var SemanticNames = []string{
 	"cyan", "sky", "blue", "indigo", "violet", "plum", "magenta", "orchid", "pink",
 	"rose", "crimson", "orange", "amber", "gold", "lime", "emerald", "jade", "teal",
@@ -51,7 +51,7 @@ var SemanticNames = []string{
 // Enabled reports whether visual field pickers are enabled in settings.
 func Enabled(s page.Snapshot) bool { return s == nil || s.Flag(Setting, true) }
 
-// IsSemanticName reports whether name matches one of Bright's semantic palette tokens.
+// IsSemanticName reports whether name matches one of Mabuchii's semantic palette tokens.
 func IsSemanticName(name string) bool {
 	return slices.Contains(SemanticNames, strings.ToLower(strings.TrimSpace(name)))
 }

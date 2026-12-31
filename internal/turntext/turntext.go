@@ -1,4 +1,4 @@
-// Package turntext gives the whole prompt and answer of a turn. Bright stores what a hook
+// Package turntext gives the whole prompt and answer of a turn. Mabuchii stores what a hook
 // reports or what the screen showed. When that is missing or cut, the text is read from the
 // conversation that the agent saved, at that moment. Nothing here writes to the database.
 package turntext
@@ -131,7 +131,7 @@ func All(ctx context.Context, st *store.Store, turns []domain.Record) []domain.R
 		if !stored && (id == "" || !domain.PromptFromAgent(turn)) {
 			out[i], own = f.whole(turn)
 		}
-		// own: the agent went on with this message later, and no hook told Bright.
+		// own: the agent went on with this message later, and no hook told Mabuchii.
 		if id != "" && !own {
 			if with, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: id}); err == nil {
 				if showShared && !stored && Missing(with) {
