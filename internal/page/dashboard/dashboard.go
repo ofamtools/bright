@@ -17,6 +17,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-tui/codeform"
 )
 
 // Page is the Dashboard. It shows a board that a worker made, and moves only its own cursor.
@@ -38,6 +39,9 @@ type Page struct {
 	addTo                       string           // the checklist that a new task goes to
 	composer                    *textedit.Buffer // centered One-Prompt Omni-Composer buffer
 	composerEditing             bool
+	codedSession                *codeform.Session
+	codedFormID                 string
+	codedPrefix                 string
 	routeCacheValid             bool
 	routeCacheText              string
 	routeCacheBoard             *board.Board
@@ -68,6 +72,7 @@ func Spec() page.Spec {
 		Keys: []page.Key{
 			{Name: "f", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "next_filter", N: 1}},
 			{Name: "esc", Mode: "insert", Intent: Act("leave", "")},
+			{Name: "tab", Mode: "insert", When: "codedFormActive", Intent: Act("codeform_toggle_mode", "")},
 		},
 	}
 }
@@ -75,7 +80,7 @@ func Spec() page.Spec {
 func newPage() *Page {
 	return (&Page{
 		view: sheet.View{
-			BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, ShowComposer: true, ComposerLines: 4, Expandable: true,
+			BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, ShowComposer: true, ComposerLines: 4, CodedFormsEnabled: true, Expandable: true,
 			ActiveFlowsMax: 4, Places: map[string]sheet.Place{}, Section: board.Agents,
 		},
 		unfolded:      map[string]bool{},
@@ -111,6 +116,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.composerEditing {
 		f.Extra["composerEditing"] = "true"
+	}
+	if p.codedFormActive() {
+		f.Guards["codedFormActive"] = "true"
+		f.Extra["codedFormActive"] = "true"
 	}
 	if p.view.Peek {
 		f.Extra["nestedNav"] = "true"

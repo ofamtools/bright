@@ -223,4 +223,81 @@ func TestDashboardComposerCenteredPlacementNavClickFocusAndOptOut(t *testing.T) 
 			t.Fatalf("6-line composer box height = %d, want 8 (6 body lines + 2 borders)", got)
 		}
 	})
+
+	t.Run("#config morphs composer to single-line with keycap card grid below and Tab toggles edit rebind", func(t *testing.T) {
+		formRec := domain.Record{
+			Kind: domain.CodedFormKind,
+			ID:   "form-model",
+			Props: map[string]any{
+				"title":           "Model & Harness Config",
+				"triggers":        []any{"config", "edit", "model", "c"},
+				"compositionMode": "absolute",
+				"conflictMode":    "replace",
+				"autoInfer":       true,
+				"facets": []any{
+					map[string]any{"id": "harness", "label": "Harness", "tone": "cyan", "order": 1},
+					map[string]any{"id": "model", "label": "Model", "tone": "violet", "order": 2},
+					map[string]any{"id": "effort", "label": "Effort", "tone": "amber", "order": 3},
+				},
+				"options": []any{
+					map[string]any{"code": "a", "facet": "harness", "value": "antigravity", "label": "Antigravity"},
+					map[string]any{"code": "c", "facet": "harness", "value": "claude", "label": "Claude"},
+					map[string]any{"code": "n", "facet": "model", "value": "neon", "label": "Neon", "requires": map[string]any{"harness": []any{"antigravity"}}},
+					map[string]any{"code": "o", "facet": "model", "value": "opus", "label": "Opus", "requires": map[string]any{"harness": []any{"claude"}}},
+					map[string]any{"code": "h", "facet": "effort", "value": "high", "label": "High"},
+				},
+			},
+		}
+		snap := makeSnap(true)
+		snap.recs = append(append([]domain.Record{}, baseRecs...), formRec)
+		p := newPage()
+		p.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snap)
+		p.Do(Act("compose", ""), snap)
+		for _, r := range "#config nh" {
+			p.Do(page.Type{Rune: r}, snap)
+		}
+		p.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snap)
+
+		if got := p.view.ComposerRect().H; got != 3 {
+			t.Fatalf("coded-form single-line box height = %d, want 3 (1 body line + 2 borders)", got)
+		}
+		scr, frameText := renderFrame(p, snap, 160, 44)
+		if !strings.Contains(frameText, "Harness") || !strings.Contains(frameText, "Antigravity") || !strings.Contains(frameText, "[n] Neon") {
+			t.Fatalf("expected multi-column coded form card grid in frame:\n%s", frameText)
+		}
+		if hits := findHits(scr, 160, 44, sheet.ZoneCodedOption); len(hits) == 0 {
+			t.Fatalf("expected clickable ZoneCodedOption hits in coded form drawer")
+		}
+
+		// Tab toggles into EDIT CODES mode and typing a letter emits a persisting page.Patch.
+		p.Do(Act("codeform_toggle_mode", ""), snap)
+		effs := p.Do(page.Type{Rune: 'z'}, snap)
+		patched := false
+		for _, e := range effs {
+			if pt, ok := e.(page.Patch); ok && pt.Ref == (domain.Ref{Kind: domain.CodedFormKind, ID: "form-model"}) {
+				patched = true
+			}
+		}
+		if !patched {
+			t.Fatalf("expected rebinding in EDIT mode to emit page.Patch on coded_form:form-model, got %+v", effs)
+		}
+
+		// Opt-out ui.dashboard_omni_coded_forms=false keeps the normal 4-line composer.
+		snapOff := makeSnap(true)
+		snapOff.recs = append(append([]domain.Record{}, baseRecs...), formRec, domain.Record{
+			Kind:  "setting",
+			ID:    domain.DashboardOmniCodedFormsSetting,
+			Props: map[string]any{"value": false},
+		})
+		pOff := newPage()
+		pOff.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snapOff)
+		pOff.Do(Act("compose", ""), snapOff)
+		for _, r := range "#config nh" {
+			pOff.Do(page.Type{Rune: r}, snapOff)
+		}
+		pOff.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snapOff)
+		if got := pOff.view.ComposerRect().H; got != 6 {
+			t.Fatalf("opted-out coded forms composer height = %d, want 6", got)
+		}
+	})
 }

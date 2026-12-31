@@ -152,7 +152,15 @@ func (a *App) executeDashboardOmni(text string) dispatch.Result {
 	programs := a.dashboardOmniPrograms()
 	pages := a.dashboardOmniPages()
 	nouns := a.ui.nounSchemas()
-	route := domain.ParseOmniPrompt(text, programs, pages, nouns)
+	forms := a.dashboardCodedForms()
+	weights := a.codedFormMatchWeights()
+	route := domain.ParseOmniPromptWithForms(text, programs, pages, nouns, forms, weights)
+
+	if len(route.CodedAmbiguous) > 0 {
+		msg := fmt.Sprintf("Ambiguous coded form %s matches: %s — add more letters before ':'", route.CodedTagRaw, strings.Join(route.CodedAmbiguous, ", "))
+		a.ui.setStatus(msg, true)
+		return dispatch.Result{Message: msg}
+	}
 
 	switch route.Kind {
 	case domain.OmniRouteEmpty:
@@ -161,6 +169,8 @@ func (a *App) executeDashboardOmni(text string) dispatch.Result {
 		return a.executeOmniSlash(route)
 	case domain.OmniRouteReply:
 		return a.executeOmniReply(route)
+	case domain.OmniRouteCodedForm:
+		return a.executeOmniCodedForm(route, forms)
 	case domain.OmniRouteTagMake:
 		return a.executeOmniTagMake(route)
 	case domain.OmniRouteQueue:
@@ -368,6 +378,9 @@ func (a *App) resolveOmniProfileID(route domain.OmniRoute, fallbackToDefault boo
 	if pid := strings.TrimSpace(route.ProfileID); pid != "" {
 		return pid
 	}
+	if pid := a.resolveCodedProfileID(route); pid != "" {
+		return pid
+	}
 	if fallbackToDefault {
 		return a.defaultLaunchProfileID("", "")
 	}
@@ -382,6 +395,7 @@ func (a *App) spawnOmniPaneForRecord(ctx context.Context, route domain.OmniRoute
 	if profileID != "" {
 		spawnArgs["profileId"] = profileID
 	}
+	applyCodedSpawnOverrides(spawnArgs, route)
 	if projID != "" {
 		spawnArgs["projectId"] = projID
 	}
@@ -440,6 +454,8 @@ func (a *App) executeOmniTagMake(route domain.OmniRoute) dispatch.Result {
 		}
 		if sz := strings.TrimSpace(domain.FormatValue(route.MakesWith["size"])); sz != "" {
 			args["size"] = sz
+		} else if sz := strings.TrimSpace(route.CodedValues["size"].Value); sz != "" {
+			args["size"] = sz
 		}
 		if len(route.Tags) > 0 {
 			args["tags"] = route.Tags
@@ -475,8 +491,15 @@ func (a *App) executeOmniTagMake(route domain.OmniRoute) dispatch.Result {
 		if projID != "" {
 			args["projectId"] = projID
 		}
-		if len(route.Tags) > 0 {
-			args["tags"] = route.Tags
+		if prio := strings.TrimSpace(route.CodedValues["priority"].Value); prio != "" {
+			args["priority"] = prio
+		}
+		tags := slices.Clone(route.Tags)
+		if qTag := strings.TrimSpace(route.CodedValues["queue"].Value); qTag != "" && !domain.HasTagName(tags, qTag) {
+			tags = append(tags, qTag)
+		}
+		if len(tags) > 0 {
+			args["tags"] = tags
 		}
 		res, err = a.execute(ctx, "task.create", args)
 		if err == nil {
@@ -611,6 +634,7 @@ func (a *App) executeOmniPrompt(route domain.OmniRoute) dispatch.Result {
 		if profileID := a.resolveOmniProfileID(route, true); profileID != "" {
 			args["profileId"] = profileID
 		}
+		applyCodedSpawnOverrides(args, route)
 		if projID := a.ui.activeProjectID(); projID != "" {
 			args["projectId"] = projID
 		}

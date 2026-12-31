@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/searchbox"
+	"ofam.dev/o-tui/codeform"
 )
 
 // longText is the most of one text that the inspector gets, in runes.
@@ -95,7 +96,7 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 			lists = append(lists, build())
 		}
 	}
-	b := &board.Board{Gauges: x.gauges(lists, q.Calls), ActiveFlows: x.activeFlows(), TagPrograms: readTagPrograms(s), Opened: x.above(q.Show), Checklist: opened}
+	b := &board.Board{Gauges: x.gauges(lists, q.Calls), ActiveFlows: x.activeFlows(), TagPrograms: readTagPrograms(s), CodedForms: readCodedForms(s), Opened: x.above(q.Show), Checklist: opened}
 	if q.Noise {
 		lists = append(lists, x.noise())
 	}
@@ -125,6 +126,27 @@ func readTagPrograms(s page.Snapshot) []domain.TagProgram {
 			out = append(out, tp)
 		}
 	}
+	return out
+}
+
+func readCodedForms(s page.Snapshot) []codeform.Spec {
+	if s == nil {
+		return nil
+	}
+	autoInfer := s.Flag(domain.CodedFormsAutoInferSetting, true)
+	var out []codeform.Spec
+	for rec := range s.Records(domain.CodedFormKind) {
+		if rec.BoolProp("archived") {
+			continue
+		}
+		spec := domain.CodedFormSpec(rec, autoInfer)
+		if spec.ID != "" {
+			out = append(out, spec)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b codeform.Spec) int {
+		return cmp.Compare(a.ID, b.ID)
+	})
 	return out
 }
 

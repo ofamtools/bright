@@ -5,18 +5,21 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"ofam.dev/o-tui/codeform"
 )
 
 // OmniRouteKind classifies how a One-Prompt Omni-Composer input executes.
 type OmniRouteKind string
 
 const (
-	OmniRouteEmpty   OmniRouteKind = "empty"
-	OmniRouteSlash   OmniRouteKind = "slash"
-	OmniRouteReply   OmniRouteKind = "reply"
-	OmniRouteTagMake OmniRouteKind = "tag_make"
-	OmniRouteQueue   OmniRouteKind = "queue"
-	OmniRoutePrompt  OmniRouteKind = "prompt"
+	OmniRouteEmpty     OmniRouteKind = "empty"
+	OmniRouteSlash     OmniRouteKind = "slash"
+	OmniRouteReply     OmniRouteKind = "reply"
+	OmniRouteCodedForm OmniRouteKind = "coded_form"
+	OmniRouteTagMake   OmniRouteKind = "tag_make"
+	OmniRouteQueue     OmniRouteKind = "queue"
+	OmniRoutePrompt    OmniRouteKind = "prompt"
 )
 
 // OmniSlashKind classifies a `/slash` or `#new` command route.
@@ -33,25 +36,32 @@ const (
 // OmniRoute is a pure value object describing the deterministic route resolved from
 // the Dashboard Omni-Composer text, live tag programs, pages, and noun schemas.
 type OmniRoute struct {
-	Kind         OmniRouteKind
-	SlashKind    OmniSlashKind
-	SlashCommand string
-	SlashArg     string
-	TargetKind   string
-	TargetPage   string
-	TargetAction string
-	TargetPane   string
-	QueueTag     string
-	ProfileID    string
-	ProfileTag   string
-	MakeTag      string
-	MakesWith    map[string]any
-	SpawnsPane   bool
-	CleanText    string
-	RawText      string
-	Tags         []string
-	SummaryBadge string
-	SummaryTone  string
+	Kind           OmniRouteKind
+	SlashKind      OmniSlashKind
+	SlashCommand   string
+	SlashArg       string
+	TargetKind     string
+	TargetPage     string
+	TargetAction   string
+	TargetPane     string
+	QueueTag       string
+	ProfileID      string
+	ProfileTag     string
+	MakeTag        string
+	MakesWith      map[string]any
+	SpawnsPane     bool
+	CodedFormID    string
+	CodedFormTitle string
+	CodedFormEdit  bool
+	CodedInput     string
+	CodedTagRaw    string
+	CodedValues    map[string]codeform.FacetValue
+	CodedAmbiguous []string
+	CleanText      string
+	RawText        string
+	Tags           []string
+	SummaryBadge   string
+	SummaryTone    string
 }
 
 type builtinOmniMake struct {
@@ -121,11 +131,17 @@ var omniPageAliases = map[string]string{
 // ParseOmniPrompt deterministically parses composer input into an OmniRoute value object
 // using live tag programs, built-in/custom pages, and registered noun schemas.
 func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage, nouns []NounSchema) OmniRoute {
+	return ParseOmniPromptWithForms(text, tagPrograms, pages, nouns, nil, codeform.DefaultMatchWeights())
+}
+
+// ParseOmniPromptWithForms extends ParseOmniPrompt with live coded_form definitions so
+// interactive #config/#edit forms and unambiguous inline #form:codes shorthands resolve cleanly.
+func ParseOmniPromptWithForms(text string, tagPrograms []TagProgram, pages []BuiltinPage, nouns []NounSchema, forms []codeform.Spec, weights codeform.MatchWeights) OmniRoute {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return OmniRoute{
 			Kind:         OmniRouteEmpty,
-			SummaryBadge: "Ready · #ask #agent #re: #queue:ready · /tasks /profiles /usage /unread /new",
+			SummaryBadge: "Ready · #config #ask #agent #re: #queue:ready · /tasks /profiles /usage /unread /new",
 			SummaryTone:  "muted",
 		}
 	}
@@ -138,6 +154,35 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 		return buildOmniNewRoute(rest, nouns, trimmed)
 	}
 
+	if cmd := ParseCodedFormCommand(trimmed, forms, weights); cmd.Active {
+		res := codeform.Compile(cmd.Form).Eval(cmd.Input)
+		badge := "⌨ " + cmp.Or(cmd.Form.Title, cmd.FormID)
+		if cmd.EditMode {
+			badge += " · EDIT"
+		}
+		if summary := formatCodedValuesSummary(res); summary != "" {
+			badge += " → " + summary
+		}
+		tone := "violet"
+		if cmd.EditMode {
+			tone = "amber"
+		} else if !res.Valid {
+			tone = "rose"
+		}
+		return OmniRoute{
+			Kind:           OmniRouteCodedForm,
+			CodedFormID:    cmd.FormID,
+			CodedFormTitle: cmd.Form.Title,
+			CodedFormEdit:  cmd.EditMode,
+			CodedInput:     cmd.Input,
+			CodedValues:    res.Values,
+			RawText:        trimmed,
+			CleanText:      cmd.Input,
+			SummaryBadge:   badge,
+			SummaryTone:    tone,
+		}
+	}
+
 	byTag := make(map[string]TagProgram, len(tagPrograms))
 	for _, tp := range tagPrograms {
 		if name := strings.ToLower(NormalizeTagName(tp.Name())); name != "" {
@@ -145,11 +190,36 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 		}
 	}
 
-	acting := ActingTags(trimmed)
+	inlineCoded := ExtractInlineCodedTag(trimmed, forms, weights, byTag)
+	workingText := trimmed
+	if inlineCoded.Found && len(inlineCoded.Ambiguous) == 0 && inlineCoded.RawTag != "" {
+		workingText = strings.TrimSpace(strings.Replace(trimmed, inlineCoded.RawTag, "", 1))
+	}
+
+	acting := ActingTags(workingText)
 	route := OmniRoute{
 		RawText:    trimmed,
 		Tags:       acting,
-		TargetPane: extractOmniPaneMention(trimmed),
+		TargetPane: extractOmniPaneMention(workingText),
+	}
+	applyInlineCoded := func(r *OmniRoute) {
+		if !inlineCoded.Found {
+			return
+		}
+		r.CodedTagRaw = inlineCoded.RawTag
+		if len(inlineCoded.Ambiguous) > 0 {
+			r.CodedAmbiguous = inlineCoded.Ambiguous
+			r.SummaryBadge += " · ⚠ Ambiguous #" + inlineCoded.Selector + ": (" + strings.Join(inlineCoded.Ambiguous, ", ") + ")"
+			r.SummaryTone = "amber"
+			return
+		}
+		r.CodedFormID = inlineCoded.Form.ID
+		r.CodedFormTitle = inlineCoded.Form.Title
+		r.CodedInput = inlineCoded.Codes
+		r.CodedValues = inlineCoded.Result.Values
+		if summary := formatCodedValuesSummary(inlineCoded.Result); summary != "" {
+			r.SummaryBadge += " · ⌨ " + summary
+		}
 	}
 
 	// 1. Resolve #profile override from any acting tag whose TagProgram declares profileId.
@@ -162,16 +232,17 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 	}
 
 	// 1b. Direct agent reply via #re:<agent> (pane ID, slug, or title prefix).
-	if replyTarget, replyTag := extractOmniReplyMention(trimmed); replyTarget != "" {
+	if replyTarget, replyTag := extractOmniReplyMention(workingText); replyTarget != "" {
 		route.Kind = OmniRouteReply
 		route.TargetPane = replyTarget
-		route.CleanText = cleanOmniReplyText(trimmed, replyTag, byTag, route.ProfileTag)
+		route.CleanText = cleanOmniReplyText(workingText, replyTag, byTag, route.ProfileTag)
 		badge := "↩ Reply → " + replyTarget
 		if route.ProfileTag != "" {
 			badge += " · #" + route.ProfileTag
 		}
 		route.SummaryBadge = badge
 		route.SummaryTone = "cyan"
+		applyInlineCoded(&route)
 		return route
 	}
 
@@ -191,8 +262,9 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 					route.SpawnsPane = true
 				}
 			}
-			route.CleanText = cleanOmniText(trimmed, byTag, tag, route.ProfileTag, "")
+			route.CleanText = cleanOmniText(workingText, byTag, tag, route.ProfileTag, "")
 			route.SummaryBadge, route.SummaryTone = formatOmniTagMakePreview(route)
+			applyInlineCoded(&route)
 			return route
 		}
 		if fallback, has := builtinOmniMakes[tag]; has {
@@ -203,8 +275,9 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 			if len(fallback.makesWith) > 0 {
 				route.MakesWith = maps.Clone(fallback.makesWith)
 			}
-			route.CleanText = cleanOmniText(trimmed, byTag, tag, route.ProfileTag, "")
+			route.CleanText = cleanOmniText(workingText, byTag, tag, route.ProfileTag, "")
 			route.SummaryBadge, route.SummaryTone = formatOmniTagMakePreview(route)
+			applyInlineCoded(&route)
 			return route
 		}
 	}
@@ -215,20 +288,21 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 			route.Kind = OmniRouteQueue
 			route.TargetKind = "task"
 			route.QueueTag = canonical
-			route.CleanText = cleanOmniText(trimmed, byTag, tag, route.ProfileTag, "")
+			route.CleanText = cleanOmniText(workingText, byTag, tag, route.ProfileTag, "")
 			badge := "⇄ Queue (#" + canonical + ")"
 			if route.ProfileTag != "" {
 				badge += " · #" + route.ProfileTag
 			}
 			route.SummaryBadge = badge
 			route.SummaryTone = "violet"
+			applyInlineCoded(&route)
 			return route
 		}
 	}
 
-	// 4. Plain prompt (optionally targeting @pane or #profile).
+	// 4. Plain prompt (optionally targeting @pane, #profile, or inline #form:codes).
 	route.Kind = OmniRoutePrompt
-	route.CleanText = cleanOmniText(trimmed, byTag, "", route.ProfileTag, route.TargetPane)
+	route.CleanText = cleanOmniText(workingText, byTag, "", route.ProfileTag, route.TargetPane)
 	switch {
 	case route.TargetPane != "":
 		route.SummaryBadge = "▸ Send to @" + route.TargetPane
@@ -240,7 +314,23 @@ func ParseOmniPrompt(text string, tagPrograms []TagProgram, pages []BuiltinPage,
 		route.SummaryBadge = "▸ Prompt"
 		route.SummaryTone = "sky"
 	}
+	applyInlineCoded(&route)
 	return route
+}
+
+func formatCodedValuesSummary(res codeform.Result) string {
+	var parts []string
+	for _, fv := range res.OrderedValues {
+		if fv.Defaulted {
+			continue
+		}
+		if fv.Inferred {
+			parts = append(parts, "("+fv.Label+")")
+		} else {
+			parts = append(parts, fv.Label)
+		}
+	}
+	return strings.Join(parts, " · ")
 }
 
 func cutHashNew(trimmed string) (string, bool) {

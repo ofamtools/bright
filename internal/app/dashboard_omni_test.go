@@ -336,17 +336,30 @@ func TestDashboardOmniComposerPolish(t *testing.T) {
 	}
 	_, reItems, _, _ := u.a.prefixes.snapshot()
 	gotOrder := make([]string, 0, len(reItems))
+	gotInserts := make([]string, 0, len(reItems))
 	for _, it := range reItems {
 		gotOrder = append(gotOrder, it.label)
+		gotInserts = append(gotInserts, it.insert)
 	}
-	wantPrefix := []string{"#re:pane-new", "#re:pane-mid", "#re:pane-old", "#re:pane-noturn"}
-	if len(gotOrder) < len(wantPrefix) || !slices.Equal(gotOrder[:len(wantPrefix)], wantPrefix) {
-		t.Fatalf("#re: order = %v, want prefix %v", gotOrder, wantPrefix)
+	wantTitles := []string{"Newest Agent", "Mid Agent", "Old Agent", "Quiet Agent"}
+	if len(gotOrder) < len(wantTitles) || !slices.Equal(gotOrder[:len(wantTitles)], wantTitles) {
+		t.Fatalf("#re: title order = %v, want prefix %v", gotOrder, wantTitles)
+	}
+	wantInserts := []string{"#re:newest-agent", "#re:mid-agent", "#re:old-agent", "#re:quiet-agent"}
+	if len(gotInserts) < len(wantInserts) || !slices.Equal(gotInserts[:len(wantInserts)], wantInserts) {
+		t.Fatalf("#re: slug inserts = %v, want prefix %v", gotInserts, wantInserts)
 	}
 
-	// Dismiss popup and submit a direct reply to pane-mid.
-	u.press("esc")
-	typeOmni(u, "pane-mid ship the polish")
+	// Filtering #re: by pane title narrows directly to Mid Agent.
+	typeOmni(u, "mid")
+	_, filteredItems, _, _ := u.a.prefixes.snapshot()
+	if len(filteredItems) == 0 || filteredItems[0].label != "Mid Agent" {
+		t.Fatalf("#re:mid filter = %+v, want Mid Agent first", filteredItems)
+	}
+
+	// Accept completion (#re:mid-agent) and submit a direct reply to pane-mid.
+	u.press("enter")
+	typeOmni(u, " ship the polish")
 	u.press("enter")
 	u.screen()
 	if u.a.ui.hasOverlay() {

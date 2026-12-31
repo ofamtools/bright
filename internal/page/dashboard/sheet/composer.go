@@ -8,10 +8,18 @@ import (
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/codeform"
+	"ofam.dev/o-tui/pill"
+	"ofam.dev/o-tui/screen"
 )
 
 // ZoneComposer is the clickable hit zone covering the centered Dashboard Omni-Composer.
-const ZoneComposer = "dash_composer"
+const (
+	ZoneComposer    = "dash_composer"
+	ZoneCodedOption = codeform.HitKindOption
+	ZoneCodedMode   = codeform.HitKindMode
+	ZoneCodedPrefix = codeform.HitKindPrefix
+)
 
 const (
 	composerMinWidth      = 48
@@ -19,15 +27,33 @@ const (
 	defaultComposerLines  = 4
 	composerMinLines      = 1
 	composerMaxLines      = 12
-	composerPlaceholder   = "Ask #ask:medium, dispatch #agent, reply #re:agent, queue #queue:ready, or /tasks /profiles /usage /new..."
-	composerDefaultHeader = "Ready · #ask #agent #re: #queue:ready · /tasks /profiles /usage /unread /new"
+	composerPlaceholder   = "Ask #ask:medium, configure #config, dispatch #agent, reply #re:agent, queue #queue:ready, or /tasks /profiles /new..."
+	composerDefaultHeader = "Ready · #config #ask #agent #re: #queue:ready · /tasks /profiles /usage /unread /new"
 )
 
+func (v View) codedFormActive() bool {
+	return v.ShowComposer && v.CodedFormsEnabled && v.CodedSession != nil
+}
+
 func (v View) composerBodyLines() int {
+	if v.codedFormActive() {
+		return 1 // Single-line coded input when a coded form drawer is active below.
+	}
 	if v.ComposerLines > 0 {
 		return max(composerMinLines, min(v.ComposerLines, composerMaxLines))
 	}
 	return defaultComposerLines
+}
+
+func (v View) codedGridHeight(boxW int) int {
+	if !v.codedFormActive() || boxW < 12 {
+		return 0
+	}
+	return codeform.Height(boxW, v.CodedSession, codeform.DrawStyle{
+		MinCardW:   22,
+		MaxCols:    4,
+		ShowFooter: true,
+	}, screen.DefaultPalette())
 }
 
 // composerTop is the sheet Y coordinate where the centered Omni-Composer begins:
@@ -60,13 +86,17 @@ func (v View) composerBox(availW int) render.Rect {
 	}
 }
 
-// composerRows is the vertical height reserved for the Omni-Composer above the card grid gap,
-// or 0 when opted out.
+// composerRows is the vertical height reserved for the Omni-Composer (plus its inline coded-form
+// keycap card grid when active) above the card grid gap, or 0 when opted out.
 func (v View) composerRows() int {
 	if !v.ShowComposer {
 		return 0
 	}
-	return v.composerBox(v.sheetArea().W).H
+	box := v.composerBox(v.sheetArea().W)
+	if box.H == 0 {
+		return 0
+	}
+	return box.H + v.codedGridHeight(box.W)
 }
 
 // ComposerRect exposes the laid-out sheet-relative composer rect for layout verification.
@@ -103,12 +133,15 @@ func (d painter) drawComposer(v View) {
 	if rel.W < 10 || rel.H < 3 {
 		return
 	}
-	if rel.Y+rel.H <= v.Scroll || rel.Y >= v.Scroll+d.view.H {
+	gridH := v.codedGridHeight(rel.W)
+	totalH := rel.H + gridH
+	if rel.Y+totalH <= v.Scroll || rel.Y >= v.Scroll+d.view.H {
 		return
 	}
 
 	focused := d.live && v.OnComposer
 	editing := focused && v.ComposerEditing
+	codedActive := v.codedFormActive()
 
 	d.bg = d.pal.Surface
 	if editing {
@@ -128,11 +161,21 @@ func (d painter) drawComposer(v View) {
 	}
 
 	// Crisp top micro-header embedded into the top border: live deterministic route blueprint
-	// on the left, plus INSERT badge pill on the right while editing.
+	// on the left, plus INSERT / USE / EDIT badge pill on the right while editing.
 	headerY := r.Y
 	left, right := r.X+2, r.X+r.W-2
 	hdrRight := right
-	if editing {
+	if codedActive {
+		modeBadge := board.Pill{Text: "USE", Tone: "emerald"}
+		if v.CodedSession.Mode() == codeform.SessionEdit {
+			modeBadge = board.Pill{Text: "EDIT CODES", Tone: "amber"}
+		}
+		pw := textWidth(modeBadge.Text) + 2
+		if hdrRight-pw > left+12 {
+			d.statusBadge(hdrRight-pw, headerY, hdrRight, modeBadge)
+			hdrRight -= pw + 1
+		}
+	} else if editing {
 		badge := board.Pill{Text: "INSERT", Tone: "emerald"}
 		pw := textWidth(badge.Text) + 2
 		if hdrRight-pw > left+12 {
@@ -155,7 +198,7 @@ func (d painter) drawComposer(v View) {
 		d.text(x, headerY, max(0, hdrRight-x), label, d.pal.Muted, 0)
 	}
 
-	// Multi-line wrapped textarea (1-4 lines) with caret when editing.
+	// Multi-line wrapped textarea (1-4 lines; 1 line while coded form drawer is active) with caret when editing.
 	innerW := max(4, right-left-2)
 	bodyTop := r.Y + 1
 	bodyH := r.H - 2
@@ -178,7 +221,23 @@ func (d painter) drawComposer(v View) {
 		return
 	}
 
-	lines, curLine, curCol := wrapComposerLines(v.ComposerText, v.ComposerCursor, innerW)
+	// In single-line coded form mode, show live resolved pills on the right side of the single line.
+	textW := innerW
+	if codedActive {
+		if sy, ok := d.at(bodyTop); ok {
+			sumPills := codeform.SummaryPills(v.CodedSession.Result(), false)
+			if len(sumPills) > 0 && innerW > 28 {
+				st := pill.Style{Variant: pill.VariantInline, Gap: 1, RowBG: d.bg, AllowTruncate: true}
+				pw, _, _, _ := pill.MeasureStrip(sumPills, innerW/2, st, pill.StripOptions{})
+				if pw > 0 && innerW-pw-2 >= 14 {
+					textW = innerW - pw - 2
+					pill.DrawStrip(d.scr.Core(), left+2+textW+2, sy, pw, sumPills, st, pill.StripOptions{}, d.pal)
+				}
+			}
+		}
+	}
+
+	lines, curLine, curCol := wrapComposerLines(v.ComposerText, v.ComposerCursor, textW)
 	startLine := 0
 	if curLine >= bodyH {
 		startLine = curLine - bodyH + 1
@@ -188,14 +247,43 @@ func (d painter) drawComposer(v View) {
 	}
 	for i := 0; i < bodyH && startLine+i < len(lines); i++ {
 		y := bodyTop + i
-		d.link(left+2, y, innerW, lines[startLine+i], d.pal.Text, 0, zone)
+		d.link(left+2, y, textW, lines[startLine+i], d.pal.Text, 0, zone)
 	}
-	if editing {
+	if editing && (!codedActive || v.CodedSession.Mode() == codeform.SessionUse) {
 		visLine := curLine - startLine
 		if visLine >= 0 && visLine < bodyH {
 			if sy, ok := d.at(bodyTop + visLine); ok {
-				cx := min(left+2+curCol, right-1)
+				cx := min(left+2+curCol, left+2+textW)
 				d.scr.SetCursor(cx, sy, true)
+			}
+		}
+	}
+
+	// Render the multi-column bordered keycap card grid directly below the 1-line input.
+	if codedActive && gridH > 0 {
+		gridTop := rel.Y + rel.H
+		if sy, ok := d.at(gridTop); ok {
+			availH := (d.view.Y + d.view.H) - sy
+			if availH >= 3 {
+				footerHint := "Type option letters in any order or click any pill"
+				if v.CodedSession.Mode() == codeform.SessionEdit {
+					footerHint = "Select an option pill and type a new letter to rebind"
+				}
+				codeform.Draw(d.scr.Core(), screen.Rect{
+					X: d.view.X + rel.X,
+					Y: sy,
+					W: rel.W,
+					H: min(gridH, availH),
+				}, v.CodedSession, codeform.DrawStyle{
+					Scope:       "page",
+					MinCardW:    22,
+					MaxCols:     4,
+					ShowFooter:  true,
+					FooterHint:  footerHint,
+					Background:  d.pal.Bg,
+					CardBG:      d.pal.Surface,
+					FocusedLive: focused,
+				}, d.pal)
 			}
 		}
 	}

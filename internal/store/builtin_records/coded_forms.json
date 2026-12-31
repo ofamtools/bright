@@ -1,0 +1,215 @@
+{
+  "nouns": [
+    {
+      "kind": "coded_form",
+      "labelProp": "title",
+      "plural": "Coded Forms",
+      "icon": "⌨",
+      "color": "violet",
+      "description": "Configurable prefix-free single-key and chorded forms for the Omni-Composer and inline #form:codes shorthand.",
+      "columns": ["title", "triggers", "targetKind", "compositionMode", "conflictMode", "autoInfer"],
+      "properties": [
+        {"name": "title", "type": "string"},
+        {"name": "description", "type": "string"},
+        {
+          "name": "triggers",
+          "type": "json",
+          "label": "Trigger Tags",
+          "description": "Tag names and aliases that open or address this coded form (e.g. [\"config\", \"edit\", \"model\", \"c\"])."
+        },
+        {
+          "name": "targetKind",
+          "type": "ref",
+          "targetKind": "noun",
+          "label": "Target Noun",
+          "description": "Noun record or launch target configured by this coded form."
+        },
+        {
+          "name": "alphabet",
+          "type": "string",
+          "label": "Code Alphabet",
+          "default": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+          "description": "Available single-character code keys (default 52 ASCII letters)."
+        },
+        {
+          "name": "prefixes",
+          "type": "json",
+          "label": "Sacrificed Prefixes",
+          "description": "Letters sacrificed as 2-key prefix leaders (+51 unambiguous options per leader, UTF-8/Vim style)."
+        },
+        {
+          "name": "compositionMode",
+          "type": "enum",
+          "label": "Composition Mode",
+          "options": ["absolute", "staged"],
+          "default": "absolute",
+          "description": "absolute: order-independent codes (hna == nha == ahn). staged: sequential codes per facet."
+        },
+        {
+          "name": "conflictMode",
+          "type": "enum",
+          "label": "Same-Facet Conflict",
+          "options": ["replace", "toggle", "error"],
+          "default": "replace",
+          "description": "replace: latest letter wins (hl -> l). toggle: re-typing clears. error: flag conflict."
+        },
+        {
+          "name": "autoInfer",
+          "type": "bool",
+          "label": "Auto-Infer Parent",
+          "default": true,
+          "description": "Automatically infer an unambiguous required parent facet (e.g. n for neon implies antigravity)."
+        },
+        {
+          "name": "facets",
+          "type": "json",
+          "label": "Facets",
+          "description": "Ordered facet cards rendered in the multi-column keycap grid."
+        },
+        {
+          "name": "options",
+          "type": "json",
+          "label": "Coded Options",
+          "description": "Finite option entries with configurable code letters and requires/excludes/implies constraints."
+        },
+        {"name": "color", "type": "color"},
+        {"name": "icon", "type": "icon"},
+        {"name": "tags", "type": "tags"}
+      ]
+    }
+  ],
+  "ensureRecords": {
+    "coded_form": {
+      "form-model": {
+        "title": "Model & Harness Config",
+        "description": "Configure agent harness, model, reasoning effort, and fast mode with order-independent key codes (e.g. hna == nha == ahn).",
+        "triggers": ["config", "edit", "model", "c"],
+        "targetKind": "profile",
+        "alphabet": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "prefixes": [],
+        "compositionMode": "absolute",
+        "conflictMode": "replace",
+        "autoInfer": true,
+        "color": "violet",
+        "icon": "⌨",
+        "facets": [
+          {"id": "harness", "label": "Harness", "tone": "cyan", "order": 1},
+          {"id": "model", "label": "Model", "tone": "violet", "order": 2},
+          {"id": "effort", "label": "Effort", "tone": "amber", "order": 3},
+          {"id": "fast", "label": "Speed", "tone": "emerald", "order": 4}
+        ],
+        "options": [
+          {"code": "x", "facet": "harness", "value": "codex", "label": "Codex", "tone": "emerald"},
+          {"code": "c", "facet": "harness", "value": "claude", "label": "Claude", "tone": "amber"},
+          {"code": "a", "facet": "harness", "value": "antigravity", "label": "Antigravity", "tone": "violet"},
+          {"code": "p", "facet": "harness", "value": "omp", "label": "OMP", "tone": "cyan"},
+          {"code": "n", "facet": "model", "value": "neon", "label": "Neon", "tone": "violet", "requires": {"harness": ["antigravity"]}},
+          {"code": "o", "facet": "model", "value": "opus", "label": "Opus", "tone": "amber", "requires": {"harness": ["claude"]}},
+          {"code": "s", "facet": "model", "value": "sonnet", "label": "Sonnet", "tone": "sky", "requires": {"harness": ["claude"]}},
+          {"code": "h", "facet": "effort", "value": "high", "label": "High", "tone": "amber"},
+          {"code": "m", "facet": "effort", "value": "medium", "label": "Mid", "tone": "cyan"},
+          {"code": "l", "facet": "effort", "value": "low", "label": "Low", "tone": "emerald"},
+          {"code": "X", "facet": "effort", "value": "max", "label": "Max", "tone": "rose"},
+          {"code": "f", "facet": "fast", "value": "true", "label": "Fast", "tone": "emerald"},
+          {"code": "F", "facet": "fast", "value": "false", "label": "Not-fast", "tone": "muted"}
+        ]
+      },
+      "form-question": {
+        "title": "Question Depth & Model",
+        "description": "Configure #ask question size and optional effort/speed overrides in a few keys.",
+        "triggers": ["askcfg", "question", "q"],
+        "targetKind": "question",
+        "alphabet": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "prefixes": [],
+        "compositionMode": "absolute",
+        "conflictMode": "replace",
+        "autoInfer": true,
+        "color": "amber",
+        "icon": "?",
+        "facets": [
+          {"id": "size", "label": "Size", "tone": "amber", "order": 1},
+          {"id": "effort", "label": "Effort", "tone": "cyan", "order": 2},
+          {"id": "fast", "label": "Speed", "tone": "emerald", "order": 3}
+        ],
+        "options": [
+          {"code": "s", "facet": "size", "value": "small", "label": "Small", "tone": "emerald"},
+          {"code": "m", "facet": "size", "value": "medium", "label": "Medium", "tone": "amber"},
+          {"code": "L", "facet": "size", "value": "large", "label": "Large", "tone": "rose"},
+          {"code": "h", "facet": "effort", "value": "high", "label": "High", "tone": "amber"},
+          {"code": "l", "facet": "effort", "value": "low", "label": "Low", "tone": "emerald"},
+          {"code": "f", "facet": "fast", "value": "true", "label": "Fast", "tone": "emerald"},
+          {"code": "F", "facet": "fast", "value": "false", "label": "Not-fast", "tone": "muted"}
+        ]
+      },
+      "form-task": {
+        "title": "Quick Task Options",
+        "description": "Configure task priority and work queue routing with single-letter codes.",
+        "triggers": ["taskcfg", "task", "t"],
+        "targetKind": "task",
+        "alphabet": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "prefixes": [],
+        "compositionMode": "absolute",
+        "conflictMode": "replace",
+        "autoInfer": true,
+        "color": "emerald",
+        "icon": "☑",
+        "facets": [
+          {"id": "priority", "label": "Priority", "tone": "rose", "order": 1},
+          {"id": "queue", "label": "Queue", "tone": "violet", "order": 2}
+        ],
+        "options": [
+          {"code": "u", "facet": "priority", "value": "p0", "label": "P0 Urgent", "tone": "rose"},
+          {"code": "h", "facet": "priority", "value": "p1", "label": "P1 High", "tone": "amber"},
+          {"code": "m", "facet": "priority", "value": "p2", "label": "P2 Normal", "tone": "cyan"},
+          {"code": "l", "facet": "priority", "value": "p3", "label": "P3 Low", "tone": "muted"},
+          {"code": "r", "facet": "queue", "value": "queue:ready", "label": "Ready", "tone": "emerald"},
+          {"code": "i", "facet": "queue", "value": "queue:idle", "label": "Idle", "tone": "violet"}
+        ]
+      }
+    }
+  },
+  "records": {
+    "tag": {
+      "tag-config": {
+        "color": "violet",
+        "description": "Switches the Omni-Composer to single-line Coded Form mode with live keycap cards below (alias: #edit).",
+        "name": "config",
+        "strip": true
+      },
+      "tag-edit": {
+        "color": "amber",
+        "description": "Switches the Omni-Composer to Coded Form mode for entering or rebinding option codes (alias: #config).",
+        "name": "edit",
+        "strip": true
+      }
+    }
+  },
+  "settings": {
+    "ui.dashboard_omni_coded_forms": {
+      "category": "layout",
+      "description": "Allow #config and #edit in the Dashboard Omni-Composer to collapse the composer into a single-line coded input with a multi-column keycap card grid underneath, and resolve unambiguous inline #form:codes shorthands. Off: keep the standard multi-line Omni-Composer.",
+      "pages": ["dashboard"],
+      "title": "Dashboard Omni-Composer Coded Forms",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.coded_forms_auto_infer": {
+      "category": "input",
+      "description": "Automatically infer unambiguous required parent options in coded forms (for example, typing n for Neon infers Antigravity). Off: require each facet code to be typed explicitly.",
+      "pages": ["dashboard"],
+      "title": "Coded Forms Auto-Infer Parent Facet",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.coded_forms_match_margin": {
+      "category": "input",
+      "description": "Minimum weighted score margin required over the runner-up form for inline #form:codes shorthand to auto-resolve unambiguously.",
+      "min": 1,
+      "max": 500,
+      "pages": ["dashboard"],
+      "title": "Coded Forms Inline Match Unambiguity Margin",
+      "value": 50,
+      "valueType": "int"
+    }
+  }
+}

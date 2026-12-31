@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/dashboard/sheet"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-tui/codeform"
 )
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
@@ -54,6 +55,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Click:
 		return p.click(in, s)
 	case page.Type:
+		if p.codedFormActive() && p.codedSession.Mode() == codeform.SessionEdit {
+			return p.codedFormType(in.Rune, s)
+		}
 		if ed := p.activeEditor(); ed != nil {
 			ed.TypeRune(in.Rune)
 			if p.composerEditing {
@@ -61,6 +65,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 		}
 	case page.Edit:
+		if handled, eff := p.codedFormEditOp(in.Op, s); handled {
+			return eff
+		}
 		if ed := p.activeEditor(); ed != nil {
 			ed.ApplyReadline(in.Op)
 			if p.composerEditing {
@@ -97,11 +104,16 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.ShowUpdateBadge = s.Flag(domain.DashboardUpdateBadgeSetting, true)
 	p.view.ShowComposer = s.Flag(domain.DashboardOmniComposerSetting, true)
 	p.view.ComposerLines = number(s, domain.DashboardOmniComposerLinesSetting, 4, 1, 12)
+	p.view.CodedFormsEnabled = s.Flag(domain.DashboardOmniCodedFormsSetting, true)
 	p.view.VisibleSections = settingString(s, domain.DashboardVisibleSectionsSetting)
 	p.view.SectionOrder = settingString(s, domain.DashboardSectionOrderSetting)
 	if !p.view.ShowComposer {
 		p.view.OnComposer = false
 		p.composerEditing = false
+		p.codedSession, p.codedFormID, p.codedPrefix = nil, "", ""
+	}
+	if !p.view.CodedFormsEnabled {
+		p.codedSession, p.codedFormID, p.codedPrefix = nil, "", ""
 	}
 	p.expandEnabled = p.expandedCardEnabled(s)
 	p.view.Expandable = p.expandEnabled
@@ -300,6 +312,11 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return p.open(row)
 	case "compose":
 		return p.enterComposer()
+	case "codeform_toggle_mode":
+		if p.codedFormActive() {
+			p.codedSession.ToggleMode()
+		}
+		return nil
 	case "open":
 		p.closeExpandedCard()
 		if p.view.OnUpdate && p.view.HasUpdateButton() {
@@ -513,7 +530,12 @@ func (p *Page) add(s page.Snapshot) []page.Effect {
 
 func (p *Page) leave() []page.Effect {
 	if p.composerEditing {
+		if p.codedFormActive() && p.codedSession.Mode() == codeform.SessionEdit {
+			p.codedSession.SetMode(codeform.SessionUse)
+			return nil
+		}
 		p.composerEditing = false
+		p.codedSession, p.codedFormID, p.codedPrefix = nil, "", ""
 		return []page.Effect{page.Mode{}}
 	}
 	p.edit, p.view.DraftIn = nil, ""
@@ -607,8 +629,12 @@ func retry(row board.Row, s page.Snapshot) []page.Effect {
 // click has the zones that the page draws. The last one drawn wins, so a chip wins over its card.
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	var out []page.Effect
-	if (p.edit != nil || p.composerEditing) && in.Kind != sheet.ZoneComposer {
+	isCodedZone := in.Kind == sheet.ZoneCodedOption || in.Kind == sheet.ZoneCodedMode || in.Kind == sheet.ZoneCodedPrefix
+	if (p.edit != nil || p.composerEditing) && in.Kind != sheet.ZoneComposer && !isCodedZone {
 		out = p.leave()
+	}
+	if isCodedZone {
+		return p.codedFormClick(in, s)
 	}
 	if in.Kind == sheet.ZoneRow || in.Kind == sheet.ZoneTick || in.Kind == sheet.ZoneFold {
 		if at, ok := p.view.SectionOf(in.ID); ok {

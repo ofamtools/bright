@@ -150,7 +150,8 @@ func (a *App) rankedReplyPanes() []omniReplyPane {
 }
 
 // omniReplyPaneCandidates builds #re:<agent> autocomplete completions preserving strict
-// most-recently-replied-to-oldest order.
+// most-recently-replied-to-oldest order, displaying human-readable pane titles (never raw
+// pane IDs as the primary label) and filtering on pane title/name, slug, harness, and model.
 func (a *App) omniReplyPaneCandidates(query string) []prefixItem {
 	panes := a.rankedReplyPanes()
 	if len(panes) == 0 {
@@ -158,23 +159,39 @@ func (a *App) omniReplyPaneCandidates(query string) []prefixItem {
 	}
 	q := strings.TrimSpace(query)
 	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "fuzzy"), q)
+	qLow := strings.ToLower(q)
 	now := a.frameTime()
 	if now.IsZero() {
 		now = time.Now()
 	}
 
+	// Detect duplicate slugs so unique titles insert clean `#re:<slug>` tokens while colliding
+	// titles disambiguate cleanly without forcing raw IDs onto unique panes.
+	slugCounts := make(map[string]int, len(panes))
+	for _, p := range panes {
+		if p.slug != "" {
+			slugCounts[p.slug]++
+		}
+	}
+
 	items := make([]prefixItem, 0, min(len(panes), 30))
 	for _, p := range panes {
 		if !matcher.IsEmpty() {
-			hay := p.id + " " + p.title + " " + p.slug + " " + p.harness + " " + p.model
-			if _, ok := matcher.MatchFields(p.id, p.title, hay); !ok {
+			hay := p.title + " " + p.slug + " " + p.harness + " " + p.model + " " + p.id
+			_, ok := matcher.MatchFields(p.title, p.slug, hay)
+			if !ok && len([]rune(qLow)) >= 2 {
+				ok = replyHasAllLetters(qLow, strings.ToLower(p.title+" "+p.slug))
+			}
+			if !ok {
 				continue
 			}
 		}
-		var detailParts []string
-		if p.title != "" && p.title != p.id {
-			detailParts = append(detailParts, p.title)
+		insertTarget := p.slug
+		if insertTarget == "" || slugCounts[insertTarget] > 1 {
+			insertTarget = p.id
 		}
+		displayTitle := cmp.Or(strings.TrimSpace(p.title), p.id)
+		var detailParts []string
 		if p.model != "" {
 			detailParts = append(detailParts, p.model)
 		}
@@ -183,13 +200,16 @@ func (a *App) omniReplyPaneCandidates(query string) []prefixItem {
 				detailParts = append(detailParts, age)
 			}
 		}
+		if slugCounts[p.slug] > 1 || displayTitle == p.id {
+			detailParts = append(detailParts, p.id)
+		}
 		color := "cyan"
 		if p.alive {
 			color = "emerald"
 		}
 		items = append(items, prefixItem{
-			label:  domain.ReplyTagPrefix + p.id,
-			insert: domain.ReplyTagPrefix + p.id,
+			label:  displayTitle,
+			insert: domain.ReplyTagPrefix + insertTarget,
 			badge:  cmp.Or(p.harness, "agent"),
 			detail: truncateTitle(strings.Join(detailParts, " · "), 58),
 			color:  color,
@@ -199,6 +219,23 @@ func (a *App) omniReplyPaneCandidates(query string) []prefixItem {
 		}
 	}
 	return items
+}
+
+func replyHasAllLetters(needle, hay string) bool {
+	counts := make(map[rune]int, len(hay))
+	for _, r := range hay {
+		counts[r]++
+	}
+	for _, r := range needle {
+		if unicode.IsSpace(r) {
+			continue
+		}
+		if counts[r] <= 0 {
+			return false
+		}
+		counts[r]--
+	}
+	return true
 }
 
 func (a *App) resolveOmniReplyPane(target string) (omniReplyPane, bool) {

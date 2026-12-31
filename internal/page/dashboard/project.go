@@ -16,9 +16,9 @@ import (
 
 // The nouns that the lists read. What the dots read is stamped apart, by the board itself.
 var readNouns = append([]string{"agent_task", "turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
-	"link", "pr", "document", "prompt", "page", "topic", "noun", "scope", "checklist", "checklist_item", "tag"}, page.ProjectNouns...)
+	"link", "pr", "document", "prompt", "page", "topic", "noun", "scope", "checklist", "checklist_item", "tag", domain.CodedFormKind}, page.ProjectNouns...)
 
-var readSettings = []string{"ui.dashboard_*", "ui.checklists_*", "ui.tasks_done_strikethrough", "ui.tasks_focus_plain_title", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, domain.ChromeKeyHintsSetting, "scope.active"}
+var readSettings = []string{"ui.dashboard_*", "ui.coded_forms_*", "ui.checklists_*", "ui.tasks_done_strikethrough", "ui.tasks_focus_plain_title", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, domain.ChromeKeyHintsSetting, "scope.active"}
 
 const frame = 16 * time.Millisecond
 

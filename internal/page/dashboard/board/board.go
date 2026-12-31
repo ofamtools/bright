@@ -8,6 +8,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/o-tui/codeform"
 )
 
 // The lists of the Dashboard.
@@ -95,6 +96,7 @@ type Board struct {
 	Gauges      []Gauge
 	ActiveFlows []ActiveFlow
 	TagPrograms []domain.TagProgram
+	CodedForms  []codeform.Spec
 	Sections    []Section
 	DotNouns    []string
 	DotStamp    int64

@@ -145,6 +145,10 @@ func (a *App) syncInputPrefixPopup() {
 		a.prefixes.close()
 		return
 	}
+	if tgt.label() == "dashboard" && a.dashboardCodedFormActive() {
+		a.prefixes.close()
+		return
+	}
 	m, found := tgt.tokenPrefixBeforeCaret()
 	if !found {
 		a.prefixes.clearDismissed()
