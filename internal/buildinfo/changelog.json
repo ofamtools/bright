@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.358",
+  "date": "2026-12-31",
+  "summary": "SSOT Wave 2C: agents + 15 small hosted pages (-67 pageKeys, -1 enter)",
+  "changes": [
+    {
+      "text": "SSOT Wave 2C: agents + 15 small hosted pages (-67 pageKeys, -1 enter)",
+      "look": "Migrates normal-mode pageKeys & enter handlers across agents and 15 small hosted pages into minor.page.* bindings in JSON (5 files zeroed)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.357",
   "date": "2026-12-31",
   "summary": "SSOT Wave 2B: today/dashboard/show/pipelines/prs/data/extpage/diff (-67 pageKeys, -10 enter)",

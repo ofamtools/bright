@@ -1,4 +1,66 @@
 [
+{"version":"v0.3.358","since":"v0.3.357",
+"keys":[
+{"what":"new","now":{"id":"bind.agents.nested_down","title":"enter stage","action":"ui.page.command","key":"j","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==tabbar"}}
+,{"what":"new","now":{"id":"bind.agents.nested_down_arrow","title":"enter stage","action":"ui.page.command","key":"down","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==tabbar"}}
+,{"what":"new","now":{"id":"bind.agents.nested_left","title":"left","action":"ui.page.command","key":"h","mode":"minor.page.agents","when":"nestedNav==true && canLeft==true"}}
+,{"what":"new","now":{"id":"bind.agents.nested_left_arrow","title":"left","action":"ui.page.command","key":"left","mode":"minor.page.agents","when":"nestedNav==true && canLeft==true"}}
+,{"what":"new","now":{"id":"bind.agents.nested_right","title":"right","action":"ui.page.command","key":"l","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus!=stage"}}
+,{"what":"new","now":{"id":"bind.agents.nested_right_arrow","title":"right","action":"ui.page.command","key":"right","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus!=stage"}}
+,{"what":"new","now":{"id":"bind.agents.nested_up","title":"stage tabs","action":"ui.page.command","key":"k","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==stage && stageAtTop==true"}}
+,{"what":"new","now":{"id":"bind.agents.nested_up_arrow","title":"stage tabs","action":"ui.page.command","key":"up","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==stage && stageAtTop==true"}}
+,{"what":"new","now":{"id":"bind.agents.noise_free_scroll_down","title":"scroll output down","action":"ui.page.command","key":"J","mode":"minor.page.agents","when":"focus==terminals && noiseFree==true"}}
+,{"what":"new","now":{"id":"bind.agents.noise_free_scroll_up","title":"scroll output up","action":"ui.page.command","key":"K","mode":"minor.page.agents","when":"focus==terminals && noiseFree==true"}}
+,{"what":"new","now":{"id":"bind.agents.overview_down","title":"scroll overview down","action":"ui.page.command","key":"J","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==stage && stageTab==overview"}}
+,{"what":"new","now":{"id":"bind.agents.overview_up","title":"scroll overview up","action":"ui.page.command","key":"K","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==stage && stageTab==overview"}}
+,{"what":"new","now":{"id":"bind.agents.pane_swap_next","title":"move pane right","action":"ui.page.command","key":">","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true && pipelineSlot!=true"}}
+,{"what":"new","now":{"id":"bind.agents.pane_swap_next_alt_l","title":"move pane right","action":"ui.page.command","key":"alt+l","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true"}}
+,{"what":"new","now":{"id":"bind.agents.pane_swap_next_alt_right","title":"move pane right","action":"ui.page.command","key":"alt+right","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true"}}
+,{"what":"new","now":{"id":"bind.agents.pane_swap_prev","title":"move pane left","action":"ui.page.command","key":"<","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true && pipelineSlot!=true"}}
+,{"what":"new","now":{"id":"bind.agents.pane_swap_prev_alt_h","title":"move pane left","action":"ui.page.command","key":"alt+h","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true"}}
+,{"what":"new","now":{"id":"bind.agents.pane_swap_prev_alt_left","title":"move pane left","action":"ui.page.command","key":"alt+left","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true"}}
+,{"what":"new","now":{"id":"bind.agents.spawn_terminal","title":"new terminal","action":"ui.page.command","key":"enter","mode":"minor.page.agents","when":"emptySlot==true"}}
+,{"what":"new","now":{"id":"bind.agents.stage_next","title":"next stage","action":"ui.page.command","key":">","mode":"minor.page.agents","when":"focus==terminals && pipelineSlot==true"}}
+,{"what":"new","now":{"id":"bind.agents.stage_prev","title":"previous stage","action":"ui.page.command","key":"<","mode":"minor.page.agents","when":"focus==terminals && pipelineSlot==true"}}
+,{"what":"new","now":{"id":"bind.agents.stage_tab_next","title":"next stage tab","action":"ui.page.command","key":"tab","mode":"minor.page.agents","when":"nestedNav==true"}}
+,{"what":"new","now":{"id":"bind.agents.stage_tab_prev","title":"previous stage tab","action":"ui.page.command","key":"backtab","mode":"minor.page.agents","when":"nestedNav==true"}}
+,{"what":"new","now":{"id":"bind.agents.toggle_noise_free","title":"noise-free view","action":"ui.page.command","key":"N","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true"}}
+,{"what":"new","now":{"id":"bind.agents.toggle_side_dock","title":"toggle dock","action":"ui.page.command","key":"D","mode":"minor.page.agents","when":"focus!=sidebar"}}
+,{"what":"new","now":{"id":"bind.agents.toggle_side_dock_scope","title":"dock scope","action":"ui.page.command","key":"alt+d","mode":"minor.page.agents","when":"focus!=sidebar"}}
+,{"what":"new","now":{"id":"bind.audio.media_prev_b","title":"previous track","action":"ui.page.command","key":"b","mode":"minor.page.audio","when":"part==media"}}
+,{"what":"new","now":{"id":"bind.branches.last_large","title":"previous branch jump","action":"ui.page.command","key":"b","mode":"minor.page.branches","when":"graph && !waiting"}}
+,{"what":"new","now":{"id":"bind.branches.next_large","title":"next branch jump","action":"ui.page.command","key":"w","mode":"minor.page.branches","when":"graph && !waiting"}}
+,{"what":"new","now":{"id":"bind.flat_branches.local","title":"local only","action":"ui.page.command","key":"L","mode":"minor.page.flat_branches"}}
+,{"what":"new","now":{"id":"bind.flat_branches.only_reads","title":"read only","action":"ui.page.command","key":"d","mode":"minor.page.flat_branches"}}
+,{"what":"new","now":{"id":"bind.nouns.add_wish","title":"add wish","action":"ui.page.command","key":"w","mode":"minor.page.nouns"}}
+,{"what":"new","now":{"id":"bind.nouns.rebind","title":"rebind","action":"ui.page.command","key":"b","mode":"minor.page.nouns","when":"side==content && stop==actions"}}
+,{"what":"new","now":{"id":"bind.pages.down","title":"down","action":"ui.page.command","key":"j","mode":"minor.page.pages"}}
+,{"what":"new","now":{"id":"bind.pages.down_arrow","title":"down","action":"ui.page.command","key":"down","mode":"minor.page.pages"}}
+,{"what":"new","now":{"id":"bind.pages.edit","title":"edit page","action":"ui.page.command","key":"e","mode":"minor.page.pages"}}
+,{"what":"new","now":{"id":"bind.pages.hide","title":"hide","action":"ui.page.command","key":"d","mode":"minor.page.pages"}}
+,{"what":"new","now":{"id":"bind.pages.new","title":"new page","action":"ui.page.command","key":"n","mode":"minor.page.pages"}}
+,{"what":"new","now":{"id":"bind.pages.pin","title":"pin","action":"ui.page.command","key":"p","mode":"minor.page.pages"}}
+,{"what":"new","now":{"id":"bind.pages.up","title":"up","action":"ui.page.command","key":"k","mode":"minor.page.pages"}}
+,{"what":"new","now":{"id":"bind.pages.up_arrow","title":"up","action":"ui.page.command","key":"up","mode":"minor.page.pages"}}
+,{"what":"new","now":{"id":"bind.project_review.set_cwd","title":"set cwd","action":"ui.page.command","key":"C","mode":"minor.page.project_review","when":"focusedDir"}}
+,{"what":"new","now":{"id":"bind.project_review.toggle_dir","title":"toggle base dir","action":"ui.page.command","key":"b","mode":"minor.page.project_review","when":"focusedDir"}}
+,{"what":"new","now":{"id":"bind.prompts.edit","title":"edit prompt","action":"ui.page.command","key":"e","mode":"minor.page.prompts"}}
+,{"what":"new","now":{"id":"bind.prompts.new","title":"new prompt","action":"ui.page.command","key":"n","mode":"minor.page.prompts"}}
+,{"what":"new","now":{"id":"bind.qa_review.create","title":"new item","action":"ui.page.command","key":"n","mode":"minor.page.qa_review"}}
+,{"what":"new","now":{"id":"bind.qa_review.delete","title":"delete","action":"ui.page.command","key":"d","mode":"minor.page.qa_review"}}
+,{"what":"new","now":{"id":"bind.qa_review.edit","title":"edit","action":"ui.page.command","key":"e","mode":"minor.page.qa_review"}}
+,{"what":"new","now":{"id":"bind.queues.give_back","title":"give back","action":"ui.page.command","key":"b","mode":"minor.page.queues","when":"on==queue_entry"}}
+,{"what":"new","now":{"id":"bind.release.broken","title":"broken","action":"ui.page.command","key":"b","mode":"minor.page.release","when":"on==change || on==thing"}}
+,{"what":"new","now":{"id":"bind.release.give_back","title":"give back","action":"ui.page.command","key":"b","mode":"minor.page.release","when":"on==branch && back==true"}}
+,{"what":"new","now":{"id":"bind.release.works","title":"works","action":"ui.page.command","key":"w","mode":"minor.page.release","when":"on==change"}}
+,{"what":"new","now":{"id":"bind.repos.only_reads","title":"read only","action":"ui.page.command","key":"d","mode":"minor.page.repos"}}
+,{"what":"new","now":{"id":"bind.sandbox.rebind","title":"rebind","action":"ui.page.command","key":"b","mode":"minor.page.sandbox","when":"sandboxMode==browse"}}
+,{"what":"new","now":{"id":"bind.undo_tree.last_large","title":"previous jump","action":"ui.page.command","key":"b","mode":"minor.page.undo_tree","when":"graph==true"}}
+,{"what":"new","now":{"id":"bind.whatsnew.broken","title":"broken","action":"ui.page.command","key":"b","mode":"minor.page.whatsnew"}}
+,{"what":"new","now":{"id":"bind.whatsnew.new","title":"mark new","action":"ui.page.command","key":"u","mode":"minor.page.whatsnew"}}
+,{"what":"new","now":{"id":"bind.whatsnew.works","title":"works","action":"ui.page.command","key":"w","mode":"minor.page.whatsnew"}}
+,{"what":"new","now":{"id":"bind.worktrees.only_reads","title":"read only","action":"ui.page.command","key":"d","mode":"minor.page.worktrees"}}
+]},
 {"version":"v0.3.357","since":"v0.3.356",
 "keys":[
 {"what":"new","now":{"id":"bind.dashboard.checklist.fold","title":"toggle fold","action":"ui.page.command","key":"space","mode":"minor.page.dashboard.checklist","when":"dashItem==true"}}

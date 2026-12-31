@@ -1,4 +1,4 @@
-{"version":"v0.3.357",
+{"version":"v0.3.358",
 "keys":[
 {"id":"bind.activity.back","title":"previous category","action":"ui.page.command","key":"backtab","mode":"minor.page.activity"}
 ,{"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
@@ -13,6 +13,32 @@
 ,{"id":"bind.agent_tasks.scroll_down","title":"scroll down","action":"ui.page.command","key":"J","mode":"minor.page.agent_tasks"}
 ,{"id":"bind.agent_tasks.scroll_up","title":"scroll up","action":"ui.page.command","key":"K","mode":"minor.page.agent_tasks"}
 ,{"id":"bind.agent_tasks.sort","title":"sort","action":"ui.page.command","key":"s","mode":"minor.page.agent_tasks"}
+,{"id":"bind.agents.nested_down","title":"enter stage","action":"ui.page.command","key":"j","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==tabbar"}
+,{"id":"bind.agents.nested_down_arrow","title":"enter stage","action":"ui.page.command","key":"down","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==tabbar"}
+,{"id":"bind.agents.nested_left","title":"left","action":"ui.page.command","key":"h","mode":"minor.page.agents","when":"nestedNav==true && canLeft==true"}
+,{"id":"bind.agents.nested_left_arrow","title":"left","action":"ui.page.command","key":"left","mode":"minor.page.agents","when":"nestedNav==true && canLeft==true"}
+,{"id":"bind.agents.nested_right","title":"right","action":"ui.page.command","key":"l","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus!=stage"}
+,{"id":"bind.agents.nested_right_arrow","title":"right","action":"ui.page.command","key":"right","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus!=stage"}
+,{"id":"bind.agents.nested_up","title":"stage tabs","action":"ui.page.command","key":"k","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==stage && stageAtTop==true"}
+,{"id":"bind.agents.nested_up_arrow","title":"stage tabs","action":"ui.page.command","key":"up","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==stage && stageAtTop==true"}
+,{"id":"bind.agents.noise_free_scroll_down","title":"scroll output down","action":"ui.page.command","key":"J","mode":"minor.page.agents","when":"focus==terminals && noiseFree==true"}
+,{"id":"bind.agents.noise_free_scroll_up","title":"scroll output up","action":"ui.page.command","key":"K","mode":"minor.page.agents","when":"focus==terminals && noiseFree==true"}
+,{"id":"bind.agents.overview_down","title":"scroll overview down","action":"ui.page.command","key":"J","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==stage && stageTab==overview"}
+,{"id":"bind.agents.overview_up","title":"scroll overview up","action":"ui.page.command","key":"K","mode":"minor.page.agents","when":"nestedNav==true && nestedFocus==stage && stageTab==overview"}
+,{"id":"bind.agents.pane_swap_next","title":"move pane right","action":"ui.page.command","key":">","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true && pipelineSlot!=true"}
+,{"id":"bind.agents.pane_swap_next_alt_l","title":"move pane right","action":"ui.page.command","key":"alt+l","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true"}
+,{"id":"bind.agents.pane_swap_next_alt_right","title":"move pane right","action":"ui.page.command","key":"alt+right","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true"}
+,{"id":"bind.agents.pane_swap_prev","title":"move pane left","action":"ui.page.command","key":"<","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true && pipelineSlot!=true"}
+,{"id":"bind.agents.pane_swap_prev_alt_h","title":"move pane left","action":"ui.page.command","key":"alt+h","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true"}
+,{"id":"bind.agents.pane_swap_prev_alt_left","title":"move pane left","action":"ui.page.command","key":"alt+left","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true"}
+,{"id":"bind.agents.spawn_terminal","title":"new terminal","action":"ui.page.command","key":"enter","mode":"minor.page.agents","when":"emptySlot==true"}
+,{"id":"bind.agents.stage_next","title":"next stage","action":"ui.page.command","key":">","mode":"minor.page.agents","when":"focus==terminals && pipelineSlot==true"}
+,{"id":"bind.agents.stage_prev","title":"previous stage","action":"ui.page.command","key":"<","mode":"minor.page.agents","when":"focus==terminals && pipelineSlot==true"}
+,{"id":"bind.agents.stage_tab_next","title":"next stage tab","action":"ui.page.command","key":"tab","mode":"minor.page.agents","when":"nestedNav==true"}
+,{"id":"bind.agents.stage_tab_prev","title":"previous stage tab","action":"ui.page.command","key":"backtab","mode":"minor.page.agents","when":"nestedNav==true"}
+,{"id":"bind.agents.toggle_noise_free","title":"noise-free view","action":"ui.page.command","key":"N","mode":"minor.page.agents","when":"focus==terminals && emptySlot!=true"}
+,{"id":"bind.agents.toggle_side_dock","title":"toggle dock","action":"ui.page.command","key":"D","mode":"minor.page.agents","when":"focus!=sidebar"}
+,{"id":"bind.agents.toggle_side_dock_scope","title":"dock scope","action":"ui.page.command","key":"alt+d","mode":"minor.page.agents","when":"focus!=sidebar"}
 ,{"id":"bind.audio.activate_device","title":"use device","action":"ui.page.command","key":"enter","mode":"minor.page.audio","when":"side==rows && part==output || side==rows && part==input"}
 ,{"id":"bind.audio.archive_dictation","title":"archive dictation","action":"ui.page.command","key":"x","mode":"minor.page.audio","when":"side==rows && part==bank"}
 ,{"id":"bind.audio.dictate","title":"dictate","action":"ui.page.command","key":"d","mode":"minor.page.audio","when":"side==parts || side==rows"}
@@ -22,6 +48,7 @@
 ,{"id":"bind.audio.in_arrow","title":"to the list","action":"ui.page.command","key":"right","mode":"minor.page.audio","when":"side==parts || side==rows"}
 ,{"id":"bind.audio.media_next","title":"next track","action":"ui.page.command","key":"n","mode":"minor.page.audio","when":"part==media && !finding"}
 ,{"id":"bind.audio.media_prev","title":"previous track","action":"ui.page.command","key":"N","mode":"minor.page.audio","when":"part==media && !finding"}
+,{"id":"bind.audio.media_prev_b","title":"previous track","action":"ui.page.command","key":"b","mode":"minor.page.audio","when":"part==media"}
 ,{"id":"bind.audio.media_stop","title":"stop","action":"ui.page.command","key":"s","mode":"minor.page.audio","when":"part==media"}
 ,{"id":"bind.audio.open_dictation","title":"open dictation","action":"ui.page.command","key":"enter","mode":"minor.page.audio","when":"side==rows && part==bank"}
 ,{"id":"bind.audio.out","title":"to the parts","action":"ui.page.command","key":"h","mode":"minor.page.audio","when":"side==parts || side==rows"}
@@ -55,12 +82,14 @@
 ,{"id":"bind.branches.half_right","title":"half right","action":"ui.page.command","key":"ctrl+d","mode":"minor.page.branches","when":"graph && !locked"}
 ,{"id":"bind.branches.last","title":"newest commit","action":"ui.page.command","key":"$","mode":"minor.page.branches","when":"graph && !locked"}
 ,{"id":"bind.branches.last_end","title":"newest commit","action":"ui.page.command","key":"end","mode":"minor.page.branches","when":"graph && !locked"}
+,{"id":"bind.branches.last_large","title":"previous branch jump","action":"ui.page.command","key":"b","mode":"minor.page.branches","when":"graph && !waiting"}
 ,{"id":"bind.branches.left","title":"step left","action":"ui.page.command","key":"h","mode":"minor.page.branches","when":"graph && !locked && !waiting"}
 ,{"id":"bind.branches.left_arrow","title":"step left","action":"ui.page.command","key":"left","mode":"minor.page.branches","when":"graph && !locked"}
 ,{"id":"bind.branches.locked_next","title":"other list","action":"ui.page.command","key":"l","mode":"minor.page.branches","when":"locked && !waiting"}
 ,{"id":"bind.branches.locked_next_arrow","title":"other list","action":"ui.page.command","key":"right","mode":"minor.page.branches","when":"locked"}
 ,{"id":"bind.branches.locked_prev","title":"other list","action":"ui.page.command","key":"h","mode":"minor.page.branches","when":"locked && !waiting"}
 ,{"id":"bind.branches.locked_prev_arrow","title":"other list","action":"ui.page.command","key":"left","mode":"minor.page.branches","when":"locked"}
+,{"id":"bind.branches.next_large","title":"next branch jump","action":"ui.page.command","key":"w","mode":"minor.page.branches","when":"graph && !waiting"}
 ,{"id":"bind.branches.only_reads","title":"read only","action":"ui.page.command","key":"d","mode":"minor.page.branches","when":"graph && !waiting"}
 ,{"id":"bind.branches.open","title":"open diff","action":"ui.page.command","key":"enter","mode":"minor.page.branches","when":"graph"}
 ,{"id":"bind.branches.other_pin","title":"other pin","action":"ui.page.command","key":"%","mode":"minor.page.branches","when":"graph"}
@@ -251,7 +280,9 @@
 ,{"id":"bind.flat_branches.both","title":"local and remote","action":"ui.page.command","key":"B","mode":"minor.page.flat_branches"}
 ,{"id":"bind.flat_branches.compare","title":"compare","action":"ui.page.command","key":"enter","mode":"minor.page.flat_branches"}
 ,{"id":"bind.flat_branches.filter","title":"filter","action":"ui.page.command","key":"f","mode":"minor.page.flat_branches"}
+,{"id":"bind.flat_branches.local","title":"local only","action":"ui.page.command","key":"L","mode":"minor.page.flat_branches"}
 ,{"id":"bind.flat_branches.next_repo","title":"next repo","action":"ui.page.command","key":"tab","mode":"minor.page.flat_branches"}
+,{"id":"bind.flat_branches.only_reads","title":"read only","action":"ui.page.command","key":"d","mode":"minor.page.flat_branches"}
 ,{"id":"bind.flat_branches.previous_repo","title":"previous repo","action":"ui.page.command","key":"backtab","mode":"minor.page.flat_branches"}
 ,{"id":"bind.flat_branches.remote","title":"remote only","action":"ui.page.command","key":"R","mode":"minor.page.flat_branches"}
 ,{"id":"bind.focus.card_down","title":"card below","action":"ui.page.command","key":"j","mode":"minor.page.focus.welcome"}
@@ -368,6 +399,7 @@
 ,{"id":"bind.noise.next","title":"next tab","action":"ui.page.command","key":"tab","mode":"minor.page.noise"}
 ,{"id":"bind.noise.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.noise"}
 ,{"id":"bind.noise.read","title":"read now","action":"ui.page.command","key":"R","mode":"minor.page.noise"}
+,{"id":"bind.nouns.add_wish","title":"add wish","action":"ui.page.command","key":"w","mode":"minor.page.nouns"}
 ,{"id":"bind.nouns.column_left","title":"previous column","action":"ui.page.command","key":"h","mode":"minor.page.nouns","when":"side==content"}
 ,{"id":"bind.nouns.column_left_arrow","title":"previous column","action":"ui.page.command","key":"left","mode":"minor.page.nouns","when":"side==content"}
 ,{"id":"bind.nouns.column_right","title":"next column","action":"ui.page.command","key":"l","mode":"minor.page.nouns","when":"side==content"}
@@ -383,6 +415,7 @@
 ,{"id":"bind.nouns.move_up","title":"previous row","action":"ui.page.command","key":"k","mode":"minor.page.nouns","when":"side==content"}
 ,{"id":"bind.nouns.move_up_arrow","title":"previous row","action":"ui.page.command","key":"up","mode":"minor.page.nouns","when":"side==content"}
 ,{"id":"bind.nouns.open","title":"open or edit","action":"ui.page.command","key":"enter","mode":"minor.page.nouns","when":"side==nouns || side==content"}
+,{"id":"bind.nouns.rebind","title":"rebind","action":"ui.page.command","key":"b","mode":"minor.page.nouns","when":"side==content && stop==actions"}
 ,{"id":"bind.nouns.remove_binding","title":"remove binding","action":"ui.page.command","key":"x","mode":"minor.page.nouns","when":"side==content && stop==actions"}
 ,{"id":"bind.nouns.run_action","title":"run action","action":"ui.page.command","key":"r","mode":"minor.page.nouns","when":"side==content && stop==actions"}
 ,{"id":"bind.nouns.toggle_binding","title":"toggle binding","action":"ui.page.command","key":"space","mode":"minor.page.nouns","when":"side==content && stop==actions"}
@@ -408,11 +441,19 @@
 ,{"id":"bind.page.gQ","title":"my questions","action":"ui.page.goto","key":"g Q","mode":"normal"}
 ,{"id":"bind.page.gq","title":"decisions","action":"ui.page.goto","key":"g q","mode":"normal"}
 ,{"id":"bind.page.topics","title":"topics","action":"ui.page.topics","key":"g I","mode":"normal"}
+,{"id":"bind.pages.down","title":"down","action":"ui.page.command","key":"j","mode":"minor.page.pages"}
+,{"id":"bind.pages.down_arrow","title":"down","action":"ui.page.command","key":"down","mode":"minor.page.pages"}
 ,{"id":"bind.pages.duplicate","title":"duplicate","action":"ui.page.command","key":"D","mode":"minor.page.pages"}
+,{"id":"bind.pages.edit","title":"edit page","action":"ui.page.command","key":"e","mode":"minor.page.pages"}
 ,{"id":"bind.pages.facet","title":"filter","action":"ui.page.command","key":"f","mode":"minor.page.pages"}
+,{"id":"bind.pages.hide","title":"hide","action":"ui.page.command","key":"d","mode":"minor.page.pages"}
 ,{"id":"bind.pages.mark","title":"mark","action":"ui.page.command","key":"space","mode":"minor.page.pages"}
+,{"id":"bind.pages.new","title":"new page","action":"ui.page.command","key":"n","mode":"minor.page.pages"}
 ,{"id":"bind.pages.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.pages"}
+,{"id":"bind.pages.pin","title":"pin","action":"ui.page.command","key":"p","mode":"minor.page.pages"}
 ,{"id":"bind.pages.sort","title":"sort","action":"ui.page.command","key":"s","mode":"minor.page.pages"}
+,{"id":"bind.pages.up","title":"up","action":"ui.page.command","key":"k","mode":"minor.page.pages"}
+,{"id":"bind.pages.up_arrow","title":"up","action":"ui.page.command","key":"up","mode":"minor.page.pages"}
 ,{"id":"bind.pane.attach_a","title":"attach","action":"pane.attach","key":"a","mode":"minor.pane","when":"!dotFocused"}
 ,{"id":"bind.pane.attach_i","title":"attach","action":"pane.attach","key":"i","mode":"minor.pane","when":"!dotFocused"}
 ,{"id":"bind.pane.live.copy_mode","title":"copy mode","action":"pane.copy_mode","key":"ctrl+a [","mode":"minor.pane.live"}
@@ -458,10 +499,14 @@
 ,{"id":"bind.project_review.new_rule","title":"new ignore rule","action":"ui.page.command","key":"n","mode":"minor.page.project_review","when":"tab==rules && !dotFocused && !finding"}
 ,{"id":"bind.project_review.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.project_review","when":"projectBoard==true"}
 ,{"id":"bind.project_review.pin","title":"pin item","action":"ui.page.command","key":"p","mode":"minor.page.project_review","when":"tab==review && !dotFocused || tab==context && !dotFocused || tab==tracked && !dotFocused"}
+,{"id":"bind.project_review.set_cwd","title":"set cwd","action":"ui.page.command","key":"C","mode":"minor.page.project_review","when":"focusedDir"}
 ,{"id":"bind.project_review.tab","title":"next tab","action":"ui.page.command","key":"tab","mode":"minor.page.project_review","when":"projectBoard==true && !dotFocused"}
+,{"id":"bind.project_review.toggle_dir","title":"toggle base dir","action":"ui.page.command","key":"b","mode":"minor.page.project_review","when":"focusedDir"}
 ,{"id":"bind.prompts.back","title":"back","action":"ui.page.command","key":"backspace","mode":"minor.page.prompts"}
 ,{"id":"bind.prompts.create","title":"new prompt","action":"ui.page.command","key":"a","mode":"minor.page.prompts"}
 ,{"id":"bind.prompts.drill","title":"open folder","action":"ui.page.command","key":"space","mode":"minor.page.prompts"}
+,{"id":"bind.prompts.edit","title":"edit prompt","action":"ui.page.command","key":"e","mode":"minor.page.prompts"}
+,{"id":"bind.prompts.new","title":"new prompt","action":"ui.page.command","key":"n","mode":"minor.page.prompts"}
 ,{"id":"bind.prompts.open_folder","title":"open folder","action":"ui.page.command","key":"enter","mode":"minor.page.prompts","when":"!hasFocus"}
 ,{"id":"bind.prompts.preview_down","title":"preview down","action":"ui.page.command","key":"J","mode":"minor.page.prompts"}
 ,{"id":"bind.prompts.preview_up","title":"preview up","action":"ui.page.command","key":"K","mode":"minor.page.prompts"}
@@ -479,6 +524,9 @@
 ,{"id":"bind.pull.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.pull"}
 ,{"id":"bind.pull.read","title":"read again","action":"ui.page.command","key":"R","mode":"minor.page.pull"}
 ,{"id":"bind.qa_review.approve","title":"approve","action":"ui.page.command","key":"a","mode":"minor.page.qa_review"}
+,{"id":"bind.qa_review.create","title":"new item","action":"ui.page.command","key":"n","mode":"minor.page.qa_review"}
+,{"id":"bind.qa_review.delete","title":"delete","action":"ui.page.command","key":"d","mode":"minor.page.qa_review"}
+,{"id":"bind.qa_review.edit","title":"edit","action":"ui.page.command","key":"e","mode":"minor.page.qa_review"}
 ,{"id":"bind.qa_review.filter","title":"filter","action":"ui.page.command","key":"tab","mode":"minor.page.qa_review"}
 ,{"id":"bind.qa_review.needs_changes","title":"needs changes","action":"ui.page.command","key":"c","mode":"minor.page.qa_review"}
 ,{"id":"bind.qa_review.open","title":"open screen","action":"ui.page.command","key":"enter","mode":"minor.page.qa_review"}
@@ -536,6 +584,7 @@
 ,{"id":"bind.questions_before.submit_space","title":"submit answers","action":"ui.page.command","key":"space","mode":"minor.page.questions_before.submit"}
 ,{"id":"bind.queues.close_entry","title":"close entry","action":"ui.page.command","key":"x","mode":"minor.page.queues","when":"on==queue_entry && !dotFocused"}
 ,{"id":"bind.queues.diff","title":"diff","action":"ui.page.command","key":"d","mode":"minor.page.queues","when":"on==queue_entry && !dotFocused"}
+,{"id":"bind.queues.give_back","title":"give back","action":"ui.page.command","key":"b","mode":"minor.page.queues","when":"on==queue_entry"}
 ,{"id":"bind.queues.hand_in_again","title":"hand in again","action":"ui.page.command","key":"n","mode":"minor.page.queues","when":"on==queue_entry && !dotFocused"}
 ,{"id":"bind.queues.hold","title":"hold or go on","action":"ui.page.command","key":"H","mode":"minor.page.queues","when":"view==queue && !dotFocused"}
 ,{"id":"bind.queues.next_queue","title":"next queue","action":"ui.page.command","key":"tab","mode":"minor.page.queues","when":"view==queue && !dotFocused"}
@@ -545,11 +594,14 @@
 ,{"id":"bind.register.insert","title":"insert register","action":"register.pick","key":"ctrl+r","mode":"insert","when":"!filterByMode"}
 ,{"id":"bind.register.pick.picker","title":"registers","action":"register.pick","key":"g \"","mode":"picker"}
 ,{"id":"bind.release.agent","title":"open agent","action":"ui.page.command","key":"v","mode":"minor.page.release","when":"atWork==true && !dotFocused"}
+,{"id":"bind.release.broken","title":"broken","action":"ui.page.command","key":"b","mode":"minor.page.release","when":"on==change || on==thing"}
+,{"id":"bind.release.give_back","title":"give back","action":"ui.page.command","key":"b","mode":"minor.page.release","when":"on==branch && back==true"}
 ,{"id":"bind.release.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.release"}
 ,{"id":"bind.release.run","title":"run","action":"ui.page.command","key":"r","mode":"minor.page.release","when":"on==thing && !dotFocused"}
 ,{"id":"bind.release.setting","title":"its setting","action":"ui.page.command","key":"S","mode":"minor.page.release","when":"on==change && !dotFocused || on==thing && !dotFocused"}
 ,{"id":"bind.release.toggle","title":"toggle","action":"ui.page.command","key":"space","mode":"minor.page.release","when":"on==thing && !dotFocused || on==more && !dotFocused"}
 ,{"id":"bind.release.try","title":"try it","action":"ui.page.command","key":"t y","mode":"minor.page.release","when":"on==change && !dotFocused"}
+,{"id":"bind.release.works","title":"works","action":"ui.page.command","key":"w","mode":"minor.page.release","when":"on==change"}
 ,{"id":"bind.release_timing.filter","title":"next filter","action":"ui.page.command","key":"f","mode":"minor.page.release_timing"}
 ,{"id":"bind.release_timing.open_record","title":"open record","action":"ui.page.command","key":"o","mode":"minor.page.release_timing"}
 ,{"id":"bind.release_timing.open_run","title":"open run","action":"ui.page.command","key":"r","mode":"minor.page.release_timing"}
@@ -586,6 +638,7 @@
 ,{"id":"bind.repos.fold","title":"fold repo","action":"ui.page.command","key":"space","mode":"minor.page.repos"}
 ,{"id":"bind.repos.lane","title":"open its lane","action":"ui.page.command","key":"v","mode":"minor.page.repos"}
 ,{"id":"bind.repos.next_repo","title":"next repo","action":"ui.page.command","key":"tab","mode":"minor.page.repos"}
+,{"id":"bind.repos.only_reads","title":"read only","action":"ui.page.command","key":"d","mode":"minor.page.repos"}
 ,{"id":"bind.repos.previous_repo","title":"previous repo","action":"ui.page.command","key":"backtab","mode":"minor.page.repos"}
 ,{"id":"bind.repos.refresh","title":"read again","action":"ui.page.command","key":"r","mode":"minor.page.repos"}
 ,{"id":"bind.repos.task","title":"open its task","action":"ui.page.command","key":"t k","mode":"minor.page.repos"}
@@ -658,6 +711,7 @@
 ,{"id":"bind.sandbox.grid_up_arrow","title":"key above","action":"ui.page.command","key":"up","mode":"minor.page.sandbox","when":"sandboxMode==browse && keyboxGrid==true"}
 ,{"id":"bind.sandbox.group_next","title":"next group","action":"ui.page.command","key":"l","mode":"minor.page.sandbox","when":"sandboxMode==browse"}
 ,{"id":"bind.sandbox.group_prev","title":"previous group","action":"ui.page.command","key":"h","mode":"minor.page.sandbox","when":"sandboxMode==browse"}
+,{"id":"bind.sandbox.rebind","title":"rebind","action":"ui.page.command","key":"b","mode":"minor.page.sandbox","when":"sandboxMode==browse"}
 ,{"id":"bind.sandbox.reset","title":"reset binding","action":"ui.page.command","key":"R","mode":"minor.page.sandbox","when":"sandboxMode==browse"}
 ,{"id":"bind.sandbox.sim_mode","title":"simulate mode","action":"ui.page.command","key":"m","mode":"minor.page.sandbox","when":"sandboxMode==browse"}
 ,{"id":"bind.sandbox.sim_noun","title":"simulate noun","action":"ui.page.command","key":"n","mode":"minor.page.sandbox","when":"sandboxMode==browse"}
@@ -773,6 +827,7 @@
 ,{"id":"bind.undo_tree.half_right","title":"half right","action":"ui.page.command","key":"ctrl+d","mode":"minor.page.undo_tree","when":"graph==true"}
 ,{"id":"bind.undo_tree.last","title":"last","action":"ui.page.command","key":"$","mode":"minor.page.undo_tree","when":"graph==true"}
 ,{"id":"bind.undo_tree.last_end","title":"last","action":"ui.page.command","key":"end","mode":"minor.page.undo_tree","when":"graph==true"}
+,{"id":"bind.undo_tree.last_large","title":"previous jump","action":"ui.page.command","key":"b","mode":"minor.page.undo_tree","when":"graph==true"}
 ,{"id":"bind.undo_tree.left","title":"left","action":"ui.page.command","key":"h","mode":"minor.page.undo_tree","when":"graph==true"}
 ,{"id":"bind.undo_tree.left_arrow","title":"left","action":"ui.page.command","key":"left","mode":"minor.page.undo_tree","when":"graph==true"}
 ,{"id":"bind.undo_tree.other_pin","title":"other pin","action":"ui.page.command","key":"%","mode":"minor.page.undo_tree"}
@@ -791,18 +846,22 @@
 ,{"id":"bind.usage.refresh_all","title":"refresh all","action":"ui.page.command","key":"R","mode":"minor.page.usage"}
 ,{"id":"bind.usage.sort","title":"sort","action":"ui.page.command","key":"s","mode":"minor.page.usage"}
 ,{"id":"bind.usage.status","title":"filter status","action":"ui.page.command","key":"f","mode":"minor.page.usage"}
+,{"id":"bind.whatsnew.broken","title":"broken","action":"ui.page.command","key":"b","mode":"minor.page.whatsnew"}
 ,{"id":"bind.whatsnew.down","title":"scroll down","action":"ui.page.command","key":"J","mode":"minor.page.whatsnew"}
 ,{"id":"bind.whatsnew.filter","title":"filter","action":"ui.page.command","key":"tab","mode":"minor.page.whatsnew"}
 ,{"id":"bind.whatsnew.mark","title":"tick","action":"ui.page.command","key":"space","mode":"minor.page.whatsnew.open"}
+,{"id":"bind.whatsnew.new","title":"mark new","action":"ui.page.command","key":"u","mode":"minor.page.whatsnew"}
 ,{"id":"bind.whatsnew.open","title":"open","action":"ui.page.command","key":"enter","mode":"minor.page.whatsnew"}
 ,{"id":"bind.whatsnew.run","title":"run","action":"ui.page.command","key":"r","mode":"minor.page.whatsnew.open"}
 ,{"id":"bind.whatsnew.setting","title":"its setting","action":"ui.page.command","key":"S","mode":"minor.page.whatsnew"}
 ,{"id":"bind.whatsnew.try","title":"try it","action":"ui.page.command","key":"t y","mode":"minor.page.whatsnew"}
 ,{"id":"bind.whatsnew.up","title":"scroll up","action":"ui.page.command","key":"K","mode":"minor.page.whatsnew"}
+,{"id":"bind.whatsnew.works","title":"works","action":"ui.page.command","key":"w","mode":"minor.page.whatsnew"}
 ,{"id":"bind.worktrees.agent","title":"open its pane","action":"ui.page.command","key":"a","mode":"minor.page.worktrees"}
 ,{"id":"bind.worktrees.all_removed","title":"show all removed","action":"ui.page.command","key":"o","mode":"minor.page.worktrees"}
 ,{"id":"bind.worktrees.lane","title":"open its lane","action":"ui.page.command","key":"v","mode":"minor.page.worktrees"}
 ,{"id":"bind.worktrees.next_view","title":"next view","action":"ui.page.command","key":"tab","mode":"minor.page.worktrees"}
+,{"id":"bind.worktrees.only_reads","title":"read only","action":"ui.page.command","key":"d","mode":"minor.page.worktrees"}
 ,{"id":"bind.worktrees.previous_view","title":"previous view","action":"ui.page.command","key":"backtab","mode":"minor.page.worktrees"}
 ,{"id":"bind.worktrees.refresh","title":"read again","action":"ui.page.command","key":"r","mode":"minor.page.worktrees"}
 ,{"id":"bind.worktrees.task","title":"open its task","action":"ui.page.command","key":"t k","mode":"minor.page.worktrees"}
