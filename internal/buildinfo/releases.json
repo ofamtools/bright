@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.439","since":"v0.3.438",
+"settings":[
+{"what":"new","now":{"id":"history.capture_ui_transitions","title":"Capture UI Transitions in Action History","value":true}}
+,{"what":"new","now":{"id":"history.tui_min_entries","title":"Protected TUI Action History Floor","value":500}}
+]},
 {"version":"v0.3.438","since":"v0.3.437",
 "keys":[
 {"what":"new","now":{"id":"bind.dashboard.update_toggle","title":"toggle update details","action":"ui.page.command","key":"space","mode":"minor.page.dashboard","when":"dashUpdate==true && !dotFocused"}}

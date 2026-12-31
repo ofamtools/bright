@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.439",
+  "date": "2026-12-31",
+  "summary": "Action History: page/focus/origin context, UI transitions & TUI retention floor",
+  "changes": [
+    {
+      "text": "Action History: page/focus/origin context, UI transitions & TUI retention floor",
+      "look": "Captures page, fromPage, focusedKind, focusedId, and origin across action_history (filterable via history.list and action_history noun), records TUI page switches, tab/page clicks, and substantive pag"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.438",
   "date": "2026-12-31",
   "summary": "Dashboard Update Row: expandable per-version details card & inspector breakdown",

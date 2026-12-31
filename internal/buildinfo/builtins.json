@@ -1,4 +1,4 @@
-{"version":"v0.3.438",
+{"version":"v0.3.439",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1286,6 +1286,7 @@
 ,{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,gemini,antigravity,omp,pi"}
 ,{"id":"helpers.stagger_overlap_sec","title":"Helpers: Seconds Between Overlapping Starts","value":45}
 ,{"id":"helpers.stagger_sec","title":"Helpers: Seconds Between Starts","value":60}
+,{"id":"history.capture_ui_transitions","title":"Capture UI Transitions in Action History","value":true}
 ,{"id":"history.event_retention_days","title":"Event Ledger Retention Days","value":30}
 ,{"id":"history.include_navigation","title":"Include Navigation in Action History","value":false}
 ,{"id":"history.keep_all","title":"Keep Every Change in the History","value":false}
@@ -1295,6 +1296,7 @@
 ,{"id":"history.remove_steps","title":"Remove Old Steps from the History","value":true}
 ,{"id":"history.step_days","title":"Remove Steps Older Than Days","value":4}
 ,{"id":"history.track_actions","title":"Track Action History","value":true}
+,{"id":"history.tui_min_entries","title":"Protected TUI Action History Floor","value":500}
 ,{"id":"housekeeping.default_select_safe","title":"Housekeeping Pre-Select Safe Cleanups","value":true}
 ,{"id":"housekeeping.sample_limit","title":"Housekeeping Sample Limit","value":8}
 ,{"id":"input.chord_timeout_ms","title":"Chord Sequence Timeout (ms)","value":0}
