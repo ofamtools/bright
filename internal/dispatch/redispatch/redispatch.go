@@ -12,6 +12,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/ondone"
 	"ofam.dev/mabuchii/internal/promptbank"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/mabuchii/internal/turns"
@@ -96,11 +97,12 @@ func Summarize(tasks []domain.Record) (string, []string) {
 	return strings.TrimRight(b.String(), "\n"), ids
 }
 
-const defaultTaskStartPrompt = "Work through the current task and all of its subtasks and mark each subtask done via Mabuchii/MCP as you finish it. If this repo has a Mabuchii release queue, do not run test suites or release yourself — commit when code is done and hand off via `mabu queue add --handoff <file>` so Mabuchii handles final code review, combined testing, and releasing:"
+const defaultTaskStartPrompt = "Work through the current task and all of its subtasks and mark each subtask done via Mabuchii/MCP as you finish it:"
 
 // FormatSpawnPrompt builds the exact initial prompt for fresh or peer-coordinated task dispatch
-// without store I/O, prepending saved project context instructions when projectID is non-empty.
-func FormatSpawnPrompt(taskRec domain.Record, tree []domain.Record, existing mux.PaneInfo, hasActive bool, customPrompt, projectID, projectTitle string) (prompt, newSummary string, newIDs []string) {
+// without store I/O, prepending saved project context instructions when projectID is non-empty
+// and appending optional on-done guidance when non-empty.
+func FormatSpawnPrompt(taskRec domain.Record, tree []domain.Record, existing mux.PaneInfo, hasActive bool, customPrompt, projectID, projectTitle, onDoneGuidance string) (prompt, newSummary string, newIDs []string) {
 	treeBlock := store.FormatTaskTreePrompt(tree)
 	newSummary, newIDs = Summarize(PendingOrNew(tree, taskRec.StringProp("dispatchedAt")))
 	switch {
@@ -115,11 +117,15 @@ func FormatSpawnPrompt(taskRec domain.Record, tree []domain.Record, existing mux
 		prompt = fmt.Sprintf("Project: %s (`%s`) — run `mabu project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
 			cmp.Or(projectTitle, projectID), projectID, projectID, prompt)
 	}
+	if guidance := strings.TrimSpace(onDoneGuidance); guidance != "" {
+		prompt += "\n\nWhen done: " + guidance
+	}
 	return prompt, newSummary, newIDs
 }
 
 // BuildSpawnPrompt builds the initial prompt for fresh or peer-coordinated task dispatch,
-// prepending saved project context instructions when a project is linked.
+// prepending saved project context instructions when a project is linked and appending
+// optional resolved on-done guidance when configured.
 func BuildSpawnPrompt(ctx context.Context, st *store.Store, taskRec domain.Record, tree []domain.Record, existing mux.PaneInfo, hasActive bool, customPrompt string, projIDs []string) (prompt, newSummary string, newIDs []string) {
 	var projID, projTitle string
 	if len(projIDs) > 0 && st != nil {
@@ -127,7 +133,13 @@ func BuildSpawnPrompt(ctx context.Context, st *store.Store, taskRec domain.Recor
 			projID, projTitle = projRec.ID, projRec.Title()
 		}
 	}
-	return FormatSpawnPrompt(taskRec, tree, existing, hasActive, customPrompt, projID, projTitle)
+	od := ondone.Resolve(ctx, st, ondone.Query{
+		TaskID:    taskRec.ID,
+		LaneID:    taskRec.StringProp("laneId"),
+		ProjectID: projID,
+		Cwd:       taskRec.StringProp("cwd"),
+	})
+	return FormatSpawnPrompt(taskRec, tree, existing, hasActive, customPrompt, projID, projTitle, od.Guidance)
 }
 
 // NotifyPrompt builds the message sent to an already-active agent pane in notify mode.

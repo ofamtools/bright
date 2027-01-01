@@ -95,6 +95,7 @@ func newServer(st *store.Store, sockPath string, m *mux.Multiplexer) *Server {
 	sigs := signals.NewExtractor(st)
 	disp := dispatch.New(st, cat, m, pipe)
 	disp.SetSignals(sigs)
+	sigs.SetTransitionHook(disp.AfterExternalTransition)
 	disp.SetScheduler(sched)
 	sched.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
 		return disp.Execute(ctx, actionID, args)

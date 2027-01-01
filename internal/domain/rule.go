@@ -22,6 +22,12 @@ type RuleSpec struct {
 	Description string         `json:"description,omitempty"`
 	Enabled     bool           `json:"enabled"`
 	TargetKind  string         `json:"targetKind"`
+	TargetID    string         `json:"targetId,omitempty"`
+	ProjectID   string         `json:"projectId,omitempty"`
+	LaneID      string         `json:"laneId,omitempty"`
+	RepoID      string         `json:"repoId,omitempty"`
+	TargetTags  []string       `json:"targetTags,omitempty"`
+	OneShot     bool           `json:"oneShot,omitempty"`
 	Property    string         `json:"property"`
 	FromValue   string         `json:"fromValue,omitempty"`
 	ToValue     string         `json:"toValue"`
@@ -34,13 +40,19 @@ type RuleSpec struct {
 
 // PropertyTransition describes a single record property change evaluated against rules.
 type PropertyTransition struct {
-	Kind      string `json:"kind"`
-	ID        string `json:"id"`
-	Title     string `json:"title,omitempty"`
-	Property  string `json:"property"`
-	FromValue string `json:"fromValue"`
-	ToValue   string `json:"toValue"`
-	Phase     string `json:"phase,omitempty"`
+	Kind      string   `json:"kind"`
+	ID        string   `json:"id"`
+	Title     string   `json:"title,omitempty"`
+	Property  string   `json:"property"`
+	FromValue string   `json:"fromValue"`
+	ToValue   string   `json:"toValue"`
+	Phase     string   `json:"phase,omitempty"`
+	ProjectID string   `json:"projectId,omitempty"`
+	LaneID    string   `json:"laneId,omitempty"`
+	RepoID    string   `json:"repoId,omitempty"`
+	PaneID    string   `json:"paneId,omitempty"`
+	TaskID    string   `json:"taskId,omitempty"`
+	Tags      []string `json:"tags,omitempty"`
 }
 
 // NormalizeRulePhase returns RulePhaseBefore for "before" and RulePhaseAfter otherwise.
@@ -64,6 +76,12 @@ func ParseRuleSpec(rec Record) RuleSpec {
 		Description: strings.TrimSpace(rec.StringProp("description")),
 		Enabled:     enabled,
 		TargetKind:  strings.TrimSpace(rec.StringProp("targetKind")),
+		TargetID:    strings.TrimSpace(rec.StringProp("targetId")),
+		ProjectID:   strings.TrimSpace(rec.StringProp("projectId")),
+		LaneID:      strings.TrimSpace(rec.StringProp("laneId")),
+		RepoID:      strings.TrimSpace(rec.StringProp("repoId")),
+		TargetTags:  parseRuleTagList(rec.Props["targetTags"]),
+		OneShot:     rec.BoolProp("oneShot"),
 		Property:    strings.TrimSpace(rec.StringProp("property")),
 		FromValue:   strings.TrimSpace(rec.StringProp("fromValue")),
 		ToValue:     strings.TrimSpace(rec.StringProp("toValue")),
@@ -74,6 +92,55 @@ func ParseRuleSpec(rec Record) RuleSpec {
 		StopOnError: rec.BoolProp("stopOnError"),
 	}
 	return spec
+}
+
+func parseRuleTagList(raw any) []string {
+	if raw == nil {
+		return nil
+	}
+	var items []string
+	switch t := raw.(type) {
+	case []string:
+		items = t
+	case []any:
+		for _, v := range t {
+			if s := NormalizeTagName(FormatValue(v)); s != "" {
+				items = append(items, s)
+			}
+		}
+	case string:
+		s := strings.TrimSpace(t)
+		if s == "" {
+			return nil
+		}
+		if strings.HasPrefix(s, "[") {
+			var parsed []string
+			if err := json.Unmarshal([]byte(s), &parsed); err == nil {
+				items = parsed
+			}
+		}
+		if len(items) == 0 {
+			for _, part := range strings.Split(s, ",") {
+				if norm := NormalizeTagName(part); norm != "" {
+					items = append(items, norm)
+				}
+			}
+		}
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, item := range items {
+		norm := NormalizeTagName(item)
+		if norm == "" {
+			continue
+		}
+		key := strings.ToLower(norm)
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, norm)
+		}
+	}
+	return out
 }
 
 // RuleSpec parses this record as a RuleSpec.
@@ -182,6 +249,44 @@ func RuleMatchesPattern(rule RuleSpec, tr PropertyTransition) bool {
 		return false
 	}
 
+	if ruleTargetID := strings.TrimSpace(rule.TargetID); ruleTargetID != "" && ruleTargetID != "*" {
+		if !strings.EqualFold(ruleTargetID, strings.TrimSpace(tr.ID)) {
+			return false
+		}
+	}
+	if ruleProjectID := strings.TrimSpace(rule.ProjectID); ruleProjectID != "" && ruleProjectID != "*" {
+		if !strings.EqualFold(ruleProjectID, strings.TrimSpace(tr.ProjectID)) {
+			return false
+		}
+	}
+	if ruleLaneID := strings.TrimSpace(rule.LaneID); ruleLaneID != "" && ruleLaneID != "*" {
+		if !strings.EqualFold(ruleLaneID, strings.TrimSpace(tr.LaneID)) {
+			return false
+		}
+	}
+	if ruleRepoID := strings.TrimSpace(rule.RepoID); ruleRepoID != "" && ruleRepoID != "*" {
+		if !strings.EqualFold(ruleRepoID, strings.TrimSpace(tr.RepoID)) {
+			return false
+		}
+	}
+	if len(rule.TargetTags) > 0 {
+		have := make(map[string]bool, len(tr.Tags))
+		for _, tag := range tr.Tags {
+			if norm := NormalizeTagName(tag); norm != "" {
+				have[strings.ToLower(norm)] = true
+			}
+		}
+		for _, wantTag := range rule.TargetTags {
+			norm := NormalizeTagName(wantTag)
+			if norm == "" {
+				continue
+			}
+			if !have[strings.ToLower(norm)] {
+				return false
+			}
+		}
+	}
+
 	return true
 }
 
@@ -194,7 +299,8 @@ func RuleMatchesTransition(rule RuleSpec, tr PropertyTransition) bool {
 }
 
 // ExpandRuleArgs returns a deep copy of args with single-pass template expansion
-// for $id, $kind, $property, $from, $to, and $title.
+// for $id, $kind, $property, $from, $to, $title, $projectId, $laneId, $repoId,
+// $paneId, and $taskId.
 // Single-pass replacement guarantees values containing template tokens are never
 // double-expanded.
 func ExpandRuleArgs(args map[string]any, tr PropertyTransition) map[string]any {
@@ -202,7 +308,12 @@ func ExpandRuleArgs(args map[string]any, tr PropertyTransition) map[string]any {
 		return map[string]any{}
 	}
 	replacer := strings.NewReplacer(
+		"$projectId", tr.ProjectID,
 		"$property", tr.Property,
+		"$laneId", tr.LaneID,
+		"$repoId", tr.RepoID,
+		"$paneId", tr.PaneID,
+		"$taskId", tr.TaskID,
 		"$title", tr.Title,
 		"$kind", tr.Kind,
 		"$from", tr.FromValue,

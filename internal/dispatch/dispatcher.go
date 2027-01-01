@@ -160,6 +160,9 @@ func (d *Dispatcher) SetSignals(ext *signals.Extractor) {
 	d.mu.Lock()
 	d.signals = ext
 	d.mu.Unlock()
+	if ext != nil {
+		ext.SetTransitionHook(d.AfterExternalTransition)
+	}
 }
 
 func (d *Dispatcher) scanUserPrompt(ctx context.Context, paneID, taskID, text string) {

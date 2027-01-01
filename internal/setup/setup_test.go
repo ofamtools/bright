@@ -359,3 +359,45 @@ func TestSkillIncludesOfamOwnershipConstitutionalLawsAndReviewGate(t *testing.T)
 		"NoHotPathIOOrJSONInDraw",
 	)
 }
+
+func TestFormatPrimeOptionalCustomizableOnDoneGuidance(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	// 1. Default unconfigured workspace: no hardcoded mabu queue add.
+	plainDir := t.TempDir()
+	_, _ = st.Create(ctx, "repo", "repo-plain", map[string]any{"title": "plain", "path": plainDir})
+	tkPlain, _ := st.Create(ctx, "task", "tk-plain", map[string]any{"title": "Plain work", "cwd": plainDir})
+	out := FormatPrime(ctx, st, "pane-plain", tkPlain.ID)
+	if strings.Contains(out, "mabu queue add") {
+		t.Fatalf("prime must not hardcode mabu queue add for zero-queue repo:\n%s", out)
+	}
+
+	// 2. Custom task onDone + onDoneAction renders both guidance and finish command.
+	_, _ = st.Patch(ctx, tkPlain.Ref(), map[string]any{
+		"onDone":       "Run smoke script and update changelog.",
+		"onDoneAction": "summary.refresh",
+	})
+	out = FormatPrime(ctx, st, "pane-plain", tkPlain.ID)
+	for _, want := range []string{
+		"**When done** (task:tk-plain): Run smoke script and update changelog.",
+		"mabu task finish --id tk-plain",
+		"summary.refresh",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("FormatPrime missing %q:\n%s", want, out)
+		}
+	}
+
+	// 3. Explicit suppression hides When done guidance.
+	_, _ = st.Patch(ctx, tkPlain.Ref(), map[string]any{"onDone": "none"})
+	out = FormatPrime(ctx, st, "pane-plain", tkPlain.ID)
+	if strings.Contains(out, "**When done**") || strings.Contains(out, "mabu queue add") {
+		t.Fatalf("expected suppressed When done omitted from FormatPrime:\n%s", out)
+	}
+}

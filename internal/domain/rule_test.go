@@ -198,3 +198,78 @@ func TestRuleSortSpecs(t *testing.T) {
 		t.Fatalf("SortRuleSpecs order = %v, want %v", got, want)
 	}
 }
+
+func TestRuleScopedMatchingAndExpandedScopeTokens(t *testing.T) {
+	rec := Record{
+		ID:   "rule-scoped",
+		Kind: "rule",
+		Props: map[string]any{
+			"title":      "Scoped notify",
+			"enabled":    true,
+			"targetKind": "pane",
+			"targetId":   "pane-7",
+			"projectId":  "proj-1",
+			"laneId":     "lane-2",
+			"repoId":     "repo-3",
+			"targetTags": "Urgent, #release",
+			"oneShot":    true,
+			"property":   "runStatus",
+			"toValue":    "idle",
+			"action":     "message.send",
+			"actionArgs": map[string]any{
+				"paneId": "$paneId",
+				"text":   "$id $taskId $laneId $repoId $projectId",
+			},
+		},
+	}
+	spec := ParseRuleSpec(rec)
+	if spec.TargetID != "pane-7" || spec.ProjectID != "proj-1" || spec.LaneID != "lane-2" || spec.RepoID != "repo-3" || !spec.OneShot {
+		t.Fatalf("unexpected parsed scope fields: %+v", spec)
+	}
+	if !reflect.DeepEqual(spec.TargetTags, []string{"Urgent", "release"}) {
+		t.Fatalf("unexpected TargetTags: %v", spec.TargetTags)
+	}
+
+	matching := PropertyTransition{
+		Kind:      "pane",
+		ID:        "pane-7",
+		Title:     "Worker",
+		Property:  "runStatus",
+		FromValue: "running",
+		ToValue:   "idle",
+		Phase:     RulePhaseAfter,
+		ProjectID: "proj-1",
+		LaneID:    "lane-2",
+		RepoID:    "repo-3",
+		PaneID:    "pane-7",
+		TaskID:    "task-9",
+		Tags:      []string{"release", "urgent", "extra"},
+	}
+	if !RuleMatchesTransition(spec, matching) {
+		t.Fatalf("expected scoped rule to match transition")
+	}
+
+	// Each scope dimension must reject mismatches.
+	cases := []struct {
+		name string
+		edit func(*PropertyTransition)
+	}{
+		{"targetId", func(tr *PropertyTransition) { tr.ID = "pane-other" }},
+		{"projectId", func(tr *PropertyTransition) { tr.ProjectID = "proj-other" }},
+		{"laneId", func(tr *PropertyTransition) { tr.LaneID = "lane-other" }},
+		{"repoId", func(tr *PropertyTransition) { tr.RepoID = "repo-other" }},
+		{"targetTags", func(tr *PropertyTransition) { tr.Tags = []string{"urgent"} }},
+	}
+	for _, tc := range cases {
+		tr := matching
+		tc.edit(&tr)
+		if RuleMatchesTransition(spec, tr) {
+			t.Errorf("expected mismatch on %s", tc.name)
+		}
+	}
+
+	expanded := ExpandRuleArgs(spec.ActionArgs, matching)
+	if expanded["paneId"] != "pane-7" || expanded["text"] != "pane-7 task-9 lane-2 repo-3 proj-1" {
+		t.Fatalf("unexpected expanded scope tokens: %#v", expanded)
+	}
+}

@@ -88,6 +88,7 @@ type Extractor struct {
 	clashNotified  map[string]bool
 	turnGitReader  TurnGitReader
 	turnGitWG      sync.WaitGroup
+	onTransition   func(context.Context, domain.PropertyTransition)
 }
 
 // NewExtractor creates a strictly encapsulated signal Extractor backed by Store.

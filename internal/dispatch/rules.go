@@ -79,6 +79,87 @@ func (d *Dispatcher) afterTransition(ctx context.Context, tr domain.PropertyTran
 	_ = d.runTransitionRules(ctx, tr)
 }
 
+func (d *Dispatcher) enrichTransition(ctx context.Context, tr domain.PropertyTransition) domain.PropertyTransition {
+	if d.store == nil || strings.TrimSpace(tr.Kind) == "" || strings.TrimSpace(tr.ID) == "" {
+		return tr
+	}
+	switch tr.Kind {
+	case "task":
+		tr.TaskID = cmp.Or(tr.TaskID, tr.ID)
+	case "lane":
+		tr.LaneID = cmp.Or(tr.LaneID, tr.ID)
+	case "repo":
+		tr.RepoID = cmp.Or(tr.RepoID, tr.ID)
+	case "pane":
+		tr.PaneID = cmp.Or(tr.PaneID, tr.ID)
+	case "project":
+		tr.ProjectID = cmp.Or(tr.ProjectID, tr.ID)
+	}
+	resolveProject := func(rec domain.Record) string {
+		if pid := strings.TrimSpace(rec.StringProp("projectId")); pid != "" {
+			return pid
+		}
+		if rels, err := d.store.Related(ctx, rec.Ref(), ""); err == nil {
+			for _, rel := range rels {
+				if rel.Edge != "in_project" && rel.Edge != "projectId" {
+					continue
+				}
+				other := rel.To
+				if other == rec.Ref() {
+					other = rel.From
+				}
+				if other.Kind == "project" && other.ID != "" {
+					return other.ID
+				}
+			}
+		}
+		return ""
+	}
+	resolveWorktreeRepo := func(rec domain.Record) string {
+		wtID := strings.TrimSpace(rec.StringProp("worktreeId"))
+		if wtID == "" {
+			return ""
+		}
+		if wt, err := d.store.Get(ctx, domain.Ref{Kind: "worktree", ID: wtID}); err == nil {
+			return strings.TrimSpace(wt.StringProp("repoId"))
+		}
+		return ""
+	}
+
+	if rec, err := d.store.Get(ctx, domain.Ref{Kind: tr.Kind, ID: tr.ID}); err == nil {
+		tr.Title = cmp.Or(tr.Title, rec.Title())
+		tr.ProjectID = cmp.Or(tr.ProjectID, resolveProject(rec))
+		tr.LaneID = cmp.Or(tr.LaneID, strings.TrimSpace(rec.StringProp("laneId")))
+		tr.RepoID = cmp.Or(tr.RepoID, strings.TrimSpace(rec.StringProp("repoId")), resolveWorktreeRepo(rec))
+		tr.PaneID = cmp.Or(tr.PaneID, strings.TrimSpace(rec.StringProp("paneId")))
+		tr.TaskID = cmp.Or(tr.TaskID, strings.TrimSpace(rec.StringProp("taskId")))
+		if len(tr.Tags) == 0 {
+			tr.Tags = rec.Tags()
+		}
+	}
+	if tr.LaneID != "" && tr.Kind != "lane" && (tr.RepoID == "" || tr.ProjectID == "") {
+		if laneRec, err := d.store.Get(ctx, domain.Ref{Kind: "lane", ID: tr.LaneID}); err == nil {
+			tr.RepoID = cmp.Or(tr.RepoID, strings.TrimSpace(laneRec.StringProp("repoId")), resolveWorktreeRepo(laneRec))
+			tr.ProjectID = cmp.Or(tr.ProjectID, resolveProject(laneRec))
+		}
+	}
+	if tr.TaskID != "" && tr.Kind != "task" && tr.ProjectID == "" {
+		if taskRec, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: tr.TaskID}); err == nil {
+			tr.ProjectID = cmp.Or(tr.ProjectID, resolveProject(taskRec))
+		}
+	}
+	return tr
+}
+
+// AfterExternalTransition evaluates after-phase rules for property transitions
+// persisted outside Dispatcher (such as pane runStatus updates from hook signals).
+func (d *Dispatcher) AfterExternalTransition(ctx context.Context, tr domain.PropertyTransition) {
+	if d == nil {
+		return
+	}
+	d.afterTransition(ctx, tr)
+}
+
 func (d *Dispatcher) runTransitionRules(ctx context.Context, tr domain.PropertyTransition) error {
 	if !d.rulesEnabled(ctx) {
 		return nil
@@ -89,6 +170,7 @@ func (d *Dispatcher) runTransitionRules(ctx context.Context, tr domain.PropertyT
 	if strings.EqualFold(tr.Kind, "rule") && domain.IsRuleMetadataProp(tr.Property) {
 		return nil
 	}
+	tr = d.enrichTransition(ctx, tr)
 	matched := d.matchingRules(ctx, tr)
 	if len(matched) == 0 {
 		return nil
@@ -101,7 +183,7 @@ func (d *Dispatcher) runTransitionRules(ctx context.Context, tr domain.PropertyT
 		}
 		expanded := domain.ExpandRuleArgs(rule.ActionArgs, tr)
 		_, execErr := d.Execute(nextCtx, rule.Action, expanded)
-		d.recordRuleExecution(ctx, rule.ID, execErr)
+		d.recordRuleExecution(ctx, rule.ID, rule.OneShot, execErr)
 		if execErr != nil && rule.StopOnError {
 			if tr.Phase == domain.RulePhaseBefore {
 				return fmt.Errorf("rule %s blocked %s.%s transition: %w", rule.ID, tr.Kind, tr.Property, execErr)
@@ -112,9 +194,10 @@ func (d *Dispatcher) runTransitionRules(ctx context.Context, tr domain.PropertyT
 	return nil
 }
 
-// recordRuleExecution writes lastTriggeredAt, triggerCount, and lastError directly
-// through store.Patch so telemetry writes never re-trigger property-transition rules.
-func (d *Dispatcher) recordRuleExecution(ctx context.Context, ruleID string, execErr error) {
+// recordRuleExecution writes lastTriggeredAt, triggerCount, and lastError (plus
+// enabled=false for one-shot rules) directly through store.Patch so telemetry
+// writes never re-trigger property-transition rules.
+func (d *Dispatcher) recordRuleExecution(ctx context.Context, ruleID string, oneShot bool, execErr error) {
 	if d.store == nil || strings.TrimSpace(ruleID) == "" {
 		return
 	}
@@ -127,11 +210,15 @@ func (d *Dispatcher) recordRuleExecution(ctx context.Context, ruleID string, exe
 	if execErr != nil {
 		errMsg = execErr.Error()
 	}
-	_, _ = d.store.Patch(ctx, ref, map[string]any{
+	patch := map[string]any{
 		"lastTriggeredAt": time.Now().UTC().Format(time.RFC3339),
 		"triggerCount":    rec.IntProp("triggerCount") + 1,
 		"lastError":       errMsg,
-	})
+	}
+	if oneShot {
+		patch["enabled"] = false
+	}
+	_, _ = d.store.Patch(ctx, ref, patch)
 }
 
 // setPropertyWithRules executes beforeTransition hooks, commits store.SetProperty,
@@ -269,7 +356,23 @@ func (d *Dispatcher) dispatchRuleAction(ctx context.Context, actionID string, ar
 			"actionArgs":   jsonMapArg(args, "actionArgs"),
 			"priority":     prio,
 			"stopOnError":  boolArg(args, "stopOnError", false),
+			"oneShot":      boolArg(args, "oneShot", false),
 			"triggerCount": 0,
+		}
+		if v := strArg(args, "targetId"); v != "" {
+			props["targetId"] = v
+		}
+		if v := strArg(args, "projectId"); v != "" {
+			props["projectId"] = v
+		}
+		if v := strArg(args, "laneId"); v != "" {
+			props["laneId"] = v
+		}
+		if v := strArg(args, "repoId"); v != "" {
+			props["repoId"] = v
+		}
+		if tags := parseStringListArg(args["targetTags"]); len(tags) > 0 {
+			props["targetTags"] = tags
 		}
 		rec, err := d.store.Create(ctx, "rule", strArg(args, "id"), props)
 		if err != nil {
@@ -320,14 +423,52 @@ func (d *Dispatcher) dispatchRuleAction(ctx context.Context, actionID string, ar
 				sampleTo = "done"
 			}
 		}
+		_, hasRecordID := args["recordId"]
+		sampleID := strArg(args, "recordId")
+		if sampleID == "" {
+			if spec.TargetID != "" && spec.TargetID != "*" {
+				sampleID = spec.TargetID
+			} else {
+				sampleID = "sample-1"
+			}
+		}
 		tr := domain.PropertyTransition{
 			Kind:      sampleKind,
-			ID:        cmp.Or(strArg(args, "recordId"), "sample-1"),
+			ID:        sampleID,
 			Title:     cmp.Or(strArg(args, "title"), "Sample Record"),
 			Property:  sampleProp,
 			FromValue: sampleFrom,
 			ToValue:   sampleTo,
 			Phase:     domain.NormalizeRulePhase(cmp.Or(strArg(args, "phase"), spec.Phase)),
+			ProjectID: strArg(args, "projectId"),
+			LaneID:    strArg(args, "laneId"),
+			RepoID:    strArg(args, "repoId"),
+			PaneID:    strArg(args, "paneId"),
+			TaskID:    strArg(args, "taskId"),
+			Tags:      parseStringListArg(args["tags"]),
+		}
+		if len(tr.Tags) == 0 {
+			tr.Tags = parseStringListArg(args["targetTags"])
+		}
+		if hasRecordID && d.store != nil {
+			if _, gerr := d.store.Get(ctx, domain.Ref{Kind: tr.Kind, ID: tr.ID}); gerr == nil {
+				tr = d.enrichTransition(ctx, tr)
+			}
+		} else if !hasRecordID {
+			if _, ok := args["projectId"]; !ok && spec.ProjectID != "" && spec.ProjectID != "*" {
+				tr.ProjectID = spec.ProjectID
+			}
+			if _, ok := args["laneId"]; !ok && spec.LaneID != "" && spec.LaneID != "*" {
+				tr.LaneID = spec.LaneID
+			}
+			if _, ok := args["repoId"]; !ok && spec.RepoID != "" && spec.RepoID != "*" {
+				tr.RepoID = spec.RepoID
+			}
+			if _, ok := args["tags"]; !ok {
+				if _, ok2 := args["targetTags"]; !ok2 && len(spec.TargetTags) > 0 {
+					tr.Tags = append([]string(nil), spec.TargetTags...)
+				}
+			}
 		}
 		globalEnabled := d.rulesEnabled(ctx)
 		patternMatches := domain.RuleMatchesPattern(spec, tr)

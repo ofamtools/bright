@@ -801,6 +801,34 @@
           "description": "Target noun kind (e.g. task, lane, pr, question, or *)"
         },
         {
+          "name": "targetId",
+          "type": "string",
+          "description": "Optional exact target record ID filter (empty or * matches any)"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project scope filter"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Optional lane scope filter"
+        },
+        {
+          "targetKind": "repo",
+          "name": "repoId",
+          "type": "ref",
+          "description": "Optional repo scope filter"
+        },
+        {
+          "name": "targetTags",
+          "type": "string",
+          "description": "Comma-separated required tags on target record (or array in MCP)"
+        },
+        {
           "name": "property",
           "type": "string",
           "description": "Property name to watch (e.g. status, laneStatus, priority, or *)"
@@ -833,13 +861,19 @@
         {
           "name": "actionArgs",
           "type": "json",
-          "description": "JSON object of action arguments supporting $id, $kind, $property, $from, $to, $title"
+          "description": "JSON object of action arguments supporting $id, $kind, $property, $from, $to, $title, $projectId, $laneId, $repoId, $paneId, $taskId"
         },
         {
           "name": "enabled",
           "type": "bool",
           "description": "Whether the created rule is enabled",
           "default": true
+        },
+        {
+          "name": "oneShot",
+          "type": "bool",
+          "description": "Automatically disable the rule after firing once",
+          "default": false
         },
         {
           "name": "priority",
@@ -934,6 +968,29 @@
             "after",
             "before"
           ]
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional sample project scope"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Optional sample lane scope"
+        },
+        {
+          "targetKind": "repo",
+          "name": "repoId",
+          "type": "ref",
+          "description": "Optional sample repo scope"
+        },
+        {
+          "name": "tags",
+          "type": "string",
+          "description": "Comma-separated sample target tags (or array in MCP)"
         }
       ],
       "single": true

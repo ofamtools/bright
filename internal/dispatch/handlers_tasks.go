@@ -138,29 +138,12 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", cmp.Or(strings.TrimSpace(updated.Title()), updated.ID), state), Done: updated}, true, nil
 
 	case "task.complete":
-		id := strArg(args, "id")
-		rec, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
-		if err != nil {
-			return Result{}, true, err
-		}
-		states := d.taskListStates(ctx, rec)
-		doneStatus := terminalStateName(states)
-		if explicit := strArg(args, "status"); explicit != "" {
-			doneStatus = explicit
-		}
-		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "status", doneStatus)
-		if err != nil {
-			return Result{}, true, err
-		}
-		cascaded := 0
-		if boolArg(args, "cascadeSubtasks", true) {
-			cascaded = d.cascadeTaskTerminal(ctx, id, doneStatus)
-		}
-		msg := fmt.Sprintf("Completed %s", updated.Title())
-		if cascaded > 0 {
-			msg = fmt.Sprintf("Completed %s (+%d subtask(s))", updated.Title(), cascaded)
-		}
-		return Result{ActionID: actionID, Message: msg, Done: updated}, true, nil
+		res, err := d.completeTask(ctx, actionID, args)
+		return res, true, err
+
+	case "task.finish":
+		res, err := d.finishTask(ctx, args)
+		return res, true, err
 
 	case "task.tree":
 		id := strArg(args, "id")

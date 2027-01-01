@@ -90,7 +90,12 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	}
 
 	// 1. Update pane record with structured hook status & summary (preserving user title/taskId).
+	var paneTransition *domain.PropertyTransition
 	if paneID != "" {
+		prevStatus := ""
+		if hasExistingPane {
+			prevStatus = strings.TrimSpace(existingPane.StringProp("runStatus"))
+		}
 		paneProps := map[string]any{
 			"captureSource": "hook",
 			"lastHookAt":    now.UTC().Format(time.RFC3339),
@@ -129,7 +134,22 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if ev.TranscriptPath != "" {
 			paneProps["transcriptPath"] = strings.TrimSpace(ev.TranscriptPath)
 		}
-		_, _ = e.store.Upsert(ctx, "pane", paneID, paneProps)
+		updatedPane, _ := e.store.Upsert(ctx, "pane", paneID, paneProps)
+		nextStatus, _ := paneProps["runStatus"].(string)
+		nextStatus = strings.TrimSpace(nextStatus)
+		if nextStatus != "" && !strings.EqualFold(nextStatus, prevStatus) {
+			paneTransition = &domain.PropertyTransition{
+				Kind:      "pane",
+				ID:        paneID,
+				Title:     cmp.Or(updatedPane.Title(), existingPane.Title()),
+				Property:  "runStatus",
+				FromValue: prevStatus,
+				ToValue:   nextStatus,
+				PaneID:    paneID,
+				TaskID:    taskID,
+				LaneID:    laneID,
+			}
+		}
 		if laneID != "" {
 			laneRef := domain.Ref{Kind: "lane", ID: laneID}
 			if laneRec, lerr := e.store.Get(ctx, laneRef); lerr == nil {
@@ -528,7 +548,28 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		e.scheduleTurnGit(ctx, paneID, res.TurnID, laneID)
 	}
 
+	if paneTransition != nil && e.store.SettingBool(ctx, "rules.trigger_on_pane_idle", true) {
+		e.emitTransition(ctx, *paneTransition)
+	}
+
 	return res
+}
+
+// SetTransitionHook registers an optional callback invoked when structured hooks
+// transition a pane's runStatus (for example, evaluating property-transition rules).
+func (e *Extractor) SetTransitionHook(fn func(context.Context, domain.PropertyTransition)) {
+	e.mu.Lock()
+	e.onTransition = fn
+	e.mu.Unlock()
+}
+
+func (e *Extractor) emitTransition(ctx context.Context, tr domain.PropertyTransition) {
+	e.mu.Lock()
+	fn := e.onTransition
+	e.mu.Unlock()
+	if fn != nil {
+		fn(ctx, tr)
+	}
 }
 
 // HasRecentHook reports whether paneID received a structured hook event within the given duration.

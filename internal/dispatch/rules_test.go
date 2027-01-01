@@ -8,6 +8,7 @@ import (
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/signals"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -334,5 +335,133 @@ func TestRuleDoneAndLaneReviewStarters(t *testing.T) {
 	laneRule, _ := st.Get(ctx, domain.Ref{Kind: "rule", ID: "rule-lane-review-tag"})
 	if laneRule.IntProp("triggerCount") != 1 || laneRule.StringProp("lastError") != "" {
 		t.Fatalf("expected rule-lane-review-tag triggered cleanly, got count=%d err=%q", laneRule.IntProp("triggerCount"), laneRule.StringProp("lastError"))
+	}
+}
+
+func TestRuleScopedProjectTagsAndOneShotAutoDisable(t *testing.T) {
+	ctx := context.Background()
+	st, disp := newRuleTestEnv(t)
+
+	projA, _ := st.Create(ctx, "project", "proj-a", map[string]any{"title": "Alpha"})
+	projB, _ := st.Create(ctx, "project", "proj-b", map[string]any{"title": "Beta"})
+
+	_, err := disp.Execute(ctx, "rule.create_guided", map[string]any{
+		"id":         "rule-scoped-oneshot",
+		"title":      "Tag Alpha urgent done once",
+		"targetKind": "task",
+		"projectId":  projA.ID,
+		"targetTags": "urgent",
+		"property":   "status",
+		"toValue":    "done",
+		"action":     "record.set",
+		"actionArgs": map[string]any{"kind": "$kind", "id": "$id", "key": "summary", "value": "scoped:$projectId"},
+		"enabled":    true,
+		"oneShot":    true,
+	})
+	if err != nil {
+		t.Fatalf("create scoped rule: %v", err)
+	}
+
+	// Wrong project must not match.
+	tkOther, _ := st.Create(ctx, "task", "tk-other-proj", map[string]any{
+		"title":     "Other",
+		"status":    "in_progress",
+		"projectId": projB.ID,
+		"tags":      []string{"urgent"},
+	})
+	if _, err := disp.Execute(ctx, "task.complete", map[string]any{"id": tkOther.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.Get(ctx, tkOther.Ref()); got.StringProp("summary") != "" {
+		t.Fatalf("wrong project should not trigger rule, got summary=%q", got.StringProp("summary"))
+	}
+
+	// Matching project + tag triggers once and auto-disables (oneShot).
+	tkMatch, _ := st.Create(ctx, "task", "tk-match-proj", map[string]any{
+		"title":     "Match",
+		"status":    "in_progress",
+		"projectId": projA.ID,
+		"tags":      []string{"urgent"},
+	})
+	if _, err := disp.Execute(ctx, "task.complete", map[string]any{"id": tkMatch.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.Get(ctx, tkMatch.Ref()); got.StringProp("summary") != "scoped:proj-a" {
+		t.Fatalf("expected scoped rule to set summary, got %q", got.StringProp("summary"))
+	}
+	ruleRec, _ := st.Get(ctx, domain.Ref{Kind: "rule", ID: "rule-scoped-oneshot"})
+	if ruleRec.BoolProp("enabled") || ruleRec.IntProp("triggerCount") != 1 {
+		t.Fatalf("expected oneShot rule disabled with triggerCount=1, got enabled=%v count=%d", ruleRec.BoolProp("enabled"), ruleRec.IntProp("triggerCount"))
+	}
+}
+
+func TestRuleFiresOnCoordinationDoneAndPaneIdleHook(t *testing.T) {
+	ctx := context.Background()
+	st, disp := newRuleTestEnv(t)
+	sigs := signals.NewExtractor(st)
+	disp.SetSignals(sigs)
+
+	// 1. coordination.done routes lane status patch through patchWithRules.
+	lane, _ := st.Create(ctx, "lane", "lane-coord-rule", map[string]any{
+		"title":      "Coord Lane",
+		"laneStatus": "running",
+	})
+	_, err := disp.Execute(ctx, "rule.create_guided", map[string]any{
+		"id":         "rule-lane-done",
+		"targetKind": "lane",
+		"targetId":   lane.ID,
+		"property":   "laneStatus",
+		"toValue":    "done",
+		"action":     "record.set",
+		"actionArgs": map[string]any{"kind": "lane", "id": "$laneId", "key": "summary", "value": "rule-fired"},
+		"enabled":    true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := disp.Execute(ctx, "coordination.done", map[string]any{"laneId": lane.ID}); err != nil {
+		t.Fatalf("coordination.done failed: %v", err)
+	}
+	if got, _ := st.Get(ctx, lane.Ref()); got.StringProp("summary") != "rule-fired" {
+		t.Fatalf("expected coordination.done to trigger lane rule, got summary=%q", got.StringProp("summary"))
+	}
+
+	// 2. pane.notify_done rule fires via signals.IngestHook when pane transitions running -> idle and disables itself.
+	pane, _ := st.Create(ctx, "pane", "pane-watch-1", map[string]any{
+		"title":     "Worker Pane",
+		"runStatus": "running",
+	})
+	if _, err := disp.Execute(ctx, "pane.notify_done", map[string]any{
+		"id":      pane.ID,
+		"message": "Worker pane done",
+	}); err != nil {
+		t.Fatalf("pane.notify_done failed: %v", err)
+	}
+	paneAfterNotify, _ := st.Get(ctx, pane.Ref())
+	ruleID := paneAfterNotify.StringProp("notifyDoneRuleId")
+	if ruleID == "" {
+		t.Fatalf("expected notifyDoneRuleId on pane")
+	}
+
+	sigs.IngestHook(ctx, signals.HookEvent{
+		PaneID:  pane.ID,
+		State:   "done",
+		Summary: "All finished",
+	})
+
+	ruleAfter, _ := st.Get(ctx, domain.Ref{Kind: "rule", ID: ruleID})
+	if ruleAfter.IntProp("triggerCount") != 1 || ruleAfter.BoolProp("enabled") {
+		t.Fatalf("expected pane.notify_done oneShot rule fired once and disabled, got count=%d enabled=%v err=%q",
+			ruleAfter.IntProp("triggerCount"), ruleAfter.BoolProp("enabled"), ruleAfter.StringProp("lastError"))
+	}
+
+	// 3. Opting out via rules.trigger_on_pane_idle=false suppresses hook-driven transitions.
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "rules.trigger_on_pane_idle"}, "value", false)
+	_, _ = st.SetProperty(ctx, ruleAfter.Ref(), "enabled", true)
+	_, _ = st.SetProperty(ctx, pane.Ref(), "runStatus", "running")
+	sigs.IngestHook(ctx, signals.HookEvent{PaneID: pane.ID, State: "done"})
+	ruleStill, _ := st.Get(ctx, domain.Ref{Kind: "rule", ID: ruleID})
+	if ruleStill.IntProp("triggerCount") != 1 {
+		t.Fatalf("expected rules.trigger_on_pane_idle=false to suppress pane idle rule, got count=%d", ruleStill.IntProp("triggerCount"))
 	}
 }

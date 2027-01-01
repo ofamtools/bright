@@ -481,3 +481,55 @@ func TestWorkQueueSkipsMigratedChecklistItemsAndSupportsTaskBackedChecklists(t *
 		t.Fatalf("expected 0 remaining eligible items, got sum=%+v err=%v", sum, err)
 	}
 }
+
+func TestWorkQueueAndStallPromptsUseOptionalCustomizableOnDone(t *testing.T) {
+	ctx := context.Background()
+	st := openWorkQueueTestStore(t)
+
+	qTag, err := st.Create(ctx, "queue", "q-tag-custom", map[string]any{
+		"title":         "Tag Queue",
+		"queueKind":     "tag_work",
+		"planningFirst": true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk, err := st.Create(ctx, "task", "tk-wq-plain", map[string]any{"title": "Plain item", "status": "todo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. No queue words and no release queue -> no hardcoded mabu queue add.
+	spec := BuildWorkPrompt(ctx, st, qTag, tk)
+	if strings.Contains(spec.Prompt, "mabu queue add") || strings.Contains(spec.Prompt, "**When Done:**") {
+		t.Fatalf("unconfigured work queue prompt must omit queue add:\n%s", spec.Prompt)
+	}
+
+	// 2. Tag queue words appear when set; task onDone="none" suppresses them.
+	qTagWords, _ := st.Patch(ctx, qTag.Ref(), map[string]any{"words": "Post a summary page when finished."})
+	spec = BuildWorkPrompt(ctx, st, qTagWords, tk)
+	if !strings.Contains(spec.Prompt, "**When Done:** Post a summary page when finished.") {
+		t.Fatalf("expected tag work queue words in prompt:\n%s", spec.Prompt)
+	}
+	tkSup, _ := st.Patch(ctx, tk.Ref(), map[string]any{"onDone": "none"})
+	spec = BuildWorkPrompt(ctx, st, qTagWords, tkSup)
+	if strings.Contains(spec.Prompt, "Post a summary page") || strings.Contains(spec.Prompt, "**When Done:**") {
+		t.Fatalf("task onDone=none must suppress work queue words:\n%s", spec.Prompt)
+	}
+
+	// 3. Stall drain prompt honors release queue words when present and falls back to queue-id otherwise.
+	qRel, _ := st.Create(ctx, "queue", "q-rel-words", map[string]any{
+		"title":     "Custom Release Queue",
+		"queueKind": "pipeline",
+		"words":     "run custom-ship-script after commit.",
+	})
+	drainPrompt, _, _ := BuildStallDrainPrompt(ctx, st, qRel, nil)
+	if !strings.Contains(drainPrompt, "run custom-ship-script after commit.") {
+		t.Fatalf("expected custom release queue words in stall drain prompt:\n%s", drainPrompt)
+	}
+	qRelEmpty, _ := st.Patch(ctx, qRel.Ref(), map[string]any{"words": ""})
+	drainFallback, _, _ := BuildStallDrainPrompt(ctx, st, qRelEmpty, nil)
+	if !strings.Contains(drainFallback, "mabu queue add --queue-id q-rel-words --handoff <file>") {
+		t.Fatalf("expected queue-id fallback in stall drain prompt:\n%s", drainFallback)
+	}
+}

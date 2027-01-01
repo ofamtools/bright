@@ -368,6 +368,57 @@
       ]
     },
     {
+      "id": "task.finish",
+      "noun": "task",
+      "verb": "finish",
+      "title": "Finish task and run on-done action",
+      "description": "Complete a task (and optional subtasks) and execute its resolved onDoneAction (if configured on task, lane, repo, project, or settings).",
+      "tier": "high",
+      "mode": "minor.task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Optional lane context for on-done resolution"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "description": "Optional terminal status override"
+        },
+        {
+          "name": "cascadeSubtasks",
+          "type": "bool",
+          "default": true,
+          "description": "Also mark descendant subtasks done"
+        },
+        {
+          "name": "runOnDone",
+          "type": "bool",
+          "default": true,
+          "description": "Run resolved onDoneAction after completing the task"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview resolved on-done guidance, action, and expanded args without mutating"
+        },
+        {
+          "name": "args",
+          "type": "json",
+          "description": "Optional JSON args merged on top of resolved onDoneArgs"
+        }
+      ]
+    },
+    {
       "id": "task.send_prompt",
       "noun": "task",
       "verb": "send_prompt",

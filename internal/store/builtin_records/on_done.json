@@ -1,0 +1,163 @@
+{
+  "fields": {
+    "task": [
+      {
+        "name": "onDone",
+        "label": "When Done",
+        "type": "text",
+        "description": "Optional custom guidance shown to agents when finishing this task (overrides lane, repo, queue, project, and global defaults; set to \"none\" or \"off\" to suppress lower-precedence guidance)."
+      },
+      {
+        "name": "onDoneAction",
+        "label": "On-Done Action",
+        "type": "string",
+        "description": "Optional catalog action or composed verb ID executed by task.finish when completing this task (set to \"none\" or \"off\" to suppress lower-precedence actions)."
+      },
+      {
+        "name": "onDoneArgs",
+        "label": "On-Done Action Args",
+        "type": "json",
+        "description": "Optional JSON args map passed to onDoneAction; supports $id, $kind, $title, $taskId, $laneId, $repoId, $projectId, and $paneId."
+      }
+    ],
+    "lane": [
+      {
+        "name": "onDone",
+        "label": "When Done",
+        "type": "text",
+        "description": "Optional custom guidance shown to agents when finishing work on this lane (set to \"none\" or \"off\" to suppress lower-precedence guidance)."
+      },
+      {
+        "name": "onDoneAction",
+        "label": "On-Done Action",
+        "type": "string",
+        "description": "Optional catalog action or composed verb ID executed by task.finish for tasks in this lane (set to \"none\" or \"off\" to suppress lower-precedence actions)."
+      },
+      {
+        "name": "onDoneArgs",
+        "label": "On-Done Action Args",
+        "type": "json",
+        "description": "Optional JSON args map passed to onDoneAction; supports $id, $kind, $title, $taskId, $laneId, $repoId, $projectId, and $paneId."
+      }
+    ],
+    "repo": [
+      {
+        "name": "onDone",
+        "label": "When Done",
+        "type": "text",
+        "description": "Optional custom guidance shown to agents when finishing work in this repo (overrides linked queue, project, and global defaults; set to \"none\" or \"off\" to suppress)."
+      },
+      {
+        "name": "onDoneAction",
+        "label": "On-Done Action",
+        "type": "string",
+        "description": "Optional catalog action or composed verb ID executed by task.finish for work in this repo (set to \"none\" or \"off\" to suppress lower-precedence actions)."
+      },
+      {
+        "name": "onDoneArgs",
+        "label": "On-Done Action Args",
+        "type": "json",
+        "description": "Optional JSON args map passed to onDoneAction; supports $id, $kind, $title, $taskId, $laneId, $repoId, $projectId, and $paneId."
+      }
+    ],
+    "project": [
+      {
+        "name": "onDone",
+        "label": "When Done",
+        "type": "text",
+        "description": "Optional default guidance shown to agents when finishing work in this project (set to \"none\" or \"off\" to suppress global defaults)."
+      },
+      {
+        "name": "onDoneAction",
+        "label": "On-Done Action",
+        "type": "string",
+        "description": "Optional default catalog action or composed verb ID executed by task.finish for tasks in this project (set to \"none\" or \"off\" to suppress global defaults)."
+      },
+      {
+        "name": "onDoneArgs",
+        "label": "On-Done Action Args",
+        "type": "json",
+        "description": "Optional JSON args map passed to onDoneAction; supports $id, $kind, $title, $taskId, $laneId, $repoId, $projectId, and $paneId."
+      }
+    ],
+    "rule": [
+      {
+        "name": "targetId",
+        "label": "Target ID",
+        "type": "string",
+        "description": "Optional exact target record ID filter (empty or * matches any record of targetKind)."
+      },
+      {
+        "name": "projectId",
+        "label": "Project Scope",
+        "type": "ref",
+        "targetKind": "project",
+        "description": "Optional project scope filter; rule only fires on transitions belonging to this project."
+      },
+      {
+        "name": "laneId",
+        "label": "Lane Scope",
+        "type": "ref",
+        "targetKind": "lane",
+        "description": "Optional lane scope filter; rule only fires on transitions belonging to this lane."
+      },
+      {
+        "name": "repoId",
+        "label": "Repo Scope",
+        "type": "ref",
+        "targetKind": "repo",
+        "description": "Optional repo scope filter; rule only fires on transitions belonging to this repo."
+      },
+      {
+        "name": "targetTags",
+        "label": "Target Tags",
+        "type": "tags",
+        "description": "Optional required tags on the target record (all listed tags must be present)."
+      },
+      {
+        "name": "oneShot",
+        "label": "One-Shot",
+        "type": "bool",
+        "default": false,
+        "description": "Automatically disable this rule after it fires once."
+      }
+    ]
+  },
+  "settings": {
+    "agent.on_done_guidance_enabled": {
+      "category": "agents",
+      "title": "Inject On-Done Agent Guidance",
+      "description": "Inject resolved on-done guidance into mabu prime and spawned agent prompts. Turn off to omit all on-done prompt hints without affecting explicit task.finish actions.",
+      "value": true,
+      "valueType": "bool"
+    },
+    "agent.on_done_default": {
+      "category": "agents",
+      "title": "Default On-Done Guidance",
+      "description": "Optional global fallback guidance shown when finishing work and no task, lane, repo, queue, or project onDone is set. Empty disables global fallback guidance.",
+      "value": "",
+      "valueType": "string"
+    },
+    "agent.on_done_action_default": {
+      "category": "agents",
+      "title": "Default On-Done Action",
+      "description": "Optional global fallback catalog action or composed verb ID run by task.finish when no task, lane, repo, or project onDoneAction is set.",
+      "value": "",
+      "valueType": "string"
+    },
+    "agent.on_done_action_args": {
+      "category": "agents",
+      "title": "Default On-Done Action Args",
+      "description": "Optional global fallback JSON args map passed to agent.on_done_action_default.",
+      "value": {},
+      "valueType": "json"
+    },
+    "rules.trigger_on_pane_idle": {
+      "category": "automation",
+      "title": "Trigger Rules on Pane Status Transitions",
+      "description": "Evaluate enabled property-transition rules when agent hook events change a pane's runStatus (for example, running to idle).",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

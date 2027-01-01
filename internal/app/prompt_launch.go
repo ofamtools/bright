@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/dispatch/redispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/ondone"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/page/form"
@@ -410,7 +411,13 @@ func (a *App) launchDialogForTaskDispatch(rec domain.Record, args map[string]any
 			if pID == "" && !in.ProjectCleared {
 				pID, pTitle = fallbackProjID, fallbackProjTitle
 			}
-			prompt, _, _ := redispatch.FormatSpawnPrompt(tree[0], tree, existing, hasActive, strings.TrimSpace(in.Prompt), pID, pTitle)
+			od := ondone.Resolve(a.ctxBG(), a.store, ondone.Query{
+				TaskID:    tree[0].ID,
+				LaneID:    tree[0].StringProp("laneId"),
+				ProjectID: pID,
+				Cwd:       cmp.Or(in.Cwd, cwd),
+			})
+			prompt, _, _ := redispatch.FormatSpawnPrompt(tree[0], tree, existing, hasActive, strings.TrimSpace(in.Prompt), pID, pTitle, od.Guidance)
 			return appendLaunchOffLimitsNote(prompt, cmp.Or(in.Harness, harnessHint), "", offLimitsNote)
 		},
 		AllowPromptEdit: true,

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/ondone"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -127,16 +128,38 @@ func BuildWorkPrompt(ctx context.Context, st *store.Store, q, item domain.Record
 		b.WriteString("\n")
 	}
 
+	od := ondone.Resolve(ctx, st, ondone.Query{
+		TaskID:    spec.TaskID,
+		LaneID:    strings.TrimSpace(item.StringProp("laneId")),
+		ProjectID: spec.ProjectID,
+		Cwd:       spec.Cwd,
+	})
+	guidance := od.Guidance
+	if !od.GuidanceSuppressed {
+		if qWords := strings.TrimSpace(q.StringProp("words")); qWords != "" && (od.GuidanceSource == "" || od.GuidanceSource == "setting:"+ondone.SettingDefaultGuidance) {
+			if strings.EqualFold(qWords, "none") || strings.EqualFold(qWords, "off") {
+				guidance = ""
+			} else {
+				guidance = qWords
+			}
+		}
+	}
+
 	if planFirst {
 		b.WriteString(`
 ## Execution Protocol (Plan First, Then Process)
 
 1. **Planning Session First:** Inspect all checklist items, sub-items, linked context, and the repository state. Write a concrete plan (scope, files, edge cases, verification) before making edits.
 2. **Process Systematically:** Work through the parent item and every open sub-item cleanly. Mark each completed item done (` + completeCmd + `) as you finish it.
-3. **Hand In Cleanly:** When code changes are complete, commit on an isolated branch/worktree and hand in via ` + "`mabu queue add --handoff <file>`" + ` (never merge or release directly to main).
 `)
+		if guidance != "" {
+			fmt.Fprintf(&b, "3. **When Done:** %s\n", guidance)
+		}
 	} else {
-		b.WriteString("\nWork through all open items and sub-items cleanly, mark each completed item done (" + completeCmd + "), and hand in any code branch via `mabu queue add --handoff <file>`.\n")
+		b.WriteString("\nWork through all open items and sub-items cleanly and mark each completed item done (" + completeCmd + ").\n")
+		if guidance != "" {
+			fmt.Fprintf(&b, "\nWhen done: %s\n", guidance)
+		}
 	}
 
 	spec.Prompt = strings.TrimSpace(b.String())
@@ -331,13 +354,20 @@ func BuildStallDrainPrompt(ctx context.Context, st *store.Store, q domain.Record
 			fmt.Fprintf(&b, "  - Reason: %s\n", firstLine)
 		}
 	}
+	handIn := strings.TrimSpace(q.StringProp("words"))
+	if handIn == "" {
+		handIn = fmt.Sprintf(
+			"commit and hand it back in immediately (`mabu queue add --queue-id %s --handoff <file>`) so Mabuchii ships it forward right away; post-release `kick-off-repair.sh` automatically spawns a follow-up `repair/<tag>` agent for minor/limit failures.",
+			q.ID,
+		)
+	}
 	b.WriteString(`
 ## Your Mission: Unblock and Drain the Release Queue
 
 1. Inspect each stalled or orphaned entry, its branch, latest run/logs (` + "`mabu record show --kind queue_entry --id <id> --json`" + `), and any clash/test failure or dead agent.
 2. Check whether ` + "`main`" + ` or the feature branch worktree is dirty FIRST. Never discard or overwrite unexpected dirty files: investigate who created them (` + "`mabu coordination check`" + `, ` + "`mabu pane list`" + `) and reach out to the owner via ` + "`mabu decision ask`" + ` if unsure how to auto-resolve.
 3. For any entry whose branch/commit is already merged into ` + "`origin/main`" + `, close it cleanly (` + "`mabu queue close --id <id>`" + `).
-4. For any unmerged entry: fetch ` + "`origin`" + `, rebase ` + "`main`" + ` onto ` + "`origin/main`" + `, then rebase the feature branch onto ` + "`main`" + `, resolve any conflict or serious failure, and check **only critical gates** (` + "`gofmt`" + `, ` + "`go build ./...`" + `, ` + "`go vet`" + `, plus any named critical failure — never run huge unrelated test suites). Once nothing critical is broken — even if a minor test or ` + "`limit_crossed`" + ` ratchet fails — commit and hand it back in immediately (` + "`mabu queue add --handoff <file>`" + `) so Mabuchii ships it forward right away; post-release ` + "`kick-off-repair.sh`" + ` automatically spawns a follow-up ` + "`repair/<tag>`" + ` agent for minor/limit failures.
+4. For any unmerged entry: fetch ` + "`origin`" + `, rebase ` + "`main`" + ` onto ` + "`origin/main`" + `, then rebase the feature branch onto ` + "`main`" + `, resolve any conflict or serious failure, and check **only critical gates** (` + "`gofmt`" + `, ` + "`go build ./...`" + `, ` + "`go vet`" + `, plus any named critical failure — never run huge unrelated test suites). Once nothing critical is broken — even if a minor test or ` + "`limit_crossed`" + ` ratchet fails — ` + handIn + `
 5. Never merge into ` + "`main`" + `, push ` + "`main`" + `, tag, sign, or install directly — Mabuchii handles that. Stop once the queue is actively draining or completely drained.
 `)
 	return strings.TrimSpace(b.String()), cwd, projectID

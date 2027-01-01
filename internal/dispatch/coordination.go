@@ -363,7 +363,7 @@ func (d *Dispatcher) coordinationDone(ctx context.Context, actionID string, args
 	if s := strArg(args, "summary"); s != "" {
 		patch["summary"] = s
 	}
-	if lane, err = d.store.Patch(ctx, lane.Ref(), patch); err != nil {
+	if lane, err = d.patchWithRules(ctx, lane.Ref(), patch); err != nil {
 		return Result{}, err
 	}
 	_, _ = stagelog.CloseActive(ctx, d.store, cmp.Or(lane.StringProp("paneId"), w.paneID()), lane.ID, time.Now())
