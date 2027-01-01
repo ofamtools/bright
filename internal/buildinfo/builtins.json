@@ -1,4 +1,4 @@
-{"version":"v0.3.476",
+{"version":"v0.3.477",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1445,7 +1445,7 @@
 ,{"id":"ui.actions_show_related","title":"Contextual Actions Include Related Records","value":true}
 ,{"id":"ui.activity_page","title":"Enable Activity & Background History Page","value":true}
 ,{"id":"ui.agent_context_crit_pct","title":"Agent Context Critical Threshold","value":85}
-,{"id":"ui.agent_context_poll_sec","title":"Agent Context Usage Poll Interval","value":5}
+,{"id":"ui.agent_context_poll_sec","title":"Agent Context Usage Poll Interval","value":10}
 ,{"id":"ui.agent_context_usage","title":"Agent Context Usage Meter","value":true}
 ,{"id":"ui.agent_context_warn_pct","title":"Agent Context Warning Threshold","value":60}
 ,{"id":"ui.agent_tasks_page","title":"Agent Tasks Page","value":true}
@@ -1601,7 +1601,7 @@
 ,{"id":"ui.mouse_bar_max_buttons","title":"Mouse Action Bar Max Buttons","value":10}
 ,{"id":"ui.mouse_bar_max_dots","title":"Mouse Action Bar Max Dots","value":24}
 ,{"id":"ui.mouse_hover","title":"Mouse Hover Readout Tracking","value":true}
-,{"id":"ui.mouse_mode","title":"Mouse Action Bar Mode","value":"dots"}
+,{"id":"ui.mouse_mode","title":"Mouse Action Bar Mode","value":"menu"}
 ,{"id":"ui.multiline_compact_fields","title":"Compact Multi-Line Text Fields","value":true}
 ,{"id":"ui.nav_activity_animation","title":"Nav Activity Animation","value":true}
 ,{"id":"ui.nav_status_gutter","title":"Nav Status Gutter","value":true}

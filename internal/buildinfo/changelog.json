@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.477",
+  "date": "2026-12-31",
+  "summary": "Remove bottom-bar dots, group ··· context menu by ContextChain, and fix hover/poll lag",
+  "changes": [
+    {
+      "text": "Remove bottom-bar dots, group ··· context menu by ContextChain, and fix hover/poll lag",
+      "look": "Removes bottom-bar action dots (default ui.mouse_mode=menu keeps ··· + hints + context meter), groups the popped-up ··· Context Menu by ContextChain (THIS RECORD / RELATED / THIS PAGE / GLOBAL), enabl"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.476",
   "date": "2026-12-31",
   "repairOf": "v0.3.474",

@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.477","since":"v0.3.476",
+"settings":[
+{"what":"changed","now":{"id":"ui.agent_context_poll_sec","title":"Agent Context Usage Poll Interval","value":10},"was":{"id":"ui.agent_context_poll_sec","title":"Agent Context Usage Poll Interval","value":5}}
+,{"what":"changed","now":{"id":"ui.mouse_mode","title":"Mouse Action Bar Mode","value":"menu"},"was":{"id":"ui.mouse_mode","title":"Mouse Action Bar Mode","value":"dots"}}
+]},
 {"version":"v0.3.476","since":"v0.3.475"},
 {"version":"v0.3.475","since":"v0.3.474",
 "settings":[
