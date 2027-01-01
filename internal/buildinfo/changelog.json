@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.485",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.484",
+  "summary": "Repairs v0.3.484: Fix CI (c07d8043)",
+  "changes": [
+    {
+      "text": "Fix CI (c07d8043)",
+      "look": "Fixes v0.3.484 CI failures: extracts Usage page value objects from internal/domain to internal/page/usage/model (TestRatchets green) and caches keymap active bindings + per-frame hintBindings (TestDot"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.484",
   "date": "2027-01-01",
   "summary": "Idle child panes no longer count as running subagents",
