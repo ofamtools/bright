@@ -1,4 +1,4 @@
-{"version":"v0.3.493",
+{"version":"v0.3.494",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1241,6 +1241,10 @@
 ,{"id":"agent.message_checker_harness","title":"Program That Checks Messages","value":"auto"}
 ,{"id":"agent.message_checker_model","title":"Model That Checks Messages","value":"haiku"}
 ,{"id":"agent.off_limits","title":"Off Limits","value":""}
+,{"id":"agent.on_done_action_args","title":"Default On-Done Action Args","value":{}}
+,{"id":"agent.on_done_action_default","title":"Default On-Done Action","value":""}
+,{"id":"agent.on_done_default","title":"Default On-Done Guidance","value":""}
+,{"id":"agent.on_done_guidance_enabled","title":"Inject On-Done Agent Guidance","value":true}
 ,{"id":"agent.trust_folders","title":"Pre-Spawn Trusted Folders Scope","value":"projects"}
 ,{"id":"agent.trust_worktrees","title":"Trust the Worktrees of Trusted Repos","value":true}
 ,{"id":"agent_tasks.auto_done_on_release","title":"Mark Agent Tasks Done on Release","value":true}
@@ -1371,6 +1375,7 @@
 ,{"id":"releases.queue","title":"Releases: Queue to Watch","value":"mabuchii-goes-out"}
 ,{"id":"releases.record","title":"Releases: Keep a Record of Each","value":true}
 ,{"id":"rules.enabled","title":"Enable Property-Transition Rules","value":true}
+,{"id":"rules.trigger_on_pane_idle","title":"Trigger Rules on Pane Status Transitions","value":true}
 ,{"id":"runlayer.others_run_tools","title":"Runlayer: Agents May Run Tools","value":false}
 ,{"id":"scope.active","title":"Active Workspace Scope","value":""}
 ,{"id":"setup.auto_sync","title":"Auto-Sync Agent Skills & Hooks on Startup","value":false}
@@ -2363,6 +2368,7 @@
 ,{"id":"task.create_worktree","title":"Create git worktree for task"}
 ,{"id":"task.cycle_status","title":"Cycle task status","key":"s"}
 ,{"id":"task.dispatch_agent","title":"Dispatch agent to task","key":"a"}
+,{"id":"task.finish","title":"Finish task and run on-done action"}
 ,{"id":"task.fold","title":"Fold or unfold task tree","key":"space"}
 ,{"id":"task.hub_compose","title":"Compose a prompt for the selected task","key":"m"}
 ,{"id":"task.hub_create_tag_view","title":"Create custom multi-tag view"}

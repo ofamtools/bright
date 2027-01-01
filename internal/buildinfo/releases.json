@@ -1,4 +1,15 @@
 [
+{"version":"v0.3.494","since":"v0.3.493",
+"settings":[
+{"what":"new","now":{"id":"agent.on_done_action_args","title":"Default On-Done Action Args","value":{}}}
+,{"what":"new","now":{"id":"agent.on_done_action_default","title":"Default On-Done Action","value":""}}
+,{"what":"new","now":{"id":"agent.on_done_default","title":"Default On-Done Guidance","value":""}}
+,{"what":"new","now":{"id":"agent.on_done_guidance_enabled","title":"Inject On-Done Agent Guidance","value":true}}
+,{"what":"new","now":{"id":"rules.trigger_on_pane_idle","title":"Trigger Rules on Pane Status Transitions","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"task.finish","title":"Finish task and run on-done action"}}
+]},
 {"version":"v0.3.493","since":"v0.3.492"},
 {"version":"v0.3.492","since":"v0.3.491"},
 {"version":"v0.3.491","since":"v0.3.490"},

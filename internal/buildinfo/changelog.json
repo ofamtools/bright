@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.494",
+  "date": "2027-01-01",
+  "summary": "Optional customizable agent on-done guidance, scoped rules & task.finish",
+  "changes": [
+    {
+      "text": "Optional customizable agent on-done guidance, scoped rules & task.finish",
+      "look": "Customize or suppress what agents do when done via onDone/onDoneAction/queue.words, scoped rules (targetId/projectId/laneId/repoId/targetTags/oneShot), and mabu task finish."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.493",
   "date": "2027-01-01",
   "repairOf": "v0.3.492",
