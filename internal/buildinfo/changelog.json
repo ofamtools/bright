@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.488",
+  "date": "2027-01-01",
+  "summary": "See each agent's active subagents on a line below its name",
+  "changes": [
+    {
+      "text": "See each agent's active subagents on a line below its name",
+      "look": "Every pane now has a line below its name with one mark for each active subagent: ? needs you, ✕ failed, ● working, ○ waiting for background work, ✓ just done. It covers an agent's own subagents and pa"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.487",
   "date": "2027-01-01",
   "repairOf": "v0.3.484",

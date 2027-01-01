@@ -1,4 +1,4 @@
-{"version":"v0.3.487",
+{"version":"v0.3.488",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1720,6 +1720,8 @@
 ,{"id":"ui.splash_duration_ms","title":"Startup Splash Duration (ms)","value":0}
 ,{"id":"ui.splash_style","title":"Startup Splash Style","value":"auto"}
 ,{"id":"ui.subagent_done_seconds","title":"Finished Subagent Seconds","value":8}
+,{"id":"ui.subagent_quiet_minutes","title":"Quiet Subagent Minutes","value":10}
+,{"id":"ui.subagent_slot","title":"Subagent Place","value":"below"}
 ,{"id":"ui.sys_stats","title":"Status Bar System Stats","value":true}
 ,{"id":"ui.sys_stats_error_pct","title":"System Stats Error Threshold (%)","value":92}
 ,{"id":"ui.sys_stats_warn_pct","title":"System Stats Warning Threshold (%)","value":80}

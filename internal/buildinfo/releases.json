@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.488","since":"v0.3.487",
+"settings":[
+{"what":"new","now":{"id":"ui.subagent_quiet_minutes","title":"Quiet Subagent Minutes","value":10}}
+,{"what":"new","now":{"id":"ui.subagent_slot","title":"Subagent Place","value":"below"}}
+]},
 {"version":"v0.3.487","since":"v0.3.486"},
 {"version":"v0.3.486","since":"v0.3.485"},
 {"version":"v0.3.485","since":"v0.3.484"},
