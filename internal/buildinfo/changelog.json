@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.495",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.494",
+  "summary": "Repairs v0.3.494: Fix CI (d2329651)",
+  "changes": [
+    {
+      "text": "Fix CI (d2329651)",
+      "look": "Signals uses the store's project lookup instead of its own copy, which brings the package back under its line limit. Nothing changes in use."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.494",
   "date": "2027-01-01",
   "summary": "Optional customizable agent on-done guidance, scoped rules & task.finish",

@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.495","since":"v0.3.494"},
 {"version":"v0.3.494","since":"v0.3.493",
 "settings":[
 {"what":"new","now":{"id":"agent.on_done_action_args","title":"Default On-Done Action Args","value":{}}}
