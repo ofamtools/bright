@@ -31,7 +31,7 @@
                         {"use": "text", "args": {"prop": "groupName", "tone": {"isNeedsYou": "orange", "": "muted"}, "weight": {"isNeedsYou": "bold"}}}
                       ]},
                       {"use": "box", "args": {"fill": {"focused && side==panes && live": "focusBg", "focused": "surfaceHi"}, "hit": "pane", "traits": ["record"]}, "children": [
-                        {"use": "grid", "args": {"tracks": [1, 1, 1, 1, 1, "*", "0/1@40", "0/13@40", 1, 4]}, "children": [
+                        {"use": "stack", "children": [{"use": "grid", "args": {"tracks": [1, 1, 1, 1, 1, "*", "0/1@40", "0/13@40", 1, 4]}, "children": [
                           {"use": "text", "args": {"text": {"focused && side==panes && live": "▌"}, "tone": "focus", "cut": true}},
                           {"use": "text", "args": {"prop": "bar", "cut": true}},
                           {"use": "box"},
@@ -48,23 +48,32 @@
                           {"use": "text", "args": {"prop": "need", "tone": "orange"}},
                           {"use": "box"},
                           {"use": "text", "args": {"prop": "age", "cut": true}}
-                        ]}
+                        ]},
+                          {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                            {"use": "grid", "args": {"tracks": [1, 1, 3, "*", 1]}, "children": [
+                              {"use": "text", "args": {"text": {"focused && side==panes && live": "▌"}, "tone": "focus", "cut": true}},
+                              {"use": "text", "args": {"prop": "bar", "cut": true}},
+                              {"use": "box"},
+                              {"use": "canvas", "args": {"name": "subagents"}},
+                              {"use": "box"}
+                            ]}
+                          ]}]}
                       ]}
                     ]}
                   ]},
                   {"use": "box"}
                 ]},
                 {"use": "box"},
-                {"use": "rows", "args": {"tracks": [1, "*"]}, "children": [
+                {"use": "rows", "args": {"tracks": ["auto", "*"]}, "children": [
                   {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
                     {"use": "grid", "args": {"gap": 2, "tracks": ["*", "auto", "auto"]}, "children": [
-                      {"use": "box", "children": [
+                      {"use": "stack", "children": [{"use": "box", "children": [
                         {"use": "grid", "args": {"tracks": ["*4", "auto"]}, "children": [
                           {"use": "text", "args": {"prop": "paneHead"}},
                           {"use": "box", "args": {"minW": "headDotsW"}}
                         ]},
                         {"use": "canvas", "args": {"name": "projDots"}}
-                      ]},
+                      ]}, {"use": "box", "when": "headSubagents", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "headSubagents"}}]}]},
                       {"use": "box", "when": "showToggle", "args": {"fill": "surfaceHi", "hit": "drawer_toggle", "hitID": "paneID"}, "children": [
                         {"use": "text", "args": {"prop": "toggleLabel", "tone": "cyan", "cut": true}}
                       ]},
@@ -92,7 +101,7 @@
                       {"use": "text", "args": {"prop": "groupName", "tone": {"isNeedsYou": "orange", "": "muted"}, "weight": {"isNeedsYou": "bold"}}}
                     ]},
                     {"use": "box", "args": {"fill": {"focused && live": "focusBg", "focused": "surfaceHi"}, "hit": "pane", "traits": ["record"]}, "children": [
-                      {"use": "grid", "args": {"tracks": [1, 1, 1, 1, 1, "*", "0/1@40", "0/13@40", 1, 4]}, "children": [
+                      {"use": "stack", "children": [{"use": "grid", "args": {"tracks": [1, 1, 1, 1, 1, "*", "0/1@40", "0/13@40", 1, 4]}, "children": [
                         {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus", "cut": true}},
                         {"use": "text", "args": {"prop": "bar", "cut": true}},
                         {"use": "box"},
@@ -109,7 +118,16 @@
                         {"use": "text", "args": {"prop": "need", "tone": "orange"}},
                         {"use": "box"},
                         {"use": "text", "args": {"prop": "age", "cut": true}}
-                      ]}
+                      ]},
+                          {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                            {"use": "grid", "args": {"tracks": [1, 1, 3, "*", 1]}, "children": [
+                              {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus", "cut": true}},
+                              {"use": "text", "args": {"prop": "bar", "cut": true}},
+                              {"use": "box"},
+                              {"use": "canvas", "args": {"name": "subagents"}},
+                              {"use": "box"}
+                            ]}
+                          ]}]}
                     ]}
                   ]}
                 ]},
@@ -117,16 +135,16 @@
               ]}
             ]},
             {"use": "box", "when": "single && side!=panes", "args": {"pad": [0, 2, 0, 0]}, "children": [
-              {"use": "rows", "args": {"tracks": [1, "*"]}, "children": [
+              {"use": "rows", "args": {"tracks": ["auto", "*"]}, "children": [
                 {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
                   {"use": "grid", "args": {"gap": 2, "tracks": ["*", "auto", "auto"]}, "children": [
-                    {"use": "box", "children": [
+                    {"use": "stack", "children": [{"use": "box", "children": [
                       {"use": "grid", "args": {"tracks": ["*4", "auto"]}, "children": [
                         {"use": "text", "args": {"prop": "paneHead"}},
                         {"use": "box", "args": {"minW": "headDotsW"}}
                       ]},
                       {"use": "canvas", "args": {"name": "projDots"}}
-                    ]},
+                    ]}, {"use": "box", "when": "headSubagents", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "headSubagents"}}]}]},
                     {"use": "box", "when": "showToggle", "args": {"fill": "surfaceHi", "hit": "drawer_toggle", "hitID": "paneID"}, "children": [
                       {"use": "text", "args": {"prop": "toggleLabel", "tone": "cyan", "cut": true}}
                     ]},

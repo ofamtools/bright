@@ -13,6 +13,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/bypane/worklinks"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/talk"
 	"ofam.dev/mabuchii/internal/render"
@@ -69,7 +70,7 @@ func (p *Page) arrange() layout {
 	if p.nestedOn {
 		lay = nestedColumns(w, p.hideRail)
 	}
-	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY, lay.most = true, 3, h-5, 2, h-1, sections.Roomy
+	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY, lay.most = true, 3, h-5, 2, h-1-p.headSub, sections.Roomy
 	p.placeDrawer(&lay)
 	if lay.termFull {
 		return lay
@@ -211,6 +212,7 @@ func (p *Page) pageValues(s page.Snapshot, rows []paneRow) []value.Field {
 	fields := []value.Field{
 		text("emptyText", emptyText), flag("single", lay.single), text("side", p.side),
 		text("openCount", fmt.Sprintf("%d open", openCount)), text("hint", p.hint(s)), text("paneID", p.paneID),
+		flag("headSubagents", p.headSub > 0),
 	}
 	if p.det.known() {
 		d := p.det
@@ -253,6 +255,7 @@ func (p *Page) paneRowValues(s page.Snapshot, row paneRow) []value.Field {
 		text("groupName", panenav.SectionName(panenav.Section(row.group), p.data.stable())), flag("isNeedsYou", row.group == groupNeedsYou),
 		toned("bar", "▎", panenav.ColorTone(row.color, p.pal)), toned("mark", mark, markTone),
 		toned("title", row.title, titleTone), {Name: "dotsW", Value: value.IntOf(p.dotRoom(row.rec, titleW, s))},
+		flag("hasSubagents", dotstrip.SubagentRows(row.rec, s) > 0),
 		text("need", row.need), toned("age", fmt.Sprintf("%*s", ageW, domain.AgeSince(row.at, p.now)), dimTone),
 	}
 }

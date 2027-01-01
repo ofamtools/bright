@@ -17,6 +17,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/panestage"
 	"ofam.dev/mabuchii/internal/page/talk"
@@ -46,7 +47,7 @@ type Page struct {
 	settings                                                               page.SettingsRead
 	builtAt, wake, now                                                     time.Time
 	loaded, nestedOn, hideRail, mine                                       bool
-	reloadSeq, lastW, lastH, storyFrom                                     int
+	reloadSeq, lastW, lastH, storyFrom, headSub                            int
 
 	paneID, rowKey, side, stop, badge, doc, message, topic, chip, row, more, counted, prevSide string
 	read                                                                                       talk.Reader
@@ -125,7 +126,13 @@ func newPage() *Page {
 		Painters: map[string]declarative.Painter{
 			"paneDots": func(at declarative.Place) { p.drawDots(at, p.host.Record(at.Line)) },
 			"projDots": func(at declarative.Place) { p.drawDots(at, p.det.pane().rec) },
-			"right":    p.drawRight,
+			"subagents": func(at declarative.Place) {
+				dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+			},
+			"headSubagents": func(at declarative.Place) {
+				dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.det.pane().rec, at.Back, at.Canvas.Palette, at.Snapshot)
+			},
+			"right": p.drawRight,
 		},
 	})
 	part := func(name string, read func(page.Snapshot) declarative.Reading, painters map[string]declarative.Painter) *declarative.Host {
@@ -341,6 +348,10 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		p.lastW, p.lastH = in.W, in.H
 		p.scrolloff, p.pastEnd = in.Scrolloff, page.ScrollsPastEnd(s)
 		p.refresh(s, false)
+		p.headSub = 0
+		if p.det.known() {
+			p.headSub = dotstrip.SubagentRows(p.det.pane().rec, s)
+		}
 		return nil, false
 	case page.Reveal:
 		p.reveal(in.Record, s)
