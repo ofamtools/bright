@@ -129,7 +129,7 @@ func TestTaskFinishRunsComposedVerbAndHonorsGuidanceOptOut(t *testing.T) {
 				"id":     "tag",
 				"kind":   "action",
 				"action": "tag.add",
-				"args":   map[string]any{"kind": "task", "id": "{{id}}", "tag": "shipped"},
+				"args":   map[string]any{"kind": "task", "id": "$args.id", "tag": "shipped"},
 			},
 		},
 	})

@@ -309,6 +309,10 @@ func (d *Dispatcher) lookupDynamicVerb(ctx context.Context, actionID string) (ca
 			return VerbRecordToSpec(rec), VerbRecordSteps(ctx, d.store, rec), rec, true
 		}
 	}
+	// No verb has this action ID: a verb record's own ID names it too, as in verb.run.
+	if rec, err := d.store.Get(ctx, domain.Ref{Kind: "verb", ID: actionID}); err == nil && IsVerbActive(rec) {
+		return VerbRecordToSpec(rec), VerbRecordSteps(ctx, d.store, rec), rec, true
+	}
 	return catalog.ActionSpec{}, nil, domain.Record{}, false
 }
 
