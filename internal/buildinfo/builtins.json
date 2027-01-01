@@ -1,4 +1,4 @@
-{"version":"v0.3.474",
+{"version":"v0.3.475",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1500,6 +1500,10 @@
 ,{"id":"ui.config_spatial_atlas","title":"Config Spatial Atlas Layout","value":true}
 ,{"id":"ui.confirm_destructive","title":"Confirm Destructive Actions","value":true}
 ,{"id":"ui.confirm_first_changes","title":"Changes to Save Before Showing","value":"lane.status, lane.new, run.status, run.new, run.archived, pipeline.status, queue.*, queue_entry.*, release.*, release_part.*, message.*, schedule.enabled, schedule.new, service.status, service.new, check_in.*, pane.new, pane.archived, pane.runStatus, worktree.new, worktree.archived"}
+,{"id":"ui.context_menu_cols","title":"Context Menu Tile Columns","value":6}
+,{"id":"ui.context_menu_inspector_side","title":"Context Menu Inspector Side","value":"right"}
+,{"id":"ui.context_menu_style","title":"Context Menu Grid Style","value":"tiles"}
+,{"id":"ui.context_menu_tile_width","title":"Context Menu Tile Width","value":2}
 ,{"id":"ui.contextual_form_fields","title":"Fields That Fit","value":true}
 ,{"id":"ui.contextual_settings","title":"Scope Contextual Settings Modal (g ,)","value":true}
 ,{"id":"ui.contextual_settings_grouped","title":"Group Contextual Settings","value":true}
@@ -1679,6 +1683,7 @@
 ,{"id":"ui.reply_advances_to_latest_turn","title":"Advance Card to Latest Turn on Reply","value":true}
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
 ,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
+,{"id":"ui.row_menu_badge","title":"Row Context Menu ··· Badge","value":true}
 ,{"id":"ui.runs_stable_pane_order","title":"Pipelines: Stable At Work Order","value":true}
 ,{"id":"ui.sandbox_base_and_overlaps","title":"Base Bindings & Minor Mode Overlaps in Sandbox","value":true}
 ,{"id":"ui.sandbox_color_legend","title":"Color Code Legend in Binding Sandbox","value":true}

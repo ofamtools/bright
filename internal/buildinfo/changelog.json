@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.475",
+  "date": "2026-12-31",
+  "summary": "Row ··· badge and multi-column 2-char tile / button context menu with live hover inspector",
+  "changes": [
+    {
+      "text": "Row ··· badge and multi-column 2-char tile / button context menu with live hover inspector",
+      "look": "Click the ··· badge on any Dashboard row (or right-click any row, or click bottom-bar ···) to pop up a right-click-style Context Menu with a 6-column grid of 2-char colored action tiles (Tab or click "
+    }
+  ]
+}
+,
+{
   "version": "v0.3.474",
   "date": "2026-12-31",
   "repairOf": "v0.3.473",

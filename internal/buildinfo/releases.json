@@ -1,4 +1,12 @@
 [
+{"version":"v0.3.475","since":"v0.3.474",
+"settings":[
+{"what":"new","now":{"id":"ui.context_menu_cols","title":"Context Menu Tile Columns","value":6}}
+,{"what":"new","now":{"id":"ui.context_menu_inspector_side","title":"Context Menu Inspector Side","value":"right"}}
+,{"what":"new","now":{"id":"ui.context_menu_style","title":"Context Menu Grid Style","value":"tiles"}}
+,{"what":"new","now":{"id":"ui.context_menu_tile_width","title":"Context Menu Tile Width","value":2}}
+,{"what":"new","now":{"id":"ui.row_menu_badge","title":"Row Context Menu ··· Badge","value":true}}
+]},
 {"version":"v0.3.474","since":"v0.3.473"},
 {"version":"v0.3.473","since":"v0.3.472",
 "keys":[
