@@ -78,7 +78,6 @@ func (j *join) run() Output {
 			if !listed {
 				continue
 			}
-			sub.Below, sub.BelowNeedsInput = j.below(child, map[string]bool{parent: true})
 			out = append(out, sub)
 		}
 	}
@@ -149,23 +148,29 @@ func (j *join) takeLinks() {
 	}
 }
 
-// child is the subagent that a child pane is. An open pane alone is not listed.
+// child is the subagent that a child pane is. An open pane alone is not listed. parent and what
+// is above it are not below the pane, so that a circle ends.
 func (j *join) child(parent, paneID string) (domain.Subagent, bool) {
 	p := j.panes[paneID]
 	state, since := j.paneState(p)
+	under := j.below(paneID, map[string]bool{parent: true})
+	state, since = under.holds(state, since)
 	if state == "" {
 		return domain.Subagent{}, false
 	}
+	active, needs := under.counts()
 	return domain.Subagent{
-		ID:          PanePrefix + p.ID,
-		PaneID:      parent,
-		Name:        cmp.Or(strings.TrimSpace(j.in.Names[p.ID]), strings.TrimSpace(p.Title), p.ID),
-		Source:      PaneSource,
-		ChildPaneID: p.ID,
-		StartedAt:   p.StartedAt,
-		State:       state,
-		Since:       since,
-		LastOutput:  p.LastOutput,
+		ID:              PanePrefix + p.ID,
+		PaneID:          parent,
+		Name:            cmp.Or(strings.TrimSpace(j.in.Names[p.ID]), strings.TrimSpace(p.Title), p.ID),
+		Source:          PaneSource,
+		ChildPaneID:     p.ID,
+		StartedAt:       p.StartedAt,
+		State:           state,
+		Since:           since,
+		LastOutput:      p.LastOutput,
+		Below:           active,
+		BelowNeedsInput: needs,
 	}, true
 }
 
@@ -213,31 +218,87 @@ func (j *join) paneState(p mux.PaneInfo) (domain.SubagentState, time.Time) {
 	return state, stopped
 }
 
-// below counts the active subagents below a pane. seen ends a circle of parents.
-func (j *join) below(paneID string, seen map[string]bool) (active, needs int) {
-	if seen[paneID] {
-		return 0, 0
+// below is what is at work below a pane.
+type below struct {
+	active, needs int
+	oldest        time.Time // the oldest start of an active one
+}
+
+// counts are how many are at work, and how many of them wait for a person.
+func (b below) counts() (active, needs int) { return b.active, b.needs }
+
+// anyActive reports whether anything is at work.
+func (b below) anyActive() bool { return b.active > 0 }
+
+// waiting counts one pane that waits for its own.
+func (b *below) waiting() { b.active++ }
+
+// holds is the state of a pane with this below it: one that does not work itself waits for its
+// own, so that a question below it is never lost. A failed one is listed anyway, and stays so.
+func (b below) holds(state domain.SubagentState, since time.Time) (domain.SubagentState, time.Time) {
+	if b.active == 0 || state.Active() || state == domain.SubagentFailed {
+		return state, since
 	}
+	return domain.SubagentBackground, b.oldest
+}
+
+func (b *below) add(state domain.SubagentState, started time.Time) {
+	if !state.Active() {
+		return
+	}
+	b.active++
+	if state == domain.SubagentNeedsInput {
+		b.needs++
+	}
+	if !started.IsZero() && (b.oldest.IsZero() || started.Before(b.oldest)) {
+		b.oldest = started
+	}
+}
+
+// reach are the panes below a pane, each once, without those in seen. seen ends a circle.
+func (j *join) reach(paneID string, seen map[string]bool) []string {
+	seen = maps.Clone(seen)
 	seen[paneID] = true
-	count := func(state domain.SubagentState) {
-		if state.Active() {
-			active++
-		}
-		if state == domain.SubagentNeedsInput {
-			needs++
+	var out []string
+	for from := []string{paneID}; len(from) > 0; from = from[1:] {
+		for _, child := range j.children[from[0]] {
+			if !seen[child] {
+				seen[child] = true
+				from, out = append(from, child), append(out, child)
+			}
 		}
 	}
+	return out
+}
+
+// working is what works below a pane by itself: own subagents, and panes that are at work.
+func (j *join) working(paneID string, panes []string) below {
+	var b below
 	for _, s := range j.own[paneID] {
-		count(s.State)
+		b.add(s.State, cmp.Or(s.StartedAt, s.Since))
 	}
-	for _, child := range j.children[paneID] {
-		if seen[child] {
-			continue
+	for _, id := range panes {
+		state, _ := j.paneState(j.panes[id])
+		b.add(state, j.panes[id].StartedAt)
+		for _, s := range j.own[id] {
+			b.add(s.State, cmp.Or(s.StartedAt, s.Since))
 		}
-		state, _ := j.paneState(j.panes[child])
-		count(state)
-		a, n := j.below(child, seen)
-		active, needs = active+a, needs+n
 	}
-	return active, needs
+	return b
+}
+
+// below counts the active subagents below a pane. A pane between that waits for its own is one
+// of them, as in the list of its parent.
+func (j *join) below(paneID string, above map[string]bool) below {
+	panes := j.reach(paneID, above)
+	b := j.working(paneID, panes)
+	seen := maps.Clone(above)
+	seen[paneID] = true
+	for _, id := range panes {
+		state, _ := j.paneState(j.panes[id])
+		if !state.Active() && state != domain.SubagentFailed && j.working(id, j.reach(id, seen)).anyActive() {
+			b.waiting()
+		}
+	}
+	return b
 }
