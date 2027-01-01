@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.474",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.473",
+  "summary": "Repairs v0.3.473: Fix CI (d0bb5399)",
+  "changes": [
+    {
+      "text": "Fix CI (d0bb5399)",
+      "look": "Restores green CI for v0.3.473: extracts internal/app/contextusage and internal/app/mousebar to satisfy encapsulation and TestRatchets, removes per-frame overlayActionsList DB reads from the bottom mo"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.473",
   "date": "2026-12-31",
   "repairOf": "v0.3.471",

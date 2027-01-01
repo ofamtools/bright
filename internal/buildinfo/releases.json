@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.474","since":"v0.3.473"},
 {"version":"v0.3.473","since":"v0.3.472",
 "keys":[
 {"what":"new","now":{"id":"bind.dashboard.insert.codeform_toggle","title":"toggle code edit mode","action":"ui.page.command","key":"tab","mode":"insert","when":"page==dashboard && pageEditing && codedFormActive==true && !pasting"}}
