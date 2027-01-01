@@ -145,6 +145,9 @@ func seedDefaultsFull(ctx context.Context, s *Store) error {
 	ensureNounProp("run", map[string]any{"name": "worktreePath", "type": string(domain.PropDir)})
 	ensureNounProp("run", map[string]any{"name": "branch", "type": string(domain.PropString)})
 	ensureNounProp("setting", map[string]any{"name": "pages", "type": string(domain.PropJSON), "listOf": "page", "description": "Pages where this setting appears in Contextual Settings (g ,)."})
+	ensureNounProp("binding", map[string]any{"name": "seeded", "type": string(domain.PropString), "description": "The mark of the built-in content this record was last seeded with."})
+	ensureNounProp("mode", map[string]any{"name": "builtin", "type": string(domain.PropBool), "default": false})
+	ensureNounProp("mode", map[string]any{"name": "seeded", "type": string(domain.PropString), "description": "The mark of the built-in content this record was last seeded with."})
 	if err := s.appendNounPropSpecs(ctx, nounsByID, pendingNounSpecs); err != nil {
 		return err
 	}
@@ -180,24 +183,8 @@ func seedDefaultsFull(ctx context.Context, s *Store) error {
 		return err
 	}
 
-	modesMap := modesInFiles()
-	existingModesList, err := s.List(ctx, domain.Query{Kind: "mode"})
-	if err != nil {
+	if err := s.syncBuiltinModes(ctx); err != nil {
 		return err
-	}
-	if err := s.ensureMap(ctx, "mode", modesMap); err != nil {
-		return err
-	}
-	for _, cur := range existingModesList {
-		props, ok := modesMap[cur.ID]
-		if !ok {
-			continue
-		}
-		if wantWhen, ok := props["when"].(string); ok && wantWhen != "" && cur.StringProp("when") == "" {
-			if _, err := s.SetProperty(ctx, cur.Ref(), "when", wantWhen); lockedOut(err) != nil {
-				return err
-			}
-		}
 	}
 
 	if err := s.ensureMap(ctx, "theme", themesInFiles()); err != nil {

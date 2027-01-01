@@ -141,6 +141,9 @@ func migrateReleaseQueue(ctx context.Context, s *Store) error {
 }
 
 func migrateOpenBindings(ctx context.Context, s *Store) error {
+	defaults := allBuiltinBindings()
+	var userUpdated map[string]bool
+	loadedUpdated := false
 	for _, m := range []struct{ oldID, newID, oldAct, newAct string }{
 		{"spec.file.open_bright", "spec.file.open_mabuchii", "file.open_bright", "file.open_mabuchii"},
 		{"spec.dir.open_bright", "spec.dir.open_mabuchii", "dir.open_bright", "dir.open_mabuchii"},
@@ -148,6 +151,21 @@ func migrateOpenBindings(ctx context.Context, s *Store) error {
 		if err := migrateRecordID(ctx, s, "binding", m.oldID, m.newID, func(props map[string]any) {
 			if act, _ := props["action"].(string); act == m.oldAct {
 				props["action"] = m.newAct
+			}
+			if seeded, _ := props["seeded"].(string); seeded != "" {
+				return
+			}
+			def, ok := defaults[m.newID]
+			if !ok {
+				return
+			}
+			if !loadedUpdated {
+				userUpdated, _ = s.userUpdatedEventIDs(ctx, "binding")
+				loadedUpdated = true
+			}
+			oldKey, _ := props["key"].(string)
+			if (oldKey != "" && oldKey != def.Key) || userUpdated[m.oldID] {
+				props["seeded"] = def.Mark()
 			}
 		}); err != nil {
 			return err

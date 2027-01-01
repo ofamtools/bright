@@ -287,10 +287,14 @@ func TestBindingResetBringsBackAllOfTheDefault(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := out.Done.(domain.Record)
-			for _, prop := range []string{"key", "mode", "action", "when", "label", "args", "priority", "enabled", "builtin"} {
+			for _, prop := range []string{"key", "mode", "action", "when", "label", "args", "priority", "enabled", "builtin", "seeded"} {
 				if g, w := domain.FormatValue(got.Props[prop]), domain.FormatValue(seeded.Props[prop]); g != w {
 					t.Errorf("%s %s: %s = %q, want %q", how, id, prop, g, w)
 				}
+			}
+			def, ok := cat.DefaultBinding(id)
+			if !ok || got.StringProp("seeded") != def.Mark() || catalog.BindingMark(got.Props) != def.Mark() {
+				t.Errorf("%s %s: seeded=%q mark=%q want=%q", how, id, got.StringProp("seeded"), catalog.BindingMark(got.Props), def.Mark())
 			}
 		}
 		check("edited")

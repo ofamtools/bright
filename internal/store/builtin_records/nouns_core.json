@@ -3053,6 +3053,16 @@
         {
           "name": "description",
           "type": "text"
+        },
+        {
+          "name": "builtin",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "seeded",
+          "type": "string",
+          "description": "The mark of the built-in content this record was last seeded with."
         }
       ]
     },
@@ -3112,6 +3122,11 @@
         {
           "name": "args",
           "type": "json"
+        },
+        {
+          "name": "seeded",
+          "type": "string",
+          "description": "The mark of the built-in content this record was last seeded with."
         }
       ]
     },

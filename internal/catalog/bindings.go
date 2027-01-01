@@ -2,7 +2,10 @@ package catalog
 
 import (
 	"cmp"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"strings"
@@ -69,11 +72,94 @@ func (s ActionSpec) Binding() (DefaultBinding, bool) {
 	return b, true
 }
 
+// Mark changes whenever the built-in binding's content changes. Seeding stores it as
+// "seeded" to tell an untouched older built-in from a copy that its owner has edited.
+func (b DefaultBinding) Mark() string {
+	return BindingMark(map[string]any{
+		"key":      b.Key,
+		"mode":     b.Mode,
+		"action":   b.Action,
+		"when":     b.When,
+		"label":    b.Label,
+		"args":     b.Args,
+		"priority": b.Priority,
+		"enabled":  true,
+	})
+}
+
+// BindingMark is the canonical content mark of a binding record's properties.
+// It normalizes JSON-decoded numeric and default values so round-tripping through SQLite
+// produces the exact same 16-char hex digest.
+func BindingMark(props map[string]any) string {
+	content := map[string]any{
+		"mode":    cmp.Or(bindingStringProp(props["mode"]), "normal"),
+		"enabled": bindingEnabledProp(props["enabled"]),
+	}
+	for _, k := range []string{"key", "action", "when", "label"} {
+		if v := bindingStringProp(props[k]); v != "" {
+			content[k] = v
+		}
+	}
+	if p := bindingIntProp(props["priority"]); p != 0 {
+		content["priority"] = p
+	}
+	switch a := props["args"].(type) {
+	case nil:
+	case map[string]any:
+		if len(a) > 0 {
+			content["args"] = a
+		}
+	default:
+		content["args"] = a
+	}
+	raw, _ := json.Marshal(content)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
+}
+
+func bindingStringProp(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+func bindingEnabledProp(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case bool:
+		return x
+	case string:
+		return !strings.EqualFold(strings.TrimSpace(x), "false")
+	default:
+		return true
+	}
+}
+
+func bindingIntProp(v any) int {
+	switch x := v.(type) {
+	case int:
+		return x
+	case int64:
+		return int(x)
+	case int32:
+		return int(x)
+	case float64:
+		return int(x)
+	case float32:
+		return int(x)
+	case json.Number:
+		n, _ := x.Int64()
+		return int(n)
+	default:
+		return 0
+	}
+}
+
 // Props are the properties of the saved binding. Without args it takes away those that were there.
 func (b DefaultBinding) Props() map[string]any {
 	props := map[string]any{
 		"key": b.Key, "mode": b.Mode, "action": b.Action, "when": b.When, "label": b.Label,
-		"args": nil, "priority": b.Priority, "enabled": true, "builtin": true,
+		"args": nil, "priority": b.Priority, "enabled": true, "builtin": true, "seeded": b.Mark(),
 	}
 	if len(b.Args) > 0 {
 		props["args"] = maps.Clone(b.Args)

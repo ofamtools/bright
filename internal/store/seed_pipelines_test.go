@@ -5,7 +5,6 @@ import (
 	"compress/gzip"
 	"context"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -118,20 +117,37 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 	for _, v := range catalog.BuiltinViews() {
 		builtin[v.ID] = v.Mark()
 	}
-	pageKeys := map[string]catalog.DefaultBinding{}
-	for _, b := range catalog.BuiltinBindings() {
-		if strings.HasPrefix(b.Mode, "minor.page.") {
-			pageKeys[b.ID] = b
-		}
-	}
-	for _, spec := range catalog.BuiltinActions() {
-		if b, ok := spec.Binding(); ok && strings.HasPrefix(b.Mode, "minor.page.") {
-			pageKeys[b.ID] = b
-		}
-	}
+	builtinBindings := allBuiltinBindings()
+	builtinModes := allBuiltinModes()
+	var afterStart1 map[domain.Ref]domain.Record
+	var eventSeqStart1 int64
 	for start := 1; start <= 2; start++ {
 		s = startMabuchii(t, path)
 		after := allRecords(t, s)
+		latestEvents, err := s.Events(context.Background(), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var latestSeq int64
+		if len(latestEvents) > 0 {
+			latestSeq = latestEvents[0].Seq
+		}
+		if start == 1 {
+			afterStart1 = after
+			eventSeqStart1 = latestSeq
+		} else {
+			if latestSeq != eventSeqStart1 {
+				t.Errorf("start 2 was not idempotent: latest event seq %d != start 1 seq %d", latestSeq, eventSeqStart1)
+			}
+			if len(after) != len(afterStart1) {
+				t.Errorf("start 2 record count %d != start 1 count %d", len(after), len(afterStart1))
+			}
+			for ref, rec1 := range afterStart1 {
+				if rec2, ok := after[ref]; !ok || rec1.Epoch != rec2.Epoch || !reflect.DeepEqual(rec1.Props, rec2.Props) {
+					t.Errorf("start 2 changed %s (epoch %d -> %d)", ref, rec1.Epoch, rec2.Epoch)
+				}
+			}
+		}
 		expected := map[domain.Ref]bool{
 			{Kind: "tag", ID: "tag-agy"}:         true,
 			{Kind: "tag", ID: "tag-neon"}:        true,
@@ -206,55 +222,25 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 			if ref.ID == "prompt-summary-turn" && old.StringProp("body") == turnPromptTextOld && now.StringProp("body") == turnPromptText {
 				continue
 			}
-			// A built-in key may move from normal into its minor.page.* mode and lose a redundant
-			// mode guard (page==<page> or focusedKind==<noun>). Only those fields may differ, and
-			// only by what this version ships.
-			if there && ref.Kind == "binding" && old.BoolProp("builtin") {
-				want := maps.Clone(old.Props)
-				migrated := false
-				if b, ok := pageKeys[ref.ID]; ok && old.StringProp("mode") == "normal" {
-					want["mode"] = b.Mode
-					if now.IntProp("priority") == b.Priority {
-						want["priority"] = now.Props["priority"]
+			// An untouched built-in binding upgrades to this version's catalog default with a
+			// matching `seeded` mark, and a retired untouched built-in binding is removed.
+			if ref.Kind == "binding" && old.BoolProp("builtin") {
+				if def, ok := builtinBindings[ref.ID]; ok {
+					if !there || !now.BoolProp("builtin") || now.StringProp("seeded") != def.Mark() || catalog.BindingMark(now.Props) != def.Mark() {
+						t.Errorf("start %d: %s did not upgrade to catalog default (there=%v seeded=%q mark=%q want=%q)", start, ref, there, now.StringProp("seeded"), catalog.BindingMark(now.Props), def.Mark())
 					}
-					migrated = true
+				} else if there {
+					t.Errorf("start %d: retired built-in %s should be removed", start, ref)
 				}
-				if def, ok := Default(ref); ok && now.StringProp("mode") == def.Mode && withoutModeGuard(def.Mode, old.StringProp("when")) == def.When && old.StringProp("when") != def.When {
-					want["when"] = def.When
-					migrated = true
-				}
-				// Explicit built-in guard/key migrations from seed.go & seed_coordination.go.
-				switch ref.ID {
-				case "spec.lane.archive_finished":
-					if old.StringProp("when") == "page==pipelines" {
-						want["when"] = "page==lanes || page==pipelines"
-						migrated = true
-					}
-				case "spec.pane.attach":
-					if slices.Contains([]string{"focusedKind==pane", "!dotFocused", "focusedKind==pane && !dotFocused"}, old.StringProp("when")) {
-						want["when"] = "termVisible && !dotFocused"
-						migrated = true
-					}
-				case "bind.filter.mode.normal", "bind.modal.filter_mode.picker", "bind.modal.filter_mode.insert":
-					want["when"] = "filterByMode"
-					if old.StringProp("key") == "ctrl+r" && old.StringProp("action") == "ui.filter_mode.cycle" {
-						want["key"] = "ctrl+m"
-					}
-					migrated = true
-				case "bind.register.insert":
-					if old.StringProp("when") == "!filterByMode" {
-						want["when"] = ""
-						migrated = true
-					}
-				case "bind.modal.paste.picker":
-					if def, ok := Default(ref); ok && old.StringProp("when") == "overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions" {
-						want["when"] = def.When
-						migrated = true
-					}
-				}
-				if migrated {
-					if !reflect.DeepEqual(want, now.Props) {
-						t.Errorf("start %d: %s has %v, want %v", start, ref, now.Props, want)
+				continue
+			}
+			// An untouched built-in mode upgrades to this version's default with `builtin: true`
+			// and a matching `seeded` mark.
+			if ref.Kind == "mode" {
+				if defProps, ok := builtinModes[ref.ID]; ok {
+					wantMark := ModeMark(defProps)
+					if !there || !now.BoolProp("builtin") || now.StringProp("seeded") != wantMark || ModeMark(now.Props) != wantMark {
+						t.Errorf("start %d: %s did not upgrade to built-in default (there=%v seeded=%q mark=%q want=%q)", start, ref, there, now.StringProp("seeded"), ModeMark(now.Props), wantMark)
 					}
 					continue
 				}

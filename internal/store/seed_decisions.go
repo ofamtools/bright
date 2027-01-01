@@ -15,6 +15,16 @@ func queueEntryOfDecision() domain.PropertySpec {
 	return domain.PropertySpec{Name: "queueEntryId", Label: "Waits in the Queue", Type: domain.PropRef, TargetKind: "queue_entry", Description: "What waits in a queue until this is decided"}
 }
 
+func decisionModeProps() map[string]any {
+	return map[string]any{
+		"title":       "Decision Mode",
+		"targetKind":  "decision",
+		"enabled":     true,
+		"priority":    75,
+		"description": "Decision actions: answer (the answer goes to the waiting agent), dismiss, open again.",
+	}
+}
+
 // seedDecisions adds the noun, and files the records that belong to it there.
 func seedDecisions(ctx context.Context, s *Store) error {
 	n := decisionNoun()
@@ -31,10 +41,7 @@ func seedDecisions(ctx context.Context, s *Store) error {
 	}}); err != nil {
 		return err
 	}
-	if err := ensure(ctx, s, "mode", n.MinorMode, map[string]any{
-		"title": "Decision Mode", "targetKind": n.Kind, "enabled": true, "priority": 75,
-		"description": "Decision actions: answer (the answer goes to the waiting agent), dismiss, open again.",
-	}); err != nil {
+	if err := ensure(ctx, s, "mode", n.MinorMode, modeSyncProps(decisionModeProps())); err != nil {
 		return err
 	}
 	if isNew {

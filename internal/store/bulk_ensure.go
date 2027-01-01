@@ -12,7 +12,6 @@ import (
 
 	"ofam.dev/mabuchii/internal/buildinfo"
 	"ofam.dev/mabuchii/internal/callerpane"
-	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/optimistic"
 )
@@ -86,26 +85,7 @@ func (s *Store) appendNounPropSpecs(ctx context.Context, nounsByID map[string]do
 }
 
 func (s *Store) ensureBuiltinBindings(ctx context.Context) error {
-	builtinBindings := catalog.BuiltinBindings()
-	items := make([]seedItem, 0, len(builtinBindings)+len(catalog.BuiltinActions()))
-	add := func(b catalog.DefaultBinding) {
-		items = append(items, seedItem{
-			id: b.ID,
-			props: map[string]any{
-				"key": b.Key, "mode": b.Mode, "action": b.Action, "when": b.When,
-				"label": b.Label, "args": b.Args, "priority": b.Priority, "enabled": true, "builtin": true,
-			},
-		})
-	}
-	for _, b := range builtinBindings {
-		add(b)
-	}
-	for _, spec := range catalog.BuiltinActions() {
-		if b, ok := spec.Binding(); ok {
-			add(b)
-		}
-	}
-	return s.ensureBulk(ctx, "binding", items)
+	return s.syncBuiltinBindings(ctx)
 }
 
 func (s *Store) ensureFilterModes(ctx context.Context) error {
