@@ -4,6 +4,7 @@
      {"use": "canvas", "args": {"name": "head"}},
      {"use": "outline", "args": {"of": "rows"}, "children": [
        {"use": "box", "each": "rows", "args": {"minH": 1, "traits": ["record"], "fill": {"on": "focusBg", "": "bg"}}, "children": [
+         {"use": "stack", "children": [
          {"use": "grid", "args": {"tracks": [1, 1, 2, "auto", "auto", 2, "*", "auto", 1]}, "children": [
            {"use": "text", "args": {"prop": "bar"}},
            {"use": "box"},
@@ -19,4 +20,5 @@
            {"use": "box", "when": "timed", "args": {"pad": [0, 0, 0, 2]}, "children": [{"use": "text", "args": {"prop": "since"}}]},
            {"use": "box", "when": "!timed"},
            {"use": "box"}]},
+         {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "subagents"}}]}]},
          {"use": "canvas", "args": {"name": "row"}}]}]}]}]}}

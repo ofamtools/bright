@@ -270,6 +270,10 @@ func (p *Page) drawHubList(c page.Canvas, l hubList, area render.Rect, start, in
 			end = area.X + columnsW
 		}
 		drawHubLine(c, ln, columns, at.Rect.X, y, end, at.Back, matcher, highlight)
+		if ln.subagents.ID != "" {
+			x := at.Rect.X + runewidth.StringWidth(ln.prefix)
+			dotstrip.DrawSubagents(c.Screen, x, y, end-x, ln.subagents, at.Back, c.Palette, s)
+		}
 	}, s)
 	if inset >= 0 {
 		c.Inset.Draw(focused.Ref(), render.Rect{X: area.X + render.StarGutterWidth, Y: area.Y + inset, W: area.W - render.StarGutterWidth, H: area.H - 2})

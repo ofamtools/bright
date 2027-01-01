@@ -271,7 +271,8 @@ func (p *Page) activePanesDockHeight(bodyAvail int, s page.Snapshot) int {
 		return 1
 	}
 	maxRows := min(dockMaxVisibleRows, max(1, (bodyAvail-4)/3))
-	return 1 + min(len(rows), maxRows)
+	per := dockRowHeight(rows, s)
+	return 1 + min(len(rows), max(1, maxRows/per))*per
 }
 
 func (p *Page) settleDock(bodyAvail int, s page.Snapshot) {
@@ -283,7 +284,7 @@ func (p *Page) settleDock(bodyAvail int, s page.Snapshot) {
 		return
 	}
 	p.dockIdx = clamp(p.dockIdx, len(rows))
-	visRows := max(1, p.activePanesDockHeight(bodyAvail, s)-1)
+	visRows := max(1, (p.activePanesDockHeight(bodyAvail, s)-1)/dockRowHeight(rows, s))
 	if p.dockIdx < p.dockScroll {
 		p.dockScroll = p.dockIdx
 	} else if p.dockIdx >= p.dockScroll+visRows {

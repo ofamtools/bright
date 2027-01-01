@@ -8,6 +8,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
@@ -33,6 +34,7 @@ type hubLine struct {
 	dimmed    bool               // belongs to another task, drawn muted without bold
 	spans     []hubSpan          // instead of the text
 	md        *view.MarkdownLine // draws the text, with its bold and code parts
+	subagents domain.Record      // the line is that of the subagents of this pane
 }
 
 // rowView is what the lines of a record depend on besides the record itself.
@@ -232,6 +234,9 @@ func (v rowView) paneLines(r domain.Record) []hubLine {
 		cwd = domain.ShortCwd(cwd)
 	}
 	lines := []hubLine{head}
+	if dotstrip.SubagentRows(r, v.s) > 0 {
+		lines = append(lines, hubLine{prefix: strings.Repeat(" ", runewidth.StringWidth(head.prefix)), subagents: r})
+	}
 	if v.detailed && cwd != "" {
 		lines = append(lines, hubLine{prefix: "  ", prefixCol: pal.Muted, text: cwd, textCol: pal.Muted})
 	}

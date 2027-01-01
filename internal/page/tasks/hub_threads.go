@@ -69,6 +69,7 @@ type threadCardItem struct {
 	hasLeft   bool
 	hasRight  bool
 	cardH     int // box height (from ╭ to ╰ inclusive)
+	subRows   int // of the line of subagents below the header
 	dotRows   int // dotstrip.RecordRows(card.rep, s) drawn directly below ╰───╯
 	top       int // virtual start line (including optional heading)
 	boxTop    int // virtual top line of the DrawBox
@@ -405,7 +406,8 @@ func (p *Page) buildThreadCardList(taskID string, w int, turns []domain.Record, 
 		if item.hasTags {
 			tagRow = 1
 		}
-		item.cardH = 3 + max(1, len(bodyLines)) + tagRow
+		item.subRows = dotstrip.SubagentRows(card.rep, s)
+		item.cardH = 3 + item.subRows + max(1, len(bodyLines)) + tagRow
 		item.dotRows = dotstrip.RecordRows(card.rep, s)
 		y += item.cardH + item.dotRows
 		item.bottom = y
@@ -640,6 +642,7 @@ func (l threadCardList) draw(c page.Canvas, area render.Rect, start int, active 
 			maxX := cardX + cardW - 2
 
 			// Header line inside box (virtual line it.boxTop + 1).
+			nameX := ix + 2 // where the line of subagents starts
 			hdrVY := it.boxTop + 1
 			if hdrVY >= start && hdrVY < viewEnd {
 				hy := area.Y + (hdrVY - start)
@@ -670,6 +673,7 @@ func (l threadCardList) draw(c page.Canvas, area render.Rect, start int, active 
 					}
 				}
 				if pTitle := threadPaneTitle(cmp.Or(card.paneID, noPane), s); pTitle != "" && hx < rightEnd-4 {
+					nameX = hx + 2
 					hx = drawCardHighlighted(c.Screen, hx, hy, max(4, min(26, rightEnd-hx)), "▸ "+pTitle, pal.Cyan, bg, vt.AttrBold, matcher, pal, highlight) + 1
 				}
 				if status != "" && hx < rightEnd-3 {
@@ -681,9 +685,14 @@ func (l threadCardList) draw(c page.Canvas, area render.Rect, start int, active 
 				}
 			}
 
-			// Body lines inside box (virtual lines it.boxTop + 2 ..).
+			if vy := it.boxTop + 2; it.subRows > 0 && vy >= start && vy < viewEnd {
+				dotstrip.DrawSubagents(c.Screen, nameX, area.Y+(vy-start), maxX-nameX, card.rep, bg, pal, s)
+			}
+
+			// Body lines inside box, below the header and its line of subagents.
+			bodyTop := it.boxTop + 2 + it.subRows
 			for bi, bl := range it.bodyLines {
-				vy := it.boxTop + 2 + bi
+				vy := bodyTop + bi
 				if vy < start || vy >= viewEnd {
 					continue
 				}
@@ -697,7 +706,7 @@ func (l threadCardList) draw(c page.Canvas, area render.Rect, start int, active 
 
 			// Optional tags row.
 			if it.hasTags {
-				tagVY := it.boxTop + 2 + len(it.bodyLines)
+				tagVY := bodyTop + len(it.bodyLines)
 				if tagVY >= start && tagVY < viewEnd {
 					drawTagChips(c.Screen, ix, area.Y+(tagVY-start), maxX, card.rep.Tags(), pal, s)
 				}

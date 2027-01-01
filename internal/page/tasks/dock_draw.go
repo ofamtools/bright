@@ -9,6 +9,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/value"
 
@@ -26,7 +27,8 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 	if r.H <= 0 || r.W < 12 || len(rows) == 0 {
 		return
 	}
-	focused, inSight := p.dockFocused(s) && c.Live, max(0, r.H-1)
+	per := dockRowHeight(rows, s)
+	focused, inSight := p.dockFocused(s) && c.Live, max(0, r.H-1)/per
 	cur := clamp(p.dockIdx, len(rows))
 	start := clamp(p.dockScroll, max(1, len(rows)-inSight+1))
 	head := p.dockHead(rows, r.W, inSight, start, focused, s)
@@ -49,10 +51,15 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 	lines := make([]declarative.Line, len(shown))
 	for i, row := range shown {
 		lines[i] = declarative.Line{Key: row.pane.ID, Record: row.pane, Values: func() []value.Field {
-			return dockValues(row, cols, r.W, focused && start+i == cur, s.Now())
+			return append(dockValues(row, cols, r.W, focused && start+i == cur, s.Now()), declarative.Flag("hasSubagents", per > 1))
 		}}
 	}
 	p.sheets["dock"].draw(c, r, nil, lines, func(canvas string, at declarative.Place) {
+		if canvas == "subagents" {
+			x := at.Rect.X + dockNameColumn(cols)
+			dotstrip.DrawSubagents(c.Screen, x, at.Rect.Y, at.Rect.X+at.Rect.W-1-x, shown[at.Line].pane, at.Back, c.Palette, s)
+			return
+		}
 		if canvas == "head" {
 			p.drawBar(c, r.X, r.Y, r.W, ground, head, s)
 			return
@@ -145,17 +152,32 @@ func dockRuns(status string) bool {
 	return false
 }
 
+// dockNameColumn is the column of a row at which the name of its pane starts.
+func dockNameColumn(cols dockWidths) int {
+	if !cols.gutter {
+		return 4
+	}
+	if cols.turns > 0 {
+		return 8 + cols.turns + 1
+	}
+	return 8
+}
+
+// dockRowHeight is the height of a row: its own line, and that of the subagents of its pane.
+func dockRowHeight(rows []activePaneRow, s page.Snapshot) int {
+	for _, row := range rows {
+		if dotstrip.SubagentRows(row.pane, s) > 0 {
+			return 2
+		}
+	}
+	return 1
+}
+
 // dockValues are what the view asks about a pane.
 func dockValues(row activePaneRow, cols dockWidths, w int, on bool, now time.Time) []value.Field {
 	spec, _ := domain.LookupStatusIndicator(row.status)
 	bar, talk := dockStatusBar(row), dockTalk(row)
-	left, gutterW := 4, 0
-	if cols.gutter {
-		if gutterW = 4; cols.turns > 0 {
-			gutterW += cols.turns + 1
-		}
-	}
-	left += gutterW
+	left := dockNameColumn(cols)
 	turns := declarative.Word{Text: fmt.Sprintf("≡%d", row.turns), Tone: "dim"}
 	if row.unread > 0 || row.openQuestions > 0 {
 		turns.Tone, turns.Bold = "cyan", true
