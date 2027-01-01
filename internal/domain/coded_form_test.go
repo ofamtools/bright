@@ -12,7 +12,7 @@ func testCodedForms() []codeform.Spec {
 		{
 			ID:        "form-model",
 			Title:     "Model & Harness Config",
-			Triggers:  []string{"config", "edit", "model", "c"},
+			Triggers:  []string{"config", "cfg", "edit", "model", "c"},
 			AutoInfer: true,
 			Facets: []codeform.Facet{
 				{ID: "harness", Label: "Harness", Order: 1},
@@ -71,10 +71,11 @@ func TestParseOmniPromptWithFormsInteractiveAndInline(t *testing.T) {
 		t.Fatalf("#edit nh -> %+v", re)
 	}
 
-	// 2. Inline #c:hna and transposition-typo #ocnf:nhf inside regular prompts & #ask tags.
+	// 2. Inline #c:hna, exact #cfg:fhn, fuzzy #cnfg:fhn, and transposition-typo #ocnf:nhf inside regular prompts & #ask tags.
 	for _, prompt := range []string{
 		"#ask #c:nhf Why did CI fail?",
 		"#ask #ocnf:nhf Why did CI fail?",
+		"#ask #cnfg:fhn Why did CI fail?",
 		"#ask #cfg:fhn Why did CI fail?",
 	} {
 		r := ParseOmniPromptWithForms(prompt, nil, nil, nil, forms, w)

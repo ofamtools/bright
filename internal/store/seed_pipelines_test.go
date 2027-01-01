@@ -142,6 +142,8 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 			{Kind: "tag", ID: "tag-agent"}:       true,
 			{Kind: "tag", ID: "tag-task"}:        true,
 			{Kind: "tag", ID: "tag-handoff"}:     true,
+			{Kind: "tag", ID: "tag-config"}:      true,
+			{Kind: "tag", ID: "tag-edit"}:        true,
 			{Kind: "tag", ID: "tag-idle"}:        true,
 			{Kind: "tag", ID: "tag-queue-idle"}:  true,
 			{Kind: "tag", ID: "tag-ready"}:       true,

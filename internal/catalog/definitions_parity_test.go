@@ -54,8 +54,8 @@ func TestDefinitionsParity(t *testing.T) {
 		t.Fatalf("catalog action count = %d, want 779", len(all))
 	}
 	bindings := cat.DefaultBindings()
-	if len(bindings) != 959 {
-		t.Fatalf("catalog default binding count = %d, want 959", len(bindings))
+	if len(bindings) != 960 {
+		t.Fatalf("catalog default binding count = %d, want 960", len(bindings))
 	}
 
 	surfaceCounts := map[Surface]int{}

@@ -83,7 +83,7 @@
       "form-model": {
         "title": "Model & Harness Config",
         "description": "Configure agent harness, model, reasoning effort, and fast mode with order-independent key codes (e.g. hna == nha == ahn).",
-        "triggers": ["config", "edit", "model", "c"],
+        "triggers": ["config", "cfg", "edit", "model", "c"],
         "targetKind": "profile",
         "alphabet": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
         "prefixes": [],
