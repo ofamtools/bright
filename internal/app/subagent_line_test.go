@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/signals"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-term/vt"
@@ -190,6 +191,8 @@ func TestSubagentMarksStartUnderTheName(t *testing.T) {
 	u.set("setting", domain.NestedPaneNavSetting, "value", false)
 	check("classic panes", "g 2")
 	check("classic dock line", "g 4", "z", "z")
+	u.a.openFieldDropdown(0, form.Field{Label: "paneId", Type: domain.PropRef, TargetKind: "pane"}, false)
+	check("reference picker")
 }
 
 // listedMux is a daemon that gives a whole list of subagents.

@@ -7,6 +7,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/notice"
 	"ofam.dev/mabuchii/internal/page/picker"
@@ -110,6 +111,7 @@ type Dropdown struct {
 	buf                *textedit.Buffer
 	rows               list.List
 	lastH              int
+	per                int // rows of the tallest option, as last drawn
 	insertMode         bool
 	everything         string
 	toggled            bool
@@ -184,7 +186,15 @@ func (d *Dropdown) visibleRows(boxH, n int) int {
 	if boxH >= 15 && n > 0 {
 		previewH = 3
 	}
-	return max(1, boxH-6-previewH-notice.Height(d.notice))
+	return max(1, (boxH-6-previewH-notice.Height(d.notice))/max(1, d.per))
+}
+
+// paneRows is the height of the line of subagents below an option that stands for a pane.
+func paneRows(it picker.Item, s page.Snapshot) int {
+	if it.Pane == "" {
+		return 0
+	}
+	return dotstrip.SubagentRows(page.PaneRef(it.Pane), s)
 }
 
 func (d *Dropdown) settleViewport(n int) {
@@ -575,8 +585,13 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 		previewH = 3
 	}
 	avail := max(1, footerY-y-previewH)
+	d.per = 1 // rows of the tallest option
+	for _, it := range items {
+		d.per = max(d.per, 1+paneRows(it, s))
+	}
+	fit := max(1, avail/d.per)
 	view := d.rows
-	view.Settle(len(items), avail)
+	view.Settle(len(items), fit)
 	cur := view.At(len(items))
 	start := view.Top()
 
@@ -589,19 +604,22 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 		}
 		sc.DrawTruncated(x, y, iw, msg, pal.Muted, pal.Surface, vt.AttrItalic)
 	} else {
-		for i := start; i < len(items) && i < start+avail; i++ {
+		for i := start; i < len(items) && i < start+fit; i++ {
 			it := items[i]
 			rendered++
 			bg := pal.Surface
 			if i == cur {
 				bg = pal.FocusBg
 			}
-			sc.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: 1}, ' ', pal.Text, bg, 0)
+			h := 1 + paneRows(it, s)
+			sc.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: h}, ' ', pal.Text, bg, 0)
 			if i == cur {
-				sc.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+				for row := range h {
+					sc.SetCell(x-1, y+row, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+				}
 			}
 			sc.AddHit(render.HitZone{
-				Rect:  render.Rect{X: x - 1, Y: y, W: iw + 2, H: 1},
+				Rect:  render.Rect{X: x - 1, Y: y, W: iw + 2, H: h},
 				Scope: "modal",
 				Kind:  "option",
 				ID:    it.ID,
@@ -621,12 +639,15 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 			} else {
 				cx = sc.DrawText(cx, y, 3, "○ ", pal.Muted, bg, 0)
 			}
+			if h > 1 {
+				dotstrip.DrawSubagents(sc, cx, y+1, x+iw-cx, page.PaneRef(it.Pane), bg, pal, s)
+			}
 			lblW := min(44, max(24, iw/2))
 			cx = searchbox.DrawHighlighted(sc, cx, y, lblW, it.Label, pal.Text, bg, vt.AttrBold, match.Spans(it.Label), pal, marked) + 1
 			if it.Detail != "" && cx < x+iw-4 {
 				searchbox.DrawHighlighted(sc, cx, y, x+iw-cx, it.Detail, pal.Muted, bg, 0, match.LiteralSpans(it.Detail), pal, marked)
 			}
-			y++
+			y += h
 		}
 	}
 	sc.DrawScrollBadge(x+iw, box.Y+1, start, rendered, len(items), pal, pal.Surface)
