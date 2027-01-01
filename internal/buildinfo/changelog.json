@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.481",
+  "date": "2027-01-01",
+  "summary": "UX look review: screenshots judged in your own theme",
+  "changes": [
+    {
+      "text": "UX look review: screenshots judged in your own theme",
+      "look": "Run UX Look Review on the Pipelines page. Its rules are the page UX rules, in plain words."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.480",
   "date": "2026-12-31",
   "repairOf": "v0.3.479",
