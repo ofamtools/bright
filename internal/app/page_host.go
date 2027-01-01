@@ -719,20 +719,26 @@ func (a *App) pageKey(name, mode string) bool {
 // hintBindings are the active bindings that the bottom bar and the inspector name. A key
 // that the page shown takes itself is left out: its hint would name what the key does elsewhere.
 func (a *App) hintBindings(facts domain.Facts) []keymap.Binding {
+	if cached, ok := a.hosted.cachedHints(facts); ok {
+		return cached
+	}
 	all := a.keymap.ActiveBindings(facts)
 	f, ok := a.hostedFacts()
 	if !ok || facts.OverlayOpen || a.inputMode() != "normal" {
+		a.hosted.storeHints(facts, all)
 		return all
 	}
 	guards := a.ui.keyGuards()
 	maps.Copy(guards, f.Extra)
-	return slices.DeleteFunc(all, func(b keymap.Binding) bool {
+	res := slices.DeleteFunc(all, func(b keymap.Binding) bool {
 		if keymap.IsPageMinorMode(b.Mode) {
 			return false
 		}
 		_, taken := a.hosted.key(pageID(facts.Page), b.Key, "normal", guards)
 		return taken
 	})
+	a.hosted.storeHints(facts, res)
+	return res
 }
 
 // pageSearchBox is the current page's own search box. It is false for a page that uses a

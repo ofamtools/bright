@@ -13,6 +13,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/usage/model"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
@@ -106,10 +107,10 @@ func (p *Page) readPage(s page.Snapshot) declarative.Reading {
 			searchBadge = " / " + p.drawSearch + " "
 		}
 		return []value.Field{
-			text("kpi0Val", domain.FormatUsageTokens(k.TotalTokens)),
-			text("kpi1Val", domain.FormatUsageCommas(int64(k.TotalTurns))),
+			text("kpi0Val", model.FormatTokens(k.TotalTokens)),
+			text("kpi1Val", model.FormatCommas(int64(k.TotalTurns))),
 			toned("kpi2Val", statusVal, statusTone),
-			text("kpi3Val", domain.FormatUsageAgeTime(k.LastChecked, p.drawNow)),
+			text("kpi3Val", model.FormatAgeTime(k.LastChecked, p.drawNow)),
 			flag("showRefreshAll", (p.drawW-3)/4-4 >= 22),
 			flag("empty", len(p.items) == 0),
 			text("statusFilter", p.statusFilter), text("sortBy", p.sortBy),
@@ -173,22 +174,22 @@ func (p *Page) readCard(_ page.Snapshot) declarative.Reading {
 			planBadge = " " + item.Plan + " "
 		}
 		barW := max(6, p.drawCardW-15)
-		statLine := fmt.Sprintf("%s tok · %s turns", domain.FormatUsageTokens(item.Tokens), domain.FormatUsageCommas(int64(item.Turns)))
+		statLine := fmt.Sprintf("%s tok · %s turns", model.FormatTokens(item.Tokens), model.FormatCommas(int64(item.Turns)))
 		if item.TurnsToday > 0 {
 			statLine += fmt.Sprintf(" (%d today)", item.TurnsToday)
 		}
 		if item.Cost > 0 {
-			statLine += " · " + domain.FormatUsageCost(item.Cost)
+			statLine += " · " + model.FormatCost(item.Cost)
 		}
 		return []value.Field{
 			flag("cardFocus", p.drawCardFocus), flag("cardSel", p.drawCardSel), text("cardID", item.ID), flag("starred", p.drawStar),
 			text("title", item.Title), text("statusBadge", stBadge), text("stTone", stTone), text("planBadge", planBadge),
 			text("meta", cmp.Or(strings.Trim(strings.Join([]string{item.Account, item.Source}, " · "), " ·"), "uninitialized")),
-			words("barSess", barWords(barW, item.SessionPct)...), toned("pctSess", fmt.Sprintf("%5s", domain.FormatUsagePct(item.SessionPct)), quotaToneName(item.SessionPct)),
-			words("barWeek", barWords(barW, item.WeeklyPct)...), toned("pctWeek", fmt.Sprintf("%5s", domain.FormatUsagePct(item.WeeklyPct)), quotaToneName(item.WeeklyPct)),
-			words("barDay", barWords(barW, item.DailyPct)...), toned("pctDay", fmt.Sprintf("%5s", domain.FormatUsagePct(item.DailyPct)), quotaToneName(item.DailyPct)),
+			words("barSess", barWords(barW, item.SessionPct)...), toned("pctSess", fmt.Sprintf("%5s", model.FormatPct(item.SessionPct)), quotaToneName(item.SessionPct)),
+			words("barWeek", barWords(barW, item.WeeklyPct)...), toned("pctWeek", fmt.Sprintf("%5s", model.FormatPct(item.WeeklyPct)), quotaToneName(item.WeeklyPct)),
+			words("barDay", barWords(barW, item.DailyPct)...), toned("pctDay", fmt.Sprintf("%5s", model.FormatPct(item.DailyPct)), quotaToneName(item.DailyPct)),
 			text("stats", statLine),
-			text("resetSync", fmt.Sprintf("Reset: %s · Synced: %s", domain.FormatUsageReset(item.ResetAt, p.drawNow), domain.FormatUsageAge(item.CheckedAt, p.drawNow))),
+			text("resetSync", fmt.Sprintf("Reset: %s · Synced: %s", model.FormatReset(item.ResetAt, p.drawNow), model.FormatAge(item.CheckedAt, p.drawNow))),
 			text("actRefresh", "refresh:"+item.ID), text("actEdit", "edit:"+item.ID), text("actOpen", "open:"+item.ID),
 		}
 	}}
@@ -215,7 +216,7 @@ func (p *Page) readInspector(_ page.Snapshot) declarative.Reading {
 	add := func(fields ...value.Field) {
 		lines = append(lines, declarative.Line{Key: strconv.Itoa(len(lines)), Values: func() []value.Field { return fields }})
 	}
-	for _, r := range domain.BuildUsageInspectorRows(item, p.drawNow) {
+	for _, r := range model.BuildInspectorRows(item, p.drawNow) {
 		switch {
 		case r.Section:
 			if len(lines) > 0 {

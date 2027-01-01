@@ -499,7 +499,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		return
 	}
 	// User-defined custom bindings always outrank page-local keys and hardcoded defaults.
-	if k.Name != "esc" && !a.ui.isWinPrefixPending() && a.keymap.HasCustomMatch(k.Name, a.currentFacts()) {
+	if k.Name != "esc" && !a.ui.isWinPrefixPending() && a.keymap.HasCustomBindings() && a.keymap.HasCustomMatch(k.Name, a.currentFacts()) {
 		a.resolveKey(k)
 		return
 	}

@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/brandicon"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
@@ -19,14 +20,17 @@ import (
 
 // frameFacts memoizes hostedFacts() during a single renderFrame and tracks cache misses.
 type frameFacts struct {
-	inFrame   bool
-	valid     bool
-	ok        bool
-	page      pageID
-	ver       int64
-	facts     page.Facts
-	missCount int
-	computing map[pageID]bool
+	inFrame    bool
+	valid      bool
+	ok         bool
+	page       pageID
+	ver        int64
+	facts      page.Facts
+	missCount  int
+	computing  map[pageID]bool
+	hintValid  bool
+	hintFacts  domain.Facts
+	hintCached []keymap.Binding
 }
 
 func (f *frameFacts) enter(id pageID) bool {
@@ -51,16 +55,32 @@ func (f *frameFacts) active(id pageID) bool {
 func (f *frameFacts) begin() {
 	f.inFrame = true
 	f.valid = false
+	f.hintValid = false
 	f.missCount = 0
 }
 
 func (f *frameFacts) end() {
 	f.inFrame = false
 	f.valid = false
+	f.hintValid = false
 }
 
-func (f *frameFacts) invalidate() { f.valid = false }
+func (f *frameFacts) invalidate() { f.valid = false; f.hintValid = false }
 func (f *frameFacts) misses() int { return f.missCount }
+
+func (f *frameFacts) getHints(facts domain.Facts) ([]keymap.Binding, bool) {
+	if f.inFrame && f.hintValid && f.hintFacts.Equal(facts) {
+		return f.hintCached, true
+	}
+	return nil, false
+}
+
+func (f *frameFacts) putHints(facts domain.Facts, list []keymap.Binding) {
+	if !f.inFrame {
+		return
+	}
+	f.hintFacts, f.hintCached, f.hintValid = facts, list, true
+}
 
 func (f *frameFacts) get(id pageID, ver int64) (page.Facts, bool, bool) {
 	if f.inFrame && f.valid && f.page == id && f.ver == ver {
@@ -95,6 +115,12 @@ func (h *pageHost) cachedFacts(id pageID, ver int64) (page.Facts, bool, bool) {
 }
 func (h *pageHost) storeFacts(id pageID, ver int64, f page.Facts, ok bool) {
 	h.facts.put(id, ver, f, ok)
+}
+func (h *pageHost) cachedHints(facts domain.Facts) ([]keymap.Binding, bool) {
+	return h.facts.getHints(facts)
+}
+func (h *pageHost) storeHints(facts domain.Facts, list []keymap.Binding) {
+	h.facts.putHints(facts, list)
 }
 
 func (a *App) renderAndFlush(w io.Writer) {

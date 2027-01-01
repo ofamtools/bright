@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/searchbox"
+	"ofam.dev/mabuchii/internal/page/usage/model"
 )
 
 const (
@@ -31,7 +31,7 @@ var (
 // Page holds private interactive state for the Provider Usage web dashboard.
 type Page struct {
 	host, cardHost, inspHost                      *declarative.Host
-	drawCard                                      domain.UsageCard
+	drawCard                                      model.Card
 	drawCardW, drawInspW, drawInspH, drawW        int
 	drawCardSel, drawCardFocus, drawStar, drawLiv bool
 	drawNow                                       time.Time
@@ -40,8 +40,8 @@ type Page struct {
 	pane, cursor, cardScroll, inspScroll, inspMax int
 	cols, gridW, gridH                            int
 	statusFilter, sortBy, focusID                 string
-	all, items                                    []domain.UsageCard
-	kpis                                          domain.UsageKPIs
+	all, items                                    []model.Card
+	kpis                                          model.KPIs
 	wake                                          time.Time
 }
 
@@ -242,22 +242,22 @@ func (p *Page) sync(s page.Snapshot) {
 	}
 	for rec := range s.Records("provider_usage") {
 		if !rec.BoolProp("archived") {
-			p.all = append(p.all, domain.ParseUsageCard(rec))
+			p.all = append(p.all, model.ParseCard(rec))
 			if s.Starred(rec) {
 				p.starred[rec.ID] = true
 			}
 		}
 	}
-	p.kpis = domain.ComputeUsageKPIs(p.all)
-	filtered := make([]domain.UsageCard, 0, len(p.all))
+	p.kpis = model.ComputeKPIs(p.all)
+	filtered := make([]model.Card, 0, len(p.all))
 	for _, c := range p.all {
 		if (p.statusFilter == "all" || c.Status == p.statusFilter) &&
 			searchbox.Shared(s, c.Title, c.Provider, c.Account, c.Plan, c.Status, c.Source, c.Notes, c.Buckets) {
 			filtered = append(filtered, c)
 		}
 	}
-	slices.SortFunc(filtered, func(a, b domain.UsageCard) int {
-		rank := cmp.Compare(domain.UsageProviderRank(a.Provider), domain.UsageProviderRank(b.Provider))
+	slices.SortFunc(filtered, func(a, b model.Card) int {
+		rank := cmp.Compare(model.ProviderRank(a.Provider), model.ProviderRank(b.Provider))
 		switch p.sortBy {
 		case "quota":
 			return cmp.Or(cmp.Compare(b.MaxQuotaPct(), a.MaxQuotaPct()), rank, cmp.Compare(a.ID, b.ID))
@@ -270,7 +270,7 @@ func (p *Page) sync(s page.Snapshot) {
 		}
 	})
 	p.items = filtered
-	if idx := slices.IndexFunc(p.items, func(c domain.UsageCard) bool { return p.focusID != "" && c.ID == p.focusID }); idx >= 0 {
+	if idx := slices.IndexFunc(p.items, func(c model.Card) bool { return p.focusID != "" && c.ID == p.focusID }); idx >= 0 {
 		p.cursor = idx
 		p.ensureVisible()
 		return
@@ -308,7 +308,7 @@ func (p *Page) setCursor(idx int) {
 }
 
 func (p *Page) selectID(id string) bool {
-	if idx := slices.IndexFunc(p.items, func(c domain.UsageCard) bool { return id != "" && c.ID == id }); idx >= 0 {
+	if idx := slices.IndexFunc(p.items, func(c model.Card) bool { return id != "" && c.ID == id }); idx >= 0 {
 		p.setCursor(idx)
 		return true
 	}
@@ -328,11 +328,11 @@ func (p *Page) ensureVisible() {
 	}
 }
 
-func (p *Page) focused() (domain.UsageCard, bool) {
+func (p *Page) focused() (model.Card, bool) {
 	if p.cursor >= 0 && p.cursor < len(p.items) {
 		return p.items[p.cursor], true
 	}
-	return domain.UsageCard{}, false
+	return model.Card{}, false
 }
 
 func (p *Page) Keep(_ page.Snapshot) any {

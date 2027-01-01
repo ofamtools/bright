@@ -175,16 +175,26 @@ func fromLibBindings(bs []okeymap.Binding) []Binding {
 	return out
 }
 
+type activeEntry struct {
+	facts domain.Facts
+	list  []Binding
+}
+
 // Resolver wraps ofam.dev/o-tui/keymap.Resolver with Mabuchii's Catalog + store Record loader,
 // reusable component/trait minor mode tiering, and zero-allocation domain.Facts adapter.
 // Strictly encapsulated: zero exported fields.
 type Resolver struct {
-	mu        sync.RWMutex
-	core      *okeymap.Resolver
-	traits    *okeymap.Resolver
-	hasTraits bool
-	customIDs map[string]bool
-	pending   []string
+	mu          sync.RWMutex
+	core        *okeymap.Resolver
+	traits      *okeymap.Resolver
+	hasTraits   bool
+	hasCustom   bool
+	customIDs   map[string]bool
+	pending     []string
+	cacheMu     sync.Mutex
+	activeCache [8]activeEntry
+	activeCount int
+	activeNext  int
 }
 
 // NewResolver constructs a Resolver seeded directly from the data-driven Catalog
@@ -232,6 +242,7 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 	coreOverrides := make([]okeymap.Override, 0, len(customRecords))
 	var traitOverrides []okeymap.Override
 	customIDs := map[string]bool{}
+	hasCustom := false
 	for _, rec := range customRecords {
 		disabled := false
 		if enabled, ok := rec.Props["enabled"].(bool); ok && !enabled {
@@ -260,8 +271,11 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 			Disabled: disabled,
 			Builtin:  rec.BoolProp("builtin"),
 		}
-		if !ov.Disabled && !ov.Builtin && strings.TrimSpace(ov.Key) != "" && ov.Action != "" && ov.ID != "" {
-			customIDs[ov.ID] = true
+		if !ov.Disabled && !ov.Builtin && strings.TrimSpace(ov.Key) != "" && ov.Action != "" {
+			hasCustom = true
+			if ov.ID != "" {
+				customIDs[ov.ID] = true
+			}
 		}
 		wasTrait := defaultIsTrait[ov.ID]
 		isTrait := IsTraitMinorMode(ov.Mode) || (ov.Mode == "" && wasTrait) || (ov.Disabled && wasTrait)
@@ -285,7 +299,11 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 	defer r.mu.Unlock()
 	r.core.Reload(coreDefaults, coreOverrides)
 	r.traits.Reload(traitDefaults, traitOverrides)
-	r.customIDs = customIDs
+	r.customIDs, r.hasCustom = customIDs, hasCustom
+	r.cacheMu.Lock()
+	clear(r.activeCache[:])
+	r.activeCount, r.activeNext = 0, 0
+	r.cacheMu.Unlock()
 	hadTraits := r.hasTraits
 	r.hasTraits = len(r.traits.AllBindings()) > 0
 	if !hadTraits && r.hasTraits {
@@ -336,7 +354,7 @@ func (r *Resolver) PendingBindings(prefix string, facts domain.Facts) []Binding 
 		norm[i] = normalizeToken(tok)
 	}
 	wantPrefix := strings.Join(norm, " ") + " "
-	active := r.activeMergedLocked(facts)
+	active := r.cachedActiveLocked(facts)
 	var out []Binding
 	for _, b := range active {
 		if strings.HasPrefix(b.Key, wantPrefix) {
@@ -368,7 +386,7 @@ func (r *Resolver) Feed(keyName string, facts domain.Facts) MatchResult {
 	seq := strings.Join(seqTokens, " ")
 	prefix := seq + " "
 
-	active := r.activeMergedLocked(facts)
+	active := r.cachedActiveLocked(facts)
 	var exact *Binding
 	hasPrefix := false
 	for i := range active {
@@ -409,23 +427,47 @@ func traitFactSource(facts domain.Facts) domainFacts {
 	return domainFacts{f: f}
 }
 
+// HasCustomBindings reports whether any enabled user-defined binding is loaded.
+func (r *Resolver) HasCustomBindings() bool { r.mu.RLock(); defer r.mu.RUnlock(); return r.hasCustom }
+
 func (r *Resolver) HasCustomMatch(keyName string, facts domain.Facts) bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	df := domainFacts{f: facts}
-	if r.core.HasCustomMatchSource(keyName, df) {
-		return true
+	if !r.hasCustom {
+		return false
 	}
-	return r.hasTraits && traitEligible(facts) && r.traits.HasCustomMatchSource(keyName, traitFactSource(facts))
+	df := domainFacts{f: facts}
+	return r.core.HasCustomMatchSource(keyName, df) || (r.hasTraits && traitEligible(facts) && r.traits.HasCustomMatchSource(keyName, traitFactSource(facts)))
 }
 
 func (r *Resolver) ActiveBindings(facts domain.Facts) []Binding {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	if !r.hasTraits {
-		return fromLibBindings(r.core.ActiveBindingsSource(domainFacts{f: facts}))
+	return slices.Clone(r.cachedActiveLocked(facts))
+}
+
+func (r *Resolver) cachedActiveLocked(facts domain.Facts) []Binding {
+	r.cacheMu.Lock()
+	for i := range r.activeCount {
+		if r.activeCache[i].facts.Equal(facts) {
+			list := r.activeCache[i].list
+			r.cacheMu.Unlock()
+			return list
+		}
 	}
-	return r.activeMergedLocked(facts)
+	r.cacheMu.Unlock()
+	var list []Binding
+	if r.hasTraits {
+		list = r.activeMergedLocked(facts)
+	} else {
+		list = fromLibBindings(r.core.ActiveBindingsSource(domainFacts{f: facts}))
+	}
+	r.cacheMu.Lock()
+	r.activeCache[r.activeNext] = activeEntry{facts: facts.Clone(), list: list}
+	r.activeNext = (r.activeNext + 1) % len(r.activeCache)
+	r.activeCount = min(r.activeCount+1, len(r.activeCache))
+	r.cacheMu.Unlock()
+	return list
 }
 
 func (r *Resolver) activeMergedLocked(facts domain.Facts) []Binding {
@@ -499,7 +541,7 @@ func (r *Resolver) KeyFor(action, mode string, facts domain.Facts) string {
 		return r.traits.KeyForSource(action, mode, df)
 	}
 	if mode == "" && !df.FactIsZero() {
-		for _, b := range r.activeMergedLocked(facts) {
+		for _, b := range r.cachedActiveLocked(facts) {
 			if b.Action == action {
 				return b.Key
 			}

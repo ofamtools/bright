@@ -1,5 +1,10 @@
 package domain
 
+import (
+	"maps"
+	"slices"
+)
+
 // Facts represents truthful, read-only UI and focus state evaluated by keymap
 // guards (`when` expressions) and minor-mode activation rules.
 type Facts struct {
@@ -68,3 +73,28 @@ func (f Facts) HasPropType(propType string) bool {
 
 // FactHasPropType implements ofam.dev/o-tui/keymap.PropTypeFactSource.
 func (f Facts) FactHasPropType(propType string) bool { return f.HasPropType(propType) }
+
+// Equal reports whether f and o have identical values across all fields.
+func (f Facts) Equal(o Facts) bool {
+	return f.Page == o.Page && f.MajorMode == o.MajorMode &&
+		f.FocusedKind == o.FocusedKind && f.FocusedID == o.FocusedID &&
+		f.DotFocused == o.DotFocused && f.DotCount == o.DotCount &&
+		f.DotKind == o.DotKind && f.DotID == o.DotID &&
+		f.HasFocus == o.HasFocus && f.AtTop == o.AtTop && f.AtBottom == o.AtBottom &&
+		f.Empty == o.Empty && f.Filtering == o.Filtering &&
+		f.OverlayOpen == o.OverlayOpen && f.OverlayKind == o.OverlayKind &&
+		f.LiveAttach == o.LiveAttach && f.TermVisible == o.TermVisible &&
+		slices.Equal(f.MinorModes, o.MinorModes) &&
+		slices.Equal(f.FocusedProps, o.FocusedProps) &&
+		slices.Equal(f.FocusedPropTypes, o.FocusedPropTypes) &&
+		maps.Equal(f.Extra, o.Extra)
+}
+
+// Clone returns a copy of f with cloned slices and maps so cached keys stay immutable.
+func (f Facts) Clone() Facts {
+	f.MinorModes = slices.Clone(f.MinorModes)
+	f.FocusedProps = slices.Clone(f.FocusedProps)
+	f.FocusedPropTypes = slices.Clone(f.FocusedPropTypes)
+	f.Extra = maps.Clone(f.Extra)
+	return f
+}
