@@ -9,6 +9,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/panestage"
 	"ofam.dev/mabuchii/internal/render"
@@ -544,7 +545,7 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	var arts []domain.Record
 	hdr, turns := panenav.StageHeader{ProjectColor: pal.NoProject, State: panenav.StateIdle}, 0
 	if hasPane {
-		hdr.PaneTitle = paneDisplayName(sel)
+		hdr.Pane, hdr.PaneTitle = sel.Record, paneDisplayName(sel)
 		if mark := projectMarkOf(s, sel, pal); mark.Assigned {
 			hdr.Project, hdr.ProjectColor = mark.Title, mark.Color
 		}
@@ -615,6 +616,7 @@ func (p *Page) nestedPaneInnerRect(paneID string, w, h int, s page.Snapshot) (pa
 		return page.Pane{}, render.Rect{}, false
 	}
 	_, stage, _ := panestage.Split(render.Rect{W: w, H: h}, p.zoomed || panestage.HideRail(s))
-	body := render.Rect{X: stage.X, Y: stage.Y + 3, W: stage.W, H: stage.H - 3}
+	rows := 3 + dotstrip.SubagentRows(sel.Record, s)
+	body := render.Rect{X: stage.X, Y: stage.Y + rows, W: stage.W, H: stage.H - rows}
 	return sel, body, body.W >= 4 && body.H >= 2
 }

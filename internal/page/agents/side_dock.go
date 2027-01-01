@@ -8,6 +8,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/value"
 
@@ -149,9 +150,10 @@ func (p *Page) activeSideDockPanes(s page.Snapshot) []domain.Record {
 	return nil
 }
 
-func sideDockHeight(kidCount, bodyH int) int {
-	if rows := min(kidCount, maxSideDockRows, bodyH-minPaneBoxHeight-1); kidCount > 0 && bodyH >= minPaneBoxHeight+minSideDockH && rows > 0 {
-		return 1 + rows
+// sideDockHeight is the height of the dock, where each pane takes per lines.
+func sideDockHeight(kidCount, bodyH, per int) int {
+	if rows := min(kidCount, maxSideDockRows, (bodyH-minPaneBoxHeight-1)/per); kidCount > 0 && bodyH >= minPaneBoxHeight+1+per && rows > 0 {
+		return 1 + rows*per
 	}
 	return 0
 }
@@ -202,7 +204,8 @@ func (p *Page) drawSideDockRect(c page.Canvas, r render.Rect, kids []domain.Reco
 	if r.W < 12 || r.H < minSideDockH || len(kids) == 0 {
 		return
 	}
-	dockFocused, selectedIdx, rows := p.sideDockFocus && c.Live && !p.sidebar, clamp(p.sideDockIdx, len(kids)), min(len(kids), r.H-1)
+	per := 1 + dotstrip.SubagentRows(kids[0], s)
+	dockFocused, selectedIdx, rows := p.sideDockFocus && c.Live && !p.sidebar, clamp(p.sideDockIdx, len(kids)), min(len(kids), (r.H-1)/per)
 	winStart := max(0, min(selectedIdx-rows/2, len(kids)-rows))
 	winEnd, items := min(len(kids), winStart+rows), buildSideDockItems(kids, s, c.Palette)
 	p.sideDockRows = make([]sideDockRow, 0, winEnd-winStart)
@@ -235,6 +238,7 @@ func (p *Page) readSideDock(s page.Snapshot) declarative.Reading {
 					flagField("starred", r.item.starred), tonedField("glyph", r.item.glyph, r.item.tone),
 					textField("title", r.item.title), flagField("hasTag", r.item.tag != ""), textField("tag", tag),
 					flagField("hasPreview", r.item.preview != ""), textField("preview", r.item.preview),
+					flagField("hasSubagents", dotstrip.SubagentRows(r.item.rec, s) > 0),
 				}
 			},
 		}
@@ -270,6 +274,15 @@ func (p *Page) readSideDock(s page.Snapshot) declarative.Reading {
 			}
 		},
 	}
+}
+
+func (p *Page) paintSideDockSubagents(at declarative.Place) {
+	if at.Line < 0 || at.Line >= len(p.sideDockRows) {
+		return
+	}
+	r := p.sideDockRows[at.Line]
+	x := at.Rect.X + 4 + r.item.glyphW + 1
+	dotstrip.DrawSubagents(at.Canvas.Screen, x, at.Rect.Y, at.Rect.X+at.Rect.W-x, r.item.rec, at.Back, at.Canvas.Palette, at.Snapshot)
 }
 
 func (p *Page) paintSideDockHit(at declarative.Place) {

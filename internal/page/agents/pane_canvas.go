@@ -98,23 +98,24 @@ func (p *Page) initHosts() {
 		Stamp: p.stampSidebar, Read: p.readSidebar, Do: func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false },
 		Painters: map[string]declarative.Painter{
 			"inline_dots":  p.paintInlineDots,
+			"subagents":    p.paintSidebarSubagents,
 			"artifact_hit": p.paintArtifactHit,
 		},
 	})
 	p.sideDockHost = declarative.New(declarative.Spec{
 		View: parts["side_dock"], Arrange: presenter.NewList,
 		Stamp: p.stampSideDock, Read: p.readSideDock, Do: noop,
-		Painters: map[string]declarative.Painter{"side_dock_hit": p.paintSideDockHit},
+		Painters: map[string]declarative.Painter{"side_dock_hit": p.paintSideDockHit, "side_dock_subagents": p.paintSideDockSubagents},
 	})
 	p.focusListHost = declarative.New(declarative.Spec{
 		View: parts["focus_list"], Arrange: presenter.NewList,
 		Stamp: p.stampFocusList, Read: p.readFocusList, Do: noop,
-		Painters: map[string]declarative.Painter{"focus_list_ind": p.paintFocusListInd},
+		Painters: map[string]declarative.Painter{"focus_list_ind": p.paintFocusListInd, "focus_list_subagents": p.paintFocusListSubagents},
 	})
 	p.dockHost = declarative.New(declarative.Spec{
 		View: parts["dock"], Arrange: presenter.NewList,
 		Stamp: p.stampDock, Read: p.readDock, Do: noop,
-		Painters: map[string]declarative.Painter{"dock_hit": p.paintDockHit},
+		Painters: map[string]declarative.Painter{"dock_hit": p.paintDockHit, "dock_subagents": p.paintDockSubagents},
 	})
 }
 
@@ -150,8 +151,9 @@ func (p *Page) stampSidebar(s page.Snapshot) string {
 	if s != nil {
 		ver = page.Version(s)
 	}
-	return fmt.Sprintf("%d %s %s %d %d %t %d",
-		ver, p.sidebarPane.Record.ID, p.sidebarPane.Task, p.sidebarH, p.lastH, p.sidebar, p.pane)
+	return fmt.Sprintf("%d %s %s %d %d %t %d %d",
+		ver, p.sidebarPane.Record.ID, p.sidebarPane.Task, p.sidebarH, p.lastH, p.sidebar, p.pane,
+		dotstrip.SubagentRows(p.sidebarPane.Record, s))
 }
 
 func (p *Page) stampSideDock(s page.Snapshot) string {
@@ -182,13 +184,13 @@ func (p *Page) stampFocusList(s page.Snapshot) string {
 	return b.String()
 }
 
-func (p *Page) stampDock(_ page.Snapshot) string {
+func (p *Page) stampDock(s page.Snapshot) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d", len(p.dockItems))
 	for _, it := range p.dockItems {
-		fmt.Fprintf(&b, "|%d:%s:%s:%s:%s",
+		fmt.Fprintf(&b, "|%d:%s:%s:%s:%s:%d",
 			it.idx, it.pane.Record.ID, it.pane.Record.StringProp("runStatus"),
-			domain.WaitingMark(it.pane.Record), title(it.pane))
+			domain.WaitingMark(it.pane.Record), title(it.pane), dotstrip.SubagentRows(it.pane.Record, s))
 	}
 	return b.String()
 }
@@ -282,25 +284,28 @@ func (p *Page) paintWorkspace(at declarative.Place) {
 	stripMode := focusStripMode(s)
 	showFocusStrip := p.shouldDrawFocusStrip(stripMode, layout, len(panes), body.H)
 	if showFocusStrip {
-		stripH := focusStripHeight(stripMode, len(panes), body.H)
+		per := 1 + subagentRows(panes, s)
+		stripH := focusStripHeight(stripMode, len(panes), body.H, per)
 		stripRect := render.Rect{X: body.X, Y: body.Y, W: body.W, H: stripH}
 		if stripMode == focusStripModeList {
 			p.drawFocusListRect(c, stripRect, panes, active, s)
 		} else {
-			p.drawFocusDotsStrip(c, stripRect, panes, active)
+			p.drawFocusDotsStrip(c, stripRect, panes, active, s)
 		}
 		body.Y += stripH
 		body.H -= stripH
 	}
 	if end-start < len(panes) && !showFocusStrip {
-		body.H--
-		p.drawDockRect(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: 1}, panes, start, end, s)
+		dockH := 1 + subagentRows(panes, s)
+		body.H -= dockH
+		p.drawDockRect(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: dockH}, panes, start, end, s)
 	}
 	var sideDockKids []domain.Record
 	if active < len(panes) && p.sideDockVisible(s) {
 		sideDockKids = p.sideDockPanes(panes[active].Record.ID, s)
 	}
-	if dockH := sideDockHeight(len(sideDockKids), body.H); dockH > 0 {
+	per := 1 + dotstrip.SubagentRows(first(sideDockKids), s)
+	if dockH := sideDockHeight(len(sideDockKids), body.H, per); dockH > 0 {
 		body.H -= dockH
 		p.drawSideDockRect(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: dockH}, sideDockKids, s)
 	}
@@ -317,6 +322,13 @@ func (p *Page) paintWorkspace(at declarative.Place) {
 		}
 		p.drawPane(c, t.rect, panes[idx], idx, idx == active, s)
 	}
+}
+
+func first(recs []domain.Record) domain.Record {
+	if len(recs) == 0 {
+		return domain.Record{}
+	}
+	return recs[0]
 }
 
 func (p *Page) drawEmptySlotRect(c page.Canvas, r render.Rect, slotIdx int, active, wholeScreen, onlyActive bool, s page.Snapshot) {
@@ -422,6 +434,16 @@ func (p *Page) paintSidebar(at declarative.Place) {
 	p.sidebarHost.Draw(sub, at.Snapshot)
 }
 
+// subagentRows is the height that the line of subagents adds to a row for one of the panes.
+func subagentRows(panes []page.Pane, s page.Snapshot) int {
+	for _, pane := range panes {
+		if dotstrip.SubagentRows(pane.Record, s) > 0 {
+			return 1
+		}
+	}
+	return 0
+}
+
 func (p *Page) readSidebar(s page.Snapshot) declarative.Reading {
 	pane := p.sidebarPane
 	if pane.Record.ID == "" {
@@ -454,6 +476,7 @@ func (p *Page) readSidebar(s page.Snapshot) declarative.Reading {
 		Values: func() []value.Field {
 			out := []value.Field{
 				flagField("sidebarFocused", p.sidebar),
+				flagField("hasSubagents", dotstrip.SubagentRows(pane.Record, s) > 0),
 				flagField("hasTask", pane.Task != ""),
 				textField("artHeading", fmt.Sprintf("CAPTURED ARTIFACTS (%d)", len(arts))),
 			}
@@ -501,6 +524,18 @@ func (p *Page) paintInlineDots(at declarative.Place) {
 	dotstrip.DrawRecord(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, 1, p.sidebarPane.Record, at.Canvas.Palette.Surface, at.Canvas.Palette, at.Snapshot)
 }
 
+func (p *Page) paintSidebarSubagents(at declarative.Place) {
+	dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.sidebarPane.Record, at.Canvas.Palette.Surface, at.Canvas.Palette, at.Snapshot)
+}
+
+// paintDockSubagents puts the marks of a pane of the dock line below its name.
+func (p *Page) paintDockSubagents(at declarative.Place) {
+	if at.Line < 0 || at.Line >= len(p.dockItems) {
+		return
+	}
+	dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X+2, at.Rect.Y, at.Rect.W-2, p.dockItems[at.Line].pane.Record, at.Canvas.Palette.Surface, at.Canvas.Palette, at.Snapshot)
+}
+
 func (p *Page) paintArtifactHit(at declarative.Place) {
 	if at.Line < 0 || at.Line >= len(p.sidebarArts) {
 		return
@@ -520,7 +555,7 @@ func (p *Page) drawDockRect(c page.Canvas, r render.Rect, panes []page.Pane, sta
 	p.dockHost.Draw(sub, s)
 }
 
-func (p *Page) readDock(_ page.Snapshot) declarative.Reading {
+func (p *Page) readDock(s page.Snapshot) declarative.Reading {
 	lines := make([]declarative.Line, len(p.dockItems))
 	for i, it := range p.dockItems {
 		item := it
@@ -531,6 +566,7 @@ func (p *Page) readDock(_ page.Snapshot) declarative.Reading {
 				return []value.Field{
 					tonedField("dot", "●", statusTone(status)),
 					textField("label", domain.WaitingMark(item.pane.Record)+title(item.pane)+"  "),
+					flagField("hasSubagents", dotstrip.SubagentRows(item.pane.Record, s) > 0),
 				}
 			},
 		}
@@ -751,7 +787,13 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 		}
 		c.Screen.MarkRecord(pane.Record, render.Rect{X: r.X + 1, Y: y, W: r.W - 2, H: 1})
 	}
-	if inner := (render.Rect{X: r.X + 1, Y: r.Y + 2, W: r.W - 2, H: r.H - 3}); inner.W >= 4 && inner.H >= 2 {
+	// The line of subagents has its place below the name, also while there are none, so that
+	// the terminal keeps its size when one starts.
+	top := 2
+	if r.H >= 6 {
+		top += dotstrip.DrawSubagents(c.Screen, r.X+4, r.Y+2, r.X+r.W-2-(r.X+4), pane.Record, bodyBG, pal, s)
+	}
+	if inner := (render.Rect{X: r.X + 1, Y: r.Y + top, W: r.W - 2, H: r.H - top - 1}); inner.W >= 4 && inner.H >= 2 {
 		if p.isNoiseFree(pane.Record.ID, s) {
 			p.drawNoiseFree(c, inner, pane, paneIdx, focused, s)
 		} else {

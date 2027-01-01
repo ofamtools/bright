@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/presenter"
@@ -45,6 +46,7 @@ type Tab struct {
 
 // StageHeader configures the 3-row Focus header and tab strip drawn above the stage content.
 type StageHeader struct {
+	Pane                                               domain.Record // whose name PaneTitle is
 	PaneTitle, Project, Subtitle, ActiveTab, RightHint string
 	ProjectColor                                       vt.Color
 	State                                              State
@@ -56,6 +58,9 @@ type StageHeader struct {
 // Chrome holds declarative hosts for drawing the nested left rail and Focus stage header.
 type Chrome struct {
 	rail, stage *declarative.Host
+	railRecs    []domain.Record // of the rows of the rail, as it was last read
+	railLit     string          // the key of the row with the focus
+	stagePane   domain.Record   // of the header
 	seq         int
 	railRead    func() declarative.Reading
 	stageRead   func() declarative.Reading
@@ -74,7 +79,7 @@ func NewChrome() *Chrome {
 			}
 			return declarative.Reading{}
 		},
-		Do: noop,
+		Do: noop, Painters: map[string]declarative.Painter{"subagents": ch.paintRailSubagents},
 	})
 	ch.stage = declarative.New(declarative.Spec{
 		View: viewParts["stage"], Arrange: presenter.NewList,
@@ -85,7 +90,7 @@ func NewChrome() *Chrome {
 			}
 			return declarative.Reading{}
 		},
-		Do: noop,
+		Do: noop, Painters: map[string]declarative.Painter{"subagents": ch.paintStageSubagents},
 	})
 	return ch
 }
@@ -96,7 +101,11 @@ func (ch *Chrome) DrawRail(c page.Canvas, s page.Snapshot, list List, cfg RailCo
 		return
 	}
 	pal := c.Palette
-	ch.railRead = func() declarative.Reading { return buildRailReading(list, cfg, pal) }
+	ch.railRecs = ch.railRecs[:0]
+	for _, it := range list.Items {
+		ch.railRecs = append(ch.railRecs, it.Record)
+	}
+	ch.railRead = func() declarative.Reading { return buildRailReading(list, cfg, pal, s) }
 	ch.seq++
 	ch.rail.Refresh(s)
 	if cfg.SelectedKey != "" {
@@ -106,23 +115,36 @@ func (ch *Chrome) DrawRail(c page.Canvas, s page.Snapshot, list List, cfg RailCo
 	ch.railRead = nil
 }
 
-// DrawStageHeader renders the 3-row Focus header and tab strip and returns the body rect.
+func (ch *Chrome) paintRailSubagents(at declarative.Place) {
+	if at.Line >= 0 && at.Line < len(ch.railRecs) {
+		dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, ch.railRecs[at.Line], at.Back, at.Canvas.Palette, at.Snapshot)
+	}
+}
+
+func (ch *Chrome) paintStageSubagents(at declarative.Place) {
+	dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, ch.stagePane, at.Back, at.Canvas.Palette, at.Snapshot)
+}
+
+// DrawStageHeader renders the Focus header and tab strip and returns the body rect: three
+// rows, and the line of the pane's subagents below its name.
 func (ch *Chrome) DrawStageHeader(c page.Canvas, s page.Snapshot, hdr StageHeader) render.Rect {
 	if c.Area.W < 10 || c.Area.H < 4 {
 		return c.Area
 	}
 	pal := c.Palette
-	ch.stageRead = func() declarative.Reading { return buildStageReading(hdr, pal) }
+	rows := 3 + dotstrip.SubagentRows(hdr.Pane, s)
+	ch.stagePane = hdr.Pane
+	ch.stageRead = func() declarative.Reading { return buildStageReading(hdr, pal, rows > 3) }
 	ch.seq++
 	ch.stage.Refresh(s)
 	sub := c
-	sub.Area = render.Rect{X: c.Area.X, Y: c.Area.Y, W: c.Area.W, H: 3}
+	sub.Area = render.Rect{X: c.Area.X, Y: c.Area.Y, W: c.Area.W, H: rows}
 	ch.stage.Draw(sub, s)
 	ch.stageRead = nil
-	return render.Rect{X: c.Area.X, Y: c.Area.Y + 3, W: c.Area.W, H: c.Area.H - 3}
+	return render.Rect{X: c.Area.X, Y: c.Area.Y + rows, W: c.Area.W, H: c.Area.H - rows}
 }
 
-func buildRailReading(list List, cfg RailConfig, pal render.Palette) declarative.Reading {
+func buildRailReading(list List, cfg RailConfig, pal render.Palette, s page.Snapshot) declarative.Reading {
 	crumb := cfg.Title
 	if cfg.SelectedTitle != "" {
 		crumb += " › " + cfg.SelectedTitle
@@ -177,6 +199,7 @@ func buildRailReading(list List, cfg RailConfig, pal render.Palette) declarative
 				return []value.Field{
 					declarative.Toned("secLabel", secLabel, secTone),
 					declarative.Flag("isPage", false), declarative.Flag("sel", sel), declarative.Flag("activePane", activePane),
+					declarative.Flag("hasSubagents", dotstrip.SubagentRows(it.Record, s) > 0),
 					declarative.Toned("bar", "▎", ColorTone(it.Color, pal)),
 					declarative.Toned("mark", mark, markTone),
 					declarative.Toned("title", it.Title, titleTone),
@@ -189,7 +212,7 @@ func buildRailReading(list List, cfg RailConfig, pal render.Palette) declarative
 	return out
 }
 
-func buildStageReading(hdr StageHeader, pal render.Palette) declarative.Reading {
+func buildStageReading(hdr StageHeader, pal render.Palette, subagents bool) declarative.Reading {
 	mark, markTone := StateTone(hdr.State)
 	head := []declarative.Word{{Text: cmp.Or(hdr.PaneTitle, "No pane selected"), Tone: "text", Bold: true}}
 	if hdr.Project != "" {
@@ -198,6 +221,7 @@ func buildStageReading(hdr StageHeader, pal render.Palette) declarative.Reading 
 	out := declarative.Reading{Values: func() []value.Field {
 		return []value.Field{
 			declarative.Flag("stageLive", hdr.StageFocused && hdr.Live && !hdr.TabBarFocused),
+			declarative.Flag("hasSubagents", subagents),
 			declarative.Flag("tabBarLive", hdr.TabBarFocused && hdr.Live),
 			declarative.Words("head", head...),
 			declarative.Toned("statusPill", " "+mark+" "+StateLabel(hdr.State)+" ", markTone),

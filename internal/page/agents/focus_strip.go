@@ -7,6 +7,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/value"
@@ -99,11 +100,13 @@ func (p *Page) shouldDrawFocusStrip(mode, layout string, paneCount, bodyH int) b
 	return layout == "focus" || p.zoomed || paneCount > 1
 }
 
-func focusStripHeight(mode string, paneCount, bodyH int) int {
+// focusStripHeight is the height of the strip, where each row of names takes per lines.
+func focusStripHeight(mode string, paneCount, bodyH, per int) int {
 	if mode != focusStripModeList {
-		return 1
+		return min(per, max(1, bodyH-minPaneBoxHeight))
 	}
-	return min(paneCount, maxListStripRows, max(1, bodyH-minPaneBoxHeight))
+	room := max(1, bodyH-minPaneBoxHeight)
+	return min(min(paneCount, maxListStripRows, max(1, room/per))*per, room)
 }
 
 func paneDisplayName(pane page.Pane) string {
@@ -145,15 +148,15 @@ func buildFocusStripItems(panes []page.Pane, maxNameW int, pal render.Palette) [
 	return items
 }
 
-func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pane, active int) {
+func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pane, active int, s page.Snapshot) {
 	if r.W <= 0 || r.H <= 0 || len(panes) == 0 {
 		return
 	}
 	pal := c.Palette
 	stripBG := pal.Bg
 	c.Screen.FillRect(r, ' ', pal.Text, stripBG, 0)
-	put := func(x, lim int, s string, fg, bg vt.Color, a vt.Attr) int {
-		return c.Screen.DrawTruncated(x, r.Y, max(0, lim-x), s, fg, bg, a)
+	put := func(x, lim int, text string, fg, bg vt.Color, a vt.Attr) int {
+		return c.Screen.DrawTruncated(x, r.Y, max(0, lim-x), text, fg, bg, a)
 	}
 
 	n := len(panes)
@@ -208,7 +211,7 @@ func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pan
 			x += dotsItemGap
 		}
 		it := items[i]
-		itemStartX, dotX := x, x
+		itemStartX, dotX, nameX := x, x, 0
 		if i == active {
 			pillBG, labelFG := pal.SurfaceHi, pal.Cyan
 			if terminalsFocused {
@@ -222,6 +225,7 @@ func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pan
 			if labelMax > 1 && runewidth.StringWidth(it.label) < labelMax {
 				labelMax--
 			}
+			nameX = x
 			if labelMax > 0 {
 				x = put(x, x+labelMax, it.label, labelFG, pillBG, vt.AttrBold|vt.AttrUnderline)
 			}
@@ -233,7 +237,12 @@ func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pan
 			if it.attention {
 				labelFG = pal.Text
 			}
+			nameX = x
 			x = put(x, limitX, it.label, labelFG, stripBG, 0)
+		}
+		// The marks of a pane stand below its own name, as wide as its place in the strip.
+		if r.H > 1 && nameX > 0 {
+			dotstrip.DrawSubagents(c.Screen, nameX, r.Y+1, max(0, x-nameX), panes[i].Record, stripBG, pal, s)
 		}
 		if it.hasSpec && dotX < x {
 			c.Screen.RecordIndicator(render.RenderedIndicator{
@@ -297,7 +306,7 @@ func dotsStripWindow(items []focusStripItem, active, anchor, trackW int) (start,
 
 func (p *Page) drawFocusListRect(c page.Canvas, r render.Rect, panes []page.Pane, active int, s page.Snapshot) {
 	n := len(panes)
-	rows := min(n, r.H)
+	rows := min(n, r.H/(1+subagentRows(panes, s)))
 	if rows <= 0 {
 		return
 	}
@@ -358,12 +367,23 @@ func (p *Page) readFocusList(s page.Snapshot) declarative.Reading {
 					textField("name", r.item.name),
 					flagField("hasStatus", statusStr != ""), tonedField("status", statusStr, r.item.tone),
 					flagField("hasTask", taskStr != ""), textField("task", taskStr),
+					flagField("hasSubagents", dotstrip.SubagentRows(r.pane.Record, s) > 0),
 					flagField("hasCounter", r.counter != ""), textField("counter", r.counter), flagField("hasOverflow", r.over),
 				}
 			},
 		}
 	}
 	return declarative.Reading{Lines: lines}
+}
+
+func (p *Page) paintFocusListSubagents(at declarative.Place) {
+	if at.Line < 0 || at.Line >= len(p.focusListRows) {
+		return
+	}
+	r := p.focusListRows[at.Line]
+	idxW := runewidth.StringWidth(fmt.Sprintf("%d. ", r.idx+1))
+	x := at.Rect.X + 4 + idxW + r.item.glyphW + 1
+	dotstrip.DrawSubagents(at.Canvas.Screen, x, at.Rect.Y, at.Rect.X+at.Rect.W-x, r.pane.Record, at.Back, at.Canvas.Palette, at.Snapshot)
 }
 
 func (p *Page) paintFocusListInd(at declarative.Place) {

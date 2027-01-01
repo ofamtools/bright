@@ -242,7 +242,7 @@
             },
             {
               "use": "rows",
-              "args": {"tracks": [1, 1, 1, 1, "auto", 1, 1, 1, "*", 1]},
+              "args": {"tracks": [1, 1, 1, "auto", 1, "auto", 1, 1, 1, "*", 1]},
               "children": [
                 {"use": "box"},
                 {
@@ -270,6 +270,13 @@
                   "args": {"pad": [0, 1, 0, 1]},
                   "children": [
                     {"use": "canvas", "args": {"name": "inline_dots"}}
+                  ]
+                },
+                {
+                  "use": "box",
+                  "args": {"pad": [0, 1, 0, 1]},
+                  "children": [
+                    {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "subagents"}}]}
                   ]
                 },
                 {
@@ -495,6 +502,7 @@
                 "fill": {"rowFocused": "focusBg", "starred": "surfaceHi", "": "surface"}
               },
               "children": [
+                {"use": "stack", "children": [
                 {
                   "use": "grid",
                   "args": {"tracks": [1, 1, 2, "*", 1]},
@@ -516,6 +524,13 @@
                     {"use": "box"}
                   ]
                 },
+                {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                  {"use": "grid", "args": {"tracks": [1, "*"]}, "children": [
+                    {"use": "text", "args": {"text": {"rowFocused": "▌"}, "tone": "focus", "cut": true}},
+                    {"use": "canvas", "args": {"name": "side_dock_subagents"}}
+                  ]}
+                ]}
+                ]},
                 {"use": "canvas", "args": {"name": "side_dock_hit"}}
               ]
             }
@@ -540,7 +555,8 @@
             "fill": {"rowFocused": "focusBg", "isActive": "surfaceHi", "starred": "surfaceHi", "": "bg"}
           },
           "children": [
-            {
+            {"use": "stack", "children": [
+              {
               "use": "grid",
               "args": {"tracks": [1, 1, 2, "*", 2, "auto", 1]},
               "children": [
@@ -563,6 +579,13 @@
                 {"use": "box"}
               ]
             },
+              {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                {"use": "grid", "args": {"tracks": [1, "*"]}, "children": [
+                  {"use": "text", "args": {"text": {"rowFocused": "▌", "isActive": "▎"}, "tone": {"rowFocused": "focus", "isActive": "cyan"}, "cut": true}},
+                  {"use": "canvas", "args": {"name": "focus_list_subagents"}}
+                ]}
+              ]}
+              ]},
             {"use": "canvas", "args": {"name": "focus_list_ind"}}
           ]
         }
@@ -600,7 +623,8 @@
                             {"use": "text", "args": {"prop": "label", "maxW": 18, "tone": "dim"}}
                           ]
                         },
-                        {"use": "canvas", "args": {"name": "dock_hit"}}
+                        {"use": "canvas", "args": {"name": "dock_hit"}},
+                        {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "dock_subagents"}}]}
                       ]
                     }
                   ]

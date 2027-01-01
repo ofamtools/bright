@@ -469,6 +469,7 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	}
 	if p.det.known() {
 		pane := p.det.pane()
+		hdr.Pane = pane.rec
 		hdr.PaneTitle, hdr.Project, hdr.ProjectColor, hdr.State, hdr.Subtitle = pane.title, pane.project, pane.color, panenav.State(pane.state), p.det.subtitle()
 	}
 	p.hideRail = panestage.HideRail(s)

@@ -11,6 +11,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
@@ -164,7 +165,7 @@ func (p *Page) paneInnerRect(paneID string, w, h int, s page.Snapshot) (page.Pan
 	stripMode := focusStripMode(s)
 	showFocusStrip := p.shouldDrawFocusStrip(stripMode, layout, len(panes), body.H)
 	if showFocusStrip {
-		stripH := focusStripHeight(stripMode, len(panes), body.H)
+		stripH := focusStripHeight(stripMode, len(panes), body.H, 1+subagentRows(panes, s))
 		body.Y += stripH
 		body.H -= stripH
 	}
@@ -173,12 +174,12 @@ func (p *Page) paneInnerRect(paneID string, w, h int, s page.Snapshot) (page.Pan
 		start = active - active%pageSize
 		end = min(start+pageSize, len(panes))
 		if !showFocusStrip {
-			body.H--
+			body.H -= 1 + subagentRows(panes, s)
 		}
 	}
 	if active < len(panes) && p.sideDockVisible(s) {
 		kids := p.sideDockPanes(panes[active].Record.ID, s)
-		if dockH := sideDockHeight(len(kids), body.H); dockH > 0 {
+		if dockH := sideDockHeight(len(kids), body.H, 1+dotstrip.SubagentRows(first(kids), s)); dockH > 0 {
 			body.H -= dockH
 		}
 	}
@@ -192,7 +193,11 @@ func (p *Page) paneInnerRect(paneID string, w, h int, s page.Snapshot) (page.Pan
 		idx := start + t.row
 		if idx < len(panes) && panes[idx].Record.ID == paneID {
 			r := t.rect
-			return panes[idx], render.Rect{X: r.X + 1, Y: r.Y + 2, W: r.W - 2, H: r.H - 3}, true
+			top := 2
+			if r.H >= 6 {
+				top += dotstrip.SubagentRows(panes[idx].Record, s)
+			}
+			return panes[idx], render.Rect{X: r.X + 1, Y: r.Y + top, W: r.W - 2, H: r.H - top - 1}, true
 		}
 	}
 	return page.Pane{}, render.Rect{}, false
