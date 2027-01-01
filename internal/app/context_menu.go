@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	"ofam.dev/mabuchii/internal/app/mousebar"
+	"ofam.dev/mabuchii/internal/app/pickergroup"
+	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/render"
@@ -50,7 +52,6 @@ func (a *App) closeContextMenu() {
 
 func (a *App) openRowContextMenu(anchorX, anchorY int) {
 	facts := a.currentFacts()
-	items := a.buildContextMenuItems(facts)
 
 	title := "Actions"
 	targetLabel := ""
@@ -71,6 +72,8 @@ func (a *App) openRowContextMenu(anchorX, anchorY int) {
 		targetBadge = domain.HumanName(facts.Page)
 		title = targetBadge + " Actions"
 	}
+
+	items := a.buildContextMenuItems(facts, targetLabel, targetBadge, targetTone)
 
 	style := contextmenu.ParseStyleMode(a.ui.settingValue(domain.ContextMenuStyleSetting, string(contextmenu.ModeTiles)))
 	cols := a.ui.settingInt(domain.ContextMenuColsSetting, 6)
@@ -94,67 +97,93 @@ func (a *App) openRowContextMenu(anchorX, anchorY int) {
 	appContextMenus.set(a, m)
 }
 
-func (a *App) buildContextMenuItems(facts domain.Facts) []contextmenu.Item {
-	const maxItems = 48
-	seen := make(map[string]bool, maxItems)
-	var out []contextmenu.Item
+// buildContextMenuItems mirrors Contextual Actions & Contextual Help by ordering and
+// grouping actions strictly along the active ContextChain:
+// THIS RECORD (ScopeNoun) -> RELATED (ScopeRelated) -> THIS PAGE (ScopePage) -> GLOBAL (ScopeGlobal).
+func (a *App) buildContextMenuItems(facts domain.Facts, targetLabel, targetBadge, targetTone string) []contextmenu.Item {
+	const maxItems = 60
+	placed := a.baseOverlayActionItems(overlayActions, facts)
 
-	add := func(id, label, desc, key, group, mode string, destructive bool) {
-		if id == "" || seen[id] || len(out) >= maxItems {
-			return
+	// Collect related specs upfront so ActionScopeMeta can build the related-nouns subtitle.
+	var relatedSpecs []catalog.ActionSpec
+	for _, it := range placed {
+		if it.scope == keymap.ScopeRelated {
+			relatedSpecs = append(relatedSpecs, it.spec)
 		}
-		if a.catalog != nil {
-			if sp, ok := a.catalog.Get(id); ok {
-				if label == "" {
-					label = cmp.Or(sp.ShortLabel, sp.Title, domain.HumanName(sp.Verb))
-				}
-				if desc == "" {
-					desc = sp.Description
-				}
-				if !destructive {
-					destructive = sp.Destructive
-				}
-			}
+	}
+
+	scopeHeader := func(sc keymap.Scope) pickergroup.ScopeHeader {
+		return pickergroup.ActionScopeMeta(sc, relatedSpecs, facts.Page, targetLabel, targetBadge, targetTone)
+	}
+
+	seen := make(map[string]bool, min(len(placed), maxItems))
+	out := make([]contextmenu.Item, 0, min(len(placed), maxItems))
+
+	for _, it := range placed {
+		if it.spec.ID == "" || seen[it.spec.ID] || len(out) >= maxItems {
+			continue
 		}
-		label = cmp.Or(strings.TrimSpace(label), domain.HumanName(id))
-		glyph, tone := mousebar.ActionGlyphAndTone(id, mode)
-		seen[id] = true
+		seen[it.spec.ID] = true
+		hdr := scopeHeader(it.scope)
+		label := cmp.Or(strings.TrimSpace(it.spec.ShortLabel), strings.TrimSpace(it.spec.Title), domain.HumanName(it.spec.Verb), domain.HumanName(it.spec.ID))
+		mode := ""
+		if it.scope == keymap.ScopeNoun || it.scope == keymap.ScopeRelated {
+			mode = "minor." + it.spec.Noun
+		}
+		glyph, tone := mousebar.ActionGlyphAndTone(it.spec.ID, mode)
 		out = append(out, contextmenu.Item{
-			ID:          id,
+			ID:          it.spec.ID,
 			Label:       label,
-			Description: cmp.Or(strings.TrimSpace(desc), label),
+			Description: cmp.Or(strings.TrimSpace(it.spec.Description), label),
 			Glyph:       glyph,
-			Key:         key,
-			Group:       group,
+			Key:         it.key,
+			Group:       hdr.Title,
+			GroupCue:    hdr.Cue,
+			GroupTone:   hdr.Tone,
 			Tone:        tone,
-			Destructive: destructive,
+			Destructive: it.spec.Destructive,
 		})
 	}
 
-	// 1. Focused-item minor-mode actions first (highest relevance to the row whose ··· was clicked).
-	bindings := a.hintBindings(facts)
-	for _, b := range bindings {
-		if strings.HasPrefix(b.Mode, "minor.") {
-			add(b.Action, a.bindingLabel(b), "", b.Key, "Focused Item", b.Mode, false)
+	// Fallback if dispatcher returned no scoped specs (e.g. minimal unit test harness):
+	// populate from live contextual keymap bindings grouped by BindingScope.
+	if len(out) == 0 {
+		for _, b := range a.hintBindings(facts) {
+			if b.Action == "" || seen[b.Action] || len(out) >= maxItems {
+				continue
+			}
+			seen[b.Action] = true
+			sc := keymap.BindingScope(b)
+			hdr := scopeHeader(sc)
+			label := a.bindingLabel(b)
+			var desc string
+			var destructive bool
+			if a.catalog != nil {
+				if sp, ok := a.catalog.Get(b.Action); ok {
+					if label == "" {
+						label = cmp.Or(sp.ShortLabel, sp.Title, domain.HumanName(sp.Verb))
+					}
+					desc = sp.Description
+					destructive = sp.Destructive
+				}
+			}
+			label = cmp.Or(strings.TrimSpace(label), domain.HumanName(b.Action))
+			glyph, tone := mousebar.ActionGlyphAndTone(b.Action, b.Mode)
+			out = append(out, contextmenu.Item{
+				ID:          b.Action,
+				Label:       label,
+				Description: cmp.Or(strings.TrimSpace(desc), label),
+				Glyph:       glyph,
+				Key:         b.Key,
+				Group:       hdr.Title,
+				GroupCue:    hdr.Cue,
+				GroupTone:   hdr.Tone,
+				Tone:        tone,
+				Destructive: destructive,
+			})
 		}
 	}
-	// 2. Contextual overlay actions for this screen/record.
-	for _, sp := range a.overlayActionsList(facts) {
-		if len(out) >= maxItems {
-			break
-		}
-		grp := "Available"
-		if sp.Noun != "" {
-			grp = domain.HumanName(sp.Noun)
-		}
-		add(sp.ID, cmp.Or(sp.ShortLabel, sp.Title), sp.Description, a.actionKey(sp.ID, sp.DefaultKey), grp, "", sp.Destructive)
-	}
-	// 3. Remaining global/screen bindings so the 6-column matrix is richly populated.
-	for _, b := range bindings {
-		if !strings.HasPrefix(b.Mode, "minor.") {
-			add(b.Action, a.bindingLabel(b), "", b.Key, "Screen", b.Mode, false)
-		}
-	}
+
 	return out
 }
 
@@ -167,19 +196,18 @@ func (a *App) drawContextMenu(sw, sh int, pal render.Palette) {
 	contextmenu.Draw(a.screen.Core(), bounds, m, "ctxmenu", pal)
 }
 
-func (a *App) handleContextMenuHover(x, y int) bool {
+// handleContextMenuHover updates hovered tile state and reports whether the hovered item changed.
+func (a *App) handleContextMenuHover(x, y int) (open bool, changed bool) {
 	m := appContextMenus.get(a)
 	if m == nil {
-		return false
+		return false, false
 	}
 	for _, z := range a.screen.HitsAt(x, y) {
 		if z.Scope == "ctxmenu" && z.Kind == contextmenu.HitKindItem {
-			m.SetHovered(z.Index)
-			return true
+			return true, m.SetHovered(z.Index)
 		}
 	}
-	m.SetHovered(-1)
-	return true
+	return true, m.SetHovered(-1)
 }
 
 func (a *App) handleContextMenuClick(x, y int) bool {

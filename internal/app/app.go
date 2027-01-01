@@ -477,6 +477,13 @@ func (a *App) Run(ctx context.Context) error {
 				needsRender = false
 			}
 		case keys := <-keyCh:
+			if motionOnlyKeyBatch(keys) {
+				last := keys[len(keys)-1]
+				if a.handleMouseMotionFast(last.Mouse.X, last.Mouse.Y) {
+					needsRender = true // pace hover redraws at 60Hz instead of unpaced flood
+				}
+				break
+			}
 			for _, k := range keys {
 				a.handleKey(k)
 				if a.quit.Load() {

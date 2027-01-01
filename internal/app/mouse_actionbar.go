@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"ofam.dev/mabuchii/internal/app/mousebar"
 	"ofam.dev/mabuchii/internal/catalog"
@@ -9,38 +10,71 @@ import (
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/actionbar"
+	"ofam.dev/o-tui/pill"
 	"ofam.dev/o-tui/screen"
 )
 
-func (a *App) mouseMode() actionbar.Mode {
+func (a *App) mouseModeSetting() string {
 	if !a.ui.mouseSettingEnabled() {
-		return actionbar.ModeOff
+		return "off"
 	}
-	return actionbar.ParseMode(a.ui.settingValue(domain.MouseModeSetting, string(actionbar.ModeDots)))
+	raw := strings.ToLower(strings.TrimSpace(a.ui.settingValue(domain.MouseModeSetting, "menu")))
+	switch raw {
+	case "buttons", "button", "full":
+		return "buttons"
+	case "off", "none", "false":
+		return "off"
+	default:
+		// "menu" (default) and legacy "dots" render the clean ··· menu trigger without bottom-bar dots.
+		return "menu"
+	}
 }
 
+func (a *App) mouseMode() actionbar.Mode {
+	if a.mouseModeSetting() == "buttons" {
+		return actionbar.ModeButtons
+	}
+	return actionbar.ModeOff
+}
+
+// mouseHoverWanted enables SGR 1003h hover tracking strictly on demand: while the
+// popped-up ··· Context Menu is open, or while expanded Buttons mode is active.
+// Normal browsing in default "menu" mode runs with zero 1003h mouse-motion traffic.
 func (a *App) mouseHoverWanted() bool {
 	return a.ui.mouseSettingEnabled() &&
 		a.ui.settingBool(domain.MouseHoverSetting, true) &&
-		(a.mouseMode() != actionbar.ModeOff || a.contextMenuOpen())
+		(a.contextMenuOpen() || a.mouseMode() == actionbar.ModeButtons)
 }
 
-func (a *App) drawMouseBottomBar(x, y, sw int, pal render.Palette, facts domain.Facts) bool {
-	mode := a.mouseMode()
-	if mode == actionbar.ModeOff {
-		return false
+// drawMouseBottomBar paints expanded Buttons mode when ui.mouse_mode=buttons (returning true
+// to take over the bottom bar), or paints the leading ··· button in default "menu" mode
+// (returning false so classic key hints + right-aligned context meter render beside it).
+func (a *App) drawMouseBottomBar(x, y, sw int, pal render.Palette, facts domain.Facts) (int, bool) {
+	setting := a.mouseModeSetting()
+	if setting == "off" {
+		return x, false
 	}
-	maxDots := a.ui.settingInt(domain.MouseBarMaxDotsSetting, 24)
+	if setting == "menu" {
+		if x < sw-8 {
+			end := pill.Draw(a.screen.Core(), x, y, sw-1, pill.Pill{
+				Label: "···",
+				Tone:  "violet",
+				Hit:   screen.HitZone{Scope: "shell", Kind: actionbar.HitKindMenu, ID: "menu"},
+			}, pill.Style{Variant: pill.VariantButton, Bold: true, RowBG: pal.Surface}, pal)
+			if end > x {
+				x = end + 2
+			}
+		}
+		return x, false
+	}
+
+	// Expanded Buttons mode.
 	maxBtns := a.ui.settingInt(domain.MouseBarMaxButtonsSetting, 10)
-	maxItems := maxDots
-	if mode == actionbar.ModeButtons {
-		maxItems = maxBtns
-	}
-	items := mousebar.BuildItems(a.hintBindings(facts), maxItems, a.catalog, a.bindingLabel)
+	items := mousebar.BuildItems(a.hintBindings(facts), maxBtns, a.catalog, a.bindingLabel)
 	meter := a.activeContextMeter(facts)
 	z, hasHover := a.mouse.Hovered()
 	hoveredID, hoverInfo, menuHov, modeHov, ctxHov := mousebar.ResolveHover(
-		z, hasHover, mode, items, meter, a.contextUsageDetails,
+		z, hasHover, actionbar.ModeButtons, items, meter, a.contextUsageDetails,
 		a.ui.settingInt(domain.AgentContextWarnPctSetting, 60),
 		a.ui.settingInt(domain.AgentContextCritPctSetting, 85),
 	)
@@ -50,11 +84,11 @@ func (a *App) drawMouseBottomBar(x, y, sw int, pal render.Palette, facts domain.
 	actionbar.Draw(
 		a.screen.Core(),
 		screen.Rect{X: x, Y: y, W: max(0, sw-x-1), H: 1},
-		mode, items, hoveredID, hoverInfo, meter,
-		mousebar.Style(mode, pal, menuHov, modeHov, maxDots, maxBtns),
+		actionbar.ModeButtons, items, hoveredID, hoverInfo, meter,
+		mousebar.Style(actionbar.ModeButtons, pal, menuHov, modeHov, 0, maxBtns),
 		pal,
 	)
-	return true
+	return sw, true
 }
 
 func (a *App) clickMouseActionBarHit(z render.HitZone) bool {
@@ -84,11 +118,11 @@ func (a *App) clickMouseActionBarHit(z render.HitZone) bool {
 }
 
 func (a *App) toggleMouseMode() {
-	next := string(actionbar.ModeButtons)
+	next := "buttons"
 	label := "Mouse Mode: Action Buttons"
-	if a.mouseMode() == actionbar.ModeButtons {
-		next = string(actionbar.ModeDots)
-		label = "Mouse Mode: Action Dots + Hover Readout"
+	if a.mouseModeSetting() == "buttons" {
+		next = "menu"
+		label = "Mouse Mode: Context Menu (···)"
 	}
 	if a.store != nil {
 		_, _ = a.store.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.MouseModeSetting}, "value", next)

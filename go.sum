@@ -80,5 +80,7 @@ ofam.dev/o-tui v0.15.0 h1:XncyZ7TUobTkF3ZCvclRPK+r/z8LfsINogniTc8XZAI=
 ofam.dev/o-tui v0.15.0/go.mod h1:Yv8lPiboIXfSGW7pXsPRKNIqDE6urJC/vQM66ruSZ9w=
 ofam.dev/o-tui v0.16.0 h1:yU9W/B2/RlvEplJO+YlpNDTL2WikNQQqxjk+JbPfpiY=
 ofam.dev/o-tui v0.16.0/go.mod h1:Yv8lPiboIXfSGW7pXsPRKNIqDE6urJC/vQM66ruSZ9w=
+ofam.dev/o-tui v0.17.0 h1:I2IsRlRO7O0N9ayJ6kvbQPvDvfECBUqe1pPzetWM86Y=
+ofam.dev/o-tui v0.17.0/go.mod h1:Yv8lPiboIXfSGW7pXsPRKNIqDE6urJC/vQM66ruSZ9w=
 pgregory.net/rapid v1.3.0 h1:vBvO0VSqti75J1jjYqpgPNBLKMd1+gxa9fYo7vk/Exc=
 pgregory.net/rapid v1.3.0/go.mod h1:dPlE4OBBxgXPqkP79flB6sJL1dx5azpI7HQ9MY9Z7uk=

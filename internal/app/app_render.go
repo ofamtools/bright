@@ -457,7 +457,8 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	if hintsMode == "off" {
 		return
 	}
-	if a.drawMouseBottomBar(x, y, sw, pal, facts) {
+	var handled bool
+	if x, handled = a.drawMouseBottomBar(x, y, sw, pal, facts); handled {
 		return
 	}
 	right := sw - 1

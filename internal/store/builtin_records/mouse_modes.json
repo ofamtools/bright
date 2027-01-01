@@ -25,22 +25,22 @@
   "settings": {
     "ui.mouse_mode": {
       "category": "input",
-      "description": "Mouse-first action bar presentation on the bottom bar: dots (compact ··· vast contextual menu + dense hoverable action dots + designated hover readout area), buttons (expanded clickable action buttons on screen + ··· menu), or off (classic passive key hints and press-only mouse tracking).",
-      "options": ["dots", "buttons", "off"],
+      "description": "Mouse action bar presentation on the bottom bar: menu (crisp ··· context-menu trigger + contextual key hints, zero idle hover traffic), buttons (expanded clickable action buttons on screen + ··· menu), or off (classic passive key hints only).",
+      "options": ["menu", "buttons", "off"],
       "title": "Mouse Action Bar Mode",
-      "value": "dots",
+      "value": "menu",
       "valueType": "enum"
     },
     "ui.mouse_hover": {
       "category": "input",
-      "description": "Enable terminal SGR pointer hover tracking (1003h) while Mouse Action Bar Mode is active so hovering over action dots, buttons, tabs, and badges updates the hover readout live. Off: clicks and scroll only.",
+      "description": "Enable terminal SGR pointer hover tracking (1003h) on demand while the ··· Context Menu popover is open (or in Buttons mode) so hovering tiles live-updates the Inspector. Off: clicks and scroll only.",
       "title": "Mouse Hover Readout Tracking",
       "value": true,
       "valueType": "bool"
     },
     "ui.mouse_bar_max_dots": {
       "category": "layout",
-      "description": "Maximum number of compact hoverable action dots rendered in the bottom bar when ui.mouse_mode is dots.",
+      "description": "Legacy maximum dot count setting retained for compatibility.",
       "min": 4,
       "max": 48,
       "title": "Mouse Action Bar Max Dots",
@@ -91,7 +91,7 @@
       "max": 60,
       "unit": "seconds",
       "title": "Agent Context Usage Poll Interval",
-      "value": 5,
+      "value": 10,
       "valueType": "int"
     }
   }

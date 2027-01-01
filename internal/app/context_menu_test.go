@@ -33,19 +33,35 @@ func TestDashboardRowMenuBadgeOpensMultiColumnHoverInspectorContextMenu(t *testi
 	}
 	renderFrameForMouse(u.a)
 
-	// 2. Popover renders multi-column 2-char tile grid + Dashboard-style Inspector panel.
+	// 2. Popover groups actions by ContextChain (THIS RECORD / THIS PAGE / GLOBAL)
+	// and renders multi-column 2-char tile grid + Dashboard-style Inspector panel.
 	tile1 := findHitZone(t, u.a, "ctxmenu", contextmenu.HitKindItem, "", 1)
 	modeBtn := findHitZone(t, u.a, "ctxmenu", contextmenu.HitKindMode, "", -1)
-
-	// Hovering tile #1 live-updates the side Inspector panel without clicking.
-	u.a.HandleKeyForTest(keymap.Key{
-		Name:  "mouse:motion",
-		Mouse: keymap.MouseEvent{Kind: keymap.MouseRelease, X: tile1.Rect.X, Y: tile1.Rect.Y},
-	})
-	renderFrameForMouse(u.a)
 	m := appContextMenus.get(u.a)
-	if m == nil || m.Hovered() != 1 {
-		t.Fatalf("expected hovered tile index 1, got %v", m)
+	if m == nil {
+		t.Fatalf("expected active contextmenu.Menu")
+	}
+	hasCue := false
+	for _, it := range m.Items() {
+		if it.GroupCue == "THIS RECORD" || it.GroupCue == "THIS PAGE" || it.GroupCue == "GLOBAL" {
+			hasCue = true
+			break
+		}
+	}
+	if !hasCue {
+		t.Fatalf("expected ContextChain GroupCue on context menu items, got %+v", m.Items())
+	}
+
+	// Hovering tile #1 via fast-path live-updates Inspector; repeat at same coords reports no change.
+	if !u.a.handleMouseMotionFast(tile1.Rect.X, tile1.Rect.Y) {
+		t.Fatalf("expected first hover on tile 1 to report changed=true")
+	}
+	if u.a.handleMouseMotionFast(tile1.Rect.X, tile1.Rect.Y) {
+		t.Fatalf("expected repeated hover on same tile 1 to report changed=false (zero wasted redraw)")
+	}
+	renderFrameForMouse(u.a)
+	if m.Hovered() != 1 {
+		t.Fatalf("expected hovered tile index 1, got %d", m.Hovered())
 	}
 	if hoveredIt, _, ok := m.ActiveItem(); !ok || hoveredIt.ID != tile1.ID {
 		t.Fatalf("ActiveItem = %+v (ok=%v), want %q", hoveredIt, ok, tile1.ID)

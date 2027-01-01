@@ -34,14 +34,7 @@ func (a *App) handleMouse(k keymap.Key) {
 	switch ev.Kind {
 	case keymap.MouseRelease:
 		if k.Name == "mouse:motion" {
-			if a.contextMenuOpen() {
-				a.handleContextMenuHover(ev.X, ev.Y)
-				return
-			}
-			if a.sideTabs.Dragging() {
-				a.pullSideRow(ev.X, ev.Y)
-			}
-			a.handleMouseHover(ev.X, ev.Y)
+			a.handleMouseMotionFast(ev.X, ev.Y)
 		} else if k.Name == "mouse:release" {
 			a.dropSideEdge(ev.X)
 			a.dropSideRow()
@@ -90,11 +83,39 @@ func (a *App) handleRightClick(x, y int) {
 	a.openRowContextMenu(x, y)
 }
 
-func (a *App) handleMouseHover(x, y int) {
-	if a.mouse == nil || !a.mouseHoverWanted() {
-		return
+func motionOnlyKeyBatch(keys []keymap.Key) bool {
+	if len(keys) == 0 {
+		return false
 	}
-	a.mouse.PickHoverZone(x, y, a.screen.HitsAt(x, y))
+	for _, k := range keys {
+		if k.Name != "mouse:motion" {
+			return false
+		}
+	}
+	return true
+}
+
+// handleMouseMotionFast handles SGR mouse motion events with zero cache/DB overhead
+// and returns true ONLY when visual hover or drag state actually changed.
+func (a *App) handleMouseMotionFast(x, y int) bool {
+	if !a.ui.mouseSettingEnabled() {
+		return false
+	}
+	if open, changed := a.handleContextMenuHover(x, y); open {
+		return changed
+	}
+	if a.sideTabs.Dragging() {
+		a.pullSideRow(x, y)
+		return true
+	}
+	return a.handleMouseHover(x, y)
+}
+
+func (a *App) handleMouseHover(x, y int) bool {
+	if a.mouse == nil || !a.mouseHoverWanted() {
+		return false
+	}
+	return a.mouse.PickHoverZone(x, y, a.screen.HitsAt(x, y))
 }
 
 func (a *App) handleLeftClick(x, y int) {

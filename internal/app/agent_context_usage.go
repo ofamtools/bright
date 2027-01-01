@@ -23,7 +23,7 @@ func (a *App) contextSampler() *contextusage.Sampler {
 	return appContextUsage.GetOrStart(a, func(s *contextusage.Sampler) {
 		s.RunLoop(
 			func() time.Duration {
-				return time.Duration(a.ui.settingInt(domain.AgentContextPollSecSetting, 5)) * time.Second
+				return time.Duration(a.ui.settingInt(domain.AgentContextPollSecSetting, 10)) * time.Second
 			},
 			func() bool { return a.ui.settingBool(domain.AgentContextUsageSetting, true) },
 			a.pollAgentContextUsage,
@@ -38,7 +38,22 @@ func (a *App) pollAgentContextUsage(s *contextusage.Sampler) {
 			_, _ = a.store.Patch(context.Background(), ref, props)
 		}
 	}
-	s.PollPanes(a.lib.latestRecords("pane", 100), patch)
+	var panes []domain.Record
+	if a.mux != nil {
+		live := a.mux.List()
+		panes = make([]domain.Record, 0, len(live))
+		for _, lp := range live {
+			if !lp.Alive {
+				continue
+			}
+			if rec, ok := a.recordFor(domain.Ref{Kind: "pane", ID: lp.ID}); ok {
+				panes = append(panes, rec)
+			}
+		}
+	} else {
+		panes = a.lib.latestRecords("pane", 40)
+	}
+	s.PollPanes(panes, patch)
 }
 
 func (a *App) setAgentContextUsageForTest(paneID, title string, u transcript.ContextUsage) {
@@ -74,7 +89,7 @@ func (a *App) activeContextMeter(facts domain.Facts) *actionbar.ContextMeter {
 		attachedID,
 		facts,
 		a.recordFor,
-		func() []domain.Record { return a.lib.latestRecords("pane", 60) },
+		nil, // never scan latestRecords("pane") per frame during Draw
 	)
 	if !found {
 		return nil

@@ -30,12 +30,18 @@ type Sample struct {
 	Usage  transcript.ContextUsage
 }
 
+type cachedGlob struct {
+	at    time.Time
+	paths []string
+}
+
 // Sampler caches parsed agent transcripts on a background goroutine so Draw
 // never performs disk I/O or JSON decoding.
 type Sampler struct {
 	mu       sync.Mutex
 	byPane   map[string]Sample
 	files    map[string]cachedTranscriptFile
+	globs    map[string]cachedGlob
 	stop     chan struct{}
 	stopOnce sync.Once
 }
@@ -44,6 +50,7 @@ func NewSampler() *Sampler {
 	return &Sampler{
 		byPane: make(map[string]Sample),
 		files:  make(map[string]cachedTranscriptFile),
+		globs:  make(map[string]cachedGlob),
 		stop:   make(chan struct{}),
 	}
 }
@@ -135,6 +142,24 @@ func (s *Sampler) RunLoop(interval func() time.Duration, enabled func() bool, po
 	}
 }
 
+const globCacheTTL = 30 * time.Second
+
+func (s *Sampler) findTranscriptsCached(home, tool string, since time.Time) []string {
+	now := time.Now()
+	s.mu.Lock()
+	if prev, ok := s.globs[tool]; ok && now.Sub(prev.at) < globCacheTTL {
+		paths := prev.paths
+		s.mu.Unlock()
+		return paths
+	}
+	s.mu.Unlock()
+	paths := transcript.Find(home, tool, since)
+	s.mu.Lock()
+	s.globs[tool] = cachedGlob{at: now, paths: paths}
+	s.mu.Unlock()
+	return paths
+}
+
 // PollPanes scans active agent transcripts for the given pane records, updates s,
 // and invokes patch whenever a pane's persisted context properties changed.
 func (s *Sampler) PollPanes(panes []domain.Record, patch func(domain.Ref, map[string]any)) {
@@ -149,6 +174,11 @@ func (s *Sampler) PollPanes(panes []domain.Record, patch func(domain.Ref, map[st
 		if rec.BoolProp("archived") {
 			continue
 		}
+		if u, has := RecordUsage(rec); has {
+			if _, already := s.Snapshot(rec.ID); !already {
+				s.Set(rec.ID, cmp.Or(rec.Title(), rec.ID), u)
+			}
+		}
 		tool := transcript.Tool(rec.StringProp("harness"))
 		if tool == "" || !transcript.Saves(tool) {
 			continue
@@ -158,7 +188,7 @@ func (s *Sampler) PollPanes(panes []domain.Record, patch func(domain.Ref, map[st
 		}
 		paths, loaded := recentByTool[tool]
 		if !loaded {
-			paths = transcript.Find(home, tool, since)
+			paths = s.findTranscriptsCached(home, tool, since)
 			recentByTool[tool] = paths
 		}
 		if len(paths) == 0 {
