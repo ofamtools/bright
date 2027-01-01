@@ -223,7 +223,7 @@ func TestReleasePipelinesContract(t *testing.T) {
 						t.Errorf("pipeline %q step %q (idx %d) references {{%s}} from later unreachable step %q (idx %d)",
 							p.ID, s.ID, i, token, root, refIdx)
 					}
-				} else if !allowedInputs[token] {
+				} else if !allowedInputs[token] && !pipeline.GivenByRun(token) {
 					t.Errorf("pipeline %q step %q references undeclared input {{%s}}", p.ID, s.ID, token)
 				}
 			}

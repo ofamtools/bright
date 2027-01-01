@@ -58,19 +58,24 @@ var reference = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*$
 
 var templateWords = []string{"end", "else", "break", "continue"}
 
+// GivenByRun reports whether every run fills in {{name}} by itself, such as artifactsDir, so that a
+// pipeline does not have to name it in its needs.
+func GivenByRun(name string) bool {
+	_, given := pipelineLegacyVars(RunManifest{}, "", "", "", "")[name]
+	return given
+}
+
 // missingValue refuses a run with values before it begins, when a step needs one that is not there.
 // Without any values the text stays as it is, as it always did.
 func missingValue(steps []StepSpec, values map[string]any) error {
 	if len(values) == 0 {
 		return nil
 	}
-	old := pipelineLegacyVars(RunManifest{}, "", "", "", "")
 	scope := Scope{Values: values, Results: gaveNothing(steps)}
 	for i, step := range steps {
 		for token := range tokensOf(step.Command, step.Prompt, step.Expect, step.PaneID, step.Args) {
-			_, isOld := old[token]
 			_, _, ofStep := scope.stepField(token) // it is known only when that step has run
-			if _, given := values[token]; given || isOld || ofStep || !reference.MatchString(token) || slices.Contains(templateWords, token) {
+			if _, given := values[token]; given || GivenByRun(token) || ofStep || !reference.MatchString(token) || slices.Contains(templateWords, token) {
 				continue
 			}
 			name := normalizeStepSpec(step, i).Name
