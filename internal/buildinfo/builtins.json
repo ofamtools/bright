@@ -1,4 +1,4 @@
-{"version":"v0.3.489",
+{"version":"v0.3.490",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1535,11 +1535,14 @@
 ,{"id":"ui.dashboard_pane_response_lines","title":"Dashboard Pane Response Lines","value":3}
 ,{"id":"ui.dashboard_pane_status_badge","title":"Dashboard Pane Status Badge","value":true}
 ,{"id":"ui.dashboard_row_gap","title":"Dashboard Space Between Rows","value":1}
-,{"id":"ui.dashboard_section_order","title":"Dashboard Section Order","value":"agents,questions,panes,flows,tasks,links,helpers,prompts"}
+,{"id":"ui.dashboard_scoreboard_mode","title":"Dashboard Scoreboard Mode","value":"active"}
+,{"id":"ui.dashboard_scoreboard_tiles","title":"Dashboard Scoreboard Tiles","value":"panes,tasks,lanes,pipelines,releases,helpers,decisions,unread"}
+,{"id":"ui.dashboard_section_order","title":"Dashboard Section Order","value":"unread,agents,questions,panes,flows,tasks,links,helpers,prompts"}
 ,{"id":"ui.dashboard_show_noise","title":"Show Urusai (Noise) on Dashboard","value":false}
 ,{"id":"ui.dashboard_smooth_scroll","title":"Dashboard Smooth Scrolling","value":true}
 ,{"id":"ui.dashboard_tasks_mode","title":"Dashboard Tasks Box","value":"checklists"}
 ,{"id":"ui.dashboard_tasks_open_rows","title":"Dashboard Unfolded Task Rows","value":40}
+,{"id":"ui.dashboard_unread_box","title":"Dashboard Unread Box","value":true}
 ,{"id":"ui.dashboard_update_badge","title":"Dashboard Top Update Button Badge","value":true}
 ,{"id":"ui.dashboard_visible_sections","title":"Dashboard Visible Sections","value":""}
 ,{"id":"ui.data_cell_focus","title":"Cell-First Focus on Data Tables","value":true}

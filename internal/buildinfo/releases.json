@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.490","since":"v0.3.489",
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_scoreboard_mode","title":"Dashboard Scoreboard Mode","value":"active"}}
+,{"what":"new","now":{"id":"ui.dashboard_scoreboard_tiles","title":"Dashboard Scoreboard Tiles","value":"panes,tasks,lanes,pipelines,releases,helpers,decisions,unread"}}
+,{"what":"new","now":{"id":"ui.dashboard_unread_box","title":"Dashboard Unread Box","value":true}}
+,{"what":"changed","now":{"id":"ui.dashboard_section_order","title":"Dashboard Section Order","value":"unread,agents,questions,panes,flows,tasks,links,helpers,prompts"},"was":{"id":"ui.dashboard_section_order","title":"Dashboard Section Order","value":"agents,questions,panes,flows,tasks,links,helpers,prompts"}}
+]},
 {"version":"v0.3.489","since":"v0.3.488"},
 {"version":"v0.3.488","since":"v0.3.487",
 "settings":[
