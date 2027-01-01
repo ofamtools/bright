@@ -77,7 +77,7 @@ func (a *App) projectionHost(now time.Time) *App {
 		queue: a.queue.forProjection(), terms: a.terms.forProjection(),
 		taskIndex:  a.taskIndex.forProjection(window.Latest()),
 		chosenMode: a.chosenMode, chosenStyle: a.chosenStyle,
-		revealed: a.revealed.forProjection(), turnTexts: a.turnTexts.forProjection(),
+		revealed: a.revealed.forProjection(), turnTexts: a.turnTexts.ForProjection(),
 		virtualFS: maps.Clone(a.virtualFS),
 	}
 	worker.projectIdx = a.projectIdx.forProjection(worker.ui.loaded, &worker.taskIndex)
@@ -148,19 +148,6 @@ func (q *paneQueue) forProjection() *paneQueue {
 
 func (s *termViewportState) forProjection() *termViewportState {
 	return &termViewportState{scrolls: maps.Clone(s.scrolls), scrollMax: maps.Clone(s.scrollMax)}
-}
-
-func (t *turnTexts) forProjection() *turnTexts {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return &turnTexts{
-		texts:        maps.Clone(t.texts),
-		opened:       maps.Clone(t.opened),
-		all:          t.all,
-		allHarnesses: t.allHarnesses,
-		limit:        t.limit,
-		plainLimit:   t.plainLimit,
-	}
 }
 
 // ProjectedDots puts the cursor back on the strip the owner is manipulating.

@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/app/mousebar"
-	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
-	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dashboard/sheet"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/actionbar"
 	"ofam.dev/o-tui/pill"
@@ -117,6 +117,15 @@ func (a *App) clickMouseActionBarHit(z render.HitZone) bool {
 	}
 }
 
+func (a *App) clickRowMenuHit(z render.HitZone, x, y int) bool {
+	if z.Kind != sheet.ZoneRowMenu {
+		return false
+	}
+	a.tellShown(page.Click{Kind: z.Kind, ID: z.ID, Index: z.Index, X: x, Y: y})
+	a.openRowContextMenu(x, y)
+	return true
+}
+
 func (a *App) toggleMouseMode() {
 	next := "buttons"
 	label := "Mouse Mode: Action Buttons"
@@ -129,29 +138,4 @@ func (a *App) toggleMouseMode() {
 		a.reloadCache()
 	}
 	a.ui.setStatus(label, false)
-}
-
-func (a *App) openContextualActionsMenu(facts domain.Facts) {
-	var allSpecs []catalog.ActionSpec
-	if a.catalog != nil {
-		allSpecs = a.allActions()
-	}
-	items := mousebar.BuildMenuPickerItems(
-		a.hintBindings(facts),
-		a.overlayActionsList(facts),
-		allSpecs,
-		a.catalog,
-		a.bindingLabel,
-		a.actionKey,
-	)
-	a.openPickerWith(picker.Ask{
-		Title:  "Contextual Actions (···)",
-		Hint:   "Every action valid for this screen and focused item",
-		Items:  items,
-		Insert: true,
-	}, false, false, func(chosen picker.Item) {
-		if chosen.ID != "" {
-			a.executeBoundAction(chosen.ID, nil)
-		}
-	})
 }

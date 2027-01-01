@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"ofam.dev/mabuchii/internal/app/turncache"
 	"ofam.dev/mabuchii/internal/daemon"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
@@ -111,8 +112,8 @@ func TestRecordFinderReusesDataCacheAndBoundsEntries(t *testing.T) {
 }
 
 func TestTurnTextsNoMutationAliasingAndBoundedPlainCache(t *testing.T) {
-	texts := newTurnTexts(nil, 4096, func() {})
-	texts.setLimits(4096, 64)
+	texts := turncache.New(nil, 4096, func() {})
+	texts.SetLimits(4096, 64)
 
 	multi := domain.JoinAnswers("First thought.", "Final answer.")
 	rawTurn := domain.Record{
@@ -128,7 +129,7 @@ func TestTurnTextsNoMutationAliasingAndBoundedPlainCache(t *testing.T) {
 		},
 	}
 
-	got1 := texts.shown([]domain.Record{rawTurn})
+	got1 := texts.Shown([]domain.Record{rawTurn})
 	if got1[0].StringProp("response") != "Final answer." {
 		t.Fatalf("shown response = %q, want Final answer.", got1[0].StringProp("response"))
 	}
@@ -137,7 +138,7 @@ func TestTurnTextsNoMutationAliasingAndBoundedPlainCache(t *testing.T) {
 		t.Fatalf("rawTurn.Props mutated: got %q, want %q", rawTurn.StringProp("response"), multi)
 	}
 	// Second call with identical turn hits shownCache and returns identical display record.
-	got2 := texts.shown([]domain.Record{rawTurn})
+	got2 := texts.Shown([]domain.Record{rawTurn})
 	if got2[0].StringProp("response") != "Final answer." {
 		t.Fatalf("memoized shown response = %q, want Final answer.", got2[0].StringProp("response"))
 	}
@@ -151,11 +152,11 @@ func TestTurnTextsNoMutationAliasingAndBoundedPlainCache(t *testing.T) {
 			"response": "Plain answer line",
 		},
 	}
-	if out, changed := texts.screenAnswer(cleanScreen); changed || out != "Plain answer line" {
+	if out, changed := texts.ScreenAnswer(cleanScreen); changed || out != "Plain answer line" {
 		t.Fatalf("clean screenAnswer = (%q, %v), want unchanged", out, changed)
 	}
-	if texts.plainBytes != 0 {
-		t.Fatalf("plainBytes for unchanged screen answer = %d, want 0", texts.plainBytes)
+	if texts.PlainBytes() != 0 {
+		t.Fatalf("plainBytes for unchanged screen answer = %d, want 0", texts.PlainBytes())
 	}
 
 	// Screen answers with chrome respect plainLimit byte cap.
@@ -168,13 +169,13 @@ func TestTurnTextsNoMutationAliasingAndBoundedPlainCache(t *testing.T) {
 				"response": "────────\n" + strings.Repeat("x", 40) + "\n────────",
 			},
 		}
-		out, changed := texts.screenAnswer(rec)
+		out, changed := texts.ScreenAnswer(rec)
 		if !changed || out != strings.Repeat("x", 40) {
 			t.Fatalf("screenAnswer(%s) = (%q, %v)", id, out, changed)
 		}
 	}
-	if texts.plainBytes > 64 {
-		t.Fatalf("plainBytes = %d exceeded limit 64", texts.plainBytes)
+	if texts.PlainBytes() > 64 {
+		t.Fatalf("plainBytes = %d exceeded limit 64", texts.PlainBytes())
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"ofam.dev/mabuchii/internal/app/turncache"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/mabuchii/internal/transcript/faketalk"
@@ -64,14 +65,14 @@ func TestPagesShowTheTextOfTheFileOnceItIsRead(t *testing.T) {
 }
 
 func TestTurnTextsHaveALimit(t *testing.T) {
-	texts := newTurnTexts(nil, 100, func() {})
+	texts := turncache.New(nil, 100, func() {})
 	for _, id := range []string{"a", "b"} {
-		texts.keep(domain.Record{ID: id, Props: map[string]any{"response": strings.Repeat("x", 80)}}, time.Time{})
+		texts.Keep(domain.Record{ID: id, Props: map[string]any{"response": strings.Repeat("x", 80)}}, time.Time{})
 	}
 	turn := func(id string) domain.Record {
 		return domain.Record{ID: id, Kind: "turn", Props: map[string]any{"harness": "claude", "status": "done", "response": "stored"}}
 	}
-	got := texts.shown([]domain.Record{turn("a"), turn("b")})
+	got := texts.Shown([]domain.Record{turn("a"), turn("b")})
 	if len(got[0].StringProp("response")) != 80 || got[1].StringProp("response") != "stored" || !strings.HasPrefix(got[1].StringProp(domain.TextNoteProp), "Too many") {
 		t.Errorf("%v", got)
 	}
@@ -95,7 +96,7 @@ func TestTopicPagesMarkPartsInTheTextOfTheFile(t *testing.T) {
 	turn, _ := u.a.lib.storedRecord(domain.Ref{Kind: "turn", ID: "turn-3"})
 	read := turn.Clone()
 	read.Props["response"] = "FIRST words that only the file has.\n\nThe footer is shorter."
-	u.a.turnTexts.keep(read, turn.UpdatedAt)
+	u.a.turnTexts.Keep(read, turn.UpdatedAt)
 	for _, tc := range []struct{ topic, mark string }{{"topi-footer", "▎The footer is shorter."}, {"topi-export", ""}} {
 		rec, _ := u.a.lib.storedRecord(domain.Ref{Kind: "topic", ID: tc.topic})
 		u.a.openHome(rec)
@@ -119,18 +120,18 @@ func TestTopicPagesMarkPartsInTheTextOfTheFile(t *testing.T) {
 // Pages get the last reply as the answer. The owner opens the earlier ones, and the setting
 // shows all of them joined, as before.
 func TestPagesGetTheLastReplyAsTheAnswer(t *testing.T) {
-	texts := newTurnTexts(nil, 100, func() {})
+	texts := turncache.New(nil, 100, func() {})
 	response := domain.JoinAnswers("I start the build.", "Done: 3 files changed.")
 	turn := domain.Record{ID: "a", Kind: "turn", Props: map[string]any{"status": "done", "captureSource": "hook", "response": response}}
-	shown := func() domain.Record { return texts.shown([]domain.Record{turn})[0] }
+	shown := func() domain.Record { return texts.Shown([]domain.Record{turn})[0] }
 	if got := shown(); got.StringProp("response") != "Done: 3 files changed." || !strings.Contains(got.StringProp(domain.EarlierRepliesProp), "1 earlier reply") {
 		t.Errorf("closed: %v", got.Props)
 	}
-	if !texts.toggleReplies("a") || !strings.Contains(shown().StringProp("response"), "*Reply 1 of 2*\n\nI start the build.\n\n*Answer*\n\nDone") {
+	if !texts.ToggleReplies("a") || !strings.Contains(shown().StringProp("response"), "*Reply 1 of 2*\n\nI start the build.\n\n*Answer*\n\nDone") {
 		t.Errorf("opened: %q", shown().StringProp("response"))
 	}
-	texts.toggleReplies("a")
-	texts.joinAll(true, "")
+	texts.ToggleReplies("a")
+	texts.JoinAll(true, "")
 	if got := shown(); got.StringProp("response") != response || got.StringProp(domain.EarlierRepliesProp) != "" {
 		t.Errorf("the old way: %v", got.Props)
 	}

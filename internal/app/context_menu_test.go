@@ -13,8 +13,10 @@ import (
 
 func TestDashboardRowMenuBadgeOpensMultiColumnHoverInspectorContextMenu(t *testing.T) {
 	u := newHub(t, 160, 44)
-	if _, err := u.st.Create(t.Context(), "task", "task-row-ctx", map[string]any{
-		"title": "Polish hover context menu", "status": "open",
+	if _, err := u.st.Create(t.Context(), "agent_task", "at-row-ctx", map[string]any{
+		"title":       "Polish hover context menu",
+		"request":     "Polish hover context menu",
+		"agentStatus": "working",
 	}); err != nil {
 		t.Fatal(err)
 	}

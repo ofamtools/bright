@@ -27,7 +27,7 @@ func (a *App) toggleReplies(rec domain.Record, ok bool) (dispatch.Result, bool, 
 		return dispatch.Result{Message: "This turn has one reply"}, true, nil
 	}
 	said := "Earlier replies closed"
-	if a.turnTexts.toggleReplies(rec.ID) {
+	if a.turnTexts.ToggleReplies(rec.ID) {
 		said = "Earlier replies opened"
 	}
 	a.markDirty()

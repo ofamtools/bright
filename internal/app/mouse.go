@@ -151,9 +151,7 @@ func (a *App) handleLeftClick(x, y int) {
 		if z.Scope == "shell" && a.clickMouseActionBarHit(z) {
 			return
 		}
-		if !a.ui.hasOverlay() && z.Scope == "page" && z.Kind == sheet.ZoneRowMenu {
-			a.tellShown(page.Click{Kind: z.Kind, ID: z.ID, Index: z.Index, X: x, Y: y})
-			a.openRowContextMenu(x, y)
+		if !a.ui.hasOverlay() && z.Scope == "page" && a.clickRowMenuHit(z, x, y) {
 			return
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/app/turncache"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/store"
@@ -17,7 +18,7 @@ import (
 func (a *App) refreshCacheIfNeeded() {
 	search, project, themed := a.search.listSearch(), a.ui.activeProject(), a.themeProject()
 	c := a.ui.lists()
-	texts := a.turnTexts.news()
+	texts := a.turnTexts.News()
 	if !texts && c.shows(search, project, themed) {
 		return
 	}
@@ -43,12 +44,12 @@ func (a *App) refreshCacheIfNeeded() {
 	stale := c.staleLists(in, changed, texts, a.lib.dataVersion())
 	c.loadProjects(stale)
 	c.indexProjects(&a.projectIdx, stale, a.lib.dataVersion(), &a.taskIndex)
-	a.turnTexts.setLimits(
-		max(a.ui.settingInt(domain.TurnTextCacheMBSetting, defaultTurnTextCacheMB), 1)<<20,
-		max(a.ui.settingInt(domain.TurnPlainCacheMBSetting, defaultTurnPlainCacheMB), 1)<<20,
+	a.turnTexts.SetLimits(
+		max(a.ui.settingInt(domain.TurnTextCacheMBSetting, turncache.DefaultTextCacheMB), 1)<<20,
+		max(a.ui.settingInt(domain.TurnPlainCacheMBSetting, turncache.DefaultPlainCacheMB), 1)<<20,
 	)
-	a.turnTexts.joinAll(replies, repliesHarnesses)
-	c.loadLists(stale, c.belongTo(&a.projectIdx), a.turnTexts.shown)
+	a.turnTexts.JoinAll(replies, repliesHarnesses)
+	c.loadLists(stale, c.belongTo(&a.projectIdx), a.turnTexts.Shown)
 	c.loadTracks(stale)
 	a.found.forget()
 

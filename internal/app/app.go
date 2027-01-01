@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/app/mousebar"
+	"ofam.dev/mabuchii/internal/app/turncache"
 	"ofam.dev/mabuchii/internal/app/uiasync"
 	"ofam.dev/mabuchii/internal/appstate"
 	"ofam.dev/mabuchii/internal/appstate/storeport"
@@ -81,7 +82,7 @@ type App struct {
 	reads       *pageReads
 	async       *uiasync.State
 	versions    recordVersions
-	turnTexts   *turnTexts
+	turnTexts   *turncache.Cache
 	revealed    *revealState
 	chosenMode  filterChoice
 	chosenStyle filterChoice // search or filter, as chosen with alt+/
@@ -215,7 +216,7 @@ func New(opts Options) *App {
 	a.ui = newUIState(appstate.New(storeport.New(opts.Store), a.sessionFrame))
 	a.ui.lists().showFrom(a.reads.shown())
 	a.share()
-	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
+	a.turnTexts = turncache.New(opts.Store, turncache.KeepTurnTexts, a.markDirty)
 	a.ui.onLeaveTool(a.leaveTool)
 	if opts.Notice != "" {
 		a.setStatus(opts.Notice, true)

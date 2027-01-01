@@ -1,14 +1,14 @@
 package app
 
 import (
-	"cmp"
 	"io"
 	"math"
 	"strings"
 	"time"
 
+	"ofam.dev/mabuchii/internal/app/navstatus"
 	"ofam.dev/mabuchii/internal/domain"
-	"ofam.dev/mabuchii/internal/page/panenav"
+	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
@@ -248,207 +248,28 @@ func (a *App) livePaneStatusCounts() (active, waiting, done int) {
 // computeNavStatuses derives per-page (Active, Waiting, Done) counts purely from
 // cached in-memory records and mux state (zero SQLite queries, zero daemon RPCs).
 func (a *App) computeNavStatuses(in domain.PageListInput) map[string]domain.NavStatus {
-	statuses := make(map[string]domain.NavStatus, 12)
-
-	// 1. Panes / Agents: active running panes, waiting needs_input/blocked/unread panes, done idle panes.
-	unreadPanes := map[string]bool{}
-	for _, tr := range a.ui.listOf(turnsKey) {
-		if panenav.IsFinishedUnreadTurn(tr) {
-			if pid := tr.StringProp("paneId"); pid != "" {
-				unreadPanes[pid] = true
-			}
-		}
-	}
-	var paneSt domain.NavStatus
-	if a.mux != nil {
-		for _, p := range a.mux.List() {
-			if p.Status == "exited" {
-				continue
-			}
-			switch strings.ToLower(strings.TrimSpace(p.Status)) {
-			case "running", "working":
-				paneSt.Active++
-			case "needs_input", "blocked", "waiting":
-				paneSt.Waiting++
-			case "idle", "done", "completed":
-				if unreadPanes[p.ID] {
-					paneSt.Waiting++
-				} else {
-					paneSt.Done++
-				}
-			}
-		}
+	var livePanes []mux.PaneInfo
+	var panes []domain.Record
+	hasMux := a.mux != nil
+	if hasMux {
+		livePanes = a.mux.List()
 	} else {
-		for _, rec := range a.ui.listOf("pane") {
-			if rec.BoolProp("archived") {
-				continue
-			}
-			st := strings.ToLower(strings.TrimSpace(cmp.Or(rec.StringProp("runStatus"), rec.StringProp("status"))))
-			switch st {
-			case "running", "working":
-				paneSt.Active++
-			case "needs_input", "blocked", "waiting":
-				paneSt.Waiting++
-			case "idle", "done", "completed":
-				if unreadPanes[rec.ID] || rec.BoolProp("unread") {
-					paneSt.Waiting++
-				} else {
-					paneSt.Done++
-				}
-			}
-		}
+		panes = a.ui.listOf("pane")
 	}
-	statuses["agents"] = paneSt
-	statuses["by_pane"] = paneSt
-
-	// 2. Pipelines / Runs.
-	var runSt domain.NavStatus
-	for _, rec := range a.ui.listOf("run") {
-		if rec.BoolProp("archived") {
-			continue
-		}
-		switch strings.ToLower(strings.TrimSpace(rec.StringProp("status"))) {
-		case "running", "working", "queued", "active":
-			runSt.Active++
-		case "paused", "waiting", "needs_input", "failed", "blocked":
-			runSt.Waiting++
-		case "passed", "done", "completed":
-			runSt.Done++
-		}
-	}
-	runSt.Waiting = max(runSt.Waiting, in.Runs)
-	statuses["pipelines"] = runSt
-
-	// 3. Decisions / Questions.
-	var askSt domain.NavStatus
-	for _, kind := range []string{"decision", "question"} {
-		for rec := range a.lib.cachedRecords(kind) {
-			if rec.BoolProp("archived") {
-				continue
-			}
-			if domain.NeedsAnswer(rec) {
-				askSt.Waiting++
-			} else if domain.AskKind(rec) == domain.AskDecision && strings.EqualFold(rec.StringProp("status"), "answered") {
-				askSt.Done++
-			}
-		}
-	}
-	askSt.Waiting = max(askSt.Waiting, in.Asks)
-	statuses["questions"] = askSt
-
-	// 4. Queues & Work (coordination).
-	var queueSt domain.NavStatus
-	for rec := range a.lib.cachedRecords("queue_entry") {
-		if rec.BoolProp("archived") {
-			continue
-		}
-		switch rec.StringProp("state") {
-		case domain.EntryTaken, domain.EntryGettingReady:
-			queueSt.Active++
-		case domain.EntryWaitsForYou, domain.EntryGivenBack, domain.EntryReady:
-			queueSt.Waiting++
-		case domain.EntryDone:
-			queueSt.Done++
-		}
-	}
-	statuses["queues"] = queueSt
-	workSt := queueSt
-	workSt.Waiting += in.Dirty
-	statuses["coordination"] = workSt
-
-	// 5. Releases.
-	var relSt domain.NavStatus
-	for rec := range a.lib.cachedRecords("release") {
-		if rec.BoolProp("archived") {
-			continue
-		}
-		switch strings.ToLower(strings.TrimSpace(rec.StringProp("state"))) {
-		case domain.ReleaseAtWork, "running", "building":
-			relSt.Active++
-		case domain.ReleaseWaits, "failed", "needs_repair":
-			relSt.Waiting++
-		case domain.ReleaseOut:
-			relSt.Done++
-		}
-	}
-	statuses["releases"] = relSt
-
-	// 6. Lanes.
-	var laneSt domain.NavStatus
-	for _, rec := range a.ui.cachedLanes() {
-		if rec.BoolProp("archived") {
-			continue
-		}
-		ls := domain.LaneStateOf(rec)
-		switch {
-		case ls.Running():
-			laneSt.Active++
-		case ls.Attention():
-			laneSt.Waiting++
-		case ls.WorkDone():
-			laneSt.Done++
-		}
-	}
-	statuses["lanes"] = laneSt
-
-	// 7. Tasks.
-	var taskSt domain.NavStatus
-	for _, rec := range a.ui.listOf("task") {
-		if rec.BoolProp("archived") {
-			continue
-		}
-		switch strings.ToLower(strings.TrimSpace(rec.StringProp("status"))) {
-		case "in_progress", "running", "working":
-			taskSt.Active++
-		case "blocked", "waiting", "needs_input":
-			taskSt.Waiting++
-		case "done", "completed":
-			taskSt.Done++
-		}
-	}
-	statuses["tasks"] = taskSt
-
-	// 8. Checklists.
-	var chkSt domain.NavStatus
-	for _, rec := range a.ui.listOf("checklist_item") {
-		if rec.BoolProp("archived") {
-			continue
-		}
-		st := strings.ToLower(strings.TrimSpace(rec.StringProp("status")))
-		switch {
-		case st == "in_progress" || st == "running" || st == "working":
-			chkSt.Active++
-		case st == "blocked" || st == "waiting":
-			chkSt.Waiting++
-		case st == "done" || st == "completed" || rec.BoolProp("checked"):
-			chkSt.Done++
-		}
-	}
-	statuses["checklists"] = chkSt
-
-	// 9. PRs / Pull requests & Noise.
-	var prSt domain.NavStatus
-	for _, rec := range a.ui.cachedPulls() {
-		if rec.BoolProp("archived") {
-			continue
-		}
-		st := strings.ToLower(strings.TrimSpace(rec.StringProp("status")))
-		switch st {
-		case "merged":
-			prSt.Done++
-		case "closed":
-		default:
-			if rec.BoolProp("mine") && rec.IntProp("checksPending") > 0 {
-				prSt.Active++
-			}
-			if rec.StringProp("reviewDecision") == "approved" {
-				prSt.Done++
-			}
-		}
-	}
-	prSt.Waiting = max(prSt.Waiting, in.Pulls)
-	statuses["prs"] = prSt
-	statuses[domain.NoisePage] = domain.NavStatus{Waiting: in.Wants}
-
-	return statuses
+	return navstatus.Compute(navstatus.Input{
+		PageList:       in,
+		Turns:          a.ui.listOf(turnsKey),
+		HasMux:         hasMux,
+		LivePanes:      livePanes,
+		Panes:          panes,
+		Runs:           a.ui.listOf("run"),
+		Decisions:      a.lib.cachedRecords("decision"),
+		Questions:      a.lib.cachedRecords("question"),
+		QueueEntries:   a.lib.cachedRecords("queue_entry"),
+		Releases:       a.lib.cachedRecords("release"),
+		Lanes:          a.ui.cachedLanes(),
+		Tasks:          a.ui.listOf("task"),
+		ChecklistItems: a.ui.listOf("checklist_item"),
+		Pulls:          a.ui.cachedPulls(),
+	})
 }

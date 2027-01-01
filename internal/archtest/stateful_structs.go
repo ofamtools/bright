@@ -79,6 +79,7 @@ func StatefulStructs() map[string][]string {
 		"internal/app/decision_news.go":                {"decisionNews"},
 		"internal/app/update_badge.go":                 {"brandBadge", "updateWatch"},
 		"internal/app/nav_activity.go":                 {"navActivity"},
+		"internal/app/turncache/cache.go":              {"Cache"},
 		"internal/brandicon/icon.go":                   {"Icon"},
 		"internal/page/sidetabs/sidetabs.go":           {"List"},
 		"internal/app/page_order.go":                   {"pageMoves"},
