@@ -444,8 +444,8 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 	default:
 		focusAction, bg := chip.BarFocus(scr, x, y, right, pal, bg, f.Actions, r.hasAction(f.Actions.Index))
 		for _, c := range r.cells {
-			if f.NameAt != nil && c.text == f.Name {
-				*f.NameAt = x + c.gap
+			if at, says := c.says(f.Name, x); says && f.NameAt != nil {
+				*f.NameAt = at
 			}
 			x = c.draw(scr, x, y, right, pal, bg, focusAction)
 		}
@@ -475,6 +475,9 @@ type cell struct {
 	attrs vt.Attr
 	act   chip.Ref
 }
+
+// says reports whether the cell holds text, and the column that it starts at from x.
+func (c cell) says(text string, x int) (int, bool) { return x + c.gap, c.text == text }
 
 func (c cell) isAction(i int) bool { return c.act.Action != "" && c.act.Index == i }
 
