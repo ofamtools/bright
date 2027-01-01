@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.482",
+  "date": "2027-01-01",
+  "summary": "A newer release clears the failed run alert",
+  "changes": [
+    {
+      "text": "A newer release clears the failed run alert",
+      "look": "RELEASE BLOCKED no longer stays on for an old failed release run once a later release is out."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.481",
   "date": "2027-01-01",
   "summary": "UX look review: screenshots judged in your own theme",
