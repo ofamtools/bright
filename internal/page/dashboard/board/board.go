@@ -75,14 +75,18 @@ type Query struct {
 }
 
 // Sizes are how many rows a list has on one page. Tall caps two-line lists (Agents, Questions)
-// when set. What is unfolded comes on top, up to Tree rows.
-type Sizes struct{ List, Tall, Helpers, Tree int }
+// when set, and Lined those of Panes, whose rows have the line of subagents. What is unfolded comes on top, up to Tree rows.
+type Sizes struct{ List, Tall, Lined, Helpers, Tree int }
 
 // Of is the size of one list.
 func (s Sizes) Of(list string) int {
 	switch list {
 	case Helpers:
 		return max(1, s.Helpers)
+	case Panes:
+		if s.Lined > 0 {
+			return s.Lined
+		}
 	case Agents, Questions:
 		if s.Tall > 0 {
 			return s.Tall
@@ -154,6 +158,7 @@ type Filter struct {
 
 // Row is one line of a list. Record is what actions apply to; a helper has none, but a Call.
 type Row struct {
+	SubagentRow           bool // the line of subagents stands below the title
 	Record                domain.Record
 	Call                  int64
 	Pane                  string

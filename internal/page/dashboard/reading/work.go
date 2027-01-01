@@ -8,6 +8,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/o-agentkit/transcript"
 	"ofam.dev/o-tui/actionbar"
@@ -204,6 +205,7 @@ func (x *reader) panes() list {
 			News: x.paneNews[e.rec.ID], Share: -1,
 		}
 		row.Glyph, row.Tone = look(e.status)
+		row.SubagentRow = dotstrip.SubagentRows(e.rec, x.snap) > 0
 		for _, text := range []string{e.rec.StringProp("harness"), e.rec.StringProp("model")} {
 			if text != "" {
 				row.Pills = append(row.Pills, board.Pill{Text: text, Tone: "violet"})

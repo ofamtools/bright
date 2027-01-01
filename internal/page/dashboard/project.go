@@ -11,6 +11,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
 	"ofam.dev/mabuchii/internal/page/dashboard/reading"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 )
 
@@ -18,7 +19,7 @@ import (
 var readNouns = append([]string{"agent_task", "turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
 	"link", "pr", "document", "prompt", "page", "topic", "noun", "scope", "checklist", "checklist_item", "tag", domain.CodedFormKind}, page.ProjectNouns...)
 
-var readSettings = []string{"ui.dashboard_*", "ui.coded_forms_*", "ui.agent_context_*", "ui.row_menu_badge", "ui.checklists_*", "ui.tasks_done_strikethrough", "ui.tasks_focus_plain_title", "ui.dot_*", "ui.project_*", domain.PullsSizesSetting, domain.ChromeKeyHintsSetting, "scope.active"}
+var readSettings = []string{"ui.dashboard_*", "ui.coded_forms_*", "ui.agent_context_*", "ui.row_menu_badge", "ui.checklists_*", "ui.tasks_done_strikethrough", "ui.tasks_focus_plain_title", "ui.dot_*", "ui.subagent_*", "ui.project_*", domain.PullsSizesSetting, domain.ChromeKeyHintsSetting, "scope.active"}
 
 const frame = 16 * time.Millisecond
 
@@ -167,6 +168,9 @@ func (p *Page) sizesFor(s page.Snapshot) board.Sizes {
 	sizes.Helpers = min(sizes.Helpers, fit)
 	if tall := p.view.FitRows(2); tall < sizes.List {
 		sizes.Tall = tall
+	}
+	if tall := p.view.FitRows(2); tall < sizes.List && dotstrip.SubagentRows(page.PaneRef("any"), s) > 0 {
+		sizes.Lined = tall
 	}
 	return sizes
 }

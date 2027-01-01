@@ -8,6 +8,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
@@ -56,6 +57,14 @@ func rowLines(id string) int {
 		return 2
 	}
 	return 1
+}
+
+// below is the height of the line of subagents below the title of a row.
+func below(row board.Row) int {
+	if row.SubagentRow {
+		return 1
+	}
+	return 0
 }
 
 // ViewHeight is how much of the sheet shows at once.
@@ -139,7 +148,7 @@ func (v View) spans(sec board.Section, w int) []Span {
 			}
 		}
 		at := Span{Y: y, DividerH: divH, Preview: board.Preview(row, w-textCols-3, sec.Preview)}
-		at.H = divH + rowLines(sec.ID) + len(at.Preview)
+		at.H = divH + rowLines(sec.ID) + below(row) + len(at.Preview)
 		gap := v.Gap
 		if compactTree {
 			hasNext := i+1 < len(sec.Rows)
@@ -520,7 +529,7 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 		if line.Tone != "" {
 			fg = d.color(line.Tone)
 		}
-		d.text(r.X+textCols, r.Y+rowLines(sec.ID)+n, r.W-textCols-1, line.Text, fg, 0)
+		d.text(r.X+textCols, r.Y+rowLines(sec.ID)+below(row)+n, r.W-textCols-1, line.Text, fg, 0)
 	}
 	at, seen := d.at(r.Y)
 	x, right := r.X+1, r.X+r.W-1
@@ -649,6 +658,11 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 		x = d.text(x, r.Y, 2, "⚑ ", d.color("gold"), 0)
 	}
 	d.text(x, r.Y, right-x, domain.FirstLine(row.Title), fg, attrs)
+	if row.SubagentRow {
+		if at, seen := d.at(r.Y + rowLines(sec.ID)); seen {
+			dotstrip.DrawSubagents(d.scr, x, at, r.X+r.W-1-x, row.Record, d.bg, d.pal, d.snap)
+		}
+	}
 	if wide {
 		d.second(sec, row, x, r.Y+1, r.X+r.W-1)
 	}
