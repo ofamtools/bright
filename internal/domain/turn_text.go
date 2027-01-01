@@ -138,10 +138,11 @@ func TurnBackgroundWork(turn Record) (since, until time.Time, said bool) {
 	return stopped, stopped.Add(backgroundCounts), true
 }
 
-// TurnStoppedAt is when the agent said that it stopped working on a turn, or zero.
+// TurnStoppedAt is when the agent said that it stopped working on a turn, or zero. A whole last
+// message says so too, also without a stoppedAt.
 func TurnStoppedAt(turn Record) time.Time {
 	stopped, _ := time.Parse(time.RFC3339Nano, turn.StringProp(StoppedAtProp))
-	if whole, _ := time.Parse(time.RFC3339Nano, turn.StringProp("wholeAt")); TurnIsWhole(turn) && whole.After(stopped) && !stopped.IsZero() {
+	if whole, _ := time.Parse(time.RFC3339Nano, turn.StringProp("wholeAt")); TurnIsWhole(turn) && whole.After(stopped) {
 		stopped = whole
 	}
 	return stopped
