@@ -14,6 +14,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/optimistic"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/render"
@@ -789,6 +790,31 @@ func (a *App) drawSideNavHead(r render.Rect, sec page.SideNavSection, pal render
 	rw := runewidth.StringWidth(right)
 	a.screen.DrawTruncated(r.X+1, r.Y, max(1, r.W-rw-3), strings.ToUpper(sec.Title), fg, pal.Surface, vt.AttrBold)
 	a.screen.DrawTruncated(r.X+r.W-rw-1, r.Y, rw, right, fg, pal.Surface, 0)
+}
+
+// drawSideSubagents is the line below a pane of the list, from where its name starts. It is
+// lit and clicked as the row above it.
+func (a *App) drawSideSubagents(r render.Rect, item page.SideNavItem, on bool, pal render.Palette) {
+	bg := pal.Surface
+	switch {
+	case on:
+		bg = pal.FocusBg
+	case item.Active:
+		bg = pal.SurfaceHi
+	}
+	if bg != pal.Surface {
+		a.screen.FillRect(r, ' ', pal.Text, bg, 0)
+	}
+	if on {
+		a.screen.DrawTruncated(r.X, r.Y, 1, "▌", pal.Focus, bg, 0)
+	}
+	x := r.X + 3
+	if item.BarTone != "" {
+		a.screen.DrawTruncated(r.X+1, r.Y, 1, "▎", pal.SemanticColor(item.BarTone), bg, 0)
+		x++
+	}
+	a.chrome.sideHit(r, sideNavTarget(item.ID))
+	dotstrip.DrawSubagents(a.screen, x, r.Y, r.X+r.W-1-x, item.Record, bg, pal, newPageSnapshot(a))
 }
 
 func (a *App) drawSideNavItem(r render.Rect, item page.SideNavItem, on bool, pal render.Palette) {

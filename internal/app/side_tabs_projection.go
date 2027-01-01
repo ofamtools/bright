@@ -34,6 +34,7 @@ type sideStamp struct {
 	runs, dirty, asks                              int
 	paneActive, paneWaiting, paneDone              int
 	actions                                        string
+	subagents                                      uint64 // which items have the line of subagents
 }
 
 type sideProjection struct {
@@ -122,7 +123,7 @@ func (a *App) plannedSideTabs(w, h int, actions []sideAction) sideFrame {
 		here: in.Here, reading: in.Reading, search: a.ui.pageSearch(), project: a.ui.activeProject(), tag: a.ui.activeTag(),
 		runs: in.Runs, dirty: in.Dirty, asks: in.NewAsks,
 		paneActive: paneActive, paneWaiting: paneWaiting, paneDone: paneDone,
-		actions: buttons,
+		actions: buttons, subagents: newPageSnapshot(a).SubagentStamp(),
 	}
 	return a.sidePlan.request(key, nav, in.Now, func(result chan<- sideFrame) {
 		worker := a.projectionHost(in.Now)
@@ -158,7 +159,7 @@ func (a *App) planSideFrame(in domain.PageListInput, view domain.PageOrderView, 
 	out.nav = nav
 	out.rows = planSideRows(out.layout, view, tasks)
 	out.targets = a.ui.sideNavTargets(out.rows, actions, open, nav)
-	out.lines, out.fixed = sideLines(out.rows, out.layout, nav, open, folded, unified, tasks)
+	out.lines, out.fixed = sideLines(out.rows, out.layout, nav, open, folded, unified, tasks, a.sideItemHasSubagentLine)
 	return out
 }
 

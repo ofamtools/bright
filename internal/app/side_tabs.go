@@ -43,6 +43,7 @@ type sideRow struct {
 	navHint    string
 	navSection *page.SideNavSection
 	navItem    *page.SideNavItem
+	subagents  *page.SideNavItem // the line of subagents below this item, which is a pane
 }
 
 func sideTarget(p domain.PageRow) string {

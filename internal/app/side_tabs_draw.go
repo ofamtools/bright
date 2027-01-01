@@ -10,6 +10,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/sidetabs"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
@@ -139,7 +140,13 @@ func (c *chrome) sideHit(r render.Rect, id string) {
 	c.screen.AddHit(render.HitZone{Rect: r, Scope: "shell", Kind: sideZone, ID: id, Index: -1})
 }
 
-func sideLines(rows []sideRow, layout domain.PageLayout, nav page.SideNav, open, folded, unified, tasks bool) ([]sideRow, int) {
+// sideItemHasSubagentLine tells whether the item is a pane with the line of subagents.
+func (a *App) sideItemHasSubagentLine(it page.SideNavItem) bool {
+	kind := it.Record.Kind
+	return (kind == "pane" || kind == "turn") && dotstrip.SubagentRows(it.Record, newPageSnapshot(a)) > 0
+}
+
+func sideLines(rows []sideRow, layout domain.PageLayout, nav page.SideNav, open, folded, unified, tasks bool, lined func(page.SideNavItem) bool) ([]sideRow, int) {
 	lines := make([]sideRow, 0, len(rows)+8)
 	fixed := 0
 	if open || folded {
@@ -175,6 +182,9 @@ func sideLines(rows []sideRow, layout domain.PageLayout, nav page.SideNav, open,
 			for ii := range sec.Items {
 				it := sec.Items[ii]
 				lines = append(lines, sideRow{target: sideNavTarget(it.ID), navItem: &it})
+				if lined != nil && lined(it) {
+					lines = append(lines, sideRow{subagents: &it})
+				}
 			}
 		}
 		if !hasSideNav && !open {
@@ -211,6 +221,9 @@ func (a *App) drawSideRows(r render.Rect, plan sideFrame, folded bool, pal rende
 		if at < 0 {
 			at = -1
 		}
+		if at >= 0 && cursor+1 < len(lines) && lines[cursor+1].subagents != nil {
+			a.sideTabs.SettleScroll(at+1, len(lines)-fixed, room) // its line stays in sight
+		}
 		top = a.sideTabs.SettleScroll(at, len(lines)-fixed, room)
 	}
 	current, taken := a.currentSideRow(plan.layout.Rows()), a.takenNumbers()
@@ -232,6 +245,8 @@ func (a *App) drawSideRows(r render.Rect, plan sideFrame, folded bool, pal rende
 			a.drawSideNavHead(rowRect, *row.navSection, pal)
 		case row.navItem != nil:
 			a.drawSideNavItem(rowRect, *row.navItem, i == cursor, pal)
+		case row.subagents != nil:
+			a.drawSideSubagents(rowRect, *row.subagents, i == cursor+1, pal)
 		case row.target == hiddenTarget:
 			a.chrome.drawHiddenRow(rowRect, row, folded, pal)
 		case row.target != "":
