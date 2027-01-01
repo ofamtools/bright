@@ -18,6 +18,10 @@ import (
 
 func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
 	switch actionID {
+	case "subagent.list":
+		res, err := d.listSubagents(ctx, actionID, strings.TrimSpace(strArg(args, "paneId")))
+		return res, true, err
+
 	case "pane.list":
 		if d.mux != nil {
 			if live := d.mux.List(); len(live) > 0 {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -32,6 +33,11 @@ func TestDaemonSubagentHookPushClearsWhenStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := st.Create(ctx, "pane", "pane-d", map[string]any{"title": "Parent", "harness": "claude", "runStatus": "running"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A finished subagent stays in the list for a time; this test is about its start and end.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.SubagentDoneSecondsSetting}, "value", 0); err != nil {
 		t.Fatal(err)
 	}
 

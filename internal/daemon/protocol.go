@@ -95,8 +95,10 @@ type pushEvent struct {
 	PaneID    string            `json:"paneId,omitempty"`
 	Panes     []mux.PaneInfo    `json:"panes,omitempty"`
 	Subagents []domain.Subagent `json:"subagents,omitempty"`
-	Keys      []keymap.Key      `json:"keys,omitempty"`
-	Text      string            `json:"text,omitempty"`
+	// SubagentsJoined says that Subagents is the whole list, child panes too.
+	SubagentsJoined bool         `json:"subagentsJoined,omitempty"`
+	Keys            []keymap.Key `json:"keys,omitempty"`
+	Text            string       `json:"text,omitempty"`
 }
 
 type snapshotWire struct {

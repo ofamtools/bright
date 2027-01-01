@@ -74,6 +74,8 @@ func formatDataTable(data any) (string, bool) {
 		return formatRelations(v), true
 	case []mux.PaneInfo:
 		return formatPaneInfos(v), true
+	case []domain.Subagent:
+		return formatSubagents(v), true
 	case []domain.DotSpec:
 		return formatDotSpecs(v), true
 	case []domain.PageRow:
@@ -216,6 +218,21 @@ func formatPaneInfos(panes []mux.PaneInfo) string {
 			cmp.Or(p.TaskID, "-"),
 			cmp.Or(p.Title, p.Command, "-"),
 		})
+	}
+	return formatColumns(rows)
+}
+
+func formatSubagents(list []domain.Subagent) string {
+	if len(list) == 0 {
+		return ""
+	}
+	rows := [][]string{{"PANE", "NAME", "STATE", "SINCE", "SOURCE"}}
+	for _, s := range list {
+		since := "-"
+		if !s.Since.IsZero() {
+			since = s.Since.Local().Format("2006-01-02 15:04:05")
+		}
+		rows = append(rows, []string{s.PaneID, cmp.Or(s.Name, s.ID), cmp.Or(string(s.State), "-"), since, cmp.Or(s.Source, "-")})
 	}
 	return formatColumns(rows)
 }

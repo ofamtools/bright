@@ -104,12 +104,8 @@ func (s *Server) stopSubagentWatch() {
 	w.stop()
 }
 
-func (s *Server) broadcastSubagents() {
-	if s.signals == nil {
-		return
-	}
-	s.broadcast(pushEvent{Event: "subagents", Subagents: s.signals.ActiveSubagents()})
-}
+// broadcastSubagents makes the list again; windows hear of it if it changed.
+func (s *Server) broadcastSubagents() { s.subBoard.mark() }
 
 func (s *Server) scanLiveSubagentsOnce(ctx context.Context) {
 	if s.signals == nil || s.mux == nil || s.store == nil || !s.work.begin() {

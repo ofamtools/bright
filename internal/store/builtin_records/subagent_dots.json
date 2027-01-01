@@ -6,6 +6,13 @@
       "title": "Live Subagent Dots",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.subagent_done_seconds": {
+      "category": "appearance",
+      "description": "How many seconds a finished or failed subagent stays in the list of subagents. 0: it is gone at once.",
+      "title": "Finished Subagent Seconds",
+      "value": 8,
+      "valueType": "int"
     }
   }
 }

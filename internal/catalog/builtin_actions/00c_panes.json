@@ -10,6 +10,22 @@
       "mode": "minor.pane"
     },
     {
+      "id": "subagent.list",
+      "noun": "subagent",
+      "verb": "list",
+      "title": "List subagents",
+      "description": "List the active subagents of agent panes, inside an agent or as child panes, with their state.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
       "id": "pane.spawn",
       "noun": "pane",
       "verb": "spawn",

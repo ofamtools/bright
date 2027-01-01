@@ -71,6 +71,7 @@ type Dispatcher struct {
 	pipeline      pipeline.Runner
 	scheduler     *scheduler.Engine
 	signals       *signals.Extractor
+	subagents     SubagentLister // the daemon's list; nil in a process without one
 	git           *gittrack.Reconciler
 	graphs        *gittrack.Graphs
 	where         *coordination.Whereabouts

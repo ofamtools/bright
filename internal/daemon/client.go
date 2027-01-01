@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,6 +46,7 @@ type Client struct {
 	cacheMu   sync.RWMutex
 	panes     []mux.PaneInfo
 	subagents []domain.Subagent
+	joins     bool // the daemon sends the whole list of subagents; an older one does not
 	snaps     map[string]vt.Snapshot
 	onDirty   func(paneID string)
 	notices   func(text string)
@@ -80,7 +82,7 @@ func Dial(sockPath string) (*Client, error) {
 	}
 	if subs, err := c.fetchSubagents(); err == nil {
 		c.cacheMu.Lock()
-		c.subagents = subs
+		c.subagents, c.joins = subs, hasState(subs)
 		c.cacheMu.Unlock()
 	}
 	c.startSubscriber()
@@ -146,7 +148,7 @@ func (c *Client) startSubscriber() {
 					}
 				}
 				if ev.Event == "subagents" {
-					c.subagents = ev.Subagents
+					c.subagents, c.joins = ev.Subagents, ev.SubagentsJoined
 				}
 				cb, notice := c.onDirty, c.notices
 				c.cacheMu.Unlock()
@@ -514,6 +516,26 @@ func (c *Client) fetchSubagents() ([]domain.Subagent, error) {
 		return nil, err
 	}
 	return list, nil
+}
+
+// ListSubagents asks the daemon for its list now. joined is false for an older daemon, which
+// leaves out the child panes.
+func (c *Client) ListSubagents() (list []domain.Subagent, joined bool, err error) {
+	if list, err = c.fetchSubagents(); err != nil {
+		return nil, false, err
+	}
+	return list, c.JoinsSubagents() || hasState(list), nil
+}
+
+// JoinsSubagents reports whether Subagents is the whole list, child panes too.
+func (c *Client) JoinsSubagents() bool {
+	c.cacheMu.RLock()
+	defer c.cacheMu.RUnlock()
+	return c.joins
+}
+
+func hasState(list []domain.Subagent) bool {
+	return slices.ContainsFunc(list, func(s domain.Subagent) bool { return s.State != "" })
 }
 
 // Subagents returns the push-cached live ephemeral subagents without making a daemon RPC.
