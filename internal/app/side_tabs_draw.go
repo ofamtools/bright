@@ -228,8 +228,14 @@ func (a *App) drawSideRows(r render.Rect, plan sideFrame, folded bool, pal rende
 	}
 	current, taken := a.currentSideRow(plan.layout.Rows()), a.takenNumbers()
 	y := r.Y
+	inSight := func(i int) bool { return i < fixed || i >= fixed+top && i < fixed+top+room }
 	for i, row := range lines {
-		if i >= fixed && (i < fixed+top || i >= fixed+top+room) {
+		if !inSight(i) {
+			continue
+		}
+		// A pane and its line are drawn both or neither.
+		if row.subagents != nil && !inSight(i-1) || row.navItem != nil && i+1 < len(lines) && lines[i+1].subagents != nil && !inSight(i+1) {
+			y++
 			continue
 		}
 		if taken[row.page.Key] && a.ui.ownPageOrder() {

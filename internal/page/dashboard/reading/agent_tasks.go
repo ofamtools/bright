@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 )
 
 // agentTasks are what the owner asked agents for, with what they said about it last.
@@ -67,6 +69,7 @@ func (x *reader) agentTaskRow(e entry) board.Row {
 		Since: e.at, Unread: e.unread, Share: -1, Done: status.Finished(),
 	}
 	row.Glyph, row.Tone = status.Look()
+	row.SubagentRow = dotstrip.SubagentRows(page.PaneOf(rec), x.snap) > 0 // of the pane that it names
 	evidence, updates := domain.ParseAgentTaskEvidence(rec), domain.ParseAgentTaskUpdates(rec)
 	if n := len(evidence); n > 0 {
 		row.Prompt = evidence[n-1].Prompt

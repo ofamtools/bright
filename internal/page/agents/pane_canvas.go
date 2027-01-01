@@ -533,7 +533,9 @@ func (p *Page) paintDockSubagents(at declarative.Place) {
 	if at.Line < 0 || at.Line >= len(p.dockItems) {
 		return
 	}
-	dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X+2, at.Rect.Y, at.Rect.W-2, p.dockItems[at.Line].pane.Record, at.Canvas.Palette.Surface, at.Canvas.Palette, at.Snapshot)
+	rec := p.dockItems[at.Line].pane.Record
+	x := at.Rect.X + 2 + render.StringWidth(domain.WaitingMark(rec)) // past the dot and the mark of one that waits
+	dotstrip.DrawSubagents(at.Canvas.Screen, x, at.Rect.Y, at.Rect.X+at.Rect.W-x, rec, at.Canvas.Palette.Surface, at.Canvas.Palette, at.Snapshot)
 }
 
 func (p *Page) paintArtifactHit(at declarative.Place) {
@@ -741,6 +743,7 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 	}
 
 	x, y, maxX := r.X+2, r.Y+1, r.X+r.W-2
+	nameX := r.X + 3 // where the name starts, and with it the line below it
 	if maxX > x {
 		status := pane.Record.StringProp("runStatus")
 		c.Screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 2, H: 1}, ' ', headerFG, headerBG, 0)
@@ -766,6 +769,7 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 			}
 		}
 		x = c.Screen.DrawTruncated(x, y, min(2, max(0, leftMaxX-x)), "▸", glyphFG, headerBG, vt.AttrBold)
+		nameX = x
 		x = c.Screen.DrawTruncated(x, y, min(24, max(0, leftMaxX-x)), title(pane), headerFG, headerBG, vt.AttrBold) + 1
 		if (status != "" || !useProjColors) && x < leftMaxX {
 			x = c.Screen.DrawBadge(x, y, leftMaxX, status, badgeFG, badgeBG, true) + 1
@@ -791,7 +795,7 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 	// the terminal keeps its size when one starts.
 	top := 2
 	if r.H >= 6 {
-		top += dotstrip.DrawSubagents(c.Screen, r.X+4, r.Y+2, r.X+r.W-2-(r.X+4), pane.Record, bodyBG, pal, s)
+		top += dotstrip.DrawSubagents(c.Screen, nameX, r.Y+2, r.X+r.W-2-nameX, pane.Record, bodyBG, pal, s)
 	}
 	if inner := (render.Rect{X: r.X + 1, Y: r.Y + top, W: r.W - 2, H: r.H - top - 1}); inner.W >= 4 && inner.H >= 2 {
 		if p.isNoiseFree(pane.Record.ID, s) {

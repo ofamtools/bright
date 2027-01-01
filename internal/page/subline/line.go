@@ -98,6 +98,19 @@ func Specs(subs []domain.Subagent, glyph, color string) []domain.DotSpec {
 	return out
 }
 
+// Links are subagents as dots of the dot strip.
+func Links(subs []domain.Subagent, glyph, color string) []view.Link {
+	if len(subs) == 0 {
+		return nil
+	}
+	out := make([]view.Link, 0, len(subs))
+	for _, s := range subs {
+		spec := domain.DotSpec{Ref: domain.Ref{Kind: "subagent", ID: s.ID}, Kind: "subagent", Glyph: glyph, Color: color, Status: "running", Label: name(s), Edge: "subagent"}
+		out = append(out, view.Link{Spec: spec, Record: Record(s), Live: true})
+	}
+	return out
+}
+
 // Look is what the marks of one pane are drawn with.
 type Look struct {
 	Pane    string

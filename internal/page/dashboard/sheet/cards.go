@@ -660,7 +660,7 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 	d.text(x, r.Y, right-x, domain.FirstLine(row.Title), fg, attrs)
 	if row.SubagentRow {
 		if at, seen := d.at(r.Y + rowLines(sec.ID)); seen {
-			dotstrip.DrawSubagents(d.scr, x, at, r.X+r.W-1-x, row.Record, d.bg, d.pal, d.snap)
+			dotstrip.DrawSubagents(d.scr, x, at, r.X+r.W-1-x, page.PaneOf(row.Record), d.bg, d.pal, d.snap)
 		}
 	}
 	if wide {

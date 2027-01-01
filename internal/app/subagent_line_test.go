@@ -4,11 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/signals"
+	"ofam.dev/mabuchii/internal/view"
+	"ofam.dev/o-term/vt"
 )
 
 // startSubagents reports n subagents of a pane, as the hooks of a harness do.
@@ -113,4 +118,126 @@ func TestDotKeysReachSubagentsBeforeLinkedRecords(t *testing.T) {
 	u.press("esc")
 	u.press(",")
 	u.wantDot(links[len(links)-1].Ref)
+}
+
+// markColumns reads the cells: for each row that has name, how far from its first letter the
+// first mark near it stands on the row below.
+func (u *hubUI) markColumns(name string) (out []int) {
+	u.screen()
+	snap := u.term.Snapshot(nil)
+	row := func(y int) string {
+		var s []rune
+		for _, c := range snap.Cells[y*snap.Cols : (y+1)*snap.Cols] {
+			s = append(s, max(c.Rune, ' '))
+		}
+		return string(s)
+	}
+	for y := 0; y+1 < snap.Rows; y++ {
+		line, below := row(y), []rune(row(y+1))
+		for from := 0; ; {
+			i := strings.Index(line[from:], name)
+			if i < 0 {
+				break
+			}
+			at := utf8.RuneCountInString(line[:from+i])
+			from += i + len(name)
+			for x := max(0, at-3); x < min(len(below), at+4); x++ {
+				if below[x] == '●' {
+					out = append(out, x-at)
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+// On every place the marks start in the column of the first letter of the name above them.
+func TestSubagentMarksStartUnderTheName(t *testing.T) {
+	u := newHub(t, uiW, 60)
+	for i := range 8 {
+		id := fmt.Sprintf("pane-%d", i)
+		u.agentPane(id, fmt.Sprintf("Zed%d", i))
+		u.startSubagents(id, 1)
+	}
+	u.add("task", "task-1", map[string]any{"title": "Ship it", "status": "todo", "paneId": "pane-0"})
+	u.add("turn", "turn-1", map[string]any{"title": "Zedturn do it", "prompt": "Zedturn do it", "paneId": "pane-0", "status": "working", "taskId": "task-1"})
+	u.add("agent_task", "at-1", map[string]any{"title": "Ship the fan", "status": "running", "paneId": "pane-0"})
+	check := func(place string, keys ...string) {
+		t.Helper()
+		for _, k := range keys {
+			u.press(strings.Fields(k)...)
+			u.screen()
+		}
+		got := u.markColumns("Zed")
+		if len(got) == 0 || slices.ContainsFunc(got, func(off int) bool { return off != 0 }) {
+			t.Errorf("%s: marks stand %v cells from the name:\n%s", place, got, u.screen())
+		}
+	}
+	check("focus", "g 1")
+	check("panes", "g 2")
+	check("feed", "g 3")
+	check("agents tiles and strip", "g 4")
+	check("feed modal", "g 3", "enter")
+	check("activity", "esc", "g x")
+	check("tasks dock", "g 5")
+	check("thread card", "g h t")
+	check("dashboard", "esc", "g 0")
+	u.set("setting", "ui.agents_side_dock", "value", true)
+	u.set("setting", "ui.agents_focus_strip", "value", "list")
+	check("strip as a list and side dock", "g 4")
+	u.set("setting", "ui.agents_focus_strip", "value", "off")
+	u.set("setting", domain.NestedPaneNavSetting, "value", false)
+	check("classic panes", "g 2")
+	check("classic dock line", "g 4", "z", "z")
+}
+
+// listedMux is a daemon that gives a whole list of subagents.
+type listedMux struct {
+	*hubMux
+	list []domain.Subagent
+}
+
+func (m *listedMux) Subagents() []domain.Subagent { return m.list }
+func (m *listedMux) JoinsSubagents() bool         { return true }
+
+// Each state has its own mark and colour, and one that is at work and quiet is dim.
+func TestSubagentMarkForEachState(t *testing.T) {
+	u := newHub(t, uiW, uiH)
+	rec := u.agentPane("pane-lead", "Lead")
+	states := []domain.SubagentState{domain.SubagentNeedsInput, domain.SubagentFailed, domain.SubagentRunning, domain.SubagentBackground, domain.SubagentUnknown, domain.SubagentDone, "", domain.SubagentRunning}
+	m := &listedMux{hubMux: u.mux}
+	for i, st := range states {
+		m.list = append(m.list, domain.Subagent{ID: fmt.Sprint("s", i), PaneID: rec.ID, State: st})
+	}
+	m.list[len(states)-1].LastOutput = time.Now().Add(-time.Hour)
+	u.a.mux = m
+	u.screen()
+	pal := u.a.ui.cache.palette
+	line, ok := newPageSnapshot(u.a).SubagentLine(rec, pal)
+	if !ok || len(line.Marks.Marks) != len(states) {
+		t.Fatalf("line %v %+v", ok, line.Marks.Marks)
+	}
+	var none vt.Color
+	amber := view.Paint(pal, "amber")
+	want := []struct {
+		glyph       string
+		color, fill vt.Color
+		dim         bool
+	}{
+		{"?", pal.Bg, pal.SemanticColor("needs_input"), false},
+		{"✕", pal.SemanticColor("failed"), none, false},
+		{"●", amber, none, false},
+		{"○", amber, none, false},
+		{"•", view.Paint(pal, "muted"), none, false},
+		{"✓", pal.SemanticColor("done"), none, false},
+		{"●", amber, none, false},
+		{"●", amber, none, true},
+	}
+	for i, w := range want {
+		got := line.Marks.Marks[i]
+		if got.Glyph != w.glyph || got.Color != w.color || got.Fill != w.fill || got.Dim != w.dim {
+			t.Errorf("state %q: %+v, want %+v", states[i], got, w)
+		}
+	}
 }

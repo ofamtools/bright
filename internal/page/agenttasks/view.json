@@ -108,7 +108,7 @@
                                   ]}
                                 ]}
                                 ,{"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
-                                  {"use": "grid", "args": {"tracks": [5, "*"]}, "children": [{"use": "box"}, {"use": "canvas", "args": {"name": "subagents"}}]}
+                                  {"use": "grid", "args": {"tracks": [7, "*"]}, "children": [{"use": "box"}, {"use": "canvas", "args": {"name": "subagents"}}]}
                                 ]}
                               ]}
                             ]
@@ -154,7 +154,7 @@
                                   ]}
                                 ]}
                                 ,{"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
-                                  {"use": "grid", "args": {"tracks": [5, "*"]}, "children": [{"use": "box"}, {"use": "canvas", "args": {"name": "subagents"}}]}
+                                  {"use": "grid", "args": {"tracks": [7, "*"]}, "children": [{"use": "box"}, {"use": "canvas", "args": {"name": "subagents"}}]}
                                 ]}
                               ]}
                             ]

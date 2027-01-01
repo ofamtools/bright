@@ -51,8 +51,10 @@
            {"use": "list", "args": {"of": "rows"}, "children": [
              {"use": "grid", "each": "rows", "when": "!partial", "args": {"tracks": [1, "*"], "hit": "row"}, "children": [
                {"use": "box", "args": {"fill": {"focused && live": "focusBg"}}, "children": [
-                 {"use": "text", "when": "focused && live", "args": {"text": "▌", "tone": "focus"}}]},
+                 {"use": "text", "when": "focused && live", "args": {"text": "▌", "tone": "focus", "repeat": true, "wrap": true}}]},
                {"use": "box", "args": {"fill": {"focused && live": "focusBg", "odd": "surface"}, "traits": ["record"]}, "children": [
+                {"use": "stack", "children": [
+                {"use": "box", "children": [
                  {"use": "grid", "args": {"tracks": [2, 8, 1, 12, 1, 2, "*", "auto"]}, "children": [
                    {"use": "star"},
                    {"use": "text", "args": {"prop": "when", "tone": "muted"}},
@@ -67,7 +69,11 @@
                        {"use": "box"},
                        {"use": "text", "args": {"prop": "summary", "tone": "dim"}}]}]},
                    {"use": "box", "args": {"minW": "dotsW"}}]},
-                 {"use": "canvas", "args": {"name": "dots"}}]}]}]}]}]},
+                 {"use": "canvas", "args": {"name": "dots"}}]},
+                {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                  {"use": "grid", "args": {"tracks": [26, "*"]}, "children": [
+                    {"use": "box"},
+                    {"use": "canvas", "args": {"name": "subagents"}}]}]}]}]}]}]}]}]},
        {"use": "box"},
        {"use": "text", "args": {"text": "│", "tone": "border", "repeat": true, "wrap": true}},
        {"use": "box"},

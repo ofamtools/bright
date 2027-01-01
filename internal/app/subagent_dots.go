@@ -143,25 +143,7 @@ func (a *App) subagentLinks(rec domain.Record, excluded map[string]bool) []view.
 	if ownerPaneID == "" {
 		return nil
 	}
-	subs := a.liveSubagentsForPane(ownerPaneID)
-	if len(subs) == 0 {
-		return nil
-	}
-	out := make([]view.Link, 0, len(subs))
-	for _, sub := range subs {
-		label := cmp.Or(strings.TrimSpace(sub.Name), sub.ID)
-		spec := domain.DotSpec{
-			Ref:    domain.Ref{Kind: "subagent", ID: sub.ID},
-			Kind:   "subagent",
-			Glyph:  subagentDotGlyph,
-			Color:  subagentDotColor,
-			Status: "running",
-			Label:  label,
-			Edge:   "subagent",
-		}
-		out = append(out, view.Link{Spec: spec, Record: subline.Record(sub), Live: true})
-	}
-	return out
+	return subline.Links(a.liveSubagentsForPane(ownerPaneID), subagentDotGlyph, subagentDotColor)
 }
 
 func (a *App) liveSubagent(ref domain.Ref) (domain.Subagent, bool) {

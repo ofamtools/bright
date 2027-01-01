@@ -615,16 +615,20 @@
                       "use": "box",
                       "each": "rows",
                       "children": [
-                        {
-                          "use": "line",
-                          "children": [
-                            {"use": "text", "args": {"prop": "dot", "weight": "bold", "cut": true}},
-                            {"use": "text", "args": {"text": " ", "cut": true}},
-                            {"use": "text", "args": {"prop": "label", "maxW": 18, "tone": "dim"}}
-                          ]
-                        },
-                        {"use": "canvas", "args": {"name": "dock_hit"}},
-                        {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "dock_subagents"}}]}
+                        {"use": "stack", "children": [
+                          {"use": "box", "children": [
+                            {
+                              "use": "line",
+                              "children": [
+                                {"use": "text", "args": {"prop": "dot", "weight": "bold", "cut": true}},
+                                {"use": "text", "args": {"text": " ", "cut": true}},
+                                {"use": "text", "args": {"prop": "label", "maxW": 18, "tone": "dim"}}
+                              ]
+                            },
+                            {"use": "canvas", "args": {"name": "dock_hit"}}
+                          ]},
+                          {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "dock_subagents"}}]}
+                        ]}
                       ]
                     }
                   ]

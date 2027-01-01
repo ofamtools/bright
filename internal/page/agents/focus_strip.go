@@ -29,6 +29,7 @@ const (
 type focusStripItem struct {
 	name      string
 	label     string
+	lead      int // the cells of the label before the name
 	status    string
 	glyph     string
 	glyphW    int
@@ -139,7 +140,7 @@ func buildFocusStripItems(panes []page.Pane, maxNameW int, pal render.Palette) [
 		labelW := runewidth.StringWidth(label)
 		normStatus := strings.ToLower(status)
 		items[i] = focusStripItem{
-			name: name, label: label, status: status, glyph: glyph, glyphW: glyphW, tone: tone, dotCol: dotCol,
+			name: name, label: label, lead: runewidth.StringWidth(label) - runewidth.StringWidth(render.Truncate(name, maxNameW)), status: status, glyph: glyph, glyphW: glyphW, tone: tone, dotCol: dotCol,
 			spec: spec, hasSpec: hasSpec,
 			attention: normStatus == "needs_input" || normStatus == "failed" || normStatus == "error" || normStatus == "blocked",
 			activeW:   1 + glyphW + 1 + labelW + 1, inactiveW: glyphW + 1 + labelW,
@@ -242,6 +243,7 @@ func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pan
 		}
 		// The marks of a pane stand below its own name, as wide as its place in the strip.
 		if r.H > 1 && nameX > 0 {
+			nameX += it.lead // past the number, where the name starts
 			dotstrip.DrawSubagents(c.Screen, nameX, r.Y+1, max(0, x-nameX), panes[i].Record, stripBG, pal, s)
 		}
 		if it.hasSpec && dotX < x {

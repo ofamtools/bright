@@ -50,3 +50,11 @@ func PaneOf(rec domain.Record) domain.Record {
 	}
 	return domain.Record{}
 }
+
+// PickerPane is the Pane of a picker row that stands for rec: its ID when rec is a pane.
+func PickerPane(rec domain.Record) string {
+	if rec.Kind == "pane" {
+		return rec.ID
+	}
+	return ""
+}

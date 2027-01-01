@@ -372,6 +372,7 @@ func (p *Page) rowValues(idx int, e entry, s page.Snapshot) []value.Field {
 		declarative.Toned("icon", icon, colName), declarative.Text("title", title), declarative.Text("summary", e.summary),
 		declarative.Flag("showSummary", e.summary != "" && end-rowTitleFrom >= 46),
 		{Name: "dotsW", Value: value.IntOf(max(0, lw-end))},
+		declarative.Flag("hasSubagents", dotstrip.SubagentRows(page.PaneOf(e.rec), s) > 0),
 		declarative.Toned("kindLabel", strings.ToUpper(strings.ReplaceAll(e.rec.Kind, "_", " ")), colName),
 		declarative.Text("statusBadge", " "+e.status+" "), declarative.Text("statusTone", e.statusColor),
 	}
@@ -382,7 +383,6 @@ func (p *Page) rowValues(idx int, e entry, s page.Snapshot) []value.Field {
 				fields = append(fields, declarative.Text("previewTitle2", tLines[1]))
 			}
 		}
-		fields = append(fields, declarative.Flag("hasSubagents", dotstrip.SubagentRows(page.PaneOf(e.rec), s) > 0))
 		if n := dotstrip.RecordRows(e.rec, s); n > 0 {
 			fields = append(fields, declarative.Flag("hasDetailDots", true), declarative.Text("dotsPad", dotstrip.PadLines(n)))
 		}

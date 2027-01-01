@@ -281,7 +281,7 @@ func (p *Page) paintSideDockSubagents(at declarative.Place) {
 		return
 	}
 	r := p.sideDockRows[at.Line]
-	x := at.Rect.X + 4 + r.item.glyphW + 1
+	x := at.Rect.X + 3 + r.item.glyphW + 1 // the canvas starts after the focus bar
 	dotstrip.DrawSubagents(at.Canvas.Screen, x, at.Rect.Y, at.Rect.X+at.Rect.W-x, r.item.rec, at.Back, at.Canvas.Palette, at.Snapshot)
 }
 

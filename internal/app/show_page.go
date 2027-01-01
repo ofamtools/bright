@@ -397,6 +397,7 @@ func (a *App) openRelatePicker(from domain.Record) {
 				Badge:  cmp.Or(r.StringProp("status"), r.StringProp("runStatus"), r.Kind),
 				Detail: showRecordSummary(r),
 				Color:  a.ui.nounColorName(r.Kind),
+				Pane:   page.PickerPane(r),
 			})
 		}
 		hint := "Pick target record or type new title to create & relate (" + page.JoinHints(
