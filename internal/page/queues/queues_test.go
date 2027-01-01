@@ -584,3 +584,34 @@ func TestQueuesFactsExposeFocusedStepAndAnswerRecords(t *testing.T) {
 		t.Fatalf("answer row focused = %v (has=%v), want %v", f.Focused.Ref(), f.HasFocused, ans.Ref())
 	}
 }
+
+func TestTagWorkQueueWaitingRecordsShowChecklistsNotStandaloneTasks(t *testing.T) {
+	q := rec("queue", "queue-ready", time.Hour, map[string]any{
+		"title":       "Ready Work Queue",
+		"queueKind":   "tag_work",
+		"matchTags":   []string{"ready"},
+		"sourceKinds": []string{"checklist", "checklist_item"},
+	})
+	s := &data{
+		found: Found{Stamp: 1, Queues: []domain.Record{q}},
+		recs: []domain.Record{
+			rec("checklist", "cl-ready", time.Hour, map[string]any{"title": "Focus List", "tags": []string{"ready"}, "states": []string{"open", "done"}}),
+			rec("task", "t-in-focus", time.Minute, map[string]any{"title": "Open focus item", "checklistId": "cl-ready", "status": "open"}),
+			rec("checklist", "cl-empty", time.Hour, map[string]any{"title": "Empty Tagged List", "tags": []string{"ready"}, "states": []string{"open", "done"}}),
+			rec("checklist", "cl-other", time.Hour, map[string]any{"title": "Other List", "states": []string{"open", "done"}}),
+			rec("checklist_item", "ci-ready", time.Minute, map[string]any{"title": "Direct checklist item", "checklistId": "cl-other", "state": "open", "tags": []string{"ready"}}),
+			rec("checklist_item", "ci-migrated", time.Minute, map[string]any{"title": "Migrated ghost", "checklistId": "cl-other", "state": "open", "tags": []string{"ready"}, "migratedToTaskId": "t-done"}),
+			rec("task", "t-standalone", time.Minute, map[string]any{"title": "Standalone legacy task", "status": "todo", "tags": []string{"ready"}}),
+		},
+	}
+	v := view{b: readBoard(s.found, s), s: s, w: 120}
+	got := v.tagQueueWaitingRecords(q)
+	var refs []string
+	for _, r := range got {
+		refs = append(refs, r.Ref().String())
+	}
+	want := []string{"checklist:cl-ready", "checklist_item:ci-ready"}
+	if !slices.Equal(refs, want) {
+		t.Fatalf("tagQueueWaitingRecords = %v, want %v", refs, want)
+	}
+}

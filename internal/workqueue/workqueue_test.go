@@ -380,3 +380,104 @@ func TestReleaseQueueAutoClosesMergedAndWatchesOrphanedGivenBackEntries(t *testi
 		t.Fatalf("drain prompt unexpectedly included active-repair or merged entry:\n%s", prompt)
 	}
 }
+
+func TestWorkQueueSkipsMigratedChecklistItemsAndSupportsTaskBackedChecklists(t *testing.T) {
+	ctx := context.Background()
+	st := openWorkQueueTestStore(t)
+	m := &fakeMux{}
+
+	cl, err := st.Create(ctx, "checklist", "cl-focus", map[string]any{
+		"title":  "To Focus On",
+		"states": []string{"open", "done"},
+		"tags":   []string{"ready"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Unified checklist item stored as task with checklistId.
+	if _, err := st.Create(ctx, "task", "task-focus-1", map[string]any{
+		"title":       "Ship unified checklist queue",
+		"checklistId": cl.ID,
+		"status":      "open",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Legacy migrated checklist_item must be ignored.
+	clOther, err := st.Create(ctx, "checklist", "cl-other", map[string]any{
+		"title":  "Other List",
+		"states": []string{"open", "done"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Create(ctx, "checklist_item", "ci-migrated", map[string]any{
+		"title":            "Stale migrated item",
+		"checklistId":      clOther.ID,
+		"state":            "open",
+		"tags":             []string{"ready"},
+		"migratedToTaskId": "task-other-done",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Create(ctx, "task", "task-other-done", map[string]any{
+		"title":       "Already completed migrated task",
+		"checklistId": clOther.ID,
+		"status":      "done",
+		"tags":        []string{"ready"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Open item tagged #ready inside a custom checklist (unified task backing).
+	if _, err := st.Create(ctx, "task", "task-in-custom-cl", map[string]any{
+		"title":       "Single ready item in custom checklist",
+		"checklistId": clOther.ID,
+		"status":      "open",
+		"tags":        []string{"ready"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Standalone default-list task tagged #ready must NOT be pulled.
+	if _, err := st.Create(ctx, "task", "task-standalone-ignored", map[string]any{
+		"title":  "Standalone task ignored",
+		"status": "todo",
+		"tags":   []string{"ready"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var spawned []map[string]any
+	r := NewRunner(st, m, func(_ context.Context, args map[string]any) (domain.Record, error) {
+		spawned = append(spawned, args)
+		return domain.Record{Kind: "pane", ID: "pane-focus-" + domain.FormatValue(len(spawned))}, nil
+	})
+	r.SetStatsFunc(healthyStats)
+	t0 := time.Date(2027, 1, 1, 4, 30, 0, 0, time.UTC)
+
+	// Pull 1: tagged checklist cl-focus with task-backed items -> prompt uses mabu task complete.
+	sum, err := r.TickWorkQueues(ctx, t0, "queue-ready", false)
+	if err != nil || sum.Pulled != 1 || len(spawned) != 1 {
+		t.Fatalf("expected 1 pulled checklist, got sum=%+v err=%v", sum, err)
+	}
+	if sum.Outcomes[0].Pulled[0] != "checklist:cl-focus" {
+		t.Fatalf("pulled = %v, want [checklist:cl-focus]", sum.Outcomes[0].Pulled)
+	}
+	prompt := domain.FormatValue(spawned[0]["prompt"])
+	if !strings.Contains(prompt, "Ship unified checklist queue") || !strings.Contains(prompt, "mabu task complete --id <id>") {
+		t.Fatalf("task-backed checklist prompt missing item or task complete command:\n%s", prompt)
+	}
+
+	// Pull 2: pulls single ready item inside custom checklist cl-other; skips migrated item & standalone task.
+	sum, err = r.TickWorkQueues(ctx, t0.Add(time.Minute), "queue-ready", false)
+	if err != nil || sum.Pulled != 1 || len(spawned) != 2 {
+		t.Fatalf("expected 1 custom-checklist item pulled, got sum=%+v err=%v", sum, err)
+	}
+	if sum.Outcomes[0].Pulled[0] != "task:task-in-custom-cl" {
+		t.Fatalf("pulled = %v, want [task:task-in-custom-cl]", sum.Outcomes[0].Pulled)
+	}
+
+	// Pull 3: nothing else eligible (migrated ci-migrated and standalone task-standalone-ignored skipped).
+	sum, err = r.TickWorkQueues(ctx, t0.Add(2*time.Minute), "queue-ready", false)
+	if err != nil || sum.Pulled != 0 {
+		t.Fatalf("expected 0 remaining eligible items, got sum=%+v err=%v", sum, err)
+	}
+}

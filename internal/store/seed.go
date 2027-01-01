@@ -119,6 +119,8 @@ func seedDefaultsFull(ctx context.Context, s *Store) error {
 	ensureNounProp("task", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
 	ensureNounProp("task", map[string]any{"name": "spacer", "type": string(domain.PropBool), "default": false})
 	ensureNounProp("checklist", map[string]any{"name": "itemOrder", "type": string(domain.PropJSON), "description": "Optional explicit item ordering (task IDs); items not listed append by creation time"})
+	ensureNounProp("schedule", map[string]any{"name": "checklistId", "type": string(domain.PropRef), "targetKind": "checklist"})
+	ensureNounProp("pomodoro", map[string]any{"name": "checklistId", "type": string(domain.PropRef), "targetKind": "checklist"})
 	ensureNounProp("pane", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
 	ensureNounProp("pane", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})
 	ensureNounProp("turn", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})

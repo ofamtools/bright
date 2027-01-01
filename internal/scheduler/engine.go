@@ -196,7 +196,11 @@ func (e *Engine) tickPomodoros(ctx context.Context, advance bool) (changed, acti
 		}
 		_, _ = e.store.Patch(ctx, p.Ref(), map[string]any{"state": nextState, "remainingSec": nextMins * 60, "cyclesCompleted": cycles})
 		if act := p.StringProp("onCompleteAction"); act != "" {
-			e.invoke(ctx, act, map[string]any{"title": fmt.Sprintf("Pomodoro %s finished -> %s", p.Title(), nextState), "taskId": p.StringProp("taskId")})
+			args := map[string]any{"title": fmt.Sprintf("Pomodoro %s finished -> %s", p.Title(), nextState), "taskId": p.StringProp("taskId")}
+			if cid := strings.TrimSpace(p.StringProp("checklistId")); cid != "" {
+				args["checklistId"] = cid
+			}
+			e.invoke(ctx, act, args)
 		}
 		changed = true
 	}
@@ -278,6 +282,7 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 	setDefault("prompt", sc.StringProp("prompt"))
 	setDefault("text", sc.StringProp("prompt"))
 	setDefault("harness", sc.StringProp("harness"))
+	setDefault("checklistId", sc.StringProp("checklistId"))
 	setDefault("taskId", sc.StringProp("taskId"))
 	setDefault("id", sc.StringProp("paneId"))
 

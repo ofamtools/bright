@@ -1418,7 +1418,7 @@
       "pages": [
         "queues",
         "schedules",
-        "tasks"
+        "checklists"
       ],
       "title": "Work Queue Check Interval (sec)",
       "value": 60,
@@ -1430,7 +1430,7 @@
       "pages": [
         "queues",
         "schedules",
-        "tasks"
+        "checklists"
       ],
       "title": "Idle Queue Trigger Threshold (sec)",
       "value": 1800,
@@ -1442,7 +1442,7 @@
       "pages": [
         "queues",
         "agents",
-        "tasks",
+        "checklists",
         "system"
       ],
       "title": "Work Queue Max Active Agents",
@@ -1500,7 +1500,7 @@
       "pages": [
         "queues",
         "schedules",
-        "tasks"
+        "checklists"
       ],
       "title": "Enable Tag-Based Work Queues",
       "value": true,

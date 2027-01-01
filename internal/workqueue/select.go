@@ -144,14 +144,15 @@ func EligibleItems(ctx context.Context, st *store.Store, q domain.Record, livePa
 		}
 		activeItems := make([]domain.Record, 0, len(allItemsRaw))
 		for _, it := range allItemsRaw {
-			if !it.BoolProp("archived") {
+			if !it.BoolProp("archived") && !isMigratedChecklistItem(it) {
 				activeItems = append(activeItems, it)
 			}
 		}
 		itemTree = domain.BuildTaskTree(activeItems, ranks)
 	}
 
-	needTasks := slices.Contains(sourceKinds, "task") || slices.Contains(sourceKinds, "checklist")
+	hasChecklistItem := slices.Contains(sourceKinds, "checklist_item")
+	needTasks := slices.Contains(sourceKinds, "task") || slices.Contains(sourceKinds, "checklist") || hasChecklistItem
 	var taskTree domain.TaskTreeIndex
 	if needTasks {
 		allTasksRaw, err := st.List(ctx, domain.Query{Kind: "task", Limit: 5000})
@@ -214,7 +215,9 @@ func EligibleItems(ctx context.Context, st *store.Store, q domain.Record, livePa
 	}
 
 	// 2. Checklist items tagged with matchTags (skip sub-items whose ancestor also matched).
-	if slices.Contains(sourceKinds, "checklist_item") {
+	// Covers both unmigrated checklist_item records and unified checklist items stored as tasks
+	// belonging to an explicit custom checklist (excluding standalone/default-list tasks).
+	if hasChecklistItem {
 		matchedItemIDs := map[string]bool{}
 		for _, it := range itemTree.Records() {
 			if RecordMatchesTags(it, wantTags) {
@@ -231,21 +234,35 @@ func EligibleItems(ctx context.Context, st *store.Store, q domain.Record, livePa
 			if cid := strings.TrimSpace(it.StringProp("checklistId")); cid != "" && activeRefs["checklist:"+cid] {
 				continue
 			}
-			hasMatchedAncestor := false
-			for pid := itemTree.Parent(it.ID); pid != ""; pid = itemTree.Parent(pid) {
-				if matchedItemIDs[pid] {
-					hasMatchedAncestor = true
-					break
-				}
-			}
-			if hasMatchedAncestor {
+			if hasMatchedTreeAncestor(itemTree, it.ID, matchedItemIDs) {
 				continue
 			}
 			candidates = append(candidates, it)
 		}
+		matchedChecklistTasks := map[string]bool{}
+		for _, tk := range taskTree.Records() {
+			if isCustomChecklistTask(tk) && RecordMatchesTags(tk, wantTags) {
+				matchedChecklistTasks[tk.ID] = true
+			}
+		}
+		for _, tk := range taskTree.Records() {
+			if !matchedChecklistTasks[tk.ID] || !isTaskOpen(tk) {
+				continue
+			}
+			if activeRefs[tk.Ref().String()] || busyTasks[tk.ID] || recordHasLiveAgent(ctx, st, tk.Ref(), livePanes) {
+				continue
+			}
+			if activeRefs["checklist:"+strings.TrimSpace(tk.StringProp("checklistId"))] {
+				continue
+			}
+			if hasMatchedTreeAncestor(taskTree, tk.ID, matchedChecklistTasks) {
+				continue
+			}
+			candidates = append(candidates, tk)
+		}
 	}
 
-	// 3. Tasks tagged with matchTags (only when explicitly enabled in sourceKinds).
+	// 3. Standalone/default-list tasks tagged with matchTags (only when explicitly enabled in sourceKinds).
 	if slices.Contains(sourceKinds, "task") {
 		matchedTaskIDs := map[string]bool{}
 		for _, tk := range taskTree.Records() {
@@ -254,7 +271,7 @@ func EligibleItems(ctx context.Context, st *store.Store, q domain.Record, livePa
 			}
 		}
 		for _, tk := range taskTree.Records() {
-			if !matchedTaskIDs[tk.ID] || !isTaskOpen(tk) {
+			if !matchedTaskIDs[tk.ID] || !isTaskOpen(tk) || (hasChecklistItem && isCustomChecklistTask(tk)) {
 				continue
 			}
 			if activeRefs[tk.Ref().String()] || busyTasks[tk.ID] {
@@ -263,14 +280,7 @@ func EligibleItems(ctx context.Context, st *store.Store, q domain.Record, livePa
 			if activeRefs["checklist:"+domain.TaskChecklistID(tk)] {
 				continue
 			}
-			hasMatchedAncestor := false
-			for pid := taskTree.Parent(tk.ID); pid != ""; pid = taskTree.Parent(pid) {
-				if matchedTaskIDs[pid] {
-					hasMatchedAncestor = true
-					break
-				}
-			}
-			if hasMatchedAncestor {
+			if hasMatchedTreeAncestor(taskTree, tk.ID, matchedTaskIDs) {
 				continue
 			}
 			candidates = append(candidates, tk)
@@ -311,12 +321,30 @@ func isBlankItem(t domain.Record) bool {
 	return t.BoolProp("spacer") || (strings.TrimSpace(t.StringProp("title")) == "" && strings.TrimSpace(t.StringProp("body")) == "")
 }
 
+func isMigratedChecklistItem(rec domain.Record) bool {
+	return strings.TrimSpace(rec.StringProp("migratedToTaskId")) != ""
+}
+
+func isCustomChecklistTask(rec domain.Record) bool {
+	cid := strings.TrimSpace(rec.StringProp("checklistId"))
+	return cid != "" && cid != domain.DefaultTasksChecklistID
+}
+
+func hasMatchedTreeAncestor(tree domain.TaskTreeIndex, id string, matched map[string]bool) bool {
+	for pid := tree.Parent(id); pid != ""; pid = tree.Parent(pid) {
+		if matched[pid] {
+			return true
+		}
+	}
+	return false
+}
+
 func checklistHasOpenItem(cl domain.Record, items, tasks []domain.Record, states []domain.ListState) bool {
 	if len(states) == 0 {
 		states = domain.DefaultTaskStates()
 	}
 	for _, it := range items {
-		if it.BoolProp("archived") || isBlankItem(it) {
+		if it.BoolProp("archived") || isMigratedChecklistItem(it) || isBlankItem(it) {
 			continue
 		}
 		if strings.TrimSpace(it.StringProp("checklistId")) == cl.ID {
@@ -373,6 +401,9 @@ func SourceItemStillOpen(ctx context.Context, st *store.Store, ref domain.Ref) b
 	}
 	switch ref.Kind {
 	case "checklist_item":
+		if tid := strings.TrimSpace(rec.StringProp("migratedToTaskId")); tid != "" {
+			return SourceItemStillOpen(ctx, st, domain.Ref{Kind: "task", ID: tid})
+		}
 		cid := strings.TrimSpace(rec.StringProp("checklistId"))
 		states := domain.DefaultTaskStates()
 		var cl domain.Record
@@ -387,7 +418,7 @@ func SourceItemStillOpen(ctx context.Context, st *store.Store, ref domain.Ref) b
 		}
 		subtree := checklistItemSubtree(ctx, st, rec, cl)
 		for _, sub := range subtree[1:] {
-			if !sub.BoolProp("archived") && !isBlankItem(sub) && !domain.IsTerminalState(states, itemStateName(sub)) {
+			if !sub.BoolProp("archived") && !isMigratedChecklistItem(sub) && !isBlankItem(sub) && !domain.IsTerminalState(states, itemStateName(sub)) {
 				return true
 			}
 		}
@@ -435,7 +466,7 @@ func checklistItemSubtree(ctx context.Context, st *store.Store, root, cl domain.
 	}
 	active := make([]domain.Record, 0, len(all))
 	for _, it := range all {
-		if !it.BoolProp("archived") {
+		if !it.BoolProp("archived") && !isMigratedChecklistItem(it) {
 			active = append(active, it)
 		}
 	}

@@ -226,74 +226,138 @@ func (v view) tagQueueConfigLine(q domain.Record) []line {
 	return []line{text(margin, v.inner(), strings.Join(parts, " · "), "muted")}
 }
 
+func queueSourceKinds(q domain.Record) []string {
+	var out []string
+	for _, k := range domain.Strings(q.Props["sourceKinds"]) {
+		if k = strings.ToLower(strings.TrimSpace(k)); k != "" && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	if len(out) == 0 {
+		return []string{"checklist", "checklist_item"}
+	}
+	return out
+}
+
 func (v view) tagQueueWaitingRecords(q domain.Record) []domain.Record {
 	if v.s == nil {
 		return nil
 	}
-	rawTags := domain.Strings(q.Props["matchTags"])
-	if len(rawTags) == 0 {
-		return nil
-	}
-	want := make([]string, 0, len(rawTags))
-	for _, t := range rawTags {
-		t = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(t), "#"))
-		if t != "" {
+	var want []string
+	for _, t := range domain.Strings(q.Props["matchTags"]) {
+		if t = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(t), "#")); t != "" {
 			want = append(want, t)
 		}
 	}
 	if len(want) == 0 {
 		return nil
 	}
+	sources := queueSourceKinds(q)
 	activeRefs := map[string]bool{}
 	for _, e := range v.b.allEntries() {
 		if e.StringProp("queueId") != q.ID || v.b.group(e) == "" {
 			continue
 		}
-		if sr := strings.TrimSpace(e.StringProp("sourceRef")); sr != "" {
+		sr := strings.TrimSpace(e.StringProp("sourceRef"))
+		if sr != "" {
 			activeRefs[sr] = true
 		}
 		if tid := strings.TrimSpace(e.StringProp("taskId")); tid != "" {
 			activeRefs["task:"+tid] = true
 		}
-		if cid := strings.TrimSpace(e.StringProp("checklistId")); cid != "" {
+		if cid := strings.TrimSpace(e.StringProp("checklistId")); cid != "" && (sr == "" || strings.HasPrefix(sr, "checklist:")) {
 			activeRefs["checklist:"+cid] = true
 		}
 	}
 	matchesTag := func(rec domain.Record) bool {
-		for _, rt := range rec.Tags() {
-			if slices.Contains(want, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(rt), "#"))) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(rec.Tags(), func(rt string) bool {
+			return slices.Contains(want, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(rt), "#")))
+		})
 	}
-	search := domain.CompileFilterMode(v.s.FilterMode("*"), v.s.Search())
-	var out []domain.Record
+	blank := func(rec domain.Record) bool {
+		return rec.BoolProp("spacer") || (strings.TrimSpace(rec.StringProp("title")) == "" && strings.TrimSpace(rec.StringProp("body")) == "")
+	}
+	statesByList := map[string][]domain.ListState{}
+	var checklists []domain.Record
 	for cl := range v.s.Records("checklist") {
-		if cl.BoolProp("archived") || !matchesTag(cl) || activeRefs[cl.Ref().String()] {
+		if !cl.BoolProp("archived") {
+			checklists = append(checklists, cl)
+			statesByList[cl.ID] = domain.ChecklistStates(cl, true)
+		}
+	}
+	openItem := func(rec domain.Record, cid, state string) bool {
+		if blank(rec) {
+			return false
+		}
+		states := statesByList[cid]
+		if len(states) == 0 {
+			states = domain.DefaultTaskStates()
+		}
+		return !domain.IsTerminalState(states, state)
+	}
+	hasOpen := map[string]bool{}
+	var items, tasks []domain.Record
+	for it := range v.s.Records("checklist_item") {
+		if it.BoolProp("archived") || strings.TrimSpace(it.StringProp("migratedToTaskId")) != "" {
 			continue
 		}
-		if !search.IsEmpty() {
-			if _, ok := search.MatchRecord(cl, "title"); !ok {
-				continue
-			}
+		items = append(items, it)
+		if cid := strings.TrimSpace(it.StringProp("checklistId")); cid != "" && openItem(it, cid, orElse(strings.TrimSpace(it.StringProp("state")), strings.TrimSpace(it.StringProp("status")))) {
+			hasOpen[cid] = true
 		}
-		out = append(out, cl)
 	}
 	for tk := range v.s.Records("task") {
-		if tk.BoolProp("archived") || !matchesTag(tk) || activeRefs[tk.Ref().String()] {
+		if tk.BoolProp("archived") {
 			continue
 		}
-		status := strings.ToLower(strings.TrimSpace(tk.StringProp("status")))
-		if status == "done" || status == "cancelled" || status == "canceled" {
-			continue
+		tasks = append(tasks, tk)
+		if cid := domain.TaskChecklistID(tk); openItem(tk, cid, tk.StringProp("status")) {
+			hasOpen[cid] = true
 		}
-		if !search.IsEmpty() {
-			if _, ok := search.MatchRecord(tk, "title"); !ok {
+	}
+	search := domain.CompileFilterMode(v.s.FilterMode("*"), v.s.Search())
+	keepSearch := func(rec domain.Record) bool {
+		if search.IsEmpty() {
+			return true
+		}
+		_, ok := search.MatchRecord(rec, "title")
+		return ok
+	}
+	var out []domain.Record
+	if slices.Contains(sources, "checklist") {
+		for _, cl := range checklists {
+			if !matchesTag(cl) || activeRefs[cl.Ref().String()] || !hasOpen[cl.ID] {
 				continue
 			}
+			activeRefs[cl.Ref().String()] = true
+			if keepSearch(cl) {
+				out = append(out, cl)
+			}
 		}
-		out = append(out, tk)
+	}
+	wantItems, wantTasks := slices.Contains(sources, "checklist_item"), slices.Contains(sources, "task")
+	if wantItems {
+		for _, it := range items {
+			cid := strings.TrimSpace(it.StringProp("checklistId"))
+			if !matchesTag(it) || activeRefs[it.Ref().String()] || (cid != "" && activeRefs["checklist:"+cid]) || !openItem(it, cid, orElse(strings.TrimSpace(it.StringProp("state")), strings.TrimSpace(it.StringProp("status")))) {
+				continue
+			}
+			if keepSearch(it) {
+				out = append(out, it)
+			}
+		}
+	}
+	if wantItems || wantTasks {
+		for _, tk := range tasks {
+			cid := strings.TrimSpace(tk.StringProp("checklistId"))
+			inCustomList := cid != "" && cid != domain.DefaultTasksChecklistID
+			if (!wantTasks && !inCustomList) || !matchesTag(tk) || activeRefs[tk.Ref().String()] || activeRefs["checklist:"+domain.TaskChecklistID(tk)] || !openItem(tk, domain.TaskChecklistID(tk), tk.StringProp("status")) {
+				continue
+			}
+			if keepSearch(tk) {
+				out = append(out, tk)
+			}
+		}
 	}
 	return out
 }

@@ -2039,6 +2039,11 @@
           "type": "text"
         },
         {
+          "name": "checklistId",
+          "type": "ref",
+          "targetKind": "checklist"
+        },
+        {
           "name": "taskId",
           "type": "ref",
           "targetKind": "task"
@@ -2075,7 +2080,7 @@
         "state",
         "remainingSec",
         "cyclesCompleted",
-        "taskId"
+        "checklistId"
       ],
       "properties": [
         {
@@ -2112,6 +2117,11 @@
           "name": "cyclesCompleted",
           "type": "int",
           "default": 0
+        },
+        {
+          "name": "checklistId",
+          "type": "ref",
+          "targetKind": "checklist"
         },
         {
           "name": "taskId",

@@ -91,7 +91,7 @@
         "label": "Include Sub-items",
         "type": "bool",
         "default": true,
-        "description": "Gather all nested subtasks, open checklist items, and linked context when pulling an item"
+        "description": "Gather all nested checklist items, open items, and linked context when pulling a checklist or item"
       },
       {
         "name": "planningFirst",
@@ -161,7 +161,7 @@
         "name": "sourceRef",
         "label": "Source Item",
         "type": "string",
-        "description": "Source record reference (e.g. task:task-xxx or checklist:chec-xxx) pulled by a tag work queue"
+        "description": "Source record reference (e.g. checklist:chec-xxx or checklist_item:chec-xxx) pulled by a tag work queue"
       },
       {
         "name": "checklistId",

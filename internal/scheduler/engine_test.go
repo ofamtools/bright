@@ -74,3 +74,45 @@ func TestSchedulerRecurringLoopAndPomodoro(t *testing.T) {
 		t.Fatalf("expected transition to break with cycles=1, got %+v", p2.Props)
 	}
 }
+
+func TestSchedulerAndPomodoroForwardChecklistID(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	var got []map[string]any
+	eng := NewEngine(st, func(_ context.Context, _ string, args map[string]any) (any, error) {
+		got = append(got, args)
+		return nil, nil
+	})
+	_, _ = st.Create(ctx, "schedule", "sched-cl", map[string]any{
+		"title":        "Checklist loop",
+		"enabled":      true,
+		"everySeconds": 60,
+		"action":       "pane.spawn",
+		"prompt":       "Work through checklist",
+		"checklistId":  "chec-123",
+	})
+	_, _ = st.Create(ctx, "pomodoro", "pomo-cl", map[string]any{
+		"title":            "Checklist Focus",
+		"state":            "focus",
+		"focusMinutes":     25,
+		"breakMinutes":     5,
+		"remainingSec":     1,
+		"checklistId":      "chec-123",
+		"onCompleteAction": "turn.create",
+	})
+	eng.TickOnce(ctx, time.Now().UTC())
+	if len(got) != 2 {
+		t.Fatalf("expected 2 invocations (pomodoro + schedule), got %d: %+v", len(got), got)
+	}
+	for i, args := range got {
+		if args["checklistId"] != "chec-123" {
+			t.Fatalf("invocation %d missing checklistId=chec-123: %+v", i, args)
+		}
+	}
+}

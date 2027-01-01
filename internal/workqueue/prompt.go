@@ -34,7 +34,7 @@ func BuildWorkPrompt(ctx context.Context, st *store.Store, q, item domain.Record
 		Cwd:       strings.TrimSpace(item.StringProp("cwd")),
 	}
 	var owningChecklist domain.Record
-	if item.Kind == "checklist_item" {
+	if item.Kind == "checklist_item" || (item.Kind == "task" && isCustomChecklistTask(item)) {
 		if cid := strings.TrimSpace(item.StringProp("checklistId")); cid != "" && st != nil {
 			if cl, err := st.Get(ctx, domain.Ref{Kind: "checklist", ID: cid}); err == nil {
 				owningChecklist = cl
@@ -64,8 +64,14 @@ func BuildWorkPrompt(ctx context.Context, st *store.Store, q, item domain.Record
 	switch item.Kind {
 	case "checklist":
 		spec.ChecklistID = item.ID
-		openLines := gatherChecklistOpenLines(ctx, st, item, includeSubs)
+		openLines, hasItems, hasTasks := gatherChecklistOpenLines(ctx, st, item, includeSubs)
 		spec.Subitems = len(openLines)
+		switch {
+		case hasTasks && !hasItems:
+			completeCmd = "`mabu task complete --id <id>`"
+		case hasTasks && hasItems:
+			completeCmd = "`mabu checklist_item pick_state --id <id> --state done` (or `mabu task complete --id <id>` for task IDs)"
+		}
 		fmt.Fprintf(&b, "## Checklist: %s (`%s`)\n\n", cmp.Or(item.Title(), item.ID), item.ID)
 		if len(openLines) > 0 {
 			b.WriteString(strings.Join(openLines, "\n"))
@@ -95,7 +101,11 @@ func BuildWorkPrompt(ctx context.Context, st *store.Store, q, item domain.Record
 			}
 		}
 		spec.Subitems = max(0, len(tree)-1)
-		b.WriteString("## Task & Sub-items\n\n")
+		if owningChecklist.ID != "" {
+			fmt.Fprintf(&b, "## Checklist Item & Sub-items (in %s · `%s`)\n\n", cmp.Or(owningChecklist.Title(), owningChecklist.ID), owningChecklist.ID)
+		} else {
+			b.WriteString("## Task & Sub-items\n\n")
+		}
 		b.WriteString(store.FormatTaskTreePrompt(tree))
 		b.WriteString("\n")
 	}
@@ -173,21 +183,20 @@ func formatChecklistItemSubtreePrompt(ctx context.Context, st *store.Store, root
 	return strings.TrimRight(b.String(), "\n"), subCount
 }
 
-func gatherChecklistOpenLines(ctx context.Context, st *store.Store, cl domain.Record, includeSubs bool) []string {
+func gatherChecklistOpenLines(ctx context.Context, st *store.Store, cl domain.Record, includeSubs bool) (lines []string, hasItems, hasTasks bool) {
 	states := domain.ChecklistStates(cl, true)
 	if len(states) == 0 {
 		states = domain.DefaultTaskStates()
 	}
-	items, err := st.List(ctx, domain.Query{Kind: "checklist_item", Filters: map[string]string{"checklistId": cl.ID}, Limit: 5000})
-	if err == nil && len(items) > 0 {
+	ranks := domain.TaskOrderRanks([]domain.Record{cl})
+	if items, err := st.List(ctx, domain.Query{Kind: "checklist_item", Filters: map[string]string{"checklistId": cl.ID}, Limit: 5000}); err == nil && len(items) > 0 {
 		active := make([]domain.Record, 0, len(items))
 		for _, it := range items {
-			if !it.BoolProp("archived") && !isBlankItem(it) {
+			if !it.BoolProp("archived") && !isMigratedChecklistItem(it) && !isBlankItem(it) {
 				active = append(active, it)
 			}
 		}
-		tree := domain.BuildTaskTree(active, domain.TaskOrderRanks([]domain.Record{cl}))
-		var lines []string
+		tree := domain.BuildTaskTree(active, ranks)
 		for _, it := range tree.Records() {
 			if domain.IsTerminalState(states, itemStateName(it)) {
 				continue
@@ -196,46 +205,36 @@ func gatherChecklistOpenLines(ctx context.Context, st *store.Store, cl domain.Re
 			if !includeSubs && depth > 0 {
 				continue
 			}
-			indent := strings.Repeat("  ", max(0, depth))
-			body := cmp.Or(strings.TrimSpace(it.TaskBody()), it.Title())
-			lines = append(lines, fmt.Sprintf("%s- [ ] %s (`%s`)", indent, body, it.ID))
-		}
-		if len(lines) > 0 {
-			return lines
+			hasItems = true
+			lines = append(lines, fmt.Sprintf("%s- [ ] %s (`%s`)", strings.Repeat("  ", max(0, depth)), cmp.Or(strings.TrimSpace(it.TaskBody()), it.Title()), it.ID))
 		}
 	}
-
-	// Fallback for checklists whose items were stored as legacy task records.
-	all, err := st.List(ctx, domain.Query{Kind: "task", Limit: 5000})
-	if err != nil {
-		return nil
+	if all, err := st.List(ctx, domain.Query{Kind: "task", Limit: 5000}); err == nil && len(all) > 0 {
+		isDefault := cl.ID == domain.DefaultTasksChecklistID || cl.BoolProp("isDefault")
+		var listTasks []domain.Record
+		for _, tk := range all {
+			if tk.BoolProp("archived") || isBlankItem(tk) {
+				continue
+			}
+			cid := strings.TrimSpace(tk.StringProp("checklistId"))
+			if cid == cl.ID || (isDefault && cid == "") {
+				listTasks = append(listTasks, tk)
+			}
+		}
+		tree := domain.BuildTaskTree(listTasks, ranks)
+		for _, tk := range tree.Records() {
+			if domain.IsTerminalState(states, tk.StringProp("status")) {
+				continue
+			}
+			depth := tree.Depth(tk.ID)
+			if !includeSubs && depth > 0 {
+				continue
+			}
+			hasTasks = true
+			lines = append(lines, fmt.Sprintf("%s- [ ] %s (`%s`)", strings.Repeat("  ", max(0, depth)), cmp.Or(strings.TrimSpace(tk.TaskBody()), tk.Title()), tk.ID))
+		}
 	}
-	isDefault := cl.ID == domain.DefaultTasksChecklistID || cl.BoolProp("isDefault")
-	var listTasks []domain.Record
-	for _, tk := range all {
-		if tk.BoolProp("archived") || isBlankItem(tk) {
-			continue
-		}
-		cid := strings.TrimSpace(tk.StringProp("checklistId"))
-		if cid == cl.ID || (isDefault && cid == "") {
-			listTasks = append(listTasks, tk)
-		}
-	}
-	tree := domain.BuildTaskTree(listTasks, domain.TaskOrderRanks([]domain.Record{cl}))
-	var lines []string
-	for _, tk := range tree.Records() {
-		if domain.IsTerminalState(states, tk.StringProp("status")) {
-			continue
-		}
-		depth := tree.Depth(tk.ID)
-		if !includeSubs && depth > 0 {
-			continue
-		}
-		indent := strings.Repeat("  ", max(0, depth))
-		body := cmp.Or(strings.TrimSpace(tk.TaskBody()), tk.Title())
-		lines = append(lines, fmt.Sprintf("%s- [ ] %s (`%s`)", indent, body, tk.ID))
-	}
-	return lines
+	return lines, hasItems, hasTasks
 }
 
 func gatherRelatedContextLines(ctx context.Context, st *store.Store, ref domain.Ref) []string {

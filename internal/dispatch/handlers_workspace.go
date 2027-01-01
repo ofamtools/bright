@@ -350,12 +350,12 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			"title": title, "enabled": boolArg(args, "enabled", true), "everySeconds": every, "atTime": atTime,
 			"maxRuns": intArg(args, "maxRuns"), "runCount": 0, "action": strArg(args, "action"),
 			"harness": cmp.Or(strArg(args, "harness"), d.store.DefaultHarness(ctx)), "prompt": strArg(args, "prompt"),
-			"taskId": strArg(args, "taskId"), "nextRunAt": nextRun.Format(time.RFC3339),
+			"checklistId": strArg(args, "checklistId"), "taskId": strArg(args, "taskId"), "nextRunAt": nextRun.Format(time.RFC3339),
 		})
 		if err != nil {
 			return Result{}, true, err
 		}
-		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), domain.Ref{Kind: "task", ID: strArg(args, "taskId")})
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), domain.Ref{Kind: "checklist", ID: strArg(args, "checklistId")}, domain.Ref{Kind: "task", ID: strArg(args, "taskId")})
 		cadence := fmt.Sprintf("every %ds", every)
 		if atTime != "" {
 			cadence = "daily at " + atTime
