@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.497",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.496",
+  "summary": "Repairs v0.3.496: Fix CI (f0879cdf)",
+  "changes": [
+    {
+      "text": "Fix CI (f0879cdf)",
+      "look": "The race tests of internal/store finish well inside the CI time limit again: the 65 slow ones run side by side."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.496",
   "date": "2027-01-01",
   "repairOf": "v0.3.495",
