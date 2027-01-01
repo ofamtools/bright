@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.480",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.479",
+  "summary": "Repairs v0.3.479: Fix CI (8fa557bf)",
+  "changes": [
+    {
+      "text": "Fix CI (8fa557bf)",
+      "look": "Keep internal/store below TestRatchets cap by moving demo and starter work-queue fixtures to JSON and extracting internal/store/tailor."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.479",
   "date": "2026-12-31",
   "summary": "Queue & schedule timers look at checklists instead of tasks",
