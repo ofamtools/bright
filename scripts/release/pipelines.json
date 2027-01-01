@@ -113,6 +113,38 @@
           "cleanEnv": true
         }
       ]
+    },
+    {
+      "id": "ux-look-review",
+      "title": "UX Look Review",
+      "description": "Looks at real screenshots in the owner's own theme, and tries to do a job with each. The rules are the page ux-rules, in plain words. It changes no code and holds up no release; the result is the page ux-look-review. Value: what (screens, a release or a branch).",
+      "needs": [
+        "what"
+      ],
+      "runs": "one",
+      "useWorktree": false,
+      "steps": [
+        {
+          "id": "ux-own-look",
+          "name": "Copy the owner's look into a throwaway app",
+          "stepKind": "shell",
+          "command": "set -e\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$HOME/bin:$PATH\"\ndir=\"$MABUCHII_ARTIFACTS_DIR/look\"; mkdir -p \"$dir/home\"; cd \"$dir\"\nprintf '%s\\n' '#!/bin/sh' 'd=$(cd \"$(dirname \"$0\")\" && pwd)' 'bin=\"$d/mabu\"; [ -x \"$bin\" ] || bin=\"'\"$HOME\"'/bin/mabu\"' 'exec env -i HOME=\"$d/home\" PATH=/usr/bin:/bin TERM=xterm-256color COLORTERM=truecolor LANG=en_US.UTF-8 SHELL=/bin/sh \"$bin\" \"$@\" --db \"$d/ux.db\" --socket \"$d/ux.sock\"' > app.sh\nchmod +x app.sh\nprintf '%s\\n' 'Output demo.gif' 'Set Shell bash' 'Set Width 1600' 'Set Height 1000' 'Set FontSize 16' 'Type \"./app.sh --demo\"' 'Enter' 'Sleep 5s' 'Screenshot demo.png' 'Sleep 500ms' > demo.tape\nsed -e 's/demo.gif/own.gif/' -e 's/--demo/--local/' -e 's/demo.png/own.png/' demo.tape > own.tape\nperl -e 'alarm 60; exec @ARGV' vhs demo.tape >&2\nreal=$(\"$HOME/bin/mabu\" about --json | jq -r '.. | strings | select(endswith(\".db\"))' | head -1); real=${MABUCHII_DB:-$real}\nsqlite3 ux.db \"attach 'file:$real?mode=ro' as o; insert or replace into records select * from o.records where kind in ('theme','binding') or (kind='setting' and json_extract(props_json,'$.category') in ('appearance','navigation','layout','feed','tasks','input','display')); delete from records where kind in ('schedule','hook');\"\nperl -e 'alarm 60; exec @ARGV' vhs own.tape >&2\n[ -s own.png ]\njq -n --arg folder \"$dir\" '{folder: $folder}'"
+        },
+        {
+          "id": "ux-photos",
+          "name": "Photograph each job",
+          "stepKind": "agent",
+          "harness": "claude",
+          "prompt": "You take the pictures for a UX review of Mabuchii, a terminal app. You judge nothing and you change no code.\n\nWhat to look at: {{what}}\n\nThe folder is {{ux-own-look.folder}}. It has a throwaway copy of the app with made-up data and the owner's own theme, settings and keys. Start it only with ./app.sh --local in that folder, and never open the owner's real app or data. own.tape is a working example for vhs: copy it, change the keys, run it with vhs, and each Screenshot line writes a PNG. If a branch or a commit is named above, build it first from a worktree of its own (GOWORK=off GOFLAGS=-trimpath ~/bin/heavy go build -o {{ux-own-look.folder}}/mabu ./cmd/mabu, or the command folder that the repo has); app.sh then uses that program.\n\n1. Write 5 to 8 jobs that a person does on these screens, in everyday words, such as: find the action on the key r. At least one is about searching or filtering, and one about knowing where the focus is.\n2. For each job take a picture before, during and after. Take the important ones again at 100 columns wide, and in a modal when the same thing exists there. Open every picture and make sure that it shows what it should.\n3. Keep vhs runs short, and run independent ones side by side, at most three at once.\n4. Write {{artifactsDir}}/photos.md: each job, the keys, and the full path of each picture. Do not write what you think of them, because the next agent has to see them fresh. Report that file as an artifact."
+        },
+        {
+          "id": "ux-verdict",
+          "name": "Judge the photos with fresh eyes",
+          "stepKind": "agent",
+          "harness": "claude",
+          "prompt": "You are the UX reviewer of Mabuchii. You have fresh eyes: you did not build this and you did not take the pictures. You change no code.\n\n1. Read the owner's rules: mabu record show --kind page --id ux-rules --json. They count more than your own taste. Read {{artifactsDir}}/photos.md for the jobs.\n2. Open each picture as an image. Before you read the keys or any code, write down what your eye hits first. Then try to do the job with the picture alone. Put the picture of before next to the one of after.\n3. Ask every question of the rules for every screen. Do not explain a problem away because the code means well, because a test passes or because it has been like that for long. If you had to search for the thing, that is the finding.\n4. Only then look in the code for the cause of each finding, with file and line. Say when it comes only with the owner's theme or settings.\n5. Write the result to the page: mabu page create --slug ux-look-review --title \"UX look review\" --summary \"the verdict in one line\" --body \"...\", or mabu page update --id ux-look-review when it is there. At the top: how many jobs worked at once, with effort, and not at all. Then the findings, the worst first, each with: the job, what the eye hits instead, the picture (as a link that mabu web url PATH prints), the cause, and the smallest change that repairs it. Then what was fine, one line each, with its picture. Last: what nobody looked at.\n6. If you found nothing, go through the pictures once more as somebody who has never seen the app. If there is still nothing, say so plainly. Never invent a finding."
+        }
+      ]
     }
   ],
   "queues": [
