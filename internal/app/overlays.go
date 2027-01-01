@@ -193,16 +193,12 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	if a.ui.dotStyle() != domain.DotStyleOff {
 		dots := a.dots
 		dotsMatch := !pinned || dots.Owner() == rec.Ref()
-		count := ""
-		if dotsMatch {
-			count = fmt.Sprint(dots.Count())
-			if dots.IsLoading() {
-				count = "…"
-			} else if dots.Error() != "" {
-				count = "!"
-			}
-		} else {
-			count = fmt.Sprint(len(a.dotsForRecord(rec)))
+		// What the strip below holds; subagents with a line of their own are not in it.
+		count := fmt.Sprint(len(a.dotsForRecord(rec)))
+		if dotsMatch && dots.IsLoading() {
+			count = "…"
+		} else if dotsMatch && dots.Error() != "" {
+			count = "!"
 		}
 		dotHints := page.JoinHints(
 			page.Hint("focus", a.actionKey("dot.prev", ","), a.actionKey("dot.next", ".")),

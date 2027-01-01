@@ -24,7 +24,7 @@ var views embed.FS
 var canvases = map[string][]string{
 	"bar":     {"zone"},
 	"outline": {"bar", "marker", "title", "today", "text", "badges", "tags", "cells", "strip", "dots", "hit"},
-	"dock":    {"head", "row"},
+	"dock":    {"head", "row", "subagents"},
 	"modal":   {"head", "list"},
 	"head":    {"text"},
 	"hub":     {"line"},

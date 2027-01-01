@@ -20,5 +20,5 @@
            {"use": "box", "when": "timed", "args": {"pad": [0, 0, 0, 2]}, "children": [{"use": "text", "args": {"prop": "since"}}]},
            {"use": "box", "when": "!timed"},
            {"use": "box"}]},
-         {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "subagents"}}]}]},
+         {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [{"use": "grid", "args": {"tracks": ["*"]}, "children": [{"use": "canvas", "args": {"name": "subagents"}}]}]}]},
          {"use": "canvas", "args": {"name": "row"}}]}]}]}]}}

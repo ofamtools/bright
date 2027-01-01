@@ -53,6 +53,9 @@ type Frame struct {
 	// DrawUnder paints it there.
 	Under     int
 	DrawUnder func(x, y, w int)
+	// Name is the text of the record's name, and NameAt gets the column that it is drawn at.
+	Name   string
+	NameAt *int
 }
 
 // Spot is one place the cursor can be: its record, and what enter does there.
@@ -221,7 +224,8 @@ func (b Bound) Draw(f Frame) int {
 		scr.DrawTruncated(a.X, y, a.W, "! "+b.problem+" · showing "+b.view, pal.Rose, pal.Bg, vt.AttrBold)
 		y++
 	}
-	headMarked, under := false, f.Under
+	headMarked, under, nameX := false, f.Under, a.X+2
+	f.Name, f.NameAt = b.root.Title(), &nameX
 	for _, r := range b.head {
 		if y >= bottom {
 			break
@@ -234,12 +238,12 @@ func (b Bound) Draw(f Frame) int {
 		}
 		y += h
 		if headMarked && under > 0 && y < bottom {
-			f.DrawUnder(a.X+2, y, right-a.X-2)
+			f.DrawUnder(nameX, y, right-nameX)
 			y, under = y+under, 0
 		}
 	}
 	if under > 0 && y < bottom {
-		f.DrawUnder(a.X+2, y, right-a.X-2)
+		f.DrawUnder(nameX, y, right-nameX)
 		y += under
 	}
 	y += f.Inset.Draw(b.root.Ref(), render.Rect{X: a.X, Y: y, W: a.W, H: bottom - y - 5}) + 1
@@ -440,6 +444,9 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 	default:
 		focusAction, bg := chip.BarFocus(scr, x, y, right, pal, bg, f.Actions, r.hasAction(f.Actions.Index))
 		for _, c := range r.cells {
+			if f.NameAt != nil && c.text == f.Name {
+				*f.NameAt = x + c.gap
+			}
 			x = c.draw(scr, x, y, right, pal, bg, focusAction)
 		}
 	}
