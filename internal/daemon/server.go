@@ -120,7 +120,7 @@ func newServer(st *store.Store, sockPath string, m *mux.Multiplexer) *Server {
 		upgradeDone: make(chan error, 1),
 	}
 
-	s.subBoard = newSubagentBoard(s.joinSubagents, func(list []domain.Subagent) {
+	s.subBoard = newSubagentBoard(newSubagentRecords(st.Get, st.List), s.joinSubagents, func(list []domain.Subagent) {
 		s.broadcast(pushEvent{Event: "subagents", Subagents: list, SubagentsJoined: true})
 	})
 	disp.SetSubagentSource(s.subBoard)

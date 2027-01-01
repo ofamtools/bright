@@ -92,3 +92,52 @@ func TestDaemonPushesChildPaneSubagentUntilIdle(t *testing.T) {
 	hook(map[string]any{"hook_event_name": "Stop", "last_assistant_message": "Done.", "background_tasks": []any{}})
 	waitFor("")
 }
+
+// The records that the join keeps follow the changes that it is told of.
+func TestSubagentRecordsReadWhatChanged(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	r := newSubagentRecords(st.Get, st.List)
+	now := time.Now()
+	read := func() (lanes int, turn string) {
+		t.Helper()
+		r.reader(ctx, now)
+		links, err := r.query(ctx, domain.Query{Kind: "lane"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		turns, err := r.query(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": "c"}, Limit: 5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(turns) > 0 {
+			turn = turns[0].ID
+		}
+		return len(links), turn
+	}
+	write := func(kind, id string, props map[string]any) {
+		t.Helper()
+		if _, err := st.Upsert(ctx, kind, id, props); err != nil {
+			t.Fatal(err)
+		}
+		r.changed(domain.Ref{Kind: kind, ID: id})
+	}
+	write("turn", "turn-1", map[string]any{"paneId": "c"})
+	if lanes, turn := read(); lanes != 0 || turn != "turn-1" {
+		t.Fatalf("at first: %d lanes, turn %q", lanes, turn)
+	}
+	write("lane", "lane-1", map[string]any{"orchestratorPaneId": "p", "paneId": "c"})
+	write("turn", "turn-2", map[string]any{"paneId": "c"})
+	if lanes, turn := read(); lanes != 1 || turn != "turn-2" {
+		t.Fatalf("after a new lane and turn: %d lanes, turn %q", lanes, turn)
+	}
+	write("lane", "lane-1", map[string]any{"paneId": ""})
+	write("turn", "turn-2", map[string]any{"archived": true})
+	if lanes, turn := read(); lanes != 0 || turn != "turn-1" {
+		t.Fatalf("after both went: %d lanes, turn %q", lanes, turn)
+	}
+}

@@ -25,6 +25,7 @@ type subagentBoard struct {
 	dirty   chan struct{}
 	quit    chan struct{}
 	ended   chan struct{}
+	records *subagentRecords
 	making  sync.Mutex // one join at a time, so that an older list never follows a newer one
 
 	mu      sync.Mutex
@@ -36,8 +37,8 @@ type subagentBoard struct {
 	timer   *time.Timer
 }
 
-func newSubagentBoard(join func() (subagents.Output, bool), publish func([]domain.Subagent)) *subagentBoard {
-	return &subagentBoard{join: join, publish: publish, stale: true,
+func newSubagentBoard(records *subagentRecords, join func() (subagents.Output, bool), publish func([]domain.Subagent)) *subagentBoard {
+	return &subagentBoard{records: records, join: join, publish: publish, stale: true,
 		dirty: make(chan struct{}, 1)}
 }
 
@@ -99,8 +100,14 @@ func (b *subagentBoard) recordChanged(ref domain.Ref) {
 	switch {
 	case ref.Kind == "pane", ref.Kind == "turn", ref.Kind == "lane",
 		ref.Kind == "setting" && ref.ID == domain.SubagentDoneSecondsSetting:
+		b.records.changed(ref)
 		b.mark()
 	}
+}
+
+// reader gives the records for a join. Only a join, one at a time, may call it.
+func (b *subagentBoard) reader(ctx context.Context, now time.Time) subagents.Records {
+	return b.records.reader(ctx, now)
 }
 
 // panesChanged marks the list if the live panes differ in what it shows of them.
@@ -173,5 +180,5 @@ func (s *Server) joinSubagents() (subagents.Output, bool) {
 	ctx := context.Background()
 	now := time.Now()
 	keep := time.Duration(max(0, s.store.SettingInt(ctx, domain.SubagentDoneSecondsSetting, domain.DefaultSubagentDoneSeconds))) * time.Second
-	return subagents.Collect(subagents.StoredRecords(ctx, s.store.Get, s.store.List), s.mux.List(), s.signals.ListedSubagents(now, keep), now, keep), true
+	return subagents.Collect(s.subBoard.reader(ctx, now), s.mux.List(), s.signals.ListedSubagents(now, keep), now, keep), true
 }
