@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.489",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.488",
+  "summary": "Repairs v0.3.488: Fix CI (80342da5)",
+  "changes": [
+    {
+      "text": "Fix CI (80342da5)",
+      "look": "Page and view motions in the Active Panes dock of Tasks go by the panes that are really in view. Repairs the two tests that failed in CI for v0.3.488."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.488",
   "date": "2027-01-01",
   "summary": "See each agent's active subagents on a line below its name",
