@@ -1,0 +1,427 @@
+{
+  "beforePipelines": [
+    {
+      "kind": "task",
+      "id": "task-01",
+      "props": {
+        "title": "Ship Mabuchii v1 Multiplexer",
+        "status": "in_progress",
+        "priority": "p0",
+        "level": 1,
+        "harness": "claude",
+        "cwd": "{{cwd}}",
+        "starred": true
+      }
+    },
+    {
+      "kind": "task",
+      "id": "task-02",
+      "props": {
+        "title": "Wire Mode-2026 cell-diff renderer",
+        "status": "done",
+        "priority": "p0",
+        "level": 2,
+        "parentId": "task-01",
+        "harness": "claude",
+        "cwd": "{{cwd}}"
+      }
+    },
+    {
+      "kind": "task",
+      "id": "task-03",
+      "props": {
+        "title": "Verify 4 agent harnesses (claude, codex, agy, omp)",
+        "status": "in_progress",
+        "priority": "p0",
+        "level": 2,
+        "parentId": "task-01",
+        "harness": "codex",
+        "cwd": "{{cwd}}"
+      }
+    },
+    {
+      "kind": "task",
+      "id": "task-04",
+      "props": {
+        "title": "Add Emacs minor-mode bindings for PR / Slack / Video / Link",
+        "status": "review",
+        "priority": "p1",
+        "level": 2,
+        "parentId": "task-01",
+        "harness": "antigravity",
+        "cwd": "{{cwd}}"
+      }
+    },
+    {
+      "kind": "task",
+      "id": "task-05",
+      "props": {
+        "title": "7-Step Deterministic TDD Pipeline Rollout",
+        "status": "in_progress",
+        "priority": "p1",
+        "level": 1,
+        "harness": "omp",
+        "cwd": "{{cwd}}"
+      }
+    },
+    {
+      "kind": "task",
+      "id": "task-06",
+      "props": {
+        "title": "Add JSON & Markdown live file watcher",
+        "status": "todo",
+        "priority": "p1",
+        "level": 2,
+        "parentId": "task-05",
+        "harness": "antigravity",
+        "cwd": "{{cwd}}"
+      }
+    },
+    {
+      "kind": "task",
+      "id": "task-07",
+      "props": {
+        "title": "Unify Vim motions into Catalog actions",
+        "status": "in_progress",
+        "priority": "p1",
+        "level": 2,
+        "parentId": "task-05",
+        "harness": "claude",
+        "cwd": "{{cwd}}"
+      }
+    },
+    {
+      "kind": "task",
+      "id": "task-08",
+      "props": {
+        "title": "Tasks drawer outliner editing (o/O/Enter/Backspace)",
+        "status": "in_progress",
+        "priority": "p0",
+        "level": 2,
+        "parentId": "task-05",
+        "harness": "codex",
+        "cwd": "{{cwd}}"
+      }
+    },
+    {
+      "kind": "task",
+      "id": "task-09",
+      "props": {
+        "title": "Agent-authored custom UI pages (ui.page JSON)",
+        "status": "review",
+        "priority": "p1",
+        "level": 2,
+        "parentId": "task-05",
+        "harness": "claude",
+        "cwd": "{{cwd}}"
+      }
+    },
+    {
+      "kind": "task",
+      "id": "task-10",
+      "props": {
+        "title": "Mode-2026 zero-alloc framebuffer & PTY replies",
+        "status": "done",
+        "priority": "p0",
+        "level": 2,
+        "parentId": "task-05",
+        "harness": "antigravity",
+        "cwd": "{{cwd}}"
+      }
+    },
+    {
+      "kind": "turn",
+      "id": "turn-01",
+      "props": {
+        "title": "Wire Mode-2026 framebuffer",
+        "role": "user",
+        "status": "working",
+        "harness": "claude",
+        "taskId": "task-01",
+        "prompt": "Wire the double-buffered framebuffer and coalesced PTY dirty-bit wakeup.",
+        "response": "Step 1: attach VT100 flat cell grid\nStep 2: coalesce 32KB PTY chunks at 60Hz\nStep 3: emit minimal SGR diff wrapped in Mode 2026\nStep 4: benchmark 220x60 frame under 0.03ms (0 B/op)",
+        "unread": true,
+        "pinned": true,
+        "starred": true
+      }
+    },
+    {
+      "kind": "turn",
+      "id": "turn-02",
+      "props": {
+        "title": "Verify CLI/MCP/Keymap parity",
+        "role": "user",
+        "status": "queued",
+        "harness": "codex",
+        "taskId": "task-03",
+        "prompt": "Run parity verification across CLI subcommands, MCP tools/list, and keybindings.",
+        "response": "Queued for codex runner...",
+        "unread": true
+      }
+    },
+    {
+      "kind": "turn",
+      "id": "turn-03",
+      "props": {
+        "title": "Implement stackable minor modes",
+        "role": "agent",
+        "status": "done",
+        "harness": "antigravity",
+        "taskId": "task-04",
+        "prompt": "Implement stackable Emacs minor modes for PR, Slack, Video, and Link elements.",
+        "response": "Added minor.pr, minor.slack_message, minor.video, minor.link with single-key contextual actions, Inspector top actions, and footer hints.",
+        "unread": false
+      }
+    },
+    {
+      "kind": "turn",
+      "id": "turn-04",
+      "props": {
+        "title": "Repaint theme colours immediately",
+        "role": "user",
+        "status": "answered",
+        "harness": "omp",
+        "taskId": "task-05",
+        "prompt": "Editing a theme colour in Config should repaint the running app immediately.",
+        "response": "Theme records are subscribed via store.Subscribe; any commit reloads active tokens and marks the screen dirty.",
+        "unread": false
+      }
+    }
+  ],
+  "afterPipelines": [
+    {
+      "kind": "pr",
+      "id": "pr-142",
+      "props": {
+        "title": "feat(render): Mode 2026 synchronized cell diffing",
+        "repo": "ofamtools/mabuchii",
+        "number": 142,
+        "branch": "feat/sync-cell-diff",
+        "status": "open",
+        "checks": "passing",
+        "url": "https://github.com/ofamtools/mabuchii/pull/142",
+        "taskId": "task-01"
+      }
+    },
+    {
+      "kind": "pr",
+      "id": "pr-145",
+      "props": {
+        "title": "feat(keymap): Emacs minor-mode binding stack",
+        "repo": "ofamtools/mabuchii",
+        "number": 145,
+        "branch": "feat/minor-modes",
+        "status": "approved",
+        "checks": "passing",
+        "url": "https://github.com/ofamtools/mabuchii/pull/145",
+        "taskId": "task-04"
+      }
+    },
+    {
+      "kind": "slack_message",
+      "id": "slk-801",
+      "props": {
+        "title": "Can we support omp and antigravity alongside claude and codex?",
+        "channel": "#agent-ops",
+        "author": "@alex",
+        "body": "We want to run claude, codex, agy, and omp simultaneously on one screen without switching tabs.",
+        "status": "open",
+        "unread": true,
+        "url": "https://slack.example.com/archives/C01/p1734730001"
+      }
+    },
+    {
+      "kind": "video",
+      "id": "vid-01",
+      "props": {
+        "title": "mabuchii-demo-60fps-capture.mp4",
+        "path": "~/Movies/mabuchii-demo-60fps-capture.mp4",
+        "duration": "02:14",
+        "resolution": "3456x2234",
+        "status": "raw"
+      }
+    },
+    {
+      "kind": "link",
+      "id": "lnk-01",
+      "props": {
+        "title": "Synchronized Output Spec (DEC Mode 2026)",
+        "url": "https://gist.github.com/christianparpart/d8a62cc1ab659194337d73e399004036",
+        "topic": "terminal-performance",
+        "status": "saved",
+        "taskId": "task-01",
+        "paneId": "pane-shell"
+      }
+    },
+    {
+      "kind": "document",
+      "id": "doc-arch",
+      "props": {
+        "title": "Design Principles & DB Schema",
+        "path": "docs/design-principles-and-architecture.md",
+        "format": "md",
+        "status": "final",
+        "taskId": "task-01",
+        "paneId": "pane-shell"
+      }
+    },
+    {
+      "kind": "document",
+      "id": "doc-state",
+      "props": {
+        "title": "State, Focus & Motion Mechanics",
+        "path": "docs/state-focus-and-motions.md",
+        "format": "md",
+        "status": "final",
+        "taskId": "task-01",
+        "paneId": "pane-shell"
+      }
+    },
+    {
+      "kind": "snippet",
+      "id": "snp-diff",
+      "props": {
+        "title": "[go] Mode-2026 zero-alloc diff flush",
+        "language": "go",
+        "code": "s.buf.WriteString(\"\\\\x1b[?2026h\\\\x1b[?25l\")\n// emit only changed cells\ns.buf.WriteString(\"\\\\x1b[?2026l\")",
+        "taskId": "task-01",
+        "paneId": "pane-shell"
+      }
+    },
+    {
+      "kind": "question",
+      "id": "qst-agent-01",
+      "props": {
+        "title": "Should pr.approve run `gh pr review --approve` immediately or ask for confirmation first?",
+        "details": "Approving immediately saves a keypress when triaging small PRs; a confirmation dialog adds a safety check before posting to GitHub.",
+        "direction": "from_agent",
+        "status": "open",
+        "choices": [
+          "Run immediately via gh CLI",
+          "Prompt confirm dialog first"
+        ],
+        "recommended": "Run immediately via gh CLI",
+        "groupId": "grp-pr-workflow",
+        "groupTitle": "PR Review & Approval Workflow",
+        "taskId": "task-01",
+        "paneId": "pane-shell"
+      }
+    },
+    {
+      "kind": "question",
+      "id": "qst-agent-02",
+      "props": {
+        "title": "After approving a PR, should Mabuchii automatically mark linked tasks as done or keep them in review?",
+        "details": "Keeping tasks in review waits for CI merge; marking done immediately closes the loop right from the PR action.",
+        "direction": "from_agent",
+        "status": "open",
+        "choices": [
+          "Keep in review until merged",
+          "Mark linked tasks done immediately"
+        ],
+        "recommended": "Keep in review until merged",
+        "groupId": "grp-pr-workflow",
+        "groupTitle": "PR Review & Approval Workflow",
+        "taskId": "task-01",
+        "paneId": "pane-shell"
+      }
+    },
+    {
+      "kind": "question",
+      "id": "qst-agent-03",
+      "props": {
+        "title": "Any default review comment template or checklist items to include when approving PRs?",
+        "details": "Leave blank to approve without a body, or enter a short template / checklist note.",
+        "direction": "from_agent",
+        "status": "open",
+        "groupId": "grp-pr-workflow",
+        "groupTitle": "PR Review & Approval Workflow",
+        "taskId": "task-01",
+        "paneId": "pane-shell"
+      }
+    },
+    {
+      "kind": "question",
+      "id": "qst-user-01",
+      "props": {
+        "title": "How fast is the 220x60 cell framebuffer diff?",
+        "direction": "from_user",
+        "status": "answered",
+        "answer": "29.6 microseconds per frame (0 B/op, 0 allocs/op) on Apple M1 Max.",
+        "taskId": "task-01"
+      }
+    },
+    {
+      "kind": "schedule",
+      "id": "sched-pr-watch",
+      "props": {
+        "title": "PR Checks & Review Loop (every 10m)",
+        "enabled": false,
+        "everySeconds": 600,
+        "maxRuns": 0,
+        "runCount": 0,
+        "action": "pane.spawn",
+        "harness": "claude",
+        "prompt": "Check open PRs for task-01, summarize any failing CI checks, and report back.",
+        "taskId": "task-01"
+      }
+    },
+    {
+      "kind": "schedule",
+      "id": "sched-standup",
+      "props": {
+        "title": "Hourly Focus Check-In Reminder",
+        "enabled": false,
+        "everySeconds": 3600,
+        "maxRuns": 0,
+        "runCount": 0,
+        "action": "question.ask",
+        "args": {
+          "title": "Hourly check-in: are all active agents still aligned with top priority?",
+          "direction": "from_agent"
+        },
+        "taskId": "task-01"
+      }
+    },
+    {
+      "kind": "project",
+      "id": "proj-mabuchii",
+      "props": {
+        "title": "Mabuchii Core",
+        "icon": "✦",
+        "color": "violet",
+        "themeId": "obsidian",
+        "status": "active",
+        "description": "Core TUI runtime, data-first graph, and agent workflows."
+      }
+    },
+    {
+      "kind": "project",
+      "id": "proj-tui-perf",
+      "props": {
+        "title": "60fps Rendering",
+        "icon": "⚡",
+        "color": "emerald",
+        "themeId": "emerald",
+        "status": "active",
+        "description": "Zero-alloc framebuffer diffing and synchronized terminal output."
+      }
+    }
+  ],
+  "relations": [
+    {"fromKind": "task", "fromId": "task-01", "edge": "in_project", "toKind": "project", "toId": "proj-mabuchii"},
+    {"fromKind": "task", "fromId": "task-04", "edge": "in_project", "toKind": "project", "toId": "proj-mabuchii"},
+    {"fromKind": "task", "fromId": "task-05", "edge": "in_project", "toKind": "project", "toId": "proj-mabuchii"},
+    {"fromKind": "link", "fromId": "lnk-01", "edge": "in_project", "toKind": "project", "toId": "proj-mabuchii"},
+    {"fromKind": "link", "fromId": "lnk-01", "edge": "in_project", "toKind": "project", "toId": "proj-tui-perf"},
+    {"fromKind": "document", "fromId": "doc-arch", "edge": "in_project", "toKind": "project", "toId": "proj-mabuchii"},
+    {"fromKind": "document", "fromId": "doc-state", "edge": "in_project", "toKind": "project", "toId": "proj-mabuchii"},
+    {"fromKind": "snippet", "fromId": "snp-diff", "edge": "in_project", "toKind": "project", "toId": "proj-tui-perf"},
+    {"fromKind": "task", "fromId": "task-01", "edge": "tracks", "toKind": "pr", "toId": "pr-142"},
+    {"fromKind": "task", "fromId": "task-01", "edge": "has_artifact", "toKind": "document", "toId": "doc-arch"},
+    {"fromKind": "task", "fromId": "task-01", "edge": "has_artifact", "toKind": "snippet", "toId": "snp-diff"},
+    {"fromKind": "task", "fromId": "task-01", "edge": "asks", "toKind": "question", "toId": "qst-agent-01"},
+    {"fromKind": "task", "fromId": "task-04", "edge": "tracks", "toKind": "pr", "toId": "pr-145"},
+    {"fromKind": "task", "fromId": "task-01", "edge": "references", "toKind": "link", "toId": "lnk-01"}
+  ]
+}

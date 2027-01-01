@@ -1,0 +1,108 @@
+{
+  "records": [
+    {
+      "kind": "queue",
+      "id": "queue-idle",
+      "props": {
+        "title": "Idle Work Queue",
+        "description": "Pulls open checklists and checklist items tagged #idle or #queue:idle once keyboard and mouse have been idle for 30 minutes, checking every minute until work finishes.",
+        "queueKind": "tag_work",
+        "matchTags": ["idle", "queue:idle"],
+        "sourceKinds": ["checklist", "checklist_item"],
+        "requireIdle": true,
+        "idleAfterSec": 1800,
+        "checkEverySec": 60,
+        "maxActiveAgents": 0,
+        "maxCPUPct": 0,
+        "maxMemPct": 0,
+        "minFreeDiskGB": 0,
+        "pullBatchSize": 1,
+        "includeSubitems": true,
+        "planningFirst": true,
+        "held": false,
+        "starts": "at_once",
+        "page": {
+          "entry": "Item",
+          "groups": {
+            "taken": "Working on",
+            "next": "Queued (#idle)",
+            "waits_for_you": "Needs you",
+            "given_back": "Returned"
+          }
+        }
+      }
+    },
+    {
+      "kind": "queue",
+      "id": "queue-ready",
+      "props": {
+        "title": "Ready Work Queue",
+        "description": "Continuously pulls open checklists and checklist items tagged #ready or #queue:ready whenever agent slots are open and host resources are healthy.",
+        "queueKind": "tag_work",
+        "matchTags": ["ready", "queue:ready"],
+        "sourceKinds": ["checklist", "checklist_item"],
+        "requireIdle": false,
+        "idleAfterSec": 0,
+        "checkEverySec": 60,
+        "maxActiveAgents": 0,
+        "maxCPUPct": 0,
+        "maxMemPct": 0,
+        "minFreeDiskGB": 0,
+        "pullBatchSize": 1,
+        "includeSubitems": true,
+        "planningFirst": true,
+        "held": false,
+        "starts": "at_once",
+        "page": {
+          "entry": "Item",
+          "groups": {
+            "taken": "Working on",
+            "next": "Queued (#ready)",
+            "waits_for_you": "Needs you",
+            "given_back": "Returned"
+          }
+        }
+      }
+    },
+    {
+      "kind": "tag",
+      "id": "tag-idle",
+      "props": {
+        "name": "idle",
+        "title": "idle",
+        "color": "violet",
+        "description": "Route open work into the Idle Work Queue (runs after 30m idle)"
+      }
+    },
+    {
+      "kind": "tag",
+      "id": "tag-queue-idle",
+      "props": {
+        "name": "queue:idle",
+        "title": "queue:idle",
+        "color": "violet",
+        "description": "Route open work into the Idle Work Queue (runs after 30m idle)"
+      }
+    },
+    {
+      "kind": "tag",
+      "id": "tag-ready",
+      "props": {
+        "name": "ready",
+        "title": "ready",
+        "color": "emerald",
+        "description": "Route open work into the Ready Work Queue (pulls whenever slots and host load allow)"
+      }
+    },
+    {
+      "kind": "tag",
+      "id": "tag-queue-ready",
+      "props": {
+        "name": "queue:ready",
+        "title": "queue:ready",
+        "color": "emerald",
+        "description": "Route open work into the Ready Work Queue (pulls whenever slots and host load allow)"
+      }
+    }
+  ]
+}
