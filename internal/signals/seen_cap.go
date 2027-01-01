@@ -3,6 +3,7 @@ package signals
 import (
 	"context"
 	"strings"
+	"time"
 )
 
 const (
@@ -118,8 +119,11 @@ func (e *Extractor) SeenCount() int {
 	return n
 }
 
-// PrunePanes evicts per-pane state for any pane ID not present in live.
-func (e *Extractor) PrunePanes(live map[string]struct{}) {
+// PrunePanes evicts per-pane state for any pane ID not present in live. The time of a hook stays
+// for hookGrace: the list of panes may be older than the hook of a pane that was just opened, and
+// without that time the screen would undo the status that the hook gave.
+func (e *Extractor) PrunePanes(live map[string]struct{}, hookGrace time.Duration) {
+	now := e.now()
 	e.mu.Lock()
 	for rk := range e.recent {
 		paneID, _, _ := strings.Cut(rk, "\x00")
@@ -127,8 +131,8 @@ func (e *Extractor) PrunePanes(live map[string]struct{}) {
 			delete(e.recent, rk)
 		}
 	}
-	for paneID := range e.lastHook {
-		if _, ok := live[paneID]; !ok {
+	for paneID, at := range e.lastHook {
+		if _, ok := live[paneID]; !ok && now.Sub(at) > hookGrace {
 			delete(e.lastHook, paneID)
 		}
 	}

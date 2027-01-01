@@ -82,7 +82,11 @@ func TestMemoryBoundsPrunePanes(t *testing.T) {
 		"pane-000": {},
 		"pane-001": {},
 	}
-	ex.PrunePanes(live)
+	ex.PrunePanes(live, time.Hour)
+	if !ex.HasRecentHook("pane-150", time.Hour) {
+		t.Fatal("PrunePanes dropped a hook that still holds its status against the screen")
+	}
+	ex.PrunePanes(live, 0)
 	settler.PrunePanes(live)
 
 	ex.mu.Lock()

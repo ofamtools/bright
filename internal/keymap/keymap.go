@@ -2,6 +2,7 @@ package keymap
 
 import (
 	"encoding/json"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -195,6 +196,7 @@ type Resolver struct {
 	activeCache [8]activeEntry
 	activeCount int
 	activeNext  int
+	all         []Binding // every binding; Reload makes a new list and nothing changes one
 }
 
 // NewResolver constructs a Resolver seeded directly from the data-driven Catalog
@@ -305,7 +307,9 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 	r.activeCount, r.activeNext = 0, 0
 	r.cacheMu.Unlock()
 	hadTraits := r.hasTraits
-	r.hasTraits = len(r.traits.AllBindings()) > 0
+	traits := r.traits.AllBindings()
+	r.hasTraits = len(traits) > 0
+	r.all = append(fromLibBindings(r.core.AllBindings()), fromLibBindings(traits)...)
 	if !hadTraits && r.hasTraits {
 		if pend := r.core.Pending(); pend != "" {
 			r.pending = strings.Fields(pend)
@@ -521,11 +525,14 @@ func (r *Resolver) activeMergedLocked(facts domain.Facts) []Binding {
 func (r *Resolver) AllBindings() []Binding {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	out := fromLibBindings(r.core.AllBindings())
-	if r.hasTraits {
-		out = append(out, fromLibBindings(r.traits.AllBindings())...)
-	}
-	return out
+	return slices.Clone(r.all)
+}
+
+// EachBinding goes through every binding without a copy of the list, for what a frame asks.
+func (r *Resolver) EachBinding() iter.Seq[Binding] {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return slices.Values(r.all)
 }
 
 func (r *Resolver) CompactKey(key string) string { return okeymap.CompactKey(key) }

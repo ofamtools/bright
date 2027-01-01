@@ -82,6 +82,10 @@ func TestDaemonHookTakesPrecedenceOverNoisyVTSnapshot(t *testing.T) {
 		t.Fatalf("unexpected hook result: %+v", res)
 	}
 
+	// The daemon tidies up what it holds of panes that it does not run (it does so all the time).
+	// This pane is not in its list, as one that was just opened or closed.
+	srv.scanLiveSubagentsOnce(ctx)
+
 	// 2. Subsequent noisy VT state-change callback fires with prompt chrome & ANSI garbage.
 	noisyVT := "\x1b[90m──────────────────────────────\x1b[0m\n" +
 		"❯ \n" +

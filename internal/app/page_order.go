@@ -519,7 +519,7 @@ func (a *App) takenNumbers() map[string]bool {
 	for n := 1; n <= 9; n++ {
 		taken[strconv.Itoa(n)] = true
 	}
-	for _, b := range a.keymap.AllBindings() {
+	for b := range a.keymap.EachBinding() {
 		if n, ok := strings.CutPrefix(b.Key, "g "); ok && a.numberOf(b) == n {
 			delete(taken, n)
 		}

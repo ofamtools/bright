@@ -160,7 +160,7 @@ func (s *Server) pruneSignalPanes(panes []mux.PaneInfo) {
 		live[p.ID] = struct{}{}
 	}
 	if s.signals != nil {
-		s.signals.PrunePanes(live)
+		s.signals.PrunePanes(live, recentHook)
 	}
 	if s.settler != nil {
 		s.settler.PrunePanes(live)

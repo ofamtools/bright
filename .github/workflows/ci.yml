@@ -15,7 +15,8 @@ env:
   GOWORK: "off"
   GOFLAGS: "-trimpath"
   MABUCHII_NO_EXEC: "1"
-  APP_PARTS: 4 # as many as the parts of the job app
+  APP_PARTS: 5 # as many as the parts of the job app
+  ALONE: scripts/timing-tests.txt # what measures the clock is the last part, as in gate.sh
 
 jobs:
   # internal/app takes longer than all other packages, so its tests run in jobs of their own.
@@ -25,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3]
+        part: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
