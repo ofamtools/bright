@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.492",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.489",
+  "summary": "Repairs v0.3.489: Fix CI (34eeb1d1)",
+  "changes": [
+    {
+      "text": "Fix CI (34eeb1d1)",
+      "look": "A finished turn no longer goes back to working when its pane was just opened or closed. Frames do less work, and CI runs the speed tests alone."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.491",
   "date": "2027-01-01",
   "summary": "Sync & retire built-in bindings and modes via seeded content marks",
