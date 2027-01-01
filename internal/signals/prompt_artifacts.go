@@ -460,74 +460,18 @@ func (e *Extractor) taskChainProjectIDs(ctx context.Context, startTaskID string)
 	return nil
 }
 
+// projectLookup is the lookup of the store, except that a projectId also counts when its project
+// has no record yet.
 func (e *Extractor) projectLookup(ctx context.Context) domain.ProjectLookup {
-	return domain.ProjectLookup{
-		Project: func(id string) (domain.Record, bool) {
-			if strings.TrimSpace(id) == "" {
-				return domain.Record{}, false
-			}
-			if p, err := e.store.Get(ctx, domain.Ref{Kind: "project", ID: id}); err == nil {
-				return p, true
-			}
-			// Allow lightweight references to projectId strings even if the project record
-			// wasn't explicitly created first.
-			return domain.Record{Kind: "project", ID: id}, true
-		},
-		Record: func(r domain.Ref) (domain.Record, bool) {
-			got, err := e.store.Get(ctx, r)
-			return got, err == nil
-		},
-		InProject: func(r domain.Ref) []domain.Record {
-			rels, err := e.store.Related(ctx, r, "")
-			if err != nil {
-				return nil
-			}
-			var out []domain.Record
-			seen := map[string]bool{}
-			for _, rel := range rels {
-				if rel.Edge != "in_project" && rel.Edge != "projectId" {
-					continue
-				}
-				other := rel.To
-				if other == r {
-					other = rel.From
-				}
-				if other.Kind != "project" || seen[other.ID] {
-					continue
-				}
-				seen[other.ID] = true
-				if p, perr := e.store.Get(ctx, other); perr == nil {
-					out = append(out, p)
-				} else {
-					out = append(out, domain.Record{Kind: "project", ID: other.ID})
-				}
-			}
-			sort.SliceStable(out, func(i, j int) bool {
-				return strings.ToLower(out[i].Title()) < strings.ToLower(out[j].Title())
-			})
-			return out
-		},
-		TaskLinks: func(r domain.Ref) []string {
-			rels, err := e.store.Related(ctx, r, "")
-			if err != nil {
-				return nil
-			}
-			var ids []string
-			for _, rel := range rels {
-				switch rel.Edge {
-				case "has_artifact", "references", "tracks", "asks", "relates_to", "taskId", "works_on", "claims", "attached_to", "promoted_from":
-					other := rel.To
-					if other == r {
-						other = rel.From
-					}
-					if other.Kind == "task" && other.ID != "" && !slices.Contains(ids, other.ID) {
-						ids = append(ids, other.ID)
-					}
-				}
-			}
-			return ids
-		},
+	lookup := e.store.ProjectLookup(ctx)
+	stored := lookup.Project
+	lookup.Project = func(id string) (domain.Record, bool) {
+		if p, ok := stored(id); ok {
+			return p, true
+		}
+		return domain.Record{Kind: "project", ID: id}, strings.TrimSpace(id) != ""
 	}
+	return lookup
 }
 
 func (e *Extractor) recordSupportsProjectIDProp(ctx context.Context, rec domain.Record) bool {
