@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.487",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.484",
+  "summary": "Repairs v0.3.484: Finished Claude subagents no longer stay listed as running",
+  "changes": [
+    {
+      "text": "Finished Claude subagents no longer stay listed as running",
+      "look": "Subagents that finished leave the dots and `mabu subagent list`. One that gets more work by message shows as running again under its old name."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.486",
   "date": "2027-01-01",
   "repairOf": "v0.3.485",
