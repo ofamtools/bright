@@ -21,8 +21,8 @@ func (a *App) mouseMode() actionbar.Mode {
 
 func (a *App) mouseHoverWanted() bool {
 	return a.ui.mouseSettingEnabled() &&
-		a.mouseMode() != actionbar.ModeOff &&
-		a.ui.settingBool(domain.MouseHoverSetting, true)
+		a.ui.settingBool(domain.MouseHoverSetting, true) &&
+		(a.mouseMode() != actionbar.ModeOff || a.contextMenuOpen())
 }
 
 func (a *App) drawMouseBottomBar(x, y, sw int, pal render.Palette, facts domain.Facts) bool {
@@ -60,7 +60,7 @@ func (a *App) drawMouseBottomBar(x, y, sw int, pal render.Palette, facts domain.
 func (a *App) clickMouseActionBarHit(z render.HitZone) bool {
 	switch z.Kind {
 	case actionbar.HitKindMenu:
-		a.openContextualActionsMenu(a.currentFacts())
+		a.openRowContextMenu(-1, -1)
 		return true
 	case actionbar.HitKindModeToggle:
 		a.toggleMouseMode()

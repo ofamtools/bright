@@ -10,4 +10,10 @@ const (
 	AgentContextWarnPctSetting = "ui.agent_context_warn_pct"
 	AgentContextCritPctSetting = "ui.agent_context_crit_pct"
 	AgentContextPollSecSetting = "ui.agent_context_poll_sec"
+
+	RowMenuBadgeSetting             = "ui.row_menu_badge"
+	ContextMenuStyleSetting         = "ui.context_menu_style"
+	ContextMenuColsSetting          = "ui.context_menu_cols"
+	ContextMenuTileWidthSetting     = "ui.context_menu_tile_width"
+	ContextMenuInspectorSideSetting = "ui.context_menu_inspector_side"
 )

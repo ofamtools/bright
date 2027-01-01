@@ -49,6 +49,9 @@ func (a *App) handleKey(k keymap.Key) {
 		a.handleMouse(k)
 		return
 	}
+	if a.handleContextMenuKey(k) {
+		return
+	}
 	if a.strayKey(k) {
 		return
 	}

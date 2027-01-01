@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dashboard/sheet"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
 )
@@ -33,6 +34,10 @@ func (a *App) handleMouse(k keymap.Key) {
 	switch ev.Kind {
 	case keymap.MouseRelease:
 		if k.Name == "mouse:motion" {
+			if a.contextMenuOpen() {
+				a.handleContextMenuHover(ev.X, ev.Y)
+				return
+			}
 			if a.sideTabs.Dragging() {
 				a.pullSideRow(ev.X, ev.Y)
 			}
@@ -45,17 +50,44 @@ func (a *App) handleMouse(k keymap.Key) {
 		}
 		return
 	case keymap.MouseWheelUp:
+		if a.handleContextMenuWheel(-1) {
+			return
+		}
 		a.handleMouseWheel(ev.X, ev.Y, -3)
 		return
 	case keymap.MouseWheelDown:
+		if a.handleContextMenuWheel(1) {
+			return
+		}
 		a.handleMouseWheel(ev.X, ev.Y, 3)
 		return
 	case keymap.MousePress:
+		if ev.Button == 2 {
+			a.handleRightClick(ev.X, ev.Y)
+			return
+		}
 		if ev.Button != 0 {
+			return
+		}
+		if a.handleContextMenuClick(ev.X, ev.Y) {
 			return
 		}
 		a.handleLeftClick(ev.X, ev.Y)
 	}
+}
+
+func (a *App) handleRightClick(x, y int) {
+	if a.contextMenuOpen() {
+		a.closeContextMenu()
+	}
+	// Focus any row under the pointer before opening the contextual menu.
+	for _, z := range a.screen.HitsAt(x, y) {
+		if z.Scope == "page" && (z.Kind == sheet.ZoneRow || z.Kind == sheet.ZoneRowMenu) {
+			a.tellShown(page.Click{Kind: z.Kind, ID: z.ID, Index: z.Index, X: x, Y: y})
+			break
+		}
+	}
+	a.openRowContextMenu(x, y)
 }
 
 func (a *App) handleMouseHover(x, y int) {
@@ -96,6 +128,11 @@ func (a *App) handleLeftClick(x, y int) {
 			return
 		}
 		if z.Scope == "shell" && a.clickMouseActionBarHit(z) {
+			return
+		}
+		if !a.ui.hasOverlay() && z.Scope == "page" && z.Kind == sheet.ZoneRowMenu {
+			a.tellShown(page.Click{Kind: z.Kind, ID: z.ID, Index: z.Index, X: x, Y: y})
+			a.openRowContextMenu(x, y)
 			return
 		}
 	}

@@ -26,6 +26,7 @@ type View struct {
 	CodedFormsEnabled bool               // opt-out: ui.dashboard_omni_coded_forms
 	CodedSession      *codeform.Session  // active inline coded form below single-line composer
 	Expandable        bool               // opt-out: ui.dashboard_expanded_card
+	RowMenuBadge      bool               // opt-out: ui.row_menu_badge
 	Update            page.PendingUpdate // cached pending update snapshot
 	UpdateExpanded    bool               // inline expanded per-release details card under Update row
 	Places            map[string]Place   // where the owner is in each list

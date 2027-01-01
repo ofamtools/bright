@@ -117,6 +117,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	}
 	p.expandEnabled = p.expandedCardEnabled(s)
 	p.view.Expandable = p.expandEnabled
+	p.view.RowMenuBadge = s.Flag(domain.RowMenuBadgeSetting, true)
 	if !p.expandEnabled {
 		p.closeExpandedCard()
 	}
@@ -636,7 +637,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	if isCodedZone {
 		return p.codedFormClick(in, s)
 	}
-	if in.Kind == sheet.ZoneRow || in.Kind == sheet.ZoneTick || in.Kind == sheet.ZoneFold {
+	if in.Kind == sheet.ZoneRow || in.Kind == sheet.ZoneTick || in.Kind == sheet.ZoneFold || in.Kind == sheet.ZoneRowMenu {
 		if at, ok := p.view.SectionOf(in.ID); ok {
 			p.moveTo(sheet.Stop{Section: at, Row: in.Index})
 		}

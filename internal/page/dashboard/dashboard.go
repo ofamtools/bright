@@ -79,7 +79,7 @@ func Spec() page.Spec {
 func newPage() *Page {
 	return (&Page{
 		view: sheet.View{
-			BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, ShowComposer: true, ComposerLines: 4, CodedFormsEnabled: true, Expandable: true,
+			BigDigits: true, ShowActiveFlows: true, ShowUpdateBadge: true, ShowComposer: true, ComposerLines: 4, CodedFormsEnabled: true, Expandable: true, RowMenuBadge: true,
 			ActiveFlowsMax: 4, Places: map[string]sheet.Place{}, Section: board.Agents,
 		},
 		unfolded:      map[string]bool{},

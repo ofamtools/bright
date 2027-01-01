@@ -92,16 +92,16 @@ func TestMouseModesHoverDotsButtonsMenuAndContextMeter(t *testing.T) {
 		t.Fatalf("expected buttons mode indicator on bottom bar: %q", bottomBtns)
 	}
 
-	// 4. Clicking ··· opens the vast contextual Actions Menu picker.
+	// 4. Clicking ··· opens the rich multi-column Context Menu with live hover Inspector.
 	// Re-query the hit zone after step 3's status toast shifted the bottom bar right.
 	menuZone = findHitZone(t, a, "shell", actionbar.HitKindMenu, "menu", -1)
 	clickHitCenter(a, menuZone)
-	if !a.ui.hasOverlay() {
-		t.Fatalf("clicking ··· did not open contextual Actions Menu overlay")
+	if !a.contextMenuOpen() {
+		t.Fatalf("clicking ··· did not open Context Menu popover")
 	}
 
-	// 5. Opt-out ui.mouse_mode=off disables SGR 1003h hover tracking cleanly.
-	a.over.dismissOverlayOnMouse()
+	// 5. Opt-out ui.mouse_mode=off disables SGR 1003h hover tracking cleanly once menu closes.
+	a.closeContextMenu()
 	if _, err := a.store.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.MouseModeSetting}, "value", "off"); err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,46 @@
+{
+  "settings": {
+    "ui.row_menu_badge": {
+      "category": "layout",
+      "description": "Show a clickable ··· badge pill on Dashboard rows so you can pop up a right-click-style multi-column Context Menu with live hover Inspector without right-clicking. Off: hides the row ··· badge.",
+      "pages": ["dashboard"],
+      "title": "Row Context Menu ··· Badge",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.context_menu_style": {
+      "category": "input",
+      "description": "Action grid style inside the popped-up ··· Context Menu: tiles (compact 2-character colored tiles in a multi-column grid with live hover Inspector) or buttons (multi-column labeled action buttons with live hover Inspector).",
+      "options": ["tiles", "buttons"],
+      "title": "Context Menu Grid Style",
+      "value": "tiles",
+      "valueType": "enum"
+    },
+    "ui.context_menu_cols": {
+      "category": "layout",
+      "description": "Number of columns in the compact tile grid of the popped-up ··· Context Menu, from 2 to 8.",
+      "min": 2,
+      "max": 8,
+      "title": "Context Menu Tile Columns",
+      "value": 6,
+      "valueType": "int"
+    },
+    "ui.context_menu_tile_width": {
+      "category": "layout",
+      "description": "Inner character width of each compact colored action tile in the ··· Context Menu (1 to 4; default 2 characters wide for comfortable mouse targeting).",
+      "min": 1,
+      "max": 4,
+      "title": "Context Menu Tile Width",
+      "value": 2,
+      "valueType": "int"
+    },
+    "ui.context_menu_inspector_side": {
+      "category": "layout",
+      "description": "Which side of the ··· Context Menu shows the Dashboard-style live hover Inspector panel explaining what the hovered tile will do: right or left.",
+      "options": ["right", "left"],
+      "title": "Context Menu Inspector Side",
+      "value": "right",
+      "valueType": "enum"
+    }
+  }
+}

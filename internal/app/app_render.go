@@ -215,6 +215,7 @@ func (a *App) renderFrame(w io.Writer, timing *frameTiming) {
 		a.drawOverlay(render.Rect{X: 0, Y: bodyY, W: sw, H: bodyH}, pal, facts)
 	}
 	a.drawInputPrefixPopup(sw, sh, pal)
+	a.drawContextMenu(sw, sh, pal)
 
 	// 3b. Resolve single terminal size owner per paneID, blit clipped VT frames,
 	// and draw visible-only locked overlays over secondary viewports.
