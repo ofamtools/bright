@@ -41,6 +41,7 @@
                {"use": "text", "when": "doneHint", "args": {"prop": "doneHint", "tone": "muted"}}]}]},
            {"use": "box", "args": {"pad": [0, 2, 0, 2]}, "children": [
              {"use": "box", "args": {"hit": "row", "fill": {"focused && live": "focusBg"}, "traits": ["record"]}, "children": [
+               {"use": "stack", "children": [
                {"use": "grid", "args": {"tracks": [1, 2, "*", 1]}, "children": [
                  {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus"}},
                  {"use": "star"},
@@ -56,7 +57,13 @@
                    {"use": "text", "args": {"prop": {"width>=118": "files", "": "filesShort"}}},
                    {"use": "text", "args": {"prop": "overlap", "tone": "orange"}},
                    {"use": "text", "args": {"prop": "age"}}]},
-                 {"use": "box"}]}]}]}]}]}]},
+                 {"use": "box"}]},
+               {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                 {"use": "grid", "args": {"tracks": [1, 2, "*", 1]}, "children": [
+                   {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus"}},
+                   {"use": "box"},
+                   {"use": "canvas", "args": {"name": "subagents"}},
+                   {"use": "box"}]}]}]}]}]}]}]}]},
      {"use": "box", "when": "!rows.empty", "args": {"pad": [1, 3, 0, 5]}, "children": [
        {"use": "rows", "args": {"tracks": ["*", 1]}, "children": [
          {"use": "stack", "each": "focused:rows", "children": [

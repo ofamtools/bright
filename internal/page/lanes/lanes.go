@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"github.com/mattn/go-runewidth"
 	"maps"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
@@ -56,7 +58,11 @@ func newPage() *Page {
 	p.host = declarative.New(declarative.Spec{
 		View: viewRaw, Arrange: presenter.NewList, MinW: 30, MinH: 10, Chrome: chromeRows, Margin: true,
 		Read: p.readLanes, Do: noop,
-		Painters: map[string]declarative.Painter{"lane_dots": func(at declarative.Place) {
+		Painters: map[string]declarative.Painter{"subagents": func(at declarative.Place) {
+			if pid := strings.TrimSpace(p.host.Record(at.Line).StringProp("paneId")); pid != "" {
+				dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, page.PaneRef(pid), at.Back, at.Canvas.Palette, at.Snapshot)
+			}
+		}, "lane_dots": func(at declarative.Place) {
 			rec := p.host.Record(at.Line)
 			page.DrawRightDots(at.Canvas.Screen, at.Rect.X+12, at.Rect.X+at.Rect.W, at.Rect.Y, rec, at.Back, at.Canvas.Palette, at.Snapshot)
 		}},
@@ -477,6 +483,11 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 		if hasDoc {
 			height = 2
 		}
+		sub := 0
+		if pid := strings.TrimSpace(lr.lane.StringProp("paneId")); pid != "" {
+			sub = dotstrip.SubagentRows(page.PaneRef(pid), s)
+		}
+		height += sub
 		rowIdx, row := i, lr
 		lines[i] = declarative.Line{
 			Key: row.lane.ID, Height: height, Record: row.lane,
@@ -489,12 +500,14 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 					declarative.Flag("starred", starred),
 					declarative.Flag("hasChildren", row.hasChildren),
 					declarative.Flag("hasDossier", hasDoc),
+					declarative.Flag("hasSubagents", sub > 0),
 					declarative.Flag("hasDossierBody", dossierBody != ""),
 					{Name: "dossierIndent", Value: value.IntOf(indent)},
 					declarative.Text("dossierLabel", dossierLabel),
 					declarative.Text("dossierBody", dossierBody),
 				}
 				if row.depth == 0 {
+					out = append(out, value.Field{Name: "nameX", Value: value.IntOf(4)}) // behind the chevron
 					chev, chevTone := "· ", "slate"
 					if row.hasChildren {
 						if row.expanded {
@@ -538,6 +551,11 @@ func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
 				if stLabel == "needs_input" {
 					stLabel = "input"
 				}
+				nameX := runewidth.StringWidth(branch) + 2 + 10 // behind the branch, the glyph and the state
+				if row.hasChildren {
+					nameX += 2
+				}
+				out = append(out, value.Field{Name: "nameX", Value: value.IntOf(2 + nameX)})
 				paneTitle := ""
 				if pid := strings.TrimSpace(row.lane.StringProp("paneId")); pid != "" {
 					paneTitle = strings.TrimSpace(s.PaneTitle(pid))

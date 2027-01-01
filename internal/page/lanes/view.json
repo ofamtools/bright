@@ -83,6 +83,13 @@
                     ]}
                   ]}
                 ]},
+                {"use": "box", "when": "hasSubagents", "args": {"minH": 1, "fill": {"focused && lanesFocused": "focusBg", "odd": "surface", "": "bg"}, "hit": "row"}, "children": [
+                  {"use": "grid", "args": {"tracks": [1, "auto", "*"]}, "children": [
+                    {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},
+                    {"use": "box", "args": {"minW": "nameX"}},
+                    {"use": "canvas", "args": {"name": "subagents"}}
+                  ]}
+                ]},
                 {"use": "box", "when": "hasDossier", "args": {"fill": {"focused && lanesFocused": "focusBg", "": "surface"}, "hit": "row"}, "children": [
                   {"use": "grid", "args": {"tracks": [1, "auto", "*"]}, "children": [
                     {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},

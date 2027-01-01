@@ -84,9 +84,9 @@
                             "use": "box",
                             "each": "rows",
                             "when": "!partial",
-                            "args": {"minH": 5, "maxH": 5, "border": "rounded", "tone": {"cardFocus": "focus", "cardSel": "dim", "": "border"}, "fill": {"cardSel": "surfaceHi", "": "surface"}, "hit": "agent_task_card", "hitID": "cardID", "pad": [0, 1, 0, 1]},
+                            "args": {"minH": "cardH", "maxH": "cardH", "border": "rounded", "tone": {"cardFocus": "focus", "cardSel": "dim", "": "border"}, "fill": {"cardSel": "surfaceHi", "": "surface"}, "hit": "agent_task_card", "hitID": "cardID", "pad": [0, 1, 0, 1]},
                             "children": [
-                              {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                              {"use": "rows", "args": {"tracks": [1, 1, 1, "auto"]}, "children": [
                                 {"use": "grid", "args": {"tracks": [2, 2, "*"]}, "children": [
                                   {"use": "star"},
                                   {"use": "text", "args": {"text": {"unread": "•"}, "tone": "gold", "weight": "bold", "cut": true}},
@@ -106,6 +106,9 @@
                                     {"use": "box", "when": "paneBadge", "args": {"fill": "bg", "hit": "agent_task_pane", "hitID": "paneID"}, "children": [{"use": "text", "args": {"prop": "paneBadge", "tone": "cyan", "cut": true}}]},
                                     {"use": "box", "when": "projBadge", "args": {"fill": "bg"}, "children": [{"use": "text", "args": {"prop": "projBadge", "tone": "amber", "cut": true}}]}
                                   ]}
+                                ]}
+                                ,{"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                                  {"use": "grid", "args": {"tracks": [5, "*"]}, "children": [{"use": "box"}, {"use": "canvas", "args": {"name": "subagents"}}]}
                                 ]}
                               ]}
                             ]
@@ -127,9 +130,9 @@
                             "use": "box",
                             "each": "rows",
                             "when": "!partial",
-                            "args": {"minH": 5, "maxH": 5, "border": "rounded", "tone": {"cardFocus": "focus", "cardSel": "dim", "": "border"}, "fill": {"cardSel": "surfaceHi", "": "surface"}, "hit": "agent_task_card", "hitID": "cardID", "pad": [0, 1, 0, 1]},
+                            "args": {"minH": "cardH", "maxH": "cardH", "border": "rounded", "tone": {"cardFocus": "focus", "cardSel": "dim", "": "border"}, "fill": {"cardSel": "surfaceHi", "": "surface"}, "hit": "agent_task_card", "hitID": "cardID", "pad": [0, 1, 0, 1]},
                             "children": [
-                              {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                              {"use": "rows", "args": {"tracks": [1, 1, 1, "auto"]}, "children": [
                                 {"use": "grid", "args": {"tracks": [2, 2, "*"]}, "children": [
                                   {"use": "star"},
                                   {"use": "text", "args": {"text": {"unread": "•"}, "tone": "gold", "weight": "bold", "cut": true}},
@@ -149,6 +152,9 @@
                                     {"use": "box", "when": "paneBadge", "args": {"fill": "bg", "hit": "agent_task_pane", "hitID": "paneID"}, "children": [{"use": "text", "args": {"prop": "paneBadge", "tone": "cyan", "cut": true}}]},
                                     {"use": "box", "when": "projBadge", "args": {"fill": "bg"}, "children": [{"use": "text", "args": {"prop": "projBadge", "tone": "amber", "cut": true}}]}
                                   ]}
+                                ]}
+                                ,{"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                                  {"use": "grid", "args": {"tracks": [5, "*"]}, "children": [{"use": "box"}, {"use": "canvas", "args": {"name": "subagents"}}]}
                                 ]}
                               ]}
                             ]

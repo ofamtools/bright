@@ -38,6 +38,7 @@ func pick[T any](b bool, t, f T) T {
 
 // Page keeps the boards as they were last read and the declarative host.
 type Page struct {
+	lanePanes               []string // the pane of each row, for its line of subagents
 	host                    *declarative.Host
 	boards                  []domain.WorkBoard
 	repoID, problem         string
@@ -73,6 +74,11 @@ func (p *Page) ensure() *declarative.Host {
 		Painters: map[string]declarative.Painter{
 			"dots": func(at declarative.Place) {
 				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+			},
+			"subagents": func(at declarative.Place) {
+				if at.Line >= 0 && at.Line < len(p.lanePanes) && p.lanePanes[at.Line] != "" {
+					dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, page.PaneRef(p.lanePanes[at.Line]), at.Back, at.Canvas.Palette, at.Snapshot)
+				}
 			},
 			"detailDots": func(at declarative.Place) {
 				dotstrip.DrawRecordIn(at.Canvas.Screen, at.Clip, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
@@ -274,10 +280,15 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 	query := strings.TrimSpace(s.Search())
 	doneHint := pick(b.DoneMore > 0, "o shows all", pick(p.allDone && b.ShortDone().DoneMore > 0, "o shows fewer", ""))
 	lines := make([]declarative.Line, len(items))
+	p.lanePanes = make([]string, len(items))
 	for i, it := range items {
+		p.lanePanes[i] = it.PaneID
 		rec, found := s.Record(it.Ref())
 		lines[i] = declarative.Line{Key: it.Ref().String(), Section: string(it.Group), Heading: true, Record: rec,
-			Values: func() []value.Field { return p.itemValues(b, it, rec, found, doneHint, s, now) }}
+			Values: func() []value.Field {
+				has := it.PaneID != "" && dotstrip.SubagentRows(page.PaneRef(it.PaneID), s) > 0
+				return append(p.itemValues(b, it, rec, found, doneHint, s, now), flag("hasSubagents", has))
+			}}
 	}
 	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(b, at, now, query) }}
 }

@@ -123,7 +123,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Extra: map[string]string{"filter": p.filter, "sort": p.sortBy, "side": [sides]string{"list", "context", "updates"}[p.side]},
 	}
 	first, last := p.rows.ViewRange(len(p.shown))
-	f.Cursor = page.Cursor{At: at, Size: len(p.shown), RowHeight: cardHeight, ViewTop: first, ViewBottom: last, HasViewport: ok}
+	f.Cursor = page.Cursor{At: at, Size: len(p.shown), RowHeight: p.tallestCard(s), ViewTop: first, ViewBottom: last, HasViewport: ok}
 	if p.side != sideList {
 		f.Cursor = page.Cursor{At: p.detail[p.side].At(), Size: t.stops(p.side)}
 	}
@@ -138,7 +138,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.side = sideList
 		}
 		p.rows.SetScrollPastEnd(page.ScrollsPastEnd(s))
-		p.rows.SettleWithScrolloff(len(p.shown), max(1, p.listHeight()/cardHeight), in.Scrolloff)
+		p.rows.SettleWithScrolloff(len(p.shown), max(1, p.listHeight()/p.tallestCard(s)), in.Scrolloff)
 	case page.Select:
 		p.selectRow(in.Index, s)
 	case page.Column:

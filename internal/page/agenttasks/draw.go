@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/agenttasks/nested"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-tui/presenter"
@@ -38,9 +39,31 @@ func newPage() *Page {
 		Painters: map[string]declarative.Painter{
 			"context": func(at declarative.Place) { p.paintNested(at, sideContext) },
 			"updates": func(at declarative.Place) { p.paintNested(at, sideUpdates) },
+			"subagents": func(at declarative.Place) {
+				if at.Line >= 0 && at.Line < len(p.shown) && p.shown[at.Line].pane() != "" {
+					dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, page.PaneRef(p.shown[at.Line].pane()), at.Back, at.Canvas.Palette, at.Snapshot)
+				}
+			},
 		},
 	})
 	return p
+}
+
+// cardRows is the height of the card of t: one line more when its pane has the line of subagents.
+func cardRows(t task, s page.Snapshot) int {
+	if t.pane() == "" {
+		return cardHeight
+	}
+	return cardHeight + dotstrip.SubagentRows(page.PaneRef(t.pane()), s)
+}
+
+// tallestCard is the height that the list counts with.
+func (p *Page) tallestCard(s page.Snapshot) int {
+	tall := cardHeight
+	for _, t := range p.shown {
+		tall = max(tall, cardRows(t, s))
+	}
+	return tall
 }
 
 func (p *Page) listHeight() int {
@@ -67,7 +90,7 @@ func (p *Page) readView(s page.Snapshot) declarative.Reading {
 	for i, t := range p.shown {
 		idx, item := i, t
 		lines[i] = declarative.Line{
-			Key: item.id(), Height: cardHeight, Record: item.record(),
+			Key: item.id(), Height: cardRows(item, s), Record: item.record(),
 			Values: func() []value.Field {
 				glyph, stTone := item.status().Look()
 				paneBadge, paneID, projBadge := "", item.pane(), ""
@@ -87,6 +110,7 @@ func (p *Page) readView(s page.Snapshot) declarative.Reading {
 					text("prompts", fmt.Sprintf("%2d %s", len(item.from()), plural(len(item.from()), "prompt"))),
 					text("age", domain.AgeSince(item.since(), s.Now())),
 					text("paneBadge", paneBadge), text("paneID", paneID), text("projBadge", projBadge),
+					flag("hasSubagents", cardRows(item, s) > cardHeight), {Name: "cardH", Value: value.IntOf(cardRows(item, s))},
 				}
 			},
 		}
