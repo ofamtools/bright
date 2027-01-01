@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.486",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.485",
+  "summary": "Repairs v0.3.485: Fix CI (8184aa18)",
+  "changes": [
+    {
+      "text": "Fix CI (8184aa18)",
+      "look": "Agents that wait for background work are seen as waiting again, also when only their last message says that they stopped."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.485",
   "date": "2027-01-01",
   "repairOf": "v0.3.484",
