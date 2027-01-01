@@ -12,6 +12,7 @@ import (
 // that it refreshes a copy that still holds what an older version seeded, and never
 // touches a copy that was edited or a noun's own choice.
 func TestSeedingKeepsEditedViews(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(":memory:")
 	if err != nil {
@@ -62,6 +63,7 @@ func TestSeedingKeepsEditedViews(t *testing.T) {
 // newly added nounDefault views (task.dots, task.lanes) on upgrade without losing the
 // owner's show choice, and subsequent seeds must keep any owner change to dots.
 func TestSeedViewsUpgradesExistingStoreWithoutLosingChoices(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(":memory:")
 	if err != nil {

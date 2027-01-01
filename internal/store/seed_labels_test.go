@@ -9,6 +9,7 @@ import (
 
 // An existing database gets the new name of a key, unless the owner gave it another one.
 func TestSeedingRenamesOnlyUntouchedLabels(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(":memory:")
 	if err != nil {

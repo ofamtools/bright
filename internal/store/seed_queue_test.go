@@ -9,6 +9,7 @@ import (
 
 // TestFieldsOfRunsComeToOldData takes a saved noun without them, with a field of the owner.
 func TestFieldsOfRunsComeToOldData(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, err := Open(":memory:")
 	if err != nil {

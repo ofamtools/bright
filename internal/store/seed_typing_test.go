@@ -7,6 +7,7 @@ import (
 )
 
 func TestAnOlderDatabaseLearnsWhichProgramsKeepTyping(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s, err := Open(":memory:")
 	if err != nil {

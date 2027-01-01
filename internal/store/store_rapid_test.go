@@ -213,6 +213,7 @@ func (m *storeMachine) Check(t *rapid.T) {
 }
 
 func TestStoreStateMachineRapid(t *testing.T) {
+	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
 		m := &storeMachine{}
 		m.init(t)

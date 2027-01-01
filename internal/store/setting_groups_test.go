@@ -9,6 +9,7 @@ import (
 )
 
 func TestOlderSettingsMoveToTheTenGroups(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := Open(":memory:")
 	if err != nil {

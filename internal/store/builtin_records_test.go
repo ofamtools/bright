@@ -10,6 +10,7 @@ import (
 
 // The records of all files are made, and one that the owner deletes does not come back.
 func TestRecordsInFilesAreMadeOnce(t *testing.T) {
+	t.Parallel()
 	ctx, st := seededStore(t)
 	for _, ref := range []domain.Ref{{Kind: "form_field", ID: "markdown"}, {Kind: "connector", ID: "slack"}} {
 		if err := st.Delete(ctx, ref); err != nil {

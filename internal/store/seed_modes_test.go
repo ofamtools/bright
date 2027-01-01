@@ -80,6 +80,7 @@ func TestMissingNounMinorModesSeeded(t *testing.T) {
 }
 
 func TestSavedKeysLoseTheGuardThatTheirModeAlreadyIs(t *testing.T) {
+	t.Parallel()
 	s, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)

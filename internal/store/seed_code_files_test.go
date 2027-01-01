@@ -8,6 +8,7 @@ import (
 )
 
 func TestSeedCodeFileNounSettingsAndMigration(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := Open(":memory:")
 	if err != nil {
@@ -94,6 +95,7 @@ func TestSeedCodeFileNounSettingsAndMigration(t *testing.T) {
 }
 
 func TestSeedCodeFilesRespectsOptOut(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := Open(":memory:")
 	if err != nil {
@@ -116,6 +118,7 @@ func TestSeedCodeFilesRespectsOptOut(t *testing.T) {
 }
 
 func TestSeedCodeFilesMergesActiveDuplicateAndPreservesRelations(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := Open(":memory:")
 	if err != nil {
@@ -238,6 +241,7 @@ func TestSeedCodeFilesMergesActiveDuplicateAndPreservesRelations(t *testing.T) {
 }
 
 func TestSeedCodeFilesCleansUpArchivedDuplicate(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := Open(":memory:")
 	if err != nil {
@@ -286,6 +290,7 @@ func TestSeedCodeFilesCleansUpArchivedDuplicate(t *testing.T) {
 }
 
 func TestSeedCodeFilesRelocatesDifferentPathHashCollision(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := Open(":memory:")
 	if err != nil {
@@ -353,6 +358,7 @@ func TestSeedCodeFilesRelocatesDifferentPathHashCollision(t *testing.T) {
 }
 
 func TestSeedCodeFilesRelocatesArchivedDifferentPathCollision(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := Open(":memory:")
 	if err != nil {

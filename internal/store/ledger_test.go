@@ -158,6 +158,7 @@ func TestAnEditOfAPaneIsKeptAndUndoneWithoutItsState(t *testing.T) {
 }
 
 func TestTheNounAndTheSettingSayWhatIsKept(t *testing.T) {
+	t.Parallel()
 	st, _ := ledgerStore(t)
 	pane, noun := domain.Ref{Kind: "pane", ID: "pane-1"}, domain.Ref{Kind: "noun", ID: "pane"}
 	setting := domain.Ref{Kind: "setting", ID: KeepAllHistorySetting}
@@ -274,6 +275,7 @@ func TestAMovedQuestionFollowsTheRulesOfADecision(t *testing.T) {
 }
 
 func TestAnotherStartWritesNoHistory(t *testing.T) {
+	t.Parallel()
 	st, _ := ledgerStore(t)
 	rows := number(t, st, `SELECT COUNT(*) FROM events`)
 	if err := SeedDefaults(t.Context(), st); err != nil {
@@ -286,6 +288,7 @@ func TestAnotherStartWritesNoHistory(t *testing.T) {
 
 // A database from before the property gets it with its mark: the first batch ran there long ago.
 func TestAnOlderDatabaseLeavesOutWhenAPaneLastWorked(t *testing.T) {
+	t.Parallel()
 	st, _ := ledgerStore(t)
 	noun := domain.Ref{Kind: "noun", ID: "pane"}
 	rec, err := st.Get(t.Context(), noun)

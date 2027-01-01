@@ -7,6 +7,7 @@ import (
 )
 
 func TestCaptureKeepsOneNamedLinkAtBothEnds(t *testing.T) {
+	t.Parallel()
 	st, file := ledgerStore(t)
 	ctx := t.Context()
 	other := openStore(t, file)
@@ -64,6 +65,7 @@ func TestCaptureKeepsOneNamedLinkAtBothEnds(t *testing.T) {
 }
 
 func TestCaptureHistoryAndDedupeSettings(t *testing.T) {
+	t.Parallel()
 	st, _ := ledgerStore(t)
 	ctx := t.Context()
 	doc := domain.Ref{Kind: "document", ID: "history"}

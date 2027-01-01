@@ -104,6 +104,7 @@ func TestActionHistoryMigrationContextAndFilters(t *testing.T) {
 }
 
 func TestActionHistoryTuiRetentionFloorSurvivesCLIBurst(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := openStore(t, filepath.Join(t.TempDir(), "retention.db"))
 	if err := SeedDefaults(ctx, s); err != nil {

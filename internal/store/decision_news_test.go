@@ -8,6 +8,7 @@ import (
 
 // What was open before an update is not new, and what comes in after it is.
 func TestOldDecisionsAreNotNewAfterAnUpdate(t *testing.T) {
+	t.Parallel()
 	st, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)

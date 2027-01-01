@@ -8,6 +8,7 @@ import (
 )
 
 func TestOlderDatabaseLearnsWhichPathsAreFilesAndFolders(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(":memory:")
 	if err != nil {

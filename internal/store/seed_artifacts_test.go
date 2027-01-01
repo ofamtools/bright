@@ -88,6 +88,7 @@ func TestSeedPromptArtifactSettingAndSchemas(t *testing.T) {
 }
 
 func TestOlderDatabaseMigratesArtifactSchemasAndPreservesSetting(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := Open(":memory:")
 	if err != nil {

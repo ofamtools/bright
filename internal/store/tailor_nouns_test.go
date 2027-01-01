@@ -25,6 +25,7 @@ func openTailorTestStore(t *testing.T) *Store {
 // Creating a new noun automatically adds its child task and child lane under Tailor every noun
 // whenever a Tailor root exists, and stays idempotent on repeat syncs.
 func TestNewNounAutomaticallyGetsTailorTaskAndLane(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := openTailorTestStore(t)
 
@@ -146,6 +147,7 @@ func TestAddMissingActionWorksWhenNounTailorTaskIsDone(t *testing.T) {
 
 // Archiving a Tailor task or lane must never cause SyncAllNounTailors or SeedDefaults to resurrect it.
 func TestArchivedTailorTaskAndLaneAreNotRecreatedOnSync(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st := openTailorTestStore(t)
 

@@ -216,6 +216,7 @@ func TestPostSeededUntouchedRemovedBuiltinBindingIsRetired(t *testing.T) {
 }
 
 func TestPostSeededUserEditedAndCustomBindingsArePreserved(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(":memory:")
 	if err != nil {
@@ -304,6 +305,7 @@ func TestPostSeededUserEditedAndCustomBindingsArePreserved(t *testing.T) {
 }
 
 func TestLegacyPreSeededBindingUpgradeAdoptRetireAndPreserve(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(":memory:")
 	if err != nil {
@@ -407,6 +409,7 @@ func TestLegacyPreSeededBindingUpgradeAdoptRetireAndPreserve(t *testing.T) {
 }
 
 func TestBuiltinModesSyncRetireAndPreserve(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(":memory:")
 	if err != nil {
@@ -540,6 +543,7 @@ func TestBuiltinModesSyncRetireAndPreserve(t *testing.T) {
 }
 
 func TestSeedDefaultsAndMoveOnAreIdempotent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(filepath.Join(t.TempDir(), "idempotent.db"))
 	if err != nil {
@@ -592,6 +596,7 @@ func TestSeedDefaultsAndMoveOnAreIdempotent(t *testing.T) {
 }
 
 func TestBindingResetRestoresSyncEligibility(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(":memory:")
 	if err != nil {
@@ -643,6 +648,7 @@ func TestBindingResetRestoresSyncEligibility(t *testing.T) {
 }
 
 func TestLegacyOrphanPageMinorModesRetireAndReferencedPreserve(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(":memory:")
 	if err != nil {

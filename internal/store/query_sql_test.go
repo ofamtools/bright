@@ -166,6 +166,7 @@ func TestQueryRecordsMatchesNumbersBooleansAndEmptyValues(t *testing.T) {
 
 // A limit gives the first records of the same list without one, whoever does the cutting.
 func TestListLimitIsTheStartOfTheWholeList(t *testing.T) {
+	t.Parallel()
 	st := openSeeded(t, false)
 	for i, archived := range []any{nil, true, false, "true", "false", "1", "yes", "YES", "", 1, 0, 2.5, []any{"x"}, map[string]any{"a": 1}} {
 		mustCreate(t, st, "limited", fmt.Sprintf("l-%02d", i), map[string]any{

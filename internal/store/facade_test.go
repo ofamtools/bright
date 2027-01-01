@@ -62,6 +62,7 @@ func sameAsTables(t *testing.T, s *Store, refs []domain.Ref) {
 // The memory is never told to read everything here, and still has what the tables have, whoever
 // wrote. A write of another process counts before CheckOutside has seen it.
 func TestTheStoreAnswersFromMemoryWhatStandsInTheTables(t *testing.T) {
+	t.Parallel()
 	mine, other, w := warmStore(t)
 	ctx := t.Context()
 	r := rand.New(rand.NewPCG(1, 2))

@@ -7,6 +7,7 @@ import (
 )
 
 func TestTheSummaryPromptOfATurnIsRenewedUnlessTheOwnerWroteIt(t *testing.T) {
+	t.Parallel()
 	ctx, st := seededStore(t)
 	ref := domain.Ref{Kind: "prompt", ID: "prompt-summary-turn"}
 	for before, want := range map[string]string{turnPromptTextOld: turnPromptText, "Mine: three words.": "Mine: three words."} {

@@ -8,6 +8,7 @@ import (
 )
 
 func TestRenamedActionMovesSavedRecordsOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, err := Open(":memory:")
 	if err != nil {

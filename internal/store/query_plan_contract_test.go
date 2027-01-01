@@ -15,6 +15,7 @@ import (
 // and verifies via EXPLAIN QUERY PLAN that hot store queries use indexes instead of
 // full-table SCANs on records, relations, or events.
 func TestQueryPlansHaveNoFullTableScans(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "query-plan-contract.db")
 	st, err := Open(dbPath)

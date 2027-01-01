@@ -9,6 +9,7 @@ import (
 )
 
 func TestAICallsAreQuiet(t *testing.T) {
+	t.Parallel()
 	st, err := Open(filepath.Join(t.TempDir(), "b.db"))
 	if err != nil {
 		t.Fatal(err)

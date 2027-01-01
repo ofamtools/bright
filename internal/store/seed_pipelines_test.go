@@ -19,6 +19,7 @@ import (
 // What the owner takes out of a pipeline that came with Mabuchii, or deletes, is not there again
 // after the next start.
 func TestWhatTheOwnerTookOutStaysOut(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "bright.db")
 	s := startMabuchii(t, path)
@@ -79,6 +80,7 @@ func TestSeedReviewerPromptsEnforceConstitutionalLawsAndOwnership(t *testing.T) 
 // one out, deleted a pipeline and a loose step for good, and did not start Mabuchii again. Of the
 // own pipeline "mine" the step "two" was linked and taken out, and "three" only names it in pipelineId.
 func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "bright.db")
 	packed, err := os.Open("testdata/bright-v0.3.122.db.gz")
 	if err != nil {
@@ -267,6 +269,7 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 // A step that names its pipeline is in it at once, and one that was taken out does not come back
 // when something else about it changes, or with the next start.
 func TestAStepIsLinkedByTheWriteThatNamesItsPipeline(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "bright.db")
 	s := startMabuchii(t, path)

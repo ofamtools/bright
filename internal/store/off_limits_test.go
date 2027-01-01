@@ -7,6 +7,7 @@ import (
 )
 
 func TestSeedingAddsFactsToProgramsAndKeepsWhatIsThere(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := Open(":memory:")
 	if err != nil {

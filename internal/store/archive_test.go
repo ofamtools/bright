@@ -8,6 +8,7 @@ import (
 )
 
 func TestArchivePreservesDataRelationsAndUndo(t *testing.T) {
+	t.Parallel()
 	ctx := ByUser(context.Background())
 	st, err := Open(":memory:")
 	if err != nil {

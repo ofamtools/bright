@@ -27,6 +27,7 @@ func TestDefaultsAreWhatANewDatabaseGets(t *testing.T) {
 // A database that has the user's own g I row already keeps that one, and existing settings
 // learn what their value is without losing it.
 func TestSeedingAgainKeepsRowsAndDescribesValues(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, err := Open(":memory:")
 	if err != nil {

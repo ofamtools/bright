@@ -10,6 +10,7 @@ import (
 )
 
 func TestDefinitionsParity(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// 1. Every embedded JSON file must decode strictly with zero unknown fields.

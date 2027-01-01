@@ -132,6 +132,7 @@ func TestApplySeedBatchOnce(t *testing.T) {
 }
 
 func TestSeedDefaultsTracksInitialBatchMarkerWithoutResurrectingDeletes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := Open(":memory:")
 	if err != nil {

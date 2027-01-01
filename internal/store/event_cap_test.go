@@ -44,6 +44,7 @@ func tidy(t *testing.T, st *Store) (removed int64) {
 }
 
 func TestTheHistoryKeepsOnlyTheNewestEvents(t *testing.T) {
+	t.Parallel()
 	st := cappedStore(t)
 	save(t, st, domain.Ref{Kind: "setting", ID: EventPruneBatchSetting}, map[string]any{"value": 7}) // several batches in one pass
 	rows, newest := number(t, st, cappedEvents), number(t, st, `SELECT MAX(seq) FROM events`)
@@ -62,6 +63,7 @@ func TestTheHistoryKeepsOnlyTheNewestEvents(t *testing.T) {
 }
 
 func TestTheHistoryKeepsAllEventsWhenAsked(t *testing.T) {
+	t.Parallel()
 	for id, value := range map[string]any{MaxEventsSetting: 0, KeepAllHistorySetting: true} {
 		t.Run(id, func(t *testing.T) {
 			st := cappedStore(t)
@@ -75,6 +77,7 @@ func TestTheHistoryKeepsAllEventsWhenAsked(t *testing.T) {
 
 // The step that undo stands on can be far older than the newest events, and a batch of many.
 func TestTheCapLeavesTheWholeStepThatUndoStandsOn(t *testing.T) {
+	t.Parallel()
 	st := cappedStore(t)
 	refs := []domain.Ref{{Kind: "task", ID: "new-1"}, {Kind: "task", ID: "new-2"}, {Kind: "task", ID: "new-3"}}
 	if _, err := st.ArchiveBatch(ByUser(t.Context()), refs); err != nil {
@@ -106,6 +109,7 @@ func TestTheCapLeavesTheWholeStepThatUndoStandsOn(t *testing.T) {
 
 // Mabuchii asks the history what the owner removed, so that it does not bring it back.
 func TestTheCapLeavesWhatWasDeletedUntilItIsTooOld(t *testing.T) {
+	t.Parallel()
 	st := cappedStore(t)
 	gone, from, to := domain.Ref{Kind: "task", ID: "new-1"}, domain.Ref{Kind: "task", ID: "new-2"}, domain.Ref{Kind: "task", ID: "new-3"}
 	if err := st.Delete(t.Context(), gone); err != nil {

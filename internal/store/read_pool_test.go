@@ -69,6 +69,7 @@ func TestAnOpenReadingStopsNobodyAndStaysAsItWas(t *testing.T) {
 
 // Each write of a record saves its epoch with it, so both have to be the same in each reading.
 func TestTheEpochOfAReadingBelongsToItsData(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{filepath.Join(t.TempDir(), "b.db"), ":memory:"} {
 		st := openStore(t, path)
 		ctx := t.Context()

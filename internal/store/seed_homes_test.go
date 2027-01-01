@@ -8,6 +8,7 @@ import (
 )
 
 func TestOlderDatabaseStopsShowingPanesAsDotsOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	pane := domain.Ref{Kind: "noun", ID: "pane"}
 	for had, want := range map[string]string{domain.DotBarLive: domain.DotBarNever, domain.DotBarAlways: domain.DotBarAlways} {

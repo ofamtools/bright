@@ -264,6 +264,7 @@ func TestTelemetryFoldKeepsTheRowsOfAnOlderDatabase(t *testing.T) {
 
 // The folded kinds stay few, leave no history, and a window sees them as the store does.
 func TestTelemetryRecordsArePrunedAndSeen(t *testing.T) {
+	t.Parallel()
 	mine, other, m := openMirrored(t)
 	ctx, now := t.Context(), time.Now()
 	events := number(t, mine, `SELECT COUNT(*) FROM events`)

@@ -37,6 +37,7 @@ func TestUndoStepsOverAutomaticWrites(t *testing.T) {
 
 // A database from before git tracking gets the new properties and keeps the user's own.
 func TestOlderDatabaseGetsGitProperties(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := Open(":memory:")
 	if err != nil {

@@ -42,6 +42,7 @@ func openMirrored(t *testing.T) (mine, other *Store, m *mirror) {
 // What a write says of itself decides how much is read after it. Whatever does not say it has
 // everything read.
 func TestMirrorReadsOnlyWhatAWriteTouched(t *testing.T) {
+	t.Parallel()
 	doc := domain.Ref{Kind: "document", ID: "doc-03"}
 	pipe := domain.Ref{Kind: "pipeline", ID: "pipe"}
 	must := func(err error) {
@@ -143,6 +144,7 @@ func sameAsStore(t *testing.T, s *Store, m *mirror) {
 
 // A write that lands while the mirror reads is in it then, or is read the next time.
 func TestMirrorLosesNoWriteThatLandsWhileItReads(t *testing.T) {
+	t.Parallel()
 	mine, other, m := openMirrored(t)
 	ctx := t.Context()
 	var latest atomic.Pointer[domain.Record]
@@ -203,6 +205,7 @@ func TestMirrorLosesNoWriteThatLandsWhileItReads(t *testing.T) {
 // SQLite gives the number of a row that was rolled back to the next writer. When that is another
 // process, its write must not pass for ours.
 func TestMirrorSeesOutsideWritesThatGotTheNumbersOfARollback(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		table string
