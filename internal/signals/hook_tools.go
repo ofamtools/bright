@@ -34,6 +34,7 @@ func readToolEvent(m map[string]any, ev *HookEvent) {
 		ev.subagentID = firstString(m, "agent_id", "agentId", "subagent_id", "subagentId")
 		ev.subagentName = firstString(m, "agent_type", "subagent_type", "role", "name", "description")
 		ev.subagentTranscript = firstString(m, "agent_transcript_path", "agentTranscriptPath")
+		ev.subagentAsks = asksPermission(m, ev.Event)
 		return
 	}
 
@@ -92,16 +93,29 @@ func readToolEvent(m map[string]any, ev *HookEvent) {
 	case "PermissionRequest", "tool_approval_requested", "plan_review_requested":
 		ev.State = "needs_input"
 	case "Notification":
-		switch firstString(m, "notification_type") {
-		case "permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "ToolPermission":
+		if asksPermission(m, ev.Event) {
 			ev.State = "needs_input"
-		case "idle_prompt":
+		} else if firstString(m, "notification_type") == "idle_prompt" {
 			ev.State = "idle"
 		}
 	case "PreToolUse", "PostToolUse", "PostToolUseFailure", "BeforeTool", "AfterTool", "PostInvocation",
 		"tool_execution_start", "tool_execution_end", "tool_start", "tool_end", "tool_approval_resolved":
 		ev.State = "running"
 	}
+}
+
+// asksPermission reports whether the event says that a person has to allow or answer something.
+func asksPermission(m map[string]any, event string) bool {
+	switch event {
+	case "PermissionRequest", "tool_approval_requested", "plan_review_requested":
+		return true
+	case "Notification":
+		switch firstString(m, "notification_type") {
+		case "permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "ToolPermission":
+			return true
+		}
+	}
+	return false
 }
 
 // hookTool is the plain name of a tool, or "" for one that has no hooks of ours.

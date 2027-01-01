@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -37,8 +38,9 @@ type transcriptSubagentScanner struct {
 	active    map[string]domain.Subagent
 	known     map[string]domain.Subagent
 	pending   []domain.Subagent
-	claudeIDs map[string]string // background agentId -> tool_use_id
-	claudeBg  map[string]bool   // tool_use_id -> launched in background
+	claudeIDs map[string]string          // background agentId -> tool_use_id
+	claudeBg  map[string]bool            // tool_use_id -> launched in background
+	done      map[string]domain.Subagent // ended, well or not
 }
 
 func newTranscriptSubagentScanner() *transcriptSubagentScanner {
@@ -47,6 +49,7 @@ func newTranscriptSubagentScanner() *transcriptSubagentScanner {
 		known:     make(map[string]domain.Subagent),
 		claudeIDs: make(map[string]string),
 		claudeBg:  make(map[string]bool),
+		done:      make(map[string]domain.Subagent),
 	}
 }
 
@@ -61,6 +64,32 @@ func (s *transcriptSubagentScanner) reset(tool, path string) {
 	s.pending = nil
 	clear(s.claudeIDs)
 	clear(s.claudeBg)
+	clear(s.done)
+}
+
+// idOf is the ID under which a subagent is listed, for the agent ID that hooks and notices use.
+func (s *transcriptSubagentScanner) idOf(id string) string {
+	if _, ok := s.active[id]; ok {
+		return id
+	}
+	return s.claudeIDs[id]
+}
+
+// endedOnes are those that ended, by ID. Who reads them drops the ones that are too old.
+func (s *transcriptSubagentScanner) endedOnes() map[string]domain.Subagent { return s.done }
+
+// finish drops a subagent that ended, and keeps how it did. An end without a time is not kept.
+func (s *transcriptSubagentScanner) finish(id string, state domain.SubagentState, at time.Time) bool {
+	listed := s.idOf(id)
+	sub, ok := s.active[listed]
+	if !s.dropID(id) || !ok {
+		return false
+	}
+	if !at.IsZero() {
+		sub.State, sub.Since = state, at
+		s.done[listed] = sub
+	}
+	return true
 }
 
 func (s *transcriptSubagentScanner) count() int { return len(s.active) }
@@ -108,7 +137,7 @@ func (s *transcriptSubagentScanner) scan(paneID, harness, path string, stopped m
 	if s.path == path && s.tool == tool && info.Size() == s.size && info.ModTime().Equal(s.modTime) {
 		return false
 	}
-	before := subagentSnapshotKey(s.active)
+	before := subagentSnapshotKey(s.active) + "#" + subagentSnapshotKey(s.done)
 	if s.path != path || s.tool != tool || info.Size() < s.offset {
 		s.reset(tool, path)
 	}
@@ -148,7 +177,7 @@ func (s *transcriptSubagentScanner) scan(paneID, harness, path string, stopped m
 	for id := range stopped {
 		s.dropID(id)
 	}
-	return subagentSnapshotKey(s.active) != before
+	return subagentSnapshotKey(s.active)+"#"+subagentSnapshotKey(s.done) != before
 }
 
 func inferSubagentTranscriptTool(path string) string {
@@ -205,15 +234,18 @@ func (s *transcriptSubagentScanner) readAntigravityLine(paneID string, line []by
 						prev.StartedAt = rec.CreatedAt
 					}
 					s.active[recipient] = prev
+					delete(s.done, recipient)
 				}
 			case "manage_subagents":
 				action := strings.ToLower(unquoteAnyString(tc.Args["Action"]))
 				switch action {
 				case "kill_all":
-					clear(s.active)
+					for _, id := range slices.Collect(maps.Keys(s.active)) {
+						s.finish(id, domain.SubagentFailed, rec.CreatedAt)
+					}
 				case "kill":
 					for _, id := range parseArgStringList(tc.Args["ConversationIds"]) {
-						delete(s.active, id)
+						s.finish(id, domain.SubagentFailed, rec.CreatedAt)
 					}
 				}
 			}
@@ -245,12 +277,13 @@ func (s *transcriptSubagentScanner) readAntigravityLine(paneID string, line []by
 		}
 		s.known[convID] = sub
 		s.active[convID] = sub
+		delete(s.done, convID)
 
 	case "SYSTEM_MESSAGE":
 		text := decodeJSONText(rec.Content)
 		for _, m := range reMessageSender.FindAllStringSubmatch(text, -1) {
 			if len(m) == 2 {
-				delete(s.active, m[1])
+				s.finish(m[1], domain.SubagentDone, rec.CreatedAt)
 			}
 		}
 	}
@@ -321,12 +354,13 @@ func (s *transcriptSubagentScanner) readClaudeLine(paneID string, line []byte) {
 				}
 			}
 			if strings.Contains(plain, "<task-notification>") {
-				s.handleClaudeTaskNotification(plain)
+				s.handleClaudeTaskNotification(plain, rec.Timestamp)
 			}
 		}
 		var blocks []struct {
 			Type      string          `json:"type"`
 			ToolUseID string          `json:"tool_use_id"`
+			IsError   bool            `json:"is_error"`
 			Content   json.RawMessage `json:"content"`
 		}
 		if json.Unmarshal(rec.Message.Content, &blocks) != nil {
@@ -345,7 +379,11 @@ func (s *transcriptSubagentScanner) readClaudeLine(paneID string, line []byte) {
 				strings.Contains(resText, "running in the background") ||
 				strings.Contains(resText, "Async agent launched")
 			if !isBg {
-				delete(s.active, b.ToolUseID)
+				state := domain.SubagentDone
+				if b.IsError {
+					state = domain.SubagentFailed
+				}
+				s.finish(b.ToolUseID, state, rec.Timestamp)
 				continue
 			}
 			s.claudeBg[b.ToolUseID] = true
@@ -364,23 +402,26 @@ func (s *transcriptSubagentScanner) readClaudeLine(paneID string, line []byte) {
 
 	case "attachment":
 		if text := decodeJSONText(rec.Attachment.Prompt); strings.Contains(text, "<task-notification>") {
-			s.handleClaudeTaskNotification(text)
+			s.handleClaudeTaskNotification(text, rec.Timestamp)
 		}
 	}
 }
 
-func (s *transcriptSubagentScanner) handleClaudeTaskNotification(text string) {
+func (s *transcriptSubagentScanner) handleClaudeTaskNotification(text string, at time.Time) {
 	statMatch := reTaskNotifStat.FindStringSubmatch(text)
 	if len(statMatch) != 2 {
 		return
 	}
+	state := domain.SubagentFailed
 	switch strings.ToLower(strings.TrimSpace(statMatch[1])) {
-	case "completed", "done", "failed", "killed", "stopped", "canceled", "cancelled":
+	case "completed", "done":
+		state = domain.SubagentDone
+	case "failed", "killed", "stopped", "canceled", "cancelled":
 	default:
 		return
 	}
 	if idMatch := reTaskNotifID.FindStringSubmatch(text); len(idMatch) == 2 {
-		s.dropID(strings.TrimSpace(idMatch[1]))
+		s.finish(strings.TrimSpace(idMatch[1]), state, at)
 	}
 }
 

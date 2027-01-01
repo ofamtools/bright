@@ -121,14 +121,30 @@ const backgroundCounts = time.Hour
 // TurnWaitsForBackground reports whether the agent stopped and said that work which it started in
 // the background still runs, so that it goes on by itself. Agents that do not say so have none.
 func TurnWaitsForBackground(turn Record, now time.Time) bool {
+	_, until, said := TurnBackgroundWork(turn)
+	return said && now.Before(until)
+}
+
+// TurnBackgroundWork says since when a turn waits for work in the background, and until when that
+// counts as work. said is false for a turn that waits for none.
+func TurnBackgroundWork(turn Record) (since, until time.Time, said bool) {
 	if !turn.BoolProp(HookOpenProp) || turn.StringProp("status") == "failed" {
-		return false
+		return time.Time{}, time.Time{}, false
 	}
+	stopped := TurnStoppedAt(turn)
+	if stopped.IsZero() {
+		return time.Time{}, time.Time{}, false
+	}
+	return stopped, stopped.Add(backgroundCounts), true
+}
+
+// TurnStoppedAt is when the agent said that it stopped working on a turn, or zero.
+func TurnStoppedAt(turn Record) time.Time {
 	stopped, _ := time.Parse(time.RFC3339Nano, turn.StringProp(StoppedAtProp))
-	if whole, _ := time.Parse(time.RFC3339Nano, turn.StringProp("wholeAt")); TurnIsWhole(turn) && whole.After(stopped) {
+	if whole, _ := time.Parse(time.RFC3339Nano, turn.StringProp("wholeAt")); TurnIsWhole(turn) && whole.After(stopped) && !stopped.IsZero() {
 		stopped = whole
 	}
-	return !stopped.IsZero() && now.Sub(stopped) < backgroundCounts
+	return stopped
 }
 
 // AnswerFromAgent reports whether the agent itself gave the answer, whole and in Markdown.

@@ -79,6 +79,8 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			e.ClearSubagents(paneID)
 		} else if ev.step == stepAnswer && ev.final {
 			e.clearHookSubagents(paneID)
+		} else if ev.step == stepPrompt || ev.step == stepInterrupt {
+			e.dropSubagentAsks(paneID) // the dialog was closed in the pane
 		}
 	}
 	// Refresh the hook timestamp when ingestion finishes (after deferred syncs) so

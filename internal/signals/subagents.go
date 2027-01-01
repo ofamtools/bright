@@ -66,8 +66,20 @@ func (t *subagentTracker) trackHook(paneID string, ev HookEvent, now time.Time) 
 		Source:         "hook",
 		TranscriptPath: strings.TrimSpace(ev.subagentTranscript),
 		StartedAt:      now,
+		State:          domain.SubagentRunning,
 	}
-	if st.startHook(sub) {
+	if ev.subagentAsks {
+		if sub.TranscriptPath == "" {
+			sub.TranscriptPath = agentTranscript(ev.TranscriptPath, id)
+		}
+		if st.ask(sub) {
+			t.version++
+			return true
+		}
+		return false
+	}
+	asked := st.goesOn(id) // whatever else it says
+	if st.startHook(sub) || asked {
 		t.version++
 		return true
 	}
@@ -103,7 +115,7 @@ func (t *subagentTracker) clearPane(paneID string) bool {
 	if st == nil {
 		return false
 	}
-	had := st.hasActive()
+	had := st.hasActive() || st.hasEnded()
 	delete(t.panes, paneID)
 	if had {
 		t.version++
@@ -119,7 +131,7 @@ func (t *subagentTracker) pruneDeadPanes(alive map[string]bool) bool {
 		if alive[paneID] {
 			continue
 		}
-		if st.hasActive() {
+		if st.hasActive() || st.hasEnded() {
 			changed = true
 		}
 		delete(t.panes, paneID)
@@ -139,7 +151,9 @@ func (t *subagentTracker) scanTranscript(paneID, harness, path string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	st := t.pane(paneID, true)
-	if st.scanTranscript(paneID, harness, path) {
+	changed := st.scanTranscript(paneID, harness, path)
+	changed = st.settleAsks() || changed
+	if st.noteOutput() || changed {
 		t.version++
 		return true
 	}
@@ -184,17 +198,24 @@ type paneSubagentState struct {
 	hooks      map[string]domain.Subagent
 	stopped    map[string]time.Time
 	transcript *transcriptSubagentScanner
+	finished   map[string]domain.Subagent // hook-driven ones that ended
+	asks       map[string]permissionAsk   // by the agent ID of the hook
+	wrote      map[string]time.Time       // last output, by subagent ID
 }
 
 func newPaneSubagentState() *paneSubagentState {
 	return &paneSubagentState{
 		hooks:   make(map[string]domain.Subagent),
 		stopped: make(map[string]time.Time),
+
+		finished: make(map[string]domain.Subagent),
+		asks:     make(map[string]permissionAsk),
 	}
 }
 
 func (p *paneSubagentState) startHook(sub domain.Subagent) bool {
 	delete(p.stopped, sub.ID)
+	delete(p.finished, sub.ID)
 	if prev, exists := p.hooks[sub.ID]; exists {
 		changed := false
 		if sub.Name != "" && prev.Name != sub.Name && prev.Name == shortSubagentID(sub.ID) {
@@ -216,18 +237,28 @@ func (p *paneSubagentState) startHook(sub domain.Subagent) bool {
 
 func (p *paneSubagentState) stopHook(id string, now time.Time) bool {
 	p.stopped[id] = now
-	_, hadHook := p.hooks[id]
+	hook, hadHook := p.hooks[id]
 	delete(p.hooks, id)
 	hadTx := false
 	if p.transcript != nil {
-		hadTx = p.transcript.dropID(id)
+		hadTx = p.transcript.finish(id, domain.SubagentDone, now)
 	}
-	return hadHook || hadTx
+	ask, asked := p.asks[id]
+	delete(p.asks, id)
+	if !hadHook && asked && !hadTx {
+		hook, hadHook = ask.sub, true
+	}
+	if hadHook && !hadTx {
+		hook.State, hook.Since = domain.SubagentDone, now
+		p.finished[id] = hook
+	}
+	return hadHook || hadTx || asked
 }
 
 func (p *paneSubagentState) clearHooks() bool {
+	asked := p.dropAsks()
 	if len(p.hooks) == 0 {
-		return false
+		return asked
 	}
 	clear(p.hooks)
 	return true
@@ -240,8 +271,12 @@ func (p *paneSubagentState) scanTranscript(paneID, harness, path string) bool {
 	return p.transcript.scan(paneID, harness, path, p.stopped)
 }
 
+func (p *paneSubagentState) hasEnded() bool {
+	return len(p.finished) > 0 || p.transcript != nil && p.transcript.hasEnded()
+}
+
 func (p *paneSubagentState) hasActive() bool {
-	if len(p.hooks) > 0 {
+	if len(p.hooks) > 0 || len(p.asks) > 0 {
 		return true
 	}
 	return p.transcript != nil && p.transcript.count() > 0
@@ -276,6 +311,7 @@ func (p *paneSubagentState) active() []domain.Subagent {
 			out = append(out, s)
 		}
 	}
+	out = p.markAsks(out)
 	sortSubagents(out)
 	return out
 }

@@ -101,6 +101,7 @@ type HookEvent struct {
 	subagentID         string // subagent identifier (agent_id)
 	subagentName       string // subagent role / agent_type / description
 	subagentTranscript string // subagent transcript path when provided
+	subagentAsks       bool   // it waits for a person to allow something
 	step               string // what it says about the main conversation
 	background         bool   // work goes on after this answer, so more may follow
 	final              bool   // the tool said that no work goes on
