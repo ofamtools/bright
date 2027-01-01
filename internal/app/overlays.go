@@ -8,6 +8,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
@@ -85,6 +86,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	a.screen.DrawText(x, y, 2, recIcon, recCol, pal.Surface, vt.AttrBold)
 	a.screen.DrawTruncated(x+2, y, w-2, rec.Title(), pal.Text, pal.Surface, vt.AttrBold)
 	y++
+	y += dotstrip.DrawSubagents(a.screen, x+2, y, w-2, page.PaneOf(rec), pal.Surface, pal, newPageSnapshot(a))
 	meta := rec.Kind
 	if synth := a.syntheticRecordKind(rec); synth != "" {
 		meta += " · " + synth

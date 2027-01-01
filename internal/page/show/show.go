@@ -13,6 +13,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/filelist"
@@ -169,7 +170,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.drawGraph, p.drawBound, p.drawCrumb, p.drawFilter, p.drawContentW, p.drawEmptyPad = g, b, crumb, p.filter(s), contentW, 0
 	if b.Len() == 0 && g.Root.ID != "" && p.drawFilter != "" {
 		dots, opts := s.Dots(g.Root)
-		headH := b.HeadHeight(contentW, view.DotRows(dots, opts))
+		headH := b.HeadHeight(contentW, view.DotRows(dots, opts)) + dotstrip.SubagentRows(page.PaneOf(g.Root), s)
 		p.drawEmptyPad = headH + c.Inset.Height(g.Root.Ref(), contentW, r.H-2-headH-6) + 1
 	}
 	p.host.Refresh(s)
@@ -186,6 +187,10 @@ func (p *Page) drawBody(at declarative.Place) {
 		Screen: c.Screen, Area: at.Rect, Palette: pal, Cursor: p.cursor.At(b.Len()),
 		Live: c.Live && !onBar && !onActions && !panelActive && !p.rail.Focused(), DotBar: c.Live && onBar,
 		Actions: view.ActionFocus{Active: c.Live && onActions, Index: actionIdx}, Inset: inset, Dots: dots, DotOptions: opts,
+		Under: dotstrip.SubagentRows(page.PaneOf(g.Root), s),
+	}
+	f.DrawUnder = func(x, y, w int) {
+		dotstrip.DrawSubagents(c.Screen, x, y, w, page.PaneOf(g.Root), pal.Bg, pal, s)
 	}
 	if dot, ok := s.FocusedDot(); ok {
 		f.FocusedDot = &dot
@@ -194,7 +199,7 @@ func (p *Page) drawBody(at declarative.Place) {
 		b.Draw(f)
 		return
 	}
-	y := at.Rect.Y + b.HeadHeight(at.Rect.W, view.DotRows(dots, opts))
+	y := at.Rect.Y + b.HeadHeight(at.Rect.W, view.DotRows(dots, opts)) + f.Under
 	rootInset := inset.Height(g.Root.Ref(), at.Rect.W, at.Rect.Y+at.Rect.H+1-y-6)
 	y += rootInset + 1
 	f.Top = p.top(c, b, at.Rect.W, max(1, at.Rect.Y+at.Rect.H-1-y), rootInset, f.Cursor)
@@ -814,7 +819,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	}
 	_, stage := p.rail.Split(render.Rect{W: in.W, H: in.H})
 	_, w := column(0, stage.W)
-	headH := p.bound.HeadHeight(w, view.DotRows(s.Dots(p.graph.Root)))
+	headH := p.bound.HeadHeight(w, view.DotRows(s.Dots(p.graph.Root))) + dotstrip.SubagentRows(page.PaneOf(p.graph.Root), s)
 	room := max(0, in.H-5-headH)
 	panelH := 0
 	if p.inherit.Has() || p.relGraph.Has() {

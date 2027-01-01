@@ -49,6 +49,10 @@ type Frame struct {
 	DotBar     bool // the strip as a whole has the focus
 	FocusedDot *domain.DotSpec
 	Actions    chip.Focus
+	// Under is the height of what stands directly below the record's name in the head, and
+	// DrawUnder paints it there.
+	Under     int
+	DrawUnder func(x, y, w int)
 }
 
 // Spot is one place the cursor can be: its record, and what enter does there.
@@ -217,7 +221,7 @@ func (b Bound) Draw(f Frame) int {
 		scr.DrawTruncated(a.X, y, a.W, "! "+b.problem+" · showing "+b.view, pal.Rose, pal.Bg, vt.AttrBold)
 		y++
 	}
-	headMarked := false
+	headMarked, under := false, f.Under
 	for _, r := range b.head {
 		if y >= bottom {
 			break
@@ -229,6 +233,14 @@ func (b Bound) Draw(f Frame) int {
 			headMarked = true
 		}
 		y += h
+		if headMarked && under > 0 && y < bottom {
+			f.DrawUnder(a.X+2, y, right-a.X-2)
+			y, under = y+under, 0
+		}
+	}
+	if under > 0 && y < bottom {
+		f.DrawUnder(a.X+2, y, right-a.X-2)
+		y += under
 	}
 	y += f.Inset.Draw(b.root.Ref(), render.Rect{X: a.X, Y: y, W: a.W, H: bottom - y - 5}) + 1
 	room := max(1, bottom-1-y)
