@@ -111,11 +111,7 @@ func (d painter) gauge(g board.Gauge, i int, focused bool, linkGlyph string, r r
 	bigW := render.BigDigitsWidth(g.Figure)
 	if d.bigDigitsOn && bigW > 0 && r.W >= bigW+10 {
 		end := d.bigDigits(x, r.Y+1, right-x, g.Figure, tone)
-		gap := 2
-		if right-end < 12 {
-			gap = 1
-		}
-		at := end + gap
+		at := end + min(figureGap(g.Label, labelRight-end), figureGap(g.Detail, right-end))
 		d.text(at, r.Y+1, labelRight-at, g.Label, d.pal.Text, vt.AttrBold)
 		d.text(at, r.Y+2, right-at, g.Detail, d.pal.Muted, 0)
 		if g.Share >= 0 {
@@ -124,11 +120,21 @@ func (d painter) gauge(g board.Gauge, i int, focused bool, linkGlyph string, r r
 		return
 	}
 	end := d.text(x, r.Y+1, labelRight-x, g.Figure, tone, vt.AttrBold)
-	d.text(end+2, r.Y+1, labelRight-end-2, g.Label, d.pal.Text, vt.AttrBold)
+	at := end + figureGap(g.Label, labelRight-end)
+	d.text(at, r.Y+1, labelRight-at, g.Label, d.pal.Text, vt.AttrBold)
 	d.text(x, r.Y+2, right-x, g.Detail, d.pal.Muted, 0)
 	if g.Share >= 0 {
 		d.bar(x, r.Y+3, right-x, g.Share, tone)
 	}
+}
+
+// figureGap is the space between a figure and the text beside it: two cells, or one where the text
+// would be cut for the second.
+func figureGap(text string, room int) int {
+	if render.StringWidth(text) > room-2 {
+		return 1
+	}
+	return 2
 }
 
 // bigDigits draws 3-row half-block figures clipped strictly to the scrollable sheet viewport.

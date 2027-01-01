@@ -112,7 +112,7 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 	activeFlows := x.activeFlows()
 	gauges := scoreboard.Build(scoreboard.Input{
 		Snap:          s,
-		LivePanes:     x.live,
+		LivePanes:     x.livePanes(),
 		ActiveFlows:   activeFlows,
 		Calls:         q.Calls,
 		Unread:        unreadCounts,
@@ -231,6 +231,25 @@ func (l *list) put(e entry) { l.entries = append(l.entries, e) }
 
 // drawnBy sets what makes the whole row of an entry.
 func (l *list) drawnBy(row func(entry) board.Row) { l.row = row }
+
+// rowOf makes the whole row of an entry, or a plain one when the list has nothing that draws it.
+func (l list) rowOf(e entry) board.Row {
+	if l.row == nil {
+		return board.Row{Record: e.rec, Title: e.rec.Title(), Since: e.at, Share: -1}
+	}
+	return l.row(e)
+}
+
+// unreadEntries are the entries of records that are not read yet, in the order of the list.
+func (l list) unreadEntries() []entry {
+	var out []entry
+	for _, e := range l.entries {
+		if e.unread && e.rec.ID != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
 
 // grownBy sets what turns the shown entries into a tree.
 func (l *list) grownBy(grow func(shown []entry, filter string) []entry) { l.grow = grow }
@@ -353,6 +372,9 @@ func newReader(s page.Snapshot) *reader {
 	x.readTurns()
 	return x
 }
+
+// livePanes are the panes that still run.
+func (x *reader) livePanes() []domain.Record { return slices.Clone(x.live) }
 
 // countOpen counts the tasks that are still to do, in all checklists.
 func (x *reader) countOpen() {

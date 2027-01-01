@@ -33,14 +33,11 @@ func (x *reader) unread(agentTasks, agentTurns, agentPages, questions, links lis
 		{chip: board.Links, l: links},
 	}
 	seen := map[domain.Ref]bool{}
-	rowByRef := map[domain.Ref]func(entry) board.Row{}
+	sourceByRef := map[domain.Ref]list{}
 	badgeByRef := map[domain.Ref]board.Pill{}
 	var counts scoreboard.UnreadCounts
 	for _, src := range sources {
-		for _, e := range src.l.entries {
-			if !e.unread || e.rec.ID == "" {
-				continue
-			}
+		for _, e := range src.l.unreadEntries() {
 			ref := e.rec.Ref()
 			if seen[ref] {
 				continue
@@ -50,7 +47,7 @@ func (x *reader) unread(agentTasks, agentTurns, agentPages, questions, links lis
 			item.rank, item.order, item.unread = 0, 0, true
 			item.in = []string{src.chip}
 			l.put(item)
-			rowByRef[ref] = src.l.row
+			sourceByRef[ref] = src.l
 			badgeByRef[ref] = unreadBadge(src.badge, e.rec)
 			counts.Total++
 			switch src.chip {
@@ -67,12 +64,7 @@ func (x *reader) unread(agentTasks, agentTurns, agentPages, questions, links lis
 	}
 	l.drawnBy(func(e entry) board.Row {
 		ref := e.rec.Ref()
-		var row board.Row
-		if build := rowByRef[ref]; build != nil {
-			row = build(e)
-		} else {
-			row = board.Row{Record: e.rec, Title: e.rec.Title(), Since: e.at, Share: -1}
-		}
+		row := sourceByRef[ref].rowOf(e)
 		row.Unread = true
 		if badge := badgeByRef[ref]; badge.Text != "" {
 			row.Pills = append([]board.Pill{badge}, row.Pills...)
