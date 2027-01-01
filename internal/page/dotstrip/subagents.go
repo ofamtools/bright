@@ -21,6 +21,14 @@ func SubagentRows(rec domain.Record, s any) int {
 	return 1
 }
 
+// SubagentStamp changes when which rows have the line can have changed.
+func SubagentStamp(s any) uint64 {
+	if lines, ok := s.(page.SubagentLines); ok {
+		return lines.SubagentStamp()
+	}
+	return 0
+}
+
 // DrawSubagents draws the line of the subagents of rec at (x, y), where the name of its row
 // starts, within w cells on bg. It is the one way a page draws it. It returns the rows that
 // the line takes, also when it has no marks.

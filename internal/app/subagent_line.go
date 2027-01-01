@@ -74,6 +74,7 @@ func (x *subagentIndex) take(at time.Time, list []domain.Subagent) {
 // fresh reports whether the list was read for the frame at.
 func (x *subagentIndex) fresh(at time.Time) bool { return x.byPane != nil && x.at.Equal(at) }
 
+func (x *subagentIndex) listed() []domain.Subagent          { return x.list }
 func (x *subagentIndex) of(paneID string) []domain.Subagent { return x.byPane[paneID] }
 func (x *subagentIndex) empty() bool                        { return len(x.byPane) == 0 }
 func (x *subagentIndex) version() uint64                    { return x.generation }
@@ -186,6 +187,14 @@ func (d pageSnapshot) HasSubagentLine(rec domain.Record) bool {
 	}
 	paneID := d.app.subagentOwnerPaneID(rec)
 	return paneID != "" && (slot == subagentSlotBelow || len(d.app.lineSubagents(paneID)) > 0)
+}
+
+// SubagentStamp is the generation of the list where it decides which rows have the line.
+func (d pageSnapshot) SubagentStamp() uint64 {
+	if d.ui.subagentSlot() != subagentSlotAuto {
+		return 0
+	}
+	return d.app.subagentsByPane().version()
 }
 
 func (d pageSnapshot) SubagentLine(rec domain.Record, pal render.Palette) (page.SubagentLine, bool) {

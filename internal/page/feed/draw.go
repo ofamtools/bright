@@ -404,7 +404,8 @@ func (p *Page) paintCards(at declarative.Place) {
 			drawnDotRows = max(0, cardH-4)
 		}
 		boxH := cardH - drawnDotRows
-		if maxResp := max(0, boxH-3-len(promptLines)); len(respLines) > maxResp {
+		subRows := dotstrip.SubagentRows(tr, s)
+		if maxResp := max(0, boxH-3-subRows-len(promptLines)); len(respLines) > maxResp {
 			if expanded {
 				respLines = respLines[len(respLines)-maxResp:]
 			} else {
@@ -468,7 +469,9 @@ func (p *Page) paintCards(at declarative.Place) {
 		if taskLbl != "" {
 			hx = c.Screen.DrawTruncated(hx, mainBox.Y+1, 28, "◆ "+taskLbl, pal.Text, bg, vt.AttrBold) + 2
 		}
+		nameX := ix // where the line of subagents starts
 		if pTitle := s.PaneTitle(tr.StringProp("paneId")); pTitle != "" {
+			nameX = hx + 2
 			hx = c.Screen.DrawTruncated(hx, mainBox.Y+1, 20, "▸ "+pTitle, pal.Cyan, bg, 0) + 2
 		}
 		statusLabel := strings.ToUpper(status)
@@ -492,6 +495,9 @@ func (p *Page) paintCards(at declarative.Place) {
 
 		rowY := mainBox.Y + 2
 		contentBottom := mainBox.Y + mainBox.H - 1
+		if subRows > 0 && rowY < contentBottom {
+			rowY += dotstrip.DrawSubagents(c.Screen, nameX, rowY, maxX-nameX, tr, bg, pal, s)
+		}
 		for _, pl := range promptLines {
 			if rowY >= contentBottom {
 				break
@@ -583,11 +589,12 @@ func (p *Page) measureColumnRow(tr domain.Record, cardBoxW int, s page.Snapshot)
 	hasLeft, hasRight := p.turnPeekSides(tr, s)
 	mainBox, _, _ := cardMainRect(render.Rect{W: cardBoxW}, hasLeft, hasRight)
 	cardInnerW := max(10, mainBox.W-4)
+	subRows := dotstrip.SubagentRows(tr, s)
 	if p.cardViewMode(tr, s) == viewTurns {
-		return 9 + dotRows, dotRows
+		return 9 + subRows + dotRows, dotRows
 	}
 	_, _, boxH := p.preview(tr, cardInnerW, true, 0, s)
-	return boxH + dotRows, dotRows
+	return boxH + subRows + dotRows, dotRows
 }
 
 func (p *Page) measureStackedCard(tr domain.Record, contentW, availH int, s page.Snapshot) (promptLines []string, respLines []string, cardH, dotRows int) {
@@ -595,12 +602,12 @@ func (p *Page) measureStackedCard(tr domain.Record, contentW, availH int, s page
 	hasLeft, hasRight := p.turnPeekSides(tr, s)
 	mainBox, _, _ := cardMainRect(render.Rect{W: contentW}, hasLeft, hasRight)
 	innerW := max(14, mainBox.W-4)
-	maxRespLines := 0
+	maxRespLines, subRows := 0, dotstrip.SubagentRows(tr, s)
 	if p.expanded[tr.ID] {
-		maxRespLines = max(12, availH-dotRows-6)
+		maxRespLines = max(12, availH-dotRows-subRows-6)
 	}
 	promptLines, respLines, boxH := p.preview(tr, innerW, false, maxRespLines, s)
-	return promptLines, respLines, boxH + dotRows, dotRows
+	return promptLines, respLines, boxH + subRows + dotRows, dotRows
 }
 
 func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows int, tr domain.Record, selected bool, s page.Snapshot) {
@@ -783,11 +790,16 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 	if taskLbl := s.TaskTitle(effectiveTurnTaskID(tr, s)); taskLbl != "" {
 		hx = c.Screen.DrawTruncated(hx, mainBox.Y+1, min(iw/2, max(6, rightEnd-hx)), "◆ "+taskLbl, pal.Amber, bg, vt.AttrBold) + 1
 	}
+	nameX := ix
 	if pTitle := s.PaneTitle(tr.StringProp("paneId")); pTitle != "" && hx < rightEnd-4 {
+		nameX = hx + 2
 		c.Screen.DrawTruncated(hx, mainBox.Y+1, max(4, rightEnd-hx), "▸ "+pTitle, pal.Cyan, bg, 0)
 	}
 
 	contentTop := mainBox.Y + 2
+	if contentTop < mainBox.Y+mainBox.H-1 {
+		contentTop += dotstrip.DrawSubagents(c.Screen, nameX, contentTop, maxX-nameX, tr, bg, pal, s)
+	}
 	contentBottom := mainBox.Y + mainBox.H - 1
 
 	switch viewMode {
@@ -856,11 +868,16 @@ func drawSideShellCard(c page.Canvas, box render.Rect, shellRec domain.Record, f
 	iw := max(6, box.W-4)
 	maxX := box.X + box.W - 2
 	hx := c.Screen.DrawText(ix, box.Y+1, 2, "▸", pal.SemanticColor(st), bg, vt.AttrBold)
+	hx0 := hx
 	hx = c.Screen.DrawTruncated(hx, box.Y+1, max(4, maxX-hx-len(st)-3), shellRec.Title(), pal.Cyan, bg, vt.AttrBold) + 1
 	if hx < maxX-2 {
 		c.Screen.DrawBadge(hx, box.Y+1, maxX, strings.ToUpper(st), pal.Bg, pal.SemanticColor(st), true)
 	}
-	body := render.Rect{X: ix, Y: box.Y + 2, W: iw, H: max(1, box.H-3)}
+	top := 2
+	if box.H >= 5 {
+		top += dotstrip.DrawSubagents(c.Screen, hx0, box.Y+2, maxX-hx0, shellRec, bg, pal, s)
+	}
+	body := render.Rect{X: ix, Y: box.Y + top, W: iw, H: max(1, box.H-top-1)}
 	cmdLine := cmp.Or(shellRec.StringProp("command"), "side shell")
 	c.Screen.DrawTruncated(body.X, body.Y, body.W, cmdLine, pal.Muted, bg, vt.AttrItalic)
 	if body.H >= 2 {

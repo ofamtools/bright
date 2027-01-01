@@ -7,6 +7,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/value"
 )
@@ -58,8 +59,8 @@ func (p *Page) refreshProjection(s page.Snapshot) {
 	}
 	source := p.source(s)
 	size := pageSize(s)
-	key := fmt.Sprintf("%s|%d|%d|%d|%s", source, size, p.contentW(),
-		page.Version(s, "turn", "view"), s.Now().Local().Format(domain.DateISO))
+	key := fmt.Sprintf("%s|%d|%d|%d|%s|%d", source, size, p.contentW(),
+		page.Version(s, "turn", "view"), s.Now().Local().Format(domain.DateISO), dotstrip.SubagentStamp(s))
 	// One flight, no queue of obsolete searches. A completed reading for
 	// the same request may be shown during a stream of writes. If its data
 	// already changed, the next reading starts immediately.
@@ -111,9 +112,10 @@ func (p *Page) project(s page.Snapshot, source string) {
 	p.ruler = render.NewScreen(1, 1)
 	p.views = make([]string, len(p.visible))
 	for i, it := range p.visible {
-		p.totalLines += height(p.visible, i, i == 0)
+		sub := subagentRows(it, s)
+		p.totalLines += height(p.visible, i, i == 0) + sub
 		st := startsTask(p.visible, i, i == 0)
-		h := 1
+		h := 1 + sub
 		if st {
 			h++
 		}

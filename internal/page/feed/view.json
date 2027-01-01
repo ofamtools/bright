@@ -226,7 +226,7 @@
           "children": [
             {
               "use": "rows",
-              "args": {"tracks": [1, 1, 1, "*", 1]},
+              "args": {"tracks": [1, "auto", 1, 1, "*", 1]},
               "children": [
                 {
                   "use": "line",
@@ -262,6 +262,17 @@
                       "children": [{"use": "text", "args": {"prop": "pagerPill", "tone": "bg", "weight": "bold", "cut": true}}]
                     },
                     {"use": "text", "when": "starred", "args": {"text": "★", "tone": "amber", "weight": "bold", "cut": true}}
+                  ]
+                },
+                {
+                  "use": "box",
+                  "children": [
+                    {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                      {"use": "grid", "args": {"tracks": ["auto", "*"]}, "children": [
+                        {"use": "box", "args": {"minW": "nameX"}},
+                        {"use": "canvas", "args": {"name": "subagents"}}
+                      ]}
+                    ]}
                   ]
                 },
                 {

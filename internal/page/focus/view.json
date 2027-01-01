@@ -101,8 +101,10 @@
                {"use": "text", "args": {"prop": "taskLabel", "tone": "amber", "weight": "bold"}}]},
              {"use": "grid", "args": {"tracks": [1, "*", 1], "hit": "row", "fill": {"focused && live && !inFilterBar": "focusBg"}}, "children": [
                {"use": "box", "children": [
-                 {"use": "text", "when": "focused && live && !inFilterBar", "args": {"text": "▌", "tone": "focus"}}]},
+                 {"use": "text", "when": "focused && live && !inFilterBar", "args": {"text": "▌", "tone": "focus", "repeat": true, "wrap": true}}]},
                {"use": "box", "args": {"traits": ["record"]}, "children": [
+                 {"use": "stack", "children": [
+                 {"use": "box", "children": [
                  {"use": "grid", "when": "kind==report", "args": {"tracks": [2, 1, 1, 1, "*", "auto", "auto", "auto", 1]}, "children": [
                    {"use": "star"},
                    {"use": "text", "args": {"prop": "dot", "weight": "bold", "cut": true}},
@@ -166,6 +168,10 @@
                    {"use": "box"},
                    {"use": "text", "args": {"prop": "task", "tone": "muted"}}]},
                  {"use": "canvas", "args": {"name": "dots"}}]},
+                 {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                   {"use": "grid", "args": {"tracks": ["auto", "*"]}, "children": [
+                     {"use": "box", "args": {"minW": "nameX"}},
+                     {"use": "canvas", "args": {"name": "subagents"}}]}]}]}]},
                {"use": "box"}]},
              {"use": "box", "when": "focused && hasInset", "args": {"pad": [0, 1, 0, 1]}, "children": [
                {"use": "text", "args": {"prop": "insetSpacer", "wrap": true}},

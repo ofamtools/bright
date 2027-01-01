@@ -24,6 +24,9 @@ type SubagentLines interface {
 	SubagentLine(rec domain.Record, pal render.Palette) (SubagentLine, bool)
 	// HasSubagentLine is SubagentLine's answer without the marks, for the height of a row.
 	HasSubagentLine(rec domain.Record) bool
+	// SubagentStamp changes when a row can have become taller or shorter. A page that keeps
+	// row heights puts it into its key.
+	SubagentStamp() uint64
 }
 
 // Subagent hit zones: a mark opens its subagent, and the count the page of the pane. The

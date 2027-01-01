@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/page/talk"
 	"ofam.dev/mabuchii/internal/render"
@@ -51,6 +52,7 @@ func newCard(p *Page) *Card {
 		Read: m.readModal, Do: noop,
 		Painters: map[string]declarative.Painter{
 			"view_hits":  m.paintViewHits,
+			"subagents":  m.paintSubagents,
 			"modal_body": m.paintModalBody,
 		},
 	})
@@ -543,6 +545,7 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 	if rec.Kind == "turn" {
 		title = cmp.Or(s.PaneTitle(rec.StringProp("paneId")), title)
 	}
+	nameX := hx + 2 // the column of the name, behind "▸ "
 	titleStr := render.Truncate("▸ "+title, max(8, iw-hx-38))
 	hx += runewidth.StringWidth(titleStr) + 1
 	statusPill := badge(strings.ToUpper(status))
@@ -624,6 +627,7 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 		declarative.Text("taskPill", taskPill), declarative.Text("title", titleStr),
 		declarative.Text("statusPill", statusPill), declarative.Text("statusTone", statusTone),
 		declarative.Text("pagerPill", pagerPill), declarative.Flag("starred", isTurnOrPaneStarred(rec, s)),
+		declarative.Flag("hasSubagents", dotstrip.SubagentRows(rec, s) > 0), value.Field{Name: "nameX", Value: value.IntOf(nameX)},
 		declarative.Flag("v0Show", v0Show), declarative.Flag("v0", curView == 0),
 		declarative.Flag("v1Show", v1Show), declarative.Flag("v1", curView == 1),
 		declarative.Flag("v2Show", v2Show), declarative.Flag("v2", curView == 2),
@@ -631,6 +635,13 @@ func (m *Card) modalValues(s page.Snapshot) []value.Field {
 		declarative.Flag("accordionOn", accordionOn),
 		declarative.Text("accordionLabel", accLabel),
 		declarative.Text("viewHint", viewHint), declarative.Text("footer", footer),
+	}
+}
+
+// paintSubagents puts the marks of the pane below its name in the title line.
+func (m *Card) paintSubagents(at declarative.Place) {
+	if rec, ok := m.record(at.Snapshot); ok {
+		dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, rec, at.Canvas.Palette.Surface, at.Canvas.Palette, at.Snapshot)
 	}
 }
 

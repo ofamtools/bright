@@ -15,6 +15,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-tui/presenter"
@@ -110,7 +111,7 @@ func (p *Page) ensure() {
 		View: viewJSON, Arrange: presenter.NewList,
 		HeadingLines: 3, Gap: 0, Sticky: true, MinW: minW, MinH: minH, Chrome: 8, Stays: true,
 		Stamp: p.stamp, Read: p.read, Do: p.do,
-		Painters: map[string]declarative.Painter{"dots": p.drawDots, "inset": p.drawInset},
+		Painters: map[string]declarative.Painter{"dots": p.drawDots, "inset": p.drawInset, "subagents": p.drawSubagents},
 	})
 }
 
@@ -550,6 +551,10 @@ func (p *Page) rowValues(it item, showTask bool, s page.Snapshot) []value.Field 
 	dots, opts := s.Dots(rec)
 	p.dots = append(p.dots, paintDots(rec, dotsMin, p.contentW()-dotsMax, dots, opts))
 	strip := dotSnapshot{dots: dots, opts: opts}
+	nameX := 4 // the column of the pane's name: behind the star and the icon
+	if kind == "pane" {
+		nameX = 5
+	}
 	end := page.DrawRightDots(p.ruler, dotsMin, dotsMax, -1, rec, 0, render.Palette{}, strip)
 
 	fields := []value.Field{
@@ -558,6 +563,7 @@ func (p *Page) rowValues(it item, showTask bool, s page.Snapshot) []value.Field 
 		declarative.Text("taskLabel", "◆ Task: "+it.task), declarative.Text("kind", kind),
 		declarative.Flag("starred", s.Starred(rec)), declarative.Toned("icon", icon, colName),
 		{Name: "dotsW", Value: value.IntOf(max(0, dotsMax-end))},
+		declarative.Flag("hasSubagents", subagentRows(it, s) > 0), {Name: "nameX", Value: value.IntOf(nameX)},
 	}
 	switch kind {
 	case "report":
@@ -647,6 +653,23 @@ func (p *Page) dotsBounds(kind string, rec domain.Record, w int, s page.Snapshot
 func (p *Page) drawDots(at declarative.Place) {
 	if at.Line >= 0 && at.Line < len(p.visible) {
 		p.dots[at.Line](at)
+	}
+}
+
+// subagentRows is the height of the line of subagents of a row: a live pane and a recent prompt
+// have it.
+func subagentRows(it item, s page.Snapshot) int {
+	if kind := rowKindOf(it.section); kind != "pane" && kind != "prompt" {
+		return 0
+	}
+	return dotstrip.SubagentRows(it.record, s)
+}
+
+// drawSubagents paints the marks below the name of a row. The rows are made by a worker, so the
+// marks are read while they are painted.
+func (p *Page) drawSubagents(at declarative.Place) {
+	if at.Line >= 0 && at.Line < len(p.visible) {
+		dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.visible[at.Line].record, at.Back, at.Canvas.Palette, at.Snapshot)
 	}
 }
 
