@@ -8,6 +8,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
@@ -91,7 +92,7 @@ func (v *Preview) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Settle:
 		_, focused := s.FocusedDot()
-		rows := shape(render.Rect{W: in.W, H: in.H}, focused).rows
+		rows := shape(render.Rect{W: in.W, H: in.H}, focused, dotstrip.SubagentRows(page.PaneOf(rec), s)).rows
 		v.maxScroll = max(0, len(body(rec, in.W, s))-rows)
 		v.settled = true
 		v.scroll = min(v.scroll, v.maxScroll)
@@ -232,8 +233,9 @@ type frame struct {
 	x, w, header, body, rows, dots, footer int
 }
 
-func shape(box render.Rect, dotFocused bool) frame {
-	f := frame{x: box.X + 2, w: textWidth(box.W), header: box.Y + 1, body: box.Y + 3, footer: box.Y + box.H - 2}
+// shape places the parts; subRows is the height of the line of subagents below the header.
+func shape(box render.Rect, dotFocused bool, subRows int) frame {
+	f := frame{x: box.X + 2, w: textWidth(box.W), header: box.Y + 1, body: box.Y + 3 + subRows, footer: box.Y + box.H - 2}
 	f.dots = f.footer - 2
 	if dotFocused {
 		f.dots-- // for the line about the focused dot
@@ -353,7 +355,8 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	box, pal := c.Area, c.Palette
 	dot, onDot := s.FocusedDot()
-	f := shape(box, onDot)
+	subRows := dotstrip.SubagentRows(page.PaneOf(rec), s)
+	f := shape(box, onDot, subRows)
 	c.Screen.DrawBox(box, pal.Focus, pal.Surface, true)
 	for y := box.Y + 1; y < box.Y+box.H-1; y++ {
 		c.Screen.SetCell(box.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Surface, Width: 1})
@@ -369,7 +372,10 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 		x = c.Screen.DrawBadge(x, f.header, maxX, label, pal.Bg, bg, true) + 1
 	}
 	c.Screen.DrawTruncated(x, f.header, max(8, maxX-x), heading(rec, s), pal.Text, pal.Surface, vt.AttrBold)
-	c.Screen.DrawHLine(f.x, f.header+1, f.w, pal.Border, pal.Surface)
+	if subRows > 0 {
+		dotstrip.DrawSubagents(c.Screen, x, f.header+1, maxX-x, page.PaneOf(rec), pal.Surface, pal, s)
+	}
+	c.Screen.DrawHLine(f.x, f.header+1+subRows, f.w, pal.Border, pal.Surface)
 
 	pills := refpill.For(s)
 	lines := bodyLines(rec, box.W, s, pills)

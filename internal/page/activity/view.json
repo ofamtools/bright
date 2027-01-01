@@ -88,6 +88,7 @@
                    {"use": "text", "args": {"prop": "statusBadge", "tone": "bg", "weight": "bold", "cut": true}}]}]},
                {"use": "text", "args": {"prop": "previewTitle1", "tone": {"starred": "amber"}, "weight": "bold"}},
                {"use": "text", "when": "previewTitle2", "args": {"prop": "previewTitle2", "tone": {"starred": "amber"}, "weight": "bold"}},
+               {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "subagents"}}]},
                {"use": "box", "when": "hasDetailDots", "children": [
                  {"use": "text", "args": {"prop": "dotsPad", "wrap": true}},
                  {"use": "canvas", "args": {"name": "detailDots"}}]},

@@ -38,3 +38,15 @@ const (
 
 // PaneRef stands for a pane by its ID, where a row of another noun only mentions it.
 func PaneRef(id string) domain.Record { return domain.Record{Kind: "pane", ID: id} }
+
+// PaneOf is the pane whose line of subagents a row about rec has: rec itself when it is a pane
+// or a turn, else the pane that it names, if any.
+func PaneOf(rec domain.Record) domain.Record {
+	if rec.Kind == "pane" || rec.Kind == "turn" {
+		return rec
+	}
+	if id := rec.StringProp("paneId"); id != "" {
+		return PaneRef(id)
+	}
+	return domain.Record{}
+}

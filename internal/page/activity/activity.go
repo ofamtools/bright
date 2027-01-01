@@ -89,6 +89,7 @@ func (p *Page) ensure() {
 		Painters: map[string]declarative.Painter{
 			"dots":        p.drawDots,
 			"detailDots":  p.drawDetailDots,
+			"subagents":   p.drawSubagents,
 			"previewBody": p.drawPreviewBody,
 		},
 	})
@@ -381,6 +382,7 @@ func (p *Page) rowValues(idx int, e entry, s page.Snapshot) []value.Field {
 				fields = append(fields, declarative.Text("previewTitle2", tLines[1]))
 			}
 		}
+		fields = append(fields, declarative.Flag("hasSubagents", dotstrip.SubagentRows(page.PaneOf(e.rec), s) > 0))
 		if n := dotstrip.RecordRows(e.rec, s); n > 0 {
 			fields = append(fields, declarative.Flag("hasDetailDots", true), declarative.Text("dotsPad", dotstrip.PadLines(n)))
 		}
@@ -401,6 +403,12 @@ func (p *Page) rowValues(idx int, e entry, s page.Snapshot) []value.Field {
 func (p *Page) drawDots(at declarative.Place) {
 	if at.Line >= 0 && at.Line < len(p.entries) {
 		page.DrawRightDots(at.Canvas.Screen, at.Rect.X+rowTitleFrom+12, at.Rect.X+at.Rect.W, at.Rect.Y, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+	}
+}
+
+func (p *Page) drawSubagents(at declarative.Place) {
+	if at.Line >= 0 && at.Line < len(p.entries) {
+		dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, page.PaneOf(p.host.Record(at.Line)), at.Back, at.Canvas.Palette, at.Snapshot)
 	}
 }
 
