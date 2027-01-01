@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.476","since":"v0.3.475"},
 {"version":"v0.3.475","since":"v0.3.474",
 "settings":[
 {"what":"new","now":{"id":"ui.context_menu_cols","title":"Context Menu Tile Columns","value":6}}

@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.476",
+  "date": "2026-12-31",
+  "repairOf": "v0.3.474",
+  "summary": "Repairs v0.3.474: Fix CI (8b22cb5b)",
+  "changes": [
+    {
+      "text": "Fix CI (8b22cb5b)",
+      "look": "Fixes v0.3.474 CI failures: catalog binding count (960), unambiguous #cfg:<codes> inline coded form trigger on form-model, and expected seeded tag-config/tag-edit records on upgraded DBs."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.475",
   "date": "2026-12-31",
   "summary": "Row ··· badge and multi-column 2-char tile / button context menu with live hover inspector",
