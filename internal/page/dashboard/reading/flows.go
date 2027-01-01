@@ -10,6 +10,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
+	"ofam.dev/mabuchii/internal/page/dashboard/scoreboard"
 )
 
 // flows are the queues that release, the runs of the other pipelines, and the lanes.
@@ -288,8 +289,8 @@ func (x *reader) sizes() [3]int {
 	return domain.PullSizes(setting.StringProp("value"))
 }
 
-// gauges are the figures at the top. They count the lists as the search leaves them, before any filter.
-func (x *reader) gauges(lists []list, calls []domain.AICall) []board.Gauge {
+// legacyCounts summarizes list counts for the legacy opt-out scoreboard mode.
+func (x *reader) legacyCounts(lists []list) scoreboard.LegacyCounts {
 	count := func(id, filter string) (n int) {
 		for _, l := range lists {
 			if l.is(id) {
@@ -298,72 +299,16 @@ func (x *reader) gauges(lists []list, calls []domain.AICall) []board.Gauge {
 		}
 		return n
 	}
-	decisions := 0
-	for rec := range x.snap.Records("decision") {
-		if domain.NeedsAnswer(rec) {
-			decisions++
-		}
+	return scoreboard.LegacyCounts{
+		PaneNeedsYou:   count(board.Panes, board.NeedsYou),
+		AgentNeedsYou:  count(board.Agents, board.NeedsYou),
+		AgentRunning:   count(board.Agents, board.Running),
+		AgentUnread:    count(board.Agents, board.Unread),
+		QuestionUnread: count(board.Questions, board.Unread),
+		QuestionOpen:   count(board.Questions, board.All) - count(board.Questions, board.Answered),
+		FlowsActive:    count(board.Flows, board.Active),
+		HasAgentTasks:  slices.ContainsFunc(lists, func(l list) bool { return l.is(board.Agents) && l.makes("agent_task") }),
+		OpenTasks:      x.openTasks,
+		LivePaneCount:  len(x.live),
 	}
-	helpersNow := 0
-	for _, c := range calls {
-		if c.State == domain.AIRunning {
-			helpersNow++
-		}
-	}
-	figure := func(n int) string { return fmt.Sprint(n) }
-	needs := count(board.Panes, board.NeedsYou)
-	news := count(board.Agents, board.Unread) + count(board.Questions, board.Unread)
-	waits, work := board.Agents, "agents at work"
-	hasAgentTasks := slices.ContainsFunc(lists, func(l list) bool { return l.is(board.Agents) && l.makes("agent_task") })
-	if hasAgentTasks {
-		waits, work = board.Panes, "agent tasks open" // the box has requests then, and not panes
-	}
-	needYou := needs + decisions
-	needDetail := fmt.Sprintf("%d agents · %d decisions", needs, decisions)
-	if hasAgentTasks && x.flag(domain.DashboardNeedsYouIncludeAgentTasksSetting, true) {
-		agentTaskNeeds := count(board.Agents, board.NeedsYou)
-		needYou = needs + agentTaskNeeds + decisions
-		needDetail = fmt.Sprintf("%d panes · %d tasks · %d decisions", needs, agentTaskNeeds, decisions)
-		if needs == 0 && agentTaskNeeds > 0 {
-			waits = board.Agents
-		}
-	}
-	return []board.Gauge{
-		{Figure: figure(needYou), Label: "need you", Detail: needDetail, Tone: toneOf(needYou, "gold"), Share: -1, Section: waits, Filter: board.NeedsYou},
-		{Figure: figure(count(board.Agents, board.Running)), Label: work, Detail: fmt.Sprintf("in %d panes", len(x.live)), Tone: toneOf(count(board.Agents, board.Running), "cyan"), Share: -1, Section: board.Agents, Filter: board.Running},
-		{Figure: figure(news), Label: "unread", Detail: fmt.Sprintf("%d agents · %d questions", count(board.Agents, board.Unread), count(board.Questions, board.Unread)), Tone: toneOf(news, "gold"), Share: -1, Section: board.Agents, Filter: board.Unread},
-		x.releaseGauge(count(board.Flows, board.Active)),
-		{Figure: figure(helpersNow), Label: "helpers", Detail: fmt.Sprintf("%d calls seen", len(calls)), Tone: toneOf(helpersNow, "violet"), Share: -1, Section: board.Helpers, Filter: board.All},
-		{Figure: figure(x.openTasks), Label: "open tasks", Detail: fmt.Sprintf("%d questions wait", count(board.Questions, board.All)-count(board.Questions, board.Answered)), Tone: "emerald", Share: -1, Section: board.Tasks, Filter: board.Open},
-	}
-}
-
-func toneOf(n int, tone string) string {
-	if n == 0 {
-		return "slate"
-	}
-	return tone
-}
-
-// releaseGauge says how far the release is, or how many branches wait for one.
-func (x *reader) releaseGauge(active int) board.Gauge {
-	g := board.Gauge{Figure: fmt.Sprint(active), Label: "flows at work", Tone: toneOf(active, "amber"), Share: -1, Section: board.Flows, Filter: board.Active}
-	for queue := range x.snap.Records("queue") {
-		if queue.StringProp("queueKind") != "pipeline" || queue.BoolProp("archived") {
-			continue
-		}
-		waiting, _ := x.waiting(queue.ID)
-		if run, ok := x.releaseRun(queue); ok {
-			share, count, step, _ := x.runProgress(run)
-			_, tone := look(run.StringProp("status"))
-			g.Figure, g.Label, g.Detail, g.Share, g.Tone = fmt.Sprintf("%d%%", max(0, share)), "release "+count, cmp.Or(step, "starting"), max(0, share), tone
-			return g
-		}
-		if queue.BoolProp("held") {
-			g.Detail, g.Tone = "the release queue is held", "gold"
-		} else if g.Detail == "" {
-			g.Detail = fmt.Sprintf("%d wait for a release", waiting)
-		}
-	}
-	return g
 }

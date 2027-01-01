@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dashboard/board"
+	"ofam.dev/mabuchii/internal/page/dashboard/scoreboard"
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-tui/codeform"
@@ -60,21 +61,29 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 			x.inside(opened)
 		}
 	}
-	agents := x.agents
+	agentTasksList := x.agentTasks()
+	agentTurnsList := x.agents()
+	agentPagesList := x.newFromAgents()
+	questionsList := x.questions()
+	linksList := x.links()
+	unreadList, unreadCounts := x.unread(agentTasksList, agentTurnsList, agentPagesList, questionsList, linksList)
+
+	agentsList := agentTurnsList
 	if q.AgentTasks {
-		agents = x.agentTasks
+		agentsList = agentTasksList
 	}
 	builders := map[string]func() list{
-		board.Agents:        agents,
-		board.Questions:     x.questions,
+		board.Unread:        func() list { return unreadList },
+		board.Agents:        func() list { return agentsList },
+		board.Questions:     func() list { return questionsList },
 		board.Panes:         func() list { l := x.panes(); l.previews(q.Response); return l },
 		board.Flows:         x.flows,
 		board.Tasks:         func() list { return tasks(q) },
-		board.Links:         x.links,
+		board.Links:         func() list { return linksList },
 		board.Helpers:       func() list { return helpers(q.Calls, q.CallErr) },
 		board.Prompts:       x.prompts,
 		board.Turns:         x.turnsList,
-		board.NewFromAgents: x.newFromAgents,
+		board.NewFromAgents: func() list { return agentPagesList },
 		board.Topics:        x.topics,
 	}
 	orderRaw := q.SectionOrder
@@ -90,13 +99,28 @@ func Read(s page.Snapshot, q board.Query) *board.Board {
 		}
 	}
 	resolved := domain.ResolveDashboardSections(visibleRaw, orderRaw)
+	if !x.flag(domain.DashboardUnreadBoxSetting, true) && !domain.DashboardVisibleIncludes(visibleRaw, board.Unread) {
+		resolved = slices.DeleteFunc(resolved, func(id string) bool { return id == board.Unread })
+	}
+	unreadVisible := slices.Contains(resolved, board.Unread)
 	lists := make([]list, 0, len(resolved)+1)
 	for _, id := range resolved {
 		if build, ok := builders[id]; ok {
 			lists = append(lists, build())
 		}
 	}
-	b := &board.Board{Gauges: x.gauges(lists, q.Calls), ActiveFlows: x.activeFlows(), TagPrograms: readTagPrograms(s), CodedForms: readCodedForms(s), Opened: x.above(q.Show), Checklist: opened}
+	activeFlows := x.activeFlows()
+	gauges := scoreboard.Build(scoreboard.Input{
+		Snap:          s,
+		LivePanes:     x.live,
+		ActiveFlows:   activeFlows,
+		Calls:         q.Calls,
+		Unread:        unreadCounts,
+		UnreadVisible: unreadVisible,
+		Found:         x.found,
+		Legacy:        x.legacyCounts(lists),
+	})
+	b := &board.Board{Gauges: gauges, ActiveFlows: activeFlows, TagPrograms: readTagPrograms(s), CodedForms: readCodedForms(s), Opened: x.above(q.Show), Checklist: opened}
 	if q.Noise {
 		lists = append(lists, x.noise())
 	}

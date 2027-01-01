@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -298,8 +299,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "activate":
 		p.closeExpandedCard()
 		if g, ok := p.view.GaugeAt(p.view.Gauge); ok && p.view.OnGauges {
-			p.filterBy(g.Section, g.Filter)
-			return nil
+			return p.openGauge(g)
 		}
 		if p.view.OnUpdate && p.view.HasUpdateButton() {
 			return []page.Effect{page.Bound{Action: "app.upgrade"}}
@@ -320,6 +320,9 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return nil
 	case "open":
 		p.closeExpandedCard()
+		if g, ok := p.view.GaugeAt(p.view.Gauge); ok && p.view.OnGauges {
+			return p.openGauge(g)
+		}
 		if p.view.OnUpdate && p.view.HasUpdateButton() {
 			return []page.Effect{page.Bound{Action: "app.upgrade"}}
 		}
@@ -431,6 +434,22 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 
 func refuse(why string) []page.Effect { return []page.Effect{page.Status{Text: why, IsErr: true}} }
 
+func (p *Page) openGauge(g board.Gauge) []page.Effect {
+	if g.Section != "" {
+		if _, ok := p.view.SectionOf(g.Section); ok && (g.Page == "" || g.Section == board.Unread) {
+			p.filterBy(g.Section, cmp.Or(g.Filter, board.All))
+			return nil
+		}
+	}
+	if g.Page != "" {
+		return []page.Effect{page.GoTo{Page: g.Page}}
+	}
+	if g.Section != "" {
+		p.filterBy(g.Section, g.Filter)
+	}
+	return nil
+}
+
 func (p *Page) open(row board.Row) []page.Effect {
 	switch {
 	case row.Call != 0:
@@ -518,7 +537,7 @@ func (p *Page) add(s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Mode{Insert: true}}
 	case board.Agents, board.Panes:
 		return []page.Effect{page.Ask{Action: "pane.spawn", Args: map[string]any{}}}
-	case board.Helpers, board.Noise:
+	case board.Helpers, board.Noise, board.Unread:
 		if _, ok := p.view.SectionOf(board.Tasks); ok {
 			p.view.Section, p.edit, p.view.DraftIn = board.Tasks, textedit.New(""), board.Tasks
 			return []page.Effect{page.Mode{Insert: true}}
@@ -665,7 +684,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	case sheet.ZoneGauge:
 		p.view.Gauge = in.Index
 		if g, ok := p.view.GaugeAt(in.Index); ok {
-			p.filterBy(g.Section, g.Filter)
+			out = append(out, p.openGauge(g)...)
 		}
 	case sheet.ZoneComposer:
 		if p.edit != nil {

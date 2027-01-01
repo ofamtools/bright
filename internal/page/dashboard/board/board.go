@@ -48,6 +48,7 @@ const (
 	New       = "new"
 	Requested = "requested"
 	Auto      = "auto"
+	Pages     = "pages"
 )
 
 // Query is what the page asks for. Show is a record to turn to, whatever page it is on. Open has
@@ -125,11 +126,11 @@ type ActiveFlow struct {
 	Tone    string
 }
 
-// Gauge is one tile of the strip at the top. A click goes to Section with Filter.
+// Gauge is one tile of the strip at the top. A click goes to Page or Section with Filter.
 type Gauge struct {
 	Figure, Label, Detail, Tone string
 	Share                       int // percent for its bar, or -1 without one
-	Section, Filter             string
+	Section, Filter, Page       string
 }
 
 // Section is one list with the rows of the page that is shown. At is the row that was asked for

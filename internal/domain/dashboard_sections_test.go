@@ -6,14 +6,14 @@ import (
 )
 
 func TestResolveDashboardSections(t *testing.T) {
-	defaultEight := []string{"agents", "questions", "panes", "flows", "tasks", "links", "helpers", "prompts"}
+	defaultNine := []string{"unread", "agents", "questions", "panes", "flows", "tasks", "links", "helpers", "prompts"}
 
-	t.Run("empty visible preserves default 8 and orderRaw", func(t *testing.T) {
-		if got := ResolveDashboardSections("", ""); !slices.Equal(got, defaultEight) {
-			t.Fatalf("empty = %v, want %v", got, defaultEight)
+	t.Run("empty visible preserves default 9 and orderRaw", func(t *testing.T) {
+		if got := ResolveDashboardSections("", ""); !slices.Equal(got, defaultNine) {
+			t.Fatalf("empty = %v, want %v", got, defaultNine)
 		}
 		got := ResolveDashboardSections("   ", "tasks, panes")
-		want := []string{"tasks", "panes", "agents", "questions", "flows", "links", "helpers", "prompts"}
+		want := []string{"tasks", "panes", "unread", "agents", "questions", "flows", "links", "helpers", "prompts"}
 		if !slices.Equal(got, want) {
 			t.Fatalf("custom order with empty visible = %v, want %v", got, want)
 		}
@@ -48,7 +48,7 @@ func TestResolveDashboardSections(t *testing.T) {
 
 	t.Run("all-unknown visible falls back to default order so dashboard is never blank", func(t *testing.T) {
 		got := ResolveDashboardSections("unknown, nope", "panes, tasks")
-		want := []string{"panes", "tasks", "agents", "questions", "flows", "links", "helpers", "prompts"}
+		want := []string{"panes", "tasks", "unread", "agents", "questions", "flows", "links", "helpers", "prompts"}
 		if !slices.Equal(got, want) {
 			t.Fatalf("fallback = %v, want %v", got, want)
 		}

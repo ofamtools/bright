@@ -200,14 +200,38 @@
       "value": 1,
       "valueType": "int"
     },
+    "ui.dashboard_scoreboard_mode": {
+      "category": "layout",
+      "description": "Which top scoreboard layout the Dashboard renders: active (8 live active-work tiles with subagent counts and direct page links) or legacy (previous 6 attention and flow tiles).",
+      "options": [
+        "active",
+        "legacy"
+      ],
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Scoreboard Mode",
+      "value": "active",
+      "valueType": "enum"
+    },
+    "ui.dashboard_scoreboard_tiles": {
+      "category": "layout",
+      "description": "Comma-separated tiles to display in the active Dashboard scoreboard (panes, tasks, lanes, pipelines, releases, helpers, decisions, unread). Unknown keys are ignored; empty shows all 8 default tiles.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Scoreboard Tiles",
+      "value": "panes,tasks,lanes,pipelines,releases,helpers,decisions,unread",
+      "valueType": "string"
+    },
     "ui.dashboard_section_order": {
       "category": "layout",
-      "description": "Comma-separated order of section cards on the Dashboard (agents, questions, panes, flows, tasks, links, helpers, prompts, turns, new_from_agents, topics). Unknown keys are ignored and any omitted default sections are appended in default order.",
+      "description": "Comma-separated order of section cards on the Dashboard (unread, agents, questions, panes, flows, tasks, links, helpers, prompts, turns, new_from_agents, topics). Unknown keys are ignored and any omitted default sections are appended in default order.",
       "pages": [
         "dashboard"
       ],
       "title": "Dashboard Section Order",
-      "value": "agents,questions,panes,flows,tasks,links,helpers,prompts",
+      "value": "unread,agents,questions,panes,flows,tasks,links,helpers,prompts",
       "valueType": "string"
     },
     "ui.dashboard_smooth_scroll": {
@@ -272,6 +296,16 @@
       "value": 40,
       "valueType": "int"
     },
+    "ui.dashboard_unread_box": {
+      "category": "layout",
+      "description": "Show the dedicated Unread box on the Dashboard aggregating unread agent work, agent-created pages, questions, and links. Off: omit the Unread box unless ui.dashboard_visible_sections explicitly includes unread.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Dashboard Unread Box",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.dashboard_update_badge": {
       "category": "layout",
       "description": "Pin a motion-focusable and clickable Update button badge at the top of the Dashboard Active Releases & Pipelines strip whenever a newer Mabuchii build is installed, showing which versions will be pulled in. Off: hide the Dashboard update button badge.",
@@ -284,7 +318,7 @@
     },
     "ui.dashboard_visible_sections": {
       "category": "layout",
-      "description": "Comma-separated list of Dashboard section boxes to display (agents, questions, panes, flows, tasks, links, helpers, prompts, turns, new_from_agents, topics). Aliases: checklists=tasks, lanes=flows, new/pages=new_from_agents. Empty shows the default 8 sections in ui.dashboard_section_order.",
+      "description": "Comma-separated list of Dashboard section boxes to display (unread, agents, questions, panes, flows, tasks, links, helpers, prompts, turns, new_from_agents, topics). Aliases: checklists=tasks, lanes=flows, new/pages=new_from_agents. Empty shows the default 9 sections in ui.dashboard_section_order.",
       "pages": [
         "dashboard"
       ],

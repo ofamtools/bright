@@ -63,6 +63,16 @@ const (
 	// DashboardBigDigitsSetting renders scoreboard figures as 3-row half-block big digits when a
 	// tile is wide enough. Off: uses the compact single-line gauge layout.
 	DashboardBigDigitsSetting = "ui.dashboard_big_digits"
+	// DashboardScoreboardModeSetting selects the Dashboard top scoreboard layout:
+	// DashboardScoreboardActive ("active": 8 live active-work tiles) or DashboardScoreboardLegacy
+	// ("legacy": previous 6 attention/flow tiles).
+	DashboardScoreboardModeSetting = "ui.dashboard_scoreboard_mode"
+	// DashboardScoreboardTilesSetting selects which tiles appear in the active Dashboard scoreboard
+	// and in what order, as a comma-separated list of tile keys.
+	DashboardScoreboardTilesSetting = "ui.dashboard_scoreboard_tiles"
+	// DashboardUnreadBoxSetting includes the dedicated Unread box on the Dashboard by default.
+	// Off: omits the Unread box unless ui.dashboard_visible_sections explicitly includes unread.
+	DashboardUnreadBoxSetting = "ui.dashboard_unread_box"
 	// DashboardActivePipelinesStripSetting shows a full-width live strip of active releases and
 	// pipelines right below the Dashboard scoreboard whenever any run or queue entry is active.
 	DashboardActivePipelinesStripSetting = "ui.dashboard_active_pipelines_strip"
@@ -90,9 +100,16 @@ const (
 )
 
 const (
-	// DefaultDashboardSectionOrder is the default Dashboard card order, placing Panes in the
-	// second row left column and Checklists/Tasks in the third row left column.
-	DefaultDashboardSectionOrder = "agents,questions,panes,flows,tasks,links,helpers,prompts"
+	// DefaultDashboardSectionOrder is the default Dashboard card order, placing the Unread box
+	// first followed by Agent tasks, Questions, Panes, Flows, Tasks, Links, Helpers, and Prompts.
+	DefaultDashboardSectionOrder = "unread,agents,questions,panes,flows,tasks,links,helpers,prompts"
+
+	// DashboardScoreboardActive is the default 8-tile active-work Dashboard scoreboard mode.
+	DashboardScoreboardActive = "active"
+	// DashboardScoreboardLegacy restores the prior 6-tile Dashboard scoreboard mode.
+	DashboardScoreboardLegacy = "legacy"
+	// DefaultDashboardScoreboardTiles is the default order of the 8 active scoreboard tiles.
+	DefaultDashboardScoreboardTiles = "panes,tasks,lanes,pipelines,releases,helpers,decisions,unread"
 
 	// DashboardChecklists lists the checklists, and one of them can be opened.
 	DashboardChecklists = "checklists"
@@ -110,11 +127,55 @@ const (
 	DashboardAgentTasksSortStatus = "status"
 )
 
-var defaultDashboardSections = []string{"agents", "questions", "panes", "flows", "tasks", "links", "helpers", "prompts"}
+var defaultDashboardSections = []string{"unread", "agents", "questions", "panes", "flows", "tasks", "links", "helpers", "prompts"}
 
 var allDashboardSections = []string{
-	"agents", "questions", "panes", "flows", "tasks", "links", "helpers", "prompts",
+	"unread", "agents", "questions", "panes", "flows", "tasks", "links", "helpers", "prompts",
 	"turns", "new_from_agents", "topics",
+}
+
+var defaultDashboardScoreboardTiles = []string{
+	"panes", "tasks", "lanes", "pipelines", "releases", "helpers", "decisions", "unread",
+}
+
+// ParseDashboardScoreboardTiles normalizes a configured Dashboard scoreboard tile list into
+// deduplicated known tile keys. Unknown keys are ignored, and empty or all-unknown input falls
+// back to the default 8 active scoreboard tiles.
+func ParseDashboardScoreboardTiles(raw string) []string {
+	known := make(map[string]bool, len(defaultDashboardScoreboardTiles))
+	for _, id := range defaultDashboardScoreboardTiles {
+		known[id] = true
+	}
+	seen := make(map[string]bool, len(defaultDashboardScoreboardTiles))
+	out := make([]string, 0, len(defaultDashboardScoreboardTiles))
+	repl := strings.NewReplacer(",", " ", ";", " ", "|", " ")
+	for tok := range strings.FieldsSeq(repl.Replace(raw)) {
+		key := strings.ToLower(strings.TrimSpace(tok))
+		if !known[key] || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, key)
+	}
+	if len(out) == 0 {
+		return append([]string(nil), defaultDashboardScoreboardTiles...)
+	}
+	return out
+}
+
+// DashboardVisibleIncludes reports whether visibleRaw explicitly names section id.
+func DashboardVisibleIncludes(visibleRaw, id string) bool {
+	if strings.TrimSpace(visibleRaw) == "" {
+		return false
+	}
+	want := normalizeDashboardSectionKey(id)
+	repl := strings.NewReplacer(",", " ", ";", " ", "|", " ")
+	for tok := range strings.FieldsSeq(repl.Replace(visibleRaw)) {
+		if normalizeDashboardSectionKey(tok) == want {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeDashboardSectionKey(tok string) string {

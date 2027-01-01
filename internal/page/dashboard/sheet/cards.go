@@ -639,7 +639,7 @@ func (d painter) row(sec board.Section, row board.Row, i int, focused bool, r re
 	least, room := 78, 24
 	if sec.Lists { // what is unread in a list shows in a narrow card too
 		least, room = 56, 11
-	} else if sec.ID == board.Turns || sec.ID == board.NewFromAgents || sec.ID == board.Topics {
+	} else if sec.ID == board.Turns || sec.ID == board.NewFromAgents || sec.ID == board.Topics || sec.ID == board.Unread {
 		least, room = 48, 24
 	}
 	if !wide && r.W >= least {

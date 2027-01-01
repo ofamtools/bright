@@ -17,7 +17,7 @@ func TestDashboardEnterOpensAPaneWithoutAttaching(t *testing.T) {
 	if err := u.a.runAction("ui.page.dashboard", nil); err != nil {
 		t.Fatal(err)
 	}
-	u.waitFor("in 2 panes")
+	u.waitFor("2 live panes")
 	for range 20 {
 		if f, _ := u.a.factsOf(pageDashboard); f.Extra["section"] == board.Panes {
 			break
@@ -81,9 +81,9 @@ func TestDashboardStepsDownInsideItsColumn(t *testing.T) {
 	if want := []string{"panes", "tasks", "helpers"}; !slices.Equal(seen, want) {
 		t.Errorf("down goes through %v, want %v", seen, want)
 	}
-	u.press("l")
-	if at := section(); at != "links" && at != "flows" && at != "prompts" {
-		t.Errorf("l goes to %q", at)
+	u.press("h")
+	if at := section(); at != "unread" && at != "questions" && at != "flows" && at != "links" && at != "prompts" {
+		t.Errorf("h goes to %q", at)
 	}
 }
 

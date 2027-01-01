@@ -136,7 +136,7 @@ func TestDashboardSectionOrderSwapsPanesAndChecklistsByDefault(t *testing.T) {
 	for _, sec := range b.Sections {
 		ids = append(ids, sec.ID)
 	}
-	want := []string{board.Agents, board.Questions, board.Panes, board.Flows, board.Tasks, board.Links, board.Helpers, board.Prompts}
+	want := []string{board.Unread, board.Agents, board.Questions, board.Panes, board.Flows, board.Tasks, board.Links, board.Helpers, board.Prompts}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("default section order = %v, want %v", ids, want)
 	}
@@ -149,7 +149,7 @@ func TestDashboardSectionOrderSwapsPanesAndChecklistsByDefault(t *testing.T) {
 	for _, sec := range b2.Sections {
 		ids2 = append(ids2, sec.ID)
 	}
-	want2 := []string{board.Tasks, board.Panes, board.Agents, board.Questions, board.Flows, board.Links, board.Helpers, board.Prompts}
+	want2 := []string{board.Tasks, board.Panes, board.Unread, board.Agents, board.Questions, board.Flows, board.Links, board.Helpers, board.Prompts}
 	if !slices.Equal(ids2, want2) {
 		t.Fatalf("custom section order = %v, want %v", ids2, want2)
 	}

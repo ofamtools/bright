@@ -83,6 +83,26 @@ func (d pageSnapshot) SubagentStamp() uint64 {
 	return d.app.subagentsByPane().Version()
 }
 
+// ActiveSubagents returns active subagents whose parent pane is not gone and child pane is alive.
+func (d pageSnapshot) ActiveSubagents() []domain.Subagent {
+	all := d.app.subagentsByPane().Listed()
+	out := make([]domain.Subagent, 0, len(all))
+	for _, s := range all {
+		if (s.State != "" && !s.State.Active()) || (s.PaneID != "" && d.app.paneIsGone(s.PaneID)) {
+			continue
+		}
+		if s.ChildPaneID != "" {
+			if p, ok := d.app.livePane(s.ChildPaneID); !ok || !p.Alive {
+				continue
+			}
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func (d pageSnapshot) SubagentVersion() uint64 { return d.app.subagentsByPane().Version() }
+
 func (d pageSnapshot) SubagentLine(rec domain.Record, pal render.Palette) (page.SubagentLine, bool) {
 	if !d.HasSubagentLine(rec) {
 		return page.SubagentLine{}, false

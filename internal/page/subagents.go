@@ -29,6 +29,13 @@ type SubagentLines interface {
 	SubagentStamp() uint64
 }
 
+// SubagentRoster is an optional Snapshot capability exposing active subagents and their
+// generation counter without adding methods to Snapshot.
+type SubagentRoster interface {
+	ActiveSubagents() []domain.Subagent
+	SubagentVersion() uint64
+}
+
 // Subagent hit zones: a mark opens its subagent, and the count the page of the pane. The
 // shell answers both, so that no page has to.
 const (

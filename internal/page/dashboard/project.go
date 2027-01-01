@@ -16,10 +16,10 @@ import (
 )
 
 // The nouns that the lists read. What the dots read is stamped apart, by the board itself.
-var readNouns = append([]string{"agent_task", "turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry",
+var readNouns = append([]string{"agent_task", "turn", "lane", "question", "decision", "pipeline", "run", "step", "queue", "queue_entry", "release",
 	"link", "pr", "document", "prompt", "page", "topic", "noun", "scope", "checklist", "checklist_item", "tag", domain.CodedFormKind}, page.ProjectNouns...)
 
-var readSettings = []string{"ui.dashboard_*", "ui.coded_forms_*", "ui.agent_context_*", "ui.row_menu_badge", "ui.checklists_*", "ui.tasks_done_strikethrough", "ui.tasks_focus_plain_title", "ui.dot_*", "ui.subagent_*", "ui.project_*", domain.PullsSizesSetting, domain.ChromeKeyHintsSetting, "scope.active"}
+var readSettings = []string{"ui.dashboard_*", "ui.coded_forms_*", "ui.agent_context_*", "ui.row_menu_badge", "ui.checklists_*", "ui.tasks_done_strikethrough", "ui.tasks_focus_plain_title", "ui.dot_*", "ui.subagent_*", "ui.project_*", domain.ByPanePageSetting, domain.PanesReplacesAgentsSetting, domain.LanesOwnPageSetting, domain.ReleasesPageSetting, domain.HelpersPageSetting, domain.PullsSizesSetting, domain.ChromeKeyHintsSetting, "scope.active"}
 
 const frame = 16 * time.Millisecond
 
@@ -34,7 +34,11 @@ func (p *Page) dataNow(s page.Snapshot) string {
 	if host, ok := page.Background(s); ok {
 		revision = host.ProjectionRevision()
 	}
-	return fmt.Sprint(page.Version(s, readNouns...), " ", revision, " ", p.read.Stamp(s, readSettings...), " ", callStamp(p.calls))
+	var subVer uint64
+	if roster, ok := s.(page.SubagentRoster); ok {
+		subVer = roster.SubagentVersion()
+	}
+	return fmt.Sprint(page.Version(s, readNouns...), " ", revision, " ", subVer, " ", p.read.Stamp(s, readSettings...), " ", callStamp(p.calls))
 }
 
 func callStamp(calls page.ShowHelpers) string {
