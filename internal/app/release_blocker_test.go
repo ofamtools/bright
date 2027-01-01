@@ -242,3 +242,34 @@ func TestReleaseBlockerTimerCachesBetweenChecks(t *testing.T) {
 		t.Fatal("unchanged blocker state after interval should report changed=false")
 	}
 }
+
+// A failed release run blocks until another release of the same repo goes out after it.
+func TestReleaseBlockerForgetsFailedRunOnceALaterReleaseIsOut(t *testing.T) {
+	at := func(d time.Duration) string { return time.Now().Add(d).UTC().Format(time.RFC3339Nano) }
+	for name, c := range map[string]struct {
+		pipeline string
+		release  map[string]any
+		blocked  bool
+	}{
+		"no release":            {releasePipeline, nil, true},
+		"later release":         {releasePipeline, map[string]any{"repoId": "repo-a", "releasedAt": at(time.Hour)}, false},
+		"earlier release":       {releasePipeline, map[string]any{"repoId": "repo-a", "releasedAt": at(-time.Hour)}, true},
+		"another repo":          {releasePipeline, map[string]any{"repoId": "repo-b", "releasedAt": at(time.Hour)}, true},
+		"its own release":       {releasePipeline, map[string]any{"repoId": "repo-a", "releasedAt": at(time.Hour), "runId": "run-x"}, true},
+		"update of the program": {updatePipeline, map[string]any{"repoId": "repo-a", "releasedAt": at(time.Hour)}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			u := newSideTabsUI(t, 180, 40)
+			u.addReleaseQueue(map[string]any{"title": "Everything goes out", "repoId": "repo-a"})
+			u.add("run", "run-x", map[string]any{"title": "Release", "pipelineId": c.pipeline, "status": "failed"})
+			if c.release != nil {
+				c.release["state"] = domain.ReleaseOut
+				u.add("release", "release-x", c.release)
+			}
+			u.a.refreshCacheIfNeeded()
+			if b, blocked := u.a.releaseBlocker(); blocked != c.blocked {
+				t.Fatalf("blocked=%v, want %v: %+v", blocked, c.blocked, b)
+			}
+		})
+	}
+}

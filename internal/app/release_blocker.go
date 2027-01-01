@@ -141,6 +141,7 @@ func (a *App) releaseBlockerEpoch() int64 {
 		a.ui.listedAt("queue"),
 		a.ui.listedAt("queue_entry"),
 		a.ui.listedAt("run"),
+		a.ui.listedAt("release"),
 		a.ui.listedAt("setting"),
 	)
 }
@@ -271,7 +272,7 @@ func (a *App) evaluateReleaseBlocker(now time.Time) (releaseBlocker, bool, time.
 			latestRun, hasRun = r, true
 		}
 	}
-	if hasRun {
+	if hasRun && !a.releasedSince(latestRun, relQueue) {
 		switch runSt := strings.ToLower(strings.TrimSpace(latestRun.StringProp("status"))); runSt {
 		case "failed", "blocked", "needs_input":
 			return releaseBlocker{
@@ -290,6 +291,26 @@ func (a *App) evaluateReleaseBlocker(now time.Time) (releaseBlocker, bool, time.
 		}, true, time.Time{}
 	}
 	return releaseBlocker{}, false, graceAt
+}
+
+// releasedSince reports whether another release of the queue's repo went out after this release run
+// began: the failure then blocks nothing. A run that failed after its own release went out still
+// counts, and so does a run that only updates what is installed.
+func (a *App) releasedSince(run, queue domain.Record) bool {
+	if run.StringProp("pipelineId") != queue.StringProp("runPipelineId") {
+		return false
+	}
+	repo := queue.StringProp("repoId")
+	for rel := range a.lib.cachedRecords("release") {
+		if rel.BoolProp("archived") || rel.StringProp("state") != domain.ReleaseOut ||
+			rel.StringProp("repoId") != repo || rel.StringProp("runId") == run.ID {
+			continue
+		}
+		if domain.EntryTime(rel, "releasedAt").After(run.CreatedAt) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) releaseBlockerTopBadge(pal render.Palette) (topBadge, bool) {
