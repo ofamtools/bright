@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.491",
+  "date": "2027-01-01",
+  "summary": "Sync & retire built-in bindings and modes via seeded content marks",
+  "changes": [
+    {
+      "text": "Sync & retire built-in bindings and modes via seeded content marks",
+      "look": "Nothing new on the screen was described"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.490",
   "date": "2027-01-01",
   "summary": "Dashboard active scoreboard (+ subagents), page links & Unread box",
