@@ -1,4 +1,4 @@
-{"version":"v0.3.483",
+{"version":"v0.3.484",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1719,6 +1719,7 @@
 ,{"id":"ui.splash","title":"Startup Lantern Splash","value":true}
 ,{"id":"ui.splash_duration_ms","title":"Startup Splash Duration (ms)","value":0}
 ,{"id":"ui.splash_style","title":"Startup Splash Style","value":"auto"}
+,{"id":"ui.subagent_done_seconds","title":"Finished Subagent Seconds","value":8}
 ,{"id":"ui.sys_stats","title":"Status Bar System Stats","value":true}
 ,{"id":"ui.sys_stats_error_pct","title":"System Stats Error Threshold (%)","value":92}
 ,{"id":"ui.sys_stats_warn_pct","title":"System Stats Warning Threshold (%)","value":80}
@@ -2320,6 +2321,7 @@
 ,{"id":"step.create","title":"Create reusable pipeline step"}
 ,{"id":"step.move","title":"Reorder pipeline step"}
 ,{"id":"step.try_alone","title":"Try pipeline step standalone"}
+,{"id":"subagent.list","title":"List subagents"}
 ,{"id":"summary.care","title":"Re-enable summary type"}
 ,{"id":"summary.dont_care","title":"Mark summary type don't care","key":"D"}
 ,{"id":"summary.mark_read","title":"Mark summary read"}

@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.484","since":"v0.3.483",
+"settings":[
+{"what":"new","now":{"id":"ui.subagent_done_seconds","title":"Finished Subagent Seconds","value":8}}
+],
+"actions":[
+{"what":"new","now":{"id":"subagent.list","title":"List subagents"}}
+]},
 {"version":"v0.3.483","since":"v0.3.482"},
 {"version":"v0.3.482","since":"v0.3.481"},
 {"version":"v0.3.481","since":"v0.3.480"},
