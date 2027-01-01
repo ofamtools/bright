@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/subagents"
 	"ofam.dev/mabuchii/internal/view"
 )
 
@@ -22,43 +23,77 @@ const (
 // in-memory slice without making any RPC during frame drawing).
 type subagentSource interface {
 	Subagents() []domain.Subagent
+	JoinsSubagents() bool // the list is the whole one; an older daemon leaves out the child panes
 }
 
 func (u *uiState) dotSubagentsEnabled() bool {
 	return u.settingBool(domain.SubagentDotsSetting, true)
 }
 
-func (a *App) allEphemeralSubagents() []domain.Subagent {
-	var out []domain.Subagent
-	seen := make(map[string]bool)
-	add := func(list []domain.Subagent) {
-		for _, s := range list {
-			key := s.PaneID + "\x00" + s.ID
-			if s.ID == "" || s.PaneID == "" || seen[key] {
-				continue
-			}
-			seen[key] = true
-			out = append(out, s)
+// joinedSubagents is the list that a window without the daemon's made, and what it was made of.
+type joinedSubagents struct {
+	key  string
+	next time.Time
+	list []domain.Subagent
+}
+
+// of is the list made of what key says, made again when that or the time changed it.
+func (j *joinedSubagents) of(key string, now time.Time, collect func() subagents.Output) []domain.Subagent {
+	if j.key != key || !j.next.IsZero() && !now.Before(j.next) {
+		out := collect()
+		j.key, j.next, j.list = key, out.Next, out.List
+	}
+	return j.list
+}
+
+// subagentList is the daemon's list of subagents. Without one, the window makes it itself.
+func (a *App) subagentList() []domain.Subagent {
+	var own []domain.Subagent
+	if src, ok := a.mux.(subagentSource); ok {
+		own = src.Subagents()
+		if src.JoinsSubagents() {
+			return own
 		}
 	}
-	if src, ok := a.mux.(subagentSource); ok {
-		add(src.Subagents())
-	}
+	now := time.Now()
+	keep := time.Duration(max(0, a.ui.settingInt(domain.SubagentDoneSecondsSetting, domain.DefaultSubagentDoneSeconds))) * time.Second
 	if a.signals != nil {
-		add(a.signals.ActiveSubagents())
+		own = append(own, a.signals.ListedSubagents(now, keep)...)
 	}
-	slices.SortFunc(out, compareSubagents)
-	return out
+	var panes []mux.PaneInfo
+	alive := 0
+	if a.mux != nil {
+		panes = a.mux.List()
+		for _, p := range panes {
+			if p.Alive {
+				alive++
+			}
+		}
+	}
+	if len(own) == 0 && alive < 2 {
+		return nil
+	}
+	var key strings.Builder
+	fmt.Fprintln(&key, a.lib.dataVersion(), keep)
+	for _, p := range panes {
+		fmt.Fprintln(&key, p.ID, p.Alive, p.Status, p.Harness, p.Title)
+	}
+	for _, s := range own {
+		fmt.Fprintln(&key, s.PaneID, s.ID, s.Name, s.State, s.TranscriptPath)
+	}
+	return a.joined.of(key.String(), now, func() subagents.Output {
+		return subagents.Collect(subagents.ReadRecords(a.reads.record, a.reads.query), panes, own, now, keep)
+	})
 }
 
 func (a *App) liveSubagentsSig() string {
-	subs := a.allEphemeralSubagents()
-	if len(subs) == 0 {
+	list := a.subagentList()
+	if len(list) == 0 {
 		return ""
 	}
 	var b strings.Builder
-	for _, s := range subs {
-		fmt.Fprintln(&b, s.PaneID, s.ID, s.Name, s.ChildPaneID, s.TranscriptPath)
+	for _, s := range list {
+		fmt.Fprintln(&b, s.PaneID, s.ID, s.Name, s.State, s.ChildPaneID, s.TranscriptPath)
 	}
 	return b.String()
 }
@@ -108,117 +143,31 @@ func (a *App) paneIsGone(paneID string) bool {
 	return false
 }
 
+// subagentDrawn reports whether a subagent has a dot. The dots show what is at work; the other
+// states are in the list, and have no marks of their own yet.
+func subagentDrawn(s domain.Subagent) bool { return s.State == "" || s.State.Active() }
+
+// liveSubagentsForPane are the subagents of a pane that have a dot.
 func (a *App) liveSubagentsForPane(paneID string) []domain.Subagent {
 	paneID = strings.TrimSpace(paneID)
 	if paneID == "" || a.paneIsGone(paneID) {
 		return nil
 	}
 	var out []domain.Subagent
-	seenID := make(map[string]bool)
-	seenPath := make(map[string]bool)
-	seenPane := make(map[string]bool)
-	add := func(s domain.Subagent) {
-		if s.ID == "" || seenID[s.ID] {
-			return
+	for _, s := range a.subagentList() {
+		// A child pane that just closed can still be in the list of the daemon.
+		if s.PaneID != paneID || !subagentDrawn(s) {
+			continue
 		}
-		if s.TranscriptPath != "" && seenPath[s.TranscriptPath] {
-			return
-		}
-		if s.ChildPaneID != "" && seenPane[s.ChildPaneID] {
-			return
-		}
-		seenID[s.ID] = true
-		if s.TranscriptPath != "" {
-			seenPath[s.TranscriptPath] = true
-		}
-		if s.ChildPaneID != "" {
-			seenPane[s.ChildPaneID] = true
+		if p, ok := a.livePane(s.ChildPaneID); s.ChildPaneID != "" && (!ok || !p.Alive) {
+			continue
 		}
 		out = append(out, s)
 	}
-
-	// Sources (a) & (b): hook-driven + transcript-driven ephemeral subagents.
-	for _, s := range a.allEphemeralSubagents() {
-		if s.PaneID == paneID {
-			add(s)
-		}
-	}
-
-	// Source (c): live spawned child agent panes (parentId / parentPaneId / orchestratorPaneId / orchestrated lanes).
-	if a.mux != nil {
-		live := a.mux.List()
-		if len(live) > 0 {
-			orchestrated := a.orchestratedChildPanes(paneID)
-			for _, p := range live {
-				if !p.Alive || p.ID == paneID {
-					continue
-				}
-				rec, hasRec := a.reads.record(domain.Ref{Kind: "pane", ID: p.ID})
-				isChild := orchestrated[p.ID]
-				if !isChild && hasRec && !rec.BoolProp("archived") {
-					isChild = rec.StringProp("parentId") == paneID ||
-						rec.StringProp("parentPaneId") == paneID ||
-						rec.StringProp("orchestratorPaneId") == paneID
-				}
-				if !isChild {
-					continue
-				}
-				name := cmp.Or(strings.TrimSpace(rec.Title()), strings.TrimSpace(p.Title), p.ID)
-				add(domain.Subagent{
-					ID:          "pane:" + p.ID,
-					PaneID:      paneID,
-					Name:        name,
-					Source:      "pane",
-					ChildPaneID: p.ID,
-					StartedAt:   p.StartedAt,
-				})
-			}
-		}
-	}
-	slices.SortFunc(out, compareSubagents)
 	return out
 }
 
-func (a *App) orchestratedChildPanes(parentPaneID string) map[string]bool {
-	lanes, err := a.reads.query(domain.Query{Kind: "lane"})
-	if err != nil || len(lanes) == 0 {
-		return nil
-	}
-	var out map[string]bool
-	for _, lane := range lanes {
-		if lane.StringProp("orchestratorPaneId") != parentPaneID {
-			continue
-		}
-		childID := strings.TrimSpace(lane.StringProp("paneId"))
-		if childID == "" || childID == parentPaneID {
-			continue
-		}
-		if out == nil {
-			out = make(map[string]bool)
-		}
-		out[childID] = true
-	}
-	return out
-}
-
-func (a *App) hasAnyLiveSubagentSource() bool {
-	if len(a.allEphemeralSubagents()) > 0 {
-		return true
-	}
-	if a.mux == nil {
-		return false
-	}
-	alive := 0
-	for _, p := range a.mux.List() {
-		if p.Alive {
-			alive++
-			if alive >= 2 {
-				return true
-			}
-		}
-	}
-	return false
-}
+func (a *App) hasAnyLiveSubagentSource() bool { return len(a.subagentList()) > 0 }
 
 func (a *App) subagentLinks(rec domain.Record, excluded map[string]bool) []view.Link {
 	if !a.ui.dotSubagentsEnabled() || excluded["subagent"] || !a.hasAnyLiveSubagentSource() {
@@ -253,19 +202,19 @@ func (a *App) liveSubagent(ref domain.Ref) (domain.Subagent, bool) {
 	if ref.Kind != "subagent" || ref.ID == "" {
 		return domain.Subagent{}, false
 	}
-	for _, s := range a.allEphemeralSubagents() {
+	for _, s := range a.subagentList() {
 		if s.ID == ref.ID && !a.paneIsGone(s.PaneID) {
 			return s, true
 		}
 	}
-	if childID, ok := strings.CutPrefix(ref.ID, "pane:"); ok && childID != "" {
+	// A child pane that is no longer at work is not in the list; its dot still leads to it.
+	if childID, ok := strings.CutPrefix(ref.ID, subagents.PanePrefix); ok && childID != "" {
 		if p, ok := a.livePane(childID); ok && p.Alive {
 			rec, _ := a.reads.record(domain.Ref{Kind: "pane", ID: p.ID})
 			return domain.Subagent{
 				ID:          ref.ID,
-				PaneID:      cmp.Or(rec.StringProp("parentId"), rec.StringProp("parentPaneId"), rec.StringProp("orchestratorPaneId")),
 				Name:        cmp.Or(strings.TrimSpace(rec.Title()), strings.TrimSpace(p.Title), p.ID),
-				Source:      "pane",
+				Source:      subagents.PaneSource,
 				ChildPaneID: p.ID,
 				StartedAt:   p.StartedAt,
 			}, true
@@ -318,13 +267,4 @@ func subagentRecord(s domain.Subagent) domain.Record {
 		UpdatedAt: s.StartedAt,
 		Props:     props,
 	}
-}
-
-func compareSubagents(a, b domain.Subagent) int {
-	return cmp.Or(
-		cmp.Compare(a.PaneID, b.PaneID),
-		a.StartedAt.Compare(b.StartedAt),
-		cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
-		cmp.Compare(a.ID, b.ID),
-	)
 }
