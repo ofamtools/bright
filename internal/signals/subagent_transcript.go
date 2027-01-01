@@ -3,6 +3,7 @@ package signals
 import (
 	"bytes"
 	"cmp"
+	"crypto/sha256"
 	"encoding/json"
 	"io"
 	"maps"
@@ -22,7 +23,9 @@ var (
 	reMessageSender = regexp.MustCompile(`\bsender=([^\s\]>"]+)`)
 	reTaskNotifID   = regexp.MustCompile(`<task-id>([^<]+)</task-id>`)
 	reTaskNotifStat = regexp.MustCompile(`<status>([^<]+)</status>`)
-	reClaudeAgentID = regexp.MustCompile(`(?i)(?:agentId|agent_id)["'\s:=]+([A-Za-z0-9_-]{3,})`)
+	reTaskNotifUse  = regexp.MustCompile(`<tool-use-id>([^<]+)</tool-use-id>`)
+	// The ID follows a colon or "=": the text also speaks of "the agentId below".
+	reClaudeAgentID = regexp.MustCompile(`(?i)(?:agentId|agent_id)["']?\s*[:=]\s*["']?([A-Za-z0-9_-]{3,})`)
 	reClaudeOutFile = regexp.MustCompile(`(?i)output_file["'\s:=]+([^\s"',}]+)`)
 )
 
@@ -41,6 +44,11 @@ type transcriptSubagentScanner struct {
 	claudeIDs map[string]string          // background agentId -> tool_use_id
 	claudeBg  map[string]bool            // tool_use_id -> launched in background
 	done      map[string]domain.Subagent // ended, well or not
+
+	agents  map[string]domain.Subagent // every Claude agent by its agent ID, so that one can be resumed
+	sends   map[string]bool            // tool_use IDs of SendMessage calls
+	resumed map[string]time.Time       // when an agent ID was resumed
+	noticed map[[32]byte]bool          // task notifications read: one comes on several lines
 }
 
 func newTranscriptSubagentScanner() *transcriptSubagentScanner {
@@ -50,6 +58,11 @@ func newTranscriptSubagentScanner() *transcriptSubagentScanner {
 		claudeIDs: make(map[string]string),
 		claudeBg:  make(map[string]bool),
 		done:      make(map[string]domain.Subagent),
+
+		agents:  make(map[string]domain.Subagent),
+		sends:   make(map[string]bool),
+		resumed: make(map[string]time.Time),
+		noticed: make(map[[32]byte]bool),
 	}
 }
 
@@ -65,6 +78,10 @@ func (s *transcriptSubagentScanner) reset(tool, path string) {
 	clear(s.claudeIDs)
 	clear(s.claudeBg)
 	clear(s.done)
+	clear(s.agents)
+	clear(s.sends)
+	clear(s.resumed)
+	clear(s.noticed)
 }
 
 // idOf is the ID under which a subagent is listed, for the agent ID that hooks and notices use.
@@ -174,7 +191,11 @@ func (s *transcriptSubagentScanner) scan(paneID, harness, path string, stopped m
 	}
 	s.size = info.Size()
 	s.modTime = info.ModTime()
-	for id := range stopped {
+	for id, at := range stopped {
+		if s.resumed[id].After(at) {
+			delete(stopped, id) // it was resumed after that stop
+			continue
+		}
 		s.dropID(id)
 	}
 	return subagentSnapshotKey(s.active)+"#"+subagentSnapshotKey(s.done) != before
@@ -293,6 +314,7 @@ func (s *transcriptSubagentScanner) readClaudeLine(paneID string, line []byte) {
 	if !bytes.Contains(line, []byte(`"tool_use"`)) &&
 		!bytes.Contains(line, []byte(`"tool_result"`)) &&
 		!bytes.Contains(line, []byte("task-notification")) &&
+		!bytes.Contains(line, []byte(`"task_status"`)) &&
 		!bytes.Contains(line, []byte("Request interrupted by user")) {
 		return
 	}
@@ -300,15 +322,22 @@ func (s *transcriptSubagentScanner) readClaudeLine(paneID string, line []byte) {
 		Type      string    `json:"type"`
 		Sidechain bool      `json:"isSidechain"`
 		Timestamp time.Time `json:"timestamp"`
-		Message   struct {
+		// Summary marks the text that stands for older lines; what it quotes happened before.
+		Summary       bool            `json:"isCompactSummary"`
+		ToolUseResult json.RawMessage `json:"toolUseResult"`
+		Operation     string          `json:"operation"`
+		Content       json.RawMessage `json:"content"` // of a queue operation
+		Message       struct {
 			Content json.RawMessage `json:"content"`
 		} `json:"message"`
 		Attachment struct {
 			Type   string          `json:"type"`
 			Prompt json.RawMessage `json:"prompt"`
+			TaskID string          `json:"taskId"`
+			Status string          `json:"status"`
 		} `json:"attachment"`
 	}
-	if json.Unmarshal(line, &rec) != nil || rec.Sidechain {
+	if json.Unmarshal(line, &rec) != nil || rec.Sidechain || rec.Summary {
 		return
 	}
 	switch rec.Type {
@@ -328,6 +357,9 @@ func (s *transcriptSubagentScanner) readClaudeLine(paneID string, line []byte) {
 			return
 		}
 		for _, b := range blocks {
+			if b.Type == "tool_use" && b.Name == "SendMessage" {
+				s.sends[b.ID] = true
+			}
 			if b.Type != "tool_use" || b.ID == "" || (b.Name != "Agent" && b.Name != "Task") {
 				continue
 			}
@@ -366,8 +398,23 @@ func (s *transcriptSubagentScanner) readClaudeLine(paneID string, line []byte) {
 		if json.Unmarshal(rec.Message.Content, &blocks) != nil {
 			return
 		}
+		// What Claude Code says of the call in fields; older lines and errors have only the text.
+		var result struct {
+			IsAsync        bool   `json:"isAsync"`
+			Status         string `json:"status"`
+			AgentID        string `json:"agentId"`
+			OutputFile     string `json:"outputFile"`
+			ResumedAgentID string `json:"resumedAgentId"`
+		}
+		if json.Unmarshal(rec.ToolUseResult, &result) != nil {
+			result.IsAsync, result.Status, result.AgentID, result.OutputFile, result.ResumedAgentID = false, "", "", "", ""
+		}
 		for _, b := range blocks {
 			if b.Type != "tool_result" || b.ToolUseID == "" {
+				continue
+			}
+			if s.sends[b.ToolUseID] {
+				s.resume(result.ResumedAgentID, rec.Timestamp)
 				continue
 			}
 			sub, ok := s.active[b.ToolUseID]
@@ -375,60 +422,104 @@ func (s *transcriptSubagentScanner) readClaudeLine(paneID string, line []byte) {
 				continue
 			}
 			resText := decodeJSONText(b.Content)
-			isBg := s.claudeBg[b.ToolUseID] ||
-				strings.Contains(resText, "running in the background") ||
-				strings.Contains(resText, "Async agent launched")
+			isBg := result.IsAsync
+			if result.Status == "" {
+				isBg = s.claudeBg[b.ToolUseID] ||
+					strings.Contains(resText, "running in the background") ||
+					strings.Contains(resText, "Async agent launched")
+			}
+			agentID := result.AgentID
+			if m := reClaudeAgentID.FindStringSubmatch(resText); agentID == "" && len(m) == 2 {
+				agentID = m[1]
+			}
+			if isBg {
+				s.claudeBg[b.ToolUseID] = true
+				sub.TranscriptPath = cmp.Or(result.OutputFile, claudeOutputFile(resText), s.claudeHelperTranscript(agentID), sub.TranscriptPath)
+				s.active[b.ToolUseID] = sub
+			}
+			if agentID != "" {
+				s.claudeIDs[agentID] = b.ToolUseID
+				s.agents[agentID] = sub
+			}
 			if !isBg {
 				state := domain.SubagentDone
 				if b.IsError {
 					state = domain.SubagentFailed
 				}
 				s.finish(b.ToolUseID, state, rec.Timestamp)
-				continue
-			}
-			s.claudeBg[b.ToolUseID] = true
-			if m := reClaudeAgentID.FindStringSubmatch(resText); len(m) == 2 {
-				agentID := strings.TrimSpace(m[1])
-				s.claudeIDs[agentID] = b.ToolUseID
-				if tx := s.claudeHelperTranscript(agentID, resText); tx != "" {
-					sub.TranscriptPath = tx
-					s.active[b.ToolUseID] = sub
-				}
-			} else if outFile := claudeOutputFile(resText); outFile != "" {
-				sub.TranscriptPath = outFile
-				s.active[b.ToolUseID] = sub
 			}
 		}
 
 	case "attachment":
+		if rec.Attachment.Type == "task_status" {
+			// Written after a compaction, for the tasks that there were.
+			if state, ended := claudeTaskEnd(rec.Attachment.Status); ended {
+				s.finish(rec.Attachment.TaskID, state, rec.Timestamp)
+			}
+		}
 		if text := decodeJSONText(rec.Attachment.Prompt); strings.Contains(text, "<task-notification>") {
+			s.handleClaudeTaskNotification(text, rec.Timestamp)
+		}
+
+	case "queue-operation":
+		// A notice waits here while the parent is busy.
+		if text := decodeJSONText(rec.Content); rec.Operation == "enqueue" && strings.HasPrefix(strings.TrimSpace(text), "<task-notification>") {
 			s.handleClaudeTaskNotification(text, rec.Timestamp)
 		}
 	}
 }
 
-func (s *transcriptSubagentScanner) handleClaudeTaskNotification(text string, at time.Time) {
-	statMatch := reTaskNotifStat.FindStringSubmatch(text)
-	if len(statMatch) != 2 {
-		return
-	}
-	state := domain.SubagentFailed
-	switch strings.ToLower(strings.TrimSpace(statMatch[1])) {
+// claudeTaskEnd is the state that a status of Claude Code ends a task with.
+func claudeTaskEnd(status string) (domain.SubagentState, bool) {
+	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "completed", "done":
-		state = domain.SubagentDone
+		return domain.SubagentDone, true
 	case "failed", "killed", "stopped", "canceled", "cancelled":
-	default:
+		return domain.SubagentFailed, true
+	}
+	return "", false
+}
+
+// handleClaudeTaskNotification ends the subagent that a notice names. Notices of other tasks,
+// such as a command in the background, name none. Each notice counts once, so that a line that
+// repeats it later does not end a subagent that was resumed since.
+func (s *transcriptSubagentScanner) handleClaudeTaskNotification(text string, at time.Time) {
+	text = text[strings.Index(text, "<task-notification>"):]
+	text, _, _ = strings.Cut(text, "</task-notification>")
+	key := sha256.Sum256([]byte(strings.TrimSpace(text)))
+	statMatch := reTaskNotifStat.FindStringSubmatch(text)
+	if s.noticed[key] || len(statMatch) != 2 {
 		return
 	}
-	if idMatch := reTaskNotifID.FindStringSubmatch(text); len(idMatch) == 2 {
-		s.finish(strings.TrimSpace(idMatch[1]), state, at)
+	s.noticed[key] = true
+	state, ended := claudeTaskEnd(statMatch[1])
+	if !ended {
+		return
+	}
+	if m := reTaskNotifID.FindStringSubmatch(text); len(m) == 2 && s.finish(strings.TrimSpace(m[1]), state, at) {
+		return
+	}
+	if m := reTaskNotifUse.FindStringSubmatch(text); len(m) == 2 {
+		s.finish(strings.TrimSpace(m[1]), state, at)
 	}
 }
 
-func (s *transcriptSubagentScanner) claudeHelperTranscript(agentID, resText string) string {
-	if outFile := claudeOutputFile(resText); outFile != "" {
-		return outFile
+// resume lists an agent again that was sent a message after it ended.
+func (s *transcriptSubagentScanner) resume(agentID string, at time.Time) {
+	sub, ok := s.agents[agentID]
+	if !ok {
+		return
 	}
+	sub.StartedAt = at
+	delete(s.done, sub.ID)
+	s.active[sub.ID] = sub
+	s.claudeIDs[agentID] = sub.ID
+	s.claudeBg[sub.ID] = true
+	s.resumed[agentID] = at
+}
+
+// claudeHelperTranscript finds the file of an agent next to the transcript of its parent.
+func (s *transcriptSubagentScanner) claudeHelperTranscript(agentID string) string {
 	if s.path == "" || agentID == "" {
 		return ""
 	}
