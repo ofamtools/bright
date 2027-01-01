@@ -67,10 +67,34 @@ func DrawSubagents(scr *render.Screen, x, y, w int, rec domain.Record, bg vt.Col
 		if line.NeedsYou {
 			tone = pal.SemanticColor("needs_input")
 		}
-		at = scr.DrawText(at, y, belowW, below, tone, bg, 0)
+		at = scr.DrawTruncated(at, y, belowW, below, tone, bg, 0)
 	}
 	if readout != "" && x+w-at > 6 {
 		scr.DrawTruncated(at, y, x+w-at, readout, pal.TextDim, bg, 0)
 	}
 	return 1
+}
+
+// DrawSideSubagents is the line below a pane of the side list, from where its name starts,
+// lit as the row above it.
+func DrawSideSubagents(scr *render.Screen, r render.Rect, item page.SideNavItem, on bool, pal render.Palette, s any) {
+	bg := pal.Surface
+	switch {
+	case on:
+		bg = pal.FocusBg
+	case item.Active:
+		bg = pal.SurfaceHi
+	}
+	if bg != pal.Surface {
+		scr.FillRect(r, ' ', pal.Text, bg, 0)
+	}
+	if on {
+		scr.DrawTruncated(r.X, r.Y, 1, "▌", pal.Focus, bg, 0)
+	}
+	x := r.X + 3
+	if item.BarTone != "" {
+		scr.DrawTruncated(r.X+1, r.Y, 1, "▎", pal.SemanticColor(item.BarTone), bg, 0)
+		x++
+	}
+	DrawSubagents(scr, x, r.Y, r.X+r.W-1-x, item.Record, bg, pal, s)
 }

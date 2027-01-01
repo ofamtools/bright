@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/dotorder"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
+	"ofam.dev/mabuchii/internal/page/subline"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/mabuchii/internal/view"
@@ -401,7 +402,7 @@ func applyDotNounGlyphStyle(spec domain.DotSpec, rec domain.Record, enabled bool
 
 func (a *App) liveRecord(ref domain.Ref) (domain.Record, bool) {
 	if sub, ok := a.liveSubagent(ref); ok {
-		return subagentRecord(sub), true
+		return subline.Record(sub), true
 	}
 	if ref.Kind == "pane" {
 		if p, ok := a.livePane(ref.ID); ok && p.Alive {
@@ -495,7 +496,7 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 
 // dotLook is what the dots of every record depend on.
 func (a *App) dotLook() string {
-	return fmt.Sprint(a.ui.nounVersion("view", "noun"), " ", a.dotSettings.Stamp(newPageSnapshot(a), "ui.dot_*", refPillsSetting, refLinkKindsSetting), " ", a.livePanesSig(), " ", a.subagentsByPane().version())
+	return fmt.Sprint(a.ui.nounVersion("view", "noun"), " ", a.dotSettings.Stamp(newPageSnapshot(a), "ui.dot_*", subline.SlotSetting, refPillsSetting, refLinkKindsSetting), " ", a.livePanesSig(), " ", a.subagentsByPane().Version())
 }
 
 func (a *App) syncFocusedDots() {
@@ -566,7 +567,7 @@ func (a *App) dotStripWithContainer(rec domain.Record, isSelected bool) ([]domai
 	// Subagents with a line of their own are the first that the focus steps through, and are
 	// not in the strip.
 	lead := 0
-	if subagentLineMode(a.ui.subagentSlot()) {
+	if subline.Lined(a.ui.subagentSlot()) {
 		for lead < len(items) && items[lead].Kind == "subagent" {
 			lead++
 		}

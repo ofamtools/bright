@@ -10,13 +10,14 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page/subline"
 	"ofam.dev/mabuchii/internal/subagents"
 	"ofam.dev/mabuchii/internal/view"
 )
 
 const (
-	subagentDotGlyph = "◇"
-	subagentDotColor = "cyan"
+	subagentDotGlyph = subline.Glyph
+	subagentDotColor = subline.Color
 )
 
 // subagentSource is implemented by daemon.Client (reading from its push-cached
@@ -87,33 +88,13 @@ func (a *App) subagentList() []domain.Subagent {
 }
 
 func (a *App) subagentOwnerPaneID(rec domain.Record) string {
-	switch rec.Kind {
-	case "pane":
-		return rec.ID
-	case "turn":
-		paneID := strings.TrimSpace(rec.StringProp("paneId"))
-		if paneID == "" {
-			return ""
-		}
-		if domain.UnfinishedStatus(rec.StringProp("status")) || rec.BoolProp(domain.HookOpenProp) {
-			return paneID
-		}
-		if a.isNewestTurnOfPane(rec, paneID) {
-			return paneID
-		}
-	}
-	return ""
-}
-
-func (a *App) isNewestTurnOfPane(rec domain.Record, paneID string) bool {
-	newest, ok := a.subs.newestTurn(paneID, a.lib.dataVersion(), func() []domain.Record {
+	return a.subs.OwnerPane(rec, a.lib.dataVersion(), func() []domain.Record {
 		turns, err := a.reads.query(domain.Query{Kind: "turn"})
 		if err != nil {
 			return nil
 		}
 		return turns
 	})
-	return !ok || newest == rec.ID
 }
 
 func (a *App) paneIsGone(paneID string) bool {
@@ -139,7 +120,7 @@ func (a *App) liveSubagentsForPane(paneID string) []domain.Subagent {
 		return nil
 	}
 	var out []domain.Subagent
-	for _, s := range a.subagentsByPane().of(paneID) {
+	for _, s := range a.subagentsByPane().Of(paneID) {
 		// A child pane that just closed can still be in the list of the daemon.
 		if !subagentDrawn(s) {
 			continue
@@ -152,10 +133,10 @@ func (a *App) liveSubagentsForPane(paneID string) []domain.Subagent {
 	return out
 }
 
-func (a *App) hasAnyLiveSubagentSource() bool { return !a.subagentsByPane().empty() }
+func (a *App) hasAnyLiveSubagentSource() bool { return !a.subagentsByPane().Empty() }
 
 func (a *App) subagentLinks(rec domain.Record, excluded map[string]bool) []view.Link {
-	if a.ui.subagentSlot() != subagentSlotStrip || excluded["subagent"] || !a.hasAnyLiveSubagentSource() {
+	if a.ui.subagentSlot() != subline.SlotStrip || excluded["subagent"] || !a.hasAnyLiveSubagentSource() {
 		return nil
 	}
 	ownerPaneID := a.subagentOwnerPaneID(rec)
@@ -178,7 +159,7 @@ func (a *App) subagentLinks(rec domain.Record, excluded map[string]bool) []view.
 			Label:  label,
 			Edge:   "subagent",
 		}
-		out = append(out, view.Link{Spec: spec, Record: subagentRecord(sub), Live: true})
+		out = append(out, view.Link{Spec: spec, Record: subline.Record(sub), Live: true})
 	}
 	return out
 }
@@ -228,28 +209,4 @@ func (a *App) activateSubagent(sub domain.Subagent) error {
 	}
 	a.ui.setStatus(fmt.Sprintf("Subagent: %s (%s) · running%s", cmp.Or(sub.Name, sub.ID), sub.ID, elapsed), false)
 	return nil
-}
-
-func subagentRecord(s domain.Subagent) domain.Record {
-	props := map[string]any{
-		"title":  cmp.Or(strings.TrimSpace(s.Name), s.ID),
-		"status": "running",
-		"paneId": s.PaneID,
-		"source": s.Source,
-		"icon":   subagentDotGlyph,
-		"color":  subagentDotColor,
-	}
-	if s.ChildPaneID != "" {
-		props["childPaneId"] = s.ChildPaneID
-	}
-	if s.TranscriptPath != "" {
-		props["transcriptPath"] = s.TranscriptPath
-	}
-	return domain.Record{
-		Kind:      "subagent",
-		ID:        s.ID,
-		CreatedAt: s.StartedAt,
-		UpdatedAt: s.StartedAt,
-		Props:     props,
-	}
 }

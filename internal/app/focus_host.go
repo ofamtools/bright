@@ -83,7 +83,7 @@ func (a *App) projectionHost(now time.Time) *App {
 	worker.projectIdx = a.projectIdx.forProjection(worker.ui.loaded, &worker.taskIndex)
 	worker.ui.lists().followProject(&worker.projectIdx)
 	worker.frame.begin(now)
-	worker.subs.take(now, a.subagentsByPane().listed()) // a worker does not hear the signals
+	worker.subs.Take(now, a.subagentsByPane().Listed()) // a worker does not hear the signals
 	worker.share()
 	return worker
 }

@@ -27,6 +27,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/composer"
 	"ofam.dev/mabuchii/internal/page/reply"
 	"ofam.dev/mabuchii/internal/page/sidetabs"
+	"ofam.dev/mabuchii/internal/page/subline"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/scheduler"
@@ -56,7 +57,7 @@ type App struct {
 	dotCache    dotViewCache
 	dotSettings page.SettingsRead
 	joined      joinedSubagents // the list of subagents, when no daemon makes it
-	subs        subagentIndex   // the same list by pane
+	subs        subline.Index   // the same list by pane
 	store       *store.Store
 	catalog     *catalog.Catalog
 	keymap      *keymap.Resolver

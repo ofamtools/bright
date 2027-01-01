@@ -24,8 +24,16 @@ func subagentDotsOf(dots []domain.DotSpec) []domain.DotSpec {
 	return out
 }
 
+func (u *hubUI) inSubagentSlot(slot string) {
+	u.t.Helper()
+	if _, err := u.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.subagent_slot"}, "value", slot); err != nil {
+		u.t.Fatal(err)
+	}
+}
+
 func TestSubagentDotsHookStartStopAndParentExit(t *testing.T) {
 	u := newHub(t, uiW, uiH)
+	u.inSubagentSlot("strip") // the dots of the strip; subagent_line_test.go has the line
 	ctx := context.Background()
 
 	u.add("pane", "pane-parent", map[string]any{
@@ -123,6 +131,7 @@ func TestSubagentDotsHookStartStopAndParentExit(t *testing.T) {
 
 func TestSubagentDotsAntigravityTranscriptAppearOpenAndVanish(t *testing.T) {
 	u := newHub(t, uiW, uiH)
+	u.inSubagentSlot("strip") // the dots of the strip; subagent_line_test.go has the line
 
 	u.add("pane", "pane-agy", map[string]any{
 		"title": "Antigravity Orchestrator", "harness": "antigravity", "runStatus": "running",
@@ -181,6 +190,7 @@ func TestSubagentDotsAntigravityTranscriptAppearOpenAndVanish(t *testing.T) {
 
 func TestSubagentDotsLiveChildPaneAndOptOutSetting(t *testing.T) {
 	u := newHub(t, uiW, uiH)
+	u.inSubagentSlot("strip") // the dots of the strip; subagent_line_test.go has the line
 	ctx := context.Background()
 
 	u.add("pane", "pane-orch", map[string]any{

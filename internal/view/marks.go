@@ -50,11 +50,23 @@ type Mark struct {
 func (b Bound) Marks() []Mark {
 	var out []Mark
 	for _, r := range b.head {
-		for _, c := range r.cells {
-			for _, m := range c.marks {
-				out = append(out, Mark{Glyph: m.glyph, Color: m.color, Fill: m.fill, Ref: m.open})
-			}
-		}
+		out = append(out, r.listed()...)
+	}
+	return out
+}
+
+func (r row) listed() []Mark {
+	var out []Mark
+	for _, c := range r.cells {
+		out = append(out, c.listed()...)
+	}
+	return out
+}
+
+func (c cell) listed() []Mark {
+	var out []Mark
+	for _, m := range c.marks {
+		out = append(out, Mark{Glyph: m.glyph, Color: m.color, Fill: m.fill, Ref: m.open})
 	}
 	return out
 }
