@@ -17,14 +17,14 @@ pre.json{font-size:12.5px;padding:14px}pre i{font-style:normal;display:inline-bl
 @media(max-width:820px){.three,.two,.three.rail{grid-template-columns:minmax(0,1fr)}.three pre{font-size:11.5px}body{padding:1.4rem 1rem 4rem}h1{font-size:1.6rem}.inv td,.inv th{min-width:7.5rem}}
 </style></head><body>
 <h1>A fixed place for subagents</h1>
-<p class="lead"><b>Put the dots right after the name of the pane, everywhere.</b> 8 cells in rows and headers, 3 in narrow lists. Own subagents and child panes share the same place. Linked records keep their own dots on the right.</p>
+<p class="lead"><b>Decided by the owner and built: a line below (&quot;3 · Line below&quot;).</b> Every place that shows a pane has its own line directly below the name row, starting where the name starts, one mark for each subagent. The line is always kept, so rows do not jump and terminals do not resize when a subagent starts.</p>
 <ul>
-<li><b>Today:</b> 13 of 26 places show subagents, most of them only when there is room. <b>After:</b> all 26.</li>
-<li><b>Needs you</b> comes first and is the only filled mark, so it is never in the part that is cut.</li>
-<li><b>Fix along with it:</b> a child pane counts as running for as long as it is open, even when it is done.</li>
-<li><b>Size:</b> about 1,000 new lines in 8 steps, about 150 go. Design only, nothing is built.</li>
+<li><b>Cost, accepted:</b> half as many rows fit in a list, and each terminal tile has one row less.</li>
+<li><b>Keys:</b> <kbd>.</kbd> reaches the subagents first and then the linked records; <kbd>,</kbd> the reverse. No key binding changed. <kbd>enter</kbd> opens as before.</li>
+<li><b>Setting:</b> <code>ui.subagent_slot</code> = <code>below</code> (default), <code>auto</code> or <code>strip</code>.</li>
+<li><b>Not chosen:</b> the dots after the name and the dots at the right edge, which the mockups below still show for comparison, and the width setting that went with them.</li>
 </ul>
-<nav><a href="#pick">Three places</a><a href="#mixed">Both kinds mixed</a><a href="#states">States</a><a href="#active">When a child pane is active</a><a href="#join">One list</a><a href="#rules">Rules of the slot</a><a href="#today">Today, checked</a><a href="#all">All 26 places</a><a href="#view">In a view</a><a href="#cost">Cost</a><a href="#settings">Settings</a><a href="#plan">Plan</a><a href="#ask">Questions</a></nav>
+<nav><a href="#pick">Three places</a><a href="#mixed">Both kinds mixed</a><a href="#states">States</a><a href="#active">When a child pane is active</a><a href="#join">One list</a><a href="#rules">Rules of the slot</a><a href="#today">Today, checked</a><a href="#all">All 26 places</a><a href="#view">In a view</a><a href="#cost">Cost</a><a href="#settings">Settings</a><a href="#plan">Plan</a><a href="#ask">Decisions</a></nav>
 
 <h2 id="pick">Three places to choose from</h2>
 <p>Rows have 0, 1, 3, 8 and 20 subagents. Columns are true to the app.</p>
@@ -98,7 +98,7 @@ pre.json{font-size:12.5px;padding:14px}pre i{font-style:normal;display:inline-bl
 <tr><td>Live terminal</td><td class="y">Keeps its size</td><td class="y">Keeps its size</td><td class="n">Loses a row in each tile</td></tr>
 <tr><td>What gives way</td><td>Summary, then task title</td><td>Summary, then project</td><td>Height</td></tr>
 <tr><td>Dots before it is cut</td><td>8</td><td>8</td><td class="y">20 and more</td></tr></table></div>
-<p><b>Why the first:</b> you look for a pane by its name, and the answer to "is it alone?" is the next thing you read. It also works where there is no right edge, such as the header of a live terminal or a line of names.</p>
+<p><b>Why the design first recommended &quot;after the name&quot;</b> (the owner chose &quot;3 · Line below&quot;): you look for a pane by its name, and the answer to "is it alone?" is the next thing you read. It also works where there is no right edge, such as the header of a live terminal or a line of names.</p>
 <h3>Focus, Live panes: today and after</h3>
 <div class="stack"><figure><figcaption>Today</figcaption><pre class="">  <span class="viol"><i>▸</i></span>  <span class="txt b">no subagents  </span>            <span class="slate"><i>◆</i> </span><span class="dim">Ship Mabuchii v1 Multiplexer    </span>                <span class="blue"><i>◆</i></span><span class="orange">|</span><span class="viol"><i>✦</i></span><span class="run"></span>  <span class="dim b">idle  </span>
   <span class="viol"><i>▸</i></span>  <span class="txt b">one helper    </span>            <span class="slate"><i>◆</i> </span><span class="dim">Ship Mabuchii v1 Multiplexer    </span>               <span class="blue"><i>◆</i></span><span class="orange">|</span><span class="viol"><i>✦</i></span><span class="run"><i>◇</i></span>  <span class="dim b">idle  </span>
@@ -164,17 +164,17 @@ pre.json{font-size:12.5px;padding:14px}pre i{font-style:normal;display:inline-bl
 
 <h2 id="rules">Rules of the slot</h2>
 <div class="scroll"><table><tr><th>Case</th><th>Rule</th></tr>
-<tr><td>Up to 8</td><td>One dot each.</td></tr>
-<tr><td>More</td><td>As many dots as fit, then <code>+15</code>. The count is always exact. 20 in 8 cells is 5 dots and <code>+15</code>.</td></tr>
-<tr><td>3 cells</td><td>Up to 3 dots; then the most urgent mark and the total, such as <code>●8</code> or <code>?20</code>.</td></tr>
-<tr><td>None, in rows</td><td>Stays blank, so columns do not jump when a subagent starts.</td></tr>
-<tr><td>None, in headers, cards, side list</td><td>Takes no room. Nothing lines up below it, and the name needs the cells.</td></tr>
-<tr><td>Side list with some</td><td>The second half of the time ("open for") gives way. The slot has the same column in each row that has one.</td></tr>
-<tr><td>Narrow</td><td>8, then 3, then the summary and titles get shorter. The name keeps at least 6 cells. The slot goes last.</td></tr>
-<tr><td>Turns</td><td>Only the newest or still open turn of a pane has the slot, as today.</td></tr>
-<tr><td>Keys</td><td><kbd>,</kbd> and <kbd>.</kbd> step through the dots and <kbd>enter</kbd> opens, as today. A dot out of sight moves into the slot when it gets the focus. No new key.</td></tr>
-<tr><td>Mouse</td><td>Each dot is its own target. A click opens it; a click on <code>+15</code> opens the pane's page, where all are listed.</td></tr>
-<tr><td>Opens</td><td>Child pane: that pane. Own subagent: today the raw transcript file in the editor. Better: a small page with name, state, runtime and the last messages, in the normal modal.</td></tr></table></div>
+<tr><td>Marks</td><td>One each, most urgent first: <code>?</code> on a filled cell, <code>✕</code>, <code>●</code>, <code>○</code>, <code>•</code>, <code>✓</code>. Quiet for longer than the setting: dim. A state that an older daemon does not send counts as running.</td></tr>
+<tr><td>More than fit</td><td>As many as the line holds, then <code>+N</code>. The count is exact.</td></tr>
+<tr><td>Below the listed ones</td><td>A muted <code>›N</code> at the end; in the needs-you colour when one of them needs the owner.</td></tr>
+<tr><td>None</td><td><code>below</code>: the line is blank and kept. <code>auto</code>: no line.</td></tr>
+<tr><td>Strips of names side by side</td><td>The line is under the strip, each pane's marks below its own name.</td></tr>
+<tr><td>Rows of other nouns</td><td>Lanes, Agent tasks, Work and pickers: the line is below the row, only when the row has a pane.</td></tr>
+<tr><td>Turns</td><td>Only the newest or still open turn of a pane has the line.</td></tr>
+<tr><td>Dot strip</td><td>With <code>below</code> and <code>auto</code>, subagents are not in it. With <code>strip</code> all is as before.</td></tr>
+<tr><td>Keys</td><td><kbd>.</kbd> steps through the subagents and then the linked records, <kbd>,</kbd> the other way. The focused mark says its name, state and runtime on the line.</td></tr>
+<tr><td>Mouse</td><td>Each mark is its own target. A click opens it; a click on <code>+N</code> opens the pane's page.</td></tr>
+<tr><td>Opens</td><td>Child pane: that pane. Own subagent: its transcript in the editor, as before. The small page of step 8 is not built.</td></tr></table></div>
 
 <h2 id="today">Today, checked in the sandbox</h2>
 <p>Panes with 0, 3, 8 and 20 subagents, started through the real hook command.</p><div class="two"><figure><figcaption>Focus, 145 columns: amber ◇ behind the linked dots</figcaption><img alt="Focus page, live panes with subagents drawn as amber diamonds after task, lane and project dots, cut at six or five" src="data:image/png;base64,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"></figure>
@@ -195,18 +195,90 @@ pre.json{font-size:12.5px;padding:14px}pre i{font-style:normal;display:inline-bl
 <h2 id="view">In a view, as data</h2>
 <p>A new built-in view <code>pane.subagents</code> says which mark each state has. It works like the lane squares of a task (<code>task.lanes</code>). Change a mark or colour there, and all places follow.</p>
 <pre class="json">{
-  &quot;id&quot;: &quot;pane.subagents&quot;, &quot;noun&quot;: &quot;pane&quot;, &quot;shape&quot;: &quot;subagents&quot;, &quot;nounDefault&quot;: true,
-  &quot;layout&quot;: { &quot;show&quot;: &quot;spots&quot;, &quot;each&quot;: { &quot;of&quot;: &quot;subagents&quot; }, &quot;style&quot;: { &quot;gap&quot;: 0, &quot;width&quot;: 8 }, &quot;parts&quot;: [
-    { &quot;name&quot;: &quot;needsYou&quot;,   &quot;when&quot;: &quot;@state==needs_input&quot;, &quot;show&quot;: &quot;spots&quot;, &quot;text&quot;: &quot;?&quot;, &quot;style&quot;: { &quot;color&quot;: &quot;needs_input&quot;, &quot;fill&quot;: true } },
-    { &quot;name&quot;: &quot;failed&quot;,     &quot;when&quot;: &quot;@state==failed&quot;,      &quot;show&quot;: &quot;spots&quot;, &quot;text&quot;: &quot;✕&quot;, &quot;style&quot;: { &quot;color&quot;: &quot;failed&quot; } },
-    { &quot;name&quot;: &quot;working&quot;,    &quot;when&quot;: &quot;@state==running&quot;,     &quot;show&quot;: &quot;spots&quot;, &quot;text&quot;: &quot;●&quot;, &quot;style&quot;: { &quot;color&quot;: &quot;running&quot; } },
-    { &quot;name&quot;: &quot;background&quot;, &quot;when&quot;: &quot;@state==background&quot;,  &quot;show&quot;: &quot;spots&quot;, &quot;text&quot;: &quot;○&quot;, &quot;style&quot;: { &quot;color&quot;: &quot;running&quot; } },
-    { &quot;name&quot;: &quot;unknown&quot;,    &quot;when&quot;: &quot;@state==unknown&quot;,     &quot;show&quot;: &quot;spots&quot;, &quot;text&quot;: &quot;•&quot;, &quot;style&quot;: { &quot;color&quot;: &quot;muted&quot; } },
-    { &quot;name&quot;: &quot;finished&quot;,   &quot;when&quot;: &quot;@state==done&quot;,        &quot;show&quot;: &quot;spots&quot;, &quot;text&quot;: &quot;✓&quot;, &quot;style&quot;: { &quot;color&quot;: &quot;done&quot; } } ] } }</pre>
-<ul><li><b>New for views:</b> the source <code>subagents</code> with <code>@state</code>, <code>@name</code>, <code>@since</code>, <code>@source</code>, <code>@below</code>; a width and a fill for <code>spots</code>.</li>
-<li><b>In page layouts</b> (<code>view.json</code>): one box after the name, filled from the field <code>subagents</code>. No drawing code per page.</li></ul>
+  &quot;id&quot;: &quot;pane.subagents&quot;,
+  &quot;title&quot;: &quot;Pane subagents&quot;,
+  &quot;noun&quot;: &quot;pane&quot;,
+  &quot;shape&quot;: &quot;subagents&quot;,
+  &quot;nounDefault&quot;: true,
+  &quot;description&quot;: &quot;The marks on the line below the name of a pane, one for each subagent, most urgent first. Change a mark or a colour here and every place that shows a pane follows.&quot;,
+  &quot;layout&quot;: {
+    &quot;name&quot;: &quot;marks&quot;,
+    &quot;show&quot;: &quot;spots&quot;,
+    &quot;each&quot;: {
+      &quot;of&quot;: &quot;subagents&quot;
+    },
+    &quot;style&quot;: {
+      &quot;gap&quot;: 0
+    },
+    &quot;parts&quot;: [
+      {
+        &quot;name&quot;: &quot;needsYou&quot;,
+        &quot;when&quot;: &quot;@state==needs_input&quot;,
+        &quot;show&quot;: &quot;spots&quot;,
+        &quot;value&quot;: &quot;@state&quot;,
+        &quot;text&quot;: &quot;?&quot;,
+        &quot;style&quot;: {
+          &quot;color&quot;: &quot;status&quot;,
+          &quot;fill&quot;: true
+        }
+      },
+      {
+        &quot;name&quot;: &quot;failed&quot;,
+        &quot;when&quot;: &quot;@state==failed&quot;,
+        &quot;show&quot;: &quot;spots&quot;,
+        &quot;value&quot;: &quot;@state&quot;,
+        &quot;text&quot;: &quot;✕&quot;,
+        &quot;style&quot;: {
+          &quot;color&quot;: &quot;status&quot;
+        }
+      },
+      {
+        &quot;name&quot;: &quot;working&quot;,
+        &quot;when&quot;: &quot;@state==running&quot;,
+        &quot;show&quot;: &quot;spots&quot;,
+        &quot;value&quot;: &quot;@state&quot;,
+        &quot;text&quot;: &quot;●&quot;,
+        &quot;style&quot;: {
+          &quot;color&quot;: &quot;amber&quot;
+        }
+      },
+      {
+        &quot;name&quot;: &quot;background&quot;,
+        &quot;when&quot;: &quot;@state==background&quot;,
+        &quot;show&quot;: &quot;spots&quot;,
+        &quot;value&quot;: &quot;@state&quot;,
+        &quot;text&quot;: &quot;○&quot;,
+        &quot;style&quot;: {
+          &quot;color&quot;: &quot;amber&quot;
+        }
+      },
+      {
+        &quot;name&quot;: &quot;unknown&quot;,
+        &quot;when&quot;: &quot;@state==unknown&quot;,
+        &quot;show&quot;: &quot;spots&quot;,
+        &quot;value&quot;: &quot;@state&quot;,
+        &quot;text&quot;: &quot;•&quot;,
+        &quot;style&quot;: {
+          &quot;color&quot;: &quot;muted&quot;
+        }
+      },
+      {
+        &quot;name&quot;: &quot;finished&quot;,
+        &quot;when&quot;: &quot;@state==done&quot;,
+        &quot;show&quot;: &quot;spots&quot;,
+        &quot;value&quot;: &quot;@state&quot;,
+        &quot;text&quot;: &quot;✓&quot;,
+        &quot;style&quot;: {
+          &quot;color&quot;: &quot;status&quot;
+        }
+      }
+    ]
+  }
+}</pre>
+<ul><li><b>New for views:</b> the source <code>subagents</code> with <code>@state</code>, <code>@name</code>, <code>@since</code>, <code>@source</code>, <code>@below</code>.</li>
+<li><b>In page layouts</b> (<code>view.json</code>): one box below the name row. One function draws it everywhere (<code>page/dotstrip/subagents.go</code>); <code>page/subline</code> makes the marks.</li></ul>
 <h3>Who owns what</h3>
-<div class="scroll"><table><tr><th>o-tui</th><th>mabuchii</th></tr><tr><td>Marks in a fixed width, with <code>+N</code>, the total in 3 cells, focus window and click targets. Next to the pill strip in <code>pill</code>. Knows nothing about agents.</td><td>The list, its states and links, the view record, settings, and where it stands on each page.</td></tr></table></div>
+<div class="scroll"><table><tr><th>o-tui</th><th>mabuchii</th></tr><tr><td>A line of marks with <code>+N</code>, focus window and click targets (<code>pill.DrawMarks</code>, v0.18.0). Next to the pill strip in <code>pill</code>. Knows nothing about agents.</td><td>The list, its states and links, the view record, settings, and where it stands on each page.</td></tr></table></div>
 
 <h2 id="cost">Cost of a frame</h2>
 <div class="scroll"><table><tr><th></th><th>Today</th><th>After</th></tr>
@@ -218,14 +290,14 @@ pre.json{font-size:12.5px;padding:14px}pre i{font-style:normal;display:inline-bl
 
 <h2 id="settings">Settings</h2>
 <div class="scroll"><table><tr><th>Setting</th><th>Default</th><th>Does</th></tr>
-<tr><td><code>ui.dot_subagents</code></td><td>on</td><td>Exists. Off: no subagents anywhere, and no room kept.</td></tr>
-<tr><td><code>ui.subagent_slot</code></td><td>name</td><td>New. <code>name</code>, <code>right</code>, or <code>strip</code> = as it is today.</td></tr>
-<tr><td><code>ui.subagent_slot_width</code></td><td>8</td><td>New. Cells in rows and headers.</td></tr>
-<tr><td><code>ui.subagent_done_seconds</code></td><td>8</td><td>New. How long ✓ and ✕ stay. 0: gone at once.</td></tr>
-<tr><td><code>ui.subagent_quiet_minutes</code></td><td>10</td><td>New. When a dot turns dim. 0: never.</td></tr></table></div>
+<tr><td><code>ui.dot_subagents</code></td><td>on</td><td>Off: no subagents anywhere, and no line kept.</td></tr>
+<tr><td><code>ui.subagent_slot</code></td><td>below</td><td><code>below</code>: a line for every pane. <code>auto</code>: only for panes that have subagents. <code>strip</code>: in the dot strip, as before.</td></tr>
+<tr><td><code>ui.subagent_done_seconds</code></td><td>8</td><td>How long <code>✓</code> and <code>✕</code> stay. 0: gone at once.</td></tr>
+<tr><td><code>ui.subagent_quiet_minutes</code></td><td>10</td><td>When a mark turns dim. 0: never.</td></tr></table></div>
 <p><code>subagent</code> in <code>ui.dot_excluded_kinds</code> and dot style <code>off</code> keep working.</p>
 
 <h2 id="plan">Plan</h2>
+<p>The plan as written before the decision; steps 5 to 7 were built as the line below, without a width. Step 8 (a page for an own subagent) is open.</p>
 <div class="scroll"><table><tr><th>Step</th><th>Files</th><th>Lines</th><th>Test</th></tr>
 <tr><td>1 Slot widget</td><td><code>o-tui/pill/slot.go</code>, then a new version in <code>go.mod</code></td><td>+90</td><td>0, 1, 3, 8, 20 in 8 and 3 cells; the first mark and the focus stay in sight</td></tr>
 <tr><td>2 One list</td><td><code>domain/subagent.go</code>, new <code>internal/subagents/join.go</code></td><td>+170</td><td>One table: working, needs you, background, over an hour, idle, linked twice, circle</td></tr>
@@ -243,10 +315,9 @@ pre.json{font-size:12.5px;padding:14px}pre i{font-style:normal;display:inline-bl
 <li><b>Older daemon:</b> sends no state. The window then shows the plain working dot until the daemon is new.</li>
 <li><b>Less text:</b> dock summaries get 10 cells shorter, and small tiles lose the task title while subagents run.</li></ul>
 
-<h2 id="ask">Questions only you can answer</h2>
-<ol><li><b>Where:</b> after the name, or the right edge? I recommend after the name.</li>
-<li><b>Order of <kbd>.</kbd>:</b> start at the subagents, as they stand first on the row, or at the linked records as today? I recommend the subagents. This changes what the key reaches first.</li>
-<li><b>Plain shells with a parent:</b> leave them out of the slot? I recommend yes.</li>
-<li><b>Colour of working:</b> amber, as the status table, dock and Focus have it? The side list shows working panes in green. I recommend amber here, and one colour for both later.</li>
-<li><b>A key</b> that lists all subagents of a pane? Not needed for this; the pane's page lists them.</li></ol>
+<h2 id="ask">Decisions</h2>
+<ol><li><b>Where:</b> the owner chose a line below the name.</li>
+<li><b>Order of <kbd>.</kbd>:</b> the owner chose the subagents first.</li>
+<li><b>Colour of working:</b> built amber, as recommended.</li>
+<li><b>A key</b> that lists all subagents of a pane: not added.</li></ol>
 </body></html>
