@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.478","since":"v0.3.477"},
 {"version":"v0.3.477","since":"v0.3.476",
 "settings":[
 {"what":"changed","now":{"id":"ui.agent_context_poll_sec","title":"Agent Context Usage Poll Interval","value":10},"was":{"id":"ui.agent_context_poll_sec","title":"Agent Context Usage Poll Interval","value":5}}
