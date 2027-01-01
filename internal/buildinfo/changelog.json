@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.496",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.495",
+  "summary": "Repairs v0.3.495: Fix CI (d6851e94)",
+  "changes": [
+    {
+      "text": "Fix CI (d6851e94)",
+      "look": "A composed verb can be given by its record ID in onDoneAction, rules and calls; mabu task finish runs it. Both failing CI tests pass again."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.495",
   "date": "2027-01-01",
   "repairOf": "v0.3.494",
