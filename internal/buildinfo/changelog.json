@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.493",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.492",
+  "summary": "Repairs v0.3.492: Fix CI (525253c4)",
+  "changes": [
+    {
+      "text": "Fix CI (525253c4)",
+      "look": "Scoreboard tiles on the Dashboard no longer cut short texts such as '2 live panes', and CI's architecture checks pass again."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.492",
   "date": "2027-01-01",
   "repairOf": "v0.3.489",
