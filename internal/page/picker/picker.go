@@ -221,7 +221,7 @@ func (p *Page) resolveSubline(items []Item, cur int) (Subline, bool) {
 func toCardEntries(items []Item) []cards.Entry {
 	out := make([]cards.Entry, len(items))
 	for i, it := range items {
-		out[i] = cards.Entry{ID: it.ID, Label: it.Label, Detail: it.Detail, Badge: it.Badge, Color: it.Color, Link: it.Link, Dim: it.Dim}
+		out[i] = cards.Entry{ID: it.ID, Label: it.Label, Detail: it.Detail, Badge: it.Badge, Color: it.Color, Link: it.Link, Dim: it.Dim, Pane: it.Pane}
 	}
 	return out
 }
@@ -316,7 +316,7 @@ func (p *Page) settleViewportFor(s page.Snapshot, n int) {
 		}
 		if p.lastH > 0 {
 			_, _, _, _, _, bodyH := p.layoutHeights(s, p.lastW, p.lastH, n)
-			p.rows.Settle(n, bodyH)
+			p.rows.Settle(n, max(1, bodyH/linesOf(p.filtered(s), s)))
 		} else {
 			p.rows.Select(p.rows.At(n), n)
 		}
@@ -334,7 +334,7 @@ func (p *Page) settleViewportFor(s page.Snapshot, n int) {
 	}
 	p.rows.Select(p.rows.At(n), n)
 	_, _, _, _, _, bodyH := p.layoutHeights(s, p.lastW, p.lastH, n)
-	p.cardTop = cards.SettleTop(p.rows.At(n), p.cardTop, n, cols, max(1, bodyH/cards.CardHeight))
+	p.cardTop = cards.SettleTop(p.rows.At(n), p.cardTop, n, cols, max(1, bodyH/cards.Height(toCardEntries(p.filtered(s)), s)))
 }
 
 func readlineWrap(s page.Snapshot) bool {
@@ -397,8 +397,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			f.Guards["hasFacets"], extra["hasFacets"] = "true", "true"
 		}
 		titleH, noticeH, barH, facetH, previewH, bodyH := p.layoutHeights(s, p.lastW, p.lastH, len(items))
-		visRows := max(1, bodyH/cards.CardHeight)
-		f.Cursor.Columns, f.Cursor.Chrome, f.Cursor.RowHeight = cols, 3+titleH+noticeH+barH+facetH+previewH, cards.CardHeight
+		cardH := cards.Height(toCardEntries(items), s)
+		visRows := max(1, bodyH/cardH)
+		f.Cursor.Columns, f.Cursor.Chrome, f.Cursor.RowHeight = cols, 3+titleH+noticeH+barH+facetH+previewH, cardH
 		if len(items) > 0 {
 			f.Cursor.ViewTop, f.Cursor.ViewBottom = min(len(items)-1, p.cardTop*cols), min(len(items)-1, (p.cardTop+visRows)*cols-1)
 		} else {

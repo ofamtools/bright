@@ -18,6 +18,7 @@ import (
 type Entry struct {
 	ID, Label, Detail, Badge, Color, Link string
 	Dim                                   bool
+	Pane                                  string
 }
 
 // Facet is one clickable filter chip derived from the target noun's schema or items.

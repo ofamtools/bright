@@ -128,6 +128,7 @@
                         "args": {"fill": {"here": "focusBg", "": "surface"}},
                         "children": [
                           {"use": "canvas", "args": {"name": "item_hit"}},
+                          {"use": "stack", "children": [
                           {
                             "use": "grid",
                             "args": {"tracks": [2, "auto", "*", "auto"]},
@@ -161,7 +162,15 @@
                                 ]
                               }
                             ]
-                          }
+                          },
+                          {"use": "box", "when": "hasSubagents", "args": {"minH": 1}, "children": [
+                            {"use": "grid", "args": {"tracks": [2, "auto", "*"]}, "children": [
+                              {"use": "text", "args": {"text": {"here": "▌"}, "tone": "focus", "cut": true}},
+                              {"use": "box", "args": {"minW": "badgeSpan"}},
+                              {"use": "canvas", "args": {"name": "subagents"}}
+                            ]}
+                          ]}
+                          ]}
                         ]
                       }
                     ]

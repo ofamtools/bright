@@ -7,6 +7,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-term/vt"
@@ -21,6 +22,18 @@ type Item struct {
 	PreviewHead, PreviewBody                   string
 	Group, GroupSubtitle, GroupTone, GroupRing string
 	Dim                                        bool
+	Pane                                       string // the pane of the row, whose line of subagents stands below it
+}
+
+// linesOf is how many lines a row of the list takes: one, and one more for the line of
+// subagents when any row is about a pane that has it.
+func linesOf(items []Item, s page.Snapshot) int {
+	for _, it := range items {
+		if it.Pane != "" && dotstrip.SubagentRows(page.PaneRef(it.Pane), s) > 0 {
+			return 2
+		}
+	}
+	return 1
 }
 
 func haystack(it Item) string {

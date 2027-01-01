@@ -419,6 +419,7 @@ func (a *App) openLivePanePicker() {
 			Badge:  p.Status,
 			Detail: a.mail.waitingMark(p.ID) + detail,
 			Color:  "violet",
+			Pane:   p.ID,
 		})
 	}
 	a.openPicker("Pick Live Agent Pane", "Jump directly to any running pane (tab cycles)", items, func(it picker.Item) {

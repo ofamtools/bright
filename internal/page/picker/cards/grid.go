@@ -9,6 +9,7 @@ import (
 	"github.com/mattn/go-runewidth"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
@@ -17,6 +18,17 @@ import (
 
 // CardHeight is the fixed terminal height of each bordered card in the 2D grid.
 const CardHeight = 4
+
+// Height is the height of each card of items: one line more when any is about a pane that has
+// the line of subagents.
+func Height(items []Entry, s page.Snapshot) int {
+	for _, it := range items {
+		if it.Pane != "" && dotstrip.SubagentRows(page.PaneRef(it.Pane), s) > 0 {
+			return CardHeight + 1
+		}
+	}
+	return CardHeight
+}
 
 // Cols returns the responsive column count for inner grid width iw.
 func Cols(iw int) int {
@@ -155,7 +167,8 @@ func CardMeta(s page.Snapshot, targetKind string, it Entry) (badge, badgeColor, 
 
 // DrawGrid paints a scrollable 2D multi-column grid of rounded bordered cards.
 func DrawGrid(sc *render.Screen, r render.Rect, pal render.Palette, s page.Snapshot, targetKind string, items []Entry, cur, topRow, cols int, match domain.FilterMatcher, highlight bool, linkOf func(Entry) string) {
-	if len(items) == 0 || r.W < 10 || r.H < CardHeight {
+	high := Height(items, s)
+	if len(items) == 0 || r.W < 10 || r.H < high {
 		return
 	}
 	cols = max(1, cols)
@@ -163,12 +176,12 @@ func DrawGrid(sc *render.Screen, r render.Rect, pal render.Palette, s page.Snaps
 	if cols == 1 {
 		gapX = 0
 	}
-	cardW, visRows := max(10, (r.W-(cols-1)*gapX)/cols), max(1, r.H/CardHeight)
+	cardW, visRows := max(10, (r.W-(cols-1)*gapX)/cols), max(1, r.H/high)
 	totalRows := (len(items) + cols - 1) / cols
 	startRow := max(0, min(topRow, max(0, totalRows-visRows)))
 	for vr := 0; vr < visRows && startRow+vr < totalRows; vr++ {
-		cy := r.Y + vr*CardHeight
-		if cy+CardHeight > r.Y+r.H {
+		cy := r.Y + vr*high
+		if cy+high > r.Y+r.H {
 			break
 		}
 		for col := 0; col < cols; col++ {
@@ -181,7 +194,7 @@ func DrawGrid(sc *render.Screen, r render.Rect, pal render.Palette, s page.Snaps
 				cw = min(cardW+1, r.X+r.W-cx)
 			}
 			if cw >= 10 {
-				drawOneCard(sc, render.Rect{X: cx, Y: cy, W: cw, H: CardHeight}, pal, s, targetKind, items[idx], idx, idx == cur, match, highlight, linkOf)
+				drawOneCard(sc, render.Rect{X: cx, Y: cy, W: cw, H: high}, pal, s, targetKind, items[idx], idx, idx == cur, match, highlight, linkOf)
 			}
 		}
 	}
@@ -223,6 +236,10 @@ func drawOneCard(sc *render.Screen, box render.Rect, pal render.Palette, s page.
 	case focused:
 		dotFG = pal.Focus
 	}
+	if it.Pane != "" && box.H > CardHeight {
+		dotstrip.DrawSubagents(sc, ix+2, box.Y+2, iw-2, page.PaneRef(it.Pane), fillBG, pal, s)
+	}
+	below := box.H - CardHeight // of the line of subagents
 	sc.DrawTruncated(ix, box.Y+1, 1, dot, dotFG, fillBG, vt.AttrBold)
 	searchbox.DrawHighlighted(sc, ix+2, box.Y+1, max(1, iw-2), it.Label, titleFG, fillBG, titleAttr, match.Spans(it.Label), pal, highlight)
 
@@ -238,10 +255,10 @@ func drawOneCard(sc *render.Screen, box render.Rect, pal render.Palette, s page.
 		}
 		bText := render.Truncate(badge, min(rem, 16))
 		bw := runewidth.StringWidth(bText)
-		sc.DrawTruncated(mx, box.Y+2, bw, bText, bFG, fillBG, vt.AttrBold)
+		sc.DrawTruncated(mx, box.Y+2+below, bw, bText, bFG, fillBG, vt.AttrBold)
 		mx, rem = mx+bw, rem-bw
 		if secondary != "" && rem > 3 {
-			sc.DrawTruncated(mx, box.Y+2, 3, " · ", pal.Muted, fillBG, 0)
+			sc.DrawTruncated(mx, box.Y+2+below, 3, " · ", pal.Muted, fillBG, 0)
 			mx, rem = mx+3, rem-3
 		}
 	}
@@ -253,8 +270,8 @@ func drawOneCard(sc *render.Screen, box render.Rect, pal render.Palette, s page.
 		if uri != "" {
 			secFG, secAttr = pal.Sky, vt.AttrUnderline
 		}
-		if endX := searchbox.DrawHighlighted(sc, mx, box.Y+2, rem, secondary, secFG, fillBG, secAttr, match.LiteralSpans(secondary), pal, highlight); uri != "" && endX > mx {
-			sc.SetLinkRange(mx, endX, box.Y+2, vt.Link{URI: uri})
+		if endX := searchbox.DrawHighlighted(sc, mx, box.Y+2+below, rem, secondary, secFG, fillBG, secAttr, match.LiteralSpans(secondary), pal, highlight); uri != "" && endX > mx {
+			sc.SetLinkRange(mx, endX, box.Y+2+below, vt.Link{URI: uri})
 		}
 	}
 }

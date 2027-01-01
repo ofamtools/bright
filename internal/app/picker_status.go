@@ -147,8 +147,13 @@ func (a *App) refPickerEntryFor(r domain.Record, livePanes map[string]mux.PaneIn
 		}
 	}
 
+	paneID := ""
+	if r.Kind == "pane" {
+		paneID = r.ID
+	}
 	return refPickerEntry{
 		item: picker.Item{
+			Pane:   paneID,
 			ID:     id,
 			Label:  label,
 			Badge:  badge,

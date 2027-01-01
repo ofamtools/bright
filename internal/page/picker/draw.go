@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/page/notice"
 	"ofam.dev/mabuchii/internal/page/picker/cards"
 	"ofam.dev/mabuchii/internal/page/picker/crud"
@@ -97,8 +98,11 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 		if p.facetIdx > 0 && p.facetIdx < len(facets) {
 			activeFacet = p.facetIdx
 		}
-		cardCols, cardVisRows = cards.Cols(iw), max(1, bodyH/cards.CardHeight)
+		cardCols, cardVisRows = cards.Cols(iw), max(1, bodyH/cards.Height(toCardEntries(filtered), s))
 		cardTop = cards.SettleTop(p.rows.At(len(filtered)), p.cardTop, len(filtered), cardCols, cardVisRows)
+	}
+	if !cardGrid && !groupedMode {
+		maxRows = max(1, bodyH/linesOf(filtered, s))
 	}
 	view := p.rows
 	view.Settle(len(filtered), maxRows)
@@ -173,7 +177,8 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 			lines = append(lines, declarative.Line{
 				Key: strconv.Itoa(i),
 				Values: func() []value.Field {
-					return rowValues(row, badgeSpan, maxBadgeW)
+					has := row.item.Pane != "" && dotstrip.SubagentRows(page.PaneRef(row.item.Pane), s) > 0
+					return append(rowValues(row, badgeSpan, maxBadgeW), declarative.Flag("hasSubagents", has))
 				},
 			})
 		}
@@ -354,6 +359,11 @@ func (p *Page) painters(see *sight) map[string]declarative.Painter {
 		"item_hit": func(at declarative.Place) {
 			if row, ok := rowAt(at); ok {
 				addModalHit(at.Canvas.Screen, render.HitZone{Rect: at.Rect, Scope: "modal", Kind: "item", ID: row.item.ID, Index: row.idx})
+			}
+		},
+		"subagents": func(at declarative.Place) {
+			if r, ok := rowAt(at); ok && r.item.Pane != "" {
+				dotstrip.DrawSubagents(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, page.PaneRef(r.item.Pane), at.Back, at.Canvas.Palette, at.Snapshot)
 			}
 		},
 		"label": func(at declarative.Place) {
