@@ -97,14 +97,15 @@ func TestReplyBoxOpensBelowItsThreadOnEveryPage(t *testing.T) {
 		thread int
 		w, h   int
 		tail   string // the last thing drawn of the thread: its dots, where the page has them (panes are none)
+		kept   int    // rows of the thread below tail: the line of its subagents, blank when it has none
 	}{
-		{pageFeed, 7, 140, 42, "◆"},
-		{pageFeed, 0, 80, 24, "◆"},
-		{pageTasks, 7, 140, 42, "◆"},
-		{pageTasks, 3, 140, 42, "◆"},
-		{pageFocus, 5, 80, 24, "Question 5"},
-		{pageData, 0, 80, 24, "turn-0"},
-		{pageShow, 2, 80, 24, "Question 2"},
+		{pageFeed, 7, 140, 42, "◆", 0},
+		{pageFeed, 0, 80, 24, "◆", 0},
+		{pageTasks, 7, 140, 42, "◆", 0},
+		{pageTasks, 3, 140, 42, "◆", 0},
+		{pageFocus, 5, 80, 24, "Question 5", 1},
+		{pageData, 0, 80, 24, "turn-0", 0},
+		{pageShow, 2, 80, 24, "Question 2", 0},
 	} {
 		t.Run(fmt.Sprintf("%s/%d/%d", tc.page, tc.thread, tc.w), func(t *testing.T) {
 			a, _, m := newReplyRig(t, tc.w, tc.h)
@@ -116,11 +117,11 @@ func TestReplyBoxOpensBelowItsThreadOnEveryPage(t *testing.T) {
 
 			rows := frameRows(a)
 			head, hint := rowWith(rows, "REPLY  to ▸ "+fmt.Sprintf("Agent %d", tc.thread)), rowWith(rows, "esc close")
-			if head < 2 || !strings.Contains(rows[head+1], "go on") || !strings.Contains(rows[hint+1], "╰") {
+			if head < 2+tc.kept || !strings.Contains(rows[head+1], "go on") || !strings.Contains(rows[hint+1], "╰") {
 				t.Fatalf("the box is not fully in view:\n%s", strings.Join(rows, "\n"))
 			}
-			if !strings.Contains(rows[head-2], tc.tail) {
-				t.Errorf("above the box is %q, want the thread's end %q:\n%s", rows[head-2], tc.tail, strings.Join(rows, "\n"))
+			if end := rows[head-2-tc.kept]; !strings.Contains(end, tc.tail) {
+				t.Errorf("above the box is %q, want the thread's end %q:\n%s", end, tc.tail, strings.Join(rows, "\n"))
 			}
 			if a.ui.page != tc.page || a.ui.overlay != overlayNone {
 				t.Errorf("page=%s overlay=%q, want to stay", a.ui.page, a.ui.overlay)

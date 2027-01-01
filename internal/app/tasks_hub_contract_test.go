@@ -849,7 +849,7 @@ func TestHubRowsProjectTheirMinorMode(t *testing.T) {
 }
 
 func TestThreadIsChronological(t *testing.T) {
-	u := newHub(t, 200, 60)
+	u := newHub(t, 200, 64) // all five turns in view above the dock, whose panes have two lines each
 	u.fullTask()
 	u.set("turn", "turn-1", "status", "answered") // an update must not reorder the conversation
 	u.toTab("thread")

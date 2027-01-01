@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -69,5 +70,26 @@ func TestTasksActivePanesDockCtrlWNavigationAndJump(t *testing.T) {
 	u.press("g", "h", "d")
 	if shown := u.screen(); !strings.Contains(shown, "Active Panes (1)") {
 		t.Fatalf("second g h d should restore Active Panes dock:\n%s", shown)
+	}
+}
+
+// The cursor of the dock knows which panes are in view, with one line for each pane and with two.
+func TestTasksDockViewportIsWhatIsDrawn(t *testing.T) {
+	for _, slot := range []string{"below", "strip"} {
+		t.Run(slot, func(t *testing.T) {
+			u := newHub(t, 160, 42)
+			u.inSubagentSlot(slot)
+			u.task("t1", "First Task", "todo")
+			for i := range 9 {
+				u.mux.add(fmt.Sprintf("p-%d", i), fmt.Sprintf("Worker %d", i), "t1", "running")
+			}
+			u.screen()
+			u.press("ctrl+w", "j")
+			drawn := strings.Count(u.screen(), "(awaiting prompt…)") // only the dock says it
+			cur := u.a.tasksFacts().Cursor
+			if got := cur.ViewBottom - cur.ViewTop + 1; !cur.HasViewport || drawn == 0 || got != drawn {
+				t.Errorf("the cursor has %d panes in view, %d are drawn:\n%s", got, drawn, u.screen())
+			}
+		})
 	}
 }

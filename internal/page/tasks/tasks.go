@@ -260,11 +260,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if dockFocused {
 		rows := p.activePaneRows(s)
 		at := clamp(p.dockIdx, len(rows))
-		visH := max(1, p.activePanesDockHeight(p.mainBody(s).H, s)-1)
+		inSight := p.dockRowsInSight(rows, p.mainBody(s).H, s)
 		vt := clamp(p.dockScroll, max(1, len(rows)))
-		vb := min(max(0, len(rows)-1), vt+visH-1)
+		vb := min(max(0, len(rows)-1), vt+inSight-1)
 		f.Cursor = page.Cursor{
-			At: at, Size: len(rows), Chrome: 2, RowHeight: 1,
+			At: at, Size: len(rows), Chrome: 2, RowHeight: dockRowHeight(rows, s),
 			ViewTop: vt, ViewBottom: vb, HasViewport: true,
 		}
 		if len(rows) > 0 {
