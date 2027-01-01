@@ -56,6 +56,7 @@ const settingValues = `{
   "summary.again_per_turn":        {"min": 0, "unit": "times"},
   "ui.dot_max":                    {"min": 1, "max": 24},
   "ui.subagent_done_seconds":      {"min": 0, "unit": "seconds"},
+  "ui.subagent_quiet_minutes":     {"min": 0, "unit": "minutes"},
   "ui.expand_modal_height_pct":    {"min": 40, "max": 95, "unit": "%"},
   "ui.expand_modal_width_pct":     {"min": 40, "max": 95, "unit": "%"},
   "ui.fps_cap":                    {"unit": "per second"},

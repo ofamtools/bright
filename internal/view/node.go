@@ -11,7 +11,7 @@ import (
 var (
 	holders = []string{"line", "stack", "section"}
 	values  = []string{"text", "badge", "button", "glyph", "count", "spots", "markdown", "rule", "dots", showsFile, showsSectionHeader}
-	sources = []string{"properties", "linked", "nearby", "history", "tags", "projects", "links", "lanes", "slots", "samples", "dirty", "release"}
+	sources = []string{"properties", "linked", "nearby", "history", "tags", "projects", "links", "lanes", "slots", "samples", "dirty", "release", "subagents"}
 )
 
 // node is one spot of a layout, as its JSON says it. See docs/spec-view-record.md.
@@ -26,6 +26,7 @@ type node struct {
 	color, align                      string
 	width, max, lines, gap            int
 	bold, dim, italic, upper, tight   bool
+	fill                              bool // a spot fills its cell with its colour
 	sectionHdr                        sectionHeaderSpec
 }
 
@@ -104,6 +105,7 @@ func parseNode(raw any, path string) (node, error) {
 		n.italic, _ = st["italic"].(bool)
 		n.upper, _ = st["upper"].(bool)
 		n.tight, _ = st["tight"].(bool)
+		n.fill, _ = st["fill"].(bool)
 	}
 	if on, ok := m["on"].(map[string]any); ok {
 		n.on = map[string]action{}

@@ -171,6 +171,9 @@ func (a *App) handleLeftClick(x, y int) {
 				a.clickFilterModeHit(z)
 				return
 			}
+			if a.clickSubagentZone(z) {
+				return
+			}
 			if z.Scope == "modal" || (ov == overlayPage && z.Scope == "page") {
 				dbl := a.mouse.RecordClick(z, time.Now())
 				if ov == overlayAbout {
@@ -226,6 +229,9 @@ func (a *App) handleLeftClick(x, y int) {
 		return
 	}
 
+	if slices.ContainsFunc(hits, a.clickSubagentZone) {
+		return
+	}
 	if a.clickRefPill(hits) {
 		return
 	}

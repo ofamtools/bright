@@ -86,18 +86,6 @@ func (a *App) subagentList() []domain.Subagent {
 	})
 }
 
-func (a *App) liveSubagentsSig() string {
-	list := a.subagentList()
-	if len(list) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	for _, s := range list {
-		fmt.Fprintln(&b, s.PaneID, s.ID, s.Name, s.State, s.ChildPaneID, s.TranscriptPath)
-	}
-	return b.String()
-}
-
 func (a *App) subagentOwnerPaneID(rec domain.Record) string {
 	switch rec.Kind {
 	case "pane":
@@ -118,17 +106,14 @@ func (a *App) subagentOwnerPaneID(rec domain.Record) string {
 }
 
 func (a *App) isNewestTurnOfPane(rec domain.Record, paneID string) bool {
-	turns, err := a.reads.query(domain.Query{Kind: "turn", Filters: map[string]string{"paneId": paneID}})
-	if err != nil || len(turns) == 0 {
-		return true
-	}
-	newest := rec
-	for _, tr := range turns {
-		if tr.CreatedAt.After(newest.CreatedAt) || (tr.CreatedAt.Equal(newest.CreatedAt) && tr.ID > newest.ID) {
-			newest = tr
+	newest, ok := a.subs.newestTurn(paneID, a.lib.dataVersion(), func() []domain.Record {
+		turns, err := a.reads.query(domain.Query{Kind: "turn"})
+		if err != nil {
+			return nil
 		}
-	}
-	return newest.ID == rec.ID
+		return turns
+	})
+	return !ok || newest == rec.ID
 }
 
 func (a *App) paneIsGone(paneID string) bool {
@@ -143,8 +128,8 @@ func (a *App) paneIsGone(paneID string) bool {
 	return false
 }
 
-// subagentDrawn reports whether a subagent has a dot. The dots show what is at work; the other
-// states are in the list, and have no marks of their own yet.
+// subagentDrawn reports whether a subagent has a dot in the dot strip, where the dots show
+// what is at work. The line of subagents has a mark for every state.
 func subagentDrawn(s domain.Subagent) bool { return s.State == "" || s.State.Active() }
 
 // liveSubagentsForPane are the subagents of a pane that have a dot.
@@ -154,9 +139,9 @@ func (a *App) liveSubagentsForPane(paneID string) []domain.Subagent {
 		return nil
 	}
 	var out []domain.Subagent
-	for _, s := range a.subagentList() {
+	for _, s := range a.subagentsByPane().of(paneID) {
 		// A child pane that just closed can still be in the list of the daemon.
-		if s.PaneID != paneID || !subagentDrawn(s) {
+		if !subagentDrawn(s) {
 			continue
 		}
 		if p, ok := a.livePane(s.ChildPaneID); s.ChildPaneID != "" && (!ok || !p.Alive) {
@@ -167,10 +152,10 @@ func (a *App) liveSubagentsForPane(paneID string) []domain.Subagent {
 	return out
 }
 
-func (a *App) hasAnyLiveSubagentSource() bool { return len(a.subagentList()) > 0 }
+func (a *App) hasAnyLiveSubagentSource() bool { return !a.subagentsByPane().empty() }
 
 func (a *App) subagentLinks(rec domain.Record, excluded map[string]bool) []view.Link {
-	if !a.ui.dotSubagentsEnabled() || excluded["subagent"] || !a.hasAnyLiveSubagentSource() {
+	if a.ui.subagentSlot() != subagentSlotStrip || excluded["subagent"] || !a.hasAnyLiveSubagentSource() {
 		return nil
 	}
 	ownerPaneID := a.subagentOwnerPaneID(rec)

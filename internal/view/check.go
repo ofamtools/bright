@@ -98,6 +98,7 @@ var offers = map[string]offer{
 	"lanes":      {kinds: []string{"lane", "run"}, vars: []string{"own", "root", "depth"}, title: []string{"root"}},
 	"slots":      {same: true, vars: []string{"slot", "row", "show", "now", "when", "style", "says", "view", "used"}},
 	"samples":    {vars: []string{"view"}},
+	"subagents":  {kinds: []string{"subagent"}, vars: []string{"state", "name", "since", "source", "below"}},
 	"release":    {same: true, vars: []string{"main", "sign", "tone", "name", "says", "when"}, title: []string{"title"}},
 	"dirty":      {same: true, vars: []string{"path", "source"}, title: []string{"branch", "total", "lines", "leftOut"}},
 }
@@ -109,7 +110,7 @@ var (
 	common = []string{"id", "kind", "createdAt", "updatedAt", "epoch", "title", "icon", "color", "tags", "starred", "pinned", "archived"}
 	// known to `when` besides properties. See keymap.EvalWhen.
 	whenFacts = []string{"focused", "page", "majorMode", "dotKind", "dotId", "focusedKind", "focusedId", "overlayKind", "dotFocused", "hasDots", "hasFocus", "atTop", "atBottom", "empty", "filtering", "overlayOpen", "liveAttach", "termVisible"}
-	styleKeys = []string{"color", "width", "max", "align", "lines", "gap", "bold", "dim", "italic", "upper", "tight"}
+	styleKeys = []string{"color", "width", "max", "align", "lines", "gap", "bold", "dim", "italic", "upper", "tight", "fill"}
 	wholes    = []string{"width", "max", "lines", "gap"}
 	colours   = []string{"noun", "status", "spot", "text", "muted", "dim", "border", "amber", "yellow", "orange", "gold", "emerald", "green", "jade", "teal", "lime", "cyan", "sky", "rose", "crimson", "red", "magenta", "orchid", "pink", "blue", "indigo", "violet", "purple", "accent", "plum", "slate", "zinc"}
 	braces    = regexp.MustCompile(`\{[^{}]*\}`)

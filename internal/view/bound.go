@@ -438,6 +438,8 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 type spotMark struct {
 	glyph string
 	color string
+	fill  bool
+	open  domain.Ref // the record the spot stands for
 }
 
 // cell is one value in a line. width is its column (negative: all but that many of the

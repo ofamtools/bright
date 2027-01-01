@@ -1,0 +1,22 @@
+{
+  "id": "pane.subagents",
+  "title": "Pane subagents",
+  "noun": "pane",
+  "shape": "subagents",
+  "nounDefault": true,
+  "description": "The marks on the line below the name of a pane, one for each subagent, most urgent first. Change a mark or a colour here and every place that shows a pane follows.",
+  "layout": {
+    "name": "marks",
+    "show": "spots",
+    "each": { "of": "subagents" },
+    "style": { "gap": 0 },
+    "parts": [
+      { "name": "needsYou", "when": "@state==needs_input", "show": "spots", "value": "@state", "text": "?", "style": { "color": "status", "fill": true } },
+      { "name": "failed", "when": "@state==failed", "show": "spots", "value": "@state", "text": "✕", "style": { "color": "status" } },
+      { "name": "working", "when": "@state==running", "show": "spots", "value": "@state", "text": "●", "style": { "color": "amber" } },
+      { "name": "background", "when": "@state==background", "show": "spots", "value": "@state", "text": "○", "style": { "color": "amber" } },
+      { "name": "unknown", "when": "@state==unknown", "show": "spots", "value": "@state", "text": "•", "style": { "color": "muted" } },
+      { "name": "finished", "when": "@state==done", "show": "spots", "value": "@state", "text": "✓", "style": { "color": "status" } }
+    ]
+  }
+}

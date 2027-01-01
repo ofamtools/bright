@@ -56,6 +56,7 @@ type App struct {
 	dotCache    dotViewCache
 	dotSettings page.SettingsRead
 	joined      joinedSubagents // the list of subagents, when no daemon makes it
+	subs        subagentIndex   // the same list by pane
 	store       *store.Store
 	catalog     *catalog.Catalog
 	keymap      *keymap.Resolver

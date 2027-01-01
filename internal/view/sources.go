@@ -49,6 +49,8 @@ func (b *binder) each(of string, query map[string]any, from string, it item) []g
 		groups = b.releases(it.rec)
 	case "samples":
 		groups = []group{{items: b.samples(it.rec)}}
+	case "subagents":
+		groups = []group{{items: b.subagents(it.rec)}}
 	}
 	for i := range groups {
 		if groups[i].vars == nil {

@@ -495,7 +495,7 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 
 // dotLook is what the dots of every record depend on.
 func (a *App) dotLook() string {
-	return fmt.Sprint(a.ui.nounVersion("view", "noun"), " ", a.dotSettings.Stamp(newPageSnapshot(a), "ui.dot_*", refPillsSetting, refLinkKindsSetting), " ", a.livePanesSig(), " ", a.liveSubagentsSig())
+	return fmt.Sprint(a.ui.nounVersion("view", "noun"), " ", a.dotSettings.Stamp(newPageSnapshot(a), "ui.dot_*", refPillsSetting, refLinkKindsSetting), " ", a.livePanesSig(), " ", a.subagentsByPane().version())
 }
 
 func (a *App) syncFocusedDots() {
@@ -505,7 +505,7 @@ func (a *App) syncFocusedDots() {
 	case a.ui.loadError() != "":
 		a.dots.SetError(rec.Ref(), a.ui.loadError())
 	case ok:
-		a.dots.Sync(rec.Ref(), a.dotsForRecord(rec))
+		a.dots.Sync(rec.Ref(), a.focusDots(rec))
 	default:
 		a.dots.Sync(domain.Ref{}, nil)
 	}
@@ -562,10 +562,19 @@ func (a *App) dotStripWithContainer(rec domain.Record, isSelected bool) ([]domai
 		opts.ErrMsg = a.ui.loadError()
 		return a.dotsForRecord(rec), opts, false
 	}
-	opts.FocusIdx = strip.FocusIndex()
+	items := strip.Items()
+	// Subagents with a line of their own are the first that the focus steps through, and are
+	// not in the strip.
+	lead := 0
+	if subagentLineMode(a.ui.subagentSlot()) {
+		for lead < len(items) && items[lead].Kind == "subagent" {
+			lead++
+		}
+	}
+	opts.FocusIdx = max(-1, strip.FocusIndex()-lead)
 	opts.Loading = strip.IsLoading()
 	opts.ErrMsg = strip.Error()
-	return strip.Items(), opts, strip.ContainerFocused()
+	return items[lead:], opts, strip.ContainerFocused()
 }
 
 func (a *App) drawRecordDotStrip(x, y, maxW, maxRows int, rec domain.Record, isSelected bool, rowBG vt.Color, pal render.Palette, emptyHint string) int {

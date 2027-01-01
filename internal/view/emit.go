@@ -270,6 +270,8 @@ func (n node) cells(b *binder, it item, lead, gap int) []cell {
 						marks = append(marks, spotMark{
 							glyph: b.fill(p.text, sub),
 							color: b.colour(p.color, "spot", status, sub),
+							fill:  p.fill,
+							open:  sub.open,
 						})
 					}
 				}
@@ -279,6 +281,8 @@ func (n node) cells(b *binder, it item, lead, gap int) []cell {
 					marks = append(marks, spotMark{
 						glyph: b.fill(n.text, sub),
 						color: b.colour(n.color, "spot", status, sub),
+						fill:  n.fill,
+						open:  sub.open,
 					})
 				}
 			}
