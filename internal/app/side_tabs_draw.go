@@ -536,7 +536,7 @@ func (a *App) clickSideTab(z render.HitZone) {
 		a.sideTabs.Scroll(3)
 		return
 	}
-	a.mouse.resetClickTracking()
+	a.mouse.ResetClickTracking()
 	a.ui.setOmniReturn(false)
 	a.over.dismissOverlayOnMouse()
 	a.ui.exitTransientModes()

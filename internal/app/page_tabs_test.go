@@ -232,7 +232,11 @@ func TestOtherWindowsSeeThatAPageWasLookedAt(t *testing.T) {
 		if _, _, err := a.RenderFrame(io.Discard); err != nil {
 			t.Fatal(err)
 		}
-		return screenText(a)
+		lines := strings.Split(strings.TrimSuffix(screenText(a), "\n"), "\n")
+		if len(lines) > 1 {
+			lines = lines[:len(lines)-1] // exclude bottom mouse action-dots bar
+		}
+		return strings.Join(lines, "\n")
 	}
 	first, st := open()
 	second, other := open()

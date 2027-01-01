@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"ofam.dev/mabuchii/internal/app/mousebar"
 	"ofam.dev/mabuchii/internal/app/uiasync"
 	"ofam.dev/mabuchii/internal/appstate"
 	"ofam.dev/mabuchii/internal/appstate/storeport"
@@ -86,7 +87,7 @@ type App struct {
 	chosenStyle filterChoice // search or filter, as chosen with alt+/
 	about       *aboutState
 	splash      *splashState
-	mouse       *mouseState
+	mouse       *mousebar.State
 	copyMode    *copyModeState
 	terms       *termViewportState
 	replay      *replayHost
@@ -184,7 +185,7 @@ func New(opts Options) *App {
 		about:       newAboutState(),
 		splash:      newSplashState(opts.Resume != nil),
 		updates:     newUpdateWatch(),
-		mouse:       newMouseState(),
+		mouse:       mousebar.NewState(),
 		terms:       newTermViewportState(),
 		replay:      newReplayHost(),
 		queue:       newPaneQueue(),
@@ -370,7 +371,7 @@ func (a *App) Run(ctx context.Context) error {
 			kbOff = keymap.KeyboardProtocolDisable
 		}
 		a.brandIcon.Cleanup(os.Stdout)
-		_, _ = os.Stdout.WriteString(mouseDisableSeq + kbOff + "\x1b]8;;\x1b\\\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
+		_, _ = os.Stdout.WriteString(mousebar.DisableSeq + kbOff + "\x1b]8;;\x1b\\\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
 		a.StopPaneArchiver()
 		a.branches.stop()

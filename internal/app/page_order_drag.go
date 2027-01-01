@@ -10,27 +10,10 @@ import (
 	"ofam.dev/mabuchii/internal/render"
 )
 
-const (
-	mouseFollowSeq   = "\x1b[?1002h"
-	mouseUnfollowSeq = "\x1b[?1002l\x1b[?1000h"
-)
-
 // followMouse asks the terminal where the pointer is, but only while a row is held.
 // When SGR 1003h hover tracking is already active, motion is already streamed so we leave it intact.
 func (a *App) followMouse(w io.Writer) {
-	if a.mouse.isHoverEnabled() {
-		a.mouse.setFollowed(false)
-		return
-	}
-	switch want := a.mouse.isEnabled() && a.sideTabs.Dragging(); {
-	case want == a.mouse.isFollowed():
-	case want:
-		_, _ = io.WriteString(w, mouseFollowSeq)
-		a.mouse.setFollowed(true)
-	default:
-		_, _ = io.WriteString(w, mouseUnfollowSeq)
-		a.mouse.setFollowed(false)
-	}
+	a.mouse.FollowDrag(w, a.sideTabs.Dragging())
 }
 
 // rowOfZone is the row of the list that a zone belongs to, or empty.
