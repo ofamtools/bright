@@ -28,7 +28,7 @@ func TestReleasePageIsUsableInPlace(t *testing.T) {
 		if err := u.a.runAction("ui.page.release", map[string]any{"version": version}); err != nil {
 			t.Fatal(err)
 		}
-		u.screen()
+		u.waitFor("WHAT CHANGED") // the changes are read in the background
 	}
 	onto := func(text string) {
 		u.press("g", "g")

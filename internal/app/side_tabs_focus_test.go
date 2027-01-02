@@ -110,6 +110,20 @@ func TestUnifiedLeftRailActiveFirstPutsPanesAbovePagesWithOptOut(t *testing.T) {
 	}
 }
 
+// The setting says on which pages: a long list, such as the nouns of Data, leaves PAGES in sight.
+func TestUnifiedLeftRailActiveFirstFollowsThePagesOfItsSetting(t *testing.T) {
+	u := unifiedRailUI(t)
+	u.a.switchPage(pageData)
+	if side := u.side(24); !strings.Contains(side, "▾ PAGES") || strings.Index(side, "▾ PAGES") > strings.Index(side, "NOUNS") {
+		t.Fatalf("Data is not in the list, so PAGES are first:\n%s", side)
+	}
+	u.set("setting", domain.SideNavActiveFirstSetting, "pages", []any{"data"})
+	u.a.refreshCacheIfNeeded()
+	if side := u.side(24); !strings.Contains(side, "NOUNS") || strings.Contains(side, "▾ PAGES") {
+		t.Fatalf("Data is in the list, so its nouns are first:\n%s", side)
+	}
+}
+
 func TestUnifiedLeftRailCtrlWLOnPagesHeadDropsThePreview(t *testing.T) {
 	u := unifiedRailUI(t)
 	u.a.switchPage(pageTasks)

@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/whatsnew"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -81,7 +82,7 @@ func (a *App) openRelease(version string) (dispatch.Result, error) {
 		if !strings.HasPrefix(version, "v") {
 			version = "v" + version
 		}
-		if !slices.ContainsFunc(a.changeRecords(""), func(r domain.Record) bool { return r.StringProp("version") == version }) {
+		if !slices.ContainsFunc(a.changeRecords(""), func(r domain.Record) bool { return r.StringProp("version") == version }) && !whatsnew.StillReading(newPageSnapshot(a)) {
 			return dispatch.Result{}, fmt.Errorf("What's new has no release %s", version)
 		}
 	}

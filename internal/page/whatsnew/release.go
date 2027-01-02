@@ -86,6 +86,29 @@ func (p *Page) relCols() Columns {
 	return relColumnsFor(0, w)
 }
 
+// StillReading is true while the window has not read all changes yet: it counts more of them than
+// it can list. They come with a later frame.
+func StillReading(s page.Snapshot) bool { return len(changesIn(s, "")) < s.Count("change") }
+
+// askRelease opens a release, or the own one without a version. While the changes are still being
+// read it waits for them, so that it does not stay on the list.
+func (p *Page) askRelease(version string, s page.Snapshot) {
+	p.relWaits = false
+	found := cmp.Or(version, ownRelease(s))
+	if !slices.Contains(versions(s), found) && StillReading(s) {
+		p.relWaits, p.relWanted = true, version
+		return
+	}
+	p.openRelease(found, s)
+}
+
+// openWaiting opens the release that was asked for before its changes were read.
+func (p *Page) openWaiting(s page.Snapshot) {
+	if p.relWaits {
+		p.askRelease(p.relWanted, s)
+	}
+}
+
 func (p *Page) openRelease(version string, s page.Snapshot) {
 	if _, ok := releasesOn(s); ok && slices.Contains(versions(s), version) {
 		w, h := p.size()

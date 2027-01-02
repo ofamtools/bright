@@ -93,7 +93,7 @@ func (p *sideProjection) request(key sideStamp, nav page.SideNav, now time.Time,
 func (a *App) plannedSideTabs(w, h int, actions []sideAction) sideFrame {
 	in, view, held := a.sideCounts(), a.pageOrderView(), a.moves.holding()
 	pid := a.sideNavPage()
-	unified, activeFirst, open, tasks := a.unifiedSideNavActive(), a.ui.sideNavActiveFirstOn(), a.pagesAccordionOpen(), a.sideTabs.IsOpen(domain.PagesTask)
+	unified, activeFirst, open, tasks := a.unifiedSideNavActive(), a.ui.sideNavActiveFirstOn(pid), a.pagesAccordionOpen(), a.sideTabs.IsOpen(domain.PagesTask)
 	var nav page.SideNav
 	if unified && (w > foldedTabs || a.sideTabsFocused()) {
 		nav = a.providedNav(pid)
@@ -161,7 +161,7 @@ func (a *App) planSideFrame(in domain.PageListInput, view domain.PageOrderView, 
 	out.nav = nav
 	out.activeFirst = activeFirst && unified && !folded && hasSideNavItems(nav)
 	out.rows = planSideRows(out.layout, view, tasks)
-	out.targets = a.ui.sideNavTargets(out.rows, actions, open, nav)
+	out.targets = a.ui.sideNavTargets(out.rows, actions, open, out.activeFirst, nav)
 	out.lines, out.fixed = sideLines(out.rows, out.layout, nav, open, folded, unified, out.activeFirst, tasks, a.sideItemHasSubagentLine)
 	return out
 }
@@ -172,7 +172,7 @@ func (a *App) drawnRail() (sideFrame, bool) {
 	if !a.projecting || !a.ui.sideTabsOn() {
 		return sideFrame{}, false
 	}
-	return a.sidePlan.current(a.sideNavPage(), a.reads.shown().Projection().Latest(), a.moves.holding(), a.pageOrderView().Text, a.pagesAccordionOpen(), a.sideTabs.IsOpen(domain.PagesTask), a.ui.sideNavActiveFirstOn())
+	return a.sidePlan.current(a.sideNavPage(), a.reads.shown().Projection().Latest(), a.moves.holding(), a.pageOrderView().Text, a.pagesAccordionOpen(), a.sideTabs.IsOpen(domain.PagesTask), a.ui.sideNavActiveFirstOn(a.sideNavPage()))
 }
 
 func (p *sideProjection) current(pid pageID, snapshot *store.Snapshot, held *domain.PageLayout, order string, open, tasks, activeFirst bool) (sideFrame, bool) {

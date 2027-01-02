@@ -18,6 +18,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/panenav"
 	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/settings"
 	"ofam.dev/o-term/vt"
 )
 
@@ -93,8 +94,15 @@ func (u *uiState) unifiedSideNavOn() bool {
 	return u.sideTabsOn() && u.settingBool(domain.SideNavPagesAccordionSetting, true)
 }
 
-func (u *uiState) sideNavActiveFirstOn() bool {
-	return u.unifiedSideNavOn() && u.settingBool(domain.SideNavActiveFirstSetting, true)
+// sideNavActiveFirstOn says whether the nav of this page is above PAGES. The pages that do it are
+// in the setting's own list, and an empty list means every page.
+func (u *uiState) sideNavActiveFirstOn(pid pageID) bool {
+	if !u.unifiedSideNavOn() || !u.settingBool(domain.SideNavActiveFirstSetting, true) {
+		return false
+	}
+	rec, _ := u.setting(domain.SideNavActiveFirstSetting)
+	pages := settings.DeclaredPages(rec)
+	return len(pages) == 0 || slices.Contains(pages, string(pid))
 }
 
 func hasSideNavItems(nav page.SideNav) bool {
@@ -438,10 +446,10 @@ func sideGroupStarts(targets []string, rows []sideRow, nav page.SideNav) map[str
 
 // unifiedSideTargets returns all keyboard-navigable target IDs in the left rail.
 func (a *App) unifiedSideTargets(rows []sideRow) []string {
-	return a.ui.sideNavTargets(rows, a.sideActions(), a.pagesAccordionOpen(), a.activeSideNav())
+	return a.ui.sideNavTargets(rows, a.sideActions(), a.pagesAccordionOpen(), a.ui.sideNavActiveFirstOn(a.sideNavPage()), a.activeSideNav())
 }
 
-func (u *uiState) sideNavTargets(rows []sideRow, actions []sideAction, open bool, nav page.SideNav) []string {
+func (u *uiState) sideNavTargets(rows []sideRow, actions []sideAction, open, activeFirst bool, nav page.SideNav) []string {
 	header := []string{}
 	if u.sideTabsOn() {
 		header = []string{brandTarget, foldTarget}
@@ -459,7 +467,7 @@ func (u *uiState) sideNavTargets(rows []sideRow, actions []sideAction, open bool
 	for _, act := range actions {
 		out = append(out, sideActionTarget(act.id))
 	}
-	if u.sideNavActiveFirstOn() && hasSideNavItems(nav) {
+	if activeFirst && hasSideNavItems(nav) {
 		for _, sec := range nav.Sections {
 			for _, item := range sec.Items {
 				out = append(out, sideNavTarget(item.ID))

@@ -51,6 +51,8 @@ type Page struct {
 	tabbed                   bool
 	inside                   bool // the list is a part of About, which has a title and keys of its own
 	relVersion               string
+	relWanted                string // the release that waits for its changes, when relWaits
+	relWaits                 bool
 	relRows                  []releaseRow
 	relShelf                 Shelf
 	relOpen                  bool
@@ -204,6 +206,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.ensureHosts()
 	p.tabbed = c.Tabbed
+	p.openWaiting(s)
 	if p.relVersion != "" {
 		p.drawRelease(c, s)
 		return
@@ -225,6 +228,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	p.ensureHosts()
+	if p.stopsWaiting(in) {
+		p.relWaits = false
+	}
+	p.openWaiting(s)
 	_, on := releasesOn(s)
 	if _, found := in.(page.Reveal); p.relVersion != "" && on && !found {
 		return p.doRelease(in, s)
@@ -239,6 +246,17 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.open = false
 	}
 	return out
+}
+
+// stopsWaiting is true for what goes somewhere else than to the release that was asked for.
+func (p *Page) stopsWaiting(in page.Intent) bool {
+	switch in := in.(type) {
+	case page.Reveal, page.Show, page.Click, page.Column:
+		return true
+	case page.Command:
+		return in.Name == "esc" || in.Name == "open" || in.Name == "release"
+	}
+	return false
 }
 
 func (p *Page) doList(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
@@ -282,7 +300,7 @@ func (p *Page) doList(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		}
 		switch in.Name {
 		case "release":
-			p.openRelease(cmp.Or(in.Arg, ownRelease(s)), s)
+			p.askRelease(in.Arg, s)
 			return nil, true
 		case "update":
 			return Update(in.Arg), true

@@ -154,7 +154,7 @@
     },
     "ui.side_nav_active_first": {
       "category": "navigation",
-      "description": "Place the active page's side navigation (such as live Panes, Config tabs, or Pipelines sections) above the PAGES accordion in the unified left rail so active panes stay near the top. Off: render PAGES above the active page's side navigation.",
+      "description": "Place the active page's side navigation (such as live Panes, Config tabs, or Pipelines sections) above the PAGES accordion in the unified left rail so active panes stay near the top. It does so on the pages listed in this setting's pages property, and on every page when that is empty. Off: render PAGES above the active page's side navigation.",
       "pages": [
         "by_pane",
         "agents",

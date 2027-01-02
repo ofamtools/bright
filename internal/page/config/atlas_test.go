@@ -481,7 +481,7 @@ func TestConfigSpecSubtabStepsTabsEvenWithSpatialAtlas(t *testing.T) {
 	if got := p.Facts(s).Extra["filterTargetKind"]; got != "setting" {
 		t.Fatalf("expected setting tab before step_tab, got %q", got)
 	}
-	in, _ := spec.Cycles(cycles.Subtab, func(string) bool { return false })
+	in, _ := spec.Cycles(cycles.Subtab, func(when string) bool { return when == "" })
 	if in == nil {
 		t.Fatal("Config Spec().Cycles must handle cycles.Subtab")
 	}

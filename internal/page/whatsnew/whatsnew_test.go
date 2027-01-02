@@ -229,6 +229,39 @@ func (releases) Release(string) (domain.Release, bool)     { return domain.Relea
 func (releases) Default(domain.Ref) (domain.Builtin, bool) { return domain.Builtin{}, false }
 func (releases) Members(string) []page.Choice              { return nil }
 
+// coldReleases counts the changes before it can list them, as a window does at first.
+type coldReleases struct {
+	releases
+	there int
+}
+
+func (c coldReleases) Count(string) int { return c.there }
+
+func TestAReleaseAskedForBeforeItsChangesAreReadOpensWithThem(t *testing.T) {
+	warm := coldReleases{releases{newChanges()}, len(newChanges().recs)}
+	cold := coldReleases{there: warm.there}
+	canvas := page.Canvas{Screen: render.NewScreen(120, 30), Area: render.Rect{W: 120, H: 30}, Palette: render.DefaultPalette(), Live: true}
+	for _, tc := range []struct {
+		name, ask, want string
+		then            page.Intent
+	}{
+		{"one release", "v0.3.9", "v0.3.9", page.Settle{W: 120, H: 30}},
+		{"one that is not there", "v0.9.9", "", page.Settle{W: 120, H: 30}},
+		{"esc before it is read", "v0.3.9", "", page.Command{Name: "esc"}},
+	} {
+		p := &Page{}
+		p.Do(page.Settle{W: 120, H: 30}, cold)
+		p.Do(page.Command{Name: "release", Arg: tc.ask}, cold)
+		p.Do(tc.then, cold)
+		if p.Draw(canvas, cold); p.relVersion != "" {
+			t.Errorf("%s: %q is open and not read", tc.name, p.relVersion)
+		}
+		if p.Draw(canvas, warm); p.relVersion != tc.want {
+			t.Errorf("%s: %q is open, want %q", tc.name, p.relVersion, tc.want)
+		}
+	}
+}
+
 func TestAnEntryOfAReleaseScrollsAfterAnUpdate(t *testing.T) {
 	s := releases{newChanges()}
 	s.recs[0].Props["steps"] = strings.Repeat("enter => does it\n", 40)
