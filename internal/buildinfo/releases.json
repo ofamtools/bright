@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.499","since":"v0.3.498"},
 {"version":"v0.3.498","since":"v0.3.497",
 "settings":[
 {"what":"new","now":{"id":"ui.side_nav_active_first","title":"Show Active Page Nav Above Pages in Left Rail","value":true}}

@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.499",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.498",
+  "summary": "Repairs v0.3.498: Fix CI (ca22ef23)",
+  "changes": [
+    {
+      "text": "Fix CI (ca22ef23)",
+      "look": "The left rail keeps PAGES in sight on Data and other pages with a long list; Panes, Agents, Pipelines and Config still show their own list first (setting ui.side_nav_active_first, property pages). Ope"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.498",
   "date": "2027-01-01",
   "summary": "Fix composer wheel/snap, Panes live-first & rail top, Not you: You, Config Tab",
