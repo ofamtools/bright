@@ -33,6 +33,10 @@ func LoadSenders(s page.Snapshot) Senders {
 	out := Senders{byTurn: map[string]string{}}
 	for _, m := range s.Latest("message", messagesRead) {
 		if id := m.StringProp("turnId"); id != "" {
+			if strings.TrimSpace(m.StringProp("fromPaneId")) == "" &&
+				domain.TurnInitiatedByFromOrigin(m.StringProp("from")) == domain.TurnInitiatedByOwner {
+				continue
+			}
 			out.byTurn[id] = cmp.Or(s.PaneTitle(m.StringProp("fromPaneId")), m.StringProp("from"), "another pane")
 		}
 	}

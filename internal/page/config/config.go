@@ -78,7 +78,7 @@ func tabs() []tab {
 func Spec() page.Spec {
 	return page.Spec{
 		New:    func() page.Page { return newPage() },
-		Cycles: cycles.All(cycles.Columns(cycles.Subtab)),
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "step_tab")),
 	}
 }
 

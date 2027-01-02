@@ -188,6 +188,36 @@ func (s *Shell) StepTabBar(delta int) (crossedLeft bool) {
 // ScrollOver adjusts the overview scroll offset clamped at 0.
 func (s *Shell) ScrollOver(delta int) { s.overScroll = max(0, s.overScroll+delta) }
 
+// preferLivePaneIndex chooses the best initial or fallback pane row, preferring active working
+// panes, then needs-you panes, then any other live pane before falling back to closed panes.
+func preferLivePaneIndex(list panenav.List) int {
+	for _, want := range []func(panenav.Item) bool{
+		func(it panenav.Item) bool {
+			return it.Section != panenav.SecUnread && !it.IsPage() && it.State == panenav.StateWorking
+		},
+		func(it panenav.Item) bool {
+			return it.Section != panenav.SecUnread && !it.IsPage() && it.State == panenav.StateNeedsYou
+		},
+		func(it panenav.Item) bool {
+			return it.Section != panenav.SecUnread && !it.IsPage() && it.State != panenav.StateClosed
+		},
+		func(it panenav.Item) bool {
+			return it.Section != panenav.SecUnread && !it.IsPage()
+		},
+	} {
+		if i := slices.IndexFunc(list.Items, want); i >= 0 {
+			return i
+		}
+	}
+	return 0
+}
+
+func hasLivePane(list panenav.List) bool {
+	return slices.ContainsFunc(list.Items, func(it panenav.Item) bool {
+		return it.Section != panenav.SecUnread && !it.IsPage() && it.State != panenav.StateClosed
+	})
+}
+
 // Sync reconciles navKey and paneID against list and returns the current row index (-1 if empty).
 func (s *Shell) Sync(list panenav.List) int {
 	if len(list.Items) == 0 {
@@ -202,6 +232,13 @@ func (s *Shell) Sync(list panenav.List) int {
 		return i
 	}
 	if i := list.RowOfPane(s.paneID); i >= 0 {
+		// If a previously live pane moved to CLOSED while live panes exist, jump to a live pane
+		// rather than stranding the user on a dead closed row.
+		if list.Items[i].State == panenav.StateClosed && hasLivePane(list) {
+			j := preferLivePaneIndex(list)
+			s.navKey, s.paneID, s.navIndex = list.Items[j].Key, list.Items[j].PaneID, j
+			return j
+		}
 		s.navKey, s.navIndex = list.Items[i].Key, i
 		return i
 	}
@@ -210,10 +247,8 @@ func (s *Shell) Sync(list panenav.List) int {
 		s.SelectIndex(s.navIndex, list)
 		return s.navIndex
 	}
-	// Initial selection skips the unread shortcut.
-	i := max(0, slices.IndexFunc(list.Items, func(it panenav.Item) bool {
-		return it.Section != panenav.SecUnread && !it.IsPage()
-	}))
+	// Initial selection skips the unread shortcut and prefers active/live panes over closed ones.
+	i := preferLivePaneIndex(list)
 	s.navKey, s.paneID, s.navIndex = list.Items[i].Key, list.Items[i].PaneID, i
 	return i
 }

@@ -597,3 +597,41 @@ func TestDashboardOmniCodedFormTabToggleBinding(t *testing.T) {
 		t.Fatalf("expected second tab press to return to USE mode, got:\n%s", out)
 	}
 }
+
+func TestPrefixPopupInterceptsMouseWheelWithoutScrollingDashboard(t *testing.T) {
+	u := newHub(t, 160, 40)
+	if err := u.a.runAction("ui.page.dashboard", nil); err != nil {
+		t.Fatal(err)
+	}
+	u.waitFor("Ask #ask:medium")
+
+	now := time.Now().UTC()
+	for i, title := range []string{"Alpha Agent", "Beta Agent", "Gamma Agent"} {
+		id := "pane-wh-" + string(rune('a'+i))
+		if _, err := u.st.Upsert(t.Context(), "pane", id, map[string]any{"title": title, "harness": "claude"}); err != nil {
+			t.Fatal(err)
+		}
+		u.mux.panes = append(u.mux.panes, mux.PaneInfo{
+			ID: id, Title: title, Harness: "claude", Status: "running", Alive: true, StartedAt: now, LastOutput: now,
+		})
+	}
+	u.a.reloadCache()
+
+	u.press("i")
+	u.screen()
+	typeOmni(u, "#re:")
+	if !u.a.prefixes.isActive() {
+		t.Fatal("expected #re: prefix popup to be active")
+	}
+	_, _, idxBefore, _ := u.a.prefixes.snapshot()
+	u.a.HandleKeyForTest(keymap.MouseWheel(80, 20, false))
+	_, _, idxAfterDown, _ := u.a.prefixes.snapshot()
+	if idxAfterDown == idxBefore {
+		t.Fatalf("expected MouseWheelDown to step #re: prefix popup selection, stayed at %d", idxBefore)
+	}
+	u.a.HandleKeyForTest(keymap.MouseWheel(80, 20, true))
+	_, _, idxAfterUp, _ := u.a.prefixes.snapshot()
+	if idxAfterUp != idxBefore {
+		t.Fatalf("expected MouseWheelUp to step #re: popup back to %d, got %d", idxBefore, idxAfterUp)
+	}
+}

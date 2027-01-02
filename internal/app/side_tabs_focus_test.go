@@ -47,14 +47,15 @@ func TestUnifiedLeftRailLightsTheStageOnlyWhileItHasTheKeys(t *testing.T) {
 	}
 }
 
-// j goes from a previewed page into the rows of the open page, and the keys stay in the rail.
+// Stepping from a previewed page into the active page's nav rows keeps focus in the rail.
 func TestUnifiedLeftRailStepsFromAPreviewIntoThePageRows(t *testing.T) {
 	for _, pid := range []pageID{pageByPane, pageAgents, pageConfig, pageData} {
 		u := unifiedRailUI(t)
+		u.set("setting", domain.SideNavActiveFirstSetting, "value", false)
 		if pid == pageAgents {
 			u.set("setting", domain.PanesReplacesAgentsSetting, "value", false)
-			u.a.refreshCacheIfNeeded()
 		}
+		u.a.refreshCacheIfNeeded()
 		u.a.switchPage(pid)
 		u.screen()
 		u.press("g", "\\")
@@ -85,6 +86,27 @@ func TestUnifiedLeftRailStepsFromAPreviewIntoThePageRows(t *testing.T) {
 		if !u.a.sideTabsFocused() {
 			t.Fatalf("%s: the second j left the rail", pid)
 		}
+	}
+}
+
+func TestUnifiedLeftRailActiveFirstPutsPanesAbovePagesWithOptOut(t *testing.T) {
+	u := unifiedRailUI(t)
+	u.a.switchPage(pageByPane)
+	side := u.side(24)
+	alphaIdx := strings.Index(side, "Alpha")
+	pagesIdx := strings.Index(side, "▾ PAGES")
+	if alphaIdx < 0 || pagesIdx < 0 || alphaIdx > pagesIdx {
+		t.Fatalf("expected active Panes nav (Alpha=%d) above ▾ PAGES (%d) by default:\n%s", alphaIdx, pagesIdx, side)
+	}
+
+	// Opt-out ui.side_nav_active_first=false puts PAGES above the active page's SideNav.
+	u.set("setting", domain.SideNavActiveFirstSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
+	sideOff := u.side(24)
+	alphaOff := strings.Index(sideOff, "Alpha")
+	pagesOff := strings.Index(sideOff, "▾ PAGES")
+	if pagesOff < 0 || alphaOff < 0 || pagesOff > alphaOff {
+		t.Fatalf("opt-out ui.side_nav_active_first=false should render ▾ PAGES (%d) above Alpha (%d):\n%s", pagesOff, alphaOff, sideOff)
 	}
 }
 

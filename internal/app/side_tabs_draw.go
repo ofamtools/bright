@@ -79,7 +79,7 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 	if len(actions) > 0 {
 		topY += len(actions) + 1 // action buttons + 1 blank line below them
 	}
-	if a.unifiedSideNavActive() && !folded {
+	if a.unifiedSideNavActive() && !folded && !plan.activeFirst {
 		topY++ // PAGES accordion header
 	}
 	if keys && !folded {
@@ -117,7 +117,7 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 		}
 		y++ // 1 blank line below the action buttons
 	}
-	if a.unifiedSideNavActive() && !folded && y < bottom {
+	if a.unifiedSideNavActive() && !folded && !plan.activeFirst && y < bottom {
 		a.drawPagesAccordionHeader(render.Rect{Y: y, W: w - 1, H: 1}, layout, keys, pal)
 		y++
 	}
@@ -146,10 +146,10 @@ func (a *App) sideItemHasSubagentLine(it page.SideNavItem) bool {
 	return (kind == "pane" || kind == "turn") && dotstrip.SubagentRows(it.Record, newPageSnapshot(a)) > 0
 }
 
-func sideLines(rows []sideRow, layout domain.PageLayout, nav page.SideNav, open, folded, unified, tasks bool, lined func(page.SideNavItem) bool) ([]sideRow, int) {
+func sideLines(rows []sideRow, layout domain.PageLayout, nav page.SideNav, open, folded, unified, activeFirst, tasks bool, lined func(page.SideNavItem) bool) ([]sideRow, int) {
 	lines := make([]sideRow, 0, len(rows)+8)
 	fixed := 0
-	if open || folded {
+	appendPages := func() {
 		for _, row := range rows {
 			if row.head {
 				if len(lines) > 0 && !row.line {
@@ -164,8 +164,8 @@ func sideLines(rows []sideRow, layout domain.PageLayout, nav page.SideNav, open,
 			lines = append(lines, sideRow{}, row)
 		}
 	}
-	hasSideNav := false
-	if unified && !folded {
+	appendNav := func() bool {
+		hasSideNav := false
 		for si := range nav.Sections {
 			sec := nav.Sections[si]
 			if len(sec.Items) == 0 {
@@ -187,6 +187,25 @@ func sideLines(rows []sideRow, layout domain.PageLayout, nav page.SideNav, open,
 				}
 			}
 		}
+		return hasSideNav
+	}
+
+	if activeFirst && unified && !folded {
+		appendNav()
+		lines = append(lines, sideRow{navDivider: true})
+		lines = append(lines, sideRow{target: pagesAccordionTarget, head: true, pagesAccordion: true})
+		if open {
+			appendPages()
+		}
+		return lines, 0
+	}
+
+	if open || folded {
+		appendPages()
+	}
+	hasSideNav := false
+	if unified && !folded {
+		hasSideNav = appendNav()
 		if !hasSideNav && !open {
 			lines = append(lines, sideRow{navHint: "enter/space expand"})
 		}
@@ -208,7 +227,7 @@ func (a *App) drawSideRows(r render.Rect, plan sideFrame, folded bool, pal rende
 	cursor := -1
 	if a.sideTabs.Dragging() && a.moves.moving() != "" {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && orderedName(row) == a.moves.moving() })
-	} else if on >= 0 && a.sideTabs.Row() != brandTarget && a.sideTabs.Row() != foldTarget && a.sideTabs.Row() != pagesAccordionTarget && !strings.HasPrefix(a.sideTabs.Row(), sideActionTargetPrefix) {
+	} else if on >= 0 && a.sideTabs.Row() != brandTarget && a.sideTabs.Row() != foldTarget && (plan.activeFirst || a.sideTabs.Row() != pagesAccordionTarget) && !strings.HasPrefix(a.sideTabs.Row(), sideActionTargetPrefix) {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.target == a.sideTabs.Row() })
 	}
 	if r.H < fixed+sideTabsFixed {
@@ -245,6 +264,8 @@ func (a *App) drawSideRows(r render.Rect, plan sideFrame, folded bool, pal rende
 		switch {
 		case row.navDivider:
 			a.screen.DrawTruncated(r.X+1, y, max(1, r.W-2), strings.Repeat("─", max(1, r.W-2)), pal.Border, pal.Surface, 0)
+		case row.pagesAccordion:
+			a.drawPagesAccordionHeader(rowRect, plan.layout, a.sideTabsFocused(), pal)
 		case row.navHint != "":
 			a.screen.DrawTruncated(r.X+2, y, max(1, r.W-3), row.navHint, pal.Muted, pal.Surface, vt.AttrItalic)
 		case row.navSection != nil:

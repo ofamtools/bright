@@ -33,17 +33,18 @@ type sideOrigin struct {
 
 // sideRow is a line of the list: a page, a task, the head of a group, or a page side-nav row.
 type sideRow struct {
-	page       domain.PageRow
-	target     string
-	head       bool
-	rows       int  // of the group of a head
-	closed     bool // the group shows only its head
-	line       bool // the group has no name
-	navDivider bool
-	navHint    string
-	navSection *page.SideNavSection
-	navItem    *page.SideNavItem
-	subagents  *page.SideNavItem // the line of subagents below this item, which is a pane
+	page           domain.PageRow
+	target         string
+	head           bool
+	rows           int  // of the group of a head
+	closed         bool // the group shows only its head
+	line           bool // the group has no name
+	navDivider     bool
+	pagesAccordion bool
+	navHint        string
+	navSection     *page.SideNavSection
+	navItem        *page.SideNavItem
+	subagents      *page.SideNavItem // the line of subagents below this item, which is a pane
 }
 
 func sideTarget(p domain.PageRow) string {

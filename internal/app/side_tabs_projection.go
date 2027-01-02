@@ -19,6 +19,7 @@ type sideFrame struct {
 	fixed       int
 	targets     []string
 	nav         page.SideNav
+	activeFirst bool
 	until       time.Time
 }
 
@@ -26,7 +27,7 @@ type sideStamp struct {
 	snapshot                                       *store.Snapshot
 	pid                                            pageID
 	width, height                                  int
-	open, tasks, unified, unread                   bool
+	open, tasks, unified, activeFirst, unread      bool
 	held                                           *domain.PageLayout
 	order, numbers, revision, closed               string
 	here, reading, search, project, tag, workspace string
@@ -71,6 +72,7 @@ func (p *sideProjection) request(key sideStamp, nav page.SideNav, now time.Time,
 	}
 	if p.stamp.pid != key.pid || p.stamp.width != key.width || p.stamp.height != key.height ||
 		p.stamp.open != key.open || p.stamp.tasks != key.tasks || p.stamp.unified != key.unified ||
+		p.stamp.activeFirst != key.activeFirst ||
 		p.stamp.search != key.search || p.stamp.project != key.project || p.stamp.tag != key.tag ||
 		p.stamp.held != key.held || p.stamp.order != key.order || p.stamp.closed != key.closed ||
 		p.stamp.actions != key.actions || p.stamp.workspace != key.workspace {
@@ -91,7 +93,7 @@ func (p *sideProjection) request(key sideStamp, nav page.SideNav, now time.Time,
 func (a *App) plannedSideTabs(w, h int, actions []sideAction) sideFrame {
 	in, view, held := a.sideCounts(), a.pageOrderView(), a.moves.holding()
 	pid := a.sideNavPage()
-	unified, open, tasks := a.unifiedSideNavActive(), a.pagesAccordionOpen(), a.sideTabs.IsOpen(domain.PagesTask)
+	unified, activeFirst, open, tasks := a.unifiedSideNavActive(), a.ui.sideNavActiveFirstOn(), a.pagesAccordionOpen(), a.sideTabs.IsOpen(domain.PagesTask)
 	var nav page.SideNav
 	if unified && (w > foldedTabs || a.sideTabsFocused()) {
 		nav = a.providedNav(pid)
@@ -106,7 +108,7 @@ func (a *App) plannedSideTabs(w, h int, actions []sideAction) sideFrame {
 		activeMinute = in.Now.Truncate(time.Minute).Unix()
 	}
 	project := func(worker *App) sideFrame {
-		return worker.planSideFrame(in, view, held, actions, nav, open, w <= foldedTabs, unified, tasks, unread, workspace)
+		return worker.planSideFrame(in, view, held, actions, nav, open, w <= foldedTabs, unified, activeFirst, tasks, unread, workspace)
 	}
 	if !a.projecting {
 		return project(a)
@@ -118,7 +120,7 @@ func (a *App) plannedSideTabs(w, h int, actions []sideAction) sideFrame {
 	paneActive, paneWaiting, paneDone := a.livePaneStatusCounts()
 	key := sideStamp{
 		snapshot: a.reads.shown().Projection().Latest(), pid: pid, width: w, height: h,
-		open: open, tasks: tasks, unified: unified, unread: unread, held: held, workspace: workspace, activeMinute: activeMinute,
+		open: open, tasks: tasks, unified: unified, activeFirst: activeFirst, unread: unread, held: held, workspace: workspace, activeMinute: activeMinute,
 		order: view.Text, numbers: view.Numbers, revision: a.projectionRevision(), closed: strings.Join(view.Closed, "\n"),
 		here: in.Here, reading: in.Reading, search: a.ui.pageSearch(), project: a.ui.activeProject(), tag: a.ui.activeTag(),
 		runs: in.Runs, dirty: in.Dirty, asks: in.NewAsks,
@@ -131,7 +133,7 @@ func (a *App) plannedSideTabs(w, h int, actions []sideAction) sideFrame {
 	})
 }
 
-func (a *App) planSideFrame(in domain.PageListInput, view domain.PageOrderView, held *domain.PageLayout, actions []sideAction, nav page.SideNav, open, folded, unified, tasks, unread bool, workspace string) sideFrame {
+func (a *App) planSideFrame(in domain.PageListInput, view domain.PageOrderView, held *domain.PageLayout, actions []sideAction, nav page.SideNav, open, folded, unified, activeFirst, tasks, unread bool, workspace string) sideFrame {
 	var out sideFrame
 	if held != nil {
 		out.layout = *held
@@ -157,9 +159,10 @@ func (a *App) planSideFrame(in domain.PageListInput, view domain.PageOrderView, 
 		nav = a.unreadNav(workspace)
 	}
 	out.nav = nav
+	out.activeFirst = activeFirst && unified && !folded && hasSideNavItems(nav)
 	out.rows = planSideRows(out.layout, view, tasks)
 	out.targets = a.ui.sideNavTargets(out.rows, actions, open, nav)
-	out.lines, out.fixed = sideLines(out.rows, out.layout, nav, open, folded, unified, tasks, a.sideItemHasSubagentLine)
+	out.lines, out.fixed = sideLines(out.rows, out.layout, nav, open, folded, unified, out.activeFirst, tasks, a.sideItemHasSubagentLine)
 	return out
 }
 
@@ -169,10 +172,10 @@ func (a *App) drawnRail() (sideFrame, bool) {
 	if !a.projecting || !a.ui.sideTabsOn() {
 		return sideFrame{}, false
 	}
-	return a.sidePlan.current(a.sideNavPage(), a.reads.shown().Projection().Latest(), a.moves.holding(), a.pageOrderView().Text, a.pagesAccordionOpen(), a.sideTabs.IsOpen(domain.PagesTask))
+	return a.sidePlan.current(a.sideNavPage(), a.reads.shown().Projection().Latest(), a.moves.holding(), a.pageOrderView().Text, a.pagesAccordionOpen(), a.sideTabs.IsOpen(domain.PagesTask), a.ui.sideNavActiveFirstOn())
 }
 
-func (p *sideProjection) current(pid pageID, snapshot *store.Snapshot, held *domain.PageLayout, order string, open, tasks bool) (sideFrame, bool) {
+func (p *sideProjection) current(pid pageID, snapshot *store.Snapshot, held *domain.PageLayout, order string, open, tasks, activeFirst bool) (sideFrame, bool) {
 	k := p.displayed
-	return p.shown, p.valid && k.snapshot == snapshot && k.pid == pid && k.open == open && k.tasks == tasks && k.held == held && k.order == order && k.width > foldedTabs
+	return p.shown, p.valid && k.snapshot == snapshot && k.pid == pid && k.open == open && k.tasks == tasks && k.activeFirst == activeFirst && k.held == held && k.order == order && k.width > foldedTabs
 }

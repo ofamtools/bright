@@ -301,3 +301,30 @@ func TestDashboardComposerCenteredPlacementNavClickFocusAndOptOut(t *testing.T) 
 		}
 	})
 }
+
+func TestComposerEditClearsWheelingAndSnapsBack(t *testing.T) {
+	snap := activeRunSnap{
+		pagerSnap: pagerSnap{
+			flags: map[string]bool{
+				domain.DashboardSmoothSetting:       false,
+				domain.DashboardOmniComposerSetting: true,
+			},
+		},
+	}
+	p := newPage()
+	p.Do(page.Settle{W: 160, H: 44, Scrolloff: 3}, snap)
+	p.Do(Act("compose", ""), snap)
+	p.Do(page.Wheel{Delta: 9}, snap)
+	if !p.wheeling {
+		t.Fatal("expected Wheel to set p.wheeling = true")
+	}
+	p.Do(page.Type{Rune: 'a'}, snap)
+	if p.wheeling {
+		t.Fatal("expected typing in composer to clear p.wheeling so composer snaps back into view")
+	}
+	p.Do(page.Wheel{Delta: 9}, snap)
+	p.Do(page.ReplaceText{Back: 1, Text: "b"}, snap)
+	if p.wheeling {
+		t.Fatal("expected ReplaceText in composer to clear p.wheeling")
+	}
+}

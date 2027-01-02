@@ -6,6 +6,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/render"
 )
 
@@ -468,5 +469,28 @@ func TestAtlasNarrowWidthAndKeyboardControls(t *testing.T) {
 	fx = p.Do(page.Command{Name: "reset_setting"}, s)
 	if run, ok := fx[0].(page.Run); !ok || run.Action != "setting.reset" || run.Args["id"] != "ui.fps_cap" {
 		t.Fatalf("R on setting emitted %#v, want setting.reset ui.fps_cap", fx)
+	}
+}
+
+func TestConfigSpecSubtabStepsTabsEvenWithSpatialAtlas(t *testing.T) {
+	s := sampleAtlasWorld()
+	spec := Spec()
+	p := spec.New()
+	p.Do(Tab(3), s) // Settings tab with Spatial Atlas active
+	p.Do(page.Settle{W: 140, H: 26}, s)
+	if got := p.Facts(s).Extra["filterTargetKind"]; got != "setting" {
+		t.Fatalf("expected setting tab before step_tab, got %q", got)
+	}
+	in, _ := spec.Cycles(cycles.Subtab, func(string) bool { return false })
+	if in == nil {
+		t.Fatal("Config Spec().Cycles must handle cycles.Subtab")
+	}
+	cmd, ok := in.(page.Command)
+	if !ok || cmd.Name != "step_tab" || cmd.N != 1 {
+		t.Fatalf("Subtab cycle intent = %#v, want page.Command{Name: step_tab, N: 1}", in)
+	}
+	p.Do(in, s)
+	if got := p.Facts(s).Extra["filterTargetKind"]; got == "setting" {
+		t.Fatalf("Subtab cycle stayed trapped on Settings tab (kind=%q)", got)
 	}
 }

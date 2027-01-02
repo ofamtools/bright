@@ -62,6 +62,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if ed := p.activeEditor(); ed != nil {
 			ed.TypeRune(in.Rune)
 			if p.composerEditing {
+				p.wheeling = false
 				p.syncComposerRoute(s)
 			}
 		}
@@ -72,6 +73,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if ed := p.activeEditor(); ed != nil {
 			ed.ApplyReadline(in.Op)
 			if p.composerEditing {
+				p.wheeling = false
 				p.syncComposerRoute(s)
 			}
 		}
@@ -79,6 +81,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if ed := p.activeEditor(); ed != nil {
 			ed.ReplaceBeforeCaret(in.Back, in.Text)
 			if p.composerEditing {
+				p.wheeling = false
 				p.syncComposerRoute(s)
 			}
 		}

@@ -130,6 +130,14 @@ func prefixTokenKey(m domain.InputPrefixMatch) string {
 func (u *uiState) inputPrefixesEnabled() bool { return u.settingBool("ui.input_prefixes", true) }
 func (a *App) closeInputPrefixPopup()         { a.prefixes.close() }
 
+func (a *App) handlePrefixPopupWheel(delta int) bool {
+	if a.prefixes == nil || !a.prefixes.isActive() {
+		return false
+	}
+	a.prefixes.move(delta)
+	return true
+}
+
 // syncInputPrefixPopup inspects the active insert-mode textbox and opens, updates, or
 // closes the universal @ / $ # autocomplete popup.
 func (a *App) syncInputPrefixPopup() {

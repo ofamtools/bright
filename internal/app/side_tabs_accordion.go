@@ -93,6 +93,19 @@ func (u *uiState) unifiedSideNavOn() bool {
 	return u.sideTabsOn() && u.settingBool(domain.SideNavPagesAccordionSetting, true)
 }
 
+func (u *uiState) sideNavActiveFirstOn() bool {
+	return u.unifiedSideNavOn() && u.settingBool(domain.SideNavActiveFirstSetting, true)
+}
+
+func hasSideNavItems(nav page.SideNav) bool {
+	for _, sec := range nav.Sections {
+		if len(sec.Items) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) unifiedSideNavActive() bool {
 	return a.ui.unifiedSideNavOn()
 }
@@ -445,6 +458,18 @@ func (u *uiState) sideNavTargets(rows []sideRow, actions []sideAction, open bool
 	out = append(out, header...)
 	for _, act := range actions {
 		out = append(out, sideActionTarget(act.id))
+	}
+	if u.sideNavActiveFirstOn() && hasSideNavItems(nav) {
+		for _, sec := range nav.Sections {
+			for _, item := range sec.Items {
+				out = append(out, sideNavTarget(item.ID))
+			}
+		}
+		out = append(out, pagesAccordionTarget)
+		if open {
+			out = append(out, u.sideTargets(rows)...)
+		}
+		return out
 	}
 	out = append(out, pagesAccordionTarget)
 	if open {

@@ -152,6 +152,19 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.side_nav_active_first": {
+      "category": "navigation",
+      "description": "Place the active page's side navigation (such as live Panes, Config tabs, or Pipelines sections) above the PAGES accordion in the unified left rail so active panes stay near the top. Off: render PAGES above the active page's side navigation.",
+      "pages": [
+        "by_pane",
+        "agents",
+        "pipelines",
+        "config"
+      ],
+      "title": "Show Active Page Nav Above Pages in Left Rail",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.side_tabs_preview": {
       "category": "navigation",
       "description": "Preview highlighted pages in the main content area while moving up and down the left nav without clearing unread status; select with l or Enter to open and mark read.",

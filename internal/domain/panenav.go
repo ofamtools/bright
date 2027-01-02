@@ -9,6 +9,7 @@ const (
 	NestedPaneNavSetting                 = "ui.nested_pane_nav"
 	NestedPaneNavDualRailSetting         = "ui.nested_pane_nav_dual_rail"
 	SideNavPagesAccordionSetting         = "ui.side_nav_pages_accordion"
+	SideNavActiveFirstSetting            = "ui.side_nav_active_first"
 	SideTabsPreviewSetting               = "ui.side_tabs_preview"
 	AgentsCollapseDispatchedPanesSetting = "ui.agents_collapse_dispatched_panes"
 	AgentsSimplifyTabsSetting            = "agents.simplify_tabs"

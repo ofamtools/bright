@@ -43,13 +43,13 @@ func (a *App) handleMouse(k keymap.Key) {
 		}
 		return
 	case keymap.MouseWheelUp:
-		if a.handleContextMenuWheel(-1) {
+		if a.handleContextMenuWheel(-1) || a.handlePrefixPopupWheel(-1) {
 			return
 		}
 		a.handleMouseWheel(ev.X, ev.Y, -3)
 		return
 	case keymap.MouseWheelDown:
-		if a.handleContextMenuWheel(1) {
+		if a.handleContextMenuWheel(1) || a.handlePrefixPopupWheel(1) {
 			return
 		}
 		a.handleMouseWheel(ev.X, ev.Y, 3)

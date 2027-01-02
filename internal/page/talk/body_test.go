@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 )
@@ -125,5 +126,51 @@ func TestDrawOnRendersMarkedChipsAndBrightHighlights(t *testing.T) {
 	}
 	if s := row0.String(); !strings.Contains(s, "◈ Alpha") || !strings.Contains(s, "◈ Beta") {
 		t.Fatalf("expected topic chips on row 0, got %q", s)
+	}
+}
+
+type senderSnap struct {
+	page.Snapshot
+	msgs   []domain.Record
+	titles map[string]string
+}
+
+func (s senderSnap) Latest(kind string, limit int) []domain.Record {
+	if kind == "message" {
+		return s.msgs
+	}
+	return nil
+}
+
+func (s senderSnap) PaneTitle(id string) string { return s.titles[id] }
+
+func TestLoadSendersSkipsQueuedOwnerMessage(t *testing.T) {
+	snap := senderSnap{
+		msgs: []domain.Record{
+			{Kind: "message", ID: "m-owner", Props: map[string]any{"turnId": "t-owner", "from": "You", "fromPaneId": ""}},
+			{Kind: "message", ID: "m-peer", Props: map[string]any{"turnId": "t-peer", "from": "Worker", "fromPaneId": "pane-2"}},
+		},
+		titles: map[string]string{"pane-2": "Sibling Agent"},
+	}
+	senders := LoadSenders(snap)
+
+	ownerTurn := domain.Record{Kind: "turn", ID: "t-owner", Props: map[string]any{"prompt": "my queued prompt", "response": "ok"}}
+	ownerEx := senders.Exchange(snap, ownerTurn)
+	if ownerEx.From() != "" {
+		t.Fatalf("queued owner message should have empty From, got %q", ownerEx.From())
+	}
+	lines := Body(ownerEx, Look{Now: time.Now(), Style: view.WithComponents}, 80, render.DefaultPalette())
+	if len(lines) == 0 || lines[0].badge != " You " {
+		t.Fatalf("queued owner turn badge = %q, want %q", lines[0].badge, " You ")
+	}
+
+	peerTurn := domain.Record{Kind: "turn", ID: "t-peer", Props: map[string]any{"prompt": "forwarded", "response": "ok"}}
+	peerEx := senders.Exchange(snap, peerTurn)
+	if peerEx.From() != "Sibling Agent" {
+		t.Fatalf("peer message From = %q, want %q", peerEx.From(), "Sibling Agent")
+	}
+	peerLines := Body(peerEx, Look{Now: time.Now(), Style: view.WithComponents}, 80, render.DefaultPalette())
+	if len(peerLines) == 0 || peerLines[0].badge != " Not you: Sibling Agent " {
+		t.Fatalf("peer turn badge = %q, want %q", peerLines[0].badge, " Not you: Sibling Agent ")
 	}
 }
