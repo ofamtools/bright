@@ -1,5 +1,17 @@
 [
 {
+  "version": "v0.3.500",
+  "date": "2027-01-01",
+  "summary": "Centered scoreboard tiles, rebind 8 alt+ keys, stop_idle on Panes, subagent-aware Needs you, ui.…",
+  "changes": [
+    {
+      "text": "Centered scoreboard tiles, rebind 8 alt+ keys, stop_idle on Panes, subagent-aware Needs you, ui.…",
+      "look": "Dashboard scoreboard labels/details now render centered below big numbers (opt-out ui.dashboard_scoreboard_centered); all 8 alt+<letter> actions moved to clash-free t/g chords (t c checklist, t x stop"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.499",
   "date": "2027-01-01",
   "repairOf": "v0.3.498",

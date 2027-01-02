@@ -1,4 +1,21 @@
 [
+{"version":"v0.3.500","since":"v0.3.499",
+"keys":[
+{"what":"changed","now":{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"t c","mode":"normal"},"was":{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"alt+c","mode":"normal"}}
+,{"what":"changed","now":{"id":"spec.history.mark","title":"mark action","action":"history.mark","key":"g m","mode":"normal"},"was":{"id":"spec.history.mark","title":"mark action","action":"history.mark","key":"alt+k","mode":"global"}}
+,{"what":"changed","now":{"id":"spec.history.pick","title":"recent actions","action":"history.pick","key":"t H","mode":"normal"},"was":{"id":"spec.history.pick","title":"recent actions","action":"history.pick","key":"alt+r","mode":"normal"}}
+,{"what":"changed","now":{"id":"spec.pane.stop_idle","title":"stop idle","action":"pane.stop_idle","key":"t x","mode":"minor.pane"},"was":{"id":"spec.pane.stop_idle","title":"stop idle","action":"pane.stop_idle","key":"alt+a","mode":"minor.page.agents"}}
+,{"what":"changed","now":{"id":"spec.task.hub_cycle_tab","title":"hub tab","action":"task.hub_cycle_tab","key":"t h","mode":"minor.page.tasks"},"was":{"id":"spec.task.hub_cycle_tab","title":"hub tab","action":"task.hub_cycle_tab","key":"alt+t","mode":"minor.page.tasks"}}
+,{"what":"changed","now":{"id":"spec.task.hub_cycle_today_view","title":"today view","action":"task.hub_cycle_today_view","key":"t y","mode":"minor.page.tasks"},"was":{"id":"spec.task.hub_cycle_today_view","title":"today view","action":"task.hub_cycle_today_view","key":"alt+y","mode":"minor.page.tasks"}}
+,{"what":"changed","now":{"id":"spec.task.hub_cycle_view","title":"work view","action":"task.hub_cycle_view","key":"t w","mode":"minor.page.tasks"},"was":{"id":"spec.task.hub_cycle_view","title":"work view","action":"task.hub_cycle_view","key":"alt+v","mode":"minor.page.tasks"}}
+,{"what":"changed","now":{"id":"spec.task.move","title":"move in tree","action":"task.move","key":"t m","mode":"minor.task"},"was":{"id":"spec.task.move","title":"move in tree","action":"task.move","key":"alt+m","mode":"minor.task"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.dashboard_scoreboard_centered","title":"Center-Align Dashboard Scoreboard Tiles","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.input.submit","title":"Submit active input or form"}}
+]},
 {"version":"v0.3.499","since":"v0.3.498"},
 {"version":"v0.3.498","since":"v0.3.497",
 "settings":[

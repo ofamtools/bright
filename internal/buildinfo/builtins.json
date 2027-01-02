@@ -1,4 +1,4 @@
-{"version":"v0.3.499",
+{"version":"v0.3.500",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -970,7 +970,7 @@
 ,{"id":"spec.branch.copy","title":"branch","action":"branch.copy","key":"y b","mode":"minor.branch"}
 ,{"id":"spec.bulk.apply","title":"bulk actions","action":"bulk.apply","key":"g B","mode":"normal"}
 ,{"id":"spec.checklist.consolidate_whitespace","title":"clean whitespace","action":"checklist.consolidate_whitespace","key":"z w","mode":"minor.checklist_item"}
-,{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"alt+c","mode":"normal"}
+,{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"t c","mode":"normal"}
 ,{"id":"spec.checklist_item.cycle_state","title":"cycle state","action":"checklist_item.cycle_state","key":"space","mode":"minor.checklist_item"}
 ,{"id":"spec.checklist_item.pick_state","title":"pick state","action":"checklist_item.pick_state","key":"s","mode":"minor.checklist_item"}
 ,{"id":"spec.clipboard.capture","title":"capture clipboard","action":"clipboard.capture","key":"v","mode":"minor.clipboard"}
@@ -1018,8 +1018,8 @@
 ,{"id":"spec.file.open_os","title":"open in OS","action":"file.open_os","key":"O","mode":"minor.file"}
 ,{"id":"spec.file.pick","title":"find a file","action":"file.pick","key":"g /","mode":"normal"}
 ,{"id":"spec.file.reveal","title":"reveal in OS","action":"file.reveal","key":"r","mode":"minor.file"}
-,{"id":"spec.history.mark","title":"mark action","action":"history.mark","key":"alt+k","mode":"global"}
-,{"id":"spec.history.pick","title":"recent actions","action":"history.pick","key":"alt+r","mode":"normal"}
+,{"id":"spec.history.mark","title":"mark action","action":"history.mark","key":"g m","mode":"normal"}
+,{"id":"spec.history.pick","title":"recent actions","action":"history.pick","key":"t H","mode":"normal"}
 ,{"id":"spec.image.copy","title":"copy image","action":"image.copy","key":"C","mode":"minor.image"}
 ,{"id":"spec.image.copy_markdown","title":"copy md image","action":"image.copy_markdown","key":"P","mode":"minor.image"}
 ,{"id":"spec.image.inspect","title":"inspect image","action":"image.inspect","key":"N","mode":"minor.image"}
@@ -1045,7 +1045,7 @@
 ,{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane"}
 ,{"id":"spec.pane.spawn","title":"spawn pane","action":"pane.spawn","key":"s","mode":"minor.pane"}
 ,{"id":"spec.pane.stop","title":"stop pane","action":"pane.stop","key":"x","mode":"minor.pane"}
-,{"id":"spec.pane.stop_idle","title":"stop idle","action":"pane.stop_idle","key":"alt+a","mode":"minor.page.agents"}
+,{"id":"spec.pane.stop_idle","title":"stop idle","action":"pane.stop_idle","key":"t x","mode":"minor.pane"}
 ,{"id":"spec.pane.switch_workspace","title":"task panes","action":"pane.switch_workspace","key":"W","mode":"minor.page.agents"}
 ,{"id":"spec.pane.toggle_active_scope","title":"active panes","action":"pane.toggle_active_scope","key":"F a","mode":"normal"}
 ,{"id":"spec.pane.toggle_expand","title":"expand","action":"pane.toggle_expand","key":"space","mode":"minor.pane"}
@@ -1126,15 +1126,15 @@
 ,{"id":"spec.task.dispatch_agent","title":"dispatch agent","action":"task.dispatch_agent","key":"a","mode":"minor.task"}
 ,{"id":"spec.task.fold","title":"fold/unfold","action":"task.fold","key":"space","mode":"minor.task"}
 ,{"id":"spec.task.hub_compose","title":"message agent","action":"task.hub_compose","key":"m","mode":"minor.page.tasks"}
-,{"id":"spec.task.hub_cycle_tab","title":"hub tab","action":"task.hub_cycle_tab","key":"alt+t","mode":"minor.page.tasks"}
-,{"id":"spec.task.hub_cycle_today_view","title":"today view","action":"task.hub_cycle_today_view","key":"alt+y","mode":"minor.page.tasks"}
-,{"id":"spec.task.hub_cycle_view","title":"work view","action":"task.hub_cycle_view","key":"alt+v","mode":"minor.page.tasks"}
+,{"id":"spec.task.hub_cycle_tab","title":"hub tab","action":"task.hub_cycle_tab","key":"t h","mode":"minor.page.tasks"}
+,{"id":"spec.task.hub_cycle_today_view","title":"today view","action":"task.hub_cycle_today_view","key":"t y","mode":"minor.page.tasks"}
+,{"id":"spec.task.hub_cycle_view","title":"work view","action":"task.hub_cycle_view","key":"t w","mode":"minor.page.tasks"}
 ,{"id":"spec.task.hub_pick_target","title":"target pane","action":"task.hub_pick_target","key":"W","mode":"minor.page.tasks"}
 ,{"id":"spec.task.hub_toggle_dock","title":"toggle dock","action":"task.hub_toggle_dock","key":"g h d","mode":"minor.page.tasks"}
 ,{"id":"spec.task.hub_toggle_split","title":"toggle hub","action":"task.hub_toggle_split","key":"g H","mode":"minor.page.tasks"}
 ,{"id":"spec.task.indent","title":"indent","action":"task.indent","key":">","mode":"minor.task"}
 ,{"id":"spec.task.mark_today","title":"today","action":"task.mark_today","key":"t d","mode":"minor.task"}
-,{"id":"spec.task.move","title":"move in tree","action":"task.move","key":"alt+m","mode":"minor.task"}
+,{"id":"spec.task.move","title":"move in tree","action":"task.move","key":"t m","mode":"minor.task"}
 ,{"id":"spec.task.move_done","title":"move to done","action":"task.move_done","key":"D","mode":"minor.task"}
 ,{"id":"spec.task.move_down","title":"move down","action":"task.move_down","key":"J","mode":"minor.task"}
 ,{"id":"spec.task.move_up","title":"move up","action":"task.move_up","key":"K","mode":"minor.task"}
@@ -1540,6 +1540,7 @@
 ,{"id":"ui.dashboard_pane_response_lines","title":"Dashboard Pane Response Lines","value":3}
 ,{"id":"ui.dashboard_pane_status_badge","title":"Dashboard Pane Status Badge","value":true}
 ,{"id":"ui.dashboard_row_gap","title":"Dashboard Space Between Rows","value":1}
+,{"id":"ui.dashboard_scoreboard_centered","title":"Center-Align Dashboard Scoreboard Tiles","value":true}
 ,{"id":"ui.dashboard_scoreboard_mode","title":"Dashboard Scoreboard Mode","value":"active"}
 ,{"id":"ui.dashboard_scoreboard_tiles","title":"Dashboard Scoreboard Tiles","value":"panes,tasks,lanes,pipelines,releases,helpers,decisions,unread"}
 ,{"id":"ui.dashboard_section_order","title":"Dashboard Section Order","value":"unread,agents,questions,panes,flows,tasks,links,helpers,prompts"}
@@ -1875,7 +1876,7 @@
 ,{"id":"checklist.consolidate_whitespace","title":"Consolidate blank checklist rows","key":"z w"}
 ,{"id":"checklist.copy_tree","title":"Copy checklist tree as Markdown"}
 ,{"id":"checklist.dispatch_agent","title":"Dispatch agent on checklist"}
-,{"id":"checklist.new_modal","title":"New quick checklist modal","key":"alt+c"}
+,{"id":"checklist.new_modal","title":"New quick checklist modal","key":"t c"}
 ,{"id":"checklist.uncheck_all","title":"Uncheck all checklist items"}
 ,{"id":"checklist_item.cycle_state","title":"Cycle checklist item state","key":"space"}
 ,{"id":"checklist_item.fold","title":"Fold or unfold checklist subtree"}
@@ -2000,8 +2001,8 @@
 ,{"id":"helper.show","title":"Show one of Mabuchii's own AI calls"}
 ,{"id":"helper.stop","title":"Stop an AI call"}
 ,{"id":"history.list","title":"List recent actions"}
-,{"id":"history.mark","title":"Mark moment in action history","key":"alt+k"}
-,{"id":"history.pick","title":"Pick recent action to replay","key":"alt+r"}
+,{"id":"history.mark","title":"Mark moment in action history","key":"g m"}
+,{"id":"history.pick","title":"Pick recent action to replay","key":"t H"}
 ,{"id":"history.replay","title":"Replay recent action"}
 ,{"id":"history.save_verb","title":"Save history as verb"}
 ,{"id":"housekeeping.fix","title":"Housekeeping: apply selected inconsistency fixes"}
@@ -2115,7 +2116,7 @@
 ,{"id":"pane.spawn_editor","title":"Spawn companion editor pane"}
 ,{"id":"pane.spawn_shell","title":"Spawn companion shell pane"}
 ,{"id":"pane.stop","title":"Stop pane","key":"x"}
-,{"id":"pane.stop_idle","title":"Stop idle panes","key":"alt+a"}
+,{"id":"pane.stop_idle","title":"Stop idle panes","key":"t x"}
 ,{"id":"pane.switch_workspace","title":"Show panes of a task","key":"W"}
 ,{"id":"pane.toggle_active_scope","title":"Show only active panes","key":"F a"}
 ,{"id":"pane.toggle_expand","title":"Expand / collapse pane modal","key":"space"}
@@ -2375,10 +2376,10 @@
 ,{"id":"task.hub_create_tag_view","title":"Create custom multi-tag view"}
 ,{"id":"task.hub_custom_view","title":"Pick or manage custom tag views"}
 ,{"id":"task.hub_cycle_lane_scope","title":"Cycle lane parent grouping view"}
-,{"id":"task.hub_cycle_tab","title":"Switch the task hub tab","key":"alt+t"}
+,{"id":"task.hub_cycle_tab","title":"Switch the task hub tab","key":"t h"}
 ,{"id":"task.hub_cycle_tag","title":"Cycle lane tag filter"}
-,{"id":"task.hub_cycle_today_view","title":"Switch the Tasks Today filter view","key":"alt+y"}
-,{"id":"task.hub_cycle_view","title":"Switch the task work view","key":"alt+v"}
+,{"id":"task.hub_cycle_today_view","title":"Switch the Tasks Today filter view","key":"t y"}
+,{"id":"task.hub_cycle_view","title":"Switch the task work view","key":"t w"}
 ,{"id":"task.hub_filter_artifacts","title":"Show one type of a task's artifacts"}
 ,{"id":"task.hub_filter_threads","title":"Filter a task's threads by pane"}
 ,{"id":"task.hub_page","title":"Go to a page of artifacts or threads"}
@@ -2390,7 +2391,7 @@
 ,{"id":"task.list","title":"List tasks"}
 ,{"id":"task.mark_today","title":"Toggle task for Today","key":"t d"}
 ,{"id":"task.merge","title":"Merge task into another task"}
-,{"id":"task.move","title":"Move task in tree","key":"alt+m"}
+,{"id":"task.move","title":"Move task in tree","key":"t m"}
 ,{"id":"task.move_bottom","title":"Move task to bottom (before done)"}
 ,{"id":"task.move_done","title":"Move task to done list","key":"D"}
 ,{"id":"task.move_down","title":"Move task down","key":"J"}
@@ -2478,6 +2479,7 @@
 ,{"id":"ui.filter_tag","title":"Filter by tag","key":"g #"}
 ,{"id":"ui.help.open","title":"Contextual help","key":"?"}
 ,{"id":"ui.indicators.help","title":"Rendered indicators help","key":"g ?"}
+,{"id":"ui.input.submit","title":"Submit active input or form"}
 ,{"id":"ui.inspector.pin","title":"Pin / freeze inspector","key":"g i"}
 ,{"id":"ui.inspector.toggle","title":"Toggle inspector","key":"I"}
 ,{"id":"ui.message.review","title":"Review waiting messages","key":"g n"}
