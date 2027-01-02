@@ -583,8 +583,8 @@ func (p *Page) rootCount(t domain.Record, fv taskFoldView, pal render.Palette) (
 }
 
 const (
-	defaultTasksViewKey     = "alt+v"
-	defaultTodayViewKey     = "alt+y"
+	defaultTasksViewKey     = "t w"
+	defaultTodayViewKey     = "t y"
 	defaultTasksHubSplitKey = "g H"
 )
 

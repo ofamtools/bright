@@ -103,6 +103,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.view.Gap = number(s, domain.DashboardRowGapSetting, 1, 0, 3)
 	p.view.Bars = s.Flag(domain.DashboardChecklistBarsSetting, true)
 	p.view.BigDigits = s.Flag(domain.DashboardBigDigitsSetting, true)
+	p.view.ScoreboardSideBySide = !s.Flag(domain.DashboardScoreboardCenteredSetting, true)
 	p.view.ShowActiveFlows = s.Flag(domain.DashboardActivePipelinesStripSetting, true)
 	p.view.ActiveFlowsMax = number(s, domain.DashboardActivePipelinesMaxSetting, 4, 1, 12)
 	p.view.ShowUpdateBadge = s.Flag(domain.DashboardUpdateBadgeSetting, true)

@@ -495,7 +495,7 @@
       "description": "Switch the task work view (built-in views plus any custom tag-based scope views).",
       "tier": "atomic",
       "mode": "minor.page.tasks",
-      "defaultKey": "alt+v",
+      "defaultKey": "t w",
       "shortLabel": "work view",
       "params": [
         {
@@ -606,7 +606,7 @@
       "description": "Switch the task hub tab.",
       "tier": "atomic",
       "mode": "minor.page.tasks",
-      "defaultKey": "alt+t",
+      "defaultKey": "t h",
       "shortLabel": "hub tab",
       "params": [
         {

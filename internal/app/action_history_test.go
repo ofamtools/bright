@@ -54,9 +54,9 @@ func TestRecentActionsOpenByKeyOnEveryPage(t *testing.T) {
 		u := pagedHub(t, "thread")
 		u.a.runAction("task.create", map[string]any{"title": "x"})
 		u.a.switchPage(id)
-		u.press("alt+r")
+		u.press("t", "H")
 		if open, ok := u.a.over.activePickerPage(); !ok || open.Title() != "Recent Actions" {
-			t.Errorf("alt+r on %s does not open Recent Actions", id)
+			t.Errorf("t H on %s does not open Recent Actions", id)
 		}
 	}
 }

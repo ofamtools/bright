@@ -363,9 +363,9 @@ func (u *hubUI) toTab(want string) {
 		if u.tab() == want {
 			return
 		}
-		u.press("alt+t")
+		u.press("t", "h")
 	}
-	u.t.Fatalf("alt+t never shows the %s tab, only %s:\n%s", want, u.tab(), u.hub())
+	u.t.Fatalf("t h never shows the %s tab, only %s:\n%s", want, u.tab(), u.hub())
 }
 
 // fullTask creates task "full" with five lanes, panes, documents and turns, more than the
@@ -432,8 +432,8 @@ func TestHubActionsOnEverySurface(t *testing.T) {
 		{"send_prompt", "minor.task", "", "", "id:ref:task! text:string:! paneId:ref:pane harness:ref:harness spawnNew:bool: profileId:ref:profile model:string: projectId:ref:project withoutProject:bool: cwd:dir:"},
 		{"hub_compose", "minor.page.tasks", "m", "", ""},
 		{"hub_pick_target", "minor.page.tasks", "W", "", "paneId:ref:pane"},
-		{"hub_cycle_view", "minor.page.tasks", "alt+v", "", "view:string:"},
-		{"hub_cycle_tab", "minor.page.tasks", "alt+t", "", "tab:string:=" + strings.ReplaceAll(hubTabs, " ", ",")},
+		{"hub_cycle_view", "minor.page.tasks", "t w", "", "view:string:"},
+		{"hub_cycle_tab", "minor.page.tasks", "t h", "", "tab:string:=" + strings.ReplaceAll(hubTabs, " ", ",")},
 		{"hub_toggle_split", "minor.page.tasks", "g H", "", ""},
 	} {
 		id := "task." + tc.verb
@@ -481,7 +481,7 @@ func TestHubKeysResolveForEveryFocusedKind(t *testing.T) {
 		}
 		return m.Binding.Action
 	}
-	keys := map[string]string{"m": "task.hub_compose", "W": "task.hub_pick_target", "alt+v": "task.hub_cycle_view", "alt+t": "task.hub_cycle_tab", "g H": "task.hub_toggle_split"}
+	keys := map[string]string{"m": "task.hub_compose", "W": "task.hub_pick_target", "t w": "task.hub_cycle_view", "t h": "task.hub_cycle_tab", "g H": "task.hub_toggle_split"}
 	for key, want := range keys {
 		for _, kind := range []string{"", "task", "lane", "run", "pane", "turn", "question", "document", "pr", "snippet", "link", "video"} {
 			if got := feed("tasks", kind, key); got != want {
@@ -705,7 +705,7 @@ func TestWorkViewsFilterTasks(t *testing.T) {
 		if got := len(u.rows()); got != len(v.tasks) {
 			t.Errorf("view %s: j walks %d rows, want %d", v.label, got, len(v.tasks))
 		}
-		u.press("alt+v") // from the last row, so the cursor must be clamped
+		u.press("t", "w") // from the last row, so the cursor must be clamped
 		if _, ok := u.a.focusedRecord(); !ok {
 			t.Errorf("switching away from %s lost the selection", v.label)
 		}
@@ -718,7 +718,7 @@ func TestFilteredViewEditsTheVisibleTask(t *testing.T) {
 	u.task("one", "First", "todo")
 	u.task("two", "Second", "todo")
 	u.task("fin", "Finished", "done")
-	u.press("alt+v", "alt+v", "alt+v") // Done
+	u.press("t", "w", "t", "w", "t", "w") // Done
 	u.wantFocused("task", "fin")
 	u.press("A")
 	u.text(" twice")
@@ -787,8 +787,8 @@ func TestHubTabsCycle(t *testing.T) {
 	u.fullTask()
 	tabs := strings.Fields(hubTabs)
 	u.wantTab(tabs[0])
-	for i := range tabs { // alt+t also works from the outliner
-		u.press("alt+t")
+	for i := range tabs { // t h also works from the outliner
+		u.press("t", "h")
 		u.wantTab(tabs[(i+1)%len(tabs)])
 		u.wantFocus(false)
 	}
@@ -1380,7 +1380,7 @@ func TestHubSurvivesEverySize(t *testing.T) {
 		u.resize(200, 60)
 		u.a.ui.inspectorOpen = true
 		u.screen()
-		u.press("alt+t")
+		u.press("t", "h")
 	}
 	u.press("esc")
 	u.selectTask("full")
@@ -1393,7 +1393,7 @@ func TestNoTasksIsSafe(t *testing.T) {
 	u := newHub(t, 140, 42)
 	u.wantText("empty outliner", u.outliner(), "No tasks yet")
 	u.wantText("empty hub", u.hub(), "Select or create a task")
-	for _, key := range []string{"j", "k", "l", "tab", "backtab", "G", "alt+t", "h", "m", "W", "esc", "esc", "alt+v", "alt+v", "alt+v", "alt+v"} {
+	for _, key := range []string{"j", "k", "l", "tab", "backtab", "G", "t", "h", "h", "m", "W", "esc", "esc", "t", "w", "t", "w", "t", "w", "t", "w"} {
 		u.press(key)
 		u.screen()
 		if facts := u.a.currentFacts(); key == "m" && facts.MajorMode != "normal" {
@@ -1412,7 +1412,7 @@ func TestNoTasksIsSafe(t *testing.T) {
 func TestEmptyViewIsSafe(t *testing.T) {
 	u := newHub(t, 140, 42)
 	u.task("one", "Only task", "todo")
-	u.press("alt+v", "alt+v", "alt+v")
+	u.press("t", "w", "t", "w", "t", "w")
 	u.wantText("empty view", u.outliner(), "No tasks in Done view")
 	before := u.st.Epoch()
 	for _, key := range []string{"j", "k", "s", "l", "enter", "h"} {
@@ -1430,7 +1430,7 @@ func TestEmptyViewIsSafe(t *testing.T) {
 	if u.st.Epoch() != before {
 		t.Error("keys in an empty view changed the store")
 	}
-	u.press("alt+v")
+	u.press("t", "w")
 	u.wantFocused("task", "one")
 
 	u.press("/")

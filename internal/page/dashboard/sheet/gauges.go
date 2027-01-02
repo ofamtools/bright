@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	gaugeHeight = 5
-	gaugeWidth  = 27 // the least that a tile gets
+	gaugeHeight        = 5
+	gaugeStackedHeight = 7
+	gaugeWidth         = 27 // the least that a tile gets
 )
 
 // gaugeColumns chooses balanced columns for len(v.Board.Gauges) so wide terminals avoid orphan rows:
@@ -70,20 +71,35 @@ func (v View) gaugeLinkGlyph(g board.Gauge) string {
 	return ""
 }
 
+func (v View) gaugeTileHeight() int {
+	if !v.ScoreboardSideBySide && v.BigDigits {
+		return gaugeStackedHeight
+	}
+	return gaugeHeight
+}
+
 func (v View) gaugeRows() int {
 	if v.Board == nil {
 		return 0
 	}
 	n := v.gaugeColumns()
-	return (len(v.Board.Gauges) + n - 1) / n * gaugeHeight
+	return (len(v.Board.Gauges) + n - 1) / n * v.gaugeTileHeight()
 }
 
 func (d painter) drawGauges(v View) {
 	n := v.gaugeColumns()
+	h := v.gaugeTileHeight()
 	w := (d.view.W - (n - 1)) / n
 	for i, g := range v.Board.Gauges {
-		d.gauge(g, i, v.OnGauges && i == v.Gauge, v.gaugeLinkGlyph(g), render.Rect{X: d.view.X + i%n*(w+1), Y: i / n * gaugeHeight, W: w, H: gaugeHeight})
+		d.gauge(g, i, v.OnGauges && i == v.Gauge, v.gaugeLinkGlyph(g), render.Rect{X: d.view.X + i%n*(w+1), Y: i / n * h, W: w, H: h})
 	}
+}
+
+func centerX(x, width, itemW int) int {
+	if itemW >= width {
+		return x
+	}
+	return x + (width-itemW)/2
 }
 
 // gauge draws a tile: a big figure, what it counts, a subtle link glyph, and an optional bar.
@@ -98,13 +114,19 @@ func (d painter) gauge(g board.Gauge, i int, focused bool, linkGlyph string, r r
 	for y := r.Y + 1; y < r.Y+r.H-1; y++ {
 		d.text(x, y, 1, "▎", tone, 0)
 	}
-	labelRight := right
 	if linkGlyph != "" && right-x > 4 {
 		fg := d.pal.Muted
 		if focused && d.live {
 			fg = tone
 		}
 		d.text(right-1, r.Y+1, 1, linkGlyph, fg, 0)
+	}
+	if !d.scoreboardSideBySide {
+		d.drawCenteredGauge(g, tone, r)
+		return
+	}
+	labelRight := right
+	if linkGlyph != "" && right-x > 4 {
 		labelRight = right - 2
 	}
 	x += 2
@@ -126,6 +148,47 @@ func (d painter) gauge(g board.Gauge, i int, focused bool, linkGlyph string, r r
 	if g.Share >= 0 {
 		d.bar(x, r.Y+3, right-x, g.Share, tone)
 	}
+}
+
+func (d painter) drawCenteredGauge(g board.Gauge, tone vt.Color, r render.Rect) {
+	innerX := r.X + 3
+	innerW := max(1, r.W-6)
+	drawCentered := func(y int, text string, fg vt.Color, attr vt.Attr) {
+		if text == "" {
+			return
+		}
+		tw := render.StringWidth(text)
+		d.text(centerX(innerX, innerW, tw), y, innerW, text, fg, attr)
+	}
+	drawDetailOrBar := func(y int) {
+		if g.Share >= 0 {
+			detW := render.StringWidth(g.Detail)
+			if detW > 0 && innerW >= detW+8 {
+				barW := min(10, innerW-detW-2)
+				totalW := detW + 2 + barW
+				sx := centerX(innerX, innerW, totalW)
+				d.text(sx, y, detW, g.Detail, d.pal.Muted, 0)
+				d.bar(sx+detW+2, y, barW, g.Share, tone)
+				return
+			}
+			barW := min(14, innerW)
+			d.bar(centerX(innerX, innerW, barW), y, barW, g.Share, tone)
+			return
+		}
+		drawCentered(y, g.Detail, d.pal.Muted, 0)
+	}
+
+	bigW := render.BigDigitsWidth(g.Figure)
+	if d.bigDigitsOn && bigW > 0 && r.W >= bigW+6 && r.H >= gaugeStackedHeight {
+		d.bigDigits(centerX(innerX, innerW, bigW), r.Y+1, innerW, g.Figure, tone)
+		drawCentered(r.Y+4, g.Label, d.pal.Text, vt.AttrBold)
+		drawDetailOrBar(r.Y + 5)
+		return
+	}
+	// Compact centered fallback when big digits are off or tile is narrow.
+	drawCentered(r.Y+1, g.Figure, tone, vt.AttrBold)
+	drawCentered(r.Y+2, g.Label, d.pal.Text, vt.AttrBold)
+	drawDetailOrBar(r.Y + 3)
 }
 
 // figureGap is the space between a figure and the text beside it: two cells, or one where the text

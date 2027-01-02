@@ -195,10 +195,10 @@ func TestUnifiedLeftRailFocusKeepsTheTasksList(t *testing.T) {
 		if s := u.screen(); strings.Contains(s, "[Done") {
 			break
 		}
-		u.press("alt+v")
+		u.press("t", "w")
 	}
 	if s := u.screen(); !strings.Contains(s, "[Done") {
-		t.Fatalf("alt+v did not reach the Done view:\n%s", s)
+		t.Fatalf("t w did not reach the Done view:\n%s", s)
 	}
 	for _, inRail := range []bool{false, true} {
 		if inRail {

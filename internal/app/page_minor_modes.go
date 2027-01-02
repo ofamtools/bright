@@ -142,6 +142,35 @@ func (a *App) pageCommand(args map[string]any) (dispatch.Result, error) {
 	return dispatch.Result{}, nil
 }
 
+// submitActiveInputAction dispatches the canonical ui.input.submit action to whichever
+// form, dialog, or editable page surface currently owns focus.
+func (a *App) submitActiveInputAction() (dispatch.Result, error) {
+	facts := a.currentFacts()
+	dialog := facts.Extra["dialog"]
+	cmd := "submit"
+	switch {
+	case dialog == "form":
+		if a.ui.isOverlayInsert() {
+			cmd = "save_and_submit"
+		} else {
+			cmd = "form_submit"
+		}
+	case dialog == "launch":
+		if a.ui.isOverlayInsert() {
+			cmd = "save_and_confirm"
+		} else {
+			cmd = "confirm"
+		}
+	case (dialog == "dropdown" || dialog == "picker") && facts.Extra["canCreate"] == "true":
+		cmd = "create"
+	case facts.Page == "questions":
+		cmd = "send"
+	case facts.Page == "dashboard" && facts.Extra["composerEditing"] != "true" && facts.Extra["pageEditing"] == "true":
+		cmd = "save"
+	}
+	return a.pageCommand(map[string]any{"command": cmd})
+}
+
 // pageMinorIntent resolves an active minor.page.<id> (including sub-modes) or minor.trait.*
 // binding for keyName into the page.Intent to send to an embedded page instance (such as About's
 // What's new list).

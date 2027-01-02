@@ -57,14 +57,21 @@ func TestGaugeLinkGlyphsAndPlusBigDigits(t *testing.T) {
 	}.Arranged()
 
 	_, lines := renderViewLines(v, 120, 24, true)
-	band := strings.Join(lines[HeaderRows:HeaderRows+gaugeHeight], "\n")
+	band := strings.Join(lines[HeaderRows:HeaderRows+v.gaugeRows()], "\n")
 	if !strings.ContainsAny(band, "█▀▄") {
 		t.Fatalf("expected big digits for 4+2:\n%s", band)
+	}
+	if !strings.Contains(band, "panes + subs") || !strings.Contains(band, "4 live panes") {
+		t.Errorf("expected full untruncated centered label and detail below big digits:\n%s", band)
 	}
 	if !strings.Contains(band, "↗") {
 		t.Errorf("expected page link glyph ↗ in gauge band:\n%s", band)
 	}
 	if !strings.Contains(band, "↓") {
 		t.Errorf("expected local section glyph ↓ in gauge band:\n%s", band)
+	}
+	// Verify label sits strictly below the 3-row big digits (row 4 inside tile, vs digits on rows 1..3).
+	if !strings.Contains(lines[HeaderRows+4], "panes + subs") {
+		t.Errorf("expected label below big digits on tile row 4, got row 4 = %q", lines[HeaderRows+4])
 	}
 }

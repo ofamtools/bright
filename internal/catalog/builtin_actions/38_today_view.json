@@ -8,7 +8,7 @@
       "description": "Switch the Tasks page Today filter between Assigned and Created \u0026 Modified.",
       "tier": "atomic",
       "mode": "minor.page.tasks",
-      "defaultKey": "alt+y",
+      "defaultKey": "t y",
       "shortLabel": "today view",
       "params": [
         {

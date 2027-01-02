@@ -76,7 +76,7 @@ func ModalKeys() []page.Key {
 		{Name: "esc", Mode: "normal", Intent: page.Command{Name: "close"}},
 		{Name: "q", Mode: "normal", Intent: page.Command{Name: "close"}},
 		{Name: "T", Mode: "normal", Intent: page.Command{Name: "close"}},
-		{Name: "alt+c", Mode: "normal", When: "checklistModal", Intent: page.Command{Name: "close"}},
+		{Name: "t c", Mode: "normal", When: "checklistModal", Intent: page.Command{Name: "close"}},
 		{Name: "i", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "i"}},
 		{Name: "A", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "A"}},
 		{Name: "o", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "insert_below"}},

@@ -14,6 +14,31 @@ import (
 	"ofam.dev/o-tui/actionbar"
 )
 
+// hasRunningSubagent reports whether paneID owns at least one active running/background
+// subagent (and none explicitly waiting for owner input).
+func (x *reader) hasRunningSubagent(paneID string) bool {
+	if paneID == "" || x.snap == nil {
+		return false
+	}
+	roster, ok := x.snap.(page.SubagentRoster)
+	if !ok {
+		return false
+	}
+	running := false
+	for _, sub := range roster.ActiveSubagents() {
+		if sub.PaneID != paneID {
+			continue
+		}
+		if sub.State == domain.SubagentNeedsInput {
+			return false
+		}
+		if sub.State == "" || sub.State == domain.SubagentRunning || sub.State == domain.SubagentBackground {
+			running = true
+		}
+	}
+	return running
+}
+
 // agents are the jobs of the agents: the newest turn of each, with where its lane stands.
 func (x *reader) agents() list {
 	l := list{id: board.Agents, title: "Agent tasks", tone: "teal", newKind: "task", add: "+ New agent", empty: "No agent has worked here yet",
@@ -26,6 +51,8 @@ func (x *reader) agents() list {
 		e := entry{rec: turn, at: turn.CreatedAt, status: turn.StringProp("status"), rank: 3,
 			unread: len(x.paneNews[turn.StringProp("paneId")]) > 0 || panenav.IsFinishedUnreadTurn(turn)}
 		switch {
+		case has && paneStatus(pane) == "needs_input" && x.hasRunningSubagent(pane.ID):
+			e.status, e.rank, e.in = "running", 1, append(e.in, board.Running)
 		case has && paneStatus(pane) == "needs_input":
 			e.status, e.rank, e.in = "needs_input", 0, append(e.in, board.NeedsYou)
 		case busy(e.status) && (!has || !x.snap.PaneAlive(pane.ID)):
@@ -185,6 +212,9 @@ func (x *reader) panes() list {
 			at = x.turns[i].CreatedAt
 		}
 		e := entry{rec: rec, at: at, status: cmp.Or(paneStatus(rec), "idle"), unread: len(x.paneNews[rec.ID]) > 0}
+		if e.status == "needs_input" && x.hasRunningSubagent(rec.ID) {
+			e.status = "running"
+		}
 		switch e.status {
 		case "needs_input":
 			e.in = append(e.in, board.NeedsYou)

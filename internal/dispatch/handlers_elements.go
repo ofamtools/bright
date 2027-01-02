@@ -162,6 +162,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
+		d.resumeWaitingAgentTasks(ctx, rec)
 		if d.answersSystemAsk(ctx, rec) {
 			return Result{ActionID: actionID, Message: "Look at it once more", Done: rec}, true, nil
 		}
@@ -246,6 +247,36 @@ func (d *Dispatcher) attachQuestionRelations(ctx context.Context, rec domain.Rec
 		}
 	}
 	d.applyInheritedProjects(ctx, rec, explicitProjects, parentRefs...)
+}
+
+// resumeWaitingAgentTasks clears stale needs_you status on agent_task records owned by q's pane
+// once no other open agent decisions remain waiting on that pane.
+func (d *Dispatcher) resumeWaitingAgentTasks(ctx context.Context, q domain.Record) {
+	paneID := strings.TrimSpace(q.StringProp("paneId"))
+	if paneID == "" {
+		return
+	}
+	for _, kind := range []string{"question", "decision"} {
+		open, err := d.store.List(ctx, domain.Query{Kind: kind, Filters: map[string]string{"paneId": paneID, "status": "open"}})
+		if err != nil {
+			continue
+		}
+		for _, other := range open {
+			if other.ID != q.ID && !other.BoolProp("archived") && domain.AskKind(other) != domain.AskQuestion {
+				return
+			}
+		}
+	}
+	tasks, err := d.store.List(ctx, domain.Query{Kind: "agent_task", Filters: map[string]string{"paneId": paneID}})
+	if err != nil {
+		return
+	}
+	for _, at := range tasks {
+		if at.BoolProp("archived") || domain.AgentTaskStatusOf(at) != domain.AgentTaskNeedsYou {
+			continue
+		}
+		_, _ = d.store.Patch(ctx, at.Ref(), map[string]any{"agentStatus": string(domain.AgentTaskWorking)})
+	}
 }
 
 func (d *Dispatcher) execQuestionAsk(ctx context.Context, actionID string, args map[string]any) (Result, error) {
@@ -353,6 +384,7 @@ func (d *Dispatcher) execQuestionAnswerBatch(ctx context.Context, actionID strin
 		if err != nil {
 			return Result{}, err
 		}
+		d.resumeWaitingAgentTasks(ctx, rec)
 		updated = append(updated, rec)
 		if d.answersSystemAsk(ctx, rec) {
 			continue

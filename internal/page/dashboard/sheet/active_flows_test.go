@@ -40,7 +40,7 @@ func TestScoreboardBigDigitsAndFallbacks(t *testing.T) {
 			Board: &board.Board{Gauges: gauges},
 		}.Arranged()
 		_, lines := renderViewLines(v, 120, 24, true)
-		gaugeBand := strings.Join(lines[HeaderRows:HeaderRows+gaugeHeight], "\n")
+		gaugeBand := strings.Join(lines[HeaderRows:HeaderRows+v.gaugeRows()], "\n")
 		if !strings.ContainsAny(gaugeBand, "█▀▄") {
 			t.Fatalf("expected 3-row half-block big digits in gauge band, got:\n%s", gaugeBand)
 		}
@@ -58,7 +58,7 @@ func TestScoreboardBigDigitsAndFallbacks(t *testing.T) {
 			Board: &board.Board{Gauges: gauges},
 		}.Arranged()
 		_, lines := renderViewLines(v, 120, 24, true)
-		gaugeBand := strings.Join(lines[HeaderRows:HeaderRows+gaugeHeight], "\n")
+		gaugeBand := strings.Join(lines[HeaderRows:HeaderRows+v.gaugeRows()], "\n")
 		if strings.ContainsAny(gaugeBand, "█▀▄") {
 			t.Fatalf("expected compact single-line figures when BigDigits=false, got:\n%s", gaugeBand)
 		}
@@ -80,7 +80,7 @@ func TestScoreboardBigDigitsAndFallbacks(t *testing.T) {
 			Board: &board.Board{Gauges: narrow},
 		}.Arranged()
 		_, lines := renderViewLines(v, 42, 20, true)
-		gaugeBand := strings.Join(lines[HeaderRows:HeaderRows+gaugeHeight], "\n")
+		gaugeBand := strings.Join(lines[HeaderRows:HeaderRows+v.gaugeRows()], "\n")
 		if strings.ContainsAny(gaugeBand, "█▀▄") {
 			t.Fatalf("expected narrow tile to fall back from big digits, got:\n%s", gaugeBand)
 		}

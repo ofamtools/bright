@@ -592,6 +592,17 @@
       "surface": "window"
     },
     {
+      "id": "ui.input.submit",
+      "noun": "ui",
+      "verb": "input_submit",
+      "title": "Submit active input or form",
+      "description": "Canonical submit action for the active composer, form, dialog, or editable input surface.",
+      "tier": "atomic",
+      "mode": "insert",
+      "shortLabel": "submit",
+      "surface": "window"
+    },
+    {
       "id": "attachment.paste",
       "noun": "attachment",
       "verb": "paste",

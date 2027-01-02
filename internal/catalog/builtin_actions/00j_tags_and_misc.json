@@ -1217,7 +1217,7 @@
       "description": "Open the Recent Actions picker to inspect and immediately replay recently executed actions.",
       "tier": "atomic",
       "mode": "normal",
-      "defaultKey": "alt+r",
+      "defaultKey": "t H",
       "shortLabel": "recent actions",
       "surface": "window"
     },
@@ -1228,8 +1228,8 @@
       "title": "Mark moment in action history",
       "description": "Drop a highlighted marker entry in action history with the active page, mode, focused record, and preceding action so you can easily find moments you didn't like later.",
       "tier": "atomic",
-      "mode": "global",
-      "defaultKey": "alt+k",
+      "mode": "normal",
+      "defaultKey": "g m",
       "shortLabel": "mark action",
       "surface": "window_or_backend",
       "params": [

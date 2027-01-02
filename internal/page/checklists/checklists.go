@@ -153,7 +153,7 @@ func modalKeys() []page.Key {
 	}
 	return append([]page.Key{
 		{Name: "esc", Mode: "normal", Intent: page.Command{Name: "close"}}, {Name: "q", Mode: "normal", Intent: page.Command{Name: "close"}},
-		{Name: "alt+c", Mode: "normal", Intent: page.Command{Name: "close"}},
+		{Name: "t c", Mode: "normal", Intent: page.Command{Name: "close"}},
 		{Name: "r", Mode: "normal", When: "hasList", EndsCount: true, Intent: page.Command{Name: "rename_list", Arg: "A"}},
 		bound("e", "record.set"), bound("d", "record.delete"), bound("*", "record.toggle_star"),
 		bound(";", "ui.actions.open"), bound(":", "ui.palette.open"), bound("?", "ui.help.open"),

@@ -63,6 +63,9 @@ const (
 	// DashboardBigDigitsSetting renders scoreboard figures as 3-row half-block big digits when a
 	// tile is wide enough. Off: uses the compact single-line gauge layout.
 	DashboardBigDigitsSetting = "ui.dashboard_big_digits"
+	// DashboardScoreboardCenteredSetting places Dashboard scoreboard labels and details below the
+	// figures and center-aligns each tile. Off: renders labels beside the figures.
+	DashboardScoreboardCenteredSetting = "ui.dashboard_scoreboard_centered"
 	// DashboardScoreboardModeSetting selects the Dashboard top scoreboard layout:
 	// DashboardScoreboardActive ("active": 8 live active-work tiles) or DashboardScoreboardLegacy
 	// ("legacy": previous 6 attention/flow tiles).

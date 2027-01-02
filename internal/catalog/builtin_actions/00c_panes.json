@@ -600,8 +600,8 @@
       "title": "Stop idle panes",
       "description": "Stop the programs of idle panes and clear those panes from the Agents page. Keeps panes that are working, waiting for you, hold unsent text, are pinned or starred, or have an active run or an unfinished turn; u brings the panes back, not their programs.",
       "tier": "mid",
-      "mode": "minor.page.agents",
-      "defaultKey": "alt+a",
+      "mode": "minor.pane",
+      "defaultKey": "t x",
       "shortLabel": "stop idle",
       "destructive": true,
       "params": [

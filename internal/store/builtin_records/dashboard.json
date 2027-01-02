@@ -40,6 +40,16 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.dashboard_scoreboard_centered": {
+      "category": "layout",
+      "description": "Place Dashboard scoreboard labels and details below the figures and center-align each tile so wide numbers never truncate labels. Off: render labels side by side with the figures.",
+      "pages": [
+        "dashboard"
+      ],
+      "title": "Center-Align Dashboard Scoreboard Tiles",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.dashboard_checklist_bars": {
       "category": "layout",
       "description": "Show a shaded progress bar beside the done/total count of each checklist on the Dashboard, and of each task that has others below it. Off: only the count shows.",

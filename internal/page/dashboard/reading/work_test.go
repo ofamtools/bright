@@ -344,3 +344,31 @@ func TestAgentRowInspectorShowsPrevTurnWhileWaiting(t *testing.T) {
 		}
 	})
 }
+
+type subagentPaneSnapshot struct {
+	paneSnapshot
+	subs []domain.Subagent
+}
+
+func (s subagentPaneSnapshot) ActiveSubagents() []domain.Subagent { return s.subs }
+
+func TestPaneWithRunningSubagentDoesNotShowNeedsYou(t *testing.T) {
+	pane := domain.Record{Kind: "pane", ID: "p-orch", Props: map[string]any{"title": "Orch", "runStatus": "needs_input"}}
+	snap := subagentPaneSnapshot{
+		subs: []domain.Subagent{{ID: "sub-1", PaneID: "p-orch", Name: "Worker", State: domain.SubagentRunning}},
+	}
+	x := reader{
+		snap:     snap,
+		live:     []domain.Record{pane},
+		paneByID: map[string]domain.Record{pane.ID: pane},
+		paneNews: map[string][]string{},
+	}
+	needs := x.section(x.panes(), board.Query{Filters: map[string]string{board.Panes: board.NeedsYou}, Sizes: board.Sizes{List: 4}})
+	if len(needs.Rows) != 0 {
+		t.Fatalf("pane with active running subagent should not appear in NeedsYou, got %+v", needs.Rows)
+	}
+	running := x.section(x.panes(), board.Query{Filters: map[string]string{board.Panes: board.Running}, Sizes: board.Sizes{List: 4}})
+	if len(running.Rows) != 1 || running.Rows[0].Status != "running" {
+		t.Fatalf("pane with active running subagent should appear in Running, got %+v", running.Rows)
+	}
+}

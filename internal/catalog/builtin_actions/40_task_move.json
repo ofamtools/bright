@@ -136,7 +136,7 @@
       "description": "Move or reparent a task in the tree (to another parent, top level, before/after a task, or up/down/top/bottom/done). Opens a picker when no destination is supplied.",
       "tier": "mid",
       "mode": "minor.task",
-      "defaultKey": "alt+m",
+      "defaultKey": "t m",
       "shortLabel": "move in tree",
       "params": [
         {

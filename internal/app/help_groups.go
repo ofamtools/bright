@@ -138,7 +138,7 @@ func (a *App) openHelpModal() {
 	facts.MajorMode = a.ui.currentMajorMode()
 	snap := newPageSnapshot(a)
 	title := "Contextual Help — This Record · This Page · Global (?)"
-	if mk := page.KeyForMode(snap, "history.mark", "global"); mk != "" {
+	if mk := cmp.Or(page.KeyForMode(snap, "history.mark", "global"), page.KeyForMode(snap, "history.mark", "normal")); mk != "" {
 		title += " · " + mk + " mark"
 	}
 	items := a.helpPickerItems()

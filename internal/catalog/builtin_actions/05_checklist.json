@@ -75,7 +75,7 @@
       "description": "Create an empty quick checklist (or open an existing one by id) in a noise-free modal ready for immediate typing.",
       "tier": "atomic",
       "mode": "normal",
-      "defaultKey": "alt+c",
+      "defaultKey": "t c",
       "shortLabel": "quick checklist",
       "params": [
         {

@@ -84,8 +84,10 @@ func TestMigratedPageBindingsWorkAndStayOutOfBaseKeymap(t *testing.T) {
 	if m := a.keymap.Feed("m", a.currentFacts()); !m.Matched || m.Binding.Action != "task.hub_compose" || m.Binding.Mode != "minor.page.tasks" {
 		t.Fatalf("m on tasks = %+v, want task.hub_compose in minor.page.tasks", m)
 	}
-	if m := a.keymap.Feed("alt+y", a.currentFacts()); !m.Matched || m.Binding.Action != "task.hub_cycle_today_view" {
-		t.Fatalf("alt+y on tasks = %+v, want task.hub_cycle_today_view", m)
+	a.keymap.Reset()
+	_ = a.keymap.Feed("t", a.currentFacts())
+	if m := a.keymap.Feed("y", a.currentFacts()); !m.Matched || m.Binding.Action != "task.hub_cycle_today_view" {
+		t.Fatalf("t y on tasks = %+v, want task.hub_cycle_today_view", m)
 	}
 
 	a.ui.page = pageFeed
@@ -93,8 +95,10 @@ func TestMigratedPageBindingsWorkAndStayOutOfBaseKeymap(t *testing.T) {
 	if m := a.keymap.Feed("E", a.currentFacts()); !m.Matched || m.Binding.Action != "feed.expand_all" || m.Binding.Mode != "minor.page.feed" {
 		t.Fatalf("E on feed = %+v, want feed.expand_all in minor.page.feed", m)
 	}
-	if m := a.keymap.Feed("alt+y", a.currentFacts()); m.Matched && m.Binding.Action == "task.hub_cycle_today_view" {
-		t.Fatalf("alt+y from minor.page.tasks leaked onto feed: %+v", m)
+	a.keymap.Reset()
+	_ = a.keymap.Feed("t", a.currentFacts())
+	if m := a.keymap.Feed("y", a.currentFacts()); m.Matched && m.Binding.Action == "task.hub_cycle_today_view" {
+		t.Fatalf("t y from minor.page.tasks leaked onto feed: %+v", m)
 	}
 
 	// 3. Existing-DB migration: legacy builtin `mode: "normal"` moves to `minor.page.*`.

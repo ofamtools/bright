@@ -119,7 +119,7 @@ func TestDoneRootTaskLeavesAndComesBack(t *testing.T) {
 	u.wantOn("trip")
 	u.press("k")
 	u.wantOn("garden")
-	u.press("alt+v", "alt+v", "alt+v") // the Done view
+	u.press("t", "w", "t", "w", "t", "w") // the Done view
 	u.wantTasks("Finished thing", "Closed too early")
 }
 
@@ -277,7 +277,7 @@ func TestDoneViewOfTodayListsFinishedRootTasks(t *testing.T) {
 		u.set("task", id, "todayDate", todayISO())
 	}
 	u.screen()
-	u.press("alt+v", "alt+v", "alt+v")
+	u.press("t", "w", "t", "w", "t", "w")
 	u.wantTasks("Finished thing", "Closed too early")
 	header := func(want string) {
 		t.Helper()

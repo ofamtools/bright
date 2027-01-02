@@ -38,3 +38,30 @@ func TestDecisionFromAskToAnswer(t *testing.T) {
 		t.Errorf("notes alone are the answer, got %v", rec.Props)
 	}
 }
+
+func TestDecisionAnswerClearsStaleAgentTaskNeedsYou(t *testing.T) {
+	f := newPromptFixture(t, false)
+	ctx := t.Context()
+	if _, err := f.st.Create(ctx, "agent_task", "at-1", map[string]any{
+		"title": "Waiting on choice", "paneId": "pane-1", "agentStatus": string(domain.AgentTaskNeedsYou),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	askRes, err := f.disp.Execute(ctx, "decision.ask", map[string]any{
+		"title": "Pick one", "choices": []any{"A", "B"}, "paneId": "pane-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := askRes.Data.(domain.Record)
+	if _, err := f.disp.Execute(ctx, "decision.answer", map[string]any{"id": dec.ID, "answer": "A"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.st.Get(ctx, domain.Ref{Kind: "agent_task", ID: "at-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if domain.AgentTaskStatusOf(got) != domain.AgentTaskWorking {
+		t.Fatalf("expected agent_task status to resume working after decision answer, got %q", got.StringProp("agentStatus"))
+	}
+}

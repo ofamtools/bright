@@ -81,10 +81,11 @@ func TestTasksTodayFilterSwitchesAssignedAndCreatedModifiedEndToEnd(t *testing.T
 		t.Fatalf("after Y: facts=%+v size=%d focused=%s", f.Extra, f.Cursor.Size, f.Focused.ID)
 	}
 
-	// alt+y switches to Created & Modified: both tasks created today show.
-	a.HandleKeyForTest(keymap.Key{Name: "alt+y"})
+	// t y switches to Created & Modified: both tasks created today show.
+	a.HandleKeyForTest(keymap.Key{Name: "t", Rune: 't'})
+	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
 	if f := a.tasksFacts(); f.Extra["todayView"] != domain.TodayViewCreatedModified || f.Cursor.Size != 2 {
-		t.Fatalf("after alt+y: facts=%+v size=%d", f.Extra, f.Cursor.Size)
+		t.Fatalf("after t y: facts=%+v size=%d", f.Extra, f.Cursor.Size)
 	}
 
 	// Creating a task with `o` in Created & Modified stays visible without stamping todayDate.
@@ -107,17 +108,19 @@ func TestTodayViewKeyResolvesForEveryFocusedKind(t *testing.T) {
 	res := keymap.NewResolver(catalog.NewDefault(), nil)
 	feed := func(page, kind string) string {
 		res.Reset()
-		return res.Feed("alt+y", domain.Facts{
+		facts := domain.Facts{
 			Page: page, MajorMode: "normal", MinorModes: []string{"minor." + kind}, FocusedKind: kind, HasFocus: kind != "",
-		}).Binding.Action
+		}
+		_ = res.Feed("t", facts)
+		return res.Feed("y", facts).Binding.Action
 	}
 	const want = "task.hub_cycle_today_view"
 	for _, kind := range []string{"", "task", "lane", "run", "pane", "turn", "question", "document", "pr", "snippet", "link", "video"} {
 		if got := feed("tasks", kind); got != want {
-			t.Errorf("alt+y on a %q row runs %q, want %q", kind, got, want)
+			t.Errorf("t y on a %q row runs %q, want %q", kind, got, want)
 		}
 	}
 	if got := feed("agents", "pane"); got == want {
-		t.Errorf("alt+y on Agents runs %q", got)
+		t.Errorf("t y on Agents runs %q", got)
 	}
 }

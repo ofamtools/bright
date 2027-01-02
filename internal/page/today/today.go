@@ -103,7 +103,7 @@ func newPage(b *board, modal bool) *Page {
 func modalKeys() []page.Key {
 	return append(sharedKeys(),
 		key("h", "older"), key("left", "older"), key("l", "newer"), key("right", "newer"),
-		key("alt+y", "switch_view"), key("R", "rollover"),
+		key("v", "switch_view"), key("R", "rollover"),
 		key("t", "toggle"),
 		key("esc", "close"), key("q", "close"), key("space", "close"),
 		key("j", "next"), key("down", "next"), key("k", "previous"), key("up", "previous"),
@@ -434,7 +434,7 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 }
 
 const (
-	defaultSwitchViewKey = "alt+y"
+	defaultSwitchViewKey = "v"
 	defaultTodayModalKey = "g Y"
 )
 

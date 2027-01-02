@@ -23,11 +23,16 @@ func disableUnifiedChecklistsForLegacyTest(t *testing.T, a *App) {
 	a.refreshCacheIfNeeded()
 }
 
+func pressChecklistModalKey(a *App) {
+	a.HandleKeyForTest(keymap.Key{Name: "t", Rune: 't'})
+	a.HandleKeyForTest(keymap.Key{Name: "c", Rune: 'c'})
+}
+
 func TestUnifiedChecklistNewModalCreatesTaskScopedToList(t *testing.T) {
 	a := newInvariantsTestApp(t)
-	a.HandleKeyForTest(keymap.Key{Name: "alt+c"})
+	pressChecklistModalKey(a)
 	if !a.ui.tasksModalOpen() || !a.ui.isOverlayInsert() {
-		t.Fatalf("alt+c with unified checklists should open tasks modal in insert mode, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+		t.Fatalf("t c with unified checklists should open tasks modal in insert mode, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
 	}
 	f, ok := a.modalFacts(overlayTasks)
 	if !ok || !f.Editing || f.Focused.Kind != "task" || f.Extra["checklistId"] == "" {
@@ -43,18 +48,18 @@ func TestUnifiedChecklistNewModalCreatesTaskScopedToList(t *testing.T) {
 	if err != nil || rec.Title() != "Ship unified list modal" || rec.StringProp("checklistId") != cid {
 		t.Fatalf("expected saved task scoped to %s, got rec=%+v err=%v", cid, rec, err)
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "alt+c"})
+	pressChecklistModalKey(a)
 	if a.ui.tasksModalOpen() {
-		t.Fatalf("alt+c should close unified checklist modal, got overlay=%q", a.ui.currentOverlay())
+		t.Fatalf("t c should close unified checklist modal, got overlay=%q", a.ui.currentOverlay())
 	}
 }
 
 func TestChecklistNewModalCreatesAndStartsTyping(t *testing.T) {
 	a := newInvariantsTestApp(t)
 	disableUnifiedChecklistsForLegacyTest(t, a)
-	a.HandleKeyForTest(keymap.Key{Name: "alt+c"})
+	pressChecklistModalKey(a)
 	if !a.ui.checklistModalOpen() || !a.ui.isOverlayInsert() {
-		t.Fatalf("alt+c should open checklist modal in insert mode, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
+		t.Fatalf("t c should open checklist modal in insert mode, got overlay=%q insert=%v", a.ui.currentOverlay(), a.ui.isOverlayInsert())
 	}
 	f, ok := a.modalFacts(overlayChecklist)
 	if !ok || !f.Editing || f.Focused.Kind != "checklist_item" {
@@ -102,7 +107,7 @@ func TestChecklistModalAutoInsertOptOutAndReopenByID(t *testing.T) {
 func TestInlineSlashCommandsInChecklistAndTaskModals(t *testing.T) {
 	a := newInvariantsTestApp(t)
 	disableUnifiedChecklistsForLegacyTest(t, a)
-	a.HandleKeyForTest(keymap.Key{Name: "alt+c"})
+	pressChecklistModalKey(a)
 	typeKeysForTest(a, "Milk /state")
 	if !a.prefixes.isActive() {
 		t.Fatalf("expected / prefix popup active in checklist_modal")
@@ -189,11 +194,11 @@ func TestChecklistModalIgnoresTheFiltersOfThePageBelow(t *testing.T) {
 			at("the row below the new one", "cl-trip", "Second", 3)
 			a.HandleKeyForTest(keymap.Key{Name: "esc"})
 
-			a.HandleKeyForTest(keymap.Key{Name: "alt+c"})
+			pressChecklistModalKey(a)
 			f, _ := a.modalFacts(overlayChecklist)
 			quick := f.Extra["checklistId"]
 			if quick == "" || quick == "cl-trip" || quick == "cl-zebra" {
-				t.Fatalf("alt+c shows %q, not a new checklist", quick)
+				t.Fatalf("t c shows %q, not a new checklist", quick)
 			}
 			typeKeysForTest(a, "Milk")
 			a.HandleKeyForTest(keymap.Key{Name: "esc"})
