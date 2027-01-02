@@ -78,6 +78,12 @@ func TestChecklistNewModalCreatesAndStartsTyping(t *testing.T) {
 	if a.ui.checklistModalOpen() {
 		t.Fatalf("second esc should close checklist modal, got overlay=%q", a.ui.currentOverlay())
 	}
+	pressChecklistModalKey(a)
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	pressChecklistModalKey(a)
+	if a.ui.checklistModalOpen() {
+		t.Fatalf("t c should close the checklist modal too, got overlay=%q", a.ui.currentOverlay())
+	}
 }
 
 func TestChecklistModalAutoInsertOptOutAndReopenByID(t *testing.T) {

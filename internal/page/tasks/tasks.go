@@ -355,7 +355,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 }
 
 func (p *Page) addTasksGuards(f *page.Facts, extra map[string]string) {
-	for _, k := range []string{"hubFocus", "dockFocus", "listsFocus", "lanesLayout", "jumping", "composing", "taskEditing", "tasksModal", "treeActive"} {
+	for _, k := range []string{"hubFocus", "dockFocus", "listsFocus", "lanesLayout", "jumping", "composing", "taskEditing", "tasksModal", "checklistModal", "treeActive"} {
 		if v := extra[k]; v != "" {
 			if f.Guards == nil {
 				f.Guards = map[string]string{}

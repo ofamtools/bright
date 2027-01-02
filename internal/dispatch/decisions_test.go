@@ -42,6 +42,7 @@ func TestDecisionFromAskToAnswer(t *testing.T) {
 func TestDecisionAnswerClearsStaleAgentTaskNeedsYou(t *testing.T) {
 	f := newPromptFixture(t, false)
 	ctx := t.Context()
+	f.create("pane", "pane-1", map[string]any{"title": "Asking pane"})
 	if _, err := f.st.Create(ctx, "agent_task", "at-1", map[string]any{
 		"title": "Waiting on choice", "paneId": "pane-1", "agentStatus": string(domain.AgentTaskNeedsYou),
 	}); err != nil {

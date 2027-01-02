@@ -67,9 +67,12 @@ func TestDashboardComposerCenteredPlacementNavClickFocusAndOptOut(t *testing.T) 
 
 		// Unfocused composer must NEVER use pal.Focus chrome.
 		pal := render.DefaultPalette()
-		compScreenY := sheet.HeaderRows + compRect.Y
-		for y := compScreenY; y < compScreenY+compRect.H; y++ {
-			for x := compRect.X; x < compRect.X+compRect.W; x++ {
+		onScreen := p.ComposerRect() // where it was drawn: the sheet scrolls to the focused card
+		if onScreen.W != compRect.W || onScreen.H != compRect.H {
+			t.Fatalf("composer drawn at %+v, want the size of %+v", onScreen, compRect)
+		}
+		for y := onScreen.Y; y < onScreen.Y+onScreen.H; y++ {
+			for x := onScreen.X; x < onScreen.X+onScreen.W; x++ {
 				cell := scr.CellAt(x, y)
 				if cell.FG == pal.Focus || cell.BG == pal.Focus {
 					t.Fatalf("unfocused composer leaked pal.Focus at (%d,%d): %+v", x, y, cell)

@@ -351,6 +351,7 @@ type subagentPaneSnapshot struct {
 }
 
 func (s subagentPaneSnapshot) ActiveSubagents() []domain.Subagent { return s.subs }
+func (s subagentPaneSnapshot) SubagentVersion() uint64            { return 1 }
 
 func TestPaneWithRunningSubagentDoesNotShowNeedsYou(t *testing.T) {
 	pane := domain.Record{Kind: "pane", ID: "p-orch", Props: map[string]any{"title": "Orch", "runStatus": "needs_input"}}

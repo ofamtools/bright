@@ -27,7 +27,7 @@ func TestHelpGroupsByExactContextChainModeOrder(t *testing.T) {
 		t.Fatalf("%s default must be true, got %v", domain.HelpGroupByModeSetting, setting.Props["value"])
 	}
 
-	// Register a sub-page minor mode on tasks and bindings in both sub-page and trait modes
+	// Register a sub-page minor mode on tasks and bindings in the sub-page, trait and global modes
 	// so every ContextChain ring has active bindings on the Tasks page.
 	mustCreate(t, h.st, "mode", "minor.page.tasks.outline", map[string]any{
 		"title":       "Tasks Outline Mode",
@@ -51,6 +51,14 @@ func TestHelpGroupsByExactContextChainModeOrder(t *testing.T) {
 		"label":    "tree trait action",
 		"enabled":  true,
 		"priority": 40,
+	})
+	mustCreate(t, h.st, "binding", "test.global.mark", map[string]any{
+		"key":      "f10",
+		"mode":     "global",
+		"action":   "history.mark",
+		"label":    "global action",
+		"enabled":  true,
+		"priority": 10,
 	})
 	h.a.reloadCache()
 	h.on(pageTasks, dotsOwner)

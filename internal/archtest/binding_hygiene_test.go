@@ -35,10 +35,26 @@ func TestCanonicalBindingKeyNames(t *testing.T) {
 
 // TestNoNewPrefixOcclusions prevents introducing new chord prefix collisions where
 // a shorter binding is a strict token prefix of a longer binding in a co-occurring mode.
+// The gap report compares modes only, so each pair is checked against the `when` guards too:
+// two keys that no state of the app offers together (keymap.CanMeet) do not occlude.
 func TestNoNewPrefixOcclusions(t *testing.T) {
 	cat := catalog.NewDefault()
 	res := keymap.NewResolver(cat, nil)
-	report := keymap.AnalyzeGaps(res.AllBindings())
+	all := res.AllBindings()
+	report := keymap.AnalyzeGaps(all)
+	canMeet := func(occ keymap.PrefixOcclusion) bool {
+		for _, short := range all {
+			if short.Key != occ.ShortKey || short.Mode != occ.ShortMode {
+				continue
+			}
+			for _, long := range all {
+				if long.Key == occ.LongKey && long.Mode == occ.LongMode && keymap.CanMeet(short, long) {
+					return true
+				}
+			}
+		}
+		return false
+	}
 
 	// Pre-existing documented prefix occlusions awaiting explicit owner approval to move.
 	known := map[string]bool{
@@ -51,7 +67,7 @@ func TestNoNewPrefixOcclusions(t *testing.T) {
 	}
 	for _, occ := range report.PrefixOcclusions {
 		sig := occ.ShortKey + " -> " + occ.LongKey
-		if !known[sig] {
+		if !known[sig] && canMeet(occ) {
 			t.Errorf("NEW PREFIX OCCLUSION: %q (%s in %s) is occluded by %q (%s in %s)",
 				occ.ShortKey, occ.ShortAction, occ.ShortMode, occ.LongKey, occ.LongAction, occ.LongMode)
 		}
