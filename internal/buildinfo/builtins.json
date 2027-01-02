@@ -1,4 +1,4 @@
-{"version":"v0.3.497",
+{"version":"v0.3.498",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -1710,6 +1710,7 @@
 ,{"id":"ui.show_hide_empty_props","title":"Show Page Hide Empty Properties","value":false}
 ,{"id":"ui.show_rel_graph","title":"Show Traversable Relationship Graph","value":true}
 ,{"id":"ui.show_rel_inherit","title":"Show Relationship Inheritance Suggestions","value":true}
+,{"id":"ui.side_nav_active_first","title":"Show Active Page Nav Above Pages in Left Rail","value":true}
 ,{"id":"ui.side_nav_custom_pages","title":"Custom pages in the side rail","value":"none"}
 ,{"id":"ui.side_nav_custom_pages_max","title":"Maximum custom pages in the side rail","value":20}
 ,{"id":"ui.side_nav_pages_accordion","title":"Unified Left Rail with Collapsible Pages Accordion","value":true}
