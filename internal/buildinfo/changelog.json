@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.501",
+  "date": "2027-01-01",
+  "repairOf": "v0.3.500",
+  "summary": "Repairs v0.3.500: Fix CI (8057dcc7)",
+  "changes": [
+    {
+      "text": "Fix CI (8057dcc7)",
+      "look": "t c closes the quick checklist again, as it opens it. The tests that v0.3.500 left failing are repaired."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.500",
   "date": "2027-01-01",
   "summary": "Centered scoreboard tiles, rebind 8 alt+ keys, stop_idle on Panes, subagent-aware Needs you, ui.…",

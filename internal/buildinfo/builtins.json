@@ -1,4 +1,4 @@
-{"version":"v0.3.500",
+{"version":"v0.3.501",
 "keys":[
 {"id":"bind.activity.enable","title":"turn the page on","action":"record.open","key":"enter","mode":"minor.page.activity","when":"disabled==true"}
 ,{"id":"bind.agent_tasks.open_pane","title":"open pane","action":"ui.page.command","key":"v","mode":"minor.page.agent_tasks"}
@@ -151,6 +151,7 @@
 ,{"id":"bind.checklists.insert.commit_states","title":"commit states","action":"ui.page.command","key":"enter","mode":"insert","when":"page==checklists && pageEditing && statesEditing==true || checklistModal==true && statesEditing==true"}
 ,{"id":"bind.checklists.insert_above","title":"new item above","action":"ui.page.command","key":"O","mode":"minor.page.checklists.items","when":"hasList==true"}
 ,{"id":"bind.checklists.insert_below","title":"new item below","action":"ui.page.command","key":"o","mode":"minor.page.checklists.items","when":"hasList==true"}
+,{"id":"bind.checklists.modal.close","title":"close checklist","action":"ui.page.command","key":"t c","mode":"picker","when":"dialog!=messages && checklistModal==true"}
 ,{"id":"bind.checklists.modal.edit_item","title":"edit item","action":"ui.page.command","key":"enter","mode":"picker","when":"checklistModal==true && !listsFocus && hasList==true"}
 ,{"id":"bind.checklists.new_list","title":"new list","action":"ui.page.command","key":"n","mode":"minor.page.checklists.lists"}
 ,{"id":"bind.checklists.new_list_shift","title":"new list","action":"ui.page.command","key":"N","mode":"minor.page.checklists"}

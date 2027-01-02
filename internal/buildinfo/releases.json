@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.501","since":"v0.3.500",
+"keys":[
+{"what":"new","now":{"id":"bind.checklists.modal.close","title":"close checklist","action":"ui.page.command","key":"t c","mode":"picker","when":"dialog!=messages && checklistModal==true"}}
+]},
 {"version":"v0.3.500","since":"v0.3.499",
 "keys":[
 {"what":"changed","now":{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"t c","mode":"normal"},"was":{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"alt+c","mode":"normal"}}
